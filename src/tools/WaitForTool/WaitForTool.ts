@@ -17,11 +17,20 @@
  * restores the old one). The schema and the call form state the value set
  * when the module loads (limits.ts); each call is also capped by the value at
  * call time, so one that settings.json applies later still caps the waits.
+ *
+ * A wait also ends when its thread has something to read: a background task's
+ * notice, a Monitor event or a prompt typed meanwhile — what the next tool
+ * round drains (midTurnDrain.ts). Nothing reaches the model while a tool
+ * runs, so on 2026-11-28 a main thread sat 11.8, 8.9 and 15.4 minutes in
+ * three waits after the agents it waited on had ended (~60 minutes over six
+ * such waits since 10-01); the last one was ended by the user.
  */
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import React from 'react'
 import { z } from 'zod/v4'
 import { buildTool, type ToolDef, type ValidationResult } from 'src/tools/Tool.js'
+import { subscribeToCommandQueue } from 'src/agent/messageQueueManager.js'
+import { hasMidTurnNotice, type DrainThread } from 'src/agent/query/midTurnDrain.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { exec } from 'src/shared/proc/Shell.js'
 import {
@@ -85,7 +94,7 @@ const outputSchema = lazySchema(() =>
     output: z.string().describe('The last polled output (stdout, then stderr)'),
     matched: z.boolean().describe('Whether `until` matched'),
     reason: z
-      .enum(['match', 'settled', 'timeout', 'aborted'])
+      .enum(['match', 'settled', 'timeout', 'aborted', 'notified'])
       .describe('Why polling stopped'),
     elapsedMs: z.number(),
     polls: z.number(),
@@ -94,12 +103,17 @@ const outputSchema = lazySchema(() =>
 type OutputSchema = ReturnType<typeof outputSchema>
 type Output = z.infer<OutputSchema>
 
-function delay(ms: number, signal: AbortSignal): Promise<void> {
+/** Resolves after `ms`, on abort, or as soon as `thread` has a notice to read. */
+function delay(ms: number, signal: AbortSignal, thread: DrainThread): Promise<void> {
   return new Promise(resolve => {
     if (signal.aborted) return resolve()
     const timer = setTimeout(done, ms)
+    const unsubscribe = subscribeToCommandQueue(() => {
+      if (hasMidTurnNotice(thread)) done()
+    })
     function done(): void {
       clearTimeout(timer)
+      unsubscribe()
       signal.removeEventListener('abort', done)
       resolve()
     }
@@ -280,6 +294,12 @@ export const WaitForTool = buildTool({
 
     const startedAt = Date.now()
     const remaining = () => timeoutMs - (Date.now() - startedAt)
+    // A notice for this thread ends the wait after the poll in flight; one that
+    // arrives during the pause wakes it, so that poll comes at once.
+    const thread: DrainThread = {
+      isMainThread: toolUseContext.agentId === undefined,
+      agentId: toolUseContext.agentId,
+    }
 
     if (setup) {
       await runOnce(setup, signal, Math.max(1000, remaining()))
@@ -317,8 +337,12 @@ export const WaitForTool = buildTool({
         }
       }
       output = next
+      if (hasMidTurnNotice(thread)) {
+        reason = 'notified'
+        break
+      }
       if (remaining() <= 0) break
-      await delay(Math.min(intervalMs, Math.max(0, remaining())), signal)
+      await delay(Math.min(intervalMs, Math.max(0, remaining())), signal, thread)
     }
     if (signal.aborted && !matched && reason !== 'settled') reason = 'aborted'
 

@@ -34,6 +34,7 @@ import { isBuddyEnabled } from 'src/terminal/buddy/feature.js'
 import { getCompanionIntroAttachment } from 'src/terminal/buddy/prompt.js'
 import { isTodoV2Enabled } from 'src/agent/tasks/tasks.js'
 import { getTaskReconcileAttachments } from 'src/agent/query/taskReconcile.js'
+import { isInlineNotificationMode } from 'src/agent/query/midTurnDrain.js'
 import type { Attachment } from 'src/agent/attachments/types.js'
 import { maybe, createAttachmentMessage } from 'src/agent/attachments/shared.js'
 import {
@@ -439,8 +440,6 @@ export async function getAttachments(
   })
 }
 
-const INLINE_NOTIFICATION_MODES = new Set(['prompt', 'task-notification'])
-
 export async function getQueuedCommandAttachments(
   queuedCommands: QueuedCommand[],
 ): Promise<Attachment[]> {
@@ -453,7 +452,7 @@ export async function getQueuedCommandAttachments(
   // is active), causing hasCommandsInQueue() to return true and Sleep to
   // wake immediately with 0ms duration in an infinite loop.
   const filtered = queuedCommands.filter(_ =>
-    INLINE_NOTIFICATION_MODES.has(_.mode),
+    isInlineNotificationMode(_.mode),
   )
   return Promise.all(
     filtered.map(async _ => {
