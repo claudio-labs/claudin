@@ -48,6 +48,9 @@ mock.module('src/providers/model/model.js', () => ({
 }))
 
 const { microcompactMessages } = await import('src/agent/compact/microCompact.js')
+const { getCurrentTurnPrefixRewrites, resetSessionCacheStats } = await import(
+  'src/providers/cache/cacheStatsTracker.js'
+)
 const { getTimeBasedMCConfig } = await import('src/agent/compact/timeBasedMCConfig.js')
 const {
   _resetAllClippedIdsForTesting,
@@ -263,6 +266,27 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     for (let i = 0; i < NUM_EXCHANGES; i++) {
       expect(sent.get(`toolu_${i}`)).toBe(RESULT_BODY(i))
     }
+  })
+})
+
+// Census 11-28: the idle-gap clip told the detector to expect a drop but never
+// named itself on the [Cache:] line, as the size-based relief clip does.
+describe('the idle-gap clip names its prefix rewrite', () => {
+  beforeEach(() => {
+    _resetAllClippedIdsForTesting()
+    resetSessionCacheStats()
+    process.env.CLAUDIN_CACHE_PROFILE = 'retain'
+    _resetCacheProfileForTesting()
+  })
+
+  test('a main-thread idle clip records the rewrite', async () => {
+    await microcompactMessages(buildIdleConversation(90), undefined, MAIN_THREAD)
+    expect(getCurrentTurnPrefixRewrites().join('\n')).toContain('idle-gap clip')
+  })
+
+  test('control: no clip, no rewrite recorded', async () => {
+    await microcompactMessages(buildIdleConversation(30), undefined, MAIN_THREAD)
+    expect(getCurrentTurnPrefixRewrites()).toEqual([])
   })
 })
 
