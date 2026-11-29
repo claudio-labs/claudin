@@ -36,8 +36,9 @@ the resumed request most likely lacks the rules the live one carried, and the re
 them as context too. Another difference: a non-fork resume rebuilds the system prompt and tools
 from live state (`resumeAgent.ts:174-176, 207-209`). This was ruled low for Code agents because
 the batching note matches. The plan dossier (`hook_additional_context`, 31.6k chars) is attached
-again on every continuation, byte-identical, which adds ~8k tokens each time. Not fixed. To confirm,
-dump the next continuation's request and diff it against the last live call.
+again on every continuation, byte-identical, which adds ~8k tokens each time (fixed below). The
+rebuilt system prompt and tools are still unconfirmed: dump the next continuation's request and
+diff it against the last live call.
 
 **Context:** 0 compactions. Context per call p50 172k, p90 510k, max 735k. Output was 44%
 thinking. The 1h TTL premium was $16.14, against ≈$107 that a 5m policy would have re-written.
@@ -90,25 +91,43 @@ task-notification that `query.ts:1139-1150` drains only between tool calls, and
 
 **Fixed on `fix/census-2026-11-28` (2026-11-29, local, not pushed):**
 - **Resume:** runAgent records the loop attachments a transcript keeps (`isLoggableMessage`), and
-  advances the chain only for those. resumeAgent passes `resumedMessageCount`, so a resume
-  records only what follows the history, chained to its last entry, and skips the dossier, skill
-  preloads and plan brief (user SubagentStart hooks still fire). It seeds the agent's
-  `nested_memory` dedup from the history. Live on Haiku 5.5: the continuation 6 s after the
+  advances the chain only for those. resumeAgent passes the history as `resumedHistory`, so a
+  resume records only what follows it, chained to its last entry, and skips the skill preloads.
+  The dossier and the plan brief are attached only when the history holds none (`historyHolds`),
+  so a plan mode or a plan that came after the spawn still reaches the agent (review round). User
+  SubagentStart hooks still fire. It seeds the agent's `nested_memory` dedup from the history.
+  Live on Haiku 5.5: the continuation 6 s after the
   agent ended read 13,343 (= 13,031 + 312), with 0 duplicate uuids and the three loop
   attachments (`deferred_tools_delta`, `skill_listing`, `bash_git_instructions`) in the
   sidechain. Those three were what the rebuild used to drop.
 - **Floor label:** the detector also expects back what the previous response wrote. A read
   under 95% of that, short by ≥2k, with ≥2k written, is labeled `floor rewrite — read held at …`.
   Over the corpus since 11-01 it would fire on 1 of 14,617 main calls and 1 of 11,143
-  sub-agent calls. The idle-gap clip now names itself on the `[Cache:]` line.
+  sub-agent calls. The idle-gap clip now names itself on the `[Cache:]` line. The plan's "gap
+  within the previous TTL" term was not built: the 95% ratio stands in, and `buildCacheBreakReason`
+  still names a TTL expiry, so the label stays true.
 - **Scratchpad:** `enhanceSystemPromptWithEnvDetails` appends `[SYSTEM_PROMPT_SESSION_MARKER,
   getScratchpadEnvItem()]`. Live, a fresh Code agent wrote `note.txt` under the session scratchpad.
 - **Read:** a one-entry `file_paths` equal to `file_path` folds into one Read.
 - **WaitFor:** `src/agent/query/midTurnDrain.ts` holds the drain filter and the inline modes,
   shared by query.ts, pipeline.ts and WaitFor. A wait ends `notified` when the next round would
-  deliver a notice, a Monitor event or a typed prompt (user, 11-29). It never ends on a `!cmd`,
-  which the drain keeps queued, the 0 ms wake loop CC's Sleep once had. No killswitch (user).
-  Live: `[WaitFor: notified after 11.5s]` on a 15 s background sleep.
+  deliver a notice, a Monitor event or a typed prompt (user, 11-29), or, for a sub-agent, a
+  message waiting on its task (`pendingMessages`: SendMessage, a prompt typed in its view). It
+  checks before the first poll too. It never ends on a `!cmd`, which the drain keeps queued, the
+  0 ms wake loop CC's Sleep once had. No killswitch (user). Live: `[WaitFor: notified after
+  11.5s]` on a 15 s background sleep. WaitFor derives the thread from `agentId`
+  (`drainThreadOf`). query.ts keeps its `querySource` test: the review found every non-main loop
+  sets an agentId, so the two agree, but moving query.ts would change the drain for any
+  `query()` caller that does not, and that was not audited.
+- **Review round (11-29: bugs / elegance / validation), all fixed:**
+  - a resume skipped the brief and the dossier even when the history had neither;
+  - a sub-agent's WaitFor sat out messages sent to it;
+  - a notice already queued let the first poll run.
+
+  Plus: `resumedHistory` for the count; one `fellShort`/`READ_HOLD_RATIO` for both detector
+  branches; typed inline modes; the incident told once; tests for the rule seeding, the pause
+  unsubscribing, a sub-agent with the scratchpad off and a bash-mode command left queued.
+  `swarm` teammate mailboxes have the same gap as pending messages; not reproduced, not fixed.
 - **Not pursued (user, 11-29): `then` for sub-agents.** The A/B with placebo would cost ≈$120
   (3 arms × 3 reps at ~$13 a run, [[subagent-unit-ab-2026-09-29]]). The gain's ceiling was ~171
   calls in 2 days, ≈$4–8.
@@ -120,12 +139,14 @@ task-notification that `query.ts:1139-1150` drains only between tool calls, and
 - **Evidence:**
   - Cover first: runAgent 4→97% of lines, resumeAgent 16→100%, prompts 52→97%, the detector
     89→99% (`coverRunAgent/ResumeAgent/Prompts/CacheBreakDetection.json`, 102 probes red).
-  - The red suite: 15 red on the red commit.
-  - `census1128.json`: 33 probes red.
-  - Full suite: 21,056 pass, 0 fail.
+  - The red suite: 15 red on the red commit; the review round's: 4 red.
+  - `census1128.json`: 41 probes red after the review round (33 before).
+  - Full suite: 21,065 pass, 0 fail.
   - `wire-diff.ts` could not run (both CLIs "Not logged in" against the mock); the bundle-driven
     `wirePrefix.e2e` and the prefix invariants passed.
-  - The `nested_memory` seeding has no test (no rule fixture in the harness).
+  - Live re-check after the review round (Haiku 5.5): a background agent's 120 s WaitFor ended
+    `notified after 26.3s` when main sent it a message, delivered as `queued_command` right after;
+    the next continuation read 13,557 (= 13,249 + 308), 0 duplicate uuids.
 
 **The 11-26 checks:**
 - Git results at exactly 30,000 bytes: 0 of 292.

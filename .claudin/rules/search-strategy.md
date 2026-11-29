@@ -63,7 +63,7 @@ src/
 │   │                              itself is agent/cache/ (→ cache.md)
 │   ├── ui/ (43)                 ← ProviderManager, ModelPicker, EffortPicker, OAuth flows
 │   └── (adding a preset? use the /add-provider-preset skill)
-├── tools/ (751)                 ← built-in tools, one dir per tool; entry is <Name>Tool.ts(x)
+├── tools/ (830)                 ← built-in tools, one dir per tool; entry is <Name>Tool.ts(x)
 │   ├── Tool.ts                  ← central type system: Tool, Tools, ToolUseContext, buildTool()
 │   ├── tools.ts                 ← dynamic registry (sandbox/plan/coordinator/MCP-aware)
 │   ├── BashTool/                ← shell execution, permissions, sandbox
