@@ -45,7 +45,8 @@ export const MAX_BATCH_SYMBOLS = 10
  * >=2 items" — four times in the 2026-10-08..15 census, each answered by the
  * same Read with `file_path`. Under CLAUDIN_READ_GLOBS (`globs`) one entry is
  * a legitimate glob and stays a batch. A `file_path` beside it, unless a
- * placeholder, leaves the input as it is: that is the shape error
+ * placeholder or the same path (a Haiku Read on 2026-11-27 sent both and got
+ * zod's "Too small"), leaves the input as it is: that is the shape error
  * batchShapeRefusal names.
  */
 export function singleEntryAsFilePath(value: unknown, globs: boolean): unknown {
@@ -57,7 +58,7 @@ export function singleEntryAsFilePath(value: unknown, globs: boolean): unknown {
     !Array.isArray(file_paths) ||
     file_paths.length !== 1 ||
     typeof file_paths[0] !== 'string' ||
-    !isPlaceholder(rest.file_path)
+    !(isPlaceholder(rest.file_path) || rest.file_path === file_paths[0])
   ) {
     return value
   }
