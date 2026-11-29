@@ -917,7 +917,16 @@ export async function enhanceSystemPromptWithEnvDetails(
     getSubagentBatchingNote(enabledToolNames),
   )
   const envInfo = await computeEnvInfo(model, additionalWorkingDirectories)
-  return [...existingSystemPrompt, notes, envInfo]
+  // A fresh sub-agent's own per-session element, last and uncached as in the
+  // main prompt (forks inherit that one). Without it, two Code agents told to
+  // write "a scratchpad file" on 2026-11-27 wrote under <repo>/scratchpad/.
+  const scratchpad = getScratchpadEnvItem()
+  return [
+    ...existingSystemPrompt,
+    notes,
+    envInfo,
+    ...(scratchpad ? [SYSTEM_PROMPT_SESSION_MARKER, scratchpad] : []),
+  ]
 }
 
 /**
