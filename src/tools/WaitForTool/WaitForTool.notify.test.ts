@@ -8,6 +8,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
 import { enqueue, enqueuePendingNotification, resetCommandQueue } from 'src/agent/messageQueueManager.js'
+import { queuePendingMessage } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js'
+import { getAgentPendingMessageAttachments } from 'src/agent/attachments/pipeline.js'
 
 function makeCtx(agentId?: string): ToolUseContext {
   return {
@@ -67,9 +69,11 @@ describe('WaitFor returns when its thread has a notice to read', () => {
 
   test('a notice already queued when the wait starts ends it at once', async () => {
     enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next' })
-    const { data, ms } = await waitWith(() => {})
-    expect(ms).toBeLessThan(1000)
+    const { data } = await waitWith(() => {})
     expect(data.reason as string).toBe('notified')
+    // Before the first poll, which could block for the wait's whole budget.
+    expect(data.polls).toBe(0)
+    expect(data.output).toBe('')
   }, 10_000)
 
   test('a prompt the user typed meanwhile ends the main thread wait', async () => {
@@ -118,5 +122,46 @@ describe('WaitFor returns when its thread has a notice to read', () => {
   test('control: a slash command typed meanwhile does not end it', async () => {
     const { data } = await waitWith(() => enqueue({ value: '/model', mode: 'prompt' }))
     expect(data.reason).toBe('timeout')
+  }, 10_000)
+})
+
+// SendMessage to a running sub-agent, and what the user types in its view,
+// wait on its task in AppState, not on the queue; the next tool round hands
+// them over all the same (pipeline.ts getAgentPendingMessageAttachments).
+describe("a sub-agent's wait and the messages sent to it", () => {
+  const AGENT = 'agent-pending-x'
+
+  function subAgentCtx() {
+    let state = {
+      tasks: { [AGENT]: { type: 'local_agent', id: AGENT, status: 'running', pendingMessages: [] as string[] } },
+    } as Record<string, unknown>
+    const setAppState = (f: (prev: never) => unknown) => {
+      state = f(state as never) as Record<string, unknown>
+    }
+    const ctx = {
+      ...makeCtx(AGENT),
+      getAppState: () => state,
+      setAppState,
+      setAppStateForTasks: setAppState,
+    } as unknown as ToolUseContext
+    return { ctx, setAppState }
+  }
+
+  test('control: the next tool round hands a pending message to the sub-agent', () => {
+    const { ctx, setAppState } = subAgentCtx()
+    queuePendingMessage(AGENT, 'parent says: stop waiting', setAppState as never)
+    expect(getAgentPendingMessageAttachments(ctx).map(a => a.type)).toEqual(['queued_command'])
+  })
+
+  test('a message sent to the running sub-agent ends its wait', async () => {
+    const { ctx, setAppState } = subAgentCtx()
+    setTimeout(() => queuePendingMessage(AGENT, 'parent says: stop waiting', setAppState as never), 300)
+    const started = Date.now()
+    const { data } = await WaitForTool.call(
+      { command: 'echo waiting', until: 'NEVER_MATCHES', interval_s: 0.2, timeout_s: 4, description: 'd' },
+      ctx,
+    )
+    expect(data.reason as string).toBe('notified')
+    expect(Date.now() - started).toBeLessThan(2000)
   }, 10_000)
 })

@@ -1,14 +1,12 @@
 /**
- * Census 11-28, finding 1: every warm SendMessage continuation of a finished
- * sub-agent re-wrote its cache (5 of 5 since 11-01; 891k tokens on 11-27).
- * A first run through the real runAgent, then the real resumeAgentBackground
- * a SendMessage continuation goes through:
- *   (a) attachments the query loop yields are never written to the sidechain,
- *       so the rebuilt history lacks what the last live request sent;
- *   (b) the resume runs the spawn's setup again after the history (the plan
- *       dossier, the plan-mode brief), sending each twice;
- *   (c) the resume records the whole rebuilt history again, so the sidechain
- *       holds every uuid twice.
+ * A SendMessage continuation rebuilds a finished sub-agent from its sidechain:
+ * a first run through the real runAgent, then the real resumeAgentBackground.
+ *   (a) the attachments the query loop yields are in the sidechain, so the
+ *       rebuilt history starts with what the last live request sent;
+ *   (b) the spawn's setup the history already holds is not sent twice;
+ *   (c) the sidechain holds each uuid once;
+ *   (d) what the history lacks — a plan mode or a plan that came after the
+ *       spawn — still reaches the resumed agent.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
@@ -249,5 +247,41 @@ describe('(b) a resume does not run the spawn setup again', () => {
     expect(count(first.requests[0]!.wire.join('\n'), 'HELPER BODY')).toBe(1)
     const model = await resumed(first.agentId, tool, { agents: [withSkill] })
     expect(count(model.requests[0]!.wire.join('\n'), 'HELPER BODY')).toBe(1)
+  })
+})
+
+describe('(d) a resume brings what changed since the spawn', () => {
+  test('control: a spawn in default mode carries no plan-mode brief', async () => {
+    const tool = plainProbe()
+    const first = await driveAgent({ script: [{ text: 'first done' }], tools: [tool], parent: resumingParent(tool) })
+    expect(count(first.requests[0]!.wire.join('\n'), 'plan mode')).toBe(0)
+  })
+
+  test('an agent spawned in default mode and resumed in plan mode is told it is in plan mode', async () => {
+    const tool = plainProbe()
+    const first = await driveAgent({ script: [{ text: 'first done' }], tools: [tool], parent: resumingParent(tool) })
+    const model = await resumed(first.agentId, tool, { mode: 'plan' })
+    expect(model.requests.length).toBe(1)
+    expect(count(model.requests[0]!.wire.join('\n'), 'plan mode')).toBeGreaterThan(0)
+  })
+
+  test('an agent spawned before a plan was accepted gets the dossier when resumed under it', async () => {
+    const slug = `resume-plan-${Date.now()}`
+    await serializeDossier({
+      version: 1,
+      planSlug: slug,
+      planContent: 'Step 1: change the probe. Step 2: verify.',
+      filesToEdit: [],
+      capturedAt: new Date().toISOString(),
+      entries: [],
+    })
+    const tool = plainProbe()
+    const first = await driveAgent({ script: [{ text: 'first done' }], tools: [tool], parent: resumingParent(tool) })
+    expect(count(first.requests[0]!.wire.join('\n'), '<plan-dossier>')).toBe(0)
+    const parentAgent = createAgentId()
+    setAgentPlanSlug(parentAgent, slug)
+    planSlugsOf.push(parentAgent)
+    const model = await resumed(first.agentId, tool, { parentAgentId: parentAgent })
+    expect(count(model.requests[0]!.wire.join('\n'), '<plan-dossier>')).toBe(1)
   })
 })

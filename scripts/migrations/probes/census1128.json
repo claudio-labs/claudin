@@ -9,7 +9,7 @@
     "src/agent/query/midTurnDrain.test.ts",
     "src/agent/query.loop.test.ts",
     "scripts/bench/tokens/feature-usage-census.test.ts",
-    "src/tools/AgentTool/resumeAgent.census1128.test.ts"
+    "src/tools/AgentTool/resumeAgent.sidechain.test.ts"
   ],
   "source": "src/providers/cache/promptCacheBreakDetection.ts",
   "probes": [
