@@ -38,6 +38,7 @@ import * as mcpClient from 'src/mcp/client.js'
 import * as mcpConfig from 'src/mcp/config.js'
 import * as hooks from 'src/platform/lifecycleHooks/hooks.js'
 import { getAgentTranscriptPath, readAgentMetadata } from 'src/sessions/sessionStorage.js'
+import { isLoggableMessage } from 'src/sessions/pure/logging.js'
 import { createAgentId } from 'src/shared/data/uuid.js'
 import { AbortError } from 'src/shared/errors.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
@@ -159,15 +160,19 @@ describe('a fresh background run', () => {
 
   test('records the prompt and each loop message to the sidechain, chained by parentUuid', async () => {
     const run = await driveAgent({ script: ONE_TOOL_ROUND, tools: [plainProbe()] })
-    const entries = (await readSidechain(run.agentId)).filter(e => e.type === 'user' || e.type === 'assistant')
+    // Attachments the loop yields are kept too (attachmentPersistence.ts): a
+    // claude_md_delta appears here when an earlier file moved the user context.
+    const entries = (await readSidechain(run.agentId)).filter(
+      e => e.type === 'user' || e.type === 'assistant' || e.type === 'attachment',
+    )
     // prompt + (thinking, tool_use) + tool_result + (thinking, text)
-    expect(entries.length).toBe(6)
+    expect(entries.filter(e => e.type !== 'attachment').length).toBe(6)
     expect(entries[0]!.parentUuid ?? null).toBeNull()
     for (let i = 1; i < entries.length; i++) {
       expect(entries[i]!.parentUuid).toBe(entries[i - 1]!.uuid)
     }
     expect(entries.every(e => e.isSidechain === true && e.agentId === run.agentId)).toBe(true)
-    const yieldedUuids = run.yielded.filter(m => m.type !== 'attachment').map(m => m.uuid)
+    const yieldedUuids = run.yielded.filter(isLoggableMessage).map(m => m.uuid)
     expect(entries.slice(1).map(e => e.uuid)).toEqual(yieldedUuids)
   })
 

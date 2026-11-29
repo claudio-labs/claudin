@@ -107,7 +107,7 @@ export function useRunAgentHarness(): HarnessEnv {
     await mkdir(projectDir, { recursive: true })
     process.env.NODE_ENV = 'test'
     process.env.TEST_ENABLE_SESSION_PERSISTENCE = '1'
-    // CLAUDE_CONFIG_DIR is not read: the config dir is CLAUDIN_CONFIG_DIR.
+    // The config dir is CLAUDIN_CONFIG_DIR; the upstream name is not read.
     process.env.CLAUDIN_CONFIG_DIR = join(tmpRoot, 'config')
     // The profile every Anthropic first-party user runs. With no provider the
     // test process resolves `aggressive`, whose history redactions strip old

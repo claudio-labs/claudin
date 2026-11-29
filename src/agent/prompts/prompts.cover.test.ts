@@ -126,6 +126,9 @@ function pinEnv(): void {
     delete process.env[key]
   }
   process.env.SHELL = '/bin/bash'
+  // Pinned, not trusted: an earlier file in the full run leaves it 'win32',
+  // which adds the Windows note to the shell line.
+  env.platform = 'linux'
 }
 
 beforeAll(() => {
