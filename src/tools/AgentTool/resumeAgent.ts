@@ -186,10 +186,8 @@ export async function resumeAgentBackground({
 
   const runAgentParams: Parameters<typeof runAgent>[0] = {
     agentDefinition: selectedAgent,
-    promptMessages: [
-      ...resumedMessages,
-      createUserMessage({ content: prompt }),
-    ],
+    promptMessages: [createUserMessage({ content: prompt })],
+    resumedHistory: resumedMessages,
     toolUseContext,
     canUseTool,
     isAsync: true,

@@ -1,0 +1,134 @@
+{
+  "test": [
+    "src/agent/prompts/prompts.cover.test.ts",
+    "src/agent/prompts/prompts.test.ts"
+  ],
+  "source": "src/agent/prompts/prompts.ts",
+  "probes": [
+    {
+      "name": "withoutSystemPromptMarkers drops the session marker",
+      "find": "p !== SYSTEM_PROMPT_DYNAMIC_BOUNDARY && p !== SYSTEM_PROMPT_SESSION_MARKER,",
+      "replace": "p !== SYSTEM_PROMPT_DYNAMIC_BOUNDARY,"
+    },
+    {
+      "name": "language section ignores the setting",
+      "find": "  if (!languagePreference) return null\n",
+      "replace": "  return null\n"
+    },
+    {
+      "name": "output style section never renders",
+      "find": "  if (outputStyleConfig === null) return null\n\n  return `# Output Style:",
+      "replace": "  return null\n\n  return `# Output Style:"
+    },
+    {
+      "name": "coding line ignores keepCodingInstructions",
+      "find": "outputStyleConfig.keepCodingInstructions === true",
+      "replace": "outputStyleConfig.keepCodingInstructions === false"
+    },
+    {
+      "name": "v2 keeps the full turn discipline",
+      "find": "lean ? LEAN_TURN_DISCIPLINE_SECTION : getTurnDisciplineSection(),",
+      "replace": "getTurnDisciplineSection(),"
+    },
+    {
+      "name": "v2 harness ignores the response-chains flag",
+      "find": "...prependBullets(buildHarnessItems(false, isResponseChainsEnabled())),",
+      "replace": "...prependBullets(buildHarnessItems(false, false)),"
+    },
+    {
+      "name": "session guidance key drops the prompt shape",
+      "find": "`session_guidance${leanKey}`",
+      "replace": "`session_guidance`"
+    },
+    {
+      "name": "memory key drops the prompt shape",
+      "find": "`memory${leanKey}`",
+      "replace": "`memory`"
+    },
+    {
+      "name": "memory loads without the lean flag",
+      "find": "loadMemoryPrompt(lean)",
+      "replace": "loadMemoryPrompt(false)"
+    },
+    {
+      "name": "v2 scratchpad renders the full instructions",
+      "find": "lean ? getScratchpadEnvItem() : getScratchpadInstructions()",
+      "replace": "getScratchpadInstructions()"
+    },
+    {
+      "name": "session marker dropped before the scratchpad",
+      "find": "? [SYSTEM_PROMPT_SESSION_MARKER, scratchpadSection]",
+      "replace": "? [scratchpadSection]"
+    },
+    {
+      "name": "boundary ignores the global cache scope",
+      "find": "...(shouldUseGlobalCacheScope() ? [SYSTEM_PROMPT_DYNAMIC_BOUNDARY] : []),",
+      "replace": "...[SYSTEM_PROMPT_DYNAMIC_BOUNDARY],"
+    },
+    {
+      "name": "simple mode ignored",
+      "find": "if (isEnvTruthy(process.env.CLAUDIN_SIMPLE)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "sub-agent env always says git",
+      "find": "Is directory a git repo: ${isGit ? 'Yes' : 'No'}",
+      "replace": "Is directory a git repo: Yes"
+    },
+    {
+      "name": "sub-agent env drops the cutoff",
+      "find": "    ? `\\n\\nAssistant knowledge cutoff is ${cutoff}.`\n",
+      "replace": "    ? ''\n"
+    },
+    {
+      "name": "sub-agent env drops the marketing name",
+      "find": "const modelDescription = marketingName",
+      "replace": "const modelDescription = false"
+    },
+    {
+      "name": "Windows shell line loses the Unix-syntax hint",
+      "find": "  if (env.platform === 'win32') {\n    return `Shell:",
+      "replace": "  if (false) {\n    return `Shell:"
+    },
+    {
+      "name": "getUnameSR uses uname on Windows",
+      "find": "    return `${osVersion()} ${osRelease()}`",
+      "replace": "    return `${osType()} ${osRelease()}`"
+    },
+    {
+      "name": "worktree drops the stash warning",
+      "find": "isWorktree ? WORKTREE_STASH_WARNING : null,",
+      "replace": "null,"
+    },
+    {
+      "name": "fast mode ships headless",
+      "find": "getAPIProvider() === 'firstParty' && !getIsNonInteractiveSession()",
+      "replace": "getAPIProvider() === 'firstParty'"
+    },
+    {
+      "name": "opus 5.5 cutoff falls through to opus 5",
+      "find": "  } else if (canonical.includes('claude-opus-5-5')) {\n    // Before the Opus 5 branch, same containment trap.\n    return 'June 2026'",
+      "replace": "  } else if (canonical.includes('claude-opus-5-5')) {\n    // Before the Opus 5 branch, same containment trap.\n    return 'May 2026'"
+    },
+    {
+      "name": "haiku 4 cutoff moves",
+      "find": "return 'February 2025'",
+      "replace": "return 'January 2025'"
+    },
+    {
+      "name": "sub-agent notes ignore the killswitch",
+      "find": "    isSubagentNotesEnabled(),\n    getSubagentBatchingNote(enabledToolNames),",
+      "replace": "    true,\n    getSubagentBatchingNote(enabledToolNames),"
+    },
+    {
+      "name": "scratchpad instructions ignore the killswitch",
+      "find": "  if (!isScratchpadEnabled()) {\n    return null\n  }",
+      "replace": "  if (false) {\n    return null\n  }"
+    },
+    {
+      "name": "fork-off multi-hop drops the fresh-agent clause",
+      "find": "` — it starts fresh, so give it a self-contained task description`",
+      "replace": "``"
+    }
+  ]
+}

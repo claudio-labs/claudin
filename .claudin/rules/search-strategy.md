@@ -43,10 +43,10 @@ src/
 │   ├── hooks/ (18)              ← React hooks for the loop (useCancelRequest, useTasksV2 …)
 │   ├── plans/ goal/ autoFix/           ← planning + self-correction
 │   └── scratchpad.ts            ← the per-session scratchpad dir (permissions only consumes it)
-├── providers/ (391)             ← provider abstraction (start here for provider issues)
-│   ├── presets/ (20)            ← activeProvider.ts (resolver), providerConfig.ts (presets, profile
+├── providers/ (433)             ← provider abstraction (start here for provider issues)
+│   ├── presets/ (25)            ← activeProvider.ts (resolver), providerConfig.ts (presets, profile
 │   │                              schema), providerProfiles, discovery, validation
-│   ├── shims/ (107)             ← openaiShim.ts is a BARREL; the Anthropic → OpenAI Chat
+│   ├── shims/ (126)             ← openaiShim.ts is a BARREL; the Anthropic → OpenAI Chat
 │   │                              Completions renderer is openaiShim/ (~4.9k lines), which also
 │   │                              holds the ten end-to-end suites that drive the barrel with a
 │   │                              stubbed fetch over __testutils__/shimHarness.ts. Also
@@ -63,7 +63,7 @@ src/
 │   │                              itself is agent/cache/ (→ cache.md)
 │   ├── ui/ (43)                 ← ProviderManager, ModelPicker, EffortPicker, OAuth flows
 │   └── (adding a preset? use the /add-provider-preset skill)
-├── tools/ (751)                 ← built-in tools, one dir per tool; entry is <Name>Tool.ts(x)
+├── tools/ (830)                 ← built-in tools, one dir per tool; entry is <Name>Tool.ts(x)
 │   ├── Tool.ts                  ← central type system: Tool, Tools, ToolUseContext, buildTool()
 │   ├── tools.ts                 ← dynamic registry (sandbox/plan/coordinator/MCP-aware)
 │   ├── BashTool/                ← shell execution, permissions, sandbox

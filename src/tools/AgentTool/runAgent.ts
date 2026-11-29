@@ -43,6 +43,7 @@ import type {
   UserMessage,
 } from 'src/shared/types/message.js'
 import { createAttachmentMessage } from 'src/agent/attachments/attachments.js'
+import type { Attachment } from 'src/agent/attachments/types.js'
 import { AbortError } from 'src/shared/errors.js'
 import {
   cloneFileStateCache,
@@ -58,6 +59,8 @@ import { registerFrontmatterHooks } from 'src/platform/lifecycleHooks/registerFr
 import { clearSessionHooks } from 'src/platform/lifecycleHooks/sessionHooks.js'
 import { executeSubagentStartHooks } from 'src/platform/lifecycleHooks/hooks.js'
 import { createUserMessage } from 'src/agent/messages/messages.js'
+import { extractNestedMemoryPathsFromMessages } from 'src/agent/queryHelpers.js'
+import { isLoggableMessage } from 'src/sessions/pure/logging.js'
 import { getAgentModel, type AgentModelAlias } from 'src/providers/model/agent.js'
 import { getDefaultEffortForModel, modelSupportsEffort, type EffortLevel } from 'src/providers/effort/effort.js'
 import {
@@ -282,6 +285,7 @@ export async function* runAgent({
   onQueryProgress,
   agentName,
   inheritedPlanSlug,
+  resumedHistory,
 }: {
   agentDefinition: AgentDefinition
   promptMessages: Message[]
@@ -357,6 +361,9 @@ export async function* runAgent({
    * sub-agent is eligible, the dossier from {slug}.dossier.json is injected
    * into initialMessages. Propagates through nested sub-agents (A → B → C). */
   inheritedPlanSlug?: string
+  /** Set by resumeAgent: the agent's own transcript, in its sidechain already.
+   * It goes first, and only what follows it is recorded. */
+  resumedHistory?: Message[]
 }): AsyncGenerator<Message, void> {
   // Track subagent usage for feature discovery
 
@@ -390,7 +397,15 @@ export async function* runAgent({
   const contextMessages: Message[] = forkContextMessages
     ? filterIncompleteToolCalls(forkContextMessages)
     : []
-  const initialMessages: Message[] = [...contextMessages, ...promptMessages]
+  const initialMessages: Message[] = [
+    ...(resumedHistory ?? []),
+    ...contextMessages,
+    ...promptMessages,
+  ]
+  // The spawn's setup a resumed history already holds is not attached again;
+  // what came after the spawn (a plan mode, an accepted plan) still is.
+  const historyHolds = (matches: (a: Attachment) => boolean): boolean =>
+    resumedHistory?.some(m => m.type === 'attachment' && matches(m.attachment)) ?? false
 
   // Plan dossier injection: when a parent session has an accepted plan,
   // load + revalidate the dossier and surface it to the sub-agent so it
@@ -407,7 +422,11 @@ export async function* runAgent({
   if (resolvedPlanSlug) {
     setAgentPlanSlug(agentId, resolvedPlanSlug)
   }
-  if (resolvedPlanSlug && forkContextMessages === undefined) {
+  if (
+    resolvedPlanSlug &&
+    forkContextMessages === undefined &&
+    !historyHolds(a => a.type === 'hook_additional_context' && a.hookName === 'PlanDossier')
+  ) {
     const dossier = await loadDossier(resolvedPlanSlug)
     if (dossier) {
       const revalidated = await revalidateDossier(dossier)
@@ -658,7 +677,7 @@ export async function* runAgent({
   }
 
   // Preload skills from agent frontmatter
-  const skillsToPreload = agentDefinition.skills ?? []
+  const skillsToPreload = resumedHistory ? [] : (agentDefinition.skills ?? [])
   if (skillsToPreload.length > 0) {
     const allSkills = await getSkillToolCommands(getProjectRoot())
 
@@ -752,11 +771,13 @@ export async function* runAgent({
   // reads as injected page content (#224, see subagentPlanMode.ts). Worded
   // from the child's real tool list, so an agent without ExitPlanMode is not
   // told to write a plan file with tools it does not have.
-  const planModeBrief = buildSubagentPlanModeAttachment({
-    mode: resolveAgentPermissionMode(permissionMode, agentPermissionMode),
-    agentId,
-    toolNames: new Set(allTools.map(t => t.name)),
-  })
+  const planModeBrief = historyHolds(a => a.type === 'plan_mode' && a.isSubAgent === true)
+    ? null
+    : buildSubagentPlanModeAttachment({
+        mode: resolveAgentPermissionMode(permissionMode, agentPermissionMode),
+        agentId,
+        toolNames: new Set(allTools.map(t => t.name)),
+      })
   if (planModeBrief) {
     initialMessages.push(createAttachmentMessage(planModeBrief))
   }
@@ -840,6 +861,14 @@ export async function* runAgent({
     agentToolUseContext.isTeammateOwnLoop = true
   }
 
+  // The rules its history already carries: the dedup set starts empty, so a
+  // resumed agent would attach each again on its next matching Read.
+  if (resumedHistory) {
+    for (const path of extractNestedMemoryPathsFromMessages(resumedHistory)) {
+      agentToolUseContext.loadedNestedMemoryPaths?.add(path)
+    }
+  }
+
   // Expose cache-safe params for background summarization (prompt cache sharing)
   if (onCacheSafeParams) {
     onCacheSafeParams({
@@ -853,8 +882,13 @@ export async function* runAgent({
 
   // Record initial messages before the query loop starts, plus the agentType
   // so resume can route correctly when subagent_type is omitted. Both writes
-  // are fire-and-forget — persistence failure shouldn't block the agent.
-  void recordSidechainTranscript(initialMessages, agentId).catch(_err =>
+  // are fire-and-forget — persistence failure shouldn't block the agent. A
+  // resume records only what follows the history, chained to its last entry.
+  void recordSidechainTranscript(
+    resumedHistory ? initialMessages.slice(resumedHistory.length) : initialMessages,
+    agentId,
+    resumedHistory ? (resumedHistory.at(-1)?.uuid ?? null) : undefined,
+  ).catch(_err =>
     logForDebugging(`Failed to record sidechain transcript: ${_err}`),
   )
   void writeAgentMetadata(agentId, {
@@ -892,7 +926,9 @@ export async function* runAgent({
         continue
       }
 
-      // Yield attachment messages (e.g., structured_output) without recording them
+      // Yield attachment messages (e.g., structured_output), and record the
+      // ones a transcript keeps (attachmentPersistence.ts): the next request
+      // carries them, and a resume rebuilds that request from the sidechain.
       if (message.type === 'attachment') {
         // Handle max turns reached signal from query.ts
         if (message.attachment.type === 'max_turns_reached') {
@@ -909,6 +945,12 @@ export async function* runAgent({
 )`,
           )
           break
+        }
+        if (isLoggableMessage(message)) {
+          await recordSidechainTranscript([message], agentId, lastRecordedUuid).catch(err =>
+            logForDebugging(`Failed to record sidechain transcript: ${err}`),
+          )
+          lastRecordedUuid = message.uuid
         }
         yield message
         continue

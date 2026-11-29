@@ -6,6 +6,7 @@ import {
   readMultiEnabledAtLoad,
   readPathsOf,
   recordedReadTargets,
+  singleEntryAsFilePath,
 } from 'src/tools/FileReadTool/readMulti.js'
 
 describe('recordedReadTargets', () => {
@@ -101,5 +102,28 @@ describe('readMultiEnabledAtLoad', () => {
       process.env[ENV] = value
       expect({ value, on: readMultiEnabledAtLoad() }).toEqual({ value, on: false })
     }
+  })
+})
+
+describe('singleEntryAsFilePath', () => {
+  test('file_path with the same one-entry file_paths is one Read, the other fields kept', () => {
+    expect(singleEntryAsFilePath({ file_path: '/a.ts', file_paths: ['/a.ts'], offset: 3 }, false)).toEqual({
+      file_path: '/a.ts',
+      offset: 3,
+    })
+  })
+
+  test('a lone one-entry file_paths becomes file_path', () => {
+    expect(singleEntryAsFilePath({ file_paths: ['/a.ts'] }, false)).toEqual({ file_path: '/a.ts' })
+  })
+
+  test('a different file_path beside it is left for the shape refusal', () => {
+    const input = { file_path: '/a.ts', file_paths: ['/b.ts'] }
+    expect(singleEntryAsFilePath(input, false)).toBe(input)
+  })
+
+  test('under globs a one-entry list stays a batch', () => {
+    const input = { file_path: '/a.ts', file_paths: ['/a.ts'] }
+    expect(singleEntryAsFilePath(input, true)).toBe(input)
   })
 })

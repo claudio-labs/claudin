@@ -579,6 +579,12 @@ describe('overview', () => {
     ])
   })
 
+  test('a wait a queued notice ended is counted as notified, with its time', () => {
+    const w = waitReport([call('WaitFor', { command: 'cat f', until: 'x' }, 'out\n[WaitFor: notified after 12.5s, 9 polls]')])
+    expect(w.reasons).toEqual([['notified', 1]])
+    expect(w.waitedMin).toBeCloseTo(12.5 / 60)
+  })
+
   test('a failed wait ends by error, whatever its text says', () => {
     const w = waitReport([call('WaitFor', { command: 'cat f' }, '[WaitFor: aborted after 2s, 1 polls]', { isError: true })])
     expect(w.reasons).toEqual([['error', 1]])

@@ -1,0 +1,148 @@
+{
+  "test": [
+    "src/providers/cache/promptCacheBreakDetection.cover.test.ts"
+  ],
+  "source": "src/providers/cache/promptCacheBreakDetection.ts",
+  "probes": [
+    {
+      "name": "label: a model switch names both models",
+      "find": "`model changed (${changes.previousModel} → ${changes.newModel})`",
+      "replace": "`model changed`"
+    },
+    {
+      "name": "label: a longer system prompt keeps its + sign",
+      "find": "? ` (+${charDelta} chars)`",
+      "replace": "? ` (${charDelta} chars)`"
+    },
+    {
+      "name": "label: a same-length system prompt carries no char count",
+      "find": "charDelta === 0\n",
+      "replace": "charDelta === -1\n"
+    },
+    {
+      "name": "label: a schema change with the same tool set says so",
+      "find": "' (tool prompt/schema changed, same tool set)'",
+      "replace": "''"
+    },
+    {
+      "name": "label: a removed tool is named",
+      "find": "        ...changes.removedTools.map(n => `-${n}`),\n",
+      "replace": ""
+    },
+    {
+      "name": "label: fast mode toggled",
+      "find": "parts.push('fast mode toggled')",
+      "replace": "void 0"
+    },
+    {
+      "name": "label: an empty previous global strategy reads none",
+      "find": "${changes.prevGlobalCacheStrategy || 'none'}",
+      "replace": "${changes.prevGlobalCacheStrategy}"
+    },
+    {
+      "name": "label: an empty new global strategy reads none",
+      "find": "${changes.newGlobalCacheStrategy || 'none'}",
+      "replace": "${changes.newGlobalCacheStrategy}"
+    },
+    {
+      "name": "label: cache_control is a cause only when the system text did not move",
+      "find": "      !changes.systemPromptChanged\n    ) {",
+      "replace": "      true\n    ) {"
+    },
+    {
+      "name": "label: cache_control is a cause only when the global strategy did not move",
+      "find": "      !changes.globalCacheStrategyChanged &&\n",
+      "replace": ""
+    },
+    {
+      "name": "label: a removed beta is named",
+      "find": "? `-${changes.removedBetas.join(',')}`",
+      "replace": "? ''"
+    },
+    {
+      "name": "label: auto mode toggled",
+      "find": "parts.push('auto mode toggled')",
+      "replace": "void 0"
+    },
+    {
+      "name": "label: overage state changed",
+      "find": "parts.push('overage state changed (TTL latched, no flip)')",
+      "replace": "void 0"
+    },
+    {
+      "name": "label: an unset effort reads default",
+      "find": "${changes.prevEffortValue || 'default'}",
+      "replace": "${changes.prevEffortValue}"
+    },
+    {
+      "name": "label: extra body params changed",
+      "find": "parts.push('extra body params changed')",
+      "replace": "void 0"
+    },
+    {
+      "name": "state: a same-length beta swap is a change",
+      "find": "sortedBetas.some((b, i) => b !== prev.betas[i])",
+      "replace": "false"
+    },
+    {
+      "name": "state: a re-described tool is recorded by name",
+      "find": "            changedToolSchemas.push(name)\n",
+      "replace": ""
+    },
+    {
+      "name": "state: a new tool is not also a re-described one",
+      "find": "          if (!prevToolSet.has(name)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "diff: a client-side change writes the prompt-state diff",
+      "find": "if (changes?.buildPrevDiffableContent) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "diff: each tool is written with its description and schema",
+      "find": "`${t.name}\\n  description: ${desc}\\n  input_schema: ${schema}`",
+      "replace": "`${t.name}`"
+    },
+    {
+      "name": "diff: the tools section is counted",
+      "find": "=== Tools (${tools.length}) ===",
+      "replace": "=== Tools ==="
+    },
+    {
+      "name": "strict: a re-described tool is marked ~",
+      "find": "      ...changes.changedToolSchemas.map(t => `~${t}`),\n",
+      "replace": ""
+    },
+    {
+      "name": "strict: a tools change with nothing to name is still reported",
+      "find": "parts.push(`tools changed${detail ? ` (${detail})` : ''}`)",
+      "replace": "if (detail) parts.push(`tools changed (${detail})`)"
+    },
+    {
+      "name": "server reason: no token count reads as the type alone",
+      "find": "    : { type }\n",
+      "replace": "    : { type, cacheMissedInputTokens: 0 }\n"
+    },
+    {
+      "name": "notifyCompaction resets the read baseline",
+      "find": "    state.prevCacheReadTokens = null\n",
+      "replace": ""
+    },
+    {
+      "name": "cleanupAgentTracking drops the agent's state",
+      "find": "  previousStateBySource.delete(agentId)\n",
+      "replace": ""
+    },
+    {
+      "name": "cleanupAgentTracking drops the agent's held bodies",
+      "find": "  wireBodies.delete(agentId)\n",
+      "replace": ""
+    },
+    {
+      "name": "recorder: the key set is bounded",
+      "find": "while (wireBodies.size >= MAX_TRACKED_SOURCES) {",
+      "replace": "while (false) {"
+    }
+  ]
+}

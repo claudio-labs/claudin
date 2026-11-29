@@ -543,6 +543,17 @@ describe('query loop: queued commands', () => {
     expect(getCommandQueue().map(c => c.value)).toEqual(['user prompt', 'other agent'])
   })
 
+  test('a bash-mode command queued during the tools passes the filter but stays queued', async () => {
+    enqueue({ value: 'ls', mode: 'bash' })
+    const probe = probeTool('Probe')
+    const run = await drive({
+      steps: [reply(toolUse('Probe')), reply(text('Finished.'))],
+      tools: [probe],
+    })
+    expect(run.terminal).toEqual({ reason: 'completed' })
+    expect(getCommandQueue().map(c => c.value)).toEqual(['ls'])
+  })
+
   test('a model error after draining still reports the consumed commands completed', async () => {
     const lifecycle: Array<[string, string]> = []
     setCommandLifecycleListener((uuid, state) => lifecycle.push([uuid, state]))

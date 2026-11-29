@@ -1,0 +1,128 @@
+{
+  "test": [
+    "src/tools/AgentTool/runAgent.test.ts"
+  ],
+  "source": "src/tools/AgentTool/runAgent.ts",
+  "probes": [
+    {
+      "name": "transcript subdir: not routed",
+      "find": "  if (transcriptSubdir) {\n    setAgentTranscriptSubdir(agentId, transcriptSubdir)\n  }\n",
+      "replace": ""
+    },
+    {
+      "name": "fork context: the parent's unanswered call is kept",
+      "find": "    ? filterIncompleteToolCalls(forkContextMessages)\n",
+      "replace": "    ? forkContextMessages\n"
+    },
+    {
+      "name": "plan slug: not held during the run",
+      "find": "  if (resolvedPlanSlug) {\n    setAgentPlanSlug(agentId, resolvedPlanSlug)\n  }\n",
+      "replace": ""
+    },
+    {
+      "name": "dossier: a fork gets one too",
+      "find": "    resolvedPlanSlug &&\n    forkContextMessages === undefined &&\n",
+      "replace": "    resolvedPlanSlug &&\n"
+    },
+    {
+      "name": "read state: a handed-in state is ignored",
+      "find": "    readFileState ??\n    (forkContextMessages",
+      "replace": "    (forkContextMessages"
+    },
+    {
+      "name": "context: an explicit userContext is stripped too",
+      "find": "    agentDefinition.omitClaudeMd && !override?.userContext\n",
+      "replace": "    agentDefinition.omitClaudeMd\n"
+    },
+    {
+      "name": "context: git status kept",
+      "find": "    ? systemContextNoGit\n",
+      "replace": "    ? baseSystemContext\n"
+    },
+    {
+      "name": "context: the kill-switch reaches an agent without omitMemoryIndexes",
+      "find": "      agentDefinition.omitMemoryIndexes === true &&\n      isEnvTruthy(",
+      "replace": "      isEnvTruthy("
+    },
+    {
+      "name": "app state: the resolved mode is not applied",
+      "find": "    if (resolvedMode !== toolPermissionContext.mode) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "app state: allowedTools drops the cliArg rules",
+      "find": "          cliArg: state.toolPermissionContext.alwaysAllowRules.cliArg,\n",
+      "replace": ""
+    },
+    {
+      "name": "app state: an unchanged state is copied",
+      "find": "      return state\n    }\n    return {\n",
+      "replace": "      return { ...state }\n    }\n    return {\n"
+    },
+    {
+      "name": "abort: swallowed",
+      "find": "    if (agentAbortController.signal.aborted) {\n      throw new AbortError()\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "hooks: SubagentStart context dropped",
+      "find": "      additionalContexts.push(...hookResult.additionalContexts)\n",
+      "replace": ""
+    },
+    {
+      "name": "hooks: frontmatter hooks not cleared",
+      "find": "    if (agentDefinition.hooks) {\n      clearSessionHooks(rootSetAppState, agentId)\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "skills: the plugin prefix is not tried",
+      "find": "    if (hasCommand(qualifiedName, allSkills)) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "skills: no suffix match",
+      "find": "  const match = allSkills.find(cmd => cmd.name.endsWith(suffix))\n",
+      "replace": "  const match = undefined\n"
+    },
+    {
+      "name": "mcp: a shared server is cleaned up",
+      "find": "    let isNewlyCreated = false\n",
+      "replace": "    let isNewlyCreated = true\n"
+    },
+    {
+      "name": "mcp: agent tools not deduped by name",
+      "find": "uniqBy([...resolvedTools, ...agentMcpTools], 'name')",
+      "replace": "[...resolvedTools, ...agentMcpTools]"
+    },
+    {
+      "name": "options: exact tools are filtered",
+      "find": "      ? { resolvedTools: availableTools, allowedAgentTypes: undefined }\n",
+      "replace": "      ? resolveRunTools(agentDefinition, availableTools, isAsync, toolFilter)\n"
+    },
+    {
+      "name": "options: child agent types not scoped",
+      "find": "      declaredAllowedAgentTypes,\n    ),\n",
+      "replace": "      undefined,\n    ),\n"
+    },
+    {
+      "name": "loop: max turns signal yielded",
+      "find": "          break\n        }\n        if (isLoggableMessage(message)) {\n",
+      "replace": "        }\n        if (isLoggableMessage(message)) {\n"
+    },
+    {
+      "name": "callback: runs for any agent",
+      "find": "    if (isBuiltInAgent(agentDefinition) && agentDefinition.callback) {\n",
+      "replace": "    if (agentDefinition.callback) {\n"
+    },
+    {
+      "name": "finally: todos entry kept",
+      "find": "      return { ...prev, todos }\n",
+      "replace": "      return prev\n"
+    },
+    {
+      "name": "system prompt: no default fallback",
+      "find": "      [DEFAULT_AGENT_PROMPT],\n",
+      "replace": "      ['broken'],\n"
+    }
+  ]
+}

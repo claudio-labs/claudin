@@ -64,7 +64,6 @@ import { getGlobalConfig } from 'src/platform/config/config.js'
 import {
   remove as removeFromQueue,
   getCommandsByMaxPriority,
-  isSlashCommand,
 } from 'src/agent/messageQueueManager.js'
 import { notifyCommandLifecycle } from 'src/commands/commandLifecycle.js'
 import { headlessProfilerCheckpoint } from 'src/platform/headlessProfiler.js'
@@ -89,6 +88,7 @@ import { buildQueryConfig } from 'src/agent/query/config.js'
 import { productionDeps, type QueryDeps } from 'src/agent/query/deps.js'
 import { selectTurnModel } from 'src/agent/query/turnModel.js'
 import { toolMessagesForNextRequest } from 'src/agent/query/toolResultMessages.js'
+import { drainsMidTurn, isInlineNotificationMode } from 'src/agent/query/midTurnDrain.js'
 import type { Terminal, Continue } from './query/transitions.js'
 import { feature } from 'bun:bundle'
 import {
@@ -1126,8 +1126,9 @@ async function* queryLoop(
     //
     // Slash commands are excluded from mid-turn drain — they must go through
     // processSlashCommand after the turn ends (via useQueueProcessor), not be
-    // sent to the model as text. Bash-mode commands are already excluded by
-    // INLINE_NOTIFICATION_MODES in getQueuedCommandAttachments.
+    // sent to the model as text. Bash-mode commands pass the filter but stay
+    // queued: only isInlineNotificationMode's modes become attachments
+    // (midTurnDrain.ts).
     //
     // Agent scoping: the queue is a process-global singleton shared by the
     // coordinator and all in-process subagents. Each loop drains only what's
@@ -1141,13 +1142,7 @@ async function* queryLoop(
     const currentAgentId = toolUseContext.agentId
     const queuedCommandsSnapshot = getCommandsByMaxPriority(
       sleepRan ? 'later' : 'next',
-    ).filter(cmd => {
-      if (isSlashCommand(cmd)) return false
-      if (isMainThread) return cmd.agentId === undefined
-      // Subagents only drain task-notifications addressed to them — never
-      // user prompts, even if someone stamps an agentId on one.
-      return cmd.mode === 'task-notification' && cmd.agentId === currentAgentId
-    })
+    ).filter(cmd => drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }))
 
     for await (const attachment of getAttachmentMessages(
       null,
@@ -1163,8 +1158,8 @@ async function* queryLoop(
 
     // Remove only commands that were actually consumed as attachments.
     // Prompt and task-notification commands are converted to attachments above.
-    const consumedCommands = queuedCommandsSnapshot.filter(
-      cmd => cmd.mode === 'prompt' || cmd.mode === 'task-notification',
+    const consumedCommands = queuedCommandsSnapshot.filter(cmd =>
+      isInlineNotificationMode(cmd.mode),
     )
     if (consumedCommands.length > 0) {
       for (const cmd of consumedCommands) {

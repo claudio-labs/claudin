@@ -928,7 +928,7 @@ export function readReport(calls: Call[]) {
 // Overview
 // ---------------------------------------------------------------------------
 
-const WAITFOR_STATUS_RE = /\[WaitFor: (match|settled|timeout|aborted) after ([\d.]+)s/
+const WAITFOR_STATUS_RE = /\[WaitFor: (match|settled|timeout|aborted|notified) after ([\d.]+)s/
 const CI_POLL_RE = /\bgh\s+(?:pr|run)\b/
 
 /**
