@@ -43,6 +43,7 @@ import type {
   UserMessage,
 } from 'src/shared/types/message.js'
 import { createAttachmentMessage } from 'src/agent/attachments/attachments.js'
+import type { Attachment } from 'src/agent/attachments/types.js'
 import { AbortError } from 'src/shared/errors.js'
 import {
   cloneFileStateCache,
@@ -284,7 +285,7 @@ export async function* runAgent({
   onQueryProgress,
   agentName,
   inheritedPlanSlug,
-  resumedMessageCount,
+  resumedHistory,
 }: {
   agentDefinition: AgentDefinition
   promptMessages: Message[]
@@ -360,13 +361,9 @@ export async function* runAgent({
    * sub-agent is eligible, the dossier from {slug}.dossier.json is injected
    * into initialMessages. Propagates through nested sub-agents (A → B → C). */
   inheritedPlanSlug?: string
-  /** Set by resumeAgent: how many of `promptMessages` are the agent's own
-   * transcript. They are in its sidechain already, after a spawn setup (plan
-   * dossier, skill preloads, plan brief) that ran then and is in them, so a
-   * resume records only what follows and runs that setup no second time —
-   * the request then starts with the bytes the agent's last one sent, and its
-   * cache reads back (census 11-28: 5 of 5 warm continuations rewrote it). */
-  resumedMessageCount?: number
+  /** Set by resumeAgent: the agent's own transcript, in its sidechain already.
+   * It goes first, and only what follows it is recorded. */
+  resumedHistory?: Message[]
 }): AsyncGenerator<Message, void> {
   // Track subagent usage for feature discovery
 
@@ -400,8 +397,15 @@ export async function* runAgent({
   const contextMessages: Message[] = forkContextMessages
     ? filterIncompleteToolCalls(forkContextMessages)
     : []
-  const initialMessages: Message[] = [...contextMessages, ...promptMessages]
-  const isResume = resumedMessageCount !== undefined
+  const initialMessages: Message[] = [
+    ...(resumedHistory ?? []),
+    ...contextMessages,
+    ...promptMessages,
+  ]
+  // The spawn's setup a resumed history already holds is not attached again;
+  // what came after the spawn (a plan mode, an accepted plan) still is.
+  const historyHolds = (matches: (a: Attachment) => boolean): boolean =>
+    resumedHistory?.some(m => m.type === 'attachment' && matches(m.attachment)) ?? false
 
   // Plan dossier injection: when a parent session has an accepted plan,
   // load + revalidate the dossier and surface it to the sub-agent so it
@@ -418,7 +422,11 @@ export async function* runAgent({
   if (resolvedPlanSlug) {
     setAgentPlanSlug(agentId, resolvedPlanSlug)
   }
-  if (resolvedPlanSlug && forkContextMessages === undefined && !isResume) {
+  if (
+    resolvedPlanSlug &&
+    forkContextMessages === undefined &&
+    !historyHolds(a => a.type === 'hook_additional_context' && a.hookName === 'PlanDossier')
+  ) {
     const dossier = await loadDossier(resolvedPlanSlug)
     if (dossier) {
       const revalidated = await revalidateDossier(dossier)
@@ -669,7 +677,7 @@ export async function* runAgent({
   }
 
   // Preload skills from agent frontmatter
-  const skillsToPreload = isResume ? [] : (agentDefinition.skills ?? [])
+  const skillsToPreload = resumedHistory ? [] : (agentDefinition.skills ?? [])
   if (skillsToPreload.length > 0) {
     const allSkills = await getSkillToolCommands(getProjectRoot())
 
@@ -763,7 +771,7 @@ export async function* runAgent({
   // reads as injected page content (#224, see subagentPlanMode.ts). Worded
   // from the child's real tool list, so an agent without ExitPlanMode is not
   // told to write a plan file with tools it does not have.
-  const planModeBrief = isResume
+  const planModeBrief = historyHolds(a => a.type === 'plan_mode' && a.isSubAgent === true)
     ? null
     : buildSubagentPlanModeAttachment({
         mode: resolveAgentPermissionMode(permissionMode, agentPermissionMode),
@@ -855,10 +863,8 @@ export async function* runAgent({
 
   // The rules its history already carries: the dedup set starts empty, so a
   // resumed agent would attach each again on its next matching Read.
-  if (isResume) {
-    for (const path of extractNestedMemoryPathsFromMessages(
-      initialMessages.slice(0, resumedMessageCount),
-    )) {
+  if (resumedHistory) {
+    for (const path of extractNestedMemoryPathsFromMessages(resumedHistory)) {
       agentToolUseContext.loadedNestedMemoryPaths?.add(path)
     }
   }
@@ -879,9 +885,9 @@ export async function* runAgent({
   // are fire-and-forget — persistence failure shouldn't block the agent. A
   // resume records only what follows the history, chained to its last entry.
   void recordSidechainTranscript(
-    isResume ? initialMessages.slice(resumedMessageCount) : initialMessages,
+    resumedHistory ? initialMessages.slice(resumedHistory.length) : initialMessages,
     agentId,
-    isResume ? (initialMessages[resumedMessageCount - 1]?.uuid ?? null) : undefined,
+    resumedHistory ? (resumedHistory.at(-1)?.uuid ?? null) : undefined,
   ).catch(_err =>
     logForDebugging(`Failed to record sidechain transcript: ${_err}`),
   )
@@ -922,7 +928,7 @@ export async function* runAgent({
 
       // Yield attachment messages (e.g., structured_output), and record the
       // ones a transcript keeps (attachmentPersistence.ts): the next request
-      // carries them, so a resume rebuilt without them rewrote the cache.
+      // carries them, and a resume rebuilds that request from the sidechain.
       if (message.type === 'attachment') {
         // Handle max turns reached signal from query.ts
         if (message.attachment.type === 'max_turns_reached') {

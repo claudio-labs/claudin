@@ -27,8 +27,8 @@
     },
     {
       "name": "history: the new prompt is not appended",
-      "find": "      createUserMessage({ content: prompt }),\n",
-      "replace": ""
+      "find": "    promptMessages: [createUserMessage({ content: prompt })],\n",
+      "replace": "    promptMessages: [],\n"
     },
     {
       "name": "worktree: a file counts as one",

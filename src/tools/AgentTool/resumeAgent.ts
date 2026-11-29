@@ -186,10 +186,8 @@ export async function resumeAgentBackground({
 
   const runAgentParams: Parameters<typeof runAgent>[0] = {
     agentDefinition: selectedAgent,
-    promptMessages: [
-      ...resumedMessages,
-      createUserMessage({ content: prompt }),
-    ],
+    promptMessages: [createUserMessage({ content: prompt })],
+    resumedHistory: resumedMessages,
     toolUseContext,
     canUseTool,
     isAsync: true,
@@ -201,8 +199,6 @@ export async function resumeAgentBackground({
     ),
     model: undefined,
     inheritedPlanSlug: parentPlanSlug,
-    // The transcript part of promptMessages: recorded already, setup done.
-    resumedMessageCount: resumedMessages.length,
     // Fork resume: pass parent's system prompt (cache-identical prefix).
     // Non-fork: undefined → runAgent recomputes under wrapWithCwd so
     // getCwd() sees resumedWorktreePath.

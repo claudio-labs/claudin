@@ -41,6 +41,7 @@ import { createAgentId } from 'src/shared/data/uuid.js'
 import type { AgentId } from 'src/shared/types/ids.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
 import type { Tool, Tools } from 'src/tools/Tool.js'
+import type { CacheSafeParams } from 'src/agent/coordinator/forkedAgent.js'
 
 useRunAgentHarness()
 
@@ -257,9 +258,10 @@ describe('(d) a resume brings what changed since the spawn', () => {
     expect(count(first.requests[0]!.wire.join('\n'), 'plan mode')).toBe(0)
   })
 
+  // The first runs carry a loop attachment, so the history holds one that is neither.
   test('an agent spawned in default mode and resumed in plan mode is told it is in plan mode', async () => {
-    const tool = plainProbe()
-    const first = await driveAgent({ script: [{ text: 'first done' }], tools: [tool], parent: resumingParent(tool) })
+    const tool = attachmentProbe()
+    const first = await driveAgent({ script: ONE_TOOL_ROUND, tools: [tool], parent: resumingParent(tool) })
     const model = await resumed(first.agentId, tool, { mode: 'plan' })
     expect(model.requests.length).toBe(1)
     expect(count(model.requests[0]!.wire.join('\n'), 'plan mode')).toBeGreaterThan(0)
@@ -275,13 +277,40 @@ describe('(d) a resume brings what changed since the spawn', () => {
       capturedAt: new Date().toISOString(),
       entries: [],
     })
-    const tool = plainProbe()
-    const first = await driveAgent({ script: [{ text: 'first done' }], tools: [tool], parent: resumingParent(tool) })
+    const tool = attachmentProbe()
+    const first = await driveAgent({ script: ONE_TOOL_ROUND, tools: [tool], parent: resumingParent(tool) })
     expect(count(first.requests[0]!.wire.join('\n'), '<plan-dossier>')).toBe(0)
     const parentAgent = createAgentId()
     setAgentPlanSlug(parentAgent, slug)
     planSlugsOf.push(parentAgent)
     const model = await resumed(first.agentId, tool, { parentAgentId: parentAgent })
     expect(count(model.requests[0]!.wire.join('\n'), '<plan-dossier>')).toBe(1)
+  })
+
+  test('the rules its history carries seed the dedup, so a Read does not attach them again', async () => {
+    const rule = '/repo/.claudin/rules/typescript.md'
+    const history = [
+      createAttachmentMessage({
+        type: 'nested_memory',
+        path: rule,
+        displayPath: '.claudin/rules/typescript.md',
+        content: { path: rule, type: 'Project', content: 'Prefer named exports.' } as never,
+      }),
+    ]
+    const seeded = (resumedHistory?: typeof history) => {
+      let paths: string[] = []
+      return driveAgent({
+        script: [{ text: 'done' }],
+        tools: [plainProbe()],
+        params: {
+          resumedHistory,
+          onCacheSafeParams: (p: CacheSafeParams) => {
+            paths = [...(p.toolUseContext.loadedNestedMemoryPaths ?? [])]
+          },
+        },
+      }).then(() => paths)
+    }
+    expect(await seeded()).not.toContain(rule)
+    expect(await seeded(history)).toContain(rule)
   })
 })

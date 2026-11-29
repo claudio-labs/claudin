@@ -21,8 +21,8 @@
     },
     {
       "name": "dossier: a fork gets one too",
-      "find": "  if (resolvedPlanSlug && forkContextMessages === undefined && !isResume) {\n",
-      "replace": "  if (resolvedPlanSlug && !isResume) {\n"
+      "find": "    resolvedPlanSlug &&\n    forkContextMessages === undefined &&\n",
+      "replace": "    resolvedPlanSlug &&\n"
     },
     {
       "name": "read state: a handed-in state is ignored",
