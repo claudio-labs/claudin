@@ -201,6 +201,8 @@ export async function resumeAgentBackground({
     ),
     model: undefined,
     inheritedPlanSlug: parentPlanSlug,
+    // The transcript part of promptMessages: recorded already, setup done.
+    resumedMessageCount: resumedMessages.length,
     // Fork resume: pass parent's system prompt (cache-identical prefix).
     // Non-fork: undefined → runAgent recomputes under wrapWithCwd so
     // getCwd() sees resumedWorktreePath.

@@ -58,6 +58,8 @@ import { registerFrontmatterHooks } from 'src/platform/lifecycleHooks/registerFr
 import { clearSessionHooks } from 'src/platform/lifecycleHooks/sessionHooks.js'
 import { executeSubagentStartHooks } from 'src/platform/lifecycleHooks/hooks.js'
 import { createUserMessage } from 'src/agent/messages/messages.js'
+import { extractNestedMemoryPathsFromMessages } from 'src/agent/queryHelpers.js'
+import { isLoggableMessage } from 'src/sessions/pure/logging.js'
 import { getAgentModel, type AgentModelAlias } from 'src/providers/model/agent.js'
 import { getDefaultEffortForModel, modelSupportsEffort, type EffortLevel } from 'src/providers/effort/effort.js'
 import {
@@ -282,6 +284,7 @@ export async function* runAgent({
   onQueryProgress,
   agentName,
   inheritedPlanSlug,
+  resumedMessageCount,
 }: {
   agentDefinition: AgentDefinition
   promptMessages: Message[]
@@ -357,6 +360,13 @@ export async function* runAgent({
    * sub-agent is eligible, the dossier from {slug}.dossier.json is injected
    * into initialMessages. Propagates through nested sub-agents (A → B → C). */
   inheritedPlanSlug?: string
+  /** Set by resumeAgent: how many of `promptMessages` are the agent's own
+   * transcript. They are in its sidechain already, after a spawn setup (plan
+   * dossier, skill preloads, plan brief) that ran then and is in them, so a
+   * resume records only what follows and runs that setup no second time —
+   * the request then starts with the bytes the agent's last one sent, and its
+   * cache reads back (census 11-28: 5 of 5 warm continuations rewrote it). */
+  resumedMessageCount?: number
 }): AsyncGenerator<Message, void> {
   // Track subagent usage for feature discovery
 
@@ -391,6 +401,7 @@ export async function* runAgent({
     ? filterIncompleteToolCalls(forkContextMessages)
     : []
   const initialMessages: Message[] = [...contextMessages, ...promptMessages]
+  const isResume = resumedMessageCount !== undefined
 
   // Plan dossier injection: when a parent session has an accepted plan,
   // load + revalidate the dossier and surface it to the sub-agent so it
@@ -407,7 +418,7 @@ export async function* runAgent({
   if (resolvedPlanSlug) {
     setAgentPlanSlug(agentId, resolvedPlanSlug)
   }
-  if (resolvedPlanSlug && forkContextMessages === undefined) {
+  if (resolvedPlanSlug && forkContextMessages === undefined && !isResume) {
     const dossier = await loadDossier(resolvedPlanSlug)
     if (dossier) {
       const revalidated = await revalidateDossier(dossier)
@@ -658,7 +669,7 @@ export async function* runAgent({
   }
 
   // Preload skills from agent frontmatter
-  const skillsToPreload = agentDefinition.skills ?? []
+  const skillsToPreload = isResume ? [] : (agentDefinition.skills ?? [])
   if (skillsToPreload.length > 0) {
     const allSkills = await getSkillToolCommands(getProjectRoot())
 
@@ -752,11 +763,13 @@ export async function* runAgent({
   // reads as injected page content (#224, see subagentPlanMode.ts). Worded
   // from the child's real tool list, so an agent without ExitPlanMode is not
   // told to write a plan file with tools it does not have.
-  const planModeBrief = buildSubagentPlanModeAttachment({
-    mode: resolveAgentPermissionMode(permissionMode, agentPermissionMode),
-    agentId,
-    toolNames: new Set(allTools.map(t => t.name)),
-  })
+  const planModeBrief = isResume
+    ? null
+    : buildSubagentPlanModeAttachment({
+        mode: resolveAgentPermissionMode(permissionMode, agentPermissionMode),
+        agentId,
+        toolNames: new Set(allTools.map(t => t.name)),
+      })
   if (planModeBrief) {
     initialMessages.push(createAttachmentMessage(planModeBrief))
   }
@@ -840,6 +853,16 @@ export async function* runAgent({
     agentToolUseContext.isTeammateOwnLoop = true
   }
 
+  // The rules its history already carries: the dedup set starts empty, so a
+  // resumed agent would attach each again on its next matching Read.
+  if (isResume) {
+    for (const path of extractNestedMemoryPathsFromMessages(
+      initialMessages.slice(0, resumedMessageCount),
+    )) {
+      agentToolUseContext.loadedNestedMemoryPaths.add(path)
+    }
+  }
+
   // Expose cache-safe params for background summarization (prompt cache sharing)
   if (onCacheSafeParams) {
     onCacheSafeParams({
@@ -853,8 +876,13 @@ export async function* runAgent({
 
   // Record initial messages before the query loop starts, plus the agentType
   // so resume can route correctly when subagent_type is omitted. Both writes
-  // are fire-and-forget — persistence failure shouldn't block the agent.
-  void recordSidechainTranscript(initialMessages, agentId).catch(_err =>
+  // are fire-and-forget — persistence failure shouldn't block the agent. A
+  // resume records only what follows the history, chained to its last entry.
+  void recordSidechainTranscript(
+    isResume ? initialMessages.slice(resumedMessageCount) : initialMessages,
+    agentId,
+    isResume ? (initialMessages[resumedMessageCount - 1]?.uuid ?? null) : undefined,
+  ).catch(_err =>
     logForDebugging(`Failed to record sidechain transcript: ${_err}`),
   )
   void writeAgentMetadata(agentId, {
@@ -892,7 +920,9 @@ export async function* runAgent({
         continue
       }
 
-      // Yield attachment messages (e.g., structured_output) without recording them
+      // Yield attachment messages (e.g., structured_output), and record the
+      // ones a transcript keeps (attachmentPersistence.ts): the next request
+      // carries them, so a resume rebuilt without them rewrote the cache.
       if (message.type === 'attachment') {
         // Handle max turns reached signal from query.ts
         if (message.attachment.type === 'max_turns_reached') {
@@ -909,6 +939,12 @@ export async function* runAgent({
 )`,
           )
           break
+        }
+        if (isLoggableMessage(message)) {
+          await recordSidechainTranscript([message], agentId, lastRecordedUuid).catch(err =>
+            logForDebugging(`Failed to record sidechain transcript: ${err}`),
+          )
+          lastRecordedUuid = message.uuid
         }
         yield message
         continue

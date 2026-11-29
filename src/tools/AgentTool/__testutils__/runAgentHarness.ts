@@ -28,12 +28,7 @@ import {
   scriptedModel,
   stubTool,
 } from 'src/agent/cache/__testutils__/loopHarness.js'
-import {
-  createUserMessage,
-  filterOrphanedThinkingOnlyMessages,
-  filterUnresolvedToolUses,
-  filterWhitespaceOnlyAssistantMessages,
-} from 'src/agent/messages/messages.js'
+import { createUserMessage } from 'src/agent/messages/messages.js'
 import { clearRevalidateCache } from 'src/agent/planDossier.js'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
 import { _resetCacheProfileForTesting } from 'src/agent/cache/cacheProfile.js'
@@ -42,7 +37,6 @@ import type { CacheSafeParams } from 'src/agent/coordinator/forkedAgent.js'
 import { resetCommandQueue } from 'src/agent/messageQueueManager.js'
 import {
   flushSessionStorage,
-  getAgentTranscript,
   getAgentTranscriptPath,
   getProjectDir,
   resetProjectFlushStateForTesting,
@@ -403,44 +397,6 @@ export async function driveAgent(opts: DriveOptions): Promise<AgentRun> {
     parent,
     error,
   }
-}
-
-/** resumeAgent.ts's rebuild, verbatim: what a SendMessage continuation starts from. */
-export async function rebuildLikeResume(agentId: AgentId): Promise<Message[]> {
-  const transcript = await getAgentTranscript(agentId)
-  if (!transcript) throw new Error(`no transcript for ${agentId}`)
-  return filterWhitespaceOnlyAssistantMessages(
-    filterOrphanedThinkingOnlyMessages(filterUnresolvedToolUses(transcript.messages)),
-  )
-}
-
-/** First run + resumed run, the way resumeAgentBackground calls runAgent again. */
-export async function runThenResume(opts: {
-  tools: readonly Tool[]
-  firstScript: readonly ModelStep[]
-  inheritedPlanSlug?: string
-  beforeFirstRequest?: (index: number) => void
-  betweenRuns?: () => void | Promise<void>
-}) {
-  const agentId = createAgentId()
-  const first = await driveAgent({
-    agentId,
-    promptMessages: [createUserMessage({ content: 'first task' })],
-    script: opts.firstScript,
-    tools: opts.tools,
-    inheritedPlanSlug: opts.inheritedPlanSlug,
-    beforeRequest: opts.beforeFirstRequest,
-  })
-  await opts.betweenRuns?.()
-  const rebuilt = await rebuildLikeResume(agentId)
-  const resumed = await driveAgent({
-    agentId,
-    promptMessages: [...rebuilt, createUserMessage({ content: 'follow-up via SendMessage' })],
-    script: [{ text: 'follow-up done' }],
-    tools: opts.tools,
-    inheritedPlanSlug: opts.inheritedPlanSlug,
-  })
-  return { agentId, first, rebuilt, resumed }
 }
 
 // ---------------------------------------------------------------------------

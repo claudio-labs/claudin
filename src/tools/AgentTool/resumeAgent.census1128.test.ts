@@ -10,12 +10,16 @@
  *   (c) the resume records the whole rebuilt history again, so the sidechain
  *       holds every uuid twice.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
 // AgentTool first: agentToolUtils <-> AgentTool form an init cycle (see
 // agentToolUtils.test.ts).
 import 'src/tools/AgentTool/AgentTool.js'
 import { resumeAgentBackground } from 'src/tools/AgentTool/resumeAgent.js'
+import { GENERAL_PURPOSE_AGENT } from 'src/tools/AgentTool/built-in/generalPurposeAgent.js'
+import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js'
+import * as commands from 'src/commands/commands.js'
+import type { Command } from 'src/shared/types/command.js'
 import {
   type AgentRun,
   driveAgent,
@@ -44,9 +48,11 @@ useRunAgentHarness()
 
 const outputs: string[] = []
 const planSlugsOf: AgentId[] = []
+const spies: Array<{ mockRestore: () => void }> = []
 afterEach(async () => {
   for (const id of outputs.splice(0)) await cleanupTaskOutput(id)
   for (const id of planSlugsOf.splice(0)) clearAgentPlanSlug(id)
+  for (const spy of spies.splice(0)) spy.mockRestore()
 })
 
 const attachmentProbe = (): Tool =>
@@ -69,7 +75,7 @@ const attachmentProbe = (): Tool =>
 const ONE_TOOL_ROUND: ModelStep[] = [{ tools: [{ name: PROBE, input: {} }] }, { text: 'first done' }]
 
 /** The parent a SendMessage continuation runs under: its MCP pool carries the probe. */
-function resumingParent(tool: Tool, opts: { mode?: string; agentId?: AgentId } = {}) {
+function resumingParent(tool: Tool, opts: { mode?: string; agentId?: AgentId; agents?: AgentDefinition[] } = {}) {
   const base = getDefaultAppState()
   return makeParentContext([tool] as Tools, {
     appState: {
@@ -77,17 +83,22 @@ function resumingParent(tool: Tool, opts: { mode?: string; agentId?: AgentId } =
       toolPermissionContext: { ...base.toolPermissionContext, mode: opts.mode ?? base.toolPermissionContext.mode },
       mcp: { ...base.mcp, tools: [tool] },
     } as never,
+    agents: opts.agents,
     overrides: opts.agentId ? ({ agentId: opts.agentId } as never) : undefined,
   })
 }
 
-async function resumed(agentId: AgentId, tool: Tool, opts: { mode?: string; parentAgentId?: AgentId } = {}) {
+async function resumed(
+  agentId: AgentId,
+  tool: Tool,
+  opts: { mode?: string; parentAgentId?: AgentId; agents?: AgentDefinition[] } = {},
+) {
   const model = installScriptedModel([{ text: 'follow-up done' }], [tool] as Tools)
   outputs.push(agentId)
   await resumeAgentBackground({
     agentId,
     prompt: 'follow-up via SendMessage',
-    toolUseContext: resumingParent(tool, { mode: opts.mode, agentId: opts.parentAgentId }),
+    toolUseContext: resumingParent(tool, { mode: opts.mode, agentId: opts.parentAgentId, agents: opts.agents }),
     canUseTool: (async (_t: unknown, input: unknown) => ({ behavior: 'allow', updatedInput: input })) as never,
   })
   for (let i = 0; i < 500; i++) {
@@ -132,6 +143,19 @@ describe('(a) a loop attachment survives into the resumed request', () => {
     const first = await driveAgent({ script: ONE_TOOL_ROUND, tools: [tool] })
     const model = await resumed(first.agentId, tool)
     expect(prefixBreak(first, model.requests)).toBeNull()
+  })
+
+  test('an attachment the transcript does not keep is not written and does not become a parent', async () => {
+    const tool = stubTool({
+      name: PROBE,
+      result: PROBE_RESULT,
+      newMessages: () => [createAttachmentMessage({ type: 'structured_output', data: { ok: true } })],
+    })
+    const first = await driveAgent({ script: ONE_TOOL_ROUND, tools: [tool] })
+    const entries = await readSidechain(first.agentId)
+    expect(entries.some(e => e.type === 'attachment')).toBe(false)
+    const uuids = new Set(entries.flatMap(e => (e.uuid ? [e.uuid] : [])))
+    expect(entries.filter(e => e.parentUuid && !uuids.has(e.parentUuid))).toEqual([])
   })
 
   test('the sidechain chain stays whole: every parentUuid names a recorded entry', async () => {
@@ -204,5 +228,26 @@ describe('(b) a resume does not run the spawn setup again', () => {
     expect(firstBriefs).toBeGreaterThan(0)
     const model = await resumed(first.agentId, tool, { mode: 'plan' })
     expect(count(model.requests[0]!.wire.join('\n'), 'plan mode')).toBe(firstBriefs)
+  })
+
+  test("the first resumed request carries the agent's preloaded skill once", async () => {
+    const helper = {
+      type: 'prompt',
+      name: 'helper',
+      description: 'helper',
+      progressMessage: 'loading',
+      contentLength: 11,
+      source: 'projectSettings',
+      loadedFrom: 'skills',
+      isHidden: false,
+      getPromptForCommand: async () => [{ type: 'text', text: 'HELPER BODY' }],
+    } as unknown as Command
+    spies.push(spyOn(commands, 'getSkillToolCommands').mockResolvedValue([helper]))
+    const withSkill = { ...GENERAL_PURPOSE_AGENT, skills: ['helper'] } as AgentDefinition
+    const tool = plainProbe()
+    const first = await driveAgent({ script: [{ text: 'first done' }], tools: [tool], agentDefinition: withSkill })
+    expect(count(first.requests[0]!.wire.join('\n'), 'HELPER BODY')).toBe(1)
+    const model = await resumed(first.agentId, tool, { agents: [withSkill] })
+    expect(count(model.requests[0]!.wire.join('\n'), 'HELPER BODY')).toBe(1)
   })
 })
