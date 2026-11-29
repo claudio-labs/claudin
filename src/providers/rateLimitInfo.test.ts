@@ -375,6 +375,15 @@ describe("isQuotaExhaustedError — Google's quota bodies", () => {
   test("OpenAI's insufficient_quota keeps its meaning", () => {
     expect(isQuotaExhaustedError(makeError({ message: `429 ${QUOTA_WORDING}` }))).toBe(true)
   })
+
+  // withRetry sleeps getRetryAfterMs; without the body's delay a per-minute
+  // quota got exponential backoff and spent attempts on the same 429.
+  test("the retry sleeps Google's RetryInfo when no header says otherwise", () => {
+    expect(getRetryAfterMs(perMinute, NOW)).toBe(56_000)
+    expect(
+      getRetryAfterMs({ ...perMinute, headers: new Headers({ 'retry-after': '3' }) }, NOW),
+    ).toBe(3_000)
+  })
 })
 
 describe('getRateLimitResetDelayMs', () => {
