@@ -1,12 +1,10 @@
-// Census re-run 11-29, finding 6: WaitFor kept the main thread waiting after
-// background agents had ended — 11.8, 8.9 and 15.4 min in one 11-28 session,
-// ~60 min over 6 waits since 10-01 — because its loop never looks at the
-// queue the next tool round drains (query.ts), so the agent's notice could
-// not reach the model until the wait timed out.
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+// A wait ends when its thread has what the next tool round would deliver
+// (midTurnDrain.ts), and only then.
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
+import * as queue from 'src/agent/messageQueueManager.js'
 import { enqueue, enqueuePendingNotification, resetCommandQueue } from 'src/agent/messageQueueManager.js'
 import { queuePendingMessage } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js'
 import { getAgentPendingMessageAttachments } from 'src/agent/attachments/pipeline.js'
@@ -14,7 +12,7 @@ import { getAgentPendingMessageAttachments } from 'src/agent/attachments/pipelin
 function makeCtx(agentId?: string): ToolUseContext {
   return {
     abortController: new AbortController(),
-    getAppState: () => ({}),
+    getAppState: () => ({ tasks: {} }),
     setAppState: () => {},
     options: {},
     ...(agentId ? { agentId } : {}),
@@ -37,21 +35,19 @@ afterEach(() => resetCommandQueue())
 
 async function waitWith(enqueueIt: () => void, agentId?: string) {
   setTimeout(enqueueIt, 300)
-  const started = Date.now()
   const { data } = await WaitForTool.call(
-    { command: 'echo waiting', until: 'NEVER_MATCHES', interval_s: 0.2, timeout_s: 4, description: 'd' },
+    { command: 'echo waiting', until: 'NEVER_MATCHES', interval_s: 0.2, timeout_s: 2, description: 'd' },
     makeCtx(agentId),
   )
-  return { data, ms: Date.now() - started }
+  return data
 }
 
 describe('WaitFor returns when its thread has a notice to read', () => {
   test('a background agent finishing ends the main thread wait', async () => {
-    const { data, ms } = await waitWith(() =>
+    const data = await waitWith(() =>
       enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next' }),
     )
-    expect(ms).toBeLessThan(2000)
-    expect(data.reason as string).toBe('notified')
+    expect(data.reason).toBe('notified')
     expect(data.matched).toBe(false)
     expect(data.output).toContain('waiting')
   }, 10_000)
@@ -64,50 +60,48 @@ describe('WaitFor returns when its thread has a notice to read', () => {
       makeCtx(),
     )
     expect(Date.now() - started).toBeLessThan(1500)
-    expect(data.reason as string).toBe('notified')
+    expect(data.reason).toBe('notified')
   }, 10_000)
 
   test('a notice already queued when the wait starts ends it at once', async () => {
     enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next' })
-    const { data } = await waitWith(() => {})
-    expect(data.reason as string).toBe('notified')
+    const data = await waitWith(() => {})
+    expect(data.reason).toBe('notified')
     // Before the first poll, which could block for the wait's whole budget.
     expect(data.polls).toBe(0)
     expect(data.output).toBe('')
   }, 10_000)
 
   test('a prompt the user typed meanwhile ends the main thread wait', async () => {
-    const { data, ms } = await waitWith(() => enqueue({ value: 'stop waiting', mode: 'prompt' }))
-    expect(ms).toBeLessThan(2000)
-    expect(data.reason as string).toBe('notified')
+    const data = await waitWith(() => enqueue({ value: 'stop waiting', mode: 'prompt' }))
+    expect(data.reason).toBe('notified')
   }, 10_000)
 
   test("a notice addressed to a sub-agent ends that sub-agent's wait", async () => {
-    const { data, ms } = await waitWith(
+    const data = await waitWith(
       () =>
         enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next', agentId: 'agent-x' as never }),
       'agent-x',
     )
-    expect(ms).toBeLessThan(2000)
-    expect(data.reason as string).toBe('notified')
+    expect(data.reason).toBe('notified')
   }, 10_000)
 
   test('control: a later-priority notice (drained only at turn end) does not end it', async () => {
-    const { data } = await waitWith(() =>
+    const data = await waitWith(() =>
       enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'later' }),
     )
     expect(data.reason).toBe('timeout')
   }, 10_000)
 
   test('control: a notice addressed to a sub-agent does not end the main thread wait', async () => {
-    const { data } = await waitWith(() =>
+    const data = await waitWith(() =>
       enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next', agentId: 'agent-x' as never }),
     )
     expect(data.reason).toBe('timeout')
   }, 10_000)
 
   test("control: a prompt typed meanwhile does not end a sub-agent's wait", async () => {
-    const { data } = await waitWith(() => enqueue({ value: 'stop waiting', mode: 'prompt' }), 'agent-x')
+    const data = await waitWith(() => enqueue({ value: 'stop waiting', mode: 'prompt' }), 'agent-x')
     expect(data.reason).toBe('timeout')
   }, 10_000)
 
@@ -115,13 +109,39 @@ describe('WaitFor returns when its thread has a notice to read', () => {
   // mid-turn passes the drain filter but is never consumed, so waking on it
   // would end every later wait at once until the turn ends.
   test('control: a bash-mode command queued meanwhile does not end it', async () => {
-    const { data } = await waitWith(() => enqueue({ value: 'ls', mode: 'bash' }))
+    const data = await waitWith(() => enqueue({ value: 'ls', mode: 'bash' }))
     expect(data.reason).toBe('timeout')
   }, 10_000)
 
   test('control: a slash command typed meanwhile does not end it', async () => {
-    const { data } = await waitWith(() => enqueue({ value: '/model', mode: 'prompt' }))
+    const data = await waitWith(() => enqueue({ value: '/model', mode: 'prompt' }))
     expect(data.reason).toBe('timeout')
+  }, 10_000)
+
+  test('every pause unsubscribes from the queue, however it ends', async () => {
+    let live = 0
+    const subscribe = queue.subscribeToCommandQueue
+    const spy = spyOn(queue, 'subscribeToCommandQueue').mockImplementation(listener => {
+      live++
+      const unsubscribe = subscribe(listener)
+      return () => {
+        live--
+        unsubscribe()
+      }
+    })
+    try {
+      // Pauses that time out, then one a notice cuts short.
+      setTimeout(() => enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next' }), 700)
+      const { data } = await WaitForTool.call(
+        { command: 'echo waiting', until: 'NEVER_MATCHES', interval_s: 0.2, timeout_s: 4, description: 'd' },
+        makeCtx(),
+      )
+      expect(data.reason).toBe('notified')
+      expect(spy.mock.calls.length).toBeGreaterThan(1)
+      expect(live).toBe(0)
+    } finally {
+      spy.mockRestore()
+    }
   }, 10_000)
 })
 
@@ -156,12 +176,10 @@ describe("a sub-agent's wait and the messages sent to it", () => {
   test('a message sent to the running sub-agent ends its wait', async () => {
     const { ctx, setAppState } = subAgentCtx()
     setTimeout(() => queuePendingMessage(AGENT, 'parent says: stop waiting', setAppState as never), 300)
-    const started = Date.now()
     const { data } = await WaitForTool.call(
-      { command: 'echo waiting', until: 'NEVER_MATCHES', interval_s: 0.2, timeout_s: 4, description: 'd' },
+      { command: 'echo waiting', until: 'NEVER_MATCHES', interval_s: 0.2, timeout_s: 2, description: 'd' },
       ctx,
     )
-    expect(data.reason as string).toBe('notified')
-    expect(Date.now() - started).toBeLessThan(2000)
+    expect(data.reason).toBe('notified')
   }, 10_000)
 })

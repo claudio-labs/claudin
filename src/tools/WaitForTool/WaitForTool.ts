@@ -19,18 +19,17 @@
  * call time, so one that settings.json applies later still caps the waits.
  *
  * A wait also ends when its thread has something to read: a background task's
- * notice, a Monitor event or a prompt typed meanwhile — what the next tool
- * round drains (midTurnDrain.ts). Nothing reaches the model while a tool
- * runs, so on 2026-11-28 a main thread sat 11.8, 8.9 and 15.4 minutes in
- * three waits after the agents it waited on had ended (~60 minutes over six
- * such waits since 10-01); the last one was ended by the user.
+ * notice, a Monitor event, a prompt typed meanwhile or a message sent to the
+ * sub-agent — what the next tool round delivers (midTurnDrain.ts). Nothing
+ * reaches the model while a tool runs: on 2026-11-28 a main thread waited 36
+ * minutes in three waits on agents that had already ended.
  */
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import React from 'react'
 import { z } from 'zod/v4'
 import { buildTool, type ToolDef, type ValidationResult } from 'src/tools/Tool.js'
 import { subscribeToCommandQueue } from 'src/agent/messageQueueManager.js'
-import { hasMidTurnNotice, type DrainThread } from 'src/agent/query/midTurnDrain.js'
+import { drainThreadOf, hasMidTurnNotice } from 'src/agent/query/midTurnDrain.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { exec } from 'src/shared/proc/Shell.js'
 import {
@@ -103,13 +102,13 @@ const outputSchema = lazySchema(() =>
 type OutputSchema = ReturnType<typeof outputSchema>
 type Output = z.infer<OutputSchema>
 
-/** Resolves after `ms`, on abort, or as soon as `thread` has a notice to read. */
-function delay(ms: number, signal: AbortSignal, thread: DrainThread): Promise<void> {
+/** Resolves after `ms`, on abort, or as soon as the queue gives `hasNotice` one. */
+function delay(ms: number, signal: AbortSignal, hasNotice: () => boolean): Promise<void> {
   return new Promise(resolve => {
     if (signal.aborted) return resolve()
     const timer = setTimeout(done, ms)
     const unsubscribe = subscribeToCommandQueue(() => {
-      if (hasMidTurnNotice(thread)) done()
+      if (hasNotice()) done()
     })
     function done(): void {
       clearTimeout(timer)
@@ -294,12 +293,11 @@ export const WaitForTool = buildTool({
 
     const startedAt = Date.now()
     const remaining = () => timeoutMs - (Date.now() - startedAt)
-    // A notice for this thread ends the wait after the poll in flight; one that
-    // arrives during the pause wakes it, so that poll comes at once.
-    const thread: DrainThread = {
-      isMainThread: toolUseContext.agentId === undefined,
-      agentId: toolUseContext.agentId,
-    }
+    // A notice for this thread ends the wait, checked before the first poll and
+    // after each one; one that arrives during a pause cuts it short for one
+    // more poll, which may still match `until`.
+    const thread = drainThreadOf(toolUseContext.agentId)
+    const hasNotice = () => hasMidTurnNotice(thread, toolUseContext.getAppState)
 
     if (setup) {
       await runOnce(setup, signal, Math.max(1000, remaining()))
@@ -308,10 +306,11 @@ export const WaitForTool = buildTool({
     let output = ''
     let polls = 0
     let stableSince = startedAt
-    let reason: Output['reason'] = 'timeout'
+    // The first poll could block for the whole budget.
+    let reason: Output['reason'] = hasNotice() ? 'notified' : 'timeout'
     let matched = false
 
-    while (!signal.aborted) {
+    while (reason !== 'notified' && !signal.aborted) {
       const budget = remaining()
       // A poll launched with a sliver of budget is killed by exec's own
       // timeout and would answer "Command timed out after 0.0s" in place of
@@ -337,12 +336,12 @@ export const WaitForTool = buildTool({
         }
       }
       output = next
-      if (hasMidTurnNotice(thread)) {
+      if (hasNotice()) {
         reason = 'notified'
         break
       }
       if (remaining() <= 0) break
-      await delay(Math.min(intervalMs, Math.max(0, remaining())), signal, thread)
+      await delay(Math.min(intervalMs, Math.max(0, remaining())), signal, hasNotice)
     }
     if (signal.aborted && !matched && reason !== 'settled') reason = 'aborted'
 

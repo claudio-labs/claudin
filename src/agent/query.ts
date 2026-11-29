@@ -1126,8 +1126,9 @@ async function* queryLoop(
     //
     // Slash commands are excluded from mid-turn drain — they must go through
     // processSlashCommand after the turn ends (via useQueueProcessor), not be
-    // sent to the model as text. Bash-mode commands are already excluded by
-    // INLINE_NOTIFICATION_MODES in getQueuedCommandAttachments.
+    // sent to the model as text. Bash-mode commands pass the filter but stay
+    // queued: only isInlineNotificationMode's modes become attachments
+    // (midTurnDrain.ts).
     //
     // Agent scoping: the queue is a process-global singleton shared by the
     // coordinator and all in-process subagents. Each loop drains only what's

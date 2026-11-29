@@ -1,24 +1,31 @@
 /**
- * What a tool round hands the model from the command queue, in one place.
- *
- * After each tool round the loop drains the queue into attachments
- * (query.ts): task notices, Monitor events and prompts typed meanwhile reach
- * the model in the same turn. WaitFor asks the same question while it polls,
- * so a wait ends when there is something to deliver instead of blocking it —
- * on 2026-11-28 a main thread sat 36 minutes in three waits after the
- * background agents it waited on had ended, because nothing reaches the model
- * while a tool runs.
+ * What a tool round hands the model besides the tool results, in one place:
+ * query.ts drains it, pipeline.ts renders it, and WaitFor ends a wait when
+ * there is some.
  */
 import { getCommandsByMaxPriority, isSlashCommand } from 'src/agent/messageQueueManager.js'
 import type { AgentId } from 'src/shared/types/ids.js'
 import type { QueuedCommand } from 'src/shared/types/textInputTypes.js'
+import type { AppState } from 'src/terminal/state/AppState.js'
 
 export type DrainThread = {
   isMainThread: boolean
   agentId: AgentId | undefined
 }
 
-const INLINE_NOTIFICATION_MODES: ReadonlySet<string> = new Set(['prompt', 'task-notification'])
+/**
+ * The thread a tool runs in, from its context's agentId. query.ts tells the
+ * main thread by querySource instead; every other loop runs in a context
+ * createSubagentContext gave an agentId, so the two agree.
+ */
+export function drainThreadOf(agentId: AgentId | undefined): DrainThread {
+  return { isMainThread: agentId === undefined, agentId }
+}
+
+const INLINE_NOTIFICATION_MODES: ReadonlySet<QueuedCommand['mode']> = new Set([
+  'prompt',
+  'task-notification',
+])
 
 /**
  * The modes a drain turns into attachments. Any other mode it takes stays
@@ -41,9 +48,20 @@ export function drainsMidTurn(cmd: QueuedCommand, thread: DrainThread): boolean 
   return cmd.mode === 'task-notification' && cmd.agentId === thread.agentId
 }
 
-/** Whether the next tool round would hand `thread` something to read. */
-export function hasMidTurnNotice(thread: DrainThread): boolean {
-  return getCommandsByMaxPriority('next').some(
+/**
+ * Whether the next tool round would hand `thread` something to read: a queued
+ * notice or prompt, or a message sent to a sub-agent (SendMessage, a prompt
+ * typed in its view), which waits on its task in AppState, not in the queue
+ * (pipeline.ts getAgentPendingMessageAttachments).
+ */
+export function hasMidTurnNotice(
+  thread: DrainThread,
+  getAppState?: () => Pick<AppState, 'tasks'>,
+): boolean {
+  const queued = getCommandsByMaxPriority('next').some(
     cmd => drainsMidTurn(cmd, thread) && isInlineNotificationMode(cmd.mode),
   )
+  if (queued || thread.agentId === undefined || !getAppState) return queued
+  const task = getAppState().tasks[thread.agentId]
+  return task?.type === 'local_agent' && task.pendingMessages.length > 0
 }
