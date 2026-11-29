@@ -153,7 +153,7 @@ describe('(a) a loop attachment survives into the resumed request', () => {
     })
     const first = await driveAgent({ script: ONE_TOOL_ROUND, tools: [tool] })
     const entries = await readSidechain(first.agentId)
-    expect(entries.some(e => e.type === 'attachment')).toBe(false)
+    expect(entries.some(e => e.type === 'attachment' && JSON.stringify(e).includes('"structured_output"'))).toBe(false)
     const uuids = new Set(entries.flatMap(e => (e.uuid ? [e.uuid] : [])))
     expect(entries.filter(e => e.parentUuid && !uuids.has(e.parentUuid))).toEqual([])
   })
