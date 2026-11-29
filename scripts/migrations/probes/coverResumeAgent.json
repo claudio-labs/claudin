@@ -1,0 +1,134 @@
+{
+  "test": [
+    "src/tools/AgentTool/resumeAgent.test.ts",
+    "src/tools/AgentTool/resumeAgent.cover.test.ts"
+  ],
+  "source": "src/tools/AgentTool/resumeAgent.ts",
+  "probes": [
+    {
+      "name": "no transcript: not refused",
+      "find": "  if (!transcript) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "history: unresolved tool uses kept",
+      "find": "      filterUnresolvedToolUses(transcript.messages),\n",
+      "replace": "      transcript.messages,\n"
+    },
+    {
+      "name": "history: orphaned thinking kept",
+      "find": "    filterOrphanedThinkingOnlyMessages(\n",
+      "replace": "    ((m) => m)(\n"
+    },
+    {
+      "name": "history: whitespace-only assistants kept",
+      "find": "  const resumedMessages = filterWhitespaceOnlyAssistantMessages(\n",
+      "replace": "  const resumedMessages = ((m) => m)(\n"
+    },
+    {
+      "name": "history: the new prompt is not appended",
+      "find": "      createUserMessage({ content: prompt }),\n",
+      "replace": ""
+    },
+    {
+      "name": "worktree: a file counts as one",
+      "find": "s => (s.isDirectory() ? meta.worktreePath : undefined)",
+      "replace": "() => meta.worktreePath"
+    },
+    {
+      "name": "worktree: mtime not bumped",
+      "find": "    await fsp.utimes(resumedWorktreePath, now, now)\n",
+      "replace": ""
+    },
+    {
+      "name": "worktree: cwd not overridden",
+      "find": "    resumedWorktreePath ? runWithCwdOverride(resumedWorktreePath, fn) : fn()\n",
+      "replace": "    fn()\n"
+    },
+    {
+      "name": "worktree: read state resolved against the parent cwd",
+      "find": "      resumedWorktreePath ?? getCwd(),\n",
+      "replace": "      getCwd(),\n"
+    },
+    {
+      "name": "worktree: not re-persisted",
+      "find": "    worktreePath: resumedWorktreePath,\n",
+      "replace": ""
+    },
+    {
+      "name": "worktree: not in the notification",
+      "find": "          resumedWorktreePath ? { worktreePath: resumedWorktreePath } : {},\n",
+      "replace": "          {},\n"
+    },
+    {
+      "name": "fork: the rendered prompt is ignored",
+      "find": "      forkParentSystemPrompt = toolUseContext.renderedSystemPrompt\n",
+      "replace": "      forkParentSystemPrompt = undefined\n"
+    },
+    {
+      "name": "fork: the wrong main-thread agent",
+      "find": "            a => a.agentType === appState.agent,\n",
+      "replace": "            a => a.agentType !== appState.agent,\n"
+    },
+    {
+      "name": "fork: customSystemPrompt dropped",
+      "find": "        customSystemPrompt: toolUseContext.options.customSystemPrompt,\n",
+      "replace": "        customSystemPrompt: undefined,\n"
+    },
+    {
+      "name": "fork: appendSystemPrompt dropped",
+      "find": "        appendSystemPrompt: toolUseContext.options.appendSystemPrompt,\n      })\n",
+      "replace": "        appendSystemPrompt: undefined,\n      })\n"
+    },
+    {
+      "name": "fork: an unbuilt prompt is not refused",
+      "find": "    if (!forkParentSystemPrompt) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "fork: exact tools not requested",
+      "find": "  ...(isResumedFork && { useExactTools: true }),\n",
+      "replace": ""
+    },
+    {
+      "name": "non-fork: the parent's tools reused",
+      "find": "    : assembleToolPool(workerPermissionContext, appState.mcp.tools)\n",
+      "replace": "    : toolUseContext.options.tools\n"
+    },
+    {
+      "name": "plan slug: a nested resume drops its caller's",
+      "find": "    ? getAgentPlanSlug(toolUseContext.agentId)\n",
+      "replace": "    ? undefined\n"
+    },
+    {
+      "name": "tool filter: old metadata resumes with the sync filter",
+      "find": "    toolFilter: meta?.toolFilter ?? 'async',\n",
+      "replace": "    toolFilter: meta?.toolFilter ?? 'sync',\n"
+    },
+    {
+      "name": "metadata: description not re-persisted",
+      "find": "    description: meta?.description,\n",
+      "replace": ""
+    },
+    {
+      "name": "ui: the recorded description is ignored",
+      "find": "  const uiDescription = meta?.description ?? '(resumed)'\n",
+      "replace": "  const uiDescription = '(resumed)'\n"
+    },
+    {
+      "name": "task: not nested under the resumer",
+      "find": "    parentAgentId: toolUseContext.agentId,\n",
+      "replace": ""
+    },
+    {
+      "name": "run: the task's abort controller not passed",
+      "find": "              abortController: agentBackgroundTask.abortController!,\n            },\n",
+      "replace": "            },\n"
+    },
+    {
+      "name": "run: a new agent id",
+      "find": "              agentId: asAgentId(agentBackgroundTask.agentId),\n",
+      "replace": ""
+    }
+  ]
+}
