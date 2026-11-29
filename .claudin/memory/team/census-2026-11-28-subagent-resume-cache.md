@@ -1,6 +1,6 @@
 ---
 name: census-2026-11-28-subagent-resume-cache
-description: Census 11-27..28 (claudin + ferrous-dns, 6,677 paired uses, $402.90) — every warm SendMessage continuation of a finished sub-agent re-wrote its cache (5 of 5 since 11-01), because runAgent.ts never recorded loop attachments in the sidechain; an unlabeled rewrite at the cache floor; fresh sub-agents had no scratchpad path; re-run 11-29: WaitFor sat ~60 min on agents that had ended; all fixed on fix/census-2026-11-28 (11-29), `then` for sub-agents not pursued
+description: Census 11-27..28 (claudin + ferrous-dns, 6,677 paired uses, $402.90) — every warm SendMessage continuation of a finished sub-agent re-wrote its cache (5 of 5 since 11-01), because runAgent.ts never recorded loop attachments in the sidechain; an unlabeled rewrite at the cache floor; fresh sub-agents had no scratchpad path; re-run 11-29: WaitFor sat ~60 min on agents that had ended; all fixed in PR #375 (fix/census-2026-11-28, 11-29), `then` for sub-agents not pursued
 type: project
 expires: 2027-01-28
 ---
@@ -89,7 +89,7 @@ the scratchpad, now gone. Since 10-01: 6 such calls in 4 sessions, all ended wit
 task-notification that `query.ts:1139-1150` drains only between tool calls, and
 `WaitForTool.ts:294-322` stops only on a match, settle, timeout or abort.
 
-**Fixed on `fix/census-2026-11-28` (2026-11-29, local, not pushed):**
+**Fixed on `fix/census-2026-11-28` (2026-11-29, PR #375):**
 - **Resume:** runAgent records the loop attachments a transcript keeps (`isLoggableMessage`), and
   advances the chain only for those. resumeAgent passes the history as `resumedHistory`, so a
   resume records only what follows it, chained to its last entry, and skips the skill preloads.
