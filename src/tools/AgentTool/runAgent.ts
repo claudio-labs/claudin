@@ -859,7 +859,7 @@ export async function* runAgent({
     for (const path of extractNestedMemoryPathsFromMessages(
       initialMessages.slice(0, resumedMessageCount),
     )) {
-      agentToolUseContext.loadedNestedMemoryPaths.add(path)
+      agentToolUseContext.loadedNestedMemoryPaths?.add(path)
     }
   }
 
