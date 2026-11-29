@@ -120,24 +120,27 @@ describe('WaitFor returns when its thread has a notice to read', () => {
 
   test('every pause unsubscribes from the queue, however it ends', async () => {
     let live = 0
+    let pauses = 0
     const subscribe = queue.subscribeToCommandQueue
     const spy = spyOn(queue, 'subscribeToCommandQueue').mockImplementation(listener => {
       live++
       const unsubscribe = subscribe(listener)
+      // The first pause runs out its timer; the notice cuts the second short.
+      if (++pauses === 2) {
+        setTimeout(() => enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next' }), 0)
+      }
       return () => {
         live--
         unsubscribe()
       }
     })
     try {
-      // Pauses that time out, then one a notice cuts short.
-      setTimeout(() => enqueuePendingNotification({ value: NOTICE, mode: 'task-notification', priority: 'next' }), 700)
       const { data } = await WaitForTool.call(
         { command: 'echo waiting', until: 'NEVER_MATCHES', interval_s: 0.2, timeout_s: 4, description: 'd' },
         makeCtx(),
       )
       expect(data.reason).toBe('notified')
-      expect(spy.mock.calls.length).toBeGreaterThan(1)
+      expect(pauses).toBe(2)
       expect(live).toBe(0)
     } finally {
       spy.mockRestore()
