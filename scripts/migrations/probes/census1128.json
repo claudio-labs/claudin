@@ -4,7 +4,7 @@
     "src/providers/cache/promptCacheBreakDetection.cover.test.ts",
     "src/agent/compact/microCompact.timebased-flipback.test.ts",
     "src/agent/prompts/prompts.subagentScratchpad.test.ts",
-    "src/tools/FileReadTool/readMulti.singleEntry.test.ts",
+    "src/tools/FileReadTool/readMulti.test.ts",
     "src/tools/WaitForTool/WaitForTool.notify.test.ts",
     "src/agent/query/midTurnDrain.test.ts",
     "src/agent/query.loop.test.ts",
@@ -30,18 +30,18 @@
     },
     {
       "name": "floor: a small write counts as a rewrite",
-      "find": "      cacheCreationTokens >= MIN_CACHE_MISS_TOKENS &&\n      cacheReadTokens < expectedRead * 0.95 &&\n",
-      "replace": "      cacheReadTokens < expectedRead * 0.95 &&\n"
+      "find": "      cacheCreationTokens >= MIN_CACHE_MISS_TOKENS &&\n      fellShort(expectedRead)\n",
+      "replace": "      fellShort(expectedRead)\n"
     },
     {
       "name": "floor: losing under 5% counts as a rewrite",
-      "find": "      cacheReadTokens < expectedRead * 0.95 &&\n",
-      "replace": ""
+      "find": "const READ_HOLD_RATIO = 0.95\n",
+      "replace": "const READ_HOLD_RATIO = 1\n"
     },
     {
       "name": "floor: losing under the minimum counts as a rewrite",
-      "find": "      expectedRead - cacheReadTokens >= MIN_CACHE_MISS_TOKENS\n",
-      "replace": "      true\n"
+      "find": "      baseline - cacheReadTokens >= MIN_CACHE_MISS_TOKENS\n",
+      "replace": "      baseline - cacheReadTokens >= 0\n"
     },
     {
       "name": "floor: a read drop is labeled as a floor rewrite",
@@ -86,20 +86,20 @@
     {
       "name": "WaitFor: a notice never ends the wait",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "      if (hasMidTurnNotice(thread)) {\n        reason = 'notified'\n        break\n      }\n",
+      "find": "      if (hasNotice()) {\n        reason = 'notified'\n        break\n      }\n",
       "replace": ""
     },
     {
       "name": "WaitFor: a notice does not wake the pause",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "      if (hasMidTurnNotice(thread)) done()\n",
+      "find": "      if (hasNotice()) done()\n",
       "replace": ""
     },
     {
       "name": "WaitFor: a sub-agent waits as the main thread",
-      "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "      isMainThread: toolUseContext.agentId === undefined,\n",
-      "replace": "      isMainThread: true,\n"
+      "source": "src/agent/query/midTurnDrain.ts",
+      "find": "  return { isMainThread: agentId === undefined, agentId }\n",
+      "replace": "  return { isMainThread: true, agentId }\n"
     },
     {
       "name": "drain: slash commands are drained mid-turn",
@@ -134,8 +134,8 @@
     {
       "name": "inline modes: bash-mode commands become attachments",
       "source": "src/agent/query/midTurnDrain.ts",
-      "find": "new Set(['prompt', 'task-notification'])",
-      "replace": "new Set(['prompt', 'task-notification', 'bash'])"
+      "find": "  'prompt',\n  'task-notification',\n])",
+      "replace": "  'prompt',\n  'task-notification',\n  'bash',\n])"
     },
     {
       "name": "query: the loop drains everything queued",
@@ -170,38 +170,86 @@
     {
       "name": "resume (c): the whole history is recorded again",
       "source": "src/tools/AgentTool/runAgent.ts",
-      "find": "    isResume ? initialMessages.slice(resumedMessageCount) : initialMessages,\n",
+      "find": "    resumedHistory ? initialMessages.slice(resumedHistory.length) : initialMessages,\n",
       "replace": "    initialMessages,\n"
     },
     {
       "name": "resume (c): the follow-up starts a new chain",
       "source": "src/tools/AgentTool/runAgent.ts",
-      "find": "    isResume ? (initialMessages[resumedMessageCount - 1]?.uuid ?? null) : undefined,\n",
+      "find": "    resumedHistory ? (resumedHistory.at(-1)?.uuid ?? null) : undefined,\n",
       "replace": "    undefined,\n"
     },
     {
       "name": "resume (b): the dossier is attached again",
       "source": "src/tools/AgentTool/runAgent.ts",
-      "find": "  if (resolvedPlanSlug && forkContextMessages === undefined && !isResume) {\n",
-      "replace": "  if (resolvedPlanSlug && forkContextMessages === undefined) {\n"
+      "find": "    !historyHolds(a => a.type === 'hook_additional_context' && a.hookName === 'PlanDossier')\n",
+      "replace": "    true\n"
     },
     {
       "name": "resume (b): the plan brief is attached again",
       "source": "src/tools/AgentTool/runAgent.ts",
-      "find": "  const planModeBrief = isResume\n    ? null\n    : buildSubagentPlanModeAttachment({",
-      "replace": "  const planModeBrief = false\n    ? null\n    : buildSubagentPlanModeAttachment({"
+      "find": "  const planModeBrief = historyHolds(a => a.type === 'plan_mode' && a.isSubAgent === true)\n",
+      "replace": "  const planModeBrief = false\n"
     },
     {
       "name": "resume: resumeAgent does not say it is a resume",
       "source": "src/tools/AgentTool/resumeAgent.ts",
-      "find": "    resumedMessageCount: resumedMessages.length,\n",
+      "find": "    resumedHistory: resumedMessages,\n",
       "replace": ""
     },
     {
       "name": "resume (b): the skills are preloaded again",
       "source": "src/tools/AgentTool/runAgent.ts",
-      "find": "  const skillsToPreload = isResume ? [] : (agentDefinition.skills ?? [])\n",
+      "find": "  const skillsToPreload = resumedHistory ? [] : (agentDefinition.skills ?? [])\n",
       "replace": "  const skillsToPreload = agentDefinition.skills ?? []\n"
+    },
+    {
+      "name": "WaitFor: a notice already queued lets the first poll run",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  let reason: Output['reason'] = hasNotice() ? 'notified' : 'timeout'\n",
+      "replace": "  let reason: Output['reason'] = 'timeout'\n"
+    },
+    {
+      "name": "WaitFor: a pause stays subscribed",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      clearTimeout(timer)\n      unsubscribe()\n",
+      "replace": "      clearTimeout(timer)\n"
+    },
+    {
+      "name": "notice: a message sent to a sub-agent is not counted",
+      "source": "src/agent/query/midTurnDrain.ts",
+      "find": "  return task?.type === 'local_agent' && task.pendingMessages.length > 0\n",
+      "replace": "  return false\n"
+    },
+    {
+      "name": "notice: WaitFor never asks about the sub-agent's task",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "hasMidTurnNotice(thread, toolUseContext.getAppState)",
+      "replace": "hasMidTurnNotice(thread)"
+    },
+    {
+      "name": "resume (d): a brief from another type counts as held",
+      "source": "src/tools/AgentTool/runAgent.ts",
+      "find": "historyHolds(a => a.type === 'plan_mode' && a.isSubAgent === true)",
+      "replace": "historyHolds(() => true)"
+    },
+    {
+      "name": "resume (d): a dossier is held whatever the history has",
+      "source": "src/tools/AgentTool/runAgent.ts",
+      "find": "historyHolds(a => a.type === 'hook_additional_context' && a.hookName === 'PlanDossier')",
+      "replace": "historyHolds(() => true)"
+    },
+    {
+      "name": "resume: the rule dedup is not seeded",
+      "source": "src/tools/AgentTool/runAgent.ts",
+      "find": "      agentToolUseContext.loadedNestedMemoryPaths?.add(path)\n",
+      "replace": ""
+    },
+    {
+      "name": "query: a bash-mode command is consumed with the rest",
+      "source": "src/agent/query.ts",
+      "find": "    const consumedCommands = queuedCommandsSnapshot.filter(cmd =>\n      isInlineNotificationMode(cmd.mode),\n    )\n",
+      "replace": "    const consumedCommands = queuedCommandsSnapshot\n"
     }
   ]
 }
