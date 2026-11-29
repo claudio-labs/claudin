@@ -3,7 +3,7 @@
 // ~60 min over 6 waits since 10-01 — because its loop never looks at the
 // queue the next tool round drains (query.ts), so the agent's notice could
 // not reach the model until the wait timed out.
-import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
@@ -21,8 +21,15 @@ function makeCtx(agentId?: string): ToolUseContext {
 
 const NOTICE = '<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n</task-notification>'
 
+// The shell reads MACRO.VERSION; one an earlier file left is kept whole.
+const macroHost = globalThis as { MACRO?: Record<string, unknown> }
+let definedMacro = false
 beforeAll(() => {
-  ;(globalThis as unknown as { MACRO: { VERSION: string } }).MACRO = { VERSION: 'test' }
+  definedMacro = macroHost.MACRO === undefined
+  macroHost.MACRO ??= { VERSION: 'test' }
+})
+afterAll(() => {
+  if (definedMacro) delete macroHost.MACRO
 })
 afterEach(() => resetCommandQueue())
 

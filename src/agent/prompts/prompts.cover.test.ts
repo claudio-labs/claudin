@@ -54,20 +54,23 @@ import {
   withoutSystemPromptMarkers,
 } from 'src/agent/prompts/prompts.js'
 
-// MACRO is inlined by the build; getCodingStyleLine reads it at call time.
-const macroHost = globalThis as Record<string, unknown>
+// MACRO is inlined by the build; getCodingStyleLine reads it at call time. An
+// earlier file in the run may have left a MACRO without ISSUES_EXPLAINER
+// (WaitForTool.test.ts sets only VERSION), so the field is added on its own.
+const macroHost = globalThis as { MACRO?: Record<string, unknown> }
 const definedMacro = macroHost.MACRO === undefined
-if (definedMacro) {
-  macroHost.MACRO = {
-    VERSION: '99.0.0',
-    DISPLAY_VERSION: '0.0.0-test',
-    BUILD_TIME: new Date().toISOString(),
-    ISSUES_EXPLAINER: 'report the issue at https://github.com/claudio-labs/claudin/issues',
-    PACKAGE_URL: '@claudiolabs/claudin',
-    NATIVE_PACKAGE_URL: undefined,
-  }
+macroHost.MACRO ??= {
+  VERSION: '99.0.0',
+  DISPLAY_VERSION: '0.0.0-test',
+  BUILD_TIME: new Date().toISOString(),
+  PACKAGE_URL: '@claudiolabs/claudin',
+  NATIVE_PACKAGE_URL: undefined,
 }
-const ISSUES_EXPLAINER = (macroHost.MACRO as { ISSUES_EXPLAINER: string }).ISSUES_EXPLAINER
+const addedExplainer = macroHost.MACRO.ISSUES_EXPLAINER === undefined
+if (addedExplainer) {
+  macroHost.MACRO.ISSUES_EXPLAINER = 'report the issue at https://github.com/claudio-labs/claudin/issues'
+}
+const ISSUES_EXPLAINER = macroHost.MACRO.ISSUES_EXPLAINER as string
 
 const ENV_KEYS = [
   'CLAUDIN_CONFIG_DIR',
@@ -166,6 +169,7 @@ afterAll(() => {
   resetSettingsCache()
   rmSync(configDir, { recursive: true, force: true })
   if (definedMacro) delete macroHost.MACRO
+  else if (addedExplainer) delete macroHost.MACRO?.ISSUES_EXPLAINER
 })
 
 // gpt-4o on firstParty is the `default` family: the full prompt.
