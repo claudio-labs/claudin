@@ -71,6 +71,9 @@ type PreviousState = {
   callCount: number
   pendingChanges: PendingChanges | null
   prevCacheReadTokens: number | null
+  /** The previous response's cache writes: with its read, what the next
+   *  request should read back when nothing changed. */
+  prevCacheCreatedTokens: number | null
   /** Set when a compaction step legitimately drops the cached prefix
    *  (e.g. time-based microcompact). Next read drop is expected, not a break. */
   cacheDeletionsPending: boolean
@@ -451,6 +454,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
         callCount: 1,
         pendingChanges: null,
         prevCacheReadTokens: null,
+        prevCacheCreatedTokens: null,
         cacheDeletionsPending: false,
         cacheDeletionReason: null,
         buildDiffableContent: lazyDiffableContent,
@@ -1164,6 +1168,8 @@ export async function checkResponseForCacheBreak(
 
     const prevCacheRead = state.prevCacheReadTokens
     state.prevCacheReadTokens = cacheReadTokens
+    const prevCacheCreated = state.prevCacheCreatedTokens ?? 0
+    state.prevCacheCreatedTokens = cacheCreationTokens
 
     // Start to start, at the tier the previous request cached at.
     const gapMs =
@@ -1198,10 +1204,20 @@ export async function checkResponseForCacheBreak(
     // Detect a cache break: cache read dropped >5% from previous AND
     // the absolute drop exceeds the minimum threshold.
     const tokenDrop = prevCacheRead - cacheReadTokens
-    if (
-      cacheReadTokens >= prevCacheRead * 0.95 ||
-      tokenDrop < MIN_CACHE_MISS_TOKENS
-    ) {
+    const readDropped =
+      cacheReadTokens < prevCacheRead * 0.95 && tokenDrop >= MIN_CACHE_MISS_TOKENS
+    // A read that held where it was can still be a rewrite: the previous
+    // response WROTE the prefix this one should read back. Right after a clip
+    // the read sits at the system floor, so a second rewrite there never
+    // drops it — 45b0eb39 on 2026-11-27 re-wrote 315k at a 14k read with no
+    // label, 44 s after a turn-end clip.
+    const expectedRead = prevCacheRead + prevCacheCreated
+    const floorRewrite =
+      !readDropped &&
+      cacheCreationTokens >= MIN_CACHE_MISS_TOKENS &&
+      cacheReadTokens < expectedRead * 0.95 &&
+      expectedRead - cacheReadTokens >= MIN_CACHE_MISS_TOKENS
+    if (!readDropped && !floorRewrite) {
       state.pendingChanges = null
       return
     }
@@ -1226,11 +1242,12 @@ export async function checkResponseForCacheBreak(
       serverParts.length > 0
         ? `${serverParts.join('; ')}; ${clientReason}`
         : clientReason
+    const readAccount = floorRewrite
+      ? `floor rewrite — read held at ${formatCompactNumber(cacheReadTokens)} of ${formatCompactNumber(expectedRead)} cached`
+      : `read ${formatCompactNumber(prevCacheRead)}→${formatCompactNumber(cacheReadTokens)}`
     // The `[Cache: …]` line is persisted to the transcript, so this is the
     // record that survives a session without `--debug`.
-    recordCacheBreak(
-      `${reason} — read ${formatCompactNumber(prevCacheRead)}→${formatCompactNumber(cacheReadTokens)}, rewrote ${formatCompactNumber(cacheCreationTokens)}`,
-    )
+    recordCacheBreak(`${reason} — ${readAccount}, rewrote ${formatCompactNumber(cacheCreationTokens)}`)
 
 
     // Write diff file for ant debugging via --debug. The path is included in

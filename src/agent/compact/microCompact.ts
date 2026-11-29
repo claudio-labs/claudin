@@ -658,13 +658,13 @@ function maybeTimeBasedMicrocompact(
   // symbol to the import was flagged by the circular-deps check.
   // Pass the actual querySource: getTrackingKey returns the full source string
   // (e.g. 'repl_main_thread:outputStyle:custom'), not just the prefix.
+  const reason = `idle-gap clip (${resultsToClip.length} tool results${inputsClipped > 0 ? ` + ${inputsClipped} inputs` : ''} after ${Math.round(gapMinutes)}min)`
   if (feature('PROMPT_CACHE_BREAK_DETECTION') && querySource) {
-    notifyCacheDeletion(
-      querySource,
-      undefined,
-      `idle-gap clip (${resultsToClip.length} tool results${inputsClipped > 0 ? ` + ${inputsClipped} inputs` : ''} after ${Math.round(gapMinutes)}min)`,
-    )
+    notifyCacheDeletion(querySource, undefined, reason)
   }
+  // Named on the `[Cache: …]` line like the size-based clip; the trigger only
+  // fires on the main thread (evaluateTimeBasedTrigger).
+  recordPrefixRewrite(reason)
 
   // The view is returned unchanged — applyStableStubs at the request
   // boundary rewrites the clipped blocks. Returning here (instead of
