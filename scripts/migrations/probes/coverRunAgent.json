@@ -21,8 +21,8 @@
     },
     {
       "name": "dossier: a fork gets one too",
-      "find": "  if (resolvedPlanSlug && forkContextMessages === undefined) {\n",
-      "replace": "  if (resolvedPlanSlug) {\n"
+      "find": "  if (resolvedPlanSlug && forkContextMessages === undefined && !isResume) {\n",
+      "replace": "  if (resolvedPlanSlug && !isResume) {\n"
     },
     {
       "name": "read state: a handed-in state is ignored",
@@ -106,8 +106,8 @@
     },
     {
       "name": "loop: max turns signal yielded",
-      "find": "          break\n        }\n        yield message\n",
-      "replace": "        }\n        yield message\n"
+      "find": "          break\n        }\n        if (isLoggableMessage(message)) {\n",
+      "replace": "        }\n        if (isLoggableMessage(message)) {\n"
     },
     {
       "name": "callback: runs for any agent",
