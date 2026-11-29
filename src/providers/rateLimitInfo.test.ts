@@ -309,6 +309,74 @@ describe('isQuotaExhaustedError', () => {
   })
 })
 
+// Google words every quota 429 like OpenAI's insufficient_quota ("You exceeded
+// your current quota"), per-minute throttles included; its body says which
+// quota tripped. Fixtures: gemini-cli googleQuotaErrors.test.ts:368-394.
+describe("isQuotaExhaustedError — Google's quota bodies", () => {
+  const QUOTA_WORDING =
+    'You exceeded your current quota, please check your plan and billing details. ' +
+    'For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits.'
+
+  function googleError(message: string, details: unknown[] = []) {
+    const body = { error: { code: 429, message, status: 'RESOURCE_EXHAUSTED', details } }
+    // How the SDK words an APIError whose body has no top-level `message`.
+    return makeError({ message: `429 ${JSON.stringify(body)}`, body })
+  }
+
+  const perMinute = googleError(
+    `${QUOTA_WORDING}\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 2\nPlease retry in 56.185908122s.`,
+    [
+      {
+        '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+        violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '2' }],
+      },
+      { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '56s' },
+    ],
+  )
+
+  test('a per-minute quota is a window to wait out, not spent billing', () => {
+    expect(isQuotaExhaustedError(perMinute)).toBe(false)
+    expect(extractRateLimitInfo(perMinute, NOW)).toMatchObject({
+      kind: 'window',
+      source: 'gemini-retry-info',
+      resetsAtMs: NOW + 56_000,
+    })
+  })
+
+  test('the same body on the OpenAI-compatible endpoint', () => {
+    const compat = makeError({
+      message: `OpenAI API error 429: ${JSON.stringify([{ error: { code: 429, message: `${QUOTA_WORDING} limit: 15`, status: 'RESOURCE_EXHAUSTED' } }])}`,
+    })
+    expect(isQuotaExhaustedError(compat)).toBe(false)
+  })
+
+  test('a per-day quota is spent', () => {
+    expect(
+      isQuotaExhaustedError(
+        googleError(`${QUOTA_WORDING}\n* limit: 250\nPlease retry in 7h12m3s.`, [
+          {
+            '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+            violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }],
+          },
+        ]),
+      ),
+    ).toBe(true)
+  })
+
+  test('a zero quota is spent, a ten is not', () => {
+    expect(isQuotaExhaustedError(googleError(`${QUOTA_WORDING}\n* limit: 0, model: gemini-2.5-pro`))).toBe(true)
+    expect(isQuotaExhaustedError(googleError(`${QUOTA_WORDING}\n* limit: 10, model: gemini-2.5-pro`))).toBe(false)
+  })
+
+  test('a spending cap is spent', () => {
+    expect(isQuotaExhaustedError(googleError('Your project has reached its monthly spending cap.'))).toBe(true)
+  })
+
+  test("OpenAI's insufficient_quota keeps its meaning", () => {
+    expect(isQuotaExhaustedError(makeError({ message: `429 ${QUOTA_WORDING}` }))).toBe(true)
+  })
+})
+
 describe('getRateLimitResetDelayMs', () => {
   test('returns the delay when a reader found one', () => {
     expect(

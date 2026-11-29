@@ -197,6 +197,16 @@ describe('refreshGeminiModelOptions', () => {
     }
   })
 
+  test("ADC: the quota project is the profile's gcpProject, the one its requests send", async () => {
+    useProfile({ ...GEMINI, apiKey: undefined, extras: { gcpProject: 'profile-project' } })
+    const calls = captureFetch(() => Response.json(LIST))
+    await refreshGeminiModelOptions({
+      resolveCredential: async () => ({ kind: 'adc', credential: 'ya29.t', projectId: 'adc-default-project' }),
+      recordLimits: () => {},
+    })
+    expect(calls[0]!.headers).toEqual({ Authorization: 'Bearer ya29.t', 'x-goog-user-project': 'profile-project' })
+  })
+
   test('a failed list keeps the cache as it was', async () => {
     useProfile(GEMINI)
     captureFetch(() => Response.json(LIST))
