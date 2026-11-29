@@ -73,7 +73,7 @@ type PreviousState = {
   prevCacheReadTokens: number | null
   /** The previous response's cache writes: with its read, what the next
    *  request should read back when nothing changed. */
-  prevCacheCreatedTokens: number | null
+  prevCacheCreatedTokens: number
   /** Set when a compaction step legitimately drops the cached prefix
    *  (e.g. time-based microcompact). Next read drop is expected, not a break. */
   cacheDeletionsPending: boolean
@@ -223,6 +223,10 @@ const MAX_TRACKED_SOURCES = 32
 // Small drops (e.g., a few thousand tokens) can happen due to normal variation
 // and aren't worth alerting on.
 const MIN_CACHE_MISS_TOKENS = 2_000
+
+// A read under this share of its baseline (and short by MIN_CACHE_MISS_TOKENS)
+// is a miss, not normal variation.
+const READ_HOLD_RATIO = 0.95
 
 /** System block 0 on the first-party lane (getAttributionHeader). */
 const BILLING_HEADER_PREFIX = 'x-anthropic-billing-header:'
@@ -454,7 +458,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
         callCount: 1,
         pendingChanges: null,
         prevCacheReadTokens: null,
-        prevCacheCreatedTokens: null,
+        prevCacheCreatedTokens: 0,
         cacheDeletionsPending: false,
         cacheDeletionReason: null,
         buildDiffableContent: lazyDiffableContent,
@@ -1168,7 +1172,7 @@ export async function checkResponseForCacheBreak(
 
     const prevCacheRead = state.prevCacheReadTokens
     state.prevCacheReadTokens = cacheReadTokens
-    const prevCacheCreated = state.prevCacheCreatedTokens ?? 0
+    const prevCacheCreated = state.prevCacheCreatedTokens
     state.prevCacheCreatedTokens = cacheCreationTokens
 
     // Start to start, at the tier the previous request cached at.
@@ -1201,22 +1205,21 @@ export async function checkResponseForCacheBreak(
       return
     }
 
-    // Detect a cache break: cache read dropped >5% from previous AND
-    // the absolute drop exceeds the minimum threshold.
+    // Detect a cache break: the read fell short of the previous one.
+    const fellShort = (baseline: number): boolean =>
+      cacheReadTokens < baseline * READ_HOLD_RATIO &&
+      baseline - cacheReadTokens >= MIN_CACHE_MISS_TOKENS
     const tokenDrop = prevCacheRead - cacheReadTokens
-    const readDropped =
-      cacheReadTokens < prevCacheRead * 0.95 && tokenDrop >= MIN_CACHE_MISS_TOKENS
+    const readDropped = fellShort(prevCacheRead)
     // A read that held where it was can still be a rewrite: the previous
     // response WROTE the prefix this one should read back. Right after a clip
     // the read sits at the system floor, so a second rewrite there never
-    // drops it — 45b0eb39 on 2026-11-27 re-wrote 315k at a 14k read with no
-    // label, 44 s after a turn-end clip.
+    // drops it.
     const expectedRead = prevCacheRead + prevCacheCreated
     const floorRewrite =
       !readDropped &&
       cacheCreationTokens >= MIN_CACHE_MISS_TOKENS &&
-      cacheReadTokens < expectedRead * 0.95 &&
-      expectedRead - cacheReadTokens >= MIN_CACHE_MISS_TOKENS
+      fellShort(expectedRead)
     if (!readDropped && !floorRewrite) {
       state.pendingChanges = null
       return

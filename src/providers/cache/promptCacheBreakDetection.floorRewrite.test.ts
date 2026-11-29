@@ -1,9 +1,8 @@
-// Census 11-28, finding 2: a request that re-writes the prefix while its read
-// stays at the floor carries no label, because the read-drop check returns
-// first. 45b0eb39, 2026-11-27: an 18:07:08 relief clip (expected drop), then at
-// 18:07:52 the same 13,977-token floor read with ~315k written again and only
-// "hit 84%" on the [Cache:] line.
-import { beforeEach, describe, expect, test } from 'bun:test'
+// A request that re-writes the prefix while its read stays at the floor is a
+// rewrite too: the read never drops, but what the previous response wrote is
+// not read back. The shape is a relief clip (expected drop), then the same
+// ~14k floor read with ~315k written again.
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
   checkResponseForCacheBreak,
   notifyCacheDeletion,
@@ -44,6 +43,10 @@ async function clipThenFloor(): Promise<number> {
 
 describe('a rewrite at the read floor is labeled', () => {
   beforeEach(() => {
+    resetPromptCacheBreakDetection()
+    resetSessionCacheStats()
+  })
+  afterAll(() => {
     resetPromptCacheBreakDetection()
     resetSessionCacheStats()
   })
