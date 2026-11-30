@@ -500,7 +500,7 @@ describe('what the recordings do not show', () => {
     expect(error.message).toContain('maxTokens too large')
   })
 
-  test('an exception frame mid-stream is thrown as a 500 with its message: the SDK drops its type', async () => {
+  test('an exception frame mid-stream keeps its type: a throttle is a 429, with its message', async () => {
     await serve([
       scripted({
         status: 200,
@@ -512,7 +512,8 @@ describe('what the recordings do not show', () => {
       }),
     ])
     const error = await stream({ max_tokens: 8, messages: [{ role: 'user', content: 'hi' }] }).catch(e => e)
-    expect(error.status).toBe(500)
+    expect(error.status).toBe(429)
+    expect(error.message).toContain('ThrottlingException')
     expect(error.message).toContain('slow down')
   })
 

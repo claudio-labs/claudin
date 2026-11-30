@@ -2,9 +2,9 @@
  * An AWS SDK error from Converse, as the Anthropic APIError the retry loop
  * and the error classifier read (withRetry.ts, errors.ts), its status from the
  * exception's name or `$metadata`. An exception frame in the middle of a
- * stream reaches here as a bare `{ message }` — the SDK keeps neither its type
- * nor a status — and goes as a 500, which the retry loop retries. An abort
- * passes through untouched.
+ * stream keeps its name too (client-bedrock-runtime 3.1179; 3.1045 dropped it
+ * and every such frame went as a 500), so a throttle there is a 429 like one
+ * before the stream. An abort passes through untouched.
  */
 import { APIError } from '@anthropic-ai/sdk'
 
