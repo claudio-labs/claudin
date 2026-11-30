@@ -5,12 +5,12 @@
 ## Decisions
 - [Transcript UI round 11-24](decisions/transcript-ui-round-2026-11-24.md) — icons take the ●, no ⎿ in results
 - Ports: [Plandex](decisions/plandex-ports.md) · [CC 2.1.321](decisions/cc-2-1-321-parity-limits.md) · [CC 2.1.323](decisions/cc-2-1-323-commands-port.md) · [opencode MCP #372](decisions/opencode-mcp-ports.md) · [MCP v2 #373](decisions/mcp-2026-07-28.md)
-- opencode 11-28: [wires: Responses, vendor /anthropic, Converse, freeform](decisions/provider-wire-protocols-2026-11.md) · [4 integration REJECTED](decisions/opencode-integration-protocols-dropped.md)
+- opencode 11-28: [Responses, /anthropic, Converse](decisions/provider-wire-protocols-2026-11.md) · [4 REJECTED](decisions/opencode-integration-protocols-dropped.md)
 - [Sibling round 11-12](decisions/sibling-ports-2026-11.md) — 10 inherited bugs, .env ask, auto-mode ask rule
 - [AskUserQuestion: a note on any option (#335)](decisions/ask-user-question-option-notes.md) — `n`, `⎿` under the option
 - [Memory cleans itself (10-31)](decisions/memory-hygiene.md) — the dream deletes merged/folded
 - [OpenAI-compat defers tools client-side (10-31)](decisions/openai-compat-client-tool-search.md) — Ollama 112k→23k
-- Gemini: [native wire #327](decisions/gemini-native-transport.md) · [Antigravity login 11-30](decisions/antigravity-provider.md)
+- Gemini [native wire #327](decisions/gemini-native-transport.md) · logins [Antigravity 11-30](decisions/antigravity-provider.md) · [Z.ai](decisions/zai-oauth-provider.md)
 - [Classifier transcript stable cut (#321)](decisions/classifier-transcript-stable-cut.md) — writes −72%
 - [Early 1M compaction NOT PROMOTED](decisions/large-window-compaction.md) — −33% $ but 9× lookups
 - [/usage by provider + provider-first alerts (#316)](decisions/usage-grouped-by-provider.md) — chip per profile
@@ -172,7 +172,7 @@
 - [Binary release process](binary-release-rollout-state.md) — release-binaries.yml via OIDC
 - [claudin-bin on the AUR + Omarchy](aur-omarchy-packaging.md) — PR #134, NOT live
 - [Incremental bun install misses nested deps](incremental-bun-install-misses-nested-deps.md) — "No matching export": `bun install --force`
-- Dependabot audits: [Aug](dependabot-bumps-2026-08-no-code-changes.md) · [08-31](dependabot-bumps-2026-08-31-audited.md) · [09-07](dependabot-bumps-2026-09-07-audited.md) · [09-28](dependabot-bumps-2026-09-28-audited.md) · [11-09](dependabot-bumps-2026-11-09-audited.md) · [11-16](dependabot-bumps-2026-11-16-audited.md) · [11-24](dependabot-bumps-2026-11-24-audited.md)
+- Dependabot: [Aug](dependabot-bumps-2026-08-no-code-changes.md) · [08-31](dependabot-bumps-2026-08-31-audited.md) · [09-07](dependabot-bumps-2026-09-07-audited.md) · [09-28](dependabot-bumps-2026-09-28-audited.md) · [11-09](dependabot-bumps-2026-11-09-audited.md) · [11-16](dependabot-bumps-2026-11-16-audited.md) · [11-24](dependabot-bumps-2026-11-24-audited.md)
 - shell-quote bumps: [1.11 Bash bypass 10-06](dependabot-bumps-2026-10-06-audited.md) · [1.12 hid &> >| <> targets #296](dependabot-bumps-2026-10-13-audited.md) — both restored; Foundry default retires 11-30
 - [Node floor 22.19.0](node-engine-floor-22.md) · [#310 zstd, OTel crash](dependabot-bumps-2026-10-19-undici-zstd-node-floor.md)
 - SDK pins: [1.x #326](dependabot-bumps-2026-10-26-anthropic-sdk-1x.md) · [1.3 ?beta=true #339](dependabot-bumps-2026-11-03-sdk-beta-query.md)

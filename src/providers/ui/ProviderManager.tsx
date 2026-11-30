@@ -55,6 +55,7 @@ import {
   CodexOAuthSetup,
   KimiOAuthSetup,
   XaiOAuthSetup,
+  ZaiOAuthSetup,
 } from 'src/providers/ui/OAuthSetup.js'
 import {
   clearXaiCredentials,
@@ -70,6 +71,10 @@ import {
   clearKimiCredentials,
   readKimiCredentials,
 } from 'src/providers/oauth/kimiCredentials.js'
+import {
+  clearZaiCredentials,
+  readZaiCredentials,
+} from 'src/providers/oauth/zaiCredentials.js'
 import {
   legacyClaudeDirExists,
   shouldShowMigrationBanner,
@@ -97,6 +102,9 @@ import {
   PROFILE_FAVORITES,
   XAI_OAUTH_PROVIDER_MODEL,
   XAI_OAUTH_PROVIDER_NAME,
+  ZAI_OAUTH_BASE_URL,
+  ZAI_OAUTH_PROVIDER_MODEL,
+  ZAI_OAUTH_PROVIDER_NAME,
 } from 'src/providers/ui/providerManagerConstants.js'
 import { isAntigravityBaseUrl, isVertexGeminiBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
 import {
@@ -113,6 +121,7 @@ import {
   findCodexOAuthProfile,
   findKimiOAuthProfile,
   findXaiOAuthProfile,
+  findZaiOAuthProfile,
   isCodexOAuthProfile,
 } from 'src/providers/ui/providerLookups.js'
 import {
@@ -120,6 +129,7 @@ import {
   AnthropicOAuthScreen,
   KimiAuthChoiceScreen,
   GoogleAuthChoiceScreen,
+  ZaiAuthChoiceScreen,
 } from 'src/providers/ui/screens/AuthChoice.js'
 import {
   CloudExtrasScreen,
@@ -1104,6 +1114,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       screen === 'anthropic-auth-choice' ||
       screen === 'anthropic-oauth' ||
       screen === 'kimi-auth-choice' ||
+      screen === 'zai-auth-choice' ||
       screen === 'google-auth-choice',
   })
 
@@ -1592,6 +1603,72 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         />
       )
       break
+    case 'zai-auth-choice':
+      content = (
+        <ZaiAuthChoiceScreen
+          setScreen={setScreen}
+          startCreateFromPreset={startCreateFromPreset}
+        />
+      )
+      break
+    case 'zai-oauth':
+      content = (
+        <ZaiOAuthSetup
+          onBack={() => setScreen('zai-auth-choice')}
+          onConfigured={async (session, persistCredentials) => {
+            const payload: ProviderProfileInput = {
+              provider: 'openai',
+              name: ZAI_OAUTH_PROVIDER_NAME,
+              baseUrl: ZAI_OAUTH_BASE_URL,
+              model: ZAI_OAUTH_PROVIDER_MODEL,
+              apiKey: '',
+            }
+            // A re-login updates the profile the stored session belongs to.
+            const existing = findZaiOAuthProfile(
+              getProviderProfiles(),
+              readZaiCredentials()?.profileId,
+            )
+            const activateOnSave = mode === 'first-run'
+            const saved = existing
+              ? updateProviderProfile(existing.id, payload)
+              : addProviderProfile(payload, { makeActive: activateOnSave })
+            if (!saved) {
+              setErrorMessage('Z.ai login finished, but the provider profile could not be saved.')
+              returnToMenu()
+              return
+            }
+            const active =
+              activateOnSave && existing && activeProfileId !== saved.id
+                ? setActiveProviderProfile(saved.id)
+                : saved
+            if (!active) {
+              setErrorMessage('Z.ai login finished, but the provider could not be set as the startup provider.')
+              returnToMenu()
+              return
+            }
+            try {
+              persistCredentials({ profileId: saved.id })
+            } catch (error) {
+              setErrorMessage(error instanceof Error ? error.message : String(error))
+              returnToMenu()
+              return
+            }
+            refreshProfiles()
+            const account = session.email ? ` as ${session.email}` : ''
+            const message = activateOnSave
+              ? `Z.AI Coding Plan configured${account}. Claudin switched to it for this session.`
+              : `Z.AI Coding Plan configured${account}: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
+            if (mode === 'first-run') {
+              onDone({ action: 'saved', activeProfileId: active.id, message })
+              return
+            }
+            setStatusMessage(message)
+            setErrorMessage(undefined)
+            returnToMenu()
+          }}
+        />
+      )
+      break
     case 'kimi-oauth':
       content = (
         <KimiOAuthSetup
@@ -1812,6 +1889,11 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
             targetProfile?.provider === 'gemini' &&
             isAntigravityBaseUrl(targetProfile.baseUrl) &&
             readAntigravityCredentials()?.profileId === profileId
+          const deletedZaiOAuthProfile =
+            targetProfile?.provider === 'openai' &&
+            targetProfile.baseUrl === ZAI_OAUTH_BASE_URL &&
+            !targetProfile.apiKey &&
+            readZaiCredentials()?.profileId === profileId
           // Snapshot whether the deletion will change the resolved active
           // profile for this session — used below to push a fresh
           // mainLoopModel so the next request doesn't go out with a
@@ -1864,6 +1946,12 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
               const cleared = clearAntigravityCredentials()
               if (!cleared.success) {
                 warnings.push(cleared.warning ?? 'could not clear the Antigravity sign-in')
+              }
+            }
+            if (deletedZaiOAuthProfile) {
+              const cleared = clearZaiCredentials()
+              if (!cleared.success) {
+                warnings.push(cleared.warning ?? 'could not clear the Z.ai login')
               }
             }
             const settingsOverrideError = result.activeProfileId

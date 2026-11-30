@@ -109,6 +109,12 @@ describe('getLimitsFetcher', () => {
     expect(getLimitsFetcher('gemini', 'https://daily-cloudcode-pa.googleapis.com/v1internal')).toBeDefined()
   })
 
+  test('an OpenAI-compatible profile reports limits only on the Z.ai Coding Plan URL', () => {
+    expect(getLimitsFetcher('openai', 'https://api.z.ai/api/coding/paas/v4')).toBeDefined()
+    expect(getLimitsFetcher('openai', 'https://api.z.ai/api/paas/v4')).toBeUndefined()
+    expect(getLimitsFetcher('openai', 'https://api.openai.com/v1')).toBeUndefined()
+  })
+
   test('a base URL changes nothing for the kinds without a gate', () => {
     const antigravity = 'https://daily-cloudcode-pa.googleapis.com/v1internal'
     for (const kind of ['firstParty', 'codex', 'minimax'] as const) {

@@ -93,7 +93,10 @@ import {
   reasoningEffortWireFor,
   resolveShimEffortValues,
 } from 'src/providers/model/reasoningCatalog.js'
-import { resolveOAuthProviderAuth } from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
+import {
+  dropHeadersInPlace,
+  resolveOAuthProviderAuth,
+} from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
 import { stripThinkTags } from 'src/providers/shims/thinkTagSanitizer.js'
 import { normalizeToolArguments } from 'src/providers/shims/toolArgumentNormalization.js'
 import { getClaudinUserAgent } from 'src/providers/transport/userAgent.js'
@@ -703,9 +706,9 @@ class OpenAIShimMessages {
     // GITHUB_TOKEN env escapes are needed here.
     const profileForKey = tryGetActiveProvider()
 
-    // OAuth-web providers on the openai_compat transport (xAI / Grok, Kimi Code):
+    // OAuth-web providers on the openai_compat transport (xAI / Grok, Kimi Code, Z.ai):
     // swap in the rotated Bearer token from secure storage and collect any
-    // provider-specific UA / `X-Msh-*` device headers. All the per-provider
+    // provider-specific UA / device headers / headers to drop. All the per-provider
     // branching lives in the helper; here we just apply what it returns. A stale
     // access token would 401, force-refresh via withRetry, and retry.
     const oauthAuth = await resolveOAuthProviderAuth(profileForKey)
@@ -735,7 +738,8 @@ class OpenAIShimMessages {
         headers.Authorization = `Bearer ${apiKey}`
       }
       // OAuth-web provider UA + device headers (xAI honest UA; Kimi Code's
-      // CLI UA + `X-Msh-*`, required on every coding request). The helper only
+      // CLI UA + `X-Msh-*`, required on every coding request; ZCode's set for a
+      // Z.ai login, which also drops Claudin's identity headers). The helper only
       // populates these when the active provider warrants them.
       if (oauthAuth.userAgent) {
         headers['User-Agent'] = oauthAuth.userAgent
@@ -743,6 +747,7 @@ class OpenAIShimMessages {
       if (oauthAuth.deviceHeaders) {
         Object.assign(headers, oauthAuth.deviceHeaders)
       }
+      dropHeadersInPlace(headers, oauthAuth.dropHeaders)
     } else if (isGemini) {
       const geminiCredential = await resolveGeminiCredential(process.env)
       if (geminiCredential.kind !== 'none') {

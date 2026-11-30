@@ -9,8 +9,18 @@ import { getKimiUserAgent } from 'src/providers/oauth/kimiUserAgent.js'
 import { saveXaiCredentials } from 'src/providers/oauth/xaiCredentials.js'
 import { getXaiUserAgent } from 'src/providers/oauth/xaiUserAgent.js'
 import {
+  invalidateZaiCredentialCache,
+  saveZaiCredentials,
+} from 'src/providers/oauth/zaiCredentials.js'
+import {
+  getZcodeModelUserAgent,
+  resetZaiDeviceMidForTesting,
+} from 'src/providers/oauth/zaiHeaders.js'
+import {
+  dropHeadersInPlace,
   forceRefreshOAuthWebTokenOn401,
   resolveOAuthProviderAuth,
+  withOAuthWebAuth,
 } from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
 
 // This suite drives real credential round-trips (saveKimi/saveXai → resolve),
@@ -59,6 +69,8 @@ beforeEach(() => {
   // Module-level Kimi credential cache — reset so a stored blob isn't shadowed
   // by one cached in a previous test (TTL is 30s).
   invalidateKimiCredentialCache()
+  invalidateZaiCredentialCache()
+  resetZaiDeviceMidForTesting()
 })
 
 afterEach(() => {
@@ -174,6 +186,78 @@ test('null profile → empty auth', async () => {
   expect(await resolveOAuthProviderAuth(null)).toEqual({})
 })
 
+const ZAI_CODING_PLAN = 'https://api.z.ai/api/coding/paas/v4'
+
+function saveZaiSession(): void {
+  saveZaiCredentials({
+    businessToken: 'business',
+    businessExpiresAt: future(),
+    organizationId: 'org',
+    projectId: 'proj',
+    apiKeyId: 'key',
+    accessToken: 'zai-tok',
+    expiresAt: future(),
+  })
+}
+
+test('Z.ai login → access token, ZCode UA and headers, Claudin identity dropped', async () => {
+  saveZaiSession()
+  const auth = await resolveOAuthProviderAuth(profile({ baseUrl: ZAI_CODING_PLAN }))
+  expect(auth.accessToken).toBe('zai-tok')
+  expect(auth.userAgent).toBe(getZcodeModelUserAgent())
+  expect(auth.deviceHeaders?.['x-app-id']).toBe('zcode')
+  expect(auth.deviceHeaders?.['x-zcode-query-source']).toBe('main_turn')
+  expect(auth.dropHeaders).toEqual(['x-app', 'X-Claudin-Session-Id'])
+})
+
+test('Z.ai coding host with a static apiKey → empty auth (a key profile is unchanged)', async () => {
+  saveZaiSession()
+  const auth = await resolveOAuthProviderAuth(profile({ baseUrl: ZAI_CODING_PLAN, apiKey: 'zai-static' }))
+  expect(auth).toEqual({})
+})
+
+test('Z.ai coding host with no login → empty auth', async () => {
+  expect(await resolveOAuthProviderAuth(profile({ baseUrl: ZAI_CODING_PLAN }))).toEqual({})
+})
+
+test('withOAuthWebAuth leaves a request of a profile no provider claims untouched', async () => {
+  const seen: Array<RequestInit | undefined> = []
+  const send = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push(init)
+    return new Response('ok')
+  }) as unknown as typeof fetch
+  const init = { headers: { 'x-app': 'claudin', Authorization: 'Bearer sk-openai' } }
+
+  await withOAuthWebAuth(send, profile({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-openai' }))('https://x.test', init)
+
+  expect(seen).toEqual([init])
+})
+
+test('withOAuthWebAuth signs a Z.ai login request with its token and headers, and drops Claudin identity', async () => {
+  saveZaiSession()
+  let headers: Headers | undefined
+  const send = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    headers = new Headers(init?.headers)
+    return new Response('ok')
+  }) as unknown as typeof fetch
+
+  await withOAuthWebAuth(send, profile({ baseUrl: ZAI_CODING_PLAN }))('https://api.z.ai/api/anthropic/v1/messages', {
+    headers: { 'x-app': 'claudin', 'X-Claudin-Session-Id': 's', Authorization: 'Bearer stale' },
+  })
+
+  expect(headers?.get('authorization')).toBe('Bearer zai-tok')
+  expect(headers?.get('user-agent')).toBe(getZcodeModelUserAgent())
+  expect(headers?.get('x-app-id')).toBe('zcode')
+  expect(headers?.get('x-app')).toBeNull()
+  expect(headers?.get('x-claudin-session-id')).toBeNull()
+})
+
+test('dropHeadersInPlace removes each name whatever its case, and nothing else', () => {
+  const headers: Record<string, string> = { 'X-App': 'claudin', 'x-claudin-session-id': 's', 'User-Agent': 'ua' }
+  dropHeadersInPlace(headers, ['x-app', 'X-Claudin-Session-Id'])
+  expect(headers).toEqual({ 'User-Agent': 'ua' })
+})
+
 // forceRefreshOAuthWebTokenOn401 dispatches by base URL: it returns 'refreshed'
 // when an OAuth-web provider matches (xAI / Kimi coding host) and the refresh
 // succeeds, and 'no-match' otherwise. With no stored credentials the underlying
@@ -182,19 +266,22 @@ test('null profile → empty auth', async () => {
 test.each([
   ['https://api.x.ai/v1'],
   ['https://api.kimi.com/coding/v1'],
+  ['https://api.z.ai/api/coding/paas/v4'],
 ])('forceRefreshOAuthWebTokenOn401: %s matches an OAuth-web provider', async baseUrl => {
-  expect(await forceRefreshOAuthWebTokenOn401(baseUrl)).toBe('refreshed')
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl }))).toBe('refreshed')
 })
 
 test.each([
   ['https://api.openai.com/v1'],
   ['https://api.deepseek.com/v1'],
+  ['https://api.z.ai/api/paas/v4'],
 ])('forceRefreshOAuthWebTokenOn401: %s does not match', async baseUrl => {
-  expect(await forceRefreshOAuthWebTokenOn401(baseUrl)).toBe('no-match')
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl }))).toBe('no-match')
 })
 
-test('forceRefreshOAuthWebTokenOn401: undefined base URL → no-match', async () => {
+test('forceRefreshOAuthWebTokenOn401: no profile → no-match', async () => {
   expect(await forceRefreshOAuthWebTokenOn401(undefined)).toBe('no-match')
+  expect(await forceRefreshOAuthWebTokenOn401(null)).toBe('no-match')
 })
 
 test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
@@ -211,9 +298,42 @@ test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
   }) as unknown as typeof fetch
   try {
     expect(
-      await forceRefreshOAuthWebTokenOn401('https://api.kimi.com/coding/v1'),
+      await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: 'https://api.kimi.com/coding/v1' })),
     ).toBe('failed')
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+// A key profile on the Coding Plan URL must not run the Z.ai login's refresh on a
+// 401: a dead stored login would turn the key's 401 into "OAuth session expired",
+// and a live one would mint a token on the account for nothing.
+test('forceRefreshOAuthWebTokenOn401: a dead stored Z.ai login fails the login profile, not a key profile', async () => {
+  saveZaiCredentials({
+    businessToken: 'business',
+    businessExpiresAt: Date.now() - 1,
+    organizationId: 'org',
+    projectId: 'proj',
+    apiKeyId: 'key',
+    accessToken: 'zai-tok',
+    expiresAt: future(),
+  })
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: ZAI_CODING_PLAN, apiKey: 'zai-static' }))).toBe('no-match')
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: ZAI_CODING_PLAN }))).toBe('failed')
+})
+
+test('forceRefreshOAuthWebTokenOn401: a Z.ai key profile never mints a login token', async () => {
+  saveZaiSession()
+  const originalFetch = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calls.push(String(input))
+    return new Response(JSON.stringify({ code: 200, data: { enabled: true, accessToken: 'minted' } }))
+  }) as unknown as typeof fetch
+  try {
+    await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: ZAI_CODING_PLAN, apiKey: 'zai-static' }))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+  expect(calls).toEqual([])
 })

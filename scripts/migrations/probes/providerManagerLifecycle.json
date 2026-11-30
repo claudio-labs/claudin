@@ -1,0 +1,96 @@
+{
+  "test": ["src/providers/ui/ProviderManager.lifecycle.test.tsx"],
+  "source": "src/providers/ui/ProviderManager.tsx",
+  "probes": [
+    {
+      "name": "first-run opens on the preset list",
+      "comment": "Swapping the initial screen opens first-run on the menu and manage mode on the preset list.",
+      "find": "mode === 'first-run' ? 'select-preset' : 'menu'",
+      "replace": "mode === 'first-run' ? 'menu' : 'select-preset'"
+    },
+    {
+      "name": "the active marker follows the resolved profile",
+      "comment": "Marking the global default instead of the resolved (project override) profile moves '(active)' to Alpha.",
+      "find": "profileSummary(profile, profile.id === activeProfileId)",
+      "replace": "profileSummary(profile, profile.id === globalActiveProfileId)"
+    },
+    {
+      "name": "a missing global default reads as unknown",
+      "comment": "The fallback name for a global id that names no profile.",
+      "find": "globalActiveProfileId)?.name ?? 'unknown'",
+      "replace": "globalActiveProfileId)?.name ?? 'none'"
+    },
+    {
+      "name": "a stale credential read is dropped only when superseded",
+      "comment": "Inverting the epoch check discards the only read, so the logout entry never appears.",
+      "find": "if (refreshEpoch !== codexRefreshEpochRef.current) {",
+      "replace": "if (refreshEpoch === codexRefreshEpochRef.current) {"
+    },
+    {
+      "name": "no stored login, no logout entry",
+      "comment": "Treating any read as a login offers the Codex logout when nothing is stored.",
+      "find": "credentials?.accessToken ||",
+      "replace": "true ||"
+    },
+    {
+      "name": "the stored Codex profile id is kept",
+      "comment": "Without the stored profile id the Codex profile activates as a plain one, with no session message.",
+      "find": "setStoredCodexOAuthProfileId(credentials?.profileId)",
+      "replace": "setStoredCodexOAuthProfileId(undefined)"
+    },
+    {
+      "name": "a Codex profile that will not delete stops the logout",
+      "comment": "Ignoring removed:false reports 'Codex OAuth logged out.' while the profile is still there.",
+      "find": "                  if (!result.removed) {\n                    setErrorMessage(\n                      'Codex OAuth credentials were cleared",
+      "replace": "                  if (false) {\n                    setErrorMessage(\n                      'Codex OAuth credentials were cleared"
+    },
+    {
+      "name": "activation returns to the menu focused on Done",
+      "comment": "returnToMenu's focus value; pointing it at Add leaves the pointer on the first row.",
+      "find": "setMenuFocusValue('done')",
+      "replace": "setMenuFocusValue('add')"
+    },
+    {
+      "name": "an override keeps the session model",
+      "comment": "Pushing the model under a project override changes the session model the override owns.",
+      "find": "if (!overrideActive) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "the override note only when the override names another profile",
+      "comment": "Dropping the id comparison adds the note when the override already names the activated profile.",
+      "find": "overrideActive && effectiveProfile.id !== active.id",
+      "replace": "overrideActive"
+    },
+    {
+      "name": "under an override the reported model is the effective profile's",
+      "comment": "Using the new global default's model reports b1 instead of the override's a1.",
+      "find": "? (getActiveProviderProfile() ?? active)",
+      "replace": "? active"
+    },
+    {
+      "name": "a Codex login without an account id warns",
+      "comment": "Skipping the account-id check reports a clean switch instead of 'Saved for next startup'.",
+      "find": "if (!storedCredentials.accountId) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "clearing the override activates the global default",
+      "comment": "Taking the no-default branch reports 'saved' and leaves the session model alone.",
+      "find": "if (nowEffective) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the project row opens the project list",
+      "comment": "Routing it to the global list shows the wrong title and activates globally.",
+      "find": "setScreen('select-active-project')",
+      "replace": "setScreen('select-active')"
+    },
+    {
+      "name": "the edit list opens the picked profile",
+      "comment": "An id that names no profile leaves the edit list on screen.",
+      "find": "startEditProfile(profileId)",
+      "replace": "startEditProfile(profileId + '-x')"
+    }
+  ]
+}

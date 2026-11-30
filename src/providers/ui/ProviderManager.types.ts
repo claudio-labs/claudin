@@ -25,6 +25,8 @@ export type Screen =
   | 'xai-oauth'
   | 'kimi-oauth'
   | 'kimi-auth-choice'
+  | 'zai-oauth'
+  | 'zai-auth-choice'
   | 'google-auth-choice'
   | 'antigravity-oauth'
   | 'github-onboard'

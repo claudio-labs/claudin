@@ -162,6 +162,7 @@ const ENV_KEYS = [
   'https_proxy',
   'HTTP_PROXY',
   'http_proxy',
+  'CLAUDIN_VENDOR_ANTHROPIC_WIRE',
 ] as const
 const originalEnv = Object.fromEntries(
   ENV_KEYS.map(key => [key, process.env[key]]),
@@ -892,5 +893,121 @@ describe('Vertex lane', () => {
     const request = await sendOne({ maxRetries: 0, model: 'claude-sonnet-4-6' })
 
     expect(JSON.parse(request.body).anthropic_version).toBe('vertex-2023-10-16')
+  })
+})
+
+describe('vendor Anthropic wire', () => {
+  async function sendVendor(model: string): Promise<CapturedRequest> {
+    const requests: CapturedRequest[] = []
+    globalThis.fetch = captureFetch(requests)
+    const client = (await getAnthropicClient({ maxRetries: 0, model })) as unknown as ShimClient
+    await client.beta.messages.create({
+      model,
+      messages: [{ role: 'user', content: 'hello' }],
+      max_tokens: 64,
+      metadata: { user_id: 'device-and-session' },
+    })
+    expect(requests).toHaveLength(1)
+    return requests[0]!
+  }
+
+  test('a recorded row sends the profile key as a bearer to the vendor endpoint, metadata cut', async () => {
+    resolvedOverride = {
+      transport: 'openai_compat',
+      baseUrl: 'https://api.minimax.io/v1',
+      model: 'MiniMax-M3',
+      apiKey: 'minimax-key',
+      name: 'MiniMax',
+    }
+
+    const request = await sendVendor('MiniMax-M3')
+
+    expect(request.url).toBe('https://api.minimax.io/anthropic/v1/messages')
+    expect(request.headers.get('authorization')).toBe('Bearer minimax-key')
+    expect(request.headers.get('x-api-key')).toBeNull()
+    expect(JSON.parse(request.body).metadata).toBeUndefined()
+  })
+
+  test('an unverified row reaches the vendor endpoint under CLAUDIN_VENDOR_ANTHROPIC_WIRE=all', async () => {
+    resolvedOverride = {
+      transport: 'openai_compat',
+      baseUrl: 'https://api.z.ai/api/coding/paas/v4',
+      model: 'glm-5.3',
+      apiKey: 'zai-key',
+      name: 'Z.AI',
+    }
+    process.env.CLAUDIN_VENDOR_ANTHROPIC_WIRE = 'all'
+
+    const request = await sendVendor('glm-5.3')
+
+    expect(request.url).toBe('https://api.z.ai/api/anthropic/v1/messages')
+    expect(request.headers.get('authorization')).toBe('Bearer zai-key')
+  })
+
+  // A Z.ai login in an in-memory vault, the active profile keyless on its URL.
+  async function withZaiLogin<T>(fn: () => Promise<T>): Promise<T> {
+    const { _setSecureStorageForTesting } = await import('src/platform/secureStorage/index.js')
+    const { createMemorySecureStorage } = await import('src/providers/oauth/__testutils__/memorySecureStorage.js')
+    const { invalidateZaiCredentialCache } = await import('src/providers/oauth/zaiCredentials.js')
+    const savedSimple = process.env.CLAUDIN_SIMPLE
+    delete process.env.CLAUDIN_SIMPLE
+    _setSecureStorageForTesting(
+      createMemorySecureStorage({
+        zaiDeviceMid: 'mid',
+        zaiCodingPlan: {
+          businessToken: 'business',
+          businessExpiresAt: Date.now() + 86_400_000,
+          organizationId: 'org',
+          projectId: 'proj',
+          apiKeyId: 'key',
+          accessToken: 'zai-access',
+          expiresAt: Date.now() + 3_600_000,
+        },
+      }),
+    )
+    invalidateZaiCredentialCache()
+    resolvedOverride = {
+      transport: 'openai_compat',
+      baseUrl: 'https://api.z.ai/api/coding/paas/v4',
+      model: 'glm-5.4',
+      name: 'Z.AI (GLM Coding Plan)',
+    }
+    process.env.CLAUDIN_VENDOR_ANTHROPIC_WIRE = 'all'
+    try {
+      return await fn()
+    } finally {
+      _setSecureStorageForTesting(null)
+      invalidateZaiCredentialCache()
+      if (savedSimple !== undefined) process.env.CLAUDIN_SIMPLE = savedSimple
+    }
+  }
+
+  test('a Z.ai login on the vendor wire sends its access token and ZCode headers', async () => {
+    const request = await withZaiLogin(() => sendVendor('glm-5.4'))
+
+    expect(request.url).toBe('https://api.z.ai/api/anthropic/v1/messages')
+    expect(request.headers.get('authorization')).toBe('Bearer zai-access')
+    expect(request.headers.get('user-agent')).toBe('ZCode/4.0.0 ai-sdk/provider-utils/4.0.27 runtime/node.js/24')
+    expect(request.headers.get('x-app-id')).toBe('zcode')
+    expect(request.headers.get('x-app')).toBeNull()
+    expect(request.headers.get('x-claudin-session-id')).toBeNull()
+  })
+
+  test("ZCode's per-request headers are made per request on one client, and a sub-agent says so", async () => {
+    const { runWithAgentContext } = await import('src/agent/coordinator/agentContext.js')
+    const requests: CapturedRequest[] = []
+    await withZaiLogin(async () => {
+      globalThis.fetch = captureFetch(requests)
+      const client = (await getAnthropicClient({ maxRetries: 0, model: 'glm-5.4' })) as unknown as ShimClient
+      const params = { model: 'glm-5.4', messages: [{ role: 'user', content: 'hello' }], max_tokens: 16 }
+      await client.beta.messages.create(params)
+      await runWithAgentContext({ agentId: 'agent-1', agentType: 'subagent' }, () => client.beta.messages.create(params))
+    })
+
+    expect(requests).toHaveLength(2)
+    expect(requests[0]!.headers.get('x-request-id')).not.toBe(requests[1]!.headers.get('x-request-id'))
+    expect(requests[0]!.headers.get('x-zcode-session-type')).toBe('main')
+    expect(requests[1]!.headers.get('x-zcode-session-type')).toBe('subagent')
+    expect(requests[1]!.headers.get('x-zcode-query-source')).toBe('subagent')
   })
 })

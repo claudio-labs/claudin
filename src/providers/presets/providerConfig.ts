@@ -58,6 +58,22 @@ export function isKimiCodeBaseUrl(baseUrl: string | undefined): boolean {
     return false
   }
 }
+
+/**
+ * Detects whether a profile baseUrl points at the Z.ai Coding Plan endpoint, where
+ * a Z.ai login (src/providers/oauth/zaiCredentials.ts) swaps in its access token and
+ * ZCode's headers. Exact host + `/api/coding` path; a key profile on the same URL is
+ * told apart by its `apiKey`, which the token swap never replaces.
+ */
+export function isZaiCodingPlanBaseUrl(baseUrl: string | undefined): boolean {
+  if (!baseUrl) return false
+  try {
+    const { hostname, pathname } = new URL(baseUrl)
+    return hostname === 'api.z.ai' && pathname.startsWith('/api/coding')
+  } catch {
+    return false
+  }
+}
 /** Default GitHub Copilot API model when user selects copilot / github:copilot */
 export const DEFAULT_GITHUB_MODELS_API_MODEL = 'gpt-4o'
 const CODEX_ALIAS_MODELS: Record<

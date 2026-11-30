@@ -24,9 +24,13 @@ import {
   findCodexOAuthProfile,
   findKimiOAuthProfile,
   findXaiOAuthProfile,
+  findZaiOAuthProfile,
   isCodexOAuthProfile,
 } from 'src/providers/ui/providerLookups.js'
-import { KIMI_OAUTH_BASE_URL } from 'src/providers/ui/providerManagerConstants.js'
+import {
+  KIMI_OAUTH_BASE_URL,
+  ZAI_OAUTH_BASE_URL,
+} from 'src/providers/ui/providerManagerConstants.js'
 
 function profile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
   return {
@@ -356,5 +360,37 @@ describe('describeOllamaSelectionIssue', () => {
     )
     expect(message).not.toContain('sekret')
     expect(message).toContain('redacted')
+  })
+})
+
+describe('findZaiOAuthProfile', () => {
+  const login = (overrides: Partial<ProviderProfile> = {}) =>
+    profile({ id: 'zai-1', baseUrl: ZAI_OAUTH_BASE_URL, apiKey: undefined, ...overrides })
+
+  test('the login profile sits on the Coding Plan URL the key preset uses', () => {
+    expect(ZAI_OAUTH_BASE_URL).toBe('https://api.z.ai/api/coding/paas/v4')
+  })
+
+  test('the stored id wins over the signature match', () => {
+    const byId = login({ id: 'stored' })
+    expect(findZaiOAuthProfile([login({ id: 'zai-2' }), byId], 'stored')).toBe(byId)
+  })
+
+  test('a stored id naming the key profile is ignored, and the signature decides', () => {
+    // The key preset shares the URL; taking it over would wipe the user's key.
+    const keyed = login({ id: 'stored', apiKey: 'zai-static' })
+    const bySignature = login({ id: 'zai-2' })
+    expect(findZaiOAuthProfile([keyed, bySignature], 'stored')).toBe(bySignature)
+    expect(findZaiOAuthProfile([keyed], 'stored')).toBeUndefined()
+  })
+
+  test('matches by signature when no id is stored', () => {
+    const bySignature = login()
+    expect(findZaiOAuthProfile([bySignature])).toBe(bySignature)
+  })
+
+  test('another URL or provider is not the login profile', () => {
+    expect(findZaiOAuthProfile([login({ baseUrl: 'https://api.z.ai/api/paas/v4' })])).toBeUndefined()
+    expect(findZaiOAuthProfile([login({ provider: 'anthropic' })])).toBeUndefined()
   })
 })

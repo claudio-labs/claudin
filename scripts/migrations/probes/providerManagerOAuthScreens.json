@@ -1,0 +1,78 @@
+{
+  "test": ["src/providers/ui/ProviderManager.oauthScreens.test.tsx"],
+  "source": "src/providers/ui/ProviderManager.tsx",
+  "probes": [
+    {
+      "name": "Codex re-login updates the profile the stored login names",
+      "comment": "Without the stored-id lookup a browser re-login appends a second Codex profile.",
+      "find": "              findCodexOAuthProfile(currentProfiles, storedCodexOAuthProfileId) ??",
+      "replace": "              undefined ??"
+    },
+    {
+      "name": "Codex login is stored under the saved profile id",
+      "comment": "persistCredentials must receive the profile id, or the login names no profile.",
+      "find": "            persistCredentials({ profileId: saved.id })\n            setHasStoredCodexOAuthCredentials(true)",
+      "replace": "            persistCredentials({})\n            setHasStoredCodexOAuthCredentials(true)"
+    },
+    {
+      "name": "Codex browser login says configured, not linked",
+      "comment": "Only a CLI auth path earns the 'Codex CLI login linked' prefix.",
+      "find": "              : 'Codex OAuth configured'",
+      "replace": "              : 'Codex CLI login linked'"
+    },
+    {
+      "name": "Codex manage-mode message says the active provider is unchanged",
+      "comment": "Manage mode must not claim a session switch it did not make.",
+      "find": "            if (!activateOnSave) {\n              // Manage mode saved",
+      "replace": "            if (false) {\n              // Manage mode saved"
+    },
+    {
+      "name": "Codex activation failure stores no new login",
+      "comment": "When setActiveProviderProfile refuses, the old login must stay and onDone must not fire.",
+      "find": "            if (!active) {\n              setErrorMessage(\n                'Codex OAuth login finished, but the provider could not be set as the startup provider.',",
+      "replace": "            if (false) {\n              setErrorMessage(\n                'Codex OAuth login finished, but the provider could not be set as the startup provider.',"
+    },
+    {
+      "name": "xAI re-login updates the profile the stored session names",
+      "comment": "Without the stored id the lookup falls back to the first keyless xAI profile.",
+      "find": "              readXaiCredentials()?.profileId,\n",
+      "replace": "              undefined,\n"
+    },
+    {
+      "name": "xAI activation failure stores no session",
+      "comment": "When setActiveProviderProfile refuses, persistCredentials must not run.",
+      "find": "            if (!active) {\n              setErrorMessage(\n                'xAI OAuth login finished, but the provider could not be set as the startup provider.',",
+      "replace": "            if (false) {\n              setErrorMessage(\n                'xAI OAuth login finished, but the provider could not be set as the startup provider.',"
+    },
+    {
+      "name": "Kimi re-login updates the profile the stored session names",
+      "comment": "Without the stored id the lookup falls back to the first keyless Kimi profile.",
+      "find": "              readKimiCredentials()?.profileId,\n",
+      "replace": "              undefined,\n"
+    },
+    {
+      "name": "Kimi activation failure stores no session",
+      "comment": "When setActiveProviderProfile refuses, persistCredentials must not run.",
+      "find": "            if (!active) {\n              setErrorMessage(\n                'Kimi Code OAuth login finished, but the provider could not be set as the startup provider.',",
+      "replace": "            if (false) {\n              setErrorMessage(\n                'Kimi Code OAuth login finished, but the provider could not be set as the startup provider.',"
+    },
+    {
+      "name": "Codex delete clears only the login that names the profile",
+      "comment": "Treating any Codex-URL profile as the OAuth one wipes a login stored for another profile.",
+      "find": "          const deletedCodexOAuthProfile =\n            findCodexOAuthProfile(",
+      "replace": "          const deletedCodexOAuthProfile = targetProfile?.baseUrl === DEFAULT_CODEX_BASE_URL ||\n            findCodexOAuthProfile("
+    },
+    {
+      "name": "the Kimi clear needs the stored profileId to match",
+      "comment": "A Kimi OAuth profile the stored session does not name must keep the session.",
+      "find": "            storedKimiOAuthProfileId === profileId",
+      "replace": "            true"
+    },
+    {
+      "name": "the Kimi clear needs the Kimi base URL",
+      "comment": "A keyless xAI profile whose id the Kimi session also names must not take the Kimi session.",
+      "find": "            targetProfile.baseUrl === KIMI_OAUTH_BASE_URL &&\n            !targetProfile.apiKey &&",
+      "replace": "            !targetProfile.apiKey &&"
+    }
+  ]
+}

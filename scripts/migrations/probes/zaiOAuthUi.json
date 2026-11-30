@@ -1,0 +1,134 @@
+{
+  "test": [
+    "src/providers/ui/ProviderManager.zai.test.tsx",
+    "src/providers/ui/OAuthSetup.test.tsx",
+    "src/providers/ui/screens/PresetSelection.test.tsx",
+    "src/providers/ui/providerLookups.test.ts",
+    "src/commands/provider/doctor.test.tsx",
+    "src/providers/usage/zaiLimits.test.ts",
+    "src/providers/usage/providerLimits.test.ts",
+    "src/providers/ui/useZaiOAuthFlow.test.tsx"
+  ],
+  "source": "src/providers/ui/screens/PresetSelection.tsx",
+  "probes": [
+    {
+      "name": "Z.AI asks how to sign in",
+      "comment": "The preset would open the key form straight away.",
+      "find": "if (value === 'zai') {\n            setScreen('zai-auth-choice')",
+      "replace": "if (value === 'zai-x') {\n            setScreen('zai-auth-choice')",
+      "source": "src/providers/ui/screens/PresetSelection.tsx"
+    },
+    {
+      "name": "the API key choice opens the Z.AI preset",
+      "comment": "Another preset would seed the wrong URL.",
+      "find": "startCreateFromPreset('zai')",
+      "replace": "startCreateFromPreset('openai')",
+      "source": "src/providers/ui/screens/AuthChoice.tsx"
+    },
+    {
+      "name": "a stored id naming the key profile is not adopted",
+      "comment": "A re-login would overwrite the user's key profile.",
+      "find": "profileId ? profiles.find(profile => profile.id === profileId && isLogin(profile)) : undefined",
+      "replace": "profileId ? profiles.find(profile => profile.id === profileId) : undefined",
+      "source": "src/providers/ui/providerLookups.ts"
+    },
+    {
+      "name": "a re-login finds the profile the session names",
+      "comment": "Without the stored id a re-login updates the first login profile.",
+      "find": "              readZaiCredentials()?.profileId,\n",
+      "replace": "              undefined,\n",
+      "source": "src/providers/ui/ProviderManager.tsx"
+    },
+    {
+      "name": "the session is stored under the saved profile id",
+      "comment": "persistCredentials must name the profile, or delete cannot find the session.",
+      "find": "              persistCredentials({ profileId: saved.id })\n            } catch (error) {\n              setErrorMessage(error instanceof Error ? error.message : String(error))",
+      "replace": "              persistCredentials({})\n            } catch (error) {\n              setErrorMessage(error instanceof Error ? error.message : String(error))",
+      "source": "src/providers/ui/ProviderManager.tsx"
+    },
+    {
+      "name": "deleting the key profile keeps the session",
+      "comment": "Only the keyless login profile owns the session.",
+      "find": "            !targetProfile.apiKey &&\n            readZaiCredentials()?.profileId === profileId",
+      "replace": "            readZaiCredentials()?.profileId === profileId",
+      "source": "src/providers/ui/ProviderManager.tsx"
+    },
+    {
+      "name": "the login is refused in bare mode",
+      "comment": "Bare mode has no secure storage to keep the session in.",
+      "find": "  React.useEffect(() => {\n    if (isBareModeFn()) {\n      setStatus({\n        state: 'error',\n        message: 'Z.ai login is unavailable",
+      "replace": "  React.useEffect(() => {\n    if (false) {\n      setStatus({\n        state: 'error',\n        message: 'Z.ai login is unavailable",
+      "source": "src/providers/ui/useZaiOAuthFlow.ts"
+    },
+    {
+      "name": "persist saves with the profile id",
+      "comment": "The session must name its profile.",
+      "find": "saveCredentials({ ...session, profileId: persistOptions?.profileId })",
+      "replace": "saveCredentials({ ...session })",
+      "source": "src/providers/ui/useZaiOAuthFlow.ts"
+    },
+    {
+      "name": "the doctor checks the login only for a keyless profile",
+      "comment": "A key profile on the same URL keeps the generic models check.",
+      "find": "isZaiCodingPlanBaseUrl(profile.baseUrl) && !profile.apiKey",
+      "replace": "isZaiCodingPlanBaseUrl(profile.baseUrl)",
+      "source": "src/commands/provider/doctor.tsx"
+    },
+    {
+      "name": "the doctor counts days",
+      "comment": "The business token's lifetime is shown in days.",
+      "find": "(session.businessExpiresAt - Date.now()) / 86_400_000)",
+      "replace": "(session.businessExpiresAt - Date.now()) / 3_600_000)",
+      "source": "src/commands/provider/doctor.tsx"
+    },
+    {
+      "name": "a key profile is pointed at the login",
+      "comment": "Only the login's token was tried on the quota endpoint.",
+      "find": "  if (profile.apiKey) {\n    return { rows: [], message: 'Log in with Z.ai",
+      "replace": "  if (false) {\n    return { rows: [], message: 'Log in with Z.ai",
+      "source": "src/providers/usage/zaiLimits.ts"
+    },
+    {
+      "name": "an expired login says so",
+      "comment": "The quota call would run on a dead token.",
+      "find": "if (error instanceof ZaiSessionExpiredError) return { rows: [], message: error.message }",
+      "replace": "if (false) return { rows: [], message: error.message }",
+      "source": "src/providers/usage/zaiLimits.ts"
+    },
+    {
+      "name": "unit 6 is a week",
+      "comment": "ZCode reads unit 6 as the weekly window.",
+      "find": "    case 6:\n      return limit.number === 1 ? 'weekly'",
+      "replace": "    case 7:\n      return limit.number === 1 ? 'weekly'",
+      "source": "src/providers/usage/zaiLimits.ts"
+    },
+    {
+      "name": "only the Coding Plan URL reports limits",
+      "comment": "Every OpenAI-compatible profile would show a Z.ai quota.",
+      "find": "openai: { fetch: profile => fetchZaiLimits(profile), appliesTo: isZaiCodingPlanBaseUrl },",
+      "replace": "openai: { fetch: profile => fetchZaiLimits(profile) },",
+      "source": "src/providers/usage/providerLimits.ts"
+    },
+    {
+      "name": "the login hook reads its callback through a ref",
+      "comment": "Fix 52a857a4: a parent re-render restarted the login.",
+      "find": "  }, [createOAuthService, isBareModeFn, openBrowserFn, saveCredentials])",
+      "replace": "  }, [createOAuthService, isBareModeFn, openBrowserFn, saveCredentials, onAuthenticated])",
+      "source": "src/providers/ui/useZaiOAuthFlow.ts"
+    },
+    {
+      "name": "the doctor fails a login past its 180 days",
+      "comment": "Fix f9df5600: an expired login was reported OK.",
+      "find": "if (session.businessExpiresAt <= Date.now()) {",
+      "replace": "if (false) {",
+      "source": "src/commands/provider/doctor.tsx"
+    },
+    {
+      "name": "a null quota row is skipped",
+      "comment": "Fix 67f93059: a null row threw in /usage; the optional access is the guard.",
+      "find": "const unit = asNumber(limit?.unit)",
+      "replace": "const unit = asNumber(limit!.unit)",
+      "source": "src/providers/usage/zaiLimits.ts"
+    }
+  ]
+}

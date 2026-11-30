@@ -23,6 +23,7 @@ import {
   isKimiCodeBaseUrl,
   isLocalProviderUrl,
   isXaiOAuthBaseUrl,
+  isZaiCodingPlanBaseUrl,
   normalizeGithubCopilotModel,
   normalizeGithubModelsApiModel,
   resolveCodexApiCredentials,
@@ -106,6 +107,20 @@ describe('isKimiCodeBaseUrl', () => {
     expect(isKimiCodeBaseUrl('not-a-url')).toBe(false)
     expect(isKimiCodeBaseUrl('')).toBe(false)
     expect(isKimiCodeBaseUrl(undefined)).toBe(false)
+  })
+})
+
+describe('isZaiCodingPlanBaseUrl', () => {
+  test('exact api.z.ai host on the /api/coding path matches', () => {
+    expect(isZaiCodingPlanBaseUrl('https://api.z.ai/api/coding/paas/v4')).toBe(true)
+  })
+
+  test('the pay-as-you-go path, a look-alike host or a bad URL does NOT match', () => {
+    expect(isZaiCodingPlanBaseUrl('https://api.z.ai/api/paas/v4')).toBe(false)
+    expect(isZaiCodingPlanBaseUrl('https://evil.api.z.ai/api/coding/paas/v4')).toBe(false)
+    expect(isZaiCodingPlanBaseUrl('https://open.bigmodel.cn/api/coding/paas/v4')).toBe(false)
+    expect(isZaiCodingPlanBaseUrl('not-a-url')).toBe(false)
+    expect(isZaiCodingPlanBaseUrl(undefined)).toBe(false)
   })
 })
 

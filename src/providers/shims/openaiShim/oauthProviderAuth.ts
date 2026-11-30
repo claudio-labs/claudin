@@ -1,12 +1,13 @@
 /**
  * Registry + helpers for the OAuth-web providers that ride on the OpenAI-compatible
- * transport (xAI / Grok and Kimi Code).
+ * transport (xAI / Grok, Kimi Code and the Z.ai Coding Plan).
  *
  * These providers keep `transport: 'openai_compat'` but authenticate with a
  * rotated OAuth Bearer token from secure storage (not a static apiKey), keyed off
  * the profile's base URL rather than a transport enum. Kimi Code additionally
  * requires the official CLI's User-Agent + `X-Msh-*` device headers on every
- * coding request. Each provider is one entry in `OAUTH_WEB_PROVIDERS`; the two
+ * coding request, and a Z.ai login sends ZCode's headers in place of Claudin's
+ * own identity headers. Each provider is one entry in `OAUTH_WEB_PROVIDERS`; the two
  * consumers — the request builder (`resolveOAuthProviderAuth`) and the 401
  * force-refresh path in `withRetry` (`forceRefreshOAuthWebTokenOn401`) — iterate
  * the registry instead of branching per provider, so adding a third OAuth-web
@@ -29,16 +30,31 @@ import {
   refreshXaiAccessTokenIfNeeded,
 } from 'src/providers/oauth/xaiCredentials.js'
 import { getXaiUserAgent } from 'src/providers/oauth/xaiUserAgent.js'
+import {
+  readZaiCredentialsAsync,
+  refreshZaiAccessTokenIfNeeded,
+} from 'src/providers/oauth/zaiCredentials.js'
+import {
+  buildZaiModelHeaders,
+  getZcodeModelUserAgent,
+  ZAI_DROPPED_HEADERS,
+} from 'src/providers/oauth/zaiHeaders.js'
 import type { ResolvedProvider } from 'src/providers/presets/activeProvider.js'
-import { isKimiCodeBaseUrl, isXaiOAuthBaseUrl } from 'src/providers/presets/providerConfig.js'
+import {
+  isKimiCodeBaseUrl,
+  isXaiOAuthBaseUrl,
+  isZaiCodingPlanBaseUrl,
+} from 'src/providers/presets/providerConfig.js'
 
 export type OAuthProviderAuth = {
   /** Rotated OAuth Bearer token, swapped in only when the profile has no static apiKey. */
   accessToken?: string
   /** User-Agent to apply on the request (xAI OAuth, or any Kimi coding-host request). */
   userAgent?: string
-  /** `X-Msh-*` device headers to merge onto the request (Kimi coding host only). */
+  /** Provider headers to merge onto the request (Kimi's `X-Msh-*`, ZCode's set). */
   deviceHeaders?: Record<string, string>
+  /** Headers the request must not carry, matched case-insensitively (Z.ai). */
+  dropHeaders?: readonly string[]
 }
 
 type OAuthWebProvider = {
@@ -54,6 +70,8 @@ type OAuthWebProvider = {
   readCredentials(): Promise<{ accessToken?: string } | null | undefined>
   userAgent(): string
   deviceHeaders?(): Promise<Record<string, string>>
+  /** Claudin's own headers this provider's official client does not send. */
+  dropHeaders?: readonly string[]
   /**
    * When true, the UA (+ device headers) attach on EVERY request to this
    * provider's host, even a static-key profile with no OAuth token swap. Kimi
@@ -80,6 +98,16 @@ const OAUTH_WEB_PROVIDERS: readonly OAuthWebProvider[] = [
     userAgent: getKimiUserAgent,
     deviceHeaders: getKimiDeviceHeaders,
     attachHeadersWithoutToken: true,
+  },
+  {
+    id: 'zai',
+    matches: isZaiCodingPlanBaseUrl,
+    refresh: refreshZaiAccessTokenIfNeeded,
+    readCredentials: readZaiCredentialsAsync,
+    userAgent: getZcodeModelUserAgent,
+    deviceHeaders: async () => buildZaiModelHeaders(),
+    dropHeaders: ZAI_DROPPED_HEADERS,
+    attachHeadersWithoutToken: false,
   },
 ]
 
@@ -124,28 +152,68 @@ export async function resolveOAuthProviderAuth(
       deviceHeaders: provider.deviceHeaders
         ? await provider.deviceHeaders()
         : undefined,
+      dropHeaders: provider.dropHeaders,
     }
   }
   return {}
 }
 
+/** Remove `names` from `headers` in place, whatever their case. */
+export function dropHeadersInPlace(
+  headers: Record<string, string>,
+  names: readonly string[] | undefined,
+): void {
+  if (!names?.length) return
+  const dropped = new Set(names.map(name => name.toLowerCase()))
+  for (const key of Object.keys(headers)) {
+    if (dropped.has(key.toLowerCase())) delete headers[key]
+  }
+}
+
 /**
- * Force-refresh the OAuth token for the active openai_compat provider after a
+ * `fetch` for an SDK client that is built once and cached (the vendor Anthropic
+ * wire): every request resolves the profile's OAuth auth again, so it carries a
+ * fresh token and the provider's per-request headers (ZCode's request, query and
+ * trace ids, main or sub-agent), with the drop list applied. A profile no
+ * provider claims passes through untouched.
+ */
+type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+
+export function withOAuthWebAuth(
+  fetchImpl: FetchLike | undefined,
+  profile: ResolvedProvider | null,
+): FetchLike {
+  return async (input, init) => {
+    const send = fetchImpl ?? globalThis.fetch
+    const auth = await resolveOAuthProviderAuth(profile)
+    if (!auth.accessToken && !auth.userAgent && !auth.deviceHeaders) return send(input, init)
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    if (auth.accessToken) headers.set('Authorization', `Bearer ${auth.accessToken}`)
+    if (auth.userAgent) headers.set('User-Agent', auth.userAgent)
+    for (const [name, value] of Object.entries(auth.deviceHeaders ?? {})) headers.set(name, value)
+    for (const name of auth.dropHeaders ?? []) headers.delete(name)
+    return send(input, { ...init, headers })
+  }
+}
+
+/**
+ * Force-refresh the OAuth token for the active openai_compat profile after a
  * 401 (server-side revocation won't match the JWT clock). Callers gate on
  * `transport === 'openai_compat'`.
  *
- * - `'no-match'` — the base URL isn't an OAuth-web provider (static-key
- *   openai_compat profile); the caller's generic 401 handling applies.
+ * - `'no-match'` — the base URL isn't an OAuth-web provider, or the profile
+ *   carries its own key (a key profile on a login's URL, e.g. Z.ai's); the
+ *   caller's generic 401 handling applies, and a stored login is left alone.
  * - `'refreshed'` — the token was rotated; safe to retry with the new client.
  * - `'failed'` — refresh was attempted and failed (e.g. the refresh token
  *   itself is expired/revoked). Retrying would just resend the same dead
  *   token, so the caller should stop and surface a reauth prompt instead.
  */
 export async function forceRefreshOAuthWebTokenOn401(
-  baseUrl: string | undefined,
+  profile: Pick<ResolvedProvider, 'baseUrl' | 'apiKey'> | null | undefined,
 ): Promise<'no-match' | 'refreshed' | 'failed'> {
-  const provider = findOAuthWebProvider(baseUrl)
-  if (!provider) return 'no-match'
+  const provider = findOAuthWebProvider(profile?.baseUrl)
+  if (!provider || profile?.apiKey) return 'no-match'
   const refreshed = await provider.refresh({ force: true }).then(
     () => true,
     error => {

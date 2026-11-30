@@ -17,8 +17,8 @@ import type {
 } from 'src/providers/ui/ProviderManager.types.js'
 
 // The "how do you want to sign in" pickers `/provider` shows for the presets
-// that offer more than one way in (Anthropic and Moonshot: OAuth or an API
-// key; Google: the Gemini API with a key or gcloud, or Vertex AI for Gemini
+// that offer more than one way in (Anthropic, Moonshot and Z.AI: OAuth or an
+// API key; Google: the Gemini API with a key or gcloud, or Vertex AI for Gemini
 // or Claude), plus the Anthropic OAuth screen the first of them hands off to.
 // ProviderManager keeps the screen state and every piece of profile state;
 // these only decide what to render and which callback a selection fires.
@@ -118,6 +118,59 @@ export function KimiAuthChoiceScreen({
           }
           if (value === 'apiKey') {
             startCreateFromPreset('moonshotai')
+            return
+          }
+          setScreen('select-preset')
+        }}
+        onCancel={() => setScreen('select-preset')}
+        visibleOptionCount={3}
+      />
+    </Box>
+  )
+}
+
+export type ZaiAuthChoiceScreenProps = {
+  setScreen: (screen: Screen) => void
+  startCreateFromPreset: (preset: ProviderPreset) => void
+}
+
+export function ZaiAuthChoiceScreen({
+  setScreen,
+  startCreateFromPreset,
+}: ZaiAuthChoiceScreenProps): React.ReactNode {
+  return (
+    <Box flexDirection="column" gap={1}>
+      <Text color="remember" bold>
+        Z.AI — choose authentication
+      </Text>
+      <Text dimColor>
+        Log in with your Z.ai account in the browser, or paste a Coding Plan API key.
+      </Text>
+      <Select
+        options={[
+          {
+            value: 'oauth',
+            label: 'Log in with Z.ai (browser)',
+            description: 'Open chat.z.ai, log in, and keep the Coding Plan session in secure storage',
+          },
+          {
+            value: 'apiKey',
+            label: 'Use API key',
+            description: 'Paste a Z.ai Coding Plan API key',
+          },
+          {
+            value: 'back',
+            label: 'Back',
+            description: 'Choose a different provider',
+          },
+        ]}
+        onChange={(value: string) => {
+          if (value === 'oauth') {
+            setScreen('zai-oauth')
+            return
+          }
+          if (value === 'apiKey') {
+            startCreateFromPreset('zai')
             return
           }
           setScreen('select-preset')

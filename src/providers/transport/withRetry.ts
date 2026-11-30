@@ -360,11 +360,11 @@ export async function* withRetry<T>(
           // xAI / Grok and Kimi Code OAuth both use the openai_compat transport;
           // dispatch by the active profile's baseUrl via the OAuth-web registry.
           if (transport === 'openai_compat') {
-            const oauthWebBaseUrl = tryGetActiveProvider()?.baseUrl
+            const oauthWebProfile = tryGetActiveProvider()
             const refreshResult =
-              await forceRefreshOAuthWebTokenOn401(oauthWebBaseUrl)
+              await forceRefreshOAuthWebTokenOn401(oauthWebProfile)
             if (refreshResult === 'failed') {
-              throw new OAuthWebSessionExpiredError(oauthWebBaseUrl)
+              throw new OAuthWebSessionExpiredError(oauthWebProfile?.baseUrl)
             }
           }
         }

@@ -210,7 +210,7 @@ export function PresetSelectionScreen({
     {
       value: 'zai',
       label: 'Z.AI (GLM Coding Plan)',
-      description: 'Z.AI GLM Coding Plan (OpenAI-compatible)',
+      description: 'Z.AI GLM Coding Plan: log in with Z.ai or use an API key',
     },
     {
       value: 'custom',
@@ -254,6 +254,10 @@ export function PresetSelectionScreen({
           }
           if (value === 'moonshotai') {
             setScreen('kimi-auth-choice')
+            return
+          }
+          if (value === 'zai') {
+            setScreen('zai-auth-choice')
             return
           }
           if (value === 'gemini') {
