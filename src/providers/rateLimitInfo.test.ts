@@ -384,6 +384,69 @@ describe("isQuotaExhaustedError — Google's quota bodies", () => {
       getRetryAfterMs({ ...perMinute, headers: new Headers({ 'retry-after': '3' }) }, NOW),
     ).toBe(3_000)
   })
+
+  // A proxy (OpenRouter's shape) relays Google's body as an escaped string,
+  // through the OpenAI-compatible shim's error.
+  function proxiedGoogleError(googleBody: unknown) {
+    const body = {
+      error: {
+        message: 'Provider returned error',
+        code: 429,
+        metadata: { raw: JSON.stringify(googleBody, null, 2), provider_name: 'Google AI Studio' },
+      },
+    }
+    return makeError({
+      message: `429 OpenAI API error 429: ${JSON.stringify(body)} [openai_category=rate_limited]`,
+      body,
+    })
+  }
+
+  test('a per-day quota relayed by a proxy is still spent', () => {
+    const daily = {
+      error: {
+        code: 429,
+        message: `${QUOTA_WORDING}\n* limit: 250\nPlease retry in 7h12m3s.`,
+        status: 'RESOURCE_EXHAUSTED',
+        details: [
+          {
+            '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+            violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }],
+          },
+        ],
+      },
+    }
+    expect(isQuotaExhaustedError(proxiedGoogleError(daily))).toBe(true)
+  })
+
+  test("a per-minute quota relayed by a proxy waits out its RetryInfo", () => {
+    expect(extractRateLimitInfo(proxiedGoogleError(perMinute.error), NOW)).toMatchObject({
+      kind: 'window',
+      resetsAtMs: NOW + 56_000,
+    })
+  })
+
+  // gemini-cli reads the delay from the message when the body has no details
+  // (googleQuotaErrors.ts, "Please retry in").
+  test("a body without details waits out the message's 'Please retry in'", () => {
+    const bare = googleError(`${QUOTA_WORDING}\n* limit: 15\nPlease retry in 33.5s.`)
+    expect(isQuotaExhaustedError(bare)).toBe(false)
+    expect(extractRateLimitInfo(bare, NOW)).toMatchObject({ kind: 'window', resetsAtMs: NOW + 33_500 })
+    expect(isLongRateLimit(googleError(`${QUOTA_WORDING}\n* limit: 15\nPlease retry in 900s.`), NOW)).toBe(true)
+  })
+
+  // withRetry sleeps getRetryAfterMs for every status: a 5xx keeps its backoff,
+  // since nothing past the 429 checks stops a long one.
+  test("a 5xx with a RetryInfo keeps the backoff", () => {
+    const body = {
+      error: {
+        code: 503,
+        message: 'The model is overloaded.',
+        status: 'UNAVAILABLE',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '3600s' }],
+      },
+    }
+    expect(getRetryAfterMs(makeError({ status: 503, message: `503 ${JSON.stringify(body)}`, body }), NOW)).toBeNull()
+  })
 })
 
 describe('getRateLimitResetDelayMs', () => {

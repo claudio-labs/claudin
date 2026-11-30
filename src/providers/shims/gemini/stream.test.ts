@@ -125,6 +125,47 @@ describe('the stream: replies that are a reply', () => {
   })
 })
 
+// gemini-cli skips NO_RESPONSE_TEXT and NO_FINISH_REASON when the request was
+// a function response (isOriginalFunctionResponse), and NO_FINISH_REASON when
+// a tool call arrived (geminiChat.ts:1822-1879); THINKING_ONLY_RESPONSE has no
+// such exemption.
+describe('the stream: what gemini-cli lets through', () => {
+  async function collectAnswering(response: Response): Promise<Array<Record<string, any>>> {
+    const events: Array<Record<string, any>> = []
+    for await (const event of geminiStreamToAnthropic(response, MODEL, { answersToolResult: true })) {
+      events.push(event as Record<string, any>)
+    }
+    return events
+  }
+
+  test('an empty STOP that answers a tool result is the reply', async () => {
+    const events = await collectAnswering(sse([{ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] }]))
+    expect(stopReasonOf(events)).toBe('end_turn')
+  })
+
+  test('no finishReason after a tool result is the reply', async () => {
+    const events = await collectAnswering(sse([{ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] }]))
+    expect(stopReasonOf(events)).toBe('end_turn')
+  })
+
+  test('a thought-only STOP that answers a tool result is still retried', async () => {
+    const error = await collectAnswering(
+      sse([{ candidates: [{ content: { parts: [{ text: 'plan', thought: true }] }, finishReason: 'STOP' }] }]),
+    ).then(
+      () => undefined,
+      (e: unknown) => e as { status?: number },
+    )
+    expect(error?.status).toBe(500)
+  })
+
+  test('no finishReason after a complete call is the call', async () => {
+    const events = await collect(
+      sse([{ candidates: [{ content: { parts: [{ functionCall: { name: 'Read', args: { file_path: '/a' } } }] } }] }]),
+    )
+    expect(stopReasonOf(events)).toBe('tool_use')
+  })
+})
+
 describe('the non-streaming body', () => {
   test('an empty STOP is retried', () => {
     expect(() =>
