@@ -385,7 +385,9 @@ test('a Z.ai login sends its access token and ZCode headers in place of Claudin 
 
   try {
     const client = createOpenAIShimClient({
-      defaultHeaders: { 'x-app': 'claudin', 'X-Claudin-Session-Id': getSessionId() },
+      // x-app is stripped for every shim request already; X-Claudin-Session-Id
+      // goes only because a Z.ai login drops it, and a header it does not name stays.
+      defaultHeaders: { 'x-app': 'claudin', 'X-Claudin-Session-Id': getSessionId(), 'x-claudin-client': 'kept-elsewhere' },
     }) as OpenAIShimClient
     await client.beta.messages.create({
       model: 'glm-5.4',
@@ -406,4 +408,5 @@ test('a Z.ai login sends its access token and ZCode headers in place of Claudin 
   expect(capturedHeaders?.get('x-zcode-session-type')).toBe('main')
   expect(capturedHeaders?.get('x-claudin-session-id')).toBeNull()
   expect(capturedHeaders?.get('x-app')).toBeNull()
+  expect(capturedHeaders?.get('x-claudin-client')).toBe('kept-elsewhere')
 })

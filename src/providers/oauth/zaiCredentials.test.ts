@@ -95,6 +95,24 @@ describe('the session store', () => {
     expect((await readZaiCredentialsAsync())?.accessToken).toBe('access-3')
   })
 
+  test('the cache lasts 30 seconds, then the vault is read again', async () => {
+    const realNow = Date.now
+    let now = realNow()
+    Date.now = () => now
+    try {
+      saveZaiCredentials(session())
+      await readZaiCredentialsAsync()
+      storage.data = { zaiCodingPlan: { ...session(), accessToken: 'changed-behind' } }
+
+      now += 29_000
+      expect((await readZaiCredentialsAsync())?.accessToken).toBe('access-old')
+      now += 2_000
+      expect((await readZaiCredentialsAsync())?.accessToken).toBe('changed-behind')
+    } finally {
+      Date.now = realNow
+    }
+  })
+
   test('clear removes only the Z.ai session', () => {
     storage.data = { kimiDeviceId: 'kimi', zaiDeviceMid: 'mid', zaiCodingPlan: session() }
 
@@ -134,7 +152,7 @@ describe('refreshZaiAccessTokenIfNeeded', () => {
   })
 
   test('a token with more than two minutes left is kept', async () => {
-    saveZaiCredentials(session({ expiresAt: Date.now() + 5 * 60_000 }))
+    saveZaiCredentials(session({ expiresAt: Date.now() + 150_000 }))
     const fetchImpl = (async () => {
       throw new Error('no request expected')
     }) as unknown as typeof fetch
@@ -146,7 +164,7 @@ describe('refreshZaiAccessTokenIfNeeded', () => {
   })
 
   test('a token within two minutes of expiry is re-minted from the business token and saved', async () => {
-    saveZaiCredentials(session({ expiresAt: Date.now() + 60_000 }))
+    saveZaiCredentials(session({ expiresAt: Date.now() + 110_000 }))
     const sent: Array<{ url: string; auth: string | null }> = []
     const fetchImpl = (async (url: string, init?: RequestInit) => {
       sent.push({ url, auth: new Headers(init?.headers).get('authorization') })
@@ -228,6 +246,37 @@ describe('refreshZaiAccessTokenIfNeeded', () => {
     expect(result.credentials).toMatchObject({ apiKeyId: 'key-2', accessToken: 'from-new-key' })
     expect(readZaiCredentials()?.apiKeyId).toBe('key-2')
     expect(paths.filter(p => p.endsWith('/access_tokens'))).toHaveLength(2)
+  })
+
+  test('a key deleted again after the re-resolve fails, and is not resolved a third time', async () => {
+    saveZaiCredentials(session({ expiresAt: Date.now() }))
+    const paths: string[] = []
+    const fetchImpl = (async (url: string, init?: RequestInit) => {
+      const path = new URL(url).pathname
+      paths.push(`${init?.method ?? 'GET'} ${path}`)
+      if (path.endsWith('/access_tokens')) return json({ code: 404, msg: 'not found' }, 404)
+      if (path.endsWith('getCustomerInfo')) {
+        return json({ code: 200, data: { organizations: [{ organizationId: 'org-1', projects: [{ projectId: 'proj-1' }] }] } })
+      }
+      if (path.endsWith('/api_keys') && init?.method === 'GET') return json({ code: 200, data: [] })
+      if (path.endsWith('/api_keys')) return json({ code: 200, data: { name: 'zcode-api-key', apiKey: 'key-2' } })
+      throw new Error(`unrouted ${path}`)
+    }) as unknown as typeof fetch
+
+    await expect(refreshZaiAccessTokenIfNeeded({ fetchImpl })).rejects.toThrow('404')
+    expect(paths.filter(p => p.endsWith('/access_tokens'))).toHaveLength(2)
+    expect(paths.filter(p => p.endsWith('getCustomerInfo'))).toHaveLength(1)
+  })
+
+  test('a 401 while the key is resolved again also ends the login', async () => {
+    saveZaiCredentials(session({ expiresAt: Date.now() }))
+    const fetchImpl = (async (url: string) => {
+      const path = new URL(url).pathname
+      if (path.endsWith('/key-1/access_tokens')) return json({ code: 404, msg: 'not found' }, 404)
+      return json({ code: 401, msg: 'unauthorized' }, 401)
+    }) as unknown as typeof fetch
+
+    await expect(refreshZaiAccessTokenIfNeeded({ fetchImpl })).rejects.toBeInstanceOf(ZaiSessionExpiredError)
   })
 
   test('a mint the vault cannot save still answers the new token', async () => {

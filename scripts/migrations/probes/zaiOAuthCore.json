@@ -165,18 +165,11 @@
       "source": "src/providers/shims/openaiShim/messagesClient.ts"
     },
     {
-      "name": "the vendor wire takes the login's token",
-      "comment": "An OAuth profile has no key; the vendor would get an empty bearer.",
-      "find": "apiKey: activeProvider.apiKey ?? oauthAuth.accessToken ?? '',",
-      "replace": "apiKey: activeProvider.apiKey ?? '',",
-      "source": "src/providers/transport/client.ts"
-    },
-    {
-      "name": "the vendor wire drops Claudin's identity headers",
-      "comment": "x-app and X-Claudin-Session-Id would reach the vendor.",
-      "find": "    dropHeadersInPlace(vendorHeaders, oauthAuth.dropHeaders)",
-      "replace": "    void 0",
-      "source": "src/providers/transport/client.ts"
+      "name": "the fetch wrapper sets the login's token",
+      "comment": "A keyless profile's client carries no key; the wrapper's token is the only one.",
+      "find": "    if (auth.accessToken) headers.set('Authorization', `Bearer ${auth.accessToken}`)\n",
+      "replace": "",
+      "source": "src/providers/shims/openaiShim/oauthProviderAuth.ts"
     },
     {
       "name": "the vendor wire cuts metadata",
@@ -191,6 +184,41 @@
       "find": "return hostname === 'api.z.ai' && pathname.startsWith('/api/coding')",
       "replace": "return hostname === 'api.z.ai'",
       "source": "src/providers/presets/providerConfig.ts"
+    },
+    {
+      "name": "a key profile's 401 never refreshes a login",
+      "comment": "Fix b65e7991: a stored Z.ai login must not answer a key's 401.",
+      "find": "if (!provider || profile?.apiKey) return 'no-match'",
+      "replace": "if (!provider) return 'no-match'",
+      "source": "src/providers/shims/openaiShim/oauthProviderAuth.ts"
+    },
+    {
+      "name": "the vendor wire resolves the login per request",
+      "comment": "Fix 278701bc: headers baked into the cached client freeze the ids.",
+      "find": "sdkOptions: { ...ARGS, fetch: withOAuthWebAuth(ARGS.fetch, activeProvider) },",
+      "replace": "sdkOptions: { ...ARGS },",
+      "source": "src/providers/transport/client.ts"
+    },
+    {
+      "name": "the fetch wrapper applies the drop list",
+      "comment": "Claudin's identity headers would reach the vendor.",
+      "find": "    for (const name of auth.dropHeaders ?? []) headers.delete(name)\n",
+      "replace": "",
+      "source": "src/providers/shims/openaiShim/oauthProviderAuth.ts"
+    },
+    {
+      "name": "the poll interval follows the server",
+      "comment": "ZCode polls at poll_interval_sec.",
+      "find": "? Math.max(intervalSec * 1000, MIN_POLL_INTERVAL_MS)",
+      "replace": "? DEFAULT_POLL_INTERVAL_MS",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "the session cache lasts 30 s, not forever",
+      "comment": "A token re-minted by another process would never be read.",
+      "find": "const ZAI_CREDENTIAL_CACHE_TTL_MS = 30_000",
+      "replace": "const ZAI_CREDENTIAL_CACHE_TTL_MS = 3_000_000",
+      "source": "src/providers/oauth/zaiCredentials.ts"
     }
   ]
 }

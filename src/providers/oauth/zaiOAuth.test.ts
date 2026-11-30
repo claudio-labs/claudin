@@ -106,6 +106,18 @@ describe('startZaiLogin', () => {
     })
   })
 
+  test("polls at the server's interval, never faster than once a second", async () => {
+    const interval = async (sec: unknown) => {
+      const body = { ...INIT_OK, data: { ...INIT_OK.data, poll_interval_sec: sec } }
+      const { fetchImpl } = fakeFetch([() => json(body)])
+      return (await startZaiLogin({ fetchImpl })).pollIntervalMs
+    }
+
+    expect(await interval(5)).toBe(5000)
+    expect(await interval(0.2)).toBe(1000)
+    expect(await interval('2')).toBe(2000)
+  })
+
   test('advertises the version CLAUDIN_ZAI_ZCODE_VERSION names', async () => {
     process.env.CLAUDIN_ZAI_ZCODE_VERSION = '4.1.0'
     const { fetchImpl, sent } = fakeFetch([() => json(INIT_OK)])

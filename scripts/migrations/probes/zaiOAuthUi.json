@@ -6,7 +6,8 @@
     "src/providers/ui/providerLookups.test.ts",
     "src/commands/provider/doctor.test.tsx",
     "src/providers/usage/zaiLimits.test.ts",
-    "src/providers/usage/providerLimits.test.ts"
+    "src/providers/usage/providerLimits.test.ts",
+    "src/providers/ui/useZaiOAuthFlow.test.tsx"
   ],
   "source": "src/providers/ui/screens/PresetSelection.tsx",
   "probes": [
@@ -107,6 +108,27 @@
       "find": "openai: { fetch: profile => fetchZaiLimits(profile), appliesTo: isZaiCodingPlanBaseUrl },",
       "replace": "openai: { fetch: profile => fetchZaiLimits(profile) },",
       "source": "src/providers/usage/providerLimits.ts"
+    },
+    {
+      "name": "the login hook reads its callback through a ref",
+      "comment": "Fix 52a857a4: a parent re-render restarted the login.",
+      "find": "  }, [createOAuthService, isBareModeFn, openBrowserFn, saveCredentials])",
+      "replace": "  }, [createOAuthService, isBareModeFn, openBrowserFn, saveCredentials, onAuthenticated])",
+      "source": "src/providers/ui/useZaiOAuthFlow.ts"
+    },
+    {
+      "name": "the doctor fails a login past its 180 days",
+      "comment": "Fix f9df5600: an expired login was reported OK.",
+      "find": "if (session.businessExpiresAt <= Date.now()) {",
+      "replace": "if (false) {",
+      "source": "src/commands/provider/doctor.tsx"
+    },
+    {
+      "name": "a null quota row is skipped",
+      "comment": "Fix 67f93059: a null row threw in /usage; the optional access is the guard.",
+      "find": "const unit = asNumber(limit?.unit)",
+      "replace": "const unit = asNumber(limit!.unit)",
+      "source": "src/providers/usage/zaiLimits.ts"
     }
   ]
 }
