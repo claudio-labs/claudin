@@ -270,3 +270,35 @@ test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+// A key profile on the Coding Plan URL must not run the Z.ai login's refresh on a
+// 401: a dead stored login would turn the key's 401 into "OAuth session expired",
+// and a live one would mint a token on the account for nothing.
+test('forceRefreshOAuthWebTokenOn401: a Z.ai key profile with a dead stored login is not failed', async () => {
+  saveZaiCredentials({
+    businessToken: 'business',
+    businessExpiresAt: Date.now() - 1,
+    organizationId: 'org',
+    projectId: 'proj',
+    apiKeyId: 'key',
+    accessToken: 'zai-tok',
+    expiresAt: future(),
+  })
+  expect(await forceRefreshOAuthWebTokenOn401(ZAI_CODING_PLAN)).not.toBe('failed')
+})
+
+test('forceRefreshOAuthWebTokenOn401: a Z.ai key profile never mints a login token', async () => {
+  saveZaiSession()
+  const originalFetch = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calls.push(String(input))
+    return new Response(JSON.stringify({ code: 200, data: { enabled: true, accessToken: 'minted' } }))
+  }) as unknown as typeof fetch
+  try {
+    await forceRefreshOAuthWebTokenOn401(ZAI_CODING_PLAN)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+  expect(calls).toEqual([])
+})

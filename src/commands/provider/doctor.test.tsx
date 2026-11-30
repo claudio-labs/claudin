@@ -1183,6 +1183,27 @@ describe('runProviderDoctor — Z.ai login', () => {
     expect(out).toContain('[OK] Z.ai login — dev@z.test')
   })
 
+  test('a login past its 180 days is a FAIL, and the quota is not asked', async () => {
+    state.activeProvider = zaiLogin()
+    let asked = false
+    const expired = { ...SESSION, businessExpiresAt: Date.now() - 1 }
+    const out = await runProviderDoctor({
+      zai: deps({
+        refresh: async () => {
+          throw new Error('The Z.ai login has expired. Run /provider and log in with Z.ai again.')
+        },
+        readCredentials: async () => expired,
+        fetchQuota: async () => {
+          asked = true
+          return quota
+        },
+      }),
+    })
+    expect(out).toContain('[FAIL] Z.ai login — expired: run /provider → Z.AI → Log in with Z.ai (browser) again.\n')
+    expect(out).not.toContain('[OK] Z.ai login')
+    expect(asked).toBe(false)
+  })
+
   test('a quota call that fails is its own FAIL', async () => {
     state.activeProvider = zaiLogin()
     const out = await runProviderDoctor({

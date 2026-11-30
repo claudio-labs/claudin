@@ -944,7 +944,8 @@ describe('vendor Anthropic wire', () => {
     expect(request.headers.get('authorization')).toBe('Bearer zai-key')
   })
 
-  test('a Z.ai login on the vendor wire sends its access token and ZCode headers', async () => {
+  // A Z.ai login in an in-memory vault, the active profile keyless on its URL.
+  async function withZaiLogin<T>(fn: () => Promise<T>): Promise<T> {
     const { _setSecureStorageForTesting } = await import('src/platform/secureStorage/index.js')
     const { createMemorySecureStorage } = await import('src/providers/oauth/__testutils__/memorySecureStorage.js')
     const { invalidateZaiCredentialCache } = await import('src/providers/oauth/zaiCredentials.js')
@@ -972,15 +973,17 @@ describe('vendor Anthropic wire', () => {
       name: 'Z.AI (GLM Coding Plan)',
     }
     process.env.CLAUDIN_VENDOR_ANTHROPIC_WIRE = 'all'
-
-    let request: CapturedRequest
     try {
-      request = await sendVendor('glm-5.4')
+      return await fn()
     } finally {
       _setSecureStorageForTesting(null)
       invalidateZaiCredentialCache()
       if (savedSimple !== undefined) process.env.CLAUDIN_SIMPLE = savedSimple
     }
+  }
+
+  test('a Z.ai login on the vendor wire sends its access token and ZCode headers', async () => {
+    const request = await withZaiLogin(() => sendVendor('glm-5.4'))
 
     expect(request.url).toBe('https://api.z.ai/api/anthropic/v1/messages')
     expect(request.headers.get('authorization')).toBe('Bearer zai-access')
@@ -988,5 +991,23 @@ describe('vendor Anthropic wire', () => {
     expect(request.headers.get('x-app-id')).toBe('zcode')
     expect(request.headers.get('x-app')).toBeNull()
     expect(request.headers.get('x-claudin-session-id')).toBeNull()
+  })
+
+  test("ZCode's per-request headers are made per request on one client, and a sub-agent says so", async () => {
+    const { runWithAgentContext } = await import('src/agent/coordinator/agentContext.js')
+    const requests: CapturedRequest[] = []
+    await withZaiLogin(async () => {
+      globalThis.fetch = captureFetch(requests)
+      const client = (await getAnthropicClient({ maxRetries: 0, model: 'glm-5.4' })) as unknown as ShimClient
+      const params = { model: 'glm-5.4', messages: [{ role: 'user', content: 'hello' }], max_tokens: 16 }
+      await client.beta.messages.create(params)
+      await runWithAgentContext({ agentId: 'agent-1', agentType: 'subagent' }, () => client.beta.messages.create(params))
+    })
+
+    expect(requests).toHaveLength(2)
+    expect(requests[0]!.headers.get('x-request-id')).not.toBe(requests[1]!.headers.get('x-request-id'))
+    expect(requests[0]!.headers.get('x-zcode-session-type')).toBe('main')
+    expect(requests[1]!.headers.get('x-zcode-session-type')).toBe('subagent')
+    expect(requests[1]!.headers.get('x-zcode-query-source')).toBe('subagent')
   })
 })

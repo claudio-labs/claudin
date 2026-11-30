@@ -53,6 +53,17 @@ describe('fetchZaiQuota', () => {
     })
   })
 
+  test('a null or non-object row is skipped, not a crash', async () => {
+    const fetchImpl = (async () =>
+      new Response(
+        JSON.stringify({ code: 200, data: { limits: [null, 'x', { type: 'CREDIT_LIMIT', unit: 3, number: 5, percentage: 2 }] } }),
+      )) as unknown as typeof fetch
+
+    const quota = await fetchZaiQuota('access', fetchImpl)
+
+    expect(quota.limits).toEqual([{ type: 'CREDIT_LIMIT', unit: 3, number: 5, percentage: 2, nextResetTime: undefined }])
+  })
+
   test('a rejected token throws with the status', async () => {
     const fetchImpl = (async () => new Response(JSON.stringify({ code: 401, msg: 'token expired' }), { status: 401 })) as unknown as typeof fetch
 
