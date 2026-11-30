@@ -66,24 +66,30 @@ Vertex and the model list are verified against mocks and recorded shapes only. T
 smoke (multi-turn tool calls, visible thoughts, cache read) is still owed. The cache
 profile is a separate open item: [[gemini-cache-profile-aggressive]].
 
-**2026-11-29, parity with gemini-cli `60f8082b1` (branch `fix/gemini-cli-parity`).** Red
-tests on main first; break-probe `geminiCliParity.json` 27/27.
-- **Quota 429s:** Google words every quota 429 like OpenAI's `insufficient_quota` ("You
-  exceeded your current quota"), per-minute throttles included, so the first free-tier 429
-  ended the turn as spent billing. A Google body (`RESOURCE_EXHAUSTED` / `google.rpc.*`)
-  now decides by Google's rules in `isQuotaExhaustedError` (`rateLimitInfo.ts`): spent
-  only on `limit: 0`, a `PerDay`/`Daily` quotaId or a spending cap. `getRetryAfterMs`
-  falls back to the body's RetryInfo, since Google sends no Retry-After.
-- **Empty replies** are caught in `shims/gemini/stream.ts`, never in the shared
-  `classifyStreamEnd`: an empty or thought-only STOP, a stream that ends without a
-  finishReason, and an `error` SSE event all throw into the stream retry. The first two
-  come back with gemini-cli's nudge appended to the last user turn of the retried
-  request only (`retryNudge.ts`, keyed by a hash of the contents, so the non-streaming
-  fallback gets it too); `CLAUDIN_GEMINI_RETRY_NUDGE=0` retries without it. An empty
-  answer to a StructuredOutput call is still the answer.
-- **ADC model list** bills the profile's `extras.gcpProject`, as the requests do
-  (`adcQuotaProject`, `backend.ts`).
-- Not taken: thinking for version-less ids (`gemini-flash-latest`, Gemma) — Google's
-  `Model.thinking` flag would drive it; a Vertex `/model` list.
-- Still not validated live. The only Google logins on the machine were gemini-cli's
-  and Antigravity's OAuth, and neither is used: same ToS as Code Assist above.
+**2026-11-29: parity with gemini-cli `60f8082b1`, and a 3-agent review round on it**
+(branch `fix/gemini-cli-parity`; break-probe `geminiCliParity.json` 42/42).
+- **Decision:** a Google quota body is classified by Google's rules (gemini-cli
+  `classifyGoogleError`), gated on the body's shape, never on the provider tag.
+  **Why:** Google words a per-minute throttle like OpenAI's `insufficient_quota`, so the
+  first free-tier 429 ended the turn as spent billing. The shape gate also covers the
+  compat endpoint and proxies (OpenRouter, LiteLLM) that relay the body escaped.
+- **Decision:** the body's delay is slept on a 429 only. **Why:** past a 429 nothing
+  stops a long wait (`isLongRateLimit` reads 429s); a 503 with a 1 h RetryInfo would
+  have slept 1 h per attempt.
+- **Decision:** reply endings are judged in `shims/gemini/stream.ts`, not in the shared
+  `classifyStreamEnd`. **Why:** the Anthropic path stays unchanged by construction.
+- **Decision:** the retry is gemini-cli's: the nudge for an empty or thought-only reply,
+  its exemptions (an empty or unfinished answer to a tool result is the reply; so is a
+  missing finishReason after a call), four attempts per request. **Why:** the nudge was
+  the user's pick; without the exemptions and the budget, the review measured 13
+  requests and a 500 for an empty answer to a tool result. After the fourth attempt the
+  reply is taken as it came, the user's pick over gemini-cli's error: `-p` and
+  sub-agents end the way they did before.
+- **Decision:** the pending retry is keyed by a hash of the system instruction, tools
+  and contents. **Why:** streaming.ts re-asks with the same messages and stays untouched;
+  contents alone let two agents with the same history share a nudge.
+- **Not taken:** thinking for version-less ids (`gemini-flash-latest`, Gemma: Google's
+  `Model.thinking` would drive it), a Vertex `/model` list, whitespace-only text read as
+  empty (gemini-cli trims).
+- **Still not validated live:** the only Google logins available were gemini-cli's and
+  Antigravity's OAuth, and neither is used, for the Code Assist ToS reason above.
