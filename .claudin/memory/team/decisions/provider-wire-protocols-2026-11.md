@@ -57,10 +57,11 @@ search must be covered by `clientDefersTools`; a facade client builds its promis
 through `shims/clientFacade.ts` and its fallback through `withWireFallback`. A deferred tool called
 through `CallTool` keeps its arguments on Codex (`isClientGatewayTool`): the gateway is non-strict.
 
-**Known gaps, on purpose:** a Converse exception frame mid-stream arrives from the SDK as a bare
-`{message}`, so it retries as a 500 whatever its type; a Bedrock profile's small fast model is still a
-Claude Haiku id; Converse models have no cost rows. Deviations from the plan, accepted at the review
-round of 2026-11-28: no per-row vendor thinking caps, no `modelSupportOverrides` lookup and no
+**Known gaps, on purpose:** a Bedrock profile's small fast model is still a Claude Haiku id; Converse
+models have no cost rows. (A third, a mid-stream exception frame arriving as a bare `{message}` and
+mapped to a 500 whatever its type, closed with client-bedrock-runtime 3.1179 in #381: the SDK keeps
+its name now, so it maps like a request-time error — a throttle is a 429.) Deviations from the plan,
+accepted at the review round of 2026-11-28: no per-row vendor thinking caps, no `modelSupportOverrides` lookup and no
 `openaiContextWindows` rows (the vendor's thinking default and the 128k fallback apply, as on chat);
 no `reasoning.summary` on Responses (the stream reader drops summary events); no Converse `cachePoint`;
 `cache-probe` still probes chat for a Responses session; the chat e2e wraps the shim by hand.
