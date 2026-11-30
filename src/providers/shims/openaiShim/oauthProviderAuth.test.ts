@@ -235,7 +235,7 @@ test.each([
   ['https://api.kimi.com/coding/v1'],
   ['https://api.z.ai/api/coding/paas/v4'],
 ])('forceRefreshOAuthWebTokenOn401: %s matches an OAuth-web provider', async baseUrl => {
-  expect(await forceRefreshOAuthWebTokenOn401(baseUrl)).toBe('refreshed')
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl }))).toBe('refreshed')
 })
 
 test.each([
@@ -243,11 +243,12 @@ test.each([
   ['https://api.deepseek.com/v1'],
   ['https://api.z.ai/api/paas/v4'],
 ])('forceRefreshOAuthWebTokenOn401: %s does not match', async baseUrl => {
-  expect(await forceRefreshOAuthWebTokenOn401(baseUrl)).toBe('no-match')
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl }))).toBe('no-match')
 })
 
-test('forceRefreshOAuthWebTokenOn401: undefined base URL → no-match', async () => {
+test('forceRefreshOAuthWebTokenOn401: no profile → no-match', async () => {
   expect(await forceRefreshOAuthWebTokenOn401(undefined)).toBe('no-match')
+  expect(await forceRefreshOAuthWebTokenOn401(null)).toBe('no-match')
 })
 
 test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
@@ -264,7 +265,7 @@ test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
   }) as unknown as typeof fetch
   try {
     expect(
-      await forceRefreshOAuthWebTokenOn401('https://api.kimi.com/coding/v1'),
+      await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: 'https://api.kimi.com/coding/v1' })),
     ).toBe('failed')
   } finally {
     globalThis.fetch = originalFetch
@@ -274,7 +275,7 @@ test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
 // A key profile on the Coding Plan URL must not run the Z.ai login's refresh on a
 // 401: a dead stored login would turn the key's 401 into "OAuth session expired",
 // and a live one would mint a token on the account for nothing.
-test('forceRefreshOAuthWebTokenOn401: a Z.ai key profile with a dead stored login is not failed', async () => {
+test('forceRefreshOAuthWebTokenOn401: a dead stored Z.ai login fails the login profile, not a key profile', async () => {
   saveZaiCredentials({
     businessToken: 'business',
     businessExpiresAt: Date.now() - 1,
@@ -284,7 +285,8 @@ test('forceRefreshOAuthWebTokenOn401: a Z.ai key profile with a dead stored logi
     accessToken: 'zai-tok',
     expiresAt: future(),
   })
-  expect(await forceRefreshOAuthWebTokenOn401(ZAI_CODING_PLAN)).not.toBe('failed')
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: ZAI_CODING_PLAN, apiKey: 'zai-static' }))).toBe('no-match')
+  expect(await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: ZAI_CODING_PLAN }))).toBe('failed')
 })
 
 test('forceRefreshOAuthWebTokenOn401: a Z.ai key profile never mints a login token', async () => {
@@ -296,7 +298,7 @@ test('forceRefreshOAuthWebTokenOn401: a Z.ai key profile never mints a login tok
     return new Response(JSON.stringify({ code: 200, data: { enabled: true, accessToken: 'minted' } }))
   }) as unknown as typeof fetch
   try {
-    await forceRefreshOAuthWebTokenOn401(ZAI_CODING_PLAN)
+    await forceRefreshOAuthWebTokenOn401(profile({ baseUrl: ZAI_CODING_PLAN, apiKey: 'zai-static' }))
   } finally {
     globalThis.fetch = originalFetch
   }

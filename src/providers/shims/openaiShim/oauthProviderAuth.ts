@@ -171,22 +171,23 @@ export function dropHeadersInPlace(
 }
 
 /**
- * Force-refresh the OAuth token for the active openai_compat provider after a
+ * Force-refresh the OAuth token for the active openai_compat profile after a
  * 401 (server-side revocation won't match the JWT clock). Callers gate on
  * `transport === 'openai_compat'`.
  *
- * - `'no-match'` — the base URL isn't an OAuth-web provider (static-key
- *   openai_compat profile); the caller's generic 401 handling applies.
+ * - `'no-match'` — the base URL isn't an OAuth-web provider, or the profile
+ *   carries its own key (a key profile on a login's URL, e.g. Z.ai's); the
+ *   caller's generic 401 handling applies, and a stored login is left alone.
  * - `'refreshed'` — the token was rotated; safe to retry with the new client.
  * - `'failed'` — refresh was attempted and failed (e.g. the refresh token
  *   itself is expired/revoked). Retrying would just resend the same dead
  *   token, so the caller should stop and surface a reauth prompt instead.
  */
 export async function forceRefreshOAuthWebTokenOn401(
-  baseUrl: string | undefined,
+  profile: Pick<ResolvedProvider, 'baseUrl' | 'apiKey'> | null | undefined,
 ): Promise<'no-match' | 'refreshed' | 'failed'> {
-  const provider = findOAuthWebProvider(baseUrl)
-  if (!provider) return 'no-match'
+  const provider = findOAuthWebProvider(profile?.baseUrl)
+  if (!provider || profile?.apiKey) return 'no-match'
   const refreshed = await provider.refresh({ force: true }).then(
     () => true,
     error => {
