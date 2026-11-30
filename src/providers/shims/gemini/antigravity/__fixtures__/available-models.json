@@ -1,0 +1,645 @@
+{
+  "models": {
+    "gemini-4-hydrogen-high": {
+      "displayName": "Gemini 4 Hydrogen (High)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M525",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "New",
+      "tagDescription": "For speed and efficiency in execution tasks",
+      "thinkingLevel": 3,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gemini-2.5-flash": {
+      "displayName": "Gemini 3.5 Flash Lite",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65535,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_GOOGLE_GEMINI_2_5_FLASH",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 1
+    },
+    "gemini-3-flash": {
+      "displayName": "Gemini 3 Flash",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M18",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 3
+    },
+    "gemini-3.8-flash-low": {
+      "displayName": "Gemini 3.8 Flash (Low)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M320",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "Leaving Soon",
+      "tagDescription": "Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.",
+      "thinkingLevel": 1
+    },
+    "gemini-3.1-flash-lite": {
+      "displayName": "Gemini 3.1 Flash Lite",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65535,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M50",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 1
+    },
+    "gemini-2.5-flash-thinking": {
+      "displayName": "Gemini 3.5 Flash Lite",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65535,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_GOOGLE_GEMINI_2_5_FLASH_THINKING",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 1
+    },
+    "gemini-4-hydrogen-xhigh": {
+      "displayName": "Gemini 4 Hydrogen (XHigh)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M528",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "New",
+      "tagDescription": "For speed and efficiency in execution tasks",
+      "thinkingLevel": 100,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "claude-opus-4-6-thinking": {
+      "displayName": "Claude Opus 4.6 (Thinking)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "thinkingBudget": 1024,
+      "recommended": true,
+      "maxTokens": 250000,
+      "maxOutputTokens": 64000,
+      "quotaInfo": {
+        "remainingFraction": 1,
+        "resetTime": "2026-12-07T02:37:40Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M26",
+      "apiProvider": "API_PROVIDER_ANTHROPIC_VERTEX",
+      "modelProvider": "MODEL_PROVIDER_ANTHROPIC",
+      "tagTitle": "Notice",
+      "tagDescription": "Opus 5.5 is now available on paid Pro and Ultra plans. Third-party model access will no longer be available on your current plan starting on November 30, 2026.",
+      "vertexModelId": "claude-opus-4-6@default"
+    },
+    "gemini-3.8-flash-medium": {
+      "displayName": "Gemini 3.8 Flash (Medium)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M319",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "Leaving Soon",
+      "tagDescription": "Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.",
+      "thinkingLevel": 2
+    },
+    "gemini-4-hydrogen-sonar": {
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M578",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 1
+    },
+    "gemini-2.5-flash-lite": {
+      "displayName": "Gemini 3.5 Flash Lite",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65535,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_GOOGLE_GEMINI_2_5_FLASH_LITE",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 1
+    },
+    "gemini-4-hydrogen-low": {
+      "displayName": "Gemini 4 Hydrogen (Low)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M527",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "New",
+      "tagDescription": "For speed and efficiency in execution tasks",
+      "thinkingLevel": 1,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gemini-4-hydrogen-tiered-high": {
+      "displayName": "Gemini 4 Hydrogen (High)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M530",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 3,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gemini-4-hydrogen-tiered-xhigh": {
+      "displayName": "Gemini 4 Hydrogen (XHigh)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M531",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 100,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gemini-3.8-flash-high": {
+      "displayName": "Gemini 3.8 Flash (High)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M318",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "Leaving Soon",
+      "tagDescription": "Use Hydrogen for better quality with lower quota usage. Leaving on Nov 30.",
+      "thinkingLevel": 3
+    },
+    "tab_flash_lite_preview": {
+      "maxTokens": 16384,
+      "maxOutputTokens": 4096,
+      "quotaInfo": {
+        "remainingFraction": 1
+      },
+      "model": "MODEL_PLACEHOLDER_M19",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsCumulativeContext": true,
+      "supportsEstimateTokenCounter": true,
+      "toolFormatterType": "TOOL_FORMATTER_TYPE_XML",
+      "requiresLeadInGeneration": true
+    },
+    "tab_jump_flash_lite_preview": {
+      "maxTokens": 16384,
+      "maxOutputTokens": 4096,
+      "quotaInfo": {
+        "remainingFraction": 1
+      },
+      "model": "MODEL_PLACEHOLDER_M28",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsCumulativeContext": true,
+      "tabJumpPrintLineRange": true,
+      "supportsEstimateTokenCounter": true,
+      "addCursorToFindReplaceTarget": true,
+      "toolFormatterType": "TOOL_FORMATTER_TYPE_XML",
+      "requiresLeadInGeneration": true,
+      "requiresNoXmlToolExamples": true
+    },
+    "gemini-4-neon-disabled": {
+      "displayName": "Gemini 4 Neon",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "disabled": true,
+      "model": "MODEL_PLACEHOLDER_M536",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "Paid Pro",
+      "tagDescription": "Available on paid Google AI Pro and Ultra plans. Not included with your current plan.",
+      "thinkingLevel": 2,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gemini-3.8-flash-tiered": {
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M322",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 3
+    },
+    "claude-sonnet-4-6": {
+      "displayName": "Claude Sonnet 4.6 (Thinking)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "thinkingBudget": 1024,
+      "recommended": true,
+      "maxTokens": 250000,
+      "maxOutputTokens": 64000,
+      "quotaInfo": {
+        "remainingFraction": 1,
+        "resetTime": "2026-12-07T02:37:40Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M35",
+      "apiProvider": "API_PROVIDER_ANTHROPIC_VERTEX",
+      "modelProvider": "MODEL_PROVIDER_ANTHROPIC",
+      "tagTitle": "Notice",
+      "tagDescription": "Sonnet 5.5 is now available on paid Pro and Ultra plans. Third-party model access will no longer be available on your current plan starting on November 30, 2026.",
+      "vertexModelId": "claude-sonnet-4-6@default"
+    },
+    "gemini-3.1-flash-image": {
+      "displayName": "Gemini 3.1 Flash Image",
+      "supportsImages": true,
+      "maxTokens": 65536,
+      "maxOutputTokens": 65536,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M21",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE"
+    },
+    "gemini-4-hydrogen-medium": {
+      "displayName": "Gemini 4 Hydrogen (Medium)",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M526",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "New",
+      "tagDescription": "For speed and efficiency in execution tasks",
+      "thinkingLevel": 2,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gemini-4-carbon-disabled": {
+      "displayName": "Gemini 4 Carbon",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 262144,
+      "disabled": true,
+      "model": "MODEL_PLACEHOLDER_M670",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "Paid Pro",
+      "tagDescription": "Available on paid Google AI Pro and Ultra plans. Not included with your current plan.",
+      "thinkingLevel": 2,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gemini-4-argon-disabled": {
+      "displayName": "Gemini 4 Argon",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65536,
+      "disabled": true,
+      "model": "MODEL_PLACEHOLDER_M421",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "tagTitle": "Paid Pro",
+      "tagDescription": "Available on paid Google AI Pro and Ultra plans. Not included with your current plan.",
+      "thinkingLevel": 2,
+      "modelExperimentIds": [
+        "sonar"
+      ]
+    },
+    "gpt-oss-120b-medium": {
+      "displayName": "GPT-OSS 120B (Medium)",
+      "supportsThinking": true,
+      "thinkingBudget": 8192,
+      "recommended": true,
+      "maxTokens": 131072,
+      "maxOutputTokens": 32768,
+      "quotaInfo": {
+        "remainingFraction": 1,
+        "resetTime": "2026-12-07T02:37:40Z"
+      },
+      "model": "MODEL_OPENAI_GPT_OSS_120B_MEDIUM",
+      "apiProvider": "API_PROVIDER_OPENAI_VERTEX",
+      "modelProvider": "MODEL_PROVIDER_OPENAI",
+      "tagTitle": "Notice",
+      "tagDescription": "GPT-OSS will be removed from Antigravity on November 30, 2026.",
+      "vertexModelId": "openai/gpt-oss-120b-maas"
+    },
+    "gemini-3.5-flash-lite": {
+      "displayName": "Gemini 3.5 Flash Lite",
+      "supportsImages": true,
+      "supportsThinking": true,
+      "recommended": true,
+      "maxTokens": 1048576,
+      "maxOutputTokens": 65535,
+      "quotaInfo": {
+        "remainingFraction": 0.8939208,
+        "resetTime": "2026-12-07T00:23:51Z"
+      },
+      "model": "MODEL_PLACEHOLDER_M198",
+      "apiProvider": "API_PROVIDER_GOOGLE_GEMINI",
+      "modelProvider": "MODEL_PROVIDER_GOOGLE",
+      "supportsVideo": true,
+      "thinkingLevel": 1
+    }
+  },
+  "defaultAgentModelId": "gemini-4-hydrogen-high",
+  "agentModelSorts": [
+    {
+      "displayName": "Recommended",
+      "groups": [
+        {
+          "modelIds": [
+            "gemini-4-hydrogen-high",
+            "gemini-4-hydrogen-xhigh",
+            "gemini-4-hydrogen-medium",
+            "gemini-4-hydrogen-low",
+            "gemini-3.8-flash-high",
+            "gemini-3.8-flash-medium",
+            "gemini-3.8-flash-low",
+            "claude-sonnet-4-6",
+            "claude-opus-4-6-thinking",
+            "gpt-oss-120b-medium",
+            "gemini-4-carbon-disabled",
+            "gemini-4-argon-disabled",
+            "gemini-4-neon-disabled"
+          ]
+        }
+      ]
+    }
+  ],
+  "commandModelIds": [
+    "gemini-3-flash"
+  ],
+  "imageGenerationModelIds": [
+    "gemini-3.1-flash-image"
+  ],
+  "mqueryModelIds": [
+    "gemini-3.5-flash-lite"
+  ],
+  "webSearchModelIds": [
+    "gemini-3.5-flash-lite"
+  ],
+  "commitMessageModelIds": [
+    "gemini-3.5-flash-lite"
+  ],
+  "audioTranscriptionModelIds": [
+    "models/proactive-observer-v10"
+  ],
+  "experimentIds": [
+    106826239,
+    106828853,
+    106827293,
+    106826316,
+    106828852,
+    106827294,
+    106805068,
+    106805056,
+    106805062,
+    106828854,
+    1714252,
+    106140402,
+    106760947,
+    106805876,
+    105979552,
+    105979574,
+    106015331,
+    106568772,
+    106123599,
+    107042622,
+    105842106,
+    106100625,
+    106754391,
+    106143956,
+    106064030,
+    106544525,
+    106021688,
+    105887299,
+    106640126,
+    106811917,
+    106931271,
+    106798730,
+    106833630,
+    107032102,
+    107032122,
+    107087011,
+    107087033,
+    107142878,
+    106380926,
+    106281951,
+    106264532,
+    107102962,
+    106032303,
+    106228452,
+    106825244,
+    106121609,
+    106644207,
+    106848342,
+    105979531,
+    105979553,
+    106015328,
+    106568390,
+    106123597,
+    105842103,
+    106100654,
+    106064028,
+    106640124,
+    107032004,
+    107032006,
+    107086992,
+    107087014,
+    106032301,
+    106825242,
+    106121604,
+    106644204,
+    106805066,
+    106805060
+  ],
+  "tieredModelIds": {
+    "flashLite": [
+      "gemini-3.5-flash-lite"
+    ],
+    "flash": [
+      "gemini-4-hydrogen-tiered-high",
+      "gemini-3.8-flash-tiered"
+    ],
+    "pro": [
+      "gemini-4-hydrogen-tiered-xhigh",
+      "gemini-3.8-flash-tiered"
+    ]
+  },
+  "groupedModels": {
+    "gemini-4-hydrogen": {
+      "displayName": "Gemini 4 Hydrogen",
+      "supportedThinkingLevels": [
+        {
+          "thinkingSuffix": "low",
+          "thinkingDisplayName": "Low"
+        },
+        {
+          "thinkingSuffix": "medium",
+          "thinkingDisplayName": "Medium"
+        },
+        {
+          "thinkingSuffix": "high",
+          "thinkingDisplayName": "High"
+        },
+        {
+          "thinkingSuffix": "xhigh",
+          "thinkingDisplayName": "Extra High"
+        }
+      ]
+    },
+    "gemini-3.8-flash": {
+      "displayName": "Gemini 3.8 Flash",
+      "supportedThinkingLevels": [
+        {
+          "thinkingSuffix": "low",
+          "thinkingDisplayName": "Low"
+        },
+        {
+          "thinkingSuffix": "medium",
+          "thinkingDisplayName": "Medium"
+        },
+        {
+          "thinkingSuffix": "high",
+          "thinkingDisplayName": "High"
+        }
+      ]
+    }
+  }
+}

@@ -187,3 +187,132 @@ describe('buildGeminiRequestBody', () => {
     ).toEqual({ maxOutputTokens: 100, thinkingConfig: { thinkingBudget: 0, includeThoughts: false } })
   })
 })
+
+// Claude on Antigravity (antigravity/backend.ts) takes its thinking back the
+// way agy sends it.
+describe('convertMessagesToGeminiContents with thoughtsInHistory', () => {
+  const ask = { role: 'user', content: 'go' }
+
+  test('the thought as a thought part, its signature on the first call; no synthetic signature on a later call', () => {
+    const contents = convertMessagesToGeminiContents(
+      [
+        ask,
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'Read the first.', signature: 'SIG_3' },
+            { type: 'tool_use', id: 'c1', name: 'Read', input: { p: 'a' } },
+            { type: 'tool_use', id: 'c2', name: 'Read', input: { p: 'b' } },
+          ],
+        },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'x' }] },
+        { role: 'assistant', content: [{ type: 'tool_use', id: 'c3', name: 'Read', input: {} }] },
+      ],
+      'claude-opus-4-6-thinking',
+      true,
+    )
+    expect(contents[1]).toEqual({
+      role: 'model',
+      parts: [
+        { text: 'Read the first.', thought: true },
+        { functionCall: { id: 'c1', name: 'Read', args: { p: 'a' } }, thoughtSignature: 'SIG_3' },
+        { functionCall: { id: 'c2', name: 'Read', args: { p: 'b' } } },
+      ],
+    })
+    expect(contents[3]).toEqual({ role: 'model', parts: [{ functionCall: { id: 'c3', name: 'Read', args: {} } }] })
+  })
+
+  test('a call that carries its own signature keeps it', () => {
+    const contents = convertMessagesToGeminiContents(
+      [
+        ask,
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 't', signature: 'from-thinking' },
+            { type: 'tool_use', id: 'c1', name: 'Read', input: {}, signature: 'own' },
+          ],
+        },
+      ],
+      'claude-sonnet-4-6',
+      true,
+    )
+    expect(contents[1]!.parts[1]).toMatchObject({ thoughtSignature: 'own' })
+  })
+
+  test('a turn that thought and answered in text: the signature rides the thought itself', () => {
+    const contents = convertMessagesToGeminiContents(
+      [ask, { role: 'assistant', content: [{ type: 'thinking', thinking: 'hmm', signature: 'S' }, { type: 'text', text: 'Hello' }] }],
+      'claude-opus-4-6-thinking',
+      true,
+    )
+    expect(contents[1]!.parts).toEqual([{ text: 'hmm', thought: true, thoughtSignature: 'S' }, { text: 'Hello' }])
+  })
+
+  // Pinned, not designed: with two thoughts in one turn, only the first
+  // signature is kept, and it goes on the first call, or on the LAST thought
+  // when there is none. agy's captures never had a second thought in a turn.
+  test('two thoughts: the first signature only, on the first call or else on the last thought', () => {
+    const twoThoughts = [
+      { type: 'thinking', thinking: 'one', signature: 'S1' },
+      { type: 'text', text: 'mid' },
+      { type: 'thinking', thinking: 'two', signature: 'S2' },
+    ]
+    const noCall = convertMessagesToGeminiContents([ask, { role: 'assistant', content: twoThoughts }], 'claude-opus-4-6-thinking', true)
+    expect(noCall[1]!.parts).toEqual([
+      { text: 'one', thought: true },
+      { text: 'mid' },
+      { text: 'two', thought: true, thoughtSignature: 'S1' },
+    ])
+    const withCall = convertMessagesToGeminiContents(
+      [ask, { role: 'assistant', content: [...twoThoughts, { type: 'tool_use', id: 'c', name: 'Read', input: {} }] }],
+      'claude-opus-4-6-thinking',
+      true,
+    )
+    expect(withCall[1]!.parts.at(-1)).toEqual({ functionCall: { id: 'c', name: 'Read', args: {} }, thoughtSignature: 'S1' })
+    expect(withCall[1]!.parts[2]).toEqual({ text: 'two', thought: true })
+  })
+
+  test('an empty thought sends no part; its signature still reaches the call, and is dropped without one', () => {
+    const withCall = convertMessagesToGeminiContents(
+      [ask, { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'S' }, { type: 'tool_use', id: 'c', name: 'Read', input: {} }] }],
+      'claude-opus-4-6-thinking',
+      true,
+    )
+    expect(withCall[1]!.parts).toEqual([{ functionCall: { id: 'c', name: 'Read', args: {} }, thoughtSignature: 'S' }])
+    const alone = convertMessagesToGeminiContents(
+      [ask, { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'S' }, { type: 'text', text: 'Hi' }] }],
+      'claude-opus-4-6-thinking',
+      true,
+    )
+    expect(alone[1]!.parts).toEqual([{ text: 'Hi' }])
+  })
+
+  test('a thought without a signature goes as it is', () => {
+    const contents = convertMessagesToGeminiContents(
+      [ask, { role: 'assistant', content: [{ type: 'thinking', thinking: 'plain' }, { type: 'tool_use', id: 'c', name: 'R', input: {} }] }],
+      'claude-opus-4-6-thinking',
+      true,
+    )
+    expect(contents[1]!.parts).toEqual([{ text: 'plain', thought: true }, { functionCall: { id: 'c', name: 'R', args: {} } }])
+  })
+
+  test('off by default: the same history keeps the Gemini rules', () => {
+    const history = [ask, { role: 'assistant', content: [{ type: 'thinking', thinking: 't', signature: 'S' }, { type: 'tool_use', id: 'c', name: 'R', input: {} }] }]
+    expect(convertMessagesToGeminiContents(history, 'gemini-3-flash-preview')[1]!.parts).toEqual([
+      { functionCall: { id: 'c', name: 'R', args: {} }, thoughtSignature: 'skip_thought_signature_validator' },
+    ])
+  })
+
+  test('buildGeminiRequestBody hands the option through', () => {
+    const params = {
+      model: 'claude-opus-4-6-thinking',
+      messages: [ask, { role: 'assistant', content: [{ type: 'thinking', thinking: 't', signature: 'S' }, { type: 'text', text: 'a' }] }],
+      max_tokens: 10,
+    }
+    const on = buildGeminiRequestBody(params, { model: 'claude-opus-4-6-thinking', baseUrl: undefined, effort: undefined, thoughtsInHistory: true })
+    const off = buildGeminiRequestBody(params, { model: 'claude-opus-4-6-thinking', baseUrl: undefined, effort: undefined })
+    expect((on.contents as Array<{ parts: unknown[] }>)[1]!.parts[0]).toEqual({ text: 't', thought: true, thoughtSignature: 'S' })
+    expect((off.contents as Array<{ parts: unknown[] }>)[1]!.parts).toEqual([{ text: 'a', thoughtSignature: 'S' }])
+  })
+})

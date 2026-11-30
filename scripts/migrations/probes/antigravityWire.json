@@ -1,0 +1,268 @@
+{
+  "test": [
+    "src/providers/shims/gemini/antigravity/identity.test.ts",
+    "src/providers/shims/gemini/antigravity/catalog.test.ts",
+    "src/providers/shims/gemini/antigravity/envelope.test.ts",
+    "src/providers/shims/gemini/antigravity/backend.test.ts",
+    "src/providers/shims/gemini/antigravity/cassette.test.ts",
+    "src/providers/shims/gemini/antigravity/antigravityHttp.test.ts",
+    "src/providers/shims/gemini/request.test.ts",
+    "src/providers/shims/gemini/backend.test.ts",
+    "src/providers/shims/gemini/models.test.ts",
+    "src/providers/shims/gemini/providerNeutrality.invariant.test.ts",
+    "src/providers/model/reasoningCatalog.test.ts",
+    "src/providers/shims/openaiShim/responsesApi.cassette.test.ts",
+    "src/agent/cache/anthropic/keepAlive.test.ts",
+    "src/providers/shims/gemini/antigravity/antigravityHttp.midstream.test.ts"
+  ],
+  "source": "src/providers/shims/gemini/antigravity/envelope.ts",
+  "probes": [
+    {
+      "name": "the step counts one more than the history",
+      "comment": "agy: requestId ends with the history length (1, 3, 5, 8, 10).",
+      "source": "src/providers/shims/gemini/antigravity/identity.ts",
+      "find": "const step = Math.max(options.historyLength, 1)",
+      "replace": "const step = options.historyLength + 1"
+    },
+    {
+      "name": "last_step_index equals the step",
+      "comment": "agy: last_step_index is the step minus one.",
+      "source": "src/providers/shims/gemini/antigravity/identity.ts",
+      "find": "last_step_index: String(step - 1),",
+      "replace": "last_step_index: String(step),"
+    },
+    {
+      "name": "used_claude stops being sticky",
+      "comment": "Once a Claude model ran in the conversation, the label stays true.",
+      "source": "src/providers/shims/gemini/antigravity/identity.ts",
+      "find": "conversation.usedClaude ||= options.family === 'claude'",
+      "replace": "conversation.usedClaude = options.family === 'claude'"
+    },
+    {
+      "name": "sessionId read unsigned",
+      "comment": "agy sends a signed int64; both signs must occur.",
+      "source": "src/providers/shims/gemini/antigravity/identity.ts",
+      "find": "readBigInt64BE(0)",
+      "replace": "readBigUInt64BE(0)"
+    },
+    {
+      "name": "thinkingLevel 2 sent as LOW",
+      "comment": "agy sent MEDIUM for gemini-4-hydrogen-medium (generation-configs.json).",
+      "source": "src/providers/shims/gemini/antigravity/catalog.ts",
+      "find": "{ 1: 'LOW', 2: 'MEDIUM', 3: 'HIGH' }",
+      "replace": "{ 1: 'LOW', 2: 'LOW', 3: 'HIGH' }"
+    },
+    {
+      "name": "plain JSON separators",
+      "comment": "protojson as agy writes it puts a space after every comma.",
+      "find": "const SEPARATOR = ', '",
+      "replace": "const SEPARATOR = ','"
+    },
+    {
+      "name": "thoughtSignature before functionCall",
+      "comment": "agy: {functionCall, thoughtSignature} in that order.",
+      "find": "parts: ['text', 'thought', 'inlineData', 'fileData', 'functionCall', 'functionResponse', 'thoughtSignature'],",
+      "replace": "parts: ['thoughtSignature', 'text', 'thought', 'inlineData', 'fileData', 'functionCall', 'functionResponse'],"
+    },
+    {
+      "name": "CRLF events are not split",
+      "comment": "Code Assist ends events with CRLF CRLF.",
+      "find": "const EVENT_SPLIT_RE = /\\r?\\n\\r?\\n/",
+      "replace": "const EVENT_SPLIT_RE = /\\n\\n/"
+    },
+    {
+      "name": "thought and answer text merge",
+      "comment": "Adjacent texts merge only when both are thoughts or neither is.",
+      "find": " && !!last.thought === !!part.thought",
+      "replace": ""
+    },
+    {
+      "name": "a trailing signature is dropped in the merge",
+      "comment": "Claude streams SIG_3 on an empty thought part after the thought text.",
+      "find": "if (part.thoughtSignature) last.thoughtSignature = part.thoughtSignature",
+      "replace": ""
+    },
+    {
+      "name": "Claude history drops its thought text",
+      "comment": "Claude on Code Assist takes thought text back with the signature on the call.",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "thoughtsInHistory: family === 'claude',",
+      "replace": "thoughtsInHistory: false,"
+    },
+    {
+      "name": "the catalog's thinking setting is not applied",
+      "comment": "thinkingConfig comes from the catalog (generation-configs.json), not the Gemini table.",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "if (thinking) generationConfig.thinkingConfig = thinking",
+      "replace": "if (false) generationConfig.thinkingConfig = thinking"
+    },
+    {
+      "name": "a non-streaming request gets the raw stream",
+      "comment": "agy only streams; a non-stream caller must get one collapsed JSON response.",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "params.stream ? unwrapAntigravityStream(response) : await collapseAntigravityStream(response)",
+      "replace": "unwrapAntigravityStream(response)"
+    },
+    {
+      "name": "the Connection header goes out",
+      "comment": "Go writes no Connection header.",
+      "source": "src/providers/shims/gemini/antigravity/antigravityHttp.ts",
+      "find": "    out.removeHeader('Connection')\n",
+      "replace": ""
+    },
+    {
+      "name": "NO_PROXY ignored",
+      "comment": "A host NO_PROXY names goes direct.",
+      "source": "src/providers/shims/gemini/antigravity/antigravityHttp.ts",
+      "find": "if (proxyUrl && !shouldBypassProxy(url)) {",
+      "replace": "if (proxyUrl) {"
+    },
+    {
+      "name": "the Claude signature misses the call",
+      "comment": "thoughtsInHistory: the thinking signature goes on the first call.",
+      "source": "src/providers/shims/gemini/request.ts",
+      "find": "if (thinkingSignature && firstCall) firstCall.thoughtSignature ??= thinkingSignature",
+      "replace": "if (false) firstCall!.thoughtSignature ??= thinkingSignature"
+    },
+    {
+      "name": "Antigravity follows the native killswitch / is not native",
+      "comment": "Antigravity has no compat wire: native even with CLAUDIN_GEMINI_NATIVE=0.",
+      "source": "src/providers/shims/gemini/endpoints.ts",
+      "find": "  if (isAntigravityBaseUrl(baseUrl)) return true\n",
+      "replace": ""
+    },
+    {
+      "name": "the loaded catalog is ignored for effort levels",
+      "comment": "A loaded catalog decides: a family gets its variants, a single model none.",
+      "source": "src/providers/model/reasoningCatalog.ts",
+      "find": "if (getAntigravityCatalog()) return antigravityEffortValues(id)",
+      "replace": "if (false) return antigravityEffortValues(id)"
+    },
+    {
+      "name": "the /model list ignores the Antigravity catalog",
+      "comment": "An Antigravity profile lists its account catalog.",
+      "source": "src/providers/shims/gemini/models.ts",
+      "find": "if (profile && isGeminiNativeRequest(profile.baseUrl) && isAntigravityBaseUrl(profile.baseUrl)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the Antigravity reply key is not registered",
+      "comment": "stream.ts reads the retry key of the request a response answers.",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "await performAntigravityRequest(options, options.antigravityDeps)\n    requestKeys.set(response, requestKey)\n",
+      "replace": "await performAntigravityRequest(options, options.antigravityDeps)\n    void requestKey\n"
+    },
+    {
+      "name": "last_execution_id never set",
+      "comment": "the second turn must name the first, as agy does",
+      "source": "src/providers/shims/gemini/antigravity/identity.ts",
+      "find": "if (conversation.promptId) conversation.lastExecutionId",
+      "replace": "if (false) conversation.lastExecutionId"
+    },
+    {
+      "name": "the prompt id is not passed",
+      "comment": "backend.ts hands identity.ts the turn",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "promptId: getPromptId(),",
+      "replace": "promptId: null,"
+    },
+    {
+      "name": "disabled models are offered",
+      "comment": "a disabled id never reaches the picker",
+      "source": "src/providers/shims/gemini/antigravity/catalog.ts",
+      "find": " && record(rawModels[id]).disabled !== true",
+      "replace": ""
+    },
+    {
+      "name": "no session effort picks the low variant",
+      "comment": "with no effort a family sends its high variant, as agy does",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "(shimEffort ?? 'high')",
+      "replace": "(shimEffort ?? 'low')"
+    },
+    {
+      "name": "a family without the effort's variant takes the lowest",
+      "comment": "resolveAntigravityModel falls back to the highest variant",
+      "source": "src/providers/shims/gemini/antigravity/catalog.ts",
+      "find": "?? variants.at(-1)!",
+      "replace": "?? variants[0]!"
+    },
+    {
+      "name": "systemInstruction without role user",
+      "comment": "agy sends the system prompt with role user",
+      "source": "src/providers/shims/gemini/antigravity/envelope.ts",
+      "find": "systemInstruction: { role: 'user', ...(systemInstruction as Json) }",
+      "replace": "systemInstruction: { ...(systemInstruction as Json) }"
+    },
+    {
+      "name": "Antigravity gets keep-alive pings",
+      "comment": "no ping goes to Antigravity (implicit cache, quota)",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "return isAntigravityBaseUrl(request.baseUrl) ? null : params",
+      "replace": "return params"
+    },
+    {
+      "name": "gzip piped, not pipelined",
+      "comment": "a socket dying mid-body must fail the decoded stream",
+      "source": "src/providers/shims/gemini/antigravity/antigravityHttp.ts",
+      "find": "pipeline(res, createGunzip(), () => {})",
+      "replace": "res.pipe(createGunzip())"
+    },
+    {
+      "name": "the session's effort is not resolved again",
+      "comment": "the first request's xhigh must reach the xhigh variant",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "typeof applied === 'string' ? applied : (shimEffort ?? 'high')",
+      "replace": "shimEffort ?? 'high'"
+    },
+    {
+      "name": "an id the list lacks goes as it is",
+      "comment": "an unknown id goes as the list's default",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "const requested = antigravityModelOrDefault(request.resolvedModel)",
+      "replace": "const requested = request.resolvedModel"
+    },
+    {
+      "name": "limits answer for any active provider",
+      "comment": "the list's limits only while Antigravity is active",
+      "source": "src/providers/shims/gemini/antigravity/catalog.ts",
+      "find": "if (!current || !isAntigravityBaseUrl(tryGetActiveProvider()?.baseUrl)) return undefined",
+      "replace": "if (!current) return undefined"
+    },
+    {
+      "name": "a family's limits from its lowest variant",
+      "comment": "a family is sized by its highest variant",
+      "source": "src/providers/shims/gemini/antigravity/catalog.ts",
+      "find": "?.variants?.at(-1)?.modelId",
+      "replace": "?.variants?.[0]?.modelId"
+    },
+    {
+      "name": "the context window lookup skips the list",
+      "comment": "getOpenAIContextWindow asks Antigravity's list first",
+      "source": "src/providers/model/openaiContextWindows.ts",
+      "find": "const antigravity = antigravityLimits(model)?.contextWindow",
+      "replace": "const antigravity = undefined as number | undefined"
+    },
+    {
+      "name": "the output cap lookup skips the list",
+      "comment": "getOpenAIMaxOutputTokens asks Antigravity's list first",
+      "source": "src/providers/model/openaiContextWindows.ts",
+      "find": "const antigravity = antigravityLimits(model)?.maxOutputTokens",
+      "replace": "const antigravity = undefined as number | undefined"
+    },
+    {
+      "name": "free-form values keep proto order",
+      "comment": "args, schemas and labels are sorted at every depth",
+      "source": "src/providers/shims/gemini/antigravity/envelope.ts",
+      "find": "holder === null || FREE_FORM.has(key) ? null : key",
+      "replace": "key"
+    },
+    {
+      "name": "functionCallingConfig sorted",
+      "comment": "mode comes first, as in the proto",
+      "source": "src/providers/shims/gemini/antigravity/envelope.ts",
+      "find": "  functionCallingConfig: ['mode', 'allowedFunctionNames'],\n",
+      "replace": ""
+    }
+  ]
+}

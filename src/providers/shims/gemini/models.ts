@@ -11,6 +11,9 @@
  * each model's input and output limits as discovered, so the context window
  * and the output cap follow what Google reports, not a table. Vertex AI lists
  * no models this way; its profiles keep the models they name.
+ *
+ * An Antigravity profile lists what its account's catalog offers
+ * (antigravity/catalog.ts), the families as one entry each.
  */
 import type { ModelOption } from 'src/providers/model/modelOptions.js'
 import {
@@ -28,8 +31,11 @@ import {
   getActiveOpenAIModelOptionsCache,
   setActiveOpenAIModelOptionsCache,
 } from 'src/providers/presets/providerProfiles.js'
+import type { AntigravityCatalog } from 'src/providers/shims/gemini/antigravity/catalog.js'
+import { refreshAntigravityCatalog } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import {
   geminiVersion,
+  isAntigravityBaseUrl,
   isGeminiNativeApiBaseUrl,
   isGeminiNativeRequest,
 } from 'src/providers/shims/gemini/endpoints.js'
@@ -167,6 +173,19 @@ export function geminiModelOptions(models: readonly GeminiModelInfo[]): ModelOpt
     }))
 }
 
+/** The catalog's picker entries as /model options, in the account's order. */
+export function antigravityModelOptions(catalog: AntigravityCatalog): ModelOption[] {
+  return catalog.entries.map(entry => {
+    const variant = entry.variants?.at(-1)?.modelId
+    const window = catalog.models.get(variant ?? entry.value)?.contextWindow
+    return {
+      value: entry.value,
+      label: entry.label,
+      description: window ? `${entry.value} · ${formatWindow(window)}` : entry.value,
+    }
+  })
+}
+
 function sameOptions(left: readonly ModelOption[], right: readonly ModelOption[]): boolean {
   return (
     left.length === right.length &&
@@ -185,8 +204,20 @@ function sameOptions(left: readonly ModelOption[], right: readonly ModelOption[]
  */
 export async function refreshGeminiModelOptions(
   deps: Pick<ListOptions, 'resolveCredential' | 'recordLimits'> = {},
+  refreshCatalog: () => Promise<AntigravityCatalog> = () => refreshAntigravityCatalog(),
 ): Promise<void> {
   const profile = tryGetActiveProvider()
+  if (profile && isGeminiNativeRequest(profile.baseUrl) && isAntigravityBaseUrl(profile.baseUrl)) {
+    try {
+      const options = antigravityModelOptions(await refreshCatalog())
+      if (options.length > 0 && !sameOptions(options, getActiveOpenAIModelOptionsCache())) {
+        setActiveOpenAIModelOptionsCache(options)
+      }
+    } catch (error) {
+      logForDebugging(`[ModelDiscovery] Antigravity model list failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    return
+  }
   if (!profile || !isGeminiNativeRequest(profile.baseUrl) || !isGeminiNativeApiBaseUrl(profile.baseUrl)) {
     return
   }

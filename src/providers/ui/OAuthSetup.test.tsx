@@ -1,7 +1,9 @@
 // Characterization suite for the OAuth setup screens in OAuthSetup.tsx.
 //
-// The screens call their flow hooks without a `deps` argument, so the hooks
-// run their real services. They are driven through the seams those services
+// AntigravityOAuthSetup takes its flow's `deps` and is driven through them (its
+// describe block, at the end). The other screens call their flow hooks without
+// a `deps` argument, so the hooks run
+// their real services. They are driven through the seams those services
 // already expose, none of which is a module mock:
 //
 // - bare mode (`CLAUDIN_SIMPLE=1`) makes each hook fail before it starts
@@ -22,12 +24,16 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import * as React from 'react'
 
+import type { AntigravityCredentialBlob } from 'src/providers/oauth/antigravityCredentials.js'
 import type { CodexCliLogin } from 'src/providers/oauth/codexCliAuth.js'
+import type { AntigravityAccount } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import {
+  AntigravityOAuthSetup,
   CodexOAuthSetup,
   KimiOAuthSetup,
   XaiOAuthSetup,
 } from 'src/providers/ui/OAuthSetup.js'
+import type { AntigravityOAuthFlowDependencies } from 'src/providers/ui/useAntigravityOAuthFlow.js'
 import {
   lastFrame,
   mountHook,
@@ -838,3 +844,179 @@ for (const c of DEVICE_FLOW_CASES) {
     })
   })
 }
+
+// AntigravityOAuthSetup takes the flow's `deps`, so the browser sign-in, the
+// save and loadCodeAssist are all stand-ins: no listener, no browser, no store.
+describe('AntigravityOAuthSetup', () => {
+  const AUTH_URL = 'https://accounts.google.test/auth?state=s'
+  const LOGIN: AntigravityCredentialBlob = { accessToken: 'ya29.a', refreshToken: '1//r', email: 'dev@example.test' }
+  const ACCOUNT: AntigravityAccount = { project: 'aicode-consumers', tierName: 'Antigravity Free' }
+
+  type Control = {
+    deps: AntigravityOAuthFlowDependencies
+    started: Promise<(url: string) => Promise<void>>
+    finish: { resolve: (login: AntigravityCredentialBlob) => void; reject: (error: unknown) => void }
+    account: Deferred<AntigravityAccount>
+  }
+
+  function control(options?: { browserOpened?: boolean | 'pending'; bare?: boolean }): Control {
+    const started = deferred<(url: string) => Promise<void>>()
+    let resolveLogin!: (login: AntigravityCredentialBlob) => void
+    let rejectLogin!: (error: unknown) => void
+    const login = new Promise<AntigravityCredentialBlob>((res, rej) => {
+      resolveLogin = res
+      rejectLogin = rej
+    })
+    const account = deferred<AntigravityAccount>()
+    const launch = deferred<boolean>()
+    const service = {
+      startOAuthFlow: async (openUrl: (url: string) => Promise<void>) => {
+        started.resolve(openUrl)
+        return login
+      },
+      cleanup: () => {},
+    }
+    return {
+      deps: {
+        createOAuthService: () => service,
+        saveCredentials: () => ({ success: true }),
+        loadAccount: () => account.promise,
+        openBrowser: async () =>
+          options?.browserOpened === 'pending' ? launch.promise : (options?.browserOpened ?? true),
+        isBareMode: () => options?.bare ?? false,
+      },
+      started: started.promise,
+      finish: { resolve: resolveLogin, reject: rejectLogin },
+      account,
+    }
+  }
+
+  test('starting: the title, the explanation and Back, before the callback is up', async () => {
+    const c = control()
+    const onBack = mock(() => {})
+    const ui = await mountScreen(<AntigravityOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      const frame = flat(await ui.waitForFrame('Starting the local callback...'))
+      expect(frame).toContain('Google Antigravity')
+      expect(frame).toContain('Sign in with your Google account in the browser to use your Antigravity quota.')
+      expect(frame).toContain('Back')
+      expect(frame).toContain('Cancel and return to provider presets')
+      expect(frame).not.toContain(AUTH_URL)
+    } finally {
+      await ui.cleanup()
+    }
+    expect(onBack).not.toHaveBeenCalled()
+  })
+
+  test('waiting with the browser opened shows the hint and the URL', async () => {
+    const c = control({ browserOpened: true })
+    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      await (await c.started)(AUTH_URL)
+      const frame = flat(await ui.waitForFrame('Finish the Google sign-in'))
+      expect(frame).toContain('Finish the Google sign-in in the browser and this setup completes on its own.')
+      expect(frame).toContain(AUTH_URL)
+      expect(frame).not.toContain('Browser did not open automatically')
+      expect(frame).not.toContain('Starting the local callback')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('waiting while the launch has not answered reads like the opened case', async () => {
+    const c = control({ browserOpened: 'pending' })
+    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      void (await c.started)(AUTH_URL)
+      const frame = flat(await ui.waitForFrame('Finish the Google sign-in'))
+      expect(frame).toContain(AUTH_URL)
+      expect(frame).not.toContain('Browser did not open automatically')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('waiting with the browser not opened says so and prints the URL', async () => {
+    const c = control({ browserOpened: false })
+    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      await (await c.started)(AUTH_URL)
+      const frame = flat(await ui.waitForFrame('Browser did not open automatically'))
+      expect(frame).toContain('Browser did not open automatically. Visit this URL to continue:')
+      expect(frame).toContain(AUTH_URL)
+      expect(frame).not.toContain('Finish the Google sign-in')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('checking while the account loads, then onConfigured gets the login with its project', async () => {
+    const c = control()
+    const onConfigured = mock(async (_login: unknown) => {})
+    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={onConfigured} deps={c.deps} />)
+    try {
+      await (await c.started)(AUTH_URL)
+      c.finish.resolve(LOGIN)
+      const frame = flat(await ui.waitForFrame('Loading your Antigravity account'))
+      expect(frame).toContain('Signed in. Loading your Antigravity account...')
+      expect(frame).not.toContain(AUTH_URL)
+      expect(onConfigured).not.toHaveBeenCalled()
+      c.account.resolve(ACCOUNT)
+      await waitForCondition(() => onConfigured.mock.calls.length > 0, { label: 'onConfigured' })
+    } finally {
+      await ui.cleanup()
+    }
+    expect(onConfigured).toHaveBeenCalledTimes(1)
+    expect(onConfigured.mock.calls[0]?.[0]).toEqual({ ...LOGIN, ...ACCOUNT })
+  })
+
+  test('an error shows the failure screen with the message', async () => {
+    const c = control()
+    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      await c.started
+      c.finish.reject(new Error('Antigravity sign-in failed (400): invalid_grant'))
+      const frame = flat(await ui.waitForFrame('Antigravity sign-in failed'))
+      expect(frame).toContain('Antigravity sign-in failed (400): invalid_grant')
+      expect(frame).toContain('Press Enter or Esc to go back.')
+      expect(frame).toContain('Back')
+      expect(frame).not.toContain('Google Antigravity')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  for (const key of ['Enter', 'Esc'] as const) {
+    test(`${key} on the waiting screen calls onBack once`, async () => {
+      const c = control()
+      const onBack = mock(() => {})
+      const ui = await mountScreen(<AntigravityOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+      try {
+        await (await c.started)(AUTH_URL)
+        await ui.waitForFrame('Finish the Google sign-in')
+        if (key === 'Enter') await ui.press(ENTER)
+        else await ui.pressEscape()
+        await waitForCondition(() => onBack.mock.calls.length > 0, { label: 'onBack' })
+      } finally {
+        await ui.cleanup()
+      }
+      expect(onBack).toHaveBeenCalledTimes(1)
+    })
+
+    test(`${key} on the error screen calls onBack once`, async () => {
+      const c = control({ bare: true })
+      const onBack = mock(() => {})
+      const ui = await mountScreen(<AntigravityOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+      try {
+        const frame = flat(await ui.waitForFrame('Antigravity sign-in failed'))
+        expect(frame).toContain('Antigravity sign-in is unavailable in --bare because secure storage is disabled.')
+        if (key === 'Enter') await ui.press(ENTER)
+        else await ui.pressEscape()
+        await waitForCondition(() => onBack.mock.calls.length > 0, { label: 'onBack' })
+      } finally {
+        await ui.cleanup()
+      }
+      expect(onBack).toHaveBeenCalledTimes(1)
+    })
+  }
+})

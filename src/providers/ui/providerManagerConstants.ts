@@ -65,6 +65,13 @@ export const XAI_OAUTH_PROVIDER_NAME = 'xAI / Grok (OAuth)'
 // current flagship — see plan ~/.claudin/plans/luminous-popping-clarke.md.
 export const XAI_OAUTH_PROVIDER_MODEL = 'grok-4'
 
+// Google Antigravity: the native Gemini transport on Antigravity's Code
+// Assist host (src/providers/shims/gemini/antigravity/). A new profile starts
+// on the default of the account's list; this is the one used when the list
+// names none. /model lists what the account's catalog offers.
+export const ANTIGRAVITY_PROVIDER_NAME = 'Google Antigravity'
+export const ANTIGRAVITY_PROVIDER_MODEL = 'gemini-4-hydrogen'
+
 // Kimi Code OAuth device-flow: openai_compat transport, tokens in secure
 // storage (see docs/tech/kimi-code/wire-format.md). Defaults mirror the
 // OAuth branch of the unified Moonshot AI preset.

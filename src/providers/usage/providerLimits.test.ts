@@ -100,6 +100,26 @@ describe('getLimitsFetcher', () => {
     }
   })
 
+  test('Gemini reports limits only on the Antigravity base URL', () => {
+    expect(getLimitsFetcher('gemini')).toBeUndefined()
+    expect(getLimitsFetcher('gemini', '')).toBeUndefined()
+    expect(getLimitsFetcher('gemini', 'https://generativelanguage.googleapis.com/v1beta')).toBeUndefined()
+    expect(getLimitsFetcher('gemini', 'https://generativelanguage.googleapis.com/v1beta/openai')).toBeUndefined()
+    expect(getLimitsFetcher('gemini', 'https://cloudcode-pa.googleapis.com/v1internal')).toBeUndefined()
+    expect(getLimitsFetcher('gemini', 'https://daily-cloudcode-pa.googleapis.com/v1internal')).toBeDefined()
+  })
+
+  test('a base URL changes nothing for the kinds without a gate', () => {
+    const antigravity = 'https://daily-cloudcode-pa.googleapis.com/v1internal'
+    for (const kind of ['firstParty', 'codex', 'minimax'] as const) {
+      expect(getLimitsFetcher(kind, antigravity)).toBe(getLimitsFetcher(kind)!)
+      expect(getLimitsFetcher(kind, 'https://example.com')).toBe(getLimitsFetcher(kind)!)
+    }
+    for (const kind of ['openai', 'github', 'mistral', 'nvidia-nim', 'bedrock', 'vertex', 'foundry'] as const) {
+      expect(getLimitsFetcher(kind, antigravity)).toBeUndefined()
+    }
+  })
+
   test('Claude: the stored login plan, capitalized, with its rows', async () => {
     spies.push(
       spyOn(usage, 'fetchUtilization').mockResolvedValue({ five_hour: { utilization: 6, resets_at: null } }),

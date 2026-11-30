@@ -10,7 +10,11 @@ import {
   clearActiveOpenAIModelOptionsCache,
   getActiveOpenAIModelOptionsCache,
 } from 'src/providers/presets/providerProfiles.js'
+import availableModels from 'src/providers/shims/gemini/antigravity/__fixtures__/available-models.json'
+import { parseAntigravityCatalog, type AntigravityCatalog } from 'src/providers/shims/gemini/antigravity/catalog.js'
+import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/identity.js'
 import {
+  antigravityModelOptions,
   geminiModelOptions,
   listGeminiModelsDetailed,
   parseGeminiModelList,
@@ -244,5 +248,92 @@ describe('refreshGeminiModelOptions', () => {
     captureFetch(() => new Response('{}', { status: 503 }))
     await refreshGeminiModelOptions({ recordLimits: () => {} })
     expect(getActiveOpenAIModelOptionsCache()).toHaveLength(2)
+  })
+})
+
+describe('antigravityModelOptions', () => {
+  test("the catalog's entries in the account's order, a family sized by its top variant", () => {
+    expect(antigravityModelOptions(parseAntigravityCatalog(availableModels))).toEqual([
+      { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', description: 'gemini-4-hydrogen · 1M ctx' },
+      { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', description: 'gemini-3.8-flash · 1M ctx' },
+      { value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (Thinking)', description: 'claude-sonnet-4-6 · 250K ctx' },
+      { value: 'claude-opus-4-6-thinking', label: 'Claude Opus 4.6 (Thinking)', description: 'claude-opus-4-6-thinking · 250K ctx' },
+      { value: 'gpt-oss-120b-medium', label: 'GPT-OSS 120B (Medium)', description: 'gpt-oss-120b-medium · 131K ctx' },
+    ])
+  })
+
+  test('a model with no window is described by its id', () => {
+    const catalog: AntigravityCatalog = {
+      models: new Map([['m', { id: 'm', displayName: 'M', family: 'gemini' }]]),
+      entries: [{ value: 'm', label: 'M' }],
+    }
+    expect(antigravityModelOptions(catalog)).toEqual([{ value: 'm', label: 'M', description: 'm' }])
+  })
+})
+
+describe('refreshGeminiModelOptions on Antigravity', () => {
+  const ANTIGRAVITY: ProviderProfile = {
+    id: 'refresh-antigravity',
+    name: 'Google Antigravity',
+    provider: 'gemini',
+    baseUrl: ANTIGRAVITY_BASE_URL,
+    model: 'gemini-4-hydrogen',
+    apiKey: '',
+  }
+  function useProfile(profile: ProviderProfile): void {
+    saveGlobalConfig(current => ({ ...current, providerProfiles: [profile], activeProviderProfileId: profile.id }))
+    invalidateActiveProviderCache()
+  }
+  const catalog = parseAntigravityCatalog(availableModels)
+
+  test("the account catalog becomes the /model options; Google's list is not fetched", async () => {
+    useProfile(ANTIGRAVITY)
+    const calls = captureFetch(() => Response.json(LIST))
+    let asked = 0
+    await refreshGeminiModelOptions({ recordLimits: () => {} }, async () => {
+      asked++
+      return catalog
+    })
+    expect(asked).toBe(1)
+    expect(calls).toHaveLength(0)
+    expect(getActiveOpenAIModelOptionsCache().map(option => option.value)).toEqual([
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'claude-sonnet-4-6',
+      'claude-opus-4-6-thinking',
+      'gpt-oss-120b-medium',
+    ])
+  })
+
+  test('a failed or empty catalog keeps the options as they were', async () => {
+    useProfile(ANTIGRAVITY)
+    await refreshGeminiModelOptions({}, async () => catalog)
+    await refreshGeminiModelOptions({}, async () => {
+      throw new Error('offline')
+    })
+    expect(getActiveOpenAIModelOptionsCache()).toHaveLength(5)
+    await refreshGeminiModelOptions({}, async () => ({ models: new Map(), entries: [] }))
+    expect(getActiveOpenAIModelOptionsCache()).toHaveLength(5)
+  })
+
+  test('a changed catalog replaces the options; the same one leaves them', async () => {
+    useProfile(ANTIGRAVITY)
+    await refreshGeminiModelOptions({}, async () => catalog)
+    await refreshGeminiModelOptions({}, async () => catalog)
+    expect(getActiveOpenAIModelOptionsCache()).toHaveLength(5)
+    await refreshGeminiModelOptions({}, async () => ({ ...catalog, entries: catalog.entries.slice(0, 2) }))
+    expect(getActiveOpenAIModelOptionsCache().map(option => option.value)).toEqual(['gemini-4-hydrogen', 'gemini-3.8-flash'])
+  })
+
+  test("the catalog is not asked for on another profile, and Antigravity's options do not reach it", async () => {
+    useProfile({ ...ANTIGRAVITY, id: 'refresh-native', baseUrl: NATIVE, apiKey: 'AIza-k' })
+    captureFetch(() => Response.json(LIST))
+    let asked = 0
+    await refreshGeminiModelOptions({ recordLimits: () => {} }, async () => {
+      asked++
+      return catalog
+    })
+    expect(asked).toBe(0)
+    expect(getActiveOpenAIModelOptionsCache().map(option => option.value)).toEqual(['gemini-3-flash-preview', 'gemini-2.5-pro'])
   })
 })

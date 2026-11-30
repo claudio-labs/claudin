@@ -145,7 +145,7 @@ export type GoogleAuthChoiceScreenProps = {
   startCreateFromPreset: (preset: ProviderPreset) => void
 }
 
-/** One `/provider` row for everything Google serves: Gemini and Claude on Vertex. */
+/** One `/provider` row for everything Google serves: Gemini, Antigravity, and Claude on Vertex. */
 export function GoogleAuthChoiceScreen({
   setScreen,
   startCreateFromPreset,
@@ -156,7 +156,8 @@ export function GoogleAuthChoiceScreen({
         Google — choose authentication
       </Text>
       <Text dimColor>
-        Use the Gemini API with an API key or your gcloud login, or Vertex AI in your GCP project.
+        Use the Gemini API with an API key or your gcloud login, Antigravity with your Google account, or Vertex AI in
+        your GCP project.
       </Text>
       <Select
         options={[
@@ -169,6 +170,11 @@ export function GoogleAuthChoiceScreen({
             value: 'adc',
             label: 'Sign in with gcloud',
             description: 'Gemini API with gcloud auth application-default login',
+          },
+          {
+            value: 'antigravity',
+            label: 'Sign in with Google (Antigravity)',
+            description: 'Your Antigravity quota: Gemini, and Claude on paid plans',
           },
           {
             value: 'vertexGemini',
@@ -195,6 +201,10 @@ export function GoogleAuthChoiceScreen({
             startCreateFromPreset('gemini-adc')
             return
           }
+          if (value === 'antigravity') {
+            setScreen('antigravity-oauth')
+            return
+          }
           if (value === 'vertexGemini') {
             startCreateFromPreset('gemini-vertex')
             return
@@ -206,7 +216,7 @@ export function GoogleAuthChoiceScreen({
           setScreen('select-preset')
         }}
         onCancel={() => setScreen('select-preset')}
-        visibleOptionCount={5}
+        visibleOptionCount={6}
       />
     </Box>
   )

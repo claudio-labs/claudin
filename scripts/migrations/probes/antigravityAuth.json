@@ -1,0 +1,241 @@
+{
+  "test": [
+    "src/providers/oauth/antigravityOAuthShared.test.ts",
+    "src/providers/oauth/antigravityCredentials.test.ts",
+    "src/providers/oauth/antigravityOAuth.test.ts",
+    "src/providers/shims/gemini/antigravity/codeAssist.test.ts",
+    "src/providers/usage/antigravityLimits.test.ts",
+    "src/providers/usage/providerLimits.test.ts",
+    "src/providers/presets/providerValidation.test.ts",
+    "src/providers/oauth/antigravityCredentials.relogin.test.ts",
+    "src/providers/shims/gemini/antigravity/codeAssist.relogin.test.ts"
+  ],
+  "_note": "Antigravity sign-in, credentials, Code Assist client, quota rows and validation (feat/google-antigravity, 2026-11-30). Each probe undoes one guard and must turn its suite red.",
+  "source": "src/providers/oauth/antigravityCredentials.ts",
+  "probes": [
+    {
+      "name": "port 0 refused",
+      "comment": "ANTIGRAVITY_OAUTH_CALLBACK_PORT=0 must give an OS-assigned port (the OAuth flow tests depend on it)",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "port >= 0 && port <= 65535",
+      "replace": "port > 0 && port <= 65535"
+    },
+    {
+      "name": "form keys unsorted",
+      "comment": "Go's url.Values.Encode sorts keys; the token and authorize bodies must too",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "Object.keys(values).sort()",
+      "replace": "Object.keys(values)"
+    },
+    {
+      "name": "token error drops the description",
+      "comment": "Google's error_description must reach the message",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "${description ? `: ${description}` : ''}",
+      "replace": ""
+    },
+    {
+      "name": "save keeps the stored refresh failure",
+      "comment": "a successful save must clear lastRefreshFailureAt, or the cooldown outlives a good refresh",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "      lastRefreshFailureAt: normalized.lastRefreshFailureAt,\n",
+      "replace": ""
+    },
+    {
+      "name": "no refresh skew",
+      "comment": "the token is refreshed a minute before it expires, not at expiry",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "blob.expiresAt <= now + REFRESH_SKEW_MS",
+      "replace": "blob.expiresAt <= now"
+    },
+    {
+      "name": "no cooldown",
+      "comment": "a refresh failure holds the next refresh off for a minute",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "return last > 0 && now - last < REFRESH_RETRY_COOLDOWN_MS",
+      "replace": "return false"
+    },
+    {
+      "name": "force obeys the clock",
+      "comment": "a 401's forced refresh must skip the expiry check and the cooldown",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "if (!options.force && (!needsRefresh(current, now) || inCooldown(current, now))) {",
+      "replace": "if ((!needsRefresh(current, now) || inCooldown(current, now))) {"
+    },
+    {
+      "name": "no in-flight dedupe",
+      "comment": "concurrent callers share one refresh request",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "if (inFlightRefresh) return inFlightRefresh",
+      "replace": "if (false) return inFlightRefresh"
+    },
+    {
+      "name": "failure not persisted",
+      "comment": "a failed refresh is written to the store, so the cooldown survives a restart",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "if (!saveAntigravityCredentials({ ...current, lastRefreshFailureAt: failedAt }).success) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "refresh token not carried over",
+      "comment": "Google's refresh answer omits refresh_token; the stored one must stay",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "asTrimmedString(payload.refresh_token) ?? previous.refreshToken",
+      "replace": "asTrimmedString(payload.refresh_token)"
+    },
+    {
+      "name": "authorize without consent",
+      "comment": "prompt=consent is what makes Google return a refresh token every time",
+      "source": "src/providers/oauth/antigravityOAuth.ts",
+      "find": "    prompt: 'consent',",
+      "replace": "    prompt: 'select_account',"
+    },
+    {
+      "name": "missing refresh token accepted",
+      "comment": "a login without a refresh token dies in an hour; it is an error",
+      "source": "src/providers/oauth/antigravityOAuth.ts",
+      "find": "if (!credentials.refreshToken) throw",
+      "replace": "if (false) throw"
+    },
+    {
+      "name": "error page not escaped",
+      "comment": "Google's error text goes into HTML; it must be escaped",
+      "source": "src/providers/oauth/antigravityOAuth.ts",
+      "find": "page('Antigravity sign-in failed', escapeHtml(message))",
+      "replace": "page('Antigravity sign-in failed', message)"
+    },
+    {
+      "name": "port in use message lost",
+      "comment": "EADDRINUSE on the loopback port gets the friendly message",
+      "source": "src/providers/oauth/antigravityOAuth.ts",
+      "find": "if (message.includes('EADDRINUSE') || message.includes(String(callbackPort))) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "401 not retried",
+      "comment": "a 401 forces a refresh and retries once",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "if (response.status !== 401) return response",
+      "replace": "if (response.status !== 401 || true) return response"
+    },
+    {
+      "name": "retry without forcing",
+      "comment": "the retry after a 401 must force the refresh",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "const retried = await send(true)",
+      "replace": "const retried = await send(false)"
+    },
+    {
+      "name": "second 401 returned",
+      "comment": "a second 401 ends the session with AntigravityAuthError, not an APIError withRetry retries",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "if (retried.status === 401) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "current tier over paid",
+      "comment": "loadCodeAssist names the paid tier first (the capture's Starter Quota)",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "data.paidTier ?? data.currentTier",
+      "replace": "data.currentTier ?? data.paidTier"
+    },
+    {
+      "name": "ToS block not named",
+      "comment": "a 403 TOS_VIOLATION must say Google suspended Antigravity",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "if (status === 403 && TOS_RE.test(text)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "account failure cached",
+      "comment": "a failed account load is not kept: the next call loads again",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "    accountPromise = null\n    throw error",
+      "replace": "    throw error"
+    },
+    {
+      "name": "catalog always fresh",
+      "comment": "a catalog over a minute old is fetched again",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "Date.now() - catalogLoadedAt < CATALOG_FRESH_MS",
+      "replace": "true"
+    },
+    {
+      "name": "remaining shown as used",
+      "comment": "Google reports what is left; the row shows what is used",
+      "source": "src/providers/usage/antigravityLimits.ts",
+      "find": "1 - bucket.remainingFraction!",
+      "replace": "bucket.remainingFraction!"
+    },
+    {
+      "name": "Gemini API key gets /usage limits",
+      "comment": "only the Antigravity base URL reports limits",
+      "source": "src/providers/usage/providerLimits.ts",
+      "find": "appliesTo: isAntigravityBaseUrl",
+      "replace": "appliesTo: () => true"
+    },
+    {
+      "name": "Antigravity validated as Gemini API",
+      "comment": "an Antigravity profile signs in with Google, not with a key or ADC",
+      "source": "src/providers/presets/providerValidation.ts",
+      "find": "if (profile.transport === 'gemini' && isAntigravityBaseUrl(profile.baseUrl)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a new sign-in keeps the old account's fields",
+      "comment": "replaceAntigravityLogin writes the login whole",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "      ...normalized,\n      ...(profileId && { profileId }),",
+      "replace": "      ...normalize(previous[ANTIGRAVITY_STORAGE_KEY]),\n      ...normalized,\n      ...(profileId && { profileId }),"
+    },
+    {
+      "name": "a new sign-in does not move the epoch",
+      "comment": "the cached account must load again",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "    inMemoryLastRefreshFailureAt = null\n    loginEpoch++\n",
+      "replace": "    inMemoryLastRefreshFailureAt = null\n"
+    },
+    {
+      "name": "a cleared login does not move the epoch",
+      "comment": "a deleted login must not be served from the cache",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "  inMemoryLastRefreshFailureAt = null\n  loginEpoch++\n  return result\n}",
+      "replace": "  inMemoryLastRefreshFailureAt = null\n  return result\n}"
+    },
+    {
+      "name": "the account is cached for the process",
+      "comment": "the cache is keyed by the login epoch",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "if (epoch !== accountEpoch) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a new sign-in's account is read with the stored token",
+      "comment": "loadAntigravityLogin uses the new tokens",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "refresh: async () => ({ refreshed: false, credentials }),",
+      "replace": "refresh: defaultDeps.refresh,"
+    },
+    {
+      "name": "the sign-in runs without a client",
+      "comment": "without a client the sign-in fails before the browser opens",
+      "source": "src/providers/oauth/antigravityOAuth.ts",
+      "find": "    const client = getAntigravityOAuthClient()\n    const verifier = generateCodeVerifier()",
+      "replace": "    const verifier = generateCodeVerifier()\n    const client = { clientId: \"\", clientSecret: \"\" }"
+    },
+    {
+      "name": "a missing client secret is accepted",
+      "comment": "either variable missing names both",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "if (!clientId || !clientSecret) {",
+      "replace": "if (!clientId) {"
+    },
+    {
+      "name": "the exchange sends no client secret",
+      "comment": "the token request carries the env client",
+      "source": "src/providers/oauth/antigravityOAuth.ts",
+      "find": "      client_secret: client.clientSecret,",
+      "replace": "      client_secret: \"\","
+    }
+  ]
+}

@@ -10,6 +10,10 @@
  * - Thinking text is never sent back (gemini-cli drops thought parts from
  *   history); its signature goes on the first text part of a turn that has no
  *   function call.
+ * - Except for Claude on Antigravity (`thoughtsInHistory`), which takes its
+ *   thinking back as agy sends it: a `thought` text part, its signature on
+ *   the first call that follows it (or on the thought itself), no synthetic
+ *   signature.
  * - A tool_result is a `functionResponse` under the name of the call it
  *   answers. Images in it travel inside the response on Gemini 3, next to it
  *   on earlier models.
@@ -58,13 +62,18 @@ function signatureOf(block: Block): string | undefined {
   return own || (typeof compat === 'string' && compat ? compat : undefined)
 }
 
-function modelParts(content: unknown, callNames: Map<string, string>): GeminiPart[] {
+function modelParts(content: unknown, callNames: Map<string, string>, thoughtsInHistory: boolean): GeminiPart[] {
   const parts: GeminiPart[] = []
   let thinkingSignature: string | undefined
+  let lastThought: GeminiPart | undefined
   for (const block of blocksOf(content)) {
     if (block.type === 'text') {
       if (block.text) parts.push({ text: block.text })
     } else if (block.type === 'thinking') {
+      if (thoughtsInHistory && block.thinking) {
+        lastThought = { text: block.thinking, thought: true }
+        parts.push(lastThought)
+      }
       if (block.signature) thinkingSignature ??= block.signature
     } else if (block.type === 'tool_use') {
       callNames.set(block.id, block.name)
@@ -76,6 +85,11 @@ function modelParts(content: unknown, callNames: Map<string, string>): GeminiPar
     }
   }
   const firstCall = parts.find(part => part.functionCall)
+  if (thoughtsInHistory) {
+    if (thinkingSignature && firstCall) firstCall.thoughtSignature ??= thinkingSignature
+    else if (thinkingSignature && lastThought) lastThought.thoughtSignature = thinkingSignature
+    return parts
+  }
   if (firstCall) {
     firstCall.thoughtSignature ??= SYNTHETIC_THOUGHT_SIGNATURE
   } else if (thinkingSignature) {
@@ -133,6 +147,7 @@ function userParts(
 export function convertMessagesToGeminiContents(
   messages: ReadonlyArray<Record<string, unknown>>,
   model: string,
+  thoughtsInHistory = false,
 ): GeminiContent[] {
   const callNames = new Map<string, string>()
   const mediaInResponse = (geminiVersion(model) ?? 0) >= 3
@@ -143,7 +158,7 @@ export function convertMessagesToGeminiContents(
     const content = message.content ?? inner?.content
     const parts =
       role === 'model'
-        ? modelParts(content, callNames)
+        ? modelParts(content, callNames, thoughtsInHistory)
         : userParts(content, callNames, mediaInResponse)
     if (parts.length === 0) continue
     const last = contents.at(-1)
@@ -183,7 +198,7 @@ function convertToolChoice(toolChoice: unknown): GeminiPart | undefined {
 
 export function buildGeminiRequestBody(
   params: ShimCreateParams,
-  options: { model: string; baseUrl: string | undefined; effort: string | undefined },
+  options: { model: string; baseUrl: string | undefined; effort: string | undefined; thoughtsInHistory?: boolean },
 ): Record<string, unknown> {
   // applyStableStubs runs at the API boundary so the stable bytes are what
   // goes on the wire, as on the other shim paths.
@@ -208,7 +223,7 @@ export function buildGeminiRequestBody(
   })
 
   return {
-    contents: convertMessagesToGeminiContents(messages, options.model),
+    contents: convertMessagesToGeminiContents(messages, options.model, options.thoughtsInHistory),
     ...(system && { systemInstruction: { parts: [{ text: system }] } }),
     ...(tools && { tools }),
     ...(toolConfig && { toolConfig }),

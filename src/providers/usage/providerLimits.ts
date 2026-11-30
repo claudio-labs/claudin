@@ -30,6 +30,8 @@ import {
   getRateLimitWarning,
   getUsingOverageText,
 } from 'src/providers/rateLimitMessages.js'
+import { isAntigravityBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
+import { fetchAntigravityLimits } from 'src/providers/usage/antigravityLimits.js'
 import { hasClaudeAiBillingAccess } from 'src/providers/usage/billing.js'
 import {
   buildCodexUsageRows,
@@ -78,6 +80,8 @@ export type LiveLimitsSource = {
 type LimitsCapability = {
   fetch: LimitsFetcher
   live?: LiveLimitsSource
+  /** Set when only some endpoints of this kind report limits. */
+  appliesTo?: (baseUrl: string) => boolean
 }
 
 async function fetchClaudeLimits(): Promise<ProviderLimits> {
@@ -200,11 +204,15 @@ const PROVIDER_LIMITS: Partial<Record<APIProvider, LimitsCapability>> = {
   firstParty: { fetch: fetchClaudeLimits, live: claudeLive },
   codex: { fetch: fetchCodexLimits, live: codexLive },
   minimax: { fetch: fetchMiniMaxLimits },
+  // A Gemini API key has no plan; an Antigravity login does.
+  gemini: { fetch: () => fetchAntigravityLimits(), appliesTo: isAntigravityBaseUrl },
 }
 
-/** How to read this kind of provider's limits, or undefined when it reports none. */
-export function getLimitsFetcher(kind: APIProvider): LimitsFetcher | undefined {
-  return PROVIDER_LIMITS[kind]?.fetch
+/** How to read this kind of provider's limits on `baseUrl`, or undefined when it reports none. */
+export function getLimitsFetcher(kind: APIProvider, baseUrl?: string): LimitsFetcher | undefined {
+  const capability = PROVIDER_LIMITS[kind]
+  if (capability?.appliesTo && (baseUrl === undefined || !capability.appliesTo(baseUrl))) return undefined
+  return capability?.fetch
 }
 
 /** The limits this kind of provider reports on its own responses, if any. */

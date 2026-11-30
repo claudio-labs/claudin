@@ -1827,7 +1827,7 @@ test('ProviderManager Vertex preset collects gcpProject and gcpRegion', async ()
     frame => frame.includes('Set up provider'),
   )
 
-  // Claude on Vertex lives under the one Google row: its fourth way in.
+  // Claude on Vertex lives under the one Google row: its fifth way in.
   await navigateToPreset(mounted.stdin, 'Google')
   mounted.stdin.write('\r')
 
@@ -1835,7 +1835,7 @@ test('ProviderManager Vertex preset collects gcpProject and gcpRegion', async ()
     mounted.getOutput,
     frame => frame.includes('Google — choose authentication'),
   )
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     mounted.stdin.write('j')
     await Bun.sleep(20)
   }
@@ -1912,10 +1912,11 @@ test('ProviderManager Google → Vertex AI · Gemini collects the project and re
     mounted.getOutput,
     frame => frame.includes('Google — choose authentication'),
   )
-  mounted.stdin.write('j')
-  await Bun.sleep(20)
-  mounted.stdin.write('j')
-  await Bun.sleep(20)
+  // Vertex AI · Gemini is the fourth row.
+  for (let i = 0; i < 3; i++) {
+    mounted.stdin.write('j')
+    await Bun.sleep(20)
+  }
   mounted.stdin.write('\r')
 
   await waitForFrameOutput(

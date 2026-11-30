@@ -1,0 +1,3421 @@
+{
+  "model": "claude-opus-4-6-thinking",
+  "exchanges": [
+    {
+      "request": {
+        "project": "aicode-consumers",
+        "requestId": "agent/42c86ca5-a0ed-4c90-93bb-de738049886d/1796005287415/a37edd4d-496a-4edb-a259-c06f6b58da33/1",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "<USER_REQUEST>\nRead notes.txt and then notes2.txt in this directory with your file tool, one read at a time, and reply with only the two first words separated by a comma.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-29T23:21:27-03:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Claude Opus 4.6 (Thinking). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+                }
+              ]
+            }
+          ],
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "<agy system instruction>"
+              }
+            ]
+          },
+          "tools": [
+            {
+              "functionDeclarations": [
+                {
+                  "name": "read_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ByteOffset": {
+                        "type": "INTEGER"
+                      },
+                      "EndLine": {
+                        "type": "INTEGER"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "StartLine": {
+                        "type": "INTEGER"
+                      }
+                    },
+                    "required": [
+                      "Path"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_command",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "BypassSandbox": {
+                        "type": "BOOLEAN"
+                      },
+                      "CommandLine": {
+                        "type": "STRING"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "NotificationTimeoutSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      },
+                      "toolSummary": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "CommandLine",
+                      "toolSummary",
+                      "WaitMsBeforeAsync"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_task",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "Input": {
+                        "type": "STRING"
+                      },
+                      "TaskId": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "update_steps",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "steps": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "steps"
+                    ]
+                  }
+                },
+                {
+                  "name": "send_message",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Message": {
+                        "type": "STRING"
+                      },
+                      "Recipient": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Recipient",
+                      "Message"
+                    ]
+                  }
+                },
+                {
+                  "name": "schedule",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "CronExpression": {
+                        "type": "STRING"
+                      },
+                      "DurationSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "ExactTiming": {
+                        "type": "BOOLEAN"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "MaxIterations": {
+                        "type": "INTEGER"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "TimerCondition": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "invoke_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Model": {
+                        "type": "STRING"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "Role": {
+                        "type": "STRING"
+                      },
+                      "TypeName": {
+                        "type": "STRING"
+                      },
+                      "Workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "TypeName",
+                      "Role",
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "define_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "EnableMCPTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableSubagentTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableWriteTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "Name": {
+                        "type": "STRING"
+                      },
+                      "SystemPrompt": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Name",
+                      "Description",
+                      "SystemPrompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_subagents",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "ConversationIds": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "write_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Append": {
+                        "type": "BOOLEAN"
+                      },
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Content": {
+                        "type": "STRING"
+                      },
+                      "Overwrite": {
+                        "type": "BOOLEAN"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Content"
+                    ]
+                  }
+                },
+                {
+                  "name": "edit_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "Replacement": {
+                        "type": "STRING"
+                      },
+                      "Target": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Target",
+                      "Replacement"
+                    ]
+                  }
+                },
+                {
+                  "name": "search_web",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "domain": {
+                        "type": "STRING"
+                      },
+                      "query": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_workflow",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Args": {
+                        "type": "OBJECT"
+                      },
+                      "Cwd": {
+                        "type": "STRING"
+                      },
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "Script": {
+                        "type": "STRING"
+                      },
+                      "ScriptPath": {
+                        "type": "STRING"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "swarm",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "action": {
+                        "type": "STRING"
+                      },
+                      "all": {
+                        "type": "BOOLEAN"
+                      },
+                      "brief": {
+                        "type": "STRING"
+                      },
+                      "fork": {
+                        "type": "STRING"
+                      },
+                      "model": {
+                        "type": "STRING"
+                      },
+                      "n": {
+                        "type": "INTEGER"
+                      },
+                      "name": {
+                        "type": "STRING"
+                      },
+                      "tasks": {
+                        "type": "ARRAY"
+                      },
+                      "title": {
+                        "type": "STRING"
+                      },
+                      "workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ]
+                  }
+                },
+                {
+                  "name": "ask_question",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "questions": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "questions"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "labels": {
+            "cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "last_step_index": "0",
+            "model_enum": "MODEL_PLACEHOLDER_M26",
+            "request_id": "a37edd4d-496a-4edb-a259-c06f6b58da33-0",
+            "root_cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "trajectory_id": "a37edd4d-496a-4edb-a259-c06f6b58da33",
+            "trajectory_source": "CORTEX_TRAJECTORY_SOURCE_CLI",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          },
+          "generationConfig": {
+            "maxOutputTokens": 64000,
+            "thinkingConfig": {
+              "includeThoughts": true,
+              "thinkingBudget": 1024
+            }
+          },
+          "sessionId": "6585012172119994249"
+        },
+        "model": "claude-opus-4-6-thinking",
+        "userAgent": "antigravity",
+        "requestType": "agent"
+      },
+      "events": [
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": "The user wants"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " me to read"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " two files"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " sequ"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": "entially."
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " Let"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " me start"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " with"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " the"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " first"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " one"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": "."
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "thoughtSignature": "SIG_3",
+                      "text": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "functionCall": {
+                        "name": "read_file",
+                        "args": {
+                          "Path": "/work/notes.txt"
+                        },
+                        "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 3,
+              "totalTokenCount": 12009
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                },
+                "finishReason": "STOP"
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12006,
+              "candidatesTokenCount": 134,
+              "totalTokenCount": 12140
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCiAbJYhaxuMKRuxEp"
+          },
+          "traceId": "f289cc435395371e",
+          "metadata": {}
+        }
+      ]
+    },
+    {
+      "request": {
+        "project": "aicode-consumers",
+        "requestId": "agent/42c86ca5-a0ed-4c90-93bb-de738049886d/1796005291369/a37edd4d-496a-4edb-a259-c06f6b58da33/3",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "<USER_REQUEST>\nRead notes.txt and then notes2.txt in this directory with your file tool, one read at a time, and reply with only the two first words separated by a comma.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-29T23:21:27-03:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Claude Opus 4.6 (Thinking). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "The user wants me to read two files sequentially. Let me start with the first one.",
+                  "thought": true
+                },
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/notes.txt"
+                    }
+                  },
+                  "thoughtSignature": "SIG_3"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:31-03:00\nCompleted At: 2026-11-29T23:21:31-03:00\nShowing lines 1-1 of 1\n1: mango is the first word here"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "<agy system instruction>"
+              }
+            ]
+          },
+          "tools": [
+            {
+              "functionDeclarations": [
+                {
+                  "name": "read_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ByteOffset": {
+                        "type": "INTEGER"
+                      },
+                      "EndLine": {
+                        "type": "INTEGER"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "StartLine": {
+                        "type": "INTEGER"
+                      }
+                    },
+                    "required": [
+                      "Path"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_command",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "BypassSandbox": {
+                        "type": "BOOLEAN"
+                      },
+                      "CommandLine": {
+                        "type": "STRING"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "NotificationTimeoutSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      },
+                      "toolSummary": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "CommandLine",
+                      "toolSummary",
+                      "WaitMsBeforeAsync"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_task",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "Input": {
+                        "type": "STRING"
+                      },
+                      "TaskId": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "update_steps",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "steps": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "steps"
+                    ]
+                  }
+                },
+                {
+                  "name": "send_message",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Message": {
+                        "type": "STRING"
+                      },
+                      "Recipient": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Recipient",
+                      "Message"
+                    ]
+                  }
+                },
+                {
+                  "name": "schedule",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "CronExpression": {
+                        "type": "STRING"
+                      },
+                      "DurationSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "ExactTiming": {
+                        "type": "BOOLEAN"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "MaxIterations": {
+                        "type": "INTEGER"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "TimerCondition": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "invoke_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Model": {
+                        "type": "STRING"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "Role": {
+                        "type": "STRING"
+                      },
+                      "TypeName": {
+                        "type": "STRING"
+                      },
+                      "Workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "TypeName",
+                      "Role",
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "define_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "EnableMCPTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableSubagentTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableWriteTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "Name": {
+                        "type": "STRING"
+                      },
+                      "SystemPrompt": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Name",
+                      "Description",
+                      "SystemPrompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_subagents",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "ConversationIds": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "write_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Append": {
+                        "type": "BOOLEAN"
+                      },
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Content": {
+                        "type": "STRING"
+                      },
+                      "Overwrite": {
+                        "type": "BOOLEAN"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Content"
+                    ]
+                  }
+                },
+                {
+                  "name": "edit_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "Replacement": {
+                        "type": "STRING"
+                      },
+                      "Target": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Target",
+                      "Replacement"
+                    ]
+                  }
+                },
+                {
+                  "name": "search_web",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "domain": {
+                        "type": "STRING"
+                      },
+                      "query": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_workflow",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Args": {
+                        "type": "OBJECT"
+                      },
+                      "Cwd": {
+                        "type": "STRING"
+                      },
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "Script": {
+                        "type": "STRING"
+                      },
+                      "ScriptPath": {
+                        "type": "STRING"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "swarm",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "action": {
+                        "type": "STRING"
+                      },
+                      "all": {
+                        "type": "BOOLEAN"
+                      },
+                      "brief": {
+                        "type": "STRING"
+                      },
+                      "fork": {
+                        "type": "STRING"
+                      },
+                      "model": {
+                        "type": "STRING"
+                      },
+                      "n": {
+                        "type": "INTEGER"
+                      },
+                      "name": {
+                        "type": "STRING"
+                      },
+                      "tasks": {
+                        "type": "ARRAY"
+                      },
+                      "title": {
+                        "type": "STRING"
+                      },
+                      "workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ]
+                  }
+                },
+                {
+                  "name": "ask_question",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "questions": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "questions"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "labels": {
+            "cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "last_step_index": "2",
+            "model_enum": "MODEL_PLACEHOLDER_M26",
+            "request_id": "a37edd4d-496a-4edb-a259-c06f6b58da33-1",
+            "root_cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "trajectory_id": "a37edd4d-496a-4edb-a259-c06f6b58da33",
+            "trajectory_source": "CORTEX_TRAJECTORY_SOURCE_CLI",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          },
+          "generationConfig": {
+            "maxOutputTokens": 64000,
+            "thinkingConfig": {
+              "includeThoughts": true,
+              "thinkingBudget": 1024
+            }
+          },
+          "sessionId": "6585012172119994249"
+        },
+        "model": "claude-opus-4-6-thinking",
+        "userAgent": "antigravity",
+        "requestType": "agent"
+      },
+      "events": [
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12223,
+              "candidatesTokenCount": 24,
+              "totalTokenCount": 12247,
+              "cachedContentTokenCount": 11507
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCzqSUSf19gyRsDoWp"
+          },
+          "traceId": "771a056605f14c21",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "functionCall": {
+                        "name": "read_file",
+                        "args": {
+                          "Path": "/work/notes2.txt"
+                        },
+                        "id": "toolu_vrtx_01HLC6uYZdBq5XjQBJzc6PTL"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12223,
+              "candidatesTokenCount": 24,
+              "totalTokenCount": 12247,
+              "cachedContentTokenCount": 11507
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCzqSUSf19gyRsDoWp"
+          },
+          "traceId": "771a056605f14c21",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                },
+                "finishReason": "STOP"
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12223,
+              "candidatesTokenCount": 108,
+              "totalTokenCount": 12331,
+              "cachedContentTokenCount": 11507
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKCzqSUSf19gyRsDoWp"
+          },
+          "traceId": "771a056605f14c21",
+          "metadata": {}
+        }
+      ]
+    },
+    {
+      "request": {
+        "project": "aicode-consumers",
+        "requestId": "agent/42c86ca5-a0ed-4c90-93bb-de738049886d/1796005294083/a37edd4d-496a-4edb-a259-c06f6b58da33/5",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "<USER_REQUEST>\nRead notes.txt and then notes2.txt in this directory with your file tool, one read at a time, and reply with only the two first words separated by a comma.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-29T23:21:27-03:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Claude Opus 4.6 (Thinking). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "The user wants me to read two files sequentially. Let me start with the first one.",
+                  "thought": true
+                },
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/notes.txt"
+                    }
+                  },
+                  "thoughtSignature": "SIG_3"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:31-03:00\nCompleted At: 2026-11-29T23:21:31-03:00\nShowing lines 1-1 of 1\n1: mango is the first word here"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01HLC6uYZdBq5XjQBJzc6PTL",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/notes2.txt"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01HLC6uYZdBq5XjQBJzc6PTL",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:34-03:00\nCompleted At: 2026-11-29T23:21:34-03:00\nShowing lines 1-1 of 1\n1: kiwi starts this file"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "<agy system instruction>"
+              }
+            ]
+          },
+          "tools": [
+            {
+              "functionDeclarations": [
+                {
+                  "name": "read_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ByteOffset": {
+                        "type": "INTEGER"
+                      },
+                      "EndLine": {
+                        "type": "INTEGER"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "StartLine": {
+                        "type": "INTEGER"
+                      }
+                    },
+                    "required": [
+                      "Path"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_command",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "BypassSandbox": {
+                        "type": "BOOLEAN"
+                      },
+                      "CommandLine": {
+                        "type": "STRING"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "NotificationTimeoutSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      },
+                      "toolSummary": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "CommandLine",
+                      "toolSummary",
+                      "WaitMsBeforeAsync"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_task",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "Input": {
+                        "type": "STRING"
+                      },
+                      "TaskId": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "update_steps",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "steps": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "steps"
+                    ]
+                  }
+                },
+                {
+                  "name": "send_message",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Message": {
+                        "type": "STRING"
+                      },
+                      "Recipient": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Recipient",
+                      "Message"
+                    ]
+                  }
+                },
+                {
+                  "name": "schedule",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "CronExpression": {
+                        "type": "STRING"
+                      },
+                      "DurationSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "ExactTiming": {
+                        "type": "BOOLEAN"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "MaxIterations": {
+                        "type": "INTEGER"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "TimerCondition": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "invoke_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Model": {
+                        "type": "STRING"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "Role": {
+                        "type": "STRING"
+                      },
+                      "TypeName": {
+                        "type": "STRING"
+                      },
+                      "Workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "TypeName",
+                      "Role",
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "define_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "EnableMCPTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableSubagentTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableWriteTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "Name": {
+                        "type": "STRING"
+                      },
+                      "SystemPrompt": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Name",
+                      "Description",
+                      "SystemPrompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_subagents",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "ConversationIds": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "write_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Append": {
+                        "type": "BOOLEAN"
+                      },
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Content": {
+                        "type": "STRING"
+                      },
+                      "Overwrite": {
+                        "type": "BOOLEAN"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Content"
+                    ]
+                  }
+                },
+                {
+                  "name": "edit_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "Replacement": {
+                        "type": "STRING"
+                      },
+                      "Target": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Target",
+                      "Replacement"
+                    ]
+                  }
+                },
+                {
+                  "name": "search_web",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "domain": {
+                        "type": "STRING"
+                      },
+                      "query": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_workflow",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Args": {
+                        "type": "OBJECT"
+                      },
+                      "Cwd": {
+                        "type": "STRING"
+                      },
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "Script": {
+                        "type": "STRING"
+                      },
+                      "ScriptPath": {
+                        "type": "STRING"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "swarm",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "action": {
+                        "type": "STRING"
+                      },
+                      "all": {
+                        "type": "BOOLEAN"
+                      },
+                      "brief": {
+                        "type": "STRING"
+                      },
+                      "fork": {
+                        "type": "STRING"
+                      },
+                      "model": {
+                        "type": "STRING"
+                      },
+                      "n": {
+                        "type": "INTEGER"
+                      },
+                      "name": {
+                        "type": "STRING"
+                      },
+                      "tasks": {
+                        "type": "ARRAY"
+                      },
+                      "title": {
+                        "type": "STRING"
+                      },
+                      "workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ]
+                  }
+                },
+                {
+                  "name": "ask_question",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "questions": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "questions"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "labels": {
+            "cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "last_step_index": "4",
+            "model_enum": "MODEL_PLACEHOLDER_M26",
+            "request_id": "a37edd4d-496a-4edb-a259-c06f6b58da33-2",
+            "root_cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "trajectory_id": "a37edd4d-496a-4edb-a259-c06f6b58da33",
+            "trajectory_source": "CORTEX_TRAJECTORY_SOURCE_CLI",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          },
+          "generationConfig": {
+            "maxOutputTokens": 64000,
+            "thinkingConfig": {
+              "includeThoughts": true,
+              "thinkingBudget": 1024
+            }
+          },
+          "sessionId": "6585012172119994249"
+        },
+        "model": "claude-opus-4-6-thinking",
+        "userAgent": "antigravity",
+        "requestType": "agent"
+      },
+      "events": [
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12413,
+              "candidatesTokenCount": 1,
+              "totalTokenCount": 12414,
+              "cachedContentTokenCount": 12140
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKDDukVu7y7GDK5my5r"
+          },
+          "traceId": "9e6c7179b5479358",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "m"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12413,
+              "candidatesTokenCount": 1,
+              "totalTokenCount": 12414,
+              "cachedContentTokenCount": 12140
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKDDukVu7y7GDK5my5r"
+          },
+          "traceId": "9e6c7179b5479358",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "ango,"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12413,
+              "candidatesTokenCount": 1,
+              "totalTokenCount": 12414,
+              "cachedContentTokenCount": 12140
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKDDukVu7y7GDK5my5r"
+          },
+          "traceId": "9e6c7179b5479358",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": " kiwi"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12413,
+              "candidatesTokenCount": 1,
+              "totalTokenCount": 12414,
+              "cachedContentTokenCount": 12140
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKDDukVu7y7GDK5my5r"
+          },
+          "traceId": "9e6c7179b5479358",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                },
+                "finishReason": "STOP"
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12413,
+              "candidatesTokenCount": 9,
+              "totalTokenCount": 12422,
+              "cachedContentTokenCount": 12140
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKDDukVu7y7GDK5my5r"
+          },
+          "traceId": "9e6c7179b5479358",
+          "metadata": {}
+        }
+      ]
+    },
+    {
+      "request": {
+        "project": "aicode-consumers",
+        "requestId": "agent/42c86ca5-a0ed-4c90-93bb-de738049886d/1796005309088/a37edd4d-496a-4edb-a259-c06f6b58da33/8",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "<USER_REQUEST>\nRead notes.txt and then notes2.txt in this directory with your file tool, one read at a time, and reply with only the two first words separated by a comma.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-29T23:21:27-03:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Claude Opus 4.6 (Thinking). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "The user wants me to read two files sequentially. Let me start with the first one.",
+                  "thought": true
+                },
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/notes.txt"
+                    }
+                  },
+                  "thoughtSignature": "SIG_3"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:31-03:00\nCompleted At: 2026-11-29T23:21:31-03:00\nShowing lines 1-1 of 1\n1: mango is the first word here"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01HLC6uYZdBq5XjQBJzc6PTL",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/notes2.txt"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01HLC6uYZdBq5XjQBJzc6PTL",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:34-03:00\nCompleted At: 2026-11-29T23:21:34-03:00\nShowing lines 1-1 of 1\n1: kiwi starts this file"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "mango, kiwi"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "<USER_REQUEST>\nNow read extra.md with your file tool and reply with only its content.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-29T23:21:49-03:00.\n</ADDITIONAL_METADATA>"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-30T02:21:49Z sender=system priority=MESSAGE_PRIORITY_LOW content=[Notice] All your subagents and background tasks have been stopped due to server restart. If you want a subagent to continue working, it needs to be revived by sending it a new message. If resuming work, please check on status and restart as needed.\n</SYSTEM_MESSAGE>"
+                }
+              ]
+            }
+          ],
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "<agy system instruction>"
+              }
+            ]
+          },
+          "tools": [
+            {
+              "functionDeclarations": [
+                {
+                  "name": "read_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ByteOffset": {
+                        "type": "INTEGER"
+                      },
+                      "EndLine": {
+                        "type": "INTEGER"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "StartLine": {
+                        "type": "INTEGER"
+                      }
+                    },
+                    "required": [
+                      "Path"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_command",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "BypassSandbox": {
+                        "type": "BOOLEAN"
+                      },
+                      "CommandLine": {
+                        "type": "STRING"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "NotificationTimeoutSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      },
+                      "toolSummary": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "CommandLine",
+                      "toolSummary",
+                      "WaitMsBeforeAsync"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_task",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "Input": {
+                        "type": "STRING"
+                      },
+                      "TaskId": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "update_steps",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "steps": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "steps"
+                    ]
+                  }
+                },
+                {
+                  "name": "send_message",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Message": {
+                        "type": "STRING"
+                      },
+                      "Recipient": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Recipient",
+                      "Message"
+                    ]
+                  }
+                },
+                {
+                  "name": "schedule",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "CronExpression": {
+                        "type": "STRING"
+                      },
+                      "DurationSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "ExactTiming": {
+                        "type": "BOOLEAN"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "MaxIterations": {
+                        "type": "INTEGER"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "TimerCondition": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "invoke_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Model": {
+                        "type": "STRING"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "Role": {
+                        "type": "STRING"
+                      },
+                      "TypeName": {
+                        "type": "STRING"
+                      },
+                      "Workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "TypeName",
+                      "Role",
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "define_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "EnableMCPTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableSubagentTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableWriteTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "Name": {
+                        "type": "STRING"
+                      },
+                      "SystemPrompt": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Name",
+                      "Description",
+                      "SystemPrompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_subagents",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "ConversationIds": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "write_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Append": {
+                        "type": "BOOLEAN"
+                      },
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Content": {
+                        "type": "STRING"
+                      },
+                      "Overwrite": {
+                        "type": "BOOLEAN"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Content"
+                    ]
+                  }
+                },
+                {
+                  "name": "edit_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "Replacement": {
+                        "type": "STRING"
+                      },
+                      "Target": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Target",
+                      "Replacement"
+                    ]
+                  }
+                },
+                {
+                  "name": "search_web",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "domain": {
+                        "type": "STRING"
+                      },
+                      "query": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_workflow",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Args": {
+                        "type": "OBJECT"
+                      },
+                      "Cwd": {
+                        "type": "STRING"
+                      },
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "Script": {
+                        "type": "STRING"
+                      },
+                      "ScriptPath": {
+                        "type": "STRING"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "swarm",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "action": {
+                        "type": "STRING"
+                      },
+                      "all": {
+                        "type": "BOOLEAN"
+                      },
+                      "brief": {
+                        "type": "STRING"
+                      },
+                      "fork": {
+                        "type": "STRING"
+                      },
+                      "model": {
+                        "type": "STRING"
+                      },
+                      "n": {
+                        "type": "INTEGER"
+                      },
+                      "name": {
+                        "type": "STRING"
+                      },
+                      "tasks": {
+                        "type": "ARRAY"
+                      },
+                      "title": {
+                        "type": "STRING"
+                      },
+                      "workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ]
+                  }
+                },
+                {
+                  "name": "ask_question",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "questions": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "questions"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "labels": {
+            "cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "last_execution_id": "936cf4f0-0585-46d2-b5cc-d9d51667ad9e",
+            "last_step_index": "7",
+            "model_enum": "MODEL_PLACEHOLDER_M26",
+            "request_id": "a37edd4d-496a-4edb-a259-c06f6b58da33-3",
+            "root_cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "trajectory_id": "a37edd4d-496a-4edb-a259-c06f6b58da33",
+            "trajectory_source": "CORTEX_TRAJECTORY_SOURCE_CLI",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          },
+          "generationConfig": {
+            "maxOutputTokens": 64000,
+            "thinkingConfig": {
+              "includeThoughts": true,
+              "thinkingBudget": 1024
+            }
+          },
+          "sessionId": "6585012172119994249"
+        },
+        "model": "claude-opus-4-6-thinking",
+        "userAgent": "antigravity",
+        "requestType": "agent"
+      },
+      "events": [
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 8,
+              "totalTokenCount": 12642,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": "The user wants me to read extra."
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 8,
+              "totalTokenCount": 12642,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": "md from"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 8,
+              "totalTokenCount": 12642,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " the same"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 8,
+              "totalTokenCount": 12642,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "text": " directory."
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 8,
+              "totalTokenCount": 12642,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "thought": true,
+                      "thoughtSignature": "SIG_4",
+                      "text": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 8,
+              "totalTokenCount": 12642,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "functionCall": {
+                        "name": "read_file",
+                        "args": {
+                          "Path": "/work/extra.md"
+                        },
+                        "id": "toolu_vrtx_01Wxr8ejCm8TQUuWuz6VtNrh"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 8,
+              "totalTokenCount": 12642,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                },
+                "finishReason": "STOP"
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12634,
+              "candidatesTokenCount": 129,
+              "totalTokenCount": 12763,
+              "cachedContentTokenCount": 12331
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEJYLS7aR6bYxPoWkW"
+          },
+          "traceId": "814f39f1de53b6d3",
+          "metadata": {}
+        }
+      ]
+    },
+    {
+      "request": {
+        "project": "aicode-consumers",
+        "requestId": "agent/42c86ca5-a0ed-4c90-93bb-de738049886d/1796005312102/a37edd4d-496a-4edb-a259-c06f6b58da33/10",
+        "request": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "<USER_REQUEST>\nRead notes.txt and then notes2.txt in this directory with your file tool, one read at a time, and reply with only the two first words separated by a comma.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-29T23:21:27-03:00.\n</ADDITIONAL_METADATA>\n<USER_SETTINGS_CHANGE>\nThe user changed setting `Model Selection` from None to Claude Opus 4.6 (Thinking). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.\n</USER_SETTINGS_CHANGE>"
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "The user wants me to read two files sequentially. Let me start with the first one.",
+                  "thought": true
+                },
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/notes.txt"
+                    }
+                  },
+                  "thoughtSignature": "SIG_3"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01VMmoanXpYMaBYFVzNyzPp6",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:31-03:00\nCompleted At: 2026-11-29T23:21:31-03:00\nShowing lines 1-1 of 1\n1: mango is the first word here"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01HLC6uYZdBq5XjQBJzc6PTL",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/notes2.txt"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01HLC6uYZdBq5XjQBJzc6PTL",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:34-03:00\nCompleted At: 2026-11-29T23:21:34-03:00\nShowing lines 1-1 of 1\n1: kiwi starts this file"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "mango, kiwi"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "<USER_REQUEST>\nNow read extra.md with your file tool and reply with only its content.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-11-29T23:21:49-03:00.\n</ADDITIONAL_METADATA>"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.\n\n<SYSTEM_MESSAGE>\n[Message] timestamp=2026-11-30T02:21:49Z sender=system priority=MESSAGE_PRIORITY_LOW content=[Notice] All your subagents and background tasks have been stopped due to server restart. If you want a subagent to continue working, it needs to be revived by sending it a new message. If resuming work, please check on status and restart as needed.\n</SYSTEM_MESSAGE>"
+                }
+              ]
+            },
+            {
+              "role": "model",
+              "parts": [
+                {
+                  "text": "The user wants me to read extra.md from the same directory.",
+                  "thought": true
+                },
+                {
+                  "functionCall": {
+                    "id": "toolu_vrtx_01Wxr8ejCm8TQUuWuz6VtNrh",
+                    "name": "read_file",
+                    "args": {
+                      "Path": "/work/extra.md"
+                    }
+                  },
+                  "thoughtSignature": "SIG_4"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "functionResponse": {
+                    "id": "toolu_vrtx_01Wxr8ejCm8TQUuWuz6VtNrh",
+                    "name": "read_file",
+                    "response": {
+                      "output": "Created At: 2026-11-29T23:21:52-03:00\nCompleted At: 2026-11-29T23:21:52-03:00\nShowing lines 1-1 of 1\n1: x"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "systemInstruction": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "<agy system instruction>"
+              }
+            ]
+          },
+          "tools": [
+            {
+              "functionDeclarations": [
+                {
+                  "name": "read_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ByteOffset": {
+                        "type": "INTEGER"
+                      },
+                      "EndLine": {
+                        "type": "INTEGER"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "StartLine": {
+                        "type": "INTEGER"
+                      }
+                    },
+                    "required": [
+                      "Path"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_command",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "BypassSandbox": {
+                        "type": "BOOLEAN"
+                      },
+                      "CommandLine": {
+                        "type": "STRING"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "NotificationTimeoutSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      },
+                      "toolSummary": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "CommandLine",
+                      "toolSummary",
+                      "WaitMsBeforeAsync"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_task",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "Input": {
+                        "type": "STRING"
+                      },
+                      "TaskId": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "update_steps",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "steps": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "steps"
+                    ]
+                  }
+                },
+                {
+                  "name": "send_message",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Message": {
+                        "type": "STRING"
+                      },
+                      "Recipient": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Recipient",
+                      "Message"
+                    ]
+                  }
+                },
+                {
+                  "name": "schedule",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "CronExpression": {
+                        "type": "STRING"
+                      },
+                      "DurationSeconds": {
+                        "type": "INTEGER"
+                      },
+                      "ExactTiming": {
+                        "type": "BOOLEAN"
+                      },
+                      "IsDaemon": {
+                        "type": "BOOLEAN"
+                      },
+                      "MaxIterations": {
+                        "type": "INTEGER"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "TimerCondition": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "invoke_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Model": {
+                        "type": "STRING"
+                      },
+                      "Prompt": {
+                        "type": "STRING"
+                      },
+                      "Role": {
+                        "type": "STRING"
+                      },
+                      "TypeName": {
+                        "type": "STRING"
+                      },
+                      "Workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "TypeName",
+                      "Role",
+                      "Prompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "define_subagent",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "EnableMCPTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableSubagentTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "EnableWriteTools": {
+                        "type": "BOOLEAN"
+                      },
+                      "Name": {
+                        "type": "STRING"
+                      },
+                      "SystemPrompt": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Name",
+                      "Description",
+                      "SystemPrompt"
+                    ]
+                  }
+                },
+                {
+                  "name": "manage_subagents",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Action": {
+                        "type": "STRING"
+                      },
+                      "ConversationIds": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "Action"
+                    ]
+                  }
+                },
+                {
+                  "name": "write_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Append": {
+                        "type": "BOOLEAN"
+                      },
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Content": {
+                        "type": "STRING"
+                      },
+                      "Overwrite": {
+                        "type": "BOOLEAN"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Content"
+                    ]
+                  }
+                },
+                {
+                  "name": "edit_file",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "ArtifactMetadata": {
+                        "type": "OBJECT"
+                      },
+                      "Path": {
+                        "type": "STRING"
+                      },
+                      "Replacement": {
+                        "type": "STRING"
+                      },
+                      "Target": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "Path",
+                      "Target",
+                      "Replacement"
+                    ]
+                  }
+                },
+                {
+                  "name": "search_web",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "domain": {
+                        "type": "STRING"
+                      },
+                      "query": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ]
+                  }
+                },
+                {
+                  "name": "run_workflow",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "Args": {
+                        "type": "OBJECT"
+                      },
+                      "Cwd": {
+                        "type": "STRING"
+                      },
+                      "Description": {
+                        "type": "STRING"
+                      },
+                      "Script": {
+                        "type": "STRING"
+                      },
+                      "ScriptPath": {
+                        "type": "STRING"
+                      },
+                      "WaitMsBeforeAsync": {
+                        "type": "INTEGER"
+                      }
+                    }
+                  }
+                },
+                {
+                  "name": "swarm",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "action": {
+                        "type": "STRING"
+                      },
+                      "all": {
+                        "type": "BOOLEAN"
+                      },
+                      "brief": {
+                        "type": "STRING"
+                      },
+                      "fork": {
+                        "type": "STRING"
+                      },
+                      "model": {
+                        "type": "STRING"
+                      },
+                      "n": {
+                        "type": "INTEGER"
+                      },
+                      "name": {
+                        "type": "STRING"
+                      },
+                      "tasks": {
+                        "type": "ARRAY"
+                      },
+                      "title": {
+                        "type": "STRING"
+                      },
+                      "workspace": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "action"
+                    ]
+                  }
+                },
+                {
+                  "name": "ask_question",
+                  "description": "<description>",
+                  "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                      "questions": {
+                        "type": "ARRAY"
+                      }
+                    },
+                    "required": [
+                      "questions"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "labels": {
+            "cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "last_execution_id": "936cf4f0-0585-46d2-b5cc-d9d51667ad9e",
+            "last_step_index": "9",
+            "model_enum": "MODEL_PLACEHOLDER_M26",
+            "request_id": "a37edd4d-496a-4edb-a259-c06f6b58da33-4",
+            "root_cascade_id": "42c86ca5-a0ed-4c90-93bb-de738049886d",
+            "trajectory_id": "a37edd4d-496a-4edb-a259-c06f6b58da33",
+            "trajectory_source": "CORTEX_TRAJECTORY_SOURCE_CLI",
+            "used_claude": "true",
+            "used_claude_conservative": "true",
+            "used_non_gemini_model": "true"
+          },
+          "generationConfig": {
+            "maxOutputTokens": 64000,
+            "thinkingConfig": {
+              "includeThoughts": true,
+              "thinkingBudget": 1024
+            }
+          },
+          "sessionId": "6585012172119994249"
+        },
+        "model": "claude-opus-4-6-thinking",
+        "userAgent": "antigravity",
+        "requestType": "agent"
+      },
+      "events": [
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12840,
+              "candidatesTokenCount": 1,
+              "totalTokenCount": 12841,
+              "cachedContentTokenCount": 12491
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEYWUDqLTTDicB46mm"
+          },
+          "traceId": "e9cb81c991b11bb3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": "x"
+                    }
+                  ]
+                }
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12840,
+              "candidatesTokenCount": 1,
+              "totalTokenCount": 12841,
+              "cachedContentTokenCount": 12491
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEYWUDqLTTDicB46mm"
+          },
+          "traceId": "e9cb81c991b11bb3",
+          "metadata": {}
+        },
+        {
+          "response": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "text": ""
+                    }
+                  ]
+                },
+                "finishReason": "STOP"
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 12840,
+              "candidatesTokenCount": 4,
+              "totalTokenCount": 12844,
+              "cachedContentTokenCount": 12491
+            },
+            "modelVersion": "claude-opus-4-6-thinking",
+            "responseId": "req_vrtx_011ChYKEYWUDqLTTDicB46mm"
+          },
+          "traceId": "e9cb81c991b11bb3",
+          "metadata": {}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,253 @@
+/**
+ * The Code Assist calls an Antigravity session makes, on the agy HTTP client
+ * with agy's User-Agent, authorized with the stored Google login:
+ *
+ * - `loadCodeAssist {metadata: {ideType: "ANTIGRAVITY"}}` names the account's
+ *   project (`aicode-consumers` on the free tier) and its tier;
+ * - `fetchAvailableModels`, `retrieveUserQuotaSummary`, `fetchUserInfo` and
+ *   `listExperiments` take `{project}`.
+ *
+ * The account is loaded once per login, before its first request, as agy
+ * does at startup; a new sign-in or a cleared login (the login epoch,
+ * antigravityCredentials.ts) loads it again. `fetchUserInfo` and
+ * `listExperiments` follow it without being waited for, and what they answer
+ * is not used. An account Google has not set up for Antigravity has no
+ * project: it is sent to agy, whose onboarding this client does not do.
+ *
+ * A 401 refreshes the token once and retries; a second one ends the session
+ * with an error no retry repeats.
+ */
+import { APIError } from '@anthropic-ai/sdk'
+import {
+  getAntigravityLoginEpoch,
+  readAntigravityCredentialsAsync,
+  refreshAntigravityAccessTokenIfNeeded,
+  saveAntigravityCredentials,
+  type AntigravityCredentialBlob,
+  type AntigravityRefreshResult,
+} from 'src/providers/oauth/antigravityCredentials.js'
+import { antigravityFetch, type AntigravityHttpRequest } from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
+import {
+  getAntigravityCatalog,
+  parseAntigravityCatalog,
+  setAntigravityCatalog,
+  type AntigravityCatalog,
+} from 'src/providers/shims/gemini/antigravity/catalog.js'
+import {
+  ANTIGRAVITY_BASE_URL,
+  ANTIGRAVITY_IDE_TYPE,
+  antigravityUserAgent,
+} from 'src/providers/shims/gemini/antigravity/identity.js'
+import { logForDebugging } from 'src/shared/debug.js'
+import { ClaudeError } from 'src/shared/errors.js'
+
+/** Not an APIError on purpose: withRetry retries every 401, and this one is final. */
+export class AntigravityAuthError extends ClaudeError {}
+
+const NOT_SIGNED_IN = 'Antigravity is not signed in. Run /provider and choose Google → Antigravity.'
+const SESSION_EXPIRED =
+  'The Antigravity sign-in expired and could not be renewed. Run /provider to sign in with Google again.'
+const NO_PROJECT =
+  'This Google account has no Antigravity project yet. Open the official agy CLI once to set it up, then try again.'
+
+export type CodeAssistDeps = {
+  fetch: (req: AntigravityHttpRequest) => Promise<Response>
+  refresh: (options?: { force?: boolean }) => Promise<AntigravityRefreshResult>
+  readCredentials: () => Promise<AntigravityCredentialBlob | undefined>
+  saveCredentials: (credentials: AntigravityCredentialBlob) => { success: boolean; warning?: string }
+}
+
+const defaultDeps: CodeAssistDeps = {
+  fetch: req => antigravityFetch(req),
+  refresh: options => refreshAntigravityAccessTokenIfNeeded(options),
+  readCredentials: readAntigravityCredentialsAsync,
+  saveCredentials: saveAntigravityCredentials,
+}
+
+async function accessToken(deps: CodeAssistDeps, force: boolean): Promise<string> {
+  let result: AntigravityRefreshResult
+  try {
+    result = await deps.refresh({ force })
+  } catch (error) {
+    logForDebugging(`[antigravity] token refresh failed: ${error instanceof Error ? error.message : String(error)}`, {
+      level: 'warn',
+    })
+    if (force) throw new AntigravityAuthError(SESSION_EXPIRED)
+    result = { refreshed: false, credentials: await deps.readCredentials() }
+  }
+  const token = result.credentials?.accessToken
+  if (!token) throw new AntigravityAuthError(NOT_SIGNED_IN)
+  return token
+}
+
+/** POST `v1internal:<method>` with the login's token; a 401 is retried once after a forced refresh. */
+export async function postCodeAssist(
+  method: string,
+  body: string,
+  options: { signal?: AbortSignal; query?: string } = {},
+  deps: CodeAssistDeps = defaultDeps,
+): Promise<Response> {
+  const send = async (force: boolean) =>
+    deps.fetch({
+      method: 'POST',
+      url: `${ANTIGRAVITY_BASE_URL}:${method}${options.query ?? ''}`,
+      userAgent: antigravityUserAgent(),
+      authorization: `Bearer ${await accessToken(deps, force)}`,
+      body,
+      signal: options.signal,
+    })
+  const response = await send(false)
+  if (response.status !== 401) return response
+  await response.body?.cancel()
+  const retried = await send(true)
+  if (retried.status === 401) {
+    await retried.body?.cancel()
+    throw new AntigravityAuthError(SESSION_EXPIRED)
+  }
+  return retried
+}
+
+const TOS_RE = /TOS_VIOLATION|violation of Terms of Service/i
+
+/** An error answer as the APIError the shim layer expects; Google's ToS block named as such. */
+export function antigravityApiError(status: number, text: string, headers: Headers): APIError {
+  let parsed: object | undefined
+  try {
+    parsed = JSON.parse(text) as object
+  } catch {
+    // raw text
+  }
+  if (status === 403 && TOS_RE.test(text)) {
+    // No body object: APIError would show only its message and drop this one.
+    return APIError.generate(status, undefined, `Google suspended Antigravity for this account ${status}: ${text}`, headers)
+  }
+  return APIError.generate(status, parsed, `Antigravity API error ${status}: ${text}`, headers)
+}
+
+async function codeAssistJson<T>(method: string, body: object, deps: CodeAssistDeps): Promise<T> {
+  const response = await postCodeAssist(method, JSON.stringify(body), { signal: AbortSignal.timeout(15_000) }, deps)
+  const text = await response.text()
+  if (!response.ok) throw antigravityApiError(response.status, text, response.headers)
+  return JSON.parse(text) as T
+}
+
+export type AntigravityAccount = { project: string; tierId?: string; tierName?: string }
+
+type Tier = { id?: unknown; name?: unknown }
+type LoadCodeAssistResponse = { cloudaicompanionProject?: unknown; currentTier?: Tier; paidTier?: Tier }
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+export async function loadCodeAssist(deps: CodeAssistDeps = defaultDeps): Promise<AntigravityAccount> {
+  const data = await codeAssistJson<LoadCodeAssistResponse>('loadCodeAssist', { metadata: { ideType: ANTIGRAVITY_IDE_TYPE } }, deps)
+  const project = text(data.cloudaicompanionProject)
+  if (!project) throw new AntigravityAuthError(NO_PROJECT)
+  const tier = data.paidTier ?? data.currentTier
+  return { project, ...(text(tier?.id) && { tierId: text(tier?.id) }), ...(text(tier?.name) && { tierName: text(tier?.name) }) }
+}
+
+export async function fetchAntigravityCatalog(project: string, deps: CodeAssistDeps = defaultDeps): Promise<AntigravityCatalog> {
+  return parseAntigravityCatalog(await codeAssistJson<unknown>('fetchAvailableModels', { project }, deps))
+}
+
+export type QuotaBucket = { group: string; window?: string; remainingFraction?: number; resetTime?: string }
+
+export async function retrieveUserQuotaSummary(project: string, deps: CodeAssistDeps = defaultDeps): Promise<QuotaBucket[]> {
+  const data = await codeAssistJson<{ groups?: Array<{ displayName?: unknown; buckets?: Array<Record<string, unknown>> }> }>(
+    'retrieveUserQuotaSummary',
+    { project },
+    deps,
+  )
+  return (data.groups ?? []).flatMap(group =>
+    (group.buckets ?? []).map(bucket => ({
+      group: text(group.displayName) ?? 'Models',
+      ...(text(bucket.window) && { window: text(bucket.window) }),
+      ...(typeof bucket.remainingFraction === 'number' && { remainingFraction: bucket.remainingFraction }),
+      ...(text(bucket.resetTime) && { resetTime: text(bucket.resetTime) }),
+    })),
+  )
+}
+
+/**
+ * A new sign-in's account and catalog, read with its own tokens before
+ * anything is saved: an account with no project fails here and the login
+ * that worked stays. The catalog names the model a new profile starts on.
+ */
+export async function loadAntigravityLogin(
+  credentials: AntigravityCredentialBlob,
+  deps: Pick<CodeAssistDeps, 'fetch'> = defaultDeps,
+): Promise<AntigravityAccount & { defaultModel?: string }> {
+  const loginDeps: CodeAssistDeps = {
+    fetch: deps.fetch,
+    refresh: async () => ({ refreshed: false, credentials }),
+    readCredentials: async () => credentials,
+    saveCredentials: () => ({ success: true }),
+  }
+  const account = await loadCodeAssist(loginDeps)
+  const catalog = await fetchAntigravityCatalog(account.project, loginDeps)
+  return { ...account, ...(catalog.defaultModel && { defaultModel: catalog.defaultModel }) }
+}
+
+const CATALOG_FRESH_MS = 60_000
+let accountPromise: Promise<AntigravityAccount> | null = null
+let accountEpoch = -1
+let catalogLoadedAt = 0
+
+/**
+ * The account and its catalog, loaded on the first call for the current
+ * login, as agy loads them at startup. A failure is not kept: the next call
+ * tries again.
+ */
+export function ensureAntigravityAccount(deps: CodeAssistDeps = defaultDeps): Promise<AntigravityAccount> {
+  const epoch = getAntigravityLoginEpoch()
+  if (epoch !== accountEpoch) {
+    accountPromise = null
+    accountEpoch = epoch
+    setAntigravityCatalog(null)
+  }
+  accountPromise ??= (async () => {
+    const account = await loadCodeAssist(deps)
+    const catalog = await fetchAntigravityCatalog(account.project, deps)
+    setAntigravityCatalog(catalog)
+    catalogLoadedAt = Date.now()
+    const stored = await deps.readCredentials()
+    if (stored && (stored.project !== account.project || stored.tierId !== account.tierId)) {
+      const saved = deps.saveCredentials({ ...stored, ...account })
+      if (!saved.success) logForDebugging(`[antigravity] account not saved: ${saved.warning ?? 'unknown error'}`)
+    }
+    for (const method of ['fetchUserInfo', 'listExperiments']) {
+      void codeAssistJson(method, { project: account.project }, deps).catch(error =>
+        logForDebugging(`[antigravity] ${method} failed: ${error instanceof Error ? error.message : String(error)}`),
+      )
+    }
+    return account
+  })().catch(error => {
+    accountPromise = null
+    throw error
+  })
+  return accountPromise
+}
+
+/**
+ * The catalog for /model: the one the account load just fetched, or a new
+ * fetch when that one is more than a minute old.
+ */
+export async function refreshAntigravityCatalog(deps: CodeAssistDeps = defaultDeps): Promise<AntigravityCatalog> {
+  const loading = accountPromise === null
+  const account = await ensureAntigravityAccount(deps)
+  const current = getAntigravityCatalog()
+  if (current && (loading || Date.now() - catalogLoadedAt < CATALOG_FRESH_MS)) return current
+  const catalog = await fetchAntigravityCatalog(account.project, deps)
+  setAntigravityCatalog(catalog)
+  catalogLoadedAt = Date.now()
+  return catalog
+}
+
+export function _resetAntigravityAccountForTesting(): void {
+  accountPromise = null
+  accountEpoch = -1
+  catalogLoadedAt = 0
+  setAntigravityCatalog(null)
+}

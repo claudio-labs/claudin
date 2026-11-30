@@ -1,0 +1,174 @@
+{
+  "test": [
+    "src/providers/ui/useAntigravityOAuthFlow.test.tsx",
+    "src/providers/ui/OAuthSetup.test.tsx",
+    "src/providers/ui/ProviderManager.antigravity.test.tsx",
+    "src/commands/provider/doctor.test.tsx",
+    "src/platform/settings/ui/Usage.test.tsx",
+    "src/providers/ui/useAntigravityOAuthFlow.relogin.test.tsx"
+  ],
+  "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+  "probes": [
+    {
+      "name": "bare mode starts the sign-in anyway",
+      "comment": "secure storage is off under --bare, so a login could not be kept",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "if (isBareModeFn()) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the first waiting status drops the auth URL",
+      "comment": "the URL must show before the browser launch answers, or a machine without a browser waits on a blank screen",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "setStatus({ state: 'waiting', authUrl, browserOpened: null })",
+      "replace": "setStatus({ state: 'waiting', authUrl: '', browserOpened: null })"
+    },
+    {
+      "name": "the browser launch result is never reported",
+      "comment": "browserOpened false is what prints the visit-this-URL warning",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "if (!cancelled) setStatus({ state: 'waiting', authUrl, browserOpened })",
+      "replace": "void browserOpened"
+    },
+    {
+      "name": "no checking state while the account loads",
+      "comment": "loadCodeAssist can take seconds; the screen must say the sign-in finished",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "setStatus({ state: 'checking' })",
+      "replace": "void 0"
+    },
+    {
+      "name": "a refused save goes on to loadAccount",
+      "comment": "loadCodeAssist reads the stored login, and the store warning must reach the user",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "if (!saved.success) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the login is not saved again with the account",
+      "comment": "the project and tier must be stored for the backend and the doctor",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "saveCredentials({ ...credentials, ...account })",
+      "replace": "void account"
+    },
+    {
+      "name": "a new onAuthenticated restarts the sign-in",
+      "comment": "ProviderManager re-renders with an inline callback; each restart opened a new browser tab",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "  }, [createOAuthService, isBareModeFn, loadAccount, openBrowserFn, saveCredentials])",
+      "replace": "  }, [createOAuthService, isBareModeFn, loadAccount, onAuthenticated, openBrowserFn, saveCredentials])"
+    },
+    {
+      "name": "unmounting leaves the loopback listener up",
+      "comment": "cleanup closes the callback port and cancels the pending exchange",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "service.cleanup()",
+      "replace": "void service"
+    },
+    {
+      "name": "a sign-in that finishes after the unmount is still saved",
+      "comment": "the screen is gone, so its login must not be stored or handed on",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "      .then(async credentials => {\n        if (cancelled) return\n",
+      "replace": "      .then(async credentials => {\n"
+    },
+    {
+      "name": "a browser that did not open gets no warning",
+      "comment": "without the warning nobody knows to copy the URL",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "<Text color=\"warning\">Browser did not open automatically. Visit this URL to continue:</Text>",
+      "replace": "<Text>Open:</Text>"
+    },
+    {
+      "name": "Esc does not go back from the Antigravity screen",
+      "comment": "confirm:no is not bound in Global, so only the Select's onCancel hears Esc",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "description: 'Cancel and return to provider presets' }]}\n      onChange={onBack}\n      onCancel={onBack}",
+      "replace": "description: 'Cancel and return to provider presets' }]}\n      onChange={onBack}"
+    },
+    {
+      "name": "manage mode activates the new Antigravity profile",
+      "comment": "only first-run may move the global active pointer",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "addProviderProfile(payload, { makeActive: activateOnSave })\n            if (!saved) {\n              setErrorMessage('Antigravity",
+      "replace": "addProviderProfile(payload, { makeActive: true })\n            if (!saved) {\n              setErrorMessage('Antigravity"
+    },
+    {
+      "name": "a re-login updates whatever profile the login names",
+      "comment": "a stale profileId pointing at a non-Antigravity profile must not overwrite it",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "profile => profile.id === storedProfileId && isAntigravityBaseUrl(profile.baseUrl),",
+      "replace": "profile => profile.id === storedProfileId,"
+    },
+    {
+      "name": "the login is saved without its profile id",
+      "comment": "the id is what re-login and delete look the login up by",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "saveAntigravityCredentials({ ...login, profileId: saved.id })",
+      "replace": "saveAntigravityCredentials({ ...login })"
+    },
+    {
+      "name": "deleting any Antigravity profile clears the login",
+      "comment": "only the profile the stored login names takes it with it",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "readAntigravityCredentials()?.profileId === profileId",
+      "replace": "true"
+    },
+    {
+      "name": "deleting a plain Gemini profile the login names clears it",
+      "comment": "the provider tag is shared with plain Gemini; the base URL decides",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "            isAntigravityBaseUrl(targetProfile.baseUrl) &&\n",
+      "replace": ""
+    },
+    {
+      "name": "the doctor skips the model count",
+      "comment": "the catalog call is the check that the account can list models",
+      "source": "src/commands/provider/doctor.tsx",
+      "find": "results.push(pass('Models', `${catalog.entries.length} available`))",
+      "replace": "void catalog"
+    },
+    {
+      "name": "an empty quota list prints an empty detail",
+      "comment": "no buckets must read as no limits reported",
+      "source": "src/commands/provider/doctor.tsx",
+      "find": ".join('; ') || 'no limits reported',",
+      "replace": ".join('; '),"
+    },
+    {
+      "name": "the limits lookup loses the base URL",
+      "comment": "Antigravity and plain Gemini share the gemini kind; only the URL picks the Antigravity quota",
+      "source": "src/platform/settings/ui/Usage.tsx",
+      "find": "getLimitsFetcher(provider.attribution.kind, provider.attribution.baseUrl)",
+      "replace": "getLimitsFetcher(provider.attribution.kind)"
+    },
+    {
+      "name": "onAuthenticated gets the login without the account",
+      "comment": "the caller gets the login, its account and the default model",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "await onAuthenticatedRef.current({ ...credentials, ...account, ...(defaultModel && { defaultModel }) })",
+      "replace": "await onAuthenticatedRef.current({ ...credentials } as never)"
+    },
+    {
+      "name": "the login is saved before the account answers",
+      "comment": "a failed re-login must leave the working login as it was",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "        const { defaultModel, ...account } = await loadAccount(credentials)\n",
+      "replace": "        if (!saveCredentials(credentials).success) throw new Error('early save refused')\n        const { defaultModel, ...account } = await loadAccount(credentials)\n"
+    },
+    {
+      "name": "an account after the unmount is still saved",
+      "comment": "nothing is saved for a screen already gone",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "        if (cancelled) return\n        const saved",
+      "replace": "        const saved"
+    },
+    {
+      "name": "a new profile ignores the list's default",
+      "comment": "the profile starts on the account's default model",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "model: login.defaultModel ?? ANTIGRAVITY_PROVIDER_MODEL,",
+      "replace": "model: ANTIGRAVITY_PROVIDER_MODEL,"
+    }
+  ]
+}

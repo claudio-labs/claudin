@@ -480,6 +480,18 @@ function codexAccountLimitsFor(model: string) {
   return activeSessionOnCodexBackend() ? getCodexAccountLimits(model) : undefined
 }
 
+// The Antigravity account's list, while an Antigravity profile is active.
+// Lazy, like the discovery and Copilot lookups below, for the module-init
+// cycle (the catalog's module reaches the provider presets).
+function antigravityLimits(model: string) {
+  try {
+    const { antigravityModelLimits } = require('src/providers/shims/gemini/antigravity/catalog.js') as typeof import('src/providers/shims/gemini/antigravity/catalog.js')
+    return antigravityModelLimits(model)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Look up the context window for an OpenAI-compatible model.
  * Returns undefined if the model is not in the table.
@@ -495,6 +507,8 @@ export function getOpenAIContextWindow(model: string): number | undefined {
   // deployment, so it wins over what the provider reports.
   const pinned = lookupByModel({}, OPENAI_EXTERNAL_CONTEXT_WINDOWS, model)
   if (pinned !== undefined) return pinned
+  const antigravity = antigravityLimits(model)?.contextWindow
+  if (antigravity !== undefined) return antigravity
   // Prefer the window the provider reported for THIS deployment via its /models
   // API — it's authoritative for routers that serve a truncated- or
   // extended-context variant under a well-known model id (e.g. a 32k "gpt-4o").
@@ -532,6 +546,8 @@ export function getOpenAIContextWindow(model: string): number | undefined {
 export function getOpenAIMaxOutputTokens(model: string): number | undefined {
   const pinned = lookupByModel({}, OPENAI_EXTERNAL_MAX_OUTPUT_TOKENS, model)
   if (pinned !== undefined) return pinned
+  const antigravity = antigravityLimits(model)?.maxOutputTokens
+  if (antigravity !== undefined) return antigravity
   // What the provider's model list reported (the native Gemini one), lazily
   // for the same module-init cycle as in getOpenAIContextWindow.
   try {

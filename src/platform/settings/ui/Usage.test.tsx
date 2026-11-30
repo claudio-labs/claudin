@@ -343,6 +343,29 @@ describe('<Usage view="global" />', () => {
     }
   }, 30_000)
 
+  it('the fetcher lookup gets the profile base URL, which is what tells Antigravity from plain Gemini', async () => {
+    const antigravity = {
+      id: 'p-ag',
+      name: 'Google Antigravity',
+      provider: 'gemini' as const,
+      baseUrl: 'https://daily-cloudcode-pa.googleapis.com/v1internal',
+      model: 'gemini-4-hydrogen',
+    }
+    setProfiles([...PROFILES, antigravity] as unknown as typeof PROFILES, 'p-ag')
+    fetcherSpy.mockClear()
+    const output = await renderUntil('global', 'No limit data was returned')
+    expect(output).toContain('Google Antigravity · active')
+    expect(fetcherSpy).toHaveBeenCalledWith('gemini', antigravity.baseUrl)
+    expect(fetched).toEqual(['p-ag'])
+
+    // The chip that is shown is the one looked up: OpenRouter with its own URL.
+    fetcherSpy.mockClear()
+    setProfiles(PROFILES, 'p-router')
+    await renderUntil('global', 'OpenRouter · active')
+    expect(fetcherSpy).toHaveBeenCalledWith('openai', 'https://openrouter.ai/api/v1')
+    expect(fetcherSpy.mock.calls.every(([, baseUrl]) => baseUrl === 'https://openrouter.ai/api/v1')).toBe(true)
+  })
+
   it('a provider that reports no limits is never asked', async () => {
     setProfiles(PROFILES, 'p-router')
     fetcherSpy.mockImplementation(kind =>

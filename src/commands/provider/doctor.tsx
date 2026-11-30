@@ -30,7 +30,14 @@ import {
   probeOllamaGenerationReadiness,
 } from 'src/providers/presets/providerDiscovery.js'
 import { resolveGeminiCredential } from 'src/providers/oauth/geminiAuth.js'
+import { readAntigravityCredentialsAsync } from 'src/providers/oauth/antigravityCredentials.js'
 import {
+  fetchAntigravityCatalog,
+  loadCodeAssist,
+  retrieveUserQuotaSummary,
+} from 'src/providers/shims/gemini/antigravity/codeAssist.js'
+import {
+  isAntigravityBaseUrl,
   isGeminiNativeRequest,
   isVertexGeminiBaseUrl,
 } from 'src/providers/shims/gemini/endpoints.js'
@@ -276,7 +283,24 @@ async function checkOpenAICompat(baseUrl: string, apiKey?: string): Promise<Chec
   return [fail('Reachability', `Could not reach ${redactUrlForDisplay(trimmed)}: ${probe.error}`)]
 }
 
-export async function runProviderDoctor(): Promise<string> {
+/** What the Antigravity check calls: the stored login, then the Code Assist calls agy makes at startup. */
+export type AntigravityDoctorDeps = {
+  readCredentials: typeof readAntigravityCredentialsAsync
+  loadCodeAssist: () => ReturnType<typeof loadCodeAssist>
+  fetchCatalog: (project: string) => ReturnType<typeof fetchAntigravityCatalog>
+  retrieveQuota: (project: string) => ReturnType<typeof retrieveUserQuotaSummary>
+}
+
+const antigravityDoctorDeps: AntigravityDoctorDeps = {
+  readCredentials: readAntigravityCredentialsAsync,
+  loadCodeAssist: () => loadCodeAssist(),
+  fetchCatalog: project => fetchAntigravityCatalog(project),
+  retrieveQuota: project => retrieveUserQuotaSummary(project),
+}
+
+export async function runProviderDoctor(
+  deps: { antigravity?: AntigravityDoctorDeps } = {},
+): Promise<string> {
   const profile = tryGetActiveProvider()
   if (!profile) {
     return 'No active /provider profile. Run /provider to set one.'
@@ -383,6 +407,11 @@ export async function runProviderDoctor(): Promise<string> {
       break
     }
     case 'gemini': {
+      if (isAntigravityBaseUrl(profile.baseUrl)) {
+        results.push(pass('Gemini wire', 'Antigravity (Code Assist streamGenerateContent)'))
+        results.push(...(await checkAntigravityProfile(deps.antigravity ?? antigravityDoctorDeps)))
+        break
+      }
       const credential = await resolveGeminiCredential(process.env)
       results.push(
         credential.kind === 'none'
@@ -510,4 +539,31 @@ export async function runProviderDoctor(): Promise<string> {
   lines.push('')
   lines.push(failed.length === 0 ? 'All checks passed.' : `${failed.length} check(s) failed.`)
   return lines.join('\n')
+}
+
+/** The stored Google login, then the calls agy makes at startup: account, models, quota. */
+async function checkAntigravityProfile(deps: AntigravityDoctorDeps): Promise<CheckResult[]> {
+  const stored = await deps.readCredentials()
+  if (!stored) {
+    return [fail('Antigravity sign-in', 'Not signed in: run /provider → Google → Sign in with Google (Antigravity).')]
+  }
+  const results = [pass('Antigravity sign-in', stored.email ?? 'signed in')]
+  try {
+    const account = await deps.loadCodeAssist()
+    results.push(pass('Antigravity account', `project ${account.project}${account.tierName ? `, ${account.tierName}` : ''}`))
+    const catalog = await deps.fetchCatalog(account.project)
+    results.push(pass('Models', `${catalog.entries.length} available`))
+    const buckets = await deps.retrieveQuota(account.project)
+    results.push(
+      pass(
+        'Quota',
+        buckets
+          .map(bucket => `${bucket.group} ${bucket.window ?? ''}: ${Math.round((bucket.remainingFraction ?? 0) * 100)}% left`)
+          .join('; ') || 'no limits reported',
+      ),
+    )
+  } catch (error) {
+    results.push(fail('Antigravity account', error instanceof Error ? error.message : String(error)))
+  }
+  return results
 }

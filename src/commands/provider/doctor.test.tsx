@@ -1017,3 +1017,117 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
     })
   })
 })
+
+// The Antigravity branch of `case 'gemini'`, driven through the check's own
+// deps: the stored login, then loadCodeAssist / the catalog / the quota.
+const { AntigravityAuthError } = await import('src/providers/shims/gemini/antigravity/codeAssist.js')
+const { ANTIGRAVITY_BASE_URL } = await import('src/providers/shims/gemini/antigravity/identity.js')
+
+describe('runProviderDoctor — Antigravity profile', () => {
+  type Deps = NonNullable<Parameters<typeof runProviderDoctor>[0]>['antigravity'] & {}
+  type Catalog = Awaited<ReturnType<Deps['fetchCatalog']>>
+
+  let stored: Awaited<ReturnType<Deps['readCredentials']>>
+  let loadSpy: ReturnType<typeof mock<Deps['loadCodeAssist']>>
+  let catalogSpy: ReturnType<typeof mock<Deps['fetchCatalog']>>
+  let quotaSpy: ReturnType<typeof mock<Deps['retrieveQuota']>>
+  const doctor = () =>
+    runProviderDoctor({
+      antigravity: {
+        readCredentials: async () => stored,
+        loadCodeAssist: () => loadSpy(),
+        fetchCatalog: project => catalogSpy(project),
+        retrieveQuota: project => quotaSpy(project),
+      },
+    })
+
+  const antigravity = () =>
+    profile({ transport: 'gemini', baseUrl: ANTIGRAVITY_BASE_URL, model: 'gemini-4-hydrogen' })
+  const signedIn = (extra: Record<string, string> = {}) => {
+    stored = { accessToken: 'ya29.a', expiresAt: FAR_FUTURE, ...extra }
+  }
+
+  beforeEach(() => {
+    stored = undefined
+    loadSpy = mock(async () => ({
+      project: 'aicode-consumers',
+      tierId: 'free-tier',
+      tierName: 'Antigravity Free',
+    }))
+    catalogSpy = mock(async () => ({ entries: [{}, {}, {}] }) as unknown as Catalog)
+    quotaSpy = mock(async () => [
+      { group: 'Gemini Models', window: 'weekly', remainingFraction: 0.756 },
+      { group: 'Gemini Models', window: '5h', remainingFraction: 1 },
+    ])
+  })
+
+  test('not signed in fails with the /provider hint and calls nothing', async () => {
+    state.activeProvider = antigravity()
+    const out = await doctor()
+    expect(out).toContain('[OK] Gemini wire — Antigravity (Code Assist streamGenerateContent)')
+    expect(out).toContain(
+      '[FAIL] Antigravity sign-in — Not signed in: run /provider → Google → Sign in with Google (Antigravity).',
+    )
+    expect(out).not.toContain('Gemini auth')
+    expect(out).not.toContain('Antigravity account')
+    expect(loadSpy).not.toHaveBeenCalled()
+    expect(catalogSpy).not.toHaveBeenCalled()
+  })
+
+  test('a signed-in account reports the e-mail, project and tier, the model count and every quota bucket', async () => {
+    state.activeProvider = antigravity()
+    signedIn({ email: 'dev@example.test' })
+    const out = await doctor()
+    expect(out).toContain('[OK] Antigravity sign-in — dev@example.test\n')
+    expect(out).toContain('[OK] Antigravity account — project aicode-consumers, Antigravity Free\n')
+    expect(out).toContain('[OK] Models — 3 available\n')
+    expect(out).toContain('[OK] Quota — Gemini Models weekly: 76% left; Gemini Models 5h: 100% left\n')
+    expect(out).not.toContain('[FAIL] Antigravity')
+    // The catalog and the quota are asked for the project loadCodeAssist named.
+    expect(catalogSpy).toHaveBeenCalledWith('aicode-consumers')
+    expect(quotaSpy).toHaveBeenCalledWith('aicode-consumers')
+  })
+
+  test('without an e-mail, a tier name or any bucket the lines fall back', async () => {
+    state.activeProvider = antigravity()
+    signedIn()
+    loadSpy.mockImplementation(async () => ({ project: 'proj-1' }))
+    quotaSpy.mockImplementation(async () => [])
+    const out = await doctor()
+    expect(out).toContain('[OK] Antigravity sign-in — signed in\n')
+    expect(out).toContain('[OK] Antigravity account — project proj-1\n')
+    expect(out).toContain('[OK] Quota — no limits reported\n')
+  })
+
+  test('a bucket with no window or fraction reads as 0% left', async () => {
+    state.activeProvider = antigravity()
+    signedIn()
+    quotaSpy.mockImplementation(async () => [{ group: 'Claude and GPT models' }])
+    const out = await doctor()
+    expect(out).toContain('[OK] Quota — Claude and GPT models : 0% left\n')
+  })
+
+  test('an account error is one FAIL after the sign-in, and nothing past it is asked', async () => {
+    state.activeProvider = antigravity()
+    signedIn({ email: 'dev@example.test' })
+    loadSpy.mockImplementation(async () => {
+      throw new AntigravityAuthError('This Google account has no Antigravity project yet.')
+    })
+    const out = await doctor()
+    expect(out).toContain('[OK] Antigravity sign-in — dev@example.test\n')
+    expect(out).toContain('[FAIL] Antigravity account — This Google account has no Antigravity project yet.\n')
+    expect(out).not.toContain('[OK] Models')
+    expect(out).not.toContain('Quota')
+    expect(catalogSpy).not.toHaveBeenCalled()
+    expect(out).toContain('1 check(s) failed.')
+  })
+
+  test('a later failure keeps the lines before it, and a non-Error is stringified', async () => {
+    state.activeProvider = antigravity()
+    signedIn()
+    quotaSpy.mockImplementation(() => Promise.reject('quota down'))
+    const out = await doctor()
+    expect(out).toContain('[OK] Models — 3 available\n')
+    expect(out).toContain('[FAIL] Antigravity account — quota down\n')
+  })
+})
