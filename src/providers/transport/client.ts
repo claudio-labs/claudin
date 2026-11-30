@@ -261,18 +261,17 @@ async function buildAnthropicClient({
       ? resolveCompatWire(activeProvider?.baseUrl, wireModel)
       : undefined
   if (vendorWire?.wire === 'anthropic' && activeProvider) {
-    const [{ createVendorAnthropicClient }, { resolveOAuthProviderAuth, withOAuthWebAuth }] = await Promise.all([
+    const [{ createVendorAnthropicClient }, { withOAuthWebAuth }] = await Promise.all([
       import('src/providers/shims/vendorAnthropic/client.js'),
       import('src/providers/shims/openaiShim/oauthProviderAuth.js'),
     ])
     // A login on the vendor's host (a Z.ai session) sets its token and headers on
-    // each request; the token resolved here only answers the SDK's auth check.
-    const oauthAuth = await resolveOAuthProviderAuth(activeProvider)
+    // each request, so a keyless profile builds its client without one.
     const shimOptions = { defaultHeaders, maxRetries, timeout: getApiTimeoutMs() }
     return createVendorAnthropicClient({
       sdkOptions: { ...ARGS, fetch: withOAuthWebAuth(ARGS.fetch, activeProvider) },
       baseUrl: vendorWire.baseUrl,
-      apiKey: activeProvider.apiKey ?? oauthAuth.accessToken ?? '',
+      apiKey: activeProvider.apiKey ?? '',
       row: vendorWire.row,
       compatBaseUrl: activeProvider.baseUrl ?? '',
       model: wireModel,
