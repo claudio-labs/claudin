@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -125,6 +125,20 @@ afterAll(() => {
   mock.module('src/providers/model/model.js', () => realModel)
   mock.module('src/agent/sideQuery.js', () => realSideQuery)
   mock.module('src/agent/sideQuery.js', () => realSideQuery)
+})
+
+// The native Gemini model list sends getClaudinUserAgent(), which reads the
+// build-time MACRO that bun test does not define (backend.test.ts has the same
+// guard); without it the list throws and every Gemini probe reads as offline.
+const macroHost = globalThis as { MACRO?: unknown }
+let savedMacro: unknown
+beforeAll(() => {
+  savedMacro = macroHost.MACRO
+  macroHost.MACRO = { VERSION: '0.0.0-test' }
+})
+afterAll(() => {
+  if (savedMacro === undefined) delete macroHost.MACRO
+  else macroHost.MACRO = savedMacro
 })
 
 const { runProviderDoctor } = await import('src/commands/provider/doctor.js')

@@ -33,6 +33,7 @@ import {
   isGeminiNativeApiBaseUrl,
   isGeminiNativeRequest,
 } from 'src/providers/shims/gemini/endpoints.js'
+import { getClaudinUserAgent } from 'src/providers/transport/userAgent.js'
 import { logForDebugging } from 'src/shared/debug.js'
 
 const TRAILING_SLASHES = /\/+$/
@@ -120,7 +121,11 @@ async function fetchGeminiModels(
   const url = `${options.baseUrl.replace(TRAILING_SLASHES, '')}/models?pageSize=1000`
   let response: Response
   try {
-    response = await fetch(url, { method: 'GET', headers, signal: AbortSignal.timeout(5000) })
+    response = await fetch(url, {
+      method: 'GET',
+      headers: { 'User-Agent': getClaudinUserAgent(), ...headers },
+      signal: AbortSignal.timeout(5000),
+    })
   } catch {
     return { ok: false, reason: 'network' }
   }
