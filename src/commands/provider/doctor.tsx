@@ -19,6 +19,7 @@ import { getKimiDeviceHeaders } from 'src/providers/oauth/kimiDeviceHeaders.js'
 import {
   readZaiCredentialsAsync,
   refreshZaiAccessTokenIfNeeded,
+  type ZaiCredentialBlob,
 } from 'src/providers/oauth/zaiCredentials.js'
 import { buildZaiLimitRows, fetchZaiQuota } from 'src/providers/usage/zaiLimits.js'
 import { getCurrentProjectConfig } from 'src/platform/config/config.js'
@@ -592,7 +593,7 @@ async function checkAntigravityProfile(deps: AntigravityDoctorDeps): Promise<Che
 /** The Z.ai login: the session (refreshed), how long it lasts, then the quota call. */
 async function checkZaiOAuthProfile(deps: ZaiDoctorDeps): Promise<CheckResult[]> {
   const results: CheckResult[] = []
-  let session
+  let session: ZaiCredentialBlob | undefined
   try {
     session = (await deps.refresh()).credentials
   } catch (error) {
@@ -601,6 +602,10 @@ async function checkZaiOAuthProfile(deps: ZaiDoctorDeps): Promise<CheckResult[]>
   }
   if (!session) {
     results.push(fail('Z.ai login', 'Not logged in: run /provider → Z.AI → Log in with Z.ai (browser).'))
+    return results
+  }
+  if (session.businessExpiresAt <= Date.now()) {
+    results.push(fail('Z.ai login', 'expired: run /provider → Z.AI → Log in with Z.ai (browser) again.'))
     return results
   }
   const daysLeft = Math.max(0, Math.floor((session.businessExpiresAt - Date.now()) / 86_400_000))
