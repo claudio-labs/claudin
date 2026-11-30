@@ -39,11 +39,17 @@ const ORIGINAL_ENV = {
   GITHUB_TOKEN: process.env.GITHUB_TOKEN,
   GH_TOKEN: process.env.GH_TOKEN,
   CODEX_HOME: process.env.CODEX_HOME,
+  // A no-op browser: a flow that reaches openBrowser — a navigation that lands
+  // one row off, or a break-probe mutation — must not open a real tab. The
+  // developer's own BROWSER comes back in afterAll.
+  BROWSER: 'true' as string | undefined,
 }
+const REAL_BROWSER = process.env.BROWSER
 
 // The afterEach only runs between tests, so clear a leak that is already here
 // before the first one mounts.
 delete process.env.CLAUDIN_SIMPLE
+process.env.BROWSER = 'true'
 
 function extractLastFrame(output: string): string {
   let lastFrame: string | null = null
@@ -582,6 +588,8 @@ afterEach(() => {
 })
 
 afterAll(() => {
+  if (REAL_BROWSER === undefined) delete process.env.BROWSER
+  else process.env.BROWSER = REAL_BROWSER
   // Restore module mocks so they don't bleed into other test files.
   // mock.restore() does not reset mock.module() calls.
   mock.module('src/platform/config/claudinMigration.js', () => realClaudinMigrationForPm)

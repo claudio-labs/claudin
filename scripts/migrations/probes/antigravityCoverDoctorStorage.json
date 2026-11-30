@@ -1,0 +1,97 @@
+{
+  "test": [
+    "src/commands/provider/doctor.test.tsx",
+    "src/platform/secureStorage/getSecureStorage.test.ts"
+  ],
+  "source": "src/commands/provider/doctor.tsx",
+  "probes": [
+    {
+      "name": "doctor: probeReachability keeps the thrown error message",
+      "comment": "The catch in probeReachability feeds every 'Could not reach …: <msg>' detail.",
+      "find": "return { ok: false, error: err instanceof Error ? err.message : String(err) }",
+      "replace": "return { ok: false, error: 'unknown' }"
+    },
+    {
+      "name": "doctor: Ollama no_models branch",
+      "comment": "no_models must report its own FAIL, not fall through to the generic pass.",
+      "find": "readiness.state === 'no_models'",
+      "replace": "readiness.state === ('no_models_x' as string)"
+    },
+    {
+      "name": "doctor: checkOpenAICompat names the unexpected status",
+      "comment": "A non-auth HTTP status is reported with the status and the redacted URL.",
+      "find": "Unexpected status ${probe.status} from ${redactUrlForDisplay(trimmed)}.",
+      "replace": "Unexpected status at ${redactUrlForDisplay(trimmed)}."
+    },
+    {
+      "name": "doctor: xAI falls back to the stored token after a failed refresh",
+      "comment": "A refresh error is soft: the cached access token still runs the probe.",
+      "find": "const stored = await readXaiCredentialsAsync()",
+      "replace": "const stored = undefined as { accessToken?: string } | undefined"
+    },
+    {
+      "name": "doctor: xAI missing-token hint",
+      "comment": "No stored xAI token must fail with the re-login hint.",
+      "find": "'No access token stored. Re-run /provider and pick xAI / Grok (OAuth).'",
+      "replace": "'No token.'"
+    },
+    {
+      "name": "doctor: xAI unexpected status wording",
+      "comment": "A non-401/403 status on xAI /models is reported as unexpected.",
+      "find": "fail('xAI /v1/models', `Unexpected status ${probe.status}.`)",
+      "replace": "fail('xAI /v1/models', `Status ${probe.status}.`)"
+    },
+    {
+      "name": "doctor: Kimi probe carries the X-Msh device headers",
+      "comment": "Kimi Code /models is probed with the device header set.",
+      "find": "...(await getKimiDeviceHeaders()),",
+      "replace": "...{},"
+    },
+    {
+      "name": "doctor: project override equal to the global default",
+      "comment": "The resolution label distinguishes a project override that matches the global.",
+      "find": "? 'project override (same as global default)'",
+      "replace": "? 'project override'"
+    },
+    {
+      "name": "doctor: dangling global default is flagged only when missing",
+      "comment": "Inverting the check flags a healthy shadowed global and hides a missing one.",
+      "find": "if (!profileExists) {",
+      "replace": "if (profileExists) {"
+    },
+    {
+      "name": "doctor: project model override label",
+      "comment": "A project /model that is not one of the profile's options is labelled as an override.",
+      "find": "if (projectModel && !projectModelMatchesProfile) {",
+      "replace": "if (projectModel && projectModelMatchesProfile) {"
+    },
+    {
+      "name": "secureStorage: the test override wins",
+      "comment": "_setSecureStorageForTesting must short-circuit platform selection.",
+      "source": "src/platform/secureStorage/index.ts",
+      "find": "if (storageOverride) return storageOverride",
+      "replace": "if (storageOverride === undefined) return storageOverride"
+    },
+    {
+      "name": "secureStorage: plaintext fallback defaults to on",
+      "comment": "Without an option every platform wraps its vault with the plaintext fallback.",
+      "source": "src/platform/secureStorage/index.ts",
+      "find": "const allowPlainTextFallback = options?.allowPlainTextFallback ?? true",
+      "replace": "const allowPlainTextFallback = options?.allowPlainTextFallback ?? false"
+    },
+    {
+      "name": "secureStorage: win32 selects the credential locker",
+      "comment": "The win32 arm must be reached for process.platform === 'win32'.",
+      "source": "src/platform/secureStorage/index.ts",
+      "find": "if (process.platform === 'win32') {",
+      "replace": "if (process.platform === ('win64' as string)) {"
+    },
+    {
+      "name": "secureStorage: unavailable backend refuses writes",
+      "comment": "Without plaintext fallback on an unknown platform, update reports failure.",
+      "source": "src/platform/secureStorage/index.ts",
+      "find": "    success: false,\n    warning:",
+      "replace": "    success: true,\n    warning:"
+    }
+  ]
+}
