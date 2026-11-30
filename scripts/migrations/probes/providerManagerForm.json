@@ -1,0 +1,98 @@
+{
+  "test": [
+    "src/providers/ui/ProviderManager.form.test.tsx"
+  ],
+  "source": "src/providers/ui/ProviderManager.tsx",
+  "probes": [
+    {
+      "name": "manage-mode create activates the new profile",
+      "comment": "Only the first-run wizard may make what it creates active; the /provider menu must leave the active profile alone.",
+      "find": "      : addProviderProfile(payload, { makeActive: mode === 'first-run' })",
+      "replace": "      : addProviderProfile(payload, { makeActive: true })"
+    },
+    {
+      "name": "an edit adds a new profile instead of updating",
+      "comment": "Editing must update the profile in place, keeping its id and the profile count.",
+      "find": "      ? updateProviderProfile(editingProfileId, payload)",
+      "replace": "      ? addProviderProfile(payload, { makeActive: false })"
+    },
+    {
+      "name": "a failed save reports nothing",
+      "comment": "An edit of a profile deleted meanwhile must show the save error in the form.",
+      "find": "      setErrorMessage('Could not save provider. Fill all required fields.')",
+      "replace": "      setErrorMessage(undefined)"
+    },
+    {
+      "name": "the active-profile edit pushes the raw model list",
+      "comment": "The session model is the profile's primary model, not the whole ';' list.",
+      "find": "        mainLoopModel: getPrimaryModel(saved.model),",
+      "replace": "        mainLoopModel: saved.model,"
+    },
+    {
+      "name": "every save counts as the active profile",
+      "comment": "Saving a profile that is not active must not touch the session model.",
+      "find": "    const isActiveSavedProfile = getActiveProviderProfile()?.id === saved.id",
+      "replace": "    const isActiveSavedProfile = true"
+    },
+    {
+      "name": "the edit drops the cloud extras",
+      "comment": "startEditProfile must carry the stored AWS region into the draft.",
+      "find": "      awsRegion: existing.extras?.awsRegion,",
+      "replace": "      awsRegion: undefined,"
+    },
+    {
+      "name": "the edit drops the custom headers",
+      "comment": "startEditProfile must carry the stored custom headers into the draft.",
+      "find": "    setDraftCustomHeaders(customHeadersToText(existing.extras?.customHeaders))",
+      "replace": "    setDraftCustomHeaders('')"
+    },
+    {
+      "name": "required steps accept an empty value",
+      "comment": "An empty required step must report '<label> is required.' and stay put.",
+      "find": "    if (!currentStep.optional && trimmed.length === 0) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "submitted values are not trimmed",
+      "comment": "The form stores the trimmed value, so padded input saves clean.",
+      "find": "      [currentStepKey]: trimmed,",
+      "replace": "      [currentStepKey]: value,"
+    },
+    {
+      "name": "excluded providers run model discovery",
+      "comment": "Bedrock (and the other excluded providers) go straight to the text model step without fetching.",
+      "find": "        !MODEL_DISCOVERY_EXCLUDED_PROVIDERS.has(draftProvider) &&",
+      "replace": "        true &&"
+    },
+    {
+      "name": "Gemini on Vertex runs model discovery",
+      "comment": "Vertex lists no models the Gemini way; its profiles skip discovery.",
+      "find": "        !(draftProvider === 'gemini' && isVertexGeminiBaseUrl(nextDraft.baseUrl)) &&",
+      "replace": "        true &&"
+    },
+    {
+      "name": "the manual model step clears an edited profile's model",
+      "comment": "Only a create from a preset drops the unconfirmed preset default; an edit keeps its model.",
+      "find": "      !editingProfileId &&\n      pendingPreset &&\n      draft.model === presetToDraft(pendingPreset).model",
+      "replace": "      true"
+    },
+    {
+      "name": "Esc on a later form step leaves the form",
+      "comment": "Esc walks back one form step, keeping the typed value.",
+      "find": "    if (formStepIndex > 0) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "first-run Esc on step 1 goes to the menu",
+      "comment": "In the wizard, Esc on the first form step returns to the preset list.",
+      "find": "    if (mode === 'first-run') {\n      setScreen('select-preset')\n      return\n    }\n\n    returnToMenu()",
+      "replace": "    if (false) {\n      setScreen('select-preset')\n      return\n    }\n\n    returnToMenu()"
+    },
+    {
+      "name": "custom-headers Esc goes to the menu",
+      "comment": "Esc on the custom-headers screen returns to the form, not the menu.",
+      "find": "  useKeybinding('confirm:no', () => setScreen('form'), {",
+      "replace": "  useKeybinding('confirm:no', () => returnToMenu(), {"
+    }
+  ]
+}
