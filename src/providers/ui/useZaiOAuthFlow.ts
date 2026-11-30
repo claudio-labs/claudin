@@ -45,6 +45,11 @@ export function useZaiOAuthFlow(options: {
   const isBareModeFn = options.deps?.isBareMode ?? isBareMode
   const openBrowserFn = options.deps?.openBrowser ?? openBrowser
   const [status, setStatus] = React.useState<ZaiOAuthFlowStatus>({ state: 'starting' })
+  // ProviderManager passes an inline callback, a new one on each of its renders.
+  // Read through a ref so a re-render does not restart the login (a new
+  // cli/init, the open URL dead, and a second browser tab).
+  const onAuthenticatedRef = React.useRef(onAuthenticated)
+  onAuthenticatedRef.current = onAuthenticated
 
   React.useEffect(() => {
     if (isBareModeFn()) {
@@ -73,7 +78,7 @@ export function useZaiOAuthFlow(options: {
             throw new Error(saved.warning ?? 'Z.ai login succeeded, but the session could not be saved securely.')
           }
         }
-        await onAuthenticated(session, persistCredentials)
+        await onAuthenticatedRef.current(session, persistCredentials)
       })
       .catch(error => {
         if (cancelled) return
@@ -84,7 +89,7 @@ export function useZaiOAuthFlow(options: {
       cancelled = true
       oauthService.cleanup()
     }
-  }, [createOAuthService, isBareModeFn, onAuthenticated, openBrowserFn, saveCredentials])
+  }, [createOAuthService, isBareModeFn, openBrowserFn, saveCredentials])
 
   return status
 }
