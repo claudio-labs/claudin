@@ -27,6 +27,7 @@ import {
   getActiveOpenAIModelOptionsCache,
   setActiveOpenAIModelOptionsCache,
 } from 'src/providers/presets/providerProfiles.js'
+import { adcQuotaProject } from 'src/providers/shims/gemini/backend.js'
 import {
   geminiVersion,
   isGeminiNativeApiBaseUrl,
@@ -84,20 +85,24 @@ function recordLimits(model: GeminiModelInfo): void {
 
 async function authHeaders(
   apiKey: string | undefined,
+  gcpProject: string | undefined,
   resolveCredential: () => Promise<GeminiResolvedCredential>,
 ): Promise<Record<string, string> | undefined> {
   if (apiKey) return { 'x-goog-api-key': apiKey }
   const credential = await resolveCredential()
   if (credential.kind !== 'adc') return undefined
+  const project = adcQuotaProject(gcpProject, credential.projectId)
   return {
     Authorization: `Bearer ${credential.credential}`,
-    ...(credential.projectId && { 'x-goog-user-project': credential.projectId }),
+    ...(project && { 'x-goog-user-project': project }),
   }
 }
 
 type ListOptions = {
   baseUrl: string
   apiKey?: string
+  /** The profile's `extras.gcpProject`, billed under ADC as its requests are. */
+  gcpProject?: string
   resolveCredential?: () => Promise<GeminiResolvedCredential>
   recordLimits?: (model: GeminiModelInfo) => void
 }
@@ -107,6 +112,7 @@ async function fetchGeminiModels(
 ): Promise<{ ok: true; models: GeminiModelInfo[] } | ListFailure> {
   const headers = await authHeaders(
     options.apiKey,
+    options.gcpProject,
     options.resolveCredential ?? (() => resolveGeminiCredential(process.env)),
   )
   if (!headers) return { ok: false, reason: 'unauthorized' }
@@ -180,7 +186,12 @@ export async function refreshGeminiModelOptions(
     return
   }
   try {
-    const result = await fetchGeminiModels({ baseUrl: profile.baseUrl, apiKey: profile.apiKey, ...deps })
+    const result = await fetchGeminiModels({
+      baseUrl: profile.baseUrl,
+      apiKey: profile.apiKey,
+      gcpProject: profile.extras?.gcpProject,
+      ...deps,
+    })
     if (!result.ok) {
       logForDebugging(`[ModelDiscovery] Gemini model list unavailable: ${result.reason}`)
       return

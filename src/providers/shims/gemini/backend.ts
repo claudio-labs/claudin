@@ -78,6 +78,17 @@ function firstNonEmpty(...values: Array<string | undefined>): string | undefined
   return undefined
 }
 
+/**
+ * The `x-goog-user-project` an ADC request bills: the profile's GCP project,
+ * else the one ADC resolved. The model list (models.ts) sends the same.
+ */
+export function adcQuotaProject(
+  profileProject: string | undefined,
+  adcProject: string | undefined,
+): string | undefined {
+  return firstNonEmpty(profileProject, adcProject)
+}
+
 /** The auth headers for the active profile, and the project ADC resolved. */
 async function resolveAuth(
   resolveCredential: () => Promise<GeminiResolvedCredential>,
@@ -90,10 +101,7 @@ async function resolveAuth(
     return { headers: { 'x-goog-api-key': credential.credential } }
   }
   if (credential.kind === 'adc') {
-    const project = firstNonEmpty(
-      tryGetActiveProvider()?.extras?.gcpProject,
-      credential.projectId,
-    )
+    const project = adcQuotaProject(tryGetActiveProvider()?.extras?.gcpProject, credential.projectId)
     return {
       headers: {
         Authorization: `Bearer ${credential.credential}`,
