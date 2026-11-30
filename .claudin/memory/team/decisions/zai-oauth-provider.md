@@ -28,8 +28,12 @@ credential, and ZCode never sends it to api.z.ai.
 
 **What changes for a teammate:**
 - The API-key preset shares the login's URL. Anything that tells them apart goes by `apiKey`
-  (`findZaiOAuthProfile`, delete cleanup, the doctor, `/usage`), never by URL alone.
+  (`findZaiOAuthProfile`, delete cleanup, the doctor, `/usage`, the 401 refresh), never by URL
+  alone: the review round of 11-30 found the 401 path matching by URL, which turned a key's 401
+  into "OAuth session expired" whenever a dead login was still stored.
 - A new OAuth-web provider can now drop Claudin headers through the registry's `dropHeaders`.
+- On the vendor wire, per-request headers go in `withOAuthWebAuth`, never in the client's
+  `defaultHeaders`: the client is cached for minutes, and baked headers froze ZCode's ids.
 - When ZCode ships a new version, set `CLAUDIN_ZAI_ZCODE_VERSION` or bump `ZCODE_VERSION_DEFAULT`.
 
 **Known gaps:**
