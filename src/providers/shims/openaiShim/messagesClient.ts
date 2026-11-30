@@ -62,6 +62,7 @@ import {
 } from 'src/providers/shims/codex/backend.js'
 import { withWireFallback } from 'src/providers/presets/wireFallback.js'
 import {
+  geminiKeepAlivePingParams,
   geminiReplyContext,
   isGeminiNativeRequest,
   performGeminiRequest,
@@ -190,7 +191,9 @@ class OpenAIShimMessages {
   /** How to send the keep-alive ping for `params` (src/agent/cache/anthropic/keepAlive.ts). */
   keepAlivePingParams(params: Record<string, unknown>): Record<string, unknown> | null {
     const model = typeof params.model === 'string' ? params.model : undefined
-    return codexKeepAlivePingParams(resolveProviderRequest({ model }), params)
+    const request = resolveProviderRequest({ model })
+    const pingable = geminiKeepAlivePingParams(request, params)
+    return pingable && codexKeepAlivePingParams(request, pingable)
   }
 
   create(

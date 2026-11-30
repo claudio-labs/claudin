@@ -48,9 +48,14 @@ import {
 } from 'src/providers/presets/providerConfig.js'
 import {
   geminiVersion,
+  isAntigravityBaseUrl,
   isGeminiCompatBaseUrl,
   isVertexGeminiBaseUrl,
 } from 'src/providers/shims/gemini/endpoints.js'
+import {
+  antigravityEffortValues,
+  getAntigravityCatalog,
+} from 'src/providers/shims/gemini/antigravity/catalog.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 
 export type { CatalogEffortValue }
@@ -256,6 +261,11 @@ const OLLAMA_THINKING_LEVELS: readonly CatalogEffortValue[] = ['low', 'medium', 
  * model takes (ai.google.dev/gemini-api/docs/thinking, 2026-10-28) and which
  * gemini/thinking.ts turns into a level, or a budget on 2.5. The
  * OpenAI-compatible endpoint keeps the catalog alone.
+ *
+ * On Antigravity the levels are a family's variants in the account's list
+ * (antigravity/catalog.ts); a model that is not a family has none, its
+ * thinking being its own. Until the list has loaded, a Gemini id gets the
+ * fallback three.
  */
 export const GEMINI_FALLBACK_LEVELS: readonly CatalogEffortValue[] = ['low', 'medium', 'high']
 
@@ -263,6 +273,12 @@ function geminiNativeEffortValues(
   baseUrl: string | undefined,
   model: string,
 ): readonly CatalogEffortValue[] | undefined {
+  if (isAntigravityBaseUrl(baseUrl)) {
+    const id = baseModelId(model)
+    if (getAntigravityCatalog()) return antigravityEffortValues(id)
+    const version = geminiVersion(id)
+    return version !== undefined && version >= 2.5 ? GEMINI_FALLBACK_LEVELS : undefined
+  }
   if (!baseUrl || isGeminiCompatBaseUrl(baseUrl)) return undefined
   const providerId = resolveCatalogProviderId(baseUrl)
   if (providerId !== 'google' && !isVertexGeminiBaseUrl(baseUrl)) return undefined

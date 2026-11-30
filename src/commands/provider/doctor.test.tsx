@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -125,6 +125,20 @@ afterAll(() => {
   mock.module('src/providers/model/model.js', () => realModel)
   mock.module('src/agent/sideQuery.js', () => realSideQuery)
   mock.module('src/agent/sideQuery.js', () => realSideQuery)
+})
+
+// The native Gemini model list sends getClaudinUserAgent(), which reads the
+// build-time MACRO that bun test does not define (backend.test.ts has the same
+// guard); without it the list throws and every Gemini probe reads as offline.
+const macroHost = globalThis as { MACRO?: unknown }
+let savedMacro: unknown
+beforeAll(() => {
+  savedMacro = macroHost.MACRO
+  macroHost.MACRO = { VERSION: '0.0.0-test' }
+})
+afterAll(() => {
+  if (savedMacro === undefined) delete macroHost.MACRO
+  else macroHost.MACRO = savedMacro
 })
 
 const { runProviderDoctor } = await import('src/commands/provider/doctor.js')
@@ -472,5 +486,648 @@ describe('runProviderDoctor — auto mode classifier probe', () => {
     expect(out).toContain('[OK] Auto mode classifier')
     expect(out).toContain('gated by model name')
     expect(out).not.toContain('Auto mode classifier probe')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Characterization: branches the suite above does not reach. Credentials go
+// through the secure-storage test seam (an in-memory store, never the real
+// keychain/libsecret); profile resolution through the in-memory test config.
+// ---------------------------------------------------------------------------
+
+const { _setSecureStorageForTesting } = await import('src/platform/secureStorage/index.js')
+const { invalidateKimiCredentialCache } = await import('src/providers/oauth/kimiCredentials.js')
+const { getGlobalConfig, saveGlobalConfig, saveCurrentProjectConfig, resetProjectConfigForTests } =
+  await import('src/platform/config/config.js')
+type SecureStorageT = import('src/platform/secureStorage/index.js').SecureStorage
+type SecureStorageDataT = import('src/platform/secureStorage/index.js').SecureStorageData
+
+function memoryStorage(initial: SecureStorageDataT): SecureStorageT {
+  let data: SecureStorageDataT = { ...initial }
+  return {
+    name: 'doctor-test-memory',
+    read: () => data,
+    readAsync: async () => data,
+    update: next => {
+      data = { ...next }
+      return { success: true }
+    },
+    delete: () => {
+      data = {}
+      return true
+    },
+  }
+}
+
+type FetchCall = { url: string; headers: Record<string, string> }
+type Route = (url: string, call: number) => Response | Promise<Response>
+
+function routeFetch(route: Route): FetchCall[] {
+  const calls: FetchCall[] = []
+  globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : (input as Request).url
+    calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> })
+    return route(url, calls.length)
+  }) as unknown as typeof globalThis.fetch
+  return calls
+}
+
+const FAR_FUTURE = Date.now() + 24 * 60 * 60 * 1000
+const savedSimple = process.env.CLAUDIN_SIMPLE
+
+describe('runProviderDoctor — characterization: uncovered branches', () => {
+  beforeEach(() => {
+    delete process.env.CLAUDIN_SIMPLE
+    invalidateKimiCredentialCache()
+  })
+  afterEach(() => {
+    _setSecureStorageForTesting(null)
+    invalidateKimiCredentialCache()
+    if (savedSimple === undefined) delete process.env.CLAUDIN_SIMPLE
+    else process.env.CLAUDIN_SIMPLE = savedSimple
+  })
+
+  describe('Ollama readiness states', () => {
+    const ollama = () =>
+      profile({ transport: 'openai_compat', baseUrl: 'http://localhost:11434/v1', model: 'llama3.1:8b' })
+
+    test('no_models fails with the install hint', async () => {
+      state.activeProvider = ollama()
+      state.ollamaState = 'no_models'
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Ollama models — Ollama is running but no models are installed.')
+    })
+
+    test('generation_failed names the probe model and the detail', async () => {
+      state.activeProvider = ollama()
+      state.ollamaState = 'generation_failed'
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Ollama generation probe — Probe for llama3.1:8b failed. mock failure')
+    })
+
+    test('the 11435 port is routed to the Ollama probe too', async () => {
+      state.activeProvider = profile({
+        transport: 'openai_compat',
+        baseUrl: 'http://LOCALHOST:11435/v1',
+        model: 'llama3.1:8b',
+      })
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] Ollama generation — llama3.1:8b responded.')
+    })
+  })
+
+  describe('checkOpenAICompat failure shapes', () => {
+    test('a non-auth status reports Reachability with the status', async () => {
+      state.activeProvider = profile({ transport: 'mistral', baseUrl: 'https://api.mistral.ai/v1/', apiKey: 'k' })
+      installFetchMock(async () => makeStatusResponse(502, 'bad gateway'))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Reachability — Unexpected status 502 from https://api.mistral.ai/v1.')
+    })
+
+    test('403 maps to Auth like 401', async () => {
+      state.activeProvider = profile({ transport: 'openai_compat', apiKey: 'k' })
+      installFetchMock(async () => makeStatusResponse(403))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Auth — https://api.example.com/v1 returned 403. Check API key.')
+    })
+
+    test('a thrown fetch reports the error message', async () => {
+      state.activeProvider = profile({ transport: 'openai_compat', apiKey: 'k' })
+      installFetchMock(async () => {
+        throw new Error('ECONNREFUSED')
+      })
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Reachability — Could not reach https://api.example.com/v1: ECONNREFUSED')
+    })
+
+    test('a non-Error throw is stringified', async () => {
+      state.activeProvider = profile({ transport: 'openai_compat', apiKey: 'k' })
+      installFetchMock(async () => {
+        throw 'plain string'
+      })
+      const out = await runProviderDoctor()
+      expect(out).toContain('Could not reach https://api.example.com/v1: plain string')
+    })
+
+    test('without an api key no Authorization header is sent', async () => {
+      state.activeProvider = profile({ transport: 'openai_compat' })
+      const calls = routeFetch(() => makeOkResponse())
+      await runProviderDoctor()
+      expect(calls[0]?.url).toBe('https://api.example.com/v1/models')
+      expect(calls[0]?.headers).toEqual({ Accept: 'application/json' })
+    })
+  })
+
+  describe('anthropic reachability failures', () => {
+    const anthropic = () =>
+      profile({ transport: 'anthropic', baseUrl: 'https://api.anthropic.com/', model: 'claude-sonnet-4-6', apiKey: 'sk' })
+
+    test('a non-OK status is reported with the status', async () => {
+      state.activeProvider = anthropic()
+      const calls = routeFetch(() => makeStatusResponse(529, 'overloaded'))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Reachability — Unexpected status 529 from Anthropic API.')
+      expect(calls[0]?.url).toBe('https://api.anthropic.com/v1/models')
+      expect(calls[0]?.headers).toEqual({ 'x-api-key': 'sk', 'anthropic-version': '2023-06-01' })
+    })
+
+    test('a network error is reported with its message', async () => {
+      state.activeProvider = anthropic()
+      installFetchMock(async () => {
+        throw new Error('getaddrinfo ENOTFOUND')
+      })
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Reachability — Could not reach Anthropic API: getaddrinfo ENOTFOUND')
+    })
+
+    test('a blank api key sends no headers', async () => {
+      state.activeProvider = { ...anthropic(), apiKey: '   ' }
+      const calls = routeFetch(() => makeOkResponse())
+      const out = await runProviderDoctor()
+      expect(out).toContain('not set — relying on OAuth/login')
+      expect(calls[0]?.headers).toEqual({})
+    })
+  })
+
+  describe('gemini variants', () => {
+    test('native models list failure surfaces the discovery reason', async () => {
+      state.activeProvider = profile({
+        transport: 'gemini',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-3-flash-preview',
+        apiKey: 'AIza-bad',
+      })
+      installFetchMock(async () => makeStatusResponse(401, 'nope'))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Models endpoint — The provider rejected the API key (HTTP 401).')
+    })
+
+    test('native models list reports the listed count', async () => {
+      state.activeProvider = profile({
+        transport: 'gemini',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        model: 'gemini-3-flash-preview',
+        apiKey: 'AIza-k',
+      })
+      installFetchMock(async () =>
+        Response.json({
+          models: [
+            { name: 'models/a', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/b', supportedGenerationMethods: ['generateContent'] },
+          ],
+        }),
+      )
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] Models endpoint — 2 models listed.')
+    })
+
+    test('the OpenAI-compatible Gemini endpoint names the chat/completions wire', async () => {
+      state.activeProvider = profile({
+        transport: 'gemini',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+        model: 'gemini-3-flash-preview',
+      })
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] Gemini wire — OpenAI-compatible endpoint (chat/completions)')
+    })
+
+    test('Vertex without extras falls back to ADC project and global region', async () => {
+      state.activeProvider = profile({
+        transport: 'gemini',
+        baseUrl: 'https://aiplatform.googleapis.com',
+        model: 'gemini-3-flash-preview',
+      })
+      state.geminiKind = 'adc'
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] Vertex AI — project (from ADC), region global')
+    })
+  })
+
+  test('github_copilot falls back to the profile apiKey as the token', async () => {
+    state.activeProvider = profile({
+      transport: 'github_copilot',
+      baseUrl: 'https://api.githubcopilot.com',
+      model: 'github:copilot',
+      apiKey: 'gho_fromkey',
+    })
+    const calls = routeFetch(() => makeOkResponse())
+    const out = await runProviderDoctor()
+    expect(out).toContain('[OK] GitHub Copilot token — present in profile')
+    expect(calls[0]?.headers.Authorization).toBe('Bearer gho_fromkey')
+  })
+
+  test('an unknown transport reports FAIL', async () => {
+    state.activeProvider = profile({
+      transport: 'carrier_pigeon' as unknown as ResolvedProvider['transport'],
+    })
+    const out = await runProviderDoctor()
+    expect(out).toContain('[FAIL] Transport — Unknown transport "carrier_pigeon".')
+    expect(out).toContain('1 check(s) failed.')
+  })
+
+  describe('xAI OAuth profile', () => {
+    const xai = () =>
+      profile({ transport: 'openai_compat', baseUrl: 'https://api.x.ai/v1/', model: 'grok-4' })
+
+    test('no stored credentials fails with the re-login hint and probes nothing', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(memoryStorage({}))
+      const calls = routeFetch(() => makeOkResponse())
+      const out = await runProviderDoctor()
+      expect(out).toContain(
+        '[FAIL] xAI OAuth credentials — No access token stored. Re-run /provider and pick xAI / Grok (OAuth).',
+      )
+      expect(calls.some(c => c.url.includes('api.x.ai'))).toBe(false)
+    })
+
+    test('a fresh token lists models with a Bearer and the xAI user agent', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      const calls = routeFetch(() => Response.json({ data: [{ id: 'a' }, { id: 'b' }] }))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] xAI /v1/models — OK (2 models)')
+      const modelCalls = calls.filter(c => c.url === 'https://api.x.ai/v1/models')
+      expect(modelCalls).toHaveLength(2)
+      expect(modelCalls[0]?.headers.Authorization).toBe('Bearer xai-tok')
+      expect(modelCalls[0]?.headers.Accept).toBe('application/json')
+      expect(modelCalls[0]?.headers['User-Agent']).toBeTruthy()
+    })
+
+    test('one model is singular', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      routeFetch(() => Response.json({ data: [{ id: 'a' }] }))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] xAI /v1/models — OK (1 model)\n')
+    })
+
+    test('a body without a data array passes with a bare OK', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      routeFetch(() => Response.json({ models: [] }))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] xAI /v1/models — OK\n')
+    })
+
+    test('a failing count fetch still passes with a bare OK', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      routeFetch((url, n) => {
+        if (n === 2) throw new Error('second call down')
+        return makeOkResponse()
+      })
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] xAI /v1/models — OK\n')
+    })
+
+    test('401 and 403 say the token may be revoked', async () => {
+      for (const status of [401, 403]) {
+        state.activeProvider = xai()
+        _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+        routeFetch(() => makeStatusResponse(status))
+        const out = await runProviderDoctor()
+        expect(out).toContain(`[FAIL] xAI /v1/models — Got ${status} — token may be revoked. Re-run /provider.`)
+      }
+    })
+
+    test('another status is reported as unexpected', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      routeFetch(() => makeStatusResponse(500))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] xAI /v1/models — Unexpected status 500.')
+    })
+
+    test('a network error names api.x.ai', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      routeFetch(() => {
+        throw new Error('socket hang up')
+      })
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] xAI /v1/models — Could not reach api.x.ai: socket hang up')
+    })
+
+    test('a failed refresh is a FAIL but the stored token still probes', async () => {
+      state.activeProvider = xai()
+      _setSecureStorageForTesting(
+        memoryStorage({ xai: { accessToken: 'stale-tok', refreshToken: 'r', expiresAt: Date.now() - 1000 } }),
+      )
+      const calls = routeFetch(url =>
+        url.startsWith('https://auth.x.ai/') ? makeStatusResponse(400, '') : Response.json({ data: [] }),
+      )
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] xAI OAuth refresh — Refresh failed: xAI token refresh failed with status 400.')
+      expect(out).toContain('[OK] xAI /v1/models — OK (0 models)')
+      const modelCall = calls.find(c => c.url === 'https://api.x.ai/v1/models')
+      expect(modelCall?.headers.Authorization).toBe('Bearer stale-tok')
+    })
+  })
+
+  describe('Kimi Code OAuth profile', () => {
+    const kimi = () =>
+      profile({ transport: 'openai_compat', baseUrl: 'https://api.kimi.com/coding/v1', model: 'kimi-for-coding' })
+
+    test('no stored credentials fails with the re-login hint', async () => {
+      state.activeProvider = kimi()
+      _setSecureStorageForTesting(memoryStorage({}))
+      const out = await runProviderDoctor()
+      expect(out).toContain(
+        '[FAIL] Kimi Code OAuth credentials — No access token stored. Re-run /provider and pick Moonshot AI (OAuth).',
+      )
+    })
+
+    test('a fresh token lists models with Bearer, UA and the X-Msh device headers', async () => {
+      state.activeProvider = kimi()
+      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      const calls = routeFetch(() => Response.json({ data: [{ id: 'k1' }, { id: 'k2' }, { id: 'k3' }] }))
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] Kimi Code /v1/models — OK (3 models)')
+      const modelCall = calls.find(c => c.url === 'https://api.kimi.com/coding/v1/models')
+      expect(modelCall?.headers.Authorization).toBe('Bearer kimi-tok')
+      expect(modelCall?.headers['User-Agent']).toBeTruthy()
+      expect(modelCall?.headers['X-Msh-Device-Id']).toBeTruthy()
+    })
+
+    test('one model is singular, a missing data array is a bare OK', async () => {
+      state.activeProvider = kimi()
+      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      routeFetch(() => Response.json({ data: [{ id: 'k1' }] }))
+      expect(await runProviderDoctor()).toContain('[OK] Kimi Code /v1/models — OK (1 model)\n')
+
+      routeFetch(() => Response.json({}))
+      expect(await runProviderDoctor()).toContain('[OK] Kimi Code /v1/models — OK\n')
+    })
+
+    test('a failing count fetch still passes with a bare OK', async () => {
+      state.activeProvider = kimi()
+      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      routeFetch((_url, n) => {
+        if (n === 2) throw new Error('down')
+        return makeOkResponse()
+      })
+      expect(await runProviderDoctor()).toContain('[OK] Kimi Code /v1/models — OK\n')
+    })
+
+    test('401/403, other status and network errors', async () => {
+      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      state.activeProvider = kimi()
+
+      routeFetch(() => makeStatusResponse(403))
+      expect(await runProviderDoctor()).toContain(
+        '[FAIL] Kimi Code /v1/models — Got 403 — token may be revoked. Re-run /provider.',
+      )
+
+      routeFetch(() => makeStatusResponse(418))
+      expect(await runProviderDoctor()).toContain('[FAIL] Kimi Code /v1/models — Unexpected status 418.')
+
+      routeFetch(() => {
+        throw new Error('ETIMEDOUT')
+      })
+      expect(await runProviderDoctor()).toContain(
+        '[FAIL] Kimi Code /v1/models — Could not reach api.kimi.com: ETIMEDOUT',
+      )
+    })
+
+    test('a failed refresh is a FAIL but the stored token still probes', async () => {
+      state.activeProvider = kimi()
+      _setSecureStorageForTesting(
+        memoryStorage({ kimiCode: { accessToken: 'stale-kimi', refreshToken: 'r', expiresAt: Date.now() - 1000 } }),
+      )
+      const calls = routeFetch(url =>
+        url.startsWith('https://auth.kimi.com/') ? makeStatusResponse(500, '') : makeOkResponse(),
+      )
+      const out = await runProviderDoctor()
+      expect(out).toContain('[FAIL] Kimi Code OAuth refresh — Refresh failed:')
+      expect(out).toContain('[OK] Kimi Code /v1/models — OK\n')
+      expect(calls.find(c => c.url.endsWith('/coding/v1/models'))?.headers.Authorization).toBe('Bearer stale-kimi')
+    })
+
+    test('a /coding path is required: a bare api.kimi.com goes to the generic probe', async () => {
+      state.activeProvider = profile({ transport: 'openai_compat', baseUrl: 'https://api.kimi.com/v1', apiKey: 'k' })
+      const out = await runProviderDoctor()
+      expect(out).toContain('[OK] Models endpoint — https://api.kimi.com/v1/models reachable.')
+      expect(out).not.toContain('Kimi Code')
+    })
+  })
+
+  describe('profile resolution and project model override', () => {
+    let savedProfiles: unknown
+    let savedActive: string | undefined
+
+    const stored = (id: string, model = 'gpt-5.4') => ({
+      id,
+      name: `profile ${id}`,
+      provider: 'openai' as const,
+      baseUrl: 'https://api.example.com/v1',
+      model,
+    })
+
+    function seed(opts: {
+      profiles: Array<ReturnType<typeof stored>>
+      globalId?: string
+      projectId?: string
+      projectModel?: string
+    }): void {
+      saveGlobalConfig(c => ({
+        ...c,
+        providerProfiles: opts.profiles as never,
+        activeProviderProfileId: opts.globalId,
+      }))
+      saveCurrentProjectConfig(c => ({
+        ...c,
+        activeProviderProfileId: opts.projectId,
+        activeModelForProject: opts.projectModel,
+      }))
+    }
+
+    beforeEach(() => {
+      const cfg = getGlobalConfig()
+      savedProfiles = cfg.providerProfiles
+      savedActive = cfg.activeProviderProfileId
+      state.activeProvider = profile({ transport: 'openai_compat', apiKey: 'k' })
+    })
+    afterEach(() => {
+      saveGlobalConfig(c => ({
+        ...c,
+        providerProfiles: savedProfiles as never,
+        activeProviderProfileId: savedActive,
+      }))
+      resetProjectConfigForTests()
+    })
+
+    test('project override equal to the global default', async () => {
+      seed({ profiles: [stored('p1')], globalId: 'p1', projectId: 'p1' })
+      const out = await runProviderDoctor()
+      expect(out).toContain('Resolved from: project override (same as global default)\n')
+    })
+
+    test('project override distinct from the global default', async () => {
+      seed({ profiles: [stored('p1'), stored('p2')], globalId: 'p2', projectId: 'p1' })
+      const out = await runProviderDoctor()
+      expect(out).toContain('Resolved from: project override\n')
+    })
+
+    test('global default with no project override', async () => {
+      seed({ profiles: [stored('p1'), stored('p2')], globalId: 'p2' })
+      const out = await runProviderDoctor()
+      expect(out).toContain('Resolved from: global default\n')
+    })
+
+    test('no ids at all is the first available profile', async () => {
+      seed({ profiles: [stored('p1')] })
+      const out = await runProviderDoctor()
+      expect(out).toContain('Resolved from: first available profile\n')
+    })
+
+    test('dangling project and global ids are both listed', async () => {
+      seed({ profiles: [stored('p1')], globalId: 'gone-global', projectId: 'gone-project' })
+      const out = await runProviderDoctor()
+      expect(out).toContain(
+        'Resolved from: first available profile (project override "gone-project" missing, falling back; global default "gone-global" missing, falling back)',
+      )
+    })
+
+    test('a healthy global shadowed by a project override is not dangling', async () => {
+      seed({ profiles: [stored('p1'), stored('p2')], globalId: 'p2', projectId: 'p1' })
+      const out = await runProviderDoctor()
+      expect(out).not.toContain('missing, falling back')
+    })
+
+    test('a project model that differs from the profile is labelled as an override', async () => {
+      seed({ profiles: [stored('p1')], globalId: 'p1', projectId: 'p1', projectModel: 'gpt-other' })
+      const out = await runProviderDoctor()
+      expect(out).toContain('Model: gpt-other (project override; profile default gpt-5.4)\n')
+    })
+
+    test('a project model in the CSV list (whitespace-trimmed) is shown untouched, no override label', async () => {
+      state.activeProvider = profile({ transport: 'openai_compat', apiKey: 'k', model: 'glm-4.7, glm-4.7-flash' })
+      seed({ profiles: [stored('p1')], globalId: 'p1', projectId: 'p1', projectModel: ' glm-4.7-flash ' })
+      const out = await runProviderDoctor()
+      // Pinned as-is: the trimmed value is used for the match, but the line
+      // prints the raw stored value, whitespace included.
+      expect(out).toContain('Model:  glm-4.7-flash \n')
+      expect(out).not.toContain('project override; profile default')
+    })
+
+    test('a project model is ignored when no project override is set', async () => {
+      seed({ profiles: [stored('p1')], globalId: 'p1', projectModel: 'gpt-other' })
+      const out = await runProviderDoctor()
+      expect(out).toContain('Model: gpt-5.4\n')
+    })
+  })
+})
+
+// The Antigravity branch of `case 'gemini'`, driven through the check's own
+// deps: the stored login, then loadCodeAssist / the catalog / the quota.
+const { AntigravityAuthError } = await import('src/providers/shims/gemini/antigravity/codeAssist.js')
+const { ANTIGRAVITY_BASE_URL } = await import('src/providers/shims/gemini/antigravity/identity.js')
+
+describe('runProviderDoctor — Antigravity profile', () => {
+  type Deps = NonNullable<Parameters<typeof runProviderDoctor>[0]>['antigravity'] & {}
+  type Catalog = Awaited<ReturnType<Deps['fetchCatalog']>>
+
+  let stored: Awaited<ReturnType<Deps['readCredentials']>>
+  let loadSpy: ReturnType<typeof mock<Deps['loadCodeAssist']>>
+  let catalogSpy: ReturnType<typeof mock<Deps['fetchCatalog']>>
+  let quotaSpy: ReturnType<typeof mock<Deps['retrieveQuota']>>
+  const doctor = () =>
+    runProviderDoctor({
+      antigravity: {
+        readCredentials: async () => stored,
+        loadCodeAssist: () => loadSpy(),
+        fetchCatalog: project => catalogSpy(project),
+        retrieveQuota: project => quotaSpy(project),
+      },
+    })
+
+  const antigravity = () =>
+    profile({ transport: 'gemini', baseUrl: ANTIGRAVITY_BASE_URL, model: 'gemini-4-hydrogen' })
+  const signedIn = (extra: Record<string, string> = {}) => {
+    stored = { accessToken: 'ya29.a', expiresAt: FAR_FUTURE, ...extra }
+  }
+
+  beforeEach(() => {
+    stored = undefined
+    loadSpy = mock(async () => ({
+      project: 'aicode-consumers',
+      tierId: 'free-tier',
+      tierName: 'Antigravity Free',
+    }))
+    catalogSpy = mock(async () => ({ entries: [{}, {}, {}] }) as unknown as Catalog)
+    quotaSpy = mock(async () => [
+      { group: 'Gemini Models', window: 'weekly', remainingFraction: 0.756 },
+      { group: 'Gemini Models', window: '5h', remainingFraction: 1 },
+    ])
+  })
+
+  test('not signed in fails with the /provider hint and calls nothing', async () => {
+    state.activeProvider = antigravity()
+    const out = await doctor()
+    expect(out).toContain('[OK] Gemini wire — Antigravity (Code Assist streamGenerateContent)')
+    expect(out).toContain(
+      '[FAIL] Antigravity sign-in — Not signed in: run /provider → Google → Sign in with Google (Antigravity).',
+    )
+    expect(out).not.toContain('Gemini auth')
+    expect(out).not.toContain('Antigravity account')
+    expect(loadSpy).not.toHaveBeenCalled()
+    expect(catalogSpy).not.toHaveBeenCalled()
+  })
+
+  test('a signed-in account reports the e-mail, project and tier, the model count and every quota bucket', async () => {
+    state.activeProvider = antigravity()
+    signedIn({ email: 'dev@example.test' })
+    const out = await doctor()
+    expect(out).toContain('[OK] Antigravity sign-in — dev@example.test\n')
+    expect(out).toContain('[OK] Antigravity account — project aicode-consumers, Antigravity Free\n')
+    expect(out).toContain('[OK] Models — 3 available\n')
+    expect(out).toContain('[OK] Quota — Gemini Models weekly: 76% left; Gemini Models 5h: 100% left\n')
+    expect(out).not.toContain('[FAIL] Antigravity')
+    // The catalog and the quota are asked for the project loadCodeAssist named.
+    expect(catalogSpy).toHaveBeenCalledWith('aicode-consumers')
+    expect(quotaSpy).toHaveBeenCalledWith('aicode-consumers')
+  })
+
+  test('without an e-mail, a tier name or any bucket the lines fall back', async () => {
+    state.activeProvider = antigravity()
+    signedIn()
+    loadSpy.mockImplementation(async () => ({ project: 'proj-1' }))
+    quotaSpy.mockImplementation(async () => [])
+    const out = await doctor()
+    expect(out).toContain('[OK] Antigravity sign-in — signed in\n')
+    expect(out).toContain('[OK] Antigravity account — project proj-1\n')
+    expect(out).toContain('[OK] Quota — no limits reported\n')
+  })
+
+  test('a bucket with no window or fraction reads as 0% left', async () => {
+    state.activeProvider = antigravity()
+    signedIn()
+    quotaSpy.mockImplementation(async () => [{ group: 'Claude and GPT models' }])
+    const out = await doctor()
+    expect(out).toContain('[OK] Quota — Claude and GPT models : 0% left\n')
+  })
+
+  test('an account error is one FAIL after the sign-in, and nothing past it is asked', async () => {
+    state.activeProvider = antigravity()
+    signedIn({ email: 'dev@example.test' })
+    loadSpy.mockImplementation(async () => {
+      throw new AntigravityAuthError('This Google account has no Antigravity project yet.')
+    })
+    const out = await doctor()
+    expect(out).toContain('[OK] Antigravity sign-in — dev@example.test\n')
+    expect(out).toContain('[FAIL] Antigravity account — This Google account has no Antigravity project yet.\n')
+    expect(out).not.toContain('[OK] Models')
+    expect(out).not.toContain('Quota')
+    expect(catalogSpy).not.toHaveBeenCalled()
+    expect(out).toContain('1 check(s) failed.')
+  })
+
+  test('a later failure keeps the lines before it, and a non-Error is stringified', async () => {
+    state.activeProvider = antigravity()
+    signedIn()
+    quotaSpy.mockImplementation(() => Promise.reject('quota down'))
+    const out = await doctor()
+    expect(out).toContain('[OK] Models — 3 available\n')
+    expect(out).toContain('[FAIL] Antigravity account — quota down\n')
   })
 })

@@ -177,10 +177,17 @@ describe('KimiAuthChoiceScreen', () => {
 })
 
 describe('GoogleAuthChoiceScreen', () => {
-  test('each row seeds its own preset, Claude on Vertex included; back returns to the list', async () => {
-    const presets: Array<ProviderPreset | null> = ['gemini', 'gemini-adc', 'gemini-vertex', 'vertex', null]
+  test('each row seeds its own preset, Claude on Vertex included; Antigravity opens its sign-in; back returns to the list', async () => {
+    const rows: Array<ProviderPreset | { screen: Screen }> = [
+      'gemini',
+      'gemini-adc',
+      { screen: 'antigravity-oauth' },
+      'gemini-vertex',
+      'vertex',
+      { screen: 'select-preset' },
+    ]
 
-    for (let row = 0; row < presets.length; row++) {
+    for (let row = 0; row < rows.length; row++) {
       const deps = makeKimiChoiceDeps()
       const ui = await mountScreen(<GoogleAuthChoiceScreen {...deps} />)
       try {
@@ -190,12 +197,12 @@ describe('GoogleAuthChoiceScreen', () => {
         await ui.cleanup()
       }
 
-      const preset = presets[row]
-      if (preset) {
-        expect(deps.startCreateFromPreset.mock.calls).toEqual([[preset]])
+      const expected = rows[row]!
+      if (typeof expected === 'string') {
+        expect(deps.startCreateFromPreset.mock.calls).toEqual([[expected]])
         expect(deps.setScreen).not.toHaveBeenCalled()
       } else {
-        expect(deps.setScreen.mock.calls).toEqual([['select-preset']])
+        expect(deps.setScreen.mock.calls).toEqual([[expected.screen]])
         expect(deps.startCreateFromPreset).not.toHaveBeenCalled()
       }
     }
@@ -209,6 +216,7 @@ describe('GoogleAuthChoiceScreen', () => {
         'Google — choose authentication',
         'Use API key',
         'Sign in with gcloud',
+        'Sign in with Google (Antigravity)',
         'Vertex AI · Gemini',
         'Vertex AI · Claude',
         'Back',

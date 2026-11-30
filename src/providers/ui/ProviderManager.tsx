@@ -51,6 +51,7 @@ import {
 import { Pane } from 'src/terminal/design-system/Pane.js'
 import { MigrationBanner } from 'src/platform/MigrationBanner.js'
 import {
+  AntigravityOAuthSetup,
   CodexOAuthSetup,
   KimiOAuthSetup,
   XaiOAuthSetup,
@@ -59,6 +60,12 @@ import {
   clearXaiCredentials,
   readXaiCredentials,
 } from 'src/providers/oauth/xaiCredentials.js'
+import {
+  clearAntigravityCredentials,
+  readAntigravityCredentials,
+  saveAntigravityCredentials,
+} from 'src/providers/oauth/antigravityCredentials.js'
+import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/identity.js'
 import {
   clearKimiCredentials,
   readKimiCredentials,
@@ -78,6 +85,8 @@ import type {
   Screen,
 } from 'src/providers/ui/ProviderManager.types.js'
 import {
+  ANTIGRAVITY_PROVIDER_MODEL,
+  ANTIGRAVITY_PROVIDER_NAME,
   CODEX_OAUTH_PROVIDER_MODEL,
   CODEX_OAUTH_PROVIDER_NAME,
   FORM_STEPS,
@@ -89,7 +98,7 @@ import {
   XAI_OAUTH_PROVIDER_MODEL,
   XAI_OAUTH_PROVIDER_NAME,
 } from 'src/providers/ui/providerManagerConstants.js'
-import { isVertexGeminiBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
+import { isAntigravityBaseUrl, isVertexGeminiBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
 import {
   buildExtrasFromDrafts,
   customHeadersToText,
@@ -1518,6 +1527,63 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         />
       )
       break
+    case 'antigravity-oauth':
+      content = (
+        <AntigravityOAuthSetup
+          onBack={() => setScreen('google-auth-choice')}
+          onConfigured={async login => {
+            const payload: ProviderProfileInput = {
+              provider: 'gemini',
+              name: ANTIGRAVITY_PROVIDER_NAME,
+              baseUrl: ANTIGRAVITY_BASE_URL,
+              model: login.defaultModel ?? ANTIGRAVITY_PROVIDER_MODEL,
+              apiKey: '',
+            }
+            // A new sign-in updates the profile the stored login belongs to.
+            const storedProfileId = readAntigravityCredentials()?.profileId
+            const existing = getProviderProfiles().find(
+              profile => profile.id === storedProfileId && isAntigravityBaseUrl(profile.baseUrl),
+            )
+            const activateOnSave = mode === 'first-run'
+            const saved = existing
+              ? updateProviderProfile(existing.id, payload)
+              : addProviderProfile(payload, { makeActive: activateOnSave })
+            if (!saved) {
+              setErrorMessage('Antigravity sign-in finished, but the provider profile could not be saved.')
+              returnToMenu()
+              return
+            }
+            const active =
+              activateOnSave && existing && activeProfileId !== saved.id
+                ? setActiveProviderProfile(saved.id)
+                : saved
+            if (!active) {
+              setErrorMessage('Antigravity sign-in finished, but the provider could not be set as the startup provider.')
+              returnToMenu()
+              return
+            }
+            const stored = saveAntigravityCredentials({ ...login, profileId: saved.id })
+            if (!stored.success) {
+              setErrorMessage(stored.warning ?? 'Antigravity sign-in finished, but the login could not be saved securely.')
+              returnToMenu()
+              return
+            }
+            refreshProfiles()
+            const account = login.email ? ` as ${login.email}` : ''
+            const message = activateOnSave
+              ? `Google Antigravity configured${account}. Claudin switched to it for this session.`
+              : `Google Antigravity configured${account}: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
+            if (mode === 'first-run') {
+              onDone({ action: 'saved', activeProfileId: active.id, message })
+              return
+            }
+            setStatusMessage(message)
+            setErrorMessage(undefined)
+            returnToMenu()
+          }}
+        />
+      )
+      break
     case 'google-auth-choice':
       content = (
         <GoogleAuthChoiceScreen
@@ -1742,6 +1808,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
             targetProfile.baseUrl === KIMI_OAUTH_BASE_URL &&
             !targetProfile.apiKey &&
             storedKimiOAuthProfileId === profileId
+          const deletedAntigravityProfile =
+            targetProfile?.provider === 'gemini' &&
+            isAntigravityBaseUrl(targetProfile.baseUrl) &&
+            readAntigravityCredentials()?.profileId === profileId
           // Snapshot whether the deletion will change the resolved active
           // profile for this session — used below to push a fresh
           // mainLoopModel so the next request doesn't go out with a
@@ -1788,6 +1858,12 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
                 warnings.push(
                   cleared.warning ?? 'could not clear Kimi Code OAuth credentials',
                 )
+              }
+            }
+            if (deletedAntigravityProfile) {
+              const cleared = clearAntigravityCredentials()
+              if (!cleared.success) {
+                warnings.push(cleared.warning ?? 'could not clear the Antigravity sign-in')
               }
             }
             const settingsOverrideError = result.activeProfileId

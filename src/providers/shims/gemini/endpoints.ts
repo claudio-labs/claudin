@@ -4,6 +4,7 @@
  * imports both of them.
  */
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
+import { ANTIGRAVITY_HOST } from 'src/providers/shims/gemini/antigravity/identity.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 
 const GEMINI_API_HOST = 'generativelanguage.googleapis.com'
@@ -43,6 +44,16 @@ export function isGeminiNativeApiBaseUrl(baseUrl: string | undefined): boolean {
   }
 }
 
+/** Antigravity's Code Assist endpoint (antigravity/), signed in with a Google account. */
+export function isAntigravityBaseUrl(baseUrl: string | undefined): boolean {
+  if (!baseUrl) return false
+  try {
+    return new URL(baseUrl).hostname.toLowerCase() === ANTIGRAVITY_HOST
+  } catch {
+    return false
+  }
+}
+
 /**
  * Where the OpenAI-compatible path posts for a Gemini API base URL: under
  * `/openai`. Only reached for a native URL with CLAUDIN_GEMINI_NATIVE=0;
@@ -57,13 +68,16 @@ export function geminiCompatBaseUrl(baseUrl: string): string {
 /**
  * Whether a request on the active profile goes out on the native wire
  * (backend.ts): transport `gemini`, a Google endpoint that speaks it — the
- * Gemini API off `/openai`, or Vertex AI — and CLAUDIN_GEMINI_NATIVE not set
- * to 0. Any other base URL on a Gemini profile is a proxy set up for the
- * OpenAI-compatible wire (LiteLLM and the like) and stays on it.
+ * Gemini API off `/openai`, Vertex AI, or Antigravity — and
+ * CLAUDIN_GEMINI_NATIVE not set to 0. Any other base URL on a Gemini profile
+ * is a proxy set up for the OpenAI-compatible wire (LiteLLM and the like) and
+ * stays on it. Antigravity has no OpenAI-compatible surface, so the
+ * killswitch leaves it on the native wire.
  */
 export function isGeminiNativeRequest(baseUrl: string | undefined): boolean {
-  if (isEnvDefinedFalsy(process.env.CLAUDIN_GEMINI_NATIVE)) return false
   if (tryGetActiveProvider()?.transport !== 'gemini') return false
+  if (isAntigravityBaseUrl(baseUrl)) return true
+  if (isEnvDefinedFalsy(process.env.CLAUDIN_GEMINI_NATIVE)) return false
   return isGeminiNativeApiBaseUrl(baseUrl) || isVertexGeminiBaseUrl(baseUrl)
 }
 

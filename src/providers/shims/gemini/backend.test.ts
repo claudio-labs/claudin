@@ -6,13 +6,21 @@ import {
 } from 'src/platform/config/config.js'
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 import type { ResolvedProviderRequest } from 'src/providers/presets/providerConfig.js'
-import { buildGeminiUrl, performGeminiRequest } from 'src/providers/shims/gemini/backend.js'
+import { buildGeminiUrl, geminiReplyContext, performGeminiRequest } from 'src/providers/shims/gemini/backend.js'
 import {
   geminiVersion,
+  isAntigravityBaseUrl,
   isGeminiCompatBaseUrl,
   isGeminiNativeRequest,
   isVertexGeminiBaseUrl,
 } from 'src/providers/shims/gemini/endpoints.js'
+import { _resetAntigravityAccountForTesting } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
+import {
+  _resetAntigravityConversationsForTesting,
+  ANTIGRAVITY_BASE_URL,
+} from 'src/providers/shims/gemini/antigravity/identity.js'
+import { fakeCodeAssist } from 'src/providers/shims/gemini/antigravity/__testutils__/fakeCodeAssist.js'
+import { geminiRequestKey } from 'src/providers/shims/gemini/retryNudge.js'
 
 const originalFetch = globalThis.fetch
 const originalNative = process.env.CLAUDIN_GEMINI_NATIVE
@@ -81,6 +89,31 @@ describe('endpoints', () => {
     expect(isGeminiNativeRequest('http://localhost:4000/v1')).toBe(false)
     process.env.CLAUDIN_GEMINI_NATIVE = '0'
     expect(isGeminiNativeRequest('https://generativelanguage.googleapis.com/v1beta')).toBe(false)
+  })
+
+  test('isAntigravityBaseUrl: the Code Assist host only, any path or case', () => {
+    expect(isAntigravityBaseUrl(ANTIGRAVITY_BASE_URL)).toBe(true)
+    expect(isAntigravityBaseUrl('https://DAILY-CLOUDCODE-PA.googleapis.com')).toBe(true)
+    // gemini-cli's host is not Antigravity's.
+    expect(isAntigravityBaseUrl('https://cloudcode-pa.googleapis.com/v1internal')).toBe(false)
+    expect(isAntigravityBaseUrl('https://daily-cloudcode-pa.googleapis.com.evil.com/v1internal')).toBe(false)
+    expect(isAntigravityBaseUrl('https://generativelanguage.googleapis.com/v1beta')).toBe(false)
+    expect(isAntigravityBaseUrl('not a url')).toBe(false)
+    expect(isAntigravityBaseUrl('')).toBe(false)
+    expect(isAntigravityBaseUrl(undefined)).toBe(false)
+  })
+
+  test('isGeminiNativeRequest: Antigravity stays native with CLAUDIN_GEMINI_NATIVE=0, it has no compat wire', () => {
+    useProfile({ id: 'ag', name: 'Google Antigravity', provider: 'gemini', baseUrl: ANTIGRAVITY_BASE_URL, model: 'gemini-4-hydrogen', apiKey: '' })
+    expect(isGeminiNativeRequest(ANTIGRAVITY_BASE_URL)).toBe(true)
+    process.env.CLAUDIN_GEMINI_NATIVE = '0'
+    expect(isGeminiNativeRequest(ANTIGRAVITY_BASE_URL)).toBe(true)
+    expect(isGeminiNativeRequest('https://generativelanguage.googleapis.com/v1beta')).toBe(false)
+  })
+
+  test('isGeminiNativeRequest: an Antigravity URL on another transport is not native', () => {
+    useProfile({ id: 'o2', name: 'OpenAI', provider: 'openai', baseUrl: ANTIGRAVITY_BASE_URL, model: 'gemini-4-hydrogen' })
+    expect(isGeminiNativeRequest(ANTIGRAVITY_BASE_URL)).toBe(false)
   })
 
   test('isGeminiNativeRequest: never for another transport', () => {
@@ -223,5 +256,53 @@ describe('performGeminiRequest auth', () => {
     }).catch((e: unknown) => e)
     expect((error as { status?: number }).status).toBe(401)
     expect(String((error as Error).message)).toContain('gcloud auth application-default login')
+  })
+})
+
+describe('performGeminiRequest on Antigravity', () => {
+  const savedSimple = process.env.CLAUDIN_SIMPLE
+  beforeAll(() => {
+    // The account load reads the stored Antigravity login: keep the developer's out.
+    process.env.CLAUDIN_SIMPLE = '1'
+  })
+  afterAll(() => {
+    if (savedSimple === undefined) delete process.env.CLAUDIN_SIMPLE
+    else process.env.CLAUDIN_SIMPLE = savedSimple
+  })
+  afterEach(() => {
+    _resetAntigravityAccountForTesting()
+    _resetAntigravityConversationsForTesting()
+  })
+
+  test("goes to the Antigravity backend, not fetch or Google's auth, and registers the reply key", async () => {
+    useProfile({ id: 'ag', name: 'Google Antigravity', provider: 'gemini', baseUrl: ANTIGRAVITY_BASE_URL, model: 'gemini-4-hydrogen', apiKey: '' })
+    const fetched: string[] = []
+    globalThis.fetch = (async (input: unknown) => {
+      fetched.push(String(input))
+      return new Response('', { status: 500 })
+    }) as typeof fetch
+    const { deps, generations } = fakeCodeAssist()
+    let resolved = false
+    const params = { model: 'gemini-4-hydrogen', messages: [{ role: 'user', content: 'hi' }], max_tokens: 64, stream: true }
+    const response = await performGeminiRequest({
+      request: { transport: 'chat_completions', requestedModel: 'gemini-4-hydrogen', resolvedModel: 'gemini-4-hydrogen', baseUrl: ANTIGRAVITY_BASE_URL },
+      params,
+      defaultHeaders: { 'x-claudin-session-id': 'must-not-go' },
+      resolveCredential: async () => {
+        resolved = true
+        return { kind: 'none' }
+      },
+      antigravityDeps: deps,
+    })
+    expect(fetched).toEqual([])
+    expect(resolved).toBe(false)
+    expect(generations()).toHaveLength(1)
+    expect(generations()[0]!.request.url).toBe(`${ANTIGRAVITY_BASE_URL}:streamGenerateContent?alt=sse`)
+    expect(generations()[0]!.request).not.toHaveProperty('headers')
+    expect(generations()[0]!.body).not.toContain('must-not-go')
+    expect(response.headers.get('content-type')).toBe('text/event-stream')
+    const { labels: _labels, sessionId: _session, ...body } = JSON.parse(generations()[0]!.body).request
+    expect(geminiReplyContext(response, params).requestKey).toBe(geminiRequestKey(body))
+    expect(geminiReplyContext(new Response(''), params).requestKey).toBeUndefined()
   })
 })

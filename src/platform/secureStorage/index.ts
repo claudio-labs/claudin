@@ -35,6 +35,19 @@ export interface SecureStorageData {
     lastRefreshAt?: number
     lastRefreshFailureAt?: number
   }
+  /** The Antigravity Google login (src/providers/oauth/antigravityCredentials.ts). */
+  antigravity?: {
+    accessToken: string
+    refreshToken?: string
+    expiresAt?: number
+    email?: string
+    project?: string
+    tierId?: string
+    tierName?: string
+    profileId?: string
+    lastRefreshAt?: number
+    lastRefreshFailureAt?: number
+  }
   /**
    * Stable per-install device identifier for Kimi Code's `X-Msh-Device-Id`
    * header. Generated once (before first login) and reused across logins so the

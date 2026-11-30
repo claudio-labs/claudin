@@ -8,6 +8,9 @@ import {
   resolveCatalogProviderId,
   resolveShimEffortValues,
 } from 'src/providers/model/reasoningCatalog.js'
+import availableModels from 'src/providers/shims/gemini/antigravity/__fixtures__/available-models.json'
+import { parseAntigravityCatalog, setAntigravityCatalog } from 'src/providers/shims/gemini/antigravity/catalog.js'
+import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/identity.js'
 import {
   _resetOllamaModelInfoForTesting,
   _setOllamaModelInfoForTesting,
@@ -275,5 +278,30 @@ describe('resolveShimEffortValues — Ollama, from the model info /api/show gave
   test('the levels belong to Ollama: the same name elsewhere is not affected', () => {
     _setOllamaModelInfoForTesting('gpt-oss:20b', { thinking: true, thinkingLevels: true })
     expect(resolveShimEffortValues('https://llm.example.test/v1', 'gpt-oss:20b')).toBeUndefined()
+  })
+})
+
+describe('resolveShimEffortValues — Antigravity, from the account catalog', () => {
+  afterEach(() => {
+    setAntigravityCatalog(null)
+  })
+
+  test("a family gets its variants' levels; a single model has none", () => {
+    setAntigravityCatalog(parseAntigravityCatalog(availableModels))
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-4-hydrogen')).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-3.8-flash')).toEqual(['low', 'medium', 'high'])
+    // A query suffix on the id is not part of it.
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-4-hydrogen?reasoning=high')).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'claude-opus-4-6-thinking')).toBeUndefined()
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-4-hydrogen-high')).toBeUndefined()
+    // Loaded, the catalog is the whole answer: a Gemini id it lacks has none.
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-3-flash-preview')).toBeUndefined()
+  })
+
+  test('before the catalog loads: a Gemini 2.5+ id gets the fallback three, anything else none', () => {
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-4-hydrogen')).toEqual(['low', 'medium', 'high'])
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-2.5-flash')).toEqual(['low', 'medium', 'high'])
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'gemini-2.0-flash')).toBeUndefined()
+    expect(resolveShimEffortValues(ANTIGRAVITY_BASE_URL, 'claude-opus-4-6-thinking')).toBeUndefined()
   })
 })

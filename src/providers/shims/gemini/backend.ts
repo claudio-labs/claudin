@@ -15,8 +15,9 @@
  * as a Bearer token with `x-goog-user-project`. A base URL on
  * `aiplatform.googleapis.com` is Vertex AI: the project and region come from
  * the profile's `extras.gcpProject` / `extras.gcpRegion`. The Code Assist
- * endpoint gemini-cli signs in to with a Google account is not used — its
- * terms forbid third-party clients.
+ * endpoint gemini-cli signs in to is not used. Antigravity's, which a Google
+ * account signs in to the same way, is: a profile on its base URL goes to
+ * antigravity/backend.ts, which speaks the official agy CLI's wire.
  *
  * CLAUDIN_GEMINI_NATIVE=0 sends every Gemini profile through the
  * OpenAI-compatible path again.
@@ -32,10 +33,13 @@ import {
 } from 'src/providers/oauth/geminiAuth.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import type { ResolvedProviderRequest } from 'src/providers/presets/providerConfig.js'
+import { performAntigravityRequest } from 'src/providers/shims/gemini/antigravity/backend.js'
+import type { CodeAssistDeps } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import { buildGeminiRequestBody, type GeminiContent } from 'src/providers/shims/gemini/request.js'
 import { geminiRequestKey, withRetryNudge } from 'src/providers/shims/gemini/retryNudge.js'
 import type { GeminiReplyContext } from 'src/providers/shims/gemini/stream.js'
 import {
+  isAntigravityBaseUrl,
   isVertexGeminiBaseUrl,
   VERTEX_GLOBAL_HOST,
 } from 'src/providers/shims/gemini/endpoints.js'
@@ -135,8 +139,16 @@ export async function performGeminiRequest(options: {
   signal?: AbortSignal
   /** Tests stand in for Google ADC here. */
   resolveCredential?: () => Promise<GeminiResolvedCredential>
+  /** Tests stand in for the Antigravity login and HTTP client here. */
+  antigravityDeps?: CodeAssistDeps
 }): Promise<Response> {
   const { request, params } = options
+  if (isAntigravityBaseUrl(request.baseUrl)) {
+    // agy's own header block: none of the shim's default headers go along.
+    const { response, requestKey } = await performAntigravityRequest(options, options.antigravityDeps)
+    requestKeys.set(response, requestKey)
+    return response
+  }
   const auth = await resolveAuth(
     options.resolveCredential ?? (() => resolveGeminiCredential(process.env)),
   )
@@ -216,6 +228,18 @@ function requestAnswersStructuredOutput(messages: ShimCreateParams['messages']):
 function requestAnswersToolResult(messages: ShimCreateParams['messages']): boolean {
   const last = messages.at(-1)
   return last?.role === 'user' && hasBlock(last, block => block.type === 'tool_result')
+}
+
+/**
+ * How a keep-alive ping goes (src/agent/cache/anthropic/keepAlive.ts): as it
+ * is, except to Antigravity, where none goes — its cache is implicit, with no
+ * TTL to beat, and a ping spends quota.
+ */
+export function geminiKeepAlivePingParams(
+  request: Pick<ResolvedProviderRequest, 'baseUrl'>,
+  params: Record<string, unknown>,
+): Record<string, unknown> | null {
+  return isAntigravityBaseUrl(request.baseUrl) ? null : params
 }
 
 /** What the reply converters (stream.ts) need to know about the request a response answers. */

@@ -11,6 +11,8 @@ import {
   type KeepAliveClient,
   type KeepAliveRequest,
 } from 'src/agent/cache/anthropic/keepAlive.js'
+import { resetGlobalConfigForTests, saveGlobalConfig, type ProviderProfile } from 'src/platform/config/config.js'
+import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 
 const priorFlag = process.env.CLAUDIN_CACHE_KEEPALIVE
 const priorMax = process.env.CLAUDIN_CACHE_KEEPALIVE_MAX_MIN
@@ -203,6 +205,36 @@ describe('cache keep-alive', () => {
     ]
     for (const client of clients) {
       expect('keepAlivePingParams' in client.beta.messages).toBe(false)
+    }
+  })
+
+  // The OpenAI shim client's adapter, on the Gemini transport.
+  test('no ping goes to Antigravity, whose cache is implicit and where a ping spends quota; native Gemini still pings', async () => {
+    const g = globalThis as Record<string, unknown>
+    const savedMacro = g.MACRO
+    g.MACRO = { VERSION: '99.0.0', DISPLAY_VERSION: '0.0.0-test' }
+    const { getAnthropicClient } = await import('src/providers/transport/client.js')
+    const use = (profile: ProviderProfile) => {
+      saveGlobalConfig(current => ({ ...current, providerProfiles: [profile], activeProviderProfileId: profile.id }))
+      invalidateActiveProviderCache()
+    }
+    const ping = async (model: string) => {
+      const client = await getAnthropicClient({ maxRetries: 0, model })
+      const params = { model, max_tokens: 1, messages: [] }
+      const messages = client.beta.messages as unknown as { keepAlivePingParams(p: Record<string, unknown>): unknown }
+      return { params, sent: messages.keepAlivePingParams(params) }
+    }
+    const gemini = { name: 'Google', provider: 'gemini', apiKey: '' } as const
+    try {
+      use({ ...gemini, id: 'ag', baseUrl: 'https://daily-cloudcode-pa.googleapis.com/v1internal', model: 'gemini-4-hydrogen' })
+      expect((await ping('gemini-4-hydrogen')).sent).toBeNull()
+      use({ ...gemini, id: 'g', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-3-flash-preview', apiKey: 'AIza-k' })
+      const native = await ping('gemini-3-flash-preview')
+      expect(native.sent).toBe(native.params)
+    } finally {
+      resetGlobalConfigForTests()
+      invalidateActiveProviderCache()
+      g.MACRO = savedMacro
     }
   })
 

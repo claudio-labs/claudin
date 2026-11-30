@@ -564,6 +564,13 @@ control can be red for any change at all, which is a test nobody keeps.
 **A SIGKILLed run leaves the mutation in the working tree:** the restore is a
 `finally` plus a SIGINT/SIGTERM handler, and SIGKILL reaches neither.
 
+**A mutation can send a flow to the real browser.** A suite that drives an OAuth
+screen sets `process.env.BROWSER = 'true'` by default (and restores the real one),
+not only in the tests that expect a launch. On 2026-11-30 two runs of an
+OAuthSetup spec opened 14 `auth.openai.com` tabs in the developer's browser: the
+mutations "CLI login never offered" and "chooser rows swapped" sent tests that never
+set BROWSER into `openBrowser`.
+
 Three outcomes it produced on `refactor/split-remaining-giants` that hand-checking
 had missed, all of them a green test guarding nothing: a fixture that could not
 reach the branch it claimed (an empty string exits on an earlier guard), a guard

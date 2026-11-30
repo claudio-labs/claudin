@@ -1,0 +1,74 @@
+{
+  "test": [
+    "src/providers/ui/OAuthSetup.test.tsx"
+  ],
+  "source": "src/providers/ui/OAuthSetup.tsx",
+  "probes": [
+    {
+      "name": "a Codex CLI login is never offered",
+      "comment": "the chooser is the only path that works without a browser or the localhost callback",
+      "find": "cliLogin ? 'choose' : 'browser',",
+      "replace": "'browser',"
+    },
+    {
+      "name": "linking a CLI login drops the auth path",
+      "comment": "authPath is what tells ProviderManager to point the profile at the CLI file instead of persisting tokens",
+      "find": "authPath: cliLogin.authPath,",
+      "replace": ""
+    },
+    {
+      "name": "a rejected CLI link is swallowed",
+      "comment": "without linkError the user stays on the chooser with no failure shown",
+      "find": "setLinkError(error instanceof Error ? error.message : String(error))",
+      "replace": "void error"
+    },
+    {
+      "name": "the chooser rows are swapped",
+      "comment": "Use Codex CLI login must link, Sign in with browser must start the browser flow",
+      "find": "if (value === 'browser') {",
+      "replace": "if (value !== 'browser') {"
+    },
+    {
+      "name": "the failure screen drops the error message",
+      "comment": "CodexOAuthFailed must show the message it was given",
+      "find": "<Text>{message}</Text>",
+      "replace": "<Text>{'Something went wrong'}</Text>"
+    },
+    {
+      "name": "the Codex browser flow ignores its error state",
+      "comment": "a bare-mode or downstream failure must land on Codex OAuth failed, not on the waiting screen",
+      "find": "if (status.state === 'error') {\n    return <CodexOAuthFailed message={status.message} onBack={onBack} />",
+      "replace": "if (false) {\n    return <CodexOAuthFailed message={status.message} onBack={onBack} />"
+    },
+    {
+      "name": "the Codex browser login is not forwarded",
+      "comment": "the tokens from the browser login must reach onConfigured",
+      "find": "async (tokens, persistCredentials) => {\n      await onConfigured(tokens, persistCredentials)",
+      "replace": "async (tokens, persistCredentials) => {\n      void tokens\n      void persistCredentials"
+    },
+    {
+      "name": "browser-opened and browser-not-opened messages are swapped",
+      "comment": "a browser that failed to open must say so and print the URL to visit",
+      "find": "preparing your browser...</Text>\n      ) : status.browserOpened === false ? (",
+      "replace": "preparing your browser...</Text>\n      ) : status.browserOpened === true ? ("
+    },
+    {
+      "name": "the xAI screen loses its Esc handler",
+      "comment": "with a Confirmation context active, Esc on the waiting screen must call onBack",
+      "find": "  useKeybinding('confirm:no', onBack)\n\n  const status = useXaiOAuthFlow({",
+      "replace": "\n  const status = useXaiOAuthFlow({"
+    },
+    {
+      "name": "the xAI failure screen's Back row goes nowhere",
+      "comment": "Enter on Back must call onBack",
+      "find": "              description: 'Return to provider presets',\n            },\n          ]}\n          onChange={onBack}",
+      "replace": "              description: 'Return to provider presets',\n            },\n          ]}\n          onChange={() => {}}"
+    },
+    {
+      "name": "the Kimi screen shows the code where the URL belongs",
+      "comment": "the plain verification URI must follow 'Open this URL on any device:'",
+      "find": "        <Text dimColor>Requesting a device code from Kimi...</Text>\n      ) : (\n        <>\n          <Text>\n            Open this URL on any device:{' '}\n            <Text bold>{status.verificationUri}</Text>",
+      "replace": "        <Text dimColor>Requesting a device code from Kimi...</Text>\n      ) : (\n        <>\n          <Text>\n            Open this URL on any device:{' '}\n            <Text bold>{status.userCode}</Text>"
+    }
+  ]
+}

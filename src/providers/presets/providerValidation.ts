@@ -10,6 +10,8 @@ import {
   type GeminiResolvedCredential,
   resolveGeminiCredential,
 } from 'src/providers/oauth/geminiAuth.js'
+import { readAntigravityCredentialsAsync } from 'src/providers/oauth/antigravityCredentials.js'
+import { isAntigravityBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
 
 type GithubTokenStatus = 'valid' | 'expired' | 'invalid_format'
 
@@ -62,10 +64,17 @@ export async function getProviderValidationError(
     resolveGeminiCredential?: (
       env: NodeJS.ProcessEnv,
     ) => Promise<GeminiResolvedCredential>
+    readAntigravityCredentials?: typeof readAntigravityCredentialsAsync
   },
 ): Promise<string | null> {
   const profile = tryGetActiveProvider()
   if (!profile) return null
+
+  // Antigravity signs in with Google, not with an API key or ADC.
+  if (profile.transport === 'gemini' && isAntigravityBaseUrl(profile.baseUrl)) {
+    const login = await (options?.readAntigravityCredentials ?? readAntigravityCredentialsAsync)()
+    return login ? null : 'Sign in to Antigravity via /provider: Google → Sign in with Google (Antigravity).'
+  }
 
   if (profile.transport === 'gemini') {
     const geminiCredential = await (

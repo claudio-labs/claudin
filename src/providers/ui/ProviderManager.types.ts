@@ -26,6 +26,7 @@ export type Screen =
   | 'kimi-oauth'
   | 'kimi-auth-choice'
   | 'google-auth-choice'
+  | 'antigravity-oauth'
   | 'github-onboard'
   | 'anthropic-auth-choice'
   | 'anthropic-oauth'

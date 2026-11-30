@@ -235,7 +235,7 @@ function UsageByProvider(): React.ReactNode {
   )
   const provider = providers.find(p => p.attribution.id === selectedKey)
   const fetchLimits = provider
-    ? getLimitsFetcher(provider.attribution.kind)
+    ? getLimitsFetcher(provider.attribution.kind, provider.attribution.baseUrl)
     : undefined
 
   const loadLimits = React.useCallback(

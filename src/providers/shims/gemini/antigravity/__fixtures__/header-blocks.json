@@ -1,0 +1,196 @@
+{
+  "www.googleapis.com/oauth2/v2/userinfo": {
+    "method": "GET",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "www.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "Go-http-client/1.1"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  },
+  "daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": {
+    "method": "POST",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "daily-cloudcode-pa.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+      ],
+      [
+        "Content-Length",
+        "<n>"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  },
+  "daily-cloudcode-pa.googleapis.com/v1internal:fetchUserInfo": {
+    "method": "POST",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "daily-cloudcode-pa.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+      ],
+      [
+        "Content-Length",
+        "<n>"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  },
+  "daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels": {
+    "method": "POST",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "daily-cloudcode-pa.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+      ],
+      [
+        "Content-Length",
+        "<n>"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  },
+  "daily-cloudcode-pa.googleapis.com/v1internal:listExperiments": {
+    "method": "POST",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "daily-cloudcode-pa.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+      ],
+      [
+        "Content-Length",
+        "<n>"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  },
+  "aicode.googleapis.com/v1alpha:fetchConfig": {
+    "method": "GET",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "aicode.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  },
+  "daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent": {
+    "method": "POST",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "daily-cloudcode-pa.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+      ],
+      [
+        "Content-Length",
+        "<n>"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  }
+}

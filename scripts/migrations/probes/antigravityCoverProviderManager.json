@@ -1,0 +1,131 @@
+{
+  "test": [
+    "src/providers/ui/ProviderManager.menu.test.tsx",
+    "src/providers/ui/ProviderManager.delete.test.tsx",
+    "src/providers/ui/ProviderManager.create.test.tsx",
+    "src/providers/ui/ProviderManager.oauth.test.tsx"
+  ],
+  "source": "src/providers/ui/ProviderManager.tsx",
+  "probes": [
+    {
+      "name": "delete clears xAI OAuth credentials",
+      "comment": "Deleting the xAI OAuth profile must remove the xai entry from secure storage.",
+      "find": "            if (deletedXaiOAuthProfile) {",
+      "replace": "            if (false) {"
+    },
+    {
+      "name": "delete clears Kimi Code OAuth credentials",
+      "comment": "Deleting the Kimi Code OAuth profile must remove the kimiCode entry.",
+      "find": "            if (deletedKimiOAuthProfile) {",
+      "replace": "            if (false) {"
+    },
+    {
+      "name": "a static-key xAI profile keeps the OAuth session",
+      "comment": "Without the apiKey guard, deleting a keyed xAI profile wipes an unrelated OAuth session.",
+      "find": "            targetProfile.baseUrl === DEFAULT_XAI_BASE_URL &&\n            !targetProfile.apiKey &&",
+      "replace": "            targetProfile.baseUrl === DEFAULT_XAI_BASE_URL &&"
+    },
+    {
+      "name": "the xAI clear needs the stored profileId to match",
+      "comment": "An xAI OAuth profile the stored session does not name must keep the session.",
+      "find": "            storedXaiOAuthProfileId === profileId",
+      "replace": "            true"
+    },
+    {
+      "name": "a static-key Kimi profile keeps the OAuth session",
+      "comment": "Without the apiKey guard, deleting a keyed Kimi profile wipes the OAuth session.",
+      "find": "            targetProfile.baseUrl === KIMI_OAUTH_BASE_URL &&\n            !targetProfile.apiKey &&",
+      "replace": "            targetProfile.baseUrl === KIMI_OAUTH_BASE_URL &&"
+    },
+    {
+      "name": "delete clears the GitHub Copilot token",
+      "comment": "Deleting a Copilot profile must remove the githubModels token.",
+      "find": "            if (deletedCopilotProfile) {",
+      "replace": "            if (false) {"
+    },
+    {
+      "name": "delete clears the stored Codex OAuth credentials",
+      "comment": "Deleting the profile the Codex login names must clear the codex entry.",
+      "find": "            if (deletedCodexOAuthProfile) {",
+      "replace": "            if (false) {"
+    },
+    {
+      "name": "delete surfaces credential-clear warnings",
+      "comment": "A refusing store must turn into 'Provider deleted. Warning: ...'.",
+      "find": "                ? `Provider deleted. Warning: ${warnings.join('; ')}.`",
+      "replace": "                ? 'Provider deleted'"
+    },
+    {
+      "name": "deleting the active profile moves the session model",
+      "comment": "The next profile's primary model (or null) must reach AppState.",
+      "find": "            if (wasActiveForSession) {",
+      "replace": "            if (false) {"
+    },
+    {
+      "name": "manage-mode add does not hijack the global active pointer",
+      "comment": "Only the first-run wizard activates what it creates.",
+      "find": "addProviderProfile(payload, { makeActive: mode === 'first-run' })",
+      "replace": "addProviderProfile(payload, { makeActive: true })"
+    },
+    {
+      "name": "a project override keeps the session model on global activation",
+      "comment": "With an override active, the global default change must not touch mainLoopModel.",
+      "find": "      if (!overrideActive) {",
+      "replace": "      if (true) {"
+    },
+    {
+      "name": "project activation writes the project override",
+      "comment": "Set active provider (Project) must not change the global pointer instead.",
+      "find": "      const active = setActiveProviderProfileForProject(profileId)",
+      "replace": "      const active = setActiveProviderProfile(profileId)"
+    },
+    {
+      "name": "clearing the project override drops it",
+      "comment": "The clear entry must remove the project pointer and fall back to global.",
+      "find": "      setActiveProviderProfileForProject(null)",
+      "replace": "      void 0"
+    },
+    {
+      "name": "Codex logout removes the Codex profile",
+      "comment": "Logging out must delete the profile the stored login names.",
+      "find": "                  const result = deleteProviderProfile(codexProfile.id)",
+      "replace": "                  const result = { removed: true, activeProfileId: undefined }"
+    },
+    {
+      "name": "the menu offers Codex logout only with stored credentials",
+      "comment": "The logout entry is gated on stored Codex OAuth credentials.",
+      "find": "      ...(hasStoredCodexOAuthCredentials",
+      "replace": "      ...(false"
+    },
+    {
+      "name": "a Codex login without an account id warns on activation",
+      "comment": "activateCodexOAuthSession reports a missing ChatGPT account id.",
+      "find": "    if (!storedCredentials.accountId) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "xAI re-login updates the existing profile",
+      "comment": "findXaiOAuthProfile must see the current profiles, or a re-login appends a duplicate.",
+      "find": "              getProviderProfiles(),\n              readXaiCredentials()?.profileId,",
+      "replace": "              [],\n              readXaiCredentials()?.profileId,"
+    },
+    {
+      "name": "Vertex Gemini skips model discovery",
+      "comment": "A Vertex base URL lists no models, so the form must go straight to the text step.",
+      "find": "        !(draftProvider === 'gemini' && isVertexGeminiBaseUrl(nextDraft.baseUrl)) &&",
+      "replace": "        true &&"
+    },
+    {
+      "name": "the manual model step drops an unconfirmed preset default",
+      "comment": "goToManualModelStep clears the preset's hardcoded model.",
+      "find": "      const cleared = { ...draft, model: '' }",
+      "replace": "      const cleared = { ...draft }"
+    },
+    {
+      "name": "Anthropic and Custom presets get the custom-headers screen",
+      "comment": "finishAfterModelStep routes those two presets through custom headers before saving.",
+      "find": "    if (pendingPreset === 'anthropic' || pendingPreset === 'custom') {",
+      "replace": "    if (false) {"
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "test": [
+    "src/providers/presets/providerConfig.test.ts",
+    "src/providers/presets/providerConfig.resolve.test.ts",
+    "src/providers/presets/providerProfiles.persistence.test.ts"
+  ],
+  "source": "src/providers/presets/providerConfig.ts",
+  "probes": [
+    {
+      "name": "the 172.16/12 private range widens to all of 172/8",
+      "comment": "isPrivateIpv4Address bounds the second octet to 16-31; 172.32.0.1 must stay non-local.",
+      "find": "(octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)",
+      "replace": "(octets[0] === 172)"
+    },
+    {
+      "name": "IPv6 unique-local addresses stop counting as local",
+      "comment": "fc00::/7 is private; [fd12::1] must read as local.",
+      "find": "return (prefix & 0xfe00) === 0xfc00 || (prefix & 0xffc0) === 0xfe80",
+      "replace": "return (prefix & 0xffc0) === 0xfe80"
+    },
+    {
+      "name": "the Ollama port no longer marks an endpoint as Ollama",
+      "comment": "localhost:11434 with tools must attempt the toolless retry.",
+      "find": "if (parsed.port === '11434') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "[::1] stops retrying on 127.0.0.1",
+      "comment": "A ::1 base URL must add 127.0.0.1 candidates.",
+      "find": "if (hostname === 'localhost' || hostname === '::1') {",
+      "replace": "if (hostname === 'localhost') {"
+    },
+    {
+      "name": "GitHub Models subdomains read as custom",
+      "comment": "Any *.github.ai host is the Models endpoint.",
+      "find": "if (hostname === 'models.github.ai' || hostname.endsWith('.github.ai')) {",
+      "replace": "if (hostname === 'models.github.ai') {"
+    },
+    {
+      "name": "Copilot keeps the vendor prefix",
+      "comment": "normalizeGithubCopilotModel strips openai/ from openai/gpt-4.1.",
+      "find": "return segment.slice(slashIndex + 1)",
+      "replace": "return segment"
+    },
+    {
+      "name": "a cooling-down stored Codex token is used without checking auth.json",
+      "comment": "After a refresh failure the default auth.json must be preferred.",
+      "find": "isCodexRefreshFailureCoolingDown(storedCredentials)",
+      "replace": "false"
+    },
+    {
+      "name": "auth.json credentials lose the stored account id",
+      "comment": "When auth.json has no account id the stored one must carry over.",
+      "find": "resolvedAuthJsonCredentials.accountId ??\n          resolvedStoredCredentials.accountId,",
+      "replace": "resolvedAuthJsonCredentials.accountId ??\n          undefined,"
+    },
+    {
+      "name": "profiles accept reasoningEffort max",
+      "comment": "sanitizeReasoningEffort keeps only low/medium/high/xhigh.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "if (value === 'low' || value === 'medium' || value === 'high' || value === 'xhigh') {",
+      "replace": "if (typeof value === 'string') {"
+    },
+    {
+      "name": "blank custom header values survive sanitization",
+      "comment": "A header whose value trims to empty must be dropped.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "if (key.length > 0 && val.length > 0) {",
+      "replace": "if (key.length > 0) {"
+    },
+    {
+      "name": "anthropic profiles also require a model",
+      "comment": "An anthropic profile with an empty model is valid.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "const needsModel = provider !== 'anthropic'",
+      "replace": "const needsModel = true"
+    },
+    {
+      "name": "duplicate profile ids are both kept",
+      "comment": "sanitizeProfiles keeps the first of two profiles sharing an id.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "if (!normalized || seen.has(normalized.id)) {",
+      "replace": "if (!normalized) {"
+    },
+    {
+      "name": "the gcloud Gemini preset loses its name",
+      "comment": "getProviderPresetDefaults('gemini-adc') is pinned field by field.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "name: 'Google Gemini (gcloud)',",
+      "replace": "name: 'Google Gemini',"
+    },
+    {
+      "name": "a resolving project override is ignored",
+      "comment": "getActiveProviderProfile prefers a project override that points at a stored profile.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "if (match) return match",
+      "replace": "if (match) void 0"
+    },
+    {
+      "name": "updating the active profile keeps the flat model cache",
+      "comment": "updateProviderProfile must clear openaiAdditionalModelOptionsCache when the profile is active.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "const updatedProfileIsActive = nextActiveId === profileId",
+      "replace": "const updatedProfileIsActive = false"
+    },
+    {
+      "name": "switching the project override keeps the stale per-project model",
+      "comment": "setActiveProviderProfileForProject drops activeModelForProject when the target changes.",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "if (current.activeProviderProfileId !== profileId) {",
+      "replace": "if (false) {"
+    }
+  ]
+}

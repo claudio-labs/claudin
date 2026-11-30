@@ -1,0 +1,51 @@
+{
+  "claude-opus-4-6-thinking": {
+    "maxOutputTokens": 64000,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 1024
+    }
+  },
+  "claude-sonnet-4-6": {
+    "maxOutputTokens": 64000,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 1024
+    }
+  },
+  "gemini-4-hydrogen-xhigh": {
+    "maxOutputTokens": 262144,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": 100
+    }
+  },
+  "gemini-4-hydrogen-medium": {
+    "maxOutputTokens": 262144,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "MEDIUM"
+    }
+  },
+  "gemini-4-hydrogen-low": {
+    "maxOutputTokens": 262144,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "LOW"
+    }
+  },
+  "gpt-oss-120b-medium": {
+    "maxOutputTokens": 32768,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 8192
+    }
+  },
+  "gemini-4-hydrogen-high": {
+    "maxOutputTokens": 262144,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingLevel": "HIGH"
+    }
+  }
+}

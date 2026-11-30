@@ -9,11 +9,16 @@ import {
 import { useCodexOAuthFlow } from 'src/providers/ui/useCodexOAuthFlow.js'
 import { useXaiOAuthFlow } from 'src/providers/ui/useXaiOAuthFlow.js'
 import { useKimiOAuthFlow } from 'src/providers/ui/useKimiOAuthFlow.js'
+import {
+  useAntigravityOAuthFlow,
+  type AntigravityLogin,
+  type AntigravityOAuthFlowDependencies,
+} from 'src/providers/ui/useAntigravityOAuthFlow.js'
 import { getDisplayPath } from 'src/shared/fs/file.js'
 
-// The three OAuth setup screens `/provider` can land on. Each one drives a
-// single provider's OAuth flow hook (Codex's browser callback, xAI's and
-// Kimi's device codes) and renders only that flow's waiting and error states;
+// The OAuth setup screens `/provider` can land on. Each one drives a single
+// provider's OAuth flow hook (Codex's and Antigravity's browser callbacks,
+// xAI's and Kimi's device codes) and renders only that flow's waiting and error states;
 // the tokens go straight back to ProviderManager through `onConfigured`, so
 // none of them owns provider state of its own.
 
@@ -134,6 +139,67 @@ export function CodexOAuthSetup({
         onCancel={onBack}
       />
       <Text dimColor>Press Esc to cancel and go back.</Text>
+    </Box>
+  )
+}
+
+/** Google sign-in for Antigravity; the login comes back with its Code Assist project. */
+export function AntigravityOAuthSetup({
+  onBack,
+  onConfigured,
+  deps,
+}: {
+  onBack: () => void
+  onConfigured: (login: AntigravityLogin) => void | Promise<void>
+  deps?: AntigravityOAuthFlowDependencies
+}): React.ReactNode {
+  const status = useAntigravityOAuthFlow({ onAuthenticated: onConfigured, deps })
+  // A Select, not a Global keybinding: confirm:no is not bound in Global, so
+  // only a focused Select hears Esc on this screen.
+  const back = (
+    <Select
+      options={[{ value: 'back', label: 'Back', description: 'Cancel and return to provider presets' }]}
+      onChange={onBack}
+      onCancel={onBack}
+      visibleOptionCount={1}
+    />
+  )
+
+  if (status.state === 'error') {
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Text color="error" bold>
+          Antigravity sign-in failed
+        </Text>
+        <Text>{status.message}</Text>
+        <Text dimColor>Press Enter or Esc to go back.</Text>
+        {back}
+      </Box>
+    )
+  }
+
+  return (
+    <Box flexDirection="column" gap={1}>
+      <Text color="remember" bold>
+        Google Antigravity
+      </Text>
+      <Text>Sign in with your Google account in the browser to use your Antigravity quota.</Text>
+      {status.state === 'starting' ? (
+        <Text dimColor>Starting the local callback...</Text>
+      ) : status.state === 'checking' ? (
+        <Text dimColor>Signed in. Loading your Antigravity account...</Text>
+      ) : status.browserOpened === false ? (
+        <>
+          <Text color="warning">Browser did not open automatically. Visit this URL to continue:</Text>
+          <Text>{status.authUrl}</Text>
+        </>
+      ) : (
+        <>
+          <Text dimColor>Finish the Google sign-in in the browser and this setup completes on its own.</Text>
+          <Text>{status.authUrl}</Text>
+        </>
+      )}
+      {back}
     </Box>
   )
 }
