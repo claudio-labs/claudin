@@ -130,6 +130,8 @@ export const BREAK_TOKENS = 2048
 // Sonnet 5 its COST_TIER_2_10 (src/providers/usage/modelCost.ts); on the smoke
 // run the Opus row reproduced both CLIs' own total_cost_usd to the last digit,
 // so the arms are priced by one table instead of by each CLI's opinion of itself.
+// Gemini 3 Flash is modelCost.ts's row too: Google charges no write premium
+// (implicit caching bills a write as input) and has no TTL tiers.
 // ---------------------------------------------------------------------------
 
 type Price = { in: number; out: number; w5m: number; w1h: number; read: number }
@@ -139,6 +141,7 @@ const PRICES: Array<[RegExp, Price]> = [
   [/opus/, { in: 5, out: 25, w5m: 6.25, w1h: 10, read: 0.5 }],
   [/sonnet/, { in: 3, out: 15, w5m: 3.75, w1h: 6, read: 0.3 }],
   [/haiku/, { in: 1, out: 5, w5m: 1.25, w1h: 2, read: 0.1 }],
+  [/gemini-3-flash/, { in: 0.5, out: 3, w5m: 0.5, w1h: 0.5, read: 0.05 }],
 ]
 
 type Usage = { in: number; out: number; cR: number; cW: number; cW5m: number; cW1h: number }
