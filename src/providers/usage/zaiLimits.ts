@@ -8,11 +8,12 @@
 import {
   readZaiCredentialsAsync,
   refreshZaiAccessTokenIfNeeded,
+  type ZaiCredentialBlob,
   ZaiSessionExpiredError,
 } from 'src/providers/oauth/zaiCredentials.js'
 import { buildZaiBizHeaders } from 'src/providers/oauth/zaiHeaders.js'
 import { readZaiEnvelope } from 'src/providers/oauth/zaiOAuth.js'
-import { ZAI_QUOTA_LIMIT_URL } from 'src/providers/oauth/zaiOAuthShared.js'
+import { asRecord, ZAI_QUOTA_LIMIT_URL, ZAI_REQUEST_TIMEOUT_MS } from 'src/providers/oauth/zaiOAuthShared.js'
 import type { ResolvedProvider } from 'src/providers/presets/activeProvider.js'
 import type { ProviderLimits, UsageLimitRow } from 'src/providers/usage/limitRows.js'
 
@@ -35,15 +36,15 @@ export async function fetchZaiQuota(accessToken: string, fetchImpl: typeof fetch
   const response = await fetchImpl(ZAI_QUOTA_LIMIT_URL, {
     method: 'GET',
     headers: buildZaiBizHeaders(accessToken),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(ZAI_REQUEST_TIMEOUT_MS),
   })
-  const data = (await readZaiEnvelope(response, 'Z.ai quota')) as { level?: unknown; limits?: unknown } | undefined
+  const data = asRecord(await readZaiEnvelope(response, 'Z.ai quota'))
   const limits: ZaiQuotaLimit[] = []
   for (const raw of Array.isArray(data?.limits) ? data.limits : []) {
-    const limit = raw as Record<string, unknown>
-    const unit = asNumber(limit.unit)
-    const percentage = asNumber(limit.percentage)
-    if (unit === undefined || percentage === undefined) continue
+    const limit = asRecord(raw)
+    const unit = asNumber(limit?.unit)
+    const percentage = asNumber(limit?.percentage)
+    if (!limit || unit === undefined || percentage === undefined) continue
     limits.push({
       type: typeof limit.type === 'string' ? limit.type : '',
       unit,
@@ -97,7 +98,7 @@ export async function fetchZaiLimits(
   if (profile.apiKey) {
     return { rows: [], message: 'Log in with Z.ai in /provider to see the Coding Plan quota.' }
   }
-  let session
+  let session: ZaiCredentialBlob | undefined
   try {
     session = (await deps.refresh()).credentials ?? (await deps.readCredentials())
   } catch (error) {

@@ -9,8 +9,10 @@
  * `CLAUDIN_ZAI_ZCODE_VERSION` overrides the ZCode version every hop advertises.
  */
 
+import { decodeJwtExpiry } from 'src/platform/bridge/jwtUtils.js'
+
 export const ZCODE_ORIGIN = 'https://zcode.z.ai'
-export const ZAI_API_ORIGIN = 'https://api.z.ai'
+const ZAI_API_ORIGIN = 'https://api.z.ai'
 
 export const ZAI_OAUTH_CLI_INIT_URL = `${ZCODE_ORIGIN}/api/v1/oauth/cli/init`
 export const ZAI_OAUTH_CLI_POLL_URL = `${ZCODE_ORIGIN}/api/v1/oauth/cli/poll`
@@ -26,7 +28,7 @@ export const ZAI_CODING_PLAN_BASE_URL = 'https://api.z.ai/api/coding/paas/v4'
 /** ZCode's Coding Plan models (its CDN provider config, revision 48), primary first. */
 export const ZAI_CODING_PLAN_MODEL_LIST = 'glm-5.4, glm-5.3, glm-5.3-flash'
 
-export const ZCODE_VERSION_DEFAULT = '4.0.0'
+const ZCODE_VERSION_DEFAULT = '4.0.0'
 /** The API key ZCode creates in the account's project and mints access tokens from. */
 export const ZCODE_API_KEY_NAME = 'zcode-api-key'
 export const ZCODE_CLIENT_TYPE = 'zcode'
@@ -35,11 +37,17 @@ export const ZAI_CODING_PLAN_USAGE_SCENE = 1
 /** The names Z.ai gives an account's default organization and project. */
 export const ZAI_DEFAULT_ORGANIZATION_NAME = '默认机构'
 export const ZAI_DEFAULT_PROJECT_NAME = '默认项目'
+/** Every Z.ai request gives up after this long. */
+export const ZAI_REQUEST_TIMEOUT_MS = 15_000
 
 export function asTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
   return trimmed ? trimmed : undefined
+}
+
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
 }
 
 export function getZcodeVersion(env: NodeJS.ProcessEnv = process.env): string {
@@ -51,12 +59,6 @@ export function zaiApiKeysUrl(location: { organizationId: string; projectId: str
 }
 
 export function parseJwtExpiryMs(token: string): number | undefined {
-  const payload = token.split('.')[1]
-  if (!payload) return undefined
-  try {
-    const exp = (JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { exp?: unknown }).exp
-    return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : undefined
-  } catch {
-    return undefined
-  }
+  const exp = decodeJwtExpiry(token)
+  return exp === null || !Number.isFinite(exp) ? undefined : exp * 1000
 }

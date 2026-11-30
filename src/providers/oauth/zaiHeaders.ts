@@ -82,7 +82,7 @@ function clientLocale(): { language: string; timezone: string } {
 }
 
 /** ZCode's User-Agent on the login host. */
-export function getZcodeUserAgent(): string {
+function getZcodeUserAgent(): string {
   return `ZCode/${getZcodeVersion()}`
 }
 

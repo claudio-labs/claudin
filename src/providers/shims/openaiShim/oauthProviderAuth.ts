@@ -177,11 +177,13 @@ export function dropHeadersInPlace(
  * trace ids, main or sub-agent), with the drop list applied. A profile no
  * provider claims passes through untouched.
  */
+type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+
 export function withOAuthWebAuth(
-  fetchImpl: typeof fetch | undefined,
+  fetchImpl: FetchLike | undefined,
   profile: ResolvedProvider | null,
-): typeof fetch {
-  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+): FetchLike {
+  return async (input, init) => {
     const send = fetchImpl ?? globalThis.fetch
     const auth = await resolveOAuthProviderAuth(profile)
     if (!auth.accessToken && !auth.userAgent && !auth.deviceHeaders) return send(input, init)
@@ -191,7 +193,7 @@ export function withOAuthWebAuth(
     for (const [name, value] of Object.entries(auth.deviceHeaders ?? {})) headers.set(name, value)
     for (const name of auth.dropHeaders ?? []) headers.delete(name)
     return send(input, { ...init, headers })
-  }) as typeof fetch
+  }
 }
 
 /**

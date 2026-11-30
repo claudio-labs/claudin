@@ -22,7 +22,7 @@ import { isBareMode } from 'src/shared/envUtils.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 
-export const ZAI_STORAGE_KEY = 'zaiCodingPlan' as const
+const ZAI_STORAGE_KEY = 'zaiCodingPlan' as const
 const ZAI_TOKEN_REFRESH_SKEW_MS = 120_000
 // Each request reads the session; on Linux a secure-storage read spawns `secret-tool`.
 const ZAI_CREDENTIAL_CACHE_TTL_MS = 30_000

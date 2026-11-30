@@ -18,6 +18,7 @@
 import { randomBytes } from 'crypto'
 import { buildZaiBizHeaders, buildZcodeHostHeaders } from 'src/providers/oauth/zaiHeaders.js'
 import {
+  asRecord,
   asTrimmedString,
   getZcodeVersion,
   parseJwtExpiryMs,
@@ -29,12 +30,12 @@ import {
   ZAI_OAUTH_CLI_INIT_URL,
   ZAI_OAUTH_CLI_POLL_URL,
   ZAI_OAUTH_PROVIDER,
+  ZAI_REQUEST_TIMEOUT_MS,
   zaiApiKeysUrl,
   ZCODE_API_KEY_NAME,
   ZCODE_CLIENT_TYPE,
 } from 'src/providers/oauth/zaiOAuthShared.js'
 
-const REQUEST_TIMEOUT_MS = 15_000
 const DEFAULT_POLL_INTERVAL_MS = 2_000
 const MIN_POLL_INTERVAL_MS = 1_000
 const DEFAULT_LOGIN_WINDOW_MS = 5 * 60 * 1000
@@ -76,12 +77,8 @@ export type ZaiToken = { token: string; expiresAt: number }
 export type ZaiProjectKey = { organizationId: string; projectId: string; apiKeyId: string }
 
 function signalWithTimeout(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(ZAI_REQUEST_TIMEOUT_MS)
   return signal ? AbortSignal.any([signal, timeout]) : timeout
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
 }
 
 /**

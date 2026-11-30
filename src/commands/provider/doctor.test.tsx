@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, tes
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { ZaiDoctorDeps } from 'src/commands/provider/doctor.js'
 import type { ResolvedProvider } from 'src/providers/presets/activeProvider.js'
 
 // Capture real modules first so the mock spreads carry every export. Following
@@ -1133,7 +1134,6 @@ describe('runProviderDoctor — Antigravity profile', () => {
 })
 
 describe('runProviderDoctor — Z.ai login', () => {
-  type ZaiDeps = NonNullable<Parameters<typeof runProviderDoctor>[0]>['zai'] & {}
   const SESSION = {
     businessToken: 'b',
     businessExpiresAt: Date.now() + 100.5 * 86_400_000,
@@ -1148,7 +1148,7 @@ describe('runProviderDoctor — Z.ai login', () => {
     profile({ transport: 'openai_compat', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.4', apiKey })
   const quota = { level: 'pro', limits: [{ type: 'CREDIT_LIMIT', unit: 3, number: 5, percentage: 12 }] }
 
-  function deps(overrides: Partial<ZaiDeps> = {}): ZaiDeps {
+  function deps(overrides: Partial<ZaiDoctorDeps> = {}): ZaiDoctorDeps {
     return {
       refresh: async () => ({ refreshed: false, credentials: SESSION }),
       readCredentials: async () => SESSION,
