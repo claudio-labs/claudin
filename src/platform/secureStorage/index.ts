@@ -55,6 +55,22 @@ export interface SecureStorageData {
    * logout and share the credential store's lifecycle.
    */
   kimiDeviceId?: string
+  /** The Z.ai Coding Plan session (src/providers/oauth/zaiCredentials.ts). */
+  zaiCodingPlan?: {
+    businessToken: string
+    businessExpiresAt: number
+    organizationId: string
+    projectId: string
+    apiKeyId: string
+    accessToken: string
+    expiresAt: number
+    userId?: string
+    email?: string
+    profileId?: string
+    lastRefreshAt?: number
+  }
+  /** ZCode's per-install `X-Device-Mid`, kept across logins like `kimiDeviceId`. */
+  zaiDeviceMid?: string
   mcpOAuth?: Record<
     string,
     {
