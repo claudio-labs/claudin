@@ -34,7 +34,7 @@ function sse(events: unknown[]): Response {
 
 async function collect(response: Response, reply?: GeminiReplyContext): Promise<Event[]> {
   const events: Event[] = []
-  for await (const event of geminiStreamToAnthropic(response, MODEL, reply)) events.push(event as Event)
+  for await (const event of geminiStreamToAnthropic(response, MODEL, reply)) events.push(event as unknown as Event)
   return events
 }
 
