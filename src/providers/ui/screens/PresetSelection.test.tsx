@@ -248,11 +248,12 @@ describe('PresetSelectionScreen composition', () => {
 })
 
 describe('PresetSelectionScreen routing', () => {
-  test('the four hand-off presets open a screen instead of seeding a draft', async () => {
+  test('the five hand-off presets open a screen instead of seeding a draft', async () => {
     const cases: Array<[string, string, Screen]> = [
       ['Codex', 'Codex OAuth', 'codex-oauth'],
       ['Grok', 'xAI / Grok (OAuth)', 'xai-oauth'],
       ['Moonshot', 'Moonshot AI', 'kimi-auth-choice'],
+      ['Z.AI', 'Z.AI (GLM Coding Plan)', 'zai-auth-choice'],
       ['Copilot', 'GitHub Copilot', 'github-onboard'],
     ]
 

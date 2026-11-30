@@ -10,6 +10,11 @@ import { useCodexOAuthFlow } from 'src/providers/ui/useCodexOAuthFlow.js'
 import { useXaiOAuthFlow } from 'src/providers/ui/useXaiOAuthFlow.js'
 import { useKimiOAuthFlow } from 'src/providers/ui/useKimiOAuthFlow.js'
 import {
+  useZaiOAuthFlow,
+  type ZaiOAuthFlowDependencies,
+} from 'src/providers/ui/useZaiOAuthFlow.js'
+import type { ZaiSession } from 'src/providers/oauth/zaiOAuth.js'
+import {
   useAntigravityOAuthFlow,
   type AntigravityLogin,
   type AntigravityOAuthFlowDependencies,
@@ -18,7 +23,8 @@ import { getDisplayPath } from 'src/shared/fs/file.js'
 
 // The OAuth setup screens `/provider` can land on. Each one drives a single
 // provider's OAuth flow hook (Codex's and Antigravity's browser callbacks,
-// xAI's and Kimi's device codes) and renders only that flow's waiting and error states;
+// xAI's and Kimi's device codes, Z.ai's polled login) and renders only that flow's
+// waiting and error states;
 // the tokens go straight back to ProviderManager through `onConfigured`, so
 // none of them owns provider state of its own.
 
@@ -344,6 +350,68 @@ export function XaiOAuthSetup({
         </>
       )}
       <Text dimColor>Press Esc to cancel and go back.</Text>
+    </Box>
+  )
+}
+
+/** The Z.ai login in the browser; it comes back as a Coding Plan session. */
+export function ZaiOAuthSetup({
+  onBack,
+  onConfigured,
+  deps,
+}: {
+  onBack: () => void
+  onConfigured: (
+    session: ZaiSession,
+    persistCredentials: (options?: { profileId?: string }) => void,
+  ) => void | Promise<void>
+  deps?: ZaiOAuthFlowDependencies
+}): React.ReactNode {
+  const status = useZaiOAuthFlow({ onAuthenticated: onConfigured, deps })
+  // A Select, not a Global keybinding: confirm:no is not bound in Global, so
+  // only a focused Select hears Esc on this screen.
+  const back = (
+    <Select
+      options={[{ value: 'back', label: 'Back', description: 'Cancel and return to the Z.AI choices' }]}
+      onChange={onBack}
+      onCancel={onBack}
+      visibleOptionCount={1}
+    />
+  )
+
+  if (status.state === 'error') {
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Text color="error" bold>
+          Z.ai login failed
+        </Text>
+        <Text>{status.message}</Text>
+        <Text dimColor>Press Enter or Esc to go back.</Text>
+        {back}
+      </Box>
+    )
+  }
+
+  return (
+    <Box flexDirection="column" gap={1}>
+      <Text color="remember" bold>
+        Z.AI · GLM Coding Plan
+      </Text>
+      <Text>Log in with your Z.ai account in the browser to use your Coding Plan.</Text>
+      {status.state === 'starting' ? (
+        <Text dimColor>Starting the Z.ai login...</Text>
+      ) : status.browserOpened === false ? (
+        <>
+          <Text color="warning">Browser did not open automatically. Visit this URL to continue:</Text>
+          <Text>{status.authorizeUrl}</Text>
+        </>
+      ) : (
+        <>
+          <Text dimColor>Finish the Z.ai login in the browser and this setup completes on its own.</Text>
+          <Text>{status.authorizeUrl}</Text>
+        </>
+      )}
+      {back}
     </Box>
   )
 }

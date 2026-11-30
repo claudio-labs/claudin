@@ -1,6 +1,10 @@
 import type { ProviderProfile } from 'src/platform/config/config.js'
 import { makeFavoritesAdapter } from 'src/providers/favorites/favorites.js'
 import { KIMI_CODE_MODEL_LIST } from 'src/providers/oauth/kimiOAuthShared.js'
+import {
+  ZAI_CODING_PLAN_BASE_URL,
+  ZAI_CODING_PLAN_MODEL_LIST,
+} from 'src/providers/oauth/zaiOAuthShared.js'
 import type {
   CloudExtrasField,
   DraftField,
@@ -78,6 +82,13 @@ export const ANTIGRAVITY_PROVIDER_MODEL = 'gemini-4-hydrogen'
 export const KIMI_OAUTH_PROVIDER_NAME = 'Moonshot AI'
 export const KIMI_OAUTH_PROVIDER_MODEL = KIMI_CODE_MODEL_LIST
 export const KIMI_OAUTH_BASE_URL = 'https://api.kimi.com/coding/v1'
+
+// Z.ai Coding Plan login (ZCode's flow, src/providers/oauth/zaiOAuth.ts):
+// openai_compat on the same Coding Plan URL as the API-key preset, told apart
+// from it by having no key.
+export const ZAI_OAUTH_PROVIDER_NAME = 'Z.AI (GLM Coding Plan)'
+export const ZAI_OAUTH_PROVIDER_MODEL = ZAI_CODING_PLAN_MODEL_LIST
+export const ZAI_OAUTH_BASE_URL = ZAI_CODING_PLAN_BASE_URL
 
 /** A profile id is already the favorites key, so every row can be starred. */
 export const PROFILE_FAVORITES = makeFavoritesAdapter<string>(

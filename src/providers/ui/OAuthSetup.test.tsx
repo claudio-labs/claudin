@@ -32,8 +32,11 @@ import {
   CodexOAuthSetup,
   KimiOAuthSetup,
   XaiOAuthSetup,
+  ZaiOAuthSetup,
 } from 'src/providers/ui/OAuthSetup.js'
 import type { AntigravityOAuthFlowDependencies } from 'src/providers/ui/useAntigravityOAuthFlow.js'
+import type { ZaiOAuthFlowDependencies } from 'src/providers/ui/useZaiOAuthFlow.js'
+import type { ZaiSession } from 'src/providers/oauth/zaiOAuth.js'
 import {
   lastFrame,
   mountHook,
@@ -1010,6 +1013,212 @@ describe('AntigravityOAuthSetup', () => {
       try {
         const frame = flat(await ui.waitForFrame('Antigravity sign-in failed'))
         expect(frame).toContain('Antigravity sign-in is unavailable in --bare because secure storage is disabled.')
+        if (key === 'Enter') await ui.press(ENTER)
+        else await ui.pressEscape()
+        await waitForCondition(() => onBack.mock.calls.length > 0, { label: 'onBack' })
+      } finally {
+        await ui.cleanup()
+      }
+      expect(onBack).toHaveBeenCalledTimes(1)
+    })
+  }
+})
+
+// ZaiOAuthSetup takes the flow's `deps` too: the login, the browser and the
+// store are stand-ins, so nothing reaches zcode.z.ai or a real vault.
+describe('ZaiOAuthSetup', () => {
+  const AUTH_URL = 'https://chat.z.ai/api/oauth/authorize?client_id=c&state=s'
+  const SESSION: ZaiSession = {
+    businessToken: 'business',
+    businessExpiresAt: 2_000_000_000_000,
+    organizationId: 'org',
+    projectId: 'proj',
+    apiKeyId: 'key',
+    accessToken: 'access',
+    expiresAt: 2_000_000_000_000,
+  }
+
+  type Control = {
+    deps: ZaiOAuthFlowDependencies
+    started: Promise<(url: string) => Promise<void>>
+    finish: { resolve: (session: ZaiSession) => void; reject: (error: unknown) => void }
+    saved: Array<Record<string, unknown>>
+    cleanups: () => number
+  }
+
+  function control(options?: { browserOpened?: boolean | 'pending'; bare?: boolean; saveFails?: boolean }): Control {
+    const started = deferred<(url: string) => Promise<void>>()
+    let resolveLogin!: (session: ZaiSession) => void
+    let rejectLogin!: (error: unknown) => void
+    const login = new Promise<ZaiSession>((res, rej) => {
+      resolveLogin = res
+      rejectLogin = rej
+    })
+    const launch = deferred<boolean>()
+    const saved: Array<Record<string, unknown>> = []
+    let cleanups = 0
+    const service = {
+      startLogin: async (onAuthorizeUrl: (url: string) => void | Promise<void>) => {
+        started.resolve(async url => {
+          await onAuthorizeUrl(url)
+        })
+        return login
+      },
+      cleanup: () => {
+        cleanups++
+      },
+    }
+    return {
+      deps: {
+        createOAuthService: () => service,
+        saveZaiCredentials: blob => {
+          saved.push(blob)
+          return options?.saveFails ? { success: false, warning: 'vault locked' } : { success: true }
+        },
+        openBrowser: async () =>
+          options?.browserOpened === 'pending' ? launch.promise : (options?.browserOpened ?? true),
+        isBareMode: () => options?.bare ?? false,
+      },
+      started: started.promise,
+      finish: { resolve: resolveLogin, reject: rejectLogin },
+      saved,
+      cleanups: () => cleanups,
+    }
+  }
+
+  test('starting: the title, the explanation and Back, before the login URL', async () => {
+    const c = control()
+    const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      const frame = flat(await ui.waitForFrame('Starting the Z.ai login...'))
+      expect(frame).toContain('Z.AI · GLM Coding Plan')
+      expect(frame).toContain('Log in with your Z.ai account in the browser to use your Coding Plan.')
+      expect(frame).toContain('Cancel and return to the Z.AI choices')
+      expect(frame).not.toContain(AUTH_URL)
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('waiting with the browser opened shows the hint and the URL', async () => {
+    const c = control({ browserOpened: true })
+    const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      await (await c.started)(AUTH_URL)
+      const frame = flat(await ui.waitForFrame('Finish the Z.ai login'))
+      expect(frame).toContain('Finish the Z.ai login in the browser and this setup completes on its own.')
+      expect(frame).toContain(AUTH_URL)
+      expect(frame).not.toContain('Browser did not open automatically')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('waiting while the launch has not answered reads like the opened case', async () => {
+    const c = control({ browserOpened: 'pending' })
+    const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      void (await c.started)(AUTH_URL)
+      const frame = flat(await ui.waitForFrame('Finish the Z.ai login'))
+      expect(frame).toContain(AUTH_URL)
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('waiting with the browser not opened says so and prints the URL', async () => {
+    const c = control({ browserOpened: false })
+    const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      await (await c.started)(AUTH_URL)
+      const frame = flat(await ui.waitForFrame('Browser did not open automatically'))
+      expect(frame).toContain('Browser did not open automatically. Visit this URL to continue:')
+      expect(frame).toContain(AUTH_URL)
+      expect(frame).not.toContain('Finish the Z.ai login')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('a finished login reaches onConfigured, whose persist stores it under the profile id', async () => {
+    const c = control()
+    const onConfigured = mock(async (_session: ZaiSession, persist: (o?: { profileId?: string }) => void) => {
+      persist({ profileId: 'profile-zai' })
+    })
+    const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={onConfigured} deps={c.deps} />)
+    try {
+      await (await c.started)(AUTH_URL)
+      c.finish.resolve(SESSION)
+      await waitForCondition(() => onConfigured.mock.calls.length > 0, { label: 'onConfigured' })
+    } finally {
+      await ui.cleanup()
+    }
+    expect(onConfigured.mock.calls[0]?.[0]).toEqual(SESSION)
+    expect(c.saved).toEqual([{ ...SESSION, profileId: 'profile-zai' }])
+  })
+
+  test('a session the vault refuses lands on the failure screen with its warning', async () => {
+    const c = control({ saveFails: true })
+    const ui = await mountScreen(
+      <ZaiOAuthSetup onBack={() => {}} onConfigured={async (_s, persist) => persist()} deps={c.deps} />,
+    )
+    try {
+      await (await c.started)(AUTH_URL)
+      c.finish.resolve(SESSION)
+      const frame = flat(await ui.waitForFrame('Z.ai login failed'))
+      expect(frame).toContain('vault locked')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('an error shows the failure screen with the message', async () => {
+    const c = control()
+    const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    try {
+      await c.started
+      c.finish.reject(new Error('Z.ai login expired before it finished. Try again.'))
+      const frame = flat(await ui.waitForFrame('Z.ai login failed'))
+      expect(frame).toContain('Z.ai login expired before it finished. Try again.')
+      expect(frame).toContain('Press Enter or Esc to go back.')
+      expect(frame).not.toContain('Z.AI · GLM Coding Plan')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('leaving the screen cancels the login', async () => {
+    const c = control()
+    const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    await c.started
+    await ui.cleanup()
+    expect(c.cleanups()).toBe(1)
+  })
+
+  for (const key of ['Enter', 'Esc'] as const) {
+    test(`${key} on the waiting screen calls onBack once`, async () => {
+      const c = control()
+      const onBack = mock(() => {})
+      const ui = await mountScreen(<ZaiOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+      try {
+        await (await c.started)(AUTH_URL)
+        await ui.waitForFrame('Finish the Z.ai login')
+        if (key === 'Enter') await ui.press(ENTER)
+        else await ui.pressEscape()
+        await waitForCondition(() => onBack.mock.calls.length > 0, { label: 'onBack' })
+      } finally {
+        await ui.cleanup()
+      }
+      expect(onBack).toHaveBeenCalledTimes(1)
+    })
+
+    test(`${key} on the error screen calls onBack once`, async () => {
+      const c = control({ bare: true })
+      const onBack = mock(() => {})
+      const ui = await mountScreen(<ZaiOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+      try {
+        const frame = flat(await ui.waitForFrame('Z.ai login failed'))
+        expect(frame).toContain('Z.ai login is unavailable in --bare because secure storage is disabled.')
         if (key === 'Enter') await ui.press(ENTER)
         else await ui.pressEscape()
         await waitForCondition(() => onBack.mock.calls.length > 0, { label: 'onBack' })

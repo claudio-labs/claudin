@@ -7,7 +7,10 @@ import type {
   AtomicChatReadiness,
   OllamaGenerationReadiness,
 } from 'src/providers/presets/providerDiscovery.js'
-import { KIMI_OAUTH_BASE_URL } from 'src/providers/ui/providerManagerConstants.js'
+import {
+  KIMI_OAUTH_BASE_URL,
+  ZAI_OAUTH_BASE_URL,
+} from 'src/providers/ui/providerManagerConstants.js'
 import { redactUrlForDisplay } from 'src/shared/urlRedaction.js'
 
 export function describeAtomicChatSelectionIssue(
@@ -103,6 +106,25 @@ export function findKimiOAuthProfile(
       profile.provider === 'openai' &&
       profile.baseUrl === KIMI_OAUTH_BASE_URL &&
       !profile.apiKey,
+  )
+}
+
+/**
+ * Locate the Z.ai login's profile so a re-login UPDATES it. The API-key preset
+ * sits on the same URL, so even the stored id only counts for a keyless profile:
+ * a re-login must never take over the user's key profile.
+ */
+export function findZaiOAuthProfile(
+  profiles: ProviderProfile[],
+  profileId?: string,
+): ProviderProfile | undefined {
+  const isLogin = (profile: ProviderProfile) =>
+    profile.provider === 'openai' &&
+    profile.baseUrl === ZAI_OAUTH_BASE_URL &&
+    !profile.apiKey
+  return (
+    (profileId ? profiles.find(profile => profile.id === profileId && isLogin(profile)) : undefined) ??
+    profiles.find(isLogin)
   )
 }
 

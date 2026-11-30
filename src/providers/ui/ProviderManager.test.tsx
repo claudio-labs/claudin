@@ -1416,6 +1416,10 @@ test('ProviderManager manual model step starts empty from a preset, keeps the va
   )
   await navigateToPreset(mounted.stdin, 'Z.AI (GLM Coding Plan)')
   mounted.stdin.write('\r')
+  // Z.AI asks how to sign in first; the API key takes the preset form.
+  await waitForFrameOutput(mounted.getOutput, frame => frame.includes('Z.AI — choose authentication'))
+  await pressUntilFocused(mounted.stdin, mounted.getOutput, 'j', 'Use API key')
+  await confirmFocusedRow(mounted.stdin, mounted.getOutput, 'Use API key')
 
   await waitForFrameOutput(
     mounted.getOutput,
