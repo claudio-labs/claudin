@@ -140,6 +140,21 @@ describe('pollZaiLogin', () => {
     pollIntervalMs: 2000,
   }
 
+  // A clock the fake sleep moves: a poll that misses its exit ends at expiry
+  // instead of looping on real timers.
+  function fakeClock(): { now: () => number; sleep: (ms: number) => Promise<void>; sleeps: number[] } {
+    let clock = 0
+    const sleeps: number[] = []
+    return {
+      now: () => clock,
+      sleep: async ms => {
+        sleeps.push(ms)
+        clock += ms
+      },
+      sleeps,
+    }
+  }
+
   test('waits through pending and returns the Z.ai token on ready', async () => {
     const answers = [
       { code: 0, data: { status: 'pending' } },
@@ -153,16 +168,10 @@ describe('pollZaiLogin', () => {
         },
       },
     ]
-    const { fetchImpl, sent } = fakeFetch([() => json(answers.shift())])
-    const sleeps: number[] = []
+    const { fetchImpl, sent } = fakeFetch([() => json(answers.shift() ?? { code: 0, data: { status: 'pending' } })])
+    const { now, sleep, sleeps } = fakeClock()
 
-    const result = await pollZaiLogin(flow, {
-      fetchImpl,
-      now: () => 0,
-      sleep: async ms => {
-        sleeps.push(ms)
-      },
-    })
+    const result = await pollZaiLogin(flow, { fetchImpl, now, sleep })
 
     expect(result).toEqual({ zaiAccessToken: 'zai-access', userId: 'user-1', email: 'a@b.c', name: 'A' })
     expect(sleeps).toEqual([2000])
@@ -175,28 +184,19 @@ describe('pollZaiLogin', () => {
   test('a failed flow stops with an error', async () => {
     const { fetchImpl } = fakeFetch([() => json({ code: 0, data: { status: 'failed' } })])
 
-    await expect(pollZaiLogin(flow, { fetchImpl, now: () => 0 })).rejects.toThrow('Z.ai login failed')
+    await expect(pollZaiLogin(flow, { fetchImpl, ...fakeClock() })).rejects.toThrow('Z.ai login failed')
   })
 
   test('a ready flow without a Z.ai token is an error', async () => {
     const { fetchImpl } = fakeFetch([() => json({ code: 0, data: { status: 'ready', zai: {} } })])
 
-    await expect(pollZaiLogin(flow, { fetchImpl, now: () => 0 })).rejects.toThrow('without a Z.ai access token')
+    await expect(pollZaiLogin(flow, { fetchImpl, ...fakeClock() })).rejects.toThrow('without a Z.ai access token')
   })
 
   test('gives up once the flow expires', async () => {
-    let clock = 0
     const { fetchImpl, sent } = fakeFetch([() => json({ code: 0, data: { status: 'pending' } })])
 
-    await expect(
-      pollZaiLogin(flow, {
-        fetchImpl,
-        now: () => clock,
-        sleep: async ms => {
-          clock += ms
-        },
-      }),
-    ).rejects.toThrow('expired')
+    await expect(pollZaiLogin(flow, { fetchImpl, ...fakeClock() })).rejects.toThrow('expired')
     expect(sent).toHaveLength(5)
   })
 
@@ -205,7 +205,7 @@ describe('pollZaiLogin', () => {
     controller.abort()
     const { fetchImpl, sent } = fakeFetch([() => json({ code: 0, data: { status: 'pending' } })])
 
-    await expect(pollZaiLogin(flow, { fetchImpl, now: () => 0, signal: controller.signal })).rejects.toThrow(
+    await expect(pollZaiLogin(flow, { fetchImpl, ...fakeClock(), signal: controller.signal })).rejects.toThrow(
       'cancelled',
     )
     expect(sent).toHaveLength(0)

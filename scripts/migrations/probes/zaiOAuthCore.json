@@ -1,0 +1,196 @@
+{
+  "test": [
+    "src/providers/oauth/zaiOAuth.test.ts",
+    "src/providers/oauth/zaiCredentials.test.ts",
+    "src/providers/oauth/zaiHeaders.test.ts",
+    "src/providers/shims/openaiShim/oauthProviderAuth.test.ts",
+    "src/providers/shims/openaiShim/clientHeaders.test.ts",
+    "src/providers/transport/client.test.ts",
+    "src/providers/presets/providerConfig.test.ts"
+  ],
+  "source": "src/providers/oauth/zaiOAuth.ts",
+  "probes": [
+    {
+      "name": "init carries the poll token as its bearer",
+      "comment": "zcode.z.ai binds the flow to the token the client made up; a different bearer orphans the poll.",
+      "find": "      Authorization: `Bearer ${pollToken}`,\n      'Content-Type': 'application/json',",
+      "replace": "      Authorization: `Bearer x`,\n      'Content-Type': 'application/json',",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "an http authorize URL is refused",
+      "comment": "Only an https chat.z.ai URL may be opened in the browser.",
+      "find": "!authorizeUrl.startsWith('https://')",
+      "replace": "false",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "a failed poll stops the login",
+      "comment": "Without it a failed flow polls until it expires.",
+      "find": "if (status === 'failed') throw",
+      "replace": "if (status === 'xfailed') throw",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "success:false is an error",
+      "comment": "api.z.ai answers code 200 with success:false on a refusal.",
+      "find": "body?.success !== false",
+      "replace": "true",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "the default organization wins over the first",
+      "comment": "ZCode picks 默认机构 / 默认项目, not whatever comes first.",
+      "find": "pickByName(organizations, org => org.organizationName, ZAI_DEFAULT_ORGANIZATION_NAME)",
+      "replace": "organizations[0]",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "an existing zcode-api-key is reused",
+      "comment": "Without the lookup every login creates another key.",
+      "find": ".find(key => key?.name === ZCODE_API_KEY_NAME && asTrimmedString(key.apiKey))",
+      "replace": ".find(() => false)",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "a created key is a Coding Plan key",
+      "comment": "usageScene 1 is CODING_PLAN; 2 would make a pay-as-you-go key.",
+      "find": "usageScene: ZAI_CODING_PLAN_USAGE_SCENE",
+      "replace": "usageScene: 2",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "the mint names ZCode as the client",
+      "comment": "The access token is minted for clientType zcode, as ZCode does.",
+      "find": "JSON.stringify({ clientType: ZCODE_CLIENT_TYPE, clientVersion: getZcodeVersion() })",
+      "replace": "JSON.stringify({ clientType: 'claudin', clientVersion: getZcodeVersion() })",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "a disabled key is an error",
+      "comment": "A disabled key mints nothing usable.",
+      "find": "if (data?.enabled === false) {",
+      "replace": "if (false) {",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "the earliest expiry wins",
+      "comment": "Trusting the later of body and JWT keeps a dead token.",
+      "find": "candidates.length > 0 ? Math.min(...candidates)",
+      "replace": "candidates.length > 0 ? Math.max(...candidates)",
+      "source": "src/providers/oauth/zaiOAuth.ts"
+    },
+    {
+      "name": "a token within two minutes of expiry is re-minted",
+      "comment": "ZCode's margin; without it a request goes out on a token about to die.",
+      "find": "current.expiresAt > Date.now() + ZAI_TOKEN_REFRESH_SKEW_MS",
+      "replace": "current.expiresAt > Date.now()",
+      "source": "src/providers/oauth/zaiCredentials.ts"
+    },
+    {
+      "name": "force re-mints a fresh-looking token",
+      "comment": "withRetry's 401 recovery must not be answered from the clock.",
+      "find": "if (!options?.force && current.expiresAt",
+      "replace": "if (current.expiresAt",
+      "source": "src/providers/oauth/zaiCredentials.ts"
+    },
+    {
+      "name": "concurrent refreshes share one mint",
+      "comment": "Each request would mint its own token otherwise.",
+      "find": "if (inFlightZaiRefresh) return inFlightZaiRefresh",
+      "replace": "if (false) return inFlightZaiRefresh",
+      "source": "src/providers/oauth/zaiCredentials.ts"
+    },
+    {
+      "name": "a 401 on the mint ends the login",
+      "comment": "The business token is dead; only a re-login helps.",
+      "find": "error.status === 401) throw new ZaiSessionExpiredError()",
+      "replace": "error.status === 4010) throw new ZaiSessionExpiredError()",
+      "source": "src/providers/oauth/zaiCredentials.ts"
+    },
+    {
+      "name": "a 404 on the mint resolves the key again",
+      "comment": "A deleted key is looked up or created once more.",
+      "find": "error.status !== 404) throw error",
+      "replace": "error.status !== 4040) throw error",
+      "source": "src/providers/oauth/zaiCredentials.ts"
+    },
+    {
+      "name": "an expired business token fails without a request",
+      "comment": "Past its 180 days the business token cannot mint.",
+      "find": "if (current.businessExpiresAt <= Date.now()) throw new ZaiSessionExpiredError()",
+      "replace": "if (false) throw new ZaiSessionExpiredError()",
+      "source": "src/providers/oauth/zaiCredentials.ts"
+    },
+    {
+      "name": "a sub-agent request is marked as one",
+      "comment": "ZCode sends subagent/subagent from a sub-agent.",
+      "find": "context.inSubagent ? 'subagent' : 'main_turn'",
+      "replace": "'main_turn'",
+      "source": "src/providers/oauth/zaiHeaders.ts"
+    },
+    {
+      "name": "query and trace ids last a whole prompt",
+      "comment": "ZCode keeps both for every request of a user prompt.",
+      "find": "if (!promptIds || promptIds.promptId !== promptId) {",
+      "replace": "if (true) {",
+      "source": "src/providers/oauth/zaiHeaders.ts"
+    },
+    {
+      "name": "x-query-id is a version 7 uuid",
+      "comment": "ZCode's query ids carry the clock.",
+      "find": "bytes[6] = (bytes[6]! & 0x0f) | 0x70",
+      "replace": "bytes[6] = (bytes[6]! & 0x0f) | 0x40",
+      "source": "src/providers/oauth/zaiHeaders.ts"
+    },
+    {
+      "name": "darwin is macos",
+      "comment": "ZCode's normalizeOsCategory.",
+      "find": "      return 'macos'",
+      "replace": "      return 'darwin'",
+      "source": "src/providers/oauth/zaiHeaders.ts"
+    },
+    {
+      "name": "the registry hands its drop list on",
+      "comment": "Claudin's identity headers stay on a Z.ai request without it.",
+      "find": "      dropHeaders: provider.dropHeaders,",
+      "replace": "      dropHeaders: undefined,",
+      "source": "src/providers/shims/openaiShim/oauthProviderAuth.ts"
+    },
+    {
+      "name": "the chat path drops Claudin's identity headers",
+      "comment": "X-Claudin-Session-Id would ride along with ZCode's set.",
+      "find": "      dropHeadersInPlace(headers, oauthAuth.dropHeaders)",
+      "replace": "      void 0",
+      "source": "src/providers/shims/openaiShim/messagesClient.ts"
+    },
+    {
+      "name": "the vendor wire takes the login's token",
+      "comment": "An OAuth profile has no key; the vendor would get an empty bearer.",
+      "find": "apiKey: activeProvider.apiKey ?? oauthAuth.accessToken ?? '',",
+      "replace": "apiKey: activeProvider.apiKey ?? '',",
+      "source": "src/providers/transport/client.ts"
+    },
+    {
+      "name": "the vendor wire drops Claudin's identity headers",
+      "comment": "x-app and X-Claudin-Session-Id would reach the vendor.",
+      "find": "    dropHeadersInPlace(vendorHeaders, oauthAuth.dropHeaders)",
+      "replace": "    void 0",
+      "source": "src/providers/transport/client.ts"
+    },
+    {
+      "name": "the vendor wire cuts metadata",
+      "comment": "The vendors do not take Anthropic's metadata.user_id.",
+      "find": "const { metadata: _metadata, betas, ...rest } = params",
+      "replace": "const { betas, ...rest } = params",
+      "source": "src/providers/shims/vendorAnthropic/client.ts"
+    },
+    {
+      "name": "the matcher needs the Coding Plan path",
+      "comment": "The pay-as-you-go path is not the login's endpoint.",
+      "find": "return hostname === 'api.z.ai' && pathname.startsWith('/api/coding')",
+      "replace": "return hostname === 'api.z.ai'",
+      "source": "src/providers/presets/providerConfig.ts"
+    }
+  ]
+}

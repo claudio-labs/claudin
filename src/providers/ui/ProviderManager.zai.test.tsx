@@ -113,7 +113,8 @@ describe('ProviderManager Z.AI sign-in choice', () => {
       await selectRow(m, 'Z.AI (GLM Coding Plan)')
       await waitForText(m, 'Z.AI — choose authentication')
       await selectRow(m, 'Use API key')
-      await waitForText(m, 'Create provider profile', 'Step 1 of 4')
+      const form = await waitForText(m, 'Create provider profile', 'Step 1 of 4')
+      expect(form).toContain('Z.AI (GLM Coding Plan)')
     } finally {
       await m.dispose()
     }
