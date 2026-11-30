@@ -20,6 +20,9 @@
  *
  * CLAUDIN_GEMINI_NATIVE=0 sends every Gemini profile through the
  * OpenAI-compatible path again.
+ *
+ * A request retried after a reply that was no answer carries gemini-cli's
+ * retry nudge at its end (retryNudge.ts).
  */
 import { APIError } from '@anthropic-ai/sdk'
 import {
@@ -28,7 +31,9 @@ import {
 } from 'src/providers/oauth/geminiAuth.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import type { ResolvedProviderRequest } from 'src/providers/presets/providerConfig.js'
-import { buildGeminiRequestBody } from 'src/providers/shims/gemini/request.js'
+import { buildGeminiRequestBody, type GeminiContent } from 'src/providers/shims/gemini/request.js'
+import { geminiContentsKey, withRetryNudge } from 'src/providers/shims/gemini/retryNudge.js'
+import type { GeminiReplyContext } from 'src/providers/shims/gemini/stream.js'
 import {
   isVertexGeminiBaseUrl,
   VERTEX_GLOBAL_HOST,
@@ -37,11 +42,15 @@ import type { ShimCreateParams } from 'src/providers/shims/codexShim.js'
 import { fetchWithProxyRetry } from 'src/providers/transport/fetchWithProxyRetry.js'
 import { getClaudinUserAgent } from 'src/providers/transport/userAgent.js'
 import { stableStringify } from 'src/shared/data/stableStringify.js'
+import { SYNTHETIC_OUTPUT_TOOL_NAME } from 'src/tools/SyntheticOutputTool/SyntheticOutputTool.js'
 
 export { isGeminiNativeRequest } from 'src/providers/shims/gemini/endpoints.js'
 
 const TRAILING_SLASHES = /\/+$/
 const MODELS_PREFIX = /^models\//
+
+// The contents key of the request each response answers.
+const contentsKeys = new WeakMap<Response, string>()
 
 export type VertexLocation = { project: string; region: string }
 
@@ -147,6 +156,8 @@ export async function performGeminiRequest(options: {
     baseUrl: request.baseUrl,
     effort: request.reasoning?.effort,
   })
+  const contents = body.contents as GeminiContent[]
+  const contentsKey = geminiContentsKey(contents)
 
   const response = await fetchWithProxyRetry(
     url,
@@ -160,7 +171,7 @@ export async function performGeminiRequest(options: {
       },
       // WHY: byte-identity required for Gemini's implicit prefix caching.
       // See src/shared/data/stableStringify.ts.
-      body: stableStringify(body),
+      body: stableStringify({ ...body, contents: withRetryNudge(contents, contentsKey) }),
       signal: options.signal,
     },
     { provider: 'gemini' },
@@ -181,5 +192,27 @@ export async function performGeminiRequest(options: {
       response.headers as unknown as Headers,
     )
   }
+  contentsKeys.set(response, contentsKey)
   return response
+}
+
+/** Whether the last assistant turn of the request called StructuredOutput. */
+function endsWithStructuredOutputCall(messages: unknown): boolean {
+  if (!Array.isArray(messages)) return false
+  const lastAssistant = (messages as Array<Record<string, any>>).findLast(
+    message => (message.role ?? message.message?.role) === 'assistant',
+  )
+  const content = lastAssistant?.content ?? lastAssistant?.message?.content
+  return (
+    Array.isArray(content) &&
+    content.some(block => block?.type === 'tool_use' && block.name === SYNTHETIC_OUTPUT_TOOL_NAME)
+  )
+}
+
+/** What the reply converters (stream.ts) need to know about the request a response answers. */
+export function geminiReplyContext(response: Response, params: ShimCreateParams): GeminiReplyContext {
+  return {
+    contentsKey: contentsKeys.get(response),
+    answersStructuredOutput: endsWithStructuredOutputCall(params.messages),
+  }
 }
