@@ -23,6 +23,7 @@ import type { ResolvedProvider } from 'src/providers/presets/activeProvider.js'
 import {
   DEFAULT_CODEX_BASE_URL,
   DEFAULT_OPENAI_BASE_URL,
+  isZaiCodingPlanBaseUrl,
 } from 'src/providers/presets/providerConfig.js'
 import {
   getClaudeReachedWindow,
@@ -44,6 +45,7 @@ import {
 } from 'src/providers/usage/minimaxUsage.js'
 import type { ProviderLimits, UsageLimitRow } from 'src/providers/usage/limitRows.js'
 import { fetchUtilization, type Utilization } from 'src/providers/usage/usage.js'
+import { fetchZaiLimits } from 'src/providers/usage/zaiLimits.js'
 import {
   CODEX_WARNING_THRESHOLDS,
   formatUsageIndicator,
@@ -206,6 +208,8 @@ const PROVIDER_LIMITS: Partial<Record<APIProvider, LimitsCapability>> = {
   minimax: { fetch: fetchMiniMaxLimits },
   // A Gemini API key has no plan; an Antigravity login does.
   gemini: { fetch: () => fetchAntigravityLimits(), appliesTo: isAntigravityBaseUrl },
+  // Of the OpenAI-compatible endpoints, only the Z.ai Coding Plan reports a plan.
+  openai: { fetch: profile => fetchZaiLimits(profile), appliesTo: isZaiCodingPlanBaseUrl },
 }
 
 /** How to read this kind of provider's limits on `baseUrl`, or undefined when it reports none. */

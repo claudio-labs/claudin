@@ -88,7 +88,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * Read a Z.ai JSON envelope. zcode.z.ai answers `{code: 0, data}`, api.z.ai `{code: 200,
  * data, success}`; anything else throws with the server's `msg`.
  */
-async function readEnvelope(response: Response, what: string): Promise<unknown> {
+export async function readZaiEnvelope(response: Response, what: string): Promise<unknown> {
   const text = await response.text().catch(() => '')
   let body: Record<string, unknown> | undefined
   try {
@@ -144,7 +144,7 @@ export async function startZaiLogin(options?: FetchOptions): Promise<ZaiLoginFlo
     body: JSON.stringify({ provider: ZAI_OAUTH_PROVIDER }),
     signal: signalWithTimeout(options?.signal),
   })
-  const data = asRecord(await readEnvelope(response, 'Z.ai login start'))
+  const data = asRecord(await readZaiEnvelope(response, 'Z.ai login start'))
   const flowId = asTrimmedString(data?.flow_id)
   const authorizeUrl = asTrimmedString(data?.authorize_url)
   if (!flowId || !authorizeUrl || !authorizeUrl.startsWith('https://')) {
@@ -187,7 +187,7 @@ export async function pollZaiLogin(
       headers: { ...(await buildZcodeHostHeaders()), Authorization: `Bearer ${flow.pollToken}` },
       signal: signalWithTimeout(options?.signal),
     })
-    const data = asRecord(await readEnvelope(response, 'Z.ai login poll'))
+    const data = asRecord(await readZaiEnvelope(response, 'Z.ai login poll'))
     const status = data?.status
     if (status === 'ready') {
       const zaiAccessToken = asTrimmedString(asRecord(data?.[ZAI_OAUTH_PROVIDER])?.access_token)
@@ -218,7 +218,7 @@ export async function exchangeZaiBusinessToken(
     body: JSON.stringify({ token: zaiAccessToken }),
     signal: signalWithTimeout(options?.signal),
   })
-  const data = asRecord(await readEnvelope(response, 'Z.ai account login'))
+  const data = asRecord(await readZaiEnvelope(response, 'Z.ai account login'))
   const token = asTrimmedString(data?.access_token) ?? asTrimmedString(data?.accessToken)
   if (!token) throw new Error('Z.ai account login answered without a token.')
   return { token, expiresAt: expiryFrom(token, data?.expires_in, DEFAULT_BUSINESS_TOKEN_TTL_MS, Date.now()) }
@@ -236,7 +236,7 @@ export async function resolveZaiProjectKey(
   const fetchFn = options?.fetchImpl ?? fetch
   // getCustomerInfo takes the token bare; the key endpoints take it as a bearer.
   const customer = asRecord(
-    await readEnvelope(
+    await readZaiEnvelope(
       await fetchFn(ZAI_CUSTOMER_INFO_URL, {
         method: 'GET',
         headers: buildZaiBizHeaders(businessToken),
@@ -260,7 +260,7 @@ export async function resolveZaiProjectKey(
   }
 
   const keysUrl = zaiApiKeysUrl({ organizationId, projectId })
-  const listed = await readEnvelope(
+  const listed = await readZaiEnvelope(
     await fetchFn(keysUrl, {
       method: 'GET',
       headers: buildZaiBizHeaders(`Bearer ${businessToken}`),
@@ -274,7 +274,7 @@ export async function resolveZaiProjectKey(
   const key =
     existing ??
     asRecord(
-      await readEnvelope(
+      await readZaiEnvelope(
         await fetchFn(keysUrl, {
           method: 'POST',
           headers: buildZaiBizHeaders(`Bearer ${businessToken}`),
@@ -305,7 +305,7 @@ export async function mintZaiAccessToken(
     body: JSON.stringify({ clientType: ZCODE_CLIENT_TYPE, clientVersion: getZcodeVersion() }),
     signal: signalWithTimeout(options?.signal),
   })
-  const data = asRecord(await readEnvelope(response, 'Z.ai access token'))
+  const data = asRecord(await readZaiEnvelope(response, 'Z.ai access token'))
   if (data?.enabled === false) {
     throw new Error(`The Z.ai key ${ZCODE_API_KEY_NAME} is disabled; enable it at https://z.ai/manage-apikey/apikey-list.`)
   }

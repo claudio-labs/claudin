@@ -1131,3 +1131,76 @@ describe('runProviderDoctor — Antigravity profile', () => {
     expect(out).toContain('[FAIL] Antigravity account — quota down\n')
   })
 })
+
+describe('runProviderDoctor — Z.ai login', () => {
+  type ZaiDeps = NonNullable<Parameters<typeof runProviderDoctor>[0]>['zai'] & {}
+  const SESSION = {
+    businessToken: 'b',
+    businessExpiresAt: Date.now() + 100.5 * 86_400_000,
+    organizationId: 'org',
+    projectId: 'proj',
+    apiKeyId: 'key-1',
+    accessToken: 'access',
+    expiresAt: Date.now() + 3_600_000,
+    email: 'dev@z.test',
+  }
+  const zaiLogin = (apiKey?: string) =>
+    profile({ transport: 'openai_compat', baseUrl: 'https://api.z.ai/api/coding/paas/v4', model: 'glm-5.4', apiKey })
+  const quota = { level: 'pro', limits: [{ type: 'CREDIT_LIMIT', unit: 3, number: 5, percentage: 12 }] }
+
+  function deps(overrides: Partial<ZaiDeps> = {}): ZaiDeps {
+    return {
+      refresh: async () => ({ refreshed: false, credentials: SESSION }),
+      readCredentials: async () => SESSION,
+      fetchQuota: async () => quota,
+      ...overrides,
+    }
+  }
+
+  test('a live login reports the account, the key, the days left and the quota', async () => {
+    state.activeProvider = zaiLogin()
+    const out = await runProviderDoctor({ zai: deps() })
+    expect(out).toContain('[OK] Z.ai login — dev@z.test · key key-1 · renews for 100 more days\n')
+    expect(out).toContain('[OK] Coding Plan quota — 5h 12% used (pro)\n')
+    expect(out).not.toContain('Models endpoint')
+  })
+
+  test('no session is one FAIL that says how to log in', async () => {
+    state.activeProvider = zaiLogin()
+    const out = await runProviderDoctor({
+      zai: deps({ refresh: async () => ({ refreshed: false }), fetchQuota: async () => { throw new Error('unreachable') } }),
+    })
+    expect(out).toContain('[FAIL] Z.ai login — Not logged in: run /provider → Z.AI → Log in with Z.ai (browser).\n')
+    expect(out).not.toContain('Coding Plan quota')
+  })
+
+  test('a failed refresh is reported, and the stored session is still checked', async () => {
+    state.activeProvider = zaiLogin()
+    const out = await runProviderDoctor({
+      zai: deps({ refresh: async () => { throw new Error('The Z.ai login has expired.') } }),
+    })
+    expect(out).toContain('[FAIL] Z.ai login refresh — The Z.ai login has expired.\n')
+    expect(out).toContain('[OK] Z.ai login — dev@z.test')
+  })
+
+  test('a quota call that fails is its own FAIL', async () => {
+    state.activeProvider = zaiLogin()
+    const out = await runProviderDoctor({
+      zai: deps({ fetchQuota: async () => { throw new Error('Z.ai quota failed (401)') } }),
+    })
+    expect(out).toContain('[FAIL] Coding Plan quota — Z.ai quota failed (401)\n')
+  })
+
+  test('a quota with no windows and no level says so', async () => {
+    state.activeProvider = zaiLogin()
+    const out = await runProviderDoctor({ zai: deps({ fetchQuota: async () => ({ limits: [] }) }) })
+    expect(out).toContain('[OK] Coding Plan quota — no limits reported\n')
+  })
+
+  test('a key profile on the same URL keeps the generic models check', async () => {
+    state.activeProvider = zaiLogin('zai-static')
+    const out = await runProviderDoctor({ zai: deps({ refresh: async () => { throw new Error('not expected') } }) })
+    expect(out).not.toContain('Z.ai login')
+    expect(out).toContain('[OK] Models endpoint')
+  })
+})

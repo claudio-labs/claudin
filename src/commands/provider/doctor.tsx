@@ -2,6 +2,7 @@ import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import {
   isKimiCodeBaseUrl,
   isXaiOAuthBaseUrl,
+  isZaiCodingPlanBaseUrl,
   resolveProviderRequest,
 } from 'src/providers/presets/providerConfig.js'
 import {
@@ -15,6 +16,11 @@ import {
 } from 'src/providers/oauth/kimiCredentials.js'
 import { getKimiUserAgent } from 'src/providers/oauth/kimiUserAgent.js'
 import { getKimiDeviceHeaders } from 'src/providers/oauth/kimiDeviceHeaders.js'
+import {
+  readZaiCredentialsAsync,
+  refreshZaiAccessTokenIfNeeded,
+} from 'src/providers/oauth/zaiCredentials.js'
+import { buildZaiLimitRows, fetchZaiQuota } from 'src/providers/usage/zaiLimits.js'
 import { getCurrentProjectConfig } from 'src/platform/config/config.js'
 import { modelSupportsAutoMode } from 'src/providers/transport/betas.js'
 import { getMainLoopModel } from 'src/providers/model/model.js'
@@ -298,8 +304,21 @@ const antigravityDoctorDeps: AntigravityDoctorDeps = {
   retrieveQuota: project => retrieveUserQuotaSummary(project),
 }
 
+/** What the Z.ai check calls: the session refresh, the stored session, the quota. */
+export type ZaiDoctorDeps = {
+  refresh: typeof refreshZaiAccessTokenIfNeeded
+  readCredentials: typeof readZaiCredentialsAsync
+  fetchQuota: (accessToken: string) => ReturnType<typeof fetchZaiQuota>
+}
+
+const zaiDoctorDeps: ZaiDoctorDeps = {
+  refresh: refreshZaiAccessTokenIfNeeded,
+  readCredentials: readZaiCredentialsAsync,
+  fetchQuota: accessToken => fetchZaiQuota(accessToken),
+}
+
 export async function runProviderDoctor(
-  deps: { antigravity?: AntigravityDoctorDeps } = {},
+  deps: { antigravity?: AntigravityDoctorDeps; zai?: ZaiDoctorDeps } = {},
 ): Promise<string> {
   const profile = tryGetActiveProvider()
   if (!profile) {
@@ -479,6 +498,8 @@ export async function runProviderDoctor(
         results.push(...(await checkXaiOAuthProfile(profile.baseUrl)))
       } else if (isKimiCodeBaseUrl(profile.baseUrl)) {
         results.push(...(await checkKimiOAuthProfile(profile.baseUrl)))
+      } else if (isZaiCodingPlanBaseUrl(profile.baseUrl) && !profile.apiKey) {
+        results.push(...(await checkZaiOAuthProfile(deps.zai ?? zaiDoctorDeps)))
       } else {
         results.push(...(await checkOpenAICompat(profile.baseUrl, profile.apiKey)))
       }
@@ -564,6 +585,38 @@ async function checkAntigravityProfile(deps: AntigravityDoctorDeps): Promise<Che
     )
   } catch (error) {
     results.push(fail('Antigravity account', error instanceof Error ? error.message : String(error)))
+  }
+  return results
+}
+
+/** The Z.ai login: the session (refreshed), how long it lasts, then the quota call. */
+async function checkZaiOAuthProfile(deps: ZaiDoctorDeps): Promise<CheckResult[]> {
+  const results: CheckResult[] = []
+  let session
+  try {
+    session = (await deps.refresh()).credentials
+  } catch (error) {
+    results.push(fail('Z.ai login refresh', error instanceof Error ? error.message : String(error)))
+    session = await deps.readCredentials()
+  }
+  if (!session) {
+    results.push(fail('Z.ai login', 'Not logged in: run /provider → Z.AI → Log in with Z.ai (browser).'))
+    return results
+  }
+  const daysLeft = Math.max(0, Math.floor((session.businessExpiresAt - Date.now()) / 86_400_000))
+  results.push(
+    pass('Z.ai login', `${session.email ?? 'logged in'} · key ${session.apiKeyId} · renews for ${daysLeft} more days`),
+  )
+  try {
+    const quota = await deps.fetchQuota(session.accessToken)
+    const windows = buildZaiLimitRows(quota.limits)
+      .map(row => (row.kind === 'window' ? `${row.label} ${row.usedPercent}% used` : row.label))
+      .join('; ')
+    results.push(
+      pass('Coding Plan quota', `${windows || 'no limits reported'}${quota.level ? ` (${quota.level})` : ''}`),
+    )
+  } catch (error) {
+    results.push(fail('Coding Plan quota', error instanceof Error ? error.message : String(error)))
   }
   return results
 }
