@@ -60,6 +60,18 @@ export function getGeminiProjectIdHint(
   )
 }
 
+/**
+ * The `x-goog-user-project` an ADC request bills: the profile's GCP project,
+ * else the one ADC resolved. The requests (shims/gemini/backend.ts) and the
+ * model list (shims/gemini/models.ts) send the same.
+ */
+export function adcQuotaProject(
+  profileProject: string | undefined,
+  adcProject: string | undefined,
+): string | undefined {
+  return sanitizeCredential(profileProject) ?? sanitizeCredential(adcProject)
+}
+
 export function getGeminiAuthMode(
   env: NodeJS.ProcessEnv = process.env,
 ): GeminiAuthMode | undefined {

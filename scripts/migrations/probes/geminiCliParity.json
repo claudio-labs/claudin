@@ -1,0 +1,256 @@
+{
+  "test": [
+    "src/providers/rateLimitInfo.test.ts",
+    "src/providers/shims/gemini/stream.test.ts",
+    "src/providers/shims/gemini/nativeTransport.test.ts",
+    "src/providers/shims/gemini/models.test.ts",
+    "src/providers/shims/gemini/backend.test.ts",
+    "src/providers/shims/gemini/retryNudge.test.ts",
+    "src/providers/shims/gemini/loadOrder.test.ts"
+  ],
+  "_note": "Gemini gaps found against gemini-cli 60f8082b1, on fix/gemini-cli-parity, and what its review round found: a per-minute quota 429 read as spent billing and retried blind (also when a proxy relays the body escaped, or the body has no details), a 5xx sleeping a body's RetryInfo, empty / thought-only / unfinished replies and stream error events taken as a finished reply, gemini-cli's exemptions for tool results and calls, its retry nudge and four-attempt budget keyed by the whole request, the ADC model list billing the wrong project, and the import cycle the list's helper closed. Each probe undoes one line of a fix and must turn its test red; the two controls must stay green.",
+  "source": "src/providers/rateLimitInfo.ts",
+  "probes": [
+    {
+      "name": "a Google quota body reads as spent billing again",
+      "find": "  if (GOOGLE_QUOTA_BODY_RE.test(text)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "a zero Google quota clears",
+      "find": "      ZERO_LIMIT_RE.test(lowerText) ||\n",
+      "replace": ""
+    },
+    {
+      "name": "a spending cap clears",
+      "find": "      SPENDING_CAP_RE.test(lowerText) ||\n      GOOGLE_DAILY",
+      "replace": "      GOOGLE_DAILY"
+    },
+    {
+      "name": "a daily Google quota clears",
+      "find": "      SPENDING_CAP_RE.test(lowerText) ||\n      GOOGLE_DAILY_QUOTA_RE.test(text)\n",
+      "replace": "      SPENDING_CAP_RE.test(lowerText)\n"
+    },
+    {
+      "name": "the zero-limit rule takes limit: 10 for limit: 0",
+      "find": "const ZERO_LIMIT_RE = /limit:\\s*0(?!\\d|\\.\\d)/",
+      "replace": "const ZERO_LIMIT_RE = /limit:\\s*\\d/"
+    },
+    {
+      "name": "a Daily quotaId clears",
+      "find": "(?:PerDay|Daily)/",
+      "replace": "(?:PerDay)/"
+    },
+    {
+      "name": "a QuotaFailure alone no longer marks a Google body",
+      "find": "const GOOGLE_QUOTA_BODY_RE = /RESOURCE_EXHAUSTED|google\\.rpc\\.QuotaFailure/",
+      "replace": "const GOOGLE_QUOTA_BODY_RE = /RESOURCE_EXHAUSTED/"
+    },
+    {
+      "name": "a proxy's escaped daily quota is missed again",
+      "find": "const GOOGLE_DAILY_QUOTA_RE = /\\\\?\"quotaId\\\\?\"\\s*:\\s*\\\\?\"[^\"\\\\]*(?:PerDay|Daily)/",
+      "replace": "const GOOGLE_DAILY_QUOTA_RE = /\"quotaId\"\\s*:\\s*\"[^\"]*(?:PerDay|Daily)/"
+    },
+    {
+      "name": "a proxy's escaped RetryInfo is missed again",
+      "find": "const GEMINI_RETRY_DELAY_RE = /\\\\?\"retryDelay\\\\?\"\\s*:\\s*\\\\?\"(\\d+(?:\\.\\d+)?)s\\\\?\"/",
+      "replace": "const GEMINI_RETRY_DELAY_RE = /\"retryDelay\"\\s*:\\s*\"(\\d+(?:\\.\\d+)?)s\"/"
+    },
+    {
+      "name": "a body without details ignores its 'Please retry in'",
+      "find": "  const please = retryInfo ? undefined : GEMINI_PLEASE_RETRY_RE.exec(text)",
+      "replace": "  const please = undefined as RegExpExecArray | undefined"
+    },
+    {
+      "name": "the retry sleeps blind past Google's RetryInfo",
+      "find": "    (isRateLimitStatus(error) ? readGoogleRetryDelayMs(error) : null)",
+      "replace": "    null"
+    },
+    {
+      "name": "a 5xx sleeps its RetryInfo again",
+      "find": "    (isRateLimitStatus(error) ? readGoogleRetryDelayMs(error) : null)",
+      "replace": "    readGoogleRetryDelayMs(error)"
+    },
+    {
+      "name": "CONTROL: the Google body pattern in the other order",
+      "find": "const GOOGLE_QUOTA_BODY_RE = /RESOURCE_EXHAUSTED|google\\.rpc\\.QuotaFailure/",
+      "replace": "const GOOGLE_QUOTA_BODY_RE = /google\\.rpc\\.QuotaFailure|RESOURCE_EXHAUSTED/",
+      "expect": "green"
+    },
+    {
+      "name": "an error event inside the stream is ignored again",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "    if (failed) throw failed",
+      "replace": "    void failed"
+    },
+    {
+      "name": "a stream with no finishReason passes as finished",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (finishReason === undefined && !sawToolUse && !reply.answersToolResult) throw unfinishedStreamError()\n",
+      "replace": ""
+    },
+    {
+      "name": "a missing finishReason after a call is retried",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "!sawToolUse && !reply.answersToolResult",
+      "replace": "!reply.answersToolResult"
+    },
+    {
+      "name": "a missing finishReason after a tool result is retried",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "!sawToolUse && !reply.answersToolResult",
+      "replace": "!sawToolUse"
+    },
+    {
+      "name": "an empty STOP is a reply again",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (!seen.thinking) return reply.answersToolResult ? undefined : 'empty'",
+      "replace": "  if (!seen.thinking) return undefined"
+    },
+    {
+      "name": "an empty answer to a tool result is retried",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (!seen.thinking) return reply.answersToolResult ? undefined : 'empty'",
+      "replace": "  if (!seen.thinking) return 'empty'"
+    },
+    {
+      "name": "a thought-only STOP is a reply again",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  return isEnvDefinedFalsy(process.env.CLAUDIN_THINKING_ONLY_RETRY) ? undefined : 'thinking-only'",
+      "replace": "  return undefined"
+    },
+    {
+      "name": "CLAUDIN_THINKING_ONLY_RETRY=0 is ignored",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  return isEnvDefinedFalsy(process.env.CLAUDIN_THINKING_ONLY_RETRY) ? undefined : 'thinking-only'",
+      "replace": "  return 'thinking-only'"
+    },
+    {
+      "name": "an empty answer to StructuredOutput is retried",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (seen.answer || reply.answersStructuredOutput) return undefined",
+      "replace": "  if (seen.answer) return undefined"
+    },
+    {
+      "name": "MAX_TOKENS and SAFETY endings are retried as empty",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (finishReason !== undefined && !ANSWER_STOP_REASONS.has(finishReason)) return undefined\n",
+      "replace": ""
+    },
+    {
+      "name": "the stream skips the empty-reply check",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  settleReply(finishReason, seen, reply)\n",
+      "replace": ""
+    },
+    {
+      "name": "the non-streaming body skips the empty-reply check",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  settleReply(finishReason, {",
+      "replace": "  void ({"
+    },
+    {
+      "name": "an empty reply is retried without being recorded",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "retryEmptyReply(reply.requestKey, kind)",
+      "replace": "true"
+    },
+    {
+      "name": "a complete reply leaves the nudge pending",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (reply.requestKey) clearEmptyReply(reply.requestKey)\n",
+      "replace": ""
+    },
+    {
+      "name": "CONTROL: the answer stop reasons in the other order",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "new Set(['STOP', 'FINISH_REASON_UNSPECIFIED'])",
+      "replace": "new Set(['FINISH_REASON_UNSPECIFIED', 'STOP'])",
+      "expect": "green"
+    },
+    {
+      "name": "the nudge never reaches the wire",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "body: stableStringify({ ...body, contents: withRetryNudge(contents, requestKey) }),",
+      "replace": "body: stableStringify(body),"
+    },
+    {
+      "name": "the reply converters lose the request's key",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "    requestKey: requestKeys.get(response),",
+      "replace": "    requestKey: undefined,"
+    },
+    {
+      "name": "a StructuredOutput call goes unseen",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "    block => block.type === 'tool_use' && block.name === SYNTHETIC_OUTPUT_TOOL_NAME,",
+      "replace": "    () => false,"
+    },
+    {
+      "name": "a request's tool results go unseen",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "  return last?.role === 'user' && hasBlock(last, block => block.type === 'tool_result')",
+      "replace": "  return false"
+    },
+    {
+      "name": "no retry budget: an empty reply is retried forever",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "  if (attempts >= MAX_ATTEMPTS) return false\n",
+      "replace": ""
+    },
+    {
+      "name": "the retry key ignores the system instruction and tools",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "stableStringify({ systemInstruction, tools, toolConfig, contents })",
+      "replace": "stableStringify({ contents })"
+    },
+    {
+      "name": "the pending cap stops evicting",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "    if (oldest !== undefined) pending.delete(oldest)",
+      "replace": "    void oldest"
+    },
+    {
+      "name": "a request retried again keeps its old place",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "  pending.delete(key)\n  if (attempts >= MAX_ATTEMPTS) return false",
+      "replace": "  if (attempts >= MAX_ATTEMPTS) {\n    pending.delete(key)\n    return false\n  }"
+    },
+    {
+      "name": "CLAUDIN_GEMINI_RETRY_NUDGE=0 is ignored",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "  if (!kind || isEnvDefinedFalsy(process.env.CLAUDIN_GEMINI_RETRY_NUDGE)) return contents",
+      "replace": "  if (!kind) return contents"
+    },
+    {
+      "name": "the nudge opens a turn of its own after a tool result",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "  return [...contents.slice(0, -1), { ...last, parts: [...last.parts, { text: `\\n${NUDGES[kind]}` }] }]",
+      "replace": "  return [...contents, { role: 'user', parts: [{ text: NUDGES[kind] }] }]"
+    },
+    {
+      "name": "the thinking-only nudge loses gemini-cli's wording",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "'[System: You previously generated thoughts but failed to provide a final user-facing response.",
+      "replace": "'[System: Thoughts only."
+    },
+    {
+      "name": "the model list bills the ADC default project again",
+      "source": "src/providers/shims/gemini/models.ts",
+      "find": "      gcpProject: profile.extras?.gcpProject,\n",
+      "replace": ""
+    },
+    {
+      "name": "the quota project prefers ADC over the profile",
+      "source": "src/providers/oauth/geminiAuth.ts",
+      "find": "  return sanitizeCredential(profileProject) ?? sanitizeCredential(adcProject)",
+      "replace": "  return sanitizeCredential(adcProject) ?? sanitizeCredential(profileProject)"
+    },
+    {
+      "name": "the model list reaches the transport again, closing the import cycle",
+      "source": "src/providers/shims/gemini/models.ts",
+      "find": "import { logForDebugging } from 'src/shared/debug.js'\n",
+      "replace": "import { logForDebugging } from 'src/shared/debug.js'\nimport 'src/providers/shims/gemini/backend.js'\n"
+    }
+  ]
+}

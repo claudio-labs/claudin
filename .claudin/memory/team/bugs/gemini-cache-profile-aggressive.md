@@ -26,3 +26,13 @@ A/B had not run.
 **Run it after the native transport lands:** before it, Gemini sized
 `gemini-3-flash-preview` at the 128k fallback and compacted ~8× early, which would have
 skewed both arms ([[gemini-native-transport]]).
+
+**Status 2026-11-29: still owed, blocked on an AI Studio key with billing.** Ready to
+run: `session-cache-ab.ts` prices `gemini-3-flash` (a test mirrors `modelCost.ts`), and
+`cacheProfile.ts` is at 100% coverage. Two traps for the run:
+- `CLAUDIN_USE_GEMINI` is not a runtime override. It is a startup rescue that adds a
+  profile only when none is active (`claudinStartupMigrations.ts`), so on a real config the
+  arms would run on the active provider. Use an empty `CLAUDIN_CONFIG_DIR`, and create the
+  profile with one run before the arms start concurrently.
+- `armEnv` strips every `CLAUDIN_*` from the parent except `CLAUDIN_CONFIG_DIR`, so
+  `CLAUDIN_USE_GEMINI=1` goes in each `--variant`'s env; `GEMINI_API_KEY` passes through.

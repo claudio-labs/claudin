@@ -39,13 +39,23 @@ const NUMERIC_RETRY_AFTER_RE = /^\d+(?:\.\d+)?$/
 const OPENAI_DURATION_RE =
   /^(?:(\d+)h)?(?:(\d+)m(?!s))?(?:(\d+)s)?(?:(\d+)ms)?$/
 // Google's google.rpc.RetryInfo, carried in the JSON body of a
-// RESOURCE_EXHAUSTED response rather than in a header.
-const GEMINI_RETRY_DELAY_RE = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/
+// RESOURCE_EXHAUSTED response rather than in a header. The quotes may come
+// escaped: a proxy (OpenRouter, LiteLLM) relays Google's body as a string.
+const GEMINI_RETRY_DELAY_RE = /\\?"retryDelay\\?"\s*:\s*\\?"(\d+(?:\.\d+)?)s\\?"/
+// The same delay in the message, for a body without details (gemini-cli
+// googleQuotaErrors.ts reads it the same way).
+const GEMINI_PLEASE_RETRY_RE = /Please retry in (\d+(?:\.\d+)?)(ms|s)\b/
 const OPENAI_CATEGORY_MARKER_RE = /\s*\[openai_category=[a-z_]+\]\s*/g
 const LEADING_STATUS_RE = /^(?:429|403)\s+/
 const RATE_LIMITED_MARKER = '[openai_category=rate_limited]'
 const INNER_MESSAGE_RE = /"message"\s*:\s*"([^"]*)"/
 const COLLAPSE_SPACES_RE = /\s{2,}/g
+// A Google quota 429, and what in it says the quota is spent rather than
+// throttled (gemini-cli googleQuotaErrors.ts classifyGoogleError).
+const GOOGLE_QUOTA_BODY_RE = /RESOURCE_EXHAUSTED|google\.rpc\.QuotaFailure/
+const GOOGLE_DAILY_QUOTA_RE = /\\?"quotaId\\?"\s*:\s*\\?"[^"\\]*(?:PerDay|Daily)/
+const ZERO_LIMIT_RE = /limit:\s*0(?!\d|\.\d)/
+const SPENDING_CAP_RE = /\b(?:spending|spend)\s+cap\b/
 
 /** Where the reset instant came from, or `none` when nothing reported one. */
 export type ResetSource =
@@ -160,12 +170,16 @@ export function parseRetryAfterValue(
  *
  * Prefers `retry-after-ms` (millisecond-precision extension used by Anthropic
  * and OpenAI) over `retry-after` (RFC 7231) when both are present.
+ * Google sends neither on a 429: its body's RetryInfo is the hint there. Only
+ * on a rate limit — past a 429, nothing stops a long one (isLongRateLimit).
  */
 export function getRetryAfterMs(
   error: unknown,
   nowMs: number = Date.now(),
 ): number | null {
-  const ms = getRetryAfterUncappedMs(error, nowMs)
+  const ms =
+    getRetryAfterUncappedMs(error, nowMs) ??
+    (isRateLimitStatus(error) ? readGoogleRetryDelayMs(error) : null)
   return ms === null ? null : Math.min(ms, RATE_LIMIT_RESET_CAP_MS)
 }
 
@@ -212,6 +226,16 @@ function errorText(error: unknown): string {
     }
   }
   return message
+}
+
+/** Google's google.rpc.RetryInfo delay from the body, else the message's "Please retry in". */
+function readGoogleRetryDelayMs(error: unknown): number | null {
+  const text = errorText(error)
+  const retryInfo = GEMINI_RETRY_DELAY_RE.exec(text)
+  const please = retryInfo ? undefined : GEMINI_PLEASE_RETRY_RE.exec(text)
+  const value = Number(retryInfo?.[1] ?? please?.[1])
+  if (!Number.isFinite(value) || value <= 0) return null
+  return Math.round(please?.[2] === 'ms' ? value : value * 1000)
 }
 
 type ResetReader = {
@@ -304,13 +328,7 @@ const RESET_READERS: ResetReader[] = [
   },
   {
     source: 'gemini-retry-info',
-    read: error => {
-      const match = GEMINI_RETRY_DELAY_RE.exec(errorText(error))
-      if (!match?.[1]) return null
-      const seconds = Number(match[1])
-      if (!Number.isFinite(seconds) || seconds <= 0) return null
-      return Math.round(seconds * 1000)
-    },
+    read: readGoogleRetryDelayMs,
   },
   {
     source: 'retry-after',
@@ -374,11 +392,25 @@ function isRateLimitStatus(error: unknown): boolean {
  * Billing exhaustion rather than a usage window: the account is out of credit
  * or the model has a zero quota. Waiting does not help, so this never carries a
  * reset instant.
+ *
+ * Google words every quota 429 like OpenAI's insufficient_quota ("You exceeded
+ * your current quota"), a per-minute throttle included, so a Google body
+ * decides by its own rules: a zero or daily quota, or a spending cap, is spent;
+ * anything else clears, and its RetryInfo says when.
  */
 export function isQuotaExhaustedError(error: unknown): boolean {
   if (!isRateLimitStatus(error)) return false
   const message = (error as { message?: unknown }).message
   if (typeof message !== 'string') return false
+  const text = errorText(error)
+  if (GOOGLE_QUOTA_BODY_RE.test(text)) {
+    const lowerText = text.toLowerCase()
+    return (
+      ZERO_LIMIT_RE.test(lowerText) ||
+      SPENDING_CAP_RE.test(lowerText) ||
+      GOOGLE_DAILY_QUOTA_RE.test(text)
+    )
+  }
   const lower = message.toLowerCase()
   return lower.includes('limit: 0') || lower.includes('exceeded your current quota')
 }

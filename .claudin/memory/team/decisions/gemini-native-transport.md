@@ -1,6 +1,6 @@
 ---
 name: gemini-native-transport
-description: Since 2026-10-28 (branch feat/gemini-native) Gemini profiles on Google's own hosts talk native generateContent like gemini-cli (API key, ADC, Vertex), with thoughts shown and thought tokens billed; /provider has one Google row; /model on Gemini lists Google's own models; Code Assist / Login with Google REJECTED (ToS); killswitch CLAUDIN_GEMINI_NATIVE=0
+description: Since 2026-10-28 (branch feat/gemini-native) Gemini profiles on Google's own hosts talk native generateContent like gemini-cli (API key, ADC, Vertex), with thoughts shown and thought tokens billed; /provider has one Google row; /model on Gemini lists Google's own models; Code Assist / Login with Google REJECTED (ToS); killswitch CLAUDIN_GEMINI_NATIVE=0; 11-29 parity round — Google quota 429s, empty-reply retry with gemini-cli's nudge, ADC list project
 type: project
 scope: src/providers/shims/gemini, providers/presets, providers/model, providers/ui
 impact: functional
@@ -65,3 +65,31 @@ classifier router (an extra call each turn).
 Vertex and the model list are verified against mocks and recorded shapes only. The live
 smoke (multi-turn tool calls, visible thoughts, cache read) is still owed. The cache
 profile is a separate open item: [[gemini-cache-profile-aggressive]].
+
+**2026-11-29: parity with gemini-cli `60f8082b1`, and a 3-agent review round on it**
+(branch `fix/gemini-cli-parity`; break-probe `geminiCliParity.json` 42/42).
+- **Decision:** a Google quota body is classified by Google's rules (gemini-cli
+  `classifyGoogleError`), gated on the body's shape, never on the provider tag.
+  **Why:** Google words a per-minute throttle like OpenAI's `insufficient_quota`, so the
+  first free-tier 429 ended the turn as spent billing. The shape gate also covers the
+  compat endpoint and proxies (OpenRouter, LiteLLM) that relay the body escaped.
+- **Decision:** the body's delay is slept on a 429 only. **Why:** past a 429 nothing
+  stops a long wait (`isLongRateLimit` reads 429s); a 503 with a 1 h RetryInfo would
+  have slept 1 h per attempt.
+- **Decision:** reply endings are judged in `shims/gemini/stream.ts`, not in the shared
+  `classifyStreamEnd`. **Why:** the Anthropic path stays unchanged by construction.
+- **Decision:** the retry is gemini-cli's: the nudge for an empty or thought-only reply,
+  its exemptions (an empty or unfinished answer to a tool result is the reply; so is a
+  missing finishReason after a call), four attempts per request. **Why:** the nudge was
+  the user's pick; without the exemptions and the budget, the review measured 13
+  requests and a 500 for an empty answer to a tool result. After the fourth attempt the
+  reply is taken as it came, the user's pick over gemini-cli's error: `-p` and
+  sub-agents end the way they did before.
+- **Decision:** the pending retry is keyed by a hash of the system instruction, tools
+  and contents. **Why:** streaming.ts re-asks with the same messages and stays untouched;
+  contents alone let two agents with the same history share a nudge.
+- **Not taken:** thinking for version-less ids (`gemini-flash-latest`, Gemma: Google's
+  `Model.thinking` would drive it), a Vertex `/model` list, whitespace-only text read as
+  empty (gemini-cli trims).
+- **Still not validated live:** the only Google logins available were gemini-cli's and
+  Antigravity's OAuth, and neither is used, for the Code Assist ToS reason above.

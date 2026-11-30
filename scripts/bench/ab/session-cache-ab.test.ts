@@ -2,12 +2,14 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { getModelCosts } from 'src/providers/usage/modelCost.js'
 import {
   analyzeSession,
   bashInfo,
   catReadsOf,
   CENSUS_ROWS,
   claudinPartsOf,
+  costOf,
   editsOnNeverRead,
   isCatReadMiss,
   isGlobReadCommand,
@@ -54,6 +56,26 @@ const words = (command: string) => catReadsOf(command).map(w => (w.glob ? `glob:
 const COUNT_AS_READ_2 =
   '(2 files printed whole — they count as read: Edit, Patch and Write accept them without a Read.)'
 const COUNT_AS_READ_1 = '(1 file printed whole — it counts as read: Edit, Patch and Write accept it without a Read.)'
+
+describe('costOf — the one price table', () => {
+  test('the Gemini 3 Flash row matches modelCost.ts', () => {
+    const model = 'gemini-3-flash-preview'
+    const app = getModelCosts(model, { input_tokens: 1, output_tokens: 1 } as never)
+    const zero = { in: 0, out: 0, cR: 0, cW: 0, cW5m: 0, cW1h: 0 }
+    const perMillion = (field: keyof typeof zero) => costOf(model, { ...zero, [field]: 1e6 })
+    expect({
+      input: perMillion('in'),
+      output: perMillion('out'),
+      read: perMillion('cR'),
+      write: perMillion('cW'),
+    }).toEqual({
+      input: app.inputTokens,
+      output: app.outputTokens,
+      read: app.promptCacheReadTokens,
+      write: app.promptCacheWriteTokens,
+    })
+  })
+})
 
 describe('catReadsOf — the files a command prints whole', () => {
   test('the cats of a chain, a glob flagged as one', () => {

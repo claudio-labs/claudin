@@ -62,6 +62,7 @@ import {
 } from 'src/providers/shims/codex/backend.js'
 import { withWireFallback } from 'src/providers/presets/wireFallback.js'
 import {
+  geminiReplyContext,
   isGeminiNativeRequest,
   performGeminiRequest,
 } from 'src/providers/shims/gemini/backend.js'
@@ -247,9 +248,10 @@ class OpenAIShimMessages {
       )
 
       if (geminiNative) {
+        const reply = geminiReplyContext(response, params)
         return params.stream
-          ? new OpenAIShimStream(geminiStreamToAnthropic(response, request.resolvedModel))
-          : convertGeminiResponseToAnthropicMessage(await response.json(), request.resolvedModel)
+          ? new OpenAIShimStream(geminiStreamToAnthropic(response, request.resolvedModel, reply))
+          : convertGeminiResponseToAnthropicMessage(await response.json(), request.resolvedModel, reply)
       }
 
       if (params.stream) {

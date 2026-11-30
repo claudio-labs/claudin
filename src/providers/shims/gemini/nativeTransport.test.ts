@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from 'bun:test'
 
+import { extractRateLimitInfo, isQuotaExhaustedError } from 'src/providers/rateLimitInfo.js'
 import {
   createOpenAIShimClient,
   makeSseResponse,
@@ -452,5 +453,237 @@ describe('the native Gemini reply', () => {
       .catch((e: unknown) => e)
     expect((error as { status?: number }).status).toBe(400)
     expect(String((error as Error).message)).toContain('SAFETY')
+  })
+})
+
+// gemini-cli retries an empty reply with a nudge at the end of the request
+// (geminiChat.ts applyRetryNudge). Here the retry is streaming.ts asking the
+// client again with the same messages; each test uses its own prompt, since
+// what is pending is keyed by the request's contents.
+describe('retrying an empty Gemini reply', () => {
+  const EMPTY_NUDGE =
+    '[System: You previously returned an empty response with no text or thoughts. Please ensure you provide your final answer or call a tool now.]'
+  const THINKING_NUDGE =
+    '[System: You previously generated thoughts but failed to provide a final user-facing response. Please ensure you provide your final answer or call a tool now.]'
+  const EMPTY_STOP = () => sse([{ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] }])
+  const THOUGHT_STOP = () =>
+    sse([{ candidates: [{ content: { parts: [{ text: 'plan', thought: true }] }, finishReason: 'STOP' }] }])
+  const TEXT_STOP = () => sse([{ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }])
+
+  function captureSequence(replies: Array<() => Response>): Captured[] {
+    let next = 0
+    return captureFetch(() => replies[Math.min(next++, replies.length - 1)]!())
+  }
+
+  async function ask(messages: unknown[], stream = true, system?: string): Promise<unknown> {
+    if (!stream) {
+      return client()
+        .beta.messages.create({ model: 'gemini-3-flash-preview', messages, max_tokens: 32, stream: false })
+        .then(() => undefined, (e: unknown) => e)
+    }
+    const response = await client()
+      .beta.messages.create({ model: 'gemini-3-flash-preview', ...(system && { system }), messages, max_tokens: 64, stream: true })
+      .withResponse()
+    return collect(response.data).then(() => undefined, (e: unknown) => e)
+  }
+
+  const lastParts = (call: Captured) => call.body.contents.at(-1).parts
+
+  const TOOL_ROUND = [
+    { role: 'user', content: 'read it' },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'call_n', name: 'Read', input: { file_path: '/n' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_n', content: 'N' }] },
+  ]
+
+  test('the retry ends with the nudge; the request after a real reply does not', async () => {
+    useGemini()
+    const messages = [{ role: 'user', content: 'empty-then-ok' }]
+    const calls = captureSequence([EMPTY_STOP, TEXT_STOP, TEXT_STOP])
+
+    expect(await ask(messages)).toMatchObject({ status: 500 })
+    expect(await ask(messages)).toBeUndefined()
+    await ask(messages)
+
+    expect(lastParts(calls[0]!)).toEqual([{ text: 'empty-then-ok' }])
+    expect(lastParts(calls[1]!)).toEqual([{ text: 'empty-then-ok' }, { text: `\n${EMPTY_NUDGE}` }])
+    expect(lastParts(calls[2]!)).toEqual([{ text: 'empty-then-ok' }])
+  })
+
+  test('a reply that only thought gets the thinking nudge', async () => {
+    useGemini()
+    const messages = [{ role: 'user', content: 'thought-only' }]
+    const calls = captureSequence([THOUGHT_STOP, TEXT_STOP])
+
+    expect(await ask(messages)).toMatchObject({ status: 500 })
+    await ask(messages)
+    expect(lastParts(calls[1]!).at(-1)).toEqual({ text: `\n${THINKING_NUDGE}` })
+  })
+
+  test('the non-streaming fallback carries the nudge too', async () => {
+    useGemini()
+    const messages = [{ role: 'user', content: 'empty-then-fallback' }]
+    const calls = captureSequence([
+      EMPTY_STOP,
+      () =>
+        new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }), {
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    ])
+
+    await ask(messages)
+    expect(await ask(messages, false)).toBeUndefined()
+    expect(calls[1]!.url).toEndWith(':generateContent')
+    expect(lastParts(calls[1]!).at(-1)).toEqual({ text: `\n${EMPTY_NUDGE}` })
+  })
+
+  test('after a tool result the thinking nudge follows the function response in the same turn', async () => {
+    useGemini()
+    const calls = captureSequence([THOUGHT_STOP, TEXT_STOP])
+
+    expect(await ask(TOOL_ROUND)).toMatchObject({ status: 500 })
+    await ask(TOOL_ROUND)
+    expect(calls[1]!.body.contents.at(-1)).toEqual({
+      role: 'user',
+      parts: [
+        { functionResponse: { id: 'call_n', name: 'Read', response: { output: 'N' } } },
+        { text: `\n${THINKING_NUDGE}` },
+      ],
+    })
+  })
+
+  // gemini-cli takes an empty answer to a function response as the reply
+  // (isOriginalFunctionResponse); main ended the turn the same way.
+  test('an empty reply to a tool result ends the turn', async () => {
+    useGemini()
+    const calls = captureSequence([EMPTY_STOP, TEXT_STOP])
+    const toolRound = [...TOOL_ROUND.slice(0, 2), { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_n', content: 'N2' }] }]
+
+    expect(await ask(toolRound)).toBeUndefined()
+    await ask(toolRound)
+    expect(calls[1]!.body.contents.at(-1).parts).toEqual([
+      { functionResponse: { id: 'call_n', name: 'Read', response: { output: 'N2' } } },
+    ])
+  })
+
+  // gemini-cli gives up after four attempts (MID_STREAM_RETRY_OPTIONS); the
+  // fourth empty reply here is the reply, the way main ended the turn.
+  test('the fourth empty reply to the same request is the reply', async () => {
+    useGemini()
+    const messages = [{ role: 'user', content: 'empty-four-times' }]
+    const calls = captureSequence([EMPTY_STOP, EMPTY_STOP, EMPTY_STOP, EMPTY_STOP, EMPTY_STOP, TEXT_STOP])
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      expect(await ask(messages)).toMatchObject({ status: 500 })
+    }
+    expect(await ask(messages)).toBeUndefined()
+    expect(calls.map(call => lastParts(call).length)).toEqual([1, 2, 2, 2])
+
+    // Settled: the same request starts over, without a nudge.
+    expect(await ask(messages)).toMatchObject({ status: 500 })
+    expect(lastParts(calls[4]!)).toEqual([{ text: 'empty-four-times' }])
+    await ask(messages)
+  })
+
+  test('another system prompt with the same contents does not inherit the nudge', async () => {
+    useGemini()
+    const messages = [{ role: 'user', content: 'same-contents' }]
+    const calls = captureSequence([EMPTY_STOP, TEXT_STOP, TEXT_STOP])
+
+    expect(await ask(messages, true, 'You are agent A')).toMatchObject({ status: 500 })
+    await ask(messages, true, 'You are agent B')
+    await ask(messages, true, 'You are agent A')
+    expect(lastParts(calls[1]!)).toEqual([{ text: 'same-contents' }])
+    expect(lastParts(calls[2]!).at(-1)).toEqual({ text: `\n${EMPTY_NUDGE}` })
+  })
+
+  // useShimHarness clears and restores the switch (MANAGED_ENV).
+  test('CLAUDIN_GEMINI_RETRY_NUDGE=0 retries the same request', async () => {
+    useGemini()
+    process.env.CLAUDIN_GEMINI_RETRY_NUDGE = '0'
+    const messages = [{ role: 'user', content: 'no-nudge' }]
+    const calls = captureSequence([EMPTY_STOP, TEXT_STOP])
+    expect(await ask(messages)).toMatchObject({ status: 500 })
+    await ask(messages)
+    expect(lastParts(calls[1]!)).toEqual([{ text: 'no-nudge' }])
+  })
+
+  const JSON_REPLY = (parts: unknown[]) => () =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts }, finishReason: 'STOP' }] }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+  test('a non-streaming answer clears the nudge, like a streamed one', async () => {
+    useGemini()
+    const messages = [{ role: 'user', content: 'fallback-then-clean' }]
+    const calls = captureSequence([JSON_REPLY([]), JSON_REPLY([{ text: 'ok' }]), JSON_REPLY([{ text: 'ok' }])])
+
+    expect(await ask(messages, false)).toMatchObject({ status: 500 })
+    expect(await ask(messages, false)).toBeUndefined()
+    await ask(messages, false)
+    expect(lastParts(calls[1]!).at(-1)).toEqual({ text: `\n${EMPTY_NUDGE}` })
+    expect(lastParts(calls[2]!)).toEqual([{ text: 'fallback-then-clean' }])
+  })
+
+  test('a non-streaming thought-only answer to StructuredOutput is the answer', async () => {
+    useGemini()
+    captureSequence([JSON_REPLY([{ text: 'plan', thought: true }])])
+    const error = await ask(
+      [
+        { role: 'user', content: 'json please' },
+        { role: 'assistant', content: [{ type: 'tool_use', id: 'call_so2', name: 'StructuredOutput', input: { ok: true } }] },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_so2', content: 'ok' }] },
+      ],
+      false,
+    )
+    expect(error).toBeUndefined()
+  })
+
+  test('a thought-only reply to a StructuredOutput result is the answer, not a retry', async () => {
+    useGemini()
+    captureSequence([THOUGHT_STOP])
+    const error = await ask([
+      { role: 'user', content: 'answer in json' },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'call_so', name: 'StructuredOutput', input: { ok: true } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_so', content: 'Structured output provided successfully' }] },
+    ])
+    expect(error).toBeUndefined()
+  })
+})
+
+describe("the native Gemini 429, as withRetry reads it", () => {
+  test('a per-minute free-tier quota is a window, not spent billing', async () => {
+    useGemini()
+    captureFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 429,
+              message:
+                'You exceeded your current quota, please check your plan and billing details.\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 2\nPlease retry in 56.185908122s.',
+              status: 'RESOURCE_EXHAUSTED',
+              details: [
+                {
+                  '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+                  violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '2' }],
+                },
+                { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '56s' },
+              ],
+            },
+          }),
+          { status: 429 },
+        ),
+    )
+    const error = await client()
+      .beta.messages.create({
+        model: 'gemini-3-flash-preview',
+        messages: [{ role: 'user', content: 'hi' }],
+        max_tokens: 64,
+        stream: false,
+      })
+      .catch((e: unknown) => e)
+    const now = Date.now()
+    expect(isQuotaExhaustedError(error)).toBe(false)
+    expect(extractRateLimitInfo(error, now)).toMatchObject({ kind: 'window', resetsAtMs: now + 56_000 })
   })
 })

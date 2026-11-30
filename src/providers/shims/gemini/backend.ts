@@ -20,15 +20,21 @@
  *
  * CLAUDIN_GEMINI_NATIVE=0 sends every Gemini profile through the
  * OpenAI-compatible path again.
+ *
+ * A request retried after a reply that was no answer carries gemini-cli's
+ * retry nudge at its end (retryNudge.ts).
  */
 import { APIError } from '@anthropic-ai/sdk'
 import {
+  adcQuotaProject,
   resolveGeminiCredential,
   type GeminiResolvedCredential,
 } from 'src/providers/oauth/geminiAuth.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import type { ResolvedProviderRequest } from 'src/providers/presets/providerConfig.js'
-import { buildGeminiRequestBody } from 'src/providers/shims/gemini/request.js'
+import { buildGeminiRequestBody, type GeminiContent } from 'src/providers/shims/gemini/request.js'
+import { geminiRequestKey, withRetryNudge } from 'src/providers/shims/gemini/retryNudge.js'
+import type { GeminiReplyContext } from 'src/providers/shims/gemini/stream.js'
 import {
   isVertexGeminiBaseUrl,
   VERTEX_GLOBAL_HOST,
@@ -37,11 +43,15 @@ import type { ShimCreateParams } from 'src/providers/shims/codexShim.js'
 import { fetchWithProxyRetry } from 'src/providers/transport/fetchWithProxyRetry.js'
 import { getClaudinUserAgent } from 'src/providers/transport/userAgent.js'
 import { stableStringify } from 'src/shared/data/stableStringify.js'
+import { SYNTHETIC_OUTPUT_TOOL_NAME } from 'src/tools/SyntheticOutputTool/SyntheticOutputTool.js'
 
 export { isGeminiNativeRequest } from 'src/providers/shims/gemini/endpoints.js'
 
 const TRAILING_SLASHES = /\/+$/
 const MODELS_PREFIX = /^models\//
+
+// The retry key (retryNudge.ts) of the request each response answers.
+const requestKeys = new WeakMap<Response, string>()
 
 export type VertexLocation = { project: string; region: string }
 
@@ -81,10 +91,7 @@ async function resolveAuth(
     return { headers: { 'x-goog-api-key': credential.credential } }
   }
   if (credential.kind === 'adc') {
-    const project = firstNonEmpty(
-      tryGetActiveProvider()?.extras?.gcpProject,
-      credential.projectId,
-    )
+    const project = adcQuotaProject(tryGetActiveProvider()?.extras?.gcpProject, credential.projectId)
     return {
       headers: {
         Authorization: `Bearer ${credential.credential}`,
@@ -147,6 +154,8 @@ export async function performGeminiRequest(options: {
     baseUrl: request.baseUrl,
     effort: request.reasoning?.effort,
   })
+  const contents = body.contents as GeminiContent[]
+  const requestKey = geminiRequestKey(body)
 
   const response = await fetchWithProxyRetry(
     url,
@@ -160,7 +169,7 @@ export async function performGeminiRequest(options: {
       },
       // WHY: byte-identity required for Gemini's implicit prefix caching.
       // See src/shared/data/stableStringify.ts.
-      body: stableStringify(body),
+      body: stableStringify({ ...body, contents: withRetryNudge(contents, requestKey) }),
       signal: options.signal,
     },
     { provider: 'gemini' },
@@ -181,5 +190,39 @@ export async function performGeminiRequest(options: {
       response.headers as unknown as Headers,
     )
   }
+  requestKeys.set(response, requestKey)
   return response
+}
+
+type RequestMessage = ShimCreateParams['messages'][number]
+
+function hasBlock(message: RequestMessage | undefined, matches: (block: Record<string, unknown>) => boolean): boolean {
+  const content = message?.content
+  return (
+    Array.isArray(content) &&
+    content.some(block => typeof block === 'object' && block !== null && matches(block as Record<string, unknown>))
+  )
+}
+
+/** The last assistant turn of the request called StructuredOutput. */
+function requestAnswersStructuredOutput(messages: ShimCreateParams['messages']): boolean {
+  return hasBlock(
+    messages.findLast(message => message.role === 'assistant'),
+    block => block.type === 'tool_use' && block.name === SYNTHETIC_OUTPUT_TOOL_NAME,
+  )
+}
+
+/** The request ends with tool results (gemini-cli's isOriginalFunctionResponse). */
+function requestAnswersToolResult(messages: ShimCreateParams['messages']): boolean {
+  const last = messages.at(-1)
+  return last?.role === 'user' && hasBlock(last, block => block.type === 'tool_result')
+}
+
+/** What the reply converters (stream.ts) need to know about the request a response answers. */
+export function geminiReplyContext(response: Response, params: ShimCreateParams): GeminiReplyContext {
+  return {
+    requestKey: requestKeys.get(response),
+    answersStructuredOutput: requestAnswersStructuredOutput(params.messages),
+    answersToolResult: requestAnswersToolResult(params.messages),
+  }
 }
