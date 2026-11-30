@@ -344,3 +344,66 @@ test('sends x-opencode-session to opencode.ai/zen (zen and go lanes) only', asyn
   await send('https://opencode.ai/zen/v1')
   expect(capturedHeaders[5]?.get('x-opencode-session')).toBeNull()
 })
+
+test('a Z.ai login sends its access token and ZCode headers in place of Claudin identity', async () => {
+  const { _setSecureStorageForTesting } = await import('src/platform/secureStorage/index.js')
+  const { createMemorySecureStorage } = await import('src/providers/oauth/__testutils__/memorySecureStorage.js')
+  const { invalidateZaiCredentialCache } = await import('src/providers/oauth/zaiCredentials.js')
+  const savedSimple = process.env.CLAUDIN_SIMPLE
+  delete process.env.CLAUDIN_SIMPLE
+  _setSecureStorageForTesting(
+    createMemorySecureStorage({
+      zaiDeviceMid: 'mid',
+      zaiCodingPlan: {
+        businessToken: 'business',
+        businessExpiresAt: Date.now() + 86_400_000,
+        organizationId: 'org',
+        projectId: 'proj',
+        apiKeyId: 'key',
+        accessToken: 'zai-access',
+        expiresAt: Date.now() + 3_600_000,
+      },
+    }),
+  )
+  invalidateZaiCredentialCache()
+  process.env.OPENAI_BASE_URL = 'https://api.z.ai/api/coding/paas/v4'
+  process.env.OPENAI_MODEL = 'glm-5.4'
+  delete process.env.OPENAI_API_KEY
+  let capturedHeaders: Headers | undefined
+  globalThis.fetch = (async (_input, init) => {
+    capturedHeaders = new Headers(init?.headers)
+    return new Response(
+      JSON.stringify({
+        id: 'chatcmpl-zai',
+        model: 'glm-5.4',
+        choices: [{ message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 },
+      }),
+      { headers: { 'Content-Type': 'application/json' } },
+    )
+  }) as FetchType
+
+  try {
+    const client = createOpenAIShimClient({
+      defaultHeaders: { 'x-app': 'claudin', 'X-Claudin-Session-Id': getSessionId() },
+    }) as OpenAIShimClient
+    await client.beta.messages.create({
+      model: 'glm-5.4',
+      messages: [{ role: 'user', content: 'hello' }],
+      max_tokens: 64,
+      stream: false,
+    })
+  } finally {
+    _setSecureStorageForTesting(null)
+    invalidateZaiCredentialCache()
+    if (savedSimple !== undefined) process.env.CLAUDIN_SIMPLE = savedSimple
+  }
+
+  expect(capturedHeaders?.get('authorization')).toBe('Bearer zai-access')
+  expect(capturedHeaders?.get('user-agent')).toBe('ZCode/4.0.0 ai-sdk/provider-utils/4.0.27 runtime/node.js/24')
+  expect(capturedHeaders?.get('x-app-id')).toBe('zcode')
+  expect(capturedHeaders?.get('x-session-id')).toBe(getSessionId())
+  expect(capturedHeaders?.get('x-zcode-session-type')).toBe('main')
+  expect(capturedHeaders?.get('x-claudin-session-id')).toBeNull()
+  expect(capturedHeaders?.get('x-app')).toBeNull()
+})

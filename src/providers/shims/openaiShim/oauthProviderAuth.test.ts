@@ -9,6 +9,15 @@ import { getKimiUserAgent } from 'src/providers/oauth/kimiUserAgent.js'
 import { saveXaiCredentials } from 'src/providers/oauth/xaiCredentials.js'
 import { getXaiUserAgent } from 'src/providers/oauth/xaiUserAgent.js'
 import {
+  invalidateZaiCredentialCache,
+  saveZaiCredentials,
+} from 'src/providers/oauth/zaiCredentials.js'
+import {
+  getZcodeModelUserAgent,
+  resetZaiDeviceMidForTesting,
+} from 'src/providers/oauth/zaiHeaders.js'
+import {
+  dropHeadersInPlace,
   forceRefreshOAuthWebTokenOn401,
   resolveOAuthProviderAuth,
 } from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
@@ -59,6 +68,8 @@ beforeEach(() => {
   // Module-level Kimi credential cache — reset so a stored blob isn't shadowed
   // by one cached in a previous test (TTL is 30s).
   invalidateKimiCredentialCache()
+  invalidateZaiCredentialCache()
+  resetZaiDeviceMidForTesting()
 })
 
 afterEach(() => {
@@ -174,6 +185,46 @@ test('null profile → empty auth', async () => {
   expect(await resolveOAuthProviderAuth(null)).toEqual({})
 })
 
+const ZAI_CODING_PLAN = 'https://api.z.ai/api/coding/paas/v4'
+
+function saveZaiSession(): void {
+  saveZaiCredentials({
+    businessToken: 'business',
+    businessExpiresAt: future(),
+    organizationId: 'org',
+    projectId: 'proj',
+    apiKeyId: 'key',
+    accessToken: 'zai-tok',
+    expiresAt: future(),
+  })
+}
+
+test('Z.ai login → access token, ZCode UA and headers, Claudin identity dropped', async () => {
+  saveZaiSession()
+  const auth = await resolveOAuthProviderAuth(profile({ baseUrl: ZAI_CODING_PLAN }))
+  expect(auth.accessToken).toBe('zai-tok')
+  expect(auth.userAgent).toBe(getZcodeModelUserAgent())
+  expect(auth.deviceHeaders?.['x-app-id']).toBe('zcode')
+  expect(auth.deviceHeaders?.['x-zcode-query-source']).toBe('main_turn')
+  expect(auth.dropHeaders).toEqual(['x-app', 'X-Claudin-Session-Id'])
+})
+
+test('Z.ai coding host with a static apiKey → empty auth (a key profile is unchanged)', async () => {
+  saveZaiSession()
+  const auth = await resolveOAuthProviderAuth(profile({ baseUrl: ZAI_CODING_PLAN, apiKey: 'zai-static' }))
+  expect(auth).toEqual({})
+})
+
+test('Z.ai coding host with no login → empty auth', async () => {
+  expect(await resolveOAuthProviderAuth(profile({ baseUrl: ZAI_CODING_PLAN }))).toEqual({})
+})
+
+test('dropHeadersInPlace removes each name whatever its case, and nothing else', () => {
+  const headers: Record<string, string> = { 'X-App': 'claudin', 'x-claudin-session-id': 's', 'User-Agent': 'ua' }
+  dropHeadersInPlace(headers, ['x-app', 'X-Claudin-Session-Id'])
+  expect(headers).toEqual({ 'User-Agent': 'ua' })
+})
+
 // forceRefreshOAuthWebTokenOn401 dispatches by base URL: it returns 'refreshed'
 // when an OAuth-web provider matches (xAI / Kimi coding host) and the refresh
 // succeeds, and 'no-match' otherwise. With no stored credentials the underlying
@@ -182,6 +233,7 @@ test('null profile → empty auth', async () => {
 test.each([
   ['https://api.x.ai/v1'],
   ['https://api.kimi.com/coding/v1'],
+  ['https://api.z.ai/api/coding/paas/v4'],
 ])('forceRefreshOAuthWebTokenOn401: %s matches an OAuth-web provider', async baseUrl => {
   expect(await forceRefreshOAuthWebTokenOn401(baseUrl)).toBe('refreshed')
 })
@@ -189,6 +241,7 @@ test.each([
 test.each([
   ['https://api.openai.com/v1'],
   ['https://api.deepseek.com/v1'],
+  ['https://api.z.ai/api/paas/v4'],
 ])('forceRefreshOAuthWebTokenOn401: %s does not match', async baseUrl => {
   expect(await forceRefreshOAuthWebTokenOn401(baseUrl)).toBe('no-match')
 })

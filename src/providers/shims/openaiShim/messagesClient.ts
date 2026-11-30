@@ -93,7 +93,10 @@ import {
   reasoningEffortWireFor,
   resolveShimEffortValues,
 } from 'src/providers/model/reasoningCatalog.js'
-import { resolveOAuthProviderAuth } from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
+import {
+  dropHeadersInPlace,
+  resolveOAuthProviderAuth,
+} from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
 import { stripThinkTags } from 'src/providers/shims/thinkTagSanitizer.js'
 import { normalizeToolArguments } from 'src/providers/shims/toolArgumentNormalization.js'
 import { getClaudinUserAgent } from 'src/providers/transport/userAgent.js'
@@ -743,6 +746,7 @@ class OpenAIShimMessages {
       if (oauthAuth.deviceHeaders) {
         Object.assign(headers, oauthAuth.deviceHeaders)
       }
+      dropHeadersInPlace(headers, oauthAuth.dropHeaders)
     } else if (isGemini) {
       const geminiCredential = await resolveGeminiCredential(process.env)
       if (geminiCredential.kind !== 'none') {

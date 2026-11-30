@@ -261,12 +261,23 @@ async function buildAnthropicClient({
       ? resolveCompatWire(activeProvider?.baseUrl, wireModel)
       : undefined
   if (vendorWire?.wire === 'anthropic' && activeProvider) {
-    const { createVendorAnthropicClient } = await import('src/providers/shims/vendorAnthropic/client.js')
+    const [{ createVendorAnthropicClient }, { dropHeadersInPlace, resolveOAuthProviderAuth }] = await Promise.all([
+      import('src/providers/shims/vendorAnthropic/client.js'),
+      import('src/providers/shims/openaiShim/oauthProviderAuth.js'),
+    ])
+    // A login on the vendor's host (a Z.ai session) brings its token and headers.
+    const oauthAuth = await resolveOAuthProviderAuth(activeProvider)
+    const vendorHeaders = {
+      ...defaultHeaders,
+      ...(oauthAuth.userAgent && { 'User-Agent': oauthAuth.userAgent }),
+      ...oauthAuth.deviceHeaders,
+    }
+    dropHeadersInPlace(vendorHeaders, oauthAuth.dropHeaders)
     const shimOptions = { defaultHeaders, maxRetries, timeout: getApiTimeoutMs() }
     return createVendorAnthropicClient({
-      sdkOptions: ARGS,
+      sdkOptions: { ...ARGS, defaultHeaders: vendorHeaders },
       baseUrl: vendorWire.baseUrl,
-      apiKey: activeProvider.apiKey ?? '',
+      apiKey: activeProvider.apiKey ?? oauthAuth.accessToken ?? '',
       row: vendorWire.row,
       compatBaseUrl: activeProvider.baseUrl ?? '',
       model: wireModel,
