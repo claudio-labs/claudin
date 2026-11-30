@@ -33,7 +33,7 @@ import {
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import type { ResolvedProviderRequest } from 'src/providers/presets/providerConfig.js'
 import { buildGeminiRequestBody, type GeminiContent } from 'src/providers/shims/gemini/request.js'
-import { geminiContentsKey, withRetryNudge } from 'src/providers/shims/gemini/retryNudge.js'
+import { geminiRequestKey, withRetryNudge } from 'src/providers/shims/gemini/retryNudge.js'
 import type { GeminiReplyContext } from 'src/providers/shims/gemini/stream.js'
 import {
   isVertexGeminiBaseUrl,
@@ -50,8 +50,8 @@ export { isGeminiNativeRequest } from 'src/providers/shims/gemini/endpoints.js'
 const TRAILING_SLASHES = /\/+$/
 const MODELS_PREFIX = /^models\//
 
-// The contents key of the request each response answers.
-const contentsKeys = new WeakMap<Response, string>()
+// The retry key (retryNudge.ts) of the request each response answers.
+const requestKeys = new WeakMap<Response, string>()
 
 export type VertexLocation = { project: string; region: string }
 
@@ -155,7 +155,7 @@ export async function performGeminiRequest(options: {
     effort: request.reasoning?.effort,
   })
   const contents = body.contents as GeminiContent[]
-  const contentsKey = geminiContentsKey(contents)
+  const requestKey = geminiRequestKey(body)
 
   const response = await fetchWithProxyRetry(
     url,
@@ -169,7 +169,7 @@ export async function performGeminiRequest(options: {
       },
       // WHY: byte-identity required for Gemini's implicit prefix caching.
       // See src/shared/data/stableStringify.ts.
-      body: stableStringify({ ...body, contents: withRetryNudge(contents, contentsKey) }),
+      body: stableStringify({ ...body, contents: withRetryNudge(contents, requestKey) }),
       signal: options.signal,
     },
     { provider: 'gemini' },
@@ -190,7 +190,7 @@ export async function performGeminiRequest(options: {
       response.headers as unknown as Headers,
     )
   }
-  contentsKeys.set(response, contentsKey)
+  requestKeys.set(response, requestKey)
   return response
 }
 
@@ -221,7 +221,7 @@ function requestAnswersToolResult(messages: ShimCreateParams['messages']): boole
 /** What the reply converters (stream.ts) need to know about the request a response answers. */
 export function geminiReplyContext(response: Response, params: ShimCreateParams): GeminiReplyContext {
   return {
-    contentsKey: contentsKeys.get(response),
+    requestKey: requestKeys.get(response),
     answersStructuredOutput: requestAnswersStructuredOutput(params.messages),
     answersToolResult: requestAnswersToolResult(params.messages),
   }

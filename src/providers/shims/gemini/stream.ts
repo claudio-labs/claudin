@@ -33,7 +33,7 @@ import { buildAnthropicUsageFromRawUsage } from 'src/providers/cache/cacheMetric
 import type { AnthropicStreamEvent } from 'src/providers/shims/codexShim.js'
 import {
   clearEmptyReply,
-  noteEmptyReply,
+  retryEmptyReply,
   type EmptyReplyKind,
 } from 'src/providers/shims/gemini/retryNudge.js'
 import { makeMessageId } from 'src/providers/shims/openaiShim/helpers.js'
@@ -43,8 +43,8 @@ type Json = Record<string, any>
 
 /** What the converters know about the request they answer. */
 export type GeminiReplyContext = {
-  /** The request's contents key, under which retryNudge.ts keeps a pending nudge. */
-  contentsKey?: string
+  /** The request's retry key, under which retryNudge.ts keeps its nudge and attempts. */
+  requestKey?: string
   /** The request ends with the result of a StructuredOutput call. */
   answersStructuredOutput?: boolean
   /** The request ends with tool results. */
@@ -132,18 +132,20 @@ function emptyReplyKind(
   return isEnvDefinedFalsy(process.env.CLAUDIN_THINKING_ONLY_RETRY) ? undefined : 'thinking-only'
 }
 
-/** Throws, and marks the retry's nudge, for a reply that is no answer. */
+/**
+ * Throws, and marks the retry's nudge, for a reply that is no answer — unless
+ * it is the request's last attempt, which is taken as it came.
+ */
 function settleReply(
   finishReason: string | undefined,
   seen: { thinking: boolean; answer: boolean },
   reply: GeminiReplyContext,
 ): void {
   const kind = emptyReplyKind(finishReason, seen, reply)
-  if (kind) {
-    if (reply.contentsKey) noteEmptyReply(reply.contentsKey, kind)
+  if (kind && (!reply.requestKey || retryEmptyReply(reply.requestKey, kind))) {
     throw emptyReplyError(finishReason ?? 'no finishReason', kind)
   }
-  if (reply.contentsKey) clearEmptyReply(reply.contentsKey)
+  if (reply.requestKey) clearEmptyReply(reply.requestKey)
 }
 
 let toolUseCounter = 0
