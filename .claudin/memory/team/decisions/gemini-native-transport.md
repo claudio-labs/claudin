@@ -56,7 +56,8 @@ by themselves; re-check Google's pricing page when touching them. A provider cha
 this path needs `src/providers/shims/gemini/providerNeutrality.invariant.test.ts` green:
 it pins what the compat and other transports still receive.
 
-**Rejected:** Code Assist (`cloudcode-pa`, Login with Google). gemini-cli's own
+**Rejected:** Code Assist (`cloudcode-pa`, Login with Google). (Reversed for Antigravity's host only on
+2026-11-30, the user's decision: [[antigravity-provider]].) gemini-cli's own
 `docs/resources/tos-privacy.md:10-14` calls third-party use of its OAuth a violation that
 can suspend the account. Also not taken: Pro→Flash fallback on 429 and the per-turn
 classifier router (an extra call each turn).
