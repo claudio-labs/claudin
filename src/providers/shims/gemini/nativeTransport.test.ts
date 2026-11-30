@@ -570,7 +570,7 @@ describe('retrying an empty Gemini reply', () => {
   test('the fourth empty reply to the same request is the reply', async () => {
     useGemini()
     const messages = [{ role: 'user', content: 'empty-four-times' }]
-    const calls = captureSequence([EMPTY_STOP])
+    const calls = captureSequence([EMPTY_STOP, EMPTY_STOP, EMPTY_STOP, EMPTY_STOP, EMPTY_STOP, TEXT_STOP])
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       expect(await ask(messages)).toMatchObject({ status: 500 })
@@ -581,6 +581,7 @@ describe('retrying an empty Gemini reply', () => {
     // Settled: the same request starts over, without a nudge.
     expect(await ask(messages)).toMatchObject({ status: 500 })
     expect(lastParts(calls[4]!)).toEqual([{ text: 'empty-four-times' }])
+    await ask(messages)
   })
 
   test('another system prompt with the same contents does not inherit the nudge', async () => {
@@ -595,18 +596,46 @@ describe('retrying an empty Gemini reply', () => {
     expect(lastParts(calls[2]!).at(-1)).toEqual({ text: `\n${EMPTY_NUDGE}` })
   })
 
+  // useShimHarness clears and restores the switch (MANAGED_ENV).
   test('CLAUDIN_GEMINI_RETRY_NUDGE=0 retries the same request', async () => {
     useGemini()
     process.env.CLAUDIN_GEMINI_RETRY_NUDGE = '0'
-    try {
-      const messages = [{ role: 'user', content: 'no-nudge' }]
-      const calls = captureSequence([EMPTY_STOP, TEXT_STOP])
-      expect(await ask(messages)).toMatchObject({ status: 500 })
-      await ask(messages)
-      expect(lastParts(calls[1]!)).toEqual([{ text: 'no-nudge' }])
-    } finally {
-      delete process.env.CLAUDIN_GEMINI_RETRY_NUDGE
-    }
+    const messages = [{ role: 'user', content: 'no-nudge' }]
+    const calls = captureSequence([EMPTY_STOP, TEXT_STOP])
+    expect(await ask(messages)).toMatchObject({ status: 500 })
+    await ask(messages)
+    expect(lastParts(calls[1]!)).toEqual([{ text: 'no-nudge' }])
+  })
+
+  const JSON_REPLY = (parts: unknown[]) => () =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts }, finishReason: 'STOP' }] }), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+  test('a non-streaming answer clears the nudge, like a streamed one', async () => {
+    useGemini()
+    const messages = [{ role: 'user', content: 'fallback-then-clean' }]
+    const calls = captureSequence([JSON_REPLY([]), JSON_REPLY([{ text: 'ok' }]), JSON_REPLY([{ text: 'ok' }])])
+
+    expect(await ask(messages, false)).toMatchObject({ status: 500 })
+    expect(await ask(messages, false)).toBeUndefined()
+    await ask(messages, false)
+    expect(lastParts(calls[1]!).at(-1)).toEqual({ text: `\n${EMPTY_NUDGE}` })
+    expect(lastParts(calls[2]!)).toEqual([{ text: 'fallback-then-clean' }])
+  })
+
+  test('a non-streaming thought-only answer to StructuredOutput is the answer', async () => {
+    useGemini()
+    captureSequence([JSON_REPLY([{ text: 'plan', thought: true }])])
+    const error = await ask(
+      [
+        { role: 'user', content: 'json please' },
+        { role: 'assistant', content: [{ type: 'tool_use', id: 'call_so2', name: 'StructuredOutput', input: { ok: true } }] },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_so2', content: 'ok' }] },
+      ],
+      false,
+    )
+    expect(error).toBeUndefined()
   })
 
   test('a thought-only reply to a StructuredOutput result is the answer, not a retry', async () => {

@@ -66,6 +66,10 @@ export function clearEmptyReply(key: string): void {
   pending.delete(key)
 }
 
+export function _resetRetryNudgesForTesting(): void {
+  pending.clear()
+}
+
 /**
  * The contents with the pending nudge at the end of the last user turn — after
  * its function responses, which Gemini takes in the same turn as text — or

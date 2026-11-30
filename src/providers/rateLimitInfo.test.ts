@@ -363,6 +363,26 @@ describe("isQuotaExhaustedError — Google's quota bodies", () => {
     ).toBe(true)
   })
 
+  test('a Daily quota is spent too, and a QuotaFailure alone marks a Google body', () => {
+    const dailyViolation = {
+      '@type': 'type.googleapis.com/google.rpc.QuotaFailure',
+      violations: [{ quotaId: 'InputTokensDailyPerProject' }],
+    }
+    expect(isQuotaExhaustedError(googleError(`${QUOTA_WORDING}\n* limit: 1000000`, [dailyViolation]))).toBe(true)
+    const noStatus = { error: { code: 429, message: `${QUOTA_WORDING} limit: 5`, details: [dailyViolation] } }
+    const perMinuteNoStatus = {
+      error: {
+        code: 429,
+        message: `${QUOTA_WORDING} limit: 5`,
+        details: [{ ...dailyViolation, violations: [{ quotaId: 'RequestsPerMinutePerProject' }] }],
+      },
+    }
+    expect(isQuotaExhaustedError(makeError({ message: `429 ${JSON.stringify(noStatus)}`, body: noStatus }))).toBe(true)
+    expect(
+      isQuotaExhaustedError(makeError({ message: `429 ${JSON.stringify(perMinuteNoStatus)}`, body: perMinuteNoStatus })),
+    ).toBe(false)
+  })
+
   test('a zero quota is spent, a ten is not', () => {
     expect(isQuotaExhaustedError(googleError(`${QUOTA_WORDING}\n* limit: 0, model: gemini-2.5-pro`))).toBe(true)
     expect(isQuotaExhaustedError(googleError(`${QUOTA_WORDING}\n* limit: 10, model: gemini-2.5-pro`))).toBe(false)

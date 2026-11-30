@@ -3,37 +3,54 @@
 // InvalidStreamError sorts them (geminiChat.ts, NO_RESPONSE_TEXT,
 // NO_FINISH_REASON, THINKING_ONLY_RESPONSE).
 
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import { extractRateLimitInfo } from 'src/providers/rateLimitInfo.js'
 import {
   convertGeminiResponseToAnthropicMessage,
   geminiStreamToAnthropic,
+  type GeminiReplyContext,
 } from 'src/providers/shims/gemini/stream.js'
 
 const MODEL = 'gemini-3-flash-preview'
+
+// The converters read this switch; a developer's shell must not decide the run.
+// (The shim harness's helpers are not imported: loading it installs its
+// activeProvider module mock, which nothing here needs.)
+const savedThinkingOnlyRetry = process.env.CLAUDIN_THINKING_ONLY_RETRY
+beforeEach(() => {
+  delete process.env.CLAUDIN_THINKING_ONLY_RETRY
+})
+afterEach(() => {
+  if (savedThinkingOnlyRetry === undefined) delete process.env.CLAUDIN_THINKING_ONLY_RETRY
+  else process.env.CLAUDIN_THINKING_ONLY_RETRY = savedThinkingOnlyRetry
+})
+
+type Event = Record<string, unknown>
 
 function sse(events: unknown[]): Response {
   return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''))
 }
 
-async function collect(response: Response): Promise<Array<Record<string, any>>> {
-  const events: Array<Record<string, any>> = []
-  for await (const event of geminiStreamToAnthropic(response, MODEL)) {
-    events.push(event as Record<string, any>)
-  }
+async function collect(response: Response, reply?: GeminiReplyContext): Promise<Event[]> {
+  const events: Event[] = []
+  for await (const event of geminiStreamToAnthropic(response, MODEL, reply)) events.push(event as Event)
   return events
 }
 
-async function failure(response: Response): Promise<{ status?: number; message?: string } | undefined> {
-  return collect(response).then(
+async function failure(response: Response, reply?: GeminiReplyContext): Promise<{ status?: number; message?: string } | undefined> {
+  return collect(response, reply).then(
     () => undefined,
     (error: unknown) => error as { status?: number; message?: string },
   )
 }
 
-function stopReasonOf(events: Array<Record<string, any>>): unknown {
-  return events.find(event => event.type === 'message_delta')?.delta.stop_reason
+function stopReasonOf(events: Event[]): unknown {
+  const delta = events.find(event => event.type === 'message_delta')?.delta as { stop_reason?: unknown } | undefined
+  return delta?.stop_reason
 }
+
+const THOUGHT_STOP = { candidates: [{ content: { parts: [{ text: 'plan', thought: true }] }, finishReason: 'STOP' }] }
 
 describe('the stream: replies that are no reply', () => {
   test('STOP with no text and no call is retried (NO_RESPONSE_TEXT)', async () => {
@@ -42,6 +59,11 @@ describe('the stream: replies that are no reply', () => {
     )
     expect(error?.status).toBe(500)
     expect(error?.message).toContain('STOP')
+  })
+
+  test('FINISH_REASON_UNSPECIFIED with nothing in it is retried too', async () => {
+    const error = await failure(sse([{ candidates: [{ content: { parts: [] }, finishReason: 'FINISH_REASON_UNSPECIFIED' }] }]))
+    expect(error?.status).toBe(500)
   })
 
   test('STOP after thoughts only is retried (THINKING_ONLY_RESPONSE)', async () => {
@@ -70,13 +92,33 @@ describe('the stream: replies that are no reply', () => {
     expect(error?.status).toBe(503)
     expect(error?.message).toContain('The model is overloaded.')
   })
+
+  test('an error event without a numeric code is a 500', async () => {
+    expect((await failure(sse([{ error: { code: 'UNAVAILABLE', message: 'later' } }])))?.status).toBe(500)
+  })
+
+  test('a 429 inside the stream reads as the rate limit it is', async () => {
+    const error = await failure(
+      sse([
+        {
+          error: {
+            code: 429,
+            message: 'You exceeded your current quota.\n* limit: 2',
+            status: 'RESOURCE_EXHAUSTED',
+            details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '20s' }],
+          },
+        },
+      ]),
+    )
+    const now = Date.now()
+    expect(extractRateLimitInfo(error, now)).toMatchObject({ kind: 'window', resetsAtMs: now + 20_000 })
+  })
 })
 
 describe('the stream: replies that are a reply', () => {
   test('STOP with text', async () => {
-    expect(stopReasonOf(await collect(sse([{ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }])))).toBe(
-      'end_turn',
-    )
+    const events = await collect(sse([{ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }]))
+    expect(stopReasonOf(events)).toBe('end_turn')
   })
 
   test('thoughts, then text, then STOP', async () => {
@@ -101,27 +143,15 @@ describe('the stream: replies that are a reply', () => {
   })
 
   test('an empty STOP that answers a StructuredOutput call is the expected reply', async () => {
-    const events: Array<Record<string, any>> = []
-    for await (const event of geminiStreamToAnthropic(
-      sse([{ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] }]),
-      MODEL,
-      { answersStructuredOutput: true },
-    )) {
-      events.push(event as Record<string, any>)
-    }
+    const events = await collect(sse([{ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] }]), {
+      answersStructuredOutput: true,
+    })
     expect(stopReasonOf(events)).toBe('end_turn')
   })
 
   test('CLAUDIN_THINKING_ONLY_RETRY=0 accepts a reply that only thought', async () => {
     process.env.CLAUDIN_THINKING_ONLY_RETRY = '0'
-    try {
-      const events = await collect(
-        sse([{ candidates: [{ content: { parts: [{ text: 'plan', thought: true }] }, finishReason: 'STOP' }] }]),
-      )
-      expect(stopReasonOf(events)).toBe('end_turn')
-    } finally {
-      delete process.env.CLAUDIN_THINKING_ONLY_RETRY
-    }
+    expect(stopReasonOf(await collect(sse([THOUGHT_STOP])))).toBe('end_turn')
   })
 })
 
@@ -130,32 +160,20 @@ describe('the stream: replies that are a reply', () => {
 // a tool call arrived (geminiChat.ts:1822-1879); THINKING_ONLY_RESPONSE has no
 // such exemption.
 describe('the stream: what gemini-cli lets through', () => {
-  async function collectAnswering(response: Response): Promise<Array<Record<string, any>>> {
-    const events: Array<Record<string, any>> = []
-    for await (const event of geminiStreamToAnthropic(response, MODEL, { answersToolResult: true })) {
-      events.push(event as Record<string, any>)
-    }
-    return events
-  }
+  const ANSWERING: GeminiReplyContext = { answersToolResult: true }
 
   test('an empty STOP that answers a tool result is the reply', async () => {
-    const events = await collectAnswering(sse([{ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] }]))
+    const events = await collect(sse([{ candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] }]), ANSWERING)
     expect(stopReasonOf(events)).toBe('end_turn')
   })
 
   test('no finishReason after a tool result is the reply', async () => {
-    const events = await collectAnswering(sse([{ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] }]))
+    const events = await collect(sse([{ candidates: [{ content: { parts: [{ text: 'Done.' }] } }] }]), ANSWERING)
     expect(stopReasonOf(events)).toBe('end_turn')
   })
 
   test('a thought-only STOP that answers a tool result is still retried', async () => {
-    const error = await collectAnswering(
-      sse([{ candidates: [{ content: { parts: [{ text: 'plan', thought: true }] }, finishReason: 'STOP' }] }]),
-    ).then(
-      () => undefined,
-      (e: unknown) => e as { status?: number },
-    )
-    expect(error?.status).toBe(500)
+    expect((await failure(sse([THOUGHT_STOP]), ANSWERING))?.status).toBe(500)
   })
 
   test('no finishReason after a complete call is the call', async () => {
@@ -178,12 +196,7 @@ describe('the non-streaming body', () => {
   })
 
   test('thoughts only, then STOP, is retried', () => {
-    expect(() =>
-      convertGeminiResponseToAnthropicMessage(
-        { candidates: [{ content: { parts: [{ text: 'plan', thought: true }] }, finishReason: 'STOP' }] },
-        MODEL,
-      ),
-    ).toThrow()
+    expect(() => convertGeminiResponseToAnthropicMessage(THOUGHT_STOP, MODEL)).toThrow()
   })
 
   test('an empty STOP that answers a StructuredOutput call is the expected reply', () => {
@@ -191,6 +204,15 @@ describe('the non-streaming body', () => {
       { candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] },
       MODEL,
       { answersStructuredOutput: true },
+    )
+    expect(message).toMatchObject({ content: [], stop_reason: 'end_turn' })
+  })
+
+  test('an empty STOP that answers a tool result is the reply', () => {
+    const message = convertGeminiResponseToAnthropicMessage(
+      { candidates: [{ content: { parts: [] }, finishReason: 'STOP' }] },
+      MODEL,
+      { answersToolResult: true },
     )
     expect(message).toMatchObject({ content: [], stop_reason: 'end_turn' })
   })

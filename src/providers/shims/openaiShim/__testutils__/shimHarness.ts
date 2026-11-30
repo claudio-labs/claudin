@@ -158,6 +158,8 @@ const MANAGED_ENV = [
   'ANTHROPIC_CUSTOM_HEADERS',
   'CLAUDIN_DISABLE_XAI_CONV_ID',
   'CLAUDIN_DISABLE_OPENCODE_SESSION_ID',
+  'CLAUDIN_GEMINI_RETRY_NUDGE',
+  'CLAUDIN_THINKING_ONLY_RETRY',
 ] as const
 
 const originalEnv: Record<string, string | undefined> = Object.fromEntries(
