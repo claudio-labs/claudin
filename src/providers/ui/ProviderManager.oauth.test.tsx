@@ -41,9 +41,9 @@ const DEVICE = {
   interval: 1,
 }
 
-function routeDeviceFlow(host: string, options?: { tokenStatus?: number; deviceStatus?: number }) {
+function routeDeviceFlow(origin: string, options?: { tokenStatus?: number; deviceStatus?: number }) {
   harness.routes.push(url => {
-    if (!url.startsWith(host)) return undefined
+    if (new URL(url).origin !== origin) return undefined
     if (url.includes('device')) {
       return options?.deviceStatus
         ? new Response('device refused', { status: options.deviceStatus })
@@ -339,7 +339,7 @@ describe('ProviderManager Kimi Code OAuth', () => {
   test('Esc while waiting goes back to the Kimi auth choice', async () => {
     // A pending token answer keeps the flow on its waiting screen.
     harness.routes.push(url => {
-      if (!url.startsWith('https://auth.kimi.com')) return undefined
+      if (new URL(url).origin !== 'https://auth.kimi.com') return undefined
       if (url.includes('device')) return jsonResponse(DEVICE)
       return jsonResponse({ error: 'authorization_pending' }, 400)
     })
