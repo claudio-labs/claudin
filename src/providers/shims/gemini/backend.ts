@@ -194,23 +194,35 @@ export async function performGeminiRequest(options: {
   return response
 }
 
-/** Whether the last assistant turn of the request called StructuredOutput. */
-function endsWithStructuredOutputCall(messages: unknown): boolean {
-  if (!Array.isArray(messages)) return false
-  const lastAssistant = (messages as Array<Record<string, any>>).findLast(
-    message => (message.role ?? message.message?.role) === 'assistant',
-  )
-  const content = lastAssistant?.content ?? lastAssistant?.message?.content
+type RequestMessage = ShimCreateParams['messages'][number]
+
+function hasBlock(message: RequestMessage | undefined, matches: (block: Record<string, unknown>) => boolean): boolean {
+  const content = message?.content
   return (
     Array.isArray(content) &&
-    content.some(block => block?.type === 'tool_use' && block.name === SYNTHETIC_OUTPUT_TOOL_NAME)
+    content.some(block => typeof block === 'object' && block !== null && matches(block as Record<string, unknown>))
   )
+}
+
+/** The last assistant turn of the request called StructuredOutput. */
+function requestAnswersStructuredOutput(messages: ShimCreateParams['messages']): boolean {
+  return hasBlock(
+    messages.findLast(message => message.role === 'assistant'),
+    block => block.type === 'tool_use' && block.name === SYNTHETIC_OUTPUT_TOOL_NAME,
+  )
+}
+
+/** The request ends with tool results (gemini-cli's isOriginalFunctionResponse). */
+function requestAnswersToolResult(messages: ShimCreateParams['messages']): boolean {
+  const last = messages.at(-1)
+  return last?.role === 'user' && hasBlock(last, block => block.type === 'tool_result')
 }
 
 /** What the reply converters (stream.ts) need to know about the request a response answers. */
 export function geminiReplyContext(response: Response, params: ShimCreateParams): GeminiReplyContext {
   return {
     contentsKey: contentsKeys.get(response),
-    answersStructuredOutput: endsWithStructuredOutputCall(params.messages),
+    answersStructuredOutput: requestAnswersStructuredOutput(params.messages),
+    answersToolResult: requestAnswersToolResult(params.messages),
   }
 }

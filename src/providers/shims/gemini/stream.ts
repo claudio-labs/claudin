@@ -23,7 +23,10 @@
  * no finishReason (NO_FINISH_REASON); an `error` event inside the stream. An
  * empty STOP that answers a StructuredOutput call is the answer, as in
  * streamEnd.ts, and CLAUDIN_THINKING_ONLY_RETRY=0 accepts a reply that only
- * thought.
+ * thought. As in gemini-cli, a request that answers tool results takes an
+ * empty reply, or one with no finishReason, as the reply
+ * (isOriginalFunctionResponse), and so does a stream that delivered a call
+ * before it ended; a reply that only thought is retried either way.
  */
 import { APIError } from '@anthropic-ai/sdk'
 import { buildAnthropicUsageFromRawUsage } from 'src/providers/cache/cacheMetrics.js'
@@ -44,6 +47,8 @@ export type GeminiReplyContext = {
   contentsKey?: string
   /** The request ends with the result of a StructuredOutput call. */
   answersStructuredOutput?: boolean
+  /** The request ends with tool results. */
+  answersToolResult?: boolean
 }
 
 const REFUSAL_REASONS: ReadonlySet<string> = new Set([
@@ -123,7 +128,7 @@ function emptyReplyKind(
 ): EmptyReplyKind | undefined {
   if (seen.answer || reply.answersStructuredOutput) return undefined
   if (finishReason !== undefined && !ANSWER_STOP_REASONS.has(finishReason)) return undefined
-  if (!seen.thinking) return 'empty'
+  if (!seen.thinking) return reply.answersToolResult ? undefined : 'empty'
   return isEnvDefinedFalsy(process.env.CLAUDIN_THINKING_ONLY_RETRY) ? undefined : 'thinking-only'
 }
 
@@ -298,7 +303,7 @@ export async function* geminiStreamToAnthropic(
   if (!sawContent && finishReason && RETRYABLE_EMPTY_REASONS.has(finishReason)) {
     throw emptyReplyError(finishReason)
   }
-  if (finishReason === undefined) throw unfinishedStreamError()
+  if (finishReason === undefined && !sawToolUse && !reply.answersToolResult) throw unfinishedStreamError()
   settleReply(finishReason, seen, reply)
 
   yield {
