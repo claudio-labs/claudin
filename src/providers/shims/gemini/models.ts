@@ -18,6 +18,7 @@ import {
   recordDiscoveredMaxOutputTokens,
 } from 'src/providers/model/openaiModelDiscovery.js'
 import {
+  adcQuotaProject,
   resolveGeminiCredential,
   type GeminiResolvedCredential,
 } from 'src/providers/oauth/geminiAuth.js'
@@ -27,7 +28,6 @@ import {
   getActiveOpenAIModelOptionsCache,
   setActiveOpenAIModelOptionsCache,
 } from 'src/providers/presets/providerProfiles.js'
-import { adcQuotaProject } from 'src/providers/shims/gemini/backend.js'
 import {
   geminiVersion,
   isGeminiNativeApiBaseUrl,

@@ -26,6 +26,7 @@
  */
 import { APIError } from '@anthropic-ai/sdk'
 import {
+  adcQuotaProject,
   resolveGeminiCredential,
   type GeminiResolvedCredential,
 } from 'src/providers/oauth/geminiAuth.js'
@@ -76,17 +77,6 @@ function firstNonEmpty(...values: Array<string | undefined>): string | undefined
     if (trimmed) return trimmed
   }
   return undefined
-}
-
-/**
- * The `x-goog-user-project` an ADC request bills: the profile's GCP project,
- * else the one ADC resolved. The model list (models.ts) sends the same.
- */
-export function adcQuotaProject(
-  profileProject: string | undefined,
-  adcProject: string | undefined,
-): string | undefined {
-  return firstNonEmpty(profileProject, adcProject)
 }
 
 /** The auth headers for the active profile, and the project ADC resolved. */
