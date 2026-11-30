@@ -171,6 +171,30 @@ export function dropHeadersInPlace(
 }
 
 /**
+ * `fetch` for an SDK client that is built once and cached (the vendor Anthropic
+ * wire): every request resolves the profile's OAuth auth again, so it carries a
+ * fresh token and the provider's per-request headers (ZCode's request, query and
+ * trace ids, main or sub-agent), with the drop list applied. A profile no
+ * provider claims passes through untouched.
+ */
+export function withOAuthWebAuth(
+  fetchImpl: typeof fetch | undefined,
+  profile: ResolvedProvider | null,
+): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const send = fetchImpl ?? globalThis.fetch
+    const auth = await resolveOAuthProviderAuth(profile)
+    if (!auth.accessToken && !auth.userAgent && !auth.deviceHeaders) return send(input, init)
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+    if (auth.accessToken) headers.set('Authorization', `Bearer ${auth.accessToken}`)
+    if (auth.userAgent) headers.set('User-Agent', auth.userAgent)
+    for (const [name, value] of Object.entries(auth.deviceHeaders ?? {})) headers.set(name, value)
+    for (const name of auth.dropHeaders ?? []) headers.delete(name)
+    return send(input, { ...init, headers })
+  }) as typeof fetch
+}
+
+/**
  * Force-refresh the OAuth token for the active openai_compat profile after a
  * 401 (server-side revocation won't match the JWT clock). Callers gate on
  * `transport === 'openai_compat'`.

@@ -20,6 +20,7 @@ import {
   dropHeadersInPlace,
   forceRefreshOAuthWebTokenOn401,
   resolveOAuthProviderAuth,
+  withOAuthWebAuth,
 } from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
 
 // This suite drives real credential round-trips (saveKimi/saveXai → resolve),
@@ -217,6 +218,38 @@ test('Z.ai coding host with a static apiKey → empty auth (a key profile is unc
 
 test('Z.ai coding host with no login → empty auth', async () => {
   expect(await resolveOAuthProviderAuth(profile({ baseUrl: ZAI_CODING_PLAN }))).toEqual({})
+})
+
+test('withOAuthWebAuth leaves a request of a profile no provider claims untouched', async () => {
+  const seen: Array<RequestInit | undefined> = []
+  const send = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    seen.push(init)
+    return new Response('ok')
+  }) as unknown as typeof fetch
+  const init = { headers: { 'x-app': 'claudin', Authorization: 'Bearer sk-openai' } }
+
+  await withOAuthWebAuth(send, profile({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-openai' }))('https://x.test', init)
+
+  expect(seen).toEqual([init])
+})
+
+test('withOAuthWebAuth signs a Z.ai login request with its token and headers, and drops Claudin identity', async () => {
+  saveZaiSession()
+  let headers: Headers | undefined
+  const send = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    headers = new Headers(init?.headers)
+    return new Response('ok')
+  }) as unknown as typeof fetch
+
+  await withOAuthWebAuth(send, profile({ baseUrl: ZAI_CODING_PLAN }))('https://api.z.ai/api/anthropic/v1/messages', {
+    headers: { 'x-app': 'claudin', 'X-Claudin-Session-Id': 's', Authorization: 'Bearer stale' },
+  })
+
+  expect(headers?.get('authorization')).toBe('Bearer zai-tok')
+  expect(headers?.get('user-agent')).toBe(getZcodeModelUserAgent())
+  expect(headers?.get('x-app-id')).toBe('zcode')
+  expect(headers?.get('x-app')).toBeNull()
+  expect(headers?.get('x-claudin-session-id')).toBeNull()
 })
 
 test('dropHeadersInPlace removes each name whatever its case, and nothing else', () => {
