@@ -1,6 +1,6 @@
 ---
 name: gemini-native-transport
-description: Since 2026-10-28 (branch feat/gemini-native) Gemini profiles on Google's own hosts talk native generateContent like gemini-cli (API key, ADC, Vertex), with thoughts shown and thought tokens billed; /provider has one Google row; /model on Gemini lists Google's own models; Code Assist / Login with Google REJECTED (ToS); killswitch CLAUDIN_GEMINI_NATIVE=0
+description: Since 2026-10-28 (branch feat/gemini-native) Gemini profiles on Google's own hosts talk native generateContent like gemini-cli (API key, ADC, Vertex), with thoughts shown and thought tokens billed; /provider has one Google row; /model on Gemini lists Google's own models; Code Assist / Login with Google REJECTED (ToS); killswitch CLAUDIN_GEMINI_NATIVE=0; 11-29 parity round — Google quota 429s, empty-reply retry with gemini-cli's nudge, ADC list project
 type: project
 scope: src/providers/shims/gemini, providers/presets, providers/model, providers/ui
 impact: functional
@@ -65,3 +65,25 @@ classifier router (an extra call each turn).
 Vertex and the model list are verified against mocks and recorded shapes only. The live
 smoke (multi-turn tool calls, visible thoughts, cache read) is still owed. The cache
 profile is a separate open item: [[gemini-cache-profile-aggressive]].
+
+**2026-11-29, parity with gemini-cli `60f8082b1` (branch `fix/gemini-cli-parity`).** Red
+tests on main first; break-probe `geminiCliParity.json` 27/27.
+- **Quota 429s:** Google words every quota 429 like OpenAI's `insufficient_quota` ("You
+  exceeded your current quota"), per-minute throttles included, so the first free-tier 429
+  ended the turn as spent billing. A Google body (`RESOURCE_EXHAUSTED` / `google.rpc.*`)
+  now decides by Google's rules in `isQuotaExhaustedError` (`rateLimitInfo.ts`): spent
+  only on `limit: 0`, a `PerDay`/`Daily` quotaId or a spending cap. `getRetryAfterMs`
+  falls back to the body's RetryInfo, since Google sends no Retry-After.
+- **Empty replies** are caught in `shims/gemini/stream.ts`, never in the shared
+  `classifyStreamEnd`: an empty or thought-only STOP, a stream that ends without a
+  finishReason, and an `error` SSE event all throw into the stream retry. The first two
+  come back with gemini-cli's nudge appended to the last user turn of the retried
+  request only (`retryNudge.ts`, keyed by a hash of the contents, so the non-streaming
+  fallback gets it too); `CLAUDIN_GEMINI_RETRY_NUDGE=0` retries without it. An empty
+  answer to a StructuredOutput call is still the answer.
+- **ADC model list** bills the profile's `extras.gcpProject`, as the requests do
+  (`adcQuotaProject`, `backend.ts`).
+- Not taken: thinking for version-less ids (`gemini-flash-latest`, Gemma) — Google's
+  `Model.thinking` flag would drive it; a Vertex `/model` list.
+- Still not validated live. The only Google logins on the machine were gemini-cli's
+  and Antigravity's OAuth, and neither is used: same ToS as Code Assist above.
