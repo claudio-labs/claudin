@@ -1,0 +1,170 @@
+{
+  "test": [
+    "src/providers/rateLimitInfo.test.ts",
+    "src/providers/shims/gemini/stream.test.ts",
+    "src/providers/shims/gemini/nativeTransport.test.ts",
+    "src/providers/shims/gemini/models.test.ts",
+    "src/providers/shims/gemini/backend.test.ts"
+  ],
+  "_note": "Gemini gaps found against gemini-cli 60f8082b1, on fix/gemini-cli-parity: a per-minute quota 429 read as spent billing and retried blind, empty / thought-only / unfinished replies and stream error events taken as a finished reply, gemini-cli's retry nudge, and the ADC model list billing the wrong project. Each probe undoes one line of a fix and must turn its test red; the two controls must stay green.",
+  "source": "src/providers/rateLimitInfo.ts",
+  "probes": [
+    {
+      "name": "a Google quota body reads as spent billing again",
+      "find": "  if (GOOGLE_QUOTA_BODY_RE.test(text)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "a zero Google quota clears",
+      "find": "ZERO_LIMIT_RE.test(lower) || GOOGLE_DAILY_QUOTA_RE",
+      "replace": "GOOGLE_DAILY_QUOTA_RE"
+    },
+    {
+      "name": "a daily Google quota clears",
+      "find": " || GOOGLE_DAILY_QUOTA_RE.test(text) || ",
+      "replace": " || "
+    },
+    {
+      "name": "a spending cap clears",
+      "find": " || SPENDING_CAP_RE.test(lower)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "the zero-limit rule takes limit: 10 for limit: 0",
+      "find": "const ZERO_LIMIT_RE = /limit:\\s*0(?!\\d|\\.\\d)/",
+      "replace": "const ZERO_LIMIT_RE = /limit:\\s*\\d/"
+    },
+    {
+      "name": "the retry sleeps blind past Google's RetryInfo",
+      "find": "getRetryAfterUncappedMs(error, nowMs) ?? readGoogleRetryDelayMs(error)",
+      "replace": "getRetryAfterUncappedMs(error, nowMs)"
+    },
+    {
+      "name": "CONTROL: the Google body pattern in the other order",
+      "find": "const GOOGLE_QUOTA_BODY_RE = /RESOURCE_EXHAUSTED|google\\.rpc\\.QuotaFailure/",
+      "replace": "const GOOGLE_QUOTA_BODY_RE = /google\\.rpc\\.QuotaFailure|RESOURCE_EXHAUSTED/",
+      "expect": "green"
+    },
+    {
+      "name": "an error event inside the stream is ignored again",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "    if (failed) throw failed",
+      "replace": "    void failed"
+    },
+    {
+      "name": "a stream with no finishReason passes as finished",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (finishReason === undefined) throw unfinishedStreamError()\n",
+      "replace": ""
+    },
+    {
+      "name": "an empty STOP is a reply again",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (!seen.thinking) return 'empty'",
+      "replace": "  if (!seen.thinking) return undefined"
+    },
+    {
+      "name": "a thought-only STOP is a reply again",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  return isEnvDefinedFalsy(process.env.CLAUDIN_THINKING_ONLY_RETRY) ? undefined : 'thinking-only'",
+      "replace": "  return undefined"
+    },
+    {
+      "name": "CLAUDIN_THINKING_ONLY_RETRY=0 is ignored",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  return isEnvDefinedFalsy(process.env.CLAUDIN_THINKING_ONLY_RETRY) ? undefined : 'thinking-only'",
+      "replace": "  return 'thinking-only'"
+    },
+    {
+      "name": "an empty answer to StructuredOutput is retried",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (seen.answer || reply.answersStructuredOutput) return undefined",
+      "replace": "  if (seen.answer) return undefined"
+    },
+    {
+      "name": "MAX_TOKENS and SAFETY endings are retried as empty",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (finishReason !== undefined && !ANSWER_STOP_REASONS.has(finishReason)) return undefined\n",
+      "replace": ""
+    },
+    {
+      "name": "the stream skips the empty-reply check",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  settleReply(finishReason, seen, reply)\n",
+      "replace": ""
+    },
+    {
+      "name": "the non-streaming body skips the empty-reply check",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  settleReply(finishReason, {",
+      "replace": "  void ({"
+    },
+    {
+      "name": "an empty reply marks no nudge",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "    if (reply.contentsKey) noteEmptyReply(reply.contentsKey, kind)\n",
+      "replace": ""
+    },
+    {
+      "name": "a complete reply leaves the nudge pending",
+      "source": "src/providers/shims/gemini/stream.ts",
+      "find": "  if (reply.contentsKey) clearEmptyReply(reply.contentsKey)\n",
+      "replace": ""
+    },
+    {
+      "name": "the nudge never reaches the wire",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "body: stableStringify({ ...body, contents: withRetryNudge(contents, contentsKey) }),",
+      "replace": "body: stableStringify(body),"
+    },
+    {
+      "name": "the reply converters lose the request's key",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "    contentsKey: contentsKeys.get(response),",
+      "replace": "    contentsKey: undefined,"
+    },
+    {
+      "name": "a StructuredOutput call goes unseen",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "block?.type === 'tool_use' && block.name === SYNTHETIC_OUTPUT_TOOL_NAME",
+      "replace": "false"
+    },
+    {
+      "name": "CLAUDIN_GEMINI_RETRY_NUDGE=0 is ignored",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "  if (!kind || isEnvDefinedFalsy(process.env.CLAUDIN_GEMINI_RETRY_NUDGE)) return contents",
+      "replace": "  if (!kind) return contents"
+    },
+    {
+      "name": "the nudge opens a turn of its own after a tool result",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "  return [...contents.slice(0, -1), { ...last, parts: [...last.parts, { text: `\\n${NUDGES[kind]}` }] }]",
+      "replace": "  return [...contents, { role: 'user', parts: [{ text: NUDGES[kind] }] }]"
+    },
+    {
+      "name": "the thinking-only nudge loses gemini-cli's wording",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "'[System: You previously generated thoughts but failed to provide a final user-facing response.",
+      "replace": "'[System: Thoughts only."
+    },
+    {
+      "name": "CONTROL: a larger pending cap",
+      "source": "src/providers/shims/gemini/retryNudge.ts",
+      "find": "const MAX_PENDING = 32",
+      "replace": "const MAX_PENDING = 64",
+      "expect": "green"
+    },
+    {
+      "name": "the model list bills the ADC default project again",
+      "source": "src/providers/shims/gemini/models.ts",
+      "find": "      gcpProject: profile.extras?.gcpProject,\n",
+      "replace": ""
+    },
+    {
+      "name": "the quota project prefers ADC over the profile",
+      "source": "src/providers/shims/gemini/backend.ts",
+      "find": "  return firstNonEmpty(profileProject, adcProject)",
+      "replace": "  return firstNonEmpty(adcProject, profileProject)"
+    }
+  ]
+}
