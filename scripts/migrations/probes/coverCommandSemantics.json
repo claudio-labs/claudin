@@ -1,0 +1,127 @@
+{
+  "test": "src/tools/BashTool/commandSemantics.test.ts",
+  "source": "src/tools/BashTool/commandSemantics.ts",
+  "probes": [
+    {
+      "name": "grep exit 1 becomes an error",
+      "comment": "grep's no-match exit must stay an answer.",
+      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "rg exit 1 becomes an error",
+      "comment": "rg shares grep's semantics.",
+      "find": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "find exit 1 becomes an error",
+      "comment": "find exit 1 is partial success (inaccessible dirs).",
+      "find": "'find',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'find',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "diff exit 1 becomes an error",
+      "comment": "diff exit 1 means the files differ.",
+      "find": "'diff',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'diff',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "test exit 1 becomes an error",
+      "comment": "test exit 1 means the condition is false.",
+      "find": "'test',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'test',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "[ exit 1 becomes an error",
+      "comment": "[ is an alias for test.",
+      "find": "'[',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'[',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "grep exit 2 stops being an error",
+      "comment": "the >= 2 bound must stay an error for real failures.",
+      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 3,"
+    },
+    {
+      "name": "grep's no-match message changes",
+      "comment": "the grep row's exit-1 message is pinned.",
+      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,",
+      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No match' : undefined,"
+    },
+    {
+      "name": "find's partial-success message is dropped",
+      "comment": "the find row's exit-1 message is pinned.",
+      "find": "exitCode === 1 ? 'Some directories were inaccessible' : undefined,",
+      "replace": "undefined,"
+    },
+    {
+      "name": "diff's message also fires on exit 2",
+      "comment": "only exit 1 carries 'Files differ'.",
+      "find": "message: exitCode === 1 ? 'Files differ' : undefined,",
+      "replace": "message: exitCode >= 1 ? 'Files differ' : undefined,"
+    },
+    {
+      "name": "the rg row is lost",
+      "comment": "renaming the key leaves rg on the default.",
+      "find": "'rg',",
+      "replace": "'ripgrep',"
+    },
+    {
+      "name": "the [ row is lost",
+      "comment": "renaming the key leaves [ on the default.",
+      "find": "'[',",
+      "replace": "'[[',"
+    },
+    {
+      "name": "the default lets exit 1 pass",
+      "comment": "an unknown command's non-zero exit must be an error.",
+      "find": "isError: exitCode !== 0,",
+      "replace": "isError: exitCode > 1,"
+    },
+    {
+      "name": "the default message stops naming the code",
+      "comment": "the default message carries the exit code.",
+      "find": "exitCode !== 0 ? `Command failed with exit code ${exitCode}` : undefined,",
+      "replace": "exitCode !== 0 ? 'Command failed' : undefined,"
+    },
+    {
+      "name": "the table lookup is bypassed",
+      "comment": "every command would take the default.",
+      "find": "return semantic !== undefined ? semantic : DEFAULT_SEMANTIC",
+      "replace": "return DEFAULT_SEMANTIC"
+    },
+    {
+      "name": "the first segment decides instead of the last",
+      "comment": "the exit code belongs to the last command in the chain.",
+      "find": "const lastCommand = segments[segments.length - 1] || command",
+      "replace": "const lastCommand = segments[0] || command"
+    },
+    {
+      "name": "the base command is the second word",
+      "comment": "the first word names the command.",
+      "find": "return command.trim().split(/\\s+/)[0] || ''",
+      "replace": "return command.trim().split(/\\s+/)[1] || ''"
+    },
+    {
+      "name": "interpretCommandResult drops the message",
+      "comment": "the semantic's message must reach the caller.",
+      "find": "message: result.message,",
+      "replace": "message: undefined,"
+    },
+    {
+      "name": "interpretCommandResult never reports an error",
+      "comment": "the semantic's isError must reach the caller.",
+      "find": "isError: result.isError,",
+      "replace": "isError: false,"
+    },
+    {
+      "name": "control: rewording the default-semantics comment",
+      "comment": "a comment-only change must not turn the suite red.",
+      "expect": "green",
+      "find": "// wc, head, tail, cat, etc.: these typically only fail on real errors",
+      "replace": "// wc, head, tail and cat only fail on real errors"
+    }
+  ]
+}
