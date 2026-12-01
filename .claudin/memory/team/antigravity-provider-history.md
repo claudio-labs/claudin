@@ -19,7 +19,8 @@ The history behind [[antigravity-provider]]; read that one for what the provider
 - The user reached the sign-in screen and got "needs the Antigravity app's OAuth client: set
   ANTIGRAVITY_OAUTH_CLIENT_ID / _SECRET": the env was never set on this machine. The user's direction:
   "depois a gente ajusta o login" — which led to the pair in source on 12-01 (as agy and the public
-  `NoeFabris/opencode-antigravity-auth` carry it, `src/constants.ts`).
+  `NoeFabris/opencode-antigravity-auth` carry it, `src/constants.ts`), then back to the env the same
+  day, when GitHub push protection refused it.
 - The agy binary holds three client ids (`884354919052-…`, `1071006060591-…`, `1098991175725-…`) at
   ~111.57 MB and three `GOCSPX-` secrets at ~110.78 MB, ~800 KB apart: no way to pair them at runtime.
 - Headers, offline, against `__fixtures__/header-blocks.json` (agy 1.5.20): `goHeaderBlock`

@@ -1,6 +1,6 @@
 ---
 name: antigravity-provider
-description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; since 12-01 the OAuth client pair is in source, and the login and the headers are validated live (18/18 agy's block); Google blocks Claude Code's prompt sentences, which claudin rewords on that host since 12-01 (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
+description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; the OAuth client pair comes only from ANTIGRAVITY_OAUTH_CLIENT_ID/_SECRET (in source for a day, pulled before any push on 12-01); the login and the headers are validated live (18/18 agy's block); Google blocks Claude Code's prompt sentences, which claudin rewords on that host since 12-01 (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
 type: project
 scope: src/providers/shims/gemini/antigravity, src/providers/oauth/antigravity*, providers/ui, usage
 impact: functional
@@ -46,13 +46,12 @@ reversal covers Antigravity only. The gemini-cli Code Assist login stays rejecte
   signature_algorithms_cert (50). Behind HTTPS_PROXY the target TLS is the proxy agent's.
 - The OAuth client is the Antigravity IDE's installed-app client (`1071006060591-…`), with the scopes
   agy's binary carries and the redirect `localhost:51121/oauth-callback`. agy's own login was not
-  captured: it was already signed in. Since 2026-12-01 the pair is **in source**
-  (`antigravityOAuthShared.ts`), as every copy of the app carries it (agy, opencode-antigravity-auth's
-  `src/constants.ts`): an installed-app client's secret is not confidential. `ANTIGRAVITY_OAUTH_CLIENT_ID`
-  / `ANTIGRAVITY_OAUTH_CLIENT_SECRET` replace both together; one alone is refused. Until 11-30 they came
-  only from the env, which GitHub push protection had forced (the user then chose the env; on 12-01 they
-  asked for the form that logs in like the CLI, and the pair went back into the source — the push
-  protection prompt is still owed once at push time).
+  captured: it was already signed in. The pair comes **only from the env**: `ANTIGRAVITY_OAUTH_CLIENT_ID`
+  and `ANTIGRAVITY_OAUTH_CLIENT_SECRET`, both required. Without them the sign-in and every refresh fail
+  with a message naming both. On 12-01 the pair sat in `antigravityOAuthShared.ts` for a day, as agy
+  and opencode-antigravity-auth's `src/constants.ts` carry it (an installed-app secret is not
+  confidential). GitHub push protection refused it, and the user chose "tira os secrets deixa envs":
+  the commit was rewritten before any push, so no pushed commit carries the pair.
 - Families (`gemini-4-hydrogen` with `-low…-xhigh`) show as one /model entry, and /effort picks the
   variant (`clampEffortToValues` over the family's levels). The backend resolves the session effort
   again after the catalog loads: on a process's first request the shim had clamped xhigh to high.
@@ -96,7 +95,5 @@ request header blocks are agy's byte for byte. A turn works once four Claude Cod
 this host, the user's decision that day ([[antigravity-blocks-claude-code-prompt]]). The Claude-model
 path still rests on the 11-29 cassettes: the free plan lost Claude/GPT models on 11-30. Headless runs
 cannot use `--bare` (the login is in the secure storage it skips); run from a project whose active
-profile is Antigravity's. GitHub push protection blocked the client pair on the first push of
-`fix/antigravity-login-and-prompt` (12-01), as expected: it needs the user's allow once. Login edge
-cases: [[antigravity-login-followups]]. What was verified, offline and live, and when:
-[[antigravity-provider-history]].
+profile is Antigravity's, with the env pair set. Login edge cases: [[antigravity-login-followups]].
+What was verified, offline and live, and when: [[antigravity-provider-history]].

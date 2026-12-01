@@ -11,7 +11,7 @@ paths:
 
 Found by the login lens of the 12-01 review round, by reading; none reproduced live. All predate
 that round's branch (`fix/antigravity-login-and-prompt`), whose login change — the client pair in
-source — was judged correct.
+source, pulled back to env-only before the push — was judged correct.
 
 **Fixed** in #382 (`fix/antigravity-refresh-race`, opened 12-01; red tests first, `antigravityAuth.json`
 +7 probes):
@@ -25,9 +25,9 @@ source — was judged correct.
 
 **Open:**
 - **The OAuth client is not stored with the login.** A refresh uses whatever client is configured now
-  (`requestRefresh` → `getAntigravityOAuthClient()`), so a login made with an env client and refreshed
-  after the env changed fails as an expired session, naming the wrong cause. Nobody holds such a login
-  today. Fix: store `clientId` in the blob and say so when it differs.
+  (`requestRefresh` → `getAntigravityOAuthClient()`), so a login refreshed after the env pair changed
+  or was unset fails as an expired session, naming the wrong cause. Every login is an env client's now.
+  Fix: store `clientId` in the blob and say so when it differs.
 - **Denied consent reads as "No authorization code received"**: `auth-code-listener.ts` ignores
   Google's `?error=access_denied`.
 - **The browser says "sign-in complete" before `loadAntigravityLogin` runs** (`antigravityOAuth.ts`),
