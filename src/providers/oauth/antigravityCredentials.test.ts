@@ -1,19 +1,22 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { _setSecureStorageForTesting, type SecureStorage } from 'src/platform/secureStorage/index.js'
 import { createMemorySecureStorage, type MemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
   _resetAntigravityRefreshStateForTesting,
   ANTIGRAVITY_STORAGE_KEY,
+  AntigravityTokenRefreshError,
   clearAntigravityCredentials,
   credentialsFromTokenResponse,
   readAntigravityCredentials,
   readAntigravityCredentialsAsync,
   refreshAntigravityAccessTokenIfNeeded,
+  replaceAntigravityLogin,
   saveAntigravityCredentials,
   type AntigravityCredentialBlob,
 } from 'src/providers/oauth/antigravityCredentials.js'
 import type { GoogleTokenResponse } from 'src/providers/oauth/antigravityOAuthShared.js'
+import * as antigravityHttp from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 
 const originalSimple = process.env.CLAUDIN_SIMPLE
 let store: MemorySecureStorage
@@ -409,5 +412,75 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
     const d = deps(ok)
     expect(await refreshAntigravityAccessTokenIfNeeded({ force: true }, d.deps)).toEqual({ refreshed: false })
     expect(d.calls).toEqual([])
+  })
+
+  test("the token endpoint's refusal keeps its status, for codeAssist to tell a dead login from a down endpoint", async () => {
+    const clientKeys = ['ANTIGRAVITY_OAUTH_CLIENT_ID', 'ANTIGRAVITY_OAUTH_CLIENT_SECRET'] as const
+    const saved = clientKeys.map(key => [key, process.env[key]] as const)
+    process.env.ANTIGRAVITY_OAUTH_CLIENT_ID = 'test-client'
+    process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET = 'test-secret'
+    const fetchSpy = spyOn(antigravityHttp, 'antigravityFetch').mockImplementation(async () =>
+      Response.json({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }, { status: 400 }),
+    )
+    try {
+      useStore({ accessToken: 'a', refreshToken: 'r', expiresAt: 0 })
+      const error = (await refreshAntigravityAccessTokenIfNeeded({ force: true }).catch((e: unknown) => e)) as Error
+      expect(error).toBeInstanceOf(AntigravityTokenRefreshError)
+      expect((error as AntigravityTokenRefreshError).status).toBe(400)
+      expect(error.message).toBe('Antigravity token refresh failed (invalid_grant): Token has been expired or revoked.')
+    } finally {
+      fetchSpy.mockRestore()
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  })
+
+  // A sign-in or a sign-out that lands while the token request is out: the
+  // token that comes back belongs to the login that was replaced, so it must
+  // not be written over the new one, nor bring a cleared one back.
+  describe('the login changes while the request is out', () => {
+    const NEW_LOGIN = { accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' }
+
+    beforeEach(() => {
+      useStore({ accessToken: 'old', refreshToken: 'r-old', email: 'a@example.com', project: 'p-a', expiresAt: 0 })
+    })
+
+    test('a new sign-in is kept, and handed back instead of the old account', async () => {
+      const d = deps(async () => {
+        replaceAntigravityLogin(NEW_LOGIN)
+        return { access_token: 'old-fresh', expires_in: 3600 }
+      })
+      const result = await refreshAntigravityAccessTokenIfNeeded({ force: true }, d.deps)
+      expect(stored()).toMatchObject(NEW_LOGIN)
+      expect(stored()?.project).toBeUndefined()
+      expect(result.refreshed).toBe(false)
+      expect(result.credentials).toMatchObject(NEW_LOGIN)
+    })
+
+    test('a sign-out is not undone', async () => {
+      const d = deps(async () => {
+        clearAntigravityCredentials()
+        return { access_token: 'old-fresh', expires_in: 3600 }
+      })
+      const result = await refreshAntigravityAccessTokenIfNeeded({ force: true }, d.deps)
+      expect(stored()).toBeUndefined()
+      expect(result).toEqual({ refreshed: false })
+    })
+
+    test("the old login's failed refresh neither marks the new one nor holds its refresh off", async () => {
+      const d = deps(async () => {
+        replaceAntigravityLogin(NEW_LOGIN)
+        throw new Error('network down')
+      })
+      const result = await refreshAntigravityAccessTokenIfNeeded({ force: true }, d.deps)
+      expect(stored()).toMatchObject(NEW_LOGIN)
+      expect(stored()?.lastRefreshFailureAt).toBeUndefined()
+      expect(result.credentials).toMatchObject(NEW_LOGIN)
+      // Written straight to the store, so nothing resets the in-memory cooldown.
+      store.data[ANTIGRAVITY_STORAGE_KEY] = { ...NEW_LOGIN, expiresAt: 0 }
+      expect(await refreshAntigravityAccessTokenIfNeeded({}, deps(ok).deps)).toMatchObject({ refreshed: true })
+    })
   })
 })

@@ -14,11 +14,13 @@
  * is not used. An account Google has not set up for Antigravity has no
  * project: it is sent to agy, whose onboarding this client does not do.
  *
- * A 401 refreshes the token once and retries; a second one ends the session
- * with an error no retry repeats.
+ * A 401 refreshes the token once and retries; a second one, or a refresh
+ * Google turns down, ends the session with an error no retry repeats. A
+ * refresh that fails for the endpoint or the network goes to the retry layer.
  */
-import { APIError } from '@anthropic-ai/sdk'
+import { APIConnectionError, APIError } from '@anthropic-ai/sdk'
 import {
+  AntigravityTokenRefreshError,
   getAntigravityLoginEpoch,
   readAntigravityCredentialsAsync,
   refreshAntigravityAccessTokenIfNeeded,
@@ -72,12 +74,30 @@ async function accessToken(deps: CodeAssistDeps, force: boolean): Promise<string
     logForDebugging(`[antigravity] token refresh failed: ${error instanceof Error ? error.message : String(error)}`, {
       level: 'warn',
     })
-    if (force) throw new AntigravityAuthError(SESSION_EXPIRED)
+    if (force) throw forcedRefreshError(error)
     result = { refreshed: false, credentials: await deps.readCredentials() }
   }
   const token = result.credentials?.accessToken
   if (!token) throw new AntigravityAuthError(NOT_SIGNED_IN)
   return token
+}
+
+/**
+ * Only Google turning the login down (a 4xx from the token endpoint:
+ * invalid_grant, an unknown client) needs a new sign-in. A 5xx, a 429 or no
+ * answer says nothing about the login and goes to the retry layer as the
+ * transport error it is; a misconfigured client keeps the message naming the fix.
+ */
+function forcedRefreshError(error: unknown): Error {
+  if (error instanceof AntigravityTokenRefreshError) {
+    if (error.status >= 400 && error.status < 500 && error.status !== 429) return new AntigravityAuthError(SESSION_EXPIRED)
+    return APIError.generate(error.status, undefined, error.message, new Headers())
+  }
+  if (error instanceof ClaudeError) return error
+  return new APIConnectionError({
+    message: `Antigravity token refresh failed: ${error instanceof Error ? error.message : String(error)}`,
+    ...(error instanceof Error && { cause: error }),
+  })
 }
 
 /** POST `v1internal:<method>` with the login's token; a 401 is retried once after a forced refresh. */
@@ -208,12 +228,19 @@ export function ensureAntigravityAccount(deps: CodeAssistDeps = defaultDeps): Pr
     setAntigravityCatalog(null)
   }
   accountPromise ??= (async () => {
+    const login = await deps.readCredentials()
     const account = await loadCodeAssist(deps)
     const catalog = await fetchAntigravityCatalog(account.project, deps)
     setAntigravityCatalog(catalog)
     catalogLoadedAt = Date.now()
     const stored = await deps.readCredentials()
-    if (stored && (stored.project !== account.project || stored.tierId !== account.tierId)) {
+    // Only into the login it was loaded for: a sign-in or a sign-out during
+    // the load (here or in another process) changed the stored refresh token.
+    if (
+      stored &&
+      stored.refreshToken === login?.refreshToken &&
+      (stored.project !== account.project || stored.tierId !== account.tierId)
+    ) {
       const saved = deps.saveCredentials({ ...stored, ...account })
       if (!saved.success) logForDebugging(`[antigravity] account not saved: ${saved.warning ?? 'unknown error'}`)
     }

@@ -236,6 +236,55 @@
       "source": "src/providers/oauth/antigravityOAuth.ts",
       "find": "      client_secret: client.clientSecret,",
       "replace": "      client_secret: \"\","
+    },
+    {
+      "name": "a refreshed token is saved over a replaced login",
+      "comment": "a new sign-in is kept / a sign-out is not undone",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "      if (!isStoredLogin(current)) return { refreshed: false, credentials: readAntigravityCredentials() }\n",
+      "replace": ""
+    },
+    {
+      "name": "a failed refresh is recorded on a replaced login",
+      "comment": "the old login's failed refresh neither marks the new one nor holds its refresh off",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "      if (!isStoredLogin(current)) {\n        logForDebugging",
+      "replace": "      if (false) {\n        logForDebugging"
+    },
+    {
+      "name": "the account load writes into whatever login is stored",
+      "comment": "a load that ends after a new sign-in does not write the old account's project into it",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "      stored.refreshToken === login?.refreshToken &&\n",
+      "replace": ""
+    },
+    {
+      "name": "every forced refresh failure is an expired login",
+      "comment": "a forced refresh that fails for any other reason is not reported as an expired login",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "    if (force) throw forcedRefreshError(error)",
+      "replace": "    if (force) throw new AntigravityAuthError(SESSION_EXPIRED)"
+    },
+    {
+      "name": "a token endpoint 4xx is retried like a 5xx",
+      "comment": "a forced refresh Google turns down (a 4xx from the token endpoint) is the session-expired error",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "    if (error.status >= 400 && error.status < 500 && error.status !== 429) return new AntigravityAuthError(SESSION_EXPIRED)\n",
+      "replace": ""
+    },
+    {
+      "name": "a 429 from the token endpoint is an expired login",
+      "comment": "the token endpoint down or throttling: an APIError with its status",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "error.status < 500 && error.status !== 429)",
+      "replace": "error.status < 500)"
+    },
+    {
+      "name": "the token endpoint's status is dropped",
+      "comment": "the token endpoint's refusal keeps its status",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "throw new AntigravityTokenRefreshError(googleTokenErrorMessage('token refresh', response.status, text), response.status)",
+      "replace": "throw new Error(googleTokenErrorMessage('token refresh', response.status, text))"
     }
   ]
 }
