@@ -364,6 +364,43 @@ describe('getSystemPrompt — the Antigravity wording', () => {
       tryGet().mockReturnValue(null)
     }
   })
+
+  // The built-in Explanatory and Learning styles open with Claude Code's
+  // earlier opener, sent in the output_style section, not the intro.
+  const CLI_TOOL_OPENER = 'You are an interactive CLI tool that helps users with software engineering tasks.'
+  const BUILT_IN_STYLES = [outputStyles.OUTPUT_STYLE_CONFIG.Explanatory!, outputStyles.OUTPUT_STYLE_CONFIG.Learning!]
+
+  test("a built-in style loses Claude Code's opener on Antigravity and keeps the rest; other providers get it as is", async () => {
+    for (const style of BUILT_IN_STYLES) {
+      expect(style.prompt).toStartWith(CLI_TOOL_OPENER)
+      outputStyleSpy.mockResolvedValue(style)
+      clearSystemPromptSections()
+      tryGet().mockReturnValue(ANTIGRAVITY)
+      try {
+        const text = (await getSystemPrompt(ALL_TOOLS, FULL_MODEL)).join('\n')
+        expect(text).not.toContain(CLI_TOOL_OPENER)
+        expect(text).toContain(style.prompt.slice(CLI_TOOL_OPENER.length))
+      } finally {
+        tryGet().mockReturnValue(null)
+      }
+      clearSystemPromptSections()
+      expect((await getSystemPrompt(ALL_TOOLS, FULL_MODEL)).join('\n')).toContain(`# Output Style: ${style.name}\n${style.prompt}`)
+    }
+  })
+
+  test('a /provider switch mid-session does not serve the style section rendered for the other host', async () => {
+    const style = BUILT_IN_STYLES[0]!
+    outputStyleSpy.mockResolvedValue(style)
+    try {
+      expect((await getSystemPrompt(ALL_TOOLS, FULL_MODEL)).join('\n')).toContain(style.prompt)
+      tryGet().mockReturnValue(ANTIGRAVITY)
+      expect((await getSystemPrompt(ALL_TOOLS, FULL_MODEL)).join('\n')).not.toContain(CLI_TOOL_OPENER)
+      tryGet().mockReturnValue(null)
+      expect((await getSystemPrompt(ALL_TOOLS, FULL_MODEL)).join('\n')).toContain(style.prompt)
+    } finally {
+      tryGet().mockReturnValue(null)
+    }
+  })
 })
 
 describe('getSystemPrompt — dynamic sections', () => {
