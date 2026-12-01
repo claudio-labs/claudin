@@ -66,6 +66,7 @@ import { walkCommandSegments } from "src/platform/bash/segments.js";
 import {
   cdTarget,
   expandHomeTilde,
+  isGitStateGlue,
   isListing,
   isScopedGitDiff,
   type Loop,
@@ -85,36 +86,12 @@ const RECURSIVE_SHORT_FLAGS_RE = /^-[^-]*[rRd]/;
 const RECURSIVE_LONG_FLAGS_RE = /^--(?:recursive|dereference-recursive|directories|include|exclude)/;
 /** The searches that read only the files they are given; `rg` recurses by default. */
 const FILE_SEARCHERS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep"]);
-/** `git status` flags that keep it to one line per changed path, plus the branch line. */
-const SHORT_STATUS_FLAGS: ReadonlySet<string> = new Set(["-s", "--short", "--porcelain", "-b", "--branch", "-sb"]);
-const SHORT_STATUS_FORMAT_FLAGS: ReadonlySet<string> = new Set(["-s", "--short", "--porcelain", "-sb"]);
 
 type Verdict = "print" | "glue";
 
 /** `cat` with no argument: what it reads from the pipe, it prints unchanged. */
 function isBareCat(words: readonly ReadWord[]): boolean {
   return words.length === 1 && words[0]!.text === "cat";
-}
-
-/**
- * The git state a model checks beside a read: the branch name, or the short
- * status — a line per changed path. Kept apart from `isListing`, which also
- * decides what `parsePureFileRead` counts as a listing.
- */
-function isGitStateGlue(args: readonly ReadWord[]): boolean {
-  const texts = args.map((arg) => arg.text);
-  switch (texts[0]) {
-    case "branch":
-      return texts.length === 2 && texts[1] === "--show-current";
-    case "rev-parse":
-      return texts.length === 3 && texts[1] === "--abbrev-ref" && texts[2] === "HEAD";
-    case "status": {
-      const flags = texts.slice(1);
-      return flags.some((flag) => SHORT_STATUS_FORMAT_FLAGS.has(flag)) && flags.every((flag) => SHORT_STATUS_FLAGS.has(flag));
-    }
-    default:
-      return false;
-  }
 }
 
 /**

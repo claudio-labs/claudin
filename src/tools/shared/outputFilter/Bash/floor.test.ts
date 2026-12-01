@@ -363,6 +363,28 @@ describe("isPathLine", () => {
     }
   });
 
+  // Census 12-01 (F4): cuts that fell only on `ls -la` listings, after which
+  // the model listed the same directories again.
+  test("accepts the rows, headers and totals of an ls -l listing", () => {
+    for (const line of [
+      "-rw-r--r-- 1 viudes viudes   1037 Dec  1 17:21 providerConfig.ts",
+      "drwxr-xr-x 1 viudes viudes    680 Dec  1 17:21 presets",
+      "lrwxrwxrwx 1 viudes viudes     12 Dec  1 17:21 link -> target",
+      "-rw-r--r--@ 1 dev staff 4.0K May  5 14:20 name with spaces.md",
+      "app-monorepo/.github:",
+      "firmware-pro:",
+      "total 48",
+      "total 1.2M",
+    ]) {
+      expect(isPathLine(line)).toBe(true);
+    }
+  });
+
+  test("an ls -l row is matched the same on every call (no global lastIndex)", () => {
+    const row = "-rw-r--r-- 1 u u 10 Dec  1 17:21 a.ts";
+    expect([isPathLine(row), isPathLine(row), isPathLine(row)]).toEqual([true, true, true]);
+  });
+
   test("declines prose, markup, JSON, a wc total and URLs", () => {
     for (const line of [
       "",
@@ -374,6 +396,9 @@ describe("isPathLine", () => {
       "https://bun.sh/docs",
       "[1/9] Compiling",
       "node_modules",
+      "a header: with words",
+      "total of 12 tests",
+      "-rw-r--r-- not a row",
     ]) {
       expect(isPathLine(line)).toBe(false);
     }

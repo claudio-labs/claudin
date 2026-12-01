@@ -77,6 +77,21 @@ function isTimestampSplit(path: string, colon: boolean, rest: string): boolean {
 
 type Reading = { path: string; colon: boolean; rest: string };
 
+/**
+ * A "path" that is only digits, or holds whitespace, a quote or a brace, is
+ * something else before a number: the line number of a `grep -n | grep -n`
+ * (`2:89-  'bedrock'`), or a JSON line split at a hyphenated name (`… "text":
+ * "(gemini-4-hydrogen-high)"`). The 12-01 census found 17 bodies grouped under
+ * such a path. `main:src/a.ts` (git grep at a revision) and `Makefile` stay
+ * paths; a real path with a space only costs a declined reshape.
+ */
+const DIGITS_ONLY_RE = /^\d+$/;
+const NOT_A_PATH_CHAR_RE = /[\s"'`{}]/;
+
+function isPlausiblePath(path: string): boolean {
+  return !DIGITS_ONLY_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path);
+}
+
 /** Every position where this line could split into `path`, line number, text. */
 function readingsOf(line: string): Reading[] {
   const out: Reading[] = [];
@@ -86,7 +101,7 @@ function readingsOf(line: string): Reading[] {
     const path = line.slice(0, m.index);
     const colon = line[m.index] === ":";
     const rest = line.slice(m.index + 1);
-    if (path !== "" && !isTimestampSplit(path, colon, rest)) {
+    if (path !== "" && isPlausiblePath(path) && !isTimestampSplit(path, colon, rest)) {
       out.push({ path, colon, rest });
     }
     // Overlapping readings matter: `a-1-b-2-c` offers both.

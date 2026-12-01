@@ -155,6 +155,17 @@ describe("groupMatchLines", () => {
       expect(groupMatchLines('{\n  "key_0": 0,\n  "key_1": 1\n}')).toBeNull();
     });
 
+    // Census 12-01 (F6): what stood before the number was not a path.
+    test("on a bare line number taken for a path (`grep -n | grep -n`)", () => {
+      expect(groupMatchLines("2:89-  'bedrock'\n5:92-  label\n2:95-  x\nsrc/a.ts:1:y\nsrc/a.ts:2:z")).toBeNull();
+    });
+
+    test("on a reading whose path holds a space, a quote or a brace", () => {
+      expect(groupMatchLines('a "b (gemini-4-hydrogen-high)\na "b (gemini-4-x)\nsrc/a.ts:1:y')).toBeNull();
+      expect(groupMatchLines("{x-1-a\n{x-2-b\nsrc/a.ts:1:y")).toBeNull();
+      expect(groupMatchLines("x y:1:a\nx y:2:b\nsrc/a.ts:1:y")).toBeNull();
+    });
+
     test("on an empty body", () => {
       expect(groupMatchLines("")).toBeNull();
     });

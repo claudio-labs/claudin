@@ -487,6 +487,33 @@ export function isListing(head: string, args: readonly ReadWord[]): boolean {
   }
 }
 
+/** `git status` flags that keep it to one line per changed path, plus the branch line. */
+const SHORT_STATUS_FLAGS: ReadonlySet<string> = new Set(["-s", "--short", "--porcelain", "-b", "--branch", "-sb"]);
+const SHORT_STATUS_FORMAT_FLAGS: ReadonlySet<string> = new Set(["-s", "--short", "--porcelain", "-sb"]);
+
+/**
+ * The git state a model checks beside the real work, given the words after
+ * `git`: the branch name (`branch --show-current`, `rev-parse --abbrev-ref
+ * HEAD`) or the short status, a line per changed path. Glue to the read lane
+ * and to the registry's chain split. Kept apart from `isListing`, which also
+ * decides what `parsePureFileRead` counts as a listing.
+ */
+export function isGitStateGlue(args: readonly ReadWord[]): boolean {
+  const texts = args.map((arg) => arg.text);
+  switch (texts[0]) {
+    case "branch":
+      return texts.length === 2 && texts[1] === "--show-current";
+    case "rev-parse":
+      return texts.length === 3 && texts[1] === "--abbrev-ref" && texts[2] === "HEAD";
+    case "status": {
+      const flags = texts.slice(1);
+      return flags.some((flag) => SHORT_STATUS_FORMAT_FLAGS.has(flag)) && flags.every((flag) => SHORT_STATUS_FLAGS.has(flag));
+    }
+    default:
+      return false;
+  }
+}
+
 /**
  * `git [--no-pager] [-C <dir>] <subcommand> …`: the subcommand and the words
  * after it. Null for any other global option first — `-c` could set a pager

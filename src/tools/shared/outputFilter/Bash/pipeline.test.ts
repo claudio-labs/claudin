@@ -687,6 +687,47 @@ describe("applyPipeline", () => {
     expect(result.body).toContain("line99");
   });
 
+  // Census 12-01 (F5): a cut removing a handful of lines traded the whole
+  // result for a notice. The fewest it may remove is a tenth of what it keeps.
+  describe("the minimum cut", () => {
+    const spec = (keepLines?: FilterSpec["keepLines"]): FilterSpec => ({
+      name: "test",
+      matchCommand: /^test$/,
+      maxLines: 100,
+      headLines: 40,
+      tailLines: 60,
+      ...(keepLines ? { keepLines } : {}),
+    });
+    const body = (n: number) => Array.from({ length: n }, (_, i) => `row ${i}`).join("\n");
+
+    test("109 lines over a 40+60 cut are left whole", () => {
+      const result = applyPipeline(spec(), body(109));
+      expect(result.body).toBe(body(109));
+      expect(result.applied).not.toContain("maxLines");
+    });
+
+    test("110 lines are cut by the ten in the middle", () => {
+      const result = applyPipeline(spec(), body(110));
+      expect(result.body).toContain("…10 lines omitted…");
+      expect(result.applied).toContain("maxLines");
+    });
+
+    test("30+30 takes a cut of six, not five", () => {
+      const du: FilterSpec = { name: "test", matchCommand: /^test$/, maxLines: 60, headLines: 30, tailLines: 30 };
+      expect(applyPipeline(du, body(65)).body).toBe(body(65));
+      expect(applyPipeline(du, body(66)).body).toContain("…6 lines omitted…");
+    });
+
+    test("the spared cut answers to the same minimum", () => {
+      // 150 lines, every middle line but nine spared: nine lines to cut, too few.
+      const keep = { test: (line: string) => !/^row (4[0-8])$/.test(line), max: 200 };
+      const result = applyPipeline(spec(keep), body(150));
+      expect(result.body).toBe(body(150));
+      const keepFewer = { test: (line: string) => !/^row (4\d)$/.test(line), max: 200 };
+      expect(applyPipeline(spec(keepFewer), body(150)).body).toContain("…10 lines omitted…");
+    });
+  });
+
   describe("keepLines", () => {
     const spec = (max: number): FilterSpec => ({
       name: "test",

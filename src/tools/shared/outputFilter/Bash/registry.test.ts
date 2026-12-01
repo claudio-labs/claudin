@@ -142,6 +142,32 @@ describe("findFilterForCommand — chained commands", () => {
     expect(findFilterForCommand("npm install && git status")).toBeNull();
   });
 
+  // Census 12-01 (F3): a spec's cap is sized for its own command's output, and
+  // applied to a chain it cut the other programs' lines.
+  test("a segment of a program no spec speaks for bypasses the chain", () => {
+    expect(findFilterForCommand("du -h src")?.name).toBe("du");
+    expect(findFilterForCommand("du -sh src 2>/dev/null; python3 report.py")).toBeNull();
+    expect(findFilterForCommand("node --version && bun test")).toBeNull();
+  });
+
+  test("glue beside a spec's command keeps the spec", () => {
+    const du = findFilterForCommand("du -h src");
+    for (const chain of [
+      "cd src && du -h .",
+      "X=1; du -h src",
+      "echo ---; du -h src",
+      "test -d src && du -h src",
+      "pwd; du -h src",
+      "git branch --show-current && du -h src",
+    ]) {
+      expect(findFilterForCommand(chain)).toBe(du);
+    }
+    expect(findFilterForCommand("git status --porcelain && git diff")?.name).toBe("git-diff");
+    // Git beyond the branch name and the short status is not glue.
+    expect(findFilterForCommand("git rev-parse HEAD")).toBeNull();
+    expect(findFilterForCommand("git rev-parse HEAD && du -h src")).toBeNull();
+  });
+
   test("pipes still bypass (cannot split safely)", () => {
     expect(findFilterForCommand("git log | head")).toBeNull();
   });

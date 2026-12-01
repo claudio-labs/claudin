@@ -669,6 +669,16 @@ const DEFAULT_HEAD_LINES = 15;
 const DEFAULT_TAIL_LINES = 15;
 
 /**
+ * The fewest lines a head/tail cut may remove: a tenth of what it keeps (10
+ * under the one cut's 40+60, 6 under `du`'s 30+30). Below it the cut costs a
+ * re-fetch to save a few lines — the 12-01 census found 103 cuts of ten
+ * lines or fewer since 09-01, each trading the whole result for a notice.
+ */
+function minimumCut(head: number, tail: number): number {
+  return Math.ceil((head + tail) / 10);
+}
+
+/**
  * The middle of a head/tail cut with the lines `keep` spares, and the error
  * windows `errors` marks, left in place. Each run of cut lines becomes one
  * marker, and a run of one line stays as it was, since the marker would be no
@@ -910,7 +920,8 @@ export function applyPipeline(
       const head = filter.headLines ?? DEFAULT_HEAD_LINES;
       const tail = filter.tailLines ?? DEFAULT_TAIL_LINES;
       const omitted = lines.length - head - tail;
-      if (omitted > 0) {
+      const slack = minimumCut(head, tail);
+      if (omitted >= slack) {
         const headPart = head > 0 ? lines.slice(0, head) : [];
         const tailPart = tail > 0 ? lines.slice(-tail) : [];
         const errors = filter.spareErrors ? errorWindowMask(lines).slice(head, lines.length - tail) : null;
@@ -925,7 +936,7 @@ export function applyPipeline(
             ...tailPart,
           ];
           applied.push("maxLines");
-        } else if (spared.cut > 0) {
+        } else if (spared.cut >= slack) {
           lines = [...headPart, ...spared.lines, ...tailPart];
           applied.push("maxLines", "keepLines");
         }

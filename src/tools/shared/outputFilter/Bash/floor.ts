@@ -161,13 +161,29 @@ export const MAX_KEPT_PATH_LINES = 200;
 const COUNTED_PATH_RE = /^\s*\d[\d.,]*[KMGTP]?\s+(\S+)$/;
 const PATH_CHARS_RE = /^[\w.@+~/-]+$/;
 const PATH_SHAPE_RE = /\/|(?:^|[\w-])\.[A-Za-z][\w-]*$/;
+/**
+ * An `ls -l` row: `filters/ls.ts`'s `LS_LA_LINE` without its `g` flag — a
+ * global regex carries `lastIndex` from one `test` to the next — and with
+ * `-h` sizes (`4.0K`) and the `.`/`@` that marks an ACL or extended attributes.
+ */
+const LS_LONG_ROW_RE = /^[-dlbcps][rwxSstTuagLM+-]{9,11}[.@]?\s+\d+\s+\S+\s+\S+\s+[\d.,]+[KMGTP]?\s+\S+\s+\S+\s+\S+\s+.+$/;
+/** The header `ls` prints over each directory it lists: `src/agent:`. */
+const LS_DIR_HEADER_RE = /^[\w.@+~/-]+:$/;
+/** `ls -l`'s block count over each directory: `total 48`, `total 1.2M`. */
+const LS_TOTAL_RE = /^total [\d.,]+[KMGTP]?$/;
 
 /**
  * A line that is only a path — `src/a.ts`, `./b/`, `/abs/c.json`,
  * `.gitignore` — or a count and a path, the way `wc -l` and `du` print them.
  * It needs a `/` or an extension, so a lone word of prose is not one.
+ *
+ * Or a line of an `ls -l` listing: a row, a directory header, a `total`. The
+ * 12-01 census found 44 cuts that fell only on listings since 09-01, 42 of
+ * which this keeps whole; the model listed the same directories again after
+ * them. A row names one entry, as a bare path does.
  */
 export function isPathLine(line: string): boolean {
+  if (LS_LONG_ROW_RE.test(line) || LS_DIR_HEADER_RE.test(line) || LS_TOTAL_RE.test(line)) return true;
   const token = COUNTED_PATH_RE.exec(line)?.[1] ?? line.trim();
   return token.length > 0 && PATH_CHARS_RE.test(token) && PATH_SHAPE_RE.test(token);
 }
