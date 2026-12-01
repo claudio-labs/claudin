@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import {
+  isAntigravityPromptRewriteEnabled,
   isBashPrefixShapesEnabled,
   isGeminiBatchEditsEnabled,
   isLeanPatchPromptEnabled,
@@ -16,6 +17,7 @@ import {
 const VARS = [
   'CLAUDIN_WORK_CONTRACT',
   'CLAUDIN_SUBAGENT_NOTES',
+  'CLAUDIN_ANTIGRAVITY_PROMPT',
   'CLAUDIN_RESPONSE_CHAINS',
   'CLAUDIN_ONE_PATCH_CHANGE',
   'CLAUDIN_SUBAGENT_BATCHING',
@@ -33,6 +35,8 @@ afterEach(() => {
 const CASES: Array<{ name: (typeof VARS)[number]; fn: () => boolean }> = [
   { name: 'CLAUDIN_WORK_CONTRACT', fn: isWorkContractEnabled },
   { name: 'CLAUDIN_SUBAGENT_NOTES', fn: isSubagentNotesEnabled },
+  // Default ON: without the wording an Antigravity profile cannot finish a turn.
+  { name: 'CLAUDIN_ANTIGRAVITY_PROMPT', fn: isAntigravityPromptRewriteEnabled },
 ]
 
 // The request-count levers (2026-09-24) are the opposite shape: opt-in A/B
