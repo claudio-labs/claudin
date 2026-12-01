@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { getAnthropicAddendum, TOTAL_TOKENS_LINE } from 'src/agent/prompts/familyAddendums/anthropic.js'
 import { CODEX_ADDENDUM } from 'src/agent/prompts/familyAddendums/codex.js'
 import { DEFAULT_ADDENDUM } from 'src/agent/prompts/familyAddendums/default.js'
-import { GEMINI_ADDENDUM } from 'src/agent/prompts/familyAddendums/gemini.js'
+import { GEMINI_ADDENDUM, getGeminiAddendum } from 'src/agent/prompts/familyAddendums/gemini.js'
 import { GLM_ADDENDUM } from 'src/agent/prompts/familyAddendums/glm.js'
 import { getModelFamily, type ModelFamily } from 'src/agent/prompts/familyAddendums/index.js'
 import { KIMI_ADDENDUM } from 'src/agent/prompts/familyAddendums/kimi.js'
@@ -70,6 +70,16 @@ describe('getModelFamily', () => {
     // GLM by model name even on a generic host
     { provider: 'openai', model: 'glm-5.1', baseUrl: 'https://proxy.example.com/v1', expected: 'glm' },
     { provider: 'openai', model: 'zhipu-test', baseUrl: 'https://proxy.example.com/v1', expected: 'glm' },
+
+    // Gemini behind an OpenAI-compatible proxy, by model id — the native
+    // transport is provider 'gemini', but OpenRouter/Novita/Groq are 'openai'
+    { provider: 'openai', model: 'google/gemini-3-flash-preview', baseUrl: 'https://openrouter.ai/api/v1', expected: 'gemini' },
+    { provider: 'openai', model: 'gemini-2.5-pro', baseUrl: 'https://openrouter.ai/api/v1', expected: 'gemini' },
+    // ...not gemma, and not a custom id that merely contains the word
+    { provider: 'openai', model: 'google/gemma-3-27b-it', baseUrl: 'https://openrouter.ai/api/v1', expected: 'default' },
+    { provider: 'openai', model: 'mygemini-finetune', baseUrl: 'https://proxy.example.com/v1', expected: 'default' },
+    // A Moonshot baseUrl still wins (its check runs first)
+    { provider: 'openai', model: 'gemini-2.5-pro', baseUrl: 'https://api.moonshot.ai/v1', expected: 'kimi' },
 
     // Codex
     { provider: 'codex', model: 'gpt-5', baseUrl: undefined, expected: 'codex' },
@@ -159,6 +169,25 @@ describe('addendum contents', () => {
     } finally {
       if (prior === undefined) delete process.env.CLAUDIN_TOTAL_TOKENS
       else process.env.CLAUDIN_TOTAL_TOKENS = prior
+    }
+  })
+
+  // The two Gemini levers are opt-in (gemini.test.ts has their per-lever
+  // cases); the cap above measures the base string only, so the full addendum
+  // is measured here, with both on.
+  test('gemini: both levers on still fits the cap', () => {
+    const prior = { a: process.env.CLAUDIN_BASH_PREFIX_SHAPES, b: process.env.CLAUDIN_GEMINI_BATCH_EDITS }
+    try {
+      process.env.CLAUDIN_BASH_PREFIX_SHAPES = '1'
+      process.env.CLAUDIN_GEMINI_BATCH_EDITS = '1'
+      const full = getGeminiAddendum()
+      expect(full.length).toBeGreaterThan(GEMINI_ADDENDUM.length)
+      expect(full.length).toBeLessThan(MAX_ADDENDUM_CHARS)
+    } finally {
+      for (const [name, value] of [['CLAUDIN_BASH_PREFIX_SHAPES', prior.a], ['CLAUDIN_GEMINI_BATCH_EDITS', prior.b]] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
     }
   })
 })

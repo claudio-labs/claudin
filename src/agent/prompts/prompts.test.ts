@@ -43,7 +43,7 @@ import {
   ANTHROPIC_BATCHED_EDITS_ADDENDUM,
 } from 'src/agent/prompts/familyAddendums/anthropic.js'
 import { CODEX_ADDENDUM } from 'src/agent/prompts/familyAddendums/codex.js'
-import { GEMINI_ADDENDUM } from 'src/agent/prompts/familyAddendums/gemini.js'
+import { GEMINI_ADDENDUM, GEMINI_BATCHED_EDITS_BULLET, GEMINI_PREFIX_SHAPES_BULLET } from 'src/agent/prompts/familyAddendums/gemini.js'
 import { GLM_ADDENDUM } from 'src/agent/prompts/familyAddendums/glm.js'
 import { KIMI_ADDENDUM } from 'src/agent/prompts/familyAddendums/kimi.js'
 import { OPENAI_REASONING_ADDENDUM } from 'src/agent/prompts/familyAddendums/openaiReasoning.js'
@@ -109,6 +109,8 @@ describe('anti-narration is gone from every system prompt', () => {
     ['anthropic addendum', ANTHROPIC_BATCHED_EDITS_ADDENDUM],
     ['codex addendum', CODEX_ADDENDUM],
     ['gemini addendum', GEMINI_ADDENDUM],
+    ['gemini prefix-shapes bullet', GEMINI_PREFIX_SHAPES_BULLET],
+    ['gemini batched-edits bullet', GEMINI_BATCHED_EDITS_BULLET],
     ['glm addendum', GLM_ADDENDUM],
     ['kimi addendum', KIMI_ADDENDUM],
     ['openai-reasoning addendum', OPENAI_REASONING_ADDENDUM],

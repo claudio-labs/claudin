@@ -7,7 +7,7 @@ import { getAPIProvider, type APIProvider } from 'src/providers/model/providers.
 import { getAnthropicAddendum } from 'src/agent/prompts/familyAddendums/anthropic.js'
 import { CODEX_ADDENDUM } from 'src/agent/prompts/familyAddendums/codex.js'
 import { DEFAULT_ADDENDUM } from 'src/agent/prompts/familyAddendums/default.js'
-import { GEMINI_ADDENDUM } from 'src/agent/prompts/familyAddendums/gemini.js'
+import { getGeminiAddendum } from 'src/agent/prompts/familyAddendums/gemini.js'
 import { GLM_ADDENDUM } from 'src/agent/prompts/familyAddendums/glm.js'
 import { KIMI_ADDENDUM } from 'src/agent/prompts/familyAddendums/kimi.js'
 import { OPENAI_REASONING_ADDENDUM } from 'src/agent/prompts/familyAddendums/openaiReasoning.js'
@@ -21,15 +21,15 @@ export type ModelFamily =
   | 'codex'
   | 'default'
 
-// Thunks, not strings: the anthropic entry is resolved per call (it reads a
-// build flag through a function). The other six are constant, but they are
-// wrapped too so the shape is uniform — a reader should not have to know which
-// one is lazy. The Record still lists every ModelFamily, keeping the
-// exhaustiveness guard.
+// Thunks, not strings: the anthropic and gemini entries are resolved per call
+// (they read an env lever through a function). The others are constant, but
+// they are wrapped too so the shape is uniform — a reader should not have to
+// know which one is lazy. The Record still lists every ModelFamily, keeping
+// the exhaustiveness guard.
 const ADDENDUMS: Record<ModelFamily, () => string | null> = {
   anthropic: getAnthropicAddendum,
   'openai-reasoning': () => OPENAI_REASONING_ADDENDUM,
-  gemini: () => GEMINI_ADDENDUM,
+  gemini: getGeminiAddendum,
   kimi: () => KIMI_ADDENDUM,
   glm: () => GLM_ADDENDUM,
   codex: () => CODEX_ADDENDUM,
@@ -42,6 +42,11 @@ const OPENAI_REASONING_MODEL_RE = /^(gpt-5|o1|o3|o4)/i
 // custom model names (e.g. "mygpt-glm-experiment") do NOT.
 const KIMI_MODEL_RE = /(?:^|\/)(?:kimi|moonshot)/i
 const GLM_MODEL_RE = /(?:^|\/)(?:glm|zhipu|bigmodel)/i
+// Gemini behind an OpenAI-compatible proxy (OpenRouter, Novita, Groq): the
+// native transport is provider 'gemini', but the model id is the same, and the
+// addendum is about the model. Anchored like the two above, so `gemma-*` and
+// `mygemini-*` stay out.
+const GEMINI_MODEL_RE = /(?:^|\/)(?:gemini)/i
 
 export function getModelFamily(
   provider: APIProvider,
@@ -73,6 +78,7 @@ export function getModelFamily(
       if (isGlmCompatibleBaseUrl(baseUrl) || GLM_MODEL_RE.test(m)) {
         return 'glm'
       }
+      if (GEMINI_MODEL_RE.test(m)) return 'gemini'
       if (OPENAI_REASONING_MODEL_RE.test(m)) return 'openai-reasoning'
       return 'default'
     }
