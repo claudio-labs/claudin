@@ -45,6 +45,18 @@
  * background command or agent goes on writing after its call returned; those
  * changes stay the watcher's.
  *
+ * ## A rename
+ *
+ * A whole-file entry whose file vanished under the call is looked for in the
+ * same directory: `mv a b` and `git mv` keep the mtime, so a file dated to the
+ * entry, renamed during the call (its ctime), whose bytes are the entry's, is
+ * the same file under a new name — the read moves to it, and the line names
+ * the move. Without it the watcher drops the vanished key after the batch
+ * and the next Write of the new name is refused as unread: 5 of the 74
+ * read-gate refusals of the 2026-11-29..12-01 census, every one a rename in
+ * one directory. No read is granted that the model did not make: it saw
+ * exactly those bytes. A move to another directory is not followed.
+ *
  * ## A child's writes
  *
  * A child (a sub-agent, a memory fork) settles into its own copy of the read
@@ -63,15 +75,19 @@
  * `CLAUDIN_OWN_WRITES=0` brings the watcher's notes back. Read per call, so a
  * test can set it.
  */
+import { basename, dirname, join } from 'path'
 import {
   adoptWrittenEntry,
   changedFileCandidates,
+  isRangeEntry,
+  readAdoptedContent,
 } from 'src/agent/attachments/changedFile.js'
 import { recordChildWrite } from 'src/agent/attachments/childWrites.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { getFileModificationTimeAsync } from 'src/shared/fs/file.js'
-import type { FileStateCache } from 'src/shared/fs/fileStateCache.js'
+import type { FileState, FileStateCache } from 'src/shared/fs/fileStateCache.js'
+import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { expandPath, relativeIfInside } from 'src/shared/fs/path.js'
 import { FileTooLargeError } from 'src/shared/fs/readFileInRange.js'
 import { logError } from 'src/shared/log.js'
@@ -168,7 +184,7 @@ export async function refreshOwnWrites(
   if (!isOwnWritesEnabled()) return NONE
   // Collected in the cache's order, not in the order the stats come back.
   const refreshed = await Promise.all(
-    changedFileCandidates(readFileState).map(async ([cacheKey, state]): Promise<string | null> => {
+    changedFileCandidates(readFileState).map(async ([cacheKey, state]): Promise<Refreshed | null> => {
       // A marker or an outline: the write tools refuse it whatever the disk holds.
       if (state.isPartialView || state.refreshFailed) return null
       const path = expandPath(cacheKey)
@@ -176,19 +192,74 @@ export async function refreshOwnWrites(
         const mtime = await getFileModificationTimeAsync(path)
         if (mtime < startedAt || mtime <= state.timestamp) return null
         await adoptWrittenEntry(cacheKey, path, state, mtime, readFileState)
-        return path
+        return { path }
       } catch (err) {
+        if (isENOENT(err) && !isRangeEntry(state)) {
+          return followRename(cacheKey, path, state, startedAt, readFileState)
+        }
         // Deleted, or grown past the cap: the watcher evicts or marks it on its next pass.
         if (!isENOENT(err) && !(err instanceof FileTooLargeError)) logError(err)
         return null
       }
     }),
   )
-  const changed = refreshed.filter((path): path is string => path !== null)
-  if (changed.length === 0) return NONE
-  changed.sort()
+  const found = refreshed.filter((entry): entry is Refreshed => entry !== null)
+  if (found.length === 0) return NONE
+  found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  const changed = found.map(entry => entry.path)
   // Relative only inside where the call ran: `../../x` names nothing clearly.
-  const names = changed.map(path => relativeIfInside(path, cwd)).join(', ')
+  const names = found
+    .map(({ path, renamedFrom }) =>
+      renamedFrom === undefined
+        ? relativeIfInside(path, cwd)
+        : `${relativeIfInside(path, cwd)} (renamed from ${basename(renamedFrom)})`,
+    )
+    .join(', ')
   const subject = changed.length === 1 ? '1 file you had read' : `${changed.length} files you had read`
   return { changed, note: `(${subject} changed under this call — your read now matches the disk: ${names})` }
+}
+
+type Refreshed = { readonly path: string; readonly renamedFrom?: string }
+
+/**
+ * Moves a whole-file entry whose file vanished to the file it was renamed to
+ * in the same directory, if there is one; see "A rename" in the module
+ * comment. The entry is set as `adoptWrittenEntry` sets one, so Read's
+ * `file_unchanged` stub never stands for a Read of a name the model never read.
+ */
+async function followRename(
+  cacheKey: string,
+  path: string,
+  state: FileState,
+  startedAt: number,
+  readFileState: FileStateCache,
+): Promise<Refreshed | null> {
+  const fs = getFsImplementation()
+  const dir = dirname(path)
+  try {
+    for (const dirent of await fs.readdir(dir)) {
+      if (!dirent.isFile()) continue
+      const candidate = join(dir, dirent.name)
+      if (candidate === path) continue
+      const stats = await fs.stat(candidate)
+      // rename(2) keeps the mtime and moves the ctime: the file was the entry's, renamed under the call.
+      if (Math.floor(stats.mtimeMs) !== state.timestamp) continue
+      if (stats.ctimeMs < startedAt - MTIME_CLOCK_SLACK_MS) continue
+      const content = await readAdoptedContent(candidate)
+      if (content !== state.content) continue
+      readFileState.delete(cacheKey)
+      readFileState.set(candidate, {
+        content,
+        timestamp: state.timestamp,
+        offset: undefined,
+        limit: undefined,
+        dedupExempt: true,
+      })
+      return { path: candidate, renamedFrom: path }
+    }
+  } catch (err) {
+    // Fail open: the watcher drops the vanished entry, as before.
+    if (!isENOENT(err) && !(err instanceof FileTooLargeError)) logError(err)
+  }
+  return null
 }

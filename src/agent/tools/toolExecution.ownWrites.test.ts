@@ -3,7 +3,7 @@
 // user's — whether the call returned or threw, and for any tool that may write.
 // A probe tool keeps this about the wiring, not about Bash.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { z } from 'zod/v4'
@@ -12,6 +12,7 @@ import { runToolUse } from 'src/agent/tools/toolExecution.js'
 import { ShellError } from 'src/shared/errors.js'
 import { getFileModificationTime } from 'src/shared/fs/file.js'
 import { createFileStateCacheWithSizeLimit, type FileState } from 'src/shared/fs/fileStateCache.js'
+import { readFileInRange } from 'src/shared/fs/readFileInRange.js'
 import { buildTool, getEmptyToolPermissionContext, type Tool, type ToolUseContext } from 'src/tools/Tool.js'
 
 const FLAG = 'CLAUDIN_OWN_WRITES'
@@ -83,13 +84,44 @@ const writeProbe = buildTool({
   renderToolUseMessage: () => null,
 })
 
+type RenameInput = { from: string; to: string }
+
+/** A tool that renames a file while it runs, the way `mv a b` or `git mv` would. */
+const renameProbe = buildTool({
+  name: 'RenameProbe',
+  maxResultSizeChars: 10_000,
+  async description() {
+    return 'probe'
+  },
+  async prompt() {
+    return 'probe'
+  },
+  get inputSchema() {
+    return z.strictObject({ from: z.string(), to: z.string() })
+  },
+  isEnabled: () => true,
+  isReadOnly: () => false,
+  isConcurrencySafe: () => false,
+  async checkPermissions(input: RenameInput) {
+    return { behavior: 'allow' as const, updatedInput: input }
+  },
+  async call(input: RenameInput) {
+    renameSync(input.from, input.to)
+    return { data: 'ran' }
+  },
+  mapToolResultToToolResultBlockParam(data: string, toolUseID: string) {
+    return { type: 'tool_result' as const, tool_use_id: toolUseID, content: data }
+  },
+  renderToolUseMessage: () => null,
+})
+
 function contextFor(): ToolUseContext {
   const toolPermissionContext = getEmptyToolPermissionContext()
   return {
     abortController: new AbortController(),
     readFileState: createFileStateCacheWithSizeLimit(10),
     messages: [],
-    options: { tools: [writeProbe], mcpClients: [], isNonInteractiveSession: true, mainLoopModel: 'claude-opus-5-5' },
+    options: { tools: [writeProbe, renameProbe], mcpClients: [], isNonInteractiveSession: true, mainLoopModel: 'claude-opus-5-5' },
     getAppState: () => ({ toolPermissionContext, sessionHooks: new Map() }),
     setAppState: () => {},
     setInProgressToolUseIDs: () => {},
@@ -161,6 +193,33 @@ describe('what the call does not claim', () => {
     expect(later).toBeNull()
     writeAt(path, 'export const a = 3\n', 30)
     expect(await refreshChangedFile(path, path, context.readFileState.get(path)!, context)).toMatchObject({ type: 'edited_text_file' })
+  })
+})
+
+// The census of 2026-12-01 (B1): the watcher drops a vanished key after each
+// batch, so the read has to move before the call's result leaves the loop.
+describe('a read file the call renamed', () => {
+  test('the read follows it to the new name, and the result names the move', async () => {
+    const from = join(dir, 'renamed-from.ts')
+    const to = join(dir, 'renamed-to.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const context = contextFor()
+    // What a whole-file Read stores: readFileInRange's content, no final newline.
+    const { content } = await readFileInRange(from, 0)
+    context.readFileState.set(from, { content, timestamp: getFileModificationTime(from), offset: 1, limit: undefined })
+    const toolUse = { type: 'tool_use' as const, id: `toolu_own_${++calls}`, name: 'RenameProbe', input: { from, to } }
+    const assistant = { type: 'assistant', uuid: `a-own-${calls}`, message: { id: `msg_own_${calls}`, role: 'assistant', content: [toolUse] } }
+    const allow = (async (_tool: unknown, toolInput: unknown) => ({ behavior: 'allow', updatedInput: toolInput })) as never
+    const updates: Array<{ message?: { type: string; message: { content: unknown }; refreshedFiles?: string[] } }> = []
+    for await (const update of runToolUse(toolUse as never, assistant as never, allow, context)) updates.push(update as never)
+    const result = updates.map(u => u.message).find(m => m?.type === 'user')!
+
+    expect(JSON.stringify(result.message.content)).toContain(`${to} (renamed from renamed-from.ts)`)
+    expect(result.refreshedFiles).toEqual([to])
+    expect(context.readFileState.get(from)).toBeUndefined()
+    const entry = context.readFileState.get(to)!
+    expect(entry).toMatchObject({ content: 'export const a = 1', dedupExempt: true })
+    expect(await refreshChangedFile(to, to, entry, context)).toBeNull()
   })
 })
 

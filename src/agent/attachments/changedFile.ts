@@ -359,7 +359,7 @@ function withoutFinalNewline(content: string): string {
 }
 
 /** A Read-written slice. A full Read (`offset === 1`, no limit) is a whole-file view and takes the lane above. */
-function isRangeEntry(state: FileState): boolean {
+export function isRangeEntry(state: FileState): boolean {
   if (state.isPartialView) return false
   return (
     (state.offset !== undefined && state.offset !== 1) ||
@@ -476,17 +476,25 @@ export async function adoptWrittenEntry(
     )
     return
   }
+  readFileState.set(cacheKey, {
+    content: await readAdoptedContent(normalizedPath),
+    timestamp: mtime,
+    offset: undefined,
+    limit: undefined,
+    dedupExempt: true,
+  })
+}
+
+/**
+ * The content a whole-file entry adopted from the disk holds: what a Read
+ * stores, so without the final newline. Throws as `readFileInRange` does.
+ */
+export async function readAdoptedContent(normalizedPath: string): Promise<string> {
   const { content } = await readFileInRange(
     normalizedPath,
     0,
     undefined,
     ADOPT_MAX_BYTES,
   )
-  readFileState.set(cacheKey, {
-    content,
-    timestamp: mtime,
-    offset: undefined,
-    limit: undefined,
-    dedupExempt: true,
-  })
+  return content
 }

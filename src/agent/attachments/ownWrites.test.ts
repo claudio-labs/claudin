@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { refreshChangedFile } from 'src/agent/attachments/changedFile.js'
@@ -14,6 +14,7 @@ import {
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { getEmptyToolPermissionContext } from 'src/tools/Tool.js'
 import { type FileChangingTool, refreshOwnWrites, settleOwnWrites } from 'src/agent/attachments/ownWrites.js'
+import { readFileInRange } from 'src/shared/fs/readFileInRange.js'
 
 const FLAG = 'CLAUDIN_OWN_WRITES'
 let dir: string
@@ -183,6 +184,74 @@ describe('refreshOwnWrites', () => {
     writeAt(p, 'y\n', 5)
     const own = await refreshOwnWrites(ctx.readFileState, startedAt, join(dir, 'elsewhere'))
     expect(own.note).toBe(`(1 file you had read changed under this call — your read now matches the disk: ${p})`)
+  })
+})
+
+describe('refreshOwnWrites: a read file the call renamed', () => {
+  /** A whole-file Read's entry, as Read stores it: no final newline. */
+  async function wholeRead(path: string): Promise<FileState> {
+    const { content } = await readFileInRange(path, 0)
+    return { content, timestamp: getFileModificationTime(path), offset: 1, limit: undefined }
+  }
+
+  test('a same-directory rename moves the read, and the line names the move', async () => {
+    const sub = join(dir, 'rename-same')
+    mkdirSync(sub)
+    const from = join(sub, 'old.ts')
+    const to = join(sub, 'new.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, await wholeRead(from))
+    const startedAt = Date.now()
+    renameSync(from, to)
+
+    const own = await refreshOwnWrites(ctx.readFileState, startedAt, sub)
+    expect(own).toEqual({
+      changed: [to],
+      note: '(1 file you had read changed under this call — your read now matches the disk: new.ts (renamed from old.ts))',
+    })
+    expect(ctx.readFileState.get(to)).toMatchObject({ content: 'export const a = 1', dedupExempt: true })
+    expect(ctx.readFileState.get(from)).toBeUndefined()
+  })
+
+  test('a move to another directory is not followed', async () => {
+    const sub = join(dir, 'rename-away')
+    mkdirSync(join(sub, 'elsewhere'), { recursive: true })
+    const from = join(sub, 'moved.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, await wholeRead(from))
+    const startedAt = Date.now()
+    renameSync(from, join(sub, 'elsewhere', 'moved.ts'))
+
+    expect(await refreshOwnWrites(ctx.readFileState, startedAt, sub)).toEqual({ changed: [], note: null })
+  })
+
+  test('a range entry is not followed: its content is not the file', async () => {
+    const sub = join(dir, 'rename-range')
+    mkdirSync(sub)
+    const from = join(sub, 'old.ts')
+    writeAt(from, 'a\nb\nc\n', -60)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, { content: 'a\nb\nc', timestamp: getFileModificationTime(from), offset: 1, limit: 2 })
+    const startedAt = Date.now()
+    renameSync(from, join(sub, 'new.ts'))
+
+    expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
+  })
+
+  test('a file dated to the read but renamed before the call is not taken', async () => {
+    const sub = join(dir, 'rename-before')
+    mkdirSync(sub)
+    const from = join(sub, 'old.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, await wholeRead(from))
+    renameSync(from, join(sub, 'new.ts'))
+    // The rename's ctime is before this call started.
+    const startedAt = Date.now() + 1_000
+
+    expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
   })
 })
 
