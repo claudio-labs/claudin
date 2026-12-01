@@ -5,7 +5,8 @@
     "src/providers/ui/ProviderManager.antigravity.test.tsx",
     "src/commands/provider/doctor.test.tsx",
     "src/platform/settings/ui/Usage.test.tsx",
-    "src/providers/ui/useAntigravityOAuthFlow.relogin.test.tsx"
+    "src/providers/ui/useAntigravityOAuthFlow.relogin.test.tsx",
+    "src/providers/ui/providerDrafts.test.ts"
   ],
   "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
   "probes": [
@@ -76,8 +77,8 @@
       "name": "a browser that did not open gets no warning",
       "comment": "without the warning nobody knows to copy the URL",
       "source": "src/providers/ui/OAuthSetup.tsx",
-      "find": "<Text color=\"warning\">Browser did not open automatically. Visit this URL to continue:</Text>",
-      "replace": "<Text>Open:</Text>"
+      "find": "<Text color=\"warning\">Browser did not open automatically. Visit this URL to continue:</Text>\n          <Text>{status.authUrl}</Text>",
+      "replace": "<Text>Open:</Text>\n          <Text>{status.authUrl}</Text>"
     },
     {
       "name": "Esc does not go back from the Antigravity screen",
@@ -92,13 +93,6 @@
       "source": "src/providers/ui/ProviderManager.tsx",
       "find": "addProviderProfile(payload, { makeActive: activateOnSave })\n            if (!saved) {\n              setErrorMessage('Antigravity",
       "replace": "addProviderProfile(payload, { makeActive: true })\n            if (!saved) {\n              setErrorMessage('Antigravity"
-    },
-    {
-      "name": "a re-login updates whatever profile the login names",
-      "comment": "a stale profileId pointing at a non-Antigravity profile must not overwrite it",
-      "source": "src/providers/ui/ProviderManager.tsx",
-      "find": "profile => profile.id === storedProfileId && isAntigravityBaseUrl(profile.baseUrl),",
-      "replace": "profile => profile.id === storedProfileId,"
     },
     {
       "name": "the login is saved without its profile id",
@@ -169,6 +163,104 @@
       "source": "src/providers/ui/ProviderManager.tsx",
       "find": "model: login.defaultModel ?? ANTIGRAVITY_PROVIDER_MODEL,",
       "replace": "model: ANTIGRAVITY_PROVIDER_MODEL,"
+    },
+    {
+      "name": "the hook signs in without its client",
+      "comment": "the sign-in runs with the client it was given",
+      "source": "src/providers/ui/useAntigravityOAuthFlow.ts",
+      "find": "      }, clientRef.current)",
+      "replace": "      }, { clientId: '', clientSecret: '' })"
+    },
+    {
+      "name": "a known client still gets the client step",
+      "comment": "a known client goes straight to the browser sign-in",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "const [entered, setEntered] = React.useState(client)",
+      "replace": "const [entered, setEntered] = React.useState<AntigravityOAuthClient | undefined>(undefined)"
+    },
+    {
+      "name": "the screen hands back no client",
+      "comment": "onConfigured gets the login with its project / hands it back",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "onAuthenticated: login => onConfigured(login, client)",
+      "replace": "onAuthenticated: login => onConfigured(login, { clientId: '', clientSecret: '' })"
+    },
+    {
+      "name": "the client id is not checked",
+      "comment": "an id that is not a Google OAuth client id stays on the step",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "      if (!isAntigravityOAuthClientId(value)) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "an empty secret is accepted",
+      "comment": "an empty secret stays on the step with the reason",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "    if (!value) {\n      setError('Client secret is required.')",
+      "replace": "    if (false) {\n      setError('Client secret is required.')"
+    },
+    {
+      "name": "the secret shows in clear",
+      "comment": "Client ID, then the masked secret",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "mask={step.key === 'clientSecret' ? '*' : undefined}",
+      "replace": "mask={undefined}"
+    },
+    {
+      "name": "Esc on the secret leaves the screen",
+      "comment": "Esc on the secret goes back to the id",
+      "source": "src/providers/ui/OAuthSetup.tsx",
+      "find": "      if (stepIndex === 0) {\n        onBack()",
+      "replace": "      if (true) {\n        onBack()"
+    },
+    {
+      "name": "the profile does not keep the pair that signed in",
+      "comment": "keeps the typed pair / the env pair is kept in the profile",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "extras: { ...existing?.extras, oauthClientId: client.clientId, oauthClientSecret: client.clientSecret },",
+      "replace": "extras: existing?.extras,"
+    },
+    {
+      "name": "a re-login drops the profile's other extras",
+      "comment": "keeps the profile's other extras",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "extras: { ...existing?.extras, oauthClientId",
+      "replace": "extras: { oauthClientId"
+    },
+    {
+      "name": "the env pair does not skip the client step",
+      "comment": "the env pair signed in, so the profile keeps it",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "client={antigravityClientFromExtras(antigravityLoginProfile?.extras) ?? antigravityClientFromEnv()}",
+      "replace": "client={antigravityClientFromExtras(antigravityLoginProfile?.extras)}"
+    },
+    {
+      "name": "the profile's pair does not sign the re-login in",
+      "comment": "a re-login signs in with its profile's pair over the env pair",
+      "source": "src/providers/ui/ProviderManager.tsx",
+      "find": "client={antigravityClientFromExtras(antigravityLoginProfile?.extras) ?? antigravityClientFromEnv()}",
+      "replace": "client={antigravityClientFromEnv()}"
+    },
+    {
+      "name": "the login's profile is found on any host",
+      "comment": "a stored login naming a non-Antigravity profile adds a new profile instead",
+      "source": "src/providers/ui/providerLookups.ts",
+      "find": "profile.id === profileId && isAntigravityBaseUrl(profile.baseUrl)",
+      "replace": "profile.id === profileId"
+    },
+    {
+      "name": "an edit drops the OAuth client",
+      "comment": "editing the Antigravity profile keeps its OAuth client",
+      "source": "src/providers/ui/providerDrafts.ts",
+      "find": "  if (!previous?.oauthClientId && !previous?.oauthClientSecret) return built\n",
+      "replace": "  return built\n"
+    },
+    {
+      "name": "the doctor names no source",
+      "comment": "the profile's pair is named as the source",
+      "source": "src/commands/provider/doctor.tsx",
+      "find": "pass('Antigravity OAuth client', ANTIGRAVITY_CLIENT_SOURCES[clientSource])",
+      "replace": "pass('Antigravity OAuth client', 'set')"
     }
   ]
 }

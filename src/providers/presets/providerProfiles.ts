@@ -135,6 +135,10 @@ function sanitizeExtras(
   if (gcpRegion) out.gcpRegion = gcpRegion
   const azureResource = trimOrUndefined(extras.azureResource)
   if (azureResource) out.azureResource = azureResource
+  const oauthClientId = trimOrUndefined(extras.oauthClientId)
+  if (oauthClientId) out.oauthClientId = oauthClientId
+  const oauthClientSecret = trimOrUndefined(extras.oauthClientSecret)
+  if (oauthClientSecret) out.oauthClientSecret = oauthClientSecret
   const customHeaders = sanitizeCustomHeaders(extras.customHeaders)
   if (customHeaders) out.customHeaders = customHeaders
   const reasoningEffort = sanitizeReasoningEffort(extras.reasoningEffort)

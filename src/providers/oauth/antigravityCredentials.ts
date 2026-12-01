@@ -12,17 +12,20 @@
  * A refresh writes only into the login it was started for: a sign-in or a
  * sign-out while its request is out (here or in another process) changes the
  * stored refresh token, and the stored login is then kept and handed back.
+ * A refresh uses the OAuth client the login's profile keeps, the env pair
+ * only as the fallback (antigravityOAuthShared.ts).
  */
 import { getSecureStorage } from 'src/platform/secureStorage/index.js'
 import {
   ANTIGRAVITY_OAUTH_TOKEN_URL,
   ANTIGRAVITY_OAUTH_USER_AGENT,
   asTrimmedString,
-  getAntigravityOAuthClient,
   goFormBody,
   googleTokenErrorMessage,
+  resolveAntigravityOAuthClient,
   type GoogleTokenResponse,
 } from 'src/providers/oauth/antigravityOAuthShared.js'
+import { getProviderProfiles } from 'src/providers/presets/providerProfiles.js'
 import { antigravityFetch } from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isBareMode } from 'src/shared/envUtils.js'
@@ -219,8 +222,9 @@ export function credentialsFromTokenResponse(
   }
 }
 
-async function requestRefresh(refreshToken: string): Promise<GoogleTokenResponse> {
-  const { clientId, clientSecret } = getAntigravityOAuthClient()
+async function requestRefresh(refreshToken: string, profileId?: string): Promise<GoogleTokenResponse> {
+  const extras = profileId ? getProviderProfiles().find(profile => profile.id === profileId)?.extras : undefined
+  const { clientId, clientSecret } = resolveAntigravityOAuthClient({ extras })
   const response = await antigravityFetch({
     method: 'POST',
     url: ANTIGRAVITY_OAUTH_TOKEN_URL,
@@ -239,7 +243,9 @@ async function requestRefresh(refreshToken: string): Promise<GoogleTokenResponse
   return JSON.parse(text) as GoogleTokenResponse
 }
 
-export type AntigravityRefreshDeps = { requestRefresh: (refreshToken: string) => Promise<GoogleTokenResponse> }
+export type AntigravityRefreshDeps = {
+  requestRefresh: (refreshToken: string, profileId?: string) => Promise<GoogleTokenResponse>
+}
 
 /**
  * The stored login, refreshed first when its token is about to expire; with
@@ -261,7 +267,7 @@ export async function refreshAntigravityAccessTokenIfNeeded(
 
   inFlightRefresh = (async () => {
     try {
-      const next = credentialsFromTokenResponse(await deps.requestRefresh(current.refreshToken!), current)
+      const next = credentialsFromTokenResponse(await deps.requestRefresh(current.refreshToken!, current.profileId), current)
       if (!isStoredLogin(current)) return { refreshed: false, credentials: readAntigravityCredentials() }
       const saved = saveAntigravityCredentials(next)
       if (!saved.success) {

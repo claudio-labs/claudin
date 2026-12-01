@@ -58,7 +58,11 @@ test('a failed re-login leaves the previous login intact', async () => {
   }
   const statuses: AntigravityOAuthFlowStatus[] = []
   function Harness(): React.ReactNode {
-    const status = useAntigravityOAuthFlow({ onAuthenticated: () => {}, deps })
+    const status = useAntigravityOAuthFlow({
+      client: { clientId: 'test-client.apps.googleusercontent.com', clientSecret: 'test-secret' },
+      onAuthenticated: () => {},
+      deps,
+    })
     statuses.push(status)
     return <Text>{status.state}</Text>
   }

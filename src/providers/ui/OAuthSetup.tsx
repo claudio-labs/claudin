@@ -1,7 +1,13 @@
+import figures from 'figures'
 import * as React from 'react'
 import { Select } from 'src/terminal/custom-select/index.js'
 import { Box, Text } from 'src/terminal/ink.js'
 import { useKeybinding } from 'src/terminal/keybindings/useKeybinding.js'
+import TextInput from 'src/terminal/text-input/TextInput.js'
+import {
+  isAntigravityOAuthClientId,
+  type AntigravityOAuthClient,
+} from 'src/providers/oauth/antigravityOAuthShared.js'
 import {
   readCodexCliLogin,
   type CodexCliLogin,
@@ -149,17 +155,132 @@ export function CodexOAuthSetup({
   )
 }
 
-/** Google sign-in for Antigravity; the login comes back with its Code Assist project. */
+/**
+ * Google sign-in for Antigravity; the login comes back with its Code Assist
+ * project and the client that signed it in. `client` is the pair the profile
+ * (or the env) already has; without one the client step comes first.
+ */
 export function AntigravityOAuthSetup({
+  client,
   onBack,
   onConfigured,
   deps,
 }: {
+  client?: AntigravityOAuthClient
   onBack: () => void
-  onConfigured: (login: AntigravityLogin) => void | Promise<void>
+  onConfigured: (login: AntigravityLogin, client: AntigravityOAuthClient) => void | Promise<void>
   deps?: AntigravityOAuthFlowDependencies
 }): React.ReactNode {
-  const status = useAntigravityOAuthFlow({ onAuthenticated: onConfigured, deps })
+  const [entered, setEntered] = React.useState(client)
+  if (!entered) return <AntigravityClientStep onBack={onBack} onDone={setEntered} />
+  return <AntigravitySignIn client={entered} onBack={onBack} onConfigured={onConfigured} deps={deps} />
+}
+
+const ANTIGRAVITY_CLIENT_STEPS = [
+  { key: 'clientId', label: 'Client ID', placeholder: 'e.g. 1234567890-abc.apps.googleusercontent.com' },
+  { key: 'clientSecret', label: 'Client secret', placeholder: 'e.g. GOCSPX-' },
+] as const
+
+/**
+ * The Antigravity app's OAuth client, typed once when neither the profile nor
+ * the env has it; ProviderManager keeps it in the profile after the sign-in.
+ * Esc on the secret goes back to the id, on the id leaves the screen.
+ */
+function AntigravityClientStep({
+  onBack,
+  onDone,
+}: {
+  onBack: () => void
+  onDone: (client: AntigravityOAuthClient) => void
+}): React.ReactNode {
+  const [stepIndex, setStepIndex] = React.useState(0)
+  const [values, setValues] = React.useState({ clientId: '', clientSecret: '' })
+  const [cursor, setCursor] = React.useState(0)
+  const [error, setError] = React.useState<string | undefined>()
+  const step = ANTIGRAVITY_CLIENT_STEPS[stepIndex]!
+
+  // The Settings context, like the /provider form steps: a text step has no
+  // Select to hear Esc.
+  useKeybinding(
+    'confirm:no',
+    () => {
+      setError(undefined)
+      if (stepIndex === 0) {
+        onBack()
+        return
+      }
+      setStepIndex(0)
+      setCursor(values.clientId.length)
+    },
+    { context: 'Settings' },
+  )
+
+  function onSubmit(submitted: string): void {
+    const value = submitted.trim()
+    if (step.key === 'clientId') {
+      if (!isAntigravityOAuthClientId(value)) {
+        setError('Client ID must end in .apps.googleusercontent.com.')
+        return
+      }
+      setValues(prev => ({ ...prev, clientId: value }))
+      setError(undefined)
+      setStepIndex(1)
+      setCursor(values.clientSecret.length)
+      return
+    }
+    if (!value) {
+      setError('Client secret is required.')
+      return
+    }
+    onDone({ clientId: values.clientId, clientSecret: value })
+  }
+
+  return (
+    <Box flexDirection="column" gap={1}>
+      <Text color="remember" bold>
+        Google Antigravity
+      </Text>
+      <Text dimColor>
+        Enter the Antigravity app's OAuth client. It is kept in this provider's profile (~/.claudin/config.json) and
+        used for the sign-in and every token refresh.
+      </Text>
+      <Text dimColor>
+        Step {stepIndex + 1} of {ANTIGRAVITY_CLIENT_STEPS.length}: {step.label}
+      </Text>
+      <Box flexDirection="row" gap={1}>
+        <Text>{figures.pointer}</Text>
+        <TextInput
+          key={step.key}
+          value={values[step.key]}
+          onChange={value => setValues(prev => ({ ...prev, [step.key]: value }))}
+          onSubmit={onSubmit}
+          focus
+          showCursor
+          placeholder={`${step.placeholder}${figures.ellipsis}`}
+          mask={step.key === 'clientSecret' ? '*' : undefined}
+          columns={80}
+          cursorOffset={cursor}
+          onChangeCursorOffset={setCursor}
+        />
+      </Box>
+      {error && <Text color="error">{error}</Text>}
+      <Text dimColor>Press Enter to continue. Press Esc to go back.</Text>
+    </Box>
+  )
+}
+
+function AntigravitySignIn({
+  client,
+  onBack,
+  onConfigured,
+  deps,
+}: {
+  client: AntigravityOAuthClient
+  onBack: () => void
+  onConfigured: (login: AntigravityLogin, client: AntigravityOAuthClient) => void | Promise<void>
+  deps?: AntigravityOAuthFlowDependencies
+}): React.ReactNode {
+  const status = useAntigravityOAuthFlow({ client, onAuthenticated: login => onConfigured(login, client), deps })
   // A Select, not a Global keybinding: confirm:no is not bound in Global, so
   // only a focused Select hears Esc on this screen.
   const back = (

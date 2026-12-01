@@ -1,13 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  antigravityClientFromEnv,
+  antigravityClientFromExtras,
+  antigravityOAuthClientSource,
   antigravityRedirectUri,
   asTrimmedString,
   DEFAULT_ANTIGRAVITY_OAUTH_CALLBACK_PORT,
-  getAntigravityOAuthClient,
   getAntigravityOAuthCallbackPort,
   goFormBody,
   googleTokenErrorMessage,
+  isAntigravityOAuthClientId,
+  resolveAntigravityOAuthClient,
 } from 'src/providers/oauth/antigravityOAuthShared.js'
 
 describe('getAntigravityOAuthCallbackPort', () => {
@@ -44,24 +48,63 @@ test('asTrimmedString keeps a non-empty trimmed string only', () => {
   expect(asTrimmedString(5)).toBeUndefined()
 })
 
-describe('getAntigravityOAuthClient', () => {
-  const MISSING =
-    "Antigravity sign-in needs the Antigravity app's OAuth client: set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET."
-
-  test('both variables, trimmed', () => {
-    expect(getAntigravityOAuthClient({ ANTIGRAVITY_OAUTH_CLIENT_ID: ' id ', ANTIGRAVITY_OAUTH_CLIENT_SECRET: 'secret' })).toEqual({
-      clientId: 'id',
-      clientSecret: 'secret',
-    })
-  })
-
-  test.each([
+// The client lives in the Antigravity profile's extras (config.json); the env
+// pair is only the fallback for a profile that has none.
+describe('the OAuth client: the profile first, the env pair as the fallback', () => {
+  const PROFILE = { oauthClientId: ' p-id.apps.googleusercontent.com ', oauthClientSecret: ' p-secret ' }
+  const ENV = { ANTIGRAVITY_OAUTH_CLIENT_ID: ' e-id ', ANTIGRAVITY_OAUTH_CLIENT_SECRET: 'e-secret' }
+  const HALF_SET = [
     {},
     { ANTIGRAVITY_OAUTH_CLIENT_ID: 'id' },
     { ANTIGRAVITY_OAUTH_CLIENT_SECRET: 'secret' },
     { ANTIGRAVITY_OAUTH_CLIENT_ID: '  ', ANTIGRAVITY_OAUTH_CLIENT_SECRET: 'secret' },
-  ])('either one missing names both: %p', env => {
-    expect(() => getAntigravityOAuthClient(env)).toThrow(MISSING)
+  ]
+  const NO_CLIENT =
+    'Antigravity has no OAuth client: sign in again from /provider → Google → Sign in with Google (Antigravity) and enter it, or set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET.'
+
+  test('from the extras: both keys, trimmed; one alone, blank or none is no client', () => {
+    expect(antigravityClientFromExtras(PROFILE)).toEqual({ clientId: 'p-id.apps.googleusercontent.com', clientSecret: 'p-secret' })
+    expect(antigravityClientFromExtras({ oauthClientId: 'id' })).toBeUndefined()
+    expect(antigravityClientFromExtras({ oauthClientSecret: 'secret' })).toBeUndefined()
+    expect(antigravityClientFromExtras({ oauthClientId: ' ', oauthClientSecret: 'secret' })).toBeUndefined()
+    expect(antigravityClientFromExtras(undefined)).toBeUndefined()
+  })
+
+  test('from the env: both variables, trimmed; a half-set pair counts as unset', () => {
+    expect(antigravityClientFromEnv(ENV)).toEqual({ clientId: 'e-id', clientSecret: 'e-secret' })
+    for (const env of HALF_SET) expect(antigravityClientFromEnv(env)).toBeUndefined()
+  })
+
+  test("resolve: the profile's pair wins over the env pair, which covers a profile without one", () => {
+    expect(resolveAntigravityOAuthClient({ extras: PROFILE, env: ENV })).toEqual({
+      clientId: 'p-id.apps.googleusercontent.com',
+      clientSecret: 'p-secret',
+    })
+    expect(resolveAntigravityOAuthClient({ extras: { oauthClientId: 'only-id' }, env: ENV })).toEqual({
+      clientId: 'e-id',
+      clientSecret: 'e-secret',
+    })
+    expect(resolveAntigravityOAuthClient({ extras: undefined, env: ENV }).clientId).toBe('e-id')
+  })
+
+  test('resolve: neither → an error naming both fixes', () => {
+    for (const env of HALF_SET) {
+      expect(() => resolveAntigravityOAuthClient({ extras: undefined, env })).toThrow(NO_CLIENT)
+    }
+  })
+
+  test('the source the doctor reports, never the values', () => {
+    expect(antigravityOAuthClientSource(PROFILE, ENV)).toBe('profile')
+    expect(antigravityOAuthClientSource(undefined, ENV)).toBe('env')
+    expect(antigravityOAuthClientSource({ oauthClientId: 'id' }, {})).toBeUndefined()
+  })
+
+  test('a client id is a Google installed-app id', () => {
+    expect(isAntigravityOAuthClientId('1071006060591-abc.apps.googleusercontent.com')).toBe(true)
+    expect(isAntigravityOAuthClientId(' 1071006060591-abc.apps.googleusercontent.com ')).toBe(true)
+    for (const id of ['', 'abc', 'GOCSPX-secret', 'x.apps.googleusercontent.com.evil', '.apps.googleusercontent.com']) {
+      expect(isAntigravityOAuthClientId(id)).toBe(false)
+    }
   })
 })
 

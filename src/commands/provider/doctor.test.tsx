@@ -1020,13 +1020,17 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 })
 
 // The Antigravity branch of `case 'gemini'`, driven through the check's own
-// deps: the stored login, then loadCodeAssist / the catalog / the quota.
+// deps: the stored login, then loadCodeAssist / the catalog / the quota. An env
+// OAuth client pair is set before each case, so the client row passes unless a
+// case is about it.
 const { AntigravityAuthError } = await import('src/providers/shims/gemini/antigravity/codeAssist.js')
 const { ANTIGRAVITY_BASE_URL } = await import('src/providers/shims/gemini/antigravity/identity.js')
 
 describe('runProviderDoctor — Antigravity profile', () => {
   type Deps = NonNullable<Parameters<typeof runProviderDoctor>[0]>['antigravity'] & {}
   type Catalog = Awaited<ReturnType<Deps['fetchCatalog']>>
+  const CLIENT_KEYS = ['ANTIGRAVITY_OAUTH_CLIENT_ID', 'ANTIGRAVITY_OAUTH_CLIENT_SECRET'] as const
+  const savedClientEnv = CLIENT_KEYS.map(key => [key, process.env[key]] as const)
 
   let stored: Awaited<ReturnType<Deps['readCredentials']>>
   let loadSpy: ReturnType<typeof mock<Deps['loadCodeAssist']>>
@@ -1050,6 +1054,8 @@ describe('runProviderDoctor — Antigravity profile', () => {
 
   beforeEach(() => {
     stored = undefined
+    process.env.ANTIGRAVITY_OAUTH_CLIENT_ID = 'env-id.apps.googleusercontent.com'
+    process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET = 'env-secret'
     loadSpy = mock(async () => ({
       project: 'aicode-consumers',
       tierId: 'free-tier',
@@ -1060,6 +1066,13 @@ describe('runProviderDoctor — Antigravity profile', () => {
       { group: 'Gemini Models', window: 'weekly', remainingFraction: 0.756 },
       { group: 'Gemini Models', window: '5h', remainingFraction: 1 },
     ])
+  })
+
+  afterEach(() => {
+    for (const [key, value] of savedClientEnv) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
   })
 
   test('not signed in fails with the /provider hint and calls nothing', async () => {
@@ -1130,6 +1143,51 @@ describe('runProviderDoctor — Antigravity profile', () => {
     const out = await doctor()
     expect(out).toContain('[OK] Models — 3 available\n')
     expect(out).toContain('[FAIL] Antigravity account — quota down\n')
+  })
+
+  describe('the OAuth client row', () => {
+    const PROFILE_EXTRAS = { oauthClientId: 'p-id.apps.googleusercontent.com', oauthClientSecret: 'p-secret' }
+
+    test("the profile's pair is named as the source, never printed", async () => {
+      state.activeProvider = profile({
+        transport: 'gemini',
+        baseUrl: ANTIGRAVITY_BASE_URL,
+        model: 'gemini-4-hydrogen',
+        extras: PROFILE_EXTRAS,
+      })
+      signedIn()
+      const out = await doctor()
+      expect(out).toContain('[OK] Antigravity OAuth client — from this profile\n')
+      expect(out).not.toContain('p-secret')
+      expect(out).not.toContain('p-id')
+      expect(out).not.toContain('env-secret')
+    })
+
+    test('a profile without a pair names the env pair', async () => {
+      state.activeProvider = antigravity()
+      signedIn()
+      const out = await doctor()
+      expect(out).toContain('[OK] Antigravity OAuth client — from ANTIGRAVITY_OAUTH_CLIENT_ID / _SECRET\n')
+      expect(out).not.toContain('env-secret')
+    })
+
+    test('neither is a FAIL naming both fixes, and the account checks still run', async () => {
+      for (const key of CLIENT_KEYS) delete process.env[key]
+      state.activeProvider = antigravity()
+      signedIn()
+      const out = await doctor()
+      expect(out).toContain(
+        '[FAIL] Antigravity OAuth client — none, so the next token refresh fails: sign in again from /provider → Google → Sign in with Google (Antigravity), or set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET.\n',
+      )
+      expect(out).toContain('[OK] Antigravity account — project aicode-consumers, Antigravity Free\n')
+    })
+
+    test('not signed in: no client row, the sign-in hint is the fix', async () => {
+      for (const key of CLIENT_KEYS) delete process.env[key]
+      state.activeProvider = antigravity()
+      const out = await doctor()
+      expect(out).not.toContain('Antigravity OAuth client')
+    })
   })
 })
 

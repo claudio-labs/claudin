@@ -44,7 +44,7 @@ describe('parseAntigravityCatalog against fetchAvailableModels (agy 1.5.20)', ()
     expect(catalog.smallFastModel).toBe('gemini-3.5-flash-lite')
   })
 
-  test('every model is kept with its limits, enum, family and thinking setting', () => {
+  test('every model is kept with its limits, enum, family, thinking setting and quota', () => {
     expect(catalog.models.get('gemini-4-hydrogen-xhigh')).toEqual({
       id: 'gemini-4-hydrogen-xhigh',
       displayName: 'Gemini 4 Hydrogen (XHigh)',
@@ -53,7 +53,13 @@ describe('parseAntigravityCatalog against fetchAvailableModels (agy 1.5.20)', ()
       modelEnum: 'MODEL_PLACEHOLDER_M528',
       family: 'gemini',
       thinkingLevel: 100,
+      quotaRemainingFraction: 0.8939208,
+      quotaResetTime: availableModels.models['gemini-4-hydrogen-xhigh']!.quotaInfo!.resetTime,
     })
+    // A fraction outside 0..1 or a missing quotaInfo leaves both out, never a NaN.
+    const odd = parseAntigravityCatalog({ models: { a: { quotaInfo: { remainingFraction: 1.5 } }, b: {} } })
+    expect(odd.models.get('a')).toEqual({ id: 'a', displayName: 'a', family: 'other' })
+    expect(odd.models.get('b')).toEqual({ id: 'b', displayName: 'b', family: 'other' })
     expect(catalog.models.get('claude-opus-4-6-thinking')).toMatchObject({ family: 'claude', thinkingBudget: 1024, contextWindow: 250000 })
     expect(catalog.models.get('gpt-oss-120b-medium')).toMatchObject({ family: 'other', thinkingBudget: 8192 })
     // No displayName: the id stands in.

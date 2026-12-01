@@ -170,3 +170,51 @@ export function isLeanPatchPromptEnabled(): boolean {
 export function isSoftBatchEnabled(): boolean {
   return isEnvTruthy(process.env.CLAUDIN_SOFT_BATCH)
 }
+
+/*
+ * The Gemini addendum levers of 2026-11-30: two notes agy 1.5.20's prompt
+ * carries that claudin's Gemini family did not. Both ride the Gemini addendum
+ * only (familyAddendums/gemini.ts), as the A/B vehicle — the shapes note is
+ * model-agnostic and may graduate to BashTool/prompt.ts if it wins. OFF until
+ * promoted: `=1` adds the bullet, unset leaves every prompt byte-identical.
+ * Process-constant, like the toggles above, and read per call by
+ * getGeminiAddendum so a test can flip them.
+ */
+
+/**
+ * `CLAUDIN_BASH_PREFIX_SHAPES=1`: a bullet naming the command shapes that make
+ * "always allow" save a whole-command rule instead of a prefix one — an env
+ * assignment ahead of the binary, a wrapper (`timeout`, `env`, `nice`), a
+ * `$(...)` in the first two tokens. The census of 2026-11-30
+ * (scripts/bench/tokens/addendum-lever-census.ts, 90 days, 41,654 Bash calls)
+ * put those at 9.0% of all calls against 24.8% that already save a prefix
+ * rule. Named for its content, not its family.
+ */
+export function isBashPrefixShapesEnabled(): boolean {
+  return isEnvTruthy(process.env.CLAUDIN_BASH_PREFIX_SHAPES)
+}
+
+/**
+ * `CLAUDIN_GEMINI_BATCH_EDITS=1`: the batched-edits clause the Anthropic
+ * addendum already carries — a multi-file change as ONE Patch with a section
+ * per file, the files Read first in a single message — for the Gemini family,
+ * which gets only the harness bullet that covers searches and reads. The
+ * same census put split edit runs at 23% of runs on Claude, 4% of them with
+ * every file read beforehand; there was no Gemini session to count.
+ */
+export function isGeminiBatchEditsEnabled(): boolean {
+  return isEnvTruthy(process.env.CLAUDIN_GEMINI_BATCH_EDITS)
+}
+
+/**
+ * `CLAUDIN_ANTIGRAVITY_PROMPT=0`: the killswitch for the Antigravity wording
+ * (antigravityWording.ts) — the four system-prompt lines reworded because
+ * Google's Code Assist backend refuses Claude Code's sentences with a 429.
+ * Default ON, since without it an Antigravity profile cannot complete a turn;
+ * `=0` restores the upstream sentences there, for the day the block is gone
+ * or the wording is under suspicion. The base-URL half of the gate is read
+ * beside the wording, not here: this file is process-constant env only.
+ */
+export function isAntigravityPromptRewriteEnabled(): boolean {
+  return !isEnvDefinedFalsy(process.env.CLAUDIN_ANTIGRAVITY_PROMPT)
+}

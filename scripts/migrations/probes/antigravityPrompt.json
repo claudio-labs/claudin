@@ -1,0 +1,81 @@
+{
+  "test": [
+    "src/agent/prompts/antigravityWording.test.ts",
+    "src/agent/prompts/prompts.test.ts",
+    "src/agent/prompts/prompts.cover.test.ts"
+  ],
+  "_note": "The Antigravity wording (2026-12-01): four system-prompt lines Google's Code Assist backend refuses, reworded behind the active profile's base URL, plus the built-in output styles' opener (review round, same day). Each probe undoes one swap or the gate and must turn its suite red.",
+  "source": "src/agent/prompts/antigravityWording.ts",
+  "probes": [
+    {
+      "name": "the intro keeps the upstream opener and cyber-risk paragraph",
+      "comment": "an Antigravity profile gets none of the four refused sentences",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "  if (antigravity) {\n    // Google's backend refuses the upstream opener",
+      "replace": "  if (false) {\n    // Google's backend refuses the upstream opener"
+    },
+    {
+      "name": "the reminder bullet is not swapped",
+      "comment": "the Antigravity wording swaps exactly the two bullets Google refuses",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "    antigravity ? ANTIGRAVITY_REMINDER_HARNESS_BULLET : REMINDER_HARNESS_BULLET,",
+      "replace": "    REMINDER_HARNESS_BULLET,"
+    },
+    {
+      "name": "the pasted-content bullet is not swapped",
+      "comment": "the Antigravity wording swaps exactly the two bullets Google refuses",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "    antigravity ? ANTIGRAVITY_PASTED_CONTENT_HARNESS_BULLET : PASTED_CONTENT_HARNESS_BULLET,",
+      "replace": "    PASTED_CONTENT_HARNESS_BULLET,"
+    },
+    {
+      "name": "the gate ignores the active profile",
+      "comment": "no active profile: the upstream sentences stay",
+      "source": "src/agent/prompts/antigravityWording.ts",
+      "find": "return isAntigravityPromptRewriteEnabled() && isAntigravityBaseUrl(tryGetActiveProvider()?.baseUrl)",
+      "replace": "return isAntigravityPromptRewriteEnabled()"
+    },
+    {
+      "name": "the gate ignores the killswitch",
+      "comment": "unless CLAUDIN_ANTIGRAVITY_PROMPT=0",
+      "source": "src/agent/prompts/antigravityWording.ts",
+      "find": "return isAntigravityPromptRewriteEnabled() && isAntigravityBaseUrl(tryGetActiveProvider()?.baseUrl)",
+      "replace": "return isAntigravityBaseUrl(tryGetActiveProvider()?.baseUrl)"
+    },
+    {
+      "name": "getSystemPrompt never asks for the wording",
+      "comment": "an Antigravity profile gets none of the four refused sentences",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "  const antigravity = isAntigravityWordingActive()",
+      "replace": "  const antigravity = false"
+    },
+    {
+      "name": "the gate matches any googleapis host",
+      "comment": "Not a look-alike host / the Gemini API is not Antigravity",
+      "source": "src/agent/prompts/antigravityWording.ts",
+      "find": "isAntigravityBaseUrl(tryGetActiveProvider()?.baseUrl)",
+      "replace": "(tryGetActiveProvider()?.baseUrl ?? '').includes('googleapis.com')"
+    },
+    {
+      "name": "the output_style section is not swapped",
+      "comment": "a built-in style loses Claude Code's opener on Antigravity",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "${antigravity ? antigravityStylePrompt(outputStyleConfig.prompt) : outputStyleConfig.prompt}",
+      "replace": "${outputStyleConfig.prompt}"
+    },
+    {
+      "name": "the output_style cache key ignores the host",
+      "comment": "a /provider switch mid-session does not serve the style section rendered for the other host",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "`output_style${antigravity ? ':antigravity' : ''}`,",
+      "replace": "'output_style',"
+    },
+    {
+      "name": "the style opener is left in place",
+      "comment": "a style's Claude Code opener is swapped, anything else in it kept",
+      "source": "src/agent/prompts/antigravityWording.ts",
+      "find": "return prompt.replace(UPSTREAM_STYLE_OPENER, ANTIGRAVITY_STYLE_OPENER)",
+      "replace": "return prompt"
+    }
+  ]
+}

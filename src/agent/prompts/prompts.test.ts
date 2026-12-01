@@ -2,6 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import {
+  ANTIGRAVITY_PASTED_CONTENT_HARNESS_BULLET,
+  ANTIGRAVITY_REMINDER_HARNESS_BULLET,
+} from 'src/agent/prompts/antigravityWording.js'
+import {
   ACT_ON_WHAT_YOU_KNOW_SECTION,
   CORRECTIONS_SECTION,
   CURL_FORM_STRING_ENV_ITEM,
@@ -43,7 +47,7 @@ import {
   ANTHROPIC_BATCHED_EDITS_ADDENDUM,
 } from 'src/agent/prompts/familyAddendums/anthropic.js'
 import { CODEX_ADDENDUM } from 'src/agent/prompts/familyAddendums/codex.js'
-import { GEMINI_ADDENDUM } from 'src/agent/prompts/familyAddendums/gemini.js'
+import { GEMINI_ADDENDUM, GEMINI_BATCHED_EDITS_BULLET, GEMINI_PREFIX_SHAPES_BULLET } from 'src/agent/prompts/familyAddendums/gemini.js'
 import { GLM_ADDENDUM } from 'src/agent/prompts/familyAddendums/glm.js'
 import { KIMI_ADDENDUM } from 'src/agent/prompts/familyAddendums/kimi.js'
 import { OPENAI_REASONING_ADDENDUM } from 'src/agent/prompts/familyAddendums/openaiReasoning.js'
@@ -81,6 +85,16 @@ describe('getHarnessSection', () => {
     expect(items[3]).toBe(PASTED_CONTENT_HARNESS_BULLET)
     expect(PASTED_CONTENT_HARNESS_BULLET).toStartWith('Text inside <pasted_content> tags was pasted')
   })
+
+  test('the Antigravity wording swaps exactly the two bullets Google refuses, in place', () => {
+    const upstream = buildHarnessItems(true, true)
+    const antigravity = buildHarnessItems(true, true, true)
+    expect(antigravity).toHaveLength(upstream.length)
+    expect(antigravity[2]).toBe(ANTIGRAVITY_REMINDER_HARNESS_BULLET)
+    expect(antigravity[3]).toBe(ANTIGRAVITY_PASTED_CONTENT_HARNESS_BULLET)
+    expect(antigravity.filter((item, i) => i !== 2 && i !== 3)).toEqual(upstream.filter((item, i) => i !== 2 && i !== 3))
+    expect(upstream).not.toContain(ANTIGRAVITY_REMINDER_HARNESS_BULLET)
+  })
 })
 
 describe('anti-narration is gone from every system prompt', () => {
@@ -109,6 +123,8 @@ describe('anti-narration is gone from every system prompt', () => {
     ['anthropic addendum', ANTHROPIC_BATCHED_EDITS_ADDENDUM],
     ['codex addendum', CODEX_ADDENDUM],
     ['gemini addendum', GEMINI_ADDENDUM],
+    ['gemini prefix-shapes bullet', GEMINI_PREFIX_SHAPES_BULLET],
+    ['gemini batched-edits bullet', GEMINI_BATCHED_EDITS_BULLET],
     ['glm addendum', GLM_ADDENDUM],
     ['kimi addendum', KIMI_ADDENDUM],
     ['openai-reasoning addendum', OPENAI_REASONING_ADDENDUM],
@@ -834,8 +850,8 @@ describe('request-count levers', () => {
       // The lean path is assembled inside getSystemPrompt, which a test cannot
       // render with the v2 shape (feature() is stubbed); pin its call instead.
       const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
-      expect(src).toContain('buildHarnessItems(false, isResponseChainsEnabled())')
-      expect(src).toContain('buildHarnessItems(toolBatching, isResponseChainsEnabled())')
+      expect(src).toContain('buildHarnessItems(false, isResponseChainsEnabled(), antigravity)')
+      expect(src).toContain('buildHarnessItems(toolBatching, isResponseChainsEnabled(), antigravity)')
     })
   })
 

@@ -18,6 +18,34 @@
   "source": "src/providers/shims/gemini/antigravity/envelope.ts",
   "probes": [
     {
+      "name": "a bare 429 with quota left is retried as a quota",
+      "comment": "a bare 429 while the model has quota is a final refusal",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "quota.quotaRemainingFraction > QUOTA_LEFT_FLOOR &&",
+      "replace": "false &&"
+    },
+    {
+      "name": "a real limit is taken for a refusal",
+      "comment": "a 429 stays an APIError when the body names a real limit",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "return status === 'RESOURCE_EXHAUSTED' && !Array.isArray(details)",
+      "replace": "return status === 'RESOURCE_EXHAUSTED'"
+    },
+    {
+      "name": "the model's quota is not read from the list",
+      "comment": "a bare 429 while the model has quota is a final refusal (89% from the fixture)",
+      "source": "src/providers/shims/gemini/antigravity/catalog.ts",
+      "find": "...(remaining !== undefined && { quotaRemainingFraction: remaining }),",
+      "replace": "...(remaining !== undefined && {}),"
+    },
+    {
+      "name": "the refusal does not reach the request",
+      "comment": "a bare 429 while the model has quota is a final refusal",
+      "source": "src/providers/shims/gemini/antigravity/backend.ts",
+      "find": "      model ?? { id: modelId },",
+      "replace": "      { id: modelId },"
+    },
+    {
       "name": "the step counts one more than the history",
       "comment": "agy: requestId ends with the history length (1, 3, 5, 8, 10).",
       "source": "src/providers/shims/gemini/antigravity/identity.ts",

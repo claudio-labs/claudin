@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import {
+  isAntigravityPromptRewriteEnabled,
+  isBashPrefixShapesEnabled,
+  isGeminiBatchEditsEnabled,
   isLeanPatchPromptEnabled,
   isOneCallCommitEnabled,
   isOnePatchChangeEnabled,
@@ -14,12 +17,15 @@ import {
 const VARS = [
   'CLAUDIN_WORK_CONTRACT',
   'CLAUDIN_SUBAGENT_NOTES',
+  'CLAUDIN_ANTIGRAVITY_PROMPT',
   'CLAUDIN_RESPONSE_CHAINS',
   'CLAUDIN_ONE_PATCH_CHANGE',
   'CLAUDIN_SUBAGENT_BATCHING',
   'CLAUDIN_ONE_CALL_COMMIT',
   'CLAUDIN_LEAN_PATCH_PROMPT',
   'CLAUDIN_SOFT_BATCH',
+  'CLAUDIN_BASH_PREFIX_SHAPES',
+  'CLAUDIN_GEMINI_BATCH_EDITS',
 ] as const
 
 afterEach(() => {
@@ -29,6 +35,8 @@ afterEach(() => {
 const CASES: Array<{ name: (typeof VARS)[number]; fn: () => boolean }> = [
   { name: 'CLAUDIN_WORK_CONTRACT', fn: isWorkContractEnabled },
   { name: 'CLAUDIN_SUBAGENT_NOTES', fn: isSubagentNotesEnabled },
+  // Default ON: without the wording an Antigravity profile cannot finish a turn.
+  { name: 'CLAUDIN_ANTIGRAVITY_PROMPT', fn: isAntigravityPromptRewriteEnabled },
 ]
 
 // The request-count levers (2026-09-24) are the opposite shape: opt-in A/B
@@ -41,6 +49,8 @@ const OPT_IN: Array<{ name: (typeof VARS)[number]; fn: () => boolean }> = [
   { name: 'CLAUDIN_ONE_CALL_COMMIT', fn: isOneCallCommitEnabled },
   { name: 'CLAUDIN_LEAN_PATCH_PROMPT', fn: isLeanPatchPromptEnabled },
   { name: 'CLAUDIN_SOFT_BATCH', fn: isSoftBatchEnabled },
+  { name: 'CLAUDIN_BASH_PREFIX_SHAPES', fn: isBashPrefixShapesEnabled },
+  { name: 'CLAUDIN_GEMINI_BATCH_EDITS', fn: isGeminiBatchEditsEnabled },
 ]
 
 // Every toggle here is default-ON: the env can only subtract a section, never

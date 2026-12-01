@@ -28,6 +28,9 @@ export type AntigravityModel = {
   family: AntigravityModelFamily
   thinkingLevel?: number
   thinkingBudget?: number
+  /** From the list's `quotaInfo`: the fraction of the model's window left, and when it resets. */
+  quotaRemainingFraction?: number
+  quotaResetTime?: string
 }
 
 type AntigravityPickerEntry = {
@@ -62,6 +65,10 @@ function positive(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
 }
 
+function fraction(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1 ? value : undefined
+}
+
 function familyOf(model: Raw): AntigravityModelFamily {
   const provider = String(model.apiProvider ?? '')
   if (provider.includes('ANTHROPIC')) return 'claude'
@@ -69,6 +76,8 @@ function familyOf(model: Raw): AntigravityModelFamily {
 }
 
 function parseModel(id: string, raw: Raw): AntigravityModel {
+  const quota = record(raw.quotaInfo)
+  const remaining = fraction(quota.remainingFraction)
   return {
     id,
     displayName: typeof raw.displayName === 'string' && raw.displayName ? raw.displayName : id,
@@ -78,6 +87,8 @@ function parseModel(id: string, raw: Raw): AntigravityModel {
     family: familyOf(raw),
     ...(positive(raw.thinkingLevel) && { thinkingLevel: positive(raw.thinkingLevel) }),
     ...(positive(raw.thinkingBudget) && { thinkingBudget: positive(raw.thinkingBudget) }),
+    ...(remaining !== undefined && { quotaRemainingFraction: remaining }),
+    ...(typeof quota.resetTime === 'string' && { quotaResetTime: quota.resetTime }),
   }
 }
 

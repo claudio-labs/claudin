@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import * as React from 'react'
 
 import type { AntigravityCredentialBlob } from 'src/providers/oauth/antigravityCredentials.js'
+import type { AntigravityOAuthClient } from 'src/providers/oauth/antigravityOAuthShared.js'
 import type { CodexCliLogin } from 'src/providers/oauth/codexCliAuth.js'
 import type { AntigravityAccount } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import {
@@ -165,11 +166,21 @@ function ConfirmationContext({ children }: { children: React.ReactNode }): React
   return children
 }
 
-function wrap(node: React.ReactNode, options?: { confirmationContext?: boolean }): React.ReactNode {
+/** Marks the Settings keybinding context active, as /provider does for its text steps. */
+function SettingsContext({ children }: { children: React.ReactNode }): React.ReactNode {
+  useRegisterKeybindingContext('Settings')
+  return children
+}
+
+function wrap(
+  node: React.ReactNode,
+  options?: { confirmationContext?: boolean; settingsContext?: boolean },
+): React.ReactNode {
+  const inner = options?.settingsContext ? <SettingsContext>{node}</SettingsContext> : node
   return (
     <AppStateProvider>
       <KeybindingSetup>
-        {options?.confirmationContext ? <ConfirmationContext>{node}</ConfirmationContext> : node}
+        {options?.confirmationContext ? <ConfirmationContext>{inner}</ConfirmationContext> : inner}
       </KeybindingSetup>
     </AppStateProvider>
   )
@@ -177,7 +188,7 @@ function wrap(node: React.ReactNode, options?: { confirmationContext?: boolean }
 
 async function mountScreen(
   node: React.ReactNode,
-  options?: { confirmationContext?: boolean },
+  options?: { confirmationContext?: boolean; settingsContext?: boolean },
 ): Promise<{
   press: (keys: string) => Promise<void>
   pressEscape: () => Promise<void>
@@ -854,12 +865,15 @@ describe('AntigravityOAuthSetup', () => {
   const AUTH_URL = 'https://accounts.google.test/auth?state=s'
   const LOGIN: AntigravityCredentialBlob = { accessToken: 'ya29.a', refreshToken: '1//r', email: 'dev@example.test' }
   const ACCOUNT: AntigravityAccount = { project: 'aicode-consumers', tierName: 'Antigravity Free' }
+  // The pair ProviderManager hands in when the profile (or the env) has one.
+  const CLIENT: AntigravityOAuthClient = { clientId: 'known.apps.googleusercontent.com', clientSecret: 'known-secret' }
 
   type Control = {
     deps: AntigravityOAuthFlowDependencies
     started: Promise<(url: string) => Promise<void>>
     finish: { resolve: (login: AntigravityCredentialBlob) => void; reject: (error: unknown) => void }
     account: Deferred<AntigravityAccount>
+    clients: AntigravityOAuthClient[]
   }
 
   function control(options?: { browserOpened?: boolean | 'pending'; bare?: boolean }): Control {
@@ -872,8 +886,10 @@ describe('AntigravityOAuthSetup', () => {
     })
     const account = deferred<AntigravityAccount>()
     const launch = deferred<boolean>()
+    const clients: AntigravityOAuthClient[] = []
     const service = {
-      startOAuthFlow: async (openUrl: (url: string) => Promise<void>) => {
+      startOAuthFlow: async (openUrl: (url: string) => Promise<void>, client: AntigravityOAuthClient) => {
+        clients.push(client)
         started.resolve(openUrl)
         return login
       },
@@ -891,13 +907,14 @@ describe('AntigravityOAuthSetup', () => {
       started: started.promise,
       finish: { resolve: resolveLogin, reject: rejectLogin },
       account,
+      clients,
     }
   }
 
   test('starting: the title, the explanation and Back, before the callback is up', async () => {
     const c = control()
     const onBack = mock(() => {})
-    const ui = await mountScreen(<AntigravityOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+    const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
     try {
       const frame = flat(await ui.waitForFrame('Starting the local callback...'))
       expect(frame).toContain('Google Antigravity')
@@ -905,6 +922,9 @@ describe('AntigravityOAuthSetup', () => {
       expect(frame).toContain('Back')
       expect(frame).toContain('Cancel and return to provider presets')
       expect(frame).not.toContain(AUTH_URL)
+      // A known client goes straight to the browser sign-in.
+      expect(frame).not.toContain('Client ID')
+      expect(c.clients).toEqual([CLIENT])
     } finally {
       await ui.cleanup()
     }
@@ -913,7 +933,7 @@ describe('AntigravityOAuthSetup', () => {
 
   test('waiting with the browser opened shows the hint and the URL', async () => {
     const c = control({ browserOpened: true })
-    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
     try {
       await (await c.started)(AUTH_URL)
       const frame = flat(await ui.waitForFrame('Finish the Google sign-in'))
@@ -928,7 +948,7 @@ describe('AntigravityOAuthSetup', () => {
 
   test('waiting while the launch has not answered reads like the opened case', async () => {
     const c = control({ browserOpened: 'pending' })
-    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
     try {
       void (await c.started)(AUTH_URL)
       const frame = flat(await ui.waitForFrame('Finish the Google sign-in'))
@@ -941,7 +961,7 @@ describe('AntigravityOAuthSetup', () => {
 
   test('waiting with the browser not opened says so and prints the URL', async () => {
     const c = control({ browserOpened: false })
-    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
     try {
       await (await c.started)(AUTH_URL)
       const frame = flat(await ui.waitForFrame('Browser did not open automatically'))
@@ -955,8 +975,8 @@ describe('AntigravityOAuthSetup', () => {
 
   test('checking while the account loads, then onConfigured gets the login with its project', async () => {
     const c = control()
-    const onConfigured = mock(async (_login: unknown) => {})
-    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={onConfigured} deps={c.deps} />)
+    const onConfigured = mock(async (_login: unknown, _client: unknown) => {})
+    const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={() => {}} onConfigured={onConfigured} deps={c.deps} />)
     try {
       await (await c.started)(AUTH_URL)
       c.finish.resolve(LOGIN)
@@ -971,11 +991,12 @@ describe('AntigravityOAuthSetup', () => {
     }
     expect(onConfigured).toHaveBeenCalledTimes(1)
     expect(onConfigured.mock.calls[0]?.[0]).toEqual({ ...LOGIN, ...ACCOUNT })
+    expect(onConfigured.mock.calls[0]?.[1]).toEqual(CLIENT)
   })
 
   test('an error shows the failure screen with the message', async () => {
     const c = control()
-    const ui = await mountScreen(<AntigravityOAuthSetup onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
+    const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={() => {}} onConfigured={async () => {}} deps={c.deps} />)
     try {
       await c.started
       c.finish.reject(new Error('Antigravity sign-in failed (400): invalid_grant'))
@@ -993,7 +1014,7 @@ describe('AntigravityOAuthSetup', () => {
     test(`${key} on the waiting screen calls onBack once`, async () => {
       const c = control()
       const onBack = mock(() => {})
-      const ui = await mountScreen(<AntigravityOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+      const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
       try {
         await (await c.started)(AUTH_URL)
         await ui.waitForFrame('Finish the Google sign-in')
@@ -1009,7 +1030,7 @@ describe('AntigravityOAuthSetup', () => {
     test(`${key} on the error screen calls onBack once`, async () => {
       const c = control({ bare: true })
       const onBack = mock(() => {})
-      const ui = await mountScreen(<AntigravityOAuthSetup onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
+      const ui = await mountScreen(<AntigravityOAuthSetup client={CLIENT} onBack={onBack} onConfigured={async () => {}} deps={c.deps} />)
       try {
         const frame = flat(await ui.waitForFrame('Antigravity sign-in failed'))
         expect(frame).toContain('Antigravity sign-in is unavailable in --bare because secure storage is disabled.')
@@ -1022,6 +1043,102 @@ describe('AntigravityOAuthSetup', () => {
       expect(onBack).toHaveBeenCalledTimes(1)
     })
   }
+
+  describe('with no client known, the client step comes first', () => {
+    const TYPED_ID = '1071006060591-typed.apps.googleusercontent.com'
+    const TYPED_SECRET = 'typed-secret'
+
+    test('Client ID, then the masked secret; the sign-in runs with the typed pair and hands it back', async () => {
+      const c = control()
+      const onConfigured = mock(async (_login: unknown, _client: unknown) => {})
+      const ui = await mountScreen(<AntigravityOAuthSetup onConfigured={onConfigured} onBack={() => {}} deps={c.deps} />)
+      try {
+        let frame = flat(await ui.waitForFrame('Step 1 of 2: Client ID'))
+        expect(frame).toContain('Google Antigravity')
+        expect(frame).toContain("Enter the Antigravity app's OAuth client.")
+        expect(frame).toContain('~/.claudin/config.json')
+        expect(c.clients).toEqual([])
+        await ui.press(TYPED_ID)
+        await ui.waitForFrame(TYPED_ID)
+        await ui.press(ENTER)
+        frame = flat(await ui.waitForFrame('Step 2 of 2: Client secret'))
+        await ui.press(TYPED_SECRET)
+        // The API key's mask: the ends show, the middle never does.
+        frame = flat(await ui.waitForFrame('******'))
+        expect(frame).not.toContain(TYPED_SECRET)
+        await ui.press(ENTER)
+        await (await c.started)(AUTH_URL)
+        await ui.waitForFrame('Finish the Google sign-in')
+        expect(c.clients).toEqual([{ clientId: TYPED_ID, clientSecret: TYPED_SECRET }])
+        c.finish.resolve(LOGIN)
+        c.account.resolve(ACCOUNT)
+        await waitForCondition(() => onConfigured.mock.calls.length > 0, { label: 'onConfigured' })
+      } finally {
+        await ui.cleanup()
+      }
+      expect(onConfigured.mock.calls[0]?.[1]).toEqual({ clientId: TYPED_ID, clientSecret: TYPED_SECRET })
+    })
+
+    test('an id that is not a Google OAuth client id stays on the step with the reason', async () => {
+      const c = control()
+      const ui = await mountScreen(<AntigravityOAuthSetup onConfigured={async () => {}} onBack={() => {}} deps={c.deps} />)
+      try {
+        await ui.waitForFrame('Step 1 of 2: Client ID')
+        await ui.press('not-a-client-id')
+        await ui.waitForFrame('not-a-client-id')
+        await ui.press(ENTER)
+        const frame = flat(await ui.waitForFrame('must end in .apps.googleusercontent.com'))
+        expect(frame).toContain('Step 1 of 2: Client ID')
+        expect(c.clients).toEqual([])
+      } finally {
+        await ui.cleanup()
+      }
+    })
+
+    test('an empty secret stays on the step with the reason', async () => {
+      const c = control()
+      const ui = await mountScreen(<AntigravityOAuthSetup onConfigured={async () => {}} onBack={() => {}} deps={c.deps} />)
+      try {
+        await ui.waitForFrame('Step 1 of 2: Client ID')
+        await ui.press(TYPED_ID)
+        await ui.waitForFrame(TYPED_ID)
+        await ui.press(ENTER)
+        await ui.waitForFrame('Step 2 of 2: Client secret')
+        await ui.press(ENTER)
+        const frame = flat(await ui.waitForFrame('Client secret is required.'))
+        expect(frame).toContain('Step 2 of 2: Client secret')
+        expect(c.clients).toEqual([])
+      } finally {
+        await ui.cleanup()
+      }
+    })
+
+    test('Esc on the secret goes back to the id; Esc on the id calls onBack', async () => {
+      const c = control()
+      const onBack = mock(() => {})
+      const ui = await mountScreen(<AntigravityOAuthSetup onConfigured={async () => {}} onBack={onBack} deps={c.deps} />, {
+        settingsContext: true,
+      })
+      try {
+        await ui.waitForFrame('Step 1 of 2: Client ID')
+        await ui.press(TYPED_ID)
+        await ui.waitForFrame(TYPED_ID)
+        await ui.press(ENTER)
+        await ui.waitForFrame('Step 2 of 2: Client secret')
+        await ui.pressEscape()
+        // The typed id is still there to edit.
+        const frame = flat(await ui.waitForFrame('Step 1 of 2: Client ID'))
+        expect(frame).toContain(TYPED_ID)
+        expect(onBack).not.toHaveBeenCalled()
+        await ui.pressEscape()
+        await waitForCondition(() => onBack.mock.calls.length > 0, { label: 'onBack' })
+      } finally {
+        await ui.cleanup()
+      }
+      expect(onBack).toHaveBeenCalledTimes(1)
+      expect(c.clients).toEqual([])
+    })
+  })
 })
 
 // ZaiOAuthSetup takes the flow's `deps` too: the login, the browser and the

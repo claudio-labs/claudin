@@ -11,6 +11,7 @@ import {
   type AntigravityCredentialBlob,
 } from 'src/providers/oauth/antigravityCredentials.js'
 import {
+  ANTIGRAVITY_NO_OAUTH_CLIENT,
   ANTIGRAVITY_OAUTH_AUTHORIZE_URL,
   ANTIGRAVITY_OAUTH_CALLBACK_PATH,
   ANTIGRAVITY_OAUTH_SCOPES,
@@ -19,7 +20,6 @@ import {
   ANTIGRAVITY_USERINFO_URL,
   antigravityRedirectUri,
   asTrimmedString,
-  getAntigravityOAuthClient,
   getAntigravityOAuthCallbackPort,
   goFormBody,
   googleTokenErrorMessage,
@@ -29,6 +29,7 @@ import {
 import { generateCodeChallenge, generateCodeVerifier, generateState } from 'src/providers/oauth/crypto.js'
 import { antigravityFetch, type AntigravityHttpRequest } from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 import { logForDebugging } from 'src/shared/debug.js'
+import { ClaudeError } from 'src/shared/errors.js'
 
 const CANCELLED = 'Antigravity sign-in was cancelled.'
 const HTML_SPECIAL_RE = /[&<>"']/g
@@ -128,10 +129,14 @@ export class AntigravityOAuthService {
     this.fetchFn = deps.fetch ?? (req => antigravityFetch(req))
   }
 
-  /** Opens the browser through `openUrl` and resolves with the signed-in login. */
-  async startOAuthFlow(openUrl: (url: string) => Promise<void>): Promise<AntigravityCredentialBlob> {
+  /**
+   * Opens the browser through `openUrl` and resolves with the signed-in login.
+   * `client` is the pair the caller resolved (the profile's, the env's, or
+   * the one typed at the client step).
+   */
+  async startOAuthFlow(openUrl: (url: string) => Promise<void>, client: AntigravityOAuthClient): Promise<AntigravityCredentialBlob> {
     // Before the listener: without a client there is nothing to sign in with.
-    const client = getAntigravityOAuthClient()
+    if (!client.clientId.trim() || !client.clientSecret.trim()) throw new ClaudeError(ANTIGRAVITY_NO_OAUTH_CLIENT)
     const verifier = generateCodeVerifier()
     const callbackPort = getAntigravityOAuthCallbackPort()
     const listener = new AuthCodeListener(ANTIGRAVITY_OAUTH_CALLBACK_PATH)

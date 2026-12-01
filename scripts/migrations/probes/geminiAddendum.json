@@ -1,0 +1,92 @@
+{
+  "test": [
+    "src/agent/prompts/familyAddendums/gemini.test.ts",
+    "src/agent/prompts/familyAddendums/index.test.ts",
+    "src/agent/prompts/steeringToggles.test.ts",
+    "scripts/bench/tokens/addendum-lever-census.test.ts"
+  ],
+  "source": "src/agent/prompts/familyAddendums/gemini.ts",
+  "probes": [
+    {
+      "name": "shapes lever ignored: the addendum never carries the bullet",
+      "find": "    isBashPrefixShapesEnabled() ? GEMINI_PREFIX_SHAPES_BULLET : null,\n",
+      "replace": "    null,\n"
+    },
+    {
+      "name": "edits lever ignored: the addendum never carries the bullet",
+      "find": "    isGeminiBatchEditsEnabled() ? GEMINI_BATCHED_EDITS_BULLET : null,\n",
+      "replace": "    null,\n"
+    },
+    {
+      "name": "bullets separated by a blank line",
+      "find": "    .join('\\n')",
+      "replace": "    .join('\\n\\n')"
+    },
+    {
+      "name": "control: an equivalent filter is accepted",
+      "find": "    .filter(part => part !== null)",
+      "replace": "    .filter(part => part !== null && part !== undefined)",
+      "expect": "green"
+    },
+    {
+      "name": "Record hands back the constant instead of the resolver",
+      "source": "src/agent/prompts/familyAddendums/index.ts",
+      "find": "  gemini: getGeminiAddendum,",
+      "replace": "  gemini: () => GEMINI_ADDENDUM,"
+    },
+    {
+      "name": "gemini by model id dropped for openai-tagged providers",
+      "source": "src/agent/prompts/familyAddendums/index.ts",
+      "find": "      if (GEMINI_MODEL_RE.test(m)) return 'gemini'\n",
+      "replace": "      if (GEMINI_MODEL_RE.test(m)) void 0\n"
+    },
+    {
+      "name": "the gemini anchor is lost: mygemini-finetune becomes gemini",
+      "source": "src/agent/prompts/familyAddendums/index.ts",
+      "find": "(?:^|\\/)(?:gemini)",
+      "replace": "(?:gemini)"
+    },
+    {
+      "name": "shapes toggle always on",
+      "source": "src/agent/prompts/steeringToggles.ts",
+      "find": "  return isEnvTruthy(process.env.CLAUDIN_BASH_PREFIX_SHAPES)",
+      "replace": "  return true"
+    },
+    {
+      "name": "edits toggle always on",
+      "source": "src/agent/prompts/steeringToggles.ts",
+      "find": "  return isEnvTruthy(process.env.CLAUDIN_GEMINI_BATCH_EDITS)",
+      "replace": "  return true"
+    },
+    {
+      "name": "the bullet is held to the engine: a non-subcommand second token no longer forces an exact rule",
+      "source": "src/tools/BashTool/bashPermissions/prefixes.ts",
+      "find": "  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(subcmd)) return null",
+      "replace": "  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(subcmd)) void 0"
+    },
+    {
+      "name": "the bullet is held to the validator: ${VAR} no longer flagged",
+      "source": "src/tools/BashTool/bashSecurity/validators/injection.ts",
+      "find": "  { pattern: /\\$\\{/, message: '${} parameter substitution' },",
+      "replace": "  { pattern: /never-match-x9/, message: '${} parameter substitution' },"
+    },
+    {
+      "name": "census: wrappers land in the not-fixable bucket",
+      "source": "scripts/bench/tokens/addendum-lever-census.ts",
+      "find": "  if (WRAPPERS.has(first)) return { shape: 'exact', reason: 'wrapper', fixable: true, flagged }",
+      "replace": "  if (WRAPPERS.has(first)) return { shape: 'exact', reason: 'second-token', fixable: false, flagged }"
+    },
+    {
+      "name": "census: reads before a run never count as read-before",
+      "source": "scripts/bench/tokens/addendum-lever-census.ts",
+      "find": "    for (const file of step.reads) readBefore.add(file)\n    if (step.edits.length === 0) continue",
+      "replace": "    if (step.edits.length === 0) continue"
+    },
+    {
+      "name": "census: a Bash step no longer closes an edit run",
+      "source": "scripts/bench/tokens/addendum-lever-census.ts",
+      "find": "        step.bash.push(input.command)\n        step.other = true\n",
+      "replace": "        step.bash.push(input.command)\n        step.other = false\n"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import {
   replaceAntigravityLogin,
   type AntigravityCredentialBlob,
 } from 'src/providers/oauth/antigravityCredentials.js'
+import type { AntigravityOAuthClient } from 'src/providers/oauth/antigravityOAuthShared.js'
 import { loadAntigravityLogin, type AntigravityAccount } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import { openBrowser } from 'src/shared/browser.js'
 import { isBareMode } from 'src/shared/envUtils.js'
@@ -37,16 +38,17 @@ function loadDefaultAccount(credentials: AntigravityCredentialBlob): Promise<Ant
 }
 
 /**
- * The browser sign-in, then `loadCodeAssist` and the model list read with the
- * new tokens, so an account Antigravity has not set up fails here rather than
- * on the first prompt. Only then does the new login replace the stored one:
- * a sign-in that fails leaves the login that worked as it was.
+ * The browser sign-in with `client`, then `loadCodeAssist` and the model list
+ * read with the new tokens, so an account Antigravity has not set up fails
+ * here rather than on the first prompt. Only then does the new login replace
+ * the stored one: a sign-in that fails leaves the login that worked as it was.
  */
 export function useAntigravityOAuthFlow(options: {
+  client: AntigravityOAuthClient
   onAuthenticated: (login: AntigravityLogin) => void | Promise<void>
   deps?: AntigravityOAuthFlowDependencies
 }): AntigravityOAuthFlowStatus {
-  const { onAuthenticated, deps } = options
+  const { client, onAuthenticated, deps } = options
   const createOAuthService = deps?.createOAuthService ?? createDefaultOAuthService
   const saveCredentials = deps?.saveCredentials ?? replaceAntigravityLogin
   const loadAccount = deps?.loadAccount ?? loadDefaultAccount
@@ -58,6 +60,9 @@ export function useAntigravityOAuthFlow(options: {
   // (a new loopback listener and a new browser tab each time).
   const onAuthenticatedRef = React.useRef(onAuthenticated)
   onAuthenticatedRef.current = onAuthenticated
+  // The client is fixed for the screen's life (the step above hands it over
+  // once); read through a ref so an equal pair in a new object is no restart.
+  const clientRef = React.useRef(client)
 
   React.useEffect(() => {
     if (isBareModeFn()) {
@@ -72,7 +77,7 @@ export function useAntigravityOAuthFlow(options: {
         setStatus({ state: 'waiting', authUrl, browserOpened: null })
         const browserOpened = await openBrowserFn(authUrl)
         if (!cancelled) setStatus({ state: 'waiting', authUrl, browserOpened })
-      })
+      }, clientRef.current)
       .then(async credentials => {
         if (cancelled) return
         setStatus({ state: 'checking' })

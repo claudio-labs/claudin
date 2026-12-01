@@ -22,7 +22,7 @@ import {
   type ZaiCredentialBlob,
 } from 'src/providers/oauth/zaiCredentials.js'
 import { buildZaiLimitRows, fetchZaiQuota } from 'src/providers/usage/zaiLimits.js'
-import { getCurrentProjectConfig } from 'src/platform/config/config.js'
+import { getCurrentProjectConfig, type ProviderProfileExtras } from 'src/platform/config/config.js'
 import { modelSupportsAutoMode } from 'src/providers/transport/betas.js'
 import { getMainLoopModel } from 'src/providers/model/model.js'
 import {
@@ -38,6 +38,7 @@ import {
 } from 'src/providers/presets/providerDiscovery.js'
 import { resolveGeminiCredential } from 'src/providers/oauth/geminiAuth.js'
 import { readAntigravityCredentialsAsync } from 'src/providers/oauth/antigravityCredentials.js'
+import { antigravityOAuthClientSource } from 'src/providers/oauth/antigravityOAuthShared.js'
 import {
   fetchAntigravityCatalog,
   loadCodeAssist,
@@ -429,7 +430,7 @@ export async function runProviderDoctor(
     case 'gemini': {
       if (isAntigravityBaseUrl(profile.baseUrl)) {
         results.push(pass('Gemini wire', 'Antigravity (Code Assist streamGenerateContent)'))
-        results.push(...(await checkAntigravityProfile(deps.antigravity ?? antigravityDoctorDeps)))
+        results.push(...(await checkAntigravityProfile(deps.antigravity ?? antigravityDoctorDeps, profile.extras)))
         break
       }
       const credential = await resolveGeminiCredential(process.env)
@@ -563,13 +564,34 @@ export async function runProviderDoctor(
   return lines.join('\n')
 }
 
-/** The stored Google login, then the calls agy makes at startup: account, models, quota. */
-async function checkAntigravityProfile(deps: AntigravityDoctorDeps): Promise<CheckResult[]> {
+const ANTIGRAVITY_CLIENT_SOURCES = {
+  profile: 'from this profile',
+  env: 'from ANTIGRAVITY_OAUTH_CLIENT_ID / _SECRET',
+} as const
+
+/**
+ * The stored Google login and the OAuth client its refreshes use (named by
+ * source, never printed), then the calls agy makes at startup: account,
+ * models, quota.
+ */
+async function checkAntigravityProfile(
+  deps: AntigravityDoctorDeps,
+  extras: ProviderProfileExtras | undefined,
+): Promise<CheckResult[]> {
   const stored = await deps.readCredentials()
   if (!stored) {
     return [fail('Antigravity sign-in', 'Not signed in: run /provider → Google → Sign in with Google (Antigravity).')]
   }
   const results = [pass('Antigravity sign-in', stored.email ?? 'signed in')]
+  const clientSource = antigravityOAuthClientSource(extras)
+  results.push(
+    clientSource
+      ? pass('Antigravity OAuth client', ANTIGRAVITY_CLIENT_SOURCES[clientSource])
+      : fail(
+          'Antigravity OAuth client',
+          'none, so the next token refresh fails: sign in again from /provider → Google → Sign in with Google (Antigravity), or set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET.',
+        ),
+  )
   try {
     const account = await deps.loadCodeAssist()
     results.push(pass('Antigravity account', `project ${account.project}${account.tierName ? `, ${account.tierName}` : ''}`))
