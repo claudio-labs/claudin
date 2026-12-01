@@ -56,8 +56,13 @@ if (!specPath) {
 }
 const spec: Spec = JSON.parse(readFileSync(specPath, 'utf8'))
 
-const COUNTS_RE = /(\d+) pass/
-const FAIL_RE = /(\d+) fail/
+// bun's summary prints ` N pass` and ` N fail` on lines of their own, after
+// everything else. A failing test's excerpt can hold the same words — a
+// bun-test fixture's " 0 fail" read as the count and hid a red run — so only
+// a whole line counts, and the last one wins.
+const COUNTS_RE = /^\s*(\d+) pass$/gm
+const FAIL_RE = /^\s*(\d+) fail$/gm
+const lastCount = (re: RegExp, out: string): number => Number([...out.matchAll(re)].at(-1)?.[1] ?? 0)
 
 /** The mutation on disk right now, and the suite run judging it. */
 let inFlight: { path: string; original: string } | null = null
@@ -100,8 +105,8 @@ async function runSuite(): Promise<{ pass: number; fail: number; names: string[]
     if (m?.[1]) names.push(m[1])
   }
   return {
-    pass: Number(COUNTS_RE.exec(out)?.[1] ?? 0),
-    fail: Number(FAIL_RE.exec(out)?.[1] ?? 0),
+    pass: lastCount(COUNTS_RE, out),
+    fail: lastCount(FAIL_RE, out),
     names,
   }
 }
