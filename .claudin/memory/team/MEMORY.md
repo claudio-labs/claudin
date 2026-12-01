@@ -11,7 +11,7 @@
 - [AskUserQuestion: a note on any option (#335)](decisions/ask-user-question-option-notes.md) — `n`, `⎿` under the option
 - [Memory cleans itself (10-31)](decisions/memory-hygiene.md) — the dream deletes merged/folded
 - [OpenAI-compat defers tools client-side (10-31)](decisions/openai-compat-client-tool-search.md) — Ollama 112k→23k
-- Gemini [native wire #327](decisions/gemini-native-transport.md) · logins [Antigravity 11-30](decisions/antigravity-provider.md) · [Z.ai](decisions/zai-oauth-provider.md)
+- Gemini [native wire #327](decisions/gemini-native-transport.md) · logins [Antigravity 11-30](decisions/antigravity-provider.md) ([log](antigravity-provider-history.md)) · [Z.ai](decisions/zai-oauth-provider.md)
 - [Classifier transcript stable cut (#321)](decisions/classifier-transcript-stable-cut.md) — writes −72%
 - [Early 1M compaction NOT PROMOTED](decisions/large-window-compaction.md) — −33% $ but 9× lookups
 - [/usage by provider + provider-first alerts (#316)](decisions/usage-grouped-by-provider.md)
@@ -60,7 +60,7 @@
 - [@opentelemetry/api bundled, not external (10-19)](decisions/opentelemetry-devdep-stubbed.md) — external crashed the binary
 
 ## Bugs
-- Antigravity: [429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — reworded on that host 12-01 · [login edge cases](bugs/antigravity-login-followups.md) — 5 open
+- Antigravity: [429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — reworded 12-01 · [login edge cases](bugs/antigravity-login-followups.md) — 5 open
 - [ContainerTool background timeout never fires](bugs/container-background-timeout-never-fires.md) — not fixed
 - [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — no repro 11-10; CI green
 - [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — gone 12-01; diff names vs main

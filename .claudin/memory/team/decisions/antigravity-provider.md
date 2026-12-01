@@ -81,15 +81,6 @@ Tools use `parametersJsonSchema`. The prompt content is
 Claudin's. Claudin merges same-role turns, so after agy's two consecutive user entries its step count
 is one lower. `cassette.test.ts` asserts each of these divergences, so a change to one of them shows.
 
-**Verified:**
-- The built bundle, run against a local mitm stub that serves the fixtures, sends agy's header block,
-  envelope and label keys, and prints the stubbed answer.
-- `antigravityHttp.node.test.ts` pins the header block under real Node.
-- The ClientHello difference listed above was measured.
-- The Anthropic wire is byte-identical to main, request ids aside (`wire-diff.ts --raw`).
-- Break-probe specs: `antigravityWire.json`, `antigravityAuth.json` and `antigravityUi.json`, plus the
-  four `antigravityCover*.json` that ran before the change.
-
 **Traps for whoever touches it:**
 - `CodeAssistDeps` carries the credential read and save, so a test's fake (`__testutils__/fakeCodeAssist.ts`)
   never reaches the developer's stored login; a test that builds its own deps must pass both.
@@ -97,40 +88,15 @@ is one lower. `cassette.test.ts` asserts each of these divergences, so a change 
   every later file in the run fails with it: restore first, then assert.
 - A constant named `CLAUDE_*` trips `envNaming.test.ts`.
 
-**Not validated live:** a real Google login and a real request. The free plan lost Claude/GPT models on
-2026-11-30, so the Claude path rests on the cassettes captured the day before.
+**Rejected:** reading the client pair from the installed `agy` binary at runtime — its 281 MB holds
+three client ids and three `GOCSPX-` secrets in Go's string table with no pairing by proximity (11-30).
 
-**2026-11-30, evening — the sign-in, and the header check redone offline.**
-- The user reached the sign-in screen and got "needs the Antigravity app's OAuth client: set
-  ANTIGRAVITY_OAUTH_CLIENT_ID / _SECRET": the env was never set on this machine, and there is no
-  Antigravity (provider `gemini`) profile in `~/.claudin/config.json` (opencode-zen, codex, kimi,
-  openrouter, qwen local, anthropic, z.ai). The user's direction: "depois a gente ajusta o login" —
-  revisit the env decision; the natural fix is the pair in source (as agy and the public
-  `NoeFabris/opencode-antigravity-auth` carry it, `src/constants.ts`), which needs the secret allowed
-  once in GitHub push protection.
-- Reading the pair from the installed `agy` binary at runtime is **not viable**: the 281 MB binary holds
-  three client ids (`884354919052-…`, `1071006060591-…`, `1098991175725-…`) at ~111.57 MB and three
-  `GOCSPX-` secrets at ~110.78 MB — Go's string table, ~800 KB apart, no pairing by proximity.
-- Headers, offline, against `__fixtures__/header-blocks.json` (agy 1.5.20): `goHeaderBlock`
-  (`antigravityHttp.ts:83`) writes agy's six for every `v1internal:*` POST (Host, User-Agent,
-  Content-Length, Authorization, Content-Type, Accept-Encoding: gzip) and agy's four for a bodiless
-  GET; the userinfo call uses `Go-http-client/1.1`; today's agy UA is byte-identical to
-  `antigravityUserAgent('linux','x64')` (1.5.20, cl=1031873201). Still owed: the live byte-for-byte
-  write and the ClientHello, both behind the login.
-
-**2026-12-01 — validated live, and blocked by the prompt.**
-- Login: the user signed in through /provider → Google → Sign in with Google (Antigravity) with the
-  client in source: token exchange, userinfo, loadCodeAssist, fetchAvailableModels, fetchUserInfo,
-  listExperiments all 200; the profile `Google Antigravity` was created on `gemini-4-hydrogen`.
-- Headers, live: `scripts/bench/tokens/antigravity-header-log.py` (mitmdump, passes everything, logs
-  Google hosts' header blocks with the token redacted) + `compare-antigravity-headers.ts` — 18/18 of
-  claudin's requests byte for byte agy's block; the token exchange has no agy fixture (agy was signed
-  in) and goes with the client in the body and no Authorization, as Go's oauth2 writes it.
-- The turn 429'd: Google blocks Claude Code's prompt sentences —
-  [[antigravity-blocks-claude-code-prompt]]. **Decision (the user's, same day):** the four lines
-  are reworded for this host only (`prompts/antigravityWording.ts`, killswitch
-  `CLAUDIN_ANTIGRAVITY_PROMPT=0`), not an addendum — an addendum appends and the lines would still
-  go. Live after it: `-p` "ok" in 5 s, a Bash tool turn in 17 s. The addendum A/B can now run on
-  Antigravity. `--bare` cannot be used on this profile (the login is in the secure storage
-  `--bare` skips); headless runs go from a project whose active profile is Antigravity's.
-- The 11-30 "not validated live" above is superseded: the request is validated; what fails is content.
+**Status (2026-12-01):** validated live — the sign-in and every Code Assist call answer 200, and 18/18
+request header blocks are agy's byte for byte. A turn works once four Claude Code lines are reworded for
+this host, the user's decision that day ([[antigravity-blocks-claude-code-prompt]]). The Claude-model
+path still rests on the 11-29 cassettes: the free plan lost Claude/GPT models on 11-30. Headless runs
+cannot use `--bare` (the login is in the secure storage it skips); run from a project whose active
+profile is Antigravity's. GitHub push protection blocked the client pair on the first push of
+`fix/antigravity-login-and-prompt` (12-01), as expected: it needs the user's allow once. Login edge
+cases: [[antigravity-login-followups]]. What was verified, offline and live, and when:
+[[antigravity-provider-history]].

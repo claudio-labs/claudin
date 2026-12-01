@@ -56,7 +56,9 @@ and fails fast on it.
   swaps it on that host and the section's cache key carries the host. **Not replayed**: the
   lean replay through mitmproxy was denied by the auto-mode classifier as a spend of the
   account's quota, so whether Google refuses this sentence is unknown. To settle it, run the
-  lean replay with that sentence, then with `ANTIGRAVITY_STYLE_OPENER`.
+  lean replay with that sentence, then with `ANTIGRAVITY_STYLE_OPENER` — after the weekly window
+  resets (~2026-12-08; the account read 0.98% on 12-01) and with `CLAUDIN_MAX_RETRIES=0`, so a 429
+  costs one request, not ten.
 
 **Cost of the first bisect:** ~45 replays carrying the full request body took the free tier's
 weekly window from 98.7% to 31% in an hour (it counts tokens). Strip replays to the

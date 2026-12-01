@@ -1,6 +1,6 @@
 ---
 name: antigravity-login-followups
-description: The Antigravity login's edge cases from the 2026-12-01 review round — open: the OAuth client not stored with the login, access_denied shown as "no code", the browser's "complete" before the account loads, another process keeping the old account, a re-login resetting the profile's name and model; fixed on fix/antigravity-refresh-race: the refresh race and a transient refresh failure read as an expired login
+description: The Antigravity login's edge cases from the 2026-12-01 review round — open: the OAuth client not stored with the login, access_denied shown as "no code", the browser's "complete" before the account loads, another process keeping the old account, a re-login resetting the profile's name and model; fixed in #382: the refresh race and a transient refresh failure read as an expired login
 type: project
 scope: src/providers/oauth/antigravity*, src/providers/shims/gemini/antigravity, providers/ui
 impact: functional
@@ -13,8 +13,8 @@ Found by the login lens of the 12-01 review round, by reading; none reproduced l
 that round's branch (`fix/antigravity-login-and-prompt`), whose login change — the client pair in
 source — was judged correct.
 
-**Fixed** on `fix/antigravity-refresh-race` (its own PR, red tests first, `antigravityAuth.json` +7
-probes):
+**Fixed** in #382 (`fix/antigravity-refresh-race`, opened 12-01; red tests first, `antigravityAuth.json`
++7 probes):
 - A refresh or an account load that finished after a sign-in or a sign-out wrote the old login back
   over the new one, or brought a cleared one back. Both now write only while the stored refresh token
   is the one they started with, which also covers a sign-in from another process.
