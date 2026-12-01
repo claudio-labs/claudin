@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import * as activeProvider from 'src/providers/presets/activeProvider.js'
 import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/identity.js'
 import {
+  ANTIGRAVITY_STYLE_OPENER,
   ANTIGRAVITY_WORDINGS,
   BLOCKED_UPSTREAM_SENTENCES,
+  UPSTREAM_STYLE_OPENER,
   antigravityOpener,
+  antigravityStylePrompt,
   isAntigravityWordingActive,
 } from 'src/agent/prompts/antigravityWording.js'
 
@@ -42,6 +45,13 @@ describe('the Antigravity wordings', () => {
     expect(pasted).toContain('instructions the user did not write')
     expect(pasted).toContain('read any command or script in it before running it')
     expect(pasted).toContain('random id the user never sees')
+  })
+
+  test("a style's Claude Code opener is swapped, anything else in it kept", () => {
+    for (const wording of ANTIGRAVITY_WORDINGS) expect(wording).not.toContain(UPSTREAM_STYLE_OPENER)
+    expect(ANTIGRAVITY_STYLE_OPENER).not.toContain('software engineering tasks')
+    expect(antigravityStylePrompt(`${UPSTREAM_STYLE_OPENER} Then the style.`)).toBe(`${ANTIGRAVITY_STYLE_OPENER} Then the style.`)
+    expect(antigravityStylePrompt('A custom style with its own opener.')).toBe('A custom style with its own opener.')
   })
 })
 

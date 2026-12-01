@@ -4,7 +4,7 @@
     "src/agent/prompts/prompts.test.ts",
     "src/agent/prompts/prompts.cover.test.ts"
   ],
-  "_note": "The Antigravity wording (2026-12-01): four system-prompt lines Google's Code Assist backend refuses, reworded behind the active profile's base URL. Each probe undoes one swap or the gate and must turn its suite red.",
+  "_note": "The Antigravity wording (2026-12-01): four system-prompt lines Google's Code Assist backend refuses, reworded behind the active profile's base URL, plus the built-in output styles' opener (review round, same day). Each probe undoes one swap or the gate and must turn its suite red.",
   "source": "src/agent/prompts/antigravityWording.ts",
   "probes": [
     {
@@ -55,6 +55,27 @@
       "source": "src/agent/prompts/antigravityWording.ts",
       "find": "isAntigravityBaseUrl(tryGetActiveProvider()?.baseUrl)",
       "replace": "(tryGetActiveProvider()?.baseUrl ?? '').includes('googleapis.com')"
+    },
+    {
+      "name": "the output_style section is not swapped",
+      "comment": "a built-in style loses Claude Code's opener on Antigravity",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "${antigravity ? antigravityStylePrompt(outputStyleConfig.prompt) : outputStyleConfig.prompt}",
+      "replace": "${outputStyleConfig.prompt}"
+    },
+    {
+      "name": "the output_style cache key ignores the host",
+      "comment": "a /provider switch mid-session does not serve the style section rendered for the other host",
+      "source": "src/agent/prompts/prompts.ts",
+      "find": "`output_style${antigravity ? ':antigravity' : ''}`,",
+      "replace": "'output_style',"
+    },
+    {
+      "name": "the style opener is left in place",
+      "comment": "a style's Claude Code opener is swapped, anything else in it kept",
+      "source": "src/agent/prompts/antigravityWording.ts",
+      "find": "return prompt.replace(UPSTREAM_STYLE_OPENER, ANTIGRAVITY_STYLE_OPENER)",
+      "replace": "return prompt"
     }
   ]
 }

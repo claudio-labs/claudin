@@ -68,6 +68,7 @@ import {
   ANTIGRAVITY_REMINDER_HARNESS_BULLET,
   ANTIGRAVITY_SECURITY_PARAGRAPH,
   antigravityOpener,
+  antigravityStylePrompt,
   isAntigravityWordingActive,
 } from 'src/agent/prompts/antigravityWording.js'
 
@@ -141,11 +142,12 @@ Always respond in ${languagePreference}. Use ${languagePreference} for all expla
 
 function getOutputStyleSection(
   outputStyleConfig: OutputStyleConfig | null,
+  antigravity: boolean,
 ): string | null {
   if (outputStyleConfig === null) return null
 
   return `# Output Style: ${outputStyleConfig.name}
-${outputStyleConfig.prompt}`
+${antigravity ? antigravityStylePrompt(outputStyleConfig.prompt) : outputStyleConfig.prompt}`
 }
 
 export function prependBullets(items: Array<string | string[]>): string[] {
@@ -612,8 +614,11 @@ export async function getSystemPrompt(
     systemPromptSection('language', () =>
       getLanguageSection(settings.language),
     ),
-    systemPromptSection('output_style', () =>
-      getOutputStyleSection(outputStyleConfig),
+    systemPromptSection(
+      // Antigravity rewords the built-in styles' opener, so the key carries
+      // the host: a /provider switch must not serve the other wording.
+      `output_style${antigravity ? ':antigravity' : ''}`,
+      () => getOutputStyleSection(outputStyleConfig, antigravity),
     ),
     systemPromptSection(
       'summarize_tool_results',
