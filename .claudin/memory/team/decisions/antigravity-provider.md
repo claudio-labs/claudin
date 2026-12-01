@@ -1,6 +1,6 @@
 ---
 name: antigravity-provider
-description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; the OAuth client pair comes only from ANTIGRAVITY_OAUTH_CLIENT_ID/_SECRET (in source for a day, pulled before any push on 12-01); the login and the headers are validated live (18/18 agy's block); Google blocks Claude Code's prompt sentences, which claudin rewords on that host since 12-01 (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
+description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; the OAuth client pair lives in the profile's extras in config.json, typed at the sign-in when neither the profile nor ANTIGRAVITY_OAUTH_CLIENT_ID/_SECRET has one (never in source: push protection); the login and the headers are validated live (18/18 agy's block); Google blocks Claude Code's prompt sentences, which claudin rewords on that host since 12-01 (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
 type: project
 scope: src/providers/shims/gemini/antigravity, src/providers/oauth/antigravity*, providers/ui, usage
 impact: functional
@@ -46,12 +46,18 @@ reversal covers Antigravity only. The gemini-cli Code Assist login stays rejecte
   signature_algorithms_cert (50). Behind HTTPS_PROXY the target TLS is the proxy agent's.
 - The OAuth client is the Antigravity IDE's installed-app client (`1071006060591-…`), with the scopes
   agy's binary carries and the redirect `localhost:51121/oauth-callback`. agy's own login was not
-  captured: it was already signed in. The pair comes **only from the env**: `ANTIGRAVITY_OAUTH_CLIENT_ID`
-  and `ANTIGRAVITY_OAUTH_CLIENT_SECRET`, both required. Without them the sign-in and every refresh fail
-  with a message naming both. On 12-01 the pair sat in `antigravityOAuthShared.ts` for a day, as agy
-  and opencode-antigravity-auth's `src/constants.ts` carry it (an installed-app secret is not
-  confidential). GitHub push protection refused it, and the user chose "tira os secrets deixa envs":
-  the commit was rewritten before any push, so no pushed commit carries the pair.
+  captured: it was already signed in. **The pair lives in the Antigravity profile**, as
+  `extras.oauthClientId` / `oauthClientSecret` in config.json — the user's call on 12-01, "seguir o
+  padrão do claudin e deixar no json que fica os outros providers". The sign-in screen asks for it
+  (Client ID, then the secret masked like an API key) only when neither the login's profile nor the
+  env pair has one, and the pair that signed in is written into the profile: it is the login's client,
+  and every refresh reads it there (`requestRefresh` → the login's `profileId`). `ANTIGRAVITY_OAUTH_CLIENT_ID`
+  / `_SECRET` are only the fallback for a profile without a pair (a half-set env counts as unset).
+  The edit form rebuilds extras from its own fields, so `keepLoginClient` carries the pair through an
+  edit. **Window:** the released `claudin` sanitizes profiles without these keys, so any profile write
+  from it drops the pair until a release ships them; the env pair or a re-login covers it. History: the
+  pair sat in `antigravityOAuthShared.ts` for a day; GitHub push protection refused it, the commit was
+  rewritten before any push ("tira os secrets"), and the profile storage replaced the env-only form.
 - Families (`gemini-4-hydrogen` with `-low…-xhigh`) show as one /model entry, and /effort picks the
   variant (`clampEffortToValues` over the family's levels). The backend resolves the session effort
   again after the catalog loads: on a process's first request the shim had clamped xhigh to high.
@@ -95,5 +101,5 @@ request header blocks are agy's byte for byte. A turn works once four Claude Cod
 this host, the user's decision that day ([[antigravity-blocks-claude-code-prompt]]). The Claude-model
 path still rests on the 11-29 cassettes: the free plan lost Claude/GPT models on 11-30. Headless runs
 cannot use `--bare` (the login is in the secure storage it skips); run from a project whose active
-profile is Antigravity's, with the env pair set. Login edge cases: [[antigravity-login-followups]].
+profile is Antigravity's. Login edge cases: [[antigravity-login-followups]].
 What was verified, offline and live, and when: [[antigravity-provider-history]].

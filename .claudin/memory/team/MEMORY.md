@@ -60,18 +60,18 @@
 - [@opentelemetry/api bundled, not external (10-19)](decisions/opentelemetry-devdep-stubbed.md) — external crashed the binary
 
 ## Bugs
-- Antigravity: [429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — reworded 12-01 · [login edge cases](bugs/antigravity-login-followups.md) — 5 open
+- Antigravity: [429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — reworded 12-01 · [login edge cases](bugs/antigravity-login-followups.md) — 4 open
 - [ContainerTool background timeout never fires](bugs/container-background-timeout-never-fires.md) — not fixed
 - [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — no repro 11-10; CI green
 - [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — gone 12-01; diff names vs main
-- [Gemini sits on the aggressive cache profile](bugs/gemini-cache-profile-aggressive.md) — A/B owed before retain
-- [Context audit 10-22: open findings](bugs/context-audit-2026-10-22-open-findings.md) — dead snip/collapse code
+- [Gemini sits on the aggressive cache profile](bugs/gemini-cache-profile-aggressive.md) — A/B owed
+- [Context audit 10-22: open findings](bugs/context-audit-2026-10-22-open-findings.md) — dead snip code
 - FIXED #302: [Image blocks pinned the clip frontier](bugs/clip-frontier-stalls-on-image-blocks.md) — "mutated at 14" still open
 - [Built-in sub-agents never retry a 529](bugs/builtin-subagents-skip-529-retry.md) — not fixed
 - [The missing-module stub's default is TRUTHY](bugs/missing-module-stub-makes-dead-things-look-alive.md) — `claudin install` broken
 - [systemPrompt.main.txt regen captures harness text](bugs/systemprompt-snapshot-harness-drift.md) — diff the regen against source
 - Pinned, not fixed: [09-20 sleep N, rules resurrect](bugs/latent-bugs-pinned-not-fixed.md) · [WebSocket 10-17](bugs/websocket-sites-latent-bugs.md) · [providers 11-12](bugs/latent-bugs-pinned-2026-11-12.md) · [MCP cover 11-27](bugs/mcp-latent-bugs-pinned-2026-11-27.md)
-- [Provider pointer heal — open follow-ups](bugs/provider-pointer-heal-followups.md) — reconcile, cache GC, migrate rerun
+- Profiles: [pointer heal follow-ups](bugs/provider-pointer-heal-followups.md) · [edit drops unshown extras](bugs/provider-edit-form-drops-extras.md)
 - [Codex 403 HTML block misread as "run /login"](bugs/codex-403-html-block-misclassified-as-login.md) — Cloudflare block
 - [Catalog regen drops OpenCode zen/ rows](bugs/reasoning-catalog-regen-drops-opencode-endpoints.md) — add rows by hand
 - [/diff canonicalizes worktrees to the main repo](bugs/diff-reviewer-worktree-canonicalization.md) — fix deferred on purpose

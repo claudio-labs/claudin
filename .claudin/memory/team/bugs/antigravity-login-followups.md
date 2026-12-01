@@ -1,6 +1,6 @@
 ---
 name: antigravity-login-followups
-description: The Antigravity login's edge cases from the 2026-12-01 review round — open: the OAuth client not stored with the login, access_denied shown as "no code", the browser's "complete" before the account loads, another process keeping the old account, a re-login resetting the profile's name and model; fixed in #382: the refresh race and a transient refresh failure read as an expired login
+description: The Antigravity login's edge cases from the 2026-12-01 review round — open: access_denied shown as "no code", the browser's "complete" before the account loads, another process keeping the old account, a re-login resetting the profile's name and model; fixed in #382: the refresh race and a transient refresh failure read as an expired login; fixed in #383: the OAuth client is kept with the login, in its profile
 type: project
 scope: src/providers/oauth/antigravity*, src/providers/shims/gemini/antigravity, providers/ui
 impact: functional
@@ -24,10 +24,6 @@ source, pulled back to env-only before the push — was judged correct.
   client keeps its own message.
 
 **Open:**
-- **The OAuth client is not stored with the login.** A refresh uses whatever client is configured now
-  (`requestRefresh` → `getAntigravityOAuthClient()`), so a login refreshed after the env pair changed
-  or was unset fails as an expired session, naming the wrong cause. Every login is an env client's now.
-  Fix: store `clientId` in the blob and say so when it differs.
 - **Denied consent reads as "No authorization code received"**: `auth-code-listener.ts` ignores
   Google's `?error=access_denied`.
 - **The browser says "sign-in complete" before `loadAntigravityLogin` runs** (`antigravityOAuth.ts`),
@@ -37,3 +33,7 @@ source, pulled back to env-only before the push — was judged correct.
 - **A re-login resets the profile's name and model**: `ProviderManager.tsx` calls
   `updateProviderProfile` with the default name and `login.defaultModel`, which replaces both. Maybe on
   purpose — a new account's catalog can differ.
+
+**Fixed in #383:** the OAuth client was not stored with the login, so a refresh used whatever client
+was configured at that moment. The profile now keeps the pair that signed in, and every refresh reads
+it from the login's profile ([[antigravity-provider]]).
