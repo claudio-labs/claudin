@@ -581,7 +581,9 @@ describe('read-only answers', () => {
     // A config read that is not a `--get` is not a lookup this knows.
     expect(readOnlyAnswer('git config --list', 1, '')).toBeNull()
     expect(readOnlyAnswer('git grep x', 1, 'error: something went wrong\n')).toBeNull()
-    expect(readOnlyAnswer('gh search code x', 1, '')).toBeNull()
+    expect(readOnlyAnswer('git grep x', 2, '')).toBeNull()
+    // `gh grep` is a popular extension, not git's grep.
+    expect(readOnlyAnswer('gh grep x', 1, '')).toBeNull()
   })
 
   test('the same text from another command, or another exit, is no answer', () => {

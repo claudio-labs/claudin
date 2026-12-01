@@ -95,8 +95,8 @@
     {
       "name": "the first segment decides instead of the last",
       "comment": "the exit code belongs to the last command in the chain.",
-      "find": "const lastCommand = segments[segments.length - 1] || command",
-      "replace": "const lastCommand = segments[0] || command"
+      "find": "  return end === 1 ? commands[0]!.name : last.name\n",
+      "replace": "  return commands[0]!.name\n"
     },
     {
       "name": "the base command is the second word",

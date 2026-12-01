@@ -10,6 +10,10 @@
  *
  *  1. the same path under the cwd, when the cwd's own folder was dropped
  *     (`suggestPathUnderCwd`);
+ *  1b. the same tail under the sibling config root — `~/.claudin/<tail>` for
+ *     `<cwd>/.claudin/<tail>` and back — or with one doubled segment
+ *     collapsed (`.claudin/.claudin/` → `.claudin/`)
+ *     (`sameTailUnderSiblingRoot`);
  *  2. the same name with another extension in the same directory
  *     (`findSimilarFile`, a bare file name);
  *  3. the entries of the same directory whose name starts with the missing
@@ -21,13 +25,17 @@
  * 3 and 4 name at most three paths, and more than three is no guess at all.
  * Only a path under the cwd gets them, and a listing that fails or runs past
  * its budget gives no hint: a hint is worth one call, never a stall.
+ * 1b asks the filesystem about each candidate directly, because the project's
+ * `.gitignore` hides `/.claudin/memory/*` from the listing — the six misses
+ * since 2026-11-27 were all memory files (2026-12-01 census, E3).
  *
  * A path the session's Read deny rules hide is never named: the listing
  * comes from the filesystem, not from what the session may read.
  */
-import { readdir } from 'fs/promises'
+import { readdir, stat } from 'fs/promises'
 import { basename, dirname, extname, join, sep } from 'path'
 import { matchingRuleForInput } from 'src/permissions/filePermissions.js'
+import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { findSimilarFile, suggestPathUnderCwd } from 'src/shared/fs/file.js'
 import { ripGrep } from 'src/shared/fs/ripgrep.js'
@@ -94,9 +102,50 @@ export async function missingPathHint(
   const similar = findSimilarFile(fullPath)
   const guess =
     (underCwd && readable(underCwd) ? underCwd : undefined) ??
+    (await sameTailUnderSiblingRoot(fullPath, readable)) ??
     (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??
     (await likelyPaths(fullPath, listFiles, readable))
   return guess ? ` Did you mean ${guess}?` : ''
+}
+
+/**
+ * The project's `.claudin/` and the config home hold the same layout
+ * (`memory/`, `rules/`, `skills/`), so a path guessed under one is often a
+ * file under the other; and a path built by joining a root that already ends
+ * in a segment repeats it. The first candidate that exists is the guess.
+ */
+async function sameTailUnderSiblingRoot(
+  fullPath: string,
+  readable: (path: string) => boolean,
+): Promise<string | undefined> {
+  const roots = [join(getCwd(), '.claudin'), getClaudinConfigHomeDir()]
+  const candidates: string[] = []
+  for (const from of roots) {
+    for (const to of roots) {
+      if (from !== to && fullPath.startsWith(from + sep)) {
+        candidates.push(join(to, fullPath.slice(from.length + 1)))
+      }
+    }
+  }
+  const segments = fullPath.split(sep)
+  for (let i = 1; i < segments.length - 1; i++) {
+    if (segments[i] !== '' && segments[i] === segments[i + 1]) {
+      candidates.push([...segments.slice(0, i), ...segments.slice(i + 1)].join(sep))
+    }
+  }
+  for (const candidate of candidates) {
+    if (readable(candidate) && (await exists(candidate))) return candidate
+  }
+  return undefined
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return true
+  } catch {
+    return false
+  }
 }
 
 async function likelyPaths(
