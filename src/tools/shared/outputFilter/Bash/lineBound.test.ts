@@ -123,6 +123,10 @@ describe("commandLineBound — each bounded shape", () => {
     ["sed -n 1,5p a.ts | cat", 5],
     ["head -2 a.ts | cut -c1-80", 2],
     ["sed -n 1,200p a.ts | grep -v '^//' | head -120 | sort | uniq", 120],
+    // a byte cap after the bound never adds a line (census 12-01, F2)
+    ["sed -n '1,400p' a.ts | head -c 20000", 400],
+    ["sed -n 1,5p a.ts | head -c20000", 5],
+    ["sed -n 1,5p a.ts | head --bytes=900", 5],
     // head and tail with no count print ten
     ["head src/a.ts", 10],
     ["grep -rln foo src | head", 10],
@@ -184,6 +188,9 @@ describe("commandLineBound — no bound, so the cap keeps its say", () => {
     // after the bound, only what cannot add lines
     ["sed -n 1,5p a.ts | grep -o x"],
     ["sed -n 1,5p a.ts | grep x b.ts"],
+    ["sed -n 1,5p a.ts | head -c 100 b.ts"],
+    ["sed -n 1,5p a.ts | head -c"],
+    ["sed -n 1,5p a.ts | tail -c 100"],
     ["sed -n 1,5p a.ts | sed 's/a/b/'"],
     ["grep -rn foo src | head -5 | xargs cat"],
     // a loop whose passes cannot be counted, or whose output goes elsewhere

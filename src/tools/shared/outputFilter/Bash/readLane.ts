@@ -34,7 +34,10 @@
  * - a search over files it names, not recursive: `grep -n X a.ts b.ts` prints
  *   at most those files' lines;
  * - glue: `echo`, `printf`, a literal `cd` outside a loop, an assignment,
- *   `true`, a listing (`ls`, `git ls-files`, `wc`), `grep -c`;
+ *   `true`, a listing (`ls`, `git ls-files`, `wc`), alone or cut by a `head`
+ *   or `tail -N`, `grep -c`, and the one-line git state a model checks before
+ *   reading (`git branch --show-current`, `git rev-parse --abbrev-ref HEAD`,
+ *   `git status -s|--short|--porcelain`);
  * - `for V in <words or globs>; do …; done` around any of these.
  *
  * A bare `cat` closing a pipeline is the identity — `git diff -- f | cat`, the
@@ -42,7 +45,14 @@
  *
  * At least one segment must print something read. Everything else refuses the
  * whole command: any other program, a pipe into anything but a bound, an
- * output redirect (`2>/dev/null` excepted), a substitution, a subshell.
+ * output redirect (`2>/dev/null` and `2>&1` excepted: one drops stderr, the
+ * other shows it beside the read), a substitution, a subshell.
+ *
+ * The four exceptions after "glue" came from the 12-01 census: 98 reads since
+ * 09-01 were cut over one of them, and the model fetched the same thing again
+ * after 60% of those cuts. A listing cut by `head` is not #252's `cmd | head
+ * -N`, which stays refused: the listing alone already comes back whole, so the
+ * bound can only shrink it.
  *
  * What bounds the result is not the grammar but the caller's ceiling
  * (`FILE_READ_PASSTHROUGH_MAX_CHARS`): past it a read takes the cut like any
@@ -64,7 +74,7 @@ import {
   type ReadWord,
   wordsOf,
 } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
-import { pipelineBound, type Scope } from "src/tools/shared/outputFilter/Bash/lineBound.js";
+import { isStdinLineCount, pipelineBound, type Scope } from "src/tools/shared/outputFilter/Bash/lineBound.js";
 
 /** Command substitution, which survives shell-quote's parse as plain text. */
 const SUBSTITUTION_RE = /\$\(|`/;
@@ -75,12 +85,36 @@ const RECURSIVE_SHORT_FLAGS_RE = /^-[^-]*[rRd]/;
 const RECURSIVE_LONG_FLAGS_RE = /^--(?:recursive|dereference-recursive|directories|include|exclude)/;
 /** The searches that read only the files they are given; `rg` recurses by default. */
 const FILE_SEARCHERS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep"]);
+/** `git status` flags that keep it to one line per changed path, plus the branch line. */
+const SHORT_STATUS_FLAGS: ReadonlySet<string> = new Set(["-s", "--short", "--porcelain", "-b", "--branch", "-sb"]);
+const SHORT_STATUS_FORMAT_FLAGS: ReadonlySet<string> = new Set(["-s", "--short", "--porcelain", "-sb"]);
 
 type Verdict = "print" | "glue";
 
 /** `cat` with no argument: what it reads from the pipe, it prints unchanged. */
 function isBareCat(words: readonly ReadWord[]): boolean {
   return words.length === 1 && words[0]!.text === "cat";
+}
+
+/**
+ * The git state a model checks beside a read: the branch name, or the short
+ * status — a line per changed path. Kept apart from `isListing`, which also
+ * decides what `parsePureFileRead` counts as a listing.
+ */
+function isGitStateGlue(args: readonly ReadWord[]): boolean {
+  const texts = args.map((arg) => arg.text);
+  switch (texts[0]) {
+    case "branch":
+      return texts.length === 2 && texts[1] === "--show-current";
+    case "rev-parse":
+      return texts.length === 3 && texts[1] === "--abbrev-ref" && texts[2] === "HEAD";
+    case "status": {
+      const flags = texts.slice(1);
+      return flags.some((flag) => SHORT_STATUS_FORMAT_FLAGS.has(flag)) && flags.every((flag) => SHORT_STATUS_FLAGS.has(flag));
+    }
+    default:
+      return false;
+  }
 }
 
 /**
@@ -124,7 +158,7 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
     case "wc":
       return isListing(head.text, args) ? "glue" : null;
     case "git":
-      if (isListing(head.text, args)) return "glue";
+      if (isListing(head.text, args) || isGitStateGlue(args)) return "glue";
       return isScopedGitDiff(words) ? "print" : null;
   }
   if (isFileSearch(head.text, args, loops)) return "print";
@@ -138,7 +172,7 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
 export function isModelDirectedRead(command: string): boolean {
   if (SUBSTITUTION_RE.test(command)) return false;
   const walked = walkCommandSegments(command);
-  if (!walked || walked.hasOutputRedirection) return false;
+  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return false;
 
   const loops: Loop[] = [];
   let awaitingDo = false;
@@ -154,6 +188,9 @@ export function isModelDirectedRead(command: string): boolean {
       loopWords: new Map(loops.map((loop) => [loop.variable, loop.words.map((word) => word.text)])),
     };
     if (pipeline.length > 1) {
+      // A listing cut by a line count: less of what the listing alone prints.
+      const [first, ...rest] = pipeline;
+      if (isListing(first![0]!.text, first!.slice(1)) && rest.every(isStdinLineCount)) return true;
       // Piped, only into a bound: `cat f | head -40`, `grep -n X f | head`.
       const bound = pipelineBound(pipeline, scope);
       if (!bound?.read) return false;
