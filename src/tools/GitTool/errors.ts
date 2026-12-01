@@ -123,6 +123,9 @@ const GH_NO_PR_RE = /no pull requests found|Could not resolve to a PullRequest/i
 /** `gh pr checks` before GitHub registered any run for the branch. */
 const GH_NO_CHECKS_RE = /^no checks reported on the '.+' branch/m
 const NO_UPSTREAM_RE = /^fatal: no upstream configured for branch '([^']+)'/m
+/** What git prints when a query failed rather than found nothing. */
+const GIT_FAILURE_LINE_RE = /^(?:fatal|error):/m
+const CONFIG_GET_FLAG_RE = /^--get(?:-all|-regexp)?$/
 /** The workflow run a GitHub Actions check URL belongs to. */
 const GH_ACTIONS_RUN_RE = /\/actions\/runs\/(\d+)/
 /** What `gh pr checks` exits with when a check failed — and when it found none. */
@@ -330,6 +333,29 @@ function noUpstreamAnswer(output: string): string | null {
 }
 
 /**
+ * A QUERY whose exit 1 means "found nothing": that is the answer the model
+ * asked for, and reporting it as an error made the response chain skip the
+ * sibling calls — 3 Git results in the 2026-11-29..12-01 census. A CONDITION
+ * (`merge-base --is-ancestor`, `diff --quiet`) is left out on purpose: its
+ * exit 1 is the "no" that has to keep stopping the writes queued behind it.
+ * Git still exits 1 with a `fatal:`/`error:` line for some real failures,
+ * which stay errors.
+ */
+function noMatchAnswer(command: string, exitCode: number, output: string): string | null {
+  if (exitCode !== 1 || isGh(command) || GIT_FAILURE_LINE_RE.test(output)) return null
+  switch (subcommandOf(command)) {
+    case 'grep':
+      return 'No matches found.'
+    case 'check-ignore':
+      return 'None of the given paths is ignored.'
+    case 'config':
+      return command.trim().split(WHITESPACE_RE).some(t => CONFIG_GET_FLAG_RE.test(t)) ? 'The key is not set.' : null
+    default:
+      return null
+  }
+}
+
+/**
  * `gh pr checks` exits 1 when a check failed, and when GitHub has registered
  * no check for the branch. Either is the state of CI the model asked for: the
  * 2026-10-16..19 census saw four come back `is_error`. A failed check names
@@ -364,7 +390,8 @@ function ghChecksAnswer(command: string, exitCode: number, output: string): stri
  * that exits non-zero did not do its job whatever it printed.
  *
  * `stopsWrites`: whether a write queued behind it still must not run. No
- * upstream says nothing against a commit; a failed or missing check is no
+ * upstream says nothing against a commit, nor does a query that found
+ * nothing; a failed or missing check is no
  * green light, and `["gh pr checks 4", "gh pr merge 4"]` stopped at the
  * checks while their exit was an error.
  */
@@ -373,6 +400,8 @@ export type ReadOnlyAnswer = { text: string; stopsWrites: boolean }
 export function readOnlyAnswer(command: string, exitCode: number, output: string): ReadOnlyAnswer | null {
   const upstream = noUpstreamAnswer(output)
   if (upstream !== null) return { text: upstream, stopsWrites: false }
+  const noMatch = noMatchAnswer(command, exitCode, output)
+  if (noMatch !== null) return { text: noMatch, stopsWrites: false }
   const checks = ghChecksAnswer(command, exitCode, output)
   return checks === null ? null : { text: checks, stopsWrites: true }
 }

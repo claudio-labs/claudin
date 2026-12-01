@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { interpretCommandResult } from 'src/tools/BashTool/commandSemantics.js'
 
 // Pins the exit-code reading BashTool.tsx applies to every command. The table
-// rows, the "last segment decides" rule and the default are the whole surface;
-// stdout/stderr are accepted but read by no rule today.
+// rows, the "last segment decides" rule (with its two 12-01 census exceptions)
+// and the default are the whole surface; stdout/stderr are accepted but read
+// by no rule today.
 
 const ok = { isError: false, message: undefined }
 const failed = (code: number) => ({
@@ -47,6 +48,8 @@ describe('table rows', () => {
     ['diff', 'diff a.txt b.txt', 'Files differ'],
     ['test', 'test -f missing', 'Condition is false'],
     ['[', '[ -f missing ]', 'Condition is false'],
+    ['pgrep', 'pgrep -f nothing-running', 'No process matched'],
+    ['printenv', 'printenv NOPE', 'A named variable is not set'],
   ]
 
   for (const [name, command, oneMessage] of rows) {
@@ -86,19 +89,14 @@ describe('table rows', () => {
     }
   })
 
-  test('pgrep has no row: exit 1 is an error', () => {
-    // changes with the 12-01 census fix (E1)
-    expect(read('pgrep -f nothing-running', 1)).toStrictEqual(failed(1))
-  })
-
-  test('printenv has no row: exit 1 is an error', () => {
-    // changes with the 12-01 census fix (E1)
-    expect(read('printenv NOPE', 1)).toStrictEqual(failed(1))
-  })
-
-  test('which has no row: exit 1 is an error', () => {
-    // changes with the 12-01 census fix (E1)
-    expect(read('which nope-binary', 1)).toStrictEqual(failed(1))
+  test('which: exits below 126 count the missing names; 126 and above are errors', () => {
+    const missing = { isError: false, message: 'Some names were not found' }
+    expect(read('which bun', 0)).toStrictEqual(ok)
+    expect(read('which nope-binary', 1)).toStrictEqual(missing)
+    expect(read('which a b c', 3)).toStrictEqual(missing)
+    expect(read('which a', 125)).toStrictEqual(missing)
+    expect(read('which a', 126)).toStrictEqual({ isError: true, message: undefined })
+    expect(read('which a', 127)).toStrictEqual({ isError: true, message: undefined })
   })
 })
 
@@ -126,14 +124,37 @@ describe('the last segment decides', () => {
     expect(read('grep x f; ls', 1)).toStrictEqual(failed(1))
   })
 
-  test('a trailing echo after diff takes the default', () => {
-    // changes with the 12-01 census fix (E1)
-    expect(read('diff a b && echo same', 1)).toStrictEqual(failed(1))
+  test('an echo, printf, true or : ending a && run leaves the status to the one command before it', () => {
+    const differ = { isError: false, message: 'Files differ' }
+    expect(read('diff a b && echo same', 1)).toStrictEqual(differ)
+    expect(read('diff a b && printf ok && true && :', 1)).toStrictEqual(differ)
+    expect(read('diff a b && echo same', 2)).toStrictEqual({ isError: true, message: undefined })
   })
 
-  test('diff over process substitutions takes the default', () => {
-    // changes with the 12-01 census fix (E1)
-    expect(read('diff <(sort a) <(sort b)', 1)).toStrictEqual(failed(1))
+  test('a trailing echo after two commands, or after ; or ||, still takes the default', () => {
+    expect(read('cd d && diff a b && echo same', 1)).toStrictEqual(failed(1))
+    expect(read('diff a b; echo done', 1)).toStrictEqual(failed(1))
+    expect(read('diff a b || echo differ', 1)).toStrictEqual(failed(1))
+    expect(read('diff a b | cat && echo same', 1)).toStrictEqual(failed(1))
+  })
+
+  test('a process substitution belongs to the command it feeds', () => {
+    const differ = { isError: false, message: 'Files differ' }
+    expect(read('diff <(sort a) <(sort b)', 1)).toStrictEqual(differ)
+    expect(read('diff <(sort a | uniq) <(sort b; ls)', 1)).toStrictEqual(differ)
+    expect(read('diff <(sort a) <(sort b) && echo same', 1)).toStrictEqual(differ)
+    expect(read('echo $(diff a b)', 1)).toStrictEqual(failed(1))
+  })
+
+  test('a newline separates commands, and a redirect target is not one', () => {
+    expect(read('ls\ngrep x f', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
+    expect(read('grep x f\nls', 1)).toStrictEqual(failed(1))
+    expect(read('grep x f > /dev/null 2>&1', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
+    expect(read('grep x < f', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
+  })
+
+  test('a subshell reads as no table command', () => {
+    expect(read('(cd d && grep x f)', 1)).toStrictEqual(failed(1))
   })
 
   test('leading whitespace and a stripped redirect keep the command', () => {
