@@ -265,6 +265,8 @@ describe('getProviderProfiles sanitization', () => {
             gcpProject: ' proj ',
             gcpRegion: ' us-central1 ',
             azureResource: ' res ',
+            oauthClientId: ' id.apps.googleusercontent.com ',
+            oauthClientSecret: ' secret ',
             customHeaders: { ' X-A ': ' 1 ', 'X-Empty': '  ', ' ': 'v', 'X-Num': 3 as unknown as string },
             reasoningEffort: 'xhigh',
           },
@@ -279,6 +281,8 @@ describe('getProviderProfiles sanitization', () => {
       gcpProject: 'proj',
       gcpRegion: 'us-central1',
       azureResource: 'res',
+      oauthClientId: 'id.apps.googleusercontent.com',
+      oauthClientSecret: 'secret',
       customHeaders: { 'X-A': '1' },
       reasoningEffort: 'xhigh',
     })
@@ -299,7 +303,7 @@ describe('getProviderProfiles sanitization', () => {
   test('an extras object that sanitizes to nothing is left off the profile', () => {
     const config = {
       providerProfiles: [
-        profile('empty', { extras: { githubToken: '  ', customHeaders: { 'X-Empty': '' } } }),
+        profile('empty', { extras: { githubToken: '  ', oauthClientId: ' ', oauthClientSecret: '', customHeaders: { 'X-Empty': '' } } }),
         profile('array-headers', { extras: { customHeaders: ['a'] as unknown as Record<string, string> } }),
         profile('string-extras', { extras: 'nope' as unknown as ProviderProfile['extras'] }),
       ],

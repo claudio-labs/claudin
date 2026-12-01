@@ -29,6 +29,7 @@ const CREDS: AntigravityCredentialBlob = {
 }
 
 const ACCOUNT: AntigravityAccount = { project: 'aicode-consumers', tierId: 'free-tier', tierName: 'Antigravity Free' }
+const CLIENT = { clientId: 'test-client.apps.googleusercontent.com', clientSecret: 'test-secret' }
 
 type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void }
 
@@ -100,7 +101,7 @@ async function mountFlow(
 }> {
   const statuses: AntigravityOAuthFlowStatus[] = []
   function Harness(): React.ReactNode {
-    const status = useAntigravityOAuthFlow({ onAuthenticated, deps })
+    const status = useAntigravityOAuthFlow({ client: CLIENT, onAuthenticated, deps })
     statuses.push(status)
     return <Text>{status.state}</Text>
   }
@@ -119,6 +120,19 @@ async function mountFlow(
 }
 
 describe('useAntigravityOAuthFlow', () => {
+  test('the sign-in runs with the client it was given', async () => {
+    const service = fakeService()
+    const { deps } = makeDeps(service)
+    const flow = await mountFlow(deps)
+    try {
+      await service.started
+      expect(service.startOAuthFlow).toHaveBeenCalledTimes(1)
+      expect(service.startOAuthFlow.mock.calls[0]?.[1]).toEqual(CLIENT)
+    } finally {
+      await flow.cleanup()
+    }
+  })
+
   test('bare mode is an error before any service is created', async () => {
     const service = fakeService()
     const { deps, createOAuthService } = makeDeps(service, { isBareMode: () => true })
@@ -336,6 +350,7 @@ describe('useAntigravityOAuthFlow', () => {
       const [round, setRound] = React.useState(0)
       rerender = () => setRound(r => r + 1)
       const status = useAntigravityOAuthFlow({
+        client: CLIENT,
         onAuthenticated: login => {
           seen.push(`round${round}:${login.project}`)
         },

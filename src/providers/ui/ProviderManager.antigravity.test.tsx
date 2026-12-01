@@ -8,11 +8,15 @@
 // own import). The agy HTTP client is spied too and fails the test if
 // anything reaches it, so no request leaves the process. Profiles and the
 // secure store are the harness's.
+//
+// The OAuth client: an env pair is set before each test, so the cases that
+// are not about it go straight to the browser; the client-step cases clear it.
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import type { AntigravityCredentialBlob } from 'src/providers/oauth/antigravityCredentials.js'
 import { AntigravityOAuthService } from 'src/providers/oauth/antigravityOAuth.js'
+import type { AntigravityOAuthClient } from 'src/providers/oauth/antigravityOAuthShared.js'
 import * as antigravityHttp from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 import * as providerProfiles from 'src/providers/presets/providerProfiles.js'
 import * as codeAssist from 'src/providers/shims/gemini/antigravity/codeAssist.js'
@@ -27,11 +31,14 @@ import {
   openPresetList,
   pressEscUntil,
   profile,
+  replaceInput,
   seedProfiles,
   selectRow,
   storedProfiles,
+  submitStep,
   useProviderManagerHarness,
   waitForCondition,
+  waitForFrame,
   waitForText,
 } from 'src/providers/ui/__testutils__/providerManagerHarness.js'
 import {
@@ -56,10 +63,15 @@ const ACCOUNT: codeAssist.AntigravityAccount = {
   tierName: 'Antigravity Free',
 }
 const SIGN_IN = 'Sign in with Google (Antigravity)'
+const CLIENT_KEYS = ['ANTIGRAVITY_OAUTH_CLIENT_ID', 'ANTIGRAVITY_OAUTH_CLIENT_SECRET'] as const
+const ENV_CLIENT: AntigravityOAuthClient = { clientId: 'env-id.apps.googleusercontent.com', clientSecret: 'env-secret' }
+const PROFILE_CLIENT: AntigravityOAuthClient = { clientId: 'profile-id.apps.googleusercontent.com', clientSecret: 'profile-secret' }
+const savedClientEnv = CLIENT_KEYS.map(key => [key, process.env[key]] as const)
 
 let login: AntigravityCredentialBlob = LOGIN
 let defaultModel: string | undefined
 let beforeAccount: () => void = () => {}
+let clients: AntigravityOAuthClient[] = []
 let startSpy: ReturnType<typeof spyOn<AntigravityOAuthService, 'startOAuthFlow'>>
 let loadSpy: ReturnType<typeof spyOn<typeof codeAssist, 'loadAntigravityLogin'>>
 let httpSpy: ReturnType<typeof spyOn<typeof antigravityHttp, 'antigravityFetch'>>
@@ -68,7 +80,11 @@ beforeEach(() => {
   login = LOGIN
   defaultModel = undefined
   beforeAccount = () => {}
-  startSpy = spyOn(AntigravityOAuthService.prototype, 'startOAuthFlow').mockImplementation(async openUrl => {
+  clients = []
+  process.env.ANTIGRAVITY_OAUTH_CLIENT_ID = ENV_CLIENT.clientId
+  process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET = ENV_CLIENT.clientSecret
+  startSpy = spyOn(AntigravityOAuthService.prototype, 'startOAuthFlow').mockImplementation(async (openUrl, client) => {
+    clients.push(client)
     await openUrl(AUTH_URL)
     return { ...login }
   })
@@ -88,6 +104,10 @@ afterEach(() => {
   startSpy.mockRestore()
   loadSpy.mockRestore()
   httpSpy.mockRestore()
+  for (const [key, value] of savedClientEnv) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
   expect(reachedHttp).toBe(0)
 })
 
@@ -179,6 +199,9 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       expect(menu).toContain('Add provider')
       const created = storedProfiles().find(p => p.baseUrl === ANTIGRAVITY_BASE_URL)!
       expect(created).toMatchObject({ provider: 'gemini', name: ANTIGRAVITY_PROVIDER_NAME, model: ANTIGRAVITY_PROVIDER_MODEL })
+      // The env pair signed in, so the profile keeps it: it is the login's client from now on.
+      expect(clients).toEqual([ENV_CLIENT])
+      expect(created.extras).toEqual({ oauthClientId: ENV_CLIENT.clientId, oauthClientSecret: ENV_CLIENT.clientSecret })
       expect(globalActiveId()).toBe('keep')
       expect(harness.storage.data?.antigravity?.profileId).toBe(created.id)
       expect(m.onDone).not.toHaveBeenCalled()
@@ -235,6 +258,68 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       expect(storedProfiles()[1]?.name).toBe(ANTIGRAVITY_PROVIDER_NAME)
       expect(globalActiveId()).toBe('keep')
       expect(harness.storage.data?.antigravity?.profileId).toBe('ag-old')
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test("a re-login signs in with its profile's pair over the env pair, and keeps the profile's other extras", async () => {
+    const extras = {
+      oauthClientId: PROFILE_CLIENT.clientId,
+      oauthClientSecret: PROFILE_CLIENT.clientSecret,
+      customHeaders: { 'x-team': 'core' },
+    }
+    seedProfiles([keep, antigravity('ag-old', { extras })], { activeId: 'keep' })
+    harness.storage.data = { antigravity: { accessToken: 'old-token', profileId: 'ag-old' } }
+    const m = await mountProviderManager()
+    try {
+      await openAntigravityFromMenu(m)
+      await selectRow(m, SIGN_IN)
+      await waitForText(m, 'Google Antigravity configured as dev@example.test: Google Antigravity')
+      expect(clients).toEqual([PROFILE_CLIENT])
+      expect(storedProfiles()[1]).toMatchObject({ id: 'ag-old', extras })
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('with no client in the profile or the env, the sign-in asks for it and keeps the typed pair', async () => {
+    for (const key of CLIENT_KEYS) delete process.env[key]
+    const typed: AntigravityOAuthClient = {
+      clientId: '1071006060591-typed.apps.googleusercontent.com',
+      clientSecret: 'typed-secret',
+    }
+    const m = await mountProviderManager()
+    try {
+      await openAntigravityFromMenu(m)
+      await selectRow(m, SIGN_IN)
+      await waitForText(m, 'Step 1 of 2: Client ID')
+      expect(clients).toEqual([])
+      await replaceInput(m, typed.clientId)
+      await submitStep(m, has('Step 1 of 2: Client ID'), has('Step 2 of 2: Client secret'), 'secret step')
+      m.stdin.write(typed.clientSecret)
+      const masked = await waitForFrame(m, has('*'.repeat(typed.clientSecret.length)), 'masked secret')
+      expect(flatten(masked)).not.toContain(typed.clientSecret)
+      await submitStep(m, has('Step 2 of 2: Client secret'), has('Google Antigravity configured'), 'configured')
+      expect(clients).toEqual([typed])
+      const created = storedProfiles().find(p => p.baseUrl === ANTIGRAVITY_BASE_URL)!
+      expect(created.extras).toEqual({ oauthClientId: typed.clientId, oauthClientSecret: typed.clientSecret })
+      expect(harness.storage.data?.antigravity?.profileId).toBe(created.id)
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('Esc on the client step returns to the Google choices without signing in', async () => {
+    for (const key of CLIENT_KEYS) delete process.env[key]
+    const m = await mountProviderManager()
+    try {
+      await openAntigravityFromMenu(m)
+      await selectRow(m, SIGN_IN)
+      await waitForText(m, 'Step 1 of 2: Client ID')
+      await pressEscUntil(m, has('Google — choose authentication'))
+      expect(clients).toEqual([])
+      expect(storedProfiles()).toEqual([])
     } finally {
       await m.dispose()
     }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
+import { resetGlobalConfigForTests, saveGlobalConfig } from 'src/platform/config/config.js'
 import { _setSecureStorageForTesting, type SecureStorage } from 'src/platform/secureStorage/index.js'
 import { createMemorySecureStorage, type MemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
@@ -17,6 +18,7 @@ import {
 } from 'src/providers/oauth/antigravityCredentials.js'
 import type { GoogleTokenResponse } from 'src/providers/oauth/antigravityOAuthShared.js'
 import * as antigravityHttp from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
+import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/identity.js'
 
 const originalSimple = process.env.CLAUDIN_SIMPLE
 let store: MemorySecureStorage
@@ -481,6 +483,80 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
       // Written straight to the store, so nothing resets the in-memory cooldown.
       store.data[ANTIGRAVITY_STORAGE_KEY] = { ...NEW_LOGIN, expiresAt: 0 }
       expect(await refreshAntigravityAccessTokenIfNeeded({}, deps(ok).deps)).toMatchObject({ refreshed: true })
+    })
+  })
+
+  // The pair that issued the login is the one its profile keeps in
+  // config.json (extras.oauthClientId / oauthClientSecret); the env pair is
+  // only the fallback for a profile without one.
+  describe("the default refresh's OAuth client", () => {
+    const clientKeys = ['ANTIGRAVITY_OAUTH_CLIENT_ID', 'ANTIGRAVITY_OAUTH_CLIENT_SECRET'] as const
+    const savedEnv = clientKeys.map(key => [key, process.env[key]] as const)
+    let clientIds: Array<string | null> = []
+    let secrets: Array<string | null> = []
+    let fetchSpy: ReturnType<typeof spyOn<typeof antigravityHttp, 'antigravityFetch'>>
+
+    beforeEach(() => {
+      process.env.ANTIGRAVITY_OAUTH_CLIENT_ID = 'env-id.apps.googleusercontent.com'
+      process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET = 'env-secret'
+      clientIds = []
+      secrets = []
+      fetchSpy = spyOn(antigravityHttp, 'antigravityFetch').mockImplementation(async req => {
+        const form = new URLSearchParams(String(req.body))
+        clientIds.push(form.get('client_id'))
+        secrets.push(form.get('client_secret'))
+        return Response.json({ access_token: 'fresh', expires_in: 3600 })
+      })
+    })
+
+    afterEach(() => {
+      fetchSpy.mockRestore()
+      resetGlobalConfigForTests()
+      for (const [key, value] of savedEnv) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    })
+
+    function seedProfile(extras?: Record<string, string>): void {
+      saveGlobalConfig(current => ({
+        ...current,
+        providerProfiles: [
+          {
+            id: 'ag',
+            name: 'Google Antigravity',
+            provider: 'gemini',
+            baseUrl: ANTIGRAVITY_BASE_URL,
+            model: 'gemini-4-hydrogen',
+            ...(extras && { extras }),
+          },
+        ],
+      }))
+    }
+
+    test("the login's profile pair, not the env pair", async () => {
+      seedProfile({ oauthClientId: 'profile-id.apps.googleusercontent.com', oauthClientSecret: 'profile-secret' })
+      useStore({ accessToken: 'a', refreshToken: 'r', expiresAt: 0, profileId: 'ag' })
+      expect(await refreshAntigravityAccessTokenIfNeeded({ force: true })).toMatchObject({ refreshed: true })
+      expect(clientIds).toEqual(['profile-id.apps.googleusercontent.com'])
+      expect(secrets).toEqual(['profile-secret'])
+    })
+
+    test('a profile without a pair, or a login naming no profile, falls back to the env pair', async () => {
+      seedProfile()
+      useStore({ accessToken: 'a', refreshToken: 'r', expiresAt: 0, profileId: 'ag' })
+      await refreshAntigravityAccessTokenIfNeeded({ force: true })
+      useStore({ accessToken: 'a', refreshToken: 'r', expiresAt: 0 })
+      await refreshAntigravityAccessTokenIfNeeded({ force: true })
+      expect(clientIds).toEqual(['env-id.apps.googleusercontent.com', 'env-id.apps.googleusercontent.com'])
+    })
+
+    test('no pair anywhere fails before any request, naming both fixes', async () => {
+      for (const key of clientKeys) delete process.env[key]
+      seedProfile()
+      useStore({ accessToken: 'a', refreshToken: 'r', expiresAt: 0, profileId: 'ag' })
+      await expect(refreshAntigravityAccessTokenIfNeeded({ force: true })).rejects.toThrow('Antigravity has no OAuth client')
+      expect(clientIds).toEqual([])
     })
   })
 })

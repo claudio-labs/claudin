@@ -18,14 +18,17 @@ const originalPort = process.env.ANTIGRAVITY_OAUTH_CALLBACK_PORT
 const originalClientId = process.env.ANTIGRAVITY_OAUTH_CLIENT_ID
 const originalClientSecret = process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET
 const CANCELLED = 'Antigravity sign-in was cancelled.'
-// The client comes from the environment; these stand in for the app's.
+// The client is the service's argument (ProviderManager resolves it from the
+// profile, then the env); these stand in for the app's.
 const CLIENT_ID = 'test-client.apps.googleusercontent.com'
 const CLIENT_SECRET = 'test-client-secret'
+const CLIENT = { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }
 
 beforeEach(() => {
   process.env.ANTIGRAVITY_OAUTH_CALLBACK_PORT = '0'
-  process.env.ANTIGRAVITY_OAUTH_CLIENT_ID = CLIENT_ID
-  process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET = CLIENT_SECRET
+  // A different pair in the env: the service must not read it.
+  process.env.ANTIGRAVITY_OAUTH_CLIENT_ID = 'env-client.apps.googleusercontent.com'
+  process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET = 'env-secret'
 })
 
 afterEach(() => {
@@ -145,10 +148,11 @@ describe('AntigravityOAuthService', () => {
     const google = fakeGoogle()
     const { seen, openUrl } = browser()
     const before = Date.now()
-    const login = await new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl)
+    const login = await new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl, CLIENT)
 
     expect(login).toMatchObject({ accessToken: 'at', refreshToken: 'rt', email: 'user@example.com' })
     expect(login.expiresAt!).toBeGreaterThanOrEqual(before + 3_599_000)
+    expect(seen.authUrl!.searchParams.get('client_id')).toBe(CLIENT_ID)
 
     const [tokenReq, userinfoReq] = google.requests
     expect(tokenReq).toMatchObject({
@@ -175,7 +179,7 @@ describe('AntigravityOAuthService', () => {
   test('no e-mail from userinfo → the login without one', async () => {
     const google = fakeGoogle({ userinfo: async () => new Response('', { status: 500 }) })
     const { seen, openUrl } = browser()
-    const login = await new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl)
+    const login = await new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl, CLIENT)
     expect(login.accessToken).toBe('at')
     expect('email' in login).toBe(false)
     expect((await seen.page!).status).toBe(200)
@@ -184,7 +188,7 @@ describe('AntigravityOAuthService', () => {
   test('a token answer with no refresh token is an error, on the page too', async () => {
     const google = fakeGoogle({ token: async () => json({ access_token: 'at', expires_in: 3600 }) })
     const { seen, openUrl } = browser()
-    await expect(new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl)).rejects.toThrow(
+    await expect(new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl, CLIENT)).rejects.toThrow(
       'Antigravity sign-in returned no refresh token.',
     )
     const page = await seen.page!
@@ -198,7 +202,7 @@ describe('AntigravityOAuthService', () => {
       token: async () => json({ error: 'invalid_grant', error_description: 'Bad <code> & "state"' }, 400),
     })
     const { seen, openUrl } = browser()
-    await expect(new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl)).rejects.toThrow(
+    await expect(new AntigravityOAuthService({ fetch: google.fetch }).startOAuthFlow(openUrl, CLIENT)).rejects.toThrow(
       'Antigravity sign-in failed (invalid_grant): Bad <code> & "state"',
     )
     const page = await seen.page!
@@ -212,7 +216,7 @@ describe('AntigravityOAuthService', () => {
     await expect(
       service.startOAuthFlow(async () => {
         service.cleanup()
-      }),
+      }, CLIENT),
     ).rejects.toThrow(CANCELLED)
   })
 
@@ -229,7 +233,7 @@ describe('AntigravityOAuthService', () => {
     })
     service = new AntigravityOAuthService({ fetch: google.fetch })
     const { seen, openUrl } = browser()
-    await expect(service.startOAuthFlow(openUrl)).rejects.toThrow(CANCELLED)
+    await expect(service.startOAuthFlow(openUrl, CLIENT)).rejects.toThrow(CANCELLED)
     expect(exchangeSignal?.aborted).toBe(true)
     const page = await seen.page!
     expect(page.status).toBe(200)
@@ -246,7 +250,7 @@ describe('AntigravityOAuthService', () => {
       await expect(
         new AntigravityOAuthService({ fetch: fakeGoogle().fetch }).startOAuthFlow(async () => {
           opened = true
-        }),
+        }, CLIENT),
       ).rejects.toThrow(
         `Antigravity sign-in needs localhost:${port} for its callback. Close the app using that port (an Antigravity login in progress, for one) and try again.`,
       )
@@ -261,19 +265,23 @@ describe('AntigravityOAuthService', () => {
     expect(() => service.cleanup()).not.toThrow()
   })
 
-  test('without the OAuth client the sign-in fails before the browser opens', async () => {
-    delete process.env.ANTIGRAVITY_OAUTH_CLIENT_SECRET
-    const google = fakeGoogle()
-    const service = new AntigravityOAuthService({ fetch: google.fetch })
-    let opened = false
-    await expect(
-      service.startOAuthFlow(async () => {
-        opened = true
-        // Reached only if the guard is gone: end the flow rather than wait on a callback.
-        service.cleanup()
-      }),
-    ).rejects.toThrow('set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET')
-    expect(opened).toBe(false)
-    expect(google.requests).toHaveLength(0)
+  test('a blank client fails the sign-in before the browser opens', async () => {
+    for (const client of [
+      { clientId: '', clientSecret: CLIENT_SECRET },
+      { clientId: CLIENT_ID, clientSecret: '  ' },
+    ]) {
+      const google = fakeGoogle()
+      const service = new AntigravityOAuthService({ fetch: google.fetch })
+      let opened = false
+      await expect(
+        service.startOAuthFlow(async () => {
+          opened = true
+          // Reached only if the guard is gone: end the flow rather than wait on a callback.
+          service.cleanup()
+        }, client),
+      ).rejects.toThrow('Antigravity has no OAuth client')
+      expect(opened).toBe(false)
+      expect(google.requests).toHaveLength(0)
+    }
   })
 })
