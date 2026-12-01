@@ -337,6 +337,70 @@ describe('WaitForTool', () => {
     expect(block.content).toBe('hi\n[WaitFor: match after 4.2s, 5 polls]')
   })
 
+  test('the status names a non-zero exit of the last poll, and the renderer sees it', () => {
+    const data = { output: 'err\n', matched: false, reason: 'timeout' as const, elapsedMs: 2000, polls: 9, exitCode: 7 }
+    const block = WaitForTool.mapToolResultToToolResultBlockParam(data, 'u1')
+    expect(block.content).toBe('err\n[WaitFor: timeout after 2.0s, 9 polls, last poll exited 7]')
+    expect(WaitForTool.outputSchema!.parse(data)).toEqual(data)
+    // An exit 0 is not news.
+    const ok = WaitForTool.mapToolResultToToolResultBlockParam({ ...data, exitCode: 0 }, 'u1')
+    expect(ok.content).toBe('err\n[WaitFor: timeout after 2.0s, 9 polls]')
+  })
+
+  test('a result saved before exitCode existed still parses', () => {
+    const old = { output: 'x', matched: true, reason: 'match', elapsedMs: 1, polls: 1 }
+    expect(WaitForTool.outputSchema!.safeParse(old).success).toBe(true)
+  })
+
+  describe('failing: a poll that cannot succeed', () => {
+    const wait = (command: string, extra: Record<string, unknown> = {}) =>
+      WaitForTool.call(
+        { command, until: '^ok', interval_s: 0.2, timeout_s: 2, description: 'd', ...extra } as never,
+        makeCtx(),
+      )
+
+    for (const [name, error] of [
+      ['bash syntax error', "bash: -c: line 1: syntax error near unexpected token `)'"],
+      ['missing binary', 'bash: line 1: ghh: command not found'],
+      ['unknown flag', 'unknown flag: --jsonn'],
+      ['unknown command', 'unknown command "rnu" for "gh"'],
+      ['jq on the wrong shape', 'jq: error (at <stdin>:0): Cannot iterate over null (null)'],
+      ['jq index', 'jq: error (at <stdin>:0): Cannot index string with "status"'],
+    ] as const) {
+      test(`${name}: ends after three identical failures`, async () => {
+        const { data } = await wait(`echo '${error.replaceAll("'", "'\\''")}' >&2; exit 1`)
+        expect(data.reason).toBe('failing')
+        expect(data.polls).toBe(3)
+        expect(data.exitCode).toBe(1)
+        expect(data.output).toContain(error)
+      }, 10_000)
+    }
+
+    test('a missing file keeps polling: the log may appear', async () => {
+      const { data } = await wait(`cat ${join(dir, 'not-yet.log')}`)
+      expect(data.reason).toBe('timeout')
+      expect(data.output).toContain('No such file or directory')
+      expect(data.exitCode).toBe(1)
+    }, 10_000)
+
+    test('a permanent-looking error whose output changes is not the same failure', async () => {
+      const { data } = await wait(`echo "unknown flag: --x $(date +%s%N)" >&2; exit 1`)
+      expect(data.reason).toBe('timeout')
+    }, 10_000)
+
+    test('a permanent-looking error with exit 0 is output, not a failure', async () => {
+      const { data } = await wait(`echo 'unknown flag: --x'`)
+      expect(data.reason).toBe('timeout')
+      expect(data.exitCode).toBe(0)
+    }, 10_000)
+
+    test('settle mode ends as failing too', async () => {
+      const { data } = await wait(`echo 'ghh: command not found' >&2; exit 127`, { until: undefined, settle_s: 10 })
+      expect(data.reason).toBe('failing')
+      expect(data.exitCode).toBe(127)
+    }, 10_000)
+  })
+
   // bashToolHasPermission answers `updatedInput: { command }` and the harness
   // applies updatedInput verbatim, so passing it through replaced the whole
   // input before call(): until/settle_s/interval_s/timeout_s vanished and every

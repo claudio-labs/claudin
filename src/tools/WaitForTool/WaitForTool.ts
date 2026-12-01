@@ -23,6 +23,14 @@
  * sub-agent — what the next tool round delivers (midTurnDrain.ts). Nothing
  * reaches the model while a tool runs: on 2026-11-28 a main thread waited 36
  * minutes in three waits on agents that had already ended.
+ *
+ * A wait also ends as `failing` when its poll cannot succeed: the same error
+ * from a non-zero exit, `FAILING_POLLS` polls in a row, that names a mistake
+ * in the command itself (`PERMANENT_FAILURE_RE`). In the 11-29..12-01 census a
+ * `gh … --jq` filter with a jq compile error polled 49 times over 25 minutes
+ * to its timeout, and the status never said the poll exited non-zero; it now
+ * names the last poll's exit code. A refused connection or a file not there
+ * yet is what a wait is for, so neither ends it.
  */
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import React from 'react'
@@ -50,6 +58,14 @@ const DEFAULT_TIMEOUT_S = 120
 const MIN_POLL_BUDGET_MS = 250
 // ShellCommand's exit code for a command it killed on its own timeout.
 const EXIT_SIGTERM = 143
+// Polls in a row that must fail the same way before the wait gives up.
+const FAILING_POLLS = 3
+// Errors no later poll can fix: a jq filter that does not compile or does not
+// fit the data's shape, a shell syntax error, a missing binary, a flag or
+// subcommand the CLI does not have. Never a refused connection or a missing
+// file — the server may come up, the log may appear.
+const PERMANENT_FAILURE_RE =
+  /\bcompile error\b|\bcannot be applied to\b|\bcannot iterate over\b|\bcannot index\b|\bsyntax error near unexpected token\b|\bcommand not found\b|\bunknown flag\b|\bunknown command\b/i
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
@@ -93,10 +109,12 @@ const outputSchema = lazySchema(() =>
     output: z.string().describe('The last polled output (stdout, then stderr)'),
     matched: z.boolean().describe('Whether `until` matched'),
     reason: z
-      .enum(['match', 'settled', 'timeout', 'aborted', 'notified'])
+      .enum(['match', 'settled', 'timeout', 'aborted', 'notified', 'failing'])
       .describe('Why polling stopped'),
     elapsedMs: z.number(),
     polls: z.number(),
+    // Optional: a result saved before it existed must still parse on resume.
+    exitCode: z.number().optional().describe("The last poll's exit code"),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
@@ -124,7 +142,7 @@ async function runOnce(
   command: string,
   signal: AbortSignal,
   timeoutMs: number,
-): Promise<{ text: string; timedOut: boolean }> {
+): Promise<{ text: string; timedOut: boolean; code: number }> {
   const shell = await exec(command, signal, 'bash', { timeout: timeoutMs })
   const result = await shell.result
   const stderr = result.stderr.trim()
@@ -133,12 +151,19 @@ async function runOnce(
     // ShellCommand reports its own timeout as exit 143 (SIGTERM) with a
     // "Command timed out" line prepended to stderr — not as `interrupted`.
     timedOut: result.code === EXIT_SIGTERM,
+    code: result.code,
   }
+}
+
+/** Whether a failed poll's output names an error no later poll can fix. */
+function isPermanentFailure(text: string): boolean {
+  return PERMANENT_FAILURE_RE.test(text)
 }
 
 function formatStatus(output: Output): string {
   const secs = (output.elapsedMs / 1000).toFixed(1)
-  return `[${WAITFOR_TOOL_NAME}: ${output.reason} after ${secs}s, ${output.polls} poll${output.polls === 1 ? '' : 's'}]`
+  const exited = output.exitCode ? `, last poll exited ${output.exitCode}` : ''
+  return `[${WAITFOR_TOOL_NAME}: ${output.reason} after ${secs}s, ${output.polls} poll${output.polls === 1 ? '' : 's'}${exited}]`
 }
 
 /**
@@ -309,6 +334,9 @@ export const WaitForTool = buildTool({
     // The first poll could block for the whole budget.
     let reason: Output['reason'] = hasNotice() ? 'notified' : 'timeout'
     let matched = false
+    let exitCode: number | undefined
+    // Consecutive polls that failed with the same permanent error.
+    let failingPolls = 0
 
     while (reason !== 'notified' && !signal.aborted) {
       const budget = remaining()
@@ -319,6 +347,7 @@ export const WaitForTool = buildTool({
       const poll = await runOnce(command, signal, budget)
       polls++
       if (poll.timedOut && polls > 1) break
+      exitCode = poll.code
       const next = poll.text
       const now = Date.now()
       if (untilRe) {
@@ -328,7 +357,19 @@ export const WaitForTool = buildTool({
           reason = 'match'
           break
         }
+      }
+      // `output` still holds the previous poll's text here.
+      if (poll.code !== 0 && !poll.timedOut && isPermanentFailure(next)) {
+        failingPolls = failingPolls > 0 && next === output ? failingPolls + 1 : 1
       } else {
+        failingPolls = 0
+      }
+      if (failingPolls >= FAILING_POLLS) {
+        output = next
+        reason = 'failing'
+        break
+      }
+      if (!untilRe) {
         if (next !== output || polls === 1) stableSince = now
         else if (now - stableSince >= settleMs) {
           reason = 'settled'
@@ -352,6 +393,7 @@ export const WaitForTool = buildTool({
         reason,
         elapsedMs: Date.now() - startedAt,
         polls,
+        ...(exitCode === undefined ? {} : { exitCode }),
       },
     }
   },
