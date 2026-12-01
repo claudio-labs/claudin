@@ -14,8 +14,8 @@
     },
     {
       "name": "timestamps: the check is applied to every reading",
-      "find": "    if (path !== \"\" && !isTimestampSplit(path, colon, rest)) {\n",
-      "replace": "    if (path !== \"\") {\n"
+      "find": "    if (path !== \"\" && isPlausiblePath(path) && !isTimestampSplit(path, colon, rest)) {\n",
+      "replace": "    if (path !== \"\" && isPlausiblePath(path)) {\n"
     },
     {
       "name": "timestamps: the clock rule does not swallow a real line number",
