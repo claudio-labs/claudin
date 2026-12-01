@@ -15,6 +15,7 @@ import type { ProviderProfile } from 'src/platform/config/config.js'
 import {
   buildExtrasFromDrafts,
   customHeadersToText,
+  keepLoginClient,
   parseCustomHeaders,
   presetToDraft,
   profileSummary,
@@ -245,5 +246,24 @@ describe('profileSummary', () => {
     expect(
       profileSummary(profile({ model: 'a, b, c, d, e, f' }), false),
     ).toContain('· a, b + 4 more ·')
+  })
+})
+
+// The edit form rebuilds extras from its own fields; an OAuth login's client
+// is not one of them, so an edit must carry it over or the next refresh has
+// no client.
+describe('keepLoginClient', () => {
+  const PAIR = { oauthClientId: 'id.apps.googleusercontent.com', oauthClientSecret: 'secret' }
+
+  test('the previous pair goes onto what the form built', () => {
+    expect(keepLoginClient(PAIR, { customHeaders: { 'X-A': '1' } })).toEqual({ ...PAIR, customHeaders: { 'X-A': '1' } })
+    expect(keepLoginClient(PAIR, undefined)).toEqual(PAIR)
+  })
+
+  test('no previous pair: what the form built, as is', () => {
+    const built = { awsRegion: 'us-east-1' }
+    expect(keepLoginClient(undefined, built)).toBe(built)
+    expect(keepLoginClient({ githubToken: 'gh' }, built)).toBe(built)
+    expect(keepLoginClient({}, undefined)).toBeUndefined()
   })
 })

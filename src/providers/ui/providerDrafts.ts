@@ -73,6 +73,23 @@ export function buildExtrasFromDrafts(
   return Object.keys(extras).length > 0 ? extras : undefined
 }
 
+/**
+ * The form does not show an OAuth login's own client (Antigravity's), so an
+ * edit carries over the pair the profile had: without it the login's next
+ * refresh has no client to ask Google with.
+ */
+export function keepLoginClient(
+  previous: ProviderProfile['extras'] | undefined,
+  built: ProviderProfile['extras'] | undefined,
+): ProviderProfile['extras'] | undefined {
+  if (!previous?.oauthClientId && !previous?.oauthClientSecret) return built
+  return {
+    ...built,
+    ...(previous.oauthClientId && { oauthClientId: previous.oauthClientId }),
+    ...(previous.oauthClientSecret && { oauthClientSecret: previous.oauthClientSecret }),
+  }
+}
+
 export function profileSummary(profile: ProviderProfile, isActive: boolean): string {
   const activeSuffix = isActive ? ' (active)' : ''
   const keyInfo = profile.apiKey ? 'key set' : 'no key'

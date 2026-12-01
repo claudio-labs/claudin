@@ -8,7 +8,8 @@
     "src/providers/usage/providerLimits.test.ts",
     "src/providers/presets/providerValidation.test.ts",
     "src/providers/oauth/antigravityCredentials.relogin.test.ts",
-    "src/providers/shims/gemini/antigravity/codeAssist.relogin.test.ts"
+    "src/providers/shims/gemini/antigravity/codeAssist.relogin.test.ts",
+    "src/providers/presets/providerProfiles.persistence.test.ts"
   ],
   "_note": "Antigravity sign-in, credentials, Code Assist client, quota rows and validation (feat/google-antigravity, 2026-11-30). Each probe undoes one guard and must turn its suite red.",
   "source": "src/providers/oauth/antigravityCredentials.ts",
@@ -217,22 +218,22 @@
       "replace": "refresh: defaultDeps.refresh,"
     },
     {
-      "name": "the sign-in runs without a client",
-      "comment": "without a client the sign-in fails before the browser opens",
+      "name": "a blank client opens the browser anyway",
+      "comment": "a blank client fails the sign-in before the browser opens",
       "source": "src/providers/oauth/antigravityOAuth.ts",
-      "find": "    const client = getAntigravityOAuthClient()\n    const verifier = generateCodeVerifier()",
-      "replace": "    const verifier = generateCodeVerifier()\n    const client = { clientId: \"\", clientSecret: \"\" }"
+      "find": "    if (!client.clientId.trim() || !client.clientSecret.trim()) throw new ClaudeError(ANTIGRAVITY_NO_OAUTH_CLIENT)\n",
+      "replace": ""
     },
     {
-      "name": "a missing client secret is accepted",
-      "comment": "either variable missing names both",
+      "name": "a half-set pair counts as a client",
+      "comment": "one alone, blank or none is no client / a half-set pair counts as unset",
       "source": "src/providers/oauth/antigravityOAuthShared.ts",
-      "find": "if (!clientId || !clientSecret) {",
-      "replace": "if (!clientId) {"
+      "find": "return id && secret ? { clientId: id, clientSecret: secret } : undefined",
+      "replace": "return id ? { clientId: id, clientSecret: secret ?? '' } : undefined"
     },
     {
       "name": "the exchange sends no client secret",
-      "comment": "the token request carries the env client",
+      "comment": "the token request carries the client it was given",
       "source": "src/providers/oauth/antigravityOAuth.ts",
       "find": "      client_secret: client.clientSecret,",
       "replace": "      client_secret: \"\","
@@ -285,6 +286,62 @@
       "source": "src/providers/oauth/antigravityCredentials.ts",
       "find": "throw new AntigravityTokenRefreshError(googleTokenErrorMessage('token refresh', response.status, text), response.status)",
       "replace": "throw new Error(googleTokenErrorMessage('token refresh', response.status, text))"
+    },
+    {
+      "name": "the env pair wins over the profile's",
+      "comment": "the profile's pair wins over the env pair / the login's profile pair, not the env pair",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "antigravityClientFromExtras(options.extras) ?? antigravityClientFromEnv(options.env)",
+      "replace": "antigravityClientFromEnv(options.env) ?? antigravityClientFromExtras(options.extras)"
+    },
+    {
+      "name": "no client anywhere is not an error",
+      "comment": "neither → an error naming both fixes",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "if (!client) throw new ClaudeError(ANTIGRAVITY_NO_OAUTH_CLIENT)",
+      "replace": "if (!client) return { clientId: '', clientSecret: '' }"
+    },
+    {
+      "name": "any client id is accepted",
+      "comment": "a client id is a Google installed-app id",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "return CLIENT_ID_RE.test(value.trim())",
+      "replace": "return value.trim().length > 0"
+    },
+    {
+      "name": "the doctor's source ignores the profile",
+      "comment": "the source the doctor reports",
+      "source": "src/providers/oauth/antigravityOAuthShared.ts",
+      "find": "  if (antigravityClientFromExtras(extras)) return 'profile'\n",
+      "replace": ""
+    },
+    {
+      "name": "the refresh ignores the login's profile",
+      "comment": "the login's profile pair, not the env pair",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "const extras = profileId ? getProviderProfiles().find(profile => profile.id === profileId)?.extras : undefined",
+      "replace": "const extras = undefined"
+    },
+    {
+      "name": "the refresh is not told the login's profile",
+      "comment": "the login's profile pair, not the env pair",
+      "source": "src/providers/oauth/antigravityCredentials.ts",
+      "find": "deps.requestRefresh(current.refreshToken!, current.profileId)",
+      "replace": "deps.requestRefresh(current.refreshToken!)"
+    },
+    {
+      "name": "the sanitizer drops the client id",
+      "comment": "trims every extras field and drops blank ones",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "  if (oauthClientId) out.oauthClientId = oauthClientId\n",
+      "replace": ""
+    },
+    {
+      "name": "the sanitizer keeps a blank secret",
+      "comment": "an extras object that sanitizes to nothing is left off the profile",
+      "source": "src/providers/presets/providerProfiles.ts",
+      "find": "  const oauthClientSecret = trimOrUndefined(extras.oauthClientSecret)\n  if (oauthClientSecret) out.oauthClientSecret = oauthClientSecret",
+      "replace": "  if (typeof extras.oauthClientSecret === 'string') out.oauthClientSecret = extras.oauthClientSecret"
     }
   ]
 }

@@ -5,13 +5,17 @@
  * a loopback on 51121 at `/oauth-callback`, the one opencode-antigravity-auth
  * uses with this client.
  *
- * The client's id and secret come from the environment
- * (ANTIGRAVITY_OAUTH_CLIENT_ID / ANTIGRAVITY_OAUTH_CLIENT_SECRET), not from
- * this source: GitHub's push protection refuses a Google client secret in the
- * repository, though an installed-app client's secret is not confidential
- * (Google's OAuth docs for installed apps say so) and every copy of the app
- * carries this one.
+ * The client's id and secret live in the Antigravity profile, as
+ * `extras.oauthClientId` / `oauthClientSecret` in config.json: the sign-in
+ * asks for them when neither the profile nor the environment has a pair, and
+ * the pair that issued the login is the one kept there and used for every
+ * refresh. ANTIGRAVITY_OAUTH_CLIENT_ID / ANTIGRAVITY_OAUTH_CLIENT_SECRET are
+ * the fallback for a profile without one. Not in this source: GitHub's push
+ * protection refuses a Google client secret in the repository, though an
+ * installed-app client's secret is not confidential (Google's OAuth docs for
+ * installed apps say so) and every copy of the app carries this one.
  */
+import type { ProviderProfileExtras } from 'src/platform/config/config.js'
 import { GO_HTTP_CLIENT_USER_AGENT } from 'src/providers/shims/gemini/antigravity/identity.js'
 import { ClaudeError } from 'src/shared/errors.js'
 
@@ -32,16 +36,49 @@ export const ANTIGRAVITY_OAUTH_USER_AGENT = GO_HTTP_CLIENT_USER_AGENT
 
 export type AntigravityOAuthClient = { clientId: string; clientSecret: string }
 
-/** The Antigravity app's OAuth client, from the environment; an error naming both variables when either is missing. */
-export function getAntigravityOAuthClient(env: NodeJS.ProcessEnv = process.env): AntigravityOAuthClient {
-  const clientId = asTrimmedString(env.ANTIGRAVITY_OAUTH_CLIENT_ID)
-  const clientSecret = asTrimmedString(env.ANTIGRAVITY_OAUTH_CLIENT_SECRET)
-  if (!clientId || !clientSecret) {
-    throw new ClaudeError(
-      "Antigravity sign-in needs the Antigravity app's OAuth client: set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET.",
-    )
-  }
-  return { clientId, clientSecret }
+export const ANTIGRAVITY_NO_OAUTH_CLIENT =
+  'Antigravity has no OAuth client: sign in again from /provider → Google → Sign in with Google (Antigravity) and enter it, or set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET.'
+
+const CLIENT_ID_RE = /^[^\s.]\S*\.apps\.googleusercontent\.com$/
+
+function clientPair(clientId: unknown, clientSecret: unknown): AntigravityOAuthClient | undefined {
+  const id = asTrimmedString(clientId)
+  const secret = asTrimmedString(clientSecret)
+  return id && secret ? { clientId: id, clientSecret: secret } : undefined
+}
+
+/** The pair a profile keeps: the one that issued its login. */
+export function antigravityClientFromExtras(extras: ProviderProfileExtras | undefined): AntigravityOAuthClient | undefined {
+  return clientPair(extras?.oauthClientId, extras?.oauthClientSecret)
+}
+
+/** ANTIGRAVITY_OAUTH_CLIENT_ID and _SECRET, both set; one alone counts as unset. */
+export function antigravityClientFromEnv(env: NodeJS.ProcessEnv = process.env): AntigravityOAuthClient | undefined {
+  return clientPair(env.ANTIGRAVITY_OAUTH_CLIENT_ID, env.ANTIGRAVITY_OAUTH_CLIENT_SECRET)
+}
+
+/** The profile's pair, else the env pair; an error naming both fixes when neither has one. */
+export function resolveAntigravityOAuthClient(options: {
+  extras: ProviderProfileExtras | undefined
+  env?: NodeJS.ProcessEnv
+}): AntigravityOAuthClient {
+  const client = antigravityClientFromExtras(options.extras) ?? antigravityClientFromEnv(options.env)
+  if (!client) throw new ClaudeError(ANTIGRAVITY_NO_OAUTH_CLIENT)
+  return client
+}
+
+/** Where the pair comes from, for /provider doctor — never the values. */
+export function antigravityOAuthClientSource(
+  extras: ProviderProfileExtras | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): 'profile' | 'env' | undefined {
+  if (antigravityClientFromExtras(extras)) return 'profile'
+  return antigravityClientFromEnv(env) ? 'env' : undefined
+}
+
+/** A Google installed-app client id, `<project>-<hash>.apps.googleusercontent.com`. */
+export function isAntigravityOAuthClientId(value: string): boolean {
+  return CLIENT_ID_RE.test(value.trim())
 }
 
 export function getAntigravityOAuthCallbackPort(env: NodeJS.ProcessEnv = process.env): number {

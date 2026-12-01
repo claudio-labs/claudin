@@ -166,11 +166,21 @@ function ConfirmationContext({ children }: { children: React.ReactNode }): React
   return children
 }
 
-function wrap(node: React.ReactNode, options?: { confirmationContext?: boolean }): React.ReactNode {
+/** Marks the Settings keybinding context active, as /provider does for its text steps. */
+function SettingsContext({ children }: { children: React.ReactNode }): React.ReactNode {
+  useRegisterKeybindingContext('Settings')
+  return children
+}
+
+function wrap(
+  node: React.ReactNode,
+  options?: { confirmationContext?: boolean; settingsContext?: boolean },
+): React.ReactNode {
+  const inner = options?.settingsContext ? <SettingsContext>{node}</SettingsContext> : node
   return (
     <AppStateProvider>
       <KeybindingSetup>
-        {options?.confirmationContext ? <ConfirmationContext>{node}</ConfirmationContext> : node}
+        {options?.confirmationContext ? <ConfirmationContext>{inner}</ConfirmationContext> : inner}
       </KeybindingSetup>
     </AppStateProvider>
   )
@@ -178,7 +188,7 @@ function wrap(node: React.ReactNode, options?: { confirmationContext?: boolean }
 
 async function mountScreen(
   node: React.ReactNode,
-  options?: { confirmationContext?: boolean },
+  options?: { confirmationContext?: boolean; settingsContext?: boolean },
 ): Promise<{
   press: (keys: string) => Promise<void>
   pressEscape: () => Promise<void>
@@ -1053,7 +1063,8 @@ describe('AntigravityOAuthSetup', () => {
         await ui.press(ENTER)
         frame = flat(await ui.waitForFrame('Step 2 of 2: Client secret'))
         await ui.press(TYPED_SECRET)
-        frame = flat(await ui.waitForFrame('*'.repeat(TYPED_SECRET.length)))
+        // The API key's mask: the ends show, the middle never does.
+        frame = flat(await ui.waitForFrame('******'))
         expect(frame).not.toContain(TYPED_SECRET)
         await ui.press(ENTER)
         await (await c.started)(AUTH_URL)
@@ -1106,7 +1117,7 @@ describe('AntigravityOAuthSetup', () => {
       const c = control()
       const onBack = mock(() => {})
       const ui = await mountScreen(<AntigravityOAuthSetup onConfigured={async () => {}} onBack={onBack} deps={c.deps} />, {
-        confirmationContext: true,
+        settingsContext: true,
       })
       try {
         await ui.waitForFrame('Step 1 of 2: Client ID')

@@ -298,7 +298,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       await replaceInput(m, typed.clientId)
       await submitStep(m, has('Step 1 of 2: Client ID'), has('Step 2 of 2: Client secret'), 'secret step')
       m.stdin.write(typed.clientSecret)
-      const masked = await waitForFrame(m, has('*'.repeat(typed.clientSecret.length)), 'masked secret')
+      const masked = await waitForFrame(m, has('******'), 'masked secret')
       expect(flatten(masked)).not.toContain(typed.clientSecret)
       await submitStep(m, has('Step 2 of 2: Client secret'), has('Google Antigravity configured'), 'configured')
       expect(clients).toEqual([typed])
@@ -320,6 +320,31 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       await pressEscUntil(m, has('Google — choose authentication'))
       expect(clients).toEqual([])
       expect(storedProfiles()).toEqual([])
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('editing the Antigravity profile keeps its OAuth client, which the form does not show', async () => {
+    const extras = { oauthClientId: PROFILE_CLIENT.clientId, oauthClientSecret: PROFILE_CLIENT.clientSecret }
+    seedProfiles([keep, antigravity('ag', { extras })], { activeId: 'keep' })
+    const step = (n: number) => has(`Step ${n} of 4`)
+    const m = await mountProviderManager()
+    try {
+      await waitForText(m, 'Provider manager')
+      await selectRow(m, 'Edit provider')
+      await waitForText(m, 'Edit provider', ANTIGRAVITY_PROVIDER_NAME)
+      await selectRow(m, ANTIGRAVITY_PROVIDER_NAME)
+      await waitForText(m, 'Edit provider profile', 'Step 1 of 4')
+      await replaceInput(m, 'Antigravity Renamed')
+      await submitStep(m, has('Antigravity Renamed'), step(2))
+      await submitStep(m, step(2), step(3))
+      // A Gemini base URL goes to discovery, which Antigravity's host does not serve.
+      await submitStep(m, step(3), has('Choose a model'))
+      await selectRow(m, 'Enter manually')
+      await waitForText(m, 'Step 4 of 4')
+      await submitStep(m, step(4), has('Updated provider: Antigravity Renamed'))
+      expect(storedProfiles()[1]).toMatchObject({ id: 'ag', name: 'Antigravity Renamed', extras })
     } finally {
       await m.dispose()
     }

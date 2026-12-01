@@ -220,6 +220,9 @@ export type ProviderProfileExtras = {
   gcpProject?: string
   gcpRegion?: string
   azureResource?: string
+  /** An OAuth login's own client (Antigravity's): the pair that issued the login, used for every refresh. */
+  oauthClientId?: string
+  oauthClientSecret?: string
   customHeaders?: Record<string, string>
   reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh'
 }

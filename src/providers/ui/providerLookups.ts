@@ -11,6 +11,7 @@ import {
   KIMI_OAUTH_BASE_URL,
   ZAI_OAUTH_BASE_URL,
 } from 'src/providers/ui/providerManagerConstants.js'
+import { isAntigravityBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
 import { redactUrlForDisplay } from 'src/shared/urlRedaction.js'
 
 export function describeAtomicChatSelectionIssue(
@@ -67,6 +68,20 @@ export function isCodexOAuthProfile(
   profileId?: string,
 ): boolean {
   return Boolean(profile && profileId && profile.id === profileId)
+}
+
+/**
+ * The Antigravity login's profile: the one the stored login names, and only
+ * while it is still on Antigravity's host. A re-login updates it, and its
+ * OAuth client (extras) signs the re-login in.
+ */
+export function findAntigravityLoginProfile(
+  profiles: ProviderProfile[],
+  profileId?: string,
+): ProviderProfile | undefined {
+  return profileId
+    ? profiles.find(profile => profile.id === profileId && isAntigravityBaseUrl(profile.baseUrl))
+    : undefined
 }
 
 /**

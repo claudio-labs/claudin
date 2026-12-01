@@ -66,6 +66,10 @@ import {
   readAntigravityCredentials,
   saveAntigravityCredentials,
 } from 'src/providers/oauth/antigravityCredentials.js'
+import {
+  antigravityClientFromEnv,
+  antigravityClientFromExtras,
+} from 'src/providers/oauth/antigravityOAuthShared.js'
 import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/identity.js'
 import {
   clearKimiCredentials,
@@ -110,6 +114,7 @@ import { isAntigravityBaseUrl, isVertexGeminiBaseUrl } from 'src/providers/shims
 import {
   buildExtrasFromDrafts,
   customHeadersToText,
+  keepLoginClient,
   presetToDraft,
   profileSummary,
   toDraft,
@@ -117,6 +122,7 @@ import {
 import {
   describeAtomicChatSelectionIssue,
   describeOllamaSelectionIssue,
+  findAntigravityLoginProfile,
   findCodexCliLinkedProfile,
   findCodexOAuthProfile,
   findKimiOAuthProfile,
@@ -256,6 +262,16 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   // array reference, causing Select to re-render and feel sluggish.
   const hasProfiles = profiles.length > 0
   const hasSelectableProviders = hasProfiles
+  // Read once per visit of the Antigravity sign-in (a keychain read is a
+  // process spawn on macOS): the profile the stored login names, whose OAuth
+  // client skips the client step.
+  const antigravityLoginProfile = React.useMemo(
+    () =>
+      screen === 'antigravity-oauth'
+        ? findAntigravityLoginProfile(getProviderProfiles(), readAntigravityCredentials()?.profileId)
+        : undefined,
+    [screen],
+  )
   const menuOptions = React.useMemo(
     () => [
       {
@@ -890,7 +906,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   }
 
   function persistDraft(nextDraft: ProviderDraft = draft): void {
-    const builtExtras = buildExtrasFromDrafts(draftExtras, draftCustomHeaders)
+    const builtExtras = keepLoginClient(
+      editingProfileId ? getProviderProfiles().find(profile => profile.id === editingProfileId)?.extras : undefined,
+      buildExtrasFromDrafts(draftExtras, draftCustomHeaders),
+    )
     const payload: ProviderProfileInput = {
       provider: draftProvider,
       name: nextDraft.name,
@@ -1541,20 +1560,20 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     case 'antigravity-oauth':
       content = (
         <AntigravityOAuthSetup
+          client={antigravityClientFromExtras(antigravityLoginProfile?.extras) ?? antigravityClientFromEnv()}
           onBack={() => setScreen('google-auth-choice')}
-          onConfigured={async login => {
+          onConfigured={async (login, client) => {
+            // A new sign-in updates the profile the stored login belongs to.
+            const existing = findAntigravityLoginProfile(getProviderProfiles(), readAntigravityCredentials()?.profileId)
             const payload: ProviderProfileInput = {
               provider: 'gemini',
               name: ANTIGRAVITY_PROVIDER_NAME,
               baseUrl: ANTIGRAVITY_BASE_URL,
               model: login.defaultModel ?? ANTIGRAVITY_PROVIDER_MODEL,
               apiKey: '',
+              // The pair that signed in is the login's client: every refresh uses it.
+              extras: { ...existing?.extras, oauthClientId: client.clientId, oauthClientSecret: client.clientSecret },
             }
-            // A new sign-in updates the profile the stored login belongs to.
-            const storedProfileId = readAntigravityCredentials()?.profileId
-            const existing = getProviderProfiles().find(
-              profile => profile.id === storedProfileId && isAntigravityBaseUrl(profile.baseUrl),
-            )
             const activateOnSave = mode === 'first-run'
             const saved = existing
               ? updateProviderProfile(existing.id, payload)
