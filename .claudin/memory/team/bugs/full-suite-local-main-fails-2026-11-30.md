@@ -24,7 +24,11 @@ Done for `feat/gemini-addendum-levers` on 2026-11-30: 83 vs 82 — the one extra
 got 500), which was **stale node_modules**: #381 bumped `@aws-sdk/client-bedrock-runtime` to 3.1179
 that day and the local install still had 3.1045. `bun install` fixed it; bun.lock unchanged.
 
-**Status:** open, cause not investigated (the loopPrefix one smells like an order-dependent leak —
+**2026-12-01: no longer reproduces.** Full runs in this checkout were 0 fail and exit 0 on
+`fix/antigravity-refresh-race` (main + 2 commits, 21932 pass) and on `fix/antigravity-login-and-prompt`
+(22040 pass). The cause was never found. If the 82 names come back, this memo still holds the recipe.
+
+**Status (11-30):** open, cause not investigated (the loopPrefix one smells like an order-dependent leak —
 the testing rule's bisect recipe applies; on 2026-11-10 a full run here was 0 fail, so something
 between e356d676 and de919db8, or the environment, changed). CI is green on main.
 

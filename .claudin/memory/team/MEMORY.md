@@ -63,7 +63,7 @@
 - Antigravity: [429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — reworded on that host 12-01 · [login edge cases](bugs/antigravity-login-followups.md) — 5 open
 - [ContainerTool background timeout never fires](bugs/container-background-timeout-never-fires.md) — not fixed
 - [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — no repro 11-10; CI green
-- [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — loopPrefix resume ×77; diff names vs main
+- [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — gone 12-01; diff names vs main
 - [Gemini sits on the aggressive cache profile](bugs/gemini-cache-profile-aggressive.md) — A/B owed before retain
 - [Context audit 10-22: open findings](bugs/context-audit-2026-10-22-open-findings.md) — dead snip/collapse code
 - FIXED #302: [Image blocks pinned the clip frontier](bugs/clip-frontier-stalls-on-image-blocks.md) — "mutated at 14" still open
