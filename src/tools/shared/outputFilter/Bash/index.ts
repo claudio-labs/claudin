@@ -3,6 +3,7 @@ import { isEnvDefinedFalsy } from "src/shared/envUtils.js";
 import { logError } from "src/shared/log.js";
 import {
   ALREADY_WRAPPED_RE,
+  keepLastLines,
   prependRewriteNote,
   wrapFileRead,
   wrapStdoutWithMarkers,
@@ -44,15 +45,6 @@ function safeApply<T>(label: string, fn: () => T, fallback: T): T {
     logError(new ClaudeError(`bash-output-filter: ${label} failed, falling back`, { cause: e }));
     return fallback;
   }
-}
-
-/** Last `n` lines of `body`, preserving a trailing newline if there was one. */
-function keepLastLines(body: string, n: number): string {
-  const lines = body.split("\n");
-  const trailingNewline = lines.at(-1) === "";
-  if (trailingNewline) lines.pop();
-  if (lines.length <= n) return body;
-  return lines.slice(-n).join("\n") + (trailingNewline ? "\n" : "");
 }
 
 /**
@@ -211,7 +203,7 @@ export function planBashFilter(
 
       // `BASE | tail -N` / `BASE | cat`: tail/cat consume all stdin, so running BASE alone is
       // equivalent — strip the trailing reducer pipe and let the filter (resolved against BASE)
-      // run on the full output. The marker reports original="BASE | tail -N" actual="BASE".
+      // run on the full output. The marker reports actual="BASE" when it is worth its bytes.
       const reducer = allowRewrite && filter ? splitTrailingReducerPipe(command) : null;
       if (reducer) {
         return {

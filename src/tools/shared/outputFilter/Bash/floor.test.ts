@@ -591,14 +591,14 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
   // pointer, the floor's cut being the smaller result.
   test("over 28k chars it is still cut to 30 lines", () => {
     const out = on.applyBashFilterToStdout(OVER, false, planFor(on, LOOP));
-    expect(out).toStartWith('<bash-output-filtered original="" lines="30/665"');
+    expect(out).toStartWith('<bash-output-filtered lines="30/665"');
     // The same count the bench's rep 3 was shown for its 665 lines.
     expect(out).toContain("…636 lines omitted…");
   });
 
   test("with the flag off, the read is cut exactly like any other output", () => {
     const loop = off.applyBashFilterToStdout(UNDER, false, planFor(off, LOOP));
-    expect(loop).toStartWith('<bash-output-filtered original="" lines="30/665"');
+    expect(loop).toStartWith('<bash-output-filtered lines="30/665"');
     expect(loop).toBe(
       off.applyBashFilterToStdout(UNDER, false, planFor(off, "some-unregistered-command")),
     );
@@ -615,7 +615,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     );
     // …which the cap would have cut, flag off.
     expect(off.applyBashFilterToStdout(small, false, planFor(off, LOOP))).toStartWith(
-      '<bash-output-filtered original="" lines="30/140"',
+      '<bash-output-filtered lines="30/140"',
     );
   });
 
@@ -708,7 +708,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     test("flag off: each is cut to 30 lines, as the A/B's were", () => {
       for (const command of [CD_READ, HEAD_READ]) {
         expect(off.applyBashFilterToStdout(UNDER, false, planFor(off, command))).toStartWith(
-          '<bash-output-filtered original="" lines="30/665"',
+          '<bash-output-filtered lines="30/665"',
         );
       }
     });
@@ -718,7 +718,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     test("flag on, over 28k: still cut to 30 lines", () => {
       for (const command of [CD_READ, HEAD_READ]) {
         expect(on.applyBashFilterToStdout(OVER, false, planFor(on, command))).toStartWith(
-          '<bash-output-filtered original="" lines="30/665"',
+          '<bash-output-filtered lines="30/665"',
         );
       }
     });
@@ -727,7 +727,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
   test("with the flag on, a chain that is not a pure read is still capped", () => {
     const chain = `git status && ${LOOP}`;
     expect(on.applyBashFilterToStdout(UNDER, false, planFor(on, chain))).toStartWith(
-      '<bash-output-filtered original="" lines="30/665"',
+      '<bash-output-filtered lines="30/665"',
     );
   });
 
@@ -1011,7 +1011,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
   });
 
   test.each(PURE_READS_2026_10_09)("pure read, capped with the lane off: %s", (command) => {
-    expect(run(off, command)).toStartWith('<bash-output-filtered original="" lines="30/140"');
+    expect(run(off, command)).toStartWith('<bash-output-filtered lines="30/140"');
   });
 
   test.each(PURE_READS_2026_10_09)("pure read, whole in the read lane: %s", (command) => {
@@ -1019,7 +1019,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
   });
 
   test.each(MIXED_READS_2026_10_09)("mixed read, capped with the lane off: %s", (command) => {
-    expect(run(off, command)).toStartWith('<bash-output-filtered original="" lines="30/140"');
+    expect(run(off, command)).toStartWith('<bash-output-filtered lines="30/140"');
   });
 
   // What the pass-through of pure reads alone fell through: the model mixes
@@ -1068,7 +1068,7 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
 
   test("past its head and tail, it keeps them and cuts the middle", () => {
     const out = filter(log(ONE_CUT_KEPT_LINES + 50));
-    expect(out).toStartWith(`<bash-output-filtered original="" lines="${ONE_CUT_KEPT_LINES}/${ONE_CUT_KEPT_LINES + 50}"`);
+    expect(out).toStartWith(`<bash-output-filtered lines="${ONE_CUT_KEPT_LINES}/${ONE_CUT_KEPT_LINES + 50}"`);
     // The trailing newline's empty line is counted among the cut, as the cap always has.
     expect(out).toContain("…51 lines omitted…");
   });

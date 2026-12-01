@@ -242,7 +242,8 @@ describe('bash output filter — pre-exec rewrite integration', () => {
         expect(result.stdout).toMatch(/^[0-9a-f]{7,}\s/m)
 
         applyBashOutputFilter(result, input.command, plan)
-        expect(result.stdout).toContain('original="git log"')
+        // The marker names what ran; the model has the command it sent.
+        expect(result.stdout).not.toContain('original=')
         expect(result.stdout).toContain('actual="git log --oneline"')
       } finally {
         saveGlobalConfig(c => ({ ...c, bashOutputFilterEnabled: savedFlag }))
