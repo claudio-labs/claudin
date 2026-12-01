@@ -240,6 +240,21 @@ describe('refreshOwnWrites: a read file the call renamed', () => {
     expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
   })
 
+  // The mtime is the rename's evidence: `cp a b && rm a` writes b anew.
+  test('a copy with the same bytes and a new mtime is not taken for a rename', async () => {
+    const sub = join(dir, 'rename-copy')
+    mkdirSync(sub)
+    const from = join(sub, 'old.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, await wholeRead(from))
+    const startedAt = Date.now()
+    writeAt(join(sub, 'copy.ts'), 'export const a = 1\n', 5)
+    rmSync(from)
+
+    expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
+  })
+
   test('a file dated to the read but renamed before the call is not taken', async () => {
     const sub = join(dir, 'rename-before')
     mkdirSync(sub)
