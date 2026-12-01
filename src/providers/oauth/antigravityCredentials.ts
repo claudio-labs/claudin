@@ -9,6 +9,9 @@
  * A sign-in replaces the login whole (`replaceAntigravityLogin`); a refresh
  * merges over it (`saveAntigravityCredentials`). Replacing or clearing it
  * moves the login epoch, which drops the account codeAssist.ts holds.
+ * A refresh writes only into the login it was started for: a sign-in or a
+ * sign-out while its request is out (here or in another process) changes the
+ * stored refresh token, and the stored login is then kept and handed back.
  */
 import { getSecureStorage } from 'src/platform/secureStorage/index.js'
 import {
@@ -23,7 +26,7 @@ import {
 import { antigravityFetch } from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isBareMode } from 'src/shared/envUtils.js'
-import { isENOENT } from 'src/shared/errors.js'
+import { ClaudeError, isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 
 export const ANTIGRAVITY_STORAGE_KEY = 'antigravity' as const
@@ -46,6 +49,16 @@ export type AntigravityCredentialBlob = {
 }
 
 export type AntigravityRefreshResult = { refreshed: boolean; credentials?: AntigravityCredentialBlob }
+
+/** The token endpoint's error answer, with its status: a 4xx turns the login down, a 5xx or a 429 does not. */
+export class AntigravityTokenRefreshError extends ClaudeError {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
 
 let inFlightRefresh: Promise<AntigravityRefreshResult> | null = null
 let inMemoryLastRefreshFailureAt: number | null = null
@@ -183,6 +196,10 @@ function inCooldown(blob: AntigravityCredentialBlob, now: number): boolean {
   return last > 0 && now - last < REFRESH_RETRY_COOLDOWN_MS
 }
 
+function isStoredLogin(blob: AntigravityCredentialBlob): boolean {
+  return readAntigravityCredentials()?.refreshToken === blob.refreshToken
+}
+
 /** The token response as a blob; the refresh token and account fields carry over from `previous`. */
 export function credentialsFromTokenResponse(
   payload: GoogleTokenResponse,
@@ -218,7 +235,7 @@ async function requestRefresh(refreshToken: string): Promise<GoogleTokenResponse
     signal: AbortSignal.timeout(15_000),
   })
   const text = await response.text()
-  if (!response.ok) throw new Error(googleTokenErrorMessage('token refresh', response.status, text))
+  if (!response.ok) throw new AntigravityTokenRefreshError(googleTokenErrorMessage('token refresh', response.status, text), response.status)
   return JSON.parse(text) as GoogleTokenResponse
 }
 
@@ -245,6 +262,7 @@ export async function refreshAntigravityAccessTokenIfNeeded(
   inFlightRefresh = (async () => {
     try {
       const next = credentialsFromTokenResponse(await deps.requestRefresh(current.refreshToken!), current)
+      if (!isStoredLogin(current)) return { refreshed: false, credentials: readAntigravityCredentials() }
       const saved = saveAntigravityCredentials(next)
       if (!saved.success) {
         logForDebugging(
@@ -254,6 +272,10 @@ export async function refreshAntigravityAccessTokenIfNeeded(
       }
       return { refreshed: true, credentials: next }
     } catch (error) {
+      if (!isStoredLogin(current)) {
+        logForDebugging(`[antigravity] a replaced login's refresh failed: ${error instanceof Error ? error.message : String(error)}`)
+        return { refreshed: false, credentials: readAntigravityCredentials() }
+      }
       const failedAt = Date.now()
       if (!saveAntigravityCredentials({ ...current, lastRefreshFailureAt: failedAt }).success) {
         inMemoryLastRefreshFailureAt = failedAt
