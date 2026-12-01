@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  keepLastLines,
   stripOutputMarkers,
   wrapFileRead,
   wrapStdoutWithMarkers,
@@ -273,6 +274,14 @@ describe("wrapStdoutWithMarkers", () => {
       expect(out).toStartWith('<bash-output-filtered actual="bun test" lines="1/200"');
     });
 
+    test("the baseline is the tail, not the raw output", () => {
+      // Far smaller than the 200 raw lines, larger than the two the tail keeps.
+      const long = Array.from({ length: 200 }, (_, i) => `ok test number ${i}`).join("\n") + "\n";
+      const narrow: PreExecPlan = { ...plan, droppedReducer: { text: "tail -2", lines: 2 } };
+      const out = wrapStdoutWithMarkers(long, narrow, { ...sentinel, originalLines: 200 }, 0);
+      expect(out).toBe("✓ bun test: all tests passed");
+    });
+
     test("a failure keeps the marker, whatever it costs", () => {
       const out = wrapStdoutWithMarkers(raw, plan, { ...sentinel, body: " 1 fail" }, 1);
       expect(out).toContain('exit="1"');
@@ -297,6 +306,19 @@ describe("wrapStdoutWithMarkers", () => {
       bodyLines: 1,
     });
     expect(out).toStartWith('<bash-output-filtered lines="1/41"');
+  });
+});
+
+// What `tail -N` prints: the marker's baseline for a stripped reducer.
+describe("keepLastLines", () => {
+  test("keeps the last N lines and the trailing newline", () => {
+    expect(keepLastLines("a\nb\nc\n", 2)).toBe("b\nc\n");
+    expect(keepLastLines("a\nb\nc", 2)).toBe("b\nc");
+  });
+
+  test("returns a body of N lines or fewer unchanged", () => {
+    expect(keepLastLines("a\nb\n", 2)).toBe("a\nb\n");
+    expect(keepLastLines("a", 5)).toBe("a");
   });
 });
 

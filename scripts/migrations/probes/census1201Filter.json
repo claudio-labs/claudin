@@ -1,0 +1,209 @@
+{
+  "test": [
+    "src/tools/shared/outputFilter/Bash",
+    "src/platform/bash/segments.test.ts"
+  ],
+  "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+  "probes": [
+    {
+      "name": "F1: the floor folds digit templates again",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "    ...(groupMatches ? { renderBody: groupMatchLines } : {}),\n",
+      "replace": "    ...(groupMatches ? { renderBody: groupMatchLines, collapseDigitTemplates: true } : {}),\n"
+    },
+    {
+      "name": "F2: any redirection refuses the read again",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return false;\n",
+      "replace": "  if (!walked || walked.hasOutputRedirection) return false;\n"
+    },
+    {
+      "name": "F2: a merge beside a write counts as merges-only",
+      "source": "src/platform/bash/segments.ts",
+      "find": "    mergesStderrOnly: hasOutputRedirection && !hasOtherRedirection,\n",
+      "replace": "    mergesStderrOnly: hasOutputRedirection,\n"
+    },
+    {
+      "name": "F2: any >& onto any fd is a merge",
+      "source": "src/platform/bash/segments.ts",
+      "find": "  if (operator !== '>&' || target !== STDOUT_FD || !previous) {\n",
+      "replace": "  if (operator !== '>&' || !previous) {\n"
+    },
+    {
+      "name": "F2: the 2 of 2>&1 stays on the segment",
+      "source": "src/platform/bash/segments.ts",
+      "find": "    return { merges: true, fdCarrier: glued ? previous : null }\n",
+      "replace": "    return { merges: true, fdCarrier: null }\n"
+    },
+    {
+      "name": "F2: head -c after a bound is no line filter",
+      "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
+      "find": "  if (head.text === \"head\") return isStdinByteCap(args);\n",
+      "replace": "  if (head.text === \"head\") return false;\n"
+    },
+    {
+      "name": "F2: head -c may read a file of its own",
+      "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
+      "find": "  return args.length === 2 && args[0]!.text === \"-c\" && COUNT_RE.test(args[1]!.text);\n",
+      "replace": "  return args.length >= 2 && args[0]!.text === \"-c\";\n"
+    },
+    {
+      "name": "F2: git state is not glue to the lane",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "      if (isListing(head.text, args) || isGitStateGlue(args)) return \"glue\";\n",
+      "replace": "      if (isListing(head.text, args)) return \"glue\";\n"
+    },
+    {
+      "name": "F2: any git branch is glue",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": "      return texts.length === 2 && texts[1] === \"--show-current\";\n",
+      "replace": "      return true;\n"
+    },
+    {
+      "name": "F2: the long git status is glue",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": "      return flags.some((flag) => SHORT_STATUS_FORMAT_FLAGS.has(flag)) && flags.every((flag) => SHORT_STATUS_FLAGS.has(flag));\n",
+      "replace": "      return flags.every((flag) => SHORT_STATUS_FLAGS.has(flag));\n"
+    },
+    {
+      "name": "F2: a listing cut by head is refused again",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "      if (isListing(first![0]!.text, first!.slice(1)) && rest.every(isStdinLineCount)) return true;\n",
+      "replace": "      if (false) return true;\n"
+    },
+    {
+      "name": "F2: a listing piped into anything is glue",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "      if (isListing(first![0]!.text, first!.slice(1)) && rest.every(isStdinLineCount)) return true;\n",
+      "replace": "      if (isListing(first![0]!.text, first!.slice(1))) return true;\n"
+    },
+    {
+      "name": "F2: tail -n +N counts as a line count",
+      "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
+      "find": "  return headOrTailBound(args, NO_LOOPS)?.files.length === 0;\n",
+      "replace": "  return true;\n"
+    },
+    {
+      "name": "F3: a program no spec speaks for leaves the spec in place",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "        return null; // a program no spec speaks for → bypass\n",
+      "replace": "        continue;\n"
+    },
+    {
+      "name": "F3: cd, pwd and test are not glue",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "  if (GLUE_COMMANDS.has(head) || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n",
+      "replace": "  if (SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n"
+    },
+    {
+      "name": "F3: git state is not glue to the registry",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "  return words !== null && isGitStateGlue(words.slice(1));\n",
+      "replace": "  return false;\n"
+    },
+    {
+      "name": "F4: an ls -l row is not a path line",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  if (LS_LONG_ROW_RE.test(line) || LS_DIR_HEADER_RE.test(line) || LS_TOTAL_RE.test(line)) return true;\n",
+      "replace": "  if (LS_DIR_HEADER_RE.test(line) || LS_TOTAL_RE.test(line)) return true;\n"
+    },
+    {
+      "name": "F4: a dir: header is not a path line",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  if (LS_LONG_ROW_RE.test(line) || LS_DIR_HEADER_RE.test(line) || LS_TOTAL_RE.test(line)) return true;\n",
+      "replace": "  if (LS_LONG_ROW_RE.test(line) || LS_TOTAL_RE.test(line)) return true;\n"
+    },
+    {
+      "name": "F4: a total line is not a path line",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  if (LS_LONG_ROW_RE.test(line) || LS_DIR_HEADER_RE.test(line) || LS_TOTAL_RE.test(line)) return true;\n",
+      "replace": "  if (LS_LONG_ROW_RE.test(line) || LS_DIR_HEADER_RE.test(line)) return true;\n"
+    },
+    {
+      "name": "F4: the ls row regex is global (lastIndex carries over)",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "\\s+\\S+\\s+\\S+\\s+\\S+\\s+.+$/;\n",
+      "replace": "\\s+\\S+\\s+\\S+\\s+\\S+\\s+.+$/g;\n"
+    },
+    {
+      "name": "F5: the cap cuts whatever is over",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "      if (omitted >= slack) {\n",
+      "replace": "      if (omitted > 0) {\n"
+    },
+    {
+      "name": "F5: the spared cut cuts whatever is over",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "        } else if (spared.cut >= slack) {\n",
+      "replace": "        } else if (spared.cut > 0) {\n"
+    },
+    {
+      "name": "F5: the minimum is a twentieth",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "  return Math.ceil((head + tail) / 10);\n",
+      "replace": "  return Math.ceil((head + tail) / 20);\n"
+    },
+    {
+      "name": "F6: a bare number is a path",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "  return !DIGITS_ONLY_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path);\n",
+      "replace": "  return !NOT_A_PATH_CHAR_RE.test(path);\n"
+    },
+    {
+      "name": "F6: a path may hold spaces, quotes and braces",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "  return !DIGITS_ONLY_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path);\n",
+      "replace": "  return !DIGITS_ONLY_RE.test(path);\n"
+    },
+    {
+      "name": "F7: every rewrite marker is exempt again",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  if (exit !== \"\" || (hasRewrite && !plan.droppedReducer)) return wrapped;\n",
+      "replace": "  if (hasRewrite) return wrapped;\n"
+    },
+    {
+      "name": "F7: exit= no longer keeps the marker",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  if (exit !== \"\" || (hasRewrite && !plan.droppedReducer)) return wrapped;\n",
+      "replace": "  if (hasRewrite && !plan.droppedReducer) return wrapped;\n"
+    },
+    {
+      "name": "F7: a changed command no longer keeps the marker",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  if (exit !== \"\" || (hasRewrite && !plan.droppedReducer)) return wrapped;\n",
+      "replace": "  if (exit !== \"\") return wrapped;\n"
+    },
+    {
+      "name": "F7: the baseline is the raw output, not the tail",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  const baseline = tailLines === null ? rawStdout : keepLastLines(rawStdout, tailLines);\n",
+      "replace": "  const baseline = rawStdout;\n"
+    },
+    {
+      "name": "F7: the marker carries original again",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  const actual = hasRewrite ? ` actual=\"${truncateAttr(rewrite.to)}\"` : \"\";\n",
+      "replace": "  const actual = hasRewrite ? ` original=\"${truncateAttr(rewrite.from)}\" actual=\"${truncateAttr(rewrite.to)}\"` : \"\";\n"
+    },
+    {
+      "name": "F7: keepLastLines keeps one line too many",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  return lines.slice(-n).join(\"\\n\") + (trailingNewline ? \"\\n\" : \"\");\n",
+      "replace": "  return lines.slice(-n - 1).join(\"\\n\") + (trailingNewline ? \"\\n\" : \"\");\n"
+    },
+    {
+      "name": "control: the minimum cut, its terms swapped",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "  return Math.ceil((head + tail) / 10);\n",
+      "replace": "  return Math.ceil((tail + head) / 10);\n",
+      "expect": "green"
+    },
+    {
+      "name": "control: the stdin line count with a loop variable nobody uses",
+      "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
+      "find": "const NO_LOOPS: Scope = { loopVariables: new Set() };\n",
+      "replace": "const NO_LOOPS: Scope = { loopVariables: new Set([\"unused\"]) };\n",
+      "expect": "green"
+    }
+  ]
+}
