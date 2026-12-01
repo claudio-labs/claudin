@@ -4,7 +4,9 @@ import { APIError } from '@anthropic-ai/sdk'
 import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
 import { createMemorySecureStorage, type MemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
+  AntigravityTokenRefreshError,
   readAntigravityCredentialsAsync,
+  replaceAntigravityLogin,
   saveAntigravityCredentials,
   type AntigravityRefreshResult,
 } from 'src/providers/oauth/antigravityCredentials.js'
@@ -31,6 +33,7 @@ import { ANTIGRAVITY_BASE_URL, antigravityUserAgent } from 'src/providers/shims/
 import loadCodeAssistFixture from 'src/providers/shims/gemini/antigravity/__fixtures__/load-code-assist.json'
 import availableModelsFixture from 'src/providers/shims/gemini/antigravity/__fixtures__/available-models.json'
 import quotaSummaryFixture from 'src/providers/shims/gemini/antigravity/__fixtures__/quota-summary.json'
+import { ClaudeError, isSdkApiConnectionError, isSdkApiError } from 'src/shared/errors.js'
 
 const NOT_SIGNED_IN = 'Antigravity is not signed in. Run /provider and choose Google → Antigravity.'
 const SESSION_EXPIRED =
@@ -144,13 +147,38 @@ describe('postCodeAssist', () => {
     expect(fake.requests).toHaveLength(2)
   })
 
-  test('a forced refresh that fails is the session-expired error', async () => {
-    const fake = fakeCodeAssist({ m: () => new Response('', { status: 401 }) }, async options => {
-      if (options?.force) throw new Error('invalid_grant')
+  function forcedRefreshFails(error: Error) {
+    return fakeCodeAssist({ m: () => new Response('', { status: 401 }) }, async options => {
+      if (options?.force) throw error
       return { refreshed: false, credentials: { accessToken: 'token' } }
     })
-    await expect(postCodeAssist('m', '{}', {}, fake.deps)).rejects.toThrow(SESSION_EXPIRED)
-    expect(fake.requests).toHaveLength(1)
+  }
+
+  test('a forced refresh Google turns down (a 4xx from the token endpoint) is the session-expired error', async () => {
+    for (const status of [400, 401]) {
+      const fake = forcedRefreshFails(new AntigravityTokenRefreshError('Antigravity token refresh failed (invalid_grant)', status))
+      await expect(postCodeAssist('m', '{}', {}, fake.deps)).rejects.toThrow(SESSION_EXPIRED)
+      expect(fake.requests).toHaveLength(1)
+    }
+  })
+
+  test('a forced refresh that fails for any other reason is not reported as an expired login', async () => {
+    const settle = (error: Error) => postCodeAssist('m', '{}', {}, forcedRefreshFails(error).deps).catch((e: unknown) => e)
+    // The token endpoint down or throttling: an APIError with its status, for the retry layer.
+    for (const status of [429, 503]) {
+      const down = await settle(new AntigravityTokenRefreshError(`Antigravity token refresh failed with status ${status}.`, status))
+      expect(isSdkApiError(down)).toBe(true)
+      expect((down as APIError).status).toBe(status)
+      expect(down).not.toBeInstanceOf(AntigravityAuthError)
+    }
+    // No answer at all: a connection error, which it retries as well.
+    const offline = await settle(new Error('socket hang up'))
+    expect(isSdkApiConnectionError(offline)).toBe(true)
+    expect((offline as Error).message).toContain('socket hang up')
+    // A misconfigured client keeps its own message: it names the fix.
+    const config = await settle(new ClaudeError('Antigravity sign-in: set ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET.'))
+    expect(config).not.toBeInstanceOf(AntigravityAuthError)
+    expect((config as Error).message).toContain('set ANTIGRAVITY_OAUTH_CLIENT_ID')
   })
 
   test('an unforced refresh that fails falls back to the stored token', async () => {
@@ -381,6 +409,19 @@ describe('ensureAntigravityAccount', () => {
     store.data = {}
     await ensureAntigravityAccount(account().deps)
     expect(store.updates).toBe(0)
+  })
+
+  test("a load that ends after a new sign-in does not write the old account's project into it", async () => {
+    store.data = { antigravity: { accessToken: 'a', refreshToken: 'r-old', email: 'a@example.com' } }
+    const fake = account({
+      loadCodeAssist: () => {
+        replaceAntigravityLogin({ accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' })
+        return json(loadCodeAssistFixture)
+      },
+    })
+    await ensureAntigravityAccount(fake.deps)
+    expect(store.data.antigravity).toMatchObject({ accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' })
+    expect((store.data.antigravity as Record<string, unknown>).project).toBeUndefined()
   })
 
   test('a failure is not kept: the next call loads again', async () => {
