@@ -169,9 +169,9 @@ describe("structural (Phase 1)", () => {
   // and each is asserted separately — an audit found all three mutations of this
   // flag passing, because nothing anywhere pinned it.
   describe("callerBudgets suppresses every lossy stage", () => {
-    // Deliberately NOT `line ${i}`: those 200 lines are one digit template, so
-    // collapseDigitTemplates folds them to a single line and the cap never sees
-    // enough lines to fire. The suffix varies by letter instead.
+    // The suffix varies by letter rather than by number, which kept the
+    // floor's digit collapse (gone since 2026-12-01) from folding the lines
+    // before the cap saw them.
     const wide = `${Array.from(
       { length: 200 },
       (_, i) =>
@@ -192,11 +192,9 @@ describe("structural (Phase 1)", () => {
       expect(applyBashFilterToStdout(wide, false, plan(true))).toBe(wide);
     });
 
-    test("the digit collapse is applied without it and skipped with it", () => {
+    test("a digit-template run comes back whole with or without it", () => {
       const progress = `${Array.from({ length: 20 }, (_, i) => `Compiling crate v1.0.${i}`).join("\n")}\n`;
-      expect(applyBashFilterToStdout(progress, false, plan(false))).toContain(
-        "updates)",
-      );
+      expect(applyBashFilterToStdout(progress, false, plan(false))).toBe(progress);
       expect(applyBashFilterToStdout(progress, false, plan(true))).toBe(progress);
     });
 

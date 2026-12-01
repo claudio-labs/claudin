@@ -168,9 +168,8 @@ describe("withGenericFloor", () => {
   describe("the lossy stages never reach a matched spec", () => {
     for (const opts of [
       { groupMatches: true },
-      { collapseTemplates: true },
       { cap: true },
-      { groupMatches: true, collapseTemplates: true, cap: true },
+      { groupMatches: true, cap: true },
     ]) {
       test(`with ${JSON.stringify(opts)}`, () => {
         const merged = withGenericFloor(BARE, opts);
@@ -182,16 +181,14 @@ describe("withGenericFloor", () => {
   });
 
   describe("unmatched output takes the lossy stages the caller allowed", () => {
-    test("collapseTemplates alone adds the digit collapse and no cap", () => {
-      const merged = withGenericFloor(null, { collapseTemplates: true });
-      expect(merged.collapseDigitTemplates).toBe(true);
-      expect(merged.maxLines).toBeUndefined();
-      expect(merged.renderBody).toBeUndefined();
+    // The digit collapse left the floor on 2026-12-01: the census found it
+    // folding timestamped rows and listings, re-fetched after 43% of its folds.
+    // No option the caller can pass brings it back.
+    test("no option adds the digit collapse", () => {
+      const merged = withGenericFloor(null, { groupMatches: true, cap: true });
+      expect(merged.collapseDigitTemplates).toBeUndefined();
     });
 
-    // These two were ONE option until a review found they want opposite answers
-    // on a page of `path:line:` — the reshape's best input is the collapse's
-    // worst — so each has to be reachable without the other.
     test("groupMatches alone adds the reshape and no digit collapse", () => {
       const merged = withGenericFloor(null, { groupMatches: true });
       expect(merged.renderBody).toBeDefined();
@@ -210,7 +207,6 @@ describe("withGenericFloor", () => {
       expect(
         withGenericFloor(null, {
           groupMatches: false,
-          collapseTemplates: false,
           cap: false,
         }),
       ).toBe(GENERIC_FLOOR);
@@ -289,7 +285,7 @@ describe("looksLikeLocationList", () => {
     ).toBe(true);
   });
 
-  test("declines prose and progress output, which is what the collapse is for", () => {
+  test("declines prose and progress output", () => {
     expect(looksLikeLocationList("[1/9] Compiling\n[2/9] Compiling\n[3/9] Compiling")).toBe(
       false,
     );
