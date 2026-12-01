@@ -1,6 +1,6 @@
 ---
 name: antigravity-blocks-claude-code-prompt
-description: daily-cloudcode-pa answers 429 "Resource has been exhausted (e.g. check quota)" to any request whose system prompt carries one of four verbatim Claude Code sentences (the opener, the security paragraph, the system-reminder and pasted_content lines) — a fingerprint block disguised as quota, found 2026-12-01; not fixed; how to tell it from a real rate limit
+description: daily-cloudcode-pa answers 429 "Resource has been exhausted (e.g. check quota)" to any request whose system prompt carries one of four verbatim Claude Code sentences (the opener, the security paragraph, the system-reminder and pasted_content lines) — a fingerprint block disguised as quota, found 2026-12-01; Google's block stands, claudin rewords the lines on that host and fails fast on it; how to tell it from a real rate limit
 type: project
 scope: src/providers/shims/gemini/antigravity, src/agent/prompts
 impact: functional
@@ -49,6 +49,14 @@ and fails fast on it.
 - **It is a snapshot of Google's matcher.** If a fifth sentence gets refused, the fail-fast
   names it in 3 s; bisect it with the lean replay (scratch addon, the recipe is above), not
   the full-body scan — that one cost ~65% of a free weekly window.
+- **A fifth line, reworded unproven** (review round, 12-01): the built-in Explanatory and
+  Learning output styles open with Claude Code's earlier opener (`You are an interactive CLI
+  tool that helps users with software engineering tasks.`), sent in the `output_style`
+  section the four swaps never reached — the bisect ran with no style. `antigravityStylePrompt`
+  swaps it on that host and the section's cache key carries the host. **Not replayed**: the
+  lean replay through mitmproxy was denied by the auto-mode classifier as a spend of the
+  account's quota, so whether Google refuses this sentence is unknown. To settle it, run the
+  lean replay with that sentence, then with `ANTIGRAVITY_STYLE_OPENER`.
 
 **Cost of the first bisect:** ~45 replays carrying the full request body took the free tier's
 weekly window from 98.7% to 31% in an hour (it counts tokens). Strip replays to the

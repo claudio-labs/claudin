@@ -1,6 +1,6 @@
 ---
 name: gemini-addendum-levers
-description: Two opt-in levers on the Gemini addendum since 2026-11-30 (branch feat/gemini-addendum-levers) — the command-shape note (CLAUDIN_BASH_PREFIX_SHAPES) and the batched-edits clause (CLAUDIN_GEMINI_BATCH_EDITS), both off until an A/B that is still owed; the gemini family now resolves by model id behind openai-compatible providers too; the census numbers behind both
+description: Two opt-in levers on the Gemini addendum since 2026-11-30 (d182a6e5, branch fix/antigravity-login-and-prompt) — the command-shape note (CLAUDIN_BASH_PREFIX_SHAPES) and the batched-edits clause (CLAUDIN_GEMINI_BATCH_EDITS), both off until an A/B that is still owed; the gemini family now resolves by model id behind openai-compatible providers too, which also gives those the lean tool-prompt tier; the census numbers behind both
 type: project
 scope: src/agent/prompts/familyAddendums
 impact: functional
@@ -17,7 +17,7 @@ the day the window resets (2026-12-08): 4 arms × N=3 ≈ 12 runs ≈ 4–5 pp. 
 spent before the quota ran out, so it is uncalibrated — the run above is the only data point.
 
 **Decision:** `getGeminiAddendum()` (`familyAddendums/gemini.ts`) adds two bullets to the four-bullet
-Gemini addendum, each behind a `CLAUDIN_*` killswitch in `steeringToggles.ts`, OFF by default and
+Gemini addendum, each behind an opt-in `CLAUDIN_*` lever in `steeringToggles.ts`, OFF by default and
 byte-identical when unset. They come from agy 1.5.20's prompt ([[antigravity-prompt-tools-capture]]):
 the one section claudin had no counterpart for (`<terminal_sandbox>` rule 5, auto-approvable command
 shapes) and the batch-edits clause the Anthropic addendum already carries and Gemini did not.
@@ -32,13 +32,17 @@ shapes) and the batch-edits clause the Anthropic addendum already carries and Ge
   `google/gemini-…` on OpenRouter, Novita, Groq or any openai_compat proxy reaches the family — it was
   `default` → no addendum. Cloud tags (vertex/bedrock/foundry) untouched; `gemini-vertex`/`gemini-adc`
   are provider `gemini` already.
+- That routing is unconditional, and it also moves those profiles from the verbose to the **lean**
+  tool-prompt tier (`FAMILY_TIER`, `toolPromptTier.ts`): Bash, Edit and Write lose their per-tool
+  guardrails, as native Gemini already does. The 12-01 review round found it undocumented; the user
+  kept it ("manter e documentar"), pinned in `toolPromptTier.test.ts`.
 
 **Why:** the user asked what agy's prompt had that claudin's lacked, to port "what can be improved"
 into the addendum. Everything else in the agy prompt is covered, contradicted (`# Delivering work` vs
 "ask rather than assume"; `file://` links vs `file_path:line`), sandbox-gated, or has no counterpart.
 The prior is weak on purpose — four rounds of prompt levers on Opus moved no call count
-([[request-count-levers-2026-09-24]]) — so both ship behind killswitches and are promoted only on a
-measured win against a placebo arm ([[feedback-gates-need-a-placebo-arm]] is the user's rule).
+([[request-count-levers-2026-09-24]]) — so both ship as opt-in levers and are promoted only on a
+measured win against a placebo arm (the user's rule for any default flip).
 
 **The census** (`scripts/bench/tokens/addendum-lever-census.ts --days=90`, 2026-11-30, 2,164 files,
 41,654 Bash calls; `--transcripts=<dir>` scores an A/B arm): fixable shapes **9.0 %** of all Bash calls
@@ -48,7 +52,8 @@ Edit runs: split **23.2 %**, batchable (every file Read before) **3.9 %** — on
 session in 90 days**, so lever B rests entirely on the A/B. The 5 % rule ("below it, do not write the
 bullet") was met.
 
-**What changes for a teammate:** nothing until a lever is promoted. The A/B is **owed** and was
+**What changes for a teammate:** the proxy routing above is live; the two bullets change nothing until a
+lever is promoted. The A/B is **owed** and was
 deferred by the user on 2026-11-30 ("deixa pra depois"): claudindev had no Antigravity profile, and the
 sign-in blocked on the env vars ([[antigravity-provider]]). To run it: `session-cache-ab.ts
 --variant=placebo:CLAUDIN_BENCH_PLACEBO=1 --variant=shapes:CLAUDIN_BASH_PREFIX_SHAPES=1
@@ -71,6 +76,5 @@ OpenRouter+gemini profile: the bullet reaches it. Full suite vs a main run in th
 bun dropped the whole `describe` silently and the focused run read "21 pass, 0 fail" with exit 1 —
 the testing rule's "exit 1 with 0 fail is a real failure", verbatim; fixed, 504 green, exit 0.
 
-**Not done:** the live header check (G0) — offline, `goHeaderBlock` matches agy's block per route
-(`__fixtures__/header-blocks.json`) and the UA is identical today; the live byte-for-byte write waits
-for the login. Nothing is committed on the branch (the user's call after hand-validation).
+**Since:** the live header check (G0) passed on 12-01, 18/18 of agy's block ([[antigravity-provider]]),
+and the levers were committed as d182a6e5 on `fix/antigravity-login-and-prompt`.

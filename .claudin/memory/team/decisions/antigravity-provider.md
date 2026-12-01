@@ -1,6 +1,6 @@
 ---
 name: antigravity-provider
-description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; since 12-01 the OAuth client pair is in source, and the login and the headers are validated live (18/18 agy's block) — the turn still 429s because Google blocks Claude Code's prompt sentences (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
+description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; since 12-01 the OAuth client pair is in source, and the login and the headers are validated live (18/18 agy's block); Google blocks Claude Code's prompt sentences, which claudin rewords on that host since 12-01 (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
 type: project
 scope: src/providers/shims/gemini/antigravity, src/providers/oauth/antigravity*, providers/ui, usage
 impact: functional
