@@ -1,6 +1,6 @@
 ---
 name: zai-oauth-provider
-description: Since 2026-11-30 (branch feat/zai-oauth-login) /provider → Z.AI offers "Log in with Z.ai (browser)" beside the API key — ZCode 4.0.0's polled login, its token chain and its headers, without ZCode's request-signing gateway; validated live end to end
+description: Since 2026-11-30 (branch feat/zai-oauth-login, PR #380) /provider → Z.AI offers "Log in with Z.ai (browser)" beside the API key — ZCode 4.0.0's polled login, its token chain and its headers, without ZCode's request-signing gateway; validated live end to end
 type: project
 scope: src/providers/oauth/zai*, providers/ui, shims/openaiShim/oauthProviderAuth, usage, commands/provider/doctor
 impact: functional
@@ -41,9 +41,15 @@ credential, and ZCode never sends it to api.z.ai.
   `/api/tags` with axios and no token, and gets 401s, as it does for every keyless OAuth profile.
 - BigModel (China) login is not ported.
 - Side queries are attributed `main_turn`, since ZCode's names for them were not captured.
+- The Kimi and xAI login hooks still keep `onAuthenticated` in their effect deps while ProviderManager
+  passes an inline `onConfigured`: the restart-on-re-render bug #377 fixed for Antigravity and this
+  branch fixed for Z.ai (`useZaiOAuthFlow.test.tsx`). The review saw the same shape there; not
+  reproduced or fixed on those two hooks.
 
 **Evidence:**
 - Wire doc: `docs/tech/zai-coding-plan/wire-format.md`.
 - Probe specs: `zaiOAuthCore.json` and `zaiOAuthUi.json`.
 - Live run on 2026-11-30 under `tui-probe` through mitmproxy: login, a prompt, `/provider doctor`
-  and `/usage`. The headers matched ZCode's capture hop for hop.
+  and `/usage`. The headers matched ZCode's capture hop for hop. Re-run after the review fixes with
+  `CLAUDIN_VENDOR_ANTHROPIC_WIRE=all`: request ids new per request, query/trace ids new per prompt.
+- PR #380 (opened 2026-11-30).

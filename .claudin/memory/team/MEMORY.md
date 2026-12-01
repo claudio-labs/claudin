@@ -3,6 +3,7 @@
 > Coding gotchas live in `.claudin/rules/`; this index holds state, decisions, refs.
 
 ## Decisions
+- [Gemini addendum levers 11-30](decisions/gemini-addendum-levers.md) — 2 killswitches off, A/B owed; gemini by model id
 - [Transcript UI round 11-24](decisions/transcript-ui-round-2026-11-24.md) — icons take the ●, no ⎿ in results
 - Ports: [Plandex](decisions/plandex-ports.md) · [CC 2.1.321](decisions/cc-2-1-321-parity-limits.md) · [CC 2.1.323](decisions/cc-2-1-323-commands-port.md) · [opencode MCP #372](decisions/opencode-mcp-ports.md) · [MCP v2 #373](decisions/mcp-2026-07-28.md)
 - opencode 11-28: [Responses, /anthropic, Converse](decisions/provider-wire-protocols-2026-11.md) · [4 REJECTED](decisions/opencode-integration-protocols-dropped.md)
@@ -62,8 +63,10 @@
 - [@opentelemetry/api bundled, not external (10-19)](decisions/opentelemetry-devdep-stubbed.md) — external crashed the binary
 
 ## Bugs
+- [Antigravity 429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — 4 verbatim lines; reworded for that host 12-01 + fail-fast
 - [ContainerTool background timeout never fires](bugs/container-background-timeout-never-fires.md) — not fixed
 - [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — no repro 11-10; CI green
+- [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — loopPrefix resume ×77; diff names vs main
 - [Gemini sits on the aggressive cache profile](bugs/gemini-cache-profile-aggressive.md) — A/B owed before retain
 - [Context audit 10-22: open findings](bugs/context-audit-2026-10-22-open-findings.md) — dead snip/collapse code
 - FIXED #302: [Image blocks pinned the clip frontier](bugs/clip-frontier-stalls-on-image-blocks.md) — "mutated at 14" still open
@@ -195,5 +198,6 @@
 - [Three code-graph siblings audited 08-17](code-graph-siblings-audited.md) — no measured win
 - [opencode (SST) feature gaps](opencode-sst-feature-gap-reference.md) — MCP 11-26 · [OAuth port queue](web-login-provider-port-queue.md) · [MCP SDK v2 probed](mcp-sdk-v2-verified-behaviors.md)
 - [Windsurf upstream reference](windsurf-upstream-reference.md) — opencode-windsurf-auth: wire + OAuth
+- [agy prompt + tools captured 11-30](antigravity-prompt-tools-capture.md) — listExperiments gates 10→15 tools
 - [mitmproxy recipe for Rust agent CLIs](mitmproxy-rust-binary-recipe.md) — three CA env vars
 - Devin RE [ARCHIVED 06-12](../../../docs/tech/devin-provider/README.md)

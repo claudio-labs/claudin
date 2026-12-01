@@ -19,6 +19,7 @@ import {
 import {
   _resetAntigravityAccountForTesting,
   AntigravityAuthError,
+  AntigravityRefusedError,
   antigravityApiError,
   ensureAntigravityAccount,
   fetchAntigravityCatalog,
@@ -234,6 +235,38 @@ describe('antigravityApiError', () => {
     const raw = antigravityApiError(429, 'not json', new Headers({ 'retry-after': '3' }))
     expect(raw.status).toBe(429)
     expect(raw.message).toContain('Antigravity API error 429: not json')
+  })
+
+  test('a bare 429 while the model still has quota is a refusal: thrown, final, not an APIError', () => {
+    const body =
+      '{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}'
+    const refused = () => antigravityApiError(429, body, new Headers(), { id: 'gemini-4-hydrogen-xhigh', quotaRemainingFraction: 0.986 })
+    expect(refused).toThrow(AntigravityRefusedError)
+    expect(refused).toThrow("Claude Code's wording")
+    const error = (() => {
+      try {
+        refused()
+      } catch (e) {
+        return e
+      }
+    })() as Error
+    expect(error).not.toBeInstanceOf(APIError)
+    expect(error.message).toContain('gemini-4-hydrogen-xhigh still has 99% of its quota')
+  })
+
+  test('a 429 stays an APIError when the quota is spent or unknown, or the body names a real limit', () => {
+    const bare =
+      '{"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}'
+    const almostSpent = antigravityApiError(429, bare, new Headers(), { id: 'm', quotaRemainingFraction: 0.02 })
+    expect(almostSpent).toBeInstanceOf(APIError)
+    expect(almostSpent.status).toBe(429)
+    expect(antigravityApiError(429, bare, new Headers(), { id: 'm' })).toBeInstanceOf(APIError)
+    // The shape of a real limit: a Reset and a RATE_LIMIT_EXCEEDED detail.
+    const limit =
+      '{"error":{"code":429,"message":"You have exhausted your capacity on this model. Resets in 0s.","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"RATE_LIMIT_EXCEEDED"}]}}'
+    expect(antigravityApiError(429, limit, new Headers(), { id: 'm', quotaRemainingFraction: 0.9 })).toBeInstanceOf(APIError)
+    // A 503 with the same words is not a 429 at all.
+    expect(antigravityApiError(503, bare, new Headers(), { id: 'm', quotaRemainingFraction: 0.9 })).toBeInstanceOf(APIError)
   })
 })
 

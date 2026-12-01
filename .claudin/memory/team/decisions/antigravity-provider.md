@@ -1,6 +1,6 @@
 ---
 name: antigravity-provider
-description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire (headers byte for byte, protojson order, labels, sessionId); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6; not yet validated live
+description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; since 12-01 the OAuth client pair is in source, and the login and the headers are validated live (18/18 agy's block) — the turn still 429s because Google blocks Claude Code's prompt sentences (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
 type: project
 scope: src/providers/shims/gemini/antigravity, src/providers/oauth/antigravity*, providers/ui, usage
 impact: functional
@@ -46,11 +46,13 @@ reversal covers Antigravity only. The gemini-cli Code Assist login stays rejecte
   signature_algorithms_cert (50). Behind HTTPS_PROXY the target TLS is the proxy agent's.
 - The OAuth client is the Antigravity IDE's installed-app client (`1071006060591-…`), with the scopes
   agy's binary carries and the redirect `localhost:51121/oauth-callback`. agy's own login was not
-  captured: it was already signed in. Its id and secret come from `ANTIGRAVITY_OAUTH_CLIENT_ID` /
-  `ANTIGRAVITY_OAUTH_CLIENT_SECRET`, never the source: GitHub push protection refused the commit that
-  had them (2026-11-30), and the user chose the env over allowing the secret. The values are the ones
-  agy's binary and opencode-antigravity-auth's `src/constants.ts` carry. Without them the sign-in fails
-  before listening, and a refresh fails with the same message.
+  captured: it was already signed in. Since 2026-12-01 the pair is **in source**
+  (`antigravityOAuthShared.ts`), as every copy of the app carries it (agy, opencode-antigravity-auth's
+  `src/constants.ts`): an installed-app client's secret is not confidential. `ANTIGRAVITY_OAUTH_CLIENT_ID`
+  / `ANTIGRAVITY_OAUTH_CLIENT_SECRET` replace both together; one alone is refused. Until 11-30 they came
+  only from the env, which GitHub push protection had forced (the user then chose the env; on 12-01 they
+  asked for the form that logs in like the CLI, and the pair went back into the source — the push
+  protection prompt is still owed once at push time).
 - Families (`gemini-4-hydrogen` with `-low…-xhigh`) show as one /model entry, and /effort picks the
   variant (`clampEffortToValues` over the family's levels). The backend resolves the session effort
   again after the catalog loads: on a process's first request the shim had clamped xhigh to high.
@@ -97,3 +99,38 @@ is one lower. `cassette.test.ts` asserts each of these divergences, so a change 
 
 **Not validated live:** a real Google login and a real request. The free plan lost Claude/GPT models on
 2026-11-30, so the Claude path rests on the cassettes captured the day before.
+
+**2026-11-30, evening — the sign-in, and the header check redone offline.**
+- The user reached the sign-in screen and got "needs the Antigravity app's OAuth client: set
+  ANTIGRAVITY_OAUTH_CLIENT_ID / _SECRET": the env was never set on this machine, and there is no
+  Antigravity (provider `gemini`) profile in `~/.claudin/config.json` (opencode-zen, codex, kimi,
+  openrouter, qwen local, anthropic, z.ai). The user's direction: "depois a gente ajusta o login" —
+  revisit the env decision; the natural fix is the pair in source (as agy and the public
+  `NoeFabris/opencode-antigravity-auth` carry it, `src/constants.ts`), which needs the secret allowed
+  once in GitHub push protection.
+- Reading the pair from the installed `agy` binary at runtime is **not viable**: the 281 MB binary holds
+  three client ids (`884354919052-…`, `1071006060591-…`, `1098991175725-…`) at ~111.57 MB and three
+  `GOCSPX-` secrets at ~110.78 MB — Go's string table, ~800 KB apart, no pairing by proximity.
+- Headers, offline, against `__fixtures__/header-blocks.json` (agy 1.5.20): `goHeaderBlock`
+  (`antigravityHttp.ts:83`) writes agy's six for every `v1internal:*` POST (Host, User-Agent,
+  Content-Length, Authorization, Content-Type, Accept-Encoding: gzip) and agy's four for a bodiless
+  GET; the userinfo call uses `Go-http-client/1.1`; today's agy UA is byte-identical to
+  `antigravityUserAgent('linux','x64')` (1.5.20, cl=1031873201). Still owed: the live byte-for-byte
+  write and the ClientHello, both behind the login.
+
+**2026-12-01 — validated live, and blocked by the prompt.**
+- Login: the user signed in through /provider → Google → Sign in with Google (Antigravity) with the
+  client in source: token exchange, userinfo, loadCodeAssist, fetchAvailableModels, fetchUserInfo,
+  listExperiments all 200; the profile `Google Antigravity` was created on `gemini-4-hydrogen`.
+- Headers, live: `scripts/bench/tokens/antigravity-header-log.py` (mitmdump, passes everything, logs
+  Google hosts' header blocks with the token redacted) + `compare-antigravity-headers.ts` — 18/18 of
+  claudin's requests byte for byte agy's block; the token exchange has no agy fixture (agy was signed
+  in) and goes with the client in the body and no Authorization, as Go's oauth2 writes it.
+- The turn 429'd: Google blocks Claude Code's prompt sentences —
+  [[antigravity-blocks-claude-code-prompt]]. **Decision (the user's, same day):** the four lines
+  are reworded for this host only (`prompts/antigravityWording.ts`, killswitch
+  `CLAUDIN_ANTIGRAVITY_PROMPT=0`), not an addendum — an addendum appends and the lines would still
+  go. Live after it: `-p` "ok" in 5 s, a Bash tool turn in 17 s. The addendum A/B can now run on
+  Antigravity. `--bare` cannot be used on this profile (the login is in the secure storage
+  `--bare` skips); headless runs go from a project whose active profile is Antigravity's.
+- The 11-30 "not validated live" above is superseded: the request is validated; what fails is content.

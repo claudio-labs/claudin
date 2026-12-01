@@ -96,6 +96,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { performance } from 'node:perf_hooks'
+import { homedir } from 'node:os'
 import picomatch from 'picomatch'
 import { parse as parseShell } from 'shell-quote'
 import { REPO_ROOT } from '../../repoRoot'
@@ -192,6 +193,8 @@ type Args = {
   proxy: boolean
   /** `thinking.display` the proxy forces on every request (--proxy-display). */
   proxyDisplay: string | null
+  /** `--profile=<id>`: the /provider profile every workspace is pinned to (see pinWorkspaces). */
+  profile: string | null
 }
 
 export type PhaseRun = {
@@ -340,6 +343,47 @@ function contentText(content: unknown): string {
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+/**
+ * `--profile=<id>` pins every arm's workspace to one /provider profile, the
+ * way /provider does it for a project: `projects[<git root>].activeProviderProfileId`
+ * in the developer's config.json. The workspaces are their own git repos, so
+ * the global active profile is what they would otherwise use, and a profile
+ * that only a project override selects (an OAuth login, say) is unreachable
+ * from here. Each key is written before its first run and removed in a
+ * `finally`; a SIGKILL between the two leaves the key behind, and it is
+ * harmless: the directory is gone with /tmp.
+ */
+function pinWorkspaces(ctx: RunContext, arms: readonly Arm[], reps: number): { run(): Promise<void>; release(): void } {
+  const { args, runDir } = ctx
+  if (!args.profile) return { run: async () => {}, release: () => {} }
+  const file = join(process.env.CLAUDIN_CONFIG_DIR ?? join(homedir(), '.claudin'), 'config.json')
+  const keys = arms.flatMap(arm => Array.from({ length: reps }, (_, i) => join(runDir, `${arm}-r${i + 1}`)))
+  const release = (): void => {
+    if (!existsSync(file)) return
+    const config = JSON.parse(readFileSync(file, 'utf8')) as { projects?: Record<string, unknown> }
+    let changed = false
+    for (const key of keys) {
+      if (config.projects && key in config.projects) {
+        delete config.projects[key]
+        changed = true
+      }
+    }
+    if (changed) writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
+  }
+  return {
+    release,
+    async run() {
+      const config = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { projects?: Record<string, unknown> }) : {}
+      config.projects ??= {}
+      for (const key of keys) {
+        config.projects[key] = { activeProviderProfileId: args.profile, activeModelForProject: args.model }
+      }
+      writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
+      console.log(`  workspaces pinned to profile ${args.profile} in ${file}`)
+    },
+  }
 }
 
 export function stamp(): string {
@@ -2533,6 +2577,7 @@ export function parseArgs(argv: string[]): Args {
     variants: [],
     proxy: false,
     proxyDisplay: null,
+    profile: null,
   }
   const variantSpecs: string[] = []
   const armArgSpecs: string[] = []
@@ -2555,6 +2600,7 @@ export function parseArgs(argv: string[]): Args {
     else if (k === '--gap') a.gapSec = Number(v)
     else if (k === '--timeout-min') a.timeoutMs = Number(v) * 60_000
     else if (k === '--replay') a.replay = v
+    else if (k === '--profile') a.profile = v
     else if (k === '--bin-claude') a.bins.claude = v
     else if (k === '--bin-claudindev') a.bins.claudindev = v
     else if (k === '--variant') variantSpecs.push(v)
@@ -2730,6 +2776,9 @@ async function main(): Promise<void> {
   if (proxy) console.log(`  recording proxy on 127.0.0.1:${proxy.port} → ${proxy.logDir}`)
   const ctx: RunContext = { args, runDir, graderDir, proxy }
   const runs: RunResult[] = []
+  const pin = pinWorkspaces(ctx, arms, args.reps)
+  try {
+  await pin.run()
   for (let rep = 1; rep <= args.reps; rep++) {
     if (args.sequential) {
       // Rotate who goes first, so the cold prefix is not always the same arm's.
@@ -2739,6 +2788,9 @@ async function main(): Promise<void> {
       runs.push(...(await Promise.all(arms.map(arm => runArm(arm, rep, ctx)))))
     }
     save(runDir, runs, meta)
+  }
+  } finally {
+    pin.release()
   }
   await proxy?.close()
 

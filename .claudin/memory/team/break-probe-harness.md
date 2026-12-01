@@ -48,6 +48,10 @@ genuinely **unreachable** lines, which are a documentation job, not a test defec
 (the 09-20 examples are in [[tier3-file-split-history]]).
 
 **Trap (2026-10-10):** a `replace` that leaves a syntax error (deleting the `if` before an `else`) can hang `bun test` instead of failing it, and break-probe has no timeout: the run sat 20 min until the child was killed by hand. Keep every replacement parseable (`if (x) void 0`, not an empty line), and wrap long runs in `timeout`.
+The same hang comes from a test whose fake clock never moves (2026-11-30, `zaiOAuth.test.ts`): with
+`now: () => 0` and a no-op `sleep`, a probe that removes a poll loop's exit loops forever, and the spec
+sat 30 min on its third probe. Give fake sleeps a clock they advance, so a missed exit ends at the
+deadline and goes red.
 
 **Stale specs on main (2026-11-24).** Re-running the 11 specs that read the Codex catalog,
 effort and context files found 5 probes refused, all already stale on `main`:

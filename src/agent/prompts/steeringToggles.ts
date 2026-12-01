@@ -205,3 +205,16 @@ export function isBashPrefixShapesEnabled(): boolean {
 export function isGeminiBatchEditsEnabled(): boolean {
   return isEnvTruthy(process.env.CLAUDIN_GEMINI_BATCH_EDITS)
 }
+
+/**
+ * `CLAUDIN_ANTIGRAVITY_PROMPT=0`: the killswitch for the Antigravity wording
+ * (antigravityWording.ts) — the four system-prompt lines reworded because
+ * Google's Code Assist backend refuses Claude Code's sentences with a 429.
+ * Default ON, since without it an Antigravity profile cannot complete a turn;
+ * `=0` restores the upstream sentences there, for the day the block is gone
+ * or the wording is under suspicion. The base-URL half of the gate is read
+ * beside the wording, not here: this file is process-constant env only.
+ */
+export function isAntigravityPromptRewriteEnabled(): boolean {
+  return !isEnvDefinedFalsy(process.env.CLAUDIN_ANTIGRAVITY_PROMPT)
+}

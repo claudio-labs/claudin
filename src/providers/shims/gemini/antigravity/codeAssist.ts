@@ -34,6 +34,7 @@ import {
   parseAntigravityCatalog,
   setAntigravityCatalog,
   type AntigravityCatalog,
+  type AntigravityModel,
 } from 'src/providers/shims/gemini/antigravity/catalog.js'
 import {
   ANTIGRAVITY_BASE_URL,
@@ -45,6 +46,16 @@ import { ClaudeError } from 'src/shared/errors.js'
 
 /** Not an APIError on purpose: withRetry retries every 401, and this one is final. */
 export class AntigravityAuthError extends ClaudeError {}
+
+/**
+ * A 429 that is not a quota, so it is final like the auth error: RESOURCE_EXHAUSTED
+ * with no `details` while the model's window still has quota. Google answers this
+ * to a request it refuses outright — to a system prompt carrying Claude Code's
+ * sentences (2026-12-01) — and it never clears by waiting; a real limit comes as
+ * "You have exhausted your capacity on this model. Resets in …" with a
+ * RATE_LIMIT_EXCEEDED detail, and stays an APIError the retry layer handles.
+ */
+export class AntigravityRefusedError extends ClaudeError {}
 
 const NOT_SIGNED_IN = 'Antigravity is not signed in. Run /provider and choose Google → Antigravity.'
 const SESSION_EXPIRED =
@@ -128,9 +139,29 @@ export async function postCodeAssist(
 }
 
 const TOS_RE = /TOS_VIOLATION|violation of Terms of Service/i
+const QUOTA_LEFT_FLOOR = 0.05
 
-/** An error answer as the APIError the shim layer expects; Google's ToS block named as such. */
-export function antigravityApiError(status: number, text: string, headers: Headers): APIError {
+export type AntigravityQuota = Partial<Pick<AntigravityModel, 'id' | 'quotaRemainingFraction'>>
+
+function isBareResourceExhausted(parsed: object | undefined): boolean {
+  const error = parsed && typeof parsed === 'object' && 'error' in parsed ? (parsed.error as unknown) : undefined
+  if (!error || typeof error !== 'object') return false
+  const { status, details } = error as { status?: unknown; details?: unknown }
+  return status === 'RESOURCE_EXHAUSTED' && !Array.isArray(details)
+}
+
+/**
+ * An error answer as the APIError the shim layer expects; Google's ToS block
+ * named as such. A bare 429 while `quota` shows quota left is thrown from here
+ * as an AntigravityRefusedError instead — every caller `throw`s the return, and
+ * an APIError with a 429 would be retried as a quota.
+ */
+export function antigravityApiError(
+  status: number,
+  text: string,
+  headers: Headers,
+  quota: AntigravityQuota = {},
+): APIError {
   let parsed: object | undefined
   try {
     parsed = JSON.parse(text) as object
@@ -140,6 +171,19 @@ export function antigravityApiError(status: number, text: string, headers: Heade
   if (status === 403 && TOS_RE.test(text)) {
     // No body object: APIError would show only its message and drop this one.
     return APIError.generate(status, undefined, `Google suspended Antigravity for this account ${status}: ${text}`, headers)
+  }
+  if (
+    status === 429 &&
+    quota.quotaRemainingFraction !== undefined &&
+    quota.quotaRemainingFraction > QUOTA_LEFT_FLOOR &&
+    isBareResourceExhausted(parsed)
+  ) {
+    const left = Math.round(quota.quotaRemainingFraction * 100)
+    throw new AntigravityRefusedError(
+      `Antigravity refused the request (429 RESOURCE_EXHAUSTED, no retry hint) while ${quota.id ?? 'the model'} still has ${left}% of its quota: ` +
+        "not a quota, and retrying will not clear it. Google answers this to a prompt it recognizes as another agent's — " +
+        "Claude Code's wording in the system prompt.",
+    )
   }
   return APIError.generate(status, parsed, `Antigravity API error ${status}: ${text}`, headers)
 }

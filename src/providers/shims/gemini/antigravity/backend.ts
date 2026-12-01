@@ -107,7 +107,12 @@ export async function performAntigravityRequest(
     deps,
   )
   if (!response.ok) {
-    throw antigravityApiError(response.status, await response.text().catch(() => 'unknown error'), response.headers)
+    throw antigravityApiError(
+      response.status,
+      await response.text().catch(() => 'unknown error'),
+      response.headers,
+      model ?? { id: modelId },
+    )
   }
   return {
     response: params.stream ? unwrapAntigravityStream(response) : await collapseAntigravityStream(response),

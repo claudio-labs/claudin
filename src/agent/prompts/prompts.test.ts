@@ -2,6 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'crypto'
 import { readFileSync } from 'fs'
 import {
+  ANTIGRAVITY_PASTED_CONTENT_HARNESS_BULLET,
+  ANTIGRAVITY_REMINDER_HARNESS_BULLET,
+} from 'src/agent/prompts/antigravityWording.js'
+import {
   ACT_ON_WHAT_YOU_KNOW_SECTION,
   CORRECTIONS_SECTION,
   CURL_FORM_STRING_ENV_ITEM,
@@ -80,6 +84,16 @@ describe('getHarnessSection', () => {
     expect(items[2]).toStartWith('The system may send updates')
     expect(items[3]).toBe(PASTED_CONTENT_HARNESS_BULLET)
     expect(PASTED_CONTENT_HARNESS_BULLET).toStartWith('Text inside <pasted_content> tags was pasted')
+  })
+
+  test('the Antigravity wording swaps exactly the two bullets Google refuses, in place', () => {
+    const upstream = buildHarnessItems(true, true)
+    const antigravity = buildHarnessItems(true, true, true)
+    expect(antigravity).toHaveLength(upstream.length)
+    expect(antigravity[2]).toBe(ANTIGRAVITY_REMINDER_HARNESS_BULLET)
+    expect(antigravity[3]).toBe(ANTIGRAVITY_PASTED_CONTENT_HARNESS_BULLET)
+    expect(antigravity.filter((item, i) => i !== 2 && i !== 3)).toEqual(upstream.filter((item, i) => i !== 2 && i !== 3))
+    expect(upstream).not.toContain(ANTIGRAVITY_REMINDER_HARNESS_BULLET)
   })
 })
 
@@ -836,8 +850,8 @@ describe('request-count levers', () => {
       // The lean path is assembled inside getSystemPrompt, which a test cannot
       // render with the v2 shape (feature() is stubbed); pin its call instead.
       const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
-      expect(src).toContain('buildHarnessItems(false, isResponseChainsEnabled())')
-      expect(src).toContain('buildHarnessItems(toolBatching, isResponseChainsEnabled())')
+      expect(src).toContain('buildHarnessItems(false, isResponseChainsEnabled(), antigravity)')
+      expect(src).toContain('buildHarnessItems(toolBatching, isResponseChainsEnabled(), antigravity)')
     })
   })
 

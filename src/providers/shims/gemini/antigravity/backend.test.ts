@@ -5,7 +5,10 @@ import { resetGlobalConfigForTests, saveGlobalConfig } from 'src/platform/config
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 import type { ResolvedProviderRequest } from 'src/providers/presets/providerConfig.js'
 import { performAntigravityRequest } from 'src/providers/shims/gemini/antigravity/backend.js'
-import { _resetAntigravityAccountForTesting } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
+import {
+  AntigravityRefusedError,
+  _resetAntigravityAccountForTesting,
+} from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import {
   _resetAntigravityConversationsForTesting,
   ANTIGRAVITY_BASE_URL,
@@ -265,9 +268,37 @@ describe('performAntigravityRequest: what it hands back', () => {
     })
   })
 
-  test('an error answer is an APIError with the status and the body', async () => {
+  test('a bare 429 while the model has quota is a final refusal, not an APIError for the retry layer', async () => {
     const { deps } = fakeCodeAssist({
-      stream: () => Response.json({ error: { code: 429, message: 'Resource exhausted', status: 'RESOURCE_EXHAUSTED' } }, { status: 429 }),
+      stream: () =>
+        Response.json(
+          { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } },
+          { status: 429 },
+        ),
+    })
+    const error = (await performAntigravityRequest({ request: requestFor('gemini-4-hydrogen'), params: params() }, deps).catch(
+      (e: unknown) => e,
+    )) as Error
+    // The fixture's hydrogen models carry 89% of their window left.
+    expect(error).toBeInstanceOf(AntigravityRefusedError)
+    expect(error).not.toBeInstanceOf(APIError)
+    expect(error.message).toContain('gemini-4-hydrogen-high still has 89% of its quota')
+  })
+
+  test('an error answer that names a limit is an APIError with the status and the body', async () => {
+    const { deps } = fakeCodeAssist({
+      stream: () =>
+        Response.json(
+          {
+            error: {
+              code: 429,
+              message: 'You have exhausted your capacity on this model. Resets in 0s.',
+              status: 'RESOURCE_EXHAUSTED',
+              details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'RATE_LIMIT_EXCEEDED' }],
+            },
+          },
+          { status: 429 },
+        ),
     })
     const error = (await performAntigravityRequest({ request: requestFor('gemini-4-hydrogen'), params: params() }, deps).catch(
       (e: unknown) => e,
@@ -276,9 +307,16 @@ describe('performAntigravityRequest: what it hands back', () => {
     expect(error.status).toBe(429)
     // A JSON body is kept as the error object (Google's quota rules read its
     // shape), and APIError then writes its message from it, not from ours.
-    expect(error.error).toEqual({ error: { code: 429, message: 'Resource exhausted', status: 'RESOURCE_EXHAUSTED' } })
+    expect(error.error).toEqual({
+      error: {
+        code: 429,
+        message: 'You have exhausted your capacity on this model. Resets in 0s.',
+        status: 'RESOURCE_EXHAUSTED',
+        details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'RATE_LIMIT_EXCEEDED' }],
+      },
+    })
     expect(error.message).toContain('429')
-    expect(error.message).toContain('Resource exhausted')
+    expect(error.message).toContain('exhausted your capacity')
   })
 
   test("a 403 TOS_VIOLATION names Google's suspension", async () => {

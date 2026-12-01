@@ -29,6 +29,12 @@ import { getScratchpadDir } from 'src/agent/scratchpad.js'
 import { getMarketingNameForModel } from 'src/providers/model/model.js'
 import { clearSystemPromptSections } from 'src/agent/prompts/systemPromptSections.js'
 import { WORKTREE_STASH_WARNING } from 'src/shared/constants/worktreeSafety.js'
+import {
+  ANTIGRAVITY_PASTED_CONTENT_HARNESS_BULLET,
+  ANTIGRAVITY_REMINDER_HARNESS_BULLET,
+  BLOCKED_UPSTREAM_SENTENCES,
+} from 'src/agent/prompts/antigravityWording.js'
+import { CYBER_RISK_INSTRUCTION } from 'src/agent/prompts/cyberRiskInstruction.js'
 import type { Tools } from 'src/tools/Tool.js'
 import type { Command } from 'src/shared/types/command.js'
 import type { OutputStyleConfig } from 'src/agent/outputStyles/outputStyles.js'
@@ -36,6 +42,7 @@ import {
   LEAN_TURN_DISCIPLINE_SECTION,
   PRIVACY_SECTION,
   PRONOUNS_SECTION,
+  REMINDER_HARNESS_BULLET,
   SYSTEM_PROMPT_DYNAMIC_BOUNDARY,
   SYSTEM_PROMPT_SESSION_MARKER,
   buildHarnessItems,
@@ -79,6 +86,7 @@ const ENV_KEYS = [
   'CLAUDIN_DISABLE_GLOBAL_CACHE_SCOPE',
   'CLAUDIN_DISABLE_EXPERIMENTAL_BETAS',
   'CLAUDIN_RESPONSE_CHAINS',
+  'CLAUDIN_ANTIGRAVITY_PROMPT',
   'CLAUDIN_SUBAGENT_NOTES',
   'CLAUDIN_SUBAGENT_BATCHING',
   'CLAUDIN_DISABLE_BACKGROUND_TASKS',
@@ -300,6 +308,61 @@ describe('getSystemPrompt — output style', () => {
     outputStyleSpy.mockResolvedValue({ ...STYLE, keepCodingInstructions: true })
     const parts = await getSystemPrompt(ALL_TOOLS, FULL_MODEL)
     expect(parts.some(p => p.startsWith('Write code that reads like'))).toBe(true)
+  })
+})
+
+describe('getSystemPrompt — the Antigravity wording', () => {
+  // The spy is the one beforeAll installed on tryGetActiveProvider; the
+  // profile's base URL is all the gate reads. Read per call: at describe time
+  // the export is still the real function.
+  const tryGet = () => activeProvider.tryGetActiveProvider as unknown as ReturnType<typeof spyOn>
+  const ANTIGRAVITY = { baseUrl: 'https://daily-cloudcode-pa.googleapis.com/v1internal' } as unknown as ReturnType<
+    typeof activeProvider.tryGetActiveProvider
+  >
+
+  test('an Antigravity profile gets none of the four refused sentences, and the intro and harness in their place', async () => {
+    tryGet().mockReturnValue(ANTIGRAVITY)
+    try {
+      const parts = await getSystemPrompt(ALL_TOOLS, FULL_MODEL)
+      const text = parts.join('\n')
+      for (const blocked of BLOCKED_UPSTREAM_SENTENCES) expect(text).not.toContain(blocked)
+      expect(text).not.toContain(CYBER_RISK_INSTRUCTION)
+      expect(parts[0]).toContain('helps the user with software engineering work in this repository.')
+      expect(parts[0]).toContain('Never defeat or bypass an access control')
+      expect(parts[1]).toContain(ANTIGRAVITY_REMINDER_HARNESS_BULLET)
+      expect(parts[1]).toContain(ANTIGRAVITY_PASTED_CONTENT_HARNESS_BULLET)
+      // Everything else is the prompt any other provider gets.
+      tryGet().mockReturnValue(null)
+      const upstream = await getSystemPrompt(ALL_TOOLS, FULL_MODEL)
+      expect(parts.slice(2)).toEqual(upstream.slice(2))
+    } finally {
+      tryGet().mockReturnValue(null)
+    }
+  })
+
+  test('CLAUDIN_ANTIGRAVITY_PROMPT=0 restores the upstream sentences on Antigravity', async () => {
+    process.env.CLAUDIN_ANTIGRAVITY_PROMPT = '0'
+    tryGet().mockReturnValue(ANTIGRAVITY)
+    try {
+      const parts = await getSystemPrompt(ALL_TOOLS, FULL_MODEL)
+      expect(parts[0]).toContain('You are an interactive agent that helps users with software engineering tasks.')
+      expect(parts[0]).toContain(CYBER_RISK_INSTRUCTION)
+      expect(parts[1]).toContain(REMINDER_HARNESS_BULLET)
+    } finally {
+      tryGet().mockReturnValue(null)
+    }
+  })
+
+  test('with an output style the Antigravity intro keeps the style sentence', async () => {
+    outputStyleSpy.mockResolvedValue({ ...STYLE, keepCodingInstructions: false })
+    tryGet().mockReturnValue(ANTIGRAVITY)
+    try {
+      const parts = await getSystemPrompt(ALL_TOOLS, FULL_MODEL)
+      expect(parts[0]).toContain('You are an interactive agent that helps the user according to your "Output Style" below')
+      expect(parts[0]).not.toContain('software engineering tasks')
+    } finally {
+      tryGet().mockReturnValue(null)
+    }
   })
 })
 
