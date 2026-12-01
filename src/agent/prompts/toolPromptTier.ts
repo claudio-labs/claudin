@@ -15,6 +15,8 @@ import { getFamilyForLogging, type ModelFamily } from 'src/agent/prompts/familyA
 // `default` (unknown OpenAI-compatible models) is intentionally verbose: an
 // unrecognized model is treated as weak and gets the guardrails. A capable but
 // unrecognized model merely pays a few extra tokens — no behavioral risk.
+// `gemini` covers Gemini behind an OpenAI-compatible proxy too (OpenRouter,
+// Novita, Groq: matched by model id since 2026-11-30), so those got lean then.
 //
 // This Record is the exhaustiveness guard: it must list EVERY ModelFamily, so
 // adding a family to the union in familyAddendums/index.ts fails compilation

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import {
   GEMINI_ADDENDUM,
@@ -10,9 +10,18 @@ import { getSimpleCommandPrefix } from 'src/tools/BashTool/bashPermissions/prefi
 import { COMMAND_SUBSTITUTION_PATTERNS } from 'src/tools/BashTool/bashSecurity/validators/injection.js'
 
 const VARS = ['CLAUDIN_BASH_PREFIX_SHAPES', 'CLAUDIN_GEMINI_BATCH_EDITS'] as const
+const saved = VARS.map(name => [name, process.env[name]] as const)
 
-afterEach(() => {
+// Cleared before each test, not trusted from the shell: "unset" is a case here.
+beforeEach(() => {
   for (const name of VARS) delete process.env[name]
+})
+
+afterAll(() => {
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
 })
 
 describe('getGeminiAddendum', () => {

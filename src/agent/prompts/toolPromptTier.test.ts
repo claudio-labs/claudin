@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import type { ModelFamily } from 'src/agent/prompts/familyAddendums/index.js'
+import { getModelFamily, type ModelFamily } from 'src/agent/prompts/familyAddendums/index.js'
 import {
   getForcedToolPromptTier,
   isLeanFamily,
@@ -29,6 +29,15 @@ describe('isLeanFamily', () => {
     expect([...lean, ...verbose].sort()).toEqual(
       ['anthropic', 'codex', 'default', 'gemini', 'glm', 'kimi', 'openai-reasoning'],
     )
+  })
+
+  // GEMINI_MODEL_RE (2026-11-30) gives Gemini behind an OpenAI-compatible
+  // proxy the gemini family, and the tier comes with it: lean, where the
+  // `default` family it had before was verbose.
+  it('Gemini behind an OpenAI-compatible proxy takes the lean tier with its family', () => {
+    const family = getModelFamily('openai', 'google/gemini-2.5-pro', 'https://openrouter.ai/api/v1')
+    expect(family).toBe('gemini')
+    expect(isLeanFamily(family)).toBe(true)
   })
 })
 
