@@ -22,7 +22,7 @@ src/
 │   ├── context/ (16)            ← token accounting + context-window math. Three things carry
 │   │                              this name: agent/context.ts (prompt blocks), agent/context/
 │   │                              (accounting), terminal/contexts/ (React providers)
-│   ├── prompts/ (31)            ← prompts.ts (the system prompt), familyAddendums/, steeringToggles
+│   ├── prompts/ (36)            ← prompts.ts (the system prompt), familyAddendums/, steeringToggles
 │   ├── repl/ (42)               ← REPL.tsx (main loop), controllers/, ui/ (8), replLauncher
 │   ├── ui/ (183)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
 │   ├── tools/ (37)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
