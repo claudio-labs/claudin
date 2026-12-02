@@ -26,7 +26,8 @@
  *
  * A wait also ends as `failing` when its poll cannot succeed: the same error
  * from a non-zero exit, `FAILING_POLLS` polls in a row, that names a mistake
- * in the command itself (`PERMANENT_FAILURE_RE`). In the 11-29..12-01 census a
+ * in the command itself (`PERMANENT_FAILURE_RE`) on the first or last line of
+ * the output. In the 11-29..12-01 census a
  * `gh … --jq` filter with a jq compile error polled 49 times over 25 minutes
  * to its timeout, and the status never said the poll exited non-zero; it now
  * names the last poll's exit code. A refused connection or a file not there
@@ -160,9 +161,17 @@ async function runOnce(
   }
 }
 
-/** Whether a failed poll's output names an error no later poll can fix. */
+/**
+ * Whether a failed poll's output names an error no later poll can fix, on
+ * its first or last line: a command that rejects its arguments says so first
+ * (cobra prints its usage after), one that dies on it says so last (jq sums
+ * up with `1 compile error`). Stdout and stderr share one file, so a line in
+ * between is the log the poll prints, whose program may still finish.
+ */
 function isPermanentFailure(text: string): boolean {
-  return PERMANENT_FAILURE_RE.test(text)
+  const lines = text.split('\n').filter(line => line.trim() !== '')
+  if (lines.length === 0) return false
+  return PERMANENT_FAILURE_RE.test(lines[0]!) || PERMANENT_FAILURE_RE.test(lines[lines.length - 1]!)
 }
 
 function formatStatus(output: Output): string {
