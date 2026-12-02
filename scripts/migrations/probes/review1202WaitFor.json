@@ -1,0 +1,30 @@
+{
+  "test": [
+    "src/tools/WaitForTool/WaitForTool.logLines.test.ts",
+    "src/tools/WaitForTool/WaitForTool.test.ts"
+  ],
+  "source": "src/tools/WaitForTool/WaitForTool.ts",
+  "probes": [
+    {
+      "name": "WaitFor: an error anywhere in the output counts again",
+      "find": "  const lines = text.split('\\n').filter(line => line.trim() !== '')\n  if (lines.length === 0) return false\n  return PERMANENT_FAILURE_RE.test(lines[0]!) || PERMANENT_FAILURE_RE.test(lines[lines.length - 1]!)\n",
+      "replace": "  return PERMANENT_FAILURE_RE.test(text)\n"
+    },
+    {
+      "name": "WaitFor: only the last line counts",
+      "find": "  return PERMANENT_FAILURE_RE.test(lines[0]!) || PERMANENT_FAILURE_RE.test(lines[lines.length - 1]!)\n",
+      "replace": "  return PERMANENT_FAILURE_RE.test(lines[lines.length - 1]!)\n"
+    },
+    {
+      "name": "WaitFor: only the first line counts",
+      "find": "  return PERMANENT_FAILURE_RE.test(lines[0]!) || PERMANENT_FAILURE_RE.test(lines[lines.length - 1]!)\n",
+      "replace": "  return PERMANENT_FAILURE_RE.test(lines[0]!)\n"
+    },
+    {
+      "name": "control: rewording the edge-line comment",
+      "expect": "green",
+      "find": " * between is the log the poll prints, whose program may still finish.\n",
+      "replace": " * between belongs to the log the poll prints, whose program may still finish.\n"
+    }
+  ]
+}

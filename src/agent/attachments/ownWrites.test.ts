@@ -386,6 +386,37 @@ describe('refreshOwnWrites: a read file the call renamed', () => {
     }
   })
 
+  test("a sibling that cannot be stat'ed is passed over, not the whole look", async () => {
+    const sub = join(dir, 'rename-stat-error')
+    mkdirSync(sub)
+    const from = join(sub, 'old.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, await wholeRead(from))
+    const startedAt = Date.now()
+    const broken = join(sub, 'a-broken.ts')
+    writeFileSync(broken, 'x\n')
+    const to = join(sub, 'z-new.ts')
+    renameSync(from, to)
+    // The broken sibling is listed first, whatever order the filesystem keeps.
+    const real = getFsImplementation()
+    setFsImplementation({
+      ...real,
+      async readdir(p: string) {
+        return (await real.readdir(p)).sort((a, b) => a.name.localeCompare(b.name))
+      },
+      async stat(p: string) {
+        if (p === broken) throw Object.assign(new Error(`EIO: ${p}`), { code: 'EIO' })
+        return real.stat(p)
+      },
+    })
+    try {
+      expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([to])
+    } finally {
+      setOriginalFsImplementation()
+    }
+  })
+
   test('two vanished reads with the same bytes and mtime: one adopts the file', async () => {
     const sub = join(dir, 'rename-twice')
     mkdirSync(sub)

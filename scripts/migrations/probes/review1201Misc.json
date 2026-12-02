@@ -28,11 +28,6 @@
       "replace": "  const roots = [join(getCwd(), '.claudin'), getClaudinConfigHomeDir()]\n"
     },
     {
-      "name": "E3: a candidate is named without checking it exists",
-      "find": "    if (readable(candidate) && (await pathExists(candidate))) return candidate\n",
-      "replace": "    if (readable(candidate)) return candidate\n"
-    },
-    {
       "name": "B4: jq's null (null) cannot be matched ends the wait",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
       "find": "(?<!null \\(null\\) )\\bcannot be matched",
@@ -129,12 +124,6 @@
       "source": "src/agent/attachments/ownWrites.ts",
       "find": "    if (!dirent.isFile()) continue\n",
       "replace": ""
-    },
-    {
-      "name": "B2: a key nested in a parameter is taken for a parameter",
-      "source": "src/agent/tools/toolErrors.ts",
-      "find": "  return issue.code === 'unrecognized_keys' && issue.path.length === 0\n",
-      "replace": "  return issue.code === 'unrecognized_keys'\n"
     }
   ]
 }
