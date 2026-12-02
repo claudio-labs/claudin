@@ -57,6 +57,13 @@
  * one directory. No read is granted that the model did not make: it saw
  * exactly those bytes. A move to another directory is not followed.
  *
+ * The look costs a stat per sibling, and it runs for every vanished entry —
+ * a plain `rm` included, since nothing tells the two apart before it. So it
+ * is skipped in a directory past `RENAME_SCAN_MAX_ENTRIES`, a sibling that
+ * cannot be stat'ed or read is passed over, and one file is adopted by one
+ * entry at most: two vanished reads with the same bytes and mtime cannot
+ * both have become it.
+ *
  * ## A child's writes
  *
  * A child (a sub-agent, a memory fork) settles into its own copy of the read
@@ -101,6 +108,15 @@ import type { Tool } from 'src/tools/Tool.js'
  * quick Write goes unrecorded and its parent gets the diff note.
  */
 const MTIME_CLOCK_SLACK_MS = 10
+
+/**
+ * The most entries a directory may hold for a vanished read to be looked for
+ * in it. Past it the scan is a stat storm for a guess — the entry is dropped
+ * as before. The largest tracked directory across twelve local projects held
+ * 628 sources (an icon-asset folder, 1,089, was the one above), so 1,000
+ * covers where code is renamed and bounds one look at ~1k stats.
+ */
+export const RENAME_SCAN_MAX_ENTRIES = 1_000
 
 function isOwnWritesEnabled(): boolean {
   return !isEnvDefinedFalsy(process.env.CLAUDIN_OWN_WRITES)
@@ -183,8 +199,8 @@ export async function refreshOwnWrites(
 ): Promise<OwnWrites> {
   if (!isOwnWritesEnabled()) return NONE
   // Collected in the cache's order, not in the order the stats come back.
-  const refreshed = await Promise.all(
-    changedFileCandidates(readFileState).map(async ([cacheKey, state]): Promise<Refreshed | null> => {
+  const settled = await Promise.all(
+    changedFileCandidates(readFileState).map(async ([cacheKey, state]): Promise<Refreshed | Vanished | null> => {
       // A marker or an outline: the write tools refuse it whatever the disk holds.
       if (state.isPartialView || state.refreshFailed) return null
       const path = expandPath(cacheKey)
@@ -194,16 +210,26 @@ export async function refreshOwnWrites(
         await adoptWrittenEntry(cacheKey, path, state, mtime, readFileState)
         return { path }
       } catch (err) {
-        if (isENOENT(err) && !isRangeEntry(state)) {
-          return followRename(cacheKey, path, state, startedAt, readFileState)
-        }
+        if (isENOENT(err) && !isRangeEntry(state)) return { vanished: { cacheKey, path, state } }
         // Deleted, or grown past the cap: the watcher evicts or marks it on its next pass.
         if (!isENOENT(err) && !(err instanceof FileTooLargeError)) logError(err)
         return null
       }
     }),
   )
-  const found = refreshed.filter((entry): entry is Refreshed => entry !== null)
+  const found = settled.filter((entry): entry is Refreshed => entry !== null && !('vanished' in entry))
+  // One at a time and in the cache's order, after every refresh: a file
+  // another entry already holds, or one an earlier vanished read just took,
+  // is never adopted twice.
+  const claimed = new Set(found.map(entry => entry.path))
+  for (const entry of settled) {
+    if (entry === null || !('vanished' in entry)) continue
+    const renamed = await followRename(entry.vanished, startedAt, readFileState, claimed)
+    if (renamed) {
+      claimed.add(renamed.path)
+      found.push(renamed)
+    }
+  }
   if (found.length === 0) return NONE
   found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const changed = found.map(entry => entry.path)
@@ -220,6 +246,7 @@ export async function refreshOwnWrites(
 }
 
 type Refreshed = { readonly path: string; readonly renamedFrom?: string }
+type Vanished = { readonly vanished: { readonly cacheKey: string; readonly path: string; readonly state: FileState } }
 
 /**
  * Moves a whole-file entry whose file vanished to the file it was renamed to
@@ -228,38 +255,48 @@ type Refreshed = { readonly path: string; readonly renamedFrom?: string }
  * `file_unchanged` stub never stands for a Read of a name the model never read.
  */
 async function followRename(
-  cacheKey: string,
-  path: string,
-  state: FileState,
+  { cacheKey, path, state }: Vanished['vanished'],
   startedAt: number,
   readFileState: FileStateCache,
+  claimed: ReadonlySet<string>,
 ): Promise<Refreshed | null> {
   const fs = getFsImplementation()
   const dir = dirname(path)
+  let dirents
   try {
-    for (const dirent of await fs.readdir(dir)) {
-      if (!dirent.isFile()) continue
-      const candidate = join(dir, dirent.name)
-      if (candidate === path) continue
+    dirents = await fs.readdir(dir)
+  } catch (err) {
+    // Fail open: the watcher drops the vanished entry, as before.
+    if (!isENOENT(err)) logError(err)
+    return null
+  }
+  if (dirents.length > RENAME_SCAN_MAX_ENTRIES) return null
+  for (const dirent of dirents) {
+    if (!dirent.isFile()) continue
+    const candidate = join(dir, dirent.name)
+    if (candidate === path || claimed.has(candidate)) continue
+    let content
+    try {
       const stats = await fs.stat(candidate)
       // rename(2) keeps the mtime and moves the ctime: the file was the entry's, renamed under the call.
       if (Math.floor(stats.mtimeMs) !== state.timestamp) continue
       if (stats.ctimeMs < startedAt - MTIME_CLOCK_SLACK_MS) continue
-      const content = await readAdoptedContent(candidate)
-      if (content !== state.content) continue
-      readFileState.delete(cacheKey)
-      readFileState.set(candidate, {
-        content,
-        timestamp: state.timestamp,
-        offset: undefined,
-        limit: undefined,
-        dedupExempt: true,
-      })
-      return { path: candidate, renamedFrom: path }
+      content = await readAdoptedContent(candidate)
+    } catch (err) {
+      // This sibling only: gone since the listing, unreadable, or too large to be the read.
+      if (!isENOENT(err) && !(err instanceof FileTooLargeError)) logError(err)
+      continue
     }
-  } catch (err) {
-    // Fail open: the watcher drops the vanished entry, as before.
-    if (!isENOENT(err) && !(err instanceof FileTooLargeError)) logError(err)
+    if (content !== state.content) continue
+    readFileState.delete(cacheKey)
+    readFileState.set(candidate, {
+      content,
+      timestamp: state.timestamp,
+      offset: undefined,
+      limit: undefined,
+      dedupExempt: true,
+    })
+    return { path: candidate, renamedFrom: path }
   }
   return null
 }

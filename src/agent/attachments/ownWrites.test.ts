@@ -1,6 +1,17 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { refreshChangedFile } from 'src/agent/attachments/changedFile.js'
@@ -11,9 +22,15 @@ import {
   type FileState,
   READ_FILE_STATE_CACHE_SIZE,
 } from 'src/shared/fs/fileStateCache.js'
+import { getFsImplementation, setFsImplementation, setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { getEmptyToolPermissionContext } from 'src/tools/Tool.js'
-import { type FileChangingTool, refreshOwnWrites, settleOwnWrites } from 'src/agent/attachments/ownWrites.js'
+import {
+  type FileChangingTool,
+  RENAME_SCAN_MAX_ENTRIES,
+  refreshOwnWrites,
+  settleOwnWrites,
+} from 'src/agent/attachments/ownWrites.js'
 import { readFileInRange } from 'src/shared/fs/readFileInRange.js'
 
 const FLAG = 'CLAUDIN_OWN_WRITES'
@@ -267,6 +284,156 @@ describe('refreshOwnWrites: a read file the call renamed', () => {
     const startedAt = Date.now() + 1_000
 
     expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
+  })
+
+  test('a plain rm is not a rename, even beside an older copy of the same bytes and mtime', async () => {
+    const sub = join(dir, 'rename-rm')
+    mkdirSync(sub)
+    const from = join(sub, 'old.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const copy = join(sub, 'copy.ts')
+    writeFileSync(copy, 'export const a = 1\n')
+    utimesSync(copy, getFileModificationTime(from) / 1000, getFileModificationTime(from) / 1000)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, await wholeRead(from))
+    // The copy was made, and dated, before the call.
+    const startedAt = Date.now() + 1_000
+    rmSync(from)
+
+    expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
+    expect(ctx.readFileState.get(copy)).toBeUndefined()
+  })
+
+  test('a link to the renamed file is not a file of the directory', async () => {
+    // The file moved away (not followed); a symlink to it is all that is left
+    // beside the old name, and stat follows it to the file's own mtime and bytes.
+    const sub = join(dir, 'rename-link')
+    mkdirSync(join(sub, 'elsewhere'), { recursive: true })
+    const from = join(sub, 'old.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    ctx.readFileState.set(from, await wholeRead(from))
+    const startedAt = Date.now()
+    renameSync(from, join(sub, 'elsewhere', 'old.ts'))
+    symlinkSync(join(sub, 'elsewhere', 'old.ts'), join(sub, 'link.ts'))
+
+    expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
+  })
+
+  test('the vanished name itself, back in the listing, is not its own rename', async () => {
+    // A file that is missing when the entry is checked and listed a moment
+    // later — written back with the same bytes and mtime meanwhile.
+    const sub = join(dir, 'rename-self')
+    mkdirSync(sub)
+    const path = join(sub, 'same.ts')
+    writeAt(path, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    const entry = await wholeRead(path)
+    ctx.readFileState.set(path, entry)
+    const startedAt = Date.now()
+    writeFileSync(path, 'export const a = 1\n')
+    utimesSync(path, entry.timestamp / 1000, entry.timestamp / 1000)
+    const real = getFsImplementation()
+    let missedOnce = false
+    setFsImplementation({
+      ...real,
+      async stat(p: string) {
+        if (p === path && !missedOnce) {
+          missedOnce = true
+          throw Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' })
+        }
+        return real.stat(p)
+      },
+    })
+    try {
+      expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([])
+    } finally {
+      setOriginalFsImplementation()
+    }
+    expect(missedOnce).toBe(true)
+  })
+
+  test.skipIf(process.getuid?.() === 0)('a sibling that cannot be read is passed over, not the whole look', async () => {
+    const sub = join(dir, 'rename-eacces')
+    mkdirSync(sub)
+    const from = join(sub, 'old.ts')
+    writeAt(from, 'export const a = 1\n', -60)
+    const ctx = makeContext()
+    const entry = await wholeRead(from)
+    ctx.readFileState.set(from, entry)
+    const startedAt = Date.now()
+    // Dated to the read and changed under the call (chmod moves the ctime), so
+    // the look reads it — and the read fails.
+    const locked = join(sub, 'a-locked.ts')
+    writeFileSync(locked, 'export const a = 1\n')
+    utimesSync(locked, entry.timestamp / 1000, entry.timestamp / 1000)
+    chmodSync(locked, 0o000)
+    const to = join(sub, 'z-new.ts')
+    renameSync(from, to)
+    // The locked sibling is listed first, whatever order the filesystem keeps.
+    const real = getFsImplementation()
+    setFsImplementation({
+      ...real,
+      async readdir(p: string) {
+        return (await real.readdir(p)).sort((a, b) => a.name.localeCompare(b.name))
+      },
+    })
+    try {
+      expect((await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed).toEqual([to])
+    } finally {
+      setOriginalFsImplementation()
+      chmodSync(locked, 0o644)
+    }
+  })
+
+  test('two vanished reads with the same bytes and mtime: one adopts the file', async () => {
+    const sub = join(dir, 'rename-twice')
+    mkdirSync(sub)
+    const first = join(sub, 'a.ts')
+    const second = join(sub, 'c.ts')
+    const when = new Date(Date.now() - 60_000)
+    for (const path of [first, second]) {
+      writeFileSync(path, 'export const a = 1\n')
+      utimesSync(path, when, when)
+    }
+    const ctx = makeContext()
+    ctx.readFileState.set(first, await wholeRead(first))
+    ctx.readFileState.set(second, await wholeRead(second))
+    const startedAt = Date.now()
+    const to = join(sub, 'b.ts')
+    renameSync(first, to)
+    rmSync(second)
+
+    const own = await refreshOwnWrites(ctx.readFileState, startedAt, sub)
+    // Nothing tells which of the two became b.ts; the cache's order picks one,
+    // and the other is left for the watcher to drop.
+    expect(own.changed).toEqual([to])
+    expect(own.note).toMatch(/^\(1 file you had read changed under this call — your read now matches the disk: b\.ts \(renamed from [ac]\.ts\)\)$/)
+    expect([ctx.readFileState.get(first), ctx.readFileState.get(second)].filter(Boolean)).toHaveLength(1)
+  })
+
+  describe('a directory past the scan cap', () => {
+    /** A rename in a directory left holding `entries` entries. */
+    async function renameAmong(name: string, entries: number) {
+      const sub = join(dir, name)
+      mkdirSync(sub)
+      for (let i = 0; i < entries - 1; i++) writeFileSync(join(sub, `filler-${i}.txt`), '')
+      const from = join(sub, 'old.ts')
+      writeAt(from, 'export const a = 1\n', -60)
+      const ctx = makeContext()
+      ctx.readFileState.set(from, await wholeRead(from))
+      const startedAt = Date.now()
+      renameSync(from, join(sub, 'new.ts'))
+      return (await refreshOwnWrites(ctx.readFileState, startedAt, sub)).changed
+    }
+
+    test('is not looked in', async () => {
+      expect(await renameAmong('rename-over-cap', RENAME_SCAN_MAX_ENTRIES + 1)).toEqual([])
+    })
+
+    test('control: a directory at the cap still is', async () => {
+      expect(await renameAmong('rename-at-cap', RENAME_SCAN_MAX_ENTRIES)).toEqual([join(dir, 'rename-at-cap', 'new.ts')])
+    })
   })
 })
 
