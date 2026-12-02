@@ -479,7 +479,7 @@ function truncate(s: string): string {
 <bash-output-rewritten actual="git log --oneline">…</bash-output-rewritten>
 ```
 
-One size rule covers both: a marker goes out only when it is smaller than what the model would have got without the filter — the raw output, or for a stripped `| tail -N` the last N lines of it (`keepLastLines`). Otherwise the filtered body is sent bare (the body, never the raw text: a `replace` rule may have redacted something). Two markers are sent whatever they cost, because each says something the output cannot: one with `exit=` (the stripped tail reported 0 for a failing command) and the rewrite of a command into another format (`git log` → `git log --oneline`). Before this, every rewrite marker was exempt, and on 811 results since 09-01 it cost more than the model's own tail (12-01 census).
+One size rule covers both: a marker goes out only when it is smaller than what the model would have got without the filter — the raw output, or for a stripped `| tail -N` the last N lines of it (`keepLastLines`). Otherwise the filtered body is sent bare (the body, never the raw text: a `replace` rule may have redacted something) — but only when that body is itself no larger than that baseline. A body that outweighs it (a run collapsed to `line (×N)` where the tail held two short repeats) keeps the marker, so it is not read as what the model's command printed. Two markers are sent whatever they cost, because each says something the output cannot: one with `exit=` (the stripped tail reported 0 for a failing command) and the rewrite of a command into another format (`git log` → `git log --oneline`). Before this, every rewrite marker was exempt, and on 811 results since 09-01 it cost more than the model's own tail (12-01 census).
 
 **Idempotency under summarizer:** §10 documents the `isAlreadyCompacted` extension that prevents the summarizer from re-wrapping our marker.
 
@@ -617,7 +617,7 @@ Tests **colocated** per `.claudin/rules/testing.md`. Layout:
 src/tools/shared/outputFilter/Bash/
 ├── bashFilter.test.ts     # the integration harness — port of validate.ts
 ├── pipeline.test.ts             # unit tests for each stage (pure)
-├── registry.test.ts             # canonicalization, lookup, sudo/env prefix, compound bypass
+├── registry.test.ts             # canonicalization, lookup, sudo/env prefix, compound bypass, mixed-chain cap swap
 ├── markers.test.ts              # idempotency, escaping, truncation
 ├── userFilters.test.ts          # malformed JSON, ReDoS denylist, length cap, valid spec
 └── __fixtures__/
@@ -854,7 +854,7 @@ The 2026-11-29..12-01 census found both cutting what they should not, and the mo
 |---|---|---|
 | Digit templates | The floor folded five or more adjacent lines differing only in digits into `first line (N updates)`, on the assumption that they were progress | The floor no longer folds them: 242 folds since 09-01, none of them progress, 43% re-fetched. Specs and user filters can still set `collapseDigitTemplates` |
 | Read lane shapes | Any `2>&1`, `head -c`, git command or listing piped into `head` refused the whole read | `2>&1` (`mergesStderrOnly` on the segment walk), a `head -c N` after a bound, `git branch --show-current` / `rev-parse --abbrev-ref HEAD` / `status -s\|--short\|--porcelain` as glue, and a listing cut by `head`/`tail -N` are read |
-| Mixed chains | A chain's one matching spec applied its cap to every segment's output | A segment of any other program (not `cd`, `pwd`, `test`, an assignment, `echo`, or the git state above) makes the registry bypass the chain; the floor and the lane take it |
+| Mixed chains | A chain's one matching spec applied its cap to every segment's output | With a segment of any other program (not `cd`, an assignment, `echo`, or the status glue `isStatusGlue` shares with the lane: `pwd`, `test`/`[`, the git state above) the spec keeps its stages and trades its own head/tail cap for the floor's 40 + 60 cut (`withFloorCap`); a spec with no cap gains none. So `source .venv/bin/activate && pytest` keeps `pytest`'s spec |
 | Path spare | Only bare paths and `wc`/`du` counts survived the cut's middle | `ls -l` rows, `dir:` headers and `total N` lines too |
 | Minimum cut | A cut fired whenever one line was over | A cut must remove at least a tenth of what it keeps (10 under 40 + 60, 6 under 30 + 30) |
 | Match grouping | A bare line number or a JSON fragment could be read as the path | A reading whose path is only digits, or holds whitespace, a quote or a brace, is not one |
