@@ -50,7 +50,7 @@ N=5, all 35 sessions 18/18 with one commit. Transcripts survive in
 - **Chains** (`CLAUDIN_RESPONSE_CHAINS`): no effect.
   - It adds a harness sentence, moves the git read into the last check's
     response, and a guard in `runTools` skips tests, builds, Bash and Git after
-    a failed call (`responseChain.ts`, Bash `reducedExitCode`).
+    a failed call (`responseChain.ts`, Bash `reducedExitCode`, `hiddenExit` since 12-01).
   - The model barely changed: 3 edit+check responses per session vs 2, and the
     git read still took a call of its own.
   - The guard fired once and no commit followed a failure.

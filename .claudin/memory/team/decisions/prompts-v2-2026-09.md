@@ -2,6 +2,8 @@
 name: prompts-v2-2026-09
 description: Prompts v2 (branch perf/prompts-v2) — Claude Code 2.1.280's lean prompt shape with every claudin capability kept; PROMOTED to default 2026-09-24 by the user's call although the cost gate failed; the four `=0` killswitches were REMOVED 2026-09-29, the Anthropic family gate stays
 type: project
+scope: agent/prompts
+impact: functional
 ---
 
 **Cleanup DONE 2026-09-29 (#271, branch perf/prompt-parity-2284).** The four

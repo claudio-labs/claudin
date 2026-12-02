@@ -1,6 +1,6 @@
 ---
 name: census-2026-12-01-bashfilter-collapse-noexit
-description: Census 11-29..12-01 (5,859 paired uses, $392) — cache clean; tool errors 1.86% (0.84% before); the Bash floor's digit collapse hid data, the read lane refused reads over one segment, rewrite markers outweighed the tail, no-match exits counted as errors; all 14 findings fixed on fix/census-2026-12-01 (12-01), plus a break-probe count bug; 150 stale probes pre-existing
+description: Census 11-29..12-01 (5,859 paired uses, $392) — cache clean; tool errors 1.86% (0.84% before); the Bash floor's digit collapse hid data, the read lane refused reads over one segment, rewrite markers outweighed the tail, no-match exits counted as errors; all 14 findings fixed on fix/census-2026-12-01 (12-01), two review rounds after (12-01, 12-02), plus a break-probe count bug; 150 stale probes pre-existing
 type: project
 expires: 2027-01-31
 ---
@@ -50,7 +50,8 @@ Widened to the corpus since 09-01 (102,464 calls) first: F1 242 folds (43% re-fe
 refused reads (60%), F7 811 markers over the tail. 32 red tests on main, 23 controls; three probe
 specs (`census1201Filter/ToolErrors/Agent.json`), every probe red. User picks: the digit collapse
 leaves the floor (specs keep it); no `original=`, a marker only when smaller than the model's tail
-(`exit=` and a format-changing rewrite always keep it); Grep `files_without_match` in (ripgrep's
+(`exit=` and a format-changing rewrite always keep it, and so does a bare body larger than that
+tail); Grep `files_without_match` in (ripgrep's
 `-L` is `--follow`, so the long flag); WaitFor ends `failing` after 3 identical non-zero polls on a
 command error, never on a refused connection, a missing file or jq iterating `null`.
 - E1 splits git **queries** (grep, check-ignore, config --get: exit 1 is an answer) from
@@ -60,8 +61,18 @@ command error, never on a refused connection, a missing file or jq iterating `nu
 - Corpus replay after the fixes: F1 0 folds; F2 98 of 103 whole; F4 31 of 44 listings whole (bare
   `ls` names are not paths by design); F5 10 cuts left, at the slack; F7 marker bytes 361k → 70k.
 - Live from a scratch cwd (`bin/claudin -p`): every finding but E2, B2 and F3–F6 (unit + replay).
-  It found jq's own wording (`startswith() requires string inputs`) kept polling; added, and
-  `Cannot iterate over null` taken out of the permanent list.
+  It found jq's own wording kept polling: `startswith() requires string inputs` was added, then
+  taken out again by the first review round (it reads the same for a null and a wrong type), and
+  `Cannot iterate over null` left the permanent list.
+- **Two review rounds.** 12-01: a failed `then` check let the next command run (Bash now keeps the
+  exit its verdict hid as `hiddenExit {code, answer}`), setup chains lost their spec (a mixed chain
+  keeps it and swaps only its cap), the doubled-segment hint named a directory. 12-02: `ls -la /dev`
+  rows lost their names to the new size class, a log line mid-output ended a WaitFor (a bash poll
+  runs in file mode, so stderr is in stdout: the error now counts only on the first or last line),
+  an empty `files_without_match` page claimed every file matched, a newline after `)` or an operator
+  named the wrong command (the tokenizer leaves `__NEW_LINE_<salt>__` on the next word,
+  `LEFTOVER_NEW_LINE_RE`), and a `git rm` of 300 reads looked in one directory 300 times. Probe specs
+  `review1201{Filter,Gates,Misc}.json`, `review1202.json`, `review1202WaitFor.json`.
 - **break-probe counted the first ` N fail` in the output**, so a red run whose failure excerpt
   quoted a bun-test fixture read as green (F7's probe "survived"). It now reads bun's summary line.
 - **150 probes in 43 of 243 specs no longer match their `find` on main** (providerScreens 63,

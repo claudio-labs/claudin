@@ -2,6 +2,8 @@
 name: defingerprinting-branch-2026-08
 description: The feat/claudin-identity round stripped upstream identity from wire, bundle, help and env vars — and deliberately left two clusters upstream-spelled
 type: project
+scope: identity — wire headers, env vars, MCP client info
+impact: functional
 ---
 
 `feat/claudin-identity` (2026-08-15, 12 commits) removed upstream identity along

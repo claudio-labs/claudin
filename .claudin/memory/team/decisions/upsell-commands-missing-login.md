@@ -2,6 +2,8 @@
 name: upsell-commands-missing-login
 description: RESOLVED 2026-09-15 — /upgrade, /extra-usage and /rate-limit-options were deleted; kept as the record of why, and of the auto-open that made the third one worse than the other two
 type: project
+scope: commands
+impact: functional
 ---
 
 **Status: removed on the dead-code cleanup branch
