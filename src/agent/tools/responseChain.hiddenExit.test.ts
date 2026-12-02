@@ -103,9 +103,9 @@ describe('the sibling guard judges a Bash call by its real exit', () => {
     expect(probed[FIND_DELETE]).toEqual({ readOnly: false, isError: false, skipped: true })
   })
 
+  // printenv is not on Bash's read-only list, so the guard reads `answer` here too.
   test('`printenv NOPE` exiting 1 is an answer and stops nothing', () => {
-    expect(probed[PRINTENV]!.isError).toBe(false)
-    expect(probed[PRINTENV]!.skipped).toBe(false)
+    expect(probed[PRINTENV]).toEqual({ readOnly: false, isError: false, skipped: false })
   })
 
   test('a write ending in `printenv NOPE` exiting 1 is judged by printenv: an answer, so nothing is skipped', () => {

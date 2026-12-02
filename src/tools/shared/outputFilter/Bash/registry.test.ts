@@ -170,7 +170,7 @@ describe("findFilterForCommand — chained commands", () => {
     expect(findFilterForCommand("rm -rf dist && tsc")).toBe(tsc);
   });
 
-  test("with the floor's cap switched off, the swap leaves no cap", () => {
+  test("with the one cut switched off, the swap takes the floor's plain cap", () => {
     const saved = process.env.CLAUDIN_BASH_ONE_CUT;
     try {
       process.env.CLAUDIN_BASH_ONE_CUT = "0";

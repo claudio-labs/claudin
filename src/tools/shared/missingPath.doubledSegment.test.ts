@@ -36,7 +36,6 @@ describe('the doubled-segment guess does not beat the same name with its extensi
     const hint = await runWithCwdOverride(cwd, () =>
       missingPathHint(join(cwd, 'src', 'cli', 'cli'), perms, async () => [join(cwd, 'src', 'cli', 'cli.ts')]),
     )
-    expect(hint).not.toBe(` Did you mean ${join(cwd, 'src', 'cli')}?`)
-    expect(hint).toContain('cli.ts')
+    expect(hint).toBe(' Did you mean cli.ts?')
   })
 })
