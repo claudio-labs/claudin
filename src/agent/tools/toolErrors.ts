@@ -1,4 +1,4 @@
-import type { ZodError } from 'zod/v4'
+import type { core, ZodError } from 'zod/v4'
 import { AbortError, ShellError } from 'src/shared/errors.js'
 import { INTERRUPT_MESSAGE_FOR_TOOL_USE } from 'src/agent/messages/constants.js'
 import { zodToJsonSchema } from 'src/shared/data/zodToJsonSchema.js'
@@ -171,8 +171,8 @@ export function strayParameterHint(
   tools: readonly ParameterOwner[],
 ): string | null {
   const stray = error.issues
-    .filter(issue => issue.code === 'unrecognized_keys' && issue.path.length === 0)
-    .flatMap(issue => (issue as { keys: string[] }).keys)
+    .filter(isTopLevelStrayKeys)
+    .flatMap(issue => issue.keys)
   if (stray.length === 0) return null
   const others = tools.filter(other => other.name !== tool.name)
   const owned = stray.flatMap(key => {
@@ -182,4 +182,9 @@ export function strayParameterHint(
   if (owned.length === 0) return null
   const takes = parametersOf(tool)
   return takes.length === 0 ? owned.join('; ') : `${owned.join('; ')}; ${tool.name} takes: ${takes.join(', ')}`
+}
+
+/** Keys the input's own object did not declare, as a strict object reports them. */
+function isTopLevelStrayKeys(issue: core.$ZodIssue): issue is core.$ZodIssueUnrecognizedKeys {
+  return issue.code === 'unrecognized_keys' && issue.path.length === 0
 }

@@ -391,9 +391,9 @@ function ghChecksAnswer(command: string, exitCode: number, output: string): stri
  *
  * `stopsWrites`: whether a write queued behind it still must not run. No
  * upstream says nothing against a commit, nor does a query that found
- * nothing; a failed or missing check is no
- * green light, and `["gh pr checks 4", "gh pr merge 4"]` stopped at the
- * checks while their exit was an error.
+ * nothing; a failed or missing check is no green light, and
+ * `["gh pr checks 4", "gh pr merge 4"]` stopped at the checks while their
+ * exit was an error.
  */
 export type ReadOnlyAnswer = { text: string; stopsWrites: boolean }
 
