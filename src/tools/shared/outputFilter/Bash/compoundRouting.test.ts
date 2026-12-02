@@ -157,11 +157,11 @@ const CLEAN_BUN_TEST_TAIL = ' 12 pass\n 0 fail'
 const BUN_TEST_SENTINEL = '✓ bun test: all tests passed'
 
 describe('compound commands never short-circuit on a sentinel', () => {
-  // The sibling is an `echo`: since 12-01 a segment of any other program
-  // (`node --version`, as this was) makes the registry bypass the chain, and
-  // the two tests below would compare the floor rather than bun-test.
-  test('the premise: `echo` is glue, so the chain agrees on bun-test', () => {
-    const plan = planBashFilter(`echo "${FIRST_SEGMENT_OUTPUT}" && bun test`)
+  test('the premise: `node --version` matches no spec, so the chain agrees on bun-test', () => {
+    // If a `node` spec is ever registered this stops being a chain that agrees,
+    // and the two tests below would compare the wrong thing.
+    expect(findFilterForCommand('node --version')).toBeNull()
+    const plan = planBashFilter('node --version && bun test')
     expect(plan.filter?.name).toBe('bun-test')
     expect(plan.isCompound).toBe(true)
   })
@@ -181,7 +181,7 @@ describe('compound commands never short-circuit on a sentinel', () => {
   })
 
   test('compound: the sentinel is suppressed and the sibling segment survives', () => {
-    const plan = planBashFilter(`echo "${FIRST_SEGMENT_OUTPUT}" && bun test`)
+    const plan = planBashFilter('node --version && bun test')
     const out = applyBashFilterToStdout(
       `${FIRST_SEGMENT_OUTPUT}\n${CLEAN_BUN_TEST_TAIL}`,
       false,

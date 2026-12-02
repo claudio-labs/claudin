@@ -378,18 +378,42 @@ export function withGenericFloor(
   return {
     ...GENERIC_FLOOR,
     ...(groupMatches ? { renderBody: groupMatchLines } : {}),
-    ...(cap
-      ? {
-          ...(isOneCutEnabled()
-            ? {
-                maxLines: ONE_CUT_HEAD_LINES + ONE_CUT_TAIL_LINES,
-                headLines: ONE_CUT_HEAD_LINES,
-                tailLines: ONE_CUT_TAIL_LINES,
-                spareErrors: true,
-              }
-            : { maxLines: FLOOR_CAP_LINES }),
-          ...(isCapKeepPathsEnabled() ? { keepLines: KEEP_PATH_LINES } : {}),
-        }
-      : {}),
+    ...(cap ? floorCut() : {}),
   };
+}
+
+/** The floor's cut as spec fields: the one cut's 40+60 with its error windows, or the 60-line cap it replaced, and the path spare. */
+function floorCut(): Pick<FilterSpec, "maxLines" | "headLines" | "tailLines" | "spareErrors" | "keepLines"> {
+  return {
+    ...(isOneCutEnabled()
+      ? {
+          maxLines: ONE_CUT_HEAD_LINES + ONE_CUT_TAIL_LINES,
+          headLines: ONE_CUT_HEAD_LINES,
+          tailLines: ONE_CUT_TAIL_LINES,
+          spareErrors: true,
+        }
+      : { maxLines: FLOOR_CAP_LINES }),
+    ...(isCapKeepPathsEnabled() ? { keepLines: KEEP_PATH_LINES } : {}),
+  };
+}
+
+/**
+ * `spec` for a chain where another program prints beside its command
+ * (`registry.ts`): its own stages, and the floor's cut in place of its own
+ * head/tail cap.
+ *
+ * A spec's cap is sized for its own command's output, and on such a chain it
+ * cut the other programs' lines by that budget — `du -sh src; ls; python3 …;
+ * sed -n 1,60p f` took `du`'s 30+30 (census 12-01). The floor's cut is the
+ * one sized for output nobody attributed. The stages stay: a `source
+ * .venv/bin/activate` or a `mkdir -p out` in front of `pytest` prints
+ * nothing they would misread.
+ *
+ * A spec with no cap of its own (`tsc`'s every error counts) gains none, and
+ * with the floor's cap switched off the swap leaves no cap at all.
+ */
+export function withFloorCap(spec: FilterSpec): FilterSpec {
+  if (spec.maxLines === undefined && spec.headLines === undefined && spec.tailLines === undefined) return spec;
+  const { maxLines: _maxLines, headLines: _headLines, tailLines: _tailLines, ...stages } = spec;
+  return isFloorCapEnabled() ? { ...stages, ...floorCut() } : stages;
 }

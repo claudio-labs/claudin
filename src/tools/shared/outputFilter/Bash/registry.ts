@@ -1,6 +1,7 @@
 import { SEMANTIC_NEUTRAL_COMMANDS } from "src/platform/bash/segments.js";
 import { isGitStateGlue, wordsOf } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
 import { builtInFilters } from "src/tools/shared/outputFilter/Bash/filters/index.js";
+import { withFloorCap } from "src/tools/shared/outputFilter/Bash/floor.js";
 import {
   consumeExecutionPrefix,
   hasCompound,
@@ -35,10 +36,10 @@ const WHITESPACE_RE = /\s+/;
 const GLUE_COMMANDS: ReadonlySet<string> = new Set(["cd", "pwd", "test", "["]);
 
 /**
- * A segment that runs nothing a spec would have to read past: `cd`, `pwd`, a
- * `test`, a bare assignment (which canonicalizes to nothing), `echo`,
- * `printf`, `true`, and the git state a model checks beside the real work
- * (`git status --porcelain`, `git branch --show-current`) — the shape the
+ * A segment that prints nothing beside the spec's command but a line of state:
+ * `cd`, `pwd`, a `test`, a bare assignment (which canonicalizes to nothing),
+ * `echo`, `printf`, `true`, and the git state a model checks beside the real
+ * work (`git status --porcelain`, `git branch --show-current`) — the shape the
  * diff specs splice back verbatim (`renderDiffTail`, `filters/git.ts`).
  */
 function isGlueSegment(segCanon: string): boolean {
@@ -54,16 +55,16 @@ function isGlueSegment(segCanon: string): boolean {
  * Returns the first matching filter (built-ins before user filters), or null if none match.
  *
  * For chained commands (`a && b`, `a; b`, `a || b`) we attempt a safe top-level split:
- * if every segment resolves to the *same* filter or is glue (`cd`, an assignment, `echo`),
- * we apply that single filter. This catches the common `cd X && cmd` pattern without
- * risking mis-filtering when verbs disagree. Pipes, subshells, backgrounding, and
+ * if every segment that a spec speaks for resolves to the *same* filter, we apply that
+ * single filter. This catches the common `cd X && cmd` pattern without risking
+ * mis-filtering when verbs disagree. Pipes, subshells, backgrounding, and
  * control-flow keywords still bypass — they cannot be split safely.
  *
- * A segment of any other program bypasses too, since 2026-12-01: a spec's cap
- * was written for its own command's output, and applied to a chain it cut the
- * other segments' lines by a budget sized for something else — `du -sh src;
- * ls; python3 …; sed -n 1,60p f` took `du`'s 30+30. The chain gets the floor
- * and the read lane instead, like any chain the registry cannot attribute.
+ * A segment of another program that is not glue (`source …`, `mkdir -p out`,
+ * `python3 report.py`) keeps the spec but costs it its own cap, since
+ * 2026-12-01: the chain gets the floor's cut in its place (`withFloorCap`).
+ * The glue list only answers "is another program in the chain", so a segment
+ * it misreads costs a cap swap, never the spec.
  */
 export function findFilterForCommand(command: string): FilterSpec | null {
   const canon = canonicalizeForMatching(command);
@@ -77,17 +78,18 @@ export function findFilterForCommand(command: string): FilterSpec | null {
     const segments = splitTopLevelSegments(canon);
     if (!segments) return null;
     let chosen: FilterSpec | null = null;
+    let otherProgram = false;
     for (const seg of segments) {
       const segCanon = canonicalizeForMatching(seg);
       const f = findAtomicFilter(segCanon);
       if (!f) {
-        if (isGlueSegment(segCanon)) continue;
-        return null; // a program no spec speaks for → bypass
+        if (!isGlueSegment(segCanon)) otherProgram = true;
+        continue;
       }
       if (chosen && chosen !== f) return null; // disagreement → bypass
       chosen = f;
     }
-    return chosen;
+    return chosen && otherProgram ? withFloorCap(chosen) : chosen;
   }
 
   return findAtomicFilter(canon);

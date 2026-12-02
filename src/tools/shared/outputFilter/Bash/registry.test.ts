@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { FLOOR_CAP_LINES, ONE_CUT_HEAD_LINES, ONE_CUT_TAIL_LINES } from "src/tools/shared/outputFilter/Bash/floor.js";
 import { canonicalizeForMatching, findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 
 describe("canonicalizeForMatching", () => {
@@ -143,11 +144,42 @@ describe("findFilterForCommand — chained commands", () => {
   });
 
   // Census 12-01 (F3): a spec's cap is sized for its own command's output, and
-  // applied to a chain it cut the other programs' lines.
-  test("a segment of a program no spec speaks for bypasses the chain", () => {
-    expect(findFilterForCommand("du -h src")?.name).toBe("du");
-    expect(findFilterForCommand("du -sh src 2>/dev/null; python3 report.py")).toBeNull();
-    expect(findFilterForCommand("node --version && bun test")).toBeNull();
+  // applied to a chain it cut the other programs' lines. The spec keeps its
+  // stages; only its cap gives way to the floor's cut.
+  test("a segment of a program no spec speaks for swaps the spec's cap for the floor's", () => {
+    const du = findFilterForCommand("du -h src");
+    expect(du).toMatchObject({ name: "du", maxLines: 60, headLines: 30, tailLines: 30 });
+    const mixed = findFilterForCommand("du -sh src 2>/dev/null; python3 report.py");
+    expect(mixed).toMatchObject({
+      name: "du",
+      maxLines: ONE_CUT_HEAD_LINES + ONE_CUT_TAIL_LINES,
+      headLines: ONE_CUT_HEAD_LINES,
+      tailLines: ONE_CUT_TAIL_LINES,
+      spareErrors: true,
+    });
+    expect(mixed?.stripLinesMatching).toBe(du?.stripLinesMatching);
+    expect(mixed?.keepLines).toBeDefined();
+    // The spec's own object is left alone.
+    expect(du?.maxLines).toBe(60);
+  });
+
+  test("a spec with no cap of its own gains none on a mixed chain", () => {
+    const tsc = findFilterForCommand("tsc");
+    expect(tsc?.name).toBe("tsc");
+    expect(tsc?.maxLines).toBeUndefined();
+    expect(findFilterForCommand("rm -rf dist && tsc")).toBe(tsc);
+  });
+
+  test("with the floor's cap switched off, the swap leaves no cap", () => {
+    const saved = process.env.CLAUDIN_BASH_ONE_CUT;
+    try {
+      process.env.CLAUDIN_BASH_ONE_CUT = "0";
+      expect(findFilterForCommand("du -h src; python3 report.py")).toMatchObject({ name: "du", maxLines: FLOOR_CAP_LINES });
+      expect(findFilterForCommand("du -h src; python3 report.py")?.headLines).toBeUndefined();
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDIN_BASH_ONE_CUT;
+      else process.env.CLAUDIN_BASH_ONE_CUT = saved;
+    }
   });
 
   test("glue beside a spec's command keeps the spec", () => {
@@ -163,9 +195,12 @@ describe("findFilterForCommand — chained commands", () => {
       expect(findFilterForCommand(chain)).toBe(du);
     }
     expect(findFilterForCommand("git status --porcelain && git diff")?.name).toBe("git-diff");
-    // Git beyond the branch name and the short status is not glue.
+    // Git beyond the branch name and the short status is not glue: another
+    // program, so du keeps its stages under the floor's cap.
     expect(findFilterForCommand("git rev-parse HEAD")).toBeNull();
-    expect(findFilterForCommand("git rev-parse HEAD && du -h src")).toBeNull();
+    const beside = findFilterForCommand("git rev-parse HEAD && du -h src");
+    expect(beside).not.toBe(du);
+    expect(beside).toMatchObject({ name: "du", maxLines: ONE_CUT_HEAD_LINES + ONE_CUT_TAIL_LINES });
   });
 
   test("pipes still bypass (cannot split safely)", () => {
