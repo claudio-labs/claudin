@@ -25,6 +25,7 @@ import {
   ONE_CUT_DIAGNOSTICS_CHARS,
   ONE_CUT_HEAD_LINES,
   ONE_CUT_TAIL_LINES,
+  withFloorCap,
   withGenericFloor,
 } from "src/tools/shared/outputFilter/Bash/floor.js";
 import { ERROR_WINDOW_BEFORE } from "src/tools/shared/outputFilter/Bash/cutShape.js";
@@ -323,6 +324,18 @@ describe("isFloorCapEnabled", () => {
   test("false turns the cap off", () => {
     saveGlobalConfig((c) => ({ ...c, bashOutputFilterCapEnabled: false }));
     expect(isFloorCapEnabled()).toBe(false);
+  });
+
+  // A mixed chain trades its spec's cap for the floor's (`withFloorCap`); with
+  // the floor's switched off, the trade leaves no cap rather than the spec's.
+  test("with the cap off, a mixed chain's spec keeps its stages and no cap", () => {
+    saveGlobalConfig((c) => ({ ...c, bashOutputFilterCapEnabled: false }));
+    const du = findFilterForCommand("du -h src");
+    const mixed = withFloorCap(du!);
+    expect(mixed.stripLinesMatching).toBe(du!.stripLinesMatching);
+    expect(mixed.maxLines).toBeUndefined();
+    expect(mixed.headLines).toBeUndefined();
+    expect(mixed.tailLines).toBeUndefined();
   });
 
   // The switch has to reach the stage, not just the predicate: `floorOptionsFor`
