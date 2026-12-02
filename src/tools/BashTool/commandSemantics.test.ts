@@ -146,6 +146,56 @@ describe('the last segment decides', () => {
     expect(read('echo $(diff a b)', 1)).toStrictEqual(failed(1))
   })
 
+  test('each neutral tail on its own leaves the status to the command before it', () => {
+    const differ = { isError: false, message: 'Files differ' }
+    for (const tail of ['echo same', "printf 'same\\n'", 'true', ':']) {
+      expect(read(`diff a b && ${tail}`, 1)).toStrictEqual(differ)
+    }
+    // A command that can fail is not neutral, and neither is a tail after `;`.
+    expect(read('diff a b && cat f', 1)).toStrictEqual(failed(1))
+    expect(read('diff a b; true', 1)).toStrictEqual(failed(1))
+  })
+
+  test('|| reads its last command, which ran only if the one before failed', () => {
+    expect(read('grep x f || grep y f', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
+    expect(read('grep x f || rm y', 1)).toStrictEqual(failed(1))
+  })
+
+  test('& and |& join commands like ; and |', () => {
+    expect(read('make & grep x f', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
+    expect(read('grep x f & make', 1)).toStrictEqual(failed(1))
+    expect(read('make |& grep error', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
+    expect(read('diff a b |& cat', 1)).toStrictEqual(failed(1))
+  })
+
+  test('a nested process substitution still belongs to the outer command', () => {
+    const differ = { isError: false, message: 'Files differ' }
+    expect(read('diff <(sort <(cat a)) b', 1)).toStrictEqual(differ)
+    expect(read('diff <(sort <(cat a) | uniq) <(sort b) && echo same', 1)).toStrictEqual(differ)
+    expect(read('diff <(sort a) b', 1)).toStrictEqual(differ)
+    // Across a newline the next word is a command of its own.
+    expect(read('diff <(sort a) <(sort b)\nls', 1)).toStrictEqual(failed(1))
+  })
+
+  test('an output process substitution is a redirect target or an argument, not a command', () => {
+    const noMatch = { isError: false, message: 'No matches found' }
+    expect(read('grep x f > >(tee log)', 1)).toStrictEqual(noMatch)
+    expect(read('grep x f | tee >(wc -l)', 1)).toStrictEqual(failed(1))
+    expect(read('diff a b > >(tee log) && echo same', 1)).toStrictEqual({ isError: false, message: 'Files differ' })
+    // The command after the substitution is a command, not the redirect's target.
+    expect(read('grep x f > >(tee log) && rm y', 1)).toStrictEqual(failed(1))
+  })
+
+  test('a # comment is not a command', () => {
+    const noMatch = { isError: false, message: 'No matches found' }
+    expect(read('grep x f # look for x', 1)).toStrictEqual(noMatch)
+    expect(read('# look for x\ngrep x f', 1)).toStrictEqual(noMatch)
+    expect(read('diff a b && echo same # compare', 1)).toStrictEqual({ isError: false, message: 'Files differ' })
+    // The comment ends at its newline: what follows is the next command.
+    expect(read('grep x f # look for x\nrm y', 1)).toStrictEqual(failed(1))
+    expect(read('# one\n# two\ngrep x f && echo found', 1)).toStrictEqual(noMatch)
+  })
+
   test('a newline separates commands, and a redirect target is not one', () => {
     expect(read('ls\ngrep x f', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
     expect(read('grep x f\nls', 1)).toStrictEqual(failed(1))

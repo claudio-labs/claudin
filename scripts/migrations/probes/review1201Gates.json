@@ -142,6 +142,56 @@
       "replace": "  const verdict = getCommandSemantic(command)(exitCode, '', '')"
     },
     {
+      "name": "an output substitution leaves the redirect waiting for a target",
+      "comment": "the command after `> >(tee log) &&` must be a command, not the target.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "      // `> >(tee log)`: the substitution is the redirection's target.\n      expectTarget = false\n",
+      "replace": ""
+    },
+    {
+      "name": "a word after a substitution starts a command on a single line",
+      "comment": "`diff <(sort <(cat a)) b` is one diff.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "pendingJoin !== null || (afterWord && multiline)) {",
+      "replace": "pendingJoin !== null || afterWord) {"
+    },
+    {
+      "name": "every line reads as multiline",
+      "comment": "only a real newline separates two words into two commands.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "const multiline = command.includes('\\n')",
+      "replace": "const multiline = true"
+    },
+    {
+      "name": "a # comment is read as a command",
+      "comment": "`grep x f # look for x` exits with grep's status.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "    if (!token.startsWith('#')) return [token]\n",
+      "replace": "    return [token]\n"
+    },
+    {
+      "name": "a comment swallows the lines after it",
+      "comment": "the tokenizer reads a comment to the end of input; the next line is a command.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "return newline === -1 ? [] : commandTokens(token.slice(newline + 1))",
+      "replace": "return []"
+    },
+    {
+      "name": "the base-command split stops splitting on spaces",
+      "comment": "the hoisted regex must still split the first word off.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "const WHITESPACE_RE = /\\s+/",
+      "replace": "const WHITESPACE_RE = /\\t/"
+    },
+    {
+      "name": "control: rewording the commandTokens doc comment",
+      "comment": "a comment-only change must not turn the suites red.",
+      "expect": "green",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": " * The line's tokens without its `#` comments.",
+      "replace": " * The tokens of the line, comments dropped."
+    },
+    {
       "name": "control: rewording the hidden-exit helper's doc comment",
       "comment": "a comment-only change must not turn the suites red.",
       "expect": "green",

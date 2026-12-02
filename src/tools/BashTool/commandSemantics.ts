@@ -145,11 +145,13 @@ function getCommandSemantic(command: string): CommandSemantic {
   return semantic !== undefined ? semantic : DEFAULT_SEMANTIC
 }
 
+const WHITESPACE_RE = /\s+/
+
 /**
  * Extract just the command name (first word) from a single command string.
  */
 function extractBaseCommand(command: string): string {
-  return command.trim().split(/\s+/)[0] || ''
+  return command.trim().split(WHITESPACE_RE)[0] || ''
 }
 
 /** What joins two commands; everything else stays inside its command. */
@@ -191,14 +193,30 @@ const STATUS_NEUTRAL_TAILS: ReadonlySet<string> = new Set([
 type ChainedCommand = { name: string; joinedBy: string | null }
 
 /**
+ * The line's tokens without its `#` comments. The tokenizer reads a comment
+ * to the end of the whole input, so whatever follows the comment's own
+ * newline is tokenized again.
+ */
+function commandTokens(command: string): string[] {
+  return splitCommandWithOperators(command).flatMap(token => {
+    if (!token.startsWith('#')) return [token]
+    const newline = token.indexOf('\n')
+    return newline === -1 ? [] : commandTokens(token.slice(newline + 1))
+  })
+}
+
+/**
  * The commands of a line in order, each with the join before it. A process
  * substitution stays inside the command it feeds — `diff <(sort a) <(sort b)`
  * is one `diff`, and `echo $(…)` one `echo` — and so does a redirection and
- * its target. Two words with no operator between them came from a newline,
- * which bash reads as `;`.
+ * its target, `> >(tee log)` included. In a line that has a newline, two words
+ * with no operator between them came from it, which bash reads as `;`; in one
+ * that has none, the second word follows a substitution (`diff <(sort a) b`)
+ * and is still that command's argument.
  */
 function chainedCommands(command: string): ChainedCommand[] {
   const commands: ChainedCommand[] = []
+  const multiline = command.includes('\n')
   let depth = 0
   let pendingJoin: string | null = null
   let afterWord = false
@@ -210,7 +228,7 @@ function chainedCommands(command: string): ChainedCommand[] {
     })
     pendingJoin = null
   }
-  for (const token of splitCommandWithOperators(command)) {
+  for (const token of commandTokens(command)) {
     if (depth > 0) {
       if (NESTING_OPENERS.has(token)) depth++
       else if (token === ')') depth--
@@ -225,6 +243,8 @@ function chainedCommands(command: string): ChainedCommand[] {
     if (NESTING_OPENERS.has(token)) {
       // A subshell starts a command of its own; after a word it is that
       // word's substitution.
+      // `> >(tee log)`: the substitution is the redirection's target.
+      expectTarget = false
       if (commands.length === 0 || pendingJoin !== null) start(token)
       depth++
       continue
@@ -240,7 +260,7 @@ function chainedCommands(command: string): ChainedCommand[] {
     }
     if (expectTarget) {
       expectTarget = false
-    } else if (commands.length === 0 || pendingJoin !== null || afterWord) {
+    } else if (commands.length === 0 || pendingJoin !== null || (afterWord && multiline)) {
       start(extractBaseCommand(token))
     }
     afterWord = true
