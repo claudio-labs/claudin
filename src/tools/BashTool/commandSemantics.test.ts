@@ -201,6 +201,9 @@ describe('the last segment decides', () => {
     expect(read('grep x f\nls', 1)).toStrictEqual(failed(1))
     expect(read('grep x f > /dev/null 2>&1', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
     expect(read('grep x < f', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
+    // On a multi-line command a word after a word starts a command, so only
+    // the redirection rule keeps `>` and its target out of the list.
+    expect(read('ls\ngrep x f > /dev/null', 1)).toStrictEqual({ isError: false, message: 'No matches found' })
   })
 
   test('a subshell reads as no table command', () => {

@@ -48,7 +48,7 @@
     },
     {
       "name": "E1: a newline no longer separates commands",
-      "find": "    } else if (commands.length === 0 || pendingJoin !== null || afterWord) {\n",
+      "find": "    } else if (commands.length === 0 || pendingJoin !== null || (afterWord && multiline)) {\n",
       "replace": "    } else if (commands.length === 0 || pendingJoin !== null) {\n"
     },
     {
@@ -153,14 +153,14 @@
     {
       "name": "E3: the sibling-root step is skipped",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "    (await sameTailUnderSiblingRoot(fullPath, readable)) ??\n",
+      "find": "    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n",
       "replace": ""
     },
     {
       "name": "E3: the sibling-root step comes after the same name with another extension",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "    (await sameTailUnderSiblingRoot(fullPath, readable)) ??\n    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n",
-      "replace": "    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await sameTailUnderSiblingRoot(fullPath, readable)) ??\n"
+      "find": "    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n",
+      "replace": "    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n"
     },
     {
       "name": "E3: only the project root is a destination",
@@ -183,14 +183,14 @@
     {
       "name": "E3: a candidate the deny rules hide is named",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "    if (readable(candidate) && (await exists(candidate))) return candidate\n",
-      "replace": "    if (await exists(candidate)) return candidate\n"
+      "find": "    if (readable(candidate) && (await pathExists(candidate))) return candidate\n",
+      "replace": "    if (await pathExists(candidate)) return candidate\n"
     },
     {
       "name": "E3: a candidate is named without checking it exists",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "    await stat(path)\n    return true\n",
-      "replace": "    return true\n"
+      "find": "    if (readable(candidate) && (await pathExists(candidate))) return candidate\n",
+      "replace": "    if (readable(candidate)) return candidate\n"
     },
     {
       "name": "control: the which bound written another way",

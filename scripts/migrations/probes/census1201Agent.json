@@ -16,19 +16,19 @@
     {
       "name": "B1: a vanished whole-file entry is never followed",
       "source": "src/agent/attachments/ownWrites.ts",
-      "find": "        if (isENOENT(err) && !isRangeEntry(state)) {\n",
-      "replace": "        if (false) {\n"
+      "find": "        if (isENOENT(err) && !isRangeEntry(state)) return { vanished: { cacheKey, path, state } }\n",
+      "replace": "        if (false) return { vanished: { cacheKey, path, state } }\n"
     },
     {
       "name": "B1: a range entry is followed too",
       "source": "src/agent/attachments/ownWrites.ts",
-      "find": "        if (isENOENT(err) && !isRangeEntry(state)) {\n",
-      "replace": "        if (isENOENT(err)) {\n"
+      "find": "        if (isENOENT(err) && !isRangeEntry(state)) return { vanished: { cacheKey, path, state } }\n",
+      "replace": "        if (isENOENT(err)) return { vanished: { cacheKey, path, state } }\n"
     },
     {
       "name": "B1: a file dated to the read is taken whatever its bytes",
       "source": "src/agent/attachments/ownWrites.ts",
-      "find": "      if (content !== state.content) continue\n",
+      "find": "    if (content !== state.content) continue\n",
       "replace": "\n"
     },
     {
@@ -46,14 +46,14 @@
     {
       "name": "B1: the vanished key stays beside the new one",
       "source": "src/agent/attachments/ownWrites.ts",
-      "find": "      readFileState.delete(cacheKey)\n",
+      "find": "    readFileState.delete(cacheKey)\n",
       "replace": "\n"
     },
     {
       "name": "B1: the followed entry may stand for a Read's dedup",
       "source": "src/agent/attachments/ownWrites.ts",
-      "find": "        dedupExempt: true,\n      })\n      return { path: candidate, renamedFrom: path }\n",
-      "replace": "      })\n      return { path: candidate, renamedFrom: path }\n"
+      "find": "      dedupExempt: true,\n    })\n    return { path: candidate, renamedFrom: path }\n",
+      "replace": "    })\n    return { path: candidate, renamedFrom: path }\n"
     },
     {
       "name": "B1: the line does not name the move",
@@ -70,8 +70,8 @@
     {
       "name": "B2: a key nested in a parameter is taken for a parameter",
       "source": "src/agent/tools/toolErrors.ts",
-      "find": "    .filter(issue => issue.code === 'unrecognized_keys' && issue.path.length === 0)\n",
-      "replace": "    .filter(issue => issue.code === 'unrecognized_keys')\n"
+      "find": "  return issue.code === 'unrecognized_keys' && issue.path.length === 0\n",
+      "replace": "  return issue.code === 'unrecognized_keys'\n"
     },
     {
       "name": "B2: only the first owner is named",
@@ -186,12 +186,6 @@
       "source": "src/tools/WaitForTool/WaitForTool.ts",
       "find": "\\bcannot iterate over (?!null\\b)|",
       "replace": "\\bcannot iterate over\\b|"
-    },
-    {
-      "name": "B4: jq's own type error keeps polling",
-      "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "\\brequires string inputs\\b|",
-      "replace": ""
     },
     {
       "name": "control: rewording the -L comment flags nothing",

@@ -101,8 +101,8 @@
     {
       "name": "the base command is the second word",
       "comment": "the first word names the command.",
-      "find": "return command.trim().split(/\\s+/)[0] || ''",
-      "replace": "return command.trim().split(/\\s+/)[1] || ''"
+      "find": "return command.trim().split(WHITESPACE_RE)[0] || ''",
+      "replace": "return command.trim().split(WHITESPACE_RE)[1] || ''"
     },
     {
       "name": "interpretCommandResult drops the message",

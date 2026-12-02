@@ -50,8 +50,8 @@
     {
       "name": "F2: git state is not glue to the lane",
       "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
-      "find": "      if (isListing(head.text, args) || isGitStateGlue(args)) return \"glue\";\n",
-      "replace": "      if (isListing(head.text, args)) return \"glue\";\n"
+      "find": "  if (isStatusGlue(words)) return \"glue\";\n",
+      "replace": "  if (head.text !== \"git\" && isStatusGlue(words)) return \"glue\";\n"
     },
     {
       "name": "F2: any git branch is glue",
@@ -84,22 +84,22 @@
       "replace": "  return true;\n"
     },
     {
-      "name": "F3: a program no spec speaks for leaves the spec in place",
+      "name": "F3: a program no spec speaks for leaves the spec's cap in place",
       "source": "src/tools/shared/outputFilter/Bash/registry.ts",
-      "find": "        return null; // a program no spec speaks for → bypass\n",
-      "replace": "        continue;\n"
+      "find": "        if (!isGlueSegment(segCanon)) otherProgram = true;\n",
+      "replace": "\n"
     },
     {
       "name": "F3: cd, pwd and test are not glue",
       "source": "src/tools/shared/outputFilter/Bash/registry.ts",
-      "find": "  if (GLUE_COMMANDS.has(head) || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n",
-      "replace": "  if (SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n"
+      "find": "  if (head === \"cd\" || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n  const words = wordsOf(segCanon);\n  return words !== null && isStatusGlue(words);\n",
+      "replace": "  if (SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n  const words = wordsOf(segCanon);\n  return words !== null && head === \"git\" && isStatusGlue(words);\n"
     },
     {
       "name": "F3: git state is not glue to the registry",
       "source": "src/tools/shared/outputFilter/Bash/registry.ts",
-      "find": "  return words !== null && isGitStateGlue(words.slice(1));\n",
-      "replace": "  return false;\n"
+      "find": "  return words !== null && isStatusGlue(words);\n",
+      "replace": "  return words !== null && head !== \"git\" && isStatusGlue(words);\n"
     },
     {
       "name": "F4: an ls -l row is not a path line",
@@ -122,8 +122,8 @@
     {
       "name": "F4: the ls row regex is global (lastIndex carries over)",
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "\\s+\\S+\\s+\\S+\\s+\\S+\\s+.+$/;\n",
-      "replace": "\\s+\\S+\\s+\\S+\\s+\\S+\\s+.+$/g;\n"
+      "find": "const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source);\n",
+      "replace": "const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source, \"g\");\n"
     },
     {
       "name": "F5: the cap cuts whatever is over",
