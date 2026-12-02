@@ -311,7 +311,7 @@ async function buildReadEntries(
 }
 
 function summarizeGrepResultPaths(text: string, mode: string): string[] {
-  if (mode === 'files_with_matches') {
+  if (mode === 'files_with_matches' || mode === 'files_without_match') {
     return text
       .split('\n')
       .map(line => line.trim())
@@ -349,7 +349,9 @@ function buildGrepEntry(
     : paths.length
   const matchSummary = isContentMode
     ? `${matchCount} matches in ${paths.length} files`
-    : `${paths.length} files`
+    : mode === 'files_without_match'
+      ? `${paths.length} files without a match`
+      : `${paths.length} files`
   return {
     source: 'Grep',
     pattern,

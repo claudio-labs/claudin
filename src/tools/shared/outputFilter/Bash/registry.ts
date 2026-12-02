@@ -1,4 +1,7 @@
+import { SEMANTIC_NEUTRAL_COMMANDS } from "src/platform/bash/segments.js";
+import { isStatusGlue, wordsOf } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
 import { builtInFilters } from "src/tools/shared/outputFilter/Bash/filters/index.js";
+import { withFloorCap } from "src/tools/shared/outputFilter/Bash/floor.js";
 import {
   consumeExecutionPrefix,
   hasCompound,
@@ -28,14 +31,38 @@ function findAtomicFilter(canon: string): FilterSpec | null {
   return null;
 }
 
+const WHITESPACE_RE = /\s+/;
+
+/**
+ * A segment that prints nothing beside the spec's command but a line of state:
+ * `cd`, `pwd`, a `test`, a bare assignment (which canonicalizes to nothing),
+ * `echo`, `printf`, `true`, and the git state a model checks beside the real
+ * work (`git status --porcelain`, `git branch --show-current`) — the shape the
+ * diff specs splice back verbatim (`renderDiffTail`, `filters/git.ts`). The
+ * status half is `isStatusGlue`, which the read lane reads too.
+ */
+function isGlueSegment(segCanon: string): boolean {
+  if (segCanon === "") return true;
+  const head = segCanon.split(WHITESPACE_RE, 1)[0] ?? "";
+  if (head === "cd" || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;
+  const words = wordsOf(segCanon);
+  return words !== null && isStatusGlue(words);
+}
+
 /**
  * Returns the first matching filter (built-ins before user filters), or null if none match.
  *
  * For chained commands (`a && b`, `a; b`, `a || b`) we attempt a safe top-level split:
- * if every segment that has a filter resolves to the *same* filter (and others have none),
- * we apply that single filter. This catches the common `cd X && cmd` and `git status && git diff`
- * patterns without risking mis-filtering when verbs disagree. Pipes, subshells, backgrounding,
- * and control-flow keywords still bypass — they cannot be split safely.
+ * if every segment that a spec speaks for resolves to the *same* filter, we apply that
+ * single filter. This catches the common `cd X && cmd` pattern without risking
+ * mis-filtering when verbs disagree. Pipes, subshells, backgrounding, and
+ * control-flow keywords still bypass — they cannot be split safely.
+ *
+ * A segment of another program that is not glue (`source …`, `mkdir -p out`,
+ * `python3 report.py`) keeps the spec but costs it its own cap, since
+ * 2026-12-01: the chain gets the floor's cut in its place (`withFloorCap`).
+ * The glue list only answers "is another program in the chain", so a segment
+ * it misreads costs a cap swap, never the spec.
  */
 export function findFilterForCommand(command: string): FilterSpec | null {
   const canon = canonicalizeForMatching(command);
@@ -49,14 +76,18 @@ export function findFilterForCommand(command: string): FilterSpec | null {
     const segments = splitTopLevelSegments(canon);
     if (!segments) return null;
     let chosen: FilterSpec | null = null;
+    let otherProgram = false;
     for (const seg of segments) {
       const segCanon = canonicalizeForMatching(seg);
       const f = findAtomicFilter(segCanon);
-      if (!f) continue;
+      if (!f) {
+        if (!isGlueSegment(segCanon)) otherProgram = true;
+        continue;
+      }
       if (chosen && chosen !== f) return null; // disagreement → bypass
       chosen = f;
     }
-    return chosen;
+    return chosen && otherProgram ? withFloorCap(chosen) : chosen;
   }
 
   return findAtomicFilter(canon);

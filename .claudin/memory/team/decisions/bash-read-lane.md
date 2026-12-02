@@ -62,4 +62,11 @@ print, and feeds a bound; a bare `| cat` closing a pipeline is the identity. Exp
 `git show <rev>:<path>` feed now needs every operand to be one (`isRevisionFileShow`, same
 module) ([[census-2026-11-26-cache-clean-explore-caps]]).
 
+**Widened again (user, 2026-12-01, `fix/census-2026-12-01`):** a `2>&1` merge
+(`mergesStderrOnly` on the segment walk; `hasOutputRedirection` unchanged for its other readers),
+`| head -c N`, git state glue (`branch --show-current`, `rev-parse --abbrev-ref HEAD`, short
+`status`) and a listing bounded by `head`/`tail` are reads. Not a reopening of #252: `ls` alone was
+already glue. The same branch took the digit collapse out of the floor and made every marker obey
+one size rule ([[census-2026-12-01-bashfilter-collapse-noexit]]).
+
 **Supersedes:** [[cap-keeps-model-bounded-reads]] (#252's bounded keep) and [[bash-read-passthrough-not-promoted]] (cat credit, off).

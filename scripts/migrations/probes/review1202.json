@@ -1,0 +1,108 @@
+{
+  "test": [
+    "src/tools/shared/outputFilter/Bash/filters/ls.deviceRows.test.ts",
+    "src/tools/shared/outputFilter/Bash/filters/ls.test.ts",
+    "src/tools/GrepTool/GrepTool.emptyPage.test.ts",
+    "src/tools/BashTool/commandSemantics.multiline.test.ts",
+    "src/tools/BashTool/commandSemantics.test.ts",
+    "src/agent/attachments/ownWrites.manyVanished.test.ts",
+    "src/agent/attachments/ownWrites.test.ts",
+    "src/tools/shared/editThen/editThen.failedCheck.test.ts",
+    "src/tools/shared/outputFilter/Bash/registry.setupChains.test.ts"
+  ],
+  "source": "src/tools/BashTool/commandSemantics.ts",
+  "probes": [
+    {
+      "name": "ls: the size reads a device's major, as itself again",
+      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
+      "find": "\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?",
+      "replace": "\\s+[\\d.,]+[KMGTP]?"
+    },
+    {
+      "name": "ls: the size loses its decimal and grouping separators",
+      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
+      "find": "\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?",
+      "replace": "\\s+(?:\\d+,\\s+)?\\d+[KMGTP]?"
+    },
+    {
+      "name": "Grep: an empty page claims every file has one",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "!appliedOffset && !incomplete ? ",
+      "replace": "true ? "
+    },
+    {
+      "name": "Grep: a search cut short claims every file has one",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "!appliedOffset && !incomplete ? ",
+      "replace": "!appliedOffset ? "
+    },
+    {
+      "name": "Grep: the empty result drops the incomplete note",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "content: withNotes(limitInfo ? `${empty} (${limitInfo})` : empty, 0, 'file'),",
+      "replace": "content: limitInfo ? `${empty} (${limitInfo})` : empty,"
+    },
+    {
+      "name": "Grep: the empty page drops its offset",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "content: withNotes(limitInfo ? `${empty} (${limitInfo})` : empty, 0, 'file'),",
+      "replace": "content: withNotes(empty, 0, 'file'),"
+    },
+    {
+      "name": "semantics: a word after a substitution's ) starts a command again",
+      "find": "      afterWord = false\n      continue\n    }\n    if (token === NEWLINE) {\n",
+      "replace": "      afterWord = depth === 0\n      continue\n    }\n    if (token === NEWLINE) {\n"
+    },
+    {
+      "name": "semantics: the leftover newline stays on the word",
+      "find": "    const leftover = LEFTOVER_NEW_LINE_RE.exec(token)\n",
+      "replace": "    const leftover = null\n"
+    },
+    {
+      "name": "semantics: a newline after && takes the join from it",
+      "find": "      pendingJoin ??= ';'\n",
+      "replace": "      pendingJoin = ';'\n"
+    },
+    {
+      "name": "semantics: a newline after ) joins nothing",
+      "find": "      pendingJoin ??= ';'\n",
+      "replace": "\n"
+    },
+    {
+      "name": "semantics: the placeholder pattern no longer matches the tokenizer's",
+      "source": "src/platform/bash/commands.ts",
+      "find": "export const LEFTOVER_NEW_LINE_RE = /^__NEW_LINE_[0-9a-f]{16}__(?: |$)/\n",
+      "replace": "export const LEFTOVER_NEW_LINE_RE = /^__NEW_LINE_[0-9a-f]{8}__(?: |$)/\n"
+    },
+    {
+      "name": "ownWrites: a look per vanished read again",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "    let siblings = looks.get(dir)\n",
+      "replace": "    let siblings: readonly Sibling[] | null | undefined = undefined\n"
+    },
+    {
+      "name": "ownWrites: one sibling's stat error abandons the look",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "      // This sibling only: gone since the listing, or unreadable.\n      if (!isENOENT(err)) logError(err)\n",
+      "replace": "      if (!isENOENT(err)) logError(err)\n      return null\n"
+    },
+    {
+      "name": "Bash: a stripped tail's exit is not kept for the then check",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "      const hiddenCode = exitCodeHiddenByRewrite(filterPlan, result.code)\n",
+      "replace": "      const hiddenCode = undefined\n"
+    },
+    {
+      "name": "registry: source is glue, so pytest keeps its own cap on the chain",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "  if (head === \"cd\" || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n",
+      "replace": "  if (head === \"cd\" || head === \"source\" || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;\n"
+    },
+    {
+      "name": "control: rewording the NEWLINE doc comment",
+      "expect": "green",
+      "find": "/** A newline the tokenizer left on the word after an operator, split off. */",
+      "replace": "/** The newline split off a word the tokenizer left it on. */"
+    }
+  ]
+}

@@ -1,0 +1,203 @@
+{
+  "test": [
+    "src/tools/BashTool/commandSemantics.test.ts",
+    "src/agent/tools/responseChain.test.ts",
+    "src/agent/tools/responseChain.hiddenExit.test.ts",
+    "src/agent/tools/toolOrchestration.test.ts",
+    "src/tools/shared/editThen/editThen.failedCheck.test.ts"
+  ],
+  "source": "src/tools/BashTool/commandSemantics.ts",
+  "probes": [
+    {
+      "name": "a semantics answer no longer records its exit",
+      "comment": "BashTool must keep the real exit a command-semantics rule hid; without it `then` reads 0 and the guard sees no failure.",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "?? (interpretationResult.isError || verdictCode === 0 ? undefined : verdictCode);",
+      "replace": "?? undefined;"
+    },
+    {
+      "name": "every hidden exit is a query's answer",
+      "comment": "find -delete && echo cleaned exiting 1 must stop the write behind it.",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "answer: isQueryAnswer(filterPlan.effectiveCommand, hiddenCode)",
+      "replace": "answer: true"
+    },
+    {
+      "name": "no hidden exit is a query's answer",
+      "comment": "a write ending in printenv NOPE exiting 1 must stop nothing.",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "answer: isQueryAnswer(filterPlan.effectiveCommand, hiddenCode)",
+      "replace": "answer: false"
+    },
+    {
+      "name": "the hidden exit never reaches the result",
+      "comment": "the data is what then and the guard read.",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "...(hiddenExit !== undefined && {",
+      "replace": "...(false && {"
+    },
+    {
+      "name": "then reads a non-throwing Bash result as exit 0 again",
+      "comment": "the 12-01 review bug: test -f x && echo ok exiting 1 let the next command run.",
+      "source": "src/tools/shared/editThen/editThen.ts",
+      "find": "exitCode: data.hiddenExit?.code ?? 0",
+      "replace": "exitCode: 0"
+    },
+    {
+      "name": "the guard ignores Bash's hidden exit",
+      "comment": "a stripped bun test | tail and a find partial must count as failures.",
+      "source": "src/agent/tools/responseChain.ts",
+      "find": "if (call.name === BASH_TOOL_NAME) return isUnansweredHiddenExit(data)",
+      "replace": "if (call.name === BASH_TOOL_NAME) return false"
+    },
+    {
+      "name": "the guard counts a query's answer as a failure",
+      "comment": "grep no match behind a write must not stop the commit.",
+      "source": "src/agent/tools/responseChain.ts",
+      "find": "!('answer' in hidden && hidden.answer === true)",
+      "replace": "true"
+    },
+    {
+      "name": "the guard counts a hidden exit 0 as a failure",
+      "comment": "only a non-zero code is a failure.",
+      "source": "src/agent/tools/responseChain.ts",
+      "find": "return 'code' in hidden && nonZeroNumber(hidden.code) &&",
+      "replace": "return 'code' in hidden &&"
+    },
+    {
+      "name": "find becomes a query",
+      "comment": "find's exit 1 may be a -delete or -exec left undone.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "exitCode === 1 ? 'Some directories were inaccessible' : undefined,\n      query: false,",
+      "replace": "exitCode === 1 ? 'Some directories were inaccessible' : undefined,\n      query: true,"
+    },
+    {
+      "name": "grep stops being a query",
+      "comment": "its non-error exit is an answer the guard must let through.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: true,",
+      "replace": "'grep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: false,"
+    },
+    {
+      "name": "rg stops being a query",
+      "comment": "its non-error exit is an answer the guard must let through.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: true,",
+      "replace": "'rg',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No matches found' : undefined,\n      query: false,"
+    },
+    {
+      "name": "diff stops being a query",
+      "comment": "its non-error exit is an answer the guard must let through.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "'diff',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'Files differ' : undefined,\n      query: true,",
+      "replace": "'diff',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'Files differ' : undefined,\n      query: false,"
+    },
+    {
+      "name": "test stops being a query",
+      "comment": "its non-error exit is an answer the guard must let through.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "'test',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'Condition is false' : undefined,\n      query: true,",
+      "replace": "'test',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'Condition is false' : undefined,\n      query: false,"
+    },
+    {
+      "name": "[ stops being a query",
+      "comment": "its non-error exit is an answer the guard must let through.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "'[',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'Condition is false' : undefined,\n      query: true,",
+      "replace": "'[',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'Condition is false' : undefined,\n      query: false,"
+    },
+    {
+      "name": "pgrep stops being a query",
+      "comment": "its non-error exit is an answer the guard must let through.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "'pgrep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No process matched' : undefined,\n      query: true,",
+      "replace": "'pgrep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'No process matched' : undefined,\n      query: false,"
+    },
+    {
+      "name": "printenv stops being a query",
+      "comment": "its non-error exit is an answer the guard must let through.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "'printenv',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'A named variable is not set' : undefined,\n      query: true,",
+      "replace": "'printenv',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,\n      message: exitCode === 1 ? 'A named variable is not set' : undefined,\n      query: false,"
+    },
+    {
+      "name": "which stops being a query",
+      "comment": "a missing name is an answer.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "          ? 'Some names were not found'\n          : undefined,\n      query: true,",
+      "replace": "          ? 'Some names were not found'\n          : undefined,\n      query: false,"
+    },
+    {
+      "name": "an error exit of a query reads as its answer",
+      "comment": "grep exit 2 is a failure, not an answer.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "return verdict.query && !verdict.isError",
+      "replace": "return verdict.query"
+    },
+    {
+      "name": "exit 0 reads as a query's answer",
+      "comment": "only a non-zero exit is an answer.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "  if (exitCode === 0) return false\n  const verdict = getCommandSemantic(command)(exitCode, '', '')",
+      "replace": "  const verdict = getCommandSemantic(command)(exitCode, '', '')"
+    },
+    {
+      "name": "an output substitution leaves the redirect waiting for a target",
+      "comment": "the command after `> >(tee log) &&` must be a command, not the target.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "      // `> >(tee log)`: the substitution is the redirection's target.\n      expectTarget = false\n",
+      "replace": ""
+    },
+    {
+      "name": "a word after a substitution starts a command on a single line",
+      "comment": "`diff <(sort <(cat a)) b` is one diff.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "pendingJoin !== null || (afterWord && multiline)) {",
+      "replace": "pendingJoin !== null || afterWord) {"
+    },
+    {
+      "name": "every line reads as multiline",
+      "comment": "only a real newline separates two words into two commands.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "const multiline = command.includes('\\n')",
+      "replace": "const multiline = true"
+    },
+    {
+      "name": "a # comment is read as a command",
+      "comment": "`grep x f # look for x` exits with grep's status.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "    if (token.startsWith('#')) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "a comment swallows the lines after it",
+      "comment": "the tokenizer reads a comment to the end of input; the next line is a command.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "return newline === -1 ? [] : commandTokens(token.slice(newline + 1))",
+      "replace": "return []"
+    },
+    {
+      "name": "the base-command split stops splitting on spaces",
+      "comment": "the hoisted regex must still split the first word off.",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": "const WHITESPACE_RE = /\\s+/",
+      "replace": "const WHITESPACE_RE = /\\t/"
+    },
+    {
+      "name": "control: rewording the commandTokens doc comment",
+      "comment": "a comment-only change must not turn the suites red.",
+      "expect": "green",
+      "source": "src/tools/BashTool/commandSemantics.ts",
+      "find": " * The line's tokens without its `#` comments.",
+      "replace": " * The tokens of the line, comments dropped."
+    },
+    {
+      "name": "control: rewording the hidden-exit helper's doc comment",
+      "comment": "a comment-only change must not turn the suites red.",
+      "expect": "green",
+      "source": "src/agent/tools/responseChain.ts",
+      "find": "/** A Bash `hiddenExit` that may be a step left undone, not a query's answer. */",
+      "replace": "/** A Bash `hiddenExit` that is not a query's answer. */"
+    }
+  ]
+}

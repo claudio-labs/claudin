@@ -16,15 +16,18 @@ import { extractTag } from 'src/agent/messages/messages.js';
 function SearchResultSummary(t0: {
   count: number;
   countLabel: string;
+  // Read after the count label: "Found 2 files without a match".
+  qualifier?: string;
   secondaryCount?: number;
   secondaryLabel?: string;
   content?: string;
   verbose: boolean;
 }) {
-  const $ = _c(26);
+  const $ = _c(27);
   const {
     count,
     countLabel,
+    qualifier,
     secondaryCount,
     secondaryLabel,
     content,
@@ -39,10 +42,11 @@ function SearchResultSummary(t0: {
     t1 = $[1];
   }
   let t2;
-  if ($[2] !== count || $[3] !== countLabel) {
-    t2 = count === 0 || count > 1 ? countLabel : countLabel.slice(0, -1);
+  if ($[2] !== count || $[3] !== countLabel || $[26] !== qualifier) {
+    t2 = (count === 0 || count > 1 ? countLabel : countLabel.slice(0, -1)) + (qualifier ?? '');
     $[2] = count;
     $[3] = countLabel;
+    $[26] = qualifier;
     $[4] = t2;
   } else {
     t2 = $[4];
@@ -124,7 +128,7 @@ function SearchResultSummary(t0: {
   return t6;
 }
 type Output = {
-  mode?: 'content' | 'files_with_matches' | 'count' | 'symbols';
+  mode?: 'content' | 'files_with_matches' | 'files_without_match' | 'count' | 'symbols';
   numFiles: number;
   filenames: string[];
   content?: string;
@@ -191,16 +195,17 @@ export function renderToolResultMessage({
     return <SearchResultSummary count={numMatches ?? 0} countLabel="symbols" secondaryCount={numFiles} secondaryLabel="files" content={content} verbose={verbose} />;
   }
 
-  // files_with_matches mode
+  // files_with_matches and files_without_match modes; the second lists the
+  // files LACKING the pattern, and says so as the model is told.
   const fileListContent = filenames.map(filename => filename).join('\n');
-  return <SearchResultSummary count={numFiles} countLabel="files" content={fileListContent} verbose={verbose} />;
+  return <SearchResultSummary count={numFiles} countLabel="files" qualifier={mode === 'files_without_match' ? ' without a match' : undefined} content={fileListContent} verbose={verbose} />;
 }
 export function getToolUseSummary(input: Partial<{
   pattern: string;
   path?: string;
   glob?: string;
   type?: string;
-  output_mode?: 'content' | 'files_with_matches' | 'count' | 'symbols';
+  output_mode?: 'content' | 'files_with_matches' | 'files_without_match' | 'count' | 'symbols';
   head_limit?: number;
 }> | undefined): string | null {
   if (!input?.pattern) {

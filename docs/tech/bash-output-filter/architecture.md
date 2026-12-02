@@ -403,6 +403,8 @@ User filters live as JSON because users can't author TS in their config. Filter 
 
 ## 9. Markers — written into stdout
 
+> The examples and the `markers.ts` sketch below are the v1 design. The markers that ship are in **Shipped shape**, at the end of this section: closed tags, no `filter`/`name`, no `original`.
+
 Two marker shapes, single open tag with no close (matching `<persisted-output>` and `<tool-result-summary>` precedent):
 
 ```
@@ -470,7 +472,16 @@ function truncate(s: string): string {
 
 **Reuse:** `escapeXmlAttr` from `src/shared/data/xml.ts` (already in use at `src/commands/insights.ts:32`). Spec rev 1 invented this; rev 2 imports.
 
-**Truncation:** `original`/`actual` capped at 200 chars to prevent a 10 KB heredoc-bearing command from blowing up the marker. The model already saw the full command in the `tool_use` block.
+**Truncation:** `actual` (and, in v1, `original`) capped at 200 chars to prevent a 10 KB heredoc-bearing command from blowing up the marker. The model already saw the full command in the `tool_use` block.
+
+**Shipped shape (since 2026-12-01).** The markers close (`<bash-output-filtered …>body</bash-output-filtered>`), carry no `filter`/`name` and no `original` — the model already has the command it sent, and `original=""` was going out on every filter-only result. What is left:
+
+```
+<bash-output-filtered actual="bun test" exit="1" lines="5/9" reduction="40%">…</bash-output-filtered>
+<bash-output-rewritten actual="git log --oneline">…</bash-output-rewritten>
+```
+
+One size rule covers both: a marker goes out only when it is smaller than what the model would have got without the filter — the raw output, or for a stripped `| tail -N` the last N lines of it (`keepLastLines`). Otherwise the filtered body is sent bare (the body, never the raw text: a `replace` rule may have redacted something) — but only when that body is itself no larger than that baseline. A body that outweighs it (a run collapsed to `line (×N)` where the tail held two short repeats) keeps the marker, so it is not read as what the model's command printed. Two markers are sent whatever they cost, because each says something the output cannot: one with `exit=` (the stripped tail reported 0 for a failing command) and the rewrite of a command into another format (`git log` → `git log --oneline`). Before this, every rewrite marker was exempt, and on 811 results since 09-01 it cost more than the model's own tail (12-01 census).
 
 **Idempotency under summarizer:** §10 documents the `isAlreadyCompacted` extension that prevents the summarizer from re-wrapping our marker.
 
@@ -608,7 +619,7 @@ Tests **colocated** per `.claudin/rules/testing.md`. Layout:
 src/tools/shared/outputFilter/Bash/
 ├── bashFilter.test.ts     # the integration harness — port of validate.ts
 ├── pipeline.test.ts             # unit tests for each stage (pure)
-├── registry.test.ts             # canonicalization, lookup, sudo/env prefix, compound bypass
+├── registry.test.ts             # canonicalization, lookup, sudo/env prefix, compound bypass, mixed-chain cap swap
 ├── markers.test.ts              # idempotency, escaping, truncation
 ├── userFilters.test.ts          # malformed JSON, ReDoS denylist, length cap, valid spec
 └── __fixtures__/
@@ -829,3 +840,24 @@ When you write a new filter (built-in or PR):
 ## 22. One-line summary
 
 `src/tools/shared/outputFilter/Bash/` is a pure, fail-open, command-aware compression module: a registry of ~20 `FilterSpec` objects scanned linearly, called from `BashTool.call()` to (a) rewrite `input.command` before `runShellCommand` and (b) apply a declarative pipeline + prepend `<bash-output-rewritten>`/`<bash-output-filtered>` markers directly into `result.stdout` — bounded by env-var kill-switches, length-cap and denylist defenses against ReDoS, and the existing `toolResultSummarizer` (with a 2-line `isAlreadyCompacted` extension) as the threshold-based safety net.
+
+---
+
+## 23. Since v1: the floor, the read lane, and the 12-01 census
+
+v1 ran a pipeline only when a spec matched. Two layers now run around the registry, each documented at the top of its module:
+
+- **The generic floor** (`floor.ts`) — what every result gets when no spec matched: ANSI strip, identical-run collapse, `path:` grouping of grep-shaped bodies (`groupMatchLines.ts`), and one head/tail cut (40 + 60 lines, error windows spared, path lines spared up to 200). The cut is fenced off structured bodies, diagnostics under 8k chars, and callers that budget the result themselves.
+- **The read lane** (`readLane.ts`) — a command that only shows what the model asked to read (whole files, slices it bounded, searches of named files, glue) comes back whole in `<bash-output-read>`, up to 28k chars.
+
+The 2026-11-29..12-01 census found both cutting what they should not, and the model fetching the same thing again afterwards. What changed (`census1201.test.ts` holds one red-on-main case per item):
+
+| | Before | Now |
+|---|---|---|
+| Digit templates | The floor folded five or more adjacent lines differing only in digits into `first line (N updates)`, on the assumption that they were progress | The floor no longer folds them: 242 folds since 09-01, none of them progress, 43% re-fetched. Specs and user filters can still set `collapseDigitTemplates` |
+| Read lane shapes | Any `2>&1`, `head -c`, git command or listing piped into `head` refused the whole read | `2>&1` (`mergesStderrOnly` on the segment walk), a `head -c N` after a bound, `git branch --show-current` / `rev-parse --abbrev-ref HEAD` / `status -s\|--short\|--porcelain` as glue, and a listing cut by `head`/`tail -N` are read |
+| Mixed chains | A chain's one matching spec applied its cap to every segment's output | With a segment of any other program (not `cd`, an assignment, `echo`, or the status glue `isStatusGlue` shares with the lane: `pwd`, `test`/`[`, the git state above) the spec keeps its stages and trades its own head/tail cap for the floor's 40 + 60 cut (`withFloorCap`); a spec with no cap gains none. So `source .venv/bin/activate && pytest` keeps `pytest`'s spec |
+| Path spare | Only bare paths and `wc`/`du` counts survived the cut's middle | `ls -l` rows, `dir:` headers and `total N` lines too |
+| Minimum cut | A cut fired whenever one line was over | A cut must remove at least a tenth of what it keeps (10 under 40 + 60, 6 under 30 + 30) |
+| Match grouping | A bare line number or a JSON fragment could be read as the path | A reading whose path is only digits, or holds whitespace, a quote or a brace, is not one |
+| Markers | See §9 | See §9, "Shipped shape" |

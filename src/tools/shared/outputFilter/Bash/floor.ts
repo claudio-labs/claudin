@@ -47,31 +47,27 @@
  *   repair, which is strictly worse than sending it whole.
  * - `collapseRuns` is safe: the run's first line survives verbatim, gains a
  *   ` (×N)` count, and nothing that was not literally repeated is touched.
- * - `collapseDigitTemplates` is included, but FENCED — twice, and the second
- *   fence was added after a review found the first one insufficient. It needs a
- *   run of five or more ADJACENT lines identical except for their digits, so it
- *   cannot reorder or reach across the output the way `dedupGlobal` does — and
- *   progress output is exactly that shape. It is genuinely lossy: `[1/10]
- *   Compiling` through `[10/10] Compiling` becomes one line and which items
- *   those were is gone. Unfenced it is worth 1.8% and it eats pretty-printed
- *   JSON whole — `"key_0": 0` through `"key_799": 799` is one template, so 800
- *   lines become one.
- *
- *   "Progress noise" is the assumption, and it fails on the output that shares
- *   the shape without sharing the property: 98 lines of
- *   `src/f12.ts(34,5): error TS2322: …` differ only in their digits too, and
- *   collapsing them returns ONE line labelled `(98 updates)`. Every one of those
- *   named a different file. So the shape test is not enough — the body must also
- *   not read as a list of distinct places or diagnostics
- *   (`looksLikeLocationList`, `looksLikeDiagnostics`).
+ * - `collapseDigitTemplates` is excluded, after running here fenced from
+ *   2026-08 to 2026-12. It folds a run of five or more adjacent lines identical
+ *   except for their digits into the first one plus `(N updates)`, on the
+ *   assumption that such a run is progress noise. Two fences
+ *   (`looksLikeLocationList`, `looksLikeDiagnostics`) kept it off grep hits and
+ *   compiler errors, and the assumption still failed on everything else that
+ *   shares the shape: timestamped log rows, `ls -l` rows, numbered `awk`
+ *   output. The 12-01 census found 242 folded results since 09-01 (204k
+ *   chars); the model re-fetched the same data after 43% of them (23% after an
+ *   uncut result), and none of the folded runs was real progress output.
+ *   Every line of a fold names a different thing and none is recoverable from
+ *   the one kept, so it is a cut that cannot say what it cut. A spec or user
+ *   filter whose author knows the format may still turn it on.
  * - `stripAnsi` is safe: escape sequences are display instructions, and the
  *   model is not a terminal.
  * - `groupMatchLines` is lossless — every match line survives in its original
- *   order, only the repeated `path:` prefix is hoisted — and is fenced anyway,
- *   for a different reason than the digit collapse: a reshape that fired on
- *   output it misread would be worse than one that never fires. It reads the
- *   BODY rather than the command because the `grep-rg` spec reaches only 0.14%
- *   of grep traffic; see its own doc comment. Worth 0.7% marginally over the cap.
+ *   order, only the repeated `path:` prefix is hoisted — and is fenced anyway:
+ *   a reshape that fired on output it misread would be worse than one that
+ *   never fires. It reads the BODY rather than the command because the
+ *   `grep-rg` spec reaches only 0.14% of grep traffic; see its own doc
+ *   comment. Worth 0.7% marginally over the cap.
  *
  * ## The cap is a different kind of thing
  *
@@ -106,6 +102,7 @@
 import { isEnvDefinedFalsy, isEnvTruthy } from "src/shared/envUtils.js";
 import { getGlobalConfig } from "src/platform/config/config.js";
 import type { FilterSpec, KeepLines } from "src/tools/shared/outputFilter/Bash/types.js";
+import { LS_LA_LINE } from "src/tools/shared/outputFilter/Bash/filters/ls.js";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 
 /** Matches nothing: the floor is applied directly, never resolved by name. */
@@ -165,13 +162,29 @@ export const MAX_KEPT_PATH_LINES = 200;
 const COUNTED_PATH_RE = /^\s*\d[\d.,]*[KMGTP]?\s+(\S+)$/;
 const PATH_CHARS_RE = /^[\w.@+~/-]+$/;
 const PATH_SHAPE_RE = /\/|(?:^|[\w-])\.[A-Za-z][\w-]*$/;
+/**
+ * An `ls -l` row: `filters/ls.ts`'s `LS_LA_LINE` without its flags. A global
+ * regex carries `lastIndex` from one `test` to the next, and a line is tested
+ * alone, so `^`/`$` need no `m`.
+ */
+const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source);
+/** The header `ls` prints over each directory it lists: `src/agent:`. */
+const LS_DIR_HEADER_RE = /^[\w.@+~/-]+:$/;
+/** `ls -l`'s block count over each directory: `total 48`, `total 1.2M`. */
+const LS_TOTAL_RE = /^total [\d.,]+[KMGTP]?$/;
 
 /**
  * A line that is only a path — `src/a.ts`, `./b/`, `/abs/c.json`,
  * `.gitignore` — or a count and a path, the way `wc -l` and `du` print them.
  * It needs a `/` or an extension, so a lone word of prose is not one.
+ *
+ * Or a line of an `ls -l` listing: a row, a directory header, a `total`. The
+ * 12-01 census found 44 cuts that fell only on listings since 09-01, 42 of
+ * which this keeps whole; the model listed the same directories again after
+ * them. A row names one entry, as a bare path does.
  */
 export function isPathLine(line: string): boolean {
+  if (LS_LONG_ROW_RE.test(line) || LS_DIR_HEADER_RE.test(line) || LS_TOTAL_RE.test(line)) return true;
   const token = COUNTED_PATH_RE.exec(line)?.[1] ?? line.trim();
   return token.length > 0 && PATH_CHARS_RE.test(token) && PATH_SHAPE_RE.test(token);
 }
@@ -278,10 +291,10 @@ function majorityOfLines(text: string, re: RegExp): boolean {
  * Whether the body reads as a list of distinct locations — grep hits, a file
  * enumeration, a stack of frames.
  *
- * Only `collapseDigitTemplates` asks. Such a body is the worst case for it and
- * the BEST case for `groupMatchLines`, which is why these two stages stopped
- * sharing one option: `src/a.ts:1:x` through `src/a.ts:98:x` is one digit
- * template and 98 distinct answers.
+ * The floor no longer asks — it fenced the digit collapse, which left the
+ * floor on 2026-12-01 (see the header). The corpus benches still replay that
+ * fence: `src/a.ts:1:x` through `src/a.ts:98:x` is one digit template and 98
+ * distinct answers.
  */
 export function looksLikeLocationList(text: string): boolean {
   return majorityOfLines(text, LOCATION_RE);
@@ -290,10 +303,10 @@ export function looksLikeLocationList(text: string): boolean {
 /**
  * Whether the body reads as compiler or linter diagnostics.
  *
- * Both lossy stages ask, and it is the only body-level veto the CAP has: a
- * diagnostic list is precisely the output where the line that mattered is as
- * likely to be the 40th as the 1st or the 98th, and where the model cannot
- * recover what was cut without re-running the build.
+ * The only body-level veto the CAP has: a diagnostic list is precisely the
+ * output where the line that mattered is as likely to be the 40th as the 1st
+ * or the 98th, and where the model cannot recover what was cut without
+ * re-running the build.
  */
 export function looksLikeDiagnostics(text: string): boolean {
   return majorityOfLines(text, DIAGNOSTIC_RE);
@@ -347,17 +360,11 @@ export const ERROR_FLOOR: FilterSpec = {
  *
  * - `groupMatches` — hoist the repeated `path:` prefix (lossless, declines on
  *   anything it cannot account for).
- * - `collapseTemplates` — a run of digit-identical lines is progress noise
- *   rather than a list of distinct things.
  * - `cap` — the destructive head/tail cut is allowed here at all.
- *
- * `groupMatches` and `collapseTemplates` were one option until a review showed
- * they want OPPOSITE answers on the same body: a page of `path:line:` is what
- * the first exists for and what the second destroys.
  */
 export function withGenericFloor(
   spec: FilterSpec | null,
-  opts?: { groupMatches?: boolean; collapseTemplates?: boolean; cap?: boolean },
+  opts?: { groupMatches?: boolean; cap?: boolean },
 ): FilterSpec {
   if (spec) {
     return {
@@ -367,25 +374,47 @@ export function withGenericFloor(
     };
   }
   const groupMatches = opts?.groupMatches === true;
-  const collapseTemplates = opts?.collapseTemplates === true;
   const cap = opts?.cap === true;
-  if (!groupMatches && !collapseTemplates && !cap) return GENERIC_FLOOR;
+  if (!groupMatches && !cap) return GENERIC_FLOOR;
   return {
     ...GENERIC_FLOOR,
-    ...(collapseTemplates ? { collapseDigitTemplates: true } : {}),
     ...(groupMatches ? { renderBody: groupMatchLines } : {}),
-    ...(cap
-      ? {
-          ...(isOneCutEnabled()
-            ? {
-                maxLines: ONE_CUT_HEAD_LINES + ONE_CUT_TAIL_LINES,
-                headLines: ONE_CUT_HEAD_LINES,
-                tailLines: ONE_CUT_TAIL_LINES,
-                spareErrors: true,
-              }
-            : { maxLines: FLOOR_CAP_LINES }),
-          ...(isCapKeepPathsEnabled() ? { keepLines: KEEP_PATH_LINES } : {}),
-        }
-      : {}),
+    ...(cap ? floorCut() : {}),
   };
+}
+
+/** The floor's cut as spec fields: the one cut's 40+60 with its error windows, or the 60-line cap it replaced, and the path spare. */
+function floorCut(): Pick<FilterSpec, "maxLines" | "headLines" | "tailLines" | "spareErrors" | "keepLines"> {
+  return {
+    ...(isOneCutEnabled()
+      ? {
+          maxLines: ONE_CUT_HEAD_LINES + ONE_CUT_TAIL_LINES,
+          headLines: ONE_CUT_HEAD_LINES,
+          tailLines: ONE_CUT_TAIL_LINES,
+          spareErrors: true,
+        }
+      : { maxLines: FLOOR_CAP_LINES }),
+    ...(isCapKeepPathsEnabled() ? { keepLines: KEEP_PATH_LINES } : {}),
+  };
+}
+
+/**
+ * `spec` for a chain where another program prints beside its command
+ * (`registry.ts`): its own stages, and the floor's cut in place of its own
+ * head/tail cap.
+ *
+ * A spec's cap is sized for its own command's output, and on such a chain it
+ * cut the other programs' lines by that budget — `du -sh src; ls; python3 …;
+ * sed -n 1,60p f` took `du`'s 30+30 (census 12-01). The floor's cut is the
+ * one sized for output nobody attributed. The stages stay: a `source
+ * .venv/bin/activate` or a `mkdir -p out` in front of `pytest` prints
+ * nothing they would misread.
+ *
+ * A spec with no cap of its own (`tsc`'s every error counts) gains none, and
+ * with the floor's cap switched off the swap leaves no cap at all.
+ */
+export function withFloorCap(spec: FilterSpec): FilterSpec {
+  if (spec.maxLines === undefined && spec.headLines === undefined && spec.tailLines === undefined) return spec;
+  const { maxLines: _maxLines, headLines: _headLines, tailLines: _tailLines, ...stages } = spec;
+  return isFloorCapEnabled() ? { ...stages, ...floorCut() } : stages;
 }

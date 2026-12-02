@@ -538,6 +538,54 @@ describe('read-only answers', () => {
     expect(readOnlyAnswer('git rev-parse @{u}', 128, "fatal: no upstream configured for branch 'x'\n")?.stopsWrites).toBe(false)
   })
 
+  test('a query that found nothing is an answer, and does not stop a write', () => {
+    // 2026-12-01 census, E1: each of these exits 1 with nothing to say.
+    const repo = repoWithCommits(2)
+    const queries: Array<[string[], string]> = [
+      [['grep', '-n', 'NOT-IN-ANY-FILE'], 'No matches found.'],
+      [['check-ignore', 'src/app.ts'], 'None of the given paths is ignored.'],
+      [['config', '--get', 'census.missing'], 'The key is not set.'],
+      [['config', '--get-all', 'census.missing'], 'The key is not set.'],
+      [['-C', repo, 'grep', 'NOT-IN-ANY-FILE'], 'No matches found.'],
+    ]
+    for (const [args, text] of queries) {
+      const { output, code } = fail(repo, args)
+      expect(code).toBe(1)
+      expect(readOnlyAnswer(`git ${args.join(' ')}`, code, output)).toEqual({ text, stopsWrites: false })
+    }
+  })
+
+  test('a condition that is false stays an error: its "no" has to stop the writes behind it', () => {
+    const repo = repoWithCommits(2)
+    writeRepoFile(repo, 'src/app.ts', 'export const version = 99\n')
+    for (const args of [
+      ['merge-base', '--is-ancestor', 'HEAD', 'HEAD~1'],
+      ['diff', '--quiet'],
+      ['diff', '--exit-code', '--stat'],
+    ]) {
+      const { output, code } = fail(repo, args)
+      expect(code).toBe(1)
+      expect(readOnlyAnswer(`git ${args.join(' ')}`, code, output)).toBeNull()
+    }
+  })
+
+  test('a query that failed, or exited other than 1, is no answer', () => {
+    const repo = repoWithCommits(2)
+    // Git exits 1 for an invalid key too, and says so.
+    const invalidKey = fail(repo, ['config', '--get', 'nosection'])
+    expect(invalidKey.code).toBe(1)
+    expect(readOnlyAnswer('git config --get nosection', invalidKey.code, invalidKey.output)).toBeNull()
+    const badPattern = fail(repo, ['grep', '-E', 'a('])
+    expect(badPattern.code).not.toBe(1)
+    expect(readOnlyAnswer("git grep -E 'a('", badPattern.code, badPattern.output)).toBeNull()
+    // A config read that is not a `--get` is not a lookup this knows.
+    expect(readOnlyAnswer('git config --list', 1, '')).toBeNull()
+    expect(readOnlyAnswer('git grep x', 1, 'error: something went wrong\n')).toBeNull()
+    expect(readOnlyAnswer('git grep x', 2, '')).toBeNull()
+    // `gh grep` is a popular extension, not git's grep.
+    expect(readOnlyAnswer('gh grep x', 1, '')).toBeNull()
+  })
+
   test('the same text from another command, or another exit, is no answer', () => {
     const failed = `smoke-and-tests\tfail\t32s\t${RUN}\t\n`
     // Only `pr checks` exits 1 for a failed check; another command's `fail` row is not that.

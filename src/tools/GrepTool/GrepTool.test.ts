@@ -1166,6 +1166,18 @@ describe('GrepTool — search notes reach the tool result', () => {
     expect(text).toContain('dist/a.js')
   })
 
+  test('files_without_match says the files lack the pattern, and what an empty answer means', () => {
+    expect(render({ mode: 'files_without_match', numFiles: 2, filenames: ['a.md', 'b.md'] })).toBe(
+      'Found 2 files without a match\na.md\nb.md',
+    )
+    expect(render({ mode: 'files_without_match', numFiles: 0, filenames: [] })).toBe(
+      'No files without a match: every file searched has one',
+    )
+    expect(GrepTool.outputSchema!.parse({ mode: 'files_without_match', numFiles: 0, filenames: [] })).toMatchObject({
+      mode: 'files_without_match',
+    })
+  })
+
   test('the incomplete note names the cause and the way out', () => {
     const text = render({
       mode: 'content',

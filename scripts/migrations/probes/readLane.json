@@ -62,7 +62,7 @@
     },
     {
       "name": "lane: an output redirect is a read",
-      "find": "  if (!walked || walked.hasOutputRedirection) return false;\n",
+      "find": "  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return false;\n",
       "replace": "  if (!walked) return false;\n"
     },
     {

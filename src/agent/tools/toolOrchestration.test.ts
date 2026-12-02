@@ -105,7 +105,9 @@ function probeTools(ran: Ran) {
         throw new Error('Exit code 1')
       }
       // `bun test | tail`: the verdict is 0, the base failed (BashTool).
-      if (input.command.endsWith('| tail -5')) return { stdout: 'fail', reducedExitCode: 1 }
+      if (input.command.endsWith('| tail -5')) return { stdout: 'fail', hiddenExit: { code: 1, answer: false } }
+      // A query's exit 1 behind a write: an answer, not a failure (BashTool).
+      if (input.command.endsWith('&& grep -q x f')) return { stdout: '', hiddenExit: { code: 1, answer: true } }
       return { stdout: 'ok' }
     },
     label: input => `Bash ${input.command}`,
@@ -327,6 +329,15 @@ describe('runTools — the response-chain guard (CLAUDIN_RESPONSE_CHAINS=1)', ()
       ['Git', { commands: ['git commit -m x'] }],
     ])
     expect(ran).toEqual(['Bash bun test 2>&1 | tail -5'])
+  })
+
+  test('a query that answered no behind a write lets the commit run', async () => {
+    process.env[FLAG] = '1'
+    const { ran } = await respond([
+      ['Bash', { command: 'touch f && grep -q x f' }],
+      ['Git', { commands: ['git commit -m x'] }],
+    ])
+    expect(ran).toEqual(['Bash touch f && grep -q x f', 'Git git commit -m x'])
   })
 
   test('a failed read-only command breaks nothing', async () => {

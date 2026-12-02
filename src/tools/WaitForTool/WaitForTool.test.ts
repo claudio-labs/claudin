@@ -337,6 +337,120 @@ describe('WaitForTool', () => {
     expect(block.content).toBe('hi\n[WaitFor: match after 4.2s, 5 polls]')
   })
 
+  test('the status names a non-zero exit of the last poll, and the renderer sees it', () => {
+    const data = { output: 'err\n', matched: false, reason: 'timeout' as const, elapsedMs: 2000, polls: 9, exitCode: 7 }
+    const block = WaitForTool.mapToolResultToToolResultBlockParam(data, 'u1')
+    expect(block.content).toBe('err\n[WaitFor: timeout after 2.0s, 9 polls, last poll exited 7]')
+    expect(WaitForTool.outputSchema!.parse(data)).toEqual(data)
+    // An exit 0 is not news.
+    const ok = WaitForTool.mapToolResultToToolResultBlockParam({ ...data, exitCode: 0 }, 'u1')
+    expect(ok.content).toBe('err\n[WaitFor: timeout after 2.0s, 9 polls]')
+  })
+
+  test('a result saved before exitCode existed still parses', () => {
+    const old = { output: 'x', matched: true, reason: 'match', elapsedMs: 1, polls: 1 }
+    expect(WaitForTool.outputSchema!.safeParse(old).success).toBe(true)
+  })
+
+  describe('failing: a poll that cannot succeed', () => {
+    const wait = (command: string, extra: Record<string, unknown> = {}) =>
+      WaitForTool.call(
+        { command, until: '^ok', interval_s: 0.2, timeout_s: 2, description: 'd', ...extra } as never,
+        makeCtx(),
+      )
+
+    for (const [name, error] of [
+      ['bash syntax error', "bash: -c: line 1: syntax error near unexpected token `)'"],
+      ['missing binary', 'bash: line 1: ghh: command not found'],
+      ['unknown flag', 'unknown flag: --jsonn'],
+      ['unknown command', 'unknown command "rnu" for "gh"'],
+      ['jq on the wrong shape', 'jq: error (at <stdin>:0): Cannot iterate over number (1)'],
+      ['jq index', 'jq: error (at <stdin>:0): Cannot index string with "status"'],
+      ['jq type error, jq wording', 'jq: error (at <stdin>:1): number (1) cannot be matched, as it is not a string'],
+      ['jq type error, gojq wording', 'test("success") cannot be applied to: number (1)'],
+    ] as const) {
+      test(`${name}: ends after three identical failures`, async () => {
+        const { data } = await wait(`echo '${error.replaceAll("'", "'\\''")}' >&2; exit 1`)
+        expect(data.reason).toBe('failing')
+        expect(data.polls).toBe(3)
+        expect(data.exitCode).toBe(1)
+        expect(data.output).toContain(error)
+      }, 10_000)
+    }
+
+    test('a missing file keeps polling: the log may appear', async () => {
+      const { data } = await wait(`cat ${join(dir, 'not-yet.log')}`)
+      expect(data.reason).toBe('timeout')
+      expect(data.output).toContain('No such file or directory')
+      expect(data.exitCode).toBe(1)
+    }, 10_000)
+
+    test('iterating a null keeps polling: the field may be filled in', async () => {
+      const { data } = await wait(`echo 'jq: error (at <stdin>:0): Cannot iterate over null (null)' >&2; exit 5`)
+      expect(data.reason).toBe('timeout')
+      expect(data.exitCode).toBe(5)
+    }, 10_000)
+
+    // `.conclusion | test("success")` while the run is still going: the field
+    // is null until it is filled in. `requires string inputs` cannot tell a
+    // null from a wrong type, so it never ends a wait.
+    for (const [name, error] of [
+      ['a string function on a null, jq wording', 'jq: error (at <stdin>:1): null (null) cannot be matched, as it is not a string'],
+      ['a string function on a null, gojq wording', 'test("success") cannot be applied to: null (null)'],
+      ["jq's startswith on a non-string", 'jq: error (at <stdin>:1): startswith() requires string inputs'],
+    ] as const) {
+      test(`${name} keeps polling`, async () => {
+        const { data } = await wait(`echo '${error}' >&2; exit 5`)
+        expect(data.reason).toBe('timeout')
+        expect(data.exitCode).toBe(5)
+      }, 10_000)
+    }
+
+    // A counter file lets a poll know how many came before it.
+    const nthPoll = (file: string) => `n=$(cat ${file} 2>/dev/null || echo 0); echo $((n+1)) > ${file}`
+
+    test('two identical failures are not yet failing: the third poll may still answer', async () => {
+      const count = join(dir, 'count')
+      const { data } = await wait(
+        `${nthPoll(count)}; if [ "$n" -ge 2 ]; then echo ok; else echo 'unknown flag: --x' >&2; exit 1; fi`,
+      )
+      expect(data.reason).toBe('match')
+      expect(data.polls).toBe(3)
+    }, 10_000)
+
+    test('a poll that timed out does not count toward failing', async () => {
+      // Exit 143 is how a poll killed for its timeout reports; the first poll
+      // is the one the loop keeps going after. ShellCommand's "Command timed
+      // out" line keeps it from matching the next poll; without it the wait
+      // would end after the third poll instead of the fourth. Four polls do not
+      // fit the 2 s default on a slow runner (~630 ms a poll in CI).
+      const count = join(dir, 'count')
+      const { data } = await wait(
+        `${nthPoll(count)}; echo 'unknown flag: --x' >&2; if [ "$n" -eq 0 ]; then exit 143; fi; exit 1`,
+        { timeout_s: 5 },
+      )
+      expect(data.reason).toBe('failing')
+      expect(data.polls).toBe(4)
+    }, 10_000)
+
+    test('a permanent-looking error whose output changes is not the same failure', async () => {
+      const { data } = await wait(`echo "unknown flag: --x $(date +%s%N)" >&2; exit 1`)
+      expect(data.reason).toBe('timeout')
+    }, 10_000)
+
+    test('a permanent-looking error with exit 0 is output, not a failure', async () => {
+      const { data } = await wait(`echo 'unknown flag: --x'`)
+      expect(data.reason).toBe('timeout')
+      expect(data.exitCode).toBe(0)
+    }, 10_000)
+
+    test('settle mode ends as failing too', async () => {
+      const { data } = await wait(`echo 'ghh: command not found' >&2; exit 127`, { until: undefined, settle_s: 10 })
+      expect(data.reason).toBe('failing')
+      expect(data.exitCode).toBe(127)
+    }, 10_000)
+  })
+
   // bashToolHasPermission answers `updatedInput: { command }` and the harness
   // applies updatedInput verbatim, so passing it through replaced the whole
   // input before call(): until/settle_s/interval_s/timeout_s vanished and every

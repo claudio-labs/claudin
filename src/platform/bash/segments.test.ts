@@ -151,6 +151,47 @@ describe('walkCommandSegments — 2>/dev/null discards stderr', () => {
   })
 })
 
+// The read lane's opening (census 12-01, F2): a read whose stderr is merged
+// into stdout still shows only what the model asked for. `hasOutputRedirection`
+// stays set for every other caller.
+describe('walkCommandSegments — mergesStderrOnly', () => {
+  test('2>&1 is a merge, and its fd does not survive as an argument', () => {
+    const walked = walkCommandSegments('cat a.ts 2>&1 | head -150')
+    expect(walked?.hasOutputRedirection).toBe(true)
+    expect(walked?.mergesStderrOnly).toBe(true)
+    expect(walked?.segments.map(s => s.text)).toEqual(['cat a.ts', 'head -150'])
+  })
+
+  test('a bare >&1 is a merge too, and leaves the segment alone', () => {
+    const walked = walkCommandSegments('cat a.ts >&1')
+    expect(walked?.mergesStderrOnly).toBe(true)
+    expect(walked?.segments.map(s => s.text)).toEqual(['cat a.ts'])
+  })
+
+  test('no redirection is not a merge', () => {
+    expect(walkCommandSegments('cat a.ts')?.mergesStderrOnly).toBe(false)
+    expect(walkCommandSegments('cat a.ts 2>/dev/null')?.mergesStderrOnly).toBe(false)
+  })
+
+  test('a merge beside a write is not merges-only', () => {
+    const walked = walkCommandSegments('cat a.ts 2>&1 > /tmp/out')
+    expect(walked?.hasOutputRedirection).toBe(true)
+    expect(walked?.mergesStderrOnly).toBe(false)
+  })
+
+  test('1>&2, >&2 and 3>&1 are not merges of stderr into stdout', () => {
+    expect(walkCommandSegments('cat a.ts 1>&2')?.mergesStderrOnly).toBe(false)
+    expect(walkCommandSegments('cat a.ts >&2')?.mergesStderrOnly).toBe(false)
+    expect(walkCommandSegments('cat a.ts 3>&1')?.mergesStderrOnly).toBe(false)
+  })
+
+  test('`cat f 2 >&1` reads a file `2` and keeps it', () => {
+    const walked = walkCommandSegments('cat a.ts 2 >&1')
+    expect(walked?.mergesStderrOnly).toBe(true)
+    expect(walked?.segments.map(s => s.text)).toEqual(['cat a.ts 2'])
+  })
+})
+
 describe('walkCommandSegments — nothing to walk', () => {
   const NOTHING: Array<[string, string]> = [
     ['', 'empty'],

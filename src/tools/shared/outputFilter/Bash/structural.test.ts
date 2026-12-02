@@ -74,7 +74,7 @@ describe("structural (Phase 1)", () => {
 
   test("strips trailing `| tail -N` and filters the base command", () => {
     // `git status | tail -40` should plan to run `git status` (a filtered verb) raw, with the
-    // marker recording the original piped command and the actual executed one.
+    // plan recording the piped command and the one that actually ran.
     const plan = planBashFilter("git status | tail -40");
     expect(plan.filter).not.toBeNull();
     expect(plan.effectiveCommand).toBe("git status");
@@ -169,9 +169,9 @@ describe("structural (Phase 1)", () => {
   // and each is asserted separately — an audit found all three mutations of this
   // flag passing, because nothing anywhere pinned it.
   describe("callerBudgets suppresses every lossy stage", () => {
-    // Deliberately NOT `line ${i}`: those 200 lines are one digit template, so
-    // collapseDigitTemplates folds them to a single line and the cap never sees
-    // enough lines to fire. The suffix varies by letter instead.
+    // The suffix varies by letter rather than by number, which kept the
+    // floor's digit collapse (gone since 2026-12-01) from folding the lines
+    // before the cap saw them.
     const wide = `${Array.from(
       { length: 200 },
       (_, i) =>
@@ -192,11 +192,9 @@ describe("structural (Phase 1)", () => {
       expect(applyBashFilterToStdout(wide, false, plan(true))).toBe(wide);
     });
 
-    test("the digit collapse is applied without it and skipped with it", () => {
+    test("a digit-template run comes back whole with or without it", () => {
       const progress = `${Array.from({ length: 20 }, (_, i) => `Compiling crate v1.0.${i}`).join("\n")}\n`;
-      expect(applyBashFilterToStdout(progress, false, plan(false))).toContain(
-        "updates)",
-      );
+      expect(applyBashFilterToStdout(progress, false, plan(false))).toBe(progress);
       expect(applyBashFilterToStdout(progress, false, plan(true))).toBe(progress);
     });
 
@@ -317,10 +315,16 @@ describe("structural (Phase 1)", () => {
   test("the cap counts lines the way `tail -N` does (a trailing newline is not one)", () => {
     const plan = planBashFilter("make lint | tail -5");
     const raw = `${Array.from({ length: 14 }, (_, i) => `line ${i}`).join("\n")}\n`;
-    const result = applyBashFilterToStdout(raw, false, plan, 0);
-    expect(result).toContain('lines="5/14"');
-    expect(result).toContain("line 9");
-    expect(result).not.toContain("line 8");
+    // On a pass the marker would cost more than the five lines, so they come
+    // back bare: exactly what `tail -5` prints.
+    const tail = `${Array.from({ length: 5 }, (_, i) => `line ${i + 9}`).join("\n")}\n`;
+    expect(applyBashFilterToStdout(raw, false, plan, 0)).toBe(tail);
+    // A failure keeps the marker, and its count.
+    const failed = applyBashFilterToStdout(raw, false, plan, 2);
+    expect(failed).toContain('lines="5/14"');
+    expect(failed).toContain('exit="2"');
+    expect(failed).toContain("line 9");
+    expect(failed).not.toContain("line 8");
   });
 
   test("safeApply returns raw output on pipeline crash", () => {

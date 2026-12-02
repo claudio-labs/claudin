@@ -1,0 +1,37 @@
+---
+name: waitfor-timed-out-poll-guard-unobservable
+description: WaitFor's `!poll.timedOut` clause in the failing-poll count could not change any outcome, so its test and probe guarded nothing — FIXED 2026-12-02 by deleting it; ShellCommand's "Command timed out" note is the mechanism, and the test and probe now guard that
+type: project
+paths:
+  - src/tools/WaitForTool/WaitForTool.ts
+  - src/tools/WaitForTool/WaitForTool.test.ts
+---
+
+**Symptom:** removing `!poll.timedOut && ` from
+`if (poll.code !== 0 && !poll.timedOut && isPermanentFailure(next))` in `WaitForTool.call` turns
+nothing red. `WaitForTool.test.ts` "a poll that timed out does not count toward failing"
+(added in 06fe9d85) claims to guard it, and its comment ("Counted, the wait would end after the
+third poll instead of the fourth") is false. The probe "B4: a poll that timed out counts toward
+failing" in `scripts/migrations/probes/review1201Misc.json` should therefore report NOTHING WENT RED.
+
+**Where:** `WaitForTool.call`'s poll loop. Two facts make the clause an equivalent mutant:
+- `ShellCommand.ts` prepends "Command timed out after <duration>" to stderr on every exit 143
+  (`code === SIGTERM`), a script's own `exit 143` included, so a timed-out poll's text never
+  equals the next poll's and `next === output` resets the count anyway.
+- `if (poll.timedOut && polls > 1) break` ends the wait on any timed-out poll after the first,
+  so only poll 1 can ever be a counted timeout.
+
+**Repro:** a break-probe spec removing that clause, run over `WaitForTool.test.ts` +
+`WaitForTool.census1201.test.ts` → 0 red (2026-12-02, branch fix/census-2026-12-01). The same
+spec's control (adding "couldn't connect" to `PERMANENT_FAILURE_RE`) went red as it should.
+
+**Fix (2026-12-02, branch fix/census-2026-12-01, PR #384):** the clause was deleted rather than
+documented: with both it and the note in place, neither could be broken alone and seen, while
+the note alone is guarded by the existing test. The loop's comment and the test's comment now
+name the note. The review1201Misc.json probe mutates `ShellCommand.ts`'s
+`} else if (code === SIGTERM) {` instead, and the two census1201Agent.json probes that
+searched for the old line were rewritten for the new one.
+
+**How to apply:** if ShellCommand ever stops heading a 143's stderr with the note (moves it to a
+field, rewords it per poll), "a poll that timed out does not count toward failing" goes red —
+put an explicit timed-out check back in WaitFor then, don't loosen the test.

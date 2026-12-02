@@ -1,0 +1,202 @@
+{
+  "test": [
+    "src/tools/BashTool/commandSemantics.test.ts",
+    "src/tools/BashTool/commandSemantics.census1201.test.ts",
+    "src/tools/GitTool/errors.test.ts",
+    "src/tools/GitTool/grammar.test.ts",
+    "src/tools/GitTool/census1201.test.ts",
+    "src/tools/shared/missingPath.test.ts",
+    "src/tools/shared/missingPath.census1201.test.ts"
+  ],
+  "source": "src/tools/BashTool/commandSemantics.ts",
+  "probes": [
+    {
+      "name": "E1: pgrep exit 1 becomes an error",
+      "find": "'pgrep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'pgrep',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "E1: printenv exit 1 becomes an error",
+      "find": "'printenv',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'printenv',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "E1: which counting missing names becomes an error",
+      "find": "      isError: exitCode >= 126,",
+      "replace": "      isError: exitCode >= 1,"
+    },
+    {
+      "name": "E1: which exit 126 stops being an error",
+      "find": "      isError: exitCode >= 126,",
+      "replace": "      isError: exitCode >= 127,"
+    },
+    {
+      "name": "E1: a process substitution is walked as commands of its own",
+      "comment": "the opener no longer nests, so `<(sort a)` reads as a command after diff",
+      "find": "      if (commands.length === 0 || pendingJoin !== null) start(token)\n      depth++\n",
+      "replace": "      if (commands.length === 0 || pendingJoin !== null) start(token)\n"
+    },
+    {
+      "name": "E1: an opener after a word starts a command",
+      "find": "      if (commands.length === 0 || pendingJoin !== null) start(token)\n",
+      "replace": "      start(token)\n"
+    },
+    {
+      "name": "E1: a redirection is read as a word",
+      "find": "    if (REDIRECTIONS.has(token)) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "E1: a newline no longer separates commands",
+      "find": "    } else if (commands.length === 0 || pendingJoin !== null || (afterWord && multiline)) {\n",
+      "replace": "    } else if (commands.length === 0 || pendingJoin !== null) {\n"
+    },
+    {
+      "name": "E1: a trailing echo is no longer dropped",
+      "find": "    end--\n",
+      "replace": "    break\n"
+    },
+    {
+      "name": "E1: a trailing echo is dropped after ; and || too",
+      "find": "    commands[end - 1]!.joinedBy === '&&' &&\n",
+      "replace": "    commands[end - 1]!.joinedBy !== null &&\n"
+    },
+    {
+      "name": "E1: the command before the dropped tails decides even when two remain",
+      "find": "  return end === 1 ? commands[0]!.name : last.name\n",
+      "replace": "  return commands[end - 1]!.name\n"
+    },
+    {
+      "name": "E1 git: a query that failed with error:/fatal: becomes an answer",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "  if (exitCode !== 1 || isGh(command) || GIT_FAILURE_LINE_RE.test(output)) return null\n",
+      "replace": "  if (exitCode !== 1 || isGh(command)) return null\n"
+    },
+    {
+      "name": "E1 git: any non-zero exit of a query becomes an answer",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "  if (exitCode !== 1 || isGh(command) || GIT_FAILURE_LINE_RE.test(output)) return null\n",
+      "replace": "  if (isGh(command) || GIT_FAILURE_LINE_RE.test(output)) return null\n"
+    },
+    {
+      "name": "E1 git: a gh command named like a git query becomes an answer",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "  if (exitCode !== 1 || isGh(command) || GIT_FAILURE_LINE_RE.test(output)) return null\n",
+      "replace": "  if (exitCode !== 1 || GIT_FAILURE_LINE_RE.test(output)) return null\n"
+    },
+    {
+      "name": "E1 git: git grep finding nothing is no answer",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "    case 'grep':\n      return 'No matches found.'\n",
+      "replace": "    case 'grep':\n      return null\n"
+    },
+    {
+      "name": "E1 git: check-ignore finding nothing is no answer",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "      return 'None of the given paths is ignored.'\n",
+      "replace": "      return null\n"
+    },
+    {
+      "name": "E1 git: any config read exiting 1 is an answer",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "some(t => CONFIG_GET_FLAG_RE.test(t)) ? 'The key is not set.' : null",
+      "replace": "some(t => CONFIG_GET_FLAG_RE.test(t)) ? 'The key is not set.' : 'The key is not set.'"
+    },
+    {
+      "name": "E1 git: a condition is read as a query",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "    case 'grep':\n      return 'No matches found.'\n",
+      "replace": "    case 'merge-base':\n    case 'diff':\n    case 'grep':\n      return 'No matches found.'\n"
+    },
+    {
+      "name": "E1 git: a query that found nothing stops the writes behind it",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "  if (noMatch !== null) return { text: noMatch, stopsWrites: false }\n",
+      "replace": "  if (noMatch !== null) return { text: noMatch, stopsWrites: true }\n"
+    },
+    {
+      "name": "E1 git: the no-match answer is never consulted",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "  if (noMatch !== null) return { text: noMatch, stopsWrites: false }\n",
+      "replace": "  if (noMatch === '') return { text: noMatch, stopsWrites: false }\n"
+    },
+    {
+      "name": "E2: an opening single quote is not recorded",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "      inSingle = true\n      openedAt = i\n",
+      "replace": "      inSingle = true\n"
+    },
+    {
+      "name": "E2: the quote is sliced at its offset in the rewritten command",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  const at = sent.length - (command.length - openedAt)\n",
+      "replace": "  const at = openedAt\n"
+    },
+    {
+      "name": "E2: the excerpt is cut without saying so",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "${from > 0 ? '…' : ''}${sent.slice(from, to)}",
+      "replace": "${sent.slice(from, to)}"
+    },
+    {
+      "name": "E2: an excerpt spanning lines keeps its newlines",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "${oneLineCommand(excerpt, Number.POSITIVE_INFINITY)}",
+      "replace": "${excerpt}"
+    },
+    {
+      "name": "E2: the excerpt is dropped",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "has an unterminated quote${openQuoteExcerpt(command, sent, openedAt)}.",
+      "replace": "has an unterminated quote."
+    },
+    {
+      "name": "E3: the sibling-root step is skipped",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n",
+      "replace": ""
+    },
+    {
+      "name": "E3: the sibling-root step comes after the same name with another extension",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n",
+      "replace": "    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n"
+    },
+    {
+      "name": "E3: only the project root is a destination",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    for (const to of roots) {\n",
+      "replace": "    for (const to of roots.slice(0, 1)) {\n"
+    },
+    {
+      "name": "E3: only the config home is a destination",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    for (const to of roots) {\n",
+      "replace": "    for (const to of roots.slice(1)) {\n"
+    },
+    {
+      "name": "E3: a doubled segment is not collapsed",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    if (segments[i] !== '' && segments[i] === segments[i + 1]) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "E3: a candidate the deny rules hide is named",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    if (readable(candidate) && (await pathExists(candidate))) return candidate\n",
+      "replace": "    if (await pathExists(candidate)) return candidate\n"
+    },
+    {
+      "name": "E3: a candidate is named without checking it exists",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    if (readable(candidate) && (await pathExists(candidate))) return candidate\n",
+      "replace": "    if (readable(candidate)) return candidate\n"
+    },
+    {
+      "name": "control: the which bound written another way",
+      "expect": "green",
+      "find": "        exitCode >= 1 && exitCode < 126\n",
+      "replace": "        exitCode > 0 && exitCode <= 125\n"
+    }
+  ]
+}

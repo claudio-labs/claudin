@@ -221,6 +221,7 @@ function scanShellHazards(command: string, sent: string = command): string | nul
   const shown = oneLineCommand(sent)
   let inSingle = false
   let inDouble = false
+  let openedAt = -1
 
   for (let i = 0; i < command.length; i++) {
     const c = command[i] as string
@@ -235,10 +236,12 @@ function scanShellHazards(command: string, sent: string = command): string | nul
     }
     if (c === '"') {
       inDouble = !inDouble
+      if (inDouble) openedAt = i
       continue
     }
     if (c === "'" && !inDouble) {
       inSingle = true
+      openedAt = i
       continue
     }
     if (c === '$') {
@@ -270,9 +273,34 @@ function scanShellHazards(command: string, sent: string = command): string | nul
   }
 
   if (inSingle || inDouble) {
-    return `\`${shown}\` has an unterminated quote.`
+    return `\`${shown}\` has an unterminated quote${openQuoteExcerpt(command, sent, openedAt)}.`
   }
   return null
+}
+
+/** Characters of context either side of an unterminated quote. */
+const OPEN_QUOTE_CONTEXT_CHARS = 24
+
+/**
+ * `: the \`"\` opening at \`…conclusion)"'"\` is never closed`, the quote
+ * picked out of what the model wrote. The shown command is cut at 120
+ * characters, and a stray quote past that — character 145 of the command a
+ * model resent unchanged (2026-12-01 census, E2) — never showed.
+ *
+ * An unterminated quote runs to the end, so its word is the last one, and
+ * `quoteLiteralWords` never rewrites a word that holds a quote: the quote is
+ * as far from the end of `sent` as from the end of `command`. Should that
+ * ever not hold, the refusal goes without the excerpt rather than point at
+ * the wrong character.
+ */
+function openQuoteExcerpt(command: string, sent: string, openedAt: number): string {
+  const at = sent.length - (command.length - openedAt)
+  const quote = command[openedAt]
+  if (openedAt < 0 || at < 0 || sent[at] !== quote) return ''
+  const from = Math.max(0, at - OPEN_QUOTE_CONTEXT_CHARS)
+  const to = Math.min(sent.length, at + 1 + OPEN_QUOTE_CONTEXT_CHARS)
+  const excerpt = `${from > 0 ? '…' : ''}${sent.slice(from, to)}${to < sent.length ? '…' : ''}`
+  return `: the \`${quote}\` opening at \`${oneLineCommand(excerpt, Number.POSITIVE_INFINITY)}\` is never closed`
 }
 
 /**

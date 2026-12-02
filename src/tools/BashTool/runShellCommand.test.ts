@@ -242,7 +242,8 @@ describe('bash output filter — pre-exec rewrite integration', () => {
         expect(result.stdout).toMatch(/^[0-9a-f]{7,}\s/m)
 
         applyBashOutputFilter(result, input.command, plan)
-        expect(result.stdout).toContain('original="git log"')
+        // The marker names what ran; the model has the command it sent.
+        expect(result.stdout).not.toContain('original=')
         expect(result.stdout).toContain('actual="git log --oneline"')
       } finally {
         saveGlobalConfig(c => ({ ...c, bashOutputFilterEnabled: savedFlag }))
@@ -282,7 +283,7 @@ describe('bash output filter — pre-exec rewrite integration', () => {
         const verdictCode = exitCodeAfterRewrite(plan, result.code)
         expect(verdictCode).toBe(0)
         const realCode = result.code
-        // What BashTool keeps as `reducedExitCode` for the response-chain guard.
+        // What BashTool keeps as `hiddenExit.code` for `then` and the response-chain guard.
         expect(exitCodeHiddenByRewrite(plan, realCode)).toBe(realCode)
         expect(exitCodeHiddenByRewrite(plan, 0)).toBeUndefined()
         applyBashOutputFilter(result, input.command, plan, verdictCode !== 0)

@@ -325,7 +325,8 @@ export function bashReport(calls: Call[]) {
       filtered++
       const attrs = new Map<string, string>()
       for (const m of fm[1]!.matchAll(ATTR_RE)) attrs.set(m[1]!, m[2]!)
-      if (attrs.get('actual')) bump(rewrites, `${attrs.get('original') ?? '?'} → ${attrs.get('actual')}`)
+      // `original` left the marker on 2026-12-01; the call's own command is the same string.
+      if (attrs.get('actual')) bump(rewrites, `${attrs.get('original') ?? command} → ${attrs.get('actual')}`)
       const body = fm[2]!
       const reduction = Number((attrs.get('reduction') ?? '0').replace('%', ''))
       const lines = attrs.get('lines') ?? ''
@@ -396,7 +397,7 @@ export function bashReport(calls: Call[]) {
       rewrittenOnly++
       const attrs = new Map<string, string>()
       for (const m of REWRITTEN_TAG_RE.exec(text)![1]!.matchAll(ATTR_RE)) attrs.set(m[1]!, m[2]!)
-      bump(rewrites, `${attrs.get('original') ?? '?'} → ${attrs.get('actual') ?? '?'}`)
+      bump(rewrites, `${attrs.get('original') ?? command} → ${attrs.get('actual') ?? '?'}`)
       continue
     }
     if (PERSISTED_RE.test(text)) {

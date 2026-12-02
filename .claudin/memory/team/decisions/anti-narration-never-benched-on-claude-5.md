@@ -2,6 +2,8 @@
 name: anti-narration-never-benched-on-claude-5
 description: ANTI_NARRATION was REMOVED from every system prompt and family addendum on 2026-09-24 (perf/prompts-v2), by the user's decision after the session A/B's narr arm moved neither thinking nor cost; what it was, why it went, and what to measure if narration comes back
 type: project
+scope: agent/prompts
+impact: functional
 ---
 
 > **Removed 2026-09-24, commit `ea47c61a` on `perf/prompts-v2`.** The four harness bullets,

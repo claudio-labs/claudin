@@ -37,7 +37,8 @@
  *   head.
  *   What follows the bound may only drop or reshape lines: `cut`, `tr`,
  *   `sort`, `uniq`, `column`, `wc`, a bare `cat` or `nl`, a `grep` over stdin
- *   without `-o` or context.
+ *   without `-o` or context, a `head -c N` over stdin (a byte cap: never more
+ *   lines than it reads).
  * - `for V in <literal words>; do …; done` around any of these — the body's
  *   bound once per word, `$V` counting as one file.
  * - Glue: `echo` and `printf` (a line, plus one per `\n` written out),
@@ -74,6 +75,8 @@ const COUNT_RE = /^\d+$/;
 const DASH_COUNT_RE = /^-(\d+)$/;
 /** `head -n20`: the count glued to `-n`. */
 const GLUED_COUNT_RE = /^-n(\d+)$/;
+/** `head -c20000`, `--bytes=20000`: a byte count glued to its flag. */
+const GLUED_BYTES_RE = /^(?:-c|--bytes=)\d+$/;
 /** What `head` and `tail` print with no count. */
 const DEFAULT_HEAD_TAIL_LINES = 10;
 
@@ -218,6 +221,19 @@ function rangePrintBound(words: readonly ReadWord[], scope: Scope): StageBound |
   }
 }
 
+const NO_LOOPS: Scope = { loopVariables: new Set() };
+
+/**
+ * `head -N` or `tail -N` over stdin, with a line count: the stage the read
+ * lane lets close a listing (`ls -la d | head -40`), which can then only
+ * shrink what the listing alone — already glue — prints.
+ */
+export function isStdinLineCount(words: readonly ReadWord[]): boolean {
+  const [head, ...args] = words;
+  if (head?.text !== "head" && head?.text !== "tail") return false;
+  return headOrTailBound(args, NO_LOOPS)?.files.length === 0;
+}
+
 /** `echo`, `printf`, `cd`, an assignment, `true`, `wc`, `grep -c`: the lines of a segment that is not the read itself. */
 function glueLines(words: readonly ReadWord[], scope: Scope): number | null {
   const [head, ...args] = words;
@@ -265,12 +281,22 @@ function isLineFilter(words: readonly ReadWord[]): boolean {
   const [head, ...args] = words;
   if (!head) return false;
   if (LINE_FILTERS.has(head.text)) return true;
+  if (head.text === "head") return isStdinByteCap(args);
   const flags = args.filter((arg) => arg.text.startsWith("-"));
   const operands = args.filter((arg) => !arg.text.startsWith("-"));
   if (FILE_PRINTERS.has(head.text)) return operands.length === 0;
   // One operand, the pattern: a second would be a file, read instead of stdin.
   if (SEARCHERS.has(head.text)) return operands.length === 1 && flags.every((flag) => GREP_FILTER_FLAGS_RE.test(flag.text));
   return false;
+}
+
+/**
+ * `head -c N` with no file: the first N bytes of stdin. It cuts within a line
+ * at worst, and the model sized it — `sed -n 1,400p f | head -c 20000`.
+ */
+function isStdinByteCap(args: readonly ReadWord[]): boolean {
+  if (args.length === 1) return GLUED_BYTES_RE.test(args[0]!.text);
+  return args.length === 2 && args[0]!.text === "-c" && COUNT_RE.test(args[1]!.text);
 }
 
 /**

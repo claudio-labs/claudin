@@ -20,8 +20,8 @@
  *    section. `renderDiffTail` splices instead — see `filters/git.ts`.
  *
  * The assertions are on `preserves` strings surviving, never on byte equality:
- * the generic floor now legitimately collapses identical runs, folds digit
- * templates and caps unmatched output at 60 lines. Where the cap DOES remove
+ * the generic floor now legitimately collapses identical runs and caps
+ * unmatched output. Where the cap DOES remove
  * something, that is asserted as the cap working rather than quietly excluded —
  * see "the cap cuts the middle" below.
  *

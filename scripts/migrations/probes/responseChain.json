@@ -76,8 +76,8 @@
     },
     {
       "name": "guard: a `| tail` that hid a failing exit is not a failure",
-      "find": "return 'reducedExitCode' in data && nonZeroNumber(data.reducedExitCode)",
-      "replace": "return false"
+      "find": "  if (!('hiddenExit' in data)) return false\n",
+      "replace": "  return false\n"
     },
     {
       "name": "guard: a later failure replaces the first",

@@ -64,7 +64,25 @@ function truncateAttr(value: string): string {
   return `${escapeXmlAttr(value.slice(0, MAX_ATTR_LEN - 1))}…`;
 }
 
-/** Wraps filtered/rewritten stdout in XML markers (`<bash-output-filtered>` or `<bash-output-rewritten>`) with truncated `original`/`actual` attrs. Idempotent — skips already-wrapped output. */
+/** Last `n` lines of `body`, preserving a trailing newline if there was one:
+ * what the `| tail -N` a reducer strip removed would have printed. */
+export function keepLastLines(body: string, n: number): string {
+  const lines = body.split("\n");
+  const trailingNewline = lines.at(-1) === "";
+  if (trailingNewline) lines.pop();
+  if (lines.length <= n) return body;
+  return lines.slice(-n).join("\n") + (trailingNewline ? "\n" : "");
+}
+
+/** Wraps filtered/rewritten stdout in XML markers (`<bash-output-filtered>` or
+ * `<bash-output-rewritten>`), with the command that ran as a truncated
+ * `actual` attribute when it was rewritten. Idempotent — skips already-wrapped
+ * output.
+ *
+ * There is no `original` attribute: the model wrote that command and has it
+ * in its own call. It used to be sent anyway, and as `original=""` on every
+ * result the filter alone had touched — 3,315 of them since 09-01 in the
+ * 12-01 census. */
 export function wrapStdoutWithMarkers(
   rawStdout: string,
   plan: PreExecPlan,
@@ -85,7 +103,6 @@ export function wrapStdoutWithMarkers(
   if (!hasRewrite && !hasFilter) return rawStdout;
 
   const body = pipelineResult?.body ?? rawStdout;
-  const original = truncateAttr(rewrite?.from ?? "");
   const reduction = pipelineResult?.reductionPct ?? 0;
   // Concrete line-count evidence: "you got <bodyLines> of <originalLines> lines, errors
   // preserved". This is what tells the model the filter already trimmed the output, so
@@ -103,37 +120,47 @@ export function wrapStdoutWithMarkers(
       ? ` exit="${exitCode}"`
       : "";
 
-  if (hasRewrite && hasFilter) {
-    const actual = truncateAttr(rewrite.to);
-    return `<bash-output-filtered original="${original}" actual="${actual}"${exit}${lines} reduction="${reduction}%">${body}</bash-output-filtered>`;
-  }
+  const actual = hasRewrite ? ` actual="${truncateAttr(rewrite.to)}"` : "";
+  const wrapped = hasFilter
+    ? `<bash-output-filtered${actual}${exit}${lines} reduction="${reduction}%">${body}</bash-output-filtered>`
+    : `<bash-output-rewritten${actual}${exit}>${body}</bash-output-rewritten>`;
 
-  if (hasRewrite) {
-    const actual = truncateAttr(rewrite.to);
-    return `<bash-output-rewritten original="${original}" actual="${actual}"${exit}>${body}</bash-output-rewritten>`;
-  }
+  // One rule for every marker: it is sent only when it is smaller than what
+  // the model would have got without the filter.
+  //
+  // The wrapper is not free, and below that line it is not load-bearing
+  // either: its job is to tell the model the output was ALREADY trimmed, so
+  // that piping to head/tail is redundant and would risk cutting the preserved
+  // error tail. A filter that trimmed less than the disclosure costs has
+  // nothing to disclose. Five specs shipped net-negative on their own fixtures
+  // this way — gh-run-list −42.9%, gh-issue-list −42.2%, ruff-clean −42.1%,
+  // git-status −38.9%, gh-pr-list −23.5%.
+  //
+  // Two exceptions keep the marker whatever it costs, because each carries
+  // something the model cannot infer from the output:
+  // - `exit=`: the stripped `| tail -N` reported 0 for a command that failed;
+  // - a command the spec rewrote (`git log` → `git log --oneline`): what ran
+  //   prints a different format, and nothing short of the marker says so.
+  if (exit !== "" || (hasRewrite && !plan.droppedReducer)) return wrapped;
 
-  // Filter only.
-  //
-  // The wrapper is not free, and here it is not load-bearing either: its whole
-  // job is to tell the model the output was ALREADY trimmed, so that piping to
-  // head/tail is redundant and would risk cutting the preserved error tail. A
-  // filter that trimmed less than the disclosure costs has nothing to disclose,
-  // and charging for the sentence anyway is a straight loss. Five specs shipped
-  // net-negative on their own fixtures this way — gh-run-list −42.9%,
-  // gh-issue-list −42.2%, ruff-clean −42.1%, git-status −38.9%, gh-pr-list
-  // −23.5%.
-  //
-  // Both rewrite branches above are deliberately exempt: those markers name the
-  // command that actually RAN, which the model cannot infer from the output and
-  // which is not a trade against bytes.
-  //
-  // What is dropped is the TAG, never the body. Falling back to `rawStdout`
+  // What the model would have got: its own `| tail -N` for a stripped
+  // reducer — the rewrite marker that used to be exempt here cost more than
+  // that tail on 811 results since 09-01 (12-01 census) — and the raw output
+  // otherwise, `| cat` and a byte `tail -c` included (no line count to keep).
+  const tailLines = plan.droppedReducer?.lines ?? null;
+  const baseline = tailLines === null ? rawStdout : keepLastLines(rawStdout, tailLines);
+  if (wrapped.length < baseline.length) return wrapped;
+  // What is dropped is the TAG, never the body. Falling back to the baseline
   // would be smaller still and is wrong: `replace` rules edit content rather
   // than merely shorten it, and one of them redacts a matched secret at equal
   // length. Trading that for bytes hands the secret back.
-  const wrapped = `<bash-output-filtered original="${original}"${lines} reduction="${reduction}%">${body}</bash-output-filtered>`;
-  return wrapped.length >= rawStdout.length ? body : wrapped;
+  //
+  // And the tag goes only when that pays: a body that is itself larger than
+  // the baseline — a run collapsed to `line (×N)` at the end of what the
+  // model's `tail -2` would have shown as two short repeats — is more than
+  // the model's command prints either way, and bare it would read as that
+  // command's output.
+  return body.length <= baseline.length ? body : wrapped;
 }
 
 /** The wrapper for a pure file read the pass-through left whole

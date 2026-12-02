@@ -1,0 +1,198 @@
+{
+  "test": [
+    "src/agent/attachments/ownWrites.census1201.test.ts",
+    "src/agent/attachments/ownWrites.test.ts",
+    "src/agent/tools/toolExecution.ownWrites.test.ts",
+    "src/agent/tools/toolErrors.census1201.test.ts",
+    "src/agent/tools/toolErrors.test.ts",
+    "src/tools/WaitForTool/WaitForTool.census1201.test.ts",
+    "src/tools/WaitForTool/WaitForTool.test.ts",
+    "src/tools/GrepTool/GrepTool.census1201.test.ts",
+    "src/tools/GrepTool/GrepTool.test.ts",
+    "src/agent/planDossier.test.ts"
+  ],
+  "source": "src/agent/attachments/ownWrites.ts",
+  "probes": [
+    {
+      "name": "B1: a vanished whole-file entry is never followed",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "        if (isENOENT(err) && !isRangeEntry(state)) return { vanished: { cacheKey, path, state } }\n",
+      "replace": "        if (false) return { vanished: { cacheKey, path, state } }\n"
+    },
+    {
+      "name": "B1: a range entry is followed too",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "        if (isENOENT(err) && !isRangeEntry(state)) return { vanished: { cacheKey, path, state } }\n",
+      "replace": "        if (isENOENT(err)) return { vanished: { cacheKey, path, state } }\n"
+    },
+    {
+      "name": "B1: a file dated to the read is taken whatever its bytes",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "    if (content !== state.content) continue\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B1: a file with the read's bytes is taken whatever its mtime",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "    if (mtime !== state.timestamp) continue\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B1: a file renamed before the call is taken",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "      if (stats.ctimeMs < startedAt - MTIME_CLOCK_SLACK_MS) continue\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B1: the vanished key stays beside the new one",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "    readFileState.delete(cacheKey)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B1: the followed entry may stand for a Read's dedup",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "      dedupExempt: true,\n    })\n    return { path: candidate, renamedFrom: path }\n",
+      "replace": "    })\n    return { path: candidate, renamedFrom: path }\n"
+    },
+    {
+      "name": "B1: the line does not name the move",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "        : `${relativeIfInside(path, cwd)} (renamed from ${basename(renamedFrom)})`,\n",
+      "replace": "        : relativeIfInside(path, cwd),\n"
+    },
+    {
+      "name": "B2: the refusal carries no owner hint",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "    if (ownerHint) {\n      errorContent += `\\n${ownerHint}`\n    }\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B2: a key nested in a parameter is taken for a parameter",
+      "source": "src/agent/tools/toolErrors.ts",
+      "find": "  return issue.code === 'unrecognized_keys' && issue.path.length === 0\n",
+      "replace": "  return issue.code === 'unrecognized_keys'\n"
+    },
+    {
+      "name": "B2: only the first owner is named",
+      "source": "src/agent/tools/toolErrors.ts",
+      "find": "[`\\`${key}\\` is ${owners.join(' and ')}`]",
+      "replace": "[`\\`${key}\\` is ${owners[0]}`]"
+    },
+    {
+      "name": "B2: the called tool's own parameters are not listed",
+      "source": "src/agent/tools/toolErrors.ts",
+      "find": "  return takes.length === 0 ? owned.join('; ') : `${owned.join('; ')}; ${tool.name} takes: ${takes.join(', ')}`\n",
+      "replace": "  return owned.join('; ')\n"
+    },
+    {
+      "name": "B2: a tool known only by its JSON schema (MCP) is never an owner",
+      "source": "src/agent/tools/toolErrors.ts",
+      "find": "    const schema = tool.inputJSONSchema ?? zodToJsonSchema(tool.inputSchema)\n",
+      "replace": "    const schema = zodToJsonSchema(tool.inputSchema)\n"
+    },
+    {
+      "name": "B4: a wait never ends as failing",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      if (failingPolls >= FAILING_POLLS) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "B4: failures need not repeat the same output",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "        failingPolls = failingPolls > 0 && next === output ? failingPolls + 1 : 1\n",
+      "replace": "        failingPolls++\n"
+    },
+    {
+      "name": "B4: a permanent-looking output with exit 0 counts as failing",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      if (poll.code !== 0 && isPermanentFailure(next)) {\n",
+      "replace": "      if (isPermanentFailure(next)) {\n"
+    },
+    {
+      "name": "B4: any non-zero exit counts as failing",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      if (poll.code !== 0 && isPermanentFailure(next)) {\n",
+      "replace": "      if (poll.code !== 0) {\n"
+    },
+    {
+      "name": "B4: a refused connection is taken as permanent",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "|\\bunknown command\\b/i\n",
+      "replace": "|\\bunknown command\\b|Failed to connect/i\n"
+    },
+    {
+      "name": "B4: the status does not name the exit code",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  const exited = output.exitCode ? `, last poll exited ${output.exitCode}` : ''\n",
+      "replace": "  const exited = ''\n"
+    },
+    {
+      "name": "B4: outputSchema strips exitCode before the renderer",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    exitCode: z.number().optional().describe(\"The last poll's exit code\"),\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B4: the result carries no exit code",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "        ...(exitCode === undefined ? {} : { exitCode }),\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B3: the schema refuses files_without_match",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "    output_mode: z\n      .enum(['content', 'files_with_matches', 'files_without_match', 'count', 'symbols'])\n",
+      "replace": "    output_mode: z\n      .enum(['content', 'files_with_matches', 'count', 'symbols'])\n"
+    },
+    {
+      "name": "B3: outputSchema strips the mode before the renderer",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "    mode: z\n      .enum(['content', 'files_with_matches', 'files_without_match', 'count', 'symbols'])\n",
+      "replace": "    mode: z\n      .enum(['content', 'files_with_matches', 'count', 'symbols'])\n"
+    },
+    {
+      "name": "B3: ripgrep is passed -L, its --follow",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "      args.push('--files-without-match')\n",
+      "replace": "      args.push('-L')\n"
+    },
+    {
+      "name": "B3: an empty files_without_match is retried into ignored files",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "      output_mode !== 'files_without_match' &&\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B3: the result calls itself files_with_matches",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "      mode: output_mode,\n      filenames: relativeMatches,\n",
+      "replace": "      mode: 'files_with_matches' as const,\n      filenames: relativeMatches,\n"
+    },
+    {
+      "name": "B3: an empty answer reads as 'No files found'",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "        ? `No files without a match${!appliedOffset && !incomplete ? ': every file searched has one' : ''}`\n",
+      "replace": "        ? 'No files found'\n"
+    },
+    {
+      "name": "B3: the plan dossier drops the paths of a files_without_match search",
+      "source": "src/agent/planDossier.ts",
+      "find": "  if (mode === 'files_with_matches' || mode === 'files_without_match') {\n",
+      "replace": "  if (mode === 'files_with_matches') {\n"
+    },
+    {
+      "name": "B4: iterating a null ends the wait",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "\\bcannot iterate over (?!null\\b)|",
+      "replace": "\\bcannot iterate over\\b|"
+    },
+    {
+      "name": "control: rewording the -L comment flags nothing",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "expect": "green",
+      "find": "      // Spelled long: ripgrep's `-L` is --follow, not grep's -L.\n",
+      "replace": "      // Long form on purpose: in ripgrep `-L` means --follow.\n"
+    }
+  ]
+}

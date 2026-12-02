@@ -94,6 +94,55 @@ describe("isModelDirectedRead — what the model asked to read", () => {
     expect(isModelDirectedRead(command)).toBe(true);
   });
 
+  // The 12-01 census (F2): reads refused over one segment, each cut and then
+  // fetched again after 60% of such cuts. Verbatim from calls-0901.jsonl.
+  test.each([
+    ["a slice capped by bytes", "sed -n '1,400p' .claudin/rules/testing.md | head -c 20000"],
+    ["a byte cap glued to its flag", "sed -n 1,40p src/a.ts | head -c20000"],
+    ["the branch name before a read", "git branch --show-current && cat .claudin/rules/testing.md | head -200"],
+    ["the branch by rev-parse", "git rev-parse --abbrev-ref HEAD; sed -n 1,40p src/a.ts"],
+    ["the short status beside a read", "git status --short && cat src/a.ts"],
+    ["the porcelain status with its branch line", "git status --porcelain -b; cat src/a.ts"],
+    ["stderr merged into a bounded read", "cat .claudin/rules/testing.md 2>&1 | head -150"],
+    ["a listing cut by head beside a slice", "ls -la src/providers/ | head -40; sed -n 1,60p src/providers/presets/providerConfig.ts"],
+    ["a listing cut by tail beside a read", "git ls-files src | tail -20; cat src/a.ts"],
+  ])("the 12-01 census: %s", (_, command) => {
+    expect(isModelDirectedRead(command)).toBe(true);
+  });
+
+  // One status-glue list for the lane and the registry (`isStatusGlue`): what
+  // lets `pwd && du -h src` keep du's spec lets `pwd && sed …` be a read.
+  test.each([
+    ["the directory before a slice", "pwd && sed -n 1,80p src/a.ts"],
+    ["a test before a print", "test -f src/a.ts && cat src/a.ts"],
+    ["a bracket test before a print", "[ -f src/a.ts ] && cat src/a.ts"],
+  ])("status glue: %s", (_, command) => {
+    expect(isModelDirectedRead(command)).toBe(true);
+  });
+
+  test("status glue alone reads nothing", () => {
+    expect(isModelDirectedRead("pwd")).toBe(false);
+    expect(isModelDirectedRead("pwd && git status --short")).toBe(false);
+  });
+
+  // Each opening stays as narrow as the census shape that asked for it.
+  test.each([
+    ["a byte cap over a file of its own", "cat src/a.ts | head -c 100 src/b.ts"],
+    ["a tail by bytes", "cat src/a.ts | tail -c 100"],
+    ["the long status", "git status; cat src/a.ts"],
+    ["a status that lists untracked files whole", "git status -s -uall; cat src/a.ts"],
+    ["a branch listing", "git branch -a; cat src/a.ts"],
+    ["a merge beside a write", "cat src/a.ts 2>&1 > /tmp/out"],
+    ["stdout sent to stderr", "cat src/a.ts 1>&2"],
+    ["a test run with stderr merged", "bun test 2>&1 | tail -5"],
+    ["a listing from line N on", "ls -la src | tail -n +40; cat src/a.ts"],
+    ["a listing into a filter", "ls -la src | grep ts; cat src/a.ts"],
+    ["a find cut by head", "find . -name '*.ts' | head -40; cat src/a.ts"],
+    ["a listing cut by head, alone", "ls -la src | head -40"],
+  ])("still not a read: %s", (_, command) => {
+    expect(isModelDirectedRead(command)).toBe(false);
+  });
+
   test("a bare cat at the end of a pipeline is the identity", () => {
     expect(isModelDirectedRead("cat src/a.ts | cat")).toBe(true);
     // What a loop pipes into is still a pipeline of its own.

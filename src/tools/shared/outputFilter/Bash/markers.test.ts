@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  keepLastLines,
   stripOutputMarkers,
   wrapFileRead,
   wrapStdoutWithMarkers,
@@ -28,8 +29,9 @@ describe("wrapStdoutWithMarkers", () => {
     };
     const result = wrapStdoutWithMarkers("output", plan, null);
     expect(result).toContain("<bash-output-rewritten");
-    expect(result).toContain("original=");
     expect(result).toContain("actual=");
+    // The model wrote the command it sent; the marker names only what ran.
+    expect(result).not.toContain("original=");
     expect(result).toContain("</bash-output-rewritten>");
   });
 
@@ -156,26 +158,26 @@ describe("wrapStdoutWithMarkers", () => {
       bodyLines: 8,
     };
     expect(wrapStdoutWithMarkers(raw, plan, pipelineResult)).toBe(
-      `<bash-output-filtered original="" lines="8/40" reduction="80%">${body}</bash-output-filtered>`,
+      `<bash-output-filtered lines="8/40" reduction="80%">${body}</bash-output-filtered>`,
     );
   });
 
   test("escapes XML special characters in attributes", () => {
     const plan: PreExecPlan = {
-      effectiveCommand: 'cmd "arg"',
+      effectiveCommand: 'cmd "other"',
       filter: null,
-      rewrite: { from: 'cmd "arg"', to: "cmd other" },
+      rewrite: { from: "cmd", to: 'cmd "other"' },
     };
     const result = wrapStdoutWithMarkers("output", plan, null);
     expect(result).toContain("&quot;");
   });
 
-  test("truncates long original attribute", () => {
+  test("truncates a long actual attribute", () => {
     const longCmd = "x".repeat(300);
     const plan: PreExecPlan = {
       effectiveCommand: longCmd,
       filter: null,
-      rewrite: { from: longCmd, to: "short" },
+      rewrite: { from: "short", to: longCmd },
     };
     const result = wrapStdoutWithMarkers("output", plan, null);
     // Attribute should be truncated to ~200 chars + ellipsis
@@ -238,6 +240,113 @@ describe("wrapStdoutWithMarkers", () => {
         "<bash-output-rewritten",
       );
     });
+  });
+
+  // Census 12-01 (F7): the marker on a stripped `| tail -N` was exempt from
+  // the size rule, and cost more than the model's own tail on 811 results.
+  // Its baseline is that tail: what the model's command would have printed.
+  describe("a stripped reducer weighs the marker against the model's own tail", () => {
+    const plan: PreExecPlan = {
+      effectiveCommand: "bun test",
+      filter: { name: "bun-test", matchCommand: /^bun test$/ },
+      rewrite: { from: "bun test 2>&1 | tail -5", to: "bun test" },
+      droppedReducer: { text: "tail -5", lines: 5 },
+    };
+    const raw = "bun test v1.3.11\n\n 41 pass\n 0 fail\n 96 expect() calls\nRan 41 tests across 3 files. [412.00ms]\n";
+    const sentinel: PipelineResult = {
+      body: "✓ bun test: all tests passed",
+      applied: ["matchOutput"],
+      shortCircuited: true,
+      reductionPct: 70,
+      originalLines: 6,
+      bodyLines: 1,
+    };
+
+    test("a marker larger than the tail is dropped, and the body comes back bare", () => {
+      const out = wrapStdoutWithMarkers(raw, plan, sentinel, 0);
+      expect(out).toBe("✓ bun test: all tests passed");
+    });
+
+    test("a marker smaller than the tail is kept", () => {
+      const long = Array.from({ length: 200 }, (_, i) => `ok test number ${i}`).join("\n") + "\n";
+      const wide: PreExecPlan = { ...plan, droppedReducer: { text: "tail -150", lines: 150 } };
+      const out = wrapStdoutWithMarkers(long, wide, { ...sentinel, originalLines: 200 }, 0);
+      expect(out).toStartWith('<bash-output-filtered actual="bun test" lines="1/200"');
+    });
+
+    test("the baseline is the tail, not the raw output", () => {
+      // Far smaller than the 200 raw lines, larger than the two the tail keeps.
+      const long = Array.from({ length: 200 }, (_, i) => `ok test number ${i}`).join("\n") + "\n";
+      const narrow: PreExecPlan = { ...plan, droppedReducer: { text: "tail -2", lines: 2 } };
+      const out = wrapStdoutWithMarkers(long, narrow, { ...sentinel, originalLines: 200 }, 0);
+      expect(out).toBe("✓ bun test: all tests passed");
+    });
+
+    test("a failure keeps the marker, whatever it costs", () => {
+      const out = wrapStdoutWithMarkers(raw, plan, { ...sentinel, body: " 1 fail" }, 1);
+      expect(out).toContain('exit="1"');
+      expect(out).toContain('actual="bun test"');
+    });
+
+    test("a rewrite marker alone, over output the tail would print whole, is dropped", () => {
+      const out = wrapStdoutWithMarkers(" 41 pass\n", plan, null, 0);
+      expect(out).toBe(" 41 pass\n");
+    });
+
+    // Review 12-01: dropping the tag is only a saving when the body it leaves
+    // is itself no larger than the tail. A body that outweighs the tail — a
+    // run the floor collapsed to `line (×N)` at the very end, where the tail
+    // kept two short repeats — went out bare: more bytes than the model's own
+    // command, and nothing saying the output was not what that command prints.
+    test("a body larger than the tail keeps the marker", () => {
+      const raw = `${"ok test number 1\n".repeat(40)}summary\nx\nx\nx\n`;
+      const two: PreExecPlan = { ...plan, droppedReducer: { text: "tail -2", lines: 2 } };
+      const body = "summary\nx (×3)\n";
+      expect(body.length).toBeGreaterThan(keepLastLines(raw, 2).length);
+      const out = wrapStdoutWithMarkers(raw, two, { ...sentinel, body, applied: ["collapseRuns"], shortCircuited: false }, 0);
+      expect(out).toStartWith('<bash-output-filtered actual="bun test"');
+      expect(out).toContain(body);
+    });
+  });
+
+  test("a filter-only body larger than the raw output keeps the marker", () => {
+    const plan: PreExecPlan = { effectiveCommand: "tiny", filter: { name: "tiny", matchCommand: /^tiny$/ }, rewrite: null };
+    const out = wrapStdoutWithMarkers("x\nx\n", plan, {
+      body: "x (×2)\n",
+      applied: ["collapseRuns"],
+      shortCircuited: false,
+      reductionPct: 0,
+      originalLines: 2,
+      bodyLines: 1,
+    });
+    expect(out).toStartWith('<bash-output-filtered lines="1/2"');
+  });
+
+  test("a filter-only marker carries no original attribute", () => {
+    const plan: PreExecPlan = { effectiveCommand: "tiny", filter: { name: "tiny", matchCommand: /^tiny$/ }, rewrite: null };
+    const raw = `keep me\n${"drop me\n".repeat(40)}`;
+    const out = wrapStdoutWithMarkers(raw, plan, {
+      body: "keep me\n",
+      applied: ["stripLinesMatching"],
+      shortCircuited: false,
+      reductionPct: 97,
+      originalLines: 41,
+      bodyLines: 1,
+    });
+    expect(out).toStartWith('<bash-output-filtered lines="1/41"');
+  });
+});
+
+// What `tail -N` prints: the marker's baseline for a stripped reducer.
+describe("keepLastLines", () => {
+  test("keeps the last N lines and the trailing newline", () => {
+    expect(keepLastLines("a\nb\nc\n", 2)).toBe("b\nc\n");
+    expect(keepLastLines("a\nb\nc", 2)).toBe("b\nc");
+  });
+
+  test("returns a body of N lines or fewer unchanged", () => {
+    expect(keepLastLines("a\nb\n", 2)).toBe("a\nb\n");
+    expect(keepLastLines("a", 5)).toBe("a");
   });
 });
 

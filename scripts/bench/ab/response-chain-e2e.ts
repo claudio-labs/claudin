@@ -45,7 +45,7 @@
  *   6. chains on  — [Bash `bun test ./fail.test.ts | tail -5`, Git add + commit].
  *      The Bash output filter strips the trailing tail and runs the base, so the
  *      verdict is the pipeline's 0 and the result is not is_error; the commit
- *      is skipped anyway, on BashTool's `reducedExitCode`. The strip needs the
+ *      is skipped anyway, on BashTool's `hiddenExit`. The strip needs the
  *      filter, which is on unless the global config sets
  *      `bashOutputFilterEnabled` (or, for the strip itself,
  *      `bashOutputFilterRewriteEnabled`) to false. The seeded config.json sets

@@ -8,8 +8,8 @@
 - Ports: [Plandex](decisions/plandex-ports.md) · [CC 2.1.321](decisions/cc-2-1-321-parity-limits.md) · [CC 2.1.323](decisions/cc-2-1-323-commands-port.md) · [opencode MCP #372](decisions/opencode-mcp-ports.md) · [MCP v2 #373](decisions/mcp-2026-07-28.md)
 - opencode 11-28: [Responses, /anthropic, Converse](decisions/provider-wire-protocols-2026-11.md) · [4 REJECTED](decisions/opencode-integration-protocols-dropped.md)
 - [Sibling round 11-12](decisions/sibling-ports-2026-11.md) — 10 inherited bugs
-- [AskUserQuestion: a note on any option (#335)](decisions/ask-user-question-option-notes.md) — `n`, `⎿` under the option
-- [Memory cleans itself (10-31)](decisions/memory-hygiene.md) — the dream deletes merged/folded
+- [AskUserQuestion: a note on any option (#335)](decisions/ask-user-question-option-notes.md) — `n` key
+- [Memory cleans itself (10-31)](decisions/memory-hygiene.md) — dream deletes merged
 - [OpenAI-compat defers tools client-side (10-31)](decisions/openai-compat-client-tool-search.md) — Ollama 112k→23k
 - Gemini [native wire #327](decisions/gemini-native-transport.md) · logins [Antigravity 11-30](decisions/antigravity-provider.md) ([log](antigravity-provider-history.md)) · [Z.ai](decisions/zai-oauth-provider.md)
 - [Classifier transcript stable cut (#321)](decisions/classifier-transcript-stable-cut.md) — writes −72%
@@ -21,15 +21,15 @@
 - Collapse: [Git (10-15)](decisions/git-tool-collapse.md) · [MCP calls, batch clock (#284)](decisions/mcp-calls-collapse-with-clock.md) · [writes: one ⎿ line (10-12)](decisions/collapsed-writes-one-line.md)
 - 10-15 cache round: [relief clips all, −22%](decisions/relief-clip-all.md) · [same-project prefix REJECTED, ≤0.2%](decisions/same-project-prefix-sharing-rejected.md)
 - Agents: [only main owns background ones (10-15)](decisions/only-main-owns-background-agents.md) — sub-agent spawns run inline · [SendMessage reaches other sessions (#243)](decisions/cross-session-messaging.md) — owner-only sockets
-- [Navigation map syncs at the end of a turn (#287)](decisions/rule-map-end-of-turn.md) — stateless dirty gate
+- [Navigation map syncs at the end of a turn (#287)](decisions/rule-map-end-of-turn.md) — dirty gate
 - [Bash read lane + one cut (10-09)](decisions/bash-read-lane.md) · [tool results compacted, never cut (10-10)](decisions/summarizer-lossless.md)
 - [Global user memory dir ~/.claudin/memory/ (10-09)](decisions/global-user-memory-dir.md) — `CLAUDIN_GLOBAL_MEMORY=0`
 - [Starved relief compacts, keep-alive on, forks don't clip (10-09)](decisions/relief-starved-compacts-keepalive-default.md)
 - [Memory extraction on Haiku — REJECTED 10-10](decisions/extract-memories-haiku-rejected.md) — lost the user profile
 - [First-request rules said once; memory rules on demand (09-29)](decisions/first-request-dedup-memory-rules-on-demand.md)
-- [/new and /resume keep a running turn (#268)](decisions/keep-running-turn-across-new-resume.md) — multi-session runtime rejected
+- [/new and /resume keep a running turn (#268)](decisions/keep-running-turn-across-new-resume.md) — no multi-session runtime
 - Patch: [on the wire (#244)](decisions/patch-tool-rename.md) · [any earlier read (#242)](decisions/apply-patch-any-read.md) · [applies what matches (09-29)](decisions/patch-applies-what-matches.md) · [Edit takes its read rule (10-12)](decisions/edit-any-read.md)
-- [Sub-agents run one effort level down (09-29)](decisions/subagent-effort-cap-high-default.md) — xhigh→high −24%
+- [Sub-agents run one effort level down](decisions/subagent-effort-cap-high-default.md) — xhigh→high −24%
 - [All 94 upstream flag gates removed (09-25)](decisions/upstream-flag-gates-removed-claudin-killswitches.md) — 6 `CLAUDIN_*` killswitches
 - 09-25 levers ON: [`then` + path-keeping Bash cap](decisions/edit-then-and-cap-keep-paths-default-on.md) — calls −14% · [path globs read-only](decisions/readonly-path-globs-default-on.md) — classifier 20→11
 - [Bash advises, 4 dev tools deferred (#244)](decisions/bash-redirects-advisory-dev-tools-deferred.md)
@@ -46,24 +46,27 @@
 - [Git tool (D2), shipped 08-04](decisions/git-tool-design.md) — cost −11.5%
 - [Effort is project-scoped like provider and model](decisions/effort-is-project-scoped.md) — `/effort inherit` clears
 - [Adaptive thinking on by default (07-13)](decisions/adaptive-thinking-default-on.md) — `CLAUDIN_ENABLE_ADAPTIVE_THINKING=0` opts out
-- [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 7→0 startup requests
+- [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 0 startup requests
 - [Footer PR pill supports GitLab + Gitea](decisions/pr-status-gitlab-gitea.md)
-- [Bash filter shape blindness — CLOSED 08-29](decisions/bash-filter-shape-wontfix.md) — specs cap at 6.8% of chars
+- [Bash filter shape blindness — CLOSED 08-29](decisions/bash-filter-shape-wontfix.md) — 6.8% of chars
 - [code-review-graph — REJECTED 08-08](decisions/code-review-graph-evaluated-rejected.md) — loses to the diff
 - [Cache TTL: agent:* 5m, fork keeps 1h](decisions/cache-ttl-tiering-subagents.md)
 - [Defer-cache-marker default REVERSED to 0 (09-23)](decisions/defer-cache-marker-shipped.md) — cost 4–17% more
 - [Devin provider port halted 06-06](decisions/devin-provider-port-halted.md) — f31 attestation blocks it
 - [Patch-thinking levers NOT promoted (#314)](decisions/patch-thinking-levers-not-promoted.md) — batched Patch stays
 - [Plan approval names task ids; file-reads note off (#329)](decisions/census-10-30-tool-levers.md)
-- [Repeats cut 10-31: Grep slash globs, WaitFor 1800 s, call forms](decisions/tool-repeat-calls.md)
-- [Deferred call forms + one-shot -p cache at 5m (10-31)](decisions/census-10-30-compaction-meta-ttl.md)
-- [@opentelemetry/api bundled, not external (10-19)](decisions/opentelemetry-devdep-stubbed.md) — external crashed the binary
+- [Repeats cut 10-31: slash globs, WaitFor, call forms](decisions/tool-repeat-calls.md)
+- [Call forms + one-shot -p cache 5m (10-31)](decisions/census-10-30-compaction-meta-ttl.md)
+- [@opentelemetry/api bundled, not external (10-19)](decisions/opentelemetry-devdep-stubbed.md) — external crashed it
+- #242 prompts: [v2 default](decisions/prompts-v2-2026-09.md) — 1st request 27.2k→19.9k · [ANTI_NARRATION removed](decisions/anti-narration-never-benched-on-claude-5.md) — null A/B
+- [Upsell commands removed 09-15](decisions/upsell-commands-missing-login.md) — they hung
+- [De-fingerprinting round (08-15)](decisions/defingerprinting-branch-2026-08.md) — env clusters move as units
 
 ## Bugs
 - Antigravity: [429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — reworded 12-01 · [login edge cases](bugs/antigravity-login-followups.md) — 4 open
 - [ContainerTool background timeout never fires](bugs/container-background-timeout-never-fires.md) — not fixed
-- [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — no repro 11-10; CI green
-- [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — gone 12-01; diff names vs main
+- [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — CI green
+- [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — gone 12-01
 - [Gemini sits on the aggressive cache profile](bugs/gemini-cache-profile-aggressive.md) — A/B owed
 - [Context audit 10-22: open findings](bugs/context-audit-2026-10-22-open-findings.md) — dead snip code
 - FIXED #302: [Image blocks pinned the clip frontier](bugs/clip-frontier-stalls-on-image-blocks.md) — "mutated at 14" still open
@@ -79,8 +82,9 @@
 - [memory-turn-by-turn RSS bench flakes under full bun test](bugs/memory-turn-by-turn-bench-flaky-full-suite.md) — re-run alone
 - [stream-json prints each assistant event twice](bugs/stream-json-duplicate-assistant-events.md) — benches dedupe by uuid
 - [Team path tests miss symlinks and case variants](bugs/team-path-symlink-case-gap.md) — they get the private carve-out
+- [Incremental bun install misses nested deps](bugs/incremental-bun-install-misses-nested-deps.md) — `bun install --force`
 - FIXED, resume: [refused Write](bugs/resume-restores-refused-write.md) · [cache prefix](bugs/resume-rewrites-cache-prefix.md) · memory: [frontmatter " #" cut](bugs/frontmatter-hash-truncates-values.md)
-- FIXED, tools: [Agent schema](bugs/agent-schema-drops-run-in-background.md) · [RunTests env](bugs/runtests-tool-shell-env-bugs.md) · [WaitFor](bugs/waitfor-drops-optional-params.md) · [TaskList ids #329](bugs/tasklist-unordered-exitplan-seeds-without-ids.md)
+- FIXED, tools: [Agent schema](bugs/agent-schema-drops-run-in-background.md) · [RunTests env](bugs/runtests-tool-shell-env-bugs.md) · [WaitFor](bugs/waitfor-drops-optional-params.md) · [WaitFor no-op guard](bugs/waitfor-timed-out-poll-guard-unobservable.md) · [TaskList ids #329](bugs/tasklist-unordered-exitplan-seeds-without-ids.md)
 - FIXED, other: [legacy team copy](bugs/legacy-memory-migration-resurrects-team-files.md) · [release smoke](bugs/release-smoke-only-runs-version.md) · [turn-opening rewrites](bugs/turn-opening-full-prefix-rewrites.md) · [sub-agent model](bugs/subagents-ran-on-parent-model.md) · [/models fields 11-12](bugs/context-window-discovery-field-names.md)
 
 ## Docs
@@ -94,7 +98,6 @@
 - [Coding gotchas go in .claudin/rules/, not team memory](coding-gotchas-go-in-rules-not-memory.md)
 - Steering benched: [appended nudges, zero adoption](tool-result-nudges-benched-zero-adoption.md) — fix the refusal · [Read shape, cost-neutral](read-shape-steering-is-cost-neutral.md)
 - CC prompt: [2.1.270](claude-code-2.1.270-prompt-diff.md) · [2.1.284](claude-code-2.1.284-wire-diff.md) · [2.1.316](claude-code-2.1.316-tool-prompt-diff.md) · [2.1.321](claude-code-2.1.321-tool-diff.md) · [2.1.332](claude-code-2.1.332-tool-diff.md)
-- [ANTI_NARRATION removed from every prompt (#242)](anti-narration-never-benched-on-claude-5.md) — moved neither thinking nor cost
 - [AGENTS.md documents the repo, never Claudin-only behavior](agents-md-excludes-claudin-only-behavior.md) — killswitches in module headers
 - [Keep repo steering out of always-on context](dogfood-without-repo-steering.md) — verify from scratch cwd
 - ["Don't tell the user" reminders get flagged as injection](model-flags-hidden-reminders-as-injection.md) — gate on input !== null
@@ -113,20 +116,19 @@
 ## Repo health
 - [Attachment producers leaked parent state into sub-agents](attachment-producers-leak-parent-state.md) — agentId is NOT the gate
 - [CC betas Claudin doesn't send (09-22, 10-21)](claude-code-beta-gap-2026-09-22.md)
-- [De-fingerprinting round (08-15)](defingerprinting-branch-2026-08.md) — env clusters move as units
 - [tsc --noEmit reached ZERO (08-13)](typecheck-backlog-shape.md) — the ratchet's fingerprint trap
-- Removed: [upsell commands 09-15](upsell-commands-missing-login.md) · [growthbook.ts 09-25](growthbook-source-dead-stub-is-real.md) — dead but tested
+- Removed: [growthbook.ts 09-25](growthbook-source-dead-stub-is-real.md) — dead but tested
 - [knip's "unused export" is not "unused"](knip-unused-export-is-not-unused.md) — `bun run build` is the gate
 - [TTL-expiry check 10-12](ttl-expiry-check-2026-10-12.md) — main is 1h; clip→next-turn floor unexplained
 - [Cache-break census 10-15](cache-break-census-2026-10-15.md) — uncached tail (fixed #302)
 - Token censuses: weekly [09-08](weekly-token-census-2026-09-08.md) · [09-20](weekly-token-census-2026-09-20.md) · [10-09](weekly-token-census-2026-10-09.md) · [09-28](token-census-2026-09-28.md) · [09-10](token-census-2026-09-10-hidden-injections.md)
 - [Per-turn filesystem scans audited 08-07](per-turn-fs-scan-audit.md) — worktree exit leaks rule caches
-- Tool censuses: [09-20](tool-error-census-2026-09-20.md) · [Edit 10-12](edit-write-error-census-2026-10-12.md) · [dev 10-11](devtool-error-census-2026-10-11.md) · [10-15](tool-error-census-2026-10-15.md) · [10-19](tool-cache-permission-census-2026-10-19.md) · [10-24](census-2026-10-24-classifier-cost.md) · [10-30](census-2026-10-30-cache-tools-context.md) · [10-31](census-2026-10-31-tool-overlap.md) · [11-09](census-2026-11-09-tilde-pipes-interrupt-break.md) · [11-11](census-2026-11-11-classifier-chunk-moves.md) · [11-16](census-2026-11-16-grep-env-prompt-map-drop.md) · [11-26](census-2026-11-26-cache-clean-explore-caps.md) · [11-26 tools](census-2026-11-26-tool-followups.md) · [11-28](census-2026-11-28-subagent-resume-cache.md) · [own writes](own-writes-next-census-checks.md)
+- Tool censuses: [09-20](tool-error-census-2026-09-20.md) · [Edit 10-12](edit-write-error-census-2026-10-12.md) · [dev 10-11](devtool-error-census-2026-10-11.md) · [10-15](tool-error-census-2026-10-15.md) · [10-19](tool-cache-permission-census-2026-10-19.md) · [10-24](census-2026-10-24-classifier-cost.md) · [10-30](census-2026-10-30-cache-tools-context.md) · [10-31](census-2026-10-31-tool-overlap.md) · [11-09](census-2026-11-09-tilde-pipes-interrupt-break.md) · [11-11](census-2026-11-11-classifier-chunk-moves.md) · [11-16](census-2026-11-16-grep-env-prompt-map-drop.md) · [11-26](census-2026-11-26-cache-clean-explore-caps.md) · [11-26 tools](census-2026-11-26-tool-followups.md) · [11-28](census-2026-11-28-subagent-resume-cache.md) · [12-01](census-2026-12-01-bashfilter-collapse-noexit.md) · [own writes](own-writes-next-census-checks.md)
 - FIXED: [sync-plugin hang #57](headless-sync-plugin-install-broken-import.md) · [outline mask desync](outline-mask-desync-zero-symbols.md) · [read-gate #157](read-gate-false-refusals-census-2026-09.md)
 
 ## Roadmap & major features
 - [Dead-code + codename cleanup #204 (09-16)](dead-code-cleanup-2026-09-15.md) — −25k lines
-- [The three dead-code gates and what none sees](deadcode-gate-include-allowlist-hole.md) — reachability
+- [The three dead-code gates and what none sees: reachability](deadcode-gate-include-allowlist-hole.md)
 - [Giant-file split recipe](tier3-file-split-roadmap.md) — done 09-20 · [history](tier3-file-split-history.md)
 - [PR #129's code vanished from main](pr-129-lost-to-force-push.md) — recover via refs/pull/N/head
 - [Unified context-relief policy (#156)](context-relief-unified-policy-ab.md) — cost −25%
@@ -149,14 +151,13 @@
 - [Session cache A/B vs Claude Code (09-23..10-15)](session-cache-ab-bench-2026-09-23.md) — Opus +7%, Sonnet 5.5 −18%
 - [Sub-agent real-unit A/B (09-29)](subagent-unit-ab-2026-09-29.md) — effort cap `high` −24%, quality equal
 - Thinking vs CC: [effort medium closes it (09-23)](session-cost-round-3-2026-09-23.md) · [bash-first edits neutral 10-21](edit-method-census-2026-10-21.md) · [2x is Opus-only, Patch-shaped](thinking-gap-is-patch-shape-2026-10-21.md)
-- [Prompts v2 — default since #242](prompts-v2-2026-09.md) — 1st request 27.2k→19.9k (CC 20.2k)
 - Prefix levers 09-23/24: [prefix breakdown, eager tools ≈20k](request-prefix-size-2026-09-23.md) · [dev tools deferred, −3.3k](dev-tools-deferred-advice-ab-2026-09-24.md) · [Build `directory` −7.7%](build-tool-ab-directory-gap.md)
 - Read/request A/Bs: [batch Read ties CC](cat-read-and-batch-read-ab-2026-09-24.md) · [read-files failed](read-files-ab-2026-09-29.md) · [`then` + cap promoted](request-count-levers-2026-09-24.md) · [cuts ~0.3%](cut-results-request-cost-2026-09-25.md)
 
 ## Providers & models
 - [OpenAI-compat reasoning effort was inert — FIXED](opencode-gateway-effort-dead-on-arrival.md) — levels from models.dev
 - [provider !== 'anthropic' includes bedrock/vertex/foundry](provider-tag-not-anthropic-includes-cloud.md) — gate with an explicit set
-- [Native-1M models need a getContextWindowForModel branch](native-1m-context-window.md) — modelSupports1M alone doesn't set it
+- [Native-1M models need a getContextWindowForModel branch](native-1m-context-window.md) — modelSupports1M isn't enough
 - [SDK error checks: isSdk* guards, never instanceof](externalized-sdk-copies-instanceof-apierror.md)
 - [CLAUDIN_SKIP_VERTEX_AUTH stub must return a real Headers](vertex-skip-auth-stub-needs-headers.md)
 - [Adding a /provider preset: the skill](../../skills/add-provider-preset/SKILL.md) · [old recipe](openai-compat-preset-recipe.md)
@@ -170,7 +171,6 @@
 - [Native-binary distribution (bun --compile)](compile-binary-distribution.md) — rg+sharp vendored; strip breaks binaries
 - [Binary release process](binary-release-rollout-state.md) — release-binaries.yml via OIDC
 - [claudin-bin on the AUR + Omarchy](aur-omarchy-packaging.md) — PR #134, NOT live
-- [Incremental bun install misses nested deps](incremental-bun-install-misses-nested-deps.md) — "No matching export": `bun install --force`
 - Dependabot: [Aug](dependabot-bumps-2026-08-no-code-changes.md) · [08-31](dependabot-bumps-2026-08-31-audited.md) · [09-07](dependabot-bumps-2026-09-07-audited.md) · [09-28](dependabot-bumps-2026-09-28-audited.md) · [11-09](dependabot-bumps-2026-11-09-audited.md) · [11-16](dependabot-bumps-2026-11-16-audited.md) · [11-24](dependabot-bumps-2026-11-24-audited.md) · [11-30](dependabot-bumps-2026-11-30-audited.md)
 - shell-quote bumps: [1.11 Bash bypass 10-06](dependabot-bumps-2026-10-06-audited.md) · [1.12 hid &> >| <> targets #296](dependabot-bumps-2026-10-13-audited.md) — both restored
 - [Node floor 22.19.0](node-engine-floor-22.md) · [#310 zstd, OTel crash](dependabot-bumps-2026-10-19-undici-zstd-node-floor.md)

@@ -3,6 +3,7 @@ import { isEnvDefinedFalsy } from "src/shared/envUtils.js";
 import { logError } from "src/shared/log.js";
 import {
   ALREADY_WRAPPED_RE,
+  keepLastLines,
   prependRewriteNote,
   wrapFileRead,
   wrapStdoutWithMarkers,
@@ -19,7 +20,6 @@ import {
   isFloorCapEnabled,
   isOneCutEnabled,
   looksLikeDiagnostics,
-  looksLikeLocationList,
   ONE_CUT_DIAGNOSTICS_CHARS,
   withGenericFloor,
 } from "src/tools/shared/outputFilter/Bash/floor.js";
@@ -45,15 +45,6 @@ function safeApply<T>(label: string, fn: () => T, fallback: T): T {
     logError(new ClaudeError(`bash-output-filter: ${label} failed, falling back`, { cause: e }));
     return fallback;
   }
-}
-
-/** Last `n` lines of `body`, preserving a trailing newline if there was one. */
-function keepLastLines(body: string, n: number): string {
-  const lines = body.split("\n");
-  const trailingNewline = lines.at(-1) === "";
-  if (trailingNewline) lines.pop();
-  if (lines.length <= n) return body;
-  return lines.slice(-n).join("\n") + (trailingNewline ? "\n" : "");
 }
 
 /**
@@ -140,20 +131,20 @@ export function overBudgetFileRead(
  * Whether this RESULT may take the floor's lossy stages — the half of the fence
  * that depends on the output and the call site rather than on the spec.
  *
- * Two conditions gate everything, neither recoverable by looking at what came
+ * Two conditions gate both stages, neither recoverable by looking at what came
  * back:
  *
- * - the body looks structured, where cutting the middle or folding a run of
- *   digit-identical lines corrupts it rather than shortening it;
+ * - the body looks structured, where cutting the middle corrupts it rather
+ *   than shortening it;
  * - the caller budgets the result itself (`GitTool`), so a cut here is spent
  *   twice and desynchronises its delta lane.
  *
- * Past that the three stages diverge, because they are not equally wrong on the
- * same body. A page of `src/a.ts:12:…` is what `groupMatchLines` exists for and
- * what the digit collapse turns into one line; a page of diagnostics is
- * something neither the collapse nor the cap may touch, since every line names a
- * different failure and none of them is recoverable from the ones kept. See
- * `looksLikeLocationList` / `looksLikeDiagnostics` in `floor.ts`.
+ * Past that they diverge, because they are not equally wrong on the same body.
+ * A page of `src/a.ts:12:…` is what `groupMatchLines` exists for; a page of
+ * diagnostics is something the cap may not touch below the one cut's line,
+ * since every line names a different failure and none of them is recoverable
+ * from the ones kept. See `looksLikeDiagnostics` in `floor.ts`. The digit
+ * collapse is not offered here at all — see the floor's header for why.
  *
  * The third condition — a spec matched, so its author already decided what to
  * keep — is deliberately NOT repeated here. `withGenericFloor` returns early for
@@ -170,10 +161,10 @@ export function overBudgetFileRead(
 function floorOptionsFor(
   rawStdout: string,
   plan: PreExecPlan,
-): { groupMatches: boolean; collapseTemplates: boolean; cap: boolean } {
+): { groupMatches: boolean; cap: boolean } {
   const eligible = plan.callerBudgets !== true && isCappableBody(rawStdout);
   if (!eligible) {
-    return { groupMatches: false, collapseTemplates: false, cap: false };
+    return { groupMatches: false, cap: false };
   }
   const diagnostics = looksLikeDiagnostics(rawStdout);
   // Under the one cut a long page of diagnostics is cut too, as the old
@@ -181,7 +172,6 @@ function floorOptionsFor(
   const cuttable = !diagnostics || (isOneCutEnabled() && rawStdout.length >= ONE_CUT_DIAGNOSTICS_CHARS);
   return {
     groupMatches: true,
-    collapseTemplates: !diagnostics && !looksLikeLocationList(rawStdout),
     cap: cuttable && isFloorCapEnabled(),
   };
 }
@@ -213,7 +203,7 @@ export function planBashFilter(
 
       // `BASE | tail -N` / `BASE | cat`: tail/cat consume all stdin, so running BASE alone is
       // equivalent — strip the trailing reducer pipe and let the filter (resolved against BASE)
-      // run on the full output. The marker reports original="BASE | tail -N" actual="BASE".
+      // run on the full output. The marker reports actual="BASE" when it is worth its bytes.
       const reducer = allowRewrite && filter ? splitTrailingReducerPipe(command) : null;
       if (reducer) {
         return {
@@ -267,8 +257,8 @@ export function exitCodeAfterRewrite(plan: PreExecPlan, code: number): number {
 
 /** The base's non-zero exit code that `exitCodeAfterRewrite` reported as 0,
  * or undefined when nothing was hidden. BashTool keeps it on its result as
- * `reducedExitCode`, so the response-chain guard (agent/tools/responseChain.ts)
- * does not take `bun test | tail -30` for a pass. */
+ * `hiddenExit`, so a `then` check (editThen.ts) and the response-chain guard
+ * (agent/tools/responseChain.ts) do not take `bun test | tail -30` for a pass. */
 export function exitCodeHiddenByRewrite(plan: PreExecPlan, code: number): number | undefined {
   return plan.droppedReducer && code !== 0 ? code : undefined;
 }
@@ -328,8 +318,8 @@ export function applyBashFilterToStdout(
       }
       // A read the lane leaves whole goes back as the command printed it. No
       // floor stage may touch it — not only the cap: `collapseRuns` folds a
-      // run of blank lines and repeats an identical line as `line (×N)`, the
-      // digit collapse folds five data rows into one, `stripAnsi` edits bytes —
+      // run of blank lines and repeats an identical line as `line (×N)`, a
+      // spec's digit collapse folds five data rows into one, `stripAnsi` edits bytes —
       // and a file shown one byte off is a file the model edits from a copy
       // that is not the file, and one the read credit cannot find.
       if (isUncutFileRead(rawStdout, plan)) return wrapFileRead(rawStdout);

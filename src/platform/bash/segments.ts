@@ -43,6 +43,17 @@ export type WalkedCommand = {
    * stderr and leaves stdout alone. See STDERR_DISCARD_TARGET below.
    */
   hasOutputRedirection: boolean
+  /**
+   * Every redirection behind `hasOutputRedirection` is `2>&1` (or a no-op
+   * `>&1`): stderr merged into the stdout the caller reads, nothing written
+   * anywhere. False when there is no redirection at all.
+   *
+   * Its own field so that `hasOutputRedirection` keeps its conservative
+   * meaning for every caller that does not ask; only the read lane
+   * (`outputFilter/Bash/readLane.ts`) reads this — a read whose errors are
+   * shown beside it is still the read the model asked for.
+   */
+  mergesStderrOnly: boolean
 }
 
 /**
@@ -90,6 +101,14 @@ const ADJACENT_STDERR_FD_RE = /(?:^|\s)2>/
 /** A segment ending in a bare `2`, i.e. wearing the fd of a `2>` redirect. */
 const TRAILING_STDERR_FD_RE = /\s2$/
 
+/** `2>&1` written with no space before the `>`, as `ADJACENT_STDERR_FD_RE` is for `2>`. */
+const ADJACENT_STDERR_MERGE_RE = /(?:^|\s)2>&1/
+
+/** A segment ending in any bare fd number: `cat f 3`, the `3` of `3>&1`. */
+const TRAILING_FD_RE = /\s\d$/
+
+const STDOUT_FD = '1'
+
 /**
  * The segment carrying the fd when this redirection is `2>/dev/null`, or null
  * when it is any other redirection.
@@ -121,6 +140,32 @@ function isStderrDiscard(
 }
 
 /**
+ * Whether this redirection is `2>&1` or a bare `>&1` — stderr merged into
+ * stdout, or stdout onto itself — and the segment carrying a `2` fd to take
+ * back off. `1>&2`, `3>&1` and every write are not merges.
+ *
+ * The adjacency test reads the whole command, with the caveat
+ * `isStderrDiscard` documents: `cat f 2 >&1` (a file named `2`, then a no-op)
+ * keeps its `2`, and is a merge too.
+ */
+function stderrMerge(
+  operator: string,
+  target: string | undefined,
+  previous: CommandSegment | undefined,
+  command: string,
+): { merges: boolean; fdCarrier: CommandSegment | null } {
+  if (operator !== '>&' || target !== STDOUT_FD || !previous) {
+    return { merges: false, fdCarrier: null }
+  }
+  if (TRAILING_STDERR_FD_RE.test(previous.text)) {
+    // Glued, the `2` is the fd; spaced off, an argument before a bare `>&1`.
+    const glued = ADJACENT_STDERR_MERGE_RE.test(command)
+    return { merges: true, fdCarrier: glued ? previous : null }
+  }
+  return { merges: !TRAILING_FD_RE.test(previous.text), fdCarrier: null }
+}
+
+/**
  * Returns null when there is nothing to walk: malformed shell syntax, an empty
  * command, or a command that is only operators. Callers treat null as "not
  * classifiable" rather than as an error.
@@ -142,6 +187,7 @@ export function walkCommandSegments(command: string): WalkedCommand | null {
 
   const segments: CommandSegment[] = []
   let hasOutputRedirection = false
+  let hasOtherRedirection = false
   let skipNextAsRedirectTarget = false
   let pendingJoin: SegmentJoin | null = null
 
@@ -168,6 +214,20 @@ export function walkCommandSegments(command: string): WalkedCommand | null {
         )
         continue
       }
+      const merge = stderrMerge(
+        part,
+        parts[i + 1],
+        segments[segments.length - 1],
+        command,
+      )
+      // Same as the discard: `cat f 2>&1` is not a print of a file `2`.
+      if (merge.fdCarrier) {
+        merge.fdCarrier.text = merge.fdCarrier.text.replace(
+          TRAILING_STDERR_FD_RE,
+          '',
+        )
+      }
+      if (!merge.merges) hasOtherRedirection = true
       hasOutputRedirection = true
       continue
     }
@@ -189,5 +249,9 @@ export function walkCommandSegments(command: string): WalkedCommand | null {
   }
 
   if (segments.length === 0) return null
-  return { segments, hasOutputRedirection }
+  return {
+    segments,
+    hasOutputRedirection,
+    mergesStderrOnly: hasOutputRedirection && !hasOtherRedirection,
+  }
 }

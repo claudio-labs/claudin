@@ -168,10 +168,10 @@ const inputSchema = lazySchema(() =>
       )
       .describe('Globs to leave out, e.g. ["**/*.test.ts"] (rg --glob !…)'),
     output_mode: z
-      .enum(['content', 'files_with_matches', 'count', 'symbols'])
+      .enum(['content', 'files_with_matches', 'files_without_match', 'count', 'symbols'])
       .optional()
       .describe(
-        '"content": matching lines, with -A/-B/-C and -n. "files_with_matches" (default): file paths. "count": match counts. "symbols": the function/class signature enclosing each match (TS/JS, Python, Go, Java, Kotlin, C#, Rust, C/C++, PHP, Swift, Scala, Ruby, Lua, Bash, SQL, CSS/SCSS, HTML, Markdown, YAML, XML, .properties, .env, TOML, Dockerfile, Makefile, GraphQL, Terraform).',
+        '"content": matching lines, with -A/-B/-C and -n. "files_with_matches" (default): file paths. "files_without_match": paths of the files with no match (rg --files-without-match). "count": match counts. "symbols": the function/class signature enclosing each match (TS/JS, Python, Go, Java, Kotlin, C#, Rust, C/C++, PHP, Swift, Scala, Ruby, Lua, Bash, SQL, CSS/SCSS, HTML, Markdown, YAML, XML, .properties, .env, TOML, Dockerfile, Makefile, GraphQL, Terraform).',
       ),
     '-B': semanticNumber(z.number().optional()).describe(
       `Lines before each match (rg -B). ${CONTENT_ONLY}`,
@@ -313,7 +313,7 @@ export { RG_LINE_RE, relativizeRgLine } from 'src/tools/GrepTool/relativize.js'
 const outputSchema = lazySchema(() =>
   z.object({
     mode: z
-      .enum(['content', 'files_with_matches', 'count', 'symbols'])
+      .enum(['content', 'files_with_matches', 'files_without_match', 'count', 'symbols'])
       .optional(),
     numFiles: z.number(),
     filenames: z.array(z.string()),
@@ -536,17 +536,23 @@ export const GrepTool = buildTool({
       }
     }
 
-    // files_with_matches mode
+    // files_with_matches and files_without_match modes
     const limitInfo = formatLimitInfo(appliedLimit, appliedOffset)
+    const lacking = mode === 'files_without_match'
     if (numFiles === 0) {
+      // "Every file has one" holds for a whole search, never for a page past
+      // its end or a search cut short.
+      const empty = lacking
+        ? `No files without a match${!appliedOffset && !incomplete ? ': every file searched has one' : ''}`
+        : 'No files found'
       return {
         tool_use_id: toolUseID,
         type: 'tool_result',
-        content: 'No files found',
+        content: withNotes(limitInfo ? `${empty} (${limitInfo})` : empty, 0, 'file'),
       }
     }
     // head_limit has already been applied in call() method, so just show all filenames
-    const result = `Found ${numFiles} ${plural(numFiles, 'file')}${limitInfo ? ` ${limitInfo}` : ''}\n${filenames.join('\n')}`
+    const result = `Found ${numFiles} ${plural(numFiles, 'file')}${lacking ? ' without a match' : ''}${limitInfo ? ` ${limitInfo}` : ''}\n${filenames.join('\n')}`
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
@@ -635,6 +641,9 @@ export const GrepTool = buildTool({
     // Add output mode flags
     if (output_mode === 'files_with_matches') {
       args.push('-l')
+    } else if (output_mode === 'files_without_match') {
+      // Spelled long: ripgrep's `-L` is --follow, not grep's -L.
+      args.push('--files-without-match')
     } else if (output_mode === 'count') {
       args.push('-c')
     }
@@ -799,10 +808,13 @@ export const GrepTool = buildTool({
     // Nothing in the tracked files. Before reporting that, look in the files
     // .gitignore hides — build output, generated code, vendored trees — because
     // "no matches" and "I did not look there" are not the same answer.
+    // Not for files_without_match: there an empty answer means every file
+    // searched matched, and the ignored files are not what was asked about.
     let ignoredOnly = false
     if (
       results.length === 0 &&
       !no_ignore &&
+      output_mode !== 'files_without_match' &&
       incomplete === null &&
       grepIgnoredFallbackEnabled()
     ) {
@@ -986,7 +998,7 @@ export const GrepTool = buildTool({
       return { data: output }
     }
 
-    // For files_with_matches mode (default)
+    // For files_with_matches mode (default) and files_without_match: both are a list of paths
     // Use allSettled so a single ENOENT (file deleted between ripgrep's scan
     // and this stat) does not reject the whole batch. Failed stats sort as mtime 0.
     const stats = await Promise.allSettled(
@@ -1023,7 +1035,7 @@ export const GrepTool = buildTool({
     const relativeMatches = finalMatches.map(toRelativePath)
 
     const output = {
-      mode: 'files_with_matches' as const,
+      mode: output_mode,
       filenames: relativeMatches,
       numFiles: relativeMatches.length,
       ...(appliedLimit !== undefined && { appliedLimit }),

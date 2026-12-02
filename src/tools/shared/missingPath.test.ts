@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
+import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import {
   createFileStateCacheWithSizeLimit,
@@ -208,5 +209,100 @@ describe('missingPathHint, in order', () => {
 
   test('nothing when the listing has nothing', async () => {
     expect(await hint('src/platform/shell/Shell.ts', async () => [])).toBe('')
+  })
+})
+
+// 2026-12-01 census, E3: `~/.claudin/<tail>` named for `<repo>/.claudin/<tail>`
+// and back, and `.claudin/.claudin/`, got no hint — and the repo's .gitignore
+// keeps `.claudin/memory/*` out of the listing, so an empty listing stands in
+// for it here.
+describe('the same tail under the sibling config root', () => {
+  const open = getEmptyToolPermissionContext()
+  const ignoredListing = async () => [] as string[]
+  const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR
+  const priorProjectRoot = getProjectRoot()
+  let home = ''
+  let project = ''
+
+  beforeAll(() => {
+    home = join(elsewhere, 'home', '.claudin')
+    project = join(root, '.claudin')
+    // The project's `.claudin` is the one under the project root, which the
+    // session sets once; the cwd only moves with it here.
+    setProjectRoot(root)
+    // getClaudinConfigHomeDir is memoized on this variable, so setting it is
+    // what moves the config home.
+    process.env.CLAUDIN_CONFIG_DIR = home
+    for (const file of [
+      join(project, 'memory/project-note.md'),
+      join(project, 'memory/both.js'),
+      join(home, 'memory/home-note.md'),
+      join(home, 'memory/both.ts'),
+      join(project, 'secrets/key.md'),
+    ]) {
+      mkdirSync(join(file, '..'), { recursive: true })
+      writeFileSync(file, 'x\n')
+    }
+  })
+
+  afterAll(() => {
+    setProjectRoot(priorProjectRoot)
+    if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+    else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir
+  })
+
+  const hintFor = (path: string, permissions = open) =>
+    runWithCwdOverride(root, () => missingPathHint(path, permissions, ignoredListing))
+
+  test('the config home for the project root, and back', async () => {
+    expect(await hintFor(join(home, 'memory/project-note.md'))).toBe(
+      ` Did you mean ${join(project, 'memory/project-note.md')}?`,
+    )
+    expect(await hintFor(join(project, 'memory/home-note.md'))).toBe(` Did you mean ${join(home, 'memory/home-note.md')}?`)
+  })
+
+  test('a doubled segment collapses, once', async () => {
+    expect(await hintFor(join(project, '.claudin/memory/project-note.md'))).toBe(
+      ` Did you mean ${join(project, 'memory/project-note.md')}?`,
+    )
+    expect(await hintFor(join(home, 'memory/memory/home-note.md'))).toBe(` Did you mean ${join(home, 'memory/home-note.md')}?`)
+    expect(await hintFor(join(project, '.claudin/.claudin/memory/project-note.md'))).toBe('')
+  })
+
+  test('comes before the same name with another extension', async () => {
+    // `<home>/memory/both.js` is missing; `both.ts` sits beside it, and the
+    // exact tail sits under the project.
+    expect(await hintFor(join(home, 'memory/both.js'))).toBe(` Did you mean ${join(project, 'memory/both.js')}?`)
+  })
+
+  test('a tail under neither root, or a path under neither, gets none of it', async () => {
+    expect(await hintFor(join(home, 'memory/nowhere.md'))).toBe('')
+    expect(await hintFor(join(elsewhere, 'memory/project-note.md'))).toBe('')
+  })
+
+  test('a cwd below the project root still finds the project `.claudin`', async () => {
+    // A Bash `cd src` moves the cwd; the project's `.claudin` stays at the root.
+    const below = (path: string) =>
+      runWithCwdOverride(join(root, 'src'), () => missingPathHint(path, open, ignoredListing))
+    expect(await below(join(home, 'memory/project-note.md'))).toBe(
+      ` Did you mean ${join(project, 'memory/project-note.md')}?`,
+    )
+    expect(await below(join(project, 'memory/home-note.md'))).toBe(` Did you mean ${join(home, 'memory/home-note.md')}?`)
+  })
+
+  test('a candidate the Read deny rules hide is not named', async () => {
+    const denying: ToolPermissionContext = {
+      ...getEmptyToolPermissionContext(),
+      alwaysDenyRules: { cliArg: [`Read(/${project}/secrets/**)`] },
+    }
+    expect(await hintFor(join(home, 'secrets/key.md'))).toBe(` Did you mean ${join(project, 'secrets/key.md')}?`)
+    expect(await hintFor(join(home, 'secrets/key.md'), denying)).toBe('')
+  })
+
+  test('Read names it too', async () => {
+    const reading = runWithCwdOverride(root, () =>
+      FileReadTool.call({ file_path: join(home, 'memory/project-note.md') }, context(), undefined as never, undefined as never),
+    )
+    await expect(reading).rejects.toThrow(`Did you mean ${join(project, 'memory/project-note.md')}?`)
   })
 })

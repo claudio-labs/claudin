@@ -1038,6 +1038,28 @@ The `gh pr|issue|run list` filters and `git status` are **rewrites**, not stripp
 
 ---
 
+## Output no filter matched
+
+Most Bash output is piped, chained or from a tool with no filter above. It still gets a floor:
+
+- ANSI escapes stripped and runs of identical lines collapsed to one line with `(×N)`.
+- Grep-shaped output (`src/a.ts:12:…`) grouped under each file once; nothing is dropped. A line whose "path" is a bare number or a piece of JSON is not grouped.
+- Past 100 lines, the first 40 and the last 60 are kept and the middle is cut, sparing lines around errors and lines that name a file — a bare path, a `wc -l` count, an `ls -l` row, a `dir:` header. A cut that would remove fewer than 10 lines does not happen. Compiler diagnostics under 8k chars and JSON are never cut.
+
+Lines that differ only in their numbers (timestamps, rows of a listing) are **not** folded into one: they are kept as they came. A user filter can still ask for that with `collapseDigitTemplates`.
+
+A chain mixes programs: `source .venv/bin/activate && pytest`, `du -sh src; python3 report.py`. The filter of the one program it recognizes still applies, but its own line limit is swapped for the floor's 40 + 60 cut, since that limit was written for its own command's output alone. Glue beside it — `cd`, `pwd`, `test`, an assignment, `echo`, `git branch --show-current`, `git status --short` — leaves the filter as it is. Two different filters in one chain still mean none.
+
+### Reads come back whole
+
+A command that only shows what was asked to read — `cat`, `sed -n 10,80p`, `head -40 f`, `grep -n X a.ts`, `cat f | head -150`, with `echo`, `cd`, `pwd`, `test`, `ls`, `ls -la d | head -40` or the short git state between them, `2>&1` or `2>/dev/null` on any of them, and a `| head -c N` after a slice — comes back exactly as printed, in `<bash-output-read>`, up to 28k chars. `CLAUDIN_BASH_READ_LANE=0` turns that off.
+
+### The marker
+
+When the filter changed something, the result is wrapped as `<bash-output-filtered lines="kept/total" reduction="N%">`, plus `actual="…"` when the command was rewritten and `exit="N"` when a stripped `| tail -N` hid a failure. The wrapper is sent only when it is smaller than what the command alone would have printed — for `cmd | tail -5`, those five lines — or when it carries an exit code or a rewritten command. When it is dropped the filtered body goes out bare, unless that body is itself larger than what the command would have printed; then the wrapper stays.
+
+---
+
 ## How to activate / deactivate
 
 Open `/config` inside the Claudin REPL and toggle **Bash output filter**.

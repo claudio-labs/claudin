@@ -151,7 +151,8 @@ function bashCalls(): Call[] {
     bash('cargo build', filteredOutput('lines="6/10" reduction="40%"', 'e\n…4 lines omitted…')),
     call('Grep', { pattern: 'e' }, 'a.rs'),
     bash('git status', filteredOutput('original="git status" actual="git status --short" lines="1/9" reduction="100%"', 'M a')),
-    bash('git push', '<bash-output-rewritten original="git push" actual="git push --porcelain">done</bash-output-rewritten>'),
+    // Since 2026-12-01 a marker carries no `original`: the call's command stands in.
+    bash('git push', '<bash-output-rewritten actual="git push --porcelain">done</bash-output-rewritten>'),
     bash('cat big.log', '<persisted-output>saved to a file</persisted-output>'),
     bash('cd /repo && FOO=1 bun run build', 'r'.repeat(2000)),
     bash('git -C x log', 'abc'),

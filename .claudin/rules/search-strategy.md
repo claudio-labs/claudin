@@ -25,7 +25,7 @@ src/
 │   ├── prompts/ (36)            ← prompts.ts (the system prompt), familyAddendums/, steeringToggles
 │   ├── repl/ (42)               ← REPL.tsx (main loop), controllers/, ui/ (8), replLauncher
 │   ├── ui/ (183)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
-│   ├── tools/ (37)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
+│   ├── tools/ (42)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
 │   │                              is a BARREL over toolResultSummarizer/ — one module per strategy
 │   │                              (bash, grep, webFetch, glob, headTail, structural) plus types,
 │   │                              thresholds, markers, contentShape, and decisionRecord, which is

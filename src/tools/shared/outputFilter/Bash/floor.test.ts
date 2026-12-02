@@ -25,6 +25,7 @@ import {
   ONE_CUT_DIAGNOSTICS_CHARS,
   ONE_CUT_HEAD_LINES,
   ONE_CUT_TAIL_LINES,
+  withFloorCap,
   withGenericFloor,
 } from "src/tools/shared/outputFilter/Bash/floor.js";
 import { ERROR_WINDOW_BEFORE } from "src/tools/shared/outputFilter/Bash/cutShape.js";
@@ -168,9 +169,8 @@ describe("withGenericFloor", () => {
   describe("the lossy stages never reach a matched spec", () => {
     for (const opts of [
       { groupMatches: true },
-      { collapseTemplates: true },
       { cap: true },
-      { groupMatches: true, collapseTemplates: true, cap: true },
+      { groupMatches: true, cap: true },
     ]) {
       test(`with ${JSON.stringify(opts)}`, () => {
         const merged = withGenericFloor(BARE, opts);
@@ -182,16 +182,14 @@ describe("withGenericFloor", () => {
   });
 
   describe("unmatched output takes the lossy stages the caller allowed", () => {
-    test("collapseTemplates alone adds the digit collapse and no cap", () => {
-      const merged = withGenericFloor(null, { collapseTemplates: true });
-      expect(merged.collapseDigitTemplates).toBe(true);
-      expect(merged.maxLines).toBeUndefined();
-      expect(merged.renderBody).toBeUndefined();
+    // The digit collapse left the floor on 2026-12-01: the census found it
+    // folding timestamped rows and listings, re-fetched after 43% of its folds.
+    // No option the caller can pass brings it back.
+    test("no option adds the digit collapse", () => {
+      const merged = withGenericFloor(null, { groupMatches: true, cap: true });
+      expect(merged.collapseDigitTemplates).toBeUndefined();
     });
 
-    // These two were ONE option until a review found they want opposite answers
-    // on a page of `path:line:` — the reshape's best input is the collapse's
-    // worst — so each has to be reachable without the other.
     test("groupMatches alone adds the reshape and no digit collapse", () => {
       const merged = withGenericFloor(null, { groupMatches: true });
       expect(merged.renderBody).toBeDefined();
@@ -210,7 +208,6 @@ describe("withGenericFloor", () => {
       expect(
         withGenericFloor(null, {
           groupMatches: false,
-          collapseTemplates: false,
           cap: false,
         }),
       ).toBe(GENERIC_FLOOR);
@@ -289,7 +286,7 @@ describe("looksLikeLocationList", () => {
     ).toBe(true);
   });
 
-  test("declines prose and progress output, which is what the collapse is for", () => {
+  test("declines prose and progress output", () => {
     expect(looksLikeLocationList("[1/9] Compiling\n[2/9] Compiling\n[3/9] Compiling")).toBe(
       false,
     );
@@ -327,6 +324,18 @@ describe("isFloorCapEnabled", () => {
   test("false turns the cap off", () => {
     saveGlobalConfig((c) => ({ ...c, bashOutputFilterCapEnabled: false }));
     expect(isFloorCapEnabled()).toBe(false);
+  });
+
+  // A mixed chain trades its spec's cap for the floor's (`withFloorCap`); with
+  // the floor's switched off, the trade leaves no cap rather than the spec's.
+  test("with the cap off, a mixed chain's spec keeps its stages and no cap", () => {
+    saveGlobalConfig((c) => ({ ...c, bashOutputFilterCapEnabled: false }));
+    const du = findFilterForCommand("du -h src");
+    const mixed = withFloorCap(du!);
+    expect(mixed.stripLinesMatching).toBe(du!.stripLinesMatching);
+    expect(mixed.maxLines).toBeUndefined();
+    expect(mixed.headLines).toBeUndefined();
+    expect(mixed.tailLines).toBeUndefined();
   });
 
   // The switch has to reach the stage, not just the predicate: `floorOptionsFor`
@@ -367,6 +376,28 @@ describe("isPathLine", () => {
     }
   });
 
+  // Census 12-01 (F4): cuts that fell only on `ls -la` listings, after which
+  // the model listed the same directories again.
+  test("accepts the rows, headers and totals of an ls -l listing", () => {
+    for (const line of [
+      "-rw-r--r-- 1 viudes viudes   1037 Dec  1 17:21 providerConfig.ts",
+      "drwxr-xr-x 1 viudes viudes    680 Dec  1 17:21 presets",
+      "lrwxrwxrwx 1 viudes viudes     12 Dec  1 17:21 link -> target",
+      "-rw-r--r--@ 1 dev staff 4.0K May  5 14:20 name with spaces.md",
+      "app-monorepo/.github:",
+      "firmware-pro:",
+      "total 48",
+      "total 1.2M",
+    ]) {
+      expect(isPathLine(line)).toBe(true);
+    }
+  });
+
+  test("an ls -l row is matched the same on every call (no global lastIndex)", () => {
+    const row = "-rw-r--r-- 1 u u 10 Dec  1 17:21 a.ts";
+    expect([isPathLine(row), isPathLine(row), isPathLine(row)]).toEqual([true, true, true]);
+  });
+
   test("declines prose, markup, JSON, a wc total and URLs", () => {
     for (const line of [
       "",
@@ -378,6 +409,9 @@ describe("isPathLine", () => {
       "https://bun.sh/docs",
       "[1/9] Compiling",
       "node_modules",
+      "a header: with words",
+      "total of 12 tests",
+      "-rw-r--r-- not a row",
     ]) {
       expect(isPathLine(line)).toBe(false);
     }
@@ -570,14 +604,14 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
   // pointer, the floor's cut being the smaller result.
   test("over 28k chars it is still cut to 30 lines", () => {
     const out = on.applyBashFilterToStdout(OVER, false, planFor(on, LOOP));
-    expect(out).toStartWith('<bash-output-filtered original="" lines="30/665"');
+    expect(out).toStartWith('<bash-output-filtered lines="30/665"');
     // The same count the bench's rep 3 was shown for its 665 lines.
     expect(out).toContain("…636 lines omitted…");
   });
 
   test("with the flag off, the read is cut exactly like any other output", () => {
     const loop = off.applyBashFilterToStdout(UNDER, false, planFor(off, LOOP));
-    expect(loop).toStartWith('<bash-output-filtered original="" lines="30/665"');
+    expect(loop).toStartWith('<bash-output-filtered lines="30/665"');
     expect(loop).toBe(
       off.applyBashFilterToStdout(UNDER, false, planFor(off, "some-unregistered-command")),
     );
@@ -594,7 +628,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     );
     // …which the cap would have cut, flag off.
     expect(off.applyBashFilterToStdout(small, false, planFor(off, LOOP))).toStartWith(
-      '<bash-output-filtered original="" lines="30/140"',
+      '<bash-output-filtered lines="30/140"',
     );
   });
 
@@ -687,7 +721,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     test("flag off: each is cut to 30 lines, as the A/B's were", () => {
       for (const command of [CD_READ, HEAD_READ]) {
         expect(off.applyBashFilterToStdout(UNDER, false, planFor(off, command))).toStartWith(
-          '<bash-output-filtered original="" lines="30/665"',
+          '<bash-output-filtered lines="30/665"',
         );
       }
     });
@@ -697,7 +731,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
     test("flag on, over 28k: still cut to 30 lines", () => {
       for (const command of [CD_READ, HEAD_READ]) {
         expect(on.applyBashFilterToStdout(OVER, false, planFor(on, command))).toStartWith(
-          '<bash-output-filtered original="" lines="30/665"',
+          '<bash-output-filtered lines="30/665"',
         );
       }
     });
@@ -706,7 +740,7 @@ describe("CLAUDIN_BASH_READ_LANE — a pure file read keeps every line", () => {
   test("with the flag on, a chain that is not a pure read is still capped", () => {
     const chain = `git status && ${LOOP}`;
     expect(on.applyBashFilterToStdout(UNDER, false, planFor(on, chain))).toStartWith(
-      '<bash-output-filtered original="" lines="30/665"',
+      '<bash-output-filtered lines="30/665"',
     );
   });
 
@@ -990,7 +1024,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
   });
 
   test.each(PURE_READS_2026_10_09)("pure read, capped with the lane off: %s", (command) => {
-    expect(run(off, command)).toStartWith('<bash-output-filtered original="" lines="30/140"');
+    expect(run(off, command)).toStartWith('<bash-output-filtered lines="30/140"');
   });
 
   test.each(PURE_READS_2026_10_09)("pure read, whole in the read lane: %s", (command) => {
@@ -998,7 +1032,7 @@ describe("the 2026-10-09 reads: capped with the lane off, whole in it", () => {
   });
 
   test.each(MIXED_READS_2026_10_09)("mixed read, capped with the lane off: %s", (command) => {
-    expect(run(off, command)).toStartWith('<bash-output-filtered original="" lines="30/140"');
+    expect(run(off, command)).toStartWith('<bash-output-filtered lines="30/140"');
   });
 
   // What the pass-through of pure reads alone fell through: the model mixes
@@ -1047,7 +1081,7 @@ describe("CLAUDIN_BASH_ONE_CUT — one cut, later and gentler, that keeps the er
 
   test("past its head and tail, it keeps them and cuts the middle", () => {
     const out = filter(log(ONE_CUT_KEPT_LINES + 50));
-    expect(out).toStartWith(`<bash-output-filtered original="" lines="${ONE_CUT_KEPT_LINES}/${ONE_CUT_KEPT_LINES + 50}"`);
+    expect(out).toStartWith(`<bash-output-filtered lines="${ONE_CUT_KEPT_LINES}/${ONE_CUT_KEPT_LINES + 50}"`);
     // The trailing newline's empty line is counted among the cut, as the cap always has.
     expect(out).toContain("…51 lines omitted…");
   });

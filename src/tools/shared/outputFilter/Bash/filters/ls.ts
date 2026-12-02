@@ -18,10 +18,14 @@ const LS_LA_PASSTHROUGH = /--(?:color=always|classify|indicator-style)\b/
 // group 2 captures the filename, possibly with " -> target" for symlinks.
 //   drwxr-xr-x 1 dev dev    680 May  5 14:20 name
 //   ^type      ^nlink  ^user    ^grp  ^size ^month ^day ^time ^name
-// `gm` flags required: `g` so every line is replaced (not just the first),
-// and `m` so `^`/`$` anchor per line inside a multi-line input.
-const LS_LA_LINE =
-  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/gm
+// The size may be `-h`'s (`4.0K`, `4,0K`), a device's `major, minor`
+// (`1, 3`) or grouped (`1,234,567`), and the mode may end in the `.`/`@` that
+// marks an SELinux context or extended attributes. `gm` flags required: `g`
+// so every line is replaced (not just the first), and `m` so `^`/`$` anchor
+// per line inside a multi-line input. The floor's path spare reads rows with
+// the same pattern, unflagged (`floor.ts`).
+export const LS_LA_LINE =
+  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\s+\d+\s+\S+\s+\S+\s+(?:\d+,\s+)?\d[\d.,]*[KMGTP]?\s+\S+\s+\S+\s+\S+\s+(.+)$/gm
 
 export const lsLa: FilterSpec = {
   name: 'ls-la',

@@ -267,6 +267,47 @@ describe('accept / refuse', () => {
     if (!parsed.ok) expect(parsed.reason).toContain('unterminated quote')
   })
 
+  describe('the unterminated-quote refusal points at the quote', () => {
+    // 2026-12-01 census, E2: the command shown is cut at 120 characters, and a
+    // stray quote past that never showed, so the model resent it unchanged.
+    function reasonFor(command: string): string {
+      const parsed = parseGitCommand(command)
+      expect(parsed.ok).toBe(false)
+      return parsed.ok ? '' : parsed.reason
+    }
+
+    test('names the quote and what surrounds it', () => {
+      expect(reasonFor('git commit -m "fix: thing')).toBe(
+        '`git commit -m "fix: thing` has an unterminated quote: the `"` opening at `git commit -m "fix: thing` is never closed.',
+      )
+      expect(reasonFor("git log --grep='never closed")).toContain("the `'` opening at `git log --grep='never closed`")
+    })
+
+    test('a quote past the shown 120 characters still shows, with … where the excerpt is cut', () => {
+      const command = `git log --format=%s --grep=${'x'.repeat(130)} -- "a b" "src/one two`
+      const reason = reasonFor(command)
+      expect(reason).toContain('…` has an unterminated quote')
+      expect(reason).toContain('the `"` opening at `…xxxxxxxxxxxxxx -- "a b" "src/one two` is never closed.')
+    })
+
+    test('slices what the model wrote, though earlier words were quoted for it', () => {
+      // `--grep=#123` is put in single quotes before the scan, which shifts
+      // every offset after it.
+      const reason = reasonFor('git log --grep=#123 --format=%h "--author=me')
+      expect(reason).toContain('the `"` opening at `…--grep=#123 --format=%h "--author=me` is never closed.')
+    })
+
+    test('after a closed quote, the open one is named', () => {
+      const reason = reasonFor(`git commit -m "done" --author='Some One`)
+      expect(reason).toContain("the `'` opening at `…mmit -m \"done\" --author='Some One` is never closed.")
+    })
+
+    test('an excerpt spanning lines is shown on one', () => {
+      const reason = reasonFor('git commit -m "subject\n\nbody line\nmore')
+      expect(reason).toContain('`git commit -m "subject body line more` is never closed.')
+    })
+  })
+
   test('quotes a mid-word # before shell-quote can drop the rest of the line', () => {
     // bash treats a mid-word `#` as literal and shell-quote does not; quoted,
     // both read the argument git gets.

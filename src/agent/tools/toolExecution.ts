@@ -83,6 +83,7 @@ import { transportSendsStrictToolSchemas } from 'src/providers/presets/providerC
 import {
   formatError,
   formatZodValidationError,
+  strayParameterHint,
 } from 'src/agent/tools/toolErrors.js'
 import {
   getPersistenceThreshold,
@@ -664,6 +665,14 @@ async function checkPermissionsAndCallTool(
     const fallbackErrorContent = formatZodValidationError(tool.name, parsedInput.error)
     let errorContent =
       getSchemaValidationErrorOverride(tool, input) ?? fallbackErrorContent
+    const ownerHint = strayParameterHint(
+      tool,
+      parsedInput.error,
+      toolUseContext.options.tools,
+    )
+    if (ownerHint) {
+      errorContent += `\n${ownerHint}`
+    }
 
     const schemaHint = buildSchemaNotSentHint(
       tool,

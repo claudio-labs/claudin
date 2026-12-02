@@ -213,6 +213,20 @@ describe('buildDossierFromMessages', () => {
     expect(glob.paths).toEqual(['/abs/path/c.ts', '/abs/path/d.ts'])
   })
 
+  test('a files_without_match Grep keeps its paths, summarized as files without a match', async () => {
+    const messages = [
+      makeEnterPlanModeMsg(),
+      makeAssistantMessage([
+        { id: 'g2', name: 'Grep', input: { pattern: '^---', output_mode: 'files_without_match' } },
+      ]),
+      makeUserToolResult('g2', '/abs/rules/cache.md\n/abs/rules/git.md'),
+    ]
+    const dossier = await buildDossierFromMessages(messages, '#', [], 's')
+    const grep = dossier.entries.find(e => e.source === 'Grep') as GrepEntry
+    expect(grep.paths).toEqual(['/abs/rules/cache.md', '/abs/rules/git.md'])
+    expect(grep.matchSummary).toBe('2 files without a match')
+  })
+
   test('non-existent path in filesToEdit → isNew, content empty', async () => {
     const newPath = join(testTempDir, 'will-create.ts')
     const dossier = await buildDossierFromMessages(

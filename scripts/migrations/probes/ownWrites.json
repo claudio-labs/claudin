@@ -57,18 +57,18 @@
     },
     {
       "name": "own-writes: the result says nothing",
-      "find": "  if (changed.length === 0) return NONE\n",
+      "find": "  if (found.length === 0) return NONE\n",
       "replace": "  return NONE\n"
     },
     {
       "name": "own-writes: the files are named in no order",
-      "find": "  changed.sort()\n",
+      "find": "  found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))\n",
       "replace": "\n"
     },
     {
       "name": "own-writes: a file outside the cwd is named by a ../ chain",
-      "find": "  const names = changed.map(path => relativeIfInside(path, cwd)).join(', ')\n",
-      "replace": "  const names = changed.map(path => require('path').relative(cwd, path) || path).join(', ')\n"
+      "find": "        ? relativeIfInside(path, cwd)\n",
+      "replace": "        ? require('path').relative(cwd, path) || path\n"
     },
     {
       "name": "own-writes gate: every call claims, read-only or not",

@@ -18,6 +18,19 @@ describe("phase 6.1.2 — lsLa", () => {
     expect(body).toMatch(/^total\s+\d+/m);
   });
 
+  // The row pattern is the one the floor's path spare reads (`floor.ts`), so it
+  // takes the rows `ls -lah` prints too: `-h` sizes and an SELinux `.` mark.
+  test("rows with -h sizes and a context mark collapse too", () => {
+    const raw = [
+      "total 1.2M",
+      "drwxr-xr-x. 2 dev dev 4.0K May  5 14:20 src",
+      "-rw-r--r--@ 1 dev dev 1.2M May  5 14:20 bundle.js",
+      "-rw-r--r--  1 dev dev  512 May  5 14:20 a.ts",
+    ].join("\n");
+    const body = runFilterBody("ls-la", "ls -lah", raw);
+    expect(body).toBe(["total 1.2M", "[d] src", "[-] bundle.js", "[-] a.ts"].join("\n"));
+  });
+
   test("match: ls -la ✓, ls -al ✓; plain ls ✗", () => {
     expect(findFilterForCommand("ls -la")?.name).toBe("ls-la");
     expect(findFilterForCommand("ls -al")?.name).toBe("ls-la");

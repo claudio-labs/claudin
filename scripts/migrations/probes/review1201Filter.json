@@ -1,0 +1,131 @@
+{
+  "test": [
+    "src/tools/shared/outputFilter/Bash",
+    "src/platform/bash/segments.test.ts"
+  ],
+  "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+  "probes": [
+    {
+      "name": "F3 review: a mixed chain bypasses its spec again",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "    return chosen && otherProgram ? withFloorCap(chosen) : chosen;\n",
+      "replace": "    return otherProgram ? null : chosen;\n"
+    },
+    {
+      "name": "F3 review: a mixed chain keeps the spec's own cap",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "    return chosen && otherProgram ? withFloorCap(chosen) : chosen;\n",
+      "replace": "    return chosen;\n"
+    },
+    {
+      "name": "F3 review: glue counts as another program",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "        if (!isGlueSegment(segCanon)) otherProgram = true;\n",
+      "replace": "        otherProgram = true;\n"
+    },
+    {
+      "name": "F3 review: a spec with no cap gains the floor's",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  if (spec.maxLines === undefined && spec.headLines === undefined && spec.tailLines === undefined) return spec;\n",
+      "replace": "  if (spec.maxLines === undefined && spec.headLines === undefined && spec.tailLines === undefined && spec.name === \"none\") return spec;\n"
+    },
+    {
+      "name": "F3 review: the swap ignores the cap switch",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  return isFloorCapEnabled() ? { ...stages, ...floorCut() } : stages;\n",
+      "replace": "  return { ...stages, ...floorCut() };\n"
+    },
+    {
+      "name": "F3 review: the swap keeps the spec's head and tail",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  return isFloorCapEnabled() ? { ...stages, ...floorCut() } : stages;\n",
+      "replace": "  return isFloorCapEnabled() ? { ...spec, ...floorCut() } : spec;\n"
+    },
+    {
+      "name": "F7 review: a body over the baseline goes out bare",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  return body.length <= baseline.length ? body : wrapped;\n",
+      "replace": "  return body;\n"
+    },
+    {
+      "name": "F7 review: an equal-length body keeps the tag",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  return body.length <= baseline.length ? body : wrapped;\n",
+      "replace": "  return body.length < baseline.length ? body : wrapped;\n"
+    },
+    {
+      "name": "F7 review: a wrapper smaller than the baseline is dropped",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  if (wrapped.length < baseline.length) return wrapped;\n",
+      "replace": "  if (wrapped.length < 0) return wrapped;\n"
+    },
+    {
+      "name": "dedup: the ls row loses the -h size",
+      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
+      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
+      "replace": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d+\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n"
+    },
+    {
+      "name": "dedup: the ls row loses the context mark",
+      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
+      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
+      "replace": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n"
+    },
+    {
+      "name": "dedup: the floor's ls row keeps the global flag",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source);\n",
+      "replace": "const LS_LONG_ROW_RE = LS_LA_LINE;\n"
+    },
+    {
+      "name": "dedup: pwd is not status glue",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": "const STATUS_COMMANDS: ReadonlySet<string> = new Set([\"pwd\", \"test\", \"[\"]);\n",
+      "replace": "const STATUS_COMMANDS: ReadonlySet<string> = new Set([\"test\", \"[\"]);\n"
+    },
+    {
+      "name": "dedup: test and [ are not status glue",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": "const STATUS_COMMANDS: ReadonlySet<string> = new Set([\"pwd\", \"test\", \"[\"]);\n",
+      "replace": "const STATUS_COMMANDS: ReadonlySet<string> = new Set([\"pwd\"]);\n"
+    },
+    {
+      "name": "dedup: no status command is glue",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": "  if (STATUS_COMMANDS.has(head)) return true;\n",
+      "replace": "  if (STATUS_COMMANDS.has(head) && head === \"none\") return true;\n"
+    },
+    {
+      "name": "dedup: git state is not status glue",
+      "source": "src/tools/shared/outputFilter/Bash/fileReadShape.ts",
+      "find": "  return head === \"git\" && isGitStateGlue(words.slice(1));\n",
+      "replace": "  return false;\n"
+    },
+    {
+      "name": "dedup: the lane ignores status glue",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "  if (isStatusGlue(words)) return \"glue\";\n",
+      "replace": "  if (isStatusGlue(words) && head.text === \"none\") return \"glue\";\n"
+    },
+    {
+      "name": "dedup: the registry ignores status glue",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "  return words !== null && isStatusGlue(words);\n",
+      "replace": "  return false;\n"
+    },
+    {
+      "name": "control: the cap swap's condition, its terms swapped",
+      "source": "src/tools/shared/outputFilter/Bash/registry.ts",
+      "find": "    return chosen && otherProgram ? withFloorCap(chosen) : chosen;\n",
+      "replace": "    return otherProgram && chosen ? withFloorCap(chosen) : chosen;\n",
+      "expect": "green"
+    },
+    {
+      "name": "control: the body check, its sides swapped",
+      "source": "src/tools/shared/outputFilter/Bash/markers.ts",
+      "find": "  return body.length <= baseline.length ? body : wrapped;\n",
+      "replace": "  return baseline.length >= body.length ? body : wrapped;\n",
+      "expect": "green"
+    }
+  ]
+}
