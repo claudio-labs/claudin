@@ -292,6 +292,34 @@ describe("wrapStdoutWithMarkers", () => {
       const out = wrapStdoutWithMarkers(" 41 pass\n", plan, null, 0);
       expect(out).toBe(" 41 pass\n");
     });
+
+    // Review 12-01: dropping the tag is only a saving when the body it leaves
+    // is itself no larger than the tail. A body that outweighs the tail — a
+    // run the floor collapsed to `line (×N)` at the very end, where the tail
+    // kept two short repeats — went out bare: more bytes than the model's own
+    // command, and nothing saying the output was not what that command prints.
+    test("a body larger than the tail keeps the marker", () => {
+      const raw = `${"ok test number 1\n".repeat(40)}summary\nx\nx\nx\n`;
+      const two: PreExecPlan = { ...plan, droppedReducer: { text: "tail -2", lines: 2 } };
+      const body = "summary\nx (×3)\n";
+      expect(body.length).toBeGreaterThan(keepLastLines(raw, 2).length);
+      const out = wrapStdoutWithMarkers(raw, two, { ...sentinel, body, applied: ["collapseRuns"], shortCircuited: false }, 0);
+      expect(out).toStartWith('<bash-output-filtered actual="bun test"');
+      expect(out).toContain(body);
+    });
+  });
+
+  test("a filter-only body larger than the raw output keeps the marker", () => {
+    const plan: PreExecPlan = { effectiveCommand: "tiny", filter: { name: "tiny", matchCommand: /^tiny$/ }, rewrite: null };
+    const out = wrapStdoutWithMarkers("x\nx\n", plan, {
+      body: "x (×2)\n",
+      applied: ["collapseRuns"],
+      shortCircuited: false,
+      reductionPct: 0,
+      originalLines: 2,
+      bodyLines: 1,
+    });
+    expect(out).toStartWith('<bash-output-filtered lines="1/2"');
   });
 
   test("a filter-only marker carries no original attribute", () => {
