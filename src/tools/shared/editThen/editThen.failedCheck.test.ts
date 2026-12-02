@@ -5,6 +5,8 @@
 // `test -f x && echo ok`, `grep -q X f && echo found`, a bare `pgrep`/`which`.
 // On main the first two ended in `echo` (default semantics → ShellError) and
 // pgrep/which had no rule, so all of these failed the check.
+// A stripped `| tail` hides its base's exit the same way: the filter runs the
+// base alone, and the pipeline the model wrote would have exited 0.
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
 import { mkdtempSync, realpathSync, rmSync } from 'fs'
@@ -43,12 +45,16 @@ process.exit(0)
 
 type Run = { ran: boolean; exitCode: number | null }
 
-const CHECKS = [
-  'test -f no-such-file-review-repro && echo present',
-  'grep -q no-such-text-review-repro /dev/null && echo found',
-  'pgrep -x no-such-process-review-repro',
-  'which no-such-binary-review-repro',
-]
+/** Each check, with the exit its run must report. */
+const EXITS: Record<string, number> = {
+  'test -f no-such-file-review-repro && echo present': 1,
+  'grep -q no-such-text-review-repro /dev/null && echo found': 1,
+  'pgrep -x no-such-process-review-repro': 1,
+  'which no-such-binary-review-repro': 1,
+  // The probe's dir is no repository.
+  'git log | tail -5': 128,
+}
+const CHECKS = Object.keys(EXITS)
 
 describe('a failed `then` check stops the commands after it', () => {
   let probed: Record<string, Run[]>
@@ -79,9 +85,9 @@ describe('a failed `then` check stops the commands after it', () => {
   }, 60_000)
 
   for (const check of CHECKS) {
-    test(`\`${check}\` exits 1: its run reports it, and the next command does not run`, () => {
+    test(`\`${check}\` exits ${EXITS[check]}: its run reports it, and the next command does not run`, () => {
       const [first, second] = probed[check]!
-      expect(first).toEqual({ ran: true, exitCode: 1 })
+      expect(first).toEqual({ ran: true, exitCode: EXITS[check]! })
       expect(second!.ran).toBe(false)
     })
   }
