@@ -372,8 +372,10 @@ export const WaitForTool = buildTool({
           break
         }
       }
-      // `output` still holds the previous poll's text here.
-      if (poll.code !== 0 && !poll.timedOut && isPermanentFailure(next)) {
+      // `output` still holds the previous poll's text here. A timed-out poll
+      // needs no exclusion: ShellCommand heads its text with "Command timed out
+      // after …", which no later poll repeats, so the count starts over.
+      if (poll.code !== 0 && isPermanentFailure(next)) {
         failingPolls = failingPolls > 0 && next === output ? failingPolls + 1 : 1
       } else {
         failingPolls = 0

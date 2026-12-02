@@ -106,14 +106,14 @@
     {
       "name": "B4: a permanent-looking output with exit 0 counts as failing",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "      if (poll.code !== 0 && !poll.timedOut && isPermanentFailure(next)) {\n",
-      "replace": "      if (!poll.timedOut && isPermanentFailure(next)) {\n"
+      "find": "      if (poll.code !== 0 && isPermanentFailure(next)) {\n",
+      "replace": "      if (isPermanentFailure(next)) {\n"
     },
     {
       "name": "B4: any non-zero exit counts as failing",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "      if (poll.code !== 0 && !poll.timedOut && isPermanentFailure(next)) {\n",
-      "replace": "      if (poll.code !== 0 && !poll.timedOut) {\n"
+      "find": "      if (poll.code !== 0 && isPermanentFailure(next)) {\n",
+      "replace": "      if (poll.code !== 0) {\n"
     },
     {
       "name": "B4: a refused connection is taken as permanent",

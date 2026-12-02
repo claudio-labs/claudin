@@ -47,9 +47,9 @@
     },
     {
       "name": "B4: a poll that timed out counts toward failing",
-      "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "      if (poll.code !== 0 && !poll.timedOut && isPermanentFailure(next)) {\n",
-      "replace": "      if (poll.code !== 0 && isPermanentFailure(next)) {\n"
+      "source": "src/shared/proc/ShellCommand.ts",
+      "find": "    } else if (code === SIGTERM) {\n",
+      "replace": "    } else if (false) {\n"
     },
     {
       "name": "B4: two identical failures end the wait",
