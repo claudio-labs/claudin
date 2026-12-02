@@ -11,9 +11,11 @@
  *
  * - A failure is a call that is not read-only coming back `is_error`; a
  *   RunTests, Typecheck or Build result with a non-zero `exitCode` (those three
- *   report a red run without `is_error`); a Bash command whose stripped
- *   trailing `| tail -N` hid a non-zero exit (`reducedExitCode`, BashTool); or
- *   a Patch or Edit whose `then` check failed (CLAUDIN_EDIT_THEN, which also
+ *   report a red run without `is_error`); a Bash command whose real non-zero
+ *   exit the verdict hid (`hiddenExit`, BashTool: a stripped trailing
+ *   `| tail -N`, or a `find` partial) unless that exit is a query's answer
+ *   (`grep` no match, `test` false — commandSemantics.ts says which); or a
+ *   Patch or Edit whose `then` check failed (CLAUDIN_EDIT_THEN, which also
  *   arms this guard: the edit landed, its check did not pass). A failed read
  *   breaks nothing.
  * - After a failure only the calls that run or ship code are skipped: Bash,
@@ -77,6 +79,14 @@ function nonZeroNumber(value: unknown): boolean {
   return typeof value === 'number' && value !== 0
 }
 
+/** A Bash `hiddenExit` that may be a step left undone, not a query's answer. */
+function isUnansweredHiddenExit(data: object): boolean {
+  if (!('hiddenExit' in data)) return false
+  const hidden = data.hiddenExit
+  if (typeof hidden !== 'object' || hidden === null) return false
+  return 'code' in hidden && nonZeroNumber(hidden.code) && !('answer' in hidden && hidden.answer === true)
+}
+
 /** Whether `message` is `call`'s result, reporting a failure. */
 export function isFailedResult(call: ChainCall, message: Message | undefined): boolean {
   if (call.readOnly || message?.type !== 'user') return false
@@ -92,9 +102,7 @@ export function isFailedResult(call: ChainCall, message: Message | undefined): b
   if (EXIT_CODE_CHECKS.has(call.name)) {
     return 'exitCode' in data && nonZeroNumber(data.exitCode)
   }
-  if (call.name === BASH_TOOL_NAME) {
-    return 'reducedExitCode' in data && nonZeroNumber(data.reducedExitCode)
-  }
+  if (call.name === BASH_TOOL_NAME) return isUnansweredHiddenExit(data)
   if (EDITS_WITH_THEN.has(call.name)) return thenFailed(data)
   return false
 }

@@ -14,6 +14,13 @@ export type CommandSemantic = (
 ) => {
   isError: boolean
   message?: string
+  /**
+   * The command only asks — does it match, is it set, do they differ — so a
+   * non-zero exit its rule does not call an error is the answer, not a step
+   * left undone. `find` is not one: its 1 can mean a `-delete` or `-exec`
+   * did not happen. Gates that judge the real exit read this (isQueryAnswer).
+   */
+  query: boolean
 }
 
 /**
@@ -23,18 +30,20 @@ const DEFAULT_SEMANTIC: CommandSemantic = (exitCode, _stdout, _stderr) => ({
   isError: exitCode !== 0,
   message:
     exitCode !== 0 ? `Command failed with exit code ${exitCode}` : undefined,
+  query: false,
 })
 
 /**
  * Command-specific semantics
  */
-const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
+const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map<string, CommandSemantic>([
   // grep: 0=matches found, 1=no matches, 2+=error
   [
     'grep',
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message: exitCode === 1 ? 'No matches found' : undefined,
+      query: true,
     }),
   ],
 
@@ -44,16 +53,19 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message: exitCode === 1 ? 'No matches found' : undefined,
+      query: true,
     }),
   ],
 
-  // find: 0=success, 1=partial success (some dirs inaccessible), 2+=error
+  // find: 0=success, 1=partial success (some dirs inaccessible), 2+=error.
+  // Not a query: the part that did not succeed may be a -delete or an -exec.
   [
     'find',
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message:
         exitCode === 1 ? 'Some directories were inaccessible' : undefined,
+      query: false,
     }),
   ],
 
@@ -63,6 +75,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message: exitCode === 1 ? 'Files differ' : undefined,
+      query: true,
     }),
   ],
 
@@ -72,6 +85,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message: exitCode === 1 ? 'Condition is false' : undefined,
+      query: true,
     }),
   ],
 
@@ -81,6 +95,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message: exitCode === 1 ? 'Condition is false' : undefined,
+      query: true,
     }),
   ],
 
@@ -90,6 +105,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message: exitCode === 1 ? 'No process matched' : undefined,
+      query: true,
     }),
   ],
 
@@ -99,6 +115,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
     (exitCode, _stdout, _stderr) => ({
       isError: exitCode >= 2,
       message: exitCode === 1 ? 'A named variable is not set' : undefined,
+      query: true,
     }),
   ],
 
@@ -112,6 +129,7 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map([
         exitCode >= 1 && exitCode < 126
           ? 'Some names were not found'
           : undefined,
+      query: true,
     }),
   ],
 
@@ -276,4 +294,16 @@ export function interpretCommandResult(
     isError: result.isError,
     message: result.message,
   }
+}
+
+/**
+ * Whether `exitCode`, non-zero and not an error by `command`'s rule, is a
+ * query's answer ("no match", "false", "not set") rather than a step that did
+ * not happen. The model is told neither is an error; the response-chain guard
+ * still stops the writes after the second kind (BashTool's `hiddenExit`).
+ */
+export function isQueryAnswer(command: string, exitCode: number): boolean {
+  if (exitCode === 0) return false
+  const verdict = getCommandSemantic(command)(exitCode, '', '')
+  return verdict.query && !verdict.isError
 }

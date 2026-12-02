@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { interpretCommandResult } from 'src/tools/BashTool/commandSemantics.js'
+import { interpretCommandResult, isQueryAnswer } from 'src/tools/BashTool/commandSemantics.js'
 
 // Pins the exit-code reading BashTool.tsx applies to every command. The table
 // rows, the "last segment decides" rule (with its two 12-01 census exceptions)
@@ -185,6 +185,34 @@ describe('stdout and stderr', () => {
     })
     expect(read('ls', 0, '', 'error: boom')).toStrictEqual(ok)
     expect(read('ls', 1, 'all good', '')).toStrictEqual(failed(1))
+  })
+})
+
+describe('isQueryAnswer — the real exit gates judge (then, the response-chain guard)', () => {
+  test('a query row\'s non-error exit is its answer', () => {
+    for (const command of ['grep x f', 'rg x', 'diff a b', 'test -f x', '[ -f x ]', 'pgrep x', 'printenv NOPE', 'which nope']) {
+      expect(isQueryAnswer(command, 1)).toBe(true)
+    }
+    expect(isQueryAnswer('which a b c', 3)).toBe(true)
+  })
+
+  test('find is not a query: its exit 1 may be a -delete or -exec that did not happen', () => {
+    expect(isQueryAnswer('find . -name x -delete', 1)).toBe(false)
+    expect(isQueryAnswer("find ./d -name '*.tmp' -delete && echo cleaned", 1)).toBe(false)
+  })
+
+  test('exit 0, an error exit, and a command with no row are never an answer', () => {
+    expect(isQueryAnswer('grep x f', 0)).toBe(false)
+    expect(isQueryAnswer('grep x f', 2)).toBe(false)
+    expect(isQueryAnswer('which a', 126)).toBe(false)
+    expect(isQueryAnswer('bun test', 1)).toBe(false)
+    expect(isQueryAnswer('rm -r d', 1)).toBe(false)
+  })
+
+  test('judged on the exit-determining command, like the verdict', () => {
+    expect(isQueryAnswer('test -f out && echo ok', 1)).toBe(true)
+    expect(isQueryAnswer('touch m && printenv NOPE', 1)).toBe(true)
+    expect(isQueryAnswer('grep x f | wc -l', 1)).toBe(false)
   })
 })
 

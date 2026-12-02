@@ -73,9 +73,10 @@ async function runWithBash(
     const { data } = await bash.call({ command } as Parameters<typeof bash.call>[0], context)
     const output = blockText(bash.mapToolResultToToolResultBlockParam(data, context.toolUseId ?? 'then'))
     if (data.interrupted || data.backgroundTaskId !== undefined) return { exitCode: null, output }
-    // A stripped `| tail -N` reports 0 whatever the base did; the base's own
-    // code is the one that says whether the check passed.
-    return { exitCode: data.reducedExitCode ?? 0, output }
+    // A check is judged by its exit code. The verdict can hide a non-zero one
+    // — a stripped `| tail -N` reports 0, and `test -f x && echo ok` or a
+    // `grep` with no match is an answer, not an error — so read the real one.
+    return { exitCode: data.hiddenExit?.code ?? 0, output }
   } catch (e) {
     if (e instanceof ShellError) {
       const output = [e.stdout, e.stderr].filter(part => part.trim() !== '').join('\n')

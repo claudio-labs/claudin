@@ -283,7 +283,7 @@ describe('bash output filter — pre-exec rewrite integration', () => {
         const verdictCode = exitCodeAfterRewrite(plan, result.code)
         expect(verdictCode).toBe(0)
         const realCode = result.code
-        // What BashTool keeps as `reducedExitCode` for the response-chain guard.
+        // What BashTool keeps as `hiddenExit.code` for `then` and the response-chain guard.
         expect(exitCodeHiddenByRewrite(plan, realCode)).toBe(realCode)
         expect(exitCodeHiddenByRewrite(plan, 0)).toBeUndefined()
         applyBashOutputFilter(result, input.command, plan, verdictCode !== 0)

@@ -91,10 +91,23 @@ describe('isFailedResult', () => {
     expect(isFailedResult(c, result(c.id, { data: { exitCode: 1 } }))).toBe(false)
   })
 
-  test('a Bash whose stripped `| tail` hid a non-zero exit is a failure', () => {
+  test('a Bash whose verdict hid a non-zero exit that is not a query\'s answer is a failure', () => {
     const c = call('Bash')
-    expect(isFailedResult(c, result(c.id, { data: { stdout: '', reducedExitCode: 1 } }))).toBe(true)
+    // A stripped `| tail` over a failing test, or `find -delete && echo cleaned`.
+    expect(isFailedResult(c, result(c.id, { data: { stdout: '', hiddenExit: { code: 1, answer: false } } }))).toBe(true)
+    expect(isFailedResult(c, result(c.id, { data: { stdout: '', hiddenExit: { code: 1 } } }))).toBe(true)
+    // `grep` with no match, `test` false: the answer, not a failure.
+    expect(isFailedResult(c, result(c.id, { data: { stdout: '', hiddenExit: { code: 1, answer: true } } }))).toBe(false)
     expect(isFailedResult(c, result(c.id, { data: { stdout: '' } }))).toBe(false)
+    expect(isFailedResult(c, result(c.id, { data: { stdout: '', hiddenExit: { code: 0, answer: false } } }))).toBe(false)
+    expect(isFailedResult(c, result(c.id, { data: { stdout: '', hiddenExit: null } }))).toBe(false)
+    // The pre-12-01 field name is not read.
+    expect(isFailedResult(c, result(c.id, { data: { stdout: '', reducedExitCode: 1 } }))).toBe(false)
+  })
+
+  test('a hidden exit means nothing on a tool that is not Bash', () => {
+    const c = call('Git')
+    expect(isFailedResult(c, result(c.id, { data: { hiddenExit: { code: 1, answer: false } } }))).toBe(false)
   })
 
   test('a Patch or Edit whose `then` check failed is a failure; a skipped one after it is not the cause', () => {

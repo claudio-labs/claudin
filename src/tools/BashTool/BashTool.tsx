@@ -33,7 +33,7 @@ import { creditShownFiles, fitWholeFiles, renderNotShownNote, type FittedRead } 
 import { bashToolHasPermission, commandHasAnyCd, matchWildcardPattern, permissionRuleExtractPrefix } from 'src/tools/BashTool/bashPermissions.js';
 import { isAutobackgroundingAllowed, isSearchOrReadBashCommand, isSilentBashCommand } from 'src/tools/BashTool/bashCommandClassification.js';
 import { inputSchema, isBashOutputFilterDisabled, outputSchema, safeAnnotateStderrWithSandboxFailures, type BashToolInput, type InputSchema, type Out, type OutputSchema } from 'src/tools/BashTool/bashSchemas.js';
-import { interpretCommandResult } from 'src/tools/BashTool/commandSemantics.js';
+import { interpretCommandResult, isQueryAnswer } from 'src/tools/BashTool/commandSemantics.js';
 import { getDefaultTimeoutMs, getSimplePrompt } from 'src/tools/BashTool/prompt.js';
 import { checkReadOnlyConstraints } from 'src/tools/BashTool/readOnlyValidation.js';
 import { parseSedEditCommand } from 'src/tools/BashTool/sedEditParser.js';
@@ -286,11 +286,14 @@ export const BashTool = buildTool({
     const commandStartCwd = getCwd();
     // A pure read cut back to its whole files (fitOverBudgetRead).
     let fitted: FittedRead | undefined;
-    // The base's own exit code when the plan stripped a trailing `| tail -N`
-    // and the base failed. The verdict is 0, as the pipeline's would have been,
-    // but agent/tools/responseChain.ts must not take `bun test | tail` for a
-    // pass when it decides whether the calls after it still run.
-    let reducedExitCode: number | undefined;
+    // The real non-zero exit whenever the verdict did not report it as an
+    // error: the plan stripped a trailing `| tail -N` (the pipeline would have
+    // exited 0), or a command-semantics rule read it as an answer (`grep` no
+    // match, `find` partial). The model is told neither is an error, but a
+    // `then` check (editThen.ts) and agent/tools/responseChain.ts judge the
+    // real exit, so `bun test | tail` and `find -delete && echo cleaned` do
+    // not pass for green.
+    let hiddenExit: Out['hiddenExit'];
     try {
       // Pre-exec filter plan: when a filter defines a rewrite (git log →
       // git log --oneline, BASE | tail → BASE), the rewritten command is the
@@ -353,8 +356,13 @@ export const BashTool = buildTool({
       // base did, so `result.code` is not the status to judge it by. The base's
       // real code is disclosed on the marker instead (exitCodeAfterRewrite).
       const verdictCode = exitCodeAfterRewrite(filterPlan, result.code);
-      reducedExitCode = exitCodeHiddenByRewrite(filterPlan, result.code);
       interpretationResult = interpretCommandResult(input.command, verdictCode, rawStdout, '');
+      const hiddenCode = exitCodeHiddenByRewrite(filterPlan, result.code)
+        ?? (interpretationResult.isError || verdictCode === 0 ? undefined : verdictCode);
+      if (hiddenCode !== undefined) {
+        // Judged on what ran: a stripped `grep x f | tail` exits with grep's code.
+        hiddenExit = { code: hiddenCode, answer: isQueryAnswer(filterPlan.effectiveCommand, hiddenCode) };
+      }
       const isError = interpretationResult.isError || verdictCode !== 0;
       const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);
       if (fit) {
@@ -463,8 +471,8 @@ export const BashTool = buildTool({
       persistedOutputSize,
       persistedOutputSavedBytes: saved?.savedBytes,
       persistedOutputLines: saved?.lines,
-      ...(reducedExitCode !== undefined && {
-        reducedExitCode
+      ...(hiddenExit !== undefined && {
+        hiddenExit
       }),
       ...(notShownNote !== null && {
         readNote: notShownNote

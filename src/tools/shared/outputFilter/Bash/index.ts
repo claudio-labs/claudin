@@ -257,8 +257,8 @@ export function exitCodeAfterRewrite(plan: PreExecPlan, code: number): number {
 
 /** The base's non-zero exit code that `exitCodeAfterRewrite` reported as 0,
  * or undefined when nothing was hidden. BashTool keeps it on its result as
- * `reducedExitCode`, so the response-chain guard (agent/tools/responseChain.ts)
- * does not take `bun test | tail -30` for a pass. */
+ * `hiddenExit`, so a `then` check (editThen.ts) and the response-chain guard
+ * (agent/tools/responseChain.ts) do not take `bun test | tail -30` for a pass. */
 export function exitCodeHiddenByRewrite(plan: PreExecPlan, code: number): number | undefined {
   return plan.droppedReducer && code !== 0 ? code : undefined;
 }
