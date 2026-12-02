@@ -8,8 +8,8 @@
 - Ports: [Plandex](decisions/plandex-ports.md) · [CC 2.1.321](decisions/cc-2-1-321-parity-limits.md) · [CC 2.1.323](decisions/cc-2-1-323-commands-port.md) · [opencode MCP #372](decisions/opencode-mcp-ports.md) · [MCP v2 #373](decisions/mcp-2026-07-28.md)
 - opencode 11-28: [Responses, /anthropic, Converse](decisions/provider-wire-protocols-2026-11.md) · [4 REJECTED](decisions/opencode-integration-protocols-dropped.md)
 - [Sibling round 11-12](decisions/sibling-ports-2026-11.md) — 10 inherited bugs
-- [AskUserQuestion: a note on any option (#335)](decisions/ask-user-question-option-notes.md) — `n`, `⎿` under the option
-- [Memory cleans itself (10-31)](decisions/memory-hygiene.md) — the dream deletes merged/folded
+- [AskUserQuestion: a note on any option (#335)](decisions/ask-user-question-option-notes.md) — `n` key
+- [Memory cleans itself (10-31)](decisions/memory-hygiene.md) — dream deletes merged
 - [OpenAI-compat defers tools client-side (10-31)](decisions/openai-compat-client-tool-search.md) — Ollama 112k→23k
 - Gemini [native wire #327](decisions/gemini-native-transport.md) · logins [Antigravity 11-30](decisions/antigravity-provider.md) ([log](antigravity-provider-history.md)) · [Z.ai](decisions/zai-oauth-provider.md)
 - [Classifier transcript stable cut (#321)](decisions/classifier-transcript-stable-cut.md) — writes −72%
@@ -21,15 +21,15 @@
 - Collapse: [Git (10-15)](decisions/git-tool-collapse.md) · [MCP calls, batch clock (#284)](decisions/mcp-calls-collapse-with-clock.md) · [writes: one ⎿ line (10-12)](decisions/collapsed-writes-one-line.md)
 - 10-15 cache round: [relief clips all, −22%](decisions/relief-clip-all.md) · [same-project prefix REJECTED, ≤0.2%](decisions/same-project-prefix-sharing-rejected.md)
 - Agents: [only main owns background ones (10-15)](decisions/only-main-owns-background-agents.md) — sub-agent spawns run inline · [SendMessage reaches other sessions (#243)](decisions/cross-session-messaging.md) — owner-only sockets
-- [Navigation map syncs at the end of a turn (#287)](decisions/rule-map-end-of-turn.md) — stateless dirty gate
+- [Navigation map syncs at the end of a turn (#287)](decisions/rule-map-end-of-turn.md) — dirty gate
 - [Bash read lane + one cut (10-09)](decisions/bash-read-lane.md) · [tool results compacted, never cut (10-10)](decisions/summarizer-lossless.md)
 - [Global user memory dir ~/.claudin/memory/ (10-09)](decisions/global-user-memory-dir.md) — `CLAUDIN_GLOBAL_MEMORY=0`
 - [Starved relief compacts, keep-alive on, forks don't clip (10-09)](decisions/relief-starved-compacts-keepalive-default.md)
 - [Memory extraction on Haiku — REJECTED 10-10](decisions/extract-memories-haiku-rejected.md) — lost the user profile
 - [First-request rules said once; memory rules on demand (09-29)](decisions/first-request-dedup-memory-rules-on-demand.md)
-- [/new and /resume keep a running turn (#268)](decisions/keep-running-turn-across-new-resume.md) — multi-session runtime rejected
+- [/new and /resume keep a running turn (#268)](decisions/keep-running-turn-across-new-resume.md) — no multi-session runtime
 - Patch: [on the wire (#244)](decisions/patch-tool-rename.md) · [any earlier read (#242)](decisions/apply-patch-any-read.md) · [applies what matches (09-29)](decisions/patch-applies-what-matches.md) · [Edit takes its read rule (10-12)](decisions/edit-any-read.md)
-- [Sub-agents run one effort level down (09-29)](decisions/subagent-effort-cap-high-default.md) — xhigh→high −24%
+- [Sub-agents run one effort level down](decisions/subagent-effort-cap-high-default.md) — xhigh→high −24%
 - [All 94 upstream flag gates removed (09-25)](decisions/upstream-flag-gates-removed-claudin-killswitches.md) — 6 `CLAUDIN_*` killswitches
 - 09-25 levers ON: [`then` + path-keeping Bash cap](decisions/edit-then-and-cap-keep-paths-default-on.md) — calls −14% · [path globs read-only](decisions/readonly-path-globs-default-on.md) — classifier 20→11
 - [Bash advises, 4 dev tools deferred (#244)](decisions/bash-redirects-advisory-dev-tools-deferred.md)
@@ -46,9 +46,9 @@
 - [Git tool (D2), shipped 08-04](decisions/git-tool-design.md) — cost −11.5%
 - [Effort is project-scoped like provider and model](decisions/effort-is-project-scoped.md) — `/effort inherit` clears
 - [Adaptive thinking on by default (07-13)](decisions/adaptive-thinking-default-on.md) — `CLAUDIN_ENABLE_ADAPTIVE_THINKING=0` opts out
-- [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 7→0 startup requests
+- [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 0 startup requests
 - [Footer PR pill supports GitLab + Gitea](decisions/pr-status-gitlab-gitea.md)
-- [Bash filter shape blindness — CLOSED 08-29](decisions/bash-filter-shape-wontfix.md) — specs cap 6.8% of chars
+- [Bash filter shape blindness — CLOSED 08-29](decisions/bash-filter-shape-wontfix.md) — 6.8% of chars
 - [code-review-graph — REJECTED 08-08](decisions/code-review-graph-evaluated-rejected.md) — loses to the diff
 - [Cache TTL: agent:* 5m, fork keeps 1h](decisions/cache-ttl-tiering-subagents.md)
 - [Defer-cache-marker default REVERSED to 0 (09-23)](decisions/defer-cache-marker-shipped.md) — cost 4–17% more
@@ -57,7 +57,7 @@
 - [Plan approval names task ids; file-reads note off (#329)](decisions/census-10-30-tool-levers.md)
 - [Repeats cut 10-31: slash globs, WaitFor, call forms](decisions/tool-repeat-calls.md)
 - [Call forms + one-shot -p cache 5m (10-31)](decisions/census-10-30-compaction-meta-ttl.md)
-- [@opentelemetry/api bundled, not external (10-19)](decisions/opentelemetry-devdep-stubbed.md) — external crashed the binary
+- [@opentelemetry/api bundled, not external (10-19)](decisions/opentelemetry-devdep-stubbed.md) — external crashed it
 - #242 prompts: [v2 default](decisions/prompts-v2-2026-09.md) — 1st request 27.2k→19.9k · [ANTI_NARRATION removed](decisions/anti-narration-never-benched-on-claude-5.md) — null A/B
 - [Upsell commands removed 09-15](decisions/upsell-commands-missing-login.md) — they hung
 - [De-fingerprinting round (08-15)](decisions/defingerprinting-branch-2026-08.md) — env clusters move as units
@@ -65,7 +65,7 @@
 ## Bugs
 - Antigravity: [429s Claude Code's prompt](bugs/antigravity-blocks-claude-code-prompt.md) — reworded 12-01 · [login edge cases](bugs/antigravity-login-followups.md) — 4 open
 - [ContainerTool background timeout never fires](bugs/container-background-timeout-never-fires.md) — not fixed
-- [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — no repro 11-10; CI green
+- [Leftover-adoption tests fail on clean local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — CI green
 - [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — gone 12-01
 - [Gemini sits on the aggressive cache profile](bugs/gemini-cache-profile-aggressive.md) — A/B owed
 - [Context audit 10-22: open findings](bugs/context-audit-2026-10-22-open-findings.md) — dead snip code
@@ -82,9 +82,9 @@
 - [memory-turn-by-turn RSS bench flakes under full bun test](bugs/memory-turn-by-turn-bench-flaky-full-suite.md) — re-run alone
 - [stream-json prints each assistant event twice](bugs/stream-json-duplicate-assistant-events.md) — benches dedupe by uuid
 - [Team path tests miss symlinks and case variants](bugs/team-path-symlink-case-gap.md) — they get the private carve-out
-- [Incremental bun install misses nested deps](bugs/incremental-bun-install-misses-nested-deps.md) — "No matching export": `bun install --force`
+- [Incremental bun install misses nested deps](bugs/incremental-bun-install-misses-nested-deps.md) — `bun install --force`
 - FIXED, resume: [refused Write](bugs/resume-restores-refused-write.md) · [cache prefix](bugs/resume-rewrites-cache-prefix.md) · memory: [frontmatter " #" cut](bugs/frontmatter-hash-truncates-values.md)
-- FIXED, tools: [Agent schema](bugs/agent-schema-drops-run-in-background.md) · [RunTests env](bugs/runtests-tool-shell-env-bugs.md) · [WaitFor](bugs/waitfor-drops-optional-params.md) · [TaskList ids #329](bugs/tasklist-unordered-exitplan-seeds-without-ids.md)
+- FIXED, tools: [Agent schema](bugs/agent-schema-drops-run-in-background.md) · [RunTests env](bugs/runtests-tool-shell-env-bugs.md) · [WaitFor](bugs/waitfor-drops-optional-params.md) · [WaitFor no-op guard](bugs/waitfor-timed-out-poll-guard-unobservable.md) · [TaskList ids #329](bugs/tasklist-unordered-exitplan-seeds-without-ids.md)
 - FIXED, other: [legacy team copy](bugs/legacy-memory-migration-resurrects-team-files.md) · [release smoke](bugs/release-smoke-only-runs-version.md) · [turn-opening rewrites](bugs/turn-opening-full-prefix-rewrites.md) · [sub-agent model](bugs/subagents-ran-on-parent-model.md) · [/models fields 11-12](bugs/context-window-discovery-field-names.md)
 
 ## Docs
@@ -128,7 +128,7 @@
 
 ## Roadmap & major features
 - [Dead-code + codename cleanup #204 (09-16)](dead-code-cleanup-2026-09-15.md) — −25k lines
-- [The three dead-code gates and what none sees](deadcode-gate-include-allowlist-hole.md) — reachability
+- [The three dead-code gates and what none sees: reachability](deadcode-gate-include-allowlist-hole.md)
 - [Giant-file split recipe](tier3-file-split-roadmap.md) — done 09-20 · [history](tier3-file-split-history.md)
 - [PR #129's code vanished from main](pr-129-lost-to-force-push.md) — recover via refs/pull/N/head
 - [Unified context-relief policy (#156)](context-relief-unified-policy-ab.md) — cost −25%

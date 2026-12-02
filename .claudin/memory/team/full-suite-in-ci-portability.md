@@ -46,6 +46,12 @@ reproduce an ordering leak. This memory keeps what that section does not.
   `CLAUDIN_NERD_FONT=1` (`replTestHarness.ts`).
 - **Timing floors on a loaded runner:** WaitFor "settle" asserts ≥2 polls. One read opens the
   stable window and the next closes it, so 2 is the floor.
+- **WaitFor poll cadence in CI (12-02):** a poll cycle costs ~630 ms on the runner (bash spawn
+  plus the 0.2 s interval; 3 polls ≈ 1890 ms) and no poll starts with <250 ms left, so
+  `timeout_s: 2` fits only 3 polls there — many more locally. On PR #384 two new tests asked for
+  4 and >4 polls inside 2 s and went red only in CI. A test that counts polls past three needs a
+  roomier `timeout_s`; one that ends early (match/failing) pays nothing for it, one that runs to
+  the timeout pays it all. The "three identical failures" tests sit at ~1890 of 2000 ms there.
 
 **Latent (green now, may resurface when the order shifts):** getProjectTotals "folds last* from
 a different session" (`user.test.ts` partial-stubs getSessionId), and ProviderManager
