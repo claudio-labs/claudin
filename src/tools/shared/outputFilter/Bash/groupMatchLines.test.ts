@@ -190,6 +190,18 @@ describe("groupMatchLines", () => {
       ].join("\n");
       expect(groupMatchLines(raw)).toBeNull();
     });
+
+    test("on lines whose date follows a path", () => {
+      // `log/2025` passes as a path where a bare `2025` no longer does, so
+      // only the date check keeps the year from reading as a file and the
+      // month as its line.
+      const raw = [
+        "log/2025-12-31 23:59:00 stop",
+        "log/2026-01-01 00:00:01 start",
+        "log/2026-01-01 00:00:02 tick",
+      ].join("\n");
+      expect(groupMatchLines(raw)).toBeNull();
+    });
   });
 
   // The reason there is no "decline unless it came out shorter" guard: with a
