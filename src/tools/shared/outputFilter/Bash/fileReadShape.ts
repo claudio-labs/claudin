@@ -494,11 +494,11 @@ const SHORT_STATUS_FORMAT_FLAGS: ReadonlySet<string> = new Set(["-s", "--short",
 /**
  * The git state a model checks beside the real work, given the words after
  * `git`: the branch name (`branch --show-current`, `rev-parse --abbrev-ref
- * HEAD`) or the short status, a line per changed path. Glue to the read lane
- * and to the registry's chain split. Kept apart from `isListing`, which also
- * decides what `parsePureFileRead` counts as a listing.
+ * HEAD`) or the short status, a line per changed path. Kept apart from
+ * `isListing`, which also decides what `parsePureFileRead` counts as a
+ * listing.
  */
-export function isGitStateGlue(args: readonly ReadWord[]): boolean {
+function isGitStateGlue(args: readonly ReadWord[]): boolean {
   const texts = args.map((arg) => arg.text);
   switch (texts[0]) {
     case "branch":
@@ -512,6 +512,24 @@ export function isGitStateGlue(args: readonly ReadWord[]): boolean {
     default:
       return false;
   }
+}
+
+/** Where the shell is, or whether a path or a string is so: a line at most. */
+const STATUS_COMMANDS: ReadonlySet<string> = new Set(["pwd", "test", "["]);
+
+/**
+ * A segment that prints the state a model checks beside the real work and
+ * nothing else: `pwd`, a `test` or `[ … ]`, the git state above. One list for
+ * the two readers that let it through — the read lane (`readLane.ts`, which
+ * adds the listings on top) and the registry's chain split (`registry.ts`) —
+ * so `pwd && sed -n 1,80p f` is a read to one exactly as `pwd && du -h src`
+ * is du's chain to the other.
+ */
+export function isStatusGlue(words: readonly ReadWord[]): boolean {
+  const head = words[0]?.text;
+  if (head === undefined) return false;
+  if (STATUS_COMMANDS.has(head)) return true;
+  return head === "git" && isGitStateGlue(words.slice(1));
 }
 
 /**

@@ -35,9 +35,10 @@
  *   at most those files' lines;
  * - glue: `echo`, `printf`, a literal `cd` outside a loop, an assignment,
  *   `true`, a listing (`ls`, `git ls-files`, `wc`), alone or cut by a `head`
- *   or `tail -N`, `grep -c`, and the one-line git state a model checks before
- *   reading (`git branch --show-current`, `git rev-parse --abbrev-ref HEAD`,
- *   `git status -s|--short|--porcelain`);
+ *   or `tail -N`, `grep -c`, and the state a model checks before reading
+ *   (`isStatusGlue`, shared with the registry): `pwd`, `test`/`[`, `git
+ *   branch --show-current`, `git rev-parse --abbrev-ref HEAD`, `git status
+ *   -s|--short|--porcelain`;
  * - `for V in <words or globs>; do …; done` around any of these.
  *
  * A bare `cat` closing a pipeline is the identity — `git diff -- f | cat`, the
@@ -66,9 +67,9 @@ import { walkCommandSegments } from "src/platform/bash/segments.js";
 import {
   cdTarget,
   expandHomeTilde,
-  isGitStateGlue,
   isListing,
   isScopedGitDiff,
+  isStatusGlue,
   type Loop,
   parseLoopHeader,
   printedBy,
@@ -120,6 +121,7 @@ function isFileSearch(head: string, args: readonly ReadWord[], loops: readonly L
 function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scope: Scope): Verdict | null {
   const [head, ...args] = words;
   if (!head) return null;
+  if (isStatusGlue(words)) return "glue";
   switch (head.text) {
     case "cat":
     case "head":
@@ -135,7 +137,7 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
     case "wc":
       return isListing(head.text, args) ? "glue" : null;
     case "git":
-      if (isListing(head.text, args) || isGitStateGlue(args)) return "glue";
+      if (isListing(head.text, args)) return "glue";
       return isScopedGitDiff(words) ? "print" : null;
   }
   if (isFileSearch(head.text, args, loops)) return "print";

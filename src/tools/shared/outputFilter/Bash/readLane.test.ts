@@ -110,6 +110,21 @@ describe("isModelDirectedRead — what the model asked to read", () => {
     expect(isModelDirectedRead(command)).toBe(true);
   });
 
+  // One status-glue list for the lane and the registry (`isStatusGlue`): what
+  // lets `pwd && du -h src` keep du's spec lets `pwd && sed …` be a read.
+  test.each([
+    ["the directory before a slice", "pwd && sed -n 1,80p src/a.ts"],
+    ["a test before a print", "test -f src/a.ts && cat src/a.ts"],
+    ["a bracket test before a print", "[ -f src/a.ts ] && cat src/a.ts"],
+  ])("status glue: %s", (_, command) => {
+    expect(isModelDirectedRead(command)).toBe(true);
+  });
+
+  test("status glue alone reads nothing", () => {
+    expect(isModelDirectedRead("pwd")).toBe(false);
+    expect(isModelDirectedRead("pwd && git status --short")).toBe(false);
+  });
+
   // Each opening stays as narrow as the census shape that asked for it.
   test.each([
     ["a byte cap over a file of its own", "cat src/a.ts | head -c 100 src/b.ts"],

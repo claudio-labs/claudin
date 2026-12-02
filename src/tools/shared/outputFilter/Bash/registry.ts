@@ -1,5 +1,5 @@
 import { SEMANTIC_NEUTRAL_COMMANDS } from "src/platform/bash/segments.js";
-import { isGitStateGlue, wordsOf } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
+import { isStatusGlue, wordsOf } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
 import { builtInFilters } from "src/tools/shared/outputFilter/Bash/filters/index.js";
 import { withFloorCap } from "src/tools/shared/outputFilter/Bash/floor.js";
 import {
@@ -32,23 +32,21 @@ function findAtomicFilter(canon: string): FilterSpec | null {
 }
 
 const WHITESPACE_RE = /\s+/;
-/** Status or location, a line at most: `cd`, `pwd`, `test -d x`, `[ -f x ]`. */
-const GLUE_COMMANDS: ReadonlySet<string> = new Set(["cd", "pwd", "test", "["]);
 
 /**
  * A segment that prints nothing beside the spec's command but a line of state:
  * `cd`, `pwd`, a `test`, a bare assignment (which canonicalizes to nothing),
  * `echo`, `printf`, `true`, and the git state a model checks beside the real
  * work (`git status --porcelain`, `git branch --show-current`) — the shape the
- * diff specs splice back verbatim (`renderDiffTail`, `filters/git.ts`).
+ * diff specs splice back verbatim (`renderDiffTail`, `filters/git.ts`). The
+ * status half is `isStatusGlue`, which the read lane reads too.
  */
 function isGlueSegment(segCanon: string): boolean {
   if (segCanon === "") return true;
   const head = segCanon.split(WHITESPACE_RE, 1)[0] ?? "";
-  if (GLUE_COMMANDS.has(head) || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;
-  if (head !== "git") return false;
+  if (head === "cd" || SEMANTIC_NEUTRAL_COMMANDS.has(head)) return true;
   const words = wordsOf(segCanon);
-  return words !== null && isGitStateGlue(words.slice(1));
+  return words !== null && isStatusGlue(words);
 }
 
 /**

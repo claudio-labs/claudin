@@ -65,9 +65,9 @@
  * - `groupMatchLines` is lossless — every match line survives in its original
  *   order, only the repeated `path:` prefix is hoisted — and is fenced anyway:
  *   a reshape that fired on output it misread would be worse than one that
- *   never fires. It reads the
- *   BODY rather than the command because the `grep-rg` spec reaches only 0.14%
- *   of grep traffic; see its own doc comment. Worth 0.7% marginally over the cap.
+ *   never fires. It reads the BODY rather than the command because the
+ *   `grep-rg` spec reaches only 0.14% of grep traffic; see its own doc
+ *   comment. Worth 0.7% marginally over the cap.
  *
  * ## The cap is a different kind of thing
  *
@@ -102,6 +102,7 @@
 import { isEnvDefinedFalsy, isEnvTruthy } from "src/shared/envUtils.js";
 import { getGlobalConfig } from "src/platform/config/config.js";
 import type { FilterSpec, KeepLines } from "src/tools/shared/outputFilter/Bash/types.js";
+import { LS_LA_LINE } from "src/tools/shared/outputFilter/Bash/filters/ls.js";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 
 /** Matches nothing: the floor is applied directly, never resolved by name. */
@@ -162,11 +163,11 @@ const COUNTED_PATH_RE = /^\s*\d[\d.,]*[KMGTP]?\s+(\S+)$/;
 const PATH_CHARS_RE = /^[\w.@+~/-]+$/;
 const PATH_SHAPE_RE = /\/|(?:^|[\w-])\.[A-Za-z][\w-]*$/;
 /**
- * An `ls -l` row: `filters/ls.ts`'s `LS_LA_LINE` without its `g` flag — a
- * global regex carries `lastIndex` from one `test` to the next — and with
- * `-h` sizes (`4.0K`) and the `.`/`@` that marks an ACL or extended attributes.
+ * An `ls -l` row: `filters/ls.ts`'s `LS_LA_LINE` without its flags. A global
+ * regex carries `lastIndex` from one `test` to the next, and a line is tested
+ * alone, so `^`/`$` need no `m`.
  */
-const LS_LONG_ROW_RE = /^[-dlbcps][rwxSstTuagLM+-]{9,11}[.@]?\s+\d+\s+\S+\s+\S+\s+[\d.,]+[KMGTP]?\s+\S+\s+\S+\s+\S+\s+.+$/;
+const LS_LONG_ROW_RE = new RegExp(LS_LA_LINE.source);
 /** The header `ls` prints over each directory it lists: `src/agent:`. */
 const LS_DIR_HEADER_RE = /^[\w.@+~/-]+:$/;
 /** `ls -l`'s block count over each directory: `total 48`, `total 1.2M`. */
@@ -302,10 +303,10 @@ export function looksLikeLocationList(text: string): boolean {
 /**
  * Whether the body reads as compiler or linter diagnostics.
  *
- * The only body-level veto the CAP has: a
- * diagnostic list is precisely the output where the line that mattered is as
- * likely to be the 40th as the 1st or the 98th, and where the model cannot
- * recover what was cut without re-running the build.
+ * The only body-level veto the CAP has: a diagnostic list is precisely the
+ * output where the line that mattered is as likely to be the 40th as the 1st
+ * or the 98th, and where the model cannot recover what was cut without
+ * re-running the build.
  */
 export function looksLikeDiagnostics(text: string): boolean {
   return majorityOfLines(text, DIAGNOSTIC_RE);
