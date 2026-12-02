@@ -149,11 +149,18 @@ export function wrapStdoutWithMarkers(
   // otherwise, `| cat` and a byte `tail -c` included (no line count to keep).
   const tailLines = plan.droppedReducer?.lines ?? null;
   const baseline = tailLines === null ? rawStdout : keepLastLines(rawStdout, tailLines);
+  if (wrapped.length < baseline.length) return wrapped;
   // What is dropped is the TAG, never the body. Falling back to the baseline
   // would be smaller still and is wrong: `replace` rules edit content rather
   // than merely shorten it, and one of them redacts a matched secret at equal
   // length. Trading that for bytes hands the secret back.
-  return wrapped.length >= baseline.length ? body : wrapped;
+  //
+  // And the tag goes only when that pays: a body that is itself larger than
+  // the baseline — a run collapsed to `line (×N)` at the end of what the
+  // model's `tail -2` would have shown as two short repeats — is more than
+  // the model's command prints either way, and bare it would read as that
+  // command's output.
+  return body.length <= baseline.length ? body : wrapped;
 }
 
 /** The wrapper for a pure file read the pass-through left whole
