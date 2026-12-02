@@ -27,9 +27,11 @@ function makeContext(): ToolUseContext {
   } as unknown as ToolUseContext
 }
 
+// Every test here ends on a match or a poll count, so the budget only bounds a
+// red run; three polls took up to 2.4 s on a CI runner.
 const wait = (command: string, extra: Record<string, unknown> = {}) =>
   WaitForTool.call(
-    { command, until: '^ok', interval_s: 0.2, timeout_s: 2, description: 'd', ...extra } as never,
+    { command, until: '^ok', interval_s: 0.2, timeout_s: 6, description: 'd', ...extra } as never,
     makeContext(),
   )
 

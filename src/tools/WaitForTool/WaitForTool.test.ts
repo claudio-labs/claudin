@@ -358,6 +358,10 @@ describe('WaitForTool', () => {
         { command, until: '^ok', interval_s: 0.2, timeout_s: 2, description: 'd', ...extra } as never,
         makeCtx(),
       )
+    // For the tests that end on a poll count. Three polls took up to 2.4 s on
+    // a CI runner, so the 2 s default fits only the tests that expect the
+    // timeout; a passing test ends at its count and never waits this out.
+    const COUNTED = { timeout_s: 6 }
 
     for (const [name, error] of [
       ['bash syntax error', "bash: -c: line 1: syntax error near unexpected token `)'"],
@@ -370,7 +374,7 @@ describe('WaitForTool', () => {
       ['jq type error, gojq wording', 'test("success") cannot be applied to: number (1)'],
     ] as const) {
       test(`${name}: ends after three identical failures`, async () => {
-        const { data } = await wait(`echo '${error.replaceAll("'", "'\\''")}' >&2; exit 1`)
+        const { data } = await wait(`echo '${error.replaceAll("'", "'\\''")}' >&2; exit 1`, COUNTED)
         expect(data.reason).toBe('failing')
         expect(data.polls).toBe(3)
         expect(data.exitCode).toBe(1)
@@ -413,6 +417,7 @@ describe('WaitForTool', () => {
       const count = join(dir, 'count')
       const { data } = await wait(
         `${nthPoll(count)}; if [ "$n" -ge 2 ]; then echo ok; else echo 'unknown flag: --x' >&2; exit 1; fi`,
+        COUNTED,
       )
       expect(data.reason).toBe('match')
       expect(data.polls).toBe(3)
@@ -422,12 +427,11 @@ describe('WaitForTool', () => {
       // Exit 143 is how a poll killed for its timeout reports; the first poll
       // is the one the loop keeps going after. ShellCommand's "Command timed
       // out" line keeps it from matching the next poll; without it the wait
-      // would end after the third poll instead of the fourth. Four polls do not
-      // fit the 2 s default on a slow runner (~630 ms a poll in CI).
+      // would end after the third poll instead of the fourth.
       const count = join(dir, 'count')
       const { data } = await wait(
         `${nthPoll(count)}; echo 'unknown flag: --x' >&2; if [ "$n" -eq 0 ]; then exit 143; fi; exit 1`,
-        { timeout_s: 5 },
+        COUNTED,
       )
       expect(data.reason).toBe('failing')
       expect(data.polls).toBe(4)
@@ -445,7 +449,11 @@ describe('WaitForTool', () => {
     }, 10_000)
 
     test('settle mode ends as failing too', async () => {
-      const { data } = await wait(`echo 'ghh: command not found' >&2; exit 127`, { until: undefined, settle_s: 10 })
+      const { data } = await wait(`echo 'ghh: command not found' >&2; exit 127`, {
+        until: undefined,
+        settle_s: 10,
+        ...COUNTED,
+      })
       expect(data.reason).toBe('failing')
       expect(data.exitCode).toBe(127)
     }, 10_000)
