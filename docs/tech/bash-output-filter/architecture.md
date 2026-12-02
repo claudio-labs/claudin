@@ -403,6 +403,8 @@ User filters live as JSON because users can't author TS in their config. Filter 
 
 ## 9. Markers — written into stdout
 
+> The examples and the `markers.ts` sketch below are the v1 design. The markers that ship are in **Shipped shape**, at the end of this section: closed tags, no `filter`/`name`, no `original`.
+
 Two marker shapes, single open tag with no close (matching `<persisted-output>` and `<tool-result-summary>` precedent):
 
 ```
@@ -470,7 +472,7 @@ function truncate(s: string): string {
 
 **Reuse:** `escapeXmlAttr` from `src/shared/data/xml.ts` (already in use at `src/commands/insights.ts:32`). Spec rev 1 invented this; rev 2 imports.
 
-**Truncation:** `original`/`actual` capped at 200 chars to prevent a 10 KB heredoc-bearing command from blowing up the marker. The model already saw the full command in the `tool_use` block.
+**Truncation:** `actual` (and, in v1, `original`) capped at 200 chars to prevent a 10 KB heredoc-bearing command from blowing up the marker. The model already saw the full command in the `tool_use` block.
 
 **Shipped shape (since 2026-12-01).** The markers close (`<bash-output-filtered …>body</bash-output-filtered>`), carry no `filter`/`name` and no `original` — the model already has the command it sent, and `original=""` was going out on every filter-only result. What is left:
 
