@@ -364,8 +364,9 @@ describe('WaitForTool', () => {
       ['missing binary', 'bash: line 1: ghh: command not found'],
       ['unknown flag', 'unknown flag: --jsonn'],
       ['unknown command', 'unknown command "rnu" for "gh"'],
-      ['jq on the wrong shape', 'jq: error (at <stdin>:0): Cannot iterate over null (null)'],
+      ['jq on the wrong shape', 'jq: error (at <stdin>:0): Cannot iterate over number (1)'],
       ['jq index', 'jq: error (at <stdin>:0): Cannot index string with "status"'],
+      ['jq type error, jq wording', 'jq: error (at <stdin>:1): startswith() requires string inputs'],
     ] as const) {
       test(`${name}: ends after three identical failures`, async () => {
         const { data } = await wait(`echo '${error.replaceAll("'", "'\\''")}' >&2; exit 1`)
@@ -381,6 +382,12 @@ describe('WaitForTool', () => {
       expect(data.reason).toBe('timeout')
       expect(data.output).toContain('No such file or directory')
       expect(data.exitCode).toBe(1)
+    }, 10_000)
+
+    test('iterating a null keeps polling: the field may be filled in', async () => {
+      const { data } = await wait(`echo 'jq: error (at <stdin>:0): Cannot iterate over null (null)' >&2; exit 5`)
+      expect(data.reason).toBe('timeout')
+      expect(data.exitCode).toBe(5)
     }, 10_000)
 
     test('a permanent-looking error whose output changes is not the same failure', async () => {

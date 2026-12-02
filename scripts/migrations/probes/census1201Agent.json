@@ -182,6 +182,18 @@
       "replace": "  if (mode === 'files_with_matches') {\n"
     },
     {
+      "name": "B4: iterating a null ends the wait",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "\\bcannot iterate over (?!null\\b)|",
+      "replace": "\\bcannot iterate over\\b|"
+    },
+    {
+      "name": "B4: jq's own type error keeps polling",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "\\brequires string inputs\\b|",
+      "replace": ""
+    },
+    {
       "name": "control: rewording the -L comment flags nothing",
       "source": "src/tools/GrepTool/GrepTool.ts",
       "expect": "green",

@@ -61,11 +61,12 @@ const EXIT_SIGTERM = 143
 // Polls in a row that must fail the same way before the wait gives up.
 const FAILING_POLLS = 3
 // Errors no later poll can fix: a jq filter that does not compile or does not
-// fit the data's shape, a shell syntax error, a missing binary, a flag or
-// subcommand the CLI does not have. Never a refused connection or a missing
-// file — the server may come up, the log may appear.
+// fit the data's shape (gojq's wording under `gh --jq`, jq's own), a shell
+// syntax error, a missing binary, a flag or subcommand the CLI does not have.
+// Never a refused connection, a missing file or iterating a `null` — the
+// server may come up, the log may appear, the field may be filled in.
 const PERMANENT_FAILURE_RE =
-  /\bcompile error\b|\bcannot be applied to\b|\bcannot iterate over\b|\bcannot index\b|\bsyntax error near unexpected token\b|\bcommand not found\b|\bunknown flag\b|\bunknown command\b/i
+  /\bcompile error\b|\bcannot be applied to\b|\brequires string inputs\b|\bcannot be matched, as it is not a string\b|\bcannot iterate over (?!null\b)|\bcannot index\b|\bsyntax error near unexpected token\b|\bcommand not found\b|\bunknown flag\b|\bunknown command\b/i
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
