@@ -540,10 +540,15 @@ export const GrepTool = buildTool({
     const limitInfo = formatLimitInfo(appliedLimit, appliedOffset)
     const lacking = mode === 'files_without_match'
     if (numFiles === 0) {
+      // "Every file has one" holds for a whole search, never for a page past
+      // its end or a search cut short.
+      const empty = lacking
+        ? `No files without a match${!appliedOffset && !incomplete ? ': every file searched has one' : ''}`
+        : 'No files found'
       return {
         tool_use_id: toolUseID,
         type: 'tool_result',
-        content: lacking ? 'No files without a match: every file searched has one' : 'No files found',
+        content: withNotes(limitInfo ? `${empty} (${limitInfo})` : empty, 0, 'file'),
       }
     }
     // head_limit has already been applied in call() method, so just show all filenames

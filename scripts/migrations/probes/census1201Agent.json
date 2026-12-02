@@ -172,8 +172,8 @@
     {
       "name": "B3: an empty answer reads as 'No files found'",
       "source": "src/tools/GrepTool/GrepTool.ts",
-      "find": "        content: lacking ? 'No files without a match: every file searched has one' : 'No files found',\n",
-      "replace": "        content: 'No files found',\n"
+      "find": "        ? `No files without a match${!appliedOffset && !incomplete ? ': every file searched has one' : ''}`\n",
+      "replace": "        ? 'No files found'\n"
     },
     {
       "name": "B3: the plan dossier drops the paths of a files_without_match search",
