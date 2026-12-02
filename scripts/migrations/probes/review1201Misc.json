@@ -1,0 +1,140 @@
+{
+  "test": [
+    "src/tools/shared/missingPath.test.ts",
+    "src/tools/shared/missingPath.census1201.test.ts",
+    "src/tools/shared/missingPath.doubledSegment.test.ts",
+    "src/tools/WaitForTool/WaitForTool.test.ts",
+    "src/tools/WaitForTool/WaitForTool.jqNull.test.ts",
+    "src/tools/GrepTool/UI.test.tsx",
+    "src/agent/attachments/ownWrites.test.ts",
+    "src/agent/tools/toolErrors.test.ts",
+    "src/agent/tools/toolErrors.census1201.test.ts"
+  ],
+  "source": "src/tools/shared/missingPath.ts",
+  "probes": [
+    {
+      "name": "E3: the doubled-segment collapse runs before the same name with another extension",
+      "find": "    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??\n",
+      "replace": "    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??\n    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n"
+    },
+    {
+      "name": "E3: the doubled-segment collapse is skipped",
+      "find": "    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??\n",
+      "replace": ""
+    },
+    {
+      "name": "E3: the project's config root hangs off the cwd",
+      "find": "  const roots = [join(getProjectRoot(), '.claudin'), getClaudinConfigHomeDir()]\n",
+      "replace": "  const roots = [join(getCwd(), '.claudin'), getClaudinConfigHomeDir()]\n"
+    },
+    {
+      "name": "E3: a candidate is named without checking it exists",
+      "find": "    if (readable(candidate) && (await pathExists(candidate))) return candidate\n",
+      "replace": "    if (readable(candidate)) return candidate\n"
+    },
+    {
+      "name": "B4: jq's null (null) cannot be matched ends the wait",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "(?<!null \\(null\\) )\\bcannot be matched",
+      "replace": "\\bcannot be matched"
+    },
+    {
+      "name": "B4: gojq's cannot be applied to: null (null) ends the wait",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "\\bcannot be applied to: (?!null \\(null\\))",
+      "replace": "\\bcannot be applied to\\b"
+    },
+    {
+      "name": "B4: requires string inputs ends the wait again",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "/\\bcompile error\\b|",
+      "replace": "/\\bcompile error\\b|\\brequires string inputs\\b|"
+    },
+    {
+      "name": "B4: a poll that timed out counts toward failing",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      if (poll.code !== 0 && !poll.timedOut && isPermanentFailure(next)) {\n",
+      "replace": "      if (poll.code !== 0 && isPermanentFailure(next)) {\n"
+    },
+    {
+      "name": "B4: two identical failures end the wait",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "const FAILING_POLLS = 3\n",
+      "replace": "const FAILING_POLLS = 2\n"
+    },
+    {
+      "name": "B4 control: the prompt's failing sentence reworded",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "a jq filter that does not compile, a missing command, an unknown flag.",
+      "replace": "a jq filter that cannot compile, a missing binary, an unknown flag.",
+      "expect": "green"
+    },
+    {
+      "name": "Grep UI: files_without_match passes no qualifier",
+      "source": "src/tools/GrepTool/UI.tsx",
+      "find": "qualifier={mode === 'files_without_match' ? ' without a match' : undefined} ",
+      "replace": ""
+    },
+    {
+      "name": "Grep UI: the label ignores its qualifier",
+      "source": "src/tools/GrepTool/UI.tsx",
+      "find": "    t2 = (count === 0 || count > 1 ? countLabel : countLabel.slice(0, -1)) + (qualifier ?? '');\n",
+      "replace": "    t2 = count === 0 || count > 1 ? countLabel : countLabel.slice(0, -1);\n"
+    },
+    {
+      "name": "B1: no cap on the directory looked in",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "  if (dirents.length > RENAME_SCAN_MAX_ENTRIES) return null\n",
+      "replace": ""
+    },
+    {
+      "name": "B1: a directory at the cap is skipped too",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "  if (dirents.length > RENAME_SCAN_MAX_ENTRIES) return null\n",
+      "replace": "  if (dirents.length >= RENAME_SCAN_MAX_ENTRIES) return null\n"
+    },
+    {
+      "name": "B1 control: the cap raised",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "export const RENAME_SCAN_MAX_ENTRIES = 1_000\n",
+      "replace": "export const RENAME_SCAN_MAX_ENTRIES = 1_500\n",
+      "expect": "green"
+    },
+    {
+      "name": "B1: a claimed file is adopted again",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "    if (candidate === path || claimed.has(candidate)) continue\n",
+      "replace": "    if (candidate === path) continue\n"
+    },
+    {
+      "name": "B1: the vanished name is taken for its own rename",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "    if (candidate === path || claimed.has(candidate)) continue\n",
+      "replace": "    if (claimed.has(candidate)) continue\n"
+    },
+    {
+      "name": "B1: a followed file is not claimed",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "      claimed.add(renamed.path)\n",
+      "replace": ""
+    },
+    {
+      "name": "B1: one sibling's error abandons the look",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "      continue\n    }\n    if (content !== state.content) continue\n",
+      "replace": "      return null\n    }\n    if (content !== state.content) continue\n"
+    },
+    {
+      "name": "B1: a symlink is taken for a file of the directory",
+      "source": "src/agent/attachments/ownWrites.ts",
+      "find": "    if (!dirent.isFile()) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "B2: a key nested in a parameter is taken for a parameter",
+      "source": "src/agent/tools/toolErrors.ts",
+      "find": "  return issue.code === 'unrecognized_keys' && issue.path.length === 0\n",
+      "replace": "  return issue.code === 'unrecognized_keys'\n"
+    }
+  ]
+}
