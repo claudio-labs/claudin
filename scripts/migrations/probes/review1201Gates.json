@@ -166,8 +166,8 @@
       "name": "a # comment is read as a command",
       "comment": "`grep x f # look for x` exits with grep's status.",
       "source": "src/tools/BashTool/commandSemantics.ts",
-      "find": "    if (!token.startsWith('#')) return [token]\n",
-      "replace": "    return [token]\n"
+      "find": "    if (token.startsWith('#')) {\n",
+      "replace": "    if (false) {\n"
     },
     {
       "name": "a comment swallows the lines after it",

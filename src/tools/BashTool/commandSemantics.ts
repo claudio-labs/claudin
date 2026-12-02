@@ -5,7 +5,7 @@
  * For example, grep returns 1 when no matches are found, which is not an error condition.
  */
 
-import { splitCommandWithOperators } from 'src/platform/bash/commands.js'
+import { LEFTOVER_NEW_LINE_RE, splitCommandWithOperators } from 'src/platform/bash/commands.js'
 
 export type CommandSemantic = (
   exitCode: number,
@@ -192,16 +192,25 @@ const STATUS_NEUTRAL_TAILS: ReadonlySet<string> = new Set([
 
 type ChainedCommand = { name: string; joinedBy: string | null }
 
+/** A newline the tokenizer left on the word after an operator, split off. */
+const NEWLINE = '\n'
+
 /**
  * The line's tokens without its `#` comments. The tokenizer reads a comment
  * to the end of the whole input, so whatever follows the comment's own
- * newline is tokenized again.
+ * newline is tokenized again. A newline after an operator comes back as
+ * `NEWLINE` instead of the placeholder it was left as.
  */
 function commandTokens(command: string): string[] {
   return splitCommandWithOperators(command).flatMap(token => {
-    if (!token.startsWith('#')) return [token]
-    const newline = token.indexOf('\n')
-    return newline === -1 ? [] : commandTokens(token.slice(newline + 1))
+    if (token.startsWith('#')) {
+      const newline = token.indexOf('\n')
+      return newline === -1 ? [] : commandTokens(token.slice(newline + 1))
+    }
+    const leftover = LEFTOVER_NEW_LINE_RE.exec(token)
+    if (leftover === null) return [token]
+    const word = token.slice(leftover[0].length)
+    return word === '' ? [NEWLINE] : [NEWLINE, word]
   })
 }
 
@@ -209,10 +218,10 @@ function commandTokens(command: string): string[] {
  * The commands of a line in order, each with the join before it. A process
  * substitution stays inside the command it feeds — `diff <(sort a) <(sort b)`
  * is one `diff`, and `echo $(…)` one `echo` — and so does a redirection and
- * its target, `> >(tee log)` included. In a line that has a newline, two words
- * with no operator between them came from it, which bash reads as `;`; in one
- * that has none, the second word follows a substitution (`diff <(sort a) b`)
- * and is still that command's argument.
+ * its target, `> >(tee log)` included. The tokenizer splits two words apart
+ * only at a newline, which bash reads as `;`, and a newline after an operator
+ * or a substitution's `)` comes as `NEWLINE`; a word right after the `)` is on
+ * its line, still that command's argument (`diff <(sort a) b`).
  */
 function chainedCommands(command: string): ChainedCommand[] {
   const commands: ChainedCommand[] = []
@@ -232,7 +241,13 @@ function chainedCommands(command: string): ChainedCommand[] {
     if (depth > 0) {
       if (NESTING_OPENERS.has(token)) depth++
       else if (token === ')') depth--
-      afterWord = depth === 0
+      afterWord = false
+      continue
+    }
+    if (token === NEWLINE) {
+      // After `&&` or `|` it joins nothing; after a `)` it ends the command.
+      pendingJoin ??= ';'
+      afterWord = false
       continue
     }
     if (COMMAND_JOINS.has(token)) {

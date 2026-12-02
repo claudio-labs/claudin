@@ -37,6 +37,14 @@ function generatePlaceholders(): {
   }
 }
 
+/**
+ * The newline placeholder `splitCommandWithOperators` leaves on the word after
+ * an operator on a new line (`a &&\nb`, `x=$(date)\ngrep y f`): only a newline
+ * after a word is turned back into a split, so this one stays as the word's
+ * head.
+ */
+export const LEFTOVER_NEW_LINE_RE = /^__NEW_LINE_[0-9a-f]{16}__(?: |$)/
+
 // File descriptors for standard input/output/error
 // https://en.wikipedia.org/wiki/File_descriptor#Standard_streams
 const ALLOWED_FILE_DESCRIPTORS = new Set(['0', '1', '2'])
