@@ -11,11 +11,13 @@
  *  1. the same path under the cwd, when the cwd's own folder was dropped
  *     (`suggestPathUnderCwd`);
  *  1b. the same tail under the sibling config root — `~/.claudin/<tail>` for
- *     `<cwd>/.claudin/<tail>` and back — or with one doubled segment
- *     collapsed (`.claudin/.claudin/` → `.claudin/`)
- *     (`sameTailUnderSiblingRoot`);
+ *     `<project root>/.claudin/<tail>` and back (`sameTailUnderSiblingRoot`);
  *  2. the same name with another extension in the same directory
  *     (`findSimilarFile`, a bare file name);
+ *  2b. the path with one doubled segment collapsed (`.claudin/.claudin/` →
+ *     `.claudin/`, `collapsedDoubledSegment`). It comes after 2 because the
+ *     collapse also finds directories: `src/cli/cli` is `src/cli/cli.ts`
+ *     read without its extension far more often than the directory `src/cli`;
  *  3. the entries of the same directory whose name starts with the missing
  *     stem (`batch.ts` → `batchRead.ts`), tests left out unless a test was
  *     asked for;
@@ -25,19 +27,20 @@
  * 3 and 4 name at most three paths, and more than three is no guess at all.
  * Only a path under the cwd gets them, and a listing that fails or runs past
  * its budget gives no hint: a hint is worth one call, never a stall.
- * 1b asks the filesystem about each candidate directly, because the project's
+ * 1b and 2b ask the filesystem about each candidate directly, because the project's
  * `.gitignore` hides `/.claudin/memory/*` from the listing — the six misses
  * since 2026-11-27 were all memory files (2026-12-01 census, E3).
  *
  * A path the session's Read deny rules hide is never named: the listing
  * comes from the filesystem, not from what the session may read.
  */
-import { readdir, stat } from 'fs/promises'
+import { readdir } from 'fs/promises'
 import { basename, dirname, extname, join, sep } from 'path'
 import { matchingRuleForInput } from 'src/permissions/filePermissions.js'
+import { getProjectRoot } from 'src/platform/bootstrap/state.js'
 import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { findSimilarFile, suggestPathUnderCwd } from 'src/shared/fs/file.js'
+import { findSimilarFile, pathExists, suggestPathUnderCwd } from 'src/shared/fs/file.js'
 import { ripGrep } from 'src/shared/fs/ripgrep.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
 
@@ -102,23 +105,31 @@ export async function missingPathHint(
   const similar = findSimilarFile(fullPath)
   const guess =
     (underCwd && readable(underCwd) ? underCwd : undefined) ??
-    (await sameTailUnderSiblingRoot(fullPath, readable)) ??
+    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??
     (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??
+    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??
     (await likelyPaths(fullPath, listFiles, readable))
   return guess ? ` Did you mean ${guess}?` : ''
+}
+
+async function firstExisting(
+  candidates: readonly string[],
+  readable: (path: string) => boolean,
+): Promise<string | undefined> {
+  for (const candidate of candidates) {
+    if (readable(candidate) && (await pathExists(candidate))) return candidate
+  }
+  return undefined
 }
 
 /**
  * The project's `.claudin/` and the config home hold the same layout
  * (`memory/`, `rules/`, `skills/`), so a path guessed under one is often a
- * file under the other; and a path built by joining a root that already ends
- * in a segment repeats it. The first candidate that exists is the guess.
+ * file under the other. The project's is the one under the project root, not
+ * the cwd: a Bash `cd sub` moves the cwd, and the project's `.claudin` stays.
  */
-async function sameTailUnderSiblingRoot(
-  fullPath: string,
-  readable: (path: string) => boolean,
-): Promise<string | undefined> {
-  const roots = [join(getCwd(), '.claudin'), getClaudinConfigHomeDir()]
+function sameTailUnderSiblingRoot(fullPath: string): string[] {
+  const roots = [join(getProjectRoot(), '.claudin'), getClaudinConfigHomeDir()]
   const candidates: string[] = []
   for (const from of roots) {
     for (const to of roots) {
@@ -127,25 +138,19 @@ async function sameTailUnderSiblingRoot(
       }
     }
   }
+  return candidates
+}
+
+/** A path built by joining a root that already ends in a segment repeats it. */
+function collapsedDoubledSegment(fullPath: string): string[] {
+  const candidates: string[] = []
   const segments = fullPath.split(sep)
   for (let i = 1; i < segments.length - 1; i++) {
     if (segments[i] !== '' && segments[i] === segments[i + 1]) {
       candidates.push([...segments.slice(0, i), ...segments.slice(i + 1)].join(sep))
     }
   }
-  for (const candidate of candidates) {
-    if (readable(candidate) && (await exists(candidate))) return candidate
-  }
-  return undefined
-}
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path)
-    return true
-  } catch {
-    return false
-  }
+  return candidates
 }
 
 async function likelyPaths(

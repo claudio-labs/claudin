@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
+import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import {
   createFileStateCacheWithSizeLimit,
@@ -219,12 +220,16 @@ describe('the same tail under the sibling config root', () => {
   const open = getEmptyToolPermissionContext()
   const ignoredListing = async () => [] as string[]
   const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR
+  const priorProjectRoot = getProjectRoot()
   let home = ''
   let project = ''
 
   beforeAll(() => {
     home = join(elsewhere, 'home', '.claudin')
     project = join(root, '.claudin')
+    // The project's `.claudin` is the one under the project root, which the
+    // session sets once; the cwd only moves with it here.
+    setProjectRoot(root)
     // getClaudinConfigHomeDir is memoized on this variable, so setting it is
     // what moves the config home.
     process.env.CLAUDIN_CONFIG_DIR = home
@@ -241,6 +246,7 @@ describe('the same tail under the sibling config root', () => {
   })
 
   afterAll(() => {
+    setProjectRoot(priorProjectRoot)
     if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
     else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir
   })
@@ -272,6 +278,16 @@ describe('the same tail under the sibling config root', () => {
   test('a tail under neither root, or a path under neither, gets none of it', async () => {
     expect(await hintFor(join(home, 'memory/nowhere.md'))).toBe('')
     expect(await hintFor(join(elsewhere, 'memory/project-note.md'))).toBe('')
+  })
+
+  test('a cwd below the project root still finds the project `.claudin`', async () => {
+    // A Bash `cd src` moves the cwd; the project's `.claudin` stays at the root.
+    const below = (path: string) =>
+      runWithCwdOverride(join(root, 'src'), () => missingPathHint(path, open, ignoredListing))
+    expect(await below(join(home, 'memory/project-note.md'))).toBe(
+      ` Did you mean ${join(project, 'memory/project-note.md')}?`,
+    )
+    expect(await below(join(project, 'memory/home-note.md'))).toBe(` Did you mean ${join(home, 'memory/home-note.md')}?`)
   })
 
   test('a candidate the Read deny rules hide is not named', async () => {

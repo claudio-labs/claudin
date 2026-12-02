@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
+import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
 import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { missingPathHint } from 'src/tools/shared/missingPath.js'
@@ -18,6 +19,7 @@ let base = ''
 let cwd = ''
 let home = ''
 const priorConfigDir = process.env.CLAUDIN_CONFIG_DIR
+const priorProjectRoot = getProjectRoot()
 const perms = getEmptyToolPermissionContext()
 // What the gitignore-respecting listing returns for `.claudin/memory/*`.
 const ignoredListing = async () => [] as string[]
@@ -29,6 +31,7 @@ beforeAll(() => {
   cwd = join(base, 'work', 'proj')
   home = join(base, 'home', '.claudin')
   process.env.CLAUDIN_CONFIG_DIR = home
+  setProjectRoot(cwd)
   for (const file of [
     join(cwd, '.claudin/memory/feedback-project-only.md'),
     join(home, 'memory/feedback-home-only.md'),
@@ -40,6 +43,7 @@ beforeAll(() => {
 })
 
 afterAll(() => {
+  setProjectRoot(priorProjectRoot)
   if (priorConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
   else process.env.CLAUDIN_CONFIG_DIR = priorConfigDir
   rmSync(base, { recursive: true, force: true })
