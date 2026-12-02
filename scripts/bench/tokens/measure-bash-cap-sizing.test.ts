@@ -49,7 +49,6 @@ import {
   isCappableBody,
   isPathLine,
   looksLikeDiagnostics,
-  looksLikeLocationList,
   MAX_KEPT_PATH_LINES,
 } from 'src/tools/shared/outputFilter/Bash/floor.js'
 import { errorWindowMask } from 'src/tools/shared/outputFilter/Bash/cutShape.js'
@@ -273,7 +272,7 @@ test('bash filter floor and cap sizing', () => {
  * how long it was before any cutter ran, and what came out.
  *
  * "Removed" counts the CUT alone — the lossless stages (`stripAnsi`,
- * `collapseRuns`, the fenced digit collapse, grep grouping) run in every arm
+ * `collapseRuns`, grep grouping) run in every arm
  * and are subtracted, so a row is not credited with savings the floor makes
  * whatever the cut is.
  */
@@ -298,16 +297,12 @@ function unwrapRead(text: string): string {
 
 /**
  * The floor's spec for this body, exactly as `floorOptionsFor` (`index.ts`)
- * decides it — minus the cap, which each arm adds its own way. `diagnostics`
- * and `eligible` are passed in because the caller already computed them.
+ * decides it — minus the cap, which each arm adds its own way. `eligible` is
+ * passed in because the caller already computed it. No digit collapse: it
+ * left the floor on 2026-12-01 (`floor.ts`).
  */
-function losslessFloor(eligible: boolean, diagnostics: boolean, text: string): FilterSpec {
-  if (!eligible) return GENERIC_FLOOR
-  return {
-    ...GENERIC_FLOOR,
-    renderBody: groupMatchLines,
-    ...(!diagnostics && !looksLikeLocationList(text) ? { collapseDigitTemplates: true } : {}),
-  }
+function losslessFloor(eligible: boolean): FilterSpec {
+  return eligible ? { ...GENERIC_FLOOR, renderBody: groupMatchLines } : GENERIC_FLOOR
 }
 
 /**
@@ -351,7 +346,7 @@ function today(command: string, text: string): Outcome {
   if (cap && isBoundedRead(command, text)) {
     return { by: null, before: text.length, after: text.length, keptLines: lineCount(text) }
   }
-  const floor = losslessFloor(eligible, diagnostics, text)
+  const floor = losslessFloor(eligible)
   const before = applyPipeline(floor, text, { allowShortCircuit: false }).body.length
   const result = applyPipeline(
     cap ? { ...floor, maxLines: FLOOR_CAP_LINES, keepLines: { test: isPathLine, max: MAX_KEPT_PATH_LINES } } : floor,
@@ -402,7 +397,7 @@ function cutLines(lines: readonly string[], head: number, tail: number): string[
  * (the plan's char backstop) — keep `head`+`tail`+error windows+paths.
  */
 function oneCut(command: string, text: string, diagnostics: boolean, trigger: number, head: number, tail: number): Outcome {
-  const floored = applyPipeline(losslessFloor(true, diagnostics, text), text, { allowShortCircuit: false }).body
+  const floored = applyPipeline(losslessFloor(true), text, { allowShortCircuit: false }).body
   const uncut: Outcome = { by: null, before: floored.length, after: floored.length, keptLines: lineCount(floored) }
   if (!diagnostics && isBoundedRead(command, text)) return uncut
   const lines = floored.split('\n')
