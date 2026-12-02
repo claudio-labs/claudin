@@ -25,7 +25,7 @@ const LS_LA_PASSTHROUGH = /--(?:color=always|classify|indicator-style)\b/
 // per line inside a multi-line input. The floor's path spare reads rows with
 // the same pattern, unflagged (`floor.ts`).
 export const LS_LA_LINE =
-  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\s+\d+\s+\S+\s+\S+\s+(?:\d+,\s+)?\d+(?:[.,]\d+)*[KMGTP]?\s+\S+\s+\S+\s+\S+\s+(.+)$/gm
+  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\s+\d+\s+\S+\s+\S+\s+(?:\d+,\s+)?\d[\d.,]*[KMGTP]?\s+\S+\s+\S+\s+\S+\s+(.+)$/gm
 
 export const lsLa: FilterSpec = {
   name: 'ls-la',

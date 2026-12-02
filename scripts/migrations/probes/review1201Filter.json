@@ -62,14 +62,14 @@
     {
       "name": "dedup: the ls row loses the -h size",
       "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
-      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d+(?:[.,]\\d+)*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
+      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
       "replace": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d+\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n"
     },
     {
       "name": "dedup: the ls row loses the context mark",
       "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
-      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d+(?:[.,]\\d+)*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
-      "replace": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d+(?:[.,]\\d+)*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n"
+      "find": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n",
+      "replace": "  /^([-dlbcps])[rwxSstTuagLM+-]{9,11}\\s+\\d+\\s+\\S+\\s+\\S+\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?\\s+\\S+\\s+\\S+\\s+\\S+\\s+(.+)$/gm\n"
     },
     {
       "name": "dedup: the floor's ls row keeps the global flag",

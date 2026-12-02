@@ -56,6 +56,10 @@ describe('regex-redos-scan', () => {
     // Phase 13 — same verified-safe `(?:X\s+)?` optional-prefix shape as the
     // eslint/prettier matchers above: the optional group matches at most once.
     String.raw`^(?:pnpm\s+)?nx\b`,
+    // The ls -l row: the same optional shape, a device's `major, ` ahead of
+    // its minor. 50k device and `-h` rows match in ~6 ms, and a 50k-long
+    // `1,1,…` or `1, 1, …` size fails or matches in under 1 ms.
+    String.raw`^([-dlbcps])[rwxSstTuagLM+-]{9,11}[.@]?\s+\d+\s+\S+\s+\S+\s+(?:\d+,\s+)?\d[\d.,]*[KMGTP]?\s+\S+\s+\S+\s+\S+\s+(.+)$`,
   ])
 
   const assertSafe = (source: string, label: string) => {
