@@ -58,11 +58,13 @@
  * exactly those bytes. A move to another directory is not followed.
  *
  * The look costs a stat per sibling, and it runs for every vanished entry —
- * a plain `rm` included, since nothing tells the two apart before it. So it
- * is skipped in a directory past `RENAME_SCAN_MAX_ENTRIES`, a sibling that
- * cannot be stat'ed or read is passed over, and one file is adopted by one
- * entry at most: two vanished reads with the same bytes and mtime cannot
- * both have become it.
+ * a plain `rm` included, since nothing tells the two apart before it. So a
+ * directory is looked in once per call, however many of its reads vanished
+ * (a `git rm` of 300 reads beside 690 files was 207,000 stats, one look per
+ * read); it is skipped past `RENAME_SCAN_MAX_ENTRIES`, a sibling that cannot
+ * be stat'ed or read is passed over, and one file is adopted by one entry at
+ * most: two vanished reads with the same bytes and mtime cannot both have
+ * become it.
  *
  * ## A child's writes
  *
@@ -222,9 +224,16 @@ export async function refreshOwnWrites(
   // another entry already holds, or one an earlier vanished read just took,
   // is never adopted twice.
   const claimed = new Set(found.map(entry => entry.path))
+  const looks = new Map<string, readonly Sibling[] | null>()
   for (const entry of settled) {
     if (entry === null || !('vanished' in entry)) continue
-    const renamed = await followRename(entry.vanished, startedAt, readFileState, claimed)
+    const dir = dirname(entry.vanished.path)
+    let siblings = looks.get(dir)
+    if (siblings === undefined) {
+      siblings = await renamedSiblings(dir, startedAt)
+      looks.set(dir, siblings)
+    }
+    const renamed = siblings === null ? null : await followRename(entry.vanished, siblings, readFileState, claimed)
     if (renamed) {
       claimed.add(renamed.path)
       found.push(renamed)
@@ -247,21 +256,15 @@ export async function refreshOwnWrites(
 
 type Refreshed = { readonly path: string; readonly renamedFrom?: string }
 type Vanished = { readonly vanished: { readonly cacheKey: string; readonly path: string; readonly state: FileState } }
+type Sibling = { readonly path: string; readonly mtime: number }
 
 /**
- * Moves a whole-file entry whose file vanished to the file it was renamed to
- * in the same directory, if there is one; see "A rename" in the module
- * comment. The entry is set as `adoptWrittenEntry` sets one, so Read's
- * `file_unchanged` stub never stands for a Read of a name the model never read.
+ * The files of `dir` changed under the call, each with its mtime: the one
+ * look the call takes in it, however many of its reads vanished. Null when
+ * it cannot be listed or holds more than `RENAME_SCAN_MAX_ENTRIES`.
  */
-async function followRename(
-  { cacheKey, path, state }: Vanished['vanished'],
-  startedAt: number,
-  readFileState: FileStateCache,
-  claimed: ReadonlySet<string>,
-): Promise<Refreshed | null> {
+async function renamedSiblings(dir: string, startedAt: number): Promise<readonly Sibling[] | null> {
   const fs = getFsImplementation()
-  const dir = dirname(path)
   let dirents
   try {
     dirents = await fs.readdir(dir)
@@ -271,19 +274,43 @@ async function followRename(
     return null
   }
   if (dirents.length > RENAME_SCAN_MAX_ENTRIES) return null
+  const siblings: Sibling[] = []
   for (const dirent of dirents) {
     if (!dirent.isFile()) continue
-    const candidate = join(dir, dirent.name)
+    const path = join(dir, dirent.name)
+    try {
+      const stats = await fs.stat(path)
+      // rename(2) moves the ctime and keeps the mtime, which says whose read the file was.
+      if (stats.ctimeMs < startedAt - MTIME_CLOCK_SLACK_MS) continue
+      siblings.push({ path, mtime: Math.floor(stats.mtimeMs) })
+    } catch (err) {
+      // This sibling only: gone since the listing, or unreadable.
+      if (!isENOENT(err)) logError(err)
+    }
+  }
+  return siblings
+}
+
+/**
+ * Moves a whole-file entry whose file vanished to the file it was renamed to
+ * in the same directory, if there is one; see "A rename" in the module
+ * comment. The entry is set as `adoptWrittenEntry` sets one, so Read's
+ * `file_unchanged` stub never stands for a Read of a name the model never read.
+ */
+async function followRename(
+  { cacheKey, path, state }: Vanished['vanished'],
+  siblings: readonly Sibling[],
+  readFileState: FileStateCache,
+  claimed: ReadonlySet<string>,
+): Promise<Refreshed | null> {
+  for (const { path: candidate, mtime } of siblings) {
+    if (mtime !== state.timestamp) continue
     if (candidate === path || claimed.has(candidate)) continue
     let content
     try {
-      const stats = await fs.stat(candidate)
-      // rename(2) keeps the mtime and moves the ctime: the file was the entry's, renamed under the call.
-      if (Math.floor(stats.mtimeMs) !== state.timestamp) continue
-      if (stats.ctimeMs < startedAt - MTIME_CLOCK_SLACK_MS) continue
       content = await readAdoptedContent(candidate)
     } catch (err) {
-      // This sibling only: gone since the listing, unreadable, or too large to be the read.
+      // This sibling only: gone since the look, unreadable, or too large to be the read.
       if (!isENOENT(err) && !(err instanceof FileTooLargeError)) logError(err)
       continue
     }

@@ -34,7 +34,7 @@
     {
       "name": "B1: a file with the read's bytes is taken whatever its mtime",
       "source": "src/agent/attachments/ownWrites.ts",
-      "find": "      if (Math.floor(stats.mtimeMs) !== state.timestamp) continue\n",
+      "find": "    if (mtime !== state.timestamp) continue\n",
       "replace": "\n"
     },
     {
