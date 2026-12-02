@@ -420,11 +420,14 @@ describe('WaitForTool', () => {
 
     test('a poll that timed out does not count toward failing', async () => {
       // Exit 143 is how a poll killed for its timeout reports; the first poll
-      // is the one the loop keeps going after. Counted, the wait would end
-      // after the third poll instead of the fourth.
+      // is the one the loop keeps going after. ShellCommand's "Command timed
+      // out" line keeps it from matching the next poll; without it the wait
+      // would end after the third poll instead of the fourth. Four polls do not
+      // fit the 2 s default on a slow runner (~630 ms a poll in CI).
       const count = join(dir, 'count')
       const { data } = await wait(
         `${nthPoll(count)}; echo 'unknown flag: --x' >&2; if [ "$n" -eq 0 ]; then exit 143; fi; exit 1`,
+        { timeout_s: 5 },
       )
       expect(data.reason).toBe('failing')
       expect(data.polls).toBe(4)

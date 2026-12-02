@@ -59,11 +59,13 @@ describe('B4 WaitFor and a poll that can never succeed', () => {
       command: "echo 'curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn'\\''t connect to server' >&2; exit 7",
       until: '^ok',
       interval_s: 0.2,
-      timeout_s: 2,
+      // Room for more polls than the three that end a permanent failure, even
+      // at CI's ~630 ms a poll.
+      timeout_s: 4,
       description: 'server to come up',
     })
     expect(data.reason).toBe('timeout')
-    expect(data.polls).toBeGreaterThan(4)
+    expect(data.polls).toBeGreaterThan(3)
   }, 15_000)
 
   test('B4 control: a poll that matches ends at once with reason match', async () => {
