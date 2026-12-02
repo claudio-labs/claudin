@@ -1,5 +1,48 @@
 # Changelog
 
+## v1.2.4 — 2026-12-02
+
+### ✨ Features
+
+- feat(providers): add z.ai coding plan login (#380) (58edf844)
+- feat(providers): add google antigravity login (#377) (03c8c386)
+- feat(providers): add responses, vendor messages and converse wires (#374) (093d1d27)
+- feat(mcp): move to sdk v2 and negotiate protocol 2026-07-28 (#373) (0dcac8a9)
+- feat(mcp): add login, per-server timeouts, resource templates (#372) (b18319e1)
+- feat: port claude code 2.1.332 prompt rules and tool fixes (#368) (2266cc51)
+- feat(ui): use the memory brain icon for the dream footer group (#366) (3e406488)
+- feat(ui): nerd font icons, unmarked results, spinner names the work (#365) (29993ef2)
+- feat(providers): load codex models per account, add gpt-6.x (#364) (f54dbe71)
+- feat(providers): support z.ai glm-5.4 effort levels and 1m window (#363) (c48d8902)
+
+### 🐛 Bug Fixes
+
+- fix(test): give the WaitFor count-bound tests a 6 s budget (#385) (65fba31a)
+- fix(tools): close the 12-01 tool census findings (#384) (5319ce1a)
+- fix(providers): unblock the antigravity login, prompt and 429 loop (#383) (e36fb435)
+- fix(providers): keep new antigravity logins and retry refresh blips (#382) (9106be7d)
+- fix(providers): close the gemini gaps found against gemini-cli (#376) (698ac900)
+- fix(agent): close the gaps the 11-28 census found (#375) (e5b09f8d)
+- fix(tools): page git output past 30k and line-anchor WaitFor (#371) (ee797cd5)
+- fix(tools): close the read gaps the 11-26 census found (#370) (0ee1fcfd)
+- fix(ui): show tool icons on the headers of parallel agents and edits (#369) (43943fd8)
+- fix: port openclaude bug fixes, fail closed on unevaluated prompt rules (#367) (51c2b0e2)
+- fix(cache): cap codex keep-alive pings, skip them on copilot gpt-5 (#362) (1ba45bd8)
+
+### 📦 Dependencies
+
+- chore(deps): bump the production-dependencies group across 1 directory with 10 updates (#381) (de919db8)
+- chore(deps): bump the dev-dependencies group with 4 updates (#378) (821411eb)
+- chore(deps): bump the production-dependencies group with 5 updates (#359) (2ffc5cbe)
+- chore(deps): bump the dev-dependencies group across 1 directory with 2 updates (#358) (4e16df86)
+- chore(deps): bump type-fest from 5.10.0 to 6.0.3 (#360) (ed59857a)
+- chore(deps): bump indent-string from 5.0.0 to 6.0.0 (#361) (d1bc9f45)
+
+### 👥 Contributors
+
+- <a href="https://github.com/andersonviudes"><img src="https://github.com/andersonviudes.png?size=40" width="20" height="20" alt="@andersonviudes"></a> <a href="https://github.com/andersonviudes">@andersonviudes</a>
+
+
 ## v1.2.3 — 2026-11-17
 
 ### 🐛 Bug Fixes
