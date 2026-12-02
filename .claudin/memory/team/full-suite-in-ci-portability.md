@@ -1,6 +1,6 @@
 ---
 name: full-suite-in-ci-portability
-description: CI-only red tests — the triage testing.md does not hold: compare names with main's run, force the leaked state instead of the order (bun ignores argument order), CI=1 for VCR, a PATH check; the STATE.modelStrings provider leak (#341, 11-08); 07-08 → 11-08 history condensed
+description: CI-only red tests — the triage testing.md does not hold: compare names with main's run, force the leaked state instead of the order (bun ignores argument order), CI=1 for VCR, a PATH check; the STATE.modelStrings provider leak (#341, 11-08); WaitFor poll-count budgets (12-02); 07-08 → 11-08 history condensed
 type: project
 ---
 
@@ -46,12 +46,16 @@ reproduce an ordering leak. This memory keeps what that section does not.
   `CLAUDIN_NERD_FONT=1` (`replTestHarness.ts`).
 - **Timing floors on a loaded runner:** WaitFor "settle" asserts ≥2 polls. One read opens the
   stable window and the next closes it, so 2 is the floor.
-- **WaitFor poll cadence in CI (12-02):** a poll cycle costs ~630 ms on the runner (bash spawn
-  plus the 0.2 s interval; 3 polls ≈ 1890 ms) and no poll starts with <250 ms left, so
-  `timeout_s: 2` fits only 3 polls there — many more locally. On PR #384 two new tests asked for
-  4 and >4 polls inside 2 s and went red only in CI. A test that counts polls past three needs a
-  roomier `timeout_s`; one that ends early (match/failing) pays nothing for it, one that runs to
-  the timeout pays it all. The "three identical failures" tests sit at ~1890 of 2000 ms there.
+- **WaitFor poll cadence in CI (12-02):** a poll cycle costs ~630-800 ms on the runner (bash
+  spawn plus the 0.2 s interval) and varies by runner: three polls took 1.57 s on PR #384's
+  green run and up to 2.4 s on main's push run and the release run of the same SHA. On a slow
+  one the third poll starts inside `timeout_s: 2`, exec's own timeout kills it, and the wait
+  ends `timeout` with `polls: 3` — the "three identical failures" tests then read "Expected
+  failing, Received timeout" at ~2004 ms (12 red on main, 7 in the release `validate`). Every
+  WaitFor test that ends on a poll count or a match now gets `timeout_s: 6` (`COUNTED` in
+  `WaitForTool.test.ts`); a passing one ends at its count and pays nothing for it, while a test
+  that expects `timeout` keeps 2 s because it pays the whole budget. A new count-bound test
+  takes the roomy budget too, never the 2 s helper default.
 
 **Latent (green now, may resurface when the order shifts):** getProjectTotals "folds last* from
 a different session" (`user.test.ts` partial-stubs getSessionId), and ProviderManager

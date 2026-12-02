@@ -34,7 +34,8 @@ describe('B4 WaitFor and a poll that can never succeed', () => {
       command: JQ_COMPILE_ERROR,
       until: '^completed',
       interval_s: 0.2,
-      timeout_s: 3,
+      // The three polls that end it took 2.4 s on a CI runner.
+      timeout_s: 6,
       description: 'CI run to finish',
     })
     expect(data.reason as string).toBe('failing')
