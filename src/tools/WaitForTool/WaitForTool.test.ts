@@ -366,7 +366,8 @@ describe('WaitForTool', () => {
       ['unknown command', 'unknown command "rnu" for "gh"'],
       ['jq on the wrong shape', 'jq: error (at <stdin>:0): Cannot iterate over number (1)'],
       ['jq index', 'jq: error (at <stdin>:0): Cannot index string with "status"'],
-      ['jq type error, jq wording', 'jq: error (at <stdin>:1): startswith() requires string inputs'],
+      ['jq type error, jq wording', 'jq: error (at <stdin>:1): number (1) cannot be matched, as it is not a string'],
+      ['jq type error, gojq wording', 'test("success") cannot be applied to: number (1)'],
     ] as const) {
       test(`${name}: ends after three identical failures`, async () => {
         const { data } = await wait(`echo '${error.replaceAll("'", "'\\''")}' >&2; exit 1`)
@@ -388,6 +389,45 @@ describe('WaitForTool', () => {
       const { data } = await wait(`echo 'jq: error (at <stdin>:0): Cannot iterate over null (null)' >&2; exit 5`)
       expect(data.reason).toBe('timeout')
       expect(data.exitCode).toBe(5)
+    }, 10_000)
+
+    // `.conclusion | test("success")` while the run is still going: the field
+    // is null until it is filled in. `requires string inputs` cannot tell a
+    // null from a wrong type, so it never ends a wait.
+    for (const [name, error] of [
+      ['a string function on a null, jq wording', 'jq: error (at <stdin>:1): null (null) cannot be matched, as it is not a string'],
+      ['a string function on a null, gojq wording', 'test("success") cannot be applied to: null (null)'],
+      ["jq's startswith on a non-string", 'jq: error (at <stdin>:1): startswith() requires string inputs'],
+    ] as const) {
+      test(`${name} keeps polling`, async () => {
+        const { data } = await wait(`echo '${error}' >&2; exit 5`)
+        expect(data.reason).toBe('timeout')
+        expect(data.exitCode).toBe(5)
+      }, 10_000)
+    }
+
+    // A counter file lets a poll know how many came before it.
+    const nthPoll = (file: string) => `n=$(cat ${file} 2>/dev/null || echo 0); echo $((n+1)) > ${file}`
+
+    test('two identical failures are not yet failing: the third poll may still answer', async () => {
+      const count = join(dir, 'count')
+      const { data } = await wait(
+        `${nthPoll(count)}; if [ "$n" -ge 2 ]; then echo ok; else echo 'unknown flag: --x' >&2; exit 1; fi`,
+      )
+      expect(data.reason).toBe('match')
+      expect(data.polls).toBe(3)
+    }, 10_000)
+
+    test('a poll that timed out does not count toward failing', async () => {
+      // Exit 143 is how a poll killed for its timeout reports; the first poll
+      // is the one the loop keeps going after. Counted, the wait would end
+      // after the third poll instead of the fourth.
+      const count = join(dir, 'count')
+      const { data } = await wait(
+        `${nthPoll(count)}; echo 'unknown flag: --x' >&2; if [ "$n" -eq 0 ]; then exit 143; fi; exit 1`,
+      )
+      expect(data.reason).toBe('failing')
+      expect(data.polls).toBe(4)
     }, 10_000)
 
     test('a permanent-looking error whose output changes is not the same failure', async () => {

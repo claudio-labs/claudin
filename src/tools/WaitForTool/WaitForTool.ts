@@ -63,10 +63,14 @@ const FAILING_POLLS = 3
 // Errors no later poll can fix: a jq filter that does not compile or does not
 // fit the data's shape (gojq's wording under `gh --jq`, jq's own), a shell
 // syntax error, a missing binary, a flag or subcommand the CLI does not have.
-// Never a refused connection, a missing file or iterating a `null` — the
-// server may come up, the log may appear, the field may be filled in.
+// Never a refused connection, a missing file or a type error whose subject is
+// `null (null)` — the server may come up, the log may appear, the field may be
+// filled in: `.conclusion | test("success")` on a run still going says
+// `null (null) cannot be matched` (jq) or `cannot be applied to: null (null)`
+// (gojq). jq's `startswith() requires string inputs` is left out: it reads
+// the same for a null and for a wrong type, so it cannot say which it is.
 const PERMANENT_FAILURE_RE =
-  /\bcompile error\b|\bcannot be applied to\b|\brequires string inputs\b|\bcannot be matched, as it is not a string\b|\bcannot iterate over (?!null\b)|\bcannot index\b|\bsyntax error near unexpected token\b|\bcommand not found\b|\bunknown flag\b|\bunknown command\b/i
+  /\bcompile error\b|\bcannot be applied to: (?!null \(null\))|(?<!null \(null\) )\bcannot be matched, as it is not a string\b|\bcannot iterate over (?!null\b)|\bcannot index\b|\bsyntax error near unexpected token\b|\bcommand not found\b|\bunknown flag\b|\bunknown command\b/i
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
@@ -248,7 +252,7 @@ export const WaitForTool = buildTool({
   },
 
   async prompt() {
-    return `Run a shell command repeatedly until its output matches a regex (\`until\`), stops changing for \`settle_s\` seconds, or \`timeout_s\` elapses — then return the final output once. Use it instead of \`sleep N && check\` polling loops (a tmux pane, a task output file, a health endpoint, a build log): one call replaces every poll turn. Prefer \`until\` over settling whenever you know what you are waiting for. \`setup\` runs once before the first poll (e.g. sending keys to tmux).`
+    return `Run a shell command repeatedly until its output matches a regex (\`until\`), stops changing for \`settle_s\` seconds, or \`timeout_s\` elapses — then return the final output once. Use it instead of \`sleep N && check\` polling loops (a tmux pane, a task output file, a health endpoint, a build log): one call replaces every poll turn. Prefer \`until\` over settling whenever you know what you are waiting for. \`setup\` runs once before the first poll (e.g. sending keys to tmux). A wait ends early (\`failing\`) when the command keeps failing with an error waiting cannot fix — a jq filter that does not compile, a missing command, an unknown flag.`
   },
 
   get inputSchema(): InputSchema {
