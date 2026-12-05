@@ -41,7 +41,7 @@ const START = new Date('2026-12-05T12:00:00Z').getTime()
 const KILLSWITCH = 'CLAUDIN_DISABLE_CONTAINER_PANEL'
 
 type FakeWatcher = { opts: ContainerWatcherOptions; stopped: boolean }
-type IdleCheck = { fn: () => void; handle: ReturnType<typeof setInterval>; cleared: boolean }
+type IdleCheck = { fn: () => void; handle: unknown; cleared: boolean; clear: () => void }
 type Ctl = { store: AppStateStore; setEnabled: (enabled: boolean) => void }
 type Mounted = { ctl: Ctl; dispose: () => Promise<void> }
 
@@ -153,7 +153,9 @@ beforeEach(() => {
     ...args: unknown[]
   ) => {
     const handle = realSetInterval(fn, ms, ...args)
-    if (ms === IDLE_CHECK_MS) idleChecks.push({ fn, handle, cleared: false })
+    if (ms === IDLE_CHECK_MS) {
+      idleChecks.push({ fn, handle, cleared: false, clear: () => realClearInterval(handle) })
+    }
     return handle
   }) as typeof setInterval)
   spyOn(globalThis, 'clearInterval').mockImplementation(((
@@ -168,7 +170,7 @@ afterEach(async () => {
   // Unmount while the spies are still in place, so every interval the hook
   // armed is cleared through the real clearInterval before it is handed back.
   for (const m of mounted.splice(0)) await m.dispose()
-  for (const check of idleChecks) realClearInterval(check.handle)
+  for (const check of idleChecks) check.clear()
   mock.restore()
   setSystemTime()
 })
