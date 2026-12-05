@@ -270,6 +270,25 @@ describe('useContainerStatus — idle', () => {
     tickIdleCheck()
     expect(watchers[0]!.stopped).toBe(true)
   })
+
+  test('starts watching again on the first input after an idle stop', async () => {
+    const m = await mount()
+    advanceTo(HOUR)
+    tickIdleCheck()
+    expect(watchers[0]!.stopped).toBe(true)
+
+    userTypesAt(HOUR + 5 * MINUTE)
+    tickIdleCheck()
+
+    expect(watchers).toHaveLength(2)
+    expect(watchers[1]!.stopped).toBe(false)
+    expect(watchers[1]!.opts.cwd).toBe(getCwd())
+    // The new watcher feeds the same rows: a stack brought up while the panel
+    // slept shows up once the user is back.
+    watchers[1]!.opts.onSnapshot([containerInfo({ id: 'after-idle-row' })])
+    await settle()
+    expect(containerRows(m.ctl.store).map(r => r.container.id)).toEqual(['after-idle-row'])
+  })
 })
 
 describe('useContainerStatus — docker unusable', () => {
