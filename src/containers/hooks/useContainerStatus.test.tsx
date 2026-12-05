@@ -289,6 +289,30 @@ describe('useContainerStatus — idle', () => {
     await settle()
     expect(containerRows(m.ctl.store).map(r => r.container.id)).toEqual(['after-idle-row'])
   })
+
+  test('stays stopped while the user is still away', async () => {
+    await mount()
+    advanceTo(HOUR)
+    tickIdleCheck()
+    advanceTo(3 * HOUR)
+    tickIdleCheck()
+    tickIdleCheck()
+
+    expect(watchers).toHaveLength(1)
+    expect(watchers[0]!.stopped).toBe(true)
+  })
+
+  test('unmount stops the watcher that came back after an idle stop', async () => {
+    const m = await mount()
+    advanceTo(HOUR)
+    tickIdleCheck()
+    userTypesAt(HOUR + MINUTE)
+    tickIdleCheck()
+
+    await m.dispose()
+    expect(watchers[1]!.stopped).toBe(true)
+    expect(idleChecks.every(c => c.cleared)).toBe(true)
+  })
 })
 
 describe('useContainerStatus — docker unusable', () => {
@@ -300,6 +324,17 @@ describe('useContainerStatus — docker unusable', () => {
     await settle()
     m.ctl.setEnabled(true)
     await settle()
+
+    expect(watchers).toHaveLength(1)
+  })
+
+  test('after docker reports itself unusable, input after an idle stop starts no new watcher', async () => {
+    await mount()
+    watchers[0]!.opts.onDisabled('the docker daemon is not running')
+    advanceTo(HOUR)
+    tickIdleCheck()
+    userTypesAt(HOUR + MINUTE)
+    tickIdleCheck()
 
     expect(watchers).toHaveLength(1)
   })
