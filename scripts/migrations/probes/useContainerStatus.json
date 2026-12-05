@@ -1,0 +1,93 @@
+{
+  "test": [
+    "src/containers/hooks/useContainerStatus.test.tsx"
+  ],
+  "source": "src/containers/hooks/useContainerStatus.ts",
+  "probes": [
+    {
+      "name": "the watcher is scoped to the session cwd",
+      "find": "    const cwd = getCwd()\n",
+      "replace": "    const cwd = '/'\n"
+    },
+    {
+      "name": "the killswitch starts nothing",
+      "find": "    if (isContainerPanelDisabled()) return\n",
+      "replace": ""
+    },
+    {
+      "name": "a disabled hook starts nothing",
+      "find": "    if (!enabled) return\n",
+      "replace": ""
+    },
+    {
+      "name": "a snapshot is folded into AppState",
+      "find": "        onSnapshot: containers => {\n",
+      "replace": "        onSnapshot: containers => {\n          if (containers) return\n"
+    },
+    {
+      "name": "the rows know which containers this session started",
+      "find": "            getContainersStartedByUs(),\n",
+      "replace": "            new Set<string>(),\n"
+    },
+    {
+      "name": "docker reporting itself unusable is remembered",
+      "find": "          disabledRef.current = true\n",
+      "replace": ""
+    },
+    {
+      "name": "a remembered unusable docker gates the next mount",
+      "find": "    if (disabledRef.current) return\n",
+      "replace": ""
+    },
+    {
+      "name": "an hour without input stops the watcher",
+      "find": "        watcher.stop()\n        watcher = null\n",
+      "replace": "        watcher = null\n"
+    },
+    {
+      "name": "the idle threshold is an hour, not less",
+      "find": "const idle = Date.now() - getLastInteractionTime() >= IDLE_STOP_MS",
+      "replace": "const idle = Date.now() - getLastInteractionTime() >= IDLE_STOP_MS / 2"
+    },
+    {
+      "name": "the idle threshold is an hour, not more",
+      "find": "const idle = Date.now() - getLastInteractionTime() >= IDLE_STOP_MS",
+      "replace": "const idle = Date.now() - getLastInteractionTime() >= 2 * IDLE_STOP_MS"
+    },
+    {
+      "name": "input after an idle stop starts a new watcher",
+      "find": "        watcher = start()\n      }\n",
+      "replace": "      }\n"
+    },
+    {
+      "name": "the idle check outlives the stop (the old bug)",
+      "find": "        watcher.stop()\n        watcher = null\n",
+      "replace": "        watcher.stop()\n        watcher = null\n        clearInterval(idleTimer)\n"
+    },
+    {
+      "name": "no second watcher while the user is still away",
+      "find": "} else if (!idle && !watcher && !disabledRef.current) {",
+      "replace": "} else if (!watcher && !disabledRef.current) {"
+    },
+    {
+      "name": "no second watcher while one is running",
+      "find": "} else if (!idle && !watcher && !disabledRef.current) {",
+      "replace": "} else if (!idle && !disabledRef.current) {"
+    },
+    {
+      "name": "a remembered unusable docker gates the restart",
+      "find": "} else if (!idle && !watcher && !disabledRef.current) {",
+      "replace": "} else if (!idle && !watcher) {"
+    },
+    {
+      "name": "unmount stops the watcher",
+      "find": "      clearInterval(idleTimer)\n      watcher?.stop()\n",
+      "replace": "      clearInterval(idleTimer)\n"
+    },
+    {
+      "name": "unmount clears the idle check",
+      "find": "      clearInterval(idleTimer)\n      watcher?.stop()\n",
+      "replace": "      watcher?.stop()\n"
+    }
+  ]
+}
