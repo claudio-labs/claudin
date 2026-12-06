@@ -226,7 +226,7 @@ export function renderTeamCategoriesXml(): string[] {
  * memory's `description:` (derivedIndex.ts).
  */
 export const INDEX_LINE_RULE =
-  'No memory needs an index line: each `MEMORY.md` lists its memories from their `description:`, so write that as one line, the gist first, under ~150 characters. A `MEMORY.md` keeps only what is curated — a grouping, a section heading — never a memory\'s content.'
+  'No memory needs an index line: each `MEMORY.md` lists its memories from their `description:`, so write that as one line, the gist first, under ~100 characters. A `MEMORY.md` keeps only what is curated — a grouping, a section heading — never a memory\'s content.'
 
 /**
  * Where each type of memory goes — stated here, and only here. Both system

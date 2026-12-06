@@ -125,7 +125,7 @@ describe('the write notes through the session dirs', () => {
     const long = memory(['name: runtime-deps-review', `description: ${'new runtime dependencies need a review '.repeat(5)}`, 'type: project'])
     const notes = memoryWriteNotes(join(teamDir, 'runtime-deps-review.md'), fresh(long))
     expect(notes).toHaveLength(1)
-    expect(notes[0]).toContain('cut at 150 characters')
+    expect(notes[0]).toContain('cut at 100 characters')
   })
 
   describe('a merge that drops a fact', () => {

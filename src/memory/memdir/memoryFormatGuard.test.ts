@@ -355,14 +355,14 @@ describe('descriptionNoteIn', () => {
   const note = (rel: string, content: string | null, isNew = true) => descriptionNoteIn(DIRS, `${AUTO}${rel}`, { content, isNew })
 
   test('a new memory whose description runs past the cut gets the note, with its length', () => {
-    const text = note('uses-pnpm.md', withDescription('x'.repeat(151)))
-    expect(text).toContain("`uses-pnpm.md`'s `description:` is its line in the memory index, cut at 150 characters — this one is 151")
+    const text = note('uses-pnpm.md', withDescription('x'.repeat(101)))
+    expect(text).toContain("`uses-pnpm.md`'s `description:` is its line in the memory index, cut at 100 characters — this one is 101")
     expect(text).toContain('Put the gist first')
     expect(note('team/decisions/drop-cache.md', withDescription('x'.repeat(200)))).toContain('`decisions/drop-cache.md`')
   })
 
   test('one at the cut, an existing file, an unknown content, an index or a file outside memory gets none', () => {
-    expect(note('uses-pnpm.md', withDescription('x'.repeat(150)))).toBeNull()
+    expect(note('uses-pnpm.md', withDescription('x'.repeat(100)))).toBeNull()
     expect(note('uses-pnpm.md', withDescription('x'.repeat(200)), false)).toBeNull()
     expect(note('uses-pnpm.md', null)).toBeNull()
     expect(note('MEMORY.md', withDescription('x'.repeat(200)))).toBeNull()
@@ -433,7 +433,7 @@ describe('the wrappers, on the session dirs', () => {
   test('the notes of a new memory never ask for an index line', () => {
     const notes = memoryWriteNotes(probe(), { content: fromTemplate('feedback'), isNew: true })
     expect(notes.join('\n')).not.toContain('index yet')
-    expect(memoryWriteNotes(probe(), { content: withDescription('z'.repeat(180)), isNew: true })[0]).toContain('cut at 150 characters')
+    expect(memoryWriteNotes(probe(), { content: withDescription('z'.repeat(180)), isNew: true })[0]).toContain('cut at 100 characters')
   })
 })
 
