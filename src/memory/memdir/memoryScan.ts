@@ -27,8 +27,7 @@ const FRONTMATTER_MAX_LINES = 30
 /**
  * Scan a memory directory for .md files, read their frontmatter, and return
  * a header list sorted newest-first (capped at MAX_MEMORY_FILES). Used by
- * extractMemories (pre-injects the listing so the extraction agent doesn't
- * spend a turn on `ls`) and the /memory browser.
+ * the /memory browser and the dream digest.
  *
  * Single-pass: readFileInRange stats internally and returns mtimeMs, so we
  * read-then-sort rather than stat-sort-read. For the common case (N ≤ 200)
@@ -39,9 +38,9 @@ const FRONTMATTER_MAX_LINES = 30
  * dir's, without the team dir nested in it, whose files would otherwise
  * count against the cap.
  *
- * `limit` is the cap, MAX_MEMORY_FILES by default — the extraction
- * manifest's budget. The dream digest lifts it: a memory past its
- * `expires:` date is likelier among the oldest files the cap would drop.
+ * `limit` is the cap, MAX_MEMORY_FILES by default. The dream digest lifts
+ * it: a memory past its `expires:` date is likelier among the oldest files
+ * the cap would drop.
  */
 export async function scanMemoryFiles(
   memoryDir: string,
@@ -97,21 +96,4 @@ export async function scanMemoryFiles(
   } catch {
     return []
   }
-}
-
-/**
- * Format memory headers as a text manifest: one line per file with
- * [type] filename (timestamp): description. Used by both the recall
- * selector prompt and the extraction-agent prompt.
- */
-export function formatMemoryManifest(memories: MemoryHeader[]): string {
-  return memories
-    .map(m => {
-      const tag = m.type ? `[${m.type}] ` : ''
-      const ts = new Date(m.mtimeMs).toISOString()
-      return m.description
-        ? `- ${tag}${m.filename} (${ts}): ${m.description}`
-        : `- ${tag}${m.filename} (${ts})`
-    })
-    .join('\n')
 }

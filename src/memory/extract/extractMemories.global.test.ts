@@ -8,7 +8,6 @@ import { getTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
 import { getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
 import { withoutTrailingSep } from 'src/memory/memdir/memoryScopes.js'
 import {
-  existingMemoryManifest,
   hasMemoryWritesSince,
   memoryCountsOf,
 } from 'src/memory/extract/extractMemories.js'
@@ -227,27 +226,5 @@ describe('the forks and the global memory', () => {
       ]),
     ).toEqual({ global: 2, private: 2, team: 1 })
     expect(memoryCountsOf([])).toEqual({})
-  })
-
-  test('the manifest lists each directory under its own name', async () => {
-    writeFileSync(join(memDir, 'project-pnpm.md'), '---\nname: pnpm\ndescription: this repo uses pnpm\ntype: project\n---\nx\n')
-    writeFileSync(join(globalDir, 'user-language.md'), '---\nname: lang\ndescription: answers in pt-BR\ntype: user\n---\nx\n')
-
-    const dirs = getMemoryDirs()
-    expect(dirs.map(d => d.scope)).toEqual(['global', 'private', 'team'])
-    const manifest = await existingMemoryManifest(dirs)
-    // Global first (MEMORY_SCOPES order); the team dir is inside the private
-    // one, so the private scan covers it and it gets no list of its own.
-    expect(manifest.split('\n')[0]).toBe(`In the global dir \`${globalDir}\`:`)
-    expect(manifest).toContain(`In the private dir \`${memDir}\`:`)
-    expect(manifest).not.toContain('In the team dir')
-    expect(manifest).toContain('[project] project-pnpm.md')
-    expect(manifest.indexOf('[user] user-language.md')).toBeLessThan(manifest.indexOf('In the private dir'))
-    expect(manifest.indexOf('[project] project-pnpm.md')).toBeGreaterThan(manifest.indexOf('In the private dir'))
-
-    // Without the global dir, the manifest is the one that always shipped.
-    const own = await existingMemoryManifest(dirs.filter(d => d.scope !== 'global'))
-    expect(own).not.toContain('In ')
-    expect(own).toContain('[project] project-pnpm.md')
   })
 })

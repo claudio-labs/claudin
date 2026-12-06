@@ -97,7 +97,6 @@ let turnActive = false
 function fakeDeps(over: Partial<ExtractMemoriesDeps> & { written?: string[] } = {}) {
   const forks: Fork[] = []
   const deps: ExtractMemoriesDeps = {
-    existingMemoryManifest: async () => '- existing.md',
     notifyMemorySaved: () => true,
     cursors,
     sessionId: () => 'session-1',
@@ -142,7 +141,7 @@ describe('an extraction', () => {
     await executeExtractMemories(contextOf(messages))
     expect(forks).toHaveLength(1)
     expect(promptOf(forks[0]!)).toContain('~4 messages')
-    expect(promptOf(forks[0]!)).toContain('- existing.md')
+    expect(promptOf(forks[0]!)).not.toContain('## Existing memory files')
     expect(forks[0]!.querySource).toBe('extract_memories')
 
     messages.push(...conversation('c'), ...conversation('d'))

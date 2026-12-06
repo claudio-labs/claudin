@@ -231,33 +231,33 @@ describe('TEAM_CATEGORIES', () => {
 
 describe('extraction prompts', () => {
   test('the extraction prompt ships the team categories and `paths:`', () => {
-    const prompt = buildExtractCombinedPrompt(12, '')
+    const prompt = buildExtractCombinedPrompt(12)
     expect(prompt).toContain('`paths:`')
     expect(prompt).toContain('## Team categories')
     expect(prompt).toContain(typesSectionCombined(false).join('\n'))
   })
 
   test('the extraction prompt asks for expires: on a fact with a natural end, and says it is never deleted for it', () => {
-    const prompt = buildExtractCombinedPrompt(12, '')
+    const prompt = buildExtractCombinedPrompt(12)
     expect(prompt).toContain('gets `expires: YYYY-MM-DD` in its frontmatter, the last day it holds')
     expect(prompt).toContain('flagged for re-verification, never deleted')
   })
 
   test('with the global dir it takes the global scopes and says where each memory goes', () => {
     const GLOBAL = '/home/u/.claudin/memory/'
-    const prompt = buildExtractCombinedPrompt(12, '', undefined, GLOBAL)
+    const prompt = buildExtractCombinedPrompt(12, undefined, GLOBAL)
     expect(prompt).toContain(typesSectionCombined(true).join('\n'))
     expect(prompt).toContain(`global — \`${GLOBAL}\` — private, team root`)
     expect(prompt).toContain(`${INDEX_LINE_RULE} All three indexes are loaded into your system prompt`)
     expect(prompt).toContain('never to a global memory')
-    expect(buildExtractCombinedPrompt(12, '')).not.toContain('never to a global memory')
+    expect(buildExtractCombinedPrompt(12)).not.toContain('never to a global memory')
   })
 
   test('the extraction hands it the dir', () => {
     // Asserted on the SOURCE: the extraction needs a forked agent.
     const extract = readFileSync(new URL('../extract/extractMemories.ts', import.meta.url), 'utf8')
     expect(extract).toContain("const globalDir = getMemoryDir('global')?.root ?? null")
-    expect(extract.match(/loopHint,\n\s+globalDir,\n/g)).toHaveLength(1)
+    expect(extract).toContain('buildExtractCombinedPrompt(newMessageCount, loopHint, globalDir)')
   })
 })
 
@@ -354,13 +354,13 @@ describe('the system prompts render typeScope(type, hasGlobal) for every type', 
 
 describe('the extraction prompt and the global dir', () => {
   test('with it, says the global dir only takes additions — the gate refuses the rest', () => {
-    const prompt = buildExtractCombinedPrompt(12, '', undefined, '/home/u/.claudin/memory/')
+    const prompt = buildExtractCombinedPrompt(12, undefined, '/home/u/.claudin/memory/')
     expect(prompt).toContain('add a memory there, or add to one, but never delete, shrink or rewrite one — a write that does is refused')
     expect(prompt).toContain('- Update or remove memories that turn out to be wrong or outdated (in the private and team dirs)')
   })
 
   test('without it, neither line', () => {
-    const prompt = buildExtractCombinedPrompt(12, '')
+    const prompt = buildExtractCombinedPrompt(12)
     expect(prompt).not.toContain('never delete, shrink or rewrite')
     expect(prompt).toContain('- Update or remove memories that turn out to be wrong or outdated\n')
   })

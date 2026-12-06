@@ -184,8 +184,12 @@ describe('R8 a paths: memory inside a team subject still loads on demand', () =>
 })
 
 describe('R9 the extraction is not handed a manifest of every memory', () => {
-  test('the extraction prompt carries no list of existing memory files', () => {
-    expect(buildExtractCombinedPrompt(5, '- [feedback] a.md (2026-12-01T00:00:00.000Z): a')).not.toContain('## Existing memory files')
+  test('the extraction prompt carries no list of existing memory files, and no deps build one', async () => {
+    // Red on main through the old signature, which took the list as its second argument
+    expect(buildExtractCombinedPrompt(5)).not.toContain('## Existing memory files')
+    const extraction = await import('src/memory/extract/extractMemories.js')
+    expect(Object.keys(extraction)).not.toContain('existingMemoryManifest')
+    expect(Object.keys(extraction.defaultExtractMemoriesDeps)).not.toContain('existingMemoryManifest')
   })
 })
 
