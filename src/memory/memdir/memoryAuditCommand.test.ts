@@ -125,6 +125,19 @@ describe('formatMemoryAudit', () => {
     ])
   })
 
+  test('code drift and an index near its cap are listed with what to do, and never fail the audit', () => {
+    const findings = [
+      { kind: 'code-drift' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/c.md', missing: ['src/gone.ts'] },
+      { kind: 'index-over-cap' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 24_977, lines: 199, shortened: 0, near: true },
+    ]
+    const { output, exitCode } = formatMemoryAudit({ files: 5, findings }, CWD)
+    expect(exitCode).toBe(0)
+    expect(output.split('\n').slice(1)).toEqual([
+      '.claudin/memory/team/c.md: cites `src/gone.ts`, which the repository no longer has — re-verify it, then fix it or retire it',
+      '.claudin/memory/team/MEMORY.md: 199 lines, 24977 bytes as it loads — near the index cap',
+    ])
+  })
+
   test('--json carries the same findings and the same exit code', () => {
     const { output, exitCode } = formatMemoryAudit({ files: 3, findings: [secret] }, CWD, { json: true })
     expect(exitCode).toBe(1)

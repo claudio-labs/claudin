@@ -28,6 +28,9 @@
  * oversized memories — each with what the dream does about it.
  * And, once the team files its knowledge by subject (derivedIndex.ts), the
  * team memories still outside a subject, for the dream to move.
+ * And, from one `git log`, the team memories whose cited code changed after
+ * they were last committed (codeChangedSince), the oldest first and capped:
+ * the dream re-verifies a few a run.
  *
  * buildDreamDigest is pure over injected inputs and capped so the digest stays
  * a few KB; collectDreamDigest is the I/O half, and each source that fails to
@@ -35,12 +38,13 @@
  */
 
 import { readdir, readFile, stat } from 'fs/promises'
-import { join } from 'path'
+import { join, relative } from 'path'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
 import { readMemoryWrites } from 'src/memory/autoDream/memoryWrites.js'
 import { declaredSubjects, indexedMemoriesOnDisk, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
 import { getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
-import { auditHygiene, auditLinks } from 'src/memory/memdir/memoryAudit.js'
+import { auditHygiene, auditLinks, codeContextOf, readMemoryFiles } from 'src/memory/memdir/memoryAudit.js'
+import { codePaths, memoryFacts } from 'src/memory/memdir/memoryFacts.js'
 import { isExpired, localDay } from 'src/memory/memdir/memoryExpires.js'
 import { type HygieneFinding, isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 import type { LinkFinding } from 'src/memory/memdir/memoryLinks.js'
@@ -72,6 +76,12 @@ type DigestExpired = { path: string; expires: string }
 /** The team's subjects, and its memories still filed outside them (relative to the team dir). */
 export type TeamLayout = { teamRoot: string; subjects: string[]; unsorted: string[] }
 
+/** A team memory whose cited code changed after the memory was last committed. */
+export type CodeChange = { path: string; changed: string[] }
+
+/** How many changed-code memories one dream is handed: each costs it a look at the code. */
+export const CODE_CHANGES_PER_RUN = 8
+
 export type DreamDigestInputs = {
   sinceMs: number
   plans: DigestPlan[]
@@ -89,6 +99,8 @@ export type DreamDigestInputs = {
   links?: LinkFinding[]
   /** The team memories to file by subject; absent when the team has no subject. */
   layout?: TeamLayout
+  /** Team memories whose cited code changed since (codeChangedSince); with hygiene only. */
+  codeChanges?: CodeChange[]
   /** What a memory path is shown relative to (relativeIfInside). */
   cwd: string
 }
@@ -331,9 +343,13 @@ export function buildDreamDigest(
     if (left > 0) out.push(`…and ${left} more.`)
   }
 
-  const hygiene = [...(inputs.hygiene ?? []), ...(inputs.hygiene ? (inputs.links ?? []) : [])]
+  const codeChanges: Array<CodeChange & { kind: 'code-changed' }> = inputs.hygiene
+    ? (inputs.codeChanges ?? []).map(change => ({ kind: 'code-changed' as const, ...change }))
+    : []
+  const hygiene = [...(inputs.hygiene ?? []), ...(inputs.hygiene ? (inputs.links ?? []) : []), ...codeChanges]
   if (hygiene.length > 0) {
     const rel = (path: string) => `\`${relativeIfInside(path, inputs.cwd)}\``
+    const paths = (list: readonly string[]) => list.map(p => `\`${p}\``).join(', ')
     const lines = hygiene.map(f => {
       switch (f.kind) {
         case 'near-duplicate':
@@ -350,6 +366,10 @@ export function buildDreamDigest(
           return `- broken link: ${rel(f.path)} (${f.scope}) links \`${f.target}\`, which no reader of it has`
         case 'duplicate-name':
           return `- duplicate name: ${rel(f.path)} (${f.scope}) shares \`name: ${f.name}\` with another memory of its directory`
+        case 'code-drift':
+          return `- code gone: ${rel(f.path)} (${f.scope}) cites ${paths(f.missing)}, which the repository no longer has`
+        case 'code-changed':
+          return `- code changed: ${rel(f.path)} (team) cites ${paths(f.changed)}, changed after the memory was last committed`
       }
     })
     const { kept, left } = takeUnderCap(lines, caps.hygieneChars)
@@ -389,6 +409,8 @@ export type DreamDigestDeps = {
   listHygieneFindings?(): Promise<HygieneFinding[]>
   /** What the structural pass finds (memoryLinks.ts); absent, none. */
   listLinkFindings?(): Promise<LinkFinding[]>
+  /** The team memories whose cited code changed after them (codeChangedSince); absent, none. */
+  listCodeChanges?(): Promise<CodeChange[]>
   /** The team's subjects and what is still filed outside them; absent or null, none. */
   listTeamLayout?(): Promise<TeamLayout | null>
 }
@@ -446,6 +468,67 @@ async function commitSubjectsFromGit(sinceMs: number): Promise<string[]> {
   return stdout.split('\n').filter(line => line.trim().length > 0)
 }
 
+const COMMIT_MARK = '\u0000'
+
+/** `git log --format=%x00%ct --name-only` as commits, newest first: when, and which files. */
+export function parseNameLog(stdout: string): Array<{ ts: number; files: string[] }> {
+  return stdout
+    .split(COMMIT_MARK)
+    .map(chunk => chunk.split('\n').map(line => line.trim()).filter(Boolean))
+    .filter(lines => lines.length > 0)
+    .map(([ts, ...files]) => ({ ts: Number(ts), files }))
+}
+
+/**
+ * The team memories whose cited code changed after the memory itself was
+ * last committed, from commits newest first. A cited directory changes with
+ * any file under it. A memory with no commit in the log is older than the
+ * log, so any change to its code counts. The oldest memories first, `cap` of
+ * them. Pure.
+ */
+export function codeChangedSince(
+  commits: ReadonlyArray<{ ts: number; files: readonly string[] }>,
+  memories: ReadonlyArray<{ path: string; rel: string; cited: readonly string[] }>,
+  cap: number,
+): CodeChange[] {
+  const latest = new Map<string, number>()
+  for (const commit of commits) for (const file of commit.files) if (!latest.has(file)) latest.set(file, commit.ts)
+  const lastChange = (cited: string): number => {
+    const dir = cited.endsWith('/') ? cited : `${cited}/`
+    let ts = latest.get(cited) ?? -Infinity
+    for (const [file, when] of latest) if (when > ts && file.startsWith(dir)) ts = when
+    return ts
+  }
+  return memories
+    .map(memory => {
+      const written = latest.get(memory.rel) ?? -Infinity
+      return { path: memory.path, written, changed: memory.cited.filter(cited => lastChange(cited) > written) }
+    })
+    .filter(memory => memory.changed.length > 0)
+    .sort((a, b) => a.written - b.written)
+    .slice(0, cap)
+    .map(({ path, changed }) => ({ path, changed }))
+}
+
+/** The team memories whose existing cited code changed after them, from one `git log` of the last 180 days. */
+async function codeChangesFromGit(): Promise<CodeChange[]> {
+  const team = getMemoryDirs().find(dir => dir.scope === 'team')
+  if (!team) return []
+  const code = codeContextOf()
+  const memories = (await readMemoryFiles([team]))
+    .filter(file => !file.path.endsWith('/MEMORY.md'))
+    .map(file => ({
+      path: file.path,
+      rel: relative(code.repoRoot, file.path),
+      cited: codePaths(memoryFacts(file.content).spans, code.topDirs).filter(path => code.exists(join(code.repoRoot, path))),
+    }))
+    .filter(memory => memory.cited.length > 0)
+  if (memories.length === 0) return []
+  const { stdout, code: exit } = await execFileNoThrow('git', ['-C', code.repoRoot, 'log', '--since=180.days', '--format=%x00%ct', '--name-only'])
+  if (exit !== 0) return []
+  return codeChangedSince(parseNameLog(stdout), memories, CODE_CHANGES_PER_RUN)
+}
+
 async function memoryHeadersOnDisk(): Promise<MemoryHeader[]> {
   const signal = new AbortController().signal
   const headers: MemoryHeader[] = []
@@ -476,6 +559,7 @@ const defaultDreamDigestDeps: DreamDigestDeps = {
   listMemoryHeaders: memoryHeadersOnDisk,
   listHygieneFindings: () => auditHygiene(getMemoryDirs()),
   listLinkFindings: () => auditLinks(getMemoryDirs()),
+  listCodeChanges: codeChangesFromGit,
   listTeamLayout: teamLayoutOnDisk,
 }
 
@@ -498,13 +582,14 @@ export async function collectDreamDigest(
   deps: DreamDigestDeps = defaultDreamDigestDeps,
 ): Promise<string> {
   const hygieneOn = isMemoryHygieneEnabled()
-  const [plans, sessions, commitSubjects, headers, hygiene, links, layouts] = await Promise.all([
+  const [plans, sessions, commitSubjects, headers, hygiene, links, codeChanges, layouts] = await Promise.all([
     orEmpty(deps.listPlans(sinceMs)),
     orEmpty(deps.listSessions(sessionIds)),
     orEmpty(deps.commitSubjectsSince(sinceMs)),
     orEmpty(deps.listMemoryHeaders()),
     hygieneOn && deps.listHygieneFindings ? orEmpty(deps.listHygieneFindings()) : Promise.resolve([]),
     hygieneOn && deps.listLinkFindings ? orEmpty(deps.listLinkFindings()) : Promise.resolve([]),
+    hygieneOn && deps.listCodeChanges ? orEmpty(deps.listCodeChanges()) : Promise.resolve([]),
     // Moving a memory is a prune Patch: only a dream with hygiene on can do it
     hygieneOn && deps.listTeamLayout ? orEmpty(deps.listTeamLayout().then(layout => (layout ? [layout] : []))) : Promise.resolve([]),
   ])
@@ -520,7 +605,7 @@ export async function collectDreamDigest(
     commitSubjects,
     expired,
     changedMemories,
-    ...(hygieneOn ? { hygiene, links } : {}),
+    ...(hygieneOn ? { hygiene, links, codeChanges } : {}),
     ...(layouts[0] ? { layout: layouts[0] } : {}),
     cwd: getOriginalCwd(),
   })

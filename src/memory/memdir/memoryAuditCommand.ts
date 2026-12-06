@@ -8,7 +8,7 @@
  */
 import { existsSync } from 'fs'
 import { join } from 'path'
-import { auditFails, auditMemoryDirs, type MemoryAudit } from 'src/memory/memdir/memoryAudit.js'
+import { auditFails, auditMemoryDirs, codeContextOf, type MemoryAudit } from 'src/memory/memdir/memoryAudit.js'
 import { getMemoryDirs, type MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME } from 'src/memory/memdir/memoryScopes.js'
 import { committedTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
@@ -55,6 +55,8 @@ function findingLine(finding: MemoryAudit['findings'][number], cwd: string): str
       return `${path}: contradicts ${finding.targets.join(', ')} — reconcile them, then remove the key`
     case 'index-over-cap':
       return `${path}: ${finding.lines} lines, ${finding.bytes} bytes as it loads — ${finding.near ? 'near' : 'over'} the index cap${finding.shortened ? `, ${finding.shortened} entries load without their hook` : ''}`
+    case 'code-drift':
+      return `${path}: cites ${finding.missing.map(p => `\`${p}\``).join(', ')}, which the repository no longer has — re-verify it, then fix it or retire it`
     case 'oversize':
       return `${path}: ${Math.round(finding.bytes / 1024)} KB, read whole on every recall — keep the rule short, link the history`
   }
@@ -99,7 +101,8 @@ export async function memoryAuditHandler(options: MemoryAuditOptions): Promise<n
     const gitRoot = findCanonicalGitRoot(getCwd())
     const committed = gitRoot === null ? null : committedTeamMemPath(gitRoot)
     const dirs = auditDirsFor(getMemoryDirs(), committed !== null && existsSync(committed) ? committed : null)
-    const audit = dirs.length === 0 ? null : await auditMemoryDirs(dirs)
+    // The code a memory cites is looked for in the repository the audit runs in
+    const audit = dirs.length === 0 ? null : await auditMemoryDirs(dirs, undefined, undefined, gitRoot === null ? undefined : codeContextOf(gitRoot))
     const { output, exitCode } = formatMemoryAudit(audit, getCwd(), options)
     // biome-ignore lint/suspicious/noConsole:: intentional console output
     console.log(output)

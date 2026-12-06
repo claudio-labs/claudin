@@ -127,6 +127,27 @@ describe('findHygieneFindings', () => {
     expect(found).toEqual([{ kind: 'index-over-cap', scope: 'team', path: `${TEAM}MEMORY.md`, bytes: expect.any(Number), lines: 185, shortened: 0, near: true }])
   })
 
+  test('a team or private memory citing code the repository no longer has is code drift; a global one is never checked', () => {
+    const code = { repoRoot: '/repo', topDirs: new Set(['src']), exists: (abs: string) => abs === '/repo/src/kept.ts' }
+    const cites = (name: string) => memory([`name: ${name}`, `description: ${name}`, 'type: project'], 'Lives in `src/gone.ts:3`, beside `src/kept.ts` and `application/json`.')
+    const found = findHygieneFindings(
+      [
+        file('team', `${TEAM}a.md`, cites('a')),
+        file('private', `${PRIVATE}b.md`, cites('b')),
+        file('global', `${GLOBAL}c.md`, cites('c')),
+        file('team', `${TEAM}MEMORY.md`, '- [A](a.md) — `src/gone.ts`'),
+      ],
+      dirs,
+      code,
+    ).filter(f => f.kind === 'code-drift')
+    expect(found).toEqual([
+      { kind: 'code-drift', scope: 'team', path: `${TEAM}a.md`, missing: ['src/gone.ts'] },
+      { kind: 'code-drift', scope: 'private', path: `${PRIVATE}b.md`, missing: ['src/gone.ts'] },
+    ])
+    // Without a repository to look in, nothing is judged
+    expect(findHygieneFindings([file('team', `${TEAM}a.md`, cites('a'))], dirs).some(f => f.kind === 'code-drift')).toBe(false)
+  })
+
   test('a memory past OVERSIZE_BYTES is oversize; an index is never one', () => {
     const big = memory(['name: big', 'description: a profile', 'type: feedback'], 'x'.repeat(OVERSIZE_BYTES))
     const found = findHygieneFindings([file('private', `${PRIVATE}big.md`, big)], dirs)

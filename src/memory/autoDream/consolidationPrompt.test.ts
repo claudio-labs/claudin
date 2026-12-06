@@ -42,6 +42,12 @@ describe('buildConsolidationPrompt', () => {
     )
   })
 
+  test('re-verifies a memory whose cited code is gone or changed, and keeps a recorded removal', () => {
+    const prompt = buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')
+    expect(prompt).toContain('- A memory the digest lists as citing code that is gone or changed: read the code as it is now.')
+    expect(prompt).toContain('A memory that records a removal on purpose — what was deleted, and why — stays as it is')
+  })
+
   test('a drifted memory is traced through the transcript of the session that wrote it', () => {
     expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain(
       `The digest names the memories each session wrote: when one looks drifted, that session's transcript (the \`.jsonl\` in \`${TRANSCRIPTS}\` whose name starts with its id) holds why it was written`,

@@ -180,7 +180,11 @@ describe('buildMemoryTidyPrompt', () => {
     const prompt = buildMemoryTidyPrompt(DIRS, [
       { kind: 'near-duplicate', scope: 'team', path: `${TEAM_ROOT}/a.md`, other: { scope: 'team', path: `${TEAM_ROOT}/b.md` }, score: 0.6 },
       { kind: 'oversize', scope: 'private', path: `${PRIVATE_ROOT}/big.md`, bytes: 13_000 },
+      { kind: 'code-drift', scope: 'team', path: `${TEAM_ROOT}/c.md`, missing: ['src/gone.ts'] },
+      { kind: 'index-over-cap', scope: 'team', path: `${TEAM_ROOT}/MEMORY.md`, bytes: 24_977, lines: 199, shortened: 0, near: true },
     ])
+    expect(prompt).toContain(`- Cites \`src/gone.ts\`, which the repository no longer has: \`${TEAM_ROOT}/c.md\``)
+    expect(prompt).toContain(`- Index near its cap (199 lines, 24977 bytes as it loads): \`${TEAM_ROOT}/MEMORY.md\``)
     expect(prompt).toContain(`- Reads like \`${TEAM_ROOT}/b.md\` (team, score 0.6): \`${TEAM_ROOT}/a.md\``)
     expect(prompt).toContain('except a near-duplicate pair, which is a candidate for Step 2 like any other')
     expect(prompt).toContain('The near-duplicate pairs the audit found above — the first to check')

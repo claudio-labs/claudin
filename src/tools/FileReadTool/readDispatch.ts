@@ -62,7 +62,8 @@ import {
 } from 'src/tools/FileReadTool/outlineView.js'
 import { markMemoryFileRead } from 'src/tools/FileReadTool/resultContent.js'
 import { expiresOf } from 'src/memory/memdir/memoryExpires.js'
-import { contradictsOf } from 'src/memory/memdir/memoryHygiene.js'
+import { contradictsOf, missingCode } from 'src/memory/memdir/memoryHygiene.js'
+import { codeContextOf } from 'src/memory/memdir/memoryAudit.js'
 import type { Output } from 'src/tools/FileReadTool/schemas.js'
 
 /**
@@ -561,12 +562,15 @@ export async function callInner(
   }
   // A memory file of any directory gets the read note (memoryAge.ts): its
   // age, and its `expires:` date and `contradicts:` names when this read
-  // starts at the frontmatter.
-  if (memoryScopeOf(fullFilePath) !== null) {
+  // starts at the frontmatter; outside the global dir, which cites other
+  // repositories, the code it cites that this one no longer has.
+  const memoryScope = memoryScopeOf(fullFilePath)
+  if (memoryScope !== null) {
     markMemoryFileRead(data, {
       mtimeMs,
       expires: offset === 1 ? expiresOf(content) : null,
       contradicts: offset === 1 ? contradictsOf(content) : [],
+      missingCode: memoryScope === 'global' || path.basename(fullFilePath) === 'MEMORY.md' ? [] : missingCode(content, codeContextOf()),
     })
   }
 

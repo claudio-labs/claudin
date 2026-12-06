@@ -32,9 +32,15 @@ function memoryFreshnessText(mtimeMs: number): string {
 /**
  * What a Read of a memory file knows of it: its mtime, and — when the read saw
  * the frontmatter — its `expires:` date and the memories its `contradicts:`
- * names.
+ * names; and the code it cites that the repository no longer has
+ * (memoryFacts.ts), which says more than its age does.
  */
-export type MemoryReadFacts = { mtimeMs: number; expires: string | null; contradicts?: readonly string[] }
+export type MemoryReadFacts = {
+  mtimeMs: number
+  expires: string | null
+  contradicts?: readonly string[]
+  missingCode?: readonly string[]
+}
 
 /**
  * The note a Read of a memory file carries: the age caveat, and — past its
@@ -56,6 +62,11 @@ export function memoryReadNote(facts: MemoryReadFacts, today: string = localDay(
   if (facts.contradicts && facts.contradicts.length > 0 && isMemoryHygieneEnabled()) {
     parts.push(
       `It is marked as contradicting ${facts.contradicts.map(name => `\`${name}\``).join(', ')}: another memory says otherwise and neither settled it. Check the code, or ask, before relying on either.`,
+    )
+  }
+  if (facts.missingCode && facts.missingCode.length > 0) {
+    parts.push(
+      `It cites ${facts.missingCode.map(path => `\`${path}\``).join(', ')}, which the repository no longer has: check what replaced it before relying on this memory, and fix the memory or delete it if it no longer holds.`,
     )
   }
   const text = parts.filter(Boolean).join(' ')

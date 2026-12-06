@@ -30,6 +30,8 @@ function findingLine(f: MemoryAudit['findings'][number]): string {
       return `- Marked \`contradicts:\` ${f.targets.map(t => `\`${t}\``).join(', ')}: \`${f.path}\``
     case 'index-over-cap':
       return `- Index ${f.near ? 'near' : 'over'} its cap (${f.lines} lines, ${f.bytes} bytes as it loads): \`${f.path}\``
+    case 'code-drift':
+      return `- Cites ${f.missing.map(p => `\`${p}\``).join(', ')}, which the repository no longer has: \`${f.path}\``
     case 'oversize':
       return `- ${Math.round(f.bytes / 1024)} KB, over the size a memory is read at cheaply: \`${f.path}\``
   }
@@ -49,7 +51,7 @@ function findingsSection(findings: MemoryAudit['findings']): { section: string; 
   const expired = findings.some(f => f.kind === 'expired')
   const structural = findings.some(f => f.kind === 'broken-link' || f.kind === 'duplicate-name')
   const pairs = findings.some(f => f.kind === 'near-duplicate')
-  const hygiene = findings.some(f => f.kind === 'misplaced-type' || f.kind === 'open-contradiction' || f.kind === 'index-over-cap' || f.kind === 'oversize')
+  const hygiene = findings.some(f => f.kind === 'misplaced-type' || f.kind === 'open-contradiction' || f.kind === 'index-over-cap' || f.kind === 'oversize' || f.kind === 'code-drift')
   return {
     section: `
 ## Found before you started

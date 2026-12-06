@@ -64,4 +64,12 @@ describe('memoryReadNote', () => {
       expect(memoryReadNote({ mtimeMs: ago(0, 1000), expires: null, contradicts: ['timeout-a'] }, TODAY)).toBe('')
     })
   })
+
+  test('the code a memory cites that is gone is named, with what to do', () => {
+    const note = memoryReadNote({ mtimeMs: ago(0, 1000), expires: null, missingCode: ['src/gone.ts', 'src/old/'] }, TODAY)
+    expect(note).toBe(
+      '<system-reminder>It cites `src/gone.ts`, `src/old/`, which the repository no longer has: check what replaced it before relying on this memory, and fix the memory or delete it if it no longer holds.</system-reminder>\n',
+    )
+    expect(memoryReadNote({ mtimeMs: ago(0, 1000), expires: null, missingCode: [] }, TODAY)).toBe('')
+  })
 })

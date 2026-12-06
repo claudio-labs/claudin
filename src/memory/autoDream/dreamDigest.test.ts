@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
   buildDreamDigest,
+  codeChangedSince,
+  parseNameLog,
   collectDreamDigest,
   DEFAULT_DIGEST_CAPS,
   extractPlanSections,
@@ -236,6 +238,15 @@ describe('buildDreamDigest', () => {
     expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [index(false)], cwd: '/repo' })).toContain('- index over its cap')
   })
 
+  test('code that is gone or changed is listed for the dream to re-verify, only while hygiene is on', () => {
+    const drift = { kind: 'code-drift' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/a.md', missing: ['src/gone.ts'] }
+    const codeChanges = [{ path: '/repo/.claudin/memory/team/b.md', changed: ['src/moved.ts', 'src/memory/'] }]
+    const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [drift], codeChanges, cwd: '/repo' })
+    expect(digest).toContain('- code gone: `.claudin/memory/team/a.md` (team) cites `src/gone.ts`, which the repository no longer has')
+    expect(digest).toContain('- code changed: `.claudin/memory/team/b.md` (team) cites `src/moved.ts`, `src/memory/`, changed after the memory was last committed')
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], codeChanges, cwd: '/repo' })).not.toContain('code changed')
+  })
+
   test('with memory hygiene on and nothing found, there is no hygiene section', () => {
     const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [], cwd: '/repo' })
     expect(digest).not.toContain('## Memory hygiene')
@@ -388,3 +399,35 @@ describe('collectDreamDigest', () => {
     }
   })
 })
+
+describe('code changed since a memory', () => {
+  test('parseNameLog reads `git log --format=%x00%ct --name-only`, newest first', () => {
+    expect(parseNameLog('\u000030\n\nsrc/a.ts\nsrc/b.ts\n\u000020\n\n.claudin/memory/team/m.md\n')).toEqual([
+      { ts: 30, files: ['src/a.ts', 'src/b.ts'] },
+      { ts: 20, files: ['.claudin/memory/team/m.md'] },
+    ])
+  })
+
+  test('a memory whose cited file or directory changed after its last commit, the oldest first, capped', () => {
+    const commits = [
+      { ts: 50, files: ['src/memory/x.ts'] },
+      { ts: 40, files: ['src/a.ts', '.claudin/memory/team/recent.md'] },
+      { ts: 30, files: ['.claudin/memory/team/old.md'] },
+      { ts: 10, files: ['src/a.ts', 'src/b.ts'] },
+    ]
+    const memory = (rel: string, cited: string[]) => ({ path: `/repo/${rel}`, rel, cited })
+    const memories = [
+      memory('.claudin/memory/team/recent.md', ['src/a.ts', 'src/b.ts']),
+      memory('.claudin/memory/team/old.md', ['src/a.ts', 'src/b.ts', 'src/memory/']),
+      memory('.claudin/memory/team/ancient.md', ['src/b.ts']),
+      memory('.claudin/memory/team/quiet.md', ['src/never.ts']),
+    ]
+    expect(codeChangedSince(commits, memories, 8)).toEqual([
+      // Not in the log: older than it, so any change counts
+      { path: '/repo/.claudin/memory/team/ancient.md', changed: ['src/b.ts'] },
+      { path: '/repo/.claudin/memory/team/old.md', changed: ['src/a.ts', 'src/memory/'] },
+    ])
+    expect(codeChangedSince(commits, memories, 1)).toHaveLength(1)
+  })
+})
+

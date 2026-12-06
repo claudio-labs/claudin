@@ -20,6 +20,12 @@
  *   anything is cut (the team index sat 23 bytes under its cap on
  *   2026-12-06, where no finding said so).
  * - `oversize`: a memory body over OVERSIZE_BYTES, read whole on each recall.
+ * - `code-drift`: a team or private memory citing code — a path under one of
+ *   the repository's top-level directories (memoryFacts.ts) — that the
+ *   repository no longer has. The dream re-verifies it and fixes or retires
+ *   the memory; one that records a removal on purpose stays. The global dir
+ *   cites other repositories, so it is never checked. The dream digest adds
+ *   the cited code that changed since a team memory was last committed.
  *
  * The audit runs them in every scope; the dream digest, `/memory tidy` and
  * the write-time notes (memoryFormatGuard.ts) read the same functions.
@@ -39,11 +45,12 @@
  * language (the five PT-BR copies of the census were in other projects), or
  * a rule kept global with its case notes in a private memory on purpose.
  */
-import { basename, relative } from 'path'
+import { basename, join, relative } from 'path'
 import { indexedMemoriesOf, renderIndex } from 'src/memory/memdir/derivedIndex.js'
 import { fitEntrypointContent, MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
 import type { AuditedFile } from 'src/memory/memdir/memoryAudit.js'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
+import { codePaths, memoryFacts } from 'src/memory/memdir/memoryFacts.js'
 import { ENTRYPOINT_NAME, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
@@ -85,6 +92,7 @@ type MisplacedTypeFinding = Where & { kind: 'misplaced-type'; type: 'user' }
 type OpenContradictionFinding = Where & { kind: 'open-contradiction'; targets: string[] }
 type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; lines: number; shortened: number; near?: boolean }
 type OversizeFinding = Where & { kind: 'oversize'; bytes: number }
+type CodeDriftFinding = Where & { kind: 'code-drift'; missing: string[] }
 
 export type HygieneFinding =
   | NearDuplicateFinding
@@ -92,6 +100,7 @@ export type HygieneFinding =
   | OpenContradictionFinding
   | IndexOverCapFinding
   | OversizeFinding
+  | CodeDriftFinding
 
 const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'near-duplicate',
@@ -99,6 +108,7 @@ const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'open-contradiction',
   'index-over-cap',
   'oversize',
+  'code-drift',
 ])
 
 /** Whether an audit finding is one of these: what a model is not handed under CLAUDIN_MEMORY_HYGIENE=0. */
@@ -212,13 +222,23 @@ export function similarMemories<T extends { tokens: ReadonlySet<string> }>(
     .sort((x, y) => y.score - x.score)
 }
 
-export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[]): HygieneFinding[] {
+/** Where cited code is looked for: the repository, its top-level directories, and whether a path exists. */
+export type CodeContext = { repoRoot: string; topDirs: ReadonlySet<string>; exists: (abs: string) => boolean }
+
+/** The code paths a memory cites that the repository no longer has (memoryFacts.ts). */
+export function missingCode(content: string, code: CodeContext): string[] {
+  return codePaths(memoryFacts(content).spans, code.topDirs).filter(path => !code.exists(join(code.repoRoot, path)))
+}
+
+export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[], code?: CodeContext): HygieneFinding[] {
   const globalOn = dirs.some(dir => dir.scope === 'global')
   const findings: HygieneFinding[] = []
   const memories: Memory[] = []
   for (const file of files) {
     if (isIndex(file.path)) continue
     memories.push({ scope: file.scope, path: file.path, ...readHygieneFacts(file.path, file.content) })
+    const missing = code && file.scope !== 'global' ? missingCode(file.content, code) : []
+    if (missing.length > 0) findings.push({ kind: 'code-drift', scope: file.scope, path: file.path, missing })
   }
   // Each index as it loads, a missing MEMORY.md included: it still lists its memories
   for (const dir of dirs) {

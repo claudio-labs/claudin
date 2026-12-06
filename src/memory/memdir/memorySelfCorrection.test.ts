@@ -15,6 +15,7 @@ import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
 import { applyPatchMemoryNotes } from 'src/tools/ApplyPatchTool/applyPatch.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import { makeContext } from 'src/tools/FileReadTool/__testutils__/fileReadHarness.js'
+import { mapReadResultToToolResultBlock } from 'src/tools/FileReadTool/resultContent.js'
 
 // Memory that corrects itself between sessions (plan humming-inventing-dolphin.md):
 // each case states what memory should do, R1–R10 of the plan's "Reproduced on main".
@@ -119,11 +120,22 @@ describe('R3 a team subject has an index nobody writes', () => {
 
 describe('R4 a memory citing code that no longer exists is reported', () => {
   test('a body citing a deleted source file shows up in the audit', async () => {
+    // The repository has a src/ — the code a memory cites starts with a top-level directory
+    mkdirSync(join(root, 'project', 'src'), { recursive: true })
     const { roots, dirs } = workspace()
     writeFileSync(join(roots.team, 'MEMORY.md'), '- [Old](old-path.md) — cites moved code\n')
     writeFileSync(join(roots.team, 'old-path.md'), memory('old-path', 'project', 'The guard lives in `src/utils/teamMemGuard.ts`.'))
     const findings = await auditHygiene(dirs)
     expect(findings.some(f => JSON.stringify(f).includes('src/utils/teamMemGuard.ts'))).toBe(true)
+  })
+
+  test('a Read of such a memory names the code that is gone', async () => {
+    mkdirSync(join(root, 'project', 'src'), { recursive: true })
+    const path = join(memDir, 'team', 'guard-location.md')
+    writeFileSync(path, memory('guard-location', 'project', 'The guard lives in `src/utils/teamMemGuard.ts`.'))
+    const { data } = await FileReadTool.call({ file_path: path }, makeContext(), undefined as never, undefined as never)
+    const block = JSON.stringify(mapReadResultToToolResultBlock(data as never, 'toolu_1'))
+    expect(block).toContain('It cites `src/utils/teamMemGuard.ts`, which the repository no longer has')
   })
 })
 
