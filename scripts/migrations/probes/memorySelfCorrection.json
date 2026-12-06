@@ -138,7 +138,7 @@
     {
       "name": "links: a link to a subject's derived index reaches it",
       "source": "src/memory/memdir/memoryLinks.ts",
-      "find": "&& !isSubjectIndex(dir, abs, own)) broken.add",
+      "find": "&& !isSubjectIndex(dir, memory.path, abs, own)) broken.add",
       "replace": "&& true) broken.add"
     },
     {
@@ -146,6 +146,24 @@
       "source": "src/memory/memdir/memoryFormatGuard.ts",
       "find": "  const subjectIndex = derivedSubjectIndexRefusal(dirs, filePath)",
       "replace": "  const subjectIndex = null as string | null"
+    },
+    {
+      "name": "digest: near-duplicates join into groups",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "    ...nearDuplicateGroups(findings.filter((f): f is Extract<HygieneFinding, { kind: 'near-duplicate' }> => f.kind === 'near-duplicate')),",
+      "replace": "    ...findings.filter(f => f.kind === 'near-duplicate'),"
+    },
+    {
+      "name": "digest: what one edit repairs comes first",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": ".sort((a, b) => HYGIENE_ORDER.indexOf(a.kind) - HYGIENE_ORDER.indexOf(b.kind))",
+      "replace": ".sort(() => 0)"
+    },
+    {
+      "name": "links: the team index declares an empty subject",
+      "source": "src/memory/memdir/memoryLinks.ts",
+      "find": "  return from === dir.index || own.some(",
+      "replace": "  return own.some("
     }
   ]
 }

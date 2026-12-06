@@ -108,12 +108,17 @@ function markdownTarget(dir: MemoryDir, from: string, raw: string): string | nul
   return abs
 }
 
-/** Whether `abs` is the derived index of a team subject that holds a memory. */
-function isSubjectIndex(dir: MemoryDir, abs: string, own: readonly Memory[]): boolean {
+/**
+ * Whether `abs`, linked from `from`, is the derived index of a team subject:
+ * one that holds a memory, or any the team index links — that link declares
+ * the subject (derivedIndex.ts declaredSubjects), and an empty one is where a
+ * dream is about to move memories, not a dead end.
+ */
+function isSubjectIndex(dir: MemoryDir, from: string, abs: string, own: readonly Memory[]): boolean {
   if (dir.scope !== 'team' || basename(abs) !== ENTRYPOINT_NAME) return false
   const subject = teamSubjectOf(dir.root, abs)
   if (subject === null || dirname(abs) !== resolve(dir.root, subject)) return false
-  return own.some(m => m.path.startsWith(dirname(abs) + sep) && !isIndex(m.path))
+  return from === dir.index || own.some(m => m.path.startsWith(dirname(abs) + sep) && !isIndex(m.path))
 }
 
 export function findLinkFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[]): LinkFinding[] {
@@ -139,7 +144,7 @@ export function findLinkFindings(files: readonly AuditedFile[], dirs: readonly M
       }
       for (const match of memory.links.matchAll(INDEX_LINK_TARGET_RE)) {
         const abs = markdownTarget(dir, memory.path, match[1]!)
-        if (abs !== null && !ownPaths.has(abs) && !isSubjectIndex(dir, abs, own)) broken.add(match[1]!)
+        if (abs !== null && !ownPaths.has(abs) && !isSubjectIndex(dir, memory.path, abs, own)) broken.add(match[1]!)
       }
       for (const target of broken) findings.push({ kind: 'broken-link', scope: dir.scope, path: memory.path, target })
     }

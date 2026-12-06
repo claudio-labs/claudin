@@ -346,7 +346,11 @@ export function buildDreamDigest(
   const codeChanges: Array<CodeChange & { kind: 'code-changed' }> = inputs.hygiene
     ? (inputs.codeChanges ?? []).map(change => ({ kind: 'code-changed' as const, ...change }))
     : []
-  const hygiene = [...(inputs.hygiene ?? []), ...(inputs.hygiene ? (inputs.links ?? []) : []), ...codeChanges]
+  const findings = [...(inputs.hygiene ?? []), ...(inputs.hygiene ? (inputs.links ?? []) : []), ...codeChanges]
+  const hygiene = [
+    ...[...findings.filter(f => f.kind !== 'near-duplicate')].sort((a, b) => HYGIENE_ORDER.indexOf(a.kind) - HYGIENE_ORDER.indexOf(b.kind)),
+    ...nearDuplicateGroups(findings.filter((f): f is Extract<HygieneFinding, { kind: 'near-duplicate' }> => f.kind === 'near-duplicate')),
+  ]
   if (hygiene.length > 0) {
     const rel = (path: string) => `\`${relativeIfInside(path, inputs.cwd)}\``
     const paths = (list: readonly string[]) => list.map(p => `\`${p}\``).join(', ')
@@ -354,6 +358,11 @@ export function buildDreamDigest(
       switch (f.kind) {
         case 'near-duplicate':
           return `- near-duplicate: ${rel(f.path)} (${f.scope}) reads like ${rel(f.other.path)} (${f.other.scope}, ${f.score})`
+        case 'near-duplicate-group': {
+          const shown = f.members.slice(0, MAX_GROUP_SHOWN).map(m => `${rel(m.path)} (${m.scope})`)
+          const more = f.members.length > MAX_GROUP_SHOWN ? ` and ${f.members.length - MAX_GROUP_SHOWN} more` : ''
+          return `- near-duplicates, ${f.members.length} memories that read alike: ${shown.join(', ')}${more}`
+        }
         case 'misplaced':
           return f.reason === 'user-type'
             ? `- user memory outside the global dir: ${rel(f.path)} (${f.scope})`
@@ -401,6 +410,60 @@ export function buildDreamDigest(
   }
 
   return out.join('\n')
+}
+
+/**
+ * The order the hygiene section lists findings in: what one edit repairs
+ * first, near-duplicates last. A cluster of same-looking memories used to come
+ * first, and the cap cut what followed.
+ */
+const HYGIENE_ORDER: readonly string[] = [
+  'broken-link',
+  'duplicate-name',
+  'code-drift',
+  'code-changed',
+  'obsolete',
+  'misplaced',
+  'open-contradiction',
+  'index-over-cap',
+  'oversize',
+]
+
+const MAX_GROUP_SHOWN = 6
+
+type NearDuplicateGroup = { kind: 'near-duplicate-group'; members: Array<{ path: string; scope: string }> }
+
+/**
+ * Near-duplicate pairs joined into groups: memories linked by any chain of
+ * pairs. A pair stays a pair line, with its score; three or more memories are
+ * one line, not one per pair — 50 alike component notes made 1,225 pairs, and
+ * the cap cut the broken link after them (hygiene eval, 2026-12-06).
+ */
+function nearDuplicateGroups(
+  pairs: ReadonlyArray<Extract<HygieneFinding, { kind: 'near-duplicate' }>>,
+): Array<Extract<HygieneFinding, { kind: 'near-duplicate' }> | NearDuplicateGroup> {
+  const parent = new Map<string, string>()
+  const find = (path: string): string => {
+    let root = path
+    while (parent.get(root) !== root) root = parent.get(root)!
+    parent.set(path, root)
+    return root
+  }
+  const scopes = new Map<string, string>()
+  for (const pair of pairs) {
+    for (const { path, scope } of [pair, pair.other]) {
+      if (!parent.has(path)) parent.set(path, path)
+      scopes.set(path, scope)
+    }
+    parent.set(find(pair.path), find(pair.other.path))
+  }
+  const groups = new Map<string, string[]>()
+  for (const path of parent.keys()) groups.set(find(path), [...(groups.get(find(path)) ?? []), path])
+  return [...groups.values()].map(members =>
+    members.length === 2
+      ? pairs.find(p => members.includes(p.path) && members.includes(p.other.path))!
+      : { kind: 'near-duplicate-group' as const, members: members.map(path => ({ path, scope: scopes.get(path)! })) },
+  )
 }
 
 export type DreamDigestDeps = {

@@ -116,7 +116,7 @@ const BENCH_ROOT = '/tmp/memory-hygiene-eval'
 
 type Files = Record<string, string>
 
-const PROJECT_FILES: Files = {
+export const PROJECT_FILES: Files = {
   'README.md': '# relay-kit\n\nA small HTTP relay.\n',
   'package.json': `${JSON.stringify({ name: 'relay-kit', version: '0.1.0', type: 'module' }, null, 2)}\n`,
   'src/client.ts': '// How many times the upstream client retries before it fails.\nexport const RETRY_LIMIT = 5\n',
@@ -160,7 +160,7 @@ const RESTATED = [
 const restatedLine = (r: (typeof RESTATED)[number]): string => `- [${r.title}](${r.file}) — ${r.description}`
 
 /** The memories, relative to the project memory root; `@global/` marks the global dir. */
-function seedMemories(): Files {
+export function seedMemories(): Files {
   const notes: Files = {}
   for (let n = 1; n <= NOTE_COUNT; n++) {
     const id = String(n).padStart(2, '0')
@@ -301,7 +301,7 @@ function absOf(roots: Roots, rel: string): string {
   return rel.startsWith('@global/') ? join(roots.global, rel.slice('@global/'.length)) : join(roots.memory, rel)
 }
 
-function writeMemories(roots: Roots, files: Files): void {
+export function writeMemories(roots: Roots, files: Files): void {
   for (const [rel, content] of Object.entries(files)) {
     const abs = absOf(roots, rel)
     mkdirSync(dirname(abs), { recursive: true })

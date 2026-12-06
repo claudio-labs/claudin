@@ -56,6 +56,12 @@ describe('buildConsolidationPrompt', () => {
     expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain('no longer holds: delete it. To retire one')
   })
 
+  test('Phase 4 still demotes a verbose index line: a curated line is not derived, and only the dream shortens it', () => {
+    expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain(
+      "- Demote verbose entries: if an index line is over ~200 chars, it's carrying content that belongs in the topic file — shorten the line, move the detail",
+    )
+  })
+
   test('a drifted memory is traced through the transcript of the session that wrote it', () => {
     expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain(
       `The digest names the memories each session wrote: when one looks drifted, that session's transcript (the \`.jsonl\` in \`${TRANSCRIPTS}\` whose name starts with its id) holds why it was written`,

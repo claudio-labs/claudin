@@ -141,13 +141,15 @@ part always in context, so a memory is found by following links from it:
   of — a team memory sees team ones, a global one global ones, a private one
   all three — or an index line whose file is missing. A `[[name]]` matching
   nothing is a forward link, which the prompts invite, and is not reported.
-- `unindexed`: a memory no chain of links from its index reaches, with no
-  `paths:` to attach it.
 - `duplicate-name`: two memories of one directory with the same `name`.
 
 Code spans and fences hold no links. `/memory tidy` lists the findings for
 the user and fixes none. The first run found 7 team memories linking private
 `feedback-*` memories and 5 unreachable ones; all were repaired the same day.
+An `unindexed` finding — a memory no chain of links from its index reaches —
+went on 2026-12-06: every index now lists every memory (see "Derived indexes
+and team subjects"), so none is unreachable. Since then the dream digest
+carries the link findings, and the dream repairs them.
 
 Known gap, older than all of this: the team-dir tests (`isTeamMemPath`, and
 the scope `findMemoryDir` gives the shell carve-out) compare the path as
@@ -187,7 +189,7 @@ browses them, the transcript names them), `takesPaths` — so a caller asks the
 spec rather than testing `scope === 'team'`.
 
 Everything that asks "is this memory, and whose?" asks there: the permission
-carve-outs, the format guard, the forks' tool gate, the extraction manifest,
+carve-outs, the format guard, the forks' tool gate,
 getMemoryFiles, the transcript's badges, the freshness note, `/memory`'s rows
 and the prompts of the dream, tidy and sort. The one exception is the team
 secret guard, which keeps `isTeamMemPath`: the team dir is git-tracked, so a
@@ -274,8 +276,7 @@ here mostly predates the global dir, which is what `/memory sort` is for.
   new file, a Write that keeps the file's content — because a run sees one
   project and what looks stale here may hold in another. Both prompts say so.
   The extraction skips a range where the main agent already wrote a memory —
-  with Write, Edit or Patch (`writtenPaths.ts`) — and lists the global dir in
-  its manifest. The dream names a global memory this project contradicts in
+  with Write, Edit or Patch (`writtenPaths.ts`). The dream names a global memory this project contradicts in
   its summary instead of fixing it. A manual `/dream` runs in the
   conversation with normal permissions, so there it is the prompt alone.
 - **/memory:** a `Global memory` row first, `/memory global` to open it (a
@@ -331,10 +332,9 @@ The table lives once, in `TEAM_CATEGORIES`
 (`renderTeamCategoriesCompact`), the extraction fork, the dream and
 `/memory sort` (`renderTeamCategoriesXml`) all render from it — prose and
 status lines elsewhere may *name* the three directories, but each category's
-bar is defined there and nowhere else. Index lines
-for a categorized memory go under `## Decisions` / `## Bugs` / `## Docs` in
-the team `MEMORY.md`, with the subdirectory in the link
-(`- [Title](bugs/file.md) — hook`).
+bar is defined there and nowhere else. A category also sits inside a team
+subject (`team/<subject>/decisions/`), and no memory needs an index line:
+see "Derived indexes and team subjects".
 
 Existing team files are **not** moved by the code. `/memory sort`
 (`src/commands/memory/sortPrompt.ts`) is the migration: a conservative,
@@ -522,14 +522,12 @@ what every request needs; the full prompt of the other families is unchanged.
   names what is missing and carries `buildMemoryWriteRules`. What the
   extraction and dream forks write passes (`memoryFormatGuard.test.ts` builds
   its fixtures from `MEMORY_FRONTMATTER_EXAMPLE`).
-- **The advice** — `memoryIndexAdvice`, the Write and Patch tools' `advise`:
-  a memory file its directory's index does not link to yet gets a note with
-  the index-line rule (the section, for a category file). An index line
-  written in the same response gets none — by the same Patch, or by a Write,
-  Edit or Patch beside it (`indexTextFromResponse`; `advise` runs before the
-  calls after it, so it reads them from `ToolUseContext.responseToolUses`).
-  Since 2026-10-31 it is `memoryWriteAdvice`, which adds the hygiene notes
-  (below).
+- **The advice** — `memoryWriteNotes`, the write tools' `advise`. Until
+  2026-12-06 it asked for the index line a new memory lacked
+  (`memoryIndexAdvice`, which read the lines the same response wrote through
+  `indexTextFromResponse`); the indexes are derived since, so it gives the
+  hygiene notes (below), a note on a `description:` the index would cut, and
+  for a team memory filed at the root while subjects exist, the subjects.
 
 The guard applies to every family, and asks for nothing their prompts do not
 already state. Its checks are format checks, so the rules no check can
@@ -601,8 +599,10 @@ every model-facing one and leaves the audit.
   audit`, `/memory tidy` and the dream digest): `near-duplicate` (token
   overlap of the name and `description`, threshold 0.5 calibrated by hand on
   this repo's 291 memories — precise, blind to a fact restated in another
-  language), `misplaced-type` (`type: user` outside the global dir),
-  `open-contradiction`, `index-over-cap`, `oversize` (over 8 KB).
+  language), `misplaced` (`user-type`: `type: user` outside the global dir;
+  `cross-project`, since 2026-12-06: a private feedback citing nothing of the
+  project), `open-contradiction`, `index-over-cap` (and `near`, at 90% of a
+  cap), `oversize` (over 8 KB), `code-drift` and `obsolete` (2026-12-06).
 - **Write-time notes** (`memoryWriteAdvice`): a new memory that reads like a
   saved one is told which; a dated measurement or status without `expires:`
   is asked for one; an index the write leaves over its cap is named with
@@ -614,11 +614,13 @@ every model-facing one and leaves the audit.
   transcript, never from which file is newer, and mark what nothing settles.
 - **The dream deletes**, through a Patch its gate checks
   (`prunePatchProblem`): any team memory (git keeps it), a private memory
-  only in the Patch that writes the memory it was merged into, never an
+  only in the Patch that writes the memory it was merged into — or, since
+  2026-12-06, one carrying `obsolete:` on disk — never an
   index, and in the global dir only an Add or an Update that keeps every line
   it touches. A dream that leaves near-duplicates or contradictions inside
   the global dir — which no one project's run may change — says so in the
-  transcript (`globalFindingsLine`).
+  transcript (`globalFindingsLine`), broken links and `obsolete:` marks
+  included.
 - **`/memory tidy`** merges a private memory that repeats a global one into
   it; team and global still never merge.
 - **The extraction** keeps its cursor per session beside the transcript
@@ -635,6 +637,70 @@ dream, graded on the files it leaves) beside `memory-write-ab.ts` and
 `memory-recall-eval.ts`; results in
 `scripts/bench/results/memory-hygiene-2026-11-01.md`. Every guarantee is
 break-probed in `scripts/migrations/probes/memoryHygiene.json`.
+
+## Derived indexes and team subjects
+
+Since 2026-12-06 (branch `feat/memory-self-correction`) a memory says what it
+is in one place, its `description:`. Each `MEMORY.md` is **derived** when it
+loads (`derivedIndex.ts`): the file on disk is an optional curated preface —
+headings, groupings, a hook that says more than a description — and every
+memory it does not link gets `- <path> — <description>`, cut at 150
+characters (`CLAUDIN_MEMORY_INDEX_CLIP` is the bench seam). A directory with
+memories and no `MEMORY.md` still has an index. Nobody writes an index line:
+the prompts say so in one sentence (`INDEX_LINE_RULE`), the index-line note
+and the `unindexed` finding are gone, and the dream drops a preface line that
+only restates a description. Each line carries the state a reader needs
+before opening the file: `[obsolete: …]` and `[contradicts …]` always,
+`[expired …]` only in an index read on demand, since one cached every turn
+may not change by the day.
+
+The team files its knowledge **by subject**. A subdirectory of the team dir
+that is not a category is a subject, and it holds everything about itself:
+its notes at its top, its own `decisions/`, `bugs/` and `docs/`. A subject's
+`MEMORY.md` is never on disk: a Read of `team/<subject>/MEMORY.md` returns it,
+derived from what the subject holds (`subjectIndexFor`, hooked in
+`readDispatch.ts`), and the format guard refuses to write one. The team index
+lists a subject it does not link by one line (`- benches/MEMORY.md — 12
+memories`), so the loaded team index is the conventions, what spans
+subjects, and one line per subject; a model reads root → subject → memory.
+`paths:` reaches a subject's categories (the scan walks one level deeper).
+The dream digest lists team memory outside a subject while subjects exist,
+and the dream moves one subject's worth per run with pure-move Patches (no
+hunk; a one-line Read of each file first).
+
+The extraction fork lost its manifest the same day: ~82 KB (~23k tokens) of
+the newest 200 memories and their descriptions on every run, redundant with
+the indexes a fork already has in context and with the write-time note that
+names a similar memory against every memory, not the newest 200.
+
+## Retiring what no longer holds
+
+Three findings let memory correct itself instead of only growing, each read
+by the dream from its digest and fixed there, never by code:
+
+- **`obsolete: <why>`**, a frontmatter key anyone sets — the user, a session
+  that read the memory, a dream. A Read of the memory says not to rely on it,
+  every index marks it, the audit lists it. The dream deletes a marked team
+  or private memory (a private one goes alone once the mark is on disk: the
+  mark, written before the delete, is its record, since nothing restores a
+  private file) and names what it retired with the reasons; a global one
+  stays for the user.
+- **`code-drift`**: a team or private memory citing a code path — a backticked
+  path under one of the repository's top-level directories (`memoryFacts.ts`)
+  — that the repository no longer has. A Read of it names the missing path;
+  the digest adds, from one `git log`, the memories whose cited code changed
+  after they were last committed. The dream fixes the citation, fixes the
+  claim, or retires the memory; one that records a removal on purpose stays.
+  The global dir cites other repositories and is never checked.
+- **`misplaced: cross-project`**: a private feedback that cites no code of the
+  project, has no `paths:`, links only global memories and is not linked from
+  team. The dream reads it and moves it to the global dir when its rule holds
+  in any repository.
+
+And when a dream merges, the Patch notes name the facts — PR numbers, dates,
+measurements, code spans, links — a deleted memory held that no memory the
+Patch writes keeps. Every guarantee is break-probed in
+`scripts/migrations/probes/memorySelfCorrection.json`.
 
 ## Verified unaffected
 
