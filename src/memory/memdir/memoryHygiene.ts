@@ -26,6 +26,8 @@
  *   the memory; one that records a removal on purpose stays. The global dir
  *   cites other repositories, so it is never checked. The dream digest adds
  *   the cited code that changed since a team memory was last committed.
+ * - `obsolete`: a memory marked `obsolete: <why>` (memoryExpires.ts). The
+ *   dream deletes a team or private one; a global one waits for the user.
  *
  * The audit runs them in every scope; the dream digest, `/memory tidy` and
  * the write-time notes (memoryFormatGuard.ts) read the same functions.
@@ -51,6 +53,7 @@ import { fitEntrypointContent, MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from
 import type { AuditedFile } from 'src/memory/memdir/memoryAudit.js'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { codePaths, memoryFacts } from 'src/memory/memdir/memoryFacts.js'
+import { obsoleteReason } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
@@ -93,6 +96,7 @@ type OpenContradictionFinding = Where & { kind: 'open-contradiction'; targets: s
 type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; lines: number; shortened: number; near?: boolean }
 type OversizeFinding = Where & { kind: 'oversize'; bytes: number }
 type CodeDriftFinding = Where & { kind: 'code-drift'; missing: string[] }
+type ObsoleteFinding = Where & { kind: 'obsolete'; reason: string }
 
 export type HygieneFinding =
   | NearDuplicateFinding
@@ -101,6 +105,7 @@ export type HygieneFinding =
   | IndexOverCapFinding
   | OversizeFinding
   | CodeDriftFinding
+  | ObsoleteFinding
 
 const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'near-duplicate',
@@ -109,6 +114,7 @@ const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'index-over-cap',
   'oversize',
   'code-drift',
+  'obsolete',
 ])
 
 /** Whether an audit finding is one of these: what a model is not handed under CLAUDIN_MEMORY_HYGIENE=0. */
@@ -168,6 +174,7 @@ type Memory = Where & {
   name: string | null
   type: string | null
   contradicts: string[]
+  obsolete: string | null
   tokens: Set<string>
   bytes: number
 }
@@ -202,6 +209,7 @@ export function readHygieneFacts(path: string, content: string): Omit<Memory, 's
     name,
     type: text('type'),
     contradicts: parseContradicts(frontmatter.contradicts) ?? [],
+    obsolete: obsoleteReason(frontmatter.obsolete),
     tokens: memoryTokens(path, name, text('description')),
     bytes: Buffer.byteLength(content),
   }
@@ -256,6 +264,9 @@ export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonl
     }
     if (memory.contradicts.length > 0) {
       findings.push({ kind: 'open-contradiction', scope: memory.scope, path: memory.path, targets: memory.contradicts })
+    }
+    if (memory.obsolete !== null) {
+      findings.push({ kind: 'obsolete', scope: memory.scope, path: memory.path, reason: memory.obsolete })
     }
     if (memory.bytes > OVERSIZE_BYTES) {
       findings.push({ kind: 'oversize', scope: memory.scope, path: memory.path, bytes: memory.bytes })

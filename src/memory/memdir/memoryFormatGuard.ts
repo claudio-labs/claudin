@@ -25,7 +25,7 @@ import { FRONTMATTER_REGEX, parseFrontmatter } from 'src/shared/frontmatterParse
 import { MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
 import { declaredSubjects, INDEX_DESCRIPTION_CHARS, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
 import { readMemoryFilesSync } from 'src/memory/memdir/memoryAudit.js'
-import { parseExpires } from 'src/memory/memdir/memoryExpires.js'
+import { obsoleteReason, parseExpires } from 'src/memory/memdir/memoryExpires.js'
 import {
   describeMemory,
   indexOverCap,
@@ -204,6 +204,9 @@ function formatProblems(file: MemoryFile, content: string, dirs: MemoryDirs, bef
   }
   if (parseContradicts(frontmatter.contradicts) === null) {
     problems.push('`contradicts:` names no memory — list the `name` of each memory this one disagrees with, or leave the key out')
+  }
+  if (frontmatter.obsolete !== undefined && frontmatter.obsolete !== null && obsoleteReason(frontmatter.obsolete) === null) {
+    problems.push('`obsolete:` gives no reason — say why the memory no longer holds (`obsolete: the flag was removed in #300`), or leave the key out')
   }
   for (const field of file.category ? CATEGORY_FIELDS[file.category.dir] : []) {
     const value = frontmatter[field.key]

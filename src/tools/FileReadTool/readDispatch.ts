@@ -61,7 +61,7 @@ import {
   textPreviewApplies,
 } from 'src/tools/FileReadTool/outlineView.js'
 import { markMemoryFileRead } from 'src/tools/FileReadTool/resultContent.js'
-import { expiresOf } from 'src/memory/memdir/memoryExpires.js'
+import { expiresOf, obsoleteOf } from 'src/memory/memdir/memoryExpires.js'
 import { contradictsOf, missingCode } from 'src/memory/memdir/memoryHygiene.js'
 import { codeContextOf } from 'src/memory/memdir/memoryAudit.js'
 import type { Output } from 'src/tools/FileReadTool/schemas.js'
@@ -571,6 +571,7 @@ export async function callInner(
       expires: offset === 1 ? expiresOf(content) : null,
       contradicts: offset === 1 ? contradictsOf(content) : [],
       missingCode: memoryScope === 'global' || path.basename(fullFilePath) === 'MEMORY.md' ? [] : missingCode(content, codeContextOf()),
+      obsolete: offset === 1 ? obsoleteOf(content) : null,
     })
   }
 

@@ -48,6 +48,14 @@ describe('buildConsolidationPrompt', () => {
     expect(prompt).toContain('A memory that records a removal on purpose — what was deleted, and why — stays as it is')
   })
 
+  test('retires a memory marked obsolete — marked first, deleted after — and leaves a global one to the user', () => {
+    const prompt = buildConsolidationPrompt(GLOBAL_DIRS, TRANSCRIPTS, '')
+    expect(prompt).toContain('- A memory marked `obsolete:` — by the user, a session that read it, or a run before this one — no longer holds: delete it, unless it is a global memory, which the user retires.')
+    expect(prompt).toContain('first add `obsolete: <why>` to its frontmatter with an Edit, then delete it in a later Patch')
+    expect(prompt).toContain('in the Patch that writes that survivor, or one marked `obsolete:` on disk — nothing restores a private file')
+    expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain('no longer holds: delete it. To retire one')
+  })
+
   test('a drifted memory is traced through the transcript of the session that wrote it', () => {
     expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain(
       `The digest names the memories each session wrote: when one looks drifted, that session's transcript (the \`.jsonl\` in \`${TRANSCRIPTS}\` whose name starts with its id) holds why it was written`,
@@ -121,7 +129,7 @@ describe('buildConsolidationPrompt', () => {
         expect(src).toContain('buildConsolidationPrompt(getMemoryDirs(), transcriptDir, extra)')
       }
       const autoDream = readFileSync(new URL('./autoDream.ts', import.meta.url), 'utf8')
-      expect(autoDream).toContain("canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none' })")
+      expect(autoDream).toContain("canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none', onRetire: r => retired.push(r) })")
     })
   })
 

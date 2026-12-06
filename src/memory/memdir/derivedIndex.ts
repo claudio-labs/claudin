@@ -20,7 +20,7 @@
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { getMemoryDir } from 'src/memory/memdir/memoryDirs.js'
-import { isExpired, localDay, validExpires } from 'src/memory/memdir/memoryExpires.js'
+import { isExpired, localDay, obsoleteReason, validExpires } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE, MEMORY_SCOPE_SPECS, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { TEAM_CATEGORIES, teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
 import { logError } from 'src/shared/log.js'
@@ -144,6 +144,8 @@ function headerFrom(content: string, path: string, onDemand: boolean): Header {
   if (onDemand && expires !== null && isExpired(expires, localDay())) marks.push(`expired ${expires}`)
   const contradicts = namesOf(frontmatter.contradicts)
   if (contradicts.length > 0) marks.push(`contradicts ${contradicts.join(', ')}`)
+  const obsolete = obsoleteReason(frontmatter.obsolete)
+  if (obsolete !== null) marks.unshift(`obsolete: ${obsolete}`)
   return { description, marks }
 }
 

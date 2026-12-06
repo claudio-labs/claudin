@@ -405,6 +405,14 @@ describe('team subjects', () => {
   })
 })
 
+describe('obsolete:', () => {
+  test('a reason is required; with one, any memory may carry it', () => {
+    const marked = (value: string) => fromTemplate('feedback').replace('type: feedback', `type: feedback\nobsolete: ${value}`)
+    expect(checkMemoryFileFormatIn(DIRS, `${AUTO}feedback-x.md`, marked('the flag was removed in #300'))).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${AUTO}feedback-x.md`, marked('""'))).toContain('`obsolete:` gives no reason')
+  })
+})
+
 describe('the wrappers, on the session dirs', () => {
   const probe = () => join(getPrivateMemPath(), 'memory-format-guard-probe.md')
 

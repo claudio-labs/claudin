@@ -53,7 +53,10 @@ export function buildConsolidationPrompt(
     ? `\n- A broken link the digest lists: point it at the memory that holds the fact, or remove it. A team memory linking a private one takes the fact itself — teammates have no copy of the private dir${global === null ? '' : ' or the global one'}. Two memories sharing a \`name\`: give one a name of its own and fix the links to it`
     : ''
   const drift = prune
-    ? '\n- A memory the digest lists as citing code that is gone or changed: read the code as it is now. Still true, the code only moved or was renamed: fix the citation. No longer true: fix the claim, or delete the memory as Phase 4 allows. A memory that records a removal on purpose — what was deleted, and why — stays as it is'
+    ? '\n- A memory the digest lists as citing code that is gone or changed: read the code as it is now. Still true, the code only moved or was renamed: fix the citation. No longer true: fix the claim, or retire the memory (below). A memory that records a removal on purpose — what was deleted, and why — stays as it is'
+    : ''
+  const obsolete = prune
+    ? `\n- A memory marked \`obsolete:\` — by the user, a session that read it, or a run before this one — no longer holds: delete it${global === null ? '' : ', unless it is a global memory, which the user retires'}. To retire one you found no longer holds, first add \`obsolete: <why>\` to its frontmatter with an Edit, then delete it in a later Patch: the mark on disk is the record a private memory leaves, since nothing restores it`
     : ''
   const subjects = prune
     ? `\n- Team subjects: when the team index lists them (\`## Subjects\`), the team files its knowledge by subject — a census, a bench, a provider's notes, and the decisions and bugs about one subject live under \`${team}/<subject>/\`, a decision in \`<subject>/decisions/\`. A subject's \`${ENTRYPOINT_NAME}\` is derived when it is read: never write one. When the digest lists team memory outside a subject, move one subject's worth per run in a Patch of pure moves — \`*** Update File: <old path>\` then \`*** Move to: <new path>\`, no hunk, after a Read of each file (one line is enough: a Read with \`file_paths\` and \`limit: 1\` covers twenty) — and remove their lines from the team \`${ENTRYPOINT_NAME}\` in the same Patch, since the subject's line there lists them. A convention, or a decision that spans subjects, stays at the root. Start a new subject only when at least three memories share it and none listed fits, and give it a line under \`## Subjects\`. A history memory linked from the memory it belongs to needs no index line of its own`
@@ -61,7 +64,7 @@ export function buildConsolidationPrompt(
   const deletes = prune
     ? `, and delete the files themselves with a Patch \`*** Delete File:\` (Bash cannot delete), the index line removed in the same Patch:
   - in the team dir, a memory you merged into another, one the code or a newer memory shows is wrong or superseded, or a snapshot you folded into what it supports — git keeps it, and the user's commit is the review. A memory that is only thin, old or rarely needed stays: never delete to make room in an index
-  - in the private dir, only a memory you merged into another, in the Patch that writes that survivor — nothing restores a private file
+  - in the private dir, only a memory you merged into another, in the Patch that writes that survivor, or one marked \`obsolete:\` on disk — nothing restores a private file
   - never a \`${ENTRYPOINT_NAME}\`${global === null ? '' : ', and nothing in the global dir'}`
     : ''
   const globalContradiction =
@@ -130,7 +133,7 @@ Focus on:
 - Merging new signal into existing topic files rather than creating near-duplicates
 - Converting relative dates ("yesterday", "last week") to absolute dates so they remain interpretable after time passes
 - Giving a fact with a natural end — a freeze, a deadline, a rotation, a temporary workaround — \`expires: YYYY-MM-DD\` in its frontmatter, the last day it holds
-- Deleting contradicted facts${notGlobal} — if today's investigation disproves an old memory, fix it at the source${disagreement}${duplicates}${misplaced}${snapshots}${oversized}${links}${drift}
+- Deleting contradicted facts${notGlobal} — if today's investigation disproves an old memory, fix it at the source${disagreement}${duplicates}${misplaced}${snapshots}${oversized}${links}${drift}${obsolete}
 ${teamSection}
 ## Phase 4 — Prune and index
 

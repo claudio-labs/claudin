@@ -195,6 +195,15 @@ describe('the state an index shows', () => {
   })
 })
 
+describe('an obsolete memory in an index', () => {
+  test('is marked first, in every index, so no one follows it unwarned', () => {
+    const dir = join(root, 'obsolete')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'old.md'), '---\nname: old\ndescription: the retry policy\ntype: project\ncontradicts: new\nobsolete: replaced by backoff\n---\nbody\n')
+    expect(renderIndex('', indexedMemoriesOnDisk(dir, 'private', ''), 150)).toBe('- old.md — the retry policy [obsolete: replaced by backoff; contradicts new]')
+  })
+})
+
 describe('teamSubjectOf and isInTeamCategory', () => {
   const TEAM = '/r/m/team/'
   const decisions = TEAM_CATEGORIES.find(c => c.dir === 'decisions')!

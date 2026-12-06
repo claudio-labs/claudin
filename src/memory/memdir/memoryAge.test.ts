@@ -68,8 +68,25 @@ describe('memoryReadNote', () => {
   test('the code a memory cites that is gone is named, with what to do', () => {
     const note = memoryReadNote({ mtimeMs: ago(0, 1000), expires: null, missingCode: ['src/gone.ts', 'src/old/'] }, TODAY)
     expect(note).toBe(
-      '<system-reminder>It cites `src/gone.ts`, `src/old/`, which the repository no longer has: check what replaced it before relying on this memory, and fix the memory or delete it if it no longer holds.</system-reminder>\n',
+      '<system-reminder>It cites `src/gone.ts`, `src/old/`, which the repository no longer has: check what replaced it before relying on this memory, and fix the memory, or add `obsolete: <why>` to its frontmatter if it no longer holds.</system-reminder>\n',
     )
     expect(memoryReadNote({ mtimeMs: ago(0, 1000), expires: null, missingCode: [] }, TODAY)).toBe('')
+  })
+
+  test('a memory marked obsolete says not to rely on it, before anything else but its age', () => {
+    const note = memoryReadNote({ mtimeMs: ago(0, 1000), expires: '2020-01-01', obsolete: 'the flag was removed in #300' }, TODAY)
+    expect(note).toStartWith('<system-reminder>It is marked obsolete — the flag was removed in #300. Do not rely on it. Its `expires:` date')
+    expect(memoryReadNote({ mtimeMs: ago(0, 1000), expires: null, obsolete: null }, TODAY)).toBe('')
+  })
+
+  test('CLAUDIN_MEMORY_HYGIENE=0 leaves the obsolete note out, as it does the contradiction', () => {
+    const saved = process.env.CLAUDIN_MEMORY_HYGIENE
+    process.env.CLAUDIN_MEMORY_HYGIENE = '0'
+    try {
+      expect(memoryReadNote({ mtimeMs: ago(0, 1000), expires: null, obsolete: 'gone' }, TODAY)).toBe('')
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDIN_MEMORY_HYGIENE
+      else process.env.CLAUDIN_MEMORY_HYGIENE = saved
+    }
   })
 })

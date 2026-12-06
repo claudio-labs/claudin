@@ -40,6 +40,8 @@ export type MemoryReadFacts = {
   expires: string | null
   contradicts?: readonly string[]
   missingCode?: readonly string[]
+  /** Its `obsolete:` reason (memoryExpires.ts), when the read saw the frontmatter. */
+  obsolete?: string | null
 }
 
 /**
@@ -54,6 +56,9 @@ export type MemoryReadFacts = {
  */
 export function memoryReadNote(facts: MemoryReadFacts, today: string = localDay()): string {
   const parts = [memoryFreshnessText(facts.mtimeMs)]
+  if (facts.obsolete && isMemoryHygieneEnabled()) {
+    parts.push(`It is marked obsolete — ${facts.obsolete}. Do not rely on it.`)
+  }
   if (facts.expires !== null && isExpired(facts.expires, today)) {
     parts.push(
       `Its \`expires:\` date, ${facts.expires}, has passed: re-verify it before relying on it, then move the date or remove the memory.`,
@@ -66,7 +71,7 @@ export function memoryReadNote(facts: MemoryReadFacts, today: string = localDay(
   }
   if (facts.missingCode && facts.missingCode.length > 0) {
     parts.push(
-      `It cites ${facts.missingCode.map(path => `\`${path}\``).join(', ')}, which the repository no longer has: check what replaced it before relying on this memory, and fix the memory or delete it if it no longer holds.`,
+      `It cites ${facts.missingCode.map(path => `\`${path}\``).join(', ')}, which the repository no longer has: check what replaced it before relying on this memory, and fix the memory, or add \`obsolete: <why>\` to its frontmatter if it no longer holds.`,
     )
   }
   const text = parts.filter(Boolean).join(' ')

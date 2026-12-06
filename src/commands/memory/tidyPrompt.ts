@@ -32,6 +32,8 @@ function findingLine(f: MemoryAudit['findings'][number]): string {
       return `- Index ${f.near ? 'near' : 'over'} its cap (${f.lines} lines, ${f.bytes} bytes as it loads): \`${f.path}\``
     case 'code-drift':
       return `- Cites ${f.missing.map(p => `\`${p}\``).join(', ')}, which the repository no longer has: \`${f.path}\``
+    case 'obsolete':
+      return `- Marked \`obsolete:\` (${f.reason}): \`${f.path}\``
     case 'oversize':
       return `- ${Math.round(f.bytes / 1024)} KB, over the size a memory is read at cheaply: \`${f.path}\``
   }

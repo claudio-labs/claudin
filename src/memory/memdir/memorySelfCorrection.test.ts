@@ -146,6 +146,15 @@ describe('R5 a private memory marked obsolete can be retired', () => {
     const patch = ['*** Begin Patch', `*** Delete File: ${path}`, '*** End Patch'].join('\n')
     expect(prunePatchProblem(patch, ['global'])).toBeNull()
   })
+
+  test('a Read of a memory marked obsolete says not to rely on it', async () => {
+    const path = join(memDir, 'stale-flag-read.md')
+    writeFileSync(path, memory('stale-flag-read', 'project', 'The flag gates nothing now.', 'obsolete: the flag was removed in #300\n'))
+    const { data } = await FileReadTool.call({ file_path: path }, makeContext(), undefined as never, undefined as never)
+    expect(JSON.stringify(mapReadResultToToolResultBlock(data as never, 'toolu_1'))).toContain(
+      'It is marked obsolete — the flag was removed in #300. Do not rely on it.',
+    )
+  })
 })
 
 describe('R6 a private feedback that holds in any repo is offered to the global dir', () => {

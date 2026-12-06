@@ -63,3 +63,20 @@ export function localDay(now: Date = new Date()): string {
 export function isExpired(date: string, today: string): boolean {
   return date < today
 }
+
+/**
+ * `obsolete: <why>` — an optional frontmatter key of any memory: it no
+ * longer holds, and why. Anyone marks it — the user, a session that read it,
+ * a dream. A dream deletes a marked team or private memory (forkToolGate.ts
+ * lets a private one go with no survivor once the mark is on disk); a global
+ * one stays for the user, since one project's run never prunes the global
+ * dir. The reason, trimmed, or null when the key is absent or says nothing.
+ */
+export function obsoleteReason(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null
+}
+
+/** The `obsolete:` reason of a memory file's content, or null. */
+export function obsoleteOf(content: string): string | null {
+  return obsoleteReason(parseFrontmatter(content).frontmatter.obsolete)
+}

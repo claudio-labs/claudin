@@ -29,6 +29,8 @@
 // run read 487k tokens on each of 24 calls. The default changes only on an
 // eval (scripts/bench/ab/memory-hygiene-eval.ts), never on the saving alone.
 
+import { existsSync } from 'fs'
+import { basename } from 'path'
 import type { REPLHookContext } from 'src/platform/lifecycleHooks/postSamplingHooks.js'
 import {
   type CacheSafeParams,
@@ -65,7 +67,7 @@ import {
 import {
   memoryCountsOf,
 } from 'src/memory/extract/extractMemories.js'
-import { createMemoryCanUseTool } from 'src/memory/forkToolGate.js'
+import { createMemoryCanUseTool, type RetiredMemory } from 'src/memory/forkToolGate.js'
 import { buildConsolidationPrompt } from 'src/memory/autoDream/consolidationPrompt.js'
 import { collectDreamDigest } from 'src/memory/autoDream/dreamDigest.js'
 import {
@@ -149,16 +151,17 @@ export type AutoDreamDeps = {
 
 /**
  * The findings no dream may act on: a near-duplicate inside the global dir,
- * a contradiction a global memory is marked with, and a broken link in a
- * global memory. One project's run may only add to the global dir, so these
- * wait for the user (`/memory tidy`).
+ * a contradiction a global memory is marked with, a broken link in a global
+ * memory, and a global memory marked `obsolete:`. One project's run may only
+ * add to the global dir, so these wait for the user (`/memory tidy`).
  */
 function globalOnlyFindings(findings: ReadonlyArray<HygieneFinding | LinkFinding>): Array<HygieneFinding | LinkFinding> {
   return findings.filter(
     f =>
       (f.kind === 'near-duplicate' && f.scope === 'global' && f.other.scope === 'global') ||
       (f.kind === 'open-contradiction' && f.scope === 'global') ||
-      (f.kind === 'broken-link' && f.scope === 'global'),
+      (f.kind === 'broken-link' && f.scope === 'global') ||
+      (f.kind === 'obsolete' && f.scope === 'global'),
   )
 }
 
@@ -172,15 +175,32 @@ export function globalFindingsLine(findings: ReadonlyArray<HygieneFinding | Link
   const duplicates = count('near-duplicate')
   const contradictions = count('open-contradiction')
   const links = count('broken-link')
+  const obsolete = count('obsolete')
   const what = [
     duplicates > 0 ? `${duplicates} near-duplicate${duplicates === 1 ? '' : 's'}` : '',
     contradictions > 0 ? `${contradictions} contradiction${contradictions === 1 ? '' : 's'}` : '',
     links > 0 ? `${links} broken link${links === 1 ? '' : 's'}` : '',
+    obsolete > 0 ? `${obsolete} marked obsolete` : '',
   ]
     .filter(Boolean)
     .join(', ')
     .replace(LAST_COMMA_RE, ' and ')
   return `Dream: ${what} in the global memory need you — a dream sees one project and may only add there. /memory tidy settles them.`
+}
+
+/**
+ * The transcript line naming the memories a dream deleted as obsolete, with
+ * the reason each mark gave, or null. Only what is gone counts: a Patch the
+ * gate let through can still fail to apply. Said whatever notifyMemorySaved
+ * says, since nothing restores a private memory.
+ */
+export function retiredLine(
+  retired: readonly RetiredMemory[],
+  exists: (path: string) => boolean = existsSync,
+): string | null {
+  const gone = retired.filter(r => !exists(r.path))
+  if (gone.length === 0) return null
+  return `Dream retired ${gone.length === 1 ? '1 obsolete memory' : `${gone.length} obsolete memories`}: ${gone.map(r => `${basename(r.path)} (${r.reason})`).join(', ')}`
 }
 
 
@@ -316,11 +336,12 @@ ${sessionIds.map(id => `- ${id}`).join('\n')}
 ${digest}`
       const prompt = buildConsolidationPrompt(getMemoryDirs(), transcriptDir, extra)
 
+      const retired: RetiredMemory[] = []
       const result = await deps.runForkedAgent({
         promptMessages: [createUserMessage({ content: prompt })],
         cacheSafeParams: dreamCacheSafeParams(context),
         // One project's run cannot judge the global dir stale: it may only add to it.
-        canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none' }),
+        canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none', onRetire: r => retired.push(r) }),
         querySource: 'auto_dream',
         forkLabel: 'auto_dream',
         skipTranscript: true,
@@ -362,6 +383,10 @@ ${digest}`
         : null
       if (appendSystemMessage && globalLine) {
         appendSystemMessage(createSystemMessage(globalLine, 'info'))
+      }
+      const retiredNote = retiredLine(retired)
+      if (appendSystemMessage && retiredNote) {
+        appendSystemMessage(createSystemMessage(retiredNote, 'info'))
       }
       logForDebugging(
         `[autoDream] completed — cache: read=${result.totalUsage.cache_read_input_tokens} created=${result.totalUsage.cache_creation_input_tokens}`,

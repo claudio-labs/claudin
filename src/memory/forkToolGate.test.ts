@@ -70,6 +70,33 @@ describe('a pruning Patch (the dream)', () => {
     )
   })
 
+  test('a private memory marked obsolete on disk is deleted alone; the mark must be on disk, not in the Patch', () => {
+    const marked = join(memDir, 'retired.md')
+    writeFileSync(marked, '---\nname: retired\ndescription: d\ntype: project\nobsolete: the flag was removed\n---\nx\n')
+    expect(problem(patch(del(marked)))).toBeNull()
+    const unmarked = join(memDir, 'kept.md')
+    writeFileSync(unmarked, '---\nname: kept\ndescription: d\ntype: project\n---\nx\n')
+    expect(problem(patch(del(unmarked)))).toContain('or once it carries `obsolete: <why>`')
+  })
+
+  test('the dream gate tells onRetire of each obsolete memory a Patch it lets through deletes, and of nothing else', async () => {
+    const marked = join(memDir, 'retire-me.md')
+    writeFileSync(marked, '---\nname: retire-me\ndescription: d\ntype: project\nobsolete: superseded by b\n---\nx\n')
+    const merged = join(team(), 'merged.md')
+    writeFileSync(merged, '---\nname: merged\ndescription: d\ntype: project\n---\nx\n')
+    const retired: Array<{ path: string; reason: string }> = []
+    const canUse = createMemoryCanUseTool(['global'], { patch: 'prune', onRetire: r => retired.push(r) })
+    const applyPatch = { name: 'Patch' } as Tool
+    const allowed = await canUse(applyPatch, { patchText: patch(del(marked), del(merged)) }, {} as ToolUseContext, undefined as never, 'id')
+    expect(allowed.behavior).toBe('allow')
+    expect(retired).toEqual([{ path: marked, reason: 'superseded by b' }])
+    // A refused Patch reports nothing
+    retired.length = 0
+    const refused = await canUse(applyPatch, { patchText: patch(del(join(team(), 'MEMORY.md')), del(marked)) }, {} as ToolUseContext, undefined as never, 'id')
+    expect(refused.behavior).toBe('deny')
+    expect(retired).toEqual([])
+  })
+
   test('the private copy of a global memory merges in one Patch that only adds to the global one', () => {
     expect(problem(patch(update(join(global(), 'user-language.md'), 'Answers in PT-BR.', ['Examples in TypeScript.']), del(join(memDir, 'copy.md'))))).toBeNull()
   })

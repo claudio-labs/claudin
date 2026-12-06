@@ -368,6 +368,8 @@ export function buildDreamDigest(
           return `- duplicate name: ${rel(f.path)} (${f.scope}) shares \`name: ${f.name}\` with another memory of its directory`
         case 'code-drift':
           return `- code gone: ${rel(f.path)} (${f.scope}) cites ${paths(f.missing)}, which the repository no longer has`
+        case 'obsolete':
+          return `- obsolete: ${rel(f.path)} (${f.scope}) — ${f.reason}`
         case 'code-changed':
           return `- code changed: ${rel(f.path)} (team) cites ${paths(f.changed)}, changed after the memory was last committed`
       }

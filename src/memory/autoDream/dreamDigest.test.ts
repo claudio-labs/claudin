@@ -247,6 +247,13 @@ describe('buildDreamDigest', () => {
     expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], codeChanges, cwd: '/repo' })).not.toContain('code changed')
   })
 
+  test('a memory marked obsolete is listed with its reason', () => {
+    const obsolete = { kind: 'obsolete' as const, scope: 'private' as const, path: '/repo/.claudin/memory/a.md', reason: 'the flag was removed in #300' }
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [obsolete], cwd: '/repo' })).toContain(
+      '- obsolete: `.claudin/memory/a.md` (private) — the flag was removed in #300',
+    )
+  })
+
   test('with memory hygiene on and nothing found, there is no hygiene section', () => {
     const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [], cwd: '/repo' })
     expect(digest).not.toContain('## Memory hygiene')

@@ -148,6 +148,17 @@ describe('findHygieneFindings', () => {
     expect(findHygieneFindings([file('team', `${TEAM}a.md`, cites('a'))], dirs).some(f => f.kind === 'code-drift')).toBe(false)
   })
 
+  test('a memory marked obsolete is a finding in every scope, with its reason', () => {
+    const marked = (name: string) => memory([`name: ${name}`, `description: ${name}`, 'type: project', 'obsolete: superseded'])
+    const found = findHygieneFindings([file('global', `${GLOBAL}g.md`, marked('g')), file('team', `${TEAM}t.md`, marked('t'))], dirs).filter(
+      f => f.kind === 'obsolete',
+    )
+    expect(found).toEqual([
+      { kind: 'obsolete', scope: 'global', path: `${GLOBAL}g.md`, reason: 'superseded' },
+      { kind: 'obsolete', scope: 'team', path: `${TEAM}t.md`, reason: 'superseded' },
+    ])
+  })
+
   test('a memory past OVERSIZE_BYTES is oversize; an index is never one', () => {
     const big = memory(['name: big', 'description: a profile', 'type: feedback'], 'x'.repeat(OVERSIZE_BYTES))
     const found = findHygieneFindings([file('private', `${PRIVATE}big.md`, big)], dirs)
