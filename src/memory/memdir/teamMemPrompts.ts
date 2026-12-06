@@ -322,7 +322,9 @@ export function buildLeanCombinedMemoryPrompt(
       ? EMPTY_INDEXES_NOTE_THREE
       : EMPTY_INDEXES_NOTE
     : ''
-  const indexesInContext = `${indexesInContextSentence(globalDir)}.${emptyIndexesNote}`
+  // The index clause: without it a model still copied the index lines it saw
+  // into MEMORY.md, in 21 of 36 writes (memory-write-ab, 2026-12-06)
+  const indexesInContext = `${indexesInContextSentence(globalDir)}; each lists its memories by their \`description:\`, so a memory needs no line there.${emptyIndexesNote}`
   const where = globalDir
     ? `You have a persistent, file-based memory in three directories: a global one at \`${globalDir}\`, yours and this user's in every project; a private one at \`${autoDir}\`, for this project; and ${leanTeamClause(teamDir, teamGitRoot)}. ${ALL_DIRS_EXIST_GUIDANCE}`
     : `You have a persistent, file-based memory: a private directory at \`${autoDir}\` (you and this user) and ${leanTeamClause(teamDir, teamGitRoot)}. ${DIRS_EXIST_GUIDANCE}`

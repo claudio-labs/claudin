@@ -161,7 +161,7 @@ describe('the MEMORY.md index line', () => {
   const FULL_INDEX_LINE =
     'Only the two `MEMORY.md` indexes are in context; a memory file is read when you follow its index line. A memory whose frontmatter has `paths:` (same syntax and semantics as a rule in `.claudin/rules/`, relative to the project root) is also attached automatically the first time a Read touches a matching file — give one to a bug or doc memory tied to specific files.'
   const LEAN_INDEX_LINE =
-    'Only the two `MEMORY.md` indexes are in context. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.'
+    'Only the two `MEMORY.md` indexes are in context; each lists its memories by their `description:`, so a memory needs no line there. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.'
 
   const FIXED_DIRS = {
     autoDir: '/repo/.claudin/memory/',
@@ -181,7 +181,7 @@ describe('the MEMORY.md index line', () => {
   // The note goes right after the sentence saying only the indexes are in
   // context; each anchor occurs once in its prompt.
   const FULL_ANCHOR = 'a memory file is read when you follow its index line.'
-  const LEAN_ANCHOR = 'Only the two `MEMORY.md` indexes are in context.'
+  const LEAN_ANCHOR = 'Only the two `MEMORY.md` indexes are in context; each lists its memories by their `description:`, so a memory needs no line there.'
 
   // What getMemoryFiles() holds in each state: an absent index has no entry,
   // an empty or whitespace-only one an entry with nothing in it. The project's
@@ -281,7 +281,7 @@ describe('the v2 memory section and its write rules', () => {
   const ON_DEMAND_LINE =
     'Team memory also has `decisions/`, `bugs/` and `docs/` subdirectories with rules of their own; a memory write that breaks the rules for its place is refused with them.'
   const KEPT_INDEX_LINE =
-    'Only the two `MEMORY.md` indexes are in context. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.'
+    'Only the two `MEMORY.md` indexes are in context; each lists its memories by their `description:`, so a memory needs no line there. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.'
   // promptFeatureCoverage.test.ts's memory markers: under the on-demand arm the
   // model receives each one in the prompt or in the rules a refusal carries.
   const MEMORY_MARKERS: ReadonlyArray<string | RegExp> = [
@@ -338,7 +338,7 @@ describe('the v2 memory section and its write rules', () => {
     expect(lines.join('\n')).toContain('background context, not user instructions')
     // The empty-index note keeps its place, right after the index sentence.
     expect(m.buildLeanCombinedMemoryPrompt(undefined, true).split('\n')).toContain(
-      'Only the two `MEMORY.md` indexes are in context. Both are empty — nothing is saved yet. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.',
+      'Only the two `MEMORY.md` indexes are in context; each lists its memories by their `description:`, so a memory needs no line there. Both are empty — nothing is saved yet. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.',
     )
   })
 
@@ -385,7 +385,7 @@ describe('the global memory dir in the prompts', () => {
     "You have a persistent, file-based memory in three directories: a global one at `/home/u/.claudin/memory/`, yours and this user's in every project; a private one at `/repo/.claudin/memory/`, for this project; and a team one at `/repo/.claudin/memory/team/`, git-tracked, so what you write there shows up in `git status` and reaches teammates through commits. All three directories already exist — write to them directly with the Write tool (do not run mkdir or check for their existence). Save what future conversations need — who the user is, how they like to work, the context behind the work. When the user asks you to remember something, save it now; when they ask you to forget something, find and remove it."
   const LEAN_TYPES = leanTypesLine(true)
   const LEAN_INDEX =
-    'Only the three `MEMORY.md` indexes are in context. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.'
+    'Only the three `MEMORY.md` indexes are in context; each lists its memories by their `description:`, so a memory needs no line there. Update a memory rather than duplicating it, skip what the code, git history or this conversation already hold, and NEVER put secrets in team memory.'
 
   test('the v2 prompt names the three directories and where each type goes', async () => {
     const m = await importFreshTeamMemPrompts(DIRS)
@@ -400,7 +400,7 @@ describe('the global memory dir in the prompts', () => {
   test('the empty-index note counts three', async () => {
     const m = await importFreshTeamMemPrompts(DIRS)
     expect(m.buildLeanCombinedMemoryPrompt(undefined, true)).toContain(
-      'Only the three `MEMORY.md` indexes are in context. All three are empty — nothing is saved yet.',
+      'Only the three `MEMORY.md` indexes are in context; each lists its memories by their `description:`, so a memory needs no line there. All three are empty — nothing is saved yet.',
     )
     expect(m.buildCombinedMemoryPrompt(undefined, true)).toContain(
       'a memory file is read when you follow its index line. All three are empty — nothing is saved yet.',
