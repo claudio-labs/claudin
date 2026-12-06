@@ -326,10 +326,11 @@ describe('checkMemoryFileFormatIn — what it ignores', () => {
   })
 
   test('a category applies only directly inside its subdirectory of the team dir, or of a team subject', () => {
-    // Nested one level deeper, or a private dir that happens to be called
-    // `decisions`: the frontmatter rules still apply, the decision fields do not.
-    expect(check('team/decisions/sub/x.md', fromTemplate('project'))).toBeNull()
-    expect(check('decisions/x.md', fromTemplate('project'))).toBeNull()
+    // Nested one level deeper, or in a private dir that happens to be called
+    // `decisions`: no index lists it there, so it is refused for its place,
+    // never held to the decision fields (isListedPlace)
+    expect(check('team/decisions/sub/x.md', fromTemplate('project'))).toContain('sits where no index lists it')
+    expect(check('decisions/x.md', fromTemplate('project'))).toContain('sits where no index lists it')
     // `notes/` is a subject (derivedIndex.ts), whose decisions/ is a category
     expect(check('team/notes/decisions/x.md', fromTemplate('project'))).toContain('is a team decision memory')
   })
@@ -380,8 +381,8 @@ describe('team subjects', () => {
     expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/decisions/native-wire.md`, fromTemplate('project', [], DECISION_BODY))).toContain(
       'is a team decision memory, and it lacks `scope:`',
     )
-    // Deeper than a subject is no category
-    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/deep/decisions/x.md`, fromTemplate('project'))).toBeNull()
+    // Deeper than a subject is no category, and no index lists it
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/deep/decisions/x.md`, fromTemplate('project'))).toContain('sits where no index lists it')
   })
 
   test("a MEMORY.md written into a subject is refused: its index is derived", () => {

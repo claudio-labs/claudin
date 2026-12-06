@@ -80,3 +80,21 @@ export function obsoleteReason(value: unknown): string | null {
 export function obsoleteOf(content: string): string | null {
   return obsoleteReason(parseFrontmatter(content).frontmatter.obsolete)
 }
+
+/**
+ * `verified: YYYY-MM-DD` — the day someone, usually a dream, checked the
+ * memory against the code and kept it as it is. The checks that need a
+ * judgment skip it until what it cites changes after that day: the drift
+ * note and finding, a cross-project candidate, code changed since the
+ * memory (memoryHygiene.ts, dreamDigest.ts). Without it they came back every
+ * run, and a memory that records a removal on purpose was flagged for good.
+ * Written as `expires:` is.
+ */
+export function verifiedOf(content: string): string | null {
+  return validExpires(parseFrontmatter(content).frontmatter.verified)
+}
+
+/** The end of a `verified:` day, in seconds, as git timestamps are: what changed after it is new. */
+export function verifiedAt(date: string): number {
+  return new Date(`${date}T23:59:59`).getTime() / 1000
+}

@@ -297,12 +297,11 @@ export async function getClaudeMdDeltaAttachment(
 /** Exported for tests: pure, so it needs no module mock. */
 export function toMemoryIndexSummary(file: MemoryFileInfo): MemoryIndexSummary {
   const entryCount = countIndexEntries(file.content)
-  // parsing.ts keeps the untruncated body in rawContent whenever the loaded
-  // content differs from disk, so the pre-truncation total is recoverable
-  // without a second read. When they match, nothing was cut.
-  const totalEntryCount = file.rawContent
-    ? countIndexEntries(file.rawContent)
-    : entryCount
+  // parsing.ts counts the index before the caps cut it, derived lines
+  // included; an index loaded before it did keeps the body on disk in
+  // rawContent. When neither is there, nothing was cut.
+  const totalEntryCount =
+    file.totalEntryCount ?? (file.rawContent ? countIndexEntries(file.rawContent) : entryCount)
   return {
     path: file.path,
     displayPath: getDisplayPath(file.path),

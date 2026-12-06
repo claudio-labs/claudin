@@ -94,24 +94,46 @@ const GROUP_ORDER = [SUBJECTS_HEADING, ...TEAM_CATEGORIES.map(c => c.section), O
  * The index text: the preface, then a line for every memory it does not
  * link, grouped by category in a stable order. A group gets a heading when
  * there is a preface or more than one group; an index of one flat directory
- * with no preface is just its lines.
+ * with no preface is just its lines. A curated line carries the marks of the
+ * memory it links, as a derived one does (markPreface).
  */
 export function renderIndex(preface: string, memories: readonly IndexedMemory[], clip: number = indexClip()): string {
   const linked = prefaceLinks(preface)
+  const marked = new Map<string, readonly string[]>()
   const groups = new Map<string, string[]>()
   for (const memory of [...memories].sort((a, b) => a.rel.localeCompare(b.rel))) {
-    if (linked.has(memory.rel)) continue
+    if (linked.has(memory.rel)) {
+      if (memory.marks && memory.marks.length > 0) marked.set(memory.rel, memory.marks)
+      continue
+    }
     const description = memory.description ? ` — ${clipDescription(memory.description, clip)}` : ''
     const marks = memory.marks && memory.marks.length > 0 ? ` [${memory.marks.join('; ')}]` : ''
     const group = groupOf(memory.rel)
     groups.set(group, [...(groups.get(group) ?? []), `- ${memory.rel}${description}${marks}`])
   }
-  const head = preface.trim()
+  const head = markPreface(preface.trim(), marked)
   const titled = head !== '' || groups.size > 1
   const blocks = GROUP_ORDER.filter(group => groups.has(group)).map(group =>
     [...(titled ? [`## ${group}`] : []), ...groups.get(group)!].join('\n'),
   )
   return [head, ...blocks].filter(Boolean).join('\n\n')
+}
+
+/**
+ * The preface with each line that links a marked memory carrying its marks —
+ * prefixed by the memory's path when the line links more than one — so an
+ * obsolete or contradicted memory is never followed unwarned.
+ */
+function markPreface(preface: string, marked: ReadonlyMap<string, readonly string[]>): string {
+  if (marked.size === 0) return preface
+  return preface
+    .split('\n')
+    .map(line => {
+      const links = prefaceLinks(line)
+      const notes = [...links].filter(rel => marked.has(rel)).map(rel => `${links.size > 1 ? `${rel}: ` : ''}${marked.get(rel)!.join('; ')}`)
+      return notes.length > 0 ? `${line} [${notes.join('; ')}]` : line
+    })
+    .join('\n')
 }
 
 /** The `.md` files directly in `dir`, without the index. */
@@ -189,17 +211,17 @@ export function teamSubjects(teamRoot: string): Array<{ name: string; count: num
 
 /**
  * The memories the index of `root` lists, read from disk. Only a memory the
- * preface does not link is read for its description: the preface already
- * says what the others are. `onDemand` marks the index as one read when
- * asked for, never cached every turn (headerOf).
+ * preface does not link is listed with its description: the preface already
+ * says what the others are, and only their marks are added. `onDemand` marks
+ * the index as one read when asked for, never cached every turn (headerOf).
  */
 export function indexedMemoriesOnDisk(root: string, scope: MemoryScope, preface: string, onDemand = false): IndexedMemory[] {
   const linked = prefaceLinks(preface)
   const team = MEMORY_SCOPE_SPECS[scope].hasSubdirectories
   const rels = [...memoryFilesIn(root), ...(team ? categoryFiles(root) : [])]
   const memories = rels.map((rel): IndexedMemory => {
-    if (linked.has(rel)) return { rel, description: null }
-    return withMarks(rel, headerOf(join(root, rel), onDemand))
+    const header = headerOf(join(root, rel), onDemand)
+    return withMarks(rel, linked.has(rel) ? { ...header, description: null } : header)
   })
   // A subject is listed in the team's own index, never in another subject's
   const subjects = team && !onDemand ? teamSubjects(root) : []
@@ -227,7 +249,8 @@ export function indexedMemoriesOf(
     const own = parts.length === 1 || (team && parts.length === 2 && TEAM_CATEGORIES.some(c => c.dir === parts[0]))
     if (own) {
       const key = parts.join('/')
-      memories.push(linked.has(key) ? { rel: key, description: null } : withMarks(key, headerFrom(file.content, file.path, false)))
+      const header = headerFrom(file.content, file.path, false)
+      memories.push(withMarks(key, linked.has(key) ? { ...header, description: null } : header))
     } else if (team && teamSubjectOf(root, file.path) !== null) {
       subjects.set(parts[0]!, (subjects.get(parts[0]!) ?? 0) + 1)
     }

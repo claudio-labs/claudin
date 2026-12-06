@@ -69,7 +69,7 @@ export function memoryReadNote(facts: MemoryReadFacts, today: string = localDay(
       `It is marked as contradicting ${facts.contradicts.map(name => `\`${name}\``).join(', ')}: another memory says otherwise and neither settled it. Check the code, or ask, before relying on either.`,
     )
   }
-  if (facts.missingCode && facts.missingCode.length > 0) {
+  if (facts.missingCode && facts.missingCode.length > 0 && isMemoryHygieneEnabled()) {
     parts.push(
       `It cites ${facts.missingCode.map(path => `\`${path}\``).join(', ')}, which the repository no longer has: check what replaced it before relying on this memory, and fix the memory, or add \`obsolete: <why>\` to its frontmatter if it no longer holds.`,
     )

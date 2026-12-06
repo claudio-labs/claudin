@@ -167,6 +167,20 @@ export function isInTeamCategory(teamRoot: string, filePath: string, category: T
 }
 
 /**
+ * Whether an index lists a memory at `parts`, its path relative to its
+ * directory split on the separator: the directory's own files, and in the
+ * team dir also a category's, a subject's and a subject category's
+ * (derivedIndex.ts). A memory anywhere else is in no index, and with every
+ * index derived nothing would ever bring it into context.
+ */
+export function isListedPlace(team: boolean, parts: readonly string[]): boolean {
+  if (parts.length === 1) return true
+  if (!team) return false
+  const isCategory = (dir: string | undefined) => TEAM_CATEGORIES.some(category => category.dir === dir)
+  return parts.length === 2 || (parts.length === 3 && !isCategory(parts[0]) && isCategory(parts[1]))
+}
+
+/**
  * One dense line per category, for the system prompt. `teamDir` is shown on
  * the first entry so the model sees the absolute location once.
  */

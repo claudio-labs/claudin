@@ -55,7 +55,7 @@ describe('buildMemoryTidyPrompt — audit findings', () => {
     expect(prompt).toContain(`- Link \`[[mine]]\` reaches no memory its readers have: \`${TEAM_ROOT}/a.md\``)
     expect(prompt).toContain(`- Shares \`name: same\` with another memory: \`${PRIVATE_ROOT}/b.md\``)
     const report = prompt.slice(prompt.indexOf('## Step 5'))
-    expect(report.match(/\*\*Links and index, for review\*\*/g)).toHaveLength(1)
+    expect(report.match(/\*\*Links and names, for review\*\*/g)).toHaveLength(1)
   })
 })
 

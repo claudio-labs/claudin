@@ -17,6 +17,9 @@ export type MemoryFileInfo = {
   // A MEMORY.md index only: entries that entered context without their hook
   // because the index is over a cap (fitEntrypointContent).
   shortenedEntryCount?: number
+  // A MEMORY.md index only: its entries before the caps cut any, derived
+  // lines included — rawContent holds the preface on disk alone.
+  totalEntryCount?: number
 }
 
 export type MarkdownToken = {

@@ -1,10 +1,12 @@
 import { readFileSync } from 'fs'
-import { basename, dirname, extname, relative, resolve } from 'path'
+import { basename, dirname, extname, relative, resolve, sep } from 'path'
 import {
   MEMORY_TYPES,
   type MemoryType,
   isInTeamCategory,
+  isListedPlace,
   parseMemoryType,
+  TEAM_CATEGORIES,
   type TeamCategory,
   teamCategoryForPath,
   teamSubjectOf,
@@ -208,6 +210,10 @@ function formatProblems(file: MemoryFile, content: string, dirs: MemoryDirs, bef
   if (frontmatter.obsolete !== undefined && frontmatter.obsolete !== null && obsoleteReason(frontmatter.obsolete) === null) {
     problems.push('`obsolete:` gives no reason — say why the memory no longer holds (`obsolete: the flag was removed in #300`), or leave the key out')
   }
+  const verified = parseExpires(frontmatter.verified)
+  if (verified.kind === 'invalid') {
+    problems.push(`\`verified: ${verified.raw}\` is not a date — write the day the memory was checked as YYYY-MM-DD, or leave the key out`)
+  }
   for (const field of file.category ? CATEGORY_FIELDS[file.category.dir] : []) {
     const value = frontmatter[field.key]
     if (!isFilled(value)) {
@@ -251,6 +257,8 @@ export function checkMemoryFileFormatIn(
 ): string | null {
   const subjectIndex = derivedSubjectIndexRefusal(dirs, filePath)
   if (subjectIndex) return subjectIndex
+  const unlisted = unlistedPlaceRefusal(dirs, filePath)
+  if (unlisted) return unlisted
   const file = memoryFileOf(filePath, dirs)
   if (!file) return null
   const problems = formatProblems(file, content, dirs, beforeOf(file.abs, existing(file.abs)))
@@ -267,6 +275,20 @@ function derivedSubjectIndexRefusal(dirs: MemoryDirs, filePath: string): string 
   const team = dirs.find(dir => dir.scope === 'team')
   if (!team || teamSubjectOf(team.root, abs) === null) return null
   return `${ENTRYPOINT_NAME} not written: ${abs} is the index of a team subject, which is derived from the \`description:\` of each memory under ${dirname(abs)} whenever it is read. Edit those descriptions instead; the team's own ${ENTRYPOINT_NAME} is the one index with a curated part.`
+}
+
+/** The refusal of a memory written where no index lists it (isListedPlace); null anywhere else. */
+function unlistedPlaceRefusal(dirs: MemoryDirs, filePath: string): string | null {
+  const abs = resolve(filePath)
+  if (extname(abs) !== '.md' || basename(abs) === ENTRYPOINT_NAME) return null
+  const dir = findMemoryDir(dirs, abs)
+  if (dir === null) return null
+  const team = MEMORY_SCOPE_SPECS[dir.scope].hasSubdirectories
+  if (isListedPlace(team, relative(dir.root, abs).split(sep))) return null
+  const where = team
+    ? `directly in ${dir.root}, in one of its categories (${TEAM_CATEGORIES.map(c => `\`${c.dir}/\``).join(', ')}), in a subject (\`<subject>/\`) or in a subject's category`
+    : `directly in ${dir.root}`
+  return `Memory file not written: ${abs} sits where no index lists it, so no session would ever see it. A ${dir.scope} memory goes ${where}.`
 }
 
 /**

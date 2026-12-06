@@ -46,17 +46,17 @@ export function buildConsolidationPrompt(
     : ''
   const misplaced =
     prune && global !== null
-      ? "\n- A memory the digest lists as misplaced: a `type: user` one, write it into the global dir and delete it here, in one Patch. A private feedback listed as holding in any repository: read it — when its rule is about how the user works anywhere, move it the same way; when it makes sense only in this project, with its tools, conventions or people, it stays"
+      ? "\n- A memory the digest lists as misplaced: a `type: user` one, write it into the global dir and delete it here, in one Patch. A private feedback listed as holding in any repository: read it — when its rule is about how the user works anywhere, move it the same way; when it makes sense only in this project, with its tools, conventions or people, it stays, and gets `verified: <today's date, YYYY-MM-DD>` in its frontmatter so it is not offered again"
       : ''
   const snapshots = prune
-    ? `\n- A dated measurement or status — a census, a bench, a PR's state — once its conclusion is what matters: fold that into the decision or memory it supports, then delete the snapshot${notGlobal}`
+    ? `\n- A dated measurement or status — a census, a bench, a PR's state, a bug the digest lists as fixed — once its conclusion is what matters: fold that into the decision, rule or memory it supports, then delete the snapshot${notGlobal}`
     : ''
   const oversized = prune ? '\n- A memory too long to read whole on every recall: keep its rule short, and move the history into a memory it links to' : ''
   const links = prune
     ? `\n- A broken link the digest lists: point it at the memory that holds the fact, or remove it. A team memory linking a private one takes the fact itself — teammates have no copy of the private dir${global === null ? '' : ' or the global one'}. Two memories sharing a \`name\`: give one a name of its own and fix the links to it`
     : ''
   const drift = prune
-    ? '\n- A memory the digest lists as citing code that is gone or changed: one search tells which case it is — Grep for the file name or a symbol the memory names. Found under another path: fix the citation. Found, but it no longer does what the memory says: fix the claim. Nothing found: retire the memory (below), its reason the path that is gone. A memory that records a removal on purpose — what was deleted, and why — stays as it is'
+    ? "\n- A memory the digest lists as citing code that is gone or changed: one search tells which case it is — Grep for the file name or a symbol the memory names. Found under another path: fix the citation. Found, but it no longer does what the memory says: fix the claim. Nothing found: retire the memory (below), its reason the path that is gone. Still true as it stands — a removal recorded on purpose, what was deleted and why, or a claim the change did not touch: add `verified: <today's date, YYYY-MM-DD>` to its frontmatter, so the next runs leave it until what it cites changes again"
     : ''
   const obsolete = prune
     ? `\n- A memory marked \`obsolete:\` — by the user, a session that read it, or a run before this one — no longer holds: delete it${global === null ? '' : ', unless it is a global memory, which the user retires'}. To retire one you found no longer holds, first add \`obsolete: <why>\` to its frontmatter with an Edit, then delete it in a later Patch: the mark on disk is the record a private memory leaves, since nothing restores it`

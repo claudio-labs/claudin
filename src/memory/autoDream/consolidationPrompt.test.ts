@@ -46,7 +46,7 @@ describe('buildConsolidationPrompt', () => {
     const prompt = buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')
     expect(prompt).toContain('- A memory the digest lists as citing code that is gone or changed: one search tells which case it is — Grep for the file name or a symbol the memory names.')
     expect(prompt).toContain('Nothing found: retire the memory (below), its reason the path that is gone.')
-    expect(prompt).toContain('A memory that records a removal on purpose — what was deleted, and why — stays as it is')
+    expect(prompt).toContain('Still true as it stands — a removal recorded on purpose, what was deleted and why, or a claim the change did not touch: add `verified: <today\'s date, YYYY-MM-DD>` to its frontmatter')
   })
 
   test('retires a memory marked obsolete — marked first, deleted after — and leaves a global one to the user', () => {
@@ -158,7 +158,7 @@ describe('buildConsolidationPrompt', () => {
       expect(prompt).toContain('never delete to make room in an index')
       expect(prompt).toContain('never from which file is newer')
       expect(prompt).toContain('mark one with `contradicts:`')
-      expect(prompt).toContain('fold that into the decision or memory it supports, then delete the snapshot (outside the global dir)')
+      expect(prompt).toContain('a bug the digest lists as fixed — once its conclusion is what matters: fold that into the decision, rule or memory it supports, then delete the snapshot (outside the global dir)')
       // What the digest's hygiene findings point at
       expect(prompt).toContain('Two memories that hold one fact: merge them into one survivor')
       expect(prompt).toContain('a private copy of a global memory goes in one Patch')

@@ -130,7 +130,10 @@ describe('memory file detection', () => {
     // FileReadTool records the mtime, expires: date, contradicts: names and missing code the note is computed from through it.
     const dispatch = readFileSync(new URL('../../tools/FileReadTool/readDispatch.ts', import.meta.url), 'utf8')
     expect(dispatch).toContain(
-      'const memoryScope = memoryScopeOf(fullFilePath)\n  if (memoryScope !== null) {\n    markMemoryFileRead(data, {\n      mtimeMs,\n      expires: offset === 1 ? expiresOf(content) : null,\n      contradicts: offset === 1 ? contradictsOf(content) : [],\n      missingCode:',
+      'const memoryScope = memoryScopeOf(fullFilePath)\n  if (memoryScope !== null) {',
+    )
+    expect(dispatch).toContain(
+      '    markMemoryFileRead(data, {\n      mtimeMs,\n      expires: offset === 1 ? expiresOf(content) : null,\n      contradicts: offset === 1 ? contradictsOf(content) : [],\n      missingCode:',
     )
   })
 

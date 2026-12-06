@@ -29,8 +29,8 @@
 // run read 487k tokens on each of 24 calls. The default changes only on an
 // eval (scripts/bench/ab/memory-hygiene-eval.ts), never on the saving alone.
 
-import { existsSync } from 'fs'
-import { basename } from 'path'
+import { appendFileSync, existsSync } from 'fs'
+import { basename, join } from 'path'
 import type { REPLHookContext } from 'src/platform/lifecycleHooks/postSamplingHooks.js'
 import {
   type CacheSafeParams,
@@ -48,7 +48,8 @@ import { logError } from 'src/shared/log.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { isAutoMemoryEnabled } from 'src/memory/memdir/paths.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
-import { getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
+import { getMemoryDir, getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
+import { localDay } from 'src/memory/memdir/memoryExpires.js'
 import { type HygieneFinding, isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 import type { LinkFinding } from 'src/memory/memdir/memoryLinks.js'
 import { auditHygiene, auditLinks } from 'src/memory/memdir/memoryAudit.js'
@@ -189,20 +190,46 @@ export function globalFindingsLine(findings: ReadonlyArray<HygieneFinding | Link
 }
 
 /**
+ * The retired memories a run really deleted, each once: a Patch the gate let
+ * through can still fail to apply, and the dream resends it.
+ */
+function goneOnce(retired: readonly RetiredMemory[], exists: (path: string) => boolean): RetiredMemory[] {
+  const byPath = new Map<string, RetiredMemory>()
+  for (const memory of retired) if (!exists(memory.path)) byPath.set(memory.path, memory)
+  return [...byPath.values()]
+}
+
+/**
  * The transcript line naming the memories a dream deleted as obsolete, with
- * the reason each mark gave, or null. Only what is gone counts: a Patch the
- * gate let through can still fail to apply. Said whatever notifyMemorySaved
- * says, since nothing restores a private memory.
+ * the reason each mark gave, or null. Said whatever notifyMemorySaved says,
+ * since nothing restores a private memory.
  */
 export function retiredLine(
   retired: readonly RetiredMemory[],
   exists: (path: string) => boolean = existsSync,
 ): string | null {
-  const gone = retired.filter(r => !exists(r.path))
+  const gone = goneOnce(retired, exists)
   if (gone.length === 0) return null
   return `Dream retired ${gone.length === 1 ? '1 obsolete memory' : `${gone.length} obsolete memories`}: ${gone.map(r => `${basename(r.path)} (${r.reason})`).join(', ')}`
 }
 
+/** Where the private dir keeps a line per retired memory: not a `.md`, so no index or audit lists it. */
+const RETIRED_LOG = 'retired.log'
+
+/**
+ * Appends a line per retired memory a run deleted to `logPath`: the day, the
+ * path and the reason. The mark goes with its file, and the transcript line
+ * shows only where there is a transcript, so this is the record of why.
+ */
+export function appendRetiredLog(
+  logPath: string,
+  retired: readonly RetiredMemory[],
+  exists: (path: string) => boolean = existsSync,
+  today: string = localDay(),
+): void {
+  const lines = goneOnce(retired, exists).map(memory => `${today} ${memory.path} — ${memory.reason}\n`)
+  if (lines.length > 0) appendFileSync(logPath, lines.join(''))
+}
 
 export const defaultAutoDreamDeps: AutoDreamDeps = {
   isGateOpen,
@@ -387,6 +414,15 @@ ${digest}`
       const retiredNote = retiredLine(retired)
       if (appendSystemMessage && retiredNote) {
         appendSystemMessage(createSystemMessage(retiredNote, 'info'))
+      }
+      const privateDir = getMemoryDir('private')
+      if (retiredNote && privateDir) {
+        logForDebugging(`[autoDream] ${retiredNote}`)
+        try {
+          appendRetiredLog(join(privateDir.root, RETIRED_LOG), retired)
+        } catch (error) {
+          logError(error)
+        }
       }
       logForDebugging(
         `[autoDream] completed — cache: read=${result.totalUsage.cache_read_input_tokens} created=${result.totalUsage.cache_creation_input_tokens}`,

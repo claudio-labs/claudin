@@ -2,7 +2,7 @@ import { Lexer } from 'marked'
 import { dirname, extname } from 'path'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { type IndexedMemory, indexedMemoriesOnDisk, renderIndex } from 'src/memory/memdir/derivedIndex.js'
-import { fitEntrypointContent } from 'src/memory/memdir/memdir.js'
+import { countIndexEntries, fitEntrypointContent } from 'src/memory/memdir/memdir.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { getErrnoCode } from 'src/shared/errors.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
@@ -117,10 +117,13 @@ function parseMemoryFileContent(
   // memory a `paths:` match attaches shares its type, not its caps
   let finalContent = strippedContent
   let shortenedEntryCount = 0
+  let totalEntryCount: number | undefined
   if (isMemoryIndex({ type, path: filePath })) {
-    const fit = fitEntrypointContent(renderIndex(strippedContent, memories))
+    const rendered = renderIndex(strippedContent, memories)
+    const fit = fitEntrypointContent(rendered)
     finalContent = fit.content
     shortenedEntryCount = fit.shortenedEntryCount
+    totalEntryCount = countIndexEntries(rendered)
   }
 
   // Covers frontmatter strip, HTML comment strip, and MEMORY.md fitting
@@ -134,6 +137,7 @@ function parseMemoryFileContent(
       contentDiffersFromDisk,
       rawContent: contentDiffersFromDisk ? rawContent : undefined,
       ...(shortenedEntryCount > 0 ? { shortenedEntryCount } : {}),
+      ...(totalEntryCount === undefined ? {} : { totalEntryCount }),
     },
     includePaths,
   }
@@ -169,7 +173,8 @@ export async function safelyReadMemoryFileAsync(
       if (scope === null || getErrnoCode(error) !== 'ENOENT') throw error
       rawContent = ''
     }
-    const memories = scope === null ? [] : indexedMemoriesOnDisk(dirname(filePath), scope, rawContent)
+    // A link inside an HTML comment places nothing: the comment is stripped before the index loads
+    const memories = scope === null ? [] : indexedMemoriesOnDisk(dirname(filePath), scope, stripHtmlCommentSpans(rawContent))
     if (scope !== null && rawContent.trim() === '' && memories.length === 0) {
       return { info: null, includePaths: [] }
     }

@@ -31,6 +31,14 @@
  *   the cited code that changed since a team memory was last committed.
  * - `obsolete`: a memory marked `obsolete: <why>` (memoryExpires.ts). The
  *   dream deletes a team or private one; a global one waits for the user.
+ * - `fixed-bug`: a team bug memory whose description says it is fixed. Its
+ *   lesson is folded into the decision or rule it supports, and the memory
+ *   deleted, as a snapshot is; git keeps it.
+ *
+ * A memory carrying `verified: YYYY-MM-DD` (memoryExpires.ts) was checked and
+ * kept: code drift and the cross-project candidate skip it, since both come
+ * back every run otherwise. Code that changes after that day is the dream
+ * digest's to report (dreamDigest.ts codeChangedSince).
  *
  * The audit runs them in every scope; the dream digest, `/memory tidy` and
  * the write-time notes (memoryFormatGuard.ts) read the same functions.
@@ -56,8 +64,9 @@ import { fitEntrypointContent, MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from
 import type { AuditedFile } from 'src/memory/memdir/memoryAudit.js'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { codePaths, memoryFacts } from 'src/memory/memdir/memoryFacts.js'
-import { obsoleteReason } from 'src/memory/memdir/memoryExpires.js'
+import { obsoleteReason, validExpires } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
+import { isInTeamCategory, teamCategoryForPath } from 'src/memory/memdir/memoryTypes.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 
@@ -100,6 +109,7 @@ type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; line
 type OversizeFinding = Where & { kind: 'oversize'; bytes: number }
 type CodeDriftFinding = Where & { kind: 'code-drift'; missing: string[] }
 type ObsoleteFinding = Where & { kind: 'obsolete'; reason: string }
+type FixedBugFinding = Where & { kind: 'fixed-bug' }
 
 export type HygieneFinding =
   | NearDuplicateFinding
@@ -109,6 +119,7 @@ export type HygieneFinding =
   | OversizeFinding
   | CodeDriftFinding
   | ObsoleteFinding
+  | FixedBugFinding
 
 const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'near-duplicate',
@@ -118,6 +129,7 @@ const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'oversize',
   'code-drift',
   'obsolete',
+  'fixed-bug',
 ])
 
 /** Whether an audit finding is one of these: what a model is not handed under CLAUDIN_MEMORY_HYGIENE=0. */
@@ -176,8 +188,11 @@ export function nearDuplicateScore(a: ReadonlySet<string>, b: ReadonlySet<string
 type Memory = Where & {
   name: string | null
   type: string | null
+  description: string | null
   contradicts: string[]
   obsolete: string | null
+  /** Its `verified:` day, when it was checked against the code and kept. */
+  verified: string | null
   tokens: Set<string>
   bytes: number
 }
@@ -208,12 +223,15 @@ export function readHygieneFacts(path: string, content: string): Omit<Memory, 's
   const text = (key: string): string | null =>
     typeof frontmatter[key] === 'string' && (frontmatter[key] as string).trim() !== '' ? (frontmatter[key] as string).trim() : null
   const name = text('name')
+  const description = text('description')
   return {
     name,
     type: text('type'),
+    description,
     contradicts: parseContradicts(frontmatter.contradicts) ?? [],
     obsolete: obsoleteReason(frontmatter.obsolete),
-    tokens: memoryTokens(path, name, text('description')),
+    verified: validExpires(frontmatter.verified),
+    tokens: memoryTokens(path, name, description),
     bytes: Buffer.byteLength(content),
   }
 }
@@ -269,22 +287,35 @@ function holdsInAnyRepo(memory: Memory, ties: Ties, globalKeys: ReadonlySet<stri
     memory.scope === 'private' &&
     memory.type === 'feedback' &&
     memory.obsolete === null &&
+    memory.verified === null &&
     !ties.tied &&
     ties.links.every(link => globalKeys.has(link)) &&
     !linkKeys(memory).some(key => teamLinked.has(key))
   )
 }
 
+/** "fixed", "FIXED 12-05", "fixed in #365" — not "not fixed", "never fixed", "unfixed" or "fixed-width". */
+const FIXED_RE = /(?<!\b(?:not|never) )\bfixed\b(?!-)/i
+
+/** Whether a memory is a team bug that says it is fixed: its lesson belongs in what it supports. */
+function isFixedBug(memory: Memory, teamRoot: string | undefined): boolean {
+  if (memory.scope !== 'team' || teamRoot === undefined || memory.description === null) return false
+  const category = teamCategoryForPath(memory.path)
+  return category?.dir === 'bugs' && isInTeamCategory(teamRoot, memory.path, category) && FIXED_RE.test(memory.description)
+}
+
 export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[], code?: CodeContext): HygieneFinding[] {
   const globalOn = dirs.some(dir => dir.scope === 'global')
+  const teamRoot = dirs.find(dir => dir.scope === 'team')?.root
   const findings: HygieneFinding[] = []
   const memories: Memory[] = []
   const ties = new Map<string, Ties>()
   for (const file of files) {
     if (isIndex(file.path)) continue
-    memories.push({ scope: file.scope, path: file.path, ...readHygieneFacts(file.path, file.content) })
+    const memory: Memory = { scope: file.scope, path: file.path, ...readHygieneFacts(file.path, file.content) }
+    memories.push(memory)
     if (code) ties.set(file.path, tiesOf(file.content, code))
-    const missing = code && file.scope !== 'global' ? missingCode(file.content, code) : []
+    const missing = code && file.scope !== 'global' && memory.verified === null ? missingCode(file.content, code) : []
     if (missing.length > 0) findings.push({ kind: 'code-drift', scope: file.scope, path: file.path, missing })
   }
   // Each index as it loads, a missing MEMORY.md included: it still lists its memories
@@ -311,6 +342,9 @@ export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonl
     }
     if (memory.obsolete !== null) {
       findings.push({ kind: 'obsolete', scope: memory.scope, path: memory.path, reason: memory.obsolete })
+    }
+    if (isFixedBug(memory, teamRoot)) {
+      findings.push({ kind: 'fixed-bug', scope: memory.scope, path: memory.path })
     }
     if (memory.bytes > OVERSIZE_BYTES) {
       findings.push({ kind: 'oversize', scope: memory.scope, path: memory.path, bytes: memory.bytes })

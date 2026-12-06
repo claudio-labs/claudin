@@ -61,6 +61,8 @@ function findingLine(finding: MemoryAudit['findings'][number], cwd: string): str
       return `${path}: cites ${finding.missing.map(p => `\`${p}\``).join(', ')}, which the repository no longer has — re-verify it, then fix it or retire it`
     case 'obsolete':
       return `${path}: marked obsolete (${finding.reason}) — ${finding.scope === 'global' ? 'delete it when you agree: no dream prunes the global dir' : 'the next dream deletes it'}`
+    case 'fixed-bug':
+      return `${path}: a bug that says it is fixed — the next dream folds its lesson into what it supports and deletes it`
     case 'oversize':
       return `${path}: ${Math.round(finding.bytes / 1024)} KB, read whole on every recall — keep the rule short, link the history`
   }

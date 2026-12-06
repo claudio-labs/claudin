@@ -331,13 +331,14 @@ describe('R16 a memory not yet committed takes no code-changed slot', () => {
   })
 })
 
-describe('R17 a preface link inside an HTML comment hides its memory', () => {
-  test('a memory linked only in a comment is not listed', async () => {
+describe('R17 a preface link inside an HTML comment places nothing', () => {
+  test('a memory linked only in a comment is listed with its description, as any unlinked memory is', async () => {
     const dir = mkdtempSync(join(root, 'comment-'))
     writeFileSync(join(dir, 'old.md'), memory('old', 'project', 'x'))
     writeFileSync(join(dir, 'MEMORY.md'), '# Index\n\n<!-- - [Old](old.md) — retired, hidden on purpose -->\n')
     const { info } = await safelyReadMemoryFileAsync(join(dir, 'MEMORY.md'), 'AutoMem')
-    expect(info === null || !info.content.includes('old.md')).toBe(true)
+    // Was a bare `- old.md`: the comment counted as a link, so no description was read
+    expect(info!.content).toContain('- old.md — old description')
   })
 })
 
@@ -434,7 +435,7 @@ describe('R23 a memory goes only where an index lists it', () => {
     const { roots, dirs } = workspace()
     const ok = memory('x', 'project', 'x')
     for (const rel of ['providers/notes/x.md', 'decisions/old/x.md', 'providers/decisions/deep/x.md']) {
-      expect(checkMemoryFileFormatIn(dirs, join(roots.team, rel), ok)).toContain('no index lists')
+      expect(checkMemoryFileFormatIn(dirs, join(roots.team, rel), ok)).toContain('sits where no index lists it')
     }
     expect(checkMemoryFileFormatIn(dirs, join(roots.private, 'sub', 'x.md'), ok)).toContain('no index lists')
     for (const rel of ['x.md', 'providers/x.md']) expect(checkMemoryFileFormatIn(dirs, join(roots.team, rel), ok)).toBeNull()

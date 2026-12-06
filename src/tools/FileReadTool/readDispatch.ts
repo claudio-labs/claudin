@@ -61,7 +61,7 @@ import {
   textPreviewApplies,
 } from 'src/tools/FileReadTool/outlineView.js'
 import { markMemoryFileRead } from 'src/tools/FileReadTool/resultContent.js'
-import { expiresOf, obsoleteOf } from 'src/memory/memdir/memoryExpires.js'
+import { expiresOf, obsoleteOf, verifiedOf } from 'src/memory/memdir/memoryExpires.js'
 import { contradictsOf, missingCode } from 'src/memory/memdir/memoryHygiene.js'
 import { codeContextOf } from 'src/memory/memdir/memoryAudit.js'
 import type { Output } from 'src/tools/FileReadTool/schemas.js'
@@ -563,14 +563,16 @@ export async function callInner(
   // A memory file of any directory gets the read note (memoryAge.ts): its
   // age, and its `expires:` date and `contradicts:` names when this read
   // starts at the frontmatter; outside the global dir, which cites other
-  // repositories, the code it cites that this one no longer has.
+  // repositories, the code it cites that this one no longer has, unless it
+  // was checked and kept (`verified:`).
   const memoryScope = memoryScopeOf(fullFilePath)
   if (memoryScope !== null) {
+    const checksCode = memoryScope !== 'global' && path.basename(fullFilePath) !== 'MEMORY.md' && !(offset === 1 && verifiedOf(content) !== null)
     markMemoryFileRead(data, {
       mtimeMs,
       expires: offset === 1 ? expiresOf(content) : null,
       contradicts: offset === 1 ? contradictsOf(content) : [],
-      missingCode: memoryScope === 'global' || path.basename(fullFilePath) === 'MEMORY.md' ? [] : missingCode(content, codeContextOf()),
+      missingCode: checksCode ? missingCode(content, codeContextOf()) : [],
       obsolete: offset === 1 ? obsoleteOf(content) : null,
     })
   }
