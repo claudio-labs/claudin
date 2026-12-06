@@ -101,5 +101,7 @@ request header blocks are agy's byte for byte. A turn works once four Claude Cod
 this host, the user's decision that day ([[antigravity-blocks-claude-code-prompt]]). The Claude-model
 path still rests on the 11-29 cassettes: the free plan lost Claude/GPT models on 11-30. Headless runs
 cannot use `--bare` (the login is in the secure storage it skips); run from a project whose active
-profile is Antigravity's. Login edge cases: [[antigravity-login-followups]].
+profile is Antigravity's. The client step and the profile storage (#383, rebased on #382) are pinned by
+tests and break-probes but not yet driven live: a sign-in with no env exported is owed. Login edge
+cases: [[antigravity-login-followups]].
 What was verified, offline and live, and when: [[antigravity-provider-history]].

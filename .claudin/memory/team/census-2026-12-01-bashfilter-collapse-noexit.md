@@ -1,6 +1,6 @@
 ---
 name: census-2026-12-01-bashfilter-collapse-noexit
-description: Census 11-29..12-01 (5,859 paired uses, $392) — cache clean; tool errors 1.86% (0.84% before); the Bash floor's digit collapse hid data, the read lane refused reads over one segment, rewrite markers outweighed the tail, no-match exits counted as errors; all 14 findings fixed on fix/census-2026-12-01 (12-01), two review rounds after (12-01, 12-02), plus a break-probe count bug; 150 stale probes pre-existing
+description: Census 11-29..12-01 (5,859 paired uses, $392) — cache clean; tool errors 1.86% (0.84% before); the Bash floor's digit collapse hid data, the read lane refused reads over one segment, rewrite markers outweighed the tail, no-match exits counted as errors; all 14 findings fixed in #384 (merged by 12-02), two review rounds before it, plus a break-probe count bug; 150 stale probes pre-existing
 type: project
 expires: 2027-01-31
 ---
@@ -45,7 +45,7 @@ Baseline: [[census-2026-11-28-subagent-resume-cache]].
   skips paths outside the cwd and gitignored ones).
 - A Write after a Bash `mv` hits the read gate, second census in a row; the refusal self-heals.
 
-**Fixed on `fix/census-2026-12-01` (2026-12-01, plan `serialized-percolating-flamingo.md`).**
+**Fixed in #384 (branch `fix/census-2026-12-01`, 2026-12-01, plan `serialized-percolating-flamingo.md`).**
 Widened to the corpus since 09-01 (102,464 calls) first: F1 242 folds (43% re-fetched), F2 98
 refused reads (60%), F7 811 markers over the tail. 32 red tests on main, 23 controls; three probe
 specs (`census1201Filter/ToolErrors/Agent.json`), every probe red. User picks: the digit collapse
