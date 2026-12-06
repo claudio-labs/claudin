@@ -71,7 +71,7 @@ consumer — genuinely dead, since deleted) and `src/shared/types/typeAssertions
 
 When this was measured, neither script ran in CI: `.github/workflows/pr-checks.yml`
 ran `typecheck:ci`, `verify:sdk-types`, `verify:rules`, `smoke` and `bun test`,
-and `deadcode:ci` was only in the [/pre-pr](../../skills/pre-pr/SKILL.md) skill.
+and `deadcode:ci` was only in the [/pre-pr](../../../skills/pre-pr/SKILL.md) skill.
 Since rounds 3–4 all three dead-code scripts run there (re-checked 2026-11-01),
 as the header says.
 

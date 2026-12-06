@@ -35,7 +35,7 @@
  * improvement stops being used.
  *
  * Before believing any single entry, apply the three guards from
- * `.claudin/memory/team/knip-unused-export-is-not-unused.md`: knip's "unused
+ * `.claudin/memory/team/repo-health/knip-unused-export-is-not-unused.md`: knip's "unused
  * export" means only that nothing IMPORTS it, the declaring module usually uses
  * its own export, and a code generator reading a file as TEXT is invisible here.
  *
