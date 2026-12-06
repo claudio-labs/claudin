@@ -56,7 +56,7 @@ export function buildConsolidationPrompt(
     ? `\n- A broken link the digest lists: point it at the memory that holds the fact, or remove it. A team memory linking a private one takes the fact itself — teammates have no copy of the private dir${global === null ? '' : ' or the global one'}. Two memories sharing a \`name\`: give one a name of its own and fix the links to it`
     : ''
   const drift = prune
-    ? '\n- A memory the digest lists as citing code that is gone or changed: read the code as it is now. Still true, the code only moved or was renamed: fix the citation. No longer true: fix the claim, or retire the memory (below). A memory that records a removal on purpose — what was deleted, and why — stays as it is'
+    ? '\n- A memory the digest lists as citing code that is gone or changed: one search tells which case it is — Grep for the file name or a symbol the memory names. Found under another path: fix the citation. Found, but it no longer does what the memory says: fix the claim. Nothing found: retire the memory (below), its reason the path that is gone. A memory that records a removal on purpose — what was deleted, and why — stays as it is'
     : ''
   const obsolete = prune
     ? `\n- A memory marked \`obsolete:\` — by the user, a session that read it, or a run before this one — no longer holds: delete it${global === null ? '' : ', unless it is a global memory, which the user retires'}. To retire one you found no longer holds, first add \`obsolete: <why>\` to its frontmatter with an Edit, then delete it in a later Patch: the mark on disk is the record a private memory leaves, since nothing restores it`

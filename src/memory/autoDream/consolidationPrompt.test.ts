@@ -44,7 +44,8 @@ describe('buildConsolidationPrompt', () => {
 
   test('re-verifies a memory whose cited code is gone or changed, and keeps a recorded removal', () => {
     const prompt = buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')
-    expect(prompt).toContain('- A memory the digest lists as citing code that is gone or changed: read the code as it is now.')
+    expect(prompt).toContain('- A memory the digest lists as citing code that is gone or changed: one search tells which case it is — Grep for the file name or a symbol the memory names.')
+    expect(prompt).toContain('Nothing found: retire the memory (below), its reason the path that is gone.')
     expect(prompt).toContain('A memory that records a removal on purpose — what was deleted, and why — stays as it is')
   })
 
