@@ -14,7 +14,9 @@
  *   memory prompts invite ("a link to a memory not written yet is fine"), and
  *   not a finding. A `](file.md)` is broken when the file is missing; it is
  *   checked inside its own directory only, as a target outside it
- *   (`../../skills/…`) is not a memory.
+ *   (`../../skills/…`) is not a memory. A link to a team subject's
+ *   `MEMORY.md` is never broken while the subject holds a memory: that index
+ *   is derived, never on disk (derivedIndex.ts), and reaches the subject.
  * - `unindexed`: a memory no chain of links from its index reaches, and with
  *   no `paths:` to attach it — nothing will ever bring it into context.
  * - `duplicate-name`: two memories of one directory sharing a `name`, which
@@ -28,6 +30,7 @@ import { basename, dirname, relative, resolve, sep } from 'path'
 import type { AuditedFile } from 'src/memory/memdir/memoryAudit.js'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
+import { teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 
 type BrokenLinkFinding = {
@@ -112,6 +115,15 @@ function markdownTarget(dir: MemoryDir, from: string, raw: string): string | nul
   return abs
 }
 
+/** The memories a link to `abs` reaches when it is a team subject's derived index, or null when it is not one. */
+function subjectReach(dir: MemoryDir, abs: string, own: readonly Memory[]): string[] | null {
+  if (dir.scope !== 'team' || basename(abs) !== ENTRYPOINT_NAME) return null
+  const subject = teamSubjectOf(dir.root, abs)
+  if (subject === null || dirname(abs) !== resolve(dir.root, subject)) return null
+  const reached = own.filter(m => m.path.startsWith(dirname(abs) + sep) && !isIndex(m.path)).map(m => m.path)
+  return reached.length > 0 ? reached : null
+}
+
 export function findLinkFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[]): LinkFinding[] {
   const memories = files.map(readMemory)
   const findings: LinkFinding[] = []
@@ -140,7 +152,9 @@ export function findLinkFindings(files: readonly AuditedFile[], dirs: readonly M
       for (const match of memory.links.matchAll(INDEX_LINK_TARGET_RE)) {
         const abs = markdownTarget(dir, memory.path, match[1]!)
         if (abs === null) continue
+        const subject = ownPaths.has(abs) ? null : subjectReach(dir, abs, own)
         if (ownPaths.has(abs)) reached.push(abs)
+        else if (subject !== null) reached.push(...subject)
         else broken.add(match[1]!)
       }
       edges.set(memory.path, reached)

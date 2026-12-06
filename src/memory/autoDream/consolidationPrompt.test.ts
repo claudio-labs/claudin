@@ -28,6 +28,14 @@ describe('buildConsolidationPrompt', () => {
     expect(prompt).toContain('naming any team file you created')
   })
 
+  test('files team knowledge by subject with pure moves, one subject a run, and never writes a subject index', () => {
+    const prompt = buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')
+    expect(prompt).toContain('live under `/repo/.claudin/memory/team/<subject>/`, a decision in `<subject>/decisions/`')
+    expect(prompt).toContain("A subject's `MEMORY.md` is derived when it is read: never write one.")
+    expect(prompt).toContain('move one subject\'s worth per run in a Patch of pure moves — `*** Update File: <old path>` then `*** Move to: <new path>`, no hunk, after a Read of each file')
+    expect(prompt).toContain('A convention, or a decision that spans subjects, stays at the root.')
+  })
+
   test('a drifted memory is traced through the transcript of the session that wrote it', () => {
     expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain(
       `The digest names the memories each session wrote: when one looks drifted, that session's transcript (the \`.jsonl\` in \`${TRANSCRIPTS}\` whose name starts with its id) holds why it was written`,

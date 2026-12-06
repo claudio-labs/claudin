@@ -49,6 +49,9 @@ export function buildConsolidationPrompt(
     ? `\n- A dated measurement or status — a census, a bench, a PR's state — once its conclusion is what matters: fold that into the decision or memory it supports, then delete the snapshot${notGlobal}`
     : ''
   const oversized = prune ? '\n- A memory too long to read whole on every recall: keep its rule short, and move the history into a memory it links to' : ''
+  const subjects = prune
+    ? `\n- Team subjects: when the team index lists them (\`## Subjects\`), the team files its knowledge by subject — a census, a bench, a provider's notes, and the decisions and bugs about one subject live under \`${team}/<subject>/\`, a decision in \`<subject>/decisions/\`. A subject's \`${ENTRYPOINT_NAME}\` is derived when it is read: never write one. When the digest lists team memory outside a subject, move one subject's worth per run in a Patch of pure moves — \`*** Update File: <old path>\` then \`*** Move to: <new path>\`, no hunk, after a Read of each file (one line is enough: a Read with \`file_paths\` and \`limit: 1\` covers twenty) — and remove their lines from the team \`${ENTRYPOINT_NAME}\` in the same Patch, since the subject's line there lists them. A convention, or a decision that spans subjects, stays at the root. Start a new subject only when at least three memories share it and none listed fits, and give it a line under \`## Subjects\`. A history memory linked from the memory it belongs to needs no index line of its own`
+    : ''
   const deletes = prune
     ? `, and delete the files themselves with a Patch \`*** Delete File:\` (Bash cannot delete), the index line removed in the same Patch:
   - in the team dir, a memory you merged into another, one the code or a newer memory shows is wrong or superseded, or a snapshot you folded into what it supports — git keeps it, and the user's commit is the review. A memory that is only thin, old or rarely needed stays: never delete to make room in an index
@@ -129,7 +132,7 @@ ${INDEX_LINE_RULE} Each index, as it loads, stays under ${MAX_ENTRYPOINT_LINES} 
 
 - Remove lines pointing at memories that are now stale, wrong, or superseded${deletes}
 - In a \`${ENTRYPOINT_NAME}\` you touch, remove a line that only restates one memory's description — the derived line replaces it — and keep a line only where it groups memories or says more than they do
-- A \`description:\` that buries its gist past ~150 characters: rewrite it, the gist first, and move the detail into the body
+- A \`description:\` that buries its gist past ~150 characters: rewrite it, the gist first, and move the detail into the body${subjects}
 - Resolve contradictions — if two files disagree, fix the wrong one${globalContradiction}
 
 ---

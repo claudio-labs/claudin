@@ -95,7 +95,7 @@ describe('findPathScopedMemoryFiles', () => {
     memoryDir = join(root, '.claudin', 'memory')
     await mkdir(join(memoryDir, 'team', 'bugs'), { recursive: true })
     await mkdir(join(memoryDir, 'team', 'decisions'), { recursive: true })
-    await mkdir(join(memoryDir, 'team', 'deep', 'deeper'), { recursive: true })
+    await mkdir(join(memoryDir, 'team', 'deep', 'deeper', 'deepest'), { recursive: true })
 
     // The index carries a match-all `paths:` on purpose: it must be skipped by
     // name, never matched.
@@ -121,9 +121,10 @@ describe('findPathScopedMemoryFiles', () => {
         'team memory is git-tracked\n',
       ),
     )
-    // Three levels below the memdir — past the scan depth, like scanMemoryFiles.
+    // Four directories below the memdir — past the scan depth, which reaches a
+    // team subject's category (team/<subject>/decisions/) and no further.
     await writeFile(
-      join(memoryDir, 'team', 'deep', 'deeper', 'too-deep.md'),
+      join(memoryDir, 'team', 'deep', 'deeper', 'deepest', 'too-deep.md'),
       memory({ paths: 'src/**' }),
     )
   })

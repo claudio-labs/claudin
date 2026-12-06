@@ -1,11 +1,13 @@
 import { readFileSync } from 'fs'
-import { basename, dirname, extname, join, relative, resolve } from 'path'
+import { basename, dirname, extname, relative, resolve } from 'path'
 import {
   MEMORY_TYPES,
   type MemoryType,
+  isInTeamCategory,
   parseMemoryType,
   type TeamCategory,
   teamCategoryForPath,
+  teamSubjectOf,
   TYPE_SCOPES,
 } from 'src/memory/memdir/memoryTypes.js'
 import {
@@ -21,7 +23,7 @@ import {
 import { isENOENT } from 'src/shared/errors.js'
 import { FRONTMATTER_REGEX, parseFrontmatter } from 'src/shared/frontmatterParser.js'
 import { MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
-import { INDEX_DESCRIPTION_CHARS } from 'src/memory/memdir/derivedIndex.js'
+import { declaredSubjects, INDEX_DESCRIPTION_CHARS, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
 import { readMemoryFilesSync } from 'src/memory/memdir/memoryAudit.js'
 import { parseExpires } from 'src/memory/memdir/memoryExpires.js'
 import {
@@ -102,7 +104,7 @@ type MemoryFile = {
  * The memory file at `filePath`, or null for anything else: a non-`.md`
  * file, an index, a path outside the directories. Its directory is the one
  * findMemoryDir picks. A category applies only to a file directly in its
- * subdirectory of the team dir.
+ * subdirectory of the team dir, or of a team subject.
  */
 function memoryFileOf(filePath: string, dirs: MemoryDirs): MemoryFile | null {
   const abs = resolve(filePath)
@@ -114,7 +116,7 @@ function memoryFileOf(filePath: string, dirs: MemoryDirs): MemoryFile | null {
     abs,
     scope: dir.scope,
     root: dir.root,
-    category: category && dirname(abs) === join(dir.root, category.dir) ? category : undefined,
+    category: category && isInTeamCategory(dir.root, abs, category) ? category : undefined,
   }
 }
 
@@ -244,6 +246,8 @@ export function checkMemoryFileFormatIn(
   content: string,
   existing: (abs: string) => string | null = () => null,
 ): string | null {
+  const subjectIndex = derivedSubjectIndexRefusal(dirs, filePath)
+  if (subjectIndex) return subjectIndex
   const file = memoryFileOf(filePath, dirs)
   if (!file) return null
   const problems = formatProblems(file, content, dirs, beforeOf(file.abs, existing(file.abs)))
@@ -251,6 +255,15 @@ export function checkMemoryFileFormatIn(
   const what = file.category ? `a team ${file.category.noun} memory` : `a ${file.scope} memory`
   const refusal = `Memory file not written: ${file.abs} is ${what}, and ${problems.join('; ')}. Fix the frontmatter and write it again.`
   return `${refusal}\n\nThe rules for memory files:\n\n${memoryWriteRules(dirs)}`
+}
+
+/** The refusal of a `MEMORY.md` written into a team subject, whose index is derived; null for any other file. */
+function derivedSubjectIndexRefusal(dirs: MemoryDirs, filePath: string): string | null {
+  const abs = resolve(filePath)
+  if (basename(abs) !== ENTRYPOINT_NAME) return null
+  const team = dirs.find(dir => dir.scope === 'team')
+  if (!team || teamSubjectOf(team.root, abs) === null) return null
+  return `${ENTRYPOINT_NAME} not written: ${abs} is the index of a team subject, which is derived from the \`description:\` of each memory under ${dirname(abs)} whenever it is read. Edit those descriptions instead; the team's own ${ENTRYPOINT_NAME} is the one index with a curated part.`
 }
 
 /**
@@ -350,14 +363,36 @@ export function descriptionNoteIn(dirs: MemoryDirs, filePath: string, write: Mem
   return `\`${relative(file.root, file.abs)}\`'s \`description:\` is its line in the memory index, cut at ${INDEX_DESCRIPTION_CHARS} characters — this one is ${description.length}. Put the gist first, under ~${INDEX_DESCRIPTION_CHARS}; the detail belongs in the body.`
 }
 
-/** Every note for a write to `filePath`: the description note, then the hygiene notes. */
+/**
+ * The note for a new team memory filed at the team root, or in a root
+ * category, while the team files its knowledge by subject, or null. Pure
+ * over its inputs; `subjects` are the team's subjects (derivedIndex.ts).
+ */
+export function subjectNoteIn(dirs: MemoryDirs, filePath: string, write: MemoryWrite, subjects: readonly string[]): string | null {
+  if (!write.isNew || subjects.length === 0) return null
+  const file = memoryFileOf(filePath, dirs)
+  if (!file || file.scope !== 'team' || teamSubjectOf(file.root, file.abs) !== null) return null
+  const list = subjects.map(subject => `\`${subject}/\``).join(', ')
+  return `\`${relative(file.root, file.abs)}\` is filed at the team root, and the team files its knowledge by subject: ${list}. A memory about one of them goes under it — a decision in \`<subject>/decisions/\`, a bug in \`<subject>/bugs/\` — and only a convention, or what spans subjects, stays at the root.`
+}
+
+/** The team's subjects: the dirs that hold a memory, and those its index declares. */
+function subjectsOf(dirs: MemoryDirs): string[] {
+  const team = dirs.find(dir => dir.scope === 'team')
+  if (!team) return []
+  const declared = declaredSubjects(readIfExists(team.index) ?? '')
+  return [...new Set([...declared, ...teamSubjects(team.root).map(subject => subject.name)])].sort()
+}
+
+/** Every note for a write to `filePath`: the description and subject notes, then the hygiene notes. */
 export function memoryWriteNotes(filePath: string, write: MemoryWrite): string[] {
   const dirs = getMemoryDirs()
   const description = descriptionNoteIn(dirs, filePath, write)
+  const subject = write.isNew ? subjectNoteIn(dirs, filePath, write, subjectsOf(dirs)) : null
   const hygiene = isMemoryHygieneEnabled()
     ? memoryHygieneNotesIn(dirs, filePath, write, () => visibleMemories(readMemoryFilesSync(dirs)))
     : []
-  return [...(description ? [description] : []), ...hygiene]
+  return [...(description ? [description] : []), ...(subject ? [subject] : []), ...hygiene]
 }
 
 /** The notes as a tool's `advise`, or null when there is none. */

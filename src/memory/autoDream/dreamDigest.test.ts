@@ -246,6 +246,21 @@ describe('buildDreamDigest', () => {
     expect(digest).toContain('- /r/x.md')
   })
 
+  test('team memory outside a subject is listed while the team has subjects, and not otherwise', () => {
+    const layout = { teamRoot: '/repo/.claudin/memory/team/', subjects: ['benches', 'censuses'], unsorted: ['census-a.md', 'decisions/drop.md'] }
+    const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], layout, cwd: '/repo' })
+    expect(digest).toContain('## Team memory outside a subject (2)')
+    expect(digest).toContain('The team files its knowledge by subject: `benches/`, `censuses/`.')
+    expect(digest).toContain('(`.claudin/memory/team`)')
+    expect(digest).toContain('- `census-a.md`\n- `decisions/drop.md`')
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], layout: { ...layout, subjects: [] }, cwd: '/repo' })).not.toContain(
+      'outside a subject',
+    )
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], layout: { ...layout, unsorted: [] }, cwd: '/repo' })).not.toContain(
+      'outside a subject',
+    )
+  })
+
   test('clips a long prompt to the prompt cap', () => {
     const digest = buildDreamDigest({
       sinceMs: since,

@@ -157,6 +157,22 @@ describe('the dream Patch gate, as the Patch tool applies it', () => {
     expect(existsSync(copy)).toBe(true)
   })
 
+  // A team subject (derivedIndex.ts) is filled by pure moves: no hunk, the
+  // file read for one line only (any Read counts), its content untouched.
+  test('a pure move of a team memory into a subject, read for one line, is approved and applied as is', async () => {
+    const from = join(memDir, 'team', 'census-old.md')
+    const to = join(memDir, 'team', 'censuses', 'census-old.md')
+    const body = '---\nname: census-old\ndescription: d\ntype: project\n---\nThe census.\n'
+    writeFileSync(from, body)
+    const patchText = ['*** Begin Patch', `*** Update File: ${from}`, `*** Move to: ${to}`, '*** End Patch'].join('\n')
+    expect(prunePatchProblem(patchText, ['global'])).toBeNull()
+    const ctx = makeContext()
+    ctx.readFileState.set(from, { content: '---', timestamp: getFileModificationTime(from), offset: 1, limit: 1, isPartialView: true })
+    await runApplyPatch({ patchText }, ctx, randomUUID())
+    expect(existsSync(from)).toBe(false)
+    expect(readFileSync(to, 'utf8')).toBe(body)
+  })
+
   test('the gate judges a `~` path where the tool will write it', () => {
     const cwd = join(root, 'project')
     const target = join(memDir, 'team', 'old-note.md')

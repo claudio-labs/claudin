@@ -26,6 +26,8 @@
  * of the audit finds (memoryHygiene.ts) — near-duplicates, user memories
  * outside the global dir, open contradictions, indexes over their cap,
  * oversized memories — each with what the dream does about it.
+ * And, once the team files its knowledge by subject (derivedIndex.ts), the
+ * team memories still outside a subject, for the dream to move.
  *
  * buildDreamDigest is pure over injected inputs and capped so the digest stays
  * a few KB; collectDreamDigest is the I/O half, and each source that fails to
@@ -36,6 +38,7 @@ import { readdir, readFile, stat } from 'fs/promises'
 import { join } from 'path'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
 import { readMemoryWrites } from 'src/memory/autoDream/memoryWrites.js'
+import { declaredSubjects, indexedMemoriesOnDisk, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
 import { getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
 import { auditHygiene } from 'src/memory/memdir/memoryAudit.js'
 import { isExpired, localDay } from 'src/memory/memdir/memoryExpires.js'
@@ -65,6 +68,9 @@ type DigestSession = {
 
 type DigestExpired = { path: string; expires: string }
 
+/** The team's subjects, and its memories still filed outside them (relative to the team dir). */
+export type TeamLayout = { teamRoot: string; subjects: string[]; unsorted: string[] }
+
 export type DreamDigestInputs = {
   sinceMs: number
   plans: DigestPlan[]
@@ -78,6 +84,8 @@ export type DreamDigestInputs = {
    * it is off, which also keeps the old rule for expired memories.
    */
   hygiene?: HygieneFinding[]
+  /** The team memories to file by subject; absent when the team has no subject. */
+  layout?: TeamLayout
   /** What a memory path is shown relative to (relativeIfInside). */
   cwd: string
 }
@@ -93,6 +101,7 @@ export type DreamDigestCaps = {
   writesPerSession: number
   changedChars: number
   hygieneChars: number
+  layoutChars: number
 }
 
 export const DEFAULT_DIGEST_CAPS: DreamDigestCaps = {
@@ -105,6 +114,7 @@ export const DEFAULT_DIGEST_CAPS: DreamDigestCaps = {
   writesPerSession: 5,
   changedChars: 800,
   hygieneChars: 2_500,
+  layoutChars: 1_500,
 }
 
 const SECTION_HEADING_RE = /^## +(.+?)\s*$/
@@ -346,6 +356,19 @@ export function buildDreamDigest(
     if (left > 0) out.push(`…and ${left} more.`)
   }
 
+  const layout = inputs.layout
+  if (layout && layout.subjects.length > 0 && layout.unsorted.length > 0) {
+    const { kept, left } = takeUnderCap(layout.unsorted.map(rel => `- \`${rel}\``), caps.layoutChars)
+    out.push(
+      '',
+      `## Team memory outside a subject (${layout.unsorted.length})`,
+      '',
+      `The team files its knowledge by subject: ${layout.subjects.map(s => `\`${s}/\``).join(', ')}. These sit at the team root or in a root category (\`${relativeIfInside(layout.teamRoot, inputs.cwd)}\`). Move the ones that belong to a subject into it, as Phase 4 says; a convention, or a decision that spans subjects, stays where it is.`,
+      ...kept,
+    )
+    if (left > 0) out.push(`…and ${left} more.`)
+  }
+
   return out.join('\n')
 }
 
@@ -357,6 +380,8 @@ export type DreamDigestDeps = {
   listMemoryHeaders(): Promise<MemoryHeader[]>
   /** What the hygiene pass finds across the memory dirs; absent, none. */
   listHygieneFindings?(): Promise<HygieneFinding[]>
+  /** The team's subjects and what is still filed outside them; absent or null, none. */
+  listTeamLayout?(): Promise<TeamLayout | null>
 }
 
 async function listPlansOnDisk(sinceMs: number): Promise<DigestPlan[]> {
@@ -423,6 +448,17 @@ async function memoryHeadersOnDisk(): Promise<MemoryHeader[]> {
   return headers
 }
 
+/** The team's subjects, declared by its index or holding a memory, and its memories outside them. */
+async function teamLayoutOnDisk(): Promise<TeamLayout | null> {
+  const team = getMemoryDirs().find(dir => dir.scope === 'team')
+  if (!team) return null
+  const preface = await readFile(team.index, 'utf8').catch(() => '')
+  const subjects = [...new Set([...declaredSubjects(preface), ...teamSubjects(team.root).map(s => s.name)])].sort()
+  const unsorted = indexedMemoriesOnDisk(team.root, 'team', '')
+    .map(memory => memory.rel)
+    .filter(rel => !rel.endsWith('/MEMORY.md'))
+  return { teamRoot: team.root, subjects, unsorted }
+}
 
 const defaultDreamDigestDeps: DreamDigestDeps = {
   listPlans: listPlansOnDisk,
@@ -430,6 +466,7 @@ const defaultDreamDigestDeps: DreamDigestDeps = {
   commitSubjectsSince: commitSubjectsFromGit,
   listMemoryHeaders: memoryHeadersOnDisk,
   listHygieneFindings: () => auditHygiene(getMemoryDirs()),
+  listTeamLayout: teamLayoutOnDisk,
 }
 
 /**
@@ -451,12 +488,14 @@ export async function collectDreamDigest(
   deps: DreamDigestDeps = defaultDreamDigestDeps,
 ): Promise<string> {
   const hygieneOn = isMemoryHygieneEnabled()
-  const [plans, sessions, commitSubjects, headers, hygiene] = await Promise.all([
+  const [plans, sessions, commitSubjects, headers, hygiene, layouts] = await Promise.all([
     orEmpty(deps.listPlans(sinceMs)),
     orEmpty(deps.listSessions(sessionIds)),
     orEmpty(deps.commitSubjectsSince(sinceMs)),
     orEmpty(deps.listMemoryHeaders()),
     hygieneOn && deps.listHygieneFindings ? orEmpty(deps.listHygieneFindings()) : Promise.resolve([]),
+    // Moving a memory is a prune Patch: only a dream with hygiene on can do it
+    hygieneOn && deps.listTeamLayout ? orEmpty(deps.listTeamLayout().then(layout => (layout ? [layout] : []))) : Promise.resolve([]),
   ])
   const today = localDay()
   const expired = headers.flatMap(h =>
@@ -471,6 +510,7 @@ export async function collectDreamDigest(
     expired,
     changedMemories,
     ...(hygieneOn ? { hygiene } : {}),
+    ...(layouts[0] ? { layout: layouts[0] } : {}),
     cwd: getOriginalCwd(),
   })
 }

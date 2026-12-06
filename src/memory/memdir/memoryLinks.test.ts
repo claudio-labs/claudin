@@ -139,3 +139,17 @@ describe('findLinkFindings — duplicate names', () => {
     ])
   })
 })
+
+describe('findLinkFindings — team subjects', () => {
+  test("a link to a subject's derived MEMORY.md reaches the subject, and is broken only when it holds nothing", () => {
+    const all = files('team', {
+      '/r/m/team/MEMORY.md': '- [Providers](providers/MEMORY.md) — wires\n- [Empty](empty/MEMORY.md) — x\n',
+      '/r/m/team/providers/kimi.md': memory('kimi'),
+      '/r/m/team/providers/decisions/wire.md': memory('wire'),
+    })
+    expect(findLinkFindings(all, DIRS).filter(f => f.kind === 'broken-link')).toEqual([
+      { kind: 'broken-link', scope: 'team', path: '/r/m/team/MEMORY.md', target: 'empty/MEMORY.md' },
+    ])
+    expect(findLinkFindings(all, DIRS).filter(f => f.kind === 'unindexed')).toEqual([])
+  })
+})

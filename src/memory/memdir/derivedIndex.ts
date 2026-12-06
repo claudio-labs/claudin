@@ -7,31 +7,46 @@
  * line is therefore still listed, and an index cannot drift from its files.
  *
  * Which memories an index lists: its directory's own files, and in the team
- * dir also those of the category subdirectories (decisions/, bugs/, docs/).
+ * dir also those of the category subdirectories (decisions/, bugs/, docs/)
+ * and one line per subject (`<subject>/MEMORY.md`), a subdirectory that
+ * holds everything about itself. A subject's own index is never on disk: a
+ * Read of `<team>/<subject>/MEMORY.md` gets it derived (subjectIndexFor),
+ * with each memory's state — expired, contradicted — shown before it is
+ * opened, since that index is read on demand rather than cached every turn.
  *
  * CLAUDIN_MEMORY_INDEX_CLIP is a bench seam (plan humming-inventing-dolphin):
  * the cut, in characters, 150 by default.
  */
-import { readdirSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { existsSync, readdirSync, readFileSync } from 'fs'
+import { basename, dirname, join, resolve } from 'path'
+import { getMemoryDir } from 'src/memory/memdir/memoryDirs.js'
+import { isExpired, localDay, validExpires } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE, MEMORY_SCOPE_SPECS, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
-import { TEAM_CATEGORIES } from 'src/memory/memdir/memoryTypes.js'
+import { TEAM_CATEGORIES, teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
 import { logError } from 'src/shared/log.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 
 /** The description cut every prompt asks of an index line. */
 export const INDEX_DESCRIPTION_CHARS = 150
 
-/** A memory an index lists: its path relative to the index, and what it says of itself. */
+/** A memory an index lists: its path relative to the index, what it says of itself, and its state. */
 export type IndexedMemory = {
   rel: string
   description: string | null
+  /** `obsolete: …`, `expired 2026-12-29`, `contradicts x` — shown after the description. */
+  marks?: readonly string[]
 }
 
 const WHITESPACE_RE = /\s+/g
 const LEADING_DOT_SLASH_RE = /^\.\//
 // The heading derived lines go under when they are not the whole index
 const OTHER_HEADING = 'Memories'
+// The heading a team index lists its subjects under, when its preface does not
+const SUBJECTS_HEADING = 'Subjects'
+
+/** What a subject's index says of itself, so nobody edits it. */
+export const SUBJECT_INDEX_NOTE =
+  "Derived from the `description:` of each memory under this directory, whenever it is read — there is no file to edit; change a memory's description instead."
 
 export function indexClip(): number {
   const raw = Number(process.env.CLAUDIN_MEMORY_INDEX_CLIP)
@@ -47,6 +62,14 @@ export function clipDescription(text: string, max: number): string {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
 
+/** The subjects a team index's preface links (`<subject>/MEMORY.md`), whether or not they hold a memory yet. */
+export function declaredSubjects(preface: string): string[] {
+  return [...prefaceLinks(preface)].flatMap(target => {
+    const parts = target.split('/')
+    return parts.length === 2 && parts[1] === ENTRYPOINT_NAME && !TEAM_CATEGORIES.some(c => c.dir === parts[0]) ? [parts[0]!] : []
+  })
+}
+
 /** The link targets of an index's text, as paths relative to it. */
 export function prefaceLinks(preface: string): Set<string> {
   const links = new Set<string>()
@@ -58,11 +81,12 @@ export function prefaceLinks(preface: string): Set<string> {
 }
 
 function groupOf(rel: string): string {
+  if (basename(rel) === ENTRYPOINT_NAME) return SUBJECTS_HEADING
   const category = TEAM_CATEGORIES.find(c => rel.startsWith(`${c.dir}/`))
   return category ? category.section : OTHER_HEADING
 }
 
-const GROUP_ORDER = [...TEAM_CATEGORIES.map(c => c.section), OTHER_HEADING]
+const GROUP_ORDER = [SUBJECTS_HEADING, ...TEAM_CATEGORIES.map(c => c.section), OTHER_HEADING]
 
 /**
  * The index text: the preface, then a line for every memory it does not
@@ -76,8 +100,9 @@ export function renderIndex(preface: string, memories: readonly IndexedMemory[],
   for (const memory of [...memories].sort((a, b) => a.rel.localeCompare(b.rel))) {
     if (linked.has(memory.rel)) continue
     const description = memory.description ? ` — ${clipDescription(memory.description, clip)}` : ''
+    const marks = memory.marks && memory.marks.length > 0 ? ` [${memory.marks.join('; ')}]` : ''
     const group = groupOf(memory.rel)
-    groups.set(group, [...(groups.get(group) ?? []), `- ${memory.rel}${description}`])
+    groups.set(group, [...(groups.get(group) ?? []), `- ${memory.rel}${description}${marks}`])
   }
   const head = preface.trim()
   const titled = head !== '' || groups.size > 1
@@ -98,29 +123,89 @@ function memoryFilesIn(dir: string): string[] {
   }
 }
 
-/** A memory file's `description:`, or null when it has none or cannot be read. */
-function descriptionOf(path: string): string | null {
+type Header = { description: string | null; marks: string[] }
+
+/** `contradicts:` as the names it lists. */
+function namesOf(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []
+  return list.filter((name): name is string => typeof name === 'string').map(name => name.trim()).filter(Boolean)
+}
+
+/**
+ * A memory file's `description:` and the state an index shows: a
+ * contradiction always, a passed `expires:` only `onDemand` — an index read
+ * on demand may change by the day, one cached every turn may not.
+ */
+function headerOf(path: string, onDemand: boolean): Header {
   try {
     const { frontmatter } = parseFrontmatter(readFileSync(path, 'utf8'), path)
-    return typeof frontmatter.description === 'string' && frontmatter.description.trim() !== '' ? frontmatter.description : null
+    const description = typeof frontmatter.description === 'string' && frontmatter.description.trim() !== '' ? frontmatter.description : null
+    const marks: string[] = []
+    const expires = validExpires(frontmatter.expires)
+    if (onDemand && expires !== null && isExpired(expires, localDay())) marks.push(`expired ${expires}`)
+    const contradicts = namesOf(frontmatter.contradicts)
+    if (contradicts.length > 0) marks.push(`contradicts ${contradicts.join(', ')}`)
+    return { description, marks }
   } catch (error) {
     logError(error)
-    return null
+    return { description: null, marks: [] }
   }
+}
+
+function categoryFiles(dir: string): string[] {
+  return TEAM_CATEGORIES.flatMap(c => memoryFilesIn(join(dir, c.dir)).map(name => `${c.dir}/${name}`))
+}
+
+/** The team dir's subjects that hold a memory, with how many each holds. */
+export function teamSubjects(teamRoot: string): Array<{ name: string; count: number }> {
+  let entries: string[]
+  try {
+    entries = readdirSync(teamRoot, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && teamSubjectOf(teamRoot, join(teamRoot, entry.name, ENTRYPOINT_NAME)) !== null)
+      .map(entry => entry.name)
+  } catch {
+    return []
+  }
+  return entries
+    .map(name => ({ name, count: memoryFilesIn(join(teamRoot, name)).length + categoryFiles(join(teamRoot, name)).length }))
+    .filter(subject => subject.count > 0)
 }
 
 /**
  * The memories the index of `root` lists, read from disk. Only a memory the
  * preface does not link is read for its description: the preface already
- * says what the others are.
+ * says what the others are. `onDemand` marks the index as one read when
+ * asked for, never cached every turn (headerOf).
  */
-export function indexedMemoriesOnDisk(root: string, scope: MemoryScope, preface: string): IndexedMemory[] {
+export function indexedMemoriesOnDisk(root: string, scope: MemoryScope, preface: string, onDemand = false): IndexedMemory[] {
   const linked = prefaceLinks(preface)
-  const rels = [
-    ...memoryFilesIn(root),
-    ...(MEMORY_SCOPE_SPECS[scope].hasSubdirectories
-      ? TEAM_CATEGORIES.flatMap(c => memoryFilesIn(join(root, c.dir)).map(name => `${c.dir}/${name}`))
-      : []),
+  const team = MEMORY_SCOPE_SPECS[scope].hasSubdirectories
+  const rels = [...memoryFilesIn(root), ...(team ? categoryFiles(root) : [])]
+  const memories = rels.map((rel): IndexedMemory => {
+    if (linked.has(rel)) return { rel, description: null }
+    const { description, marks } = headerOf(join(root, rel), onDemand)
+    return marks.length > 0 ? { rel, description, marks } : { rel, description }
+  })
+  // A subject is listed in the team's own index, never in another subject's
+  const subjects = team && !onDemand ? teamSubjects(root) : []
+  return [
+    ...memories,
+    ...subjects.map(({ name, count }) => ({ rel: `${name}/${ENTRYPOINT_NAME}`, description: `${count} ${count === 1 ? 'memory' : 'memories'}` })),
   ]
-  return rels.map(rel => ({ rel, description: linked.has(rel) ? null : descriptionOf(join(root, rel)) }))
+}
+
+/**
+ * The derived index of a team subject when `path` is its `MEMORY.md` — the
+ * file is never on disk — or null for any other path, which the caller
+ * reads as usual. A subject that holds no memory has no index.
+ */
+export function subjectIndexFor(path: string): string | null {
+  const abs = resolve(path)
+  const team = getMemoryDir('team')
+  if (team === null || basename(abs) !== ENTRYPOINT_NAME || existsSync(abs)) return null
+  const subject = teamSubjectOf(team.root, abs)
+  if (subject === null || dirname(abs) !== join(team.root, subject)) return null
+  const memories = indexedMemoriesOnDisk(dirname(abs), 'team', '', true)
+  if (memories.length === 0) return null
+  return renderIndex(`# ${subject}\n\n${SUBJECT_INDEX_NOTE}`, memories)
 }

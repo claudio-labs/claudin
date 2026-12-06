@@ -4,13 +4,16 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import {
   clipDescription,
+  declaredSubjects,
   INDEX_DESCRIPTION_CHARS,
   indexClip,
   indexedMemoriesOnDisk,
   prefaceLinks,
   renderIndex,
+  teamSubjects,
 } from 'src/memory/memdir/derivedIndex.js'
 import { fitEntrypointContent } from 'src/memory/memdir/entrypointFit.js'
+import { isInTeamCategory, TEAM_CATEGORIES, teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
 
 const root = mkdtempSync(join(tmpdir(), 'derived-index-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -144,10 +147,70 @@ describe('indexedMemoriesOnDisk', () => {
       { rel: 'convention.md', description: null },
       { rel: 'decisions/drop.md', description: 'the cache is gone' },
       { rel: 'no-description.md', description: null },
+      // A subject is listed by one line, never by its memories
+      { rel: 'providers/MEMORY.md', description: '1 memory' },
     ])
   })
 
   test('a directory that does not exist lists nothing', () => {
     expect(indexedMemoriesOnDisk(join(root, 'missing'), 'global', '')).toEqual([])
+  })
+})
+
+describe('team subjects', () => {
+  const team = join(root, 'subjects', 'team')
+  mkdirSync(join(team, 'providers', 'decisions'), { recursive: true })
+  mkdirSync(join(team, 'empty-subject'), { recursive: true })
+  mkdirSync(join(team, 'decisions'), { recursive: true })
+  writeFileSync(join(team, 'providers', 'decisions', 'native-wire.md'), memory('native-wire', 'gemini speaks its own wire'))
+  writeFileSync(join(team, 'providers', 'kimi.md'), memory('kimi', 'device flow'))
+  writeFileSync(join(team, 'decisions', 'cross.md'), memory('cross', 'spans every provider'))
+
+  test('the team index lists a subject it does not link, with how many memories it holds', () => {
+    const listed = indexedMemoriesOnDisk(team, 'team', '')
+    expect(listed).toContainEqual({ rel: 'providers/MEMORY.md', description: '2 memories' })
+    // A subject holding nothing has no line, and a subject's memories are not the root's
+    expect(listed.some(m => m.rel.startsWith('empty-subject'))).toBe(false)
+    expect(listed.some(m => m.rel === 'providers/kimi.md')).toBe(false)
+    expect(renderIndex('', listed, 150)).toStartWith('## Subjects\n- providers/MEMORY.md — 2 memories\n\n## Decisions\n- decisions/cross.md')
+    // Linked from the preface, it keeps its curated line
+    expect(renderIndex('## Subjects\n- [Providers](providers/MEMORY.md) — wires', listed, 150)).not.toContain('2 memories')
+  })
+
+  test('teamSubjects and declaredSubjects', () => {
+    expect(teamSubjects(team)).toEqual([{ name: 'providers', count: 2 }])
+    expect(declaredSubjects('- [P](providers/MEMORY.md) — x\n- [D](decisions/MEMORY.md)\n- [N](notes.md)\n- [Deep](a/b/MEMORY.md)')).toEqual(['providers'])
+  })
+})
+
+describe('the state an index shows', () => {
+  test('a contradiction always, a passed expires: only in an index read on demand', () => {
+    const dir = join(root, 'marks')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'old.md'), '---\nname: old\ndescription: a snapshot\ntype: project\nexpires: 2020-01-01\ncontradicts: new-one, other\n---\nbody\n')
+    expect(indexedMemoriesOnDisk(dir, 'private', '')).toEqual([{ rel: 'old.md', description: 'a snapshot', marks: ['contradicts new-one, other'] }])
+    const onDemand = indexedMemoriesOnDisk(dir, 'private', '', true)
+    expect(onDemand[0]!.marks).toEqual(['expired 2020-01-01', 'contradicts new-one, other'])
+    expect(renderIndex('', onDemand, 150)).toBe('- old.md — a snapshot [expired 2020-01-01; contradicts new-one, other]')
+  })
+})
+
+describe('teamSubjectOf and isInTeamCategory', () => {
+  const TEAM = '/r/m/team/'
+  const decisions = TEAM_CATEGORIES.find(c => c.dir === 'decisions')!
+
+  test('a subject is the first directory under the team dir that is not a category', () => {
+    expect(teamSubjectOf(TEAM, '/r/m/team/providers/kimi.md')).toBe('providers')
+    expect(teamSubjectOf(TEAM, '/r/m/team/providers/decisions/x.md')).toBe('providers')
+    expect(teamSubjectOf(TEAM, '/r/m/team/decisions/x.md')).toBeNull()
+    expect(teamSubjectOf(TEAM, '/r/m/team/root-note.md')).toBeNull()
+    expect(teamSubjectOf(TEAM, '/r/m/other/x.md')).toBeNull()
+  })
+
+  test("a category sits directly in the team dir's category directory, or a subject's", () => {
+    expect(isInTeamCategory(TEAM, '/r/m/team/decisions/x.md', decisions)).toBe(true)
+    expect(isInTeamCategory(TEAM, '/r/m/team/providers/decisions/x.md', decisions)).toBe(true)
+    expect(isInTeamCategory(TEAM, '/r/m/team/providers/deep/decisions/x.md', decisions)).toBe(false)
+    expect(isInTeamCategory(TEAM, '/r/m/team/providers/x.md', decisions)).toBe(false)
   })
 })

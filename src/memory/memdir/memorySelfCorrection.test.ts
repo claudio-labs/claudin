@@ -13,6 +13,8 @@ import { getPathScopedIndex, resetPathScopedMemoryCache } from 'src/memory/memdi
 import { getGlobalMemPath, getPrivateMemPath } from 'src/memory/memdir/paths.js'
 import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
 import { applyPatchMemoryNotes } from 'src/tools/ApplyPatchTool/applyPatch.js'
+import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
+import { makeContext } from 'src/tools/FileReadTool/__testutils__/fileReadHarness.js'
 
 // Memory that corrects itself between sessions (plan humming-inventing-dolphin.md):
 // each case states what memory should do, R1–R10 of the plan's "Reproduced on main".
@@ -101,6 +103,17 @@ describe('R3 a team subject has an index nobody writes', () => {
     expect(index).toContain('decisions/native-wire.md')
     expect(index).toContain('kimi-oauth.md')
     expect(index).toContain('native-wire description')
+  })
+
+  test('a Read of it returns that index; a subject with no memory has none, so its Read fails as any missing file', async () => {
+    const path = join(memDir, 'team', 'providers', 'MEMORY.md')
+    const result = await FileReadTool.call({ file_path: path }, makeContext(), undefined as never, undefined as never)
+    expect(JSON.stringify(result.data)).toContain('decisions/native-wire.md')
+    mkdirSync(join(memDir, 'team', 'empty-subject'), { recursive: true })
+    const { subjectIndexFor } = await import('src/memory/memdir/derivedIndex.js')
+    expect(subjectIndexFor(join(memDir, 'team', 'empty-subject', 'MEMORY.md'))).toBeNull()
+    expect(subjectIndexFor(join(memDir, 'team', 'MEMORY.md'))).toBeNull()
+    expect(subjectIndexFor(join(memDir, 'team', 'decisions', 'MEMORY.md'))).toBeNull()
   })
 })
 

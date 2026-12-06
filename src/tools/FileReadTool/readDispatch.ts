@@ -6,6 +6,7 @@ import {
   PDF_MAX_PAGES_PER_READ,
 } from 'src/shared/constants/apiLimits.js'
 import { memoryScopeOf } from 'src/memory/memdir/memoryDirs.js'
+import { subjectIndexFor } from 'src/memory/memdir/derivedIndex.js'
 import { createUserMessage } from 'src/agent/messages/messages.js'
 import { isSavedResultPath } from 'src/agent/tools/toolResultFiles.js'
 import { DEFAULT_MAX_RESULT_SIZE_CHARS } from 'src/tools/constants/toolLimits.js'
@@ -103,6 +104,20 @@ export async function callInner(
   data: Output
   newMessages?: ReturnType<typeof createUserMessage>[]
 }> {
+  // A team subject's MEMORY.md is never on disk: its index is derived from
+  // the memories under it whenever it is read (derivedIndex.ts)
+  const subjectIndex = path.basename(fullFilePath) === 'MEMORY.md' ? subjectIndexFor(fullFilePath) : null
+  if (subjectIndex !== null) {
+    const all = subjectIndex.split('\n')
+    const lines = all.slice(offset - 1, limit === undefined ? undefined : offset - 1 + limit)
+    return {
+      data: {
+        type: 'text' as const,
+        file: { filePath: file_path, content: lines.join('\n'), numLines: lines.length, startLine: offset, totalLines: all.length },
+      },
+    }
+  }
+
   // --- Notebook ---
   if (ext === 'ipynb') {
     const cells = await readNotebook(resolvedFilePath)

@@ -15,6 +15,7 @@ import {
   checkMemoryFileFormatIn,
   descriptionNoteIn,
   memoryWriteNotes,
+  subjectNoteIn,
   type MemoryDirs,
 } from 'src/memory/memdir/memoryFormatGuard.js'
 import {
@@ -324,12 +325,13 @@ describe('checkMemoryFileFormatIn — what it ignores', () => {
     expect(checkMemoryFileFormatIn(DIRS, '/repo/.claudin/memory-old/x.md', 'body\n')).toBeNull()
   })
 
-  test('a category applies only directly inside its subdirectory of the team dir', () => {
+  test('a category applies only directly inside its subdirectory of the team dir, or of a team subject', () => {
     // Nested one level deeper, or a private dir that happens to be called
     // `decisions`: the frontmatter rules still apply, the decision fields do not.
     expect(check('team/decisions/sub/x.md', fromTemplate('project'))).toBeNull()
-    expect(check('team/notes/decisions/x.md', fromTemplate('project'))).toBeNull()
     expect(check('decisions/x.md', fromTemplate('project'))).toBeNull()
+    // `notes/` is a subject (derivedIndex.ts), whose decisions/ is a category
+    expect(check('team/notes/decisions/x.md', fromTemplate('project'))).toContain('is a team decision memory')
   })
 })
 
@@ -365,6 +367,41 @@ describe('descriptionNoteIn', () => {
     expect(note('uses-pnpm.md', null)).toBeNull()
     expect(note('MEMORY.md', withDescription('x'.repeat(200)))).toBeNull()
     expect(descriptionNoteIn(DIRS, '/repo/src/x.md', { content: withDescription('x'.repeat(200)), isNew: true })).toBeNull()
+  })
+})
+
+// The team files its knowledge by subject (derivedIndex.ts): a subject holds
+// its own decisions/, bugs/ and docs/, and its index is never on disk.
+describe('team subjects', () => {
+  const decision = fromTemplate('project', ['scope: providers', 'impact: functional'], DECISION_BODY)
+
+  test("a decision in a subject's decisions/ is a team decision, held to the same fields", () => {
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/decisions/native-wire.md`, decision)).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/decisions/native-wire.md`, fromTemplate('project', [], DECISION_BODY))).toContain(
+      'is a team decision memory, and it lacks `scope:`',
+    )
+    // Deeper than a subject is no category
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/deep/decisions/x.md`, fromTemplate('project'))).toBeNull()
+  })
+
+  test("a MEMORY.md written into a subject is refused: its index is derived", () => {
+    const refusal = checkMemoryFileFormatIn(DIRS, `${TEAM}providers/MEMORY.md`, '- [A](a.md) — x\n')
+    expect(refusal).toContain('is the index of a team subject, which is derived from the `description:` of each memory')
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}MEMORY.md`, '- [A](a.md) — x\n')).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}decisions/MEMORY.md`, 'x\n')).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${AUTO}MEMORY.md`, 'x\n')).toBeNull()
+  })
+
+  test('a new team memory at the root, while the team has subjects, is pointed at them', () => {
+    const write = { content: fromTemplate('project'), isNew: true }
+    const note = subjectNoteIn(DIRS, `${TEAM}census-x.md`, write, ['benches', 'censuses'])
+    expect(note).toContain('`census-x.md` is filed at the team root, and the team files its knowledge by subject: `benches/`, `censuses/`.')
+    expect(subjectNoteIn(DIRS, `${TEAM}decisions/x.md`, write, ['censuses'])).toContain('`decisions/x.md` is filed at the team root')
+    // Already in a subject, no subject at all, an update, or a private memory: none
+    expect(subjectNoteIn(DIRS, `${TEAM}censuses/census-x.md`, write, ['censuses'])).toBeNull()
+    expect(subjectNoteIn(DIRS, `${TEAM}census-x.md`, write, [])).toBeNull()
+    expect(subjectNoteIn(DIRS, `${TEAM}census-x.md`, { ...write, isNew: false }, ['censuses'])).toBeNull()
+    expect(subjectNoteIn(DIRS, `${AUTO}census-x.md`, write, ['censuses'])).toBeNull()
   })
 })
 
