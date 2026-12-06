@@ -119,9 +119,11 @@ byte-identical). The cause was **not** the agent: `dispatchArray` in
 `src/agent/tools/toolResultSummarizer.ts` ran `maybeCodeOutline()` on the report
 before `summarizeAgentOutput()`, so a 26 KB prose report became **683 bytes** of
 symbol signatures and the parent immediately Read the 28 KB spill file back.
-That is fixed in the same change, and the fix is **tool-scoped**: no Agent result
-is ever code-outlined, MCP keeps its arm. See
-`src/agent/toolResultCodeOutline.test.ts` → `agent reports are never outlined`.
+That was fixed in the same change, tool-scoped: no Agent result was ever
+code-outlined, MCP kept its arm. Both the summarizer and that test
+(`agent reports are never outlined`) are gone since 2026-10-10: no tool result is
+cut any more, `src/agent/tools/toolResultCompaction.ts` replaced the file
+([[summarizer-lossless]]).
 
 ### Still reproducible
 

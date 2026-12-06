@@ -285,7 +285,7 @@ function blocks(message: Json | undefined): string[] {
  * read was the eager tools plus 120 chars of system; chars/4 undercounts by
  * ~30%. A deferred schema is sent whole but not billed at its size: two of them
  * (~7.4k chars) measured +93 tokens. Both in
- * .claudin/memory/team/request-prefix-size-2026-09-23.md.
+ * .claudin/memory/team/censuses/request-prefix-size-2026-09-23.md.
  */
 const CHARS_PER_TOKEN = 2.8
 const DEFERRED_TOOL_TOKENS = 46

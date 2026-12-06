@@ -13,7 +13,7 @@ Empirically (mitmproxy on `--allow-hosts anthropic\.com`, cold REPL start, Anthr
 - **Before**: 7 requests — `POST /v1/messages` (quota warm), `GET /api/claude_cli/bootstrap`, `GET /api/oauth/.../referral/eligibility`, `GET /api/claude_code_penguin_mode`, `GET /api/claude_code/settings` (MDM), `GET /api/claude_code/policy_limits`, `GET /mcp-registry/v0/servers`, plus (uncovered in this session) `GET /api/claude_code_grove`, `GET /api/oauth/account/settings`, `GET /v1/mcp_servers?limit=1000` (claudeai MCP).
 - **After**: 0 requests.
 
-To get there, `isEssentialTrafficOnly()` is now also gated in `src/platform/policyLimits/index.ts:isPolicyLimitsEligible`, `src/platform/remoteManagedSettings/syncCache.ts:isRemoteManagedSettingsEligible`, `src/mcp/officialRegistry.ts`, and `src/mcp/claudeai.ts`.
+To get there, `isEssentialTrafficOnly()` is now also gated in `src/platform/policyLimits/index.ts:isPolicyLimitsEligible`, `src/platform/remoteManagedSettings/syncCache.ts:isRemoteManagedSettingsEligible`, and `src/mcp/claudeai.ts`. The `src/mcp/officialRegistry.ts` gate went with that file: nothing in `src/` fetches the MCP registry any more, so the `/mcp-registry/v0/servers` probe in the list above cannot recur.
 
 `getEssentialTrafficOnlyReason()` now returns `'claudin-default'` when no env var is set but the level resolves to `essential-traffic`.
 
