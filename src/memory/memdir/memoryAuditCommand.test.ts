@@ -114,15 +114,13 @@ describe('formatMemoryAudit', () => {
   test('link findings are listed with what to do, and never fail the audit', () => {
     const findings = [
       { kind: 'broken-link' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/a.md', target: '[[mine]]' },
-      { kind: 'unindexed' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/lost.md' },
       { kind: 'duplicate-name' as const, scope: 'private' as const, path: '/repo/.claudin/memory/b.md', name: 'same' },
     ]
     const { output, exitCode } = formatMemoryAudit({ files: 5, findings }, CWD)
     expect(exitCode).toBe(0)
     expect(output.split('\n')).toEqual([
-      'Memory audit: 5 files, 3 with findings.',
+      'Memory audit: 5 files, 2 with findings.',
       '.claudin/memory/team/a.md: link [[mine]] reaches no memory its readers have',
-      '.claudin/memory/team/lost.md: nothing links to it from its MEMORY.md — index it, or link it from a memory that is',
       '.claudin/memory/b.md: name "same" is shared with another memory in its directory',
     ])
   })

@@ -20,8 +20,6 @@ function findingLine(f: MemoryAudit['findings'][number]): string {
       return `- Past its \`expires:\` date (${f.expires}): \`${f.path}\``
     case 'broken-link':
       return `- Link \`${f.target}\` reaches no memory its readers have: \`${f.path}\``
-    case 'unindexed':
-      return `- Nothing links to it from its \`MEMORY.md\`: \`${f.path}\``
     case 'duplicate-name':
       return `- Shares \`name: ${f.name}\` with another memory: \`${f.path}\``
     case 'near-duplicate':
@@ -49,7 +47,7 @@ function findingsSection(findings: MemoryAudit['findings']): { section: string; 
   const secrets = findings.some(f => f.kind === 'secret')
   const hidden = findings.some(f => f.kind === 'hidden-text')
   const expired = findings.some(f => f.kind === 'expired')
-  const structural = findings.some(f => f.kind === 'broken-link' || f.kind === 'unindexed' || f.kind === 'duplicate-name')
+  const structural = findings.some(f => f.kind === 'broken-link' || f.kind === 'duplicate-name')
   const pairs = findings.some(f => f.kind === 'near-duplicate')
   const hygiene = findings.some(f => f.kind === 'misplaced-type' || f.kind === 'open-contradiction' || f.kind === 'index-over-cap' || f.kind === 'oversize')
   return {

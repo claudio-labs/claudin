@@ -83,43 +83,14 @@ describe('findLinkFindings — broken links', () => {
   })
 })
 
-describe('findLinkFindings — unindexed', () => {
-  test('a chain of links from the index reaches a memory; nothing reaching it is a finding', () => {
-    const all = files('team', {
-      '/r/m/team/MEMORY.md': '- [A](a.md) — a\n',
-      '/r/m/team/a.md': memory('a', 'Rounds: [[b]].'),
-      '/r/m/team/b.md': memory('b', 'Then [c](decisions/c.md).'),
-      '/r/m/team/decisions/c.md': memory('c'),
-      '/r/m/team/lost.md': memory('lost'),
-    })
-    expect(findLinkFindings(all, DIRS)).toEqual([{ kind: 'unindexed', scope: 'team', path: '/r/m/team/lost.md' }])
-  })
-
-  test('orphans linking each other are still orphans, and a paths: memory needs no index line', () => {
-    const all = files('team', {
-      '/r/m/team/MEMORY.md': '- [A](a.md) — a\n',
-      '/r/m/team/a.md': memory('a'),
-      '/r/m/team/x.md': memory('x', '[[y]]'),
-      '/r/m/team/y.md': memory('y', '[[x]]'),
-      '/r/m/team/bugs/scoped.md': memory('scoped', '', ['paths:', '  - "src/**"']),
-    })
-    expect(findLinkFindings(all, DIRS).map(f => [f.kind, f.path])).toEqual([
-      ['unindexed', '/r/m/team/x.md'],
-      ['unindexed', '/r/m/team/y.md'],
-    ])
-  })
-
-  test('a directory with memories and no index: every memory is unindexed', () => {
-    const all = files('private', { '/r/m/a.md': memory('a') })
-    expect(findLinkFindings(all, DIRS)).toEqual([{ kind: 'unindexed', scope: 'private', path: '/r/m/a.md' }])
-  })
-
-  test('a link into another directory does not index a memory there', () => {
+// No `unindexed` finding: every memory is listed by its index (derivedIndex.ts).
+describe('findLinkFindings — a memory nothing links to', () => {
+  test('is no finding: its index lists it from its description', () => {
     const all = [
-      ...files('private', { '/r/m/MEMORY.md': '- [P](p.md) — p\n', '/r/m/p.md': memory('p', '[[t]]') }),
-      ...files('team', { '/r/m/team/MEMORY.md': '', '/r/m/team/t.md': memory('t') }),
+      ...files('team', { '/r/m/team/MEMORY.md': '', '/r/m/team/lost.md': memory('lost') }),
+      ...files('private', { '/r/m/a.md': memory('a') }),
     ]
-    expect(findLinkFindings(all, DIRS)).toEqual([{ kind: 'unindexed', scope: 'team', path: '/r/m/team/t.md' }])
+    expect(findLinkFindings(all, DIRS)).toEqual([])
   })
 })
 
@@ -150,6 +121,5 @@ describe('findLinkFindings — team subjects', () => {
     expect(findLinkFindings(all, DIRS).filter(f => f.kind === 'broken-link')).toEqual([
       { kind: 'broken-link', scope: 'team', path: '/r/m/team/MEMORY.md', target: 'empty/MEMORY.md' },
     ])
-    expect(findLinkFindings(all, DIRS).filter(f => f.kind === 'unindexed')).toEqual([])
   })
 })
