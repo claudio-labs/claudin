@@ -235,3 +235,208 @@ describe('R10 a memory with no index line still shows in its index', () => {
     expect((await safelyReadMemoryFileAsync(join(empty, 'MEMORY.md'), 'GlobalMem')).info).toBeNull()
   })
 })
+
+// The review round of 2026-12-06: each case states what the three reviewers
+// found memory doing wrong, red before its fix.
+
+const digestInputs = { sinceMs: 0, plans: [], sessions: [], commitSubjects: [], cwd: '/repo' }
+
+describe('R11 what one edit retires reaches the dream, whatever drifts', () => {
+  test('60 memories citing gone code leave the obsolete, misplaced and index findings in the digest', async () => {
+    const { buildDreamDigest } = await import('src/memory/autoDream/dreamDigest.js')
+    const drift = Array.from({ length: 60 }, (_, i) => ({
+      kind: 'code-drift' as const,
+      scope: 'team' as const,
+      path: `/repo/.claudin/memory/team/m${i}.md`,
+      missing: [`src/gone-${i}.ts`],
+    }))
+    const digest = buildDreamDigest({
+      ...digestInputs,
+      hygiene: [
+        ...drift,
+        { kind: 'obsolete', scope: 'private', path: '/repo/.claudin/memory/old-flag.md', reason: 'the flag was removed' },
+        { kind: 'misplaced', scope: 'private', path: '/repo/.claudin/memory/feedback-cover.md', reason: 'cross-project' },
+        { kind: 'index-over-cap', scope: 'team', path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 24_977, lines: 199, shortened: 0, near: true },
+      ],
+    })
+    const lines = digest.split('\n').filter(line => line.startsWith('- '))
+    expect(lines[0]).toStartWith('- obsolete: `.claudin/memory/old-flag.md`')
+    expect(digest).toContain('- may hold in any repository: `.claudin/memory/feedback-cover.md`')
+    expect(digest).toContain('- index near its cap: `.claudin/memory/team/MEMORY.md`')
+    expect(lines.filter(line => line.startsWith('- code gone:'))).toHaveLength(8)
+    expect(digest).toContain('- code gone in 52 more memories: the next runs list them')
+  })
+})
+
+describe('R12 a curated index line shows its memory state too', () => {
+  test('a memory the preface links is marked obsolete and contradicted on its curated line', async () => {
+    const dir = mkdtempSync(join(root, 'curated-'))
+    writeFileSync(join(dir, 'old.md'), memory('old', 'project', 'x', 'obsolete: replaced by backoff\ncontradicts: retry-new\n'))
+    writeFileSync(join(dir, 'grouped.md'), memory('grouped', 'project', 'x', 'obsolete: folded\n'))
+    writeFileSync(join(dir, 'kept.md'), memory('kept', 'project', 'x'))
+    writeFileSync(join(dir, 'MEMORY.md'), '- [Old](old.md) — curated hook\n- Group: [Grouped](grouped.md) · [Kept](kept.md) — two\n')
+    const { info } = await safelyReadMemoryFileAsync(join(dir, 'MEMORY.md'), 'AutoMem')
+    expect(info!.content).toContain('- [Old](old.md) — curated hook [obsolete: replaced by backoff; contradicts retry-new]')
+    expect(info!.content).toContain('- Group: [Grouped](grouped.md) · [Kept](kept.md) — two [grouped.md: obsolete: folded]')
+  })
+})
+
+describe('R13 the user retires a global memory marked obsolete through /memory tidy', () => {
+  test('tidy may delete a memory marked obsolete once the user agrees, and nothing else it found', async () => {
+    const { buildMemoryTidyPrompt } = await import('src/commands/memory/tidyPrompt.js')
+    const { dirs, roots } = workspace()
+    const prompt = buildMemoryTidyPrompt(dirs, [{ kind: 'obsolete', scope: 'global', path: join(roots.global, 'feedback-editor.md'), reason: 'switched to Zed' }])
+    expect(prompt).toContain('except a memory marked `obsolete:`: show the user its reason, and delete it once they agree')
+  })
+})
+
+describe('R14 an index the cap cuts says so in the transcript', () => {
+  test('250 memories under a one-line preface load as "N of 250"', async () => {
+    const { toMemoryIndexSummary } = await import('src/agent/attachments/injections.js')
+    const { formatMemoryIndexCounts, hasTruncatedMemoryIndex } = await import('src/agent/ui/messages/memoryIndexLine.js')
+    const dir = mkdtempSync(join(root, 'cut-'))
+    for (let n = 0; n < 250; n++) writeFileSync(join(dir, `m${n}.md`), memory(`m${n}`, 'project', 'x'))
+    writeFileSync(join(dir, 'MEMORY.md'), '# Private memory\n')
+    const { info } = await safelyReadMemoryFileAsync(join(dir, 'MEMORY.md'), 'AutoMem')
+    const summary = toMemoryIndexSummary(info!)
+    expect(formatMemoryIndexCounts([summary])).toContain(' of 250')
+    expect(hasTruncatedMemoryIndex([summary])).toBe(true)
+  })
+})
+
+describe('R15 CLAUDIN_MEMORY_HYGIENE=0 turns the drift note off with the others', () => {
+  test('a Read note under the killswitch names no missing code', async () => {
+    const { memoryReadNote } = await import('src/memory/memdir/memoryAge.js')
+    process.env.CLAUDIN_MEMORY_HYGIENE = '0'
+    try {
+      expect(memoryReadNote({ mtimeMs: Date.now(), expires: null, missingCode: ['src/gone.ts'] })).not.toContain('src/gone.ts')
+    } finally {
+      delete process.env.CLAUDIN_MEMORY_HYGIENE
+    }
+  })
+})
+
+describe('R16 a memory not yet committed takes no code-changed slot', () => {
+  test('with one slot, the stale committed memory wins over one written today', async () => {
+    const { codeChangedSince } = await import('src/memory/autoDream/dreamDigest.js')
+    const commits = [
+      { ts: 200, files: ['src/a.ts'] },
+      { ts: 100, files: ['.claudin/memory/team/stale.md'] },
+    ]
+    const memories = [
+      { path: '/r/.claudin/memory/team/stale.md', rel: '.claudin/memory/team/stale.md', cited: ['src/a.ts'] },
+      { path: '/r/.claudin/memory/team/fresh.md', rel: '.claudin/memory/team/fresh.md', cited: ['src/a.ts'], pending: true },
+    ]
+    expect(codeChangedSince(commits, memories, 1).map(c => c.path)).toEqual(['/r/.claudin/memory/team/stale.md'])
+  })
+})
+
+describe('R17 a preface link inside an HTML comment hides its memory', () => {
+  test('a memory linked only in a comment is not listed', async () => {
+    const dir = mkdtempSync(join(root, 'comment-'))
+    writeFileSync(join(dir, 'old.md'), memory('old', 'project', 'x'))
+    writeFileSync(join(dir, 'MEMORY.md'), '# Index\n\n<!-- - [Old](old.md) — retired, hidden on purpose -->\n')
+    const { info } = await safelyReadMemoryFileAsync(join(dir, 'MEMORY.md'), 'AutoMem')
+    expect(info === null || !info.content.includes('old.md')).toBe(true)
+  })
+})
+
+describe('R18 the dream names each retired memory once', () => {
+  test('a retirement reported twice, by a resent Patch, is one memory', async () => {
+    const { retiredLine } = await import('src/memory/autoDream/autoDream.js')
+    const retired = { path: '/m/retire-me.md', reason: 'superseded by b' }
+    expect(retiredLine([retired, retired], () => false)).toBe('Dream retired 1 obsolete memory: retire-me.md (superseded by b)')
+  })
+})
+
+describe('R19 a memory the dream verified is left alone until what it cites changes', () => {
+  test('code-changed skips a memory verified after its code changed', async () => {
+    const { codeChangedSince } = await import('src/memory/autoDream/dreamDigest.js')
+    const commits = [
+      { ts: 200, files: ['src/a.ts'] },
+      { ts: 100, files: ['.claudin/memory/team/checked.md'] },
+    ]
+    const checked = { path: '/r/checked.md', rel: '.claudin/memory/team/checked.md', cited: ['src/a.ts'], verified: 300 }
+    expect(codeChangedSince(commits, [checked], 8)).toEqual([])
+    expect(codeChangedSince(commits, [{ ...checked, verified: 150 }], 8).map(c => c.path)).toEqual(['/r/checked.md'])
+  })
+
+  test('the audit finds no code drift and no promotion candidate in a verified memory', async () => {
+    mkdirSync(join(root, 'project', 'src'), { recursive: true })
+    const { roots, dirs } = workspace()
+    writeFileSync(join(roots.team, 'drop-ws.md'), memory('drop-ws', 'project', 'The transport `src/ws.ts` was removed on purpose.', 'verified: 2026-12-06\n'))
+    writeFileSync(join(roots.private, 'feedback-here.md'), memory('feedback-here', 'feedback', 'Keep commits small.', 'verified: 2026-12-06\n'))
+    const findings = await auditHygiene(dirs)
+    expect(findings.filter(f => f.kind === 'code-drift' || f.kind === 'misplaced')).toEqual([])
+  })
+
+  test('a Read of a verified memory carries no drift note', async () => {
+    mkdirSync(join(root, 'project', 'src'), { recursive: true })
+    const path = join(memDir, 'team', 'verified-removal.md')
+    writeFileSync(path, memory('verified-removal', 'project', 'The transport `src/ws.ts` was removed on purpose.', 'verified: 2026-12-06\n'))
+    const { data } = await FileReadTool.call({ file_path: path }, makeContext(), undefined as never, undefined as never)
+    expect(JSON.stringify(mapReadResultToToolResultBlock(data as never, 'toolu_1'))).not.toContain('which the repository no longer has')
+  })
+
+  test('the format guard refuses a `verified:` that is not a date', async () => {
+    const { checkMemoryFileFormatIn } = await import('src/memory/memdir/memoryFormatGuard.js')
+    const { roots, dirs } = workspace()
+    const refusal = checkMemoryFileFormatIn(dirs, join(roots.private, 'x.md'), memory('x', 'project', 'x', 'verified: someday\n'))
+    expect(refusal).toContain('`verified: someday` is not a date')
+  })
+})
+
+describe('R20 team memory the preface places at the root is not "outside a subject"', () => {
+  test('a convention the team index links stays off the list; an unlinked census is on it', async () => {
+    const { teamLayoutOf } = await import('src/memory/autoDream/dreamDigest.js')
+    const { roots, dirs } = workspace()
+    mkdirSync(join(roots.team, 'censuses'), { recursive: true })
+    writeFileSync(join(roots.team, 'censuses', 'census-old.md'), memory('census-old', 'project', 'x'))
+    writeFileSync(join(roots.team, 'conventions-x.md'), memory('conventions-x', 'project', 'x'))
+    writeFileSync(join(roots.team, 'census-new.md'), memory('census-new', 'project', 'x'))
+    writeFileSync(join(roots.team, 'MEMORY.md'), '## Subjects\n- [Censuses](censuses/MEMORY.md) — dated\n\n## Conventions\n- [X](conventions-x.md) — a rule\n')
+    const layout = teamLayoutOf(dirs.find(dir => dir.scope === 'team')!)
+    expect(layout?.subjects).toEqual(['censuses'])
+    expect(layout?.unsorted).toEqual(['census-new.md'])
+  })
+})
+
+describe('R21 the dream keeps a record of what it retired', () => {
+  test('each retired memory that is gone becomes a line of retired.log, with its reason', async () => {
+    const { appendRetiredLog } = await import('src/memory/autoDream/autoDream.js')
+    const dir = mkdtempSync(join(root, 'retired-'))
+    const log = join(dir, 'retired.log')
+    appendRetiredLog(log, [{ path: '/m/team/a.md', reason: 'the flag was removed' }, { path: '/m/kept.md', reason: 'its Patch failed' }], path => path === '/m/kept.md', '2026-12-06')
+    appendRetiredLog(log, [{ path: '/m/b.md', reason: 'superseded' }], () => false, '2026-12-07')
+    expect(readFileSync(log, 'utf8')).toBe('2026-12-06 /m/team/a.md — the flag was removed\n2026-12-07 /m/b.md — superseded\n')
+  })
+})
+
+describe('R22 a team bug that says it is fixed is folded and retired', () => {
+  test('the audit finds a fixed bug in team bugs/, a subject one included, and nothing else', async () => {
+    const { roots, dirs } = workspace()
+    mkdirSync(join(roots.team, 'bugs'), { recursive: true })
+    mkdirSync(join(roots.team, 'tui', 'bugs'), { recursive: true })
+    const bug = (name: string, description: string) =>
+      `---\nname: ${name}\ndescription: ${description}\ntype: project\n---\n\n**Symptom:** x\n`
+    writeFileSync(join(roots.team, 'bugs', 'panel.md'), bug('panel', 'Docker panel never restarted after idle — FIXED 12-05'))
+    writeFileSync(join(roots.team, 'tui', 'bugs', 'glyph.md'), bug('glyph', 'the down triangle is tofu; fixed in #365'))
+    writeFileSync(join(roots.team, 'bugs', 'open.md'), bug('open', 'background timeout never fires — not fixed'))
+    writeFileSync(join(roots.team, 'note.md'), bug('note', 'how the fixed-width table renders'))
+    const fixed = (await auditHygiene(dirs)).filter(f => f.kind === ('fixed-bug' as never)).map(f => f.path)
+    expect(fixed.sort()).toEqual([join(roots.team, 'bugs', 'panel.md'), join(roots.team, 'tui', 'bugs', 'glyph.md')])
+  })
+})
+
+describe('R23 a memory goes only where an index lists it', () => {
+  test('a file below a subject that is no category, or below a category, is refused', async () => {
+    const { checkMemoryFileFormatIn } = await import('src/memory/memdir/memoryFormatGuard.js')
+    const { roots, dirs } = workspace()
+    const ok = memory('x', 'project', 'x')
+    for (const rel of ['providers/notes/x.md', 'decisions/old/x.md', 'providers/decisions/deep/x.md']) {
+      expect(checkMemoryFileFormatIn(dirs, join(roots.team, rel), ok)).toContain('no index lists')
+    }
+    expect(checkMemoryFileFormatIn(dirs, join(roots.private, 'sub', 'x.md'), ok)).toContain('no index lists')
+    for (const rel of ['x.md', 'providers/x.md']) expect(checkMemoryFileFormatIn(dirs, join(roots.team, rel), ok)).toBeNull()
+  })
+})

@@ -111,15 +111,16 @@ describe('indexClip (CLAUDIN_MEMORY_INDEX_CLIP)', () => {
     else process.env.CLAUDIN_MEMORY_INDEX_CLIP = saved
   })
 
-  test('150 by default and on a value that is not a positive integer; the value otherwise', () => {
+  test('100 by default and on a value that is not a positive integer; the value otherwise', () => {
     delete process.env.CLAUDIN_MEMORY_INDEX_CLIP
     expect(indexClip()).toBe(INDEX_DESCRIPTION_CHARS)
     for (const bad of ['0', '-3', 'abc', '1.5']) {
       process.env.CLAUDIN_MEMORY_INDEX_CLIP = bad
       expect(indexClip()).toBe(INDEX_DESCRIPTION_CHARS)
     }
-    process.env.CLAUDIN_MEMORY_INDEX_CLIP = '100'
-    expect(indexClip()).toBe(100)
+    // A value other than the default, so the env var is seen to be read
+    process.env.CLAUDIN_MEMORY_INDEX_CLIP = '60'
+    expect(indexClip()).toBe(60)
   })
 })
 

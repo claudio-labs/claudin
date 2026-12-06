@@ -205,3 +205,15 @@ describe('nestedMemoryBatchLabel', () => {
     ).toBe('2 rules, 1 private memory, 1 team memory, 1 team bug memory, 1 team doc memory')
   })
 })
+
+describe('nestedMemoryBatchLabel — team subjects', () => {
+  test('a memory filed in a subject counts as a team memory, one in its category by that category', () => {
+    expect(
+      nestedMemoryBatchLabel([
+        file('.claudin/memory/team/providers/kimi.md', 'TeamMem'),
+        file('.claudin/memory/team/providers/bugs/a.md', 'TeamMem'),
+        file('.claudin/memory/team/bugs/b.md', 'TeamMem'),
+      ]),
+    ).toBe('1 team memory, 2 team bug memories')
+  })
+})
