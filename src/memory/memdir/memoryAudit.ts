@@ -184,6 +184,11 @@ export async function auditHygiene(dirs: readonly MemoryDir[]): Promise<HygieneF
   return findHygieneFindings(await readMemoryFiles(dirs), dirs)
 }
 
+/** The structural findings (memoryLinks.ts) across `dirs`, for the dream digest. */
+export async function auditLinks(dirs: readonly MemoryDir[]): Promise<LinkFinding[]> {
+  return findLinkFindings(await readMemoryFiles(dirs), dirs)
+}
+
 export async function auditMemoryDirs(
   dirs: readonly MemoryDir[],
   deps: MemoryAuditDeps = defaultDeps,

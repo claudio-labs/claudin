@@ -13,8 +13,12 @@
  *   before the global dir existed.
  * - `open-contradiction`: a memory whose `contradicts:` names others. It
  *   stays reported until someone reconciles them and removes the key.
- * - `index-over-cap`: a `MEMORY.md` over its line or byte cap — what it
- *   costs is in fitEntrypointContent, which shortens it to load it.
+ * - `index-over-cap`: an index, as it loads — its preface plus a line for
+ *   every memory it does not link (derivedIndex.ts) — over its line or byte
+ *   cap, what it costs being in fitEntrypointContent, which shortens it to
+ *   load it; or, `near`, at INDEX_PRESSURE of a cap, so it is grouped before
+ *   anything is cut (the team index sat 23 bytes under its cap on
+ *   2026-12-06, where no finding said so).
  * - `oversize`: a memory body over OVERSIZE_BYTES, read whole on each recall.
  *
  * The audit runs them in every scope; the dream digest, `/memory tidy` and
@@ -36,7 +40,8 @@
  * a rule kept global with its case notes in a private memory on purpose.
  */
 import { basename, relative } from 'path'
-import { fitEntrypointContent } from 'src/memory/memdir/entrypointFit.js'
+import { indexedMemoriesOf, renderIndex } from 'src/memory/memdir/derivedIndex.js'
+import { fitEntrypointContent, MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
 import type { AuditedFile } from 'src/memory/memdir/memoryAudit.js'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
@@ -48,6 +53,18 @@ export function indexOverCap(content: string): { bytes: number; lines: number; s
   const fit = fitEntrypointContent(content)
   if (!fit.overLineCap && !fit.overByteCap) return null
   return { bytes: fit.byteCount, lines: fit.lineCount, shortened: fit.shortenedEntryCount }
+}
+
+/** The share of a cap from which an index is reported as near it. */
+export const INDEX_PRESSURE = 0.9
+
+/** What an index costs over its caps, or `near` them (INDEX_PRESSURE); null well within them. */
+export function indexPressure(content: string): { bytes: number; lines: number; shortened: number; near: boolean } | null {
+  const over = indexOverCap(content)
+  if (over) return { ...over, near: false }
+  const fit = fitEntrypointContent(content)
+  const near = fit.lineCount >= MAX_ENTRYPOINT_LINES * INDEX_PRESSURE || fit.byteCount >= MAX_ENTRYPOINT_BYTES * INDEX_PRESSURE
+  return near ? { bytes: fit.byteCount, lines: fit.lineCount, shortened: 0, near: true } : null
 }
 
 /** Whether the model-facing parts of memory hygiene are on (the header). */
@@ -66,7 +83,7 @@ type Where = { scope: MemoryScope; path: string }
 type NearDuplicateFinding = Where & { kind: 'near-duplicate'; other: Where; score: number }
 type MisplacedTypeFinding = Where & { kind: 'misplaced-type'; type: 'user' }
 type OpenContradictionFinding = Where & { kind: 'open-contradiction'; targets: string[] }
-type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; lines: number; shortened: number }
+type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; lines: number; shortened: number; near?: boolean }
 type OversizeFinding = Where & { kind: 'oversize'; bytes: number }
 
 export type HygieneFinding =
@@ -200,14 +217,18 @@ export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonl
   const findings: HygieneFinding[] = []
   const memories: Memory[] = []
   for (const file of files) {
-    if (isIndex(file.path)) {
-      const over = indexOverCap(file.content)
-      if (over) {
-        findings.push({ kind: 'index-over-cap', scope: file.scope, path: file.path, ...over })
-      }
-      continue
-    }
+    if (isIndex(file.path)) continue
     memories.push({ scope: file.scope, path: file.path, ...readHygieneFacts(file.path, file.content) })
+  }
+  // Each index as it loads, a missing MEMORY.md included: it still lists its memories
+  for (const dir of dirs) {
+    const own = files.filter(file => file.scope === dir.scope)
+    const preface = own.find(file => file.path === dir.index)?.content ?? ''
+    const pressure = indexPressure(renderIndex(preface, indexedMemoriesOf(dir.root, dir.scope, preface, own)))
+    if (pressure) {
+      const { near, ...cost } = pressure
+      findings.push({ kind: 'index-over-cap', scope: dir.scope, path: dir.index, ...cost, ...(near ? { near } : {}) })
+    }
   }
   for (const [i, memory] of memories.entries()) {
     if (globalOn && memory.type === 'user' && memory.scope !== 'global') {

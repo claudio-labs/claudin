@@ -216,6 +216,26 @@ describe('buildDreamDigest', () => {
     expect(digest).toContain('- oversized: `.claudin/memory/profile.md` (private), 13 KB read whole on every recall')
   })
 
+  test('the link findings join the hygiene section, and only while hygiene is on', () => {
+    const links = [
+      { kind: 'broken-link' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/census.md', target: '[[gate-placebo]]' },
+      { kind: 'duplicate-name' as const, scope: 'private' as const, path: '/repo/.claudin/memory/a.md', name: 'same' },
+    ]
+    const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [], links, cwd: '/repo' })
+    expect(digest).toContain('## Memory hygiene (2)')
+    expect(digest).toContain('- broken link: `.claudin/memory/team/census.md` (team) links `[[gate-placebo]]`, which no reader of it has')
+    expect(digest).toContain('- duplicate name: `.claudin/memory/a.md` (private) shares `name: same` with another memory of its directory')
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], links, cwd: '/repo' })).not.toContain('broken link')
+  })
+
+  test('an index near its cap says near, one over says over', () => {
+    const index = (near: boolean) => ({ kind: 'index-over-cap' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 24_977, lines: 199, shortened: 0, ...(near ? { near } : {}) })
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [index(true)], cwd: '/repo' })).toContain(
+      '- index near its cap: `.claudin/memory/team/MEMORY.md`, 199 lines and 24977 bytes',
+    )
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [index(false)], cwd: '/repo' })).toContain('- index over its cap')
+  })
+
   test('with memory hygiene on and nothing found, there is no hygiene section', () => {
     const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [], cwd: '/repo' })
     expect(digest).not.toContain('## Memory hygiene')

@@ -48,7 +48,8 @@ import { isAutoMemoryEnabled } from 'src/memory/memdir/paths.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
 import { type HygieneFinding, isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
-import { auditHygiene } from 'src/memory/memdir/memoryAudit.js'
+import type { LinkFinding } from 'src/memory/memdir/memoryLinks.js'
+import { auditHygiene, auditLinks } from 'src/memory/memdir/memoryAudit.js'
 import { writtenPaths } from 'src/tools/shared/writtenPaths.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { isAutoDreamEnabled } from 'src/memory/autoDream/config.js'
@@ -143,35 +144,43 @@ export type AutoDreamDeps = {
   /** Whether a finished dream says so in the transcript (`notifyMemorySaved`). */
   notifyMemorySaved: () => boolean
   /** What the hygiene pass finds once the dream is done, for the line about the global dir. */
-  hygieneFindings: () => Promise<HygieneFinding[]>
+  hygieneFindings: () => Promise<Array<HygieneFinding | LinkFinding>>
 }
 
 /**
  * The findings no dream may act on: a near-duplicate inside the global dir,
- * and a contradiction a global memory is marked with. One project's run may
- * only add to the global dir, so these wait for the user (`/memory tidy`).
+ * a contradiction a global memory is marked with, and a broken link in a
+ * global memory. One project's run may only add to the global dir, so these
+ * wait for the user (`/memory tidy`).
  */
-function globalOnlyFindings(findings: readonly HygieneFinding[]): HygieneFinding[] {
+function globalOnlyFindings(findings: ReadonlyArray<HygieneFinding | LinkFinding>): Array<HygieneFinding | LinkFinding> {
   return findings.filter(
     f =>
       (f.kind === 'near-duplicate' && f.scope === 'global' && f.other.scope === 'global') ||
-      (f.kind === 'open-contradiction' && f.scope === 'global'),
+      (f.kind === 'open-contradiction' && f.scope === 'global') ||
+      (f.kind === 'broken-link' && f.scope === 'global'),
   )
 }
 
+const LAST_COMMA_RE = /, (?=[^,]*$)/
+
 /** The transcript line a dream leaves when global findings remain, or null. */
-export function globalFindingsLine(findings: readonly HygieneFinding[]): string | null {
+export function globalFindingsLine(findings: ReadonlyArray<HygieneFinding | LinkFinding>): string | null {
   const global = globalOnlyFindings(findings)
   if (global.length === 0) return null
-  const duplicates = global.filter(f => f.kind === 'near-duplicate').length
-  const contradictions = global.length - duplicates
+  const count = (kind: string) => global.filter(f => f.kind === kind).length
+  const duplicates = count('near-duplicate')
+  const contradictions = count('open-contradiction')
+  const links = count('broken-link')
   const what = [
     duplicates > 0 ? `${duplicates} near-duplicate${duplicates === 1 ? '' : 's'}` : '',
     contradictions > 0 ? `${contradictions} contradiction${contradictions === 1 ? '' : 's'}` : '',
+    links > 0 ? `${links} broken link${links === 1 ? '' : 's'}` : '',
   ]
     .filter(Boolean)
-    .join(' and ')
-  return `Dream: ${what} in the global memory need you — a dream sees one project and may only add there. /memory tidy merges or settles them.`
+    .join(', ')
+    .replace(LAST_COMMA_RE, ' and ')
+  return `Dream: ${what} in the global memory need you — a dream sees one project and may only add there. /memory tidy settles them.`
 }
 
 
@@ -185,7 +194,7 @@ export const defaultAutoDreamDeps: AutoDreamDeps = {
   collectDreamDigest,
   runForkedAgent,
   notifyMemorySaved: () => getGlobalConfig().notifyMemorySaved === true,
-  hygieneFindings: () => auditHygiene(getMemoryDirs()),
+  hygieneFindings: async () => [...(await auditHygiene(getMemoryDirs())), ...(await auditLinks(getMemoryDirs()))],
 }
 
 let runner:

@@ -18,7 +18,7 @@
  * the cut, in characters, 150 by default.
  */
 import { existsSync, readdirSync, readFileSync } from 'fs'
-import { basename, dirname, join, resolve } from 'path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import { getMemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { isExpired, localDay, validExpires } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE, MEMORY_SCOPE_SPECS, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
@@ -136,20 +136,32 @@ function namesOf(value: unknown): string[] {
  * contradiction always, a passed `expires:` only `onDemand` — an index read
  * on demand may change by the day, one cached every turn may not.
  */
+function headerFrom(content: string, path: string, onDemand: boolean): Header {
+  const { frontmatter } = parseFrontmatter(content, path)
+  const description = typeof frontmatter.description === 'string' && frontmatter.description.trim() !== '' ? frontmatter.description : null
+  const marks: string[] = []
+  const expires = validExpires(frontmatter.expires)
+  if (onDemand && expires !== null && isExpired(expires, localDay())) marks.push(`expired ${expires}`)
+  const contradicts = namesOf(frontmatter.contradicts)
+  if (contradicts.length > 0) marks.push(`contradicts ${contradicts.join(', ')}`)
+  return { description, marks }
+}
+
 function headerOf(path: string, onDemand: boolean): Header {
   try {
-    const { frontmatter } = parseFrontmatter(readFileSync(path, 'utf8'), path)
-    const description = typeof frontmatter.description === 'string' && frontmatter.description.trim() !== '' ? frontmatter.description : null
-    const marks: string[] = []
-    const expires = validExpires(frontmatter.expires)
-    if (onDemand && expires !== null && isExpired(expires, localDay())) marks.push(`expired ${expires}`)
-    const contradicts = namesOf(frontmatter.contradicts)
-    if (contradicts.length > 0) marks.push(`contradicts ${contradicts.join(', ')}`)
-    return { description, marks }
+    return headerFrom(readFileSync(path, 'utf8'), path, onDemand)
   } catch (error) {
     logError(error)
     return { description: null, marks: [] }
   }
+}
+
+function withMarks(rel: string, { description, marks }: Header): IndexedMemory {
+  return marks.length > 0 ? { rel, description, marks } : { rel, description }
+}
+
+function subjectLine(name: string, count: number): IndexedMemory {
+  return { rel: `${name}/${ENTRYPOINT_NAME}`, description: `${count} ${count === 1 ? 'memory' : 'memories'}` }
 }
 
 function categoryFiles(dir: string): string[] {
@@ -183,15 +195,40 @@ export function indexedMemoriesOnDisk(root: string, scope: MemoryScope, preface:
   const rels = [...memoryFilesIn(root), ...(team ? categoryFiles(root) : [])]
   const memories = rels.map((rel): IndexedMemory => {
     if (linked.has(rel)) return { rel, description: null }
-    const { description, marks } = headerOf(join(root, rel), onDemand)
-    return marks.length > 0 ? { rel, description, marks } : { rel, description }
+    return withMarks(rel, headerOf(join(root, rel), onDemand))
   })
   // A subject is listed in the team's own index, never in another subject's
   const subjects = team && !onDemand ? teamSubjects(root) : []
-  return [
-    ...memories,
-    ...subjects.map(({ name, count }) => ({ rel: `${name}/${ENTRYPOINT_NAME}`, description: `${count} ${count === 1 ? 'memory' : 'memories'}` })),
-  ]
+  return [...memories, ...subjects.map(({ name, count }) => subjectLine(name, count))]
+}
+
+/**
+ * What the index of `root` lists, from files already read (the audit's): the
+ * same answer as indexedMemoriesOnDisk for the index as it loads every turn.
+ */
+export function indexedMemoriesOf(
+  root: string,
+  scope: MemoryScope,
+  preface: string,
+  files: ReadonlyArray<{ path: string; content: string }>,
+): IndexedMemory[] {
+  const linked = prefaceLinks(preface)
+  const team = MEMORY_SCOPE_SPECS[scope].hasSubdirectories
+  const memories: IndexedMemory[] = []
+  const subjects = new Map<string, number>()
+  for (const file of files) {
+    const rel = relative(root, file.path)
+    if (rel.startsWith('..') || isAbsolute(rel) || basename(rel) === ENTRYPOINT_NAME || !rel.endsWith('.md')) continue
+    const parts = rel.split(sep)
+    const own = parts.length === 1 || (team && parts.length === 2 && TEAM_CATEGORIES.some(c => c.dir === parts[0]))
+    if (own) {
+      const key = parts.join('/')
+      memories.push(linked.has(key) ? { rel: key, description: null } : withMarks(key, headerFrom(file.content, file.path, false)))
+    } else if (team && teamSubjectOf(root, file.path) !== null) {
+      subjects.set(parts[0]!, (subjects.get(parts[0]!) ?? 0) + 1)
+    }
+  }
+  return [...memories, ...[...subjects].sort(([a], [b]) => a.localeCompare(b)).map(([name, count]) => subjectLine(name, count))]
 }
 
 /**

@@ -29,7 +29,7 @@ function findingLine(f: MemoryAudit['findings'][number]): string {
     case 'open-contradiction':
       return `- Marked \`contradicts:\` ${f.targets.map(t => `\`${t}\``).join(', ')}: \`${f.path}\``
     case 'index-over-cap':
-      return `- Index over its cap (${f.lines} lines, ${f.bytes} bytes): \`${f.path}\``
+      return `- Index ${f.near ? 'near' : 'over'} its cap (${f.lines} lines, ${f.bytes} bytes as it loads): \`${f.path}\``
     case 'oversize':
       return `- ${Math.round(f.bytes / 1024)} KB, over the size a memory is read at cheaply: \`${f.path}\``
   }

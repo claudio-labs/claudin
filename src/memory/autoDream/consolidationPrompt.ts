@@ -49,6 +49,9 @@ export function buildConsolidationPrompt(
     ? `\n- A dated measurement or status — a census, a bench, a PR's state — once its conclusion is what matters: fold that into the decision or memory it supports, then delete the snapshot${notGlobal}`
     : ''
   const oversized = prune ? '\n- A memory too long to read whole on every recall: keep its rule short, and move the history into a memory it links to' : ''
+  const links = prune
+    ? `\n- A broken link the digest lists: point it at the memory that holds the fact, or remove it. A team memory linking a private one takes the fact itself — teammates have no copy of the private dir${global === null ? '' : ' or the global one'}. Two memories sharing a \`name\`: give one a name of its own and fix the links to it`
+    : ''
   const subjects = prune
     ? `\n- Team subjects: when the team index lists them (\`## Subjects\`), the team files its knowledge by subject — a census, a bench, a provider's notes, and the decisions and bugs about one subject live under \`${team}/<subject>/\`, a decision in \`<subject>/decisions/\`. A subject's \`${ENTRYPOINT_NAME}\` is derived when it is read: never write one. When the digest lists team memory outside a subject, move one subject's worth per run in a Patch of pure moves — \`*** Update File: <old path>\` then \`*** Move to: <new path>\`, no hunk, after a Read of each file (one line is enough: a Read with \`file_paths\` and \`limit: 1\` covers twenty) — and remove their lines from the team \`${ENTRYPOINT_NAME}\` in the same Patch, since the subject's line there lists them. A convention, or a decision that spans subjects, stays at the root. Start a new subject only when at least three memories share it and none listed fits, and give it a line under \`## Subjects\`. A history memory linked from the memory it belongs to needs no index line of its own`
     : ''
@@ -124,7 +127,7 @@ Focus on:
 - Merging new signal into existing topic files rather than creating near-duplicates
 - Converting relative dates ("yesterday", "last week") to absolute dates so they remain interpretable after time passes
 - Giving a fact with a natural end — a freeze, a deadline, a rotation, a temporary workaround — \`expires: YYYY-MM-DD\` in its frontmatter, the last day it holds
-- Deleting contradicted facts${notGlobal} — if today's investigation disproves an old memory, fix it at the source${disagreement}${duplicates}${misplaced}${snapshots}${oversized}
+- Deleting contradicted facts${notGlobal} — if today's investigation disproves an old memory, fix it at the source${disagreement}${duplicates}${misplaced}${snapshots}${oversized}${links}
 ${teamSection}
 ## Phase 4 — Prune and index
 

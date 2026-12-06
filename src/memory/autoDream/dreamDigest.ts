@@ -40,9 +40,10 @@ import { getPlansDirectory } from 'src/agent/plans/plans.js'
 import { readMemoryWrites } from 'src/memory/autoDream/memoryWrites.js'
 import { declaredSubjects, indexedMemoriesOnDisk, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
 import { getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
-import { auditHygiene } from 'src/memory/memdir/memoryAudit.js'
+import { auditHygiene, auditLinks } from 'src/memory/memdir/memoryAudit.js'
 import { isExpired, localDay } from 'src/memory/memdir/memoryExpires.js'
 import { type HygieneFinding, isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
+import type { LinkFinding } from 'src/memory/memdir/memoryLinks.js'
 import { type MemoryHeader, scanMemoryFiles } from 'src/memory/memdir/memoryScan.js'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { relativeIfInside } from 'src/shared/fs/path.js'
@@ -84,6 +85,8 @@ export type DreamDigestInputs = {
    * it is off, which also keeps the old rule for expired memories.
    */
   hygiene?: HygieneFinding[]
+  /** A link no reader can follow, and a name two memories share (memoryLinks.ts); with hygiene only. */
+  links?: LinkFinding[]
   /** The team memories to file by subject; absent when the team has no subject. */
   layout?: TeamLayout
   /** What a memory path is shown relative to (relativeIfInside). */
@@ -328,7 +331,7 @@ export function buildDreamDigest(
     if (left > 0) out.push(`…and ${left} more.`)
   }
 
-  const hygiene = inputs.hygiene ?? []
+  const hygiene = [...(inputs.hygiene ?? []), ...(inputs.hygiene ? (inputs.links ?? []) : [])]
   if (hygiene.length > 0) {
     const rel = (path: string) => `\`${relativeIfInside(path, inputs.cwd)}\``
     const lines = hygiene.map(f => {
@@ -340,9 +343,13 @@ export function buildDreamDigest(
         case 'open-contradiction':
           return `- contradiction: ${rel(f.path)} (${f.scope}) contradicts ${f.targets.map(t => `\`${t}\``).join(', ')}`
         case 'index-over-cap':
-          return `- index over its cap: ${rel(f.path)}, ${f.lines} lines and ${f.bytes} bytes${f.shortened ? `, ${f.shortened} entries load without their hook` : ''}`
+          return `- index ${f.near ? 'near' : 'over'} its cap: ${rel(f.path)}, ${f.lines} lines and ${f.bytes} bytes${f.shortened ? `, ${f.shortened} entries load without their hook` : ''}`
         case 'oversize':
           return `- oversized: ${rel(f.path)} (${f.scope}), ${Math.round(f.bytes / 1024)} KB read whole on every recall`
+        case 'broken-link':
+          return `- broken link: ${rel(f.path)} (${f.scope}) links \`${f.target}\`, which no reader of it has`
+        case 'duplicate-name':
+          return `- duplicate name: ${rel(f.path)} (${f.scope}) shares \`name: ${f.name}\` with another memory of its directory`
       }
     })
     const { kept, left } = takeUnderCap(lines, caps.hygieneChars)
@@ -380,6 +387,8 @@ export type DreamDigestDeps = {
   listMemoryHeaders(): Promise<MemoryHeader[]>
   /** What the hygiene pass finds across the memory dirs; absent, none. */
   listHygieneFindings?(): Promise<HygieneFinding[]>
+  /** What the structural pass finds (memoryLinks.ts); absent, none. */
+  listLinkFindings?(): Promise<LinkFinding[]>
   /** The team's subjects and what is still filed outside them; absent or null, none. */
   listTeamLayout?(): Promise<TeamLayout | null>
 }
@@ -466,6 +475,7 @@ const defaultDreamDigestDeps: DreamDigestDeps = {
   commitSubjectsSince: commitSubjectsFromGit,
   listMemoryHeaders: memoryHeadersOnDisk,
   listHygieneFindings: () => auditHygiene(getMemoryDirs()),
+  listLinkFindings: () => auditLinks(getMemoryDirs()),
   listTeamLayout: teamLayoutOnDisk,
 }
 
@@ -488,12 +498,13 @@ export async function collectDreamDigest(
   deps: DreamDigestDeps = defaultDreamDigestDeps,
 ): Promise<string> {
   const hygieneOn = isMemoryHygieneEnabled()
-  const [plans, sessions, commitSubjects, headers, hygiene, layouts] = await Promise.all([
+  const [plans, sessions, commitSubjects, headers, hygiene, links, layouts] = await Promise.all([
     orEmpty(deps.listPlans(sinceMs)),
     orEmpty(deps.listSessions(sessionIds)),
     orEmpty(deps.commitSubjectsSince(sinceMs)),
     orEmpty(deps.listMemoryHeaders()),
     hygieneOn && deps.listHygieneFindings ? orEmpty(deps.listHygieneFindings()) : Promise.resolve([]),
+    hygieneOn && deps.listLinkFindings ? orEmpty(deps.listLinkFindings()) : Promise.resolve([]),
     // Moving a memory is a prune Patch: only a dream with hygiene on can do it
     hygieneOn && deps.listTeamLayout ? orEmpty(deps.listTeamLayout().then(layout => (layout ? [layout] : []))) : Promise.resolve([]),
   ])
@@ -509,7 +520,7 @@ export async function collectDreamDigest(
     commitSubjects,
     expired,
     changedMemories,
-    ...(hygieneOn ? { hygiene } : {}),
+    ...(hygieneOn ? { hygiene, links } : {}),
     ...(layouts[0] ? { layout: layouts[0] } : {}),
     cwd: getOriginalCwd(),
   })

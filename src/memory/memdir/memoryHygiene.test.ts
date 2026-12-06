@@ -4,6 +4,8 @@ import { testMemoryDirs } from 'src/memory/memdir/__testutils__/memoryDirs.js'
 import {
   contradictsOf,
   findHygieneFindings,
+  INDEX_PRESSURE,
+  indexPressure,
   visibleMemories,
   isMemoryHygieneEnabled,
   memoryTokens,
@@ -100,6 +102,29 @@ describe('findHygieneFindings', () => {
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ kind: 'index-over-cap', path: `${TEAM}MEMORY.md`, lines: 150 })
     expect((found[0] as { shortened: number }).shortened).toBeGreaterThan(0)
+  })
+
+  test('an index is measured as it loads: a small preface with many unlinked memories is over its cap', () => {
+    const many = Array.from({ length: 210 }, (_, i) =>
+      file('private', `${PRIVATE}note-${String(i).padStart(3, '0')}.md`, memory([`name: note-${i}`, `description: note ${i} ${'detail '.repeat(15)}`, 'type: project'])),
+    )
+    const found = findHygieneFindings([file('private', `${PRIVATE}MEMORY.md`, '# Private'), ...many], dirs).filter(f => f.kind === 'index-over-cap')
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ scope: 'private', path: `${PRIVATE}MEMORY.md` })
+    expect((found[0] as { lines: number }).lines).toBeGreaterThan(200)
+    // A directory with no MEMORY.md still has an index to measure
+    const bare = findHygieneFindings(many, dirs).filter(f => f.kind === 'index-over-cap')
+    expect(bare.map(f => f.path)).toEqual([`${PRIVATE}MEMORY.md`])
+  })
+
+  test('an index at INDEX_PRESSURE of a cap is reported near it, before anything is cut', () => {
+    const line = (n: number) => `- [Note ${n}](note-${n}.md) — hook`
+    expect(indexPressure(Array.from({ length: 179 }, (_, i) => line(i)).join('\n'))).toBeNull()
+    expect(indexPressure(Array.from({ length: 200 * INDEX_PRESSURE }, (_, i) => line(i)).join('\n'))).toMatchObject({ near: true, lines: 180, shortened: 0 })
+    expect(indexPressure(`- x — ${'y'.repeat(22_600)}`)).toMatchObject({ near: true, lines: 1 })
+    expect(indexPressure(Array.from({ length: 201 }, (_, i) => line(i)).join('\n'))).toMatchObject({ near: false, lines: 201 })
+    const found = findHygieneFindings([file('team', `${TEAM}MEMORY.md`, Array.from({ length: 185 }, (_, i) => line(i)).join('\n'))], dirs)
+    expect(found).toEqual([{ kind: 'index-over-cap', scope: 'team', path: `${TEAM}MEMORY.md`, bytes: expect.any(Number), lines: 185, shortened: 0, near: true }])
   })
 
   test('a memory past OVERSIZE_BYTES is oversize; an index is never one', () => {

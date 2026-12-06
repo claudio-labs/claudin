@@ -36,6 +36,12 @@ describe('buildConsolidationPrompt', () => {
     expect(prompt).toContain('A convention, or a decision that spans subjects, stays at the root.')
   })
 
+  test('repairs a broken link and a shared name, the fact moving to team when team links private', () => {
+    expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain(
+      '- A broken link the digest lists: point it at the memory that holds the fact, or remove it. A team memory linking a private one takes the fact itself — teammates have no copy of the private dir. Two memories sharing a `name`: give one a name of its own and fix the links to it',
+    )
+  })
+
   test('a drifted memory is traced through the transcript of the session that wrote it', () => {
     expect(buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')).toContain(
       `The digest names the memories each session wrote: when one looks drifted, that session's transcript (the \`.jsonl\` in \`${TRANSCRIPTS}\` whose name starts with its id) holds why it was written`,

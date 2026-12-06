@@ -409,12 +409,13 @@ describe('globalFindingsLine', () => {
     score: 0.6,
   })
 
-  test('names the near-duplicates inside the global dir and its marked contradictions, nothing a dream may fix', () => {
+  test('names the near-duplicates inside the global dir, its marked contradictions and broken links, nothing a dream may fix', () => {
     const contradiction = { kind: 'open-contradiction' as const, scope: 'global' as const, path: '/g/c.md', targets: ['d'] }
-    expect(globalFindingsLine([dup('global', 'global'), dup('global', 'global'), contradiction])).toBe(
-      'Dream: 2 near-duplicates and 1 contradiction in the global memory need you — a dream sees one project and may only add there. /memory tidy merges or settles them.',
+    const link = (scope: 'global' | 'team') => ({ kind: 'broken-link' as const, scope, path: `/${scope}/e.md`, target: '[[team-only]]' })
+    expect(globalFindingsLine([dup('global', 'global'), dup('global', 'global'), contradiction, link('global')])).toBe(
+      'Dream: 2 near-duplicates, 1 contradiction and 1 broken link in the global memory need you — a dream sees one project and may only add there. /memory tidy settles them.',
     )
     expect(globalFindingsLine([contradiction])).toContain('Dream: 1 contradiction in the global memory')
-    expect(globalFindingsLine([dup('private', 'global'), dup('global', 'team')])).toBeNull()
+    expect(globalFindingsLine([dup('private', 'global'), dup('global', 'team'), link('team')])).toBeNull()
   })
 })
