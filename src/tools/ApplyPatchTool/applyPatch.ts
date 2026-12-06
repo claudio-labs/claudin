@@ -44,7 +44,10 @@ import {
   notesToAdvice,
 } from 'src/memory/memdir/memoryFormatGuard.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
-import { isSessionMemoryIndex } from 'src/memory/memdir/memoryDirs.js'
+import { isSessionMemoryIndex, memoryScopeOf } from 'src/memory/memdir/memoryDirs.js'
+import { obsoleteOf } from 'src/memory/memdir/memoryExpires.js'
+import { droppedFacts } from 'src/memory/memdir/memoryFacts.js'
+import { isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 import {
   type ElisionPlaceholder,
   elisionRefusal,
@@ -499,7 +502,8 @@ export function checkApplyPatchPermissions(
 /**
  * The notes of memoryFormatGuard.ts for this patch: the description and
  * hygiene notes for every memory file and index it writes. An Add the format
- * guard will refuse gets none: its refusal carries the rules.
+ * guard will refuse gets none: its refusal carries the rules. And for a
+ * merge, the facts a deleted memory held that nothing it writes keeps.
  */
 export function applyPatchMemoryNotes(input: ApplyPatchInput): ToolAdvice | null {
   let hunks: Hunk[]
@@ -509,14 +513,27 @@ export function applyPatchMemoryNotes(input: ApplyPatchInput): ToolAdvice | null
     return null // validateInput has refused it already
   }
   const notes: string[] = []
+  const deleted: string[] = []
+  const survivors: string[] = []
   for (const hunk of hunks) {
-    if (hunk.type === 'delete') continue
     let path: string
+    let source: string
     try {
       const { absPath, movePath } = hunkTargets(hunk)
       path = movePath ?? absPath
+      source = absPath
     } catch {
       continue // a malformed path is reported by the call
+    }
+    const memory = basename(path) !== 'MEMORY.md' && memoryScopeOf(path) !== null
+    if (hunk.type === 'delete') {
+      if (memory) deleted.push(path)
+      continue
+    }
+    if (memory) {
+      // A moved memory is read where it is now, before the move
+      const text = patchedText(source, hunk)
+      if (text !== null) survivors.push(text)
     }
     if (basename(path) === 'MEMORY.md') {
       notes.push(...memoryWriteNotes(path, { content: patchedText(path, hunk), isNew: false }))
@@ -529,7 +546,36 @@ export function applyPatchMemoryNotes(input: ApplyPatchInput): ToolAdvice | null
       )
     }
   }
-  return notesToAdvice(notes)
+  return notesToAdvice([...notes, ...droppedFactNotes(deleted, survivors)])
+}
+
+const MAX_DROPPED = 8
+
+/**
+ * A merge that drops a fact: for each memory the Patch deletes, the facts
+ * (memoryFacts.ts) that no memory it writes keeps. Only for a merge — a Patch
+ * that writes a memory beside the delete — and never for a memory marked
+ * `obsolete:`, deleted for no longer holding. Off under
+ * CLAUDIN_MEMORY_HYGIENE=0, with the other write-time hygiene notes.
+ */
+function droppedFactNotes(deleted: readonly string[], survivors: readonly string[]): string[] {
+  if (survivors.length === 0 || !isMemoryHygieneEnabled()) return []
+  const kept = survivors.join('\n')
+  return deleted.flatMap(path => {
+    let content: string
+    try {
+      content = readFileForStaging(path).content
+    } catch {
+      return [] // a missing file is reported by the call
+    }
+    if (obsoleteOf(content) !== null) return []
+    const dropped = droppedFacts(content, kept)
+    if (dropped.length === 0) return []
+    const more = dropped.length > MAX_DROPPED ? ` and ${dropped.length - MAX_DROPPED} more` : ''
+    return [
+      `\`${basename(path)}\` is deleted, and no memory this Patch writes keeps ${dropped.slice(0, MAX_DROPPED).join(', ')}${more}, which it held. If any still holds, add it to the survivor.`,
+    ]
+  })
 }
 
 /**

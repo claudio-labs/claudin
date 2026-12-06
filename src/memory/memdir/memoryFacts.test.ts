@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { codePaths, memoryFacts, missingCodePaths, topLevelDirs } from 'src/memory/memdir/memoryFacts.js'
+import { codePaths, droppedFacts, memoryFacts, missingCodePaths, topLevelDirs } from 'src/memory/memdir/memoryFacts.js'
 
 const repo = mkdtempSync(join(tmpdir(), 'memory-facts-'))
 afterAll(() => rmSync(repo, { recursive: true, force: true }))
@@ -50,5 +50,19 @@ describe('the repository', () => {
   test('the code a body cites that it no longer has', () => {
     expect(missingCodePaths('See `src/memory/kept.ts`, `src/memory/gone.ts:4` and `docs/x.md`.', repo)).toEqual(['src/memory/gone.ts'])
     expect(missingCodePaths('See `src/memory/`.', repo)).toEqual([])
+  })
+})
+
+describe('droppedFacts', () => {
+  const gone = '---\nname: a\ndescription: d\nexpires: 2027-01-31\n---\nShipped in #42 on 2026-12-02, cost −33%, see `src/a.ts` and [[gate]].\n'
+
+  test('each fact of the body the kept text lacks, as written; the frontmatter is not a fact', () => {
+    expect(droppedFacts(gone, 'Nothing kept.')).toEqual(['#42', '2026-12-02', '−33%', '`src/a.ts`', '[[gate]]'])
+    expect(droppedFacts(gone, 'Since #42 (2026-12-02), −33%; `src/a.ts`; [[gate]].')).toEqual([])
+  })
+
+  test('a PR number is not kept by a longer one', () => {
+    expect(droppedFacts('Since #42.', 'Since #4242.')).toEqual(['#42'])
+    expect(droppedFacts('Since #42.', 'Since #42, and #4242.')).toEqual([])
   })
 })

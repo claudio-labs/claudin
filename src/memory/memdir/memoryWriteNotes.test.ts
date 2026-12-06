@@ -128,6 +128,44 @@ describe('the write notes through the session dirs', () => {
     expect(notes[0]).toContain('cut at 150 characters')
   })
 
+  describe('a merge that drops a fact', () => {
+    const write = (name: string, body: string, extra = '') =>
+      writeFileSync(join(teamDir, `${name}.md`), memory([`name: ${name}`, 'description: d', 'type: project', ...(extra ? [extra] : [])], body))
+    const merge = (gone: string, survivorSections: string[]) =>
+      applyPatchMemoryNotes({ patchText: ['*** Begin Patch', ...survivorSections, `*** Delete File: ${join(teamDir, `${gone}.md`)}`, '*** End Patch'].join('\n') })?.message ?? ''
+    const grow = (name: string, line: string) => [`*** Update File: ${join(teamDir, `${name}.md`)}`, '@@', ' Deploys use the gate.', `+${line}`]
+
+    test('names what no memory the Patch writes keeps, and nothing it keeps', () => {
+      write('gone-a', 'Deploys use the gate since #4242, `src/deploy.ts`.')
+      write('keep-a', 'Deploys use the gate.')
+      expect(merge('gone-a', grow('keep-a', 'Rollbacks too.'))).toContain('`gone-a.md` is deleted, and no memory this Patch writes keeps #4242, `src/deploy.ts`, which it held.')
+      write('gone-b', 'Deploys use the gate since #4242.')
+      write('keep-b', 'Deploys use the gate.')
+      expect(merge('gone-b', grow('keep-b', 'Since #4242.'))).not.toContain('is deleted')
+    })
+
+    test('a moved survivor is read where it is before the move', () => {
+      write('gone-c', 'Deploys use the gate since #4242.')
+      write('keep-c', 'Deploys use the gate since #4242.')
+      write('other-c', 'Deploys use the gate.')
+      // The moved memory alone keeps the fact: read anywhere else, the other survivor would leave it dropped
+      const moved = [`*** Update File: ${join(teamDir, 'keep-c.md')}`, `*** Move to: ${join(teamDir, 'deploys', 'keep-c.md')}`]
+      expect(merge('gone-c', [...moved, ...grow('other-c', 'x')])).not.toContain('is deleted')
+    })
+
+    test('a lone delete, a memory marked obsolete, and CLAUDIN_MEMORY_HYGIENE=0 get no note', () => {
+      write('gone-d', 'Since #4242.')
+      expect(merge('gone-d', [])).not.toContain('is deleted')
+      write('gone-e', 'Since #4242.', 'obsolete: the gate was removed')
+      write('keep-e', 'Deploys use the gate.')
+      expect(merge('gone-e', grow('keep-e', 'x'))).not.toContain('is deleted')
+      process.env.CLAUDIN_MEMORY_HYGIENE = '0'
+      write('gone-f', 'Since #4242.')
+      write('keep-f', 'Deploys use the gate.')
+      expect(merge('gone-f', grow('keep-f', 'x'))).not.toContain('is deleted')
+    })
+  })
+
   test('a Patch gets every hygiene note, an index Update included', () => {
     const index = join(teamDir, 'MEMORY.md')
     const longLine = `- [Long](long.md) — ${'detail that belongs in the topic file '.repeat(800)}`

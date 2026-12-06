@@ -8,6 +8,7 @@
  */
 import { existsSync, readdirSync } from 'fs'
 import { join } from 'path'
+import { FRONTMATTER_REGEX } from 'src/shared/frontmatterParser.js'
 
 export type MemoryFacts = {
   /** Every code span, as written. */
@@ -67,4 +68,23 @@ export function topLevelDirs(repoRoot: string): Set<string> {
 /** The code paths `body` cites that `repoRoot` no longer has. */
 export function missingCodePaths(body: string, repoRoot: string, topDirs: ReadonlySet<string> = topLevelDirs(repoRoot)): string[] {
   return codePaths(memoryFacts(body).spans, topDirs).filter(path => !existsSync(join(repoRoot, path)))
+}
+
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * What the memory `gone` states that `kept` does not: the PR numbers, dates,
+ * measurements, code spans and links of its body (its frontmatter aside), as
+ * written, each looked for in `kept` — `#42` is not kept by `#4242`. A merge
+ * may drop one on purpose; the note that names them only asks.
+ */
+export function droppedFacts(gone: string, kept: string): string[] {
+  const facts = memoryFacts(gone.replace(FRONTMATTER_REGEX, ''))
+  return [
+    ...facts.refs.filter(ref => !new RegExp(`${escape(ref)}(?!\\d)`).test(kept)),
+    ...facts.dates.filter(date => !kept.includes(date)),
+    ...facts.measures.filter(measure => !kept.includes(measure)),
+    ...facts.spans.filter(span => !kept.includes(span)).map(span => `\`${span}\``),
+    ...facts.links.filter(link => !kept.includes(`[[${link}]]`)).map(link => `[[${link}]]`),
+  ]
 }
