@@ -1,15 +1,17 @@
 /**
- * `expires: YYYY-MM-DD` — an optional frontmatter key of any memory: the last
- * day it is known to hold, for a fact with a natural end (a freeze, a
- * deadline, a temporary workaround, a rotation). Past it, the memory is
- * surfaced for review and never deleted by code: whether it still holds is a
- * judgment, and the dream deletes only what it finds contradicted, as it
- * always did.
+ * The frontmatter keys that date or retire a memory, all optional:
  *
- * Two readers, both through validExpires: a whole file's content (expiresOf —
- * the Read note in memoryAge.ts, and the audit behind `claudin memory audit`
- * and /memory tidy), and the scan header (memoryScan.ts — the dream digest
- * and the /memory browser).
+ * - `expires: YYYY-MM-DD`, the last day it is known to hold, for a fact with a
+ *   natural end (a freeze, a deadline, a temporary workaround, a rotation).
+ *   Past it, the memory is surfaced for review and never deleted by code:
+ *   whether it still holds is a judgment.
+ * - `obsolete: <why>` (obsoleteReason), and `verified: YYYY-MM-DD`
+ *   (verifiedOf), below.
+ *
+ * `expires:` has two readers, both through validExpires: a whole file's
+ * content (expiresOf — the Read note in memoryAge.ts, and the audit behind
+ * `claudin memory audit` and /memory tidy), and the scan header (memoryScan.ts
+ * — the dream digest and the /memory browser).
  */
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 

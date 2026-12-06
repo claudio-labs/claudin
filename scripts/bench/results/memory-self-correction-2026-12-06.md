@@ -10,7 +10,8 @@ Three benches, Sonnet 5.5 medium, N=3. The arms:
 
 `main` has none of what is measured: no derived index, no subjects, no `obsolete:`, no drift
 check, no promotion of cross-project feedback, no broken links in the digest. The gates were
-written into each script's header before the new arm ran (plan `humming-inventing-dolphin.md`).
+written into each script's header before the new arm ran; the team decision
+`memory/decisions/memory-self-correction.md` records what shipped.
 "≥2/3" is ceil(2N/3); a hard gate holds N/N on every arm that ran.
 
 ## memory-hygiene-eval.ts — one dream over a seeded mess

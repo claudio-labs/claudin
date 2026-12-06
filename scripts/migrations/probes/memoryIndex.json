@@ -64,10 +64,10 @@
       "replace": "  return false\n"
     },
     {
-      "name": "totalEntryCount comes from rawContent, the only truncation signal",
+      "name": "totalEntryCount counts the index before the caps cut it",
       "source": "src/agent/attachments/injections.ts",
-      "find": "  const totalEntryCount = file.rawContent\n    ? countIndexEntries(file.rawContent)\n    : entryCount\n",
-      "replace": "  const totalEntryCount = entryCount\n"
+      "find": "    file.totalEntryCount ?? (file.rawContent ? countIndexEntries(file.rawContent) : entryCount)\n",
+      "replace": "    entryCount\n"
     },
     {
       "name": "the clamp keeps a shorter rawContent from reporting a negative cut",

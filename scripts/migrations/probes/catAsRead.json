@@ -856,8 +856,8 @@
     {
       "name": "memory: the lean prompt says the note with an index present",
       "source": "src/memory/memdir/teamMemPrompts.ts",
-      "find": "    : ''\n  const indexesInContext",
-      "replace": "    : EMPTY_INDEXES_NOTE\n  const indexesInContext"
+      "find": "    : ''\n  // The index clause",
+      "replace": "    : EMPTY_INDEXES_NOTE\n  // The index clause"
     },
     {
       "name": "bench: a cat the pass-through wrapped whole counts as a miss",

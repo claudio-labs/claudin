@@ -17,8 +17,8 @@ import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import { makeContext } from 'src/tools/FileReadTool/__testutils__/fileReadHarness.js'
 import { mapReadResultToToolResultBlock } from 'src/tools/FileReadTool/resultContent.js'
 
-// Memory that corrects itself between sessions (plan humming-inventing-dolphin.md):
-// each case states what memory should do, R1–R10 of the plan's "Reproduced on main".
+// Memory that corrects itself between sessions (team decision memory-self-correction):
+// each case states what memory should do, red on main (R1–R10) or before its review fix (R11–R23).
 
 const ENV_KEYS = ['CLAUDIN_CONFIG_DIR', 'CLAUDIN_DISABLE_AUTO_MEMORY', 'CLAUDIN_MEMORY_HYGIENE', 'CLAUDIN_SIMPLE', 'CLAUDE_COWORK_MEMORY_PATH_OVERRIDE'] as const
 

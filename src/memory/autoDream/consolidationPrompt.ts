@@ -4,7 +4,7 @@
 import { DIR_EXISTS_GUIDANCE, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/memdir.js'
 import { type MemoryDir, promptRoots } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME } from 'src/memory/memdir/memoryScopes.js'
-import { INDEX_LINE_RULE, renderTeamCategoriesXml } from 'src/memory/memdir/memoryTypes.js'
+import { INDEX_LINE_CHARS, INDEX_LINE_RULE, renderTeamCategoriesXml } from 'src/memory/memdir/memoryTypes.js'
 import { isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 
 /**
@@ -143,7 +143,7 @@ ${teamSection}
 ${INDEX_LINE_RULE} Each index, as it loads, stays under ${MAX_ENTRYPOINT_LINES} lines AND under ~25KB.${global === null ? '' : ` Leave the global \`${ENTRYPOINT_NAME}\` as it is.`}
 
 - Remove lines pointing at memories that are now stale, wrong, or superseded${deletes}
-- Demote verbose entries: if an index line is over ~200 chars, it's carrying content that belongs in the topic file — shorten the line, move the detail
+- Demote verbose entries: if an index line is over ~${INDEX_LINE_CHARS} chars, it's carrying content that belongs in the topic file — shorten the line, move the detail
 - In a \`${ENTRYPOINT_NAME}\` you touch, remove a line that only restates one memory's description — the derived line replaces it — and keep a line only where it groups memories or says more than they do
 - A \`description:\` that buries its gist past ~100 characters: rewrite it, the gist first, and move the detail into the body${subjects}
 - Resolve contradictions — if two files disagree, fix the wrong one${globalContradiction}

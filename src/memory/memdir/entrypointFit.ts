@@ -5,6 +5,7 @@
  * memdir.ts pulls in. memdir.ts re-exports all of it.
  */
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE } from 'src/memory/memdir/memoryScopes.js'
+import { INDEX_LINE_CHARS } from 'src/memory/memdir/memoryTypes.js'
 import { formatFileSize } from 'src/shared/text/format.js'
 import { plural } from 'src/shared/text/stringUtils.js'
 
@@ -27,8 +28,6 @@ const ENTRY_LINE_RE = new RegExp(INDEX_ENTRY_RE.source)
 // hook follows its path. A prose bullet with neither keeps its text.
 const HOOK_SEPARATOR = ' — '
 const DERIVED_ENTRY_RE = /^-[ \t]+\S+\.md(?= — )/
-// The line length every memory prompt asks of an index entry.
-const INDEX_LINE_CHARS = 150
 
 /**
  * Count the pointer lines in a MEMORY.md index body.

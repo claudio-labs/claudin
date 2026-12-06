@@ -644,15 +644,21 @@ Since 2026-12-06 (branch `feat/memory-self-correction`) a memory says what it
 is in one place, its `description:`. Each `MEMORY.md` is **derived** when it
 loads (`derivedIndex.ts`): the file on disk is an optional curated preface —
 headings, groupings, a hook that says more than a description — and every
-memory it does not link gets `- <path> — <description>`, cut at 150
-characters (`CLAUDIN_MEMORY_INDEX_CLIP` is the bench seam). A directory with
+memory it does not link gets `- <path> — <description>`, cut at 100
+characters (`INDEX_DESCRIPTION_CHARS`; `CLAUDIN_MEMORY_INDEX_CLIP` is the
+bench seam — the 2026-12-06 recall eval ran 100 and 150, and 100 passed every
+gate at +2% session cost where 150 cost +10%). A directory with
 memories and no `MEMORY.md` still has an index. Nobody writes an index line:
 the prompts say so in one sentence (`INDEX_LINE_RULE`), the index-line note
 and the `unindexed` finding are gone, and the dream drops a preface line that
-only restates a description. Each line carries the state a reader needs
-before opening the file: `[obsolete: …]` and `[contradicts …]` always,
-`[expired …]` only in an index read on demand, since one cached every turn
-may not change by the day.
+only restates a description. A memory goes only where an index lists it —
+its directory, and in team a category, a subject or a subject's category
+(`isListedPlace`) — and the format guard refuses anywhere else, since
+nothing would bring it into context. Each line, a curated one included,
+carries the state a reader needs before opening the file: `[obsolete: …]`
+and `[contradicts …]` always, `[expired …]` only in an index read on demand,
+since one cached every turn may not change by the day. The transcript counts
+an index before the caps cut it, derived lines included.
 
 The team files its knowledge **by subject**. A subdirectory of the team dir
 that is not a category is a subject, and it holds everything about itself:
@@ -664,9 +670,10 @@ lists a subject it does not link by one line (`- benches/MEMORY.md — 12
 memories`), so the loaded team index is the conventions, what spans
 subjects, and one line per subject; a model reads root → subject → memory.
 `paths:` reaches a subject's categories (the scan walks one level deeper).
-The dream digest lists team memory outside a subject while subjects exist,
-and the dream moves one subject's worth per run with pure-move Patches (no
-hunk; a one-line Read of each file first).
+The dream digest lists team memory outside a subject while subjects exist —
+what the team preface links is placed at the root on purpose, a convention
+or a decision that spans subjects — and the dream moves one subject's worth
+per run with pure-move Patches (no hunk; a one-line Read of each file first).
 
 The extraction fork lost its manifest the same day: ~82 KB (~23k tokens) of
 the newest 200 memories and their descriptions on every run, redundant with
@@ -675,27 +682,43 @@ names a similar memory against every memory, not the newest 200.
 
 ## Retiring what no longer holds
 
-Three findings let memory correct itself instead of only growing, each read
-by the dream from its digest and fixed there, never by code:
+Four findings let memory correct itself instead of only growing, each read
+by the dream from its digest and fixed there, never by code. The digest
+lists what one edit settles first — a retirement, a link, a move — and code
+drift near the end, eight memories a run: on this repo 53 drifted team
+memories once filled the section and hid the rest.
 
 - **`obsolete: <why>`**, a frontmatter key anyone sets — the user, a session
   that read the memory, a dream. A Read of the memory says not to rely on it,
   every index marks it, the audit lists it. The dream deletes a marked team
   or private memory (a private one goes alone once the mark is on disk: the
   mark, written before the delete, is its record, since nothing restores a
-  private file) and names what it retired with the reasons; a global one
-  stays for the user.
+  private file), names what it retired with the reasons, and appends each to
+  `retired.log` in the private dir, which outlives the file and the
+  transcript. A global one stays for the user, who retires it through
+  `/memory tidy`.
 - **`code-drift`**: a team or private memory citing a code path — a backticked
   path under one of the repository's top-level directories (`memoryFacts.ts`)
   — that the repository no longer has. A Read of it names the missing path;
   the digest adds, from one `git log`, the memories whose cited code changed
-  after they were last committed. The dream fixes the citation, fixes the
-  claim, or retires the memory; one that records a removal on purpose stays.
-  The global dir cites other repositories and is never checked.
+  after they were last committed (one written or edited since the last
+  commit is newer than any change). The dream runs one search and fixes the
+  citation, fixes the claim, or retires the memory. The global dir cites
+  other repositories and is never checked.
 - **`misplaced: cross-project`**: a private feedback that cites no code of the
   project, has no `paths:`, links only global memories and is not linked from
   team. The dream reads it and moves it to the global dir when its rule holds
   in any repository.
+- **`fixed-bug`**: a team bug memory whose description says it is fixed. The
+  dream folds its lesson into the decision or rule it supports and deletes
+  it, as it does a snapshot; git keeps it.
+
+A memory the dream checked and kept as it stands — a removal recorded on
+purpose, a claim the change did not touch, a feedback that belongs to this
+project — gets **`verified: YYYY-MM-DD`**. Drift, its Read note and the
+cross-project candidate skip it, and code-changed counts from that day, so
+only code that changes after it brings it back. Without the key, those
+findings came back on every run.
 
 And when a dream merges, the Patch notes name the facts — PR numbers, dates,
 measurements, code spans, links — a deleted memory held that no memory the

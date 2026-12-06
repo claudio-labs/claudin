@@ -5,7 +5,6 @@ import { join } from 'path'
 import {
   clipDescription,
   declaredSubjects,
-  INDEX_DESCRIPTION_CHARS,
   indexClip,
   indexedMemoriesOnDisk,
   prefaceLinks,
@@ -13,7 +12,7 @@ import {
   teamSubjects,
 } from 'src/memory/memdir/derivedIndex.js'
 import { fitEntrypointContent } from 'src/memory/memdir/entrypointFit.js'
-import { isInTeamCategory, TEAM_CATEGORIES, teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
+import { INDEX_DESCRIPTION_CHARS, isInTeamCategory, TEAM_CATEGORIES, teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
 
 const root = mkdtempSync(join(tmpdir(), 'derived-index-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))

@@ -7,6 +7,7 @@ import { type MemoryDir, promptRoots } from 'src/memory/memdir/memoryDirs.js'
 import type { MemoryAudit } from 'src/memory/memdir/memoryAudit.js'
 import { isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 import { ENTRYPOINT_NAME } from 'src/memory/memdir/memoryScopes.js'
+import { INDEX_LINE_CHARS } from 'src/memory/memdir/memoryTypes.js'
 
 const KB = 1024
 
@@ -198,7 +199,7 @@ Edit \`${root}/${ENTRYPOINT_NAME}\` (and the ${global === null ? 'team index' : 
 - Update the survivor's line only if its title/hook changed
 - Add no line for a memory the index does not link: it is listed from its \`description:\`
 - Do not reorder, regroup, reformat, or rewrite surviving lines — the rest of the index stays byte-for-byte as it was
-- Format for any line you do touch: \`- [Title](file.md) — one-line hook\`, under ~150 chars
+- Format for any line you do touch: \`- [Title](file.md) — one-line hook\`, under ~${INDEX_LINE_CHARS} chars
 - The index must stay under ${MAX_ENTRYPOINT_LINES} lines AND under ~${maxKb}KB — it's an index, never write memory content into it
 
 ## Step 5 — Report

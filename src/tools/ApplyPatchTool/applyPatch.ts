@@ -40,14 +40,12 @@ import type { StructuredPatchHunk } from 'diff'
 import type { ToolAdvice, ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
 import {
   checkMemoryFileFormat,
+  droppedFactNotes,
   memoryWriteNotes,
   notesToAdvice,
 } from 'src/memory/memdir/memoryFormatGuard.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import { isSessionMemoryIndex, memoryScopeOf } from 'src/memory/memdir/memoryDirs.js'
-import { obsoleteOf } from 'src/memory/memdir/memoryExpires.js'
-import { droppedFacts } from 'src/memory/memdir/memoryFacts.js'
-import { isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 import {
   type ElisionPlaceholder,
   elisionRefusal,
@@ -546,36 +544,14 @@ export function applyPatchMemoryNotes(input: ApplyPatchInput): ToolAdvice | null
       )
     }
   }
-  return notesToAdvice([...notes, ...droppedFactNotes(deleted, survivors)])
-}
-
-const MAX_DROPPED = 8
-
-/**
- * A merge that drops a fact: for each memory the Patch deletes, the facts
- * (memoryFacts.ts) that no memory it writes keeps. Only for a merge — a Patch
- * that writes a memory beside the delete — and never for a memory marked
- * `obsolete:`, deleted for no longer holding. Off under
- * CLAUDIN_MEMORY_HYGIENE=0, with the other write-time hygiene notes.
- */
-function droppedFactNotes(deleted: readonly string[], survivors: readonly string[]): string[] {
-  if (survivors.length === 0 || !isMemoryHygieneEnabled()) return []
-  const kept = survivors.join('\n')
-  return deleted.flatMap(path => {
-    let content: string
+  const gone = deleted.flatMap(path => {
     try {
-      content = readFileForStaging(path).content
+      return [{ path, content: readFileForStaging(path).content }]
     } catch {
       return [] // a missing file is reported by the call
     }
-    if (obsoleteOf(content) !== null) return []
-    const dropped = droppedFacts(content, kept)
-    if (dropped.length === 0) return []
-    const more = dropped.length > MAX_DROPPED ? ` and ${dropped.length - MAX_DROPPED} more` : ''
-    return [
-      `\`${basename(path)}\` is deleted, and no memory this Patch writes keeps ${dropped.slice(0, MAX_DROPPED).join(', ')}${more}, which it held. If any still holds, add it to the survivor.`,
-    ]
   })
+  return notesToAdvice([...notes, ...droppedFactNotes(gone, survivors)])
 }
 
 /**

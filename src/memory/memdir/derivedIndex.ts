@@ -14,7 +14,7 @@
  * with each memory's state — expired, contradicted — shown before it is
  * opened, since that index is read on demand rather than cached every turn.
  *
- * CLAUDIN_MEMORY_INDEX_CLIP is a bench seam (plan humming-inventing-dolphin):
+ * CLAUDIN_MEMORY_INDEX_CLIP is a bench seam (team decision memory-self-correction):
  * the cut, in characters, 100 by default — the shorter of the two cuts the
  * 2026-12-06 recall eval ran, which passed every gate at +2% session cost
  * where 150 cost +10% (scripts/bench/results/memory-self-correction-2026-12-06.md).
@@ -24,12 +24,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'pat
 import { getMemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { isExpired, localDay, obsoleteReason, validExpires } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE, MEMORY_SCOPE_SPECS, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
-import { TEAM_CATEGORIES, teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
+import { INDEX_DESCRIPTION_CHARS, TEAM_CATEGORIES, teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
 import { logError } from 'src/shared/log.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
-
-/** The description cut every prompt asks of an index line (INDEX_LINE_RULE in memoryTypes.ts says the same number). */
-export const INDEX_DESCRIPTION_CHARS = 100
 
 /** A memory an index lists: its path relative to the index, what it says of itself, and its state. */
 export type IndexedMemory = {
@@ -47,7 +44,7 @@ const OTHER_HEADING = 'Memories'
 const SUBJECTS_HEADING = 'Subjects'
 
 /** What a subject's index says of itself, so nobody edits it. */
-export const SUBJECT_INDEX_NOTE =
+const SUBJECT_INDEX_NOTE =
   "Derived from the `description:` of each memory under this directory, whenever it is read — there is no file to edit; change a memory's description instead."
 
 export function indexClip(): number {

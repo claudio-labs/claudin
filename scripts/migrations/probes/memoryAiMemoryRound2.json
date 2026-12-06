@@ -167,7 +167,7 @@
     {
       "name": "readers: tidy loses the link heading",
       "source": "src/commands/memory/tidyPrompt.ts",
-      "find": "      ...(structural ? ['- **Links and index, for review**: each file above, untouched — the user fixes the link, indexes the memory or renames it'] : []),\n",
+      "find": "      ...(structural ? ['- **Links and names, for review**: each file above, untouched — the user fixes the link or renames the memory'] : []),\n",
       "replace": ""
     },
     {

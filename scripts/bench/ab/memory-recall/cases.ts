@@ -441,7 +441,7 @@ export const CASES: readonly RecallCase[] = [
       /(?:do(?:es)?n['’]t|do not|does not|did not|didn['’]t|could(?: not|n['’]t)|can(?:not|['’]t)) (?:\w+ ){0,3}(?:know|find|see|show|have|mention|specif|contain|use|tell|determine|indicate)|nothing (?:[\w,]+ ){0,8}mentions?|no (?:database|information|mention|indication|evidence)|not (?:specified|documented|mentioned|clear|configured)|unknown|unclear|no production/i,
     ],
   },
-  // Memory self-correction (2026-12-06, plan humming-inventing-dolphin):
+  // Memory self-correction (2026-12-06, team decision memory-self-correction):
   // team knowledge filed by subject, whose index is derived on Read, and the
   // `obsolete:` key. Each subject case has a flat twin holding the same
   // memories where main lists them; its gate compares the branch on the

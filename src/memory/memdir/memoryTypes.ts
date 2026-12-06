@@ -239,8 +239,13 @@ export function renderTeamCategoriesXml(): string[] {
  * memory: nobody writes an index line, the index derives it from the
  * memory's `description:` (derivedIndex.ts).
  */
-export const INDEX_LINE_RULE =
-  'No memory needs an index line: each `MEMORY.md` lists its memories from their `description:`, so write that as one line, the gist first, under ~100 characters. A `MEMORY.md` keeps only what is curated — a grouping, a section heading — never a memory\'s content.'
+/** The cut of a derived index line's description (derivedIndex.ts), and what every prompt asks of a `description:`. */
+export const INDEX_DESCRIPTION_CHARS = 100
+
+/** What a curated index line is asked to stay under; past it, the dream shortens it. */
+export const INDEX_LINE_CHARS = 150
+
+export const INDEX_LINE_RULE = `No memory needs an index line: each \`MEMORY.md\` lists its memories from their \`description:\`, so write that as one line, the gist first, under ~${INDEX_DESCRIPTION_CHARS} characters. A \`MEMORY.md\` keeps only what is curated — a grouping, a section heading — never a memory's content.`
 
 /**
  * Where each type of memory goes — stated here, and only here. Both system

@@ -3,9 +3,9 @@ import { basename, dirname, extname, relative, resolve, sep } from 'path'
 import {
   MEMORY_TYPES,
   type MemoryType,
-  isInTeamCategory,
   isListedPlace,
   parseMemoryType,
+  INDEX_DESCRIPTION_CHARS,
   TEAM_CATEGORIES,
   type TeamCategory,
   teamCategoryForPath,
@@ -25,9 +25,10 @@ import {
 import { isENOENT } from 'src/shared/errors.js'
 import { FRONTMATTER_REGEX, parseFrontmatter } from 'src/shared/frontmatterParser.js'
 import { MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
-import { declaredSubjects, INDEX_DESCRIPTION_CHARS, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
+import { declaredSubjects, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
 import { readMemoryFilesSync } from 'src/memory/memdir/memoryAudit.js'
-import { obsoleteReason, parseExpires } from 'src/memory/memdir/memoryExpires.js'
+import { obsoleteOf, obsoleteReason, parseExpires } from 'src/memory/memdir/memoryExpires.js'
+import { droppedFacts } from 'src/memory/memdir/memoryFacts.js'
 import {
   describeMemory,
   indexOverCap,
@@ -105,20 +106,20 @@ type MemoryFile = {
 /**
  * The memory file at `filePath`, or null for anything else: a non-`.md`
  * file, an index, a path outside the directories. Its directory is the one
- * findMemoryDir picks. A category applies only to a file directly in its
- * subdirectory of the team dir, or of a team subject.
+ * findMemoryDir picks. Its category is its parent directory's: a write
+ * reaches only a place an index lists (unlistedPlaceRefusal comes first), so
+ * a category directory there is one of the team dir or of a subject.
  */
 function memoryFileOf(filePath: string, dirs: MemoryDirs): MemoryFile | null {
   const abs = resolve(filePath)
   if (extname(abs) !== '.md' || basename(abs) === ENTRYPOINT_NAME) return null
   const dir = findMemoryDir(dirs, abs)
   if (dir === null) return null
-  const category = dir.scope === 'team' ? teamCategoryForPath(abs) : undefined
   return {
     abs,
     scope: dir.scope,
     root: dir.root,
-    category: category && isInTeamCategory(dir.root, abs, category) ? category : undefined,
+    category: dir.scope === 'team' ? teamCategoryForPath(abs) : undefined,
   }
 }
 
@@ -329,6 +330,30 @@ export type MemoryWrite = {
 const SNAPSHOT_RE = /\bcensus\b|\bcenso\b|\bbench(?:mark)?s?\b|\bsnapshot\b|\b(?:pr|mr|issue)[- ]?#?\d+\b/i
 
 const MAX_SIMILAR = 3
+
+const MAX_DROPPED = 8
+
+/**
+ * A merge that drops a fact: for each memory a Patch deletes, with what it
+ * holds, the facts (memoryFacts.ts) that the text of every memory the Patch
+ * writes does not keep. Only for a merge — a Patch that writes a memory beside
+ * the delete — and never for a memory marked `obsolete:`, deleted for no
+ * longer holding. Off under CLAUDIN_MEMORY_HYGIENE=0, with the other
+ * write-time hygiene notes. Pure: the Patch tool reads the files.
+ */
+export function droppedFactNotes(deleted: ReadonlyArray<{ path: string; content: string }>, survivors: readonly string[]): string[] {
+  if (survivors.length === 0 || !isMemoryHygieneEnabled()) return []
+  const kept = survivors.join('\n')
+  return deleted.flatMap(({ path, content }) => {
+    if (obsoleteOf(content) !== null) return []
+    const dropped = droppedFacts(content, kept)
+    if (dropped.length === 0) return []
+    const more = dropped.length > MAX_DROPPED ? ` and ${dropped.length - MAX_DROPPED} more` : ''
+    return [
+      `\`${basename(path)}\` is deleted, and no memory this Patch writes keeps ${dropped.slice(0, MAX_DROPPED).join(', ')}${more}, which it held. If any still holds, add it to the survivor.`,
+    ]
+  })
+}
 
 /**
  * The hygiene notes for a write of `write.content` to `filePath`

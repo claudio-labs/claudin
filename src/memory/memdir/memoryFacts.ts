@@ -70,18 +70,18 @@ export function missingCodePaths(body: string, repoRoot: string, topDirs: Readon
   return codePaths(memoryFacts(body).spans, topDirs).filter(path => !existsSync(join(repoRoot, path)))
 }
 
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /**
  * What the memory `gone` states that `kept` does not: the PR numbers, dates,
  * measurements, code spans and links of its body (its frontmatter aside), as
- * written, each looked for in `kept` — `#42` is not kept by `#4242`. A merge
- * may drop one on purpose; the note that names them only asks.
+ * written, each looked for in `kept` — a PR number among the ones `kept`
+ * names, so `#42` is not kept by `#4242`. A merge may drop one on purpose;
+ * the note that names them only asks.
  */
 export function droppedFacts(gone: string, kept: string): string[] {
   const facts = memoryFacts(gone.replace(FRONTMATTER_REGEX, ''))
+  const keptRefs = new Set(kept.match(REF_RE) ?? [])
   return [
-    ...facts.refs.filter(ref => !new RegExp(`${escape(ref)}(?!\\d)`).test(kept)),
+    ...facts.refs.filter(ref => !keptRefs.has(ref)),
     ...facts.dates.filter(date => !kept.includes(date)),
     ...facts.measures.filter(measure => !kept.includes(measure)),
     ...facts.spans.filter(span => !kept.includes(span)).map(span => `\`${span}\``),
