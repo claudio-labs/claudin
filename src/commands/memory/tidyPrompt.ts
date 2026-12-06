@@ -182,6 +182,7 @@ Edit \`${root}/${ENTRYPOINT_NAME}\` (and the ${global === null ? 'team index' : 
 
 - Remove only the lines pointing at files you deleted
 - Update the survivor's line only if its title/hook changed
+- Add no line for a memory the index does not link: it is listed from its \`description:\`
 - Do not reorder, regroup, reformat, or rewrite surviving lines — the rest of the index stays byte-for-byte as it was
 - Format for any line you do touch: \`- [Title](file.md) — one-line hook\`, under ~150 chars
 - The index must stay under ${MAX_ENTRYPOINT_LINES} lines AND under ~${maxKb}KB — it's an index, never write memory content into it

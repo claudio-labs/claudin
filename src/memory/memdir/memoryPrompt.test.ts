@@ -5,6 +5,7 @@ import { join } from 'path'
 
 import { buildMemoryLines } from 'src/memory/memdir/memdir.js'
 import {
+  INDEX_LINE_RULE,
   MEMORY_FRONTMATTER_EXAMPLE,
   MEMORY_TYPES,
   parseMemoryType,
@@ -122,10 +123,11 @@ describe('buildCombinedMemoryPrompt (private + team)', () => {
   test('renders every team category once, from the table', () => {
     for (const category of TEAM_CATEGORIES) {
       expect(text).toContain(`${category.dir}/\` — `)
-      expect(text).toContain(`## ${category.section}`)
     }
     expect(text).toContain('stays at the team root')
-    expect(text).toContain('`- [Title](bugs/file.md) — hook`')
+    // Nobody writes an index line: the index derives it (derivedIndex.ts)
+    expect(text).toContain(INDEX_LINE_RULE)
+    expect(text).not.toContain('- [Title](')
   })
 
   test('carries the decisions bar: impact class, why outside the diff, teammate line', () => {
@@ -174,25 +176,24 @@ describe('buildLeanCombinedMemoryPrompt (the v2 text)', () => {
     expect(text).toMatch(/verify a memory against the current state/)
   })
 
-  test('keeps every team category, its index section and the decisions bar', () => {
+  test('keeps every team category, the index rule and the decisions bar', () => {
     for (const category of TEAM_CATEGORIES) {
       // The prompt says the subdirectory exists; its rules come with a write.
       expect(text).toContain(`\`${category.dir}/\``)
       expect(rules).toContain(`${category.dir}/\` — `)
-      expect(rules).toContain(`## ${category.section}`)
       // The one-liner, not the full prompt's longer line.
       expect(rules).toContain(category.lean)
     }
+    expect(rules).toContain(INDEX_LINE_RULE)
     expect(rules).toContain('stays at the team root')
     expect(rules).toContain('impact: structural | functional | rejected')
     expect(rules).toContain('**What changes for a teammate:**')
   })
 
-  test('keeps remember/forget, `paths:`, the index cap and the secrets rule', () => {
+  test('keeps remember/forget, `paths:` and the secrets rule', () => {
     expect(text).toContain('asks you to remember')
     expect(text).toContain('forget')
     expect(received).toContain('`paths:`')
-    expect(received).toContain('truncated')
     expect(text).toContain('NEVER put secrets in team memory')
   })
 })
@@ -224,7 +225,7 @@ describe('TEAM_CATEGORIES', () => {
         `<when_not_to_save>${category.whenNotToSave}</when_not_to_save>`,
       )
     }
-    expect(text).toContain('`## Decisions`, `## Bugs`, `## Docs`')
+    expect(text).toContain(INDEX_LINE_RULE)
   })
 })
 
@@ -247,7 +248,7 @@ describe('extraction prompts', () => {
     const prompt = buildExtractCombinedPrompt(12, '', undefined, GLOBAL)
     expect(prompt).toContain(typesSectionCombined(true).join('\n'))
     expect(prompt).toContain(`global — \`${GLOBAL}\` — private, team root`)
-    expect(prompt).toContain('Each directory (global, private and team) has its own `MEMORY.md` index')
+    expect(prompt).toContain(`${INDEX_LINE_RULE} All three indexes are loaded into your system prompt`)
     expect(prompt).toContain('never to a global memory')
     expect(buildExtractCombinedPrompt(12, '')).not.toContain('never to a global memory')
   })

@@ -8,6 +8,7 @@ import {
   MAX_ENTRYPOINT_LINES,
 } from 'src/memory/memdir/memdir.js'
 import {
+  INDEX_LINE_RULE,
   MEMORY_FRONTMATTER_EXAMPLE,
   MEMORY_TYPES,
   type MemoryType,
@@ -147,8 +148,7 @@ export function buildCombinedMemoryPrompt(
   // the private/team scope distinction. The verbose XML taxonomy in
   // memoryTypes.ts (typesSectionCombined) is kept for the background
   // extraction agent; here it would ship in the main system prompt every turn.
-  const sections = TEAM_CATEGORIES.map(c => `## ${c.section}`).join(' / ')
-  const indexGuidance = `- After writing a memory file (in the ${globalDir ? 'global, private' : 'private'} or team dir per its scope), add a one-line pointer in that directory's \`${ENTRYPOINT_NAME}\`: \`- [Title](file.md) — one-line hook\` (under ~150 chars, no frontmatter, never memory content). A categorized team memory goes under its \`${sections}\` section of the team index (create the section if absent) with the subdirectory in the link: \`- [Title](bugs/file.md) — hook\`. Each dir has its own index and ${globalDir ? 'all three' : 'both'} load every session, so keep them concise (lines past ${MAX_ENTRYPOINT_LINES} are truncated). Keep each file's \`name\`/\`description\`/\`type\` accurate; organize by topic, not chronologically.`
+  const indexGuidance = `- ${INDEX_LINE_RULE} Each dir has its own index and ${globalDir ? 'all three' : 'both'} load every session (lines past ${MAX_ENTRYPOINT_LINES} are truncated). Keep each file's \`name\`/\`description\`/\`type\` accurate; organize by topic, not chronologically.`
 
   const intro = globalDir
     ? `You have a persistent, file-based memory with three directories: a global one at \`${globalDir}\` (just you and this user, shared by every project they work in), a private one at \`${autoDir}\` (just you and this user, for this project) and ${fullTeamClause(teamDir, teamGitRoot)}. ${ALL_DIRS_EXIST_GUIDANCE}`
@@ -229,8 +229,7 @@ const LEAN_SAVE_RULES =
 
 /** The index, `paths:`, update and skip rules — the in-prompt text goes on with its secrets rule. */
 function leanIndexRules(): string {
-  const sections = TEAM_CATEGORIES.map(c => `## ${c.section}`).join(' / ')
-  return `After writing a memory, add \`- [Title](file.md) — hook\` (under ~150 chars) to its directory's index, a categorized team memory under its \`${sections}\` section with the subdirectory in the link; lines past ${MAX_ENTRYPOINT_LINES} are truncated. A memory with \`paths:\` in its frontmatter (rule syntax, relative to the project root) is attached the first time a Read touches a matching file. ${LEAN_SAVE_RULES}`
+  return `${INDEX_LINE_RULE} A memory with \`paths:\` in its frontmatter (rule syntax, relative to the project root) is attached the first time a Read touches a matching file. ${LEAN_SAVE_RULES}`
 }
 
 const LEAN_SECRETS_RULE = 'NEVER put secrets in team memory.'

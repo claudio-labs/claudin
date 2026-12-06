@@ -10,7 +10,6 @@ import { getLspServerManager } from 'src/platform/lsp/manager.js'
 import { notifyVscodeFileUpdated } from 'src/mcp/vscodeSdkMcp.js'
 import {
   checkMemoryFileFormat,
-  indexTextFromResponse,
   isMemoryWriteTarget,
   memoryWriteNotes,
   notesToAdvice,
@@ -314,19 +313,11 @@ export const FileWriteTool = buildTool({
 
     return elisionVerdict(content, fileText, fullFilePath)
   },
-  advise({ file_path, content }, context) {
-    // The index line a new memory needs, and the hygiene notes
-    // (memoryFormatGuard.ts); an index line a later call of the same
-    // response writes counts
+  advise({ file_path, content }) {
+    // The description and hygiene notes on what the write leaves (memoryFormatGuard.ts)
     const path = expandPath(file_path)
     if (!isMemoryWriteTarget(path)) return null
-    return notesToAdvice(
-      memoryWriteNotes(
-        path,
-        { content, isNew: !getFsImplementation().existsSync(path), indexNote: true },
-        indexTextFromResponse(context.responseToolUses, getCwd()),
-      ),
-    )
+    return notesToAdvice(memoryWriteNotes(path, { content, isNew: !getFsImplementation().existsSync(path) }))
   },
   async call(
     { file_path, content },

@@ -12,7 +12,7 @@ import type { LinkFinding } from 'src/memory/memdir/memoryLinks.js'
 import { getPathScopedIndex, resetPathScopedMemoryCache } from 'src/memory/memdir/pathScopedMemories.js'
 import { getGlobalMemPath, getPrivateMemPath } from 'src/memory/memdir/paths.js'
 import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
-import { applyPatchMemoryIndexAdvice } from 'src/tools/ApplyPatchTool/applyPatch.js'
+import { applyPatchMemoryNotes } from 'src/tools/ApplyPatchTool/applyPatch.js'
 
 // Memory that corrects itself between sessions (plan humming-inventing-dolphin.md):
 // each case states what memory should do, R1–R10 of the plan's "Reproduced on main".
@@ -149,7 +149,7 @@ describe('R7 a merge that drops a fact says so', () => {
       `*** Delete File: ${gone}`,
       '*** End Patch',
     ].join('\n')
-    const advice = applyPatchMemoryIndexAdvice({ patchText })
+    const advice = applyPatchMemoryNotes({ patchText })
     expect(advice?.message ?? '').toContain('#4242')
   })
 })
@@ -184,5 +184,16 @@ describe('R10 a memory with no index line still shows in its index', () => {
     expect(info?.content).toContain('terse-replies.md')
     expect(info?.content).toContain('terse-replies description')
     expect(readFileSync(join(memDir, 'MEMORY.md'), 'utf8')).toBe('# Private memory\n') // the file is not rewritten
+  })
+
+  test('a directory with memories and no MEMORY.md still has an index; one with neither has none', async () => {
+    const globalDir = getGlobalMemPath()
+    const empty = join(root, 'empty-dir')
+    mkdirSync(globalDir, { recursive: true })
+    mkdirSync(empty, { recursive: true })
+    writeFileSync(join(globalDir, 'replies-ptbr.md'), memory('replies-ptbr', 'feedback', 'Reply in PT-BR.'))
+    const { info } = await safelyReadMemoryFileAsync(join(globalDir, 'MEMORY.md'), 'GlobalMem')
+    expect(info?.content).toBe('- replies-ptbr.md — replies-ptbr description')
+    expect((await safelyReadMemoryFileAsync(join(empty, 'MEMORY.md'), 'GlobalMem')).info).toBeNull()
   })
 })

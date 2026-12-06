@@ -1,11 +1,12 @@
 import { Lexer } from 'marked'
-import { extname } from 'path'
+import { dirname, extname } from 'path'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
+import { type IndexedMemory, indexedMemoriesOnDisk, renderIndex } from 'src/memory/memdir/derivedIndex.js'
 import { fitEntrypointContent } from 'src/memory/memdir/memdir.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { getErrnoCode } from 'src/shared/errors.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
-import { isMemoryIndex } from 'src/memory/memdir/memoryScopes.js'
+import { isMemoryIndex, scopeOfMemoryType } from 'src/memory/memdir/memoryScopes.js'
 import type { MemoryType } from 'src/memory/memdir/types.js'
 import { pathInWorkingPath } from 'src/permissions/filePermissions.js'
 import { inspectRuleFrontmatter } from 'src/memory/instructions/ruleFrontmatter.js'
@@ -69,12 +70,15 @@ function stripHtmlCommentsFromTokens(tokens: ReturnType<Lexer['lex']>): {
  * When includeBasePath is given, @include paths are resolved in the same lex
  * pass and returned alongside the parsed file (so processMemoryFile doesn't
  * need to lex the same content a second time).
+ *
+ * `memories` are what a memory index lists beside its preface (derivedIndex.ts).
  */
 function parseMemoryFileContent(
   rawContent: string,
   filePath: string,
   type: MemoryType,
   includeBasePath?: string,
+  memories: readonly IndexedMemory[] = [],
 ): { info: MemoryFileInfo | null; includePaths: string[] } {
   // Skip non-text files to prevent loading binary data (images, PDFs, etc.) into memory
   const ext = extname(filePath).toLowerCase()
@@ -108,12 +112,13 @@ function parseMemoryFileContent(
       ? extractIncludePathsFromTokens(tokens, includeBasePath)
       : []
 
-  // Fit MEMORY.md entrypoints to the line AND byte caps — the index only: a
+  // A MEMORY.md entrypoint is its preface plus a line for every memory it
+  // does not link, fitted to the line AND byte caps — the index only: a
   // memory a `paths:` match attaches shares its type, not its caps
   let finalContent = strippedContent
   let shortenedEntryCount = 0
   if (isMemoryIndex({ type, path: filePath })) {
-    const fit = fitEntrypointContent(strippedContent)
+    const fit = fitEntrypointContent(renderIndex(strippedContent, memories))
     finalContent = fit.content
     shortenedEntryCount = fit.shortenedEntryCount
   }
@@ -153,10 +158,22 @@ export async function safelyReadMemoryFileAsync(
   type: MemoryType,
   includeBasePath?: string,
 ): Promise<{ info: MemoryFileInfo | null; includePaths: string[] }> {
+  const scope = isMemoryIndex({ type, path: filePath }) ? scopeOfMemoryType(type) : null
   try {
     const fs = getFsImplementation()
-    const rawContent = await fs.readFile(filePath, { encoding: 'utf-8' })
-    return parseMemoryFileContent(rawContent, filePath, type, includeBasePath)
+    let rawContent: string
+    try {
+      rawContent = await fs.readFile(filePath, { encoding: 'utf-8' })
+    } catch (error) {
+      // An index lists its directory's memories whether or not it has a preface
+      if (scope === null || getErrnoCode(error) !== 'ENOENT') throw error
+      rawContent = ''
+    }
+    const memories = scope === null ? [] : indexedMemoriesOnDisk(dirname(filePath), scope, rawContent)
+    if (scope !== null && rawContent.trim() === '' && memories.length === 0) {
+      return { info: null, includePaths: [] }
+    }
+    return parseMemoryFileContent(rawContent, filePath, type, includeBasePath, memories)
   } catch (error) {
     handleMemoryFileReadError(error, filePath)
     return { info: null, includePaths: [] }

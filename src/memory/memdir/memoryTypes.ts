@@ -186,11 +186,19 @@ export function renderTeamCategoriesXml(): string[] {
   lines.push(
     '</categories>',
     '',
-    `Index lines for a categorized memory go in the team \`MEMORY.md\` under \`${TEAM_CATEGORIES.map(c => `## ${c.section}`).join('`, `')}\` — create the section if it does not exist — with the subdirectory in the link: \`- [Title](bugs/file.md) — hook\`.`,
+    INDEX_LINE_RULE,
     '',
   )
   return lines
 }
+
+/**
+ * How a memory reaches its index, said once for every prompt that writes
+ * memory: nobody writes an index line, the index derives it from the
+ * memory's `description:` (derivedIndex.ts).
+ */
+export const INDEX_LINE_RULE =
+  'No memory needs an index line: each `MEMORY.md` lists its memories from their `description:`, so write that as one line, the gist first, under ~150 characters. A `MEMORY.md` keeps only what is curated — a grouping, a section heading — never a memory\'s content.'
 
 /**
  * Where each type of memory goes — stated here, and only here. Both system

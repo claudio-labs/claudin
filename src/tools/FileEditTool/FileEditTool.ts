@@ -9,7 +9,6 @@ import { getLspServerManager } from 'src/platform/lsp/manager.js'
 import { notifyVscodeFileUpdated } from 'src/mcp/vscodeSdkMcp.js'
 import {
   checkMemoryFileFormat,
-  indexTextFromResponse,
   isMemoryWriteTarget,
   memoryWriteNotes,
   notesToAdvice,
@@ -464,10 +463,8 @@ export const FileEditTool = buildTool({
 
     return { result: true, meta: { actualOldString } }
   },
-  advise(input, context) {
-    // An Edit that creates a memory file gets the index-line note a Write
-    // gets (memoryFormatGuard.ts), one that changes a file does not; both
-    // get the hygiene notes on what the edit leaves
+  advise(input) {
+    // The description and hygiene notes on what the edit leaves (memoryFormatGuard.ts)
     const path = expandPath(input.file_path)
     if (!isMemoryWriteTarget(path)) return null
     const creates = input.old_string === ''
@@ -481,13 +478,7 @@ export const FileEditTool = buildTool({
     const content = creates
       ? onDisk === null ? input.new_string : null
       : onDisk === null ? null : editedFile(onDisk, input.old_string, input.new_string, input.replace_all ?? false)
-    return notesToAdvice(
-      memoryWriteNotes(
-        path,
-        { content, isNew: creates && onDisk === null, indexNote: creates },
-        indexTextFromResponse(context.responseToolUses, getCwd()),
-      ),
-    )
+    return notesToAdvice(memoryWriteNotes(path, { content, isNew: creates && onDisk === null }))
   },
   inputsEquivalent(input1, input2) {
     return areFileEditsInputsEquivalent(

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { buildConsolidationPrompt } from 'src/memory/autoDream/consolidationPrompt.js'
 import { testMemoryDirs } from 'src/memory/memdir/__testutils__/memoryDirs.js'
-import { TEAM_CATEGORIES } from 'src/memory/memdir/memoryTypes.js'
+import { INDEX_LINE_RULE, TEAM_CATEGORIES } from 'src/memory/memdir/memoryTypes.js'
 
 const TRANSCRIPTS = '/home/u/.claudin/projects/-repo'
 const DIRS = testMemoryDirs({ private: '/repo/.claudin/memory/', team: '/repo/.claudin/memory/team/' })
@@ -13,13 +13,15 @@ const GLOBAL_DIRS = testMemoryDirs({
 })
 
 describe('buildConsolidationPrompt', () => {
-  test('files categories into the team dir and names the index sections', () => {
+  test('files categories into the team dir, and asks for no index line', () => {
     const prompt = buildConsolidationPrompt(DIRS, TRANSCRIPTS, '')
     expect(prompt).toContain('## Team categories')
     for (const category of TEAM_CATEGORIES) {
       expect(prompt).toContain(`<dir>${category.dir}/</dir>`)
-      expect(prompt).toContain(`\`## ${category.section}\``)
     }
+    expect(prompt).toContain(INDEX_LINE_RULE)
+    expect(prompt).not.toContain('- [Title](file.md)')
+    expect(prompt).toContain("remove a line that only restates one memory's description — the derived line replaces it")
     expect(prompt).toContain('/repo/.claudin/memory/team/MEMORY.md')
     expect(prompt).not.toContain('team//')
     expect(prompt).toContain('that commit is the review')
@@ -68,12 +70,12 @@ describe('buildConsolidationPrompt', () => {
       expect(prompt).toContain('A global memory this project contradicts stays as it is — name it in your summary instead.')
     })
 
-    test('reads its index beside the project ones, and only adds lines to it', () => {
+    test('reads its index beside the project ones, and leaves its MEMORY.md as it is', () => {
       expect(prompt).toContain(
         '— the private one and `/repo/.claudin/memory/team/MEMORY.md` and `/home/u/.claudin/memory/MEMORY.md`',
       )
       expect(prompt).not.toContain('//MEMORY.md')
-      expect(prompt).toContain("The pruning below applies to this project's indexes only: in the global one, only add lines.")
+      expect(prompt).toContain('Leave the global `MEMORY.md` as it is.')
     })
 
     test('the deleting and contradiction-resolving lines exempt it', () => {

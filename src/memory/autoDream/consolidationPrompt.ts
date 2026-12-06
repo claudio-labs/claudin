@@ -4,10 +4,7 @@
 import { DIR_EXISTS_GUIDANCE, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/memdir.js'
 import { type MemoryDir, promptRoots } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME } from 'src/memory/memdir/memoryScopes.js'
-import {
-  renderTeamCategoriesXml,
-  TEAM_CATEGORIES,
-} from 'src/memory/memdir/memoryTypes.js'
+import { INDEX_LINE_RULE, renderTeamCategoriesXml } from 'src/memory/memdir/memoryTypes.js'
 import { isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 
 /**
@@ -35,7 +32,6 @@ export function buildConsolidationPrompt(
   extra: string,
 ): string {
   const { private: memoryRoot, team, global } = promptRoots(dirs)
-  const sections = TEAM_CATEGORIES.map(c => `\`## ${c.section}\``).join(' / ')
   const notGlobal = global === null ? '' : ' (outside the global dir)'
   const prune = isMemoryHygieneEnabled()
 
@@ -69,7 +65,7 @@ export function buildConsolidationPrompt(
   const whereToWrite = `For each thing worth remembering, write or update a memory file in the directory its type's scope names — the \`# Memory\` section of your system prompt is the source of truth for that:
 
 ${global === null ? '' : `- the global dir \`${global}\`, shared by every project — add to it only (below)\n`}- the private dir \`${memoryRoot}\`, at its top level
-- the team dir \`${team}\`: a team decision, a known defect or a documentation pointer goes in the matching category subdirectory (see Team categories below; each has a bar to clear), with its index line under the ${sections} section of \`${team}/${ENTRYPOINT_NAME}\`, creating the section if absent, and the subdirectory in the link (\`(decisions/file.md)\`); other team-scoped context — a convention, a process finding — at the team root
+- the team dir \`${team}\`: a team decision, a known defect or a documentation pointer goes in the matching category subdirectory (see Team categories below; each has a bar to clear); other team-scoped context — a convention, a process finding — at the team root
 
 The team dir is git-tracked: what you write there shows up in the user's \`git status\` and reaches teammates when they commit — that commit is the review, so write only what clears the bar, and never a secret.${
     global === null
@@ -99,7 +95,7 @@ Session transcripts: \`${transcriptDir}\` (large JSONL files — grep narrowly, 
 ## Phase 1 — Orient
 
 - \`ls\` the memory directory to see what already exists
-- Read \`${ENTRYPOINT_NAME}\` to understand the current index — the private one and ${indexesToRead.join(' and ')}
+- The indexes in your context list every memory — the private one and ${indexesToRead.join(' and ')}; each \`${ENTRYPOINT_NAME}\` on disk holds only its curated part, and every memory it does not link is listed from its \`description:\`
 - Skim existing topic files so you improve them rather than creating duplicates
 - If \`logs/\` or \`sessions/\` subdirectories exist (assistant-mode layout), review recent entries there
 
@@ -129,11 +125,11 @@ Focus on:
 ${teamSection}
 ## Phase 4 — Prune and index
 
-Update \`${ENTRYPOINT_NAME}\` (each index you touched) so it stays under ${MAX_ENTRYPOINT_LINES} lines AND under ~25KB. It's an **index**, not a dump — each entry should be one line under ~150 characters: \`- [Title](file.md) — one-line hook\`. Never write memory content directly into it.${global === null ? '' : ' The pruning below applies to this project\'s indexes only: in the global one, only add lines.'}
+${INDEX_LINE_RULE} Each index, as it loads, stays under ${MAX_ENTRYPOINT_LINES} lines AND under ~25KB.${global === null ? '' : ` Leave the global \`${ENTRYPOINT_NAME}\` as it is.`}
 
-- Remove pointers to memories that are now stale, wrong, or superseded${deletes}
-- Demote verbose entries: if an index line is over ~200 chars, it's carrying content that belongs in the topic file — shorten the line, move the detail
-- Add pointers to newly important memories
+- Remove lines pointing at memories that are now stale, wrong, or superseded${deletes}
+- In a \`${ENTRYPOINT_NAME}\` you touch, remove a line that only restates one memory's description — the derived line replaces it — and keep a line only where it groups memories or says more than they do
+- A \`description:\` that buries its gist past ~150 characters: rewrite it, the gist first, and move the detail into the body
 - Resolve contradictions — if two files disagree, fix the wrong one${globalContradiction}
 
 ---

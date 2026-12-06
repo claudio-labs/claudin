@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import { testMemoryDirs } from 'src/memory/memdir/__testutils__/memoryDirs.js'
 import type { MemoryFileInfo } from 'src/memory/instructions/claudemd/types.js'
 import {
+  INDEX_LINE_RULE,
   MEMORY_FRONTMATTER_EXAMPLE,
   type MemoryType,
   TYPE_SCOPES,
@@ -349,11 +350,11 @@ describe('the v2 memory section and its write rules', () => {
     expect(rules).toContain("Link related memories with `[[name]]`, the other memory's `name:`")
     expect(rules).toContain('Team memory has three subdirectories:')
     expect(rules).toContain('Anything else that is team-scoped stays at the team root.')
-    expect(rules).toContain("After writing a memory, add `- [Title](file.md) — hook` (under ~150 chars) to its directory's index")
+    expect(rules).toContain(INDEX_LINE_RULE)
     expect(rules.trimEnd()).toEndWith('skip what the code, git history or this conversation already hold.')
     // Everything but the save rules, which the prompt states too.
     for (const line of rules.split('\n').filter(Boolean).slice(0, -1)) expect(prompt).not.toContain(line)
-    expect(prompt).not.toContain('After writing a memory')
+    expect(prompt).not.toContain(INDEX_LINE_RULE)
   })
 
   test('the prompt and the rules together still carry every memory marker', async () => {
@@ -423,7 +424,7 @@ describe('the global memory dir in the prompts', () => {
     expect(prompt).not.toContain('(private or team)')
     expect(prompt).toContain('Only the three `MEMORY.md` indexes are in context;')
     expect(prompt).toContain('give one to a bug or doc memory tied to specific files, never to a global memory.')
-    expect(prompt).toContain('in the global, private or team dir per its scope')
+    expect(prompt).toContain(INDEX_LINE_RULE)
     expect(prompt).toContain('Each dir has its own index and all three load every session')
     expect(prompt).toContain('1. Search topic files in your memory directories:')
     expect(prompt).toContain(`path="${GLOBAL}" glob="*.md"`)

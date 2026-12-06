@@ -3,7 +3,7 @@ import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import {
   type ApplyPatchOutput,
-  applyPatchMemoryIndexAdvice,
+  applyPatchMemoryNotes,
   checkApplyPatchPermissions,
   runApplyPatch,
   summarizeApplyPatch,
@@ -77,9 +77,9 @@ export const ApplyPatchTool = buildTool({
   async checkPermissions(input, context) {
     return foldThenPermission(input, checkApplyPatchPermissions(input, context), context)
   },
-  advise(input, context) {
-    // The index line a new memory needs (memoryFormatGuard.ts)
-    return applyPatchMemoryIndexAdvice(input, context.responseToolUses)
+  advise(input) {
+    // The description and hygiene notes for the memory files it writes (memoryFormatGuard.ts)
+    return applyPatchMemoryNotes(input)
   },
   async call(input, context, _canUseTool, parentMessage) {
     const { output, newMessages } = await runApplyPatch(

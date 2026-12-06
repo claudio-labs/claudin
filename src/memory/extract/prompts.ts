@@ -10,6 +10,7 @@
  */
 
 import {
+  INDEX_LINE_RULE,
   MEMORY_FRONTMATTER_EXAMPLE,
   renderTeamCategoriesXml,
   typesSectionCombined,
@@ -75,19 +76,14 @@ export function buildExtractCombinedPrompt(
   extraHint?: string,
   globalDir: string | null = null,
 ): string {
-  const dirs = globalDir === null ? 'private and team' : 'global, private and team'
   const howToSave = [
     '## How to save memories',
     '',
-    'Saving a memory is a two-step process:',
-    '',
-    `**Step 1** — write the memory to its own file in the chosen directory (${globalDir === null ? '' : `global — \`${globalDir}\` — `}private, team root, or a team category subdirectory per the type's scope guidance) using this frontmatter format:`,
+    `Write each memory to its own file in the chosen directory (${globalDir === null ? '' : `global — \`${globalDir}\` — `}private, team root, or a team category subdirectory per the type's scope guidance) using this frontmatter format:`,
     '',
     ...MEMORY_FRONTMATTER_EXAMPLE,
     '',
-    `**Step 2** — add a pointer to that file in the same directory's \`MEMORY.md\`. Each directory (${dirs}) has its own \`MEMORY.md\` index — each entry should be one line, under ~150 characters: \`- [Title](file.md) — one-line hook\`. They have no frontmatter. Never write memory content directly into a \`MEMORY.md\`.`,
-    '',
-    `- ${globalDir === null ? 'Both' : 'All three'} \`MEMORY.md\` indexes are loaded into your system prompt — lines after 200 will be truncated, so keep them concise`,
+    `- ${INDEX_LINE_RULE} ${globalDir === null ? 'Both' : 'All three'} indexes are loaded into your system prompt — lines after 200 will be truncated`,
     `- A memory whose frontmatter has \`paths:\` (same syntax as a rule in \`.claudin/rules/\`, relative to the project root) is attached automatically the first time a Read touches a matching file; give one to a bug or doc memory tied to specific files${globalDir === null ? '' : ', never to a global memory'}`,
     ...(globalDir === null
       ? []

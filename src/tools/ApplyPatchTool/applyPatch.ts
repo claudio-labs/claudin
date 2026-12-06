@@ -40,7 +40,6 @@ import type { StructuredPatchHunk } from 'diff'
 import type { ToolAdvice, ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
 import {
   checkMemoryFileFormat,
-  indexTextFromResponse,
   memoryWriteNotes,
   notesToAdvice,
 } from 'src/memory/memdir/memoryFormatGuard.js'
@@ -498,27 +497,18 @@ export function checkApplyPatchPermissions(
 }
 
 /**
- * The notes of memoryFormatGuard.ts for this patch: the index-line note for
- * the first memory file it adds, updates or moves in that its directory's
- * `MEMORY.md` does not list — a line this patch, or another call of the same
- * response (`responseToolUses`), adds to that index counts; one note per call
- * is enough — and the hygiene notes for every memory file and index it
- * writes. An Add the format guard will refuse gets none: its refusal carries
- * the rules.
+ * The notes of memoryFormatGuard.ts for this patch: the description and
+ * hygiene notes for every memory file and index it writes. An Add the format
+ * guard will refuse gets none: its refusal carries the rules.
  */
-export function applyPatchMemoryIndexAdvice(
-  input: ApplyPatchInput,
-  responseToolUses?: ToolUseContext['responseToolUses'],
-): ToolAdvice | null {
+export function applyPatchMemoryNotes(input: ApplyPatchInput): ToolAdvice | null {
   let hunks: Hunk[]
   try {
     hunks = parsePatch(input.patchText).hunks
   } catch {
     return null // validateInput has refused it already
   }
-  const targets: Array<{ hunk: Hunk; path: string }> = []
-  const indexes: Array<{ hunk: Hunk; path: string }> = []
-  const pending = indexTextFromResponse(responseToolUses, getCwd())
+  const notes: string[] = []
   for (const hunk of hunks) {
     if (hunk.type === 'delete') continue
     let path: string
@@ -528,30 +518,18 @@ export function applyPatchMemoryIndexAdvice(
     } catch {
       continue // a malformed path is reported by the call
     }
-    if (basename(path) !== 'MEMORY.md') {
-      targets.push({ hunk, path })
-      continue
+    if (basename(path) === 'MEMORY.md') {
+      notes.push(...memoryWriteNotes(path, { content: patchedText(path, hunk), isNew: false }))
+    } else if (hunk.type !== 'add' || !checkMemoryFileFormat(path, addContent(hunk))) {
+      notes.push(
+        ...memoryWriteNotes(path, {
+          content: hunk.type === 'add' ? addContent(hunk) : null,
+          isNew: hunk.type === 'add' && !getFsImplementation().existsSync(path),
+        }),
+      )
     }
-    indexes.push({ hunk, path })
-    const added = hunk.type === 'add' ? hunk.contents : hunk.chunks.map(c => c.newLines.join('\n')).join('\n')
-    pending.set(path, `${pending.get(path) ?? ''}\n${added}`)
   }
-  let index: string | null = null
-  const hygiene: string[] = []
-  for (const { hunk, path } of targets) {
-    if (hunk.type === 'add' && checkMemoryFileFormat(path, addContent(hunk))) continue
-    const notes = memoryWriteNotes(
-      path,
-      { content: hunk.type === 'add' ? addContent(hunk) : null, isNew: hunk.type === 'add' && !getFsImplementation().existsSync(path), indexNote: index === null },
-      pending,
-    )
-    index ??= notes.index
-    hygiene.push(...notes.hygiene)
-  }
-  for (const { hunk, path } of indexes) {
-    hygiene.push(...memoryWriteNotes(path, { content: patchedText(path, hunk), isNew: false, indexNote: false }).hygiene)
-  }
-  return notesToAdvice({ index, hygiene })
+  return notesToAdvice(notes)
 }
 
 /**

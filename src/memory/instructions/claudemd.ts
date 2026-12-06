@@ -300,7 +300,8 @@ export const getMemoryFiles = memoize(
 
     // The memory indexes, global → private → team: after the instruction
     // files, and the more specific index later, the way the user's CLAUDE.md
-    // precedes the project's. Each only if its file exists.
+    // precedes the project's. Each only if it has a preface or a memory to
+    // list (derivedIndex.ts).
     for (const dir of getMemoryDirs()) {
       const { info } = await safelyReadMemoryFileAsync(
         dir.index,
