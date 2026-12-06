@@ -49,8 +49,10 @@ function findingLine(finding: MemoryAudit['findings'][number], cwd: string): str
       return `${path}: name "${finding.name}" is shared with another memory in its directory`
     case 'near-duplicate':
       return `${path}: reads like ${relativeIfInside(finding.other.path, cwd)} (${finding.other.scope}, score ${finding.score}) — one fact twice? merge them`
-    case 'misplaced-type':
-      return `${path}: a user memory outside the global dir — /memory sort moves it`
+    case 'misplaced':
+      return finding.reason === 'user-type'
+        ? `${path}: a user memory outside the global dir — /memory sort moves it`
+        : `${path}: a private feedback citing nothing of this project — the dream moves it to the global dir if it holds in any repository`
     case 'open-contradiction':
       return `${path}: contradicts ${finding.targets.join(', ')} — reconcile them, then remove the key`
     case 'index-over-cap':

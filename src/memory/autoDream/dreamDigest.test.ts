@@ -196,7 +196,8 @@ describe('buildDreamDigest', () => {
       expired: [{ path: '/repo/.claudin/memory/team/bench-2026-08-01.md', expires: '2026-09-01' }],
       hygiene: [
         { kind: 'near-duplicate', scope: 'private', path: '/repo/.claudin/memory/copy.md', other: { scope: 'global', path: '/home/u/.claudin/memory/lang.md' }, score: 0.64 },
-        { kind: 'misplaced-type', scope: 'private', path: '/repo/.claudin/memory/user-role.md', type: 'user' },
+        { kind: 'misplaced', scope: 'private', path: '/repo/.claudin/memory/user-role.md', reason: 'user-type' },
+        { kind: 'misplaced', scope: 'private', path: '/repo/.claudin/memory/feedback-cover.md', reason: 'cross-project' },
         { kind: 'open-contradiction', scope: 'team', path: '/repo/.claudin/memory/team/t-b.md', targets: ['t-a'] },
         { kind: 'index-over-cap', scope: 'team', path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 26_000, lines: 180, shortened: 12 },
         { kind: 'oversize', scope: 'private', path: '/repo/.claudin/memory/profile.md', bytes: 13_000 },
@@ -205,7 +206,7 @@ describe('buildDreamDigest', () => {
     })
     expect(digest).toContain('A dated measurement or status (a census, a bench, a PR): fold it and delete it, as Phase 3 says.')
     expect(digest).not.toContain('An expired date alone is never a reason to delete.')
-    expect(digest).toContain('## Memory hygiene (5)')
+    expect(digest).toContain('## Memory hygiene (6)')
     // The policy is the prompt's alone (consolidationPrompt.ts): the digest
     // only lists, so a rule is never written twice and changed once
     expect(digest).toContain('Decide each from the files and the code, as Phases 3 and 4 say')
@@ -213,6 +214,7 @@ describe('buildDreamDigest', () => {
     expect(digest).not.toMatch(/retire|make room/)
     expect(digest).toContain('- near-duplicate: `.claudin/memory/copy.md` (private) reads like `/home/u/.claudin/memory/lang.md` (global, 0.64)')
     expect(digest).toContain('- user memory outside the global dir: `.claudin/memory/user-role.md` (private)')
+    expect(digest).toContain('- may hold in any repository: `.claudin/memory/feedback-cover.md` (private feedback citing nothing of this project)')
     expect(digest).toContain('- contradiction: `.claudin/memory/team/t-b.md` (team) contradicts `t-a`')
     expect(digest).toContain('- index over its cap: `.claudin/memory/team/MEMORY.md`, 180 lines and 26000 bytes, 12 entries load without their hook')
     expect(digest).toContain('- oversized: `.claudin/memory/profile.md` (private), 13 KB read whole on every recall')

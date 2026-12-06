@@ -131,6 +131,8 @@ describe('formatMemoryAudit', () => {
       { kind: 'index-over-cap' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 24_977, lines: 199, shortened: 0, near: true },
       { kind: 'obsolete' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/o.md', reason: 'superseded' },
       { kind: 'obsolete' as const, scope: 'global' as const, path: '/home/u/.claudin/memory/g.md', reason: 'moved on' },
+      { kind: 'misplaced' as const, scope: 'private' as const, path: '/repo/.claudin/memory/user-role.md', reason: 'user-type' as const },
+      { kind: 'misplaced' as const, scope: 'private' as const, path: '/repo/.claudin/memory/feedback-cover.md', reason: 'cross-project' as const },
     ]
     const { output, exitCode } = formatMemoryAudit({ files: 5, findings }, CWD)
     expect(exitCode).toBe(0)
@@ -139,6 +141,8 @@ describe('formatMemoryAudit', () => {
       '.claudin/memory/team/MEMORY.md: 199 lines, 24977 bytes as it loads — near the index cap',
       '.claudin/memory/team/o.md: marked obsolete (superseded) — the next dream deletes it',
       '/home/u/.claudin/memory/g.md: marked obsolete (moved on) — delete it when you agree: no dream prunes the global dir',
+      '.claudin/memory/user-role.md: a user memory outside the global dir — /memory sort moves it',
+      '.claudin/memory/feedback-cover.md: a private feedback citing nothing of this project — the dream moves it to the global dir if it holds in any repository',
     ])
   })
 

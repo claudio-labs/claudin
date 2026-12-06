@@ -354,8 +354,10 @@ export function buildDreamDigest(
       switch (f.kind) {
         case 'near-duplicate':
           return `- near-duplicate: ${rel(f.path)} (${f.scope}) reads like ${rel(f.other.path)} (${f.other.scope}, ${f.score})`
-        case 'misplaced-type':
-          return `- user memory outside the global dir: ${rel(f.path)} (${f.scope})`
+        case 'misplaced':
+          return f.reason === 'user-type'
+            ? `- user memory outside the global dir: ${rel(f.path)} (${f.scope})`
+            : `- may hold in any repository: ${rel(f.path)} (${f.scope} feedback citing nothing of this project)`
         case 'open-contradiction':
           return `- contradiction: ${rel(f.path)} (${f.scope}) contradicts ${f.targets.map(t => `\`${t}\``).join(', ')}`
         case 'index-over-cap':

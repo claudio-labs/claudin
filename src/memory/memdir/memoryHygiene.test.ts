@@ -80,8 +80,32 @@ describe('findHygieneFindings', () => {
 
   test('a user memory outside the global dir is misplaced while the global dir is on, not when it is off', () => {
     const files = [file('private', `${PRIVATE}user-role.md`, memory(['name: user-role', 'description: the user is a data scientist', 'type: user']))]
-    expect(findHygieneFindings(files, dirs).map(f => f.kind)).toEqual(['misplaced-type'])
+    expect(findHygieneFindings(files, dirs)).toEqual([{ kind: 'misplaced', scope: 'private', path: `${PRIVATE}user-role.md`, reason: 'user-type' }])
     expect(findHygieneFindings(files, testMemoryDirs({ private: PRIVATE, team: TEAM }))).toEqual([])
+  })
+
+  test('a private feedback citing nothing of this project may hold in any repository; each tie keeps it here', () => {
+    const code = { repoRoot: '/repo', topDirs: new Set(['src']), exists: () => true }
+    const feedback = (name: string, body = 'Cover a file with tests before changing it.', extra: string[] = []) =>
+      file('private', `${PRIVATE}${name}.md`, memory([`name: ${name}`, `description: ${name}`, 'type: feedback', ...extra], body))
+    const files = [
+      feedback('free'),
+      feedback('links-global', 'See [[user-language]].'),
+      feedback('cites-code', 'Never edit `src/memory/memdir/memdir.ts` by hand.'),
+      feedback('scoped', 'x', ['paths:', '  - "src/**"']),
+      feedback('links-private', 'See [[free]].'),
+      feedback('team-linked'),
+      feedback('retired', 'x', ['obsolete: superseded']),
+      file('private', `${PRIVATE}project-x.md`, memory(['name: project-x', 'description: d', 'type: project'], 'x')),
+      file('team', `${TEAM}census.md`, memory(['name: census', 'description: d', 'type: project'], 'Gate on [[team-linked]].')),
+      file('global', `${GLOBAL}user-language.md`, memory(['name: user-language', 'description: d', 'type: user'], 'x')),
+    ]
+    const crossProject = (found: ReturnType<typeof findHygieneFindings>) =>
+      found.filter(f => f.kind === 'misplaced' && f.reason === 'cross-project').map(f => f.path)
+    expect(crossProject(findHygieneFindings(files, dirs, code))).toEqual([`${PRIVATE}free.md`, `${PRIVATE}links-global.md`])
+    // No repository to look in, or no global dir: nothing is judged
+    expect(crossProject(findHygieneFindings(files, dirs))).toEqual([])
+    expect(crossProject(findHygieneFindings(files, testMemoryDirs({ private: PRIVATE, team: TEAM }), code))).toEqual([])
   })
 
   test('contradicts: is an open contradiction naming its targets, as a list or one name', () => {

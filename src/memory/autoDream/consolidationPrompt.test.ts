@@ -155,7 +155,8 @@ describe('buildConsolidationPrompt', () => {
       // What the digest's hygiene findings point at
       expect(prompt).toContain('Two memories that hold one fact: merge them into one survivor')
       expect(prompt).toContain('a private copy of a global memory goes in one Patch')
-      expect(prompt).toContain('A `type: user` memory outside the global dir: write it into the global dir')
+      expect(prompt).toContain('A memory the digest lists as misplaced: a `type: user` one, write it into the global dir and delete it here, in one Patch.')
+      expect(prompt).toContain('A private feedback listed as holding in any repository: read it — when its rule is about how the user works anywhere, move it the same way')
       expect(prompt).toContain('keep its rule short, and move the history into a memory it links to')
     })
 
@@ -165,7 +166,7 @@ describe('buildConsolidationPrompt', () => {
       expect(prompt).not.toContain('*** Delete File:')
       expect(prompt).not.toContain('contradicts:')
       expect(prompt).not.toContain('Two memories that hold one fact')
-      expect(prompt).not.toContain('outside the global dir: write it into the global dir')
+      expect(prompt).not.toContain('lists as misplaced')
       expect(prompt).toContain('unless it is a global memory: name that one in your summary')
     })
   })

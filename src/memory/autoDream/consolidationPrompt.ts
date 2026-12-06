@@ -44,7 +44,10 @@ export function buildConsolidationPrompt(
   const duplicates = prune
     ? `\n- Two memories that hold one fact: merge them into one survivor — the fuller, or the one in the broader scope — and delete the other${global === null ? '' : '; a private copy of a global memory goes in one Patch that adds what it has more to the global one and deletes the copy, while a team memory and a global one stay apart, since teammates have no copy of the global dir'}. Two facts that only look alike: link them with \`[[name]]\``
     : ''
-  const misplaced = prune && global !== null ? '\n- A `type: user` memory outside the global dir: write it into the global dir and delete it here, in one Patch' : ''
+  const misplaced =
+    prune && global !== null
+      ? "\n- A memory the digest lists as misplaced: a `type: user` one, write it into the global dir and delete it here, in one Patch. A private feedback listed as holding in any repository: read it — when its rule is about how the user works anywhere, move it the same way; when it makes sense only in this project, with its tools, conventions or people, it stays"
+      : ''
   const snapshots = prune
     ? `\n- A dated measurement or status — a census, a bench, a PR's state — once its conclusion is what matters: fold that into the decision or memory it supports, then delete the snapshot${notGlobal}`
     : ''

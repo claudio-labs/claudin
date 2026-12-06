@@ -24,8 +24,10 @@ function findingLine(f: MemoryAudit['findings'][number]): string {
       return `- Shares \`name: ${f.name}\` with another memory: \`${f.path}\``
     case 'near-duplicate':
       return `- Reads like \`${f.other.path}\` (${f.other.scope}, score ${f.score}): \`${f.path}\``
-    case 'misplaced-type':
-      return `- A \`type: user\` memory outside the global dir: \`${f.path}\``
+    case 'misplaced':
+      return f.reason === 'user-type'
+        ? `- A \`type: user\` memory outside the global dir: \`${f.path}\``
+        : `- A private feedback citing nothing of this project, perhaps one for the global dir: \`${f.path}\``
     case 'open-contradiction':
       return `- Marked \`contradicts:\` ${f.targets.map(t => `\`${t}\``).join(', ')}: \`${f.path}\``
     case 'index-over-cap':
@@ -53,7 +55,7 @@ function findingsSection(findings: MemoryAudit['findings']): { section: string; 
   const expired = findings.some(f => f.kind === 'expired')
   const structural = findings.some(f => f.kind === 'broken-link' || f.kind === 'duplicate-name')
   const pairs = findings.some(f => f.kind === 'near-duplicate')
-  const hygiene = findings.some(f => f.kind === 'misplaced-type' || f.kind === 'open-contradiction' || f.kind === 'index-over-cap' || f.kind === 'oversize' || f.kind === 'code-drift')
+  const hygiene = findings.some(f => f.kind === 'misplaced' || f.kind === 'open-contradiction' || f.kind === 'index-over-cap' || f.kind === 'oversize' || f.kind === 'code-drift')
   return {
     section: `
 ## Found before you started

@@ -8,9 +8,12 @@
  *
  * - `near-duplicate`: two memories, in any pair of scopes, whose name and
  *   description share most of their words (nearDuplicateScore).
- * - `misplaced-type`: a `type: user` memory outside the global dir while it
- *   is on. The format guard refuses a new one; this finds the ones written
- *   before the global dir existed.
+ * - `misplaced`: a memory in the wrong directory while the global dir is
+ *   on. `user-type`, a `type: user` memory outside it: the format guard
+ *   refuses a new one, and this finds the ones written before the global
+ *   dir existed. `cross-project`, a private feedback that cites nothing of
+ *   this project (holdsInAnyRepo): the dream reads it and moves it when its
+ *   rule holds in any repository.
  * - `open-contradiction`: a memory whose `contradicts:` names others. It
  *   stays reported until someone reconciles them and removes the key.
  * - `index-over-cap`: an index, as it loads — its preface plus a line for
@@ -91,7 +94,7 @@ export const NEAR_DUPLICATE_MIN = 0.5
 type Where = { scope: MemoryScope; path: string }
 
 type NearDuplicateFinding = Where & { kind: 'near-duplicate'; other: Where; score: number }
-type MisplacedTypeFinding = Where & { kind: 'misplaced-type'; type: 'user' }
+type MisplacedFinding = Where & { kind: 'misplaced'; reason: 'user-type' | 'cross-project' }
 type OpenContradictionFinding = Where & { kind: 'open-contradiction'; targets: string[] }
 type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; lines: number; shortened: number; near?: boolean }
 type OversizeFinding = Where & { kind: 'oversize'; bytes: number }
@@ -100,7 +103,7 @@ type ObsoleteFinding = Where & { kind: 'obsolete'; reason: string }
 
 export type HygieneFinding =
   | NearDuplicateFinding
-  | MisplacedTypeFinding
+  | MisplacedFinding
   | OpenContradictionFinding
   | IndexOverCapFinding
   | OversizeFinding
@@ -109,7 +112,7 @@ export type HygieneFinding =
 
 const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'near-duplicate',
-  'misplaced-type',
+  'misplaced',
   'open-contradiction',
   'index-over-cap',
   'oversize',
@@ -238,13 +241,49 @@ export function missingCode(content: string, code: CodeContext): string[] {
   return codePaths(memoryFacts(content).spans, code.topDirs).filter(path => !code.exists(join(code.repoRoot, path)))
 }
 
+/** What ties a memory to this project: the `[[links]]` it holds, and whether it cites code or has `paths:`. */
+type Ties = { links: string[]; tied: boolean }
+
+function tiesOf(content: string, code: CodeContext): Ties {
+  const facts = memoryFacts(content)
+  const paths = parseFrontmatter(content).frontmatter.paths
+  const hasPaths = Array.isArray(paths) ? paths.length > 0 : typeof paths === 'string' && paths.trim() !== ''
+  return { links: facts.links, tied: hasPaths || codePaths(facts.spans, code.topDirs).length > 0 }
+}
+
+/** The keys a `[[link]]` reaches a memory by: its file stem, and its `name`. */
+function linkKeys(memory: Memory): string[] {
+  return [basename(memory.path, '.md'), ...(memory.name ? [memory.name] : [])]
+}
+
+/**
+ * Whether a private feedback may hold in any repository: it cites no code of
+ * this one and has no `paths:`, links only global memories, is not marked
+ * obsolete, and no team memory links it — a teammate follows that link, so
+ * its fact belongs in team, where the broken-link repair takes it. The name
+ * of the repository is no criterion: a rule may name the project it was
+ * learned in and still hold everywhere. The dream reads each one and decides.
+ */
+function holdsInAnyRepo(memory: Memory, ties: Ties, globalKeys: ReadonlySet<string>, teamLinked: ReadonlySet<string>): boolean {
+  return (
+    memory.scope === 'private' &&
+    memory.type === 'feedback' &&
+    memory.obsolete === null &&
+    !ties.tied &&
+    ties.links.every(link => globalKeys.has(link)) &&
+    !linkKeys(memory).some(key => teamLinked.has(key))
+  )
+}
+
 export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[], code?: CodeContext): HygieneFinding[] {
   const globalOn = dirs.some(dir => dir.scope === 'global')
   const findings: HygieneFinding[] = []
   const memories: Memory[] = []
+  const ties = new Map<string, Ties>()
   for (const file of files) {
     if (isIndex(file.path)) continue
     memories.push({ scope: file.scope, path: file.path, ...readHygieneFacts(file.path, file.content) })
+    if (code) ties.set(file.path, tiesOf(file.content, code))
     const missing = code && file.scope !== 'global' ? missingCode(file.content, code) : []
     if (missing.length > 0) findings.push({ kind: 'code-drift', scope: file.scope, path: file.path, missing })
   }
@@ -258,9 +297,14 @@ export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonl
       findings.push({ kind: 'index-over-cap', scope: dir.scope, path: dir.index, ...cost, ...(near ? { near } : {}) })
     }
   }
+  // A private feedback is judged only with a repository to look in: without one, any citation could be its code
+  const globalKeys = new Set(memories.filter(m => m.scope === 'global').flatMap(linkKeys))
+  const teamLinked = new Set(memories.filter(m => m.scope === 'team').flatMap(m => ties.get(m.path)?.links ?? []))
   for (const [i, memory] of memories.entries()) {
     if (globalOn && memory.type === 'user' && memory.scope !== 'global') {
-      findings.push({ kind: 'misplaced-type', scope: memory.scope, path: memory.path, type: 'user' })
+      findings.push({ kind: 'misplaced', scope: memory.scope, path: memory.path, reason: 'user-type' })
+    } else if (globalOn && ties.has(memory.path) && holdsInAnyRepo(memory, ties.get(memory.path)!, globalKeys, teamLinked)) {
+      findings.push({ kind: 'misplaced', scope: memory.scope, path: memory.path, reason: 'cross-project' })
     }
     if (memory.contradicts.length > 0) {
       findings.push({ kind: 'open-contradiction', scope: memory.scope, path: memory.path, targets: memory.contradicts })
