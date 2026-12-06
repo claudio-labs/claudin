@@ -296,12 +296,19 @@ function holdsInAnyRepo(memory: Memory, ties: Ties, globalKeys: ReadonlySet<stri
 
 /** "fixed", "FIXED 12-05", "fixed in #365" — not "not fixed", "never fixed", "unfixed" or "fixed-width". */
 const FIXED_RE = /(?<!\b(?:not|never) )\bfixed\b(?!-)/i
+/** What says part of a bug is still open: three memories on this repo said "fixed" and "open" both. */
+const STILL_OPEN_RE = /\b(?:open|unfixed|remains?|remaining|still|owed|pending)\b/i
 
-/** Whether a memory is a team bug that says it is fixed: its lesson belongs in what it supports. */
+/** Whether a memory is a team bug that says it is fixed, and names nothing still open: its lesson belongs in what it supports. */
 function isFixedBug(memory: Memory, teamRoot: string | undefined): boolean {
   if (memory.scope !== 'team' || teamRoot === undefined || memory.description === null) return false
   const category = teamCategoryForPath(memory.path)
-  return category?.dir === 'bugs' && isInTeamCategory(teamRoot, memory.path, category) && FIXED_RE.test(memory.description)
+  return (
+    category?.dir === 'bugs' &&
+    isInTeamCategory(teamRoot, memory.path, category) &&
+    FIXED_RE.test(memory.description) &&
+    !STILL_OPEN_RE.test(memory.description)
+  )
 }
 
 export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[], code?: CodeContext): HygieneFinding[] {

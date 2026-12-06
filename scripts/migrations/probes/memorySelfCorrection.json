@@ -299,6 +299,12 @@
       "source": "src/memory/autoDream/autoDream.ts",
       "find": "  if (lines.length > 0) appendFileSync(logPath, lines.join(''))",
       "replace": "  void lines"
+    },
+    {
+      "name": "fixed-bug: a bug that names something open is kept",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "    !STILL_OPEN_RE.test(memory.description)",
+      "replace": "    true"
     }
   ]
 }
