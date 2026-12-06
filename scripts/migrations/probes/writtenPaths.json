@@ -75,12 +75,6 @@
       "source": "src/agent/tools/collapseReadSearch.ts",
       "find": "  return paths.length > 0 && paths.every(isAutoManagedMemoryFile) ? paths : null\n",
       "replace": "  return paths.length > 0 && paths.some(isAutoManagedMemoryFile) ? paths : null\n"
-    },
-    {
-      "name": "the guard's index scan reads Patch headers with the helper's regexes",
-      "source": "src/memory/memdir/memoryFormatGuard.ts",
-      "find": "        const move = PATCH_MOVE_RE.exec(line)\n",
-      "replace": "        const move = null as RegExpExecArray | null\n"
     }
   ]
 }

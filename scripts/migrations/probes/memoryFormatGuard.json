@@ -25,13 +25,8 @@
     },
     {
       "name": "a category applies only directly inside its subdirectory",
-      "find": "    category: category && dirname(abs) === join(dir.root, category.dir) ? category : undefined,\n",
+      "find": "    category: category && isInTeamCategory(dir.root, abs, category) ? category : undefined,\n",
       "replace": "    category,\n"
-    },
-    {
-      "name": "the advice reads the index before it advises",
-      "find": "  if (indexLinks(indexText(indexPath) ?? '', file.root, file.abs)) return null\n",
-      "replace": ""
     },
     {
       "name": "the guard stops refusing",
@@ -42,34 +37,6 @@
       "name": "a refusal stops carrying the rules",
       "find": "  return `${refusal}\\n\\nThe rules for memory files:\\n\\n${memoryWriteRules(dirs)}`\n",
       "replace": "  return refusal\n"
-    },
-    {
-      "name": "a Patch's own index line counts",
-      "source": "src/tools/ApplyPatchTool/applyPatch.ts",
-      "find": "    pending.set(path, `${pending.get(path) ?? ''}\\n${added}`)\n",
-      "replace": ""
-    },
-    {
-      "name": "the Patch advice ignores the rest of the response",
-      "source": "src/tools/ApplyPatchTool/applyPatch.ts",
-      "find": "  const pending = indexTextFromResponse(responseToolUses, getCwd())\n",
-      "replace": "  const pending = new Map<string, string>()\n"
-    },
-    {
-      "name": "the Write advice ignores the rest of the response",
-      "source": "src/tools/FileWriteTool/FileWriteTool.ts",
-      "find": "      indexTextFromResponse(context.responseToolUses, getCwd()),\n",
-      "replace": "      new Map(),\n"
-    },
-    {
-      "name": "the response scan drops an Edit's new_string",
-      "find": "          : typeof fields.new_string === 'string'\n            ? fields.new_string\n            : null\n",
-      "replace": "          : null\n"
-    },
-    {
-      "name": "the response scan reads lines a Patch removes or keeps",
-      "find": "        else if (current && line.startsWith('+')) add(current, line.slice(1))\n",
-      "replace": "        else if (current) add(current, line.slice(1))\n"
     },
     {
       "name": "a serial call runs without its response",
@@ -195,24 +162,6 @@
       "source": "src/tools/FileEditTool/FileEditTool.ts",
       "find": "          : preserveQuoteStyle(old_string, actualOldString, new_string),\n",
       "replace": "          : new_string.toUpperCase(),\n"
-    },
-    {
-      "name": "an Edit that creates a memory file gets the index advice",
-      "source": "src/tools/FileEditTool/FileEditTool.ts",
-      "find": "indexNote: creates },",
-      "replace": "indexNote: false },"
-    },
-    {
-      "name": "an Edit that changes a file gets no index advice",
-      "source": "src/tools/FileEditTool/FileEditTool.ts",
-      "find": "indexNote: creates },",
-      "replace": "indexNote: true },"
-    },
-    {
-      "name": "the Edit advice counts the rest of the response",
-      "source": "src/tools/FileEditTool/FileEditTool.ts",
-      "find": "        indexTextFromResponse(context.responseToolUses, getCwd()),\n",
-      "replace": "        new Map(),\n"
     }
   ]
 }

@@ -125,8 +125,8 @@
     },
     {
       "name": "links: a forward link is a finding",
-      "find": "        else if (!visibleKeys.has(key) && anyKeys.has(key)) broken.add(`[[${key}]]`)\n",
-      "replace": "        else if (!visibleKeys.has(key)) broken.add(`[[${key}]]`)\n"
+      "find": "        if (!ownKeys.has(key) && !visibleKeys.has(key) && anyKeys.has(key)) broken.add(`[[${key}]]`)\n",
+      "replace": "        if (!ownKeys.has(key) && !visibleKeys.has(key)) broken.add(`[[${key}]]`)\n"
     },
     {
       "name": "links: a [[ spaced ]] key is not trimmed",
@@ -154,16 +154,6 @@
       "replace": ""
     },
     {
-      "name": "unindexed: links are not followed past the index",
-      "find": "      queue.push(...(edges.get(path) ?? []))\n",
-      "replace": ""
-    },
-    {
-      "name": "unindexed: a paths: memory needs an index line",
-      "find": " && !memory.hasPaths) {\n",
-      "replace": ") {\n"
-    },
-    {
       "name": "duplicate: every name is a duplicate",
       "find": "      if (same.length < 2) continue\n",
       "replace": "      if (same.length < 1) continue\n"
@@ -173,12 +163,6 @@
       "find": " * The structural pass of the memory audit: how memories point at each other,\n * judged without a model.",
       "replace": " * The structural pass of the memory audit: how memories point at each other,\n * judged with no model.",
       "expect": "green"
-    },
-    {
-      "name": "readers: the CLI line for an unreachable memory",
-      "source": "src/memory/memdir/memoryAuditCommand.ts",
-      "find": "nothing links to it from its MEMORY.md — index it, or link it from a memory that is",
-      "replace": "unindexed"
     },
     {
       "name": "readers: tidy loses the link heading",

@@ -69,8 +69,8 @@
     },
     {
       "name": "dream line: a global contradiction is not named",
-      "find": "      (f.kind === 'open-contradiction' && f.scope === 'global'),",
-      "replace": "      false,",
+      "find": "      (f.kind === 'open-contradiction' && f.scope === 'global') ||",
+      "replace": "      false ||",
       "source": "src/memory/autoDream/autoDream.ts"
     },
     {
@@ -112,8 +112,8 @@
     {
       "name": "dream gate: a lone private delete passes",
       "source": "src/memory/forkToolGate.ts",
-      "find": "      if (scope === 'private') privateDeletes.push(abs)\n",
-      "replace": ""
+      "find": "      if (scope === 'private' && obsoleteOnDisk(abs) === null) privateDeletes.push(abs)\n",
+      "replace": "      void 0\n"
     },
     {
       "name": "dream gate: an index may be deleted",
@@ -184,7 +184,7 @@
     {
       "name": "dream: the fork may not prune",
       "source": "src/memory/autoDream/autoDream.ts",
-      "find": "canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none' }),",
+      "find": "canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none', onRetire: r => retired.push(r) }),",
       "replace": "canUseTool: createMemoryCanUseTool(['global']),"
     },
     {

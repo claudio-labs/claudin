@@ -12,6 +12,23 @@ const files = (scope: AuditedFile['scope'], entries: Record<string, string>): Au
   Object.entries(entries).map(([path, content]) => ({ scope, path, content }))
 
 describe('findLinkFindings — broken links', () => {
+  test('a [[link]] matches a frontmatter name as well as a file stem', () => {
+    // The private memory is named `shared-rule` in a file of another stem: a team link to that name is still broken
+    const all = [
+      ...files('private', { '/r/m/MEMORY.md': '', '/r/m/feedback-rule.md': memory('shared-rule') }),
+      ...files('team', { '/r/m/team/MEMORY.md': '', '/r/m/team/t.md': memory('t', 'Gate on [[shared-rule]].') }),
+    ]
+    expect(findLinkFindings(all, DIRS)).toEqual([{ kind: 'broken-link', scope: 'team', path: '/r/m/team/t.md', target: '[[shared-rule]]' }])
+  })
+
+  test('an index link keeps its anchor off the target: a missing file with an anchor is still broken', () => {
+    const all = files('team', {
+      '/r/m/team/MEMORY.md': '- [Here](here.md#why) — h\n- [Gone](gone.md#why) — g\n',
+      '/r/m/team/here.md': memory('here'),
+    })
+    expect(findLinkFindings(all, DIRS)).toEqual([{ kind: 'broken-link', scope: 'team', path: '/r/m/team/MEMORY.md', target: 'gone.md#why' }])
+  })
+
   test('a team memory linking a private name is broken; the same link from a private memory resolves', () => {
     const all = [
       ...files('private', { '/r/m/MEMORY.md': '- [P](p.md) — p\n', '/r/m/p.md': memory('p', 'See [[t-note]] and [[mine]].'), '/r/m/mine.md': memory('mine') }),

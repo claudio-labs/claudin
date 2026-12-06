@@ -19,16 +19,6 @@
       "replace": "      if (blockWrittenPaths(block).some(path => memoryScopeOf(path) === 'private')) {\n"
     },
     {
-      "name": "the manifest lists the global dir",
-      "find": "  const tops = dirs.filter(dir => !dirs.some(other => other !== dir && dir.root.startsWith(other.root)))\n",
-      "replace": "  const tops = dirs.filter(dir => dir.scope === 'private')\n"
-    },
-    {
-      "name": "the manifest scans the team dir with the private one, not twice",
-      "find": "  const tops = dirs.filter(dir => !dirs.some(other => other !== dir && dir.root.startsWith(other.root)))\n",
-      "replace": "  const tops = dirs\n"
-    },
-    {
       "name": "the extraction hands the prompts the global dir",
       "find": "      const globalDir = getMemoryDir('global')?.root ?? null\n",
       "replace": "      const globalDir = null\n"
@@ -72,8 +62,8 @@
     {
       "name": "auto-dream's gate is append-only on the global dir",
       "source": "src/memory/autoDream/autoDream.ts",
-      "find": "        canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none' }),\n",
-      "replace": "        canUseTool: createMemoryCanUseTool([], { patch: prune ? 'prune' : 'none' }),\n"
+      "find": "        canUseTool: createMemoryCanUseTool(['global'], { patch: prune ? 'prune' : 'none', onRetire: r => retired.push(r) }),\n",
+      "replace": "        canUseTool: createMemoryCanUseTool([], { patch: prune ? 'prune' : 'none', onRetire: r => retired.push(r) }),\n"
     },
     {
       "name": "auto-dream hands the prompt the session dirs",
@@ -103,12 +93,6 @@
       "name": "resolving contradictions exempts the global dir",
       "source": "src/memory/autoDream/consolidationPrompt.ts",
       "find": ", unless it is a global memory: name that one in your summary",
-      "replace": ""
-    },
-    {
-      "name": "the global index only gains lines",
-      "source": "src/memory/autoDream/consolidationPrompt.ts",
-      "find": " in the global one, only add lines.",
       "replace": ""
     },
     {

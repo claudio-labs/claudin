@@ -43,7 +43,7 @@
     {
       "name": "FileReadTool notes the freshness of a memory of any directory",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "  if (memoryScopeOf(fullFilePath) !== null) {\n",
+      "find": "  if (memoryScope !== null) {\n",
       "replace": "  if (false) {\n"
     }
   ]
