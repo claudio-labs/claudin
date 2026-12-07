@@ -86,7 +86,6 @@ describe('invisible characters in team files', () => {
     const audit = await auditMemoryDirs(testMemoryDirs({ private: '/p', team: '/t' }), deps, '2026-10-23')
     expect(audit.findings.map(f => [f.kind, f.path])).toEqual([
       ['broken-link', '/t/MEMORY.md'],
-      ['unindexed', '/t/lost.md'],
     ])
     expect(auditFails(audit)).toBe(false)
   })

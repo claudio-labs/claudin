@@ -1,6 +1,6 @@
 /**
  * The memory format guard: what it refuses, what it lets through — the shapes
- * the extraction and dream forks write included — and the index-line advice.
+ * the extraction and dream forks write included — and the notes a write gets.
  *
  * The pure halves take the directories as arguments and carry most of it.
  * The wrappers resolve the session's private and team dirs, and are asserted
@@ -13,9 +13,9 @@ import {
   CATEGORY_FIELDS,
   checkMemoryFileFormat,
   checkMemoryFileFormatIn,
-  indexTextFromResponse,
+  descriptionNoteIn,
   memoryWriteNotes,
-  memoryIndexAdviceIn,
+  subjectNoteIn,
   type MemoryDirs,
 } from 'src/memory/memdir/memoryFormatGuard.js'
 import {
@@ -29,7 +29,7 @@ import { testMemoryDirs } from 'src/memory/memdir/__testutils__/memoryDirs.js'
 import { getPrivateMemPath } from 'src/memory/memdir/paths.js'
 import { getTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
 import { buildMemoryWriteRules } from 'src/memory/memdir/teamMemPrompts.js'
-import { applyPatchMemoryIndexAdvice } from 'src/tools/ApplyPatchTool/applyPatch.js'
+import { applyPatchMemoryNotes } from 'src/tools/ApplyPatchTool/applyPatch.js'
 
 const AUTO = '/repo/.claudin/memory/'
 const TEAM = '/repo/.claudin/memory/team/'
@@ -60,9 +60,8 @@ function fromTemplate(type: MemoryType, extra: string[] = [], body = FEEDBACK_BO
 }
 
 const check = (rel: string, content: string) => checkMemoryFileFormatIn(DIRS, `${AUTO}${rel}`, content)
-/** The index-line note alone, as the write tools get it (memoryWriteNotes). */
-const indexNote = (path: string, pending?: ReadonlyMap<string, string>) =>
-  memoryWriteNotes(path, { content: null, isNew: true, indexNote: true }, pending).index
+/** A memory whose description is `description`. */
+const withDescription = (description: string) => fromTemplate('feedback').replace('this project never uses default exports', description)
 
 describe('checkMemoryFileFormatIn — what it lets through', () => {
   test('the template fills every placeholder', () => {
@@ -249,10 +248,9 @@ describe('checkMemoryFileFormatIn — the global dir', () => {
     expect(checkMemoryFileFormatIn(DIRS, `${AUTO}me.md`, fromTemplate('user'))).toBeNull()
   })
 
-  test('the index advice points at the global index', () => {
-    const note = memoryIndexAdviceIn(GDIRS, `${GLOBAL}user-language.md`, () => null)?.message
-    expect(note).toContain('`user-language.md` is not in the global memory index yet')
-    expect(note).toContain(`to \`${GLOBAL}MEMORY.md\``)
+  test('a global memory gets the description note too', () => {
+    const note = descriptionNoteIn(GDIRS, `${GLOBAL}user-language.md`, { content: withDescription('y'.repeat(200)), isNew: true })
+    expect(note).toContain("`user-language.md`'s `description:` is its line in the memory index")
   })
 })
 
@@ -327,12 +325,14 @@ describe('checkMemoryFileFormatIn — what it ignores', () => {
     expect(checkMemoryFileFormatIn(DIRS, '/repo/.claudin/memory-old/x.md', 'body\n')).toBeNull()
   })
 
-  test('a category applies only directly inside its subdirectory of the team dir', () => {
-    // Nested one level deeper, or a private dir that happens to be called
-    // `decisions`: the frontmatter rules still apply, the decision fields do not.
-    expect(check('team/decisions/sub/x.md', fromTemplate('project'))).toBeNull()
-    expect(check('team/notes/decisions/x.md', fromTemplate('project'))).toBeNull()
-    expect(check('decisions/x.md', fromTemplate('project'))).toBeNull()
+  test('a category applies only directly inside its subdirectory of the team dir, or of a team subject', () => {
+    // Nested one level deeper, or in a private dir that happens to be called
+    // `decisions`: no index lists it there, so it is refused for its place,
+    // never held to the decision fields (isListedPlace)
+    expect(check('team/decisions/sub/x.md', fromTemplate('project'))).toContain('sits where no index lists it')
+    expect(check('decisions/x.md', fromTemplate('project'))).toContain('sits where no index lists it')
+    // `notes/` is a subject (derivedIndex.ts), whose decisions/ is a category
+    expect(check('team/notes/decisions/x.md', fromTemplate('project'))).toContain('is a team decision memory')
   })
 })
 
@@ -349,52 +349,68 @@ describe('CATEGORY_FIELDS matches the TEAM_CATEGORIES text', () => {
   })
 })
 
-describe('memoryIndexAdviceIn', () => {
-  const advise = (rel: string, index: string | null) =>
-    memoryIndexAdviceIn(DIRS, `${AUTO}${rel}`, () => index)?.message ?? null
+// The description is the memory's line in its index (derivedIndex.ts): no
+// note ever asks for an index line, and a new memory whose description runs
+// past the cut is told where its gist goes.
+describe('descriptionNoteIn', () => {
+  const note = (rel: string, content: string | null, isNew = true) => descriptionNoteIn(DIRS, `${AUTO}${rel}`, { content, isNew })
 
-  test('a private memory the index does not list, or with no index at all', () => {
-    for (const index of [null, '- [Other](other.md) — hook\n']) {
-      const note = advise('uses-pnpm.md', index)
-      expect(note).toContain('`uses-pnpm.md` is not in the private memory index yet')
-      expect(note).toContain(`add \`- [Title](uses-pnpm.md) — one-line hook\``)
-      expect(note).toContain(`to \`${AUTO}MEMORY.md\``)
-    }
+  test('a new memory whose description runs past the cut gets the note, with its length', () => {
+    const text = note('uses-pnpm.md', withDescription('x'.repeat(101)))
+    expect(text).toContain("`uses-pnpm.md`'s `description:` is its line in the memory index, cut at 100 characters — this one is 101")
+    expect(text).toContain('Put the gist first')
+    expect(note('team/decisions/drop-cache.md', withDescription('x'.repeat(200)))).toContain('`decisions/drop-cache.md`')
   })
 
-  test('a listed memory gets nothing — plain, `./`, or with an anchor', () => {
-    expect(advise('uses-pnpm.md', '- [Uses pnpm](uses-pnpm.md) — never npm\n')).toBeNull()
-    expect(advise('uses-pnpm.md', '- [Uses pnpm](./uses-pnpm.md) — never npm\n')).toBeNull()
-    expect(advise('uses-pnpm.md', '- [Uses pnpm](uses-pnpm.md#why) — never npm\n')).toBeNull()
+  test('one at the cut, an existing file, an unknown content, an index or a file outside memory gets none', () => {
+    expect(note('uses-pnpm.md', withDescription('x'.repeat(100)))).toBeNull()
+    expect(note('uses-pnpm.md', withDescription('x'.repeat(200)), false)).toBeNull()
+    expect(note('uses-pnpm.md', null)).toBeNull()
+    expect(note('MEMORY.md', withDescription('x'.repeat(200)))).toBeNull()
+    expect(descriptionNoteIn(DIRS, '/repo/src/x.md', { content: withDescription('x'.repeat(200)), isNew: true })).toBeNull()
+  })
+})
+
+// The team files its knowledge by subject (derivedIndex.ts): a subject holds
+// its own decisions/, bugs/ and docs/, and its index is never on disk.
+describe('team subjects', () => {
+  const decision = fromTemplate('project', ['scope: providers', 'impact: functional'], DECISION_BODY)
+
+  test("a decision in a subject's decisions/ is a team decision, held to the same fields", () => {
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/decisions/native-wire.md`, decision)).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/decisions/native-wire.md`, fromTemplate('project', [], DECISION_BODY))).toContain(
+      'is a team decision memory, and it lacks `scope:`',
+    )
+    // Deeper than a subject is no category, and no index lists it
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}providers/deep/decisions/x.md`, fromTemplate('project'))).toContain('sits where no index lists it')
   })
 
-  test('a link whose name merely ends the same way does not count', () => {
-    expect(advise('pnpm.md', '- [Uses pnpm](uses-pnpm.md) — never npm\n')).not.toBeNull()
+  test("a MEMORY.md written into a subject is refused: its index is derived", () => {
+    const refusal = checkMemoryFileFormatIn(DIRS, `${TEAM}providers/MEMORY.md`, '- [A](a.md) — x\n')
+    expect(refusal).toContain('is the index of a team subject, which is derived from the `description:` of each memory')
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}MEMORY.md`, '- [A](a.md) — x\n')).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${TEAM}decisions/MEMORY.md`, 'x\n')).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${AUTO}MEMORY.md`, 'x\n')).toBeNull()
   })
 
-  test('a team category memory is linked with its subdirectory, under its section', () => {
-    const note = advise('team/decisions/drop-cache.md', '## Decisions\n- [Other](decisions/other.md) — x\n')
-    expect(note).toContain('`decisions/drop-cache.md` is not in the team memory index yet')
-    expect(note).toContain(`under the \`## Decisions\` section of \`${TEAM}MEMORY.md\``)
-    expect(advise('team/decisions/drop-cache.md', '- [Drop](decisions/drop-cache.md) — x\n')).toBeNull()
-    // The same name at the team root is another file.
-    expect(advise('team/decisions/drop-cache.md', '- [Drop](drop-cache.md) — x\n')).not.toBeNull()
+  test('a new team memory at the root, while the team has subjects, is pointed at them', () => {
+    const write = { content: fromTemplate('project'), isNew: true }
+    const note = subjectNoteIn(DIRS, `${TEAM}census-x.md`, write, ['benches', 'censuses'])
+    expect(note).toContain('`census-x.md` is filed at the team root, and the team files its knowledge by subject: `benches/`, `censuses/`.')
+    expect(subjectNoteIn(DIRS, `${TEAM}decisions/x.md`, write, ['censuses'])).toContain('`decisions/x.md` is filed at the team root')
+    // Already in a subject, no subject at all, an update, or a private memory: none
+    expect(subjectNoteIn(DIRS, `${TEAM}censuses/census-x.md`, write, ['censuses'])).toBeNull()
+    expect(subjectNoteIn(DIRS, `${TEAM}census-x.md`, write, [])).toBeNull()
+    expect(subjectNoteIn(DIRS, `${TEAM}census-x.md`, { ...write, isNew: false }, ['censuses'])).toBeNull()
+    expect(subjectNoteIn(DIRS, `${AUTO}census-x.md`, write, ['censuses'])).toBeNull()
   })
+})
 
-  test('each directory is judged by its own index', () => {
-    const seen: string[] = []
-    const record = (path: string) => {
-      seen.push(path)
-      return null
-    }
-    memoryIndexAdviceIn(DIRS, `${TEAM}x.md`, record)
-    memoryIndexAdviceIn(DIRS, `${AUTO}x.md`, record)
-    expect(seen).toEqual([`${TEAM}MEMORY.md`, `${AUTO}MEMORY.md`])
-  })
-
-  test('an index or a file outside memory gets nothing', () => {
-    expect(advise('MEMORY.md', null)).toBeNull()
-    expect(memoryIndexAdviceIn(DIRS, '/repo/src/x.md', () => null)).toBeNull()
+describe('obsolete:', () => {
+  test('a reason is required; with one, any memory may carry it', () => {
+    const marked = (value: string) => fromTemplate('feedback').replace('type: feedback', `type: feedback\nobsolete: ${value}`)
+    expect(checkMemoryFileFormatIn(DIRS, `${AUTO}feedback-x.md`, marked('the flag was removed in #300'))).toBeNull()
+    expect(checkMemoryFileFormatIn(DIRS, `${AUTO}feedback-x.md`, marked('""'))).toContain('`obsolete:` gives no reason')
   })
 })
 
@@ -415,11 +431,10 @@ describe('the wrappers, on the session dirs', () => {
     expect(refusal).toContain('\n\nThe rules for memory files:\n\n')
   })
 
-  test('the advice reads the index on disk, and a line the call adds to it', () => {
-    const index = join(getPrivateMemPath(), 'MEMORY.md')
-    expect(indexNote(probe())).toContain('memory-format-guard-probe.md')
-    const pending = new Map([[index, '- [Probe](memory-format-guard-probe.md) — hook']])
-    expect(indexNote(probe(), pending)).toBeNull()
+  test('the notes of a new memory never ask for an index line', () => {
+    const notes = memoryWriteNotes(probe(), { content: fromTemplate('feedback'), isNew: true })
+    expect(notes.join('\n')).not.toContain('index yet')
+    expect(memoryWriteNotes(probe(), { content: withDescription('z'.repeat(180)), isNew: true })[0]).toContain('cut at 100 characters')
   })
 })
 
@@ -428,100 +443,22 @@ function addPatch(path: string, content: string, ...more: string[]): string {
   return ['*** Begin Patch', `*** Add File: ${path}`, ...added, ...more, '*** End Patch'].join('\n')
 }
 
-describe("the Patch tool's advice (applyPatchMemoryIndexAdvice)", () => {
+describe("the Patch tool's advice (applyPatchMemoryNotes)", () => {
   const probe = () => join(getPrivateMemPath(), 'memory-format-guard-probe.md')
-  const indexHunk = () => [
-    `*** Update File: ${join(getPrivateMemPath(), 'MEMORY.md')}`,
-    '@@',
-    '+- [Probe](memory-format-guard-probe.md) — hook',
-  ]
 
-  test('a memory the patch adds without its index line gets the note', () => {
-    const advice = applyPatchMemoryIndexAdvice({ patchText: addPatch(probe(), fromTemplate('feedback')) })
-    expect(advice?.message).toContain('`memory-format-guard-probe.md` is not in the private memory index yet')
-  })
-
-  test('the index line in the same patch counts', () => {
-    const patchText = addPatch(probe(), fromTemplate('feedback'), ...indexHunk())
-    expect(applyPatchMemoryIndexAdvice({ patchText })).toBeNull()
+  test('a memory the patch adds gets no index-line note, and a long description gets its note', () => {
+    expect(applyPatchMemoryNotes({ patchText: addPatch(probe(), fromTemplate('feedback')) })?.message ?? '').not.toContain('index yet')
+    expect(applyPatchMemoryNotes({ patchText: addPatch(probe(), withDescription('w'.repeat(170))) })?.message).toContain(
+      "`memory-format-guard-probe.md`'s `description:` is its line in the memory index",
+    )
   })
 
   test('an Add the guard will refuse gets no note: its refusal carries the rules', () => {
-    expect(applyPatchMemoryIndexAdvice({ patchText: addPatch(probe(), 'no frontmatter\n') })).toBeNull()
+    expect(applyPatchMemoryNotes({ patchText: addPatch(probe(), 'no frontmatter\n') })).toBeNull()
   })
 
   test('a patch that touches no memory file gets nothing', () => {
-    expect(applyPatchMemoryIndexAdvice({ patchText: addPatch('/repo/src/a.ts', 'export const a = 1\n') })).toBeNull()
-  })
-
-  test("a Write of the index beside the patch counts: it runs after the patch's advice", () => {
-    const patchText = addPatch(probe(), fromTemplate('feedback'))
-    const sibling = {
-      input: { file_path: join(getPrivateMemPath(), 'MEMORY.md'), content: '- [Probe](memory-format-guard-probe.md) — hook\n' },
-    }
-    expect(applyPatchMemoryIndexAdvice({ patchText }, [{ input: { patchText } }, sibling] as never)).toBeNull()
-  })
-})
-
-// advise runs before the calls after it: a memory file and its index line
-// written side by side in one response are only both on disk once the
-// response has run (the 2026-09-29 memory-write check: every session wrote
-// them in one response, and the note fired anyway until this counted).
-describe('the rest of the response (indexTextFromResponse)', () => {
-  const INDEX = `${AUTO}MEMORY.md`
-  const LINE = '- [Uses pnpm](uses-pnpm.md) — never npm'
-
-  test('reads a Write, an Edit and the lines a Patch adds to an index, by shape', () => {
-    const patch = ['*** Begin Patch', `*** Update File: ${TEAM}MEMORY.md`, '@@', ' ## Decisions', '+- [Drop](decisions/drop.md) — x', '*** End Patch'].join('\n')
-    const pending = indexTextFromResponse(
-      [
-        { input: { file_path: INDEX, content: `${LINE}\n` } },
-        { input: { file_path: INDEX, old_string: 'a', new_string: '- [B](b.md) — y' } },
-        { input: { patchText: patch } },
-      ],
-      '/',
-    )
-    expect(pending.get(INDEX)).toContain(LINE)
-    expect(pending.get(INDEX)).toContain('- [B](b.md) — y')
-    expect(pending.get(`${TEAM}MEMORY.md`)).toContain('- [Drop](decisions/drop.md) — x')
-    expect(pending.get(`${TEAM}MEMORY.md`)).not.toContain('## Decisions')
-  })
-
-  test('ignores what is not an index, a deleted file, and a call with no text', () => {
-    const patch = ['*** Begin Patch', `*** Delete File: ${INDEX}`, `*** Add File: ${AUTO}uses-pnpm.md`, '+---', '*** End Patch'].join('\n')
-    const pending = indexTextFromResponse(
-      [
-        { input: { file_path: `${AUTO}uses-pnpm.md`, content: LINE } },
-        { input: { patchText: patch } },
-        { input: { command: `echo '${LINE}' >> ${INDEX}` } },
-        { input: null },
-      ],
-      '/',
-    )
-    expect([...pending.keys()]).toEqual([])
-  })
-
-  test("a Patch's relative index path resolves against the working directory", () => {
-    const patch = ['*** Begin Patch', '*** Add File: .claudin/memory/MEMORY.md', `+${LINE}`, '*** End Patch'].join('\n')
-    expect([...indexTextFromResponse([{ input: { patchText: patch } }], '/repo').keys()]).toEqual([INDEX])
-  })
-
-  test('the lines of a section moved onto an index count for that index', () => {
-    const patch = ['*** Begin Patch', `*** Update File: ${AUTO}draft.md`, `*** Move to: ${INDEX}`, '@@', `+${LINE}`, '*** End Patch'].join('\n')
-    expect(indexTextFromResponse([{ input: { patchText: patch } }], '/').get(INDEX)).toContain(LINE)
-  })
-
-  test('the Write advice counts an index line the same response writes', () => {
-    const memory = join(getPrivateMemPath(), 'memory-format-guard-probe.md')
-    const index = join(getPrivateMemPath(), 'MEMORY.md')
-    const response = [
-      { input: { file_path: memory, content: fromTemplate('feedback') } },
-      { input: { file_path: index, content: '- [Probe](memory-format-guard-probe.md) — hook\n' } },
-    ]
-    expect(indexNote(memory, indexTextFromResponse(response, '/'))).toBeNull()
-    // The same index written for another file does not count.
-    const other = [response[0]!, { input: { file_path: index, content: '- [Other](other.md) — x\n' } }]
-    expect(indexNote(memory, indexTextFromResponse(other, '/'))).toContain('memory-format-guard-probe.md')
+    expect(applyPatchMemoryNotes({ patchText: addPatch('/repo/src/a.ts', 'export const a = 1\n') })).toBeNull()
   })
 })
 
@@ -534,19 +471,19 @@ describe('the write paths consult the guard', () => {
   test('Write, Edit (creating or changing a file), Patch (add, update, move) and the staged rewrite', () => {
     const write = source('../../tools/FileWriteTool/FileWriteTool.ts')
     expect(write).toContain('checkMemoryFileFormat(fullFilePath, content)')
-    expect(write).toContain('indexTextFromResponse(context.responseToolUses, getCwd())')
+    expect(write).toContain('notesToAdvice(memoryWriteNotes(path, { content, isNew: !getFsImplementation().existsSync(path) }))')
 
     const edit = source('../../tools/FileEditTool/FileEditTool.ts')
     expect(edit).toContain('const formatError = checkMemoryFileFormat(fullFilePath, content)')
     expect(edit.split('return memoryFormatVerdict(fullFilePath, new_string)')).toHaveLength(3)
     expect(edit).toContain('const verdict = memoryFormatVerdict(\n      fullFilePath,\n      applyEditToFile(')
-    expect(edit).toContain('indexTextFromResponse(context.responseToolUses, getCwd())')
+    expect(edit).toContain('notesToAdvice(memoryWriteNotes(path, { content, isNew: creates && onDisk === null }))')
 
     const patch = source('../../tools/ApplyPatchTool/applyPatch.ts')
     expect(patch).toContain('const formatError = checkMemoryFileFormat(absPath, newContent)')
     expect(patch).toContain('const formatError = checkMemoryFileFormat(movePath ?? absPath, text)')
     expect(source('../../tools/ApplyPatchTool/ApplyPatchTool.ts')).toContain(
-      'return applyPatchMemoryIndexAdvice(input, context.responseToolUses)',
+      'return applyPatchMemoryNotes(input)',
     )
 
     expect(source('../../tools/shared/stagedWrite/stagedWrite.ts')).toContain(

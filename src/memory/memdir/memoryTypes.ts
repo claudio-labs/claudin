@@ -10,7 +10,7 @@
  * and the format guard render from.
  */
 
-import { basename, dirname } from 'path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'path'
 
 export const MEMORY_TYPES = [
   'user',
@@ -139,6 +139,48 @@ export function teamCategoryForPath(
 }
 
 /**
+ * The subject a team memory file is filed under — `<team>/<subject>/…`, a
+ * subdirectory of the team dir that is not a category — or null for a file
+ * at the team root or in a root category. A subject holds everything about
+ * itself, its own `decisions/`, `bugs/` and `docs/` included, and its index
+ * is derived (derivedIndex.ts). Pure, like teamCategoryForPath.
+ */
+export function teamSubjectOf(teamRoot: string, filePath: string): string | null {
+  const rel = relative(teamRoot, filePath)
+  if (rel.startsWith('..') || isAbsolute(rel)) return null
+  const parts = rel.split(sep)
+  if (parts.length < 2) return null
+  const subject = parts[0]!
+  return TEAM_CATEGORIES.some(category => category.dir === subject) ? null : subject
+}
+
+/**
+ * Whether `filePath` sits directly in `category`'s directory of the team
+ * dir, or of one of its subjects: `<team>/decisions/x.md` or
+ * `<team>/<subject>/decisions/x.md`.
+ */
+export function isInTeamCategory(teamRoot: string, filePath: string, category: TeamCategory): boolean {
+  const parent = dirname(filePath)
+  if (parent === join(teamRoot, category.dir)) return true
+  const subject = teamSubjectOf(teamRoot, filePath)
+  return subject !== null && parent === join(teamRoot, subject, category.dir)
+}
+
+/**
+ * Whether an index lists a memory at `parts`, its path relative to its
+ * directory split on the separator: the directory's own files, and in the
+ * team dir also a category's, a subject's and a subject category's
+ * (derivedIndex.ts). A memory anywhere else is in no index, and with every
+ * index derived nothing would ever bring it into context.
+ */
+export function isListedPlace(team: boolean, parts: readonly string[]): boolean {
+  if (parts.length === 1) return true
+  if (!team) return false
+  const isCategory = (dir: string | undefined) => TEAM_CATEGORIES.some(category => category.dir === dir)
+  return parts.length === 2 || (parts.length === 3 && !isCategory(parts[0]) && isCategory(parts[1]))
+}
+
+/**
  * One dense line per category, for the system prompt. `teamDir` is shown on
  * the first entry so the model sees the absolute location once.
  */
@@ -186,11 +228,24 @@ export function renderTeamCategoriesXml(): string[] {
   lines.push(
     '</categories>',
     '',
-    `Index lines for a categorized memory go in the team \`MEMORY.md\` under \`${TEAM_CATEGORIES.map(c => `## ${c.section}`).join('`, `')}\` — create the section if it does not exist — with the subdirectory in the link: \`- [Title](bugs/file.md) — hook\`.`,
+    INDEX_LINE_RULE,
     '',
   )
   return lines
 }
+
+/**
+ * How a memory reaches its index, said once for every prompt that writes
+ * memory: nobody writes an index line, the index derives it from the
+ * memory's `description:` (derivedIndex.ts).
+ */
+/** The cut of a derived index line's description (derivedIndex.ts), and what every prompt asks of a `description:`. */
+export const INDEX_DESCRIPTION_CHARS = 100
+
+/** What a curated index line is asked to stay under; past it, the dream shortens it. */
+export const INDEX_LINE_CHARS = 150
+
+export const INDEX_LINE_RULE = `No memory needs an index line: each \`MEMORY.md\` lists its memories from their \`description:\`, so write that as one line, the gist first, under ~${INDEX_DESCRIPTION_CHARS} characters. A \`MEMORY.md\` keeps only what is curated — a grouping, a section heading — never a memory's content.`
 
 /**
  * Where each type of memory goes — stated here, and only here. Both system

@@ -50,14 +50,12 @@ describe('buildMemoryTidyPrompt — audit findings', () => {
   test('link findings are listed for review under one report heading', () => {
     const prompt = buildMemoryTidyPrompt(DIRS, [
       { kind: 'broken-link', scope: 'team', path: `${TEAM_ROOT}/a.md`, target: '[[mine]]' },
-      { kind: 'unindexed', scope: 'team', path: `${TEAM_ROOT}/lost.md` },
       { kind: 'duplicate-name', scope: 'private', path: `${PRIVATE_ROOT}/b.md`, name: 'same' },
     ])
     expect(prompt).toContain(`- Link \`[[mine]]\` reaches no memory its readers have: \`${TEAM_ROOT}/a.md\``)
-    expect(prompt).toContain(`- Nothing links to it from its \`MEMORY.md\`: \`${TEAM_ROOT}/lost.md\``)
     expect(prompt).toContain(`- Shares \`name: same\` with another memory: \`${PRIVATE_ROOT}/b.md\``)
     const report = prompt.slice(prompt.indexOf('## Step 5'))
-    expect(report.match(/\*\*Links and index, for review\*\*/g)).toHaveLength(1)
+    expect(report.match(/\*\*Links and names, for review\*\*/g)).toHaveLength(1)
   })
 })
 
@@ -182,7 +180,15 @@ describe('buildMemoryTidyPrompt', () => {
     const prompt = buildMemoryTidyPrompt(DIRS, [
       { kind: 'near-duplicate', scope: 'team', path: `${TEAM_ROOT}/a.md`, other: { scope: 'team', path: `${TEAM_ROOT}/b.md` }, score: 0.6 },
       { kind: 'oversize', scope: 'private', path: `${PRIVATE_ROOT}/big.md`, bytes: 13_000 },
+      { kind: 'code-drift', scope: 'team', path: `${TEAM_ROOT}/c.md`, missing: ['src/gone.ts'] },
+      { kind: 'obsolete', scope: 'team', path: `${TEAM_ROOT}/o.md`, reason: 'superseded' },
+      { kind: 'misplaced', scope: 'private', path: `${PRIVATE_ROOT}/feedback-cover.md`, reason: 'cross-project' },
+      { kind: 'index-over-cap', scope: 'team', path: `${TEAM_ROOT}/MEMORY.md`, bytes: 24_977, lines: 199, shortened: 0, near: true },
     ])
+    expect(prompt).toContain(`- Cites \`src/gone.ts\`, which the repository no longer has: \`${TEAM_ROOT}/c.md\``)
+    expect(prompt).toContain(`- Marked \`obsolete:\` (superseded): \`${TEAM_ROOT}/o.md\``)
+    expect(prompt).toContain(`- A private feedback citing nothing of this project, perhaps one for the global dir: \`${PRIVATE_ROOT}/feedback-cover.md\``)
+    expect(prompt).toContain(`- Index near its cap (199 lines, 24977 bytes as it loads): \`${TEAM_ROOT}/MEMORY.md\``)
     expect(prompt).toContain(`- Reads like \`${TEAM_ROOT}/b.md\` (team, score 0.6): \`${TEAM_ROOT}/a.md\``)
     expect(prompt).toContain('except a near-duplicate pair, which is a candidate for Step 2 like any other')
     expect(prompt).toContain('The near-duplicate pairs the audit found above — the first to check')

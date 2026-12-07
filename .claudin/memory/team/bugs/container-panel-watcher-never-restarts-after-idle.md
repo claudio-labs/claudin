@@ -1,6 +1,6 @@
 ---
 name: container-panel-watcher-never-restarts-after-idle
-description: The footer's docker panel stopped its `docker events` watcher after 60 min with no user input and nothing restarted it for the rest of the REPL mount — new stacks never got the 󰡨 icon, old rows froze; FIXED 2026-12-05 on branch fix/container-panel-idle-restart (restart on next input); plain `docker run` containers never show, by design
+description: Docker footer panel never restarted after 60 min idle (no 󰡨 icon) — fixed 12-05 on fix/container-panel-idle-restart
 type: project
 paths:
   - "src/containers/hooks/useContainerStatus.ts"

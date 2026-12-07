@@ -299,6 +299,9 @@ describe('countMemoryFiles', () => {
   writeFileSync(join(root, 'team', 'MEMORY.md'), '- team index\n')
   writeFileSync(join(root, 'team', 'b.md'), 'b\n')
   writeFileSync(join(root, 'team', 'bugs', 'c.md'), 'c\n')
+  mkdirSync(join(root, 'team', 'providers', 'decisions'), { recursive: true })
+  writeFileSync(join(root, 'team', 'providers', 'd.md'), 'd\n')
+  writeFileSync(join(root, 'team', 'providers', 'decisions', 'e.md'), 'e\n')
 
   test('counts top-level .md files only by default, minus the index', async () => {
     // The private dir's count must exclude team/ — that is the whole reason
@@ -306,8 +309,8 @@ describe('countMemoryFiles', () => {
     expect(await countMemoryFiles(root)).toBe(1)
   })
 
-  test('recursive counts the category subdirectories, still minus indexes', async () => {
-    expect(await countMemoryFiles(join(root, 'team'), { recursive: true })).toBe(2)
+  test('recursive counts the category subdirectories and the subjects, still minus indexes', async () => {
+    expect(await countMemoryFiles(join(root, 'team'), { recursive: true })).toBe(4)
   })
 
   test('a missing directory counts as empty', async () => {

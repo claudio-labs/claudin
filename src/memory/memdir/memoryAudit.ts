@@ -17,16 +17,18 @@
  * digest — so none of them scans on its own. The core is pure over the files
  * it is handed; readMemoryFiles is the thin I/O shell.
  */
-import { type Dirent, readdirSync, readFileSync } from 'fs'
+import { type Dirent, existsSync, readdirSync, readFileSync } from 'fs'
 import { readdir, readFile } from 'fs/promises'
 import { basename, join, relative } from 'path'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { findHiddenText } from 'src/memory/memdir/hiddenText.js'
 import { expiresOf, isExpired, localDay } from 'src/memory/memdir/memoryExpires.js'
-import { findHygieneFindings, type HygieneFinding } from 'src/memory/memdir/memoryHygiene.js'
+import { type CodeContext, findHygieneFindings, type HygieneFinding } from 'src/memory/memdir/memoryHygiene.js'
+import { topLevelDirs } from 'src/memory/memdir/memoryFacts.js'
 import { findLinkFindings, type LinkFinding } from 'src/memory/memdir/memoryLinks.js'
 import { ENTRYPOINT_NAME, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { scanForSecrets } from 'src/memory/memdir/secretScanner.js'
+import { getProjectRoot } from 'src/platform/bootstrap/state.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 
@@ -179,15 +181,26 @@ export function readMemoryFilesSync(dirs: readonly MemoryDir[]): AuditedFile[] {
   return files
 }
 
+/** Where the session's repository is, for the code a memory cites (memoryHygiene.ts `code-drift`). */
+export function codeContextOf(repoRoot: string = getProjectRoot()): CodeContext {
+  return { repoRoot, topDirs: topLevelDirs(repoRoot), exists: existsSync }
+}
+
 /** The hygiene findings alone (memoryHygiene.ts), for the dream's digest and end-of-run line. */
-export async function auditHygiene(dirs: readonly MemoryDir[]): Promise<HygieneFinding[]> {
-  return findHygieneFindings(await readMemoryFiles(dirs), dirs)
+export async function auditHygiene(dirs: readonly MemoryDir[], code: CodeContext = codeContextOf()): Promise<HygieneFinding[]> {
+  return findHygieneFindings(await readMemoryFiles(dirs), dirs, code)
+}
+
+/** The structural findings (memoryLinks.ts) across `dirs`, for the dream digest. */
+export async function auditLinks(dirs: readonly MemoryDir[]): Promise<LinkFinding[]> {
+  return findLinkFindings(await readMemoryFiles(dirs), dirs)
 }
 
 export async function auditMemoryDirs(
   dirs: readonly MemoryDir[],
   deps: MemoryAuditDeps = defaultDeps,
   today: string = localDay(),
+  code?: CodeContext,
 ): Promise<MemoryAudit> {
   const files = await readMemoryFiles(dirs, deps)
   return {
@@ -197,7 +210,7 @@ export async function auditMemoryDirs(
       ...findHiddenTextFiles(files),
       ...findExpiredMemories(files, today),
       ...findLinkFindings(files, dirs),
-      ...findHygieneFindings(files, dirs),
+      ...findHygieneFindings(files, dirs, code),
     ],
   }
 }

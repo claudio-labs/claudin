@@ -8,7 +8,7 @@
  */
 import { existsSync } from 'fs'
 import { join } from 'path'
-import { auditFails, auditMemoryDirs, type MemoryAudit } from 'src/memory/memdir/memoryAudit.js'
+import { auditFails, auditMemoryDirs, codeContextOf, type MemoryAudit } from 'src/memory/memdir/memoryAudit.js'
 import { getMemoryDirs, type MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME } from 'src/memory/memdir/memoryScopes.js'
 import { committedTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
@@ -45,18 +45,24 @@ function findingLine(finding: MemoryAudit['findings'][number], cwd: string): str
       return `${path}: expired ${finding.expires} — re-verify it, then move the date or remove the memory`
     case 'broken-link':
       return `${path}: link ${finding.target} reaches no memory its readers have`
-    case 'unindexed':
-      return `${path}: nothing links to it from its MEMORY.md — index it, or link it from a memory that is`
     case 'duplicate-name':
       return `${path}: name "${finding.name}" is shared with another memory in its directory`
     case 'near-duplicate':
       return `${path}: reads like ${relativeIfInside(finding.other.path, cwd)} (${finding.other.scope}, score ${finding.score}) — one fact twice? merge them`
-    case 'misplaced-type':
-      return `${path}: a user memory outside the global dir — /memory sort moves it`
+    case 'misplaced':
+      return finding.reason === 'user-type'
+        ? `${path}: a user memory outside the global dir — /memory sort moves it`
+        : `${path}: a private feedback citing nothing of this project — the dream moves it to the global dir if it holds in any repository`
     case 'open-contradiction':
       return `${path}: contradicts ${finding.targets.join(', ')} — reconcile them, then remove the key`
     case 'index-over-cap':
-      return `${path}: ${finding.lines} lines, ${finding.bytes} bytes — over the index cap${finding.shortened ? `, ${finding.shortened} entries load without their hook` : ''}`
+      return `${path}: ${finding.lines} lines, ${finding.bytes} bytes as it loads — ${finding.near ? 'near' : 'over'} the index cap${finding.shortened ? `, ${finding.shortened} entries load without their hook` : ''}`
+    case 'code-drift':
+      return `${path}: cites ${finding.missing.map(p => `\`${p}\``).join(', ')}, which the repository no longer has — re-verify it, then fix it or retire it`
+    case 'obsolete':
+      return `${path}: marked obsolete (${finding.reason}) — ${finding.scope === 'global' ? 'delete it when you agree: no dream prunes the global dir' : 'the next dream deletes it'}`
+    case 'fixed-bug':
+      return `${path}: a bug that says it is fixed — the next dream folds its lesson into what it supports and deletes it`
     case 'oversize':
       return `${path}: ${Math.round(finding.bytes / 1024)} KB, read whole on every recall — keep the rule short, link the history`
   }
@@ -101,7 +107,8 @@ export async function memoryAuditHandler(options: MemoryAuditOptions): Promise<n
     const gitRoot = findCanonicalGitRoot(getCwd())
     const committed = gitRoot === null ? null : committedTeamMemPath(gitRoot)
     const dirs = auditDirsFor(getMemoryDirs(), committed !== null && existsSync(committed) ? committed : null)
-    const audit = dirs.length === 0 ? null : await auditMemoryDirs(dirs)
+    // The code a memory cites is looked for in the repository the audit runs in
+    const audit = dirs.length === 0 ? null : await auditMemoryDirs(dirs, undefined, undefined, gitRoot === null ? undefined : codeContextOf(gitRoot))
     const { output, exitCode } = formatMemoryAudit(audit, getCwd(), options)
     // biome-ignore lint/suspicious/noConsole:: intentional console output
     console.log(output)

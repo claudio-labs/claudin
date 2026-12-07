@@ -5,6 +5,7 @@ import { join } from 'path'
 
 import { buildMemoryLines } from 'src/memory/memdir/memdir.js'
 import {
+  INDEX_LINE_RULE,
   MEMORY_FRONTMATTER_EXAMPLE,
   MEMORY_TYPES,
   parseMemoryType,
@@ -122,10 +123,11 @@ describe('buildCombinedMemoryPrompt (private + team)', () => {
   test('renders every team category once, from the table', () => {
     for (const category of TEAM_CATEGORIES) {
       expect(text).toContain(`${category.dir}/\` — `)
-      expect(text).toContain(`## ${category.section}`)
     }
     expect(text).toContain('stays at the team root')
-    expect(text).toContain('`- [Title](bugs/file.md) — hook`')
+    // Nobody writes an index line: the index derives it (derivedIndex.ts)
+    expect(text).toContain(INDEX_LINE_RULE)
+    expect(text).not.toContain('- [Title](')
   })
 
   test('carries the decisions bar: impact class, why outside the diff, teammate line', () => {
@@ -174,25 +176,24 @@ describe('buildLeanCombinedMemoryPrompt (the v2 text)', () => {
     expect(text).toMatch(/verify a memory against the current state/)
   })
 
-  test('keeps every team category, its index section and the decisions bar', () => {
+  test('keeps every team category, the index rule and the decisions bar', () => {
     for (const category of TEAM_CATEGORIES) {
       // The prompt says the subdirectory exists; its rules come with a write.
       expect(text).toContain(`\`${category.dir}/\``)
       expect(rules).toContain(`${category.dir}/\` — `)
-      expect(rules).toContain(`## ${category.section}`)
       // The one-liner, not the full prompt's longer line.
       expect(rules).toContain(category.lean)
     }
+    expect(rules).toContain(INDEX_LINE_RULE)
     expect(rules).toContain('stays at the team root')
     expect(rules).toContain('impact: structural | functional | rejected')
     expect(rules).toContain('**What changes for a teammate:**')
   })
 
-  test('keeps remember/forget, `paths:`, the index cap and the secrets rule', () => {
+  test('keeps remember/forget, `paths:` and the secrets rule', () => {
     expect(text).toContain('asks you to remember')
     expect(text).toContain('forget')
     expect(received).toContain('`paths:`')
-    expect(received).toContain('truncated')
     expect(text).toContain('NEVER put secrets in team memory')
   })
 })
@@ -224,39 +225,39 @@ describe('TEAM_CATEGORIES', () => {
         `<when_not_to_save>${category.whenNotToSave}</when_not_to_save>`,
       )
     }
-    expect(text).toContain('`## Decisions`, `## Bugs`, `## Docs`')
+    expect(text).toContain(INDEX_LINE_RULE)
   })
 })
 
 describe('extraction prompts', () => {
   test('the extraction prompt ships the team categories and `paths:`', () => {
-    const prompt = buildExtractCombinedPrompt(12, '')
+    const prompt = buildExtractCombinedPrompt(12)
     expect(prompt).toContain('`paths:`')
     expect(prompt).toContain('## Team categories')
     expect(prompt).toContain(typesSectionCombined(false).join('\n'))
   })
 
   test('the extraction prompt asks for expires: on a fact with a natural end, and says it is never deleted for it', () => {
-    const prompt = buildExtractCombinedPrompt(12, '')
+    const prompt = buildExtractCombinedPrompt(12)
     expect(prompt).toContain('gets `expires: YYYY-MM-DD` in its frontmatter, the last day it holds')
     expect(prompt).toContain('flagged for re-verification, never deleted')
   })
 
   test('with the global dir it takes the global scopes and says where each memory goes', () => {
     const GLOBAL = '/home/u/.claudin/memory/'
-    const prompt = buildExtractCombinedPrompt(12, '', undefined, GLOBAL)
+    const prompt = buildExtractCombinedPrompt(12, undefined, GLOBAL)
     expect(prompt).toContain(typesSectionCombined(true).join('\n'))
     expect(prompt).toContain(`global — \`${GLOBAL}\` — private, team root`)
-    expect(prompt).toContain('Each directory (global, private and team) has its own `MEMORY.md` index')
+    expect(prompt).toContain(`${INDEX_LINE_RULE} All three indexes are loaded into your system prompt`)
     expect(prompt).toContain('never to a global memory')
-    expect(buildExtractCombinedPrompt(12, '')).not.toContain('never to a global memory')
+    expect(buildExtractCombinedPrompt(12)).not.toContain('never to a global memory')
   })
 
   test('the extraction hands it the dir', () => {
     // Asserted on the SOURCE: the extraction needs a forked agent.
     const extract = readFileSync(new URL('../extract/extractMemories.ts', import.meta.url), 'utf8')
     expect(extract).toContain("const globalDir = getMemoryDir('global')?.root ?? null")
-    expect(extract.match(/loopHint,\n\s+globalDir,\n/g)).toHaveLength(1)
+    expect(extract).toContain('buildExtractCombinedPrompt(newMessageCount, loopHint, globalDir)')
   })
 })
 
@@ -353,13 +354,13 @@ describe('the system prompts render typeScope(type, hasGlobal) for every type', 
 
 describe('the extraction prompt and the global dir', () => {
   test('with it, says the global dir only takes additions — the gate refuses the rest', () => {
-    const prompt = buildExtractCombinedPrompt(12, '', undefined, '/home/u/.claudin/memory/')
+    const prompt = buildExtractCombinedPrompt(12, undefined, '/home/u/.claudin/memory/')
     expect(prompt).toContain('add a memory there, or add to one, but never delete, shrink or rewrite one — a write that does is refused')
     expect(prompt).toContain('- Update or remove memories that turn out to be wrong or outdated (in the private and team dirs)')
   })
 
   test('without it, neither line', () => {
-    const prompt = buildExtractCombinedPrompt(12, '')
+    const prompt = buildExtractCombinedPrompt(12)
     expect(prompt).not.toContain('never delete, shrink or rewrite')
     expect(prompt).toContain('- Update or remove memories that turn out to be wrong or outdated\n')
   })

@@ -10,9 +10,9 @@ import { expandPath } from 'src/shared/fs/path.js'
  */
 
 /** A Patch section's header: `*** Add File: <path>`, `*** Update File: <path>`, `*** Delete File: <path>`. */
-export const PATCH_FILE_HEADER_RE = /^\*\*\* (Add|Update|Delete) File: (.+)$/
+const PATCH_FILE_HEADER_RE = /^\*\*\* (Add|Update|Delete) File: (.+)$/
 /** The destination of the Update section above it: `*** Move to: <path>`. */
-export const PATCH_MOVE_RE = /^\*\*\* Move to: (.+)$/
+const PATCH_MOVE_RE = /^\*\*\* Move to: (.+)$/
 
 const LINE_BREAK_RE = /\r?\n/
 

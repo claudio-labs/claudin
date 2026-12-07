@@ -114,16 +114,35 @@ describe('formatMemoryAudit', () => {
   test('link findings are listed with what to do, and never fail the audit', () => {
     const findings = [
       { kind: 'broken-link' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/a.md', target: '[[mine]]' },
-      { kind: 'unindexed' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/lost.md' },
       { kind: 'duplicate-name' as const, scope: 'private' as const, path: '/repo/.claudin/memory/b.md', name: 'same' },
     ]
     const { output, exitCode } = formatMemoryAudit({ files: 5, findings }, CWD)
     expect(exitCode).toBe(0)
     expect(output.split('\n')).toEqual([
-      'Memory audit: 5 files, 3 with findings.',
+      'Memory audit: 5 files, 2 with findings.',
       '.claudin/memory/team/a.md: link [[mine]] reaches no memory its readers have',
-      '.claudin/memory/team/lost.md: nothing links to it from its MEMORY.md — index it, or link it from a memory that is',
       '.claudin/memory/b.md: name "same" is shared with another memory in its directory',
+    ])
+  })
+
+  test('code drift, an index near its cap and an obsolete mark are listed with what to do, and never fail the audit', () => {
+    const findings = [
+      { kind: 'code-drift' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/c.md', missing: ['src/gone.ts'] },
+      { kind: 'index-over-cap' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 24_977, lines: 199, shortened: 0, near: true },
+      { kind: 'obsolete' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/o.md', reason: 'superseded' },
+      { kind: 'obsolete' as const, scope: 'global' as const, path: '/home/u/.claudin/memory/g.md', reason: 'moved on' },
+      { kind: 'misplaced' as const, scope: 'private' as const, path: '/repo/.claudin/memory/user-role.md', reason: 'user-type' as const },
+      { kind: 'misplaced' as const, scope: 'private' as const, path: '/repo/.claudin/memory/feedback-cover.md', reason: 'cross-project' as const },
+    ]
+    const { output, exitCode } = formatMemoryAudit({ files: 5, findings }, CWD)
+    expect(exitCode).toBe(0)
+    expect(output.split('\n').slice(1)).toEqual([
+      '.claudin/memory/team/c.md: cites `src/gone.ts`, which the repository no longer has — re-verify it, then fix it or retire it',
+      '.claudin/memory/team/MEMORY.md: 199 lines, 24977 bytes as it loads — near the index cap',
+      '.claudin/memory/team/o.md: marked obsolete (superseded) — the next dream deletes it',
+      '/home/u/.claudin/memory/g.md: marked obsolete (moved on) — delete it when you agree: no dream prunes the global dir',
+      '.claudin/memory/user-role.md: a user memory outside the global dir — /memory sort moves it',
+      '.claudin/memory/feedback-cover.md: a private feedback citing nothing of this project — the dream moves it to the global dir if it holds in any repository',
     ])
   })
 

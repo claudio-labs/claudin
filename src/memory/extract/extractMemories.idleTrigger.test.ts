@@ -80,7 +80,6 @@ type Fork = Record<string, unknown> & { promptMessages: unknown[] }
 function fakeDeps(over: Partial<ExtractMemoriesDeps> = {}) {
   const forks: Fork[] = []
   const deps: ExtractMemoriesDeps = {
-    existingMemoryManifest: async () => '- existing.md',
     notifyMemorySaved: () => false,
     cursors: memoryCursorStore(),
     sessionId: () => 'session-1',

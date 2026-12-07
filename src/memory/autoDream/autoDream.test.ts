@@ -13,6 +13,7 @@ import {
   drainPendingAutoDream,
   executeAutoDream,
   globalFindingsLine,
+  retiredLine,
   initAutoDream,
 } from 'src/memory/autoDream/autoDream.js'
 import type { CacheSafeParams } from 'src/agent/coordinator/forkedAgent.js'
@@ -409,12 +410,32 @@ describe('globalFindingsLine', () => {
     score: 0.6,
   })
 
-  test('names the near-duplicates inside the global dir and its marked contradictions, nothing a dream may fix', () => {
+  test('names the near-duplicates inside the global dir, its marked contradictions and broken links, nothing a dream may fix', () => {
     const contradiction = { kind: 'open-contradiction' as const, scope: 'global' as const, path: '/g/c.md', targets: ['d'] }
-    expect(globalFindingsLine([dup('global', 'global'), dup('global', 'global'), contradiction])).toBe(
-      'Dream: 2 near-duplicates and 1 contradiction in the global memory need you — a dream sees one project and may only add there. /memory tidy merges or settles them.',
+    const link = (scope: 'global' | 'team') => ({ kind: 'broken-link' as const, scope, path: `/${scope}/e.md`, target: '[[team-only]]' })
+    expect(globalFindingsLine([dup('global', 'global'), dup('global', 'global'), contradiction, link('global')])).toBe(
+      'Dream: 2 near-duplicates, 1 contradiction and 1 broken link in the global memory need you — a dream sees one project and may only add there. /memory tidy settles them.',
     )
     expect(globalFindingsLine([contradiction])).toContain('Dream: 1 contradiction in the global memory')
-    expect(globalFindingsLine([dup('private', 'global'), dup('global', 'team')])).toBeNull()
+    const obsolete = (scope: 'global' | 'private') => ({ kind: 'obsolete' as const, scope, path: `/${scope}/o.md`, reason: 'gone' })
+    expect(globalFindingsLine([obsolete('global'), obsolete('private')])).toBe(
+      'Dream: 1 marked obsolete in the global memory need you — a dream sees one project and may only add there. /memory tidy settles them.',
+    )
+    expect(globalFindingsLine([dup('private', 'global'), dup('global', 'team'), link('team')])).toBeNull()
+  })
+})
+
+describe('retiredLine', () => {
+  test('names each obsolete memory the dream deleted, with its reason; one still on disk does not count', () => {
+    const retired = [
+      { path: '/repo/.claudin/memory/a.md', reason: 'the flag was removed' },
+      { path: '/repo/.claudin/memory/team/b.md', reason: 'superseded by c' },
+      { path: '/repo/.claudin/memory/kept.md', reason: 'its Patch failed' },
+    ]
+    const exists = (path: string) => path.endsWith('kept.md')
+    expect(retiredLine(retired, exists)).toBe('Dream retired 2 obsolete memories: a.md (the flag was removed), b.md (superseded by c)')
+    expect(retiredLine(retired.slice(0, 1), exists)).toBe('Dream retired 1 obsolete memory: a.md (the flag was removed)')
+    expect(retiredLine(retired.slice(2), exists)).toBeNull()
+    expect(retiredLine([], exists)).toBeNull()
   })
 })

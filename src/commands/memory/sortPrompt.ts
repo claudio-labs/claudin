@@ -87,7 +87,7 @@ The user approves each \`git mv\`, and the \`mkdir\` of a category the first tim
 
 Edit \`${team}/${ENTRYPOINT_NAME}\` in place:
 
-- For each moved file change ONLY its pointer — \`(file.md)\` → \`(<category>/file.md)\` — and move that one line under the matching ${sections} heading, creating the heading once (near the top, after any intro) if it does not exist yet.
+- For each moved file the index links, change ONLY its pointer — \`(file.md)\` → \`(<category>/file.md)\` — and move that one line under the matching ${sections} heading, creating the heading once (near the top, after any intro) if it does not exist yet. A moved file the index does not link needs nothing: the index lists it from its \`description:\`.
 - Everything else stays byte-for-byte: other lines, other headings, their order, blank lines. Never reformat, reorder or flatten the rest of the index.
 - The index must stay under ${MAX_ENTRYPOINT_LINES} lines AND under ~${maxKb}KB — it is an index, never write memory content into it.
 
@@ -151,7 +151,7 @@ Never touch the team dir, never change what a memory says, never invent a fact.
 ## Step 4 — Update both indexes (surgical)
 
 - In \`${own}/${ENTRYPOINT_NAME}\`, remove the pointer line of each file you moved or merged away, and update the line of each file you split if its hook changed.
-- In \`${global}/${ENTRYPOINT_NAME}\`, add \`- [Title](file.md) — one-line hook\` for each file it gains (create the index if it does not exist).
+- Add nothing to \`${global}/${ENTRYPOINT_NAME}\`: it lists each file it gains from its \`description:\`.
 - Everything else in both stays byte-for-byte. Each must stay under ${MAX_ENTRYPOINT_LINES} lines.
 
 ## Step 5 — Report

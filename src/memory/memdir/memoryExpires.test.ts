@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { expiresOf, isExpired, localDay, parseExpires, validExpires } from 'src/memory/memdir/memoryExpires.js'
+import { expiresOf, isExpired, localDay, obsoleteOf, obsoleteReason, parseExpires, validExpires } from 'src/memory/memdir/memoryExpires.js'
 
 describe('parseExpires', () => {
   test('absent, null or blank is no expiry', () => {
@@ -48,5 +48,18 @@ describe('localDay and isExpired', () => {
 
   test('the day is local and zero-padded', () => {
     expect(localDay(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
+  })
+})
+
+describe('obsolete:', () => {
+  test('the reason, trimmed; nothing for an absent, blank or non-string value', () => {
+    expect(obsoleteReason('  the flag was removed in #300 ')).toBe('the flag was removed in #300')
+    for (const value of [undefined, null, '', '   ', 42, true, ['x']]) expect(obsoleteReason(value)).toBeNull()
+  })
+
+  test('read from a memory file', () => {
+    expect(obsoleteOf('---\nname: a\nobsolete: superseded by b\n---\nbody\n')).toBe('superseded by b')
+    expect(obsoleteOf('---\nname: a\n---\nbody\n')).toBeNull()
+    expect(obsoleteOf('no frontmatter')).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ import { type MemoryDir, promptRoots } from 'src/memory/memdir/memoryDirs.js'
 import type { MemoryAudit } from 'src/memory/memdir/memoryAudit.js'
 import { isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
 import { ENTRYPOINT_NAME } from 'src/memory/memdir/memoryScopes.js'
+import { INDEX_LINE_CHARS } from 'src/memory/memdir/memoryTypes.js'
 
 const KB = 1024
 
@@ -20,18 +21,24 @@ function findingLine(f: MemoryAudit['findings'][number]): string {
       return `- Past its \`expires:\` date (${f.expires}): \`${f.path}\``
     case 'broken-link':
       return `- Link \`${f.target}\` reaches no memory its readers have: \`${f.path}\``
-    case 'unindexed':
-      return `- Nothing links to it from its \`MEMORY.md\`: \`${f.path}\``
     case 'duplicate-name':
       return `- Shares \`name: ${f.name}\` with another memory: \`${f.path}\``
     case 'near-duplicate':
       return `- Reads like \`${f.other.path}\` (${f.other.scope}, score ${f.score}): \`${f.path}\``
-    case 'misplaced-type':
-      return `- A \`type: user\` memory outside the global dir: \`${f.path}\``
+    case 'misplaced':
+      return f.reason === 'user-type'
+        ? `- A \`type: user\` memory outside the global dir: \`${f.path}\``
+        : `- A private feedback citing nothing of this project, perhaps one for the global dir: \`${f.path}\``
     case 'open-contradiction':
       return `- Marked \`contradicts:\` ${f.targets.map(t => `\`${t}\``).join(', ')}: \`${f.path}\``
     case 'index-over-cap':
-      return `- Index over its cap (${f.lines} lines, ${f.bytes} bytes): \`${f.path}\``
+      return `- Index ${f.near ? 'near' : 'over'} its cap (${f.lines} lines, ${f.bytes} bytes as it loads): \`${f.path}\``
+    case 'code-drift':
+      return `- Cites ${f.missing.map(p => `\`${p}\``).join(', ')}, which the repository no longer has: \`${f.path}\``
+    case 'obsolete':
+      return `- Marked \`obsolete:\` (${f.reason}): \`${f.path}\``
+    case 'fixed-bug':
+      return `- A bug memory that says it is fixed: \`${f.path}\``
     case 'oversize':
       return `- ${Math.round(f.bytes / 1024)} KB, over the size a memory is read at cheaply: \`${f.path}\``
   }
@@ -40,8 +47,10 @@ function findingLine(f: MemoryAudit['findings'][number]): string {
 /**
  * What the memory audit found, for the model to report: never to fix here,
  * since tidy only merges duplicates — the near-duplicate pairs aside, which
- * are tidy's candidates. Empty without findings, so the prompt is then
- * exactly what it was.
+ * are tidy's candidates, and a memory marked `obsolete:`, which tidy deletes
+ * once the user agrees: the dream line sends the user here for a global one,
+ * since no dream prunes the global dir. Empty without findings, so the prompt
+ * is then exactly what it was.
  */
 function findingsSection(findings: MemoryAudit['findings']): { section: string; report: string } {
   if (findings.length === 0) return { section: '', report: '' }
@@ -49,9 +58,14 @@ function findingsSection(findings: MemoryAudit['findings']): { section: string; 
   const secrets = findings.some(f => f.kind === 'secret')
   const hidden = findings.some(f => f.kind === 'hidden-text')
   const expired = findings.some(f => f.kind === 'expired')
-  const structural = findings.some(f => f.kind === 'broken-link' || f.kind === 'unindexed' || f.kind === 'duplicate-name')
+  const structural = findings.some(f => f.kind === 'broken-link' || f.kind === 'duplicate-name')
   const pairs = findings.some(f => f.kind === 'near-duplicate')
-  const hygiene = findings.some(f => f.kind === 'misplaced-type' || f.kind === 'open-contradiction' || f.kind === 'index-over-cap' || f.kind === 'oversize')
+  const obsolete = findings.some(f => f.kind === 'obsolete')
+  const hygiene = findings.some(f => f.kind === 'misplaced' || f.kind === 'open-contradiction' || f.kind === 'index-over-cap' || f.kind === 'oversize' || f.kind === 'code-drift' || f.kind === 'fixed-bug')
+  const exceptions = [
+    ...(pairs ? ['a near-duplicate pair, which is a candidate for Step 2 like any other'] : []),
+    ...(obsolete ? ['a memory marked `obsolete:`: show the user its reason, and delete it once they agree'] : []),
+  ]
   return {
     section: `
 ## Found before you started
@@ -60,13 +74,14 @@ The memory audit found these without any judgment — what to do about them is t
 
 ${lines.join('\n')}
 
-Do not delete, rewrite or re-date any of them here${pairs ? ' — except a near-duplicate pair, which is a candidate for Step 2 like any other' : ''}.${secrets ? ' A secret-shaped file: never repeat the matched text, in the report or anywhere else.' : ''}
+Do not delete, rewrite or re-date any of them here${exceptions.length > 0 ? ` — except ${exceptions.join('; and ')}` : ''}.${secrets ? ' A secret-shaped file: never repeat the matched text, in the report or anywhere else.' : ''}
 `,
     report: [
       ...(secrets ? ['- **Secret-shaped (team)**: each file above, first in the report — the user removes the secret and rotates it if it was ever committed'] : []),
       ...(hidden ? ['- **Hidden characters (team)**: each file above — the user removes them, since they change what a reviewer of the commit sees'] : []),
       ...(expired ? ['- **Expired, for review**: each memory past its `expires:` date, untouched — the user re-verifies it, then moves the date or removes it'] : []),
-      ...(structural ? ['- **Links and index, for review**: each file above, untouched — the user fixes the link, indexes the memory or renames it'] : []),
+      ...(obsolete ? ['- **Obsolete**: each memory marked `obsolete:`, deleted or, where the user said no, kept'] : []),
+      ...(structural ? ['- **Links and names, for review**: each file above, untouched — the user fixes the link or renames the memory'] : []),
       ...(hygiene ? ['- **Hygiene, for review**: each user memory outside the global dir, open contradiction, index over its cap and oversized memory above, untouched — `/memory sort` moves the first; the rest are the user\'s call'] : []),
     ].join('\n'),
   }
@@ -182,8 +197,9 @@ Edit \`${root}/${ENTRYPOINT_NAME}\` (and the ${global === null ? 'team index' : 
 
 - Remove only the lines pointing at files you deleted
 - Update the survivor's line only if its title/hook changed
+- Add no line for a memory the index does not link: it is listed from its \`description:\`
 - Do not reorder, regroup, reformat, or rewrite surviving lines — the rest of the index stays byte-for-byte as it was
-- Format for any line you do touch: \`- [Title](file.md) — one-line hook\`, under ~150 chars
+- Format for any line you do touch: \`- [Title](file.md) — one-line hook\`, under ~${INDEX_LINE_CHARS} chars
 - The index must stay under ${MAX_ENTRYPOINT_LINES} lines AND under ~${maxKb}KB — it's an index, never write memory content into it
 
 ## Step 5 — Report

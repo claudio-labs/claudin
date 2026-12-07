@@ -8,14 +8,37 @@
  *
  * - `near-duplicate`: two memories, in any pair of scopes, whose name and
  *   description share most of their words (nearDuplicateScore).
- * - `misplaced-type`: a `type: user` memory outside the global dir while it
- *   is on. The format guard refuses a new one; this finds the ones written
- *   before the global dir existed.
+ * - `misplaced`: a memory in the wrong directory while the global dir is
+ *   on. `user-type`, a `type: user` memory outside it: the format guard
+ *   refuses a new one, and this finds the ones written before the global
+ *   dir existed. `cross-project`, a private feedback that cites nothing of
+ *   this project (holdsInAnyRepo): the dream reads it and moves it when its
+ *   rule holds in any repository.
  * - `open-contradiction`: a memory whose `contradicts:` names others. It
  *   stays reported until someone reconciles them and removes the key.
- * - `index-over-cap`: a `MEMORY.md` over its line or byte cap — what it
- *   costs is in fitEntrypointContent, which shortens it to load it.
+ * - `index-over-cap`: an index, as it loads — its preface plus a line for
+ *   every memory it does not link (derivedIndex.ts) — over its line or byte
+ *   cap, what it costs being in fitEntrypointContent, which shortens it to
+ *   load it; or, `near`, at INDEX_PRESSURE of a cap, so it is grouped before
+ *   anything is cut (the team index sat 23 bytes under its cap on
+ *   2026-12-06, where no finding said so).
  * - `oversize`: a memory body over OVERSIZE_BYTES, read whole on each recall.
+ * - `code-drift`: a team or private memory citing code — a path under one of
+ *   the repository's top-level directories (memoryFacts.ts) — that the
+ *   repository no longer has. The dream re-verifies it and fixes or retires
+ *   the memory; one that records a removal on purpose stays. The global dir
+ *   cites other repositories, so it is never checked. The dream digest adds
+ *   the cited code that changed since a team memory was last committed.
+ * - `obsolete`: a memory marked `obsolete: <why>` (memoryExpires.ts). The
+ *   dream deletes a team or private one; a global one waits for the user.
+ * - `fixed-bug`: a team bug memory whose description says it is fixed. Its
+ *   lesson is folded into the decision or rule it supports, and the memory
+ *   deleted, as a snapshot is; git keeps it.
+ *
+ * A memory carrying `verified: YYYY-MM-DD` (memoryExpires.ts) was checked and
+ * kept: code drift and the cross-project candidate skip it, since both come
+ * back every run otherwise. Code that changes after that day is the dream
+ * digest's to report (dreamDigest.ts codeChangedSince).
  *
  * The audit runs them in every scope; the dream digest, `/memory tidy` and
  * the write-time notes (memoryFormatGuard.ts) read the same functions.
@@ -35,11 +58,15 @@
  * language (the five PT-BR copies of the census were in other projects), or
  * a rule kept global with its case notes in a private memory on purpose.
  */
-import { basename, relative } from 'path'
-import { fitEntrypointContent } from 'src/memory/memdir/entrypointFit.js'
+import { basename, join, relative } from 'path'
+import { indexedMemoriesOf, renderIndex } from 'src/memory/memdir/derivedIndex.js'
+import { fitEntrypointContent, MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
 import type { AuditedFile } from 'src/memory/memdir/memoryAudit.js'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
+import { codePaths, memoryFacts } from 'src/memory/memdir/memoryFacts.js'
+import { obsoleteReason, validExpires } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
+import { isInTeamCategory, teamCategoryForPath } from 'src/memory/memdir/memoryTypes.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 
@@ -48,6 +75,18 @@ export function indexOverCap(content: string): { bytes: number; lines: number; s
   const fit = fitEntrypointContent(content)
   if (!fit.overLineCap && !fit.overByteCap) return null
   return { bytes: fit.byteCount, lines: fit.lineCount, shortened: fit.shortenedEntryCount }
+}
+
+/** The share of a cap from which an index is reported as near it. */
+export const INDEX_PRESSURE = 0.9
+
+/** What an index costs over its caps, or `near` them (INDEX_PRESSURE); null well within them. */
+export function indexPressure(content: string): { bytes: number; lines: number; shortened: number; near: boolean } | null {
+  const over = indexOverCap(content)
+  if (over) return { ...over, near: false }
+  const fit = fitEntrypointContent(content)
+  const near = fit.lineCount >= MAX_ENTRYPOINT_LINES * INDEX_PRESSURE || fit.byteCount >= MAX_ENTRYPOINT_BYTES * INDEX_PRESSURE
+  return near ? { bytes: fit.byteCount, lines: fit.lineCount, shortened: 0, near: true } : null
 }
 
 /** Whether the model-facing parts of memory hygiene are on (the header). */
@@ -64,24 +103,33 @@ export const NEAR_DUPLICATE_MIN = 0.5
 type Where = { scope: MemoryScope; path: string }
 
 type NearDuplicateFinding = Where & { kind: 'near-duplicate'; other: Where; score: number }
-type MisplacedTypeFinding = Where & { kind: 'misplaced-type'; type: 'user' }
+type MisplacedFinding = Where & { kind: 'misplaced'; reason: 'user-type' | 'cross-project' }
 type OpenContradictionFinding = Where & { kind: 'open-contradiction'; targets: string[] }
-type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; lines: number; shortened: number }
+type IndexOverCapFinding = Where & { kind: 'index-over-cap'; bytes: number; lines: number; shortened: number; near?: boolean }
 type OversizeFinding = Where & { kind: 'oversize'; bytes: number }
+type CodeDriftFinding = Where & { kind: 'code-drift'; missing: string[] }
+type ObsoleteFinding = Where & { kind: 'obsolete'; reason: string }
+type FixedBugFinding = Where & { kind: 'fixed-bug' }
 
 export type HygieneFinding =
   | NearDuplicateFinding
-  | MisplacedTypeFinding
+  | MisplacedFinding
   | OpenContradictionFinding
   | IndexOverCapFinding
   | OversizeFinding
+  | CodeDriftFinding
+  | ObsoleteFinding
+  | FixedBugFinding
 
 const HYGIENE_KINDS: ReadonlySet<string> = new Set<HygieneFinding['kind']>([
   'near-duplicate',
-  'misplaced-type',
+  'misplaced',
   'open-contradiction',
   'index-over-cap',
   'oversize',
+  'code-drift',
+  'obsolete',
+  'fixed-bug',
 ])
 
 /** Whether an audit finding is one of these: what a model is not handed under CLAUDIN_MEMORY_HYGIENE=0. */
@@ -140,7 +188,11 @@ export function nearDuplicateScore(a: ReadonlySet<string>, b: ReadonlySet<string
 type Memory = Where & {
   name: string | null
   type: string | null
+  description: string | null
   contradicts: string[]
+  obsolete: string | null
+  /** Its `verified:` day, when it was checked against the code and kept. */
+  verified: string | null
   tokens: Set<string>
   bytes: number
 }
@@ -171,11 +223,15 @@ export function readHygieneFacts(path: string, content: string): Omit<Memory, 's
   const text = (key: string): string | null =>
     typeof frontmatter[key] === 'string' && (frontmatter[key] as string).trim() !== '' ? (frontmatter[key] as string).trim() : null
   const name = text('name')
+  const description = text('description')
   return {
     name,
     type: text('type'),
+    description,
     contradicts: parseContradicts(frontmatter.contradicts) ?? [],
-    tokens: memoryTokens(path, name, text('description')),
+    obsolete: obsoleteReason(frontmatter.obsolete),
+    verified: validExpires(frontmatter.verified),
+    tokens: memoryTokens(path, name, description),
     bytes: Buffer.byteLength(content),
   }
 }
@@ -195,26 +251,107 @@ export function similarMemories<T extends { tokens: ReadonlySet<string> }>(
     .sort((x, y) => y.score - x.score)
 }
 
-export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[]): HygieneFinding[] {
+/** Where cited code is looked for: the repository, its top-level directories, and whether a path exists. */
+export type CodeContext = { repoRoot: string; topDirs: ReadonlySet<string>; exists: (abs: string) => boolean }
+
+/** The code paths a memory cites that the repository no longer has (memoryFacts.ts). */
+export function missingCode(content: string, code: CodeContext): string[] {
+  return codePaths(memoryFacts(content).spans, code.topDirs).filter(path => !code.exists(join(code.repoRoot, path)))
+}
+
+/** What ties a memory to this project: the `[[links]]` it holds, and whether it cites code or has `paths:`. */
+type Ties = { links: string[]; tied: boolean }
+
+function tiesOf(content: string, code: CodeContext): Ties {
+  const facts = memoryFacts(content)
+  const paths = parseFrontmatter(content).frontmatter.paths
+  const hasPaths = Array.isArray(paths) ? paths.length > 0 : typeof paths === 'string' && paths.trim() !== ''
+  return { links: facts.links, tied: hasPaths || codePaths(facts.spans, code.topDirs).length > 0 }
+}
+
+/** The keys a `[[link]]` reaches a memory by: its file stem, and its `name`. */
+function linkKeys(memory: Memory): string[] {
+  return [basename(memory.path, '.md'), ...(memory.name ? [memory.name] : [])]
+}
+
+/**
+ * Whether a private feedback may hold in any repository: it cites no code of
+ * this one and has no `paths:`, links only global memories, is not marked
+ * obsolete, and no team memory links it — a teammate follows that link, so
+ * its fact belongs in team, where the broken-link repair takes it. The name
+ * of the repository is no criterion: a rule may name the project it was
+ * learned in and still hold everywhere. The dream reads each one and decides.
+ */
+function holdsInAnyRepo(memory: Memory, ties: Ties, globalKeys: ReadonlySet<string>, teamLinked: ReadonlySet<string>): boolean {
+  return (
+    memory.scope === 'private' &&
+    memory.type === 'feedback' &&
+    memory.obsolete === null &&
+    memory.verified === null &&
+    !ties.tied &&
+    ties.links.every(link => globalKeys.has(link)) &&
+    !linkKeys(memory).some(key => teamLinked.has(key))
+  )
+}
+
+/** "fixed", "FIXED 12-05", "fixed in #365" — not "not fixed", "never fixed", "unfixed" or "fixed-width". */
+const FIXED_RE = /(?<!\b(?:not|never) )\bfixed\b(?!-)/i
+/** What says part of a bug is still open: three memories on this repo said "fixed" and "open" both. */
+const STILL_OPEN_RE = /\b(?:open|unfixed|remains?|remaining|still|owed|pending)\b/i
+
+/** Whether a memory is a team bug that says it is fixed, and names nothing still open: its lesson belongs in what it supports. */
+function isFixedBug(memory: Memory, teamRoot: string | undefined): boolean {
+  if (memory.scope !== 'team' || teamRoot === undefined || memory.description === null) return false
+  const category = teamCategoryForPath(memory.path)
+  return (
+    category?.dir === 'bugs' &&
+    isInTeamCategory(teamRoot, memory.path, category) &&
+    FIXED_RE.test(memory.description) &&
+    !STILL_OPEN_RE.test(memory.description)
+  )
+}
+
+export function findHygieneFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[], code?: CodeContext): HygieneFinding[] {
   const globalOn = dirs.some(dir => dir.scope === 'global')
+  const teamRoot = dirs.find(dir => dir.scope === 'team')?.root
   const findings: HygieneFinding[] = []
   const memories: Memory[] = []
+  const ties = new Map<string, Ties>()
   for (const file of files) {
-    if (isIndex(file.path)) {
-      const over = indexOverCap(file.content)
-      if (over) {
-        findings.push({ kind: 'index-over-cap', scope: file.scope, path: file.path, ...over })
-      }
-      continue
-    }
-    memories.push({ scope: file.scope, path: file.path, ...readHygieneFacts(file.path, file.content) })
+    if (isIndex(file.path)) continue
+    const memory: Memory = { scope: file.scope, path: file.path, ...readHygieneFacts(file.path, file.content) }
+    memories.push(memory)
+    if (code) ties.set(file.path, tiesOf(file.content, code))
+    const missing = code && file.scope !== 'global' && memory.verified === null ? missingCode(file.content, code) : []
+    if (missing.length > 0) findings.push({ kind: 'code-drift', scope: file.scope, path: file.path, missing })
   }
+  // Each index as it loads, a missing MEMORY.md included: it still lists its memories
+  for (const dir of dirs) {
+    const own = files.filter(file => file.scope === dir.scope)
+    const preface = own.find(file => file.path === dir.index)?.content ?? ''
+    const pressure = indexPressure(renderIndex(preface, indexedMemoriesOf(dir.root, dir.scope, preface, own)))
+    if (pressure) {
+      const { near, ...cost } = pressure
+      findings.push({ kind: 'index-over-cap', scope: dir.scope, path: dir.index, ...cost, ...(near ? { near } : {}) })
+    }
+  }
+  // A private feedback is judged only with a repository to look in: without one, any citation could be its code
+  const globalKeys = new Set(memories.filter(m => m.scope === 'global').flatMap(linkKeys))
+  const teamLinked = new Set(memories.filter(m => m.scope === 'team').flatMap(m => ties.get(m.path)?.links ?? []))
   for (const [i, memory] of memories.entries()) {
     if (globalOn && memory.type === 'user' && memory.scope !== 'global') {
-      findings.push({ kind: 'misplaced-type', scope: memory.scope, path: memory.path, type: 'user' })
+      findings.push({ kind: 'misplaced', scope: memory.scope, path: memory.path, reason: 'user-type' })
+    } else if (globalOn && ties.has(memory.path) && holdsInAnyRepo(memory, ties.get(memory.path)!, globalKeys, teamLinked)) {
+      findings.push({ kind: 'misplaced', scope: memory.scope, path: memory.path, reason: 'cross-project' })
     }
     if (memory.contradicts.length > 0) {
       findings.push({ kind: 'open-contradiction', scope: memory.scope, path: memory.path, targets: memory.contradicts })
+    }
+    if (memory.obsolete !== null) {
+      findings.push({ kind: 'obsolete', scope: memory.scope, path: memory.path, reason: memory.obsolete })
+    }
+    if (isFixedBug(memory, teamRoot)) {
+      findings.push({ kind: 'fixed-bug', scope: memory.scope, path: memory.path })
     }
     if (memory.bytes > OVERSIZE_BYTES) {
       findings.push({ kind: 'oversize', scope: memory.scope, path: memory.path, bytes: memory.bytes })

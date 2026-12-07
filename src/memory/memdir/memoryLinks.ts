@@ -1,9 +1,9 @@
 /**
  * The structural pass of the memory audit: how memories point at each other,
- * judged without a model. The index is the only part of a memory directory
- * always in context, so a memory is found by following links from it — an
- * index line `](file.md)`, or a `[[name]]` inside a memory — and three things
- * go wrong silently:
+ * judged without a model. A memory is found from its index, which lists
+ * every memory from its description (derivedIndex.ts), and from the links
+ * between memories — an index line `](file.md)`, or a `[[name]]` inside a
+ * memory — and two things go wrong silently:
  *
  * - `broken-link`: a link its reader cannot follow. A `[[name]]` matches a
  *   file's stem or its frontmatter `name`, among the memories its reader can
@@ -14,11 +14,13 @@
  *   memory prompts invite ("a link to a memory not written yet is fine"), and
  *   not a finding. A `](file.md)` is broken when the file is missing; it is
  *   checked inside its own directory only, as a target outside it
- *   (`../../skills/…`) is not a memory.
- * - `unindexed`: a memory no chain of links from its index reaches, and with
- *   no `paths:` to attach it — nothing will ever bring it into context.
+ *   (`../../skills/…`) is not a memory. A link to a team subject's
+ *   `MEMORY.md` is never broken while the subject holds a memory: that index
+ *   is derived, never on disk (derivedIndex.ts), and reaches the subject.
  * - `duplicate-name`: two memories of one directory sharing a `name`, which
  *   makes a `[[name]]` to either ambiguous.
+ *
+ * There is no unindexed memory since the index lists them all (2026-12-06).
  *
  * Text inside code spans and fences is not a link: a memory that explains
  * the `[[name]]` syntax links nowhere. Report-only — none of these fails the
@@ -28,6 +30,7 @@ import { basename, dirname, relative, resolve, sep } from 'path'
 import type { AuditedFile } from 'src/memory/memdir/memoryAudit.js'
 import type { MemoryDir } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
+import { teamSubjectOf } from 'src/memory/memdir/memoryTypes.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 
 type BrokenLinkFinding = {
@@ -38,12 +41,6 @@ type BrokenLinkFinding = {
   target: string
 }
 
-type UnindexedFinding = {
-  kind: 'unindexed'
-  scope: MemoryScope
-  path: string
-}
-
 type DuplicateNameFinding = {
   kind: 'duplicate-name'
   scope: MemoryScope
@@ -51,7 +48,7 @@ type DuplicateNameFinding = {
   name: string
 }
 
-export type LinkFinding = BrokenLinkFinding | UnindexedFinding | DuplicateNameFinding
+export type LinkFinding = BrokenLinkFinding | DuplicateNameFinding
 
 const FENCED_CODE_RE = /```[\s\S]*?```/g
 const INLINE_CODE_RE = /`[^`\n]*`/g
@@ -65,7 +62,7 @@ const VISIBLE_SCOPES: Readonly<Record<MemoryScope, readonly MemoryScope[]>> = {
   private: ['private', 'team', 'global'],
 }
 
-type Memory = AuditedFile & { name: string | null; hasPaths: boolean; links: string }
+type Memory = AuditedFile & { name: string | null; links: string }
 
 function nameOf(frontmatter: Record<string, unknown>): string | null {
   return typeof frontmatter.name === 'string' && frontmatter.name.trim() !== '' ? frontmatter.name.trim() : null
@@ -76,7 +73,6 @@ function readMemory(file: AuditedFile): Memory {
   return {
     ...file,
     name: nameOf(frontmatter),
-    hasPaths: frontmatter.paths !== undefined && frontmatter.paths !== null,
     links: file.content.replace(FENCED_CODE_RE, '').replace(INLINE_CODE_RE, ''),
   }
 }
@@ -112,6 +108,19 @@ function markdownTarget(dir: MemoryDir, from: string, raw: string): string | nul
   return abs
 }
 
+/**
+ * Whether `abs`, linked from `from`, is the derived index of a team subject:
+ * one that holds a memory, or any the team index links — that link declares
+ * the subject (derivedIndex.ts declaredSubjects), and an empty one is where a
+ * dream is about to move memories, not a dead end.
+ */
+function isSubjectIndex(dir: MemoryDir, from: string, abs: string, own: readonly Memory[]): boolean {
+  if (dir.scope !== 'team' || basename(abs) !== ENTRYPOINT_NAME) return false
+  const subject = teamSubjectOf(dir.root, abs)
+  if (subject === null || dirname(abs) !== resolve(dir.root, subject)) return false
+  return from === dir.index || own.some(m => m.path.startsWith(dirname(abs) + sep) && !isIndex(m.path))
+}
+
 export function findLinkFindings(files: readonly AuditedFile[], dirs: readonly MemoryDir[]): LinkFinding[] {
   const memories = files.map(readMemory)
   const findings: LinkFinding[] = []
@@ -126,39 +135,18 @@ export function findLinkFindings(files: readonly AuditedFile[], dirs: readonly M
     )
     const anyKeys = keyMap(dirs.flatMap(other => memoriesOf(other, memories)))
 
-    // Every link of every file, resolved once: what it reaches in this directory, and what resolves nowhere.
-    const edges = new Map<string, string[]>()
+    // Every link of every file, resolved once: what resolves nowhere.
     for (const memory of own) {
-      const reached: string[] = []
       const broken = new Set<string>()
       for (const match of memory.links.matchAll(WIKI_LINK_RE)) {
         const key = match[1]!.trim()
-        const hit = ownKeys.get(key)
-        if (hit !== undefined) reached.push(hit.path)
-        else if (!visibleKeys.has(key) && anyKeys.has(key)) broken.add(`[[${key}]]`)
+        if (!ownKeys.has(key) && !visibleKeys.has(key) && anyKeys.has(key)) broken.add(`[[${key}]]`)
       }
       for (const match of memory.links.matchAll(INDEX_LINK_TARGET_RE)) {
         const abs = markdownTarget(dir, memory.path, match[1]!)
-        if (abs === null) continue
-        if (ownPaths.has(abs)) reached.push(abs)
-        else broken.add(match[1]!)
+        if (abs !== null && !ownPaths.has(abs) && !isSubjectIndex(dir, memory.path, abs, own)) broken.add(match[1]!)
       }
-      edges.set(memory.path, reached)
       for (const target of broken) findings.push({ kind: 'broken-link', scope: dir.scope, path: memory.path, target })
-    }
-
-    const reachable = new Set<string>()
-    const queue = own.filter(m => m.path === dir.index).map(m => m.path)
-    while (queue.length > 0) {
-      const path = queue.pop()!
-      if (reachable.has(path)) continue
-      reachable.add(path)
-      queue.push(...(edges.get(path) ?? []))
-    }
-    for (const memory of own) {
-      if (!isIndex(memory.path) && !reachable.has(memory.path) && !memory.hasPaths) {
-        findings.push({ kind: 'unindexed', scope: dir.scope, path: memory.path })
-      }
     }
 
     const byName = new Map<string, Memory[]>()

@@ -228,28 +228,19 @@ describe('one final content, one verdict — every tool', () => {
 })
 
 describe('the Edit advice', () => {
-  test('an Edit that creates a memory file gets the index-line note a Write gets', () => {
+  test('an Edit that creates a memory file gets the notes a Write gets, and never asks for an index line', () => {
     const path = join(privateDir, 'feedback-unlisted.md')
     const input = { file_path: path, old_string: '', new_string: memory('feedback') }
-    const edit = FileEditTool.advise!(input, ctx)?.message
-    const write = FileWriteTool.advise!({ file_path: path, content: memory('feedback') }, ctx)?.message
-    expect(edit).toContain('`feedback-unlisted.md` is not in the private memory index yet')
-    expect(edit).toBe(write!)
-  })
-
-  test('an index line the same response writes counts', () => {
-    const path = join(privateDir, 'feedback-listed.md')
-    const input = { file_path: path, old_string: '', new_string: memory('feedback') }
-    const sibling = { id: 't2', name: 'Write', input: { file_path: join(privateDir, 'MEMORY.md'), content: '- [Listed](feedback-listed.md) — hook\n' } }
-    // The hygiene notes may still speak (the fixture's memories share one
-    // description); the index-line note must not
-    const advice = FileEditTool.advise!(input, { ...ctx, responseToolUses: [sibling] })
-    expect(advice?.message ?? '').not.toContain('is not in the private memory index yet')
+    const edit = FileEditTool.advise!(input)?.message ?? ''
+    const write = FileWriteTool.advise!({ file_path: path, content: memory('feedback') })?.message ?? ''
+    // The index lists a memory from its description (derivedIndex.ts)
+    expect(edit).not.toContain('memory index yet')
+    expect(edit).toBe(write)
   })
 
   test('an Edit that changes an existing file, or a file outside memory, gets none', () => {
-    expect(FileEditTool.advise!({ file_path: join(privateDir, 'feedback-x.md'), old_string: 'a', new_string: 'b' }, ctx)).toBeNull()
-    expect(FileEditTool.advise!({ file_path: join(root, 'project', 'a.md'), old_string: '', new_string: 'x' }, ctx)).toBeNull()
+    expect(FileEditTool.advise!({ file_path: join(privateDir, 'feedback-x.md'), old_string: 'a', new_string: 'b' })).toBeNull()
+    expect(FileEditTool.advise!({ file_path: join(root, 'project', 'a.md'), old_string: '', new_string: 'x' })).toBeNull()
   })
 })
 

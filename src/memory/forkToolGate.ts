@@ -8,6 +8,7 @@
 import { readFileSync } from 'fs'
 import { basename } from 'path'
 import { getMemoryDirs, memoryScopeOf } from 'src/memory/memdir/memoryDirs.js'
+import { obsoleteOf } from 'src/memory/memdir/memoryExpires.js'
 import { ENTRYPOINT_NAME, type MemoryScope, withoutTrailingSep } from 'src/memory/memdir/memoryScopes.js'
 import type { CanUseToolFn } from 'src/permissions/useCanUseTool.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
@@ -67,8 +68,10 @@ function keepsInOrder(old: readonly string[], next: readonly string[]): boolean 
  * dir; in an `appendOnly` one only an Add or an Update that keeps every line
  * it touches; no index is deleted; and a private memory is deleted only in
  * the Patch that writes another memory — the one it was merged into — since
- * the private dir has no git history to restore it from. A team delete needs
- * no survivor: git keeps it, and the commit is the review.
+ * the private dir has no git history to restore it from — or when it carries
+ * `obsolete:` on disk, where the mark, written before the delete, is its
+ * record. A team delete needs no survivor: git keeps it, and the commit is
+ * the review.
  */
 export function prunePatchProblem(
   patchText: unknown,
@@ -101,16 +104,43 @@ export function prunePatchProblem(
     }
     if (hunk.type === 'delete') {
       if (basename(abs) === ENTRYPOINT_NAME) return `${ENTRYPOINT_NAME} is never deleted: remove its lines instead`
-      if (scope === 'private') privateDeletes.push(abs)
+      if (scope === 'private' && obsoleteOnDisk(abs) === null) privateDeletes.push(abs)
     } else if (basename(to) !== ENTRYPOINT_NAME) {
       written.push(to)
     }
   }
   const alone = privateDeletes.filter(path => !written.some(other => other !== path))
   if (alone.length > 0) {
-    return `a private memory is deleted only in the Patch that writes the memory it was merged into, since the private dir has no git history to restore it from: ${alone.join(', ')}`
+    return `a private memory is deleted only in the Patch that writes the memory it was merged into, or once it carries \`obsolete: <why>\` — the private dir has no git history to restore it from: ${alone.join(', ')}`
   }
   return null
+}
+
+/** The `obsolete:` reason of the memory at `path` as it is on disk, or null. */
+function obsoleteOnDisk(path: string): string | null {
+  try {
+    return obsoleteOf(readFileSync(path, 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
+/** A memory a dream deleted as obsolete, with the reason its mark gave. */
+export type RetiredMemory = { path: string; reason: string }
+
+/** The deletes of a Patch whose memory carries `obsolete:` on disk. */
+function obsoleteDeletes(patchText: unknown, cwd: string = getCwd()): RetiredMemory[] {
+  if (typeof patchText !== 'string') return []
+  try {
+    return parsePatch(patchText).hunks.flatMap(hunk => {
+      if (hunk.type !== 'delete') return []
+      const path = expandPath(hunk.path, cwd)
+      const reason = obsoleteOnDisk(path)
+      return reason === null ? [] : [{ path, reason }]
+    })
+  } catch {
+    return []
+  }
 }
 
 /** How a fork may use Patch: not at all (the extraction), or to prune (the dream). */
@@ -126,11 +156,13 @@ export type ForkPatchUse = 'none' | 'prune'
  * run cannot tell that a memory every project reads is stale.
  *
  * `patch: 'prune'` also lets a Patch through when prunePatchProblem finds
- * none: the dream deleting what it merged or retired.
+ * none: the dream deleting what it merged or retired. `onRetire` hears of
+ * each delete it lets through of a memory marked `obsolete:`, so the run can
+ * name what it retired once it has checked the file is gone.
  */
 export function createMemoryCanUseTool(
   appendOnly: readonly MemoryScope[] = [],
-  { patch = 'none' }: { patch?: ForkPatchUse } = {},
+  { patch = 'none', onRetire }: { patch?: ForkPatchUse; onRetire?: (retired: RetiredMemory) => void } = {},
 ): CanUseToolFn {
   return async (tool: Tool, input: Record<string, unknown>) => {
     // Allow Read/Grep/Glob unrestricted — all inherently read-only
@@ -177,7 +209,9 @@ export function createMemoryCanUseTool(
 
     if (tool.name === APPLY_PATCH_TOOL_NAME && patch === 'prune') {
       const problem = prunePatchProblem(input.patchText, appendOnly)
-      return problem === null ? { behavior: 'allow' as const, updatedInput: input } : denyMemoryTool(tool, problem)
+      if (problem !== null) return denyMemoryTool(tool, problem)
+      for (const retired of obsoleteDeletes(input.patchText)) onRetire?.(retired)
+      return { behavior: 'allow' as const, updatedInput: input }
     }
 
     const where = getMemoryDirs()

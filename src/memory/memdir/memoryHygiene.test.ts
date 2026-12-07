@@ -4,6 +4,8 @@ import { testMemoryDirs } from 'src/memory/memdir/__testutils__/memoryDirs.js'
 import {
   contradictsOf,
   findHygieneFindings,
+  INDEX_PRESSURE,
+  indexPressure,
   visibleMemories,
   isMemoryHygieneEnabled,
   memoryTokens,
@@ -78,8 +80,32 @@ describe('findHygieneFindings', () => {
 
   test('a user memory outside the global dir is misplaced while the global dir is on, not when it is off', () => {
     const files = [file('private', `${PRIVATE}user-role.md`, memory(['name: user-role', 'description: the user is a data scientist', 'type: user']))]
-    expect(findHygieneFindings(files, dirs).map(f => f.kind)).toEqual(['misplaced-type'])
+    expect(findHygieneFindings(files, dirs)).toEqual([{ kind: 'misplaced', scope: 'private', path: `${PRIVATE}user-role.md`, reason: 'user-type' }])
     expect(findHygieneFindings(files, testMemoryDirs({ private: PRIVATE, team: TEAM }))).toEqual([])
+  })
+
+  test('a private feedback citing nothing of this project may hold in any repository; each tie keeps it here', () => {
+    const code = { repoRoot: '/repo', topDirs: new Set(['src']), exists: () => true }
+    const feedback = (name: string, body = 'Cover a file with tests before changing it.', extra: string[] = []) =>
+      file('private', `${PRIVATE}${name}.md`, memory([`name: ${name}`, `description: ${name}`, 'type: feedback', ...extra], body))
+    const files = [
+      feedback('free'),
+      feedback('links-global', 'See [[user-language]].'),
+      feedback('cites-code', 'Never edit `src/memory/memdir/memdir.ts` by hand.'),
+      feedback('scoped', 'x', ['paths:', '  - "src/**"']),
+      feedback('links-private', 'See [[free]].'),
+      feedback('team-linked'),
+      feedback('retired', 'x', ['obsolete: superseded']),
+      file('private', `${PRIVATE}project-x.md`, memory(['name: project-x', 'description: d', 'type: project'], 'x')),
+      file('team', `${TEAM}census.md`, memory(['name: census', 'description: d', 'type: project'], 'Gate on [[team-linked]].')),
+      file('global', `${GLOBAL}user-language.md`, memory(['name: user-language', 'description: d', 'type: user'], 'x')),
+    ]
+    const crossProject = (found: ReturnType<typeof findHygieneFindings>) =>
+      found.filter(f => f.kind === 'misplaced' && f.reason === 'cross-project').map(f => f.path)
+    expect(crossProject(findHygieneFindings(files, dirs, code))).toEqual([`${PRIVATE}free.md`, `${PRIVATE}links-global.md`])
+    // No repository to look in, or no global dir: nothing is judged
+    expect(crossProject(findHygieneFindings(files, dirs))).toEqual([])
+    expect(crossProject(findHygieneFindings(files, testMemoryDirs({ private: PRIVATE, team: TEAM }), code))).toEqual([])
   })
 
   test('contradicts: is an open contradiction naming its targets, as a list or one name', () => {
@@ -100,6 +126,61 @@ describe('findHygieneFindings', () => {
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ kind: 'index-over-cap', path: `${TEAM}MEMORY.md`, lines: 150 })
     expect((found[0] as { shortened: number }).shortened).toBeGreaterThan(0)
+  })
+
+  test('an index is measured as it loads: a small preface with many unlinked memories is over its cap', () => {
+    const many = Array.from({ length: 210 }, (_, i) =>
+      file('private', `${PRIVATE}note-${String(i).padStart(3, '0')}.md`, memory([`name: note-${i}`, `description: note ${i} ${'detail '.repeat(15)}`, 'type: project'])),
+    )
+    const found = findHygieneFindings([file('private', `${PRIVATE}MEMORY.md`, '# Private'), ...many], dirs).filter(f => f.kind === 'index-over-cap')
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ scope: 'private', path: `${PRIVATE}MEMORY.md` })
+    expect((found[0] as { lines: number }).lines).toBeGreaterThan(200)
+    // A directory with no MEMORY.md still has an index to measure
+    const bare = findHygieneFindings(many, dirs).filter(f => f.kind === 'index-over-cap')
+    expect(bare.map(f => f.path)).toEqual([`${PRIVATE}MEMORY.md`])
+  })
+
+  test('an index at INDEX_PRESSURE of a cap is reported near it, before anything is cut', () => {
+    const line = (n: number) => `- [Note ${n}](note-${n}.md) — hook`
+    expect(indexPressure(Array.from({ length: 179 }, (_, i) => line(i)).join('\n'))).toBeNull()
+    expect(indexPressure(Array.from({ length: 200 * INDEX_PRESSURE }, (_, i) => line(i)).join('\n'))).toMatchObject({ near: true, lines: 180, shortened: 0 })
+    expect(indexPressure(`- x — ${'y'.repeat(22_600)}`)).toMatchObject({ near: true, lines: 1 })
+    expect(indexPressure(Array.from({ length: 201 }, (_, i) => line(i)).join('\n'))).toMatchObject({ near: false, lines: 201 })
+    const found = findHygieneFindings([file('team', `${TEAM}MEMORY.md`, Array.from({ length: 185 }, (_, i) => line(i)).join('\n'))], dirs)
+    expect(found).toEqual([{ kind: 'index-over-cap', scope: 'team', path: `${TEAM}MEMORY.md`, bytes: expect.any(Number), lines: 185, shortened: 0, near: true }])
+  })
+
+  test('a team or private memory citing code the repository no longer has is code drift; a global one is never checked', () => {
+    const code = { repoRoot: '/repo', topDirs: new Set(['src']), exists: (abs: string) => abs === '/repo/src/kept.ts' }
+    const cites = (name: string) => memory([`name: ${name}`, `description: ${name}`, 'type: project'], 'Lives in `src/gone.ts:3`, beside `src/kept.ts` and `application/json`.')
+    const found = findHygieneFindings(
+      [
+        file('team', `${TEAM}a.md`, cites('a')),
+        file('private', `${PRIVATE}b.md`, cites('b')),
+        file('global', `${GLOBAL}c.md`, cites('c')),
+        file('team', `${TEAM}MEMORY.md`, '- [A](a.md) — `src/gone.ts`'),
+      ],
+      dirs,
+      code,
+    ).filter(f => f.kind === 'code-drift')
+    expect(found).toEqual([
+      { kind: 'code-drift', scope: 'team', path: `${TEAM}a.md`, missing: ['src/gone.ts'] },
+      { kind: 'code-drift', scope: 'private', path: `${PRIVATE}b.md`, missing: ['src/gone.ts'] },
+    ])
+    // Without a repository to look in, nothing is judged
+    expect(findHygieneFindings([file('team', `${TEAM}a.md`, cites('a'))], dirs).some(f => f.kind === 'code-drift')).toBe(false)
+  })
+
+  test('a memory marked obsolete is a finding in every scope, with its reason', () => {
+    const marked = (name: string) => memory([`name: ${name}`, `description: ${name}`, 'type: project', 'obsolete: superseded'])
+    const found = findHygieneFindings([file('global', `${GLOBAL}g.md`, marked('g')), file('team', `${TEAM}t.md`, marked('t'))], dirs).filter(
+      f => f.kind === 'obsolete',
+    )
+    expect(found).toEqual([
+      { kind: 'obsolete', scope: 'global', path: `${GLOBAL}g.md`, reason: 'superseded' },
+      { kind: 'obsolete', scope: 'team', path: `${TEAM}t.md`, reason: 'superseded' },
+    ])
   })
 
   test('a memory past OVERSIZE_BYTES is oversize; an index is never one', () => {

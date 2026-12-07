@@ -1,11 +1,15 @@
 import { readFileSync } from 'fs'
-import { basename, dirname, extname, join, relative, resolve } from 'path'
+import { basename, dirname, extname, relative, resolve, sep } from 'path'
 import {
   MEMORY_TYPES,
   type MemoryType,
+  isListedPlace,
   parseMemoryType,
+  INDEX_DESCRIPTION_CHARS,
+  TEAM_CATEGORIES,
   type TeamCategory,
   teamCategoryForPath,
+  teamSubjectOf,
   TYPE_SCOPES,
 } from 'src/memory/memdir/memoryTypes.js'
 import {
@@ -15,15 +19,16 @@ import {
 } from 'src/memory/memdir/memoryDirs.js'
 import {
   ENTRYPOINT_NAME,
-  INDEX_LINK_TARGET_RE,
   MEMORY_SCOPE_SPECS,
   type MemoryScope,
 } from 'src/memory/memdir/memoryScopes.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { FRONTMATTER_REGEX, parseFrontmatter } from 'src/shared/frontmatterParser.js'
 import { MAX_ENTRYPOINT_BYTES, MAX_ENTRYPOINT_LINES } from 'src/memory/memdir/entrypointFit.js'
+import { declaredSubjects, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
 import { readMemoryFilesSync } from 'src/memory/memdir/memoryAudit.js'
-import { parseExpires } from 'src/memory/memdir/memoryExpires.js'
+import { obsoleteOf, obsoleteReason, parseExpires } from 'src/memory/memdir/memoryExpires.js'
+import { droppedFacts } from 'src/memory/memdir/memoryFacts.js'
 import {
   describeMemory,
   indexOverCap,
@@ -35,14 +40,12 @@ import {
   type VisibleMemory,
 } from 'src/memory/memdir/memoryHygiene.js'
 import type { ToolAdvice } from 'src/tools/Tool.js'
-import { PATCH_FILE_HEADER_RE, PATCH_MOVE_RE } from 'src/tools/shared/writtenPaths.js'
 
 /*
  * Since 2026-09-29 (team memory `claude-code-2.1.284-wire-diff`) the v2
  * memory section keeps what every request needs and the frontmatter template;
- * the rules only a write needs — links, what each team subdirectory requires,
- * the index line — (teamMemPrompts.ts `buildMemoryWriteRules`) come back from
- * here:
+ * the rules only a write needs — links, what each team subdirectory requires
+ * — (teamMemPrompts.ts `buildMemoryWriteRules`) come back from here:
  *
  *  - checkMemoryFileFormat refuses a memory file whose frontmatter misses what
  *    its place requires, and the refusal carries those rules. It sits beside
@@ -52,15 +55,13 @@ import { PATCH_FILE_HEADER_RE, PATCH_MOVE_RE } from 'src/tools/shared/writtenPat
  *    Where a type may live is judged only for a file that is new or changes
  *    its type: a memory saved before a rule existed is updated in place.
  *  - memoryWriteNotes, the write tools' `advise` (through notesToAdvice),
- *    gives two kinds of note. The index-line note, after a Write, a Patch or
- *    an Edit that creates the file: a memory file its directory's
- *    `MEMORY.md` does not list yet — counting what the rest of the same
- *    response writes to that index (indexTextFromResponse). And since
- *    2026-10-31 (memoryHygiene.ts) three hygiene notes on what makes memory
- *    grow uncleaned: a new memory that reads like one already saved, a
+ *    notes a new memory whose `description:` — its index line since
+ *    2026-12-06 (derivedIndex.ts) — runs past the cut. And since 2026-10-31
+ *    (memoryHygiene.ts) three hygiene notes on what makes memory grow
+ *    uncleaned: a new memory that reads like one already saved, a
  *    measurement or a PR's state saved without `expires:`, and an index the
  *    write leaves over its cap. CLAUDIN_MEMORY_HYGIENE=0 leaves only the
- *    index note.
+ *    description note. No note asks for an index line: none is written.
  *
  * All of it applies to every family: another family's prompt states the same
  * rules in full, and the guard asks for nothing it does not.
@@ -105,20 +106,20 @@ type MemoryFile = {
 /**
  * The memory file at `filePath`, or null for anything else: a non-`.md`
  * file, an index, a path outside the directories. Its directory is the one
- * findMemoryDir picks. A category applies only to a file directly in its
- * subdirectory of the team dir.
+ * findMemoryDir picks. Its category is its parent directory's: a write
+ * reaches only a place an index lists (unlistedPlaceRefusal comes first), so
+ * a category directory there is one of the team dir or of a subject.
  */
 function memoryFileOf(filePath: string, dirs: MemoryDirs): MemoryFile | null {
   const abs = resolve(filePath)
   if (extname(abs) !== '.md' || basename(abs) === ENTRYPOINT_NAME) return null
   const dir = findMemoryDir(dirs, abs)
   if (dir === null) return null
-  const category = dir.scope === 'team' ? teamCategoryForPath(abs) : undefined
   return {
     abs,
     scope: dir.scope,
     root: dir.root,
-    category: category && dirname(abs) === join(dir.root, category.dir) ? category : undefined,
+    category: dir.scope === 'team' ? teamCategoryForPath(abs) : undefined,
   }
 }
 
@@ -207,6 +208,13 @@ function formatProblems(file: MemoryFile, content: string, dirs: MemoryDirs, bef
   if (parseContradicts(frontmatter.contradicts) === null) {
     problems.push('`contradicts:` names no memory — list the `name` of each memory this one disagrees with, or leave the key out')
   }
+  if (frontmatter.obsolete !== undefined && frontmatter.obsolete !== null && obsoleteReason(frontmatter.obsolete) === null) {
+    problems.push('`obsolete:` gives no reason — say why the memory no longer holds (`obsolete: the flag was removed in #300`), or leave the key out')
+  }
+  const verified = parseExpires(frontmatter.verified)
+  if (verified.kind === 'invalid') {
+    problems.push(`\`verified: ${verified.raw}\` is not a date — write the day the memory was checked as YYYY-MM-DD, or leave the key out`)
+  }
   for (const field of file.category ? CATEGORY_FIELDS[file.category.dir] : []) {
     const value = frontmatter[field.key]
     if (!isFilled(value)) {
@@ -248,6 +256,10 @@ export function checkMemoryFileFormatIn(
   content: string,
   existing: (abs: string) => string | null = () => null,
 ): string | null {
+  const subjectIndex = derivedSubjectIndexRefusal(dirs, filePath)
+  if (subjectIndex) return subjectIndex
+  const unlisted = unlistedPlaceRefusal(dirs, filePath)
+  if (unlisted) return unlisted
   const file = memoryFileOf(filePath, dirs)
   if (!file) return null
   const problems = formatProblems(file, content, dirs, beforeOf(file.abs, existing(file.abs)))
@@ -257,81 +269,27 @@ export function checkMemoryFileFormatIn(
   return `${refusal}\n\nThe rules for memory files:\n\n${memoryWriteRules(dirs)}`
 }
 
-/**
- * What the tool calls of one response write into a memory index, by the
- * index's absolute path: a Write's content, an Edit's new_string, the lines a
- * Patch adds. Read by input shape, not tool name, so an alias reads the same;
- * a relative path resolves against `cwd`, as the Patch tool resolves it. The
- * advice asks this of the whole response because the calls after the one it
- * advises have not run yet: a memory file and its index line written side by
- * side are both about to be on disk.
- */
-export function indexTextFromResponse(
-  toolUses: ReadonlyArray<{ input: unknown }> | undefined,
-  cwd: string,
-): Map<string, string> {
-  const pending = new Map<string, string>()
-  const add = (path: string, text: string): void => {
-    const abs = resolve(cwd, path)
-    if (basename(abs) !== ENTRYPOINT_NAME) return
-    pending.set(abs, `${pending.get(abs) ?? ''}\n${text}`)
-  }
-  for (const { input } of toolUses ?? []) {
-    if (!input || typeof input !== 'object') continue
-    const fields = input as Record<string, unknown>
-    if (typeof fields.patchText === 'string') {
-      let current: string | null = null
-      for (const line of fields.patchText.split('\n')) {
-        const header = PATCH_FILE_HEADER_RE.exec(line)
-        const move = PATCH_MOVE_RE.exec(line)
-        if (header) current = header[1] === 'Delete' ? null : header[2]!.trim()
-        else if (move) current = move[1]!.trim()
-        else if (current && line.startsWith('+')) add(current, line.slice(1))
-      }
-    } else if (typeof fields.file_path === 'string') {
-      const text =
-        typeof fields.content === 'string'
-          ? fields.content
-          : typeof fields.new_string === 'string'
-            ? fields.new_string
-            : null
-      if (text !== null) add(fields.file_path, text)
-    }
-  }
-  return pending
+/** The refusal of a `MEMORY.md` written into a team subject, whose index is derived; null for any other file. */
+function derivedSubjectIndexRefusal(dirs: MemoryDirs, filePath: string): string | null {
+  const abs = resolve(filePath)
+  if (basename(abs) !== ENTRYPOINT_NAME) return null
+  const team = dirs.find(dir => dir.scope === 'team')
+  if (!team || teamSubjectOf(team.root, abs) === null) return null
+  return `${ENTRYPOINT_NAME} not written: ${abs} is the index of a team subject, which is derived from the \`description:\` of each memory under ${dirname(abs)} whenever it is read. Edit those descriptions instead; the team's own ${ENTRYPOINT_NAME} is the one index with a curated part.`
 }
 
-/** Whether `index` links to `abs`, resolving each link target against the index's directory. */
-function indexLinks(index: string, root: string, abs: string): boolean {
-  for (const match of index.matchAll(INDEX_LINK_TARGET_RE)) {
-    const target = match[1]!.split('#')[0]!
-    if (target && resolve(root, target) === abs) return true
-  }
-  return false
-}
-
-/**
- * The index-line note for a memory file its directory's `MEMORY.md` does not
- * link to yet, or null. `indexText` returns an index's text by path — what a
- * call is about to add to it included — and null for an index that does not
- * exist, which lists nothing.
- */
-export function memoryIndexAdviceIn(
-  dirs: MemoryDirs,
-  filePath: string,
-  indexText: (indexPath: string) => string | null,
-): ToolAdvice | null {
-  const file = memoryFileOf(filePath, dirs)
-  if (!file) return null
-  const indexPath = join(file.root, ENTRYPOINT_NAME)
-  if (indexLinks(indexText(indexPath) ?? '', file.root, file.abs)) return null
-  const link = relative(file.root, file.abs)
-  const where = file.category
-    ? `under the \`## ${file.category.section}\` section of \`${indexPath}\` (create the section if it is not there)`
-    : `to \`${indexPath}\``
-  return {
-    message: `\`${link}\` is not in the ${file.scope} memory index yet: add \`- [Title](${link}) — one-line hook\` (under ~150 chars, no frontmatter, never the memory's content) ${where}. Only the indexes load every session, so a memory they do not list is found only by a search.`,
-  }
+/** The refusal of a memory written where no index lists it (isListedPlace); null anywhere else. */
+function unlistedPlaceRefusal(dirs: MemoryDirs, filePath: string): string | null {
+  const abs = resolve(filePath)
+  if (extname(abs) !== '.md' || basename(abs) === ENTRYPOINT_NAME) return null
+  const dir = findMemoryDir(dirs, abs)
+  if (dir === null) return null
+  const team = MEMORY_SCOPE_SPECS[dir.scope].hasSubdirectories
+  if (isListedPlace(team, relative(dir.root, abs).split(sep))) return null
+  const where = team
+    ? `directly in ${dir.root}, in one of its categories (${TEAM_CATEGORIES.map(c => `\`${c.dir}/\``).join(', ')}), in a subject (\`<subject>/\`) or in a subject's category`
+    : `directly in ${dir.root}`
+  return `Memory file not written: ${abs} sits where no index lists it, so no session would ever see it. A ${dir.scope} memory goes ${where}.`
 }
 
 /**
@@ -354,22 +312,12 @@ function readIfExists(path: string): string | null {
   }
 }
 
-function pendingIndexText(pending?: ReadonlyMap<string, string>): (indexPath: string) => string | null {
-  return indexPath => {
-    const onDisk = readIfExists(indexPath)
-    const added = pending?.get(indexPath)
-    return added === undefined ? onDisk : `${onDisk ?? ''}\n${added}`
-  }
-}
-
 /** What a write is about to leave, for its notes. */
 export type MemoryWrite = {
   /** The whole file as the write leaves it, when the call says it; null otherwise. */
   content: string | null
   /** The file does not exist yet. */
   isNew: boolean
-  /** Whether to give the index-line note (a write that creates or replaces a memory file). */
-  indexNote: boolean
 }
 
 /**
@@ -382,6 +330,30 @@ export type MemoryWrite = {
 const SNAPSHOT_RE = /\bcensus\b|\bcenso\b|\bbench(?:mark)?s?\b|\bsnapshot\b|\b(?:pr|mr|issue)[- ]?#?\d+\b/i
 
 const MAX_SIMILAR = 3
+
+const MAX_DROPPED = 8
+
+/**
+ * A merge that drops a fact: for each memory a Patch deletes, with what it
+ * holds, the facts (memoryFacts.ts) that the text of every memory the Patch
+ * writes does not keep. Only for a merge — a Patch that writes a memory beside
+ * the delete — and never for a memory marked `obsolete:`, deleted for no
+ * longer holding. Off under CLAUDIN_MEMORY_HYGIENE=0, with the other
+ * write-time hygiene notes. Pure: the Patch tool reads the files.
+ */
+export function droppedFactNotes(deleted: ReadonlyArray<{ path: string; content: string }>, survivors: readonly string[]): string[] {
+  if (survivors.length === 0 || !isMemoryHygieneEnabled()) return []
+  const kept = survivors.join('\n')
+  return deleted.flatMap(({ path, content }) => {
+    if (obsoleteOf(content) !== null) return []
+    const dropped = droppedFacts(content, kept)
+    if (dropped.length === 0) return []
+    const more = dropped.length > MAX_DROPPED ? ` and ${dropped.length - MAX_DROPPED} more` : ''
+    return [
+      `\`${basename(path)}\` is deleted, and no memory this Patch writes keeps ${dropped.slice(0, MAX_DROPPED).join(', ')}${more}, which it held. If any still holds, add it to the survivor.`,
+    ]
+  })
+}
 
 /**
  * The hygiene notes for a write of `write.content` to `filePath`
@@ -402,7 +374,7 @@ export function memoryHygieneNotesIn(
     if (!over) return []
     const lost = over.shortened > 0 ? `${over.shortened} entries would load without their hook, the last ones first` : 'its tail would not load'
     return [
-      `\`${abs}\` will be ${over.lines} lines and ${over.bytes} bytes, over its cap (${MAX_ENTRYPOINT_LINES} lines, ${MAX_ENTRYPOINT_BYTES.toLocaleString('en-US')} bytes): ${lost}. Shorten the hooks to one line under ~150 chars and move detail into the topic files — a memory is never deleted to make room.`,
+      `\`${abs}\` will be ${over.lines} lines and ${over.bytes} bytes, over its cap (${MAX_ENTRYPOINT_LINES} lines, ${MAX_ENTRYPOINT_BYTES.toLocaleString('en-US')} bytes): ${lost}. Drop the lines that only restate a memory's description — the index lists every memory from it — and move detail into the topic files; a memory is never deleted to make room.`,
     ]
   }
   const file = memoryFileOf(filePath, dirs)
@@ -428,30 +400,53 @@ export function memoryHygieneNotesIn(
   return notes
 }
 
-/** A write's notes: the index-line note and the hygiene notes, kept apart for a call that writes several files and gives one index note. */
-export type MemoryWriteNotes = { index: string | null; hygiene: string[] }
+/**
+ * The note for a new memory whose `description:` runs past the cut the
+ * indexes list it at (derivedIndex.ts), or null. Pure over its inputs.
+ */
+export function descriptionNoteIn(dirs: MemoryDirs, filePath: string, write: MemoryWrite): string | null {
+  if (write.content === null || !write.isNew) return null
+  const file = memoryFileOf(filePath, dirs)
+  if (!file) return null
+  const { description } = parseFrontmatter(write.content, file.abs).frontmatter
+  if (typeof description !== 'string' || description.length <= INDEX_DESCRIPTION_CHARS) return null
+  return `\`${relative(file.root, file.abs)}\`'s \`description:\` is its line in the memory index, cut at ${INDEX_DESCRIPTION_CHARS} characters — this one is ${description.length}. Put the gist first, under ~${INDEX_DESCRIPTION_CHARS}; the detail belongs in the body.`
+}
 
 /**
- * Every note for a write to `filePath`. `pending` is what the same response
- * adds to an index, keyed by the index's absolute path
- * (indexTextFromResponse).
+ * The note for a new team memory filed at the team root, or in a root
+ * category, while the team files its knowledge by subject, or null. Pure
+ * over its inputs; `subjects` are the team's subjects (derivedIndex.ts).
  */
-export function memoryWriteNotes(
-  filePath: string,
-  write: MemoryWrite,
-  pending?: ReadonlyMap<string, string>,
-): MemoryWriteNotes {
+export function subjectNoteIn(dirs: MemoryDirs, filePath: string, write: MemoryWrite, subjects: readonly string[]): string | null {
+  if (!write.isNew || subjects.length === 0) return null
+  const file = memoryFileOf(filePath, dirs)
+  if (!file || file.scope !== 'team' || teamSubjectOf(file.root, file.abs) !== null) return null
+  const list = subjects.map(subject => `\`${subject}/\``).join(', ')
+  return `\`${relative(file.root, file.abs)}\` is filed at the team root, and the team files its knowledge by subject: ${list}. A memory about one of them goes under it — a decision in \`<subject>/decisions/\`, a bug in \`<subject>/bugs/\` — and only a convention, or what spans subjects, stays at the root.`
+}
+
+/** The team's subjects: the dirs that hold a memory, and those its index declares. */
+function subjectsOf(dirs: MemoryDirs): string[] {
+  const team = dirs.find(dir => dir.scope === 'team')
+  if (!team) return []
+  const declared = declaredSubjects(readIfExists(team.index) ?? '')
+  return [...new Set([...declared, ...teamSubjects(team.root).map(subject => subject.name)])].sort()
+}
+
+/** Every note for a write to `filePath`: the description and subject notes, then the hygiene notes. */
+export function memoryWriteNotes(filePath: string, write: MemoryWrite): string[] {
   const dirs = getMemoryDirs()
-  const index = write.indexNote ? (memoryIndexAdviceIn(dirs, filePath, pendingIndexText(pending))?.message ?? null) : null
+  const description = descriptionNoteIn(dirs, filePath, write)
+  const subject = write.isNew ? subjectNoteIn(dirs, filePath, write, subjectsOf(dirs)) : null
   const hygiene = isMemoryHygieneEnabled()
     ? memoryHygieneNotesIn(dirs, filePath, write, () => visibleMemories(readMemoryFilesSync(dirs)))
     : []
-  return { index, hygiene }
+  return [...(description ? [description] : []), ...(subject ? [subject] : []), ...hygiene]
 }
 
-/** The notes as a tool's `advise`: the index note first, or null when there is none. */
-export function notesToAdvice({ index, hygiene }: MemoryWriteNotes): ToolAdvice | null {
-  const notes = [...(index ? [index] : []), ...hygiene]
+/** The notes as a tool's `advise`, or null when there is none. */
+export function notesToAdvice(notes: readonly string[]): ToolAdvice | null {
   return notes.length > 0 ? { message: notes.join('\n\n') } : null
 }
 

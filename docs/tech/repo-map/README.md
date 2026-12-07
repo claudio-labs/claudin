@@ -538,7 +538,7 @@ module that ships.
 - [`two-layer-viability.md`](two-layer-viability.md) — the two-layer variant, measured
 - [`prior-art.md`](prior-art.md) — three sibling implementations audited; the bounded-depth correction
 - [`scripts/bench/repomap/`](../../../scripts/bench/repomap/) — the probe
-- `.claudin/memory/team/repo-map-rejected-orientation-measured.md` — the 2026-08-07 audit
+- `.claudin/memory/team/agent/decisions/repo-map-rejected-orientation-measured.md` — the 2026-08-07 audit
 - `.claudin/memory/team/dev-tooling-token-roadmap.md` — where the tokens actually are (`Read` at 59.7% of tool-result chars)
 - `docs/tech/cache/clip-frontier-breakpoint.md`, `src/agent/cache/README.md` — the cache invariant
 - `.claudin/rules/cache.md`, `.claudin/rules/code-design.md`, `.claudin/rules/testing.md`

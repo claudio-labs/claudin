@@ -10,6 +10,7 @@
  */
 
 import {
+  INDEX_LINE_RULE,
   MEMORY_FRONTMATTER_EXAMPLE,
   renderTeamCategoriesXml,
   typesSectionCombined,
@@ -25,18 +26,15 @@ import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
 /**
  * Opener of the extract prompt.
  *
+ * It lists no existing memory: the extraction is a fork, so the indexes are
+ * in its context, and a write that reads like a saved memory is told which
+ * one (memoryFormatGuard.ts) — a list of every memory cost ~23k tokens a run
+ * and still left out all but the newest 200 (2026-12-06).
+ *
  * `extraHint` (optional) is appended last — used by the repeated-error loop
  * trigger to steer the extractor toward a `feedback` memory.
  */
-function opener(
-  newMessageCount: number,
-  existingMemories: string,
-  extraHint?: string,
-): string {
-  const manifest =
-    existingMemories.length > 0
-      ? `\n\n## Existing memory files\n\n${existingMemories}\n\nCheck this list before writing — update an existing file rather than creating a duplicate.`
-      : ''
+function opener(newMessageCount: number, extraHint?: string): string {
   const hint = extraHint ? `\n\n${extraHint}` : ''
   return [
     `You are now acting as the memory extraction subagent. Analyze the most recent ~${newMessageCount} messages above and use them to update your persistent memory systems.`,
@@ -48,7 +46,6 @@ function opener(
     `You MUST only use content from the last ~${newMessageCount} messages to update your persistent memories. Do not waste any turns attempting to investigate or verify that content further — no grepping source files, no reading code to confirm a pattern exists, no git commands.`,
     '',
     'If those messages contain nothing that meets the save criteria below, it is correct to finish your turn without writing anything. Do not lower the bar to produce a memory — extracting routine work creates noise that costs tokens in every future session.' +
-      manifest +
       hint,
   ].join('\n')
 }
@@ -71,23 +68,17 @@ export function buildLoopHint(toolName: string, repeatCount: number): string {
  */
 export function buildExtractCombinedPrompt(
   newMessageCount: number,
-  existingMemories: string,
   extraHint?: string,
   globalDir: string | null = null,
 ): string {
-  const dirs = globalDir === null ? 'private and team' : 'global, private and team'
   const howToSave = [
     '## How to save memories',
     '',
-    'Saving a memory is a two-step process:',
-    '',
-    `**Step 1** — write the memory to its own file in the chosen directory (${globalDir === null ? '' : `global — \`${globalDir}\` — `}private, team root, or a team category subdirectory per the type's scope guidance) using this frontmatter format:`,
+    `Write each memory to its own file in the chosen directory (${globalDir === null ? '' : `global — \`${globalDir}\` — `}private, team root, or a team category subdirectory per the type's scope guidance) using this frontmatter format:`,
     '',
     ...MEMORY_FRONTMATTER_EXAMPLE,
     '',
-    `**Step 2** — add a pointer to that file in the same directory's \`MEMORY.md\`. Each directory (${dirs}) has its own \`MEMORY.md\` index — each entry should be one line, under ~150 characters: \`- [Title](file.md) — one-line hook\`. They have no frontmatter. Never write memory content directly into a \`MEMORY.md\`.`,
-    '',
-    `- ${globalDir === null ? 'Both' : 'All three'} \`MEMORY.md\` indexes are loaded into your system prompt — lines after 200 will be truncated, so keep them concise`,
+    `- ${INDEX_LINE_RULE} ${globalDir === null ? 'Both' : 'All three'} indexes are loaded into your system prompt — lines after 200 will be truncated`,
     `- A memory whose frontmatter has \`paths:\` (same syntax as a rule in \`.claudin/rules/\`, relative to the project root) is attached automatically the first time a Read touches a matching file; give one to a bug or doc memory tied to specific files${globalDir === null ? '' : ', never to a global memory'}`,
     ...(globalDir === null
       ? []
@@ -97,11 +88,11 @@ export function buildExtractCombinedPrompt(
     '- Organize memory semantically by topic, not chronologically',
     '- A fact with a natural end — a freeze, a deadline, a rotation, a temporary workaround — gets `expires: YYYY-MM-DD` in its frontmatter, the last day it holds; past it the memory is flagged for re-verification, never deleted',
     `- Update or remove memories that turn out to be wrong or outdated${globalDir === null ? '' : ' (in the private and team dirs)'}`,
-    '- Do not write duplicate memories. First check if there is an existing memory you can update before writing a new one.',
+    "- Do not write duplicate memories. First check the indexes in your context — a team subject's in its own `MEMORY.md` — for an existing memory you can update; a new memory that reads like a saved one gets a note naming it.",
   ]
 
   return [
-    opener(newMessageCount, existingMemories, extraHint),
+    opener(newMessageCount, extraHint),
     '',
     'If the user explicitly asks you to remember something, save it immediately as whichever type fits best. If they ask you to forget something, find and remove the relevant entry.',
     '',

@@ -64,10 +64,10 @@ export type PathScopedScanFs = {
   dirMtimeMs(dir: string): Promise<number>
 }
 
-// Same bounds as scanMemoryFiles (memoryScan.ts): frontmatter lives in the
-// first lines, and three levels covers `team/<category>/`.
+// Frontmatter lives in the first lines, and four levels below the private dir
+// reach a team subject's category, `team/<subject>/<category>/` (derivedIndex.ts).
 const FRONTMATTER_MAX_LINES = 30
-const MAX_DEPTH = 3
+const MAX_DEPTH = 4
 const CLAUDIN_DIR_NAME = '.claudin'
 
 export const defaultPathScopedScanFs: PathScopedScanFs = {

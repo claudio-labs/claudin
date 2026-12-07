@@ -27,21 +27,12 @@ import { getProjectDir } from 'src/sessions/sessionStorage.js'
 import { type ExtractionCursorStore, fileCursorStore } from 'src/memory/extract/extractionCursor.js'
 import { createExtractionCanUseTool } from 'src/memory/forkToolGate.js'
 import {
-  formatMemoryManifest,
-  scanMemoryFiles,
-} from 'src/memory/memdir/memoryScan.js'
-import {
   getExtractionIdleMs,
   getExtractionTurnInterval,
   isAutoMemoryEnabled,
   isExtractMemoriesEnabled,
 } from 'src/memory/memdir/paths.js'
-import {
-  getMemoryDir,
-  getMemoryDirs,
-  type MemoryDir,
-  memoryScopeOf,
-} from 'src/memory/memdir/memoryDirs.js'
+import { getMemoryDir, memoryScopeOf } from 'src/memory/memdir/memoryDirs.js'
 import { ENTRYPOINT_NAME, type MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { writtenPaths as writtenPathsOf } from 'src/tools/shared/writtenPaths.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
@@ -51,7 +42,6 @@ import type {
   SystemLocalCommandMessage,
   SystemMessage,
 } from 'src/shared/types/message.js'
-import { createAbortController } from 'src/shared/abortController.js'
 import { count, uniq } from 'src/shared/data/array.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import {
@@ -293,29 +283,6 @@ export function memoryCountsOf(paths: readonly string[]): Partial<Record<MemoryS
   return counts
 }
 
-/**
- * The manifest of what is already saved, so the agent updates a memory
- * instead of duplicating it. One scan per directory that is not inside
- * another (the private scan covers the team dir in it); the scan lists paths
- * relative to the directory it walked, so each list but a lone private one
- * says which directory it is.
- */
-export async function existingMemoryManifest(
-  dirs: readonly MemoryDir[],
-): Promise<string> {
-  const signal = createAbortController().signal
-  const tops = dirs.filter(dir => !dirs.some(other => other !== dir && dir.root.startsWith(other.root)))
-  const lists: { dir: MemoryDir; manifest: string }[] = []
-  for (const dir of tops) {
-    const manifest = formatMemoryManifest(await scanMemoryFiles(dir.root, signal))
-    if (manifest !== '') lists.push({ dir, manifest })
-  }
-  if (lists.length === 1 && lists[0]!.dir.scope === 'private') return lists[0]!.manifest
-  return lists
-    .map(({ dir, manifest }) => `In the ${dir.scope} dir \`${dir.root}\`:\n${manifest}`)
-    .join('\n\n')
-}
-
 // ============================================================================
 // Initialization & Closure-scoped State
 // ============================================================================
@@ -336,13 +303,12 @@ let extractor:
 let drainer: (timeoutMs?: number) => Promise<void> = async () => {}
 
 /**
- * What an extraction calls outside itself: the fork, the manifest scan and
- * the notification setting. Injected so a test drives the whole closure
- * without mock.module; production passes defaultExtractMemoriesDeps.
+ * What an extraction calls outside itself: the fork and the notification
+ * setting. Injected so a test drives the whole closure without mock.module;
+ * production passes defaultExtractMemoriesDeps.
  */
 export type ExtractMemoriesDeps = {
   runForkedAgent: typeof runForkedAgent
-  existingMemoryManifest: (dirs: readonly MemoryDir[]) => Promise<string>
   notifyMemorySaved: () => boolean
   /** Where each session's extraction stopped (extractionCursor.ts). */
   cursors: ExtractionCursorStore
@@ -353,7 +319,6 @@ export type ExtractMemoriesDeps = {
 
 export const defaultExtractMemoriesDeps: ExtractMemoriesDeps = {
   runForkedAgent,
-  existingMemoryManifest,
   notifyMemorySaved: () => getGlobalConfig().notifyMemorySaved === true,
   cursors: fileCursorStore(() => getProjectDir(getOriginalCwd())),
   sessionId: getSessionId,
@@ -535,21 +500,12 @@ export function initExtractMemories(
         `[extractMemories] starting — ${newMessageCount} new messages`,
       )
 
-      // Pre-inject the memory directory manifest so the agent doesn't spend
-      // a turn on `ls` (memoryScan.ts, frontmatter only).
-      // Placed after the throttle gate so skipped turns don't pay the scan cost.
-      const existingMemories = await deps.existingMemoryManifest(getMemoryDirs())
       const globalDir = getMemoryDir('global')?.root ?? null
 
       // The MEMORY.md index is always in the system prompt now that the
       // per-turn relevance recall is gone, so the extractor is always told to
       // keep it current.
-      const userPrompt = buildExtractCombinedPrompt(
-        newMessageCount,
-        existingMemories,
-        loopHint,
-        globalDir,
-      )
+      const userPrompt = buildExtractCombinedPrompt(newMessageCount, loopHint, globalDir)
 
       const freshAgent = freshAgentFromEnv()
       const result = await deps.runForkedAgent({

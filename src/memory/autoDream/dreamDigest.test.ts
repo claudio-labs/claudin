@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
   buildDreamDigest,
+  codeChangedSince,
+  parseNameLog,
   collectDreamDigest,
   DEFAULT_DIGEST_CAPS,
   extractPlanSections,
@@ -194,7 +196,8 @@ describe('buildDreamDigest', () => {
       expired: [{ path: '/repo/.claudin/memory/team/bench-2026-08-01.md', expires: '2026-09-01' }],
       hygiene: [
         { kind: 'near-duplicate', scope: 'private', path: '/repo/.claudin/memory/copy.md', other: { scope: 'global', path: '/home/u/.claudin/memory/lang.md' }, score: 0.64 },
-        { kind: 'misplaced-type', scope: 'private', path: '/repo/.claudin/memory/user-role.md', type: 'user' },
+        { kind: 'misplaced', scope: 'private', path: '/repo/.claudin/memory/user-role.md', reason: 'user-type' },
+        { kind: 'misplaced', scope: 'private', path: '/repo/.claudin/memory/feedback-cover.md', reason: 'cross-project' },
         { kind: 'open-contradiction', scope: 'team', path: '/repo/.claudin/memory/team/t-b.md', targets: ['t-a'] },
         { kind: 'index-over-cap', scope: 'team', path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 26_000, lines: 180, shortened: 12 },
         { kind: 'oversize', scope: 'private', path: '/repo/.claudin/memory/profile.md', bytes: 13_000 },
@@ -203,7 +206,7 @@ describe('buildDreamDigest', () => {
     })
     expect(digest).toContain('A dated measurement or status (a census, a bench, a PR): fold it and delete it, as Phase 3 says.')
     expect(digest).not.toContain('An expired date alone is never a reason to delete.')
-    expect(digest).toContain('## Memory hygiene (5)')
+    expect(digest).toContain('## Memory hygiene (6)')
     // The policy is the prompt's alone (consolidationPrompt.ts): the digest
     // only lists, so a rule is never written twice and changed once
     expect(digest).toContain('Decide each from the files and the code, as Phases 3 and 4 say')
@@ -211,9 +214,63 @@ describe('buildDreamDigest', () => {
     expect(digest).not.toMatch(/retire|make room/)
     expect(digest).toContain('- near-duplicate: `.claudin/memory/copy.md` (private) reads like `/home/u/.claudin/memory/lang.md` (global, 0.64)')
     expect(digest).toContain('- user memory outside the global dir: `.claudin/memory/user-role.md` (private)')
+    expect(digest).toContain('- may hold in any repository: `.claudin/memory/feedback-cover.md` (private feedback citing nothing of this project)')
     expect(digest).toContain('- contradiction: `.claudin/memory/team/t-b.md` (team) contradicts `t-a`')
     expect(digest).toContain('- index over its cap: `.claudin/memory/team/MEMORY.md`, 180 lines and 26000 bytes, 12 entries load without their hook')
     expect(digest).toContain('- oversized: `.claudin/memory/profile.md` (private), 13 KB read whole on every recall')
+  })
+
+  test('the link findings join the hygiene section, and only while hygiene is on', () => {
+    const links = [
+      { kind: 'broken-link' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/census.md', target: '[[gate-placebo]]' },
+      { kind: 'duplicate-name' as const, scope: 'private' as const, path: '/repo/.claudin/memory/a.md', name: 'same' },
+    ]
+    const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [], links, cwd: '/repo' })
+    expect(digest).toContain('## Memory hygiene (2)')
+    expect(digest).toContain('- broken link: `.claudin/memory/team/census.md` (team) links `[[gate-placebo]]`, which no reader of it has')
+    expect(digest).toContain('- duplicate name: `.claudin/memory/a.md` (private) shares `name: same` with another memory of its directory')
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], links, cwd: '/repo' })).not.toContain('broken link')
+  })
+
+  test('an index near its cap says near, one over says over', () => {
+    const index = (near: boolean) => ({ kind: 'index-over-cap' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/MEMORY.md', bytes: 24_977, lines: 199, shortened: 0, ...(near ? { near } : {}) })
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [index(true)], cwd: '/repo' })).toContain(
+      '- index near its cap: `.claudin/memory/team/MEMORY.md`, 199 lines and 24977 bytes',
+    )
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [index(false)], cwd: '/repo' })).toContain('- index over its cap')
+  })
+
+  test('code that is gone or changed is listed for the dream to re-verify, only while hygiene is on', () => {
+    const drift = { kind: 'code-drift' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/a.md', missing: ['src/gone.ts'] }
+    const codeChanges = [{ path: '/repo/.claudin/memory/team/b.md', changed: ['src/moved.ts', 'src/memory/'] }]
+    const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [drift], codeChanges, cwd: '/repo' })
+    expect(digest).toContain('- code gone: `.claudin/memory/team/a.md` (team) cites `src/gone.ts`, which the repository no longer has')
+    expect(digest).toContain('- code changed: `.claudin/memory/team/b.md` (team) cites `src/moved.ts`, `src/memory/`, changed after the memory was last committed')
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], codeChanges, cwd: '/repo' })).not.toContain('code changed')
+  })
+
+  test('a memory marked obsolete is listed with its reason', () => {
+    const obsolete = { kind: 'obsolete' as const, scope: 'private' as const, path: '/repo/.claudin/memory/a.md', reason: 'the flag was removed in #300' }
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [obsolete], cwd: '/repo' })).toContain(
+      '- obsolete: `.claudin/memory/a.md` (private) — the flag was removed in #300',
+    )
+  })
+
+  test('near-duplicates join into groups, listed after every other finding, so a cluster never crowds the rest out', () => {
+    const pair = (a: string, b: string) => ({ kind: 'near-duplicate' as const, scope: 'team' as const, path: `/repo/.claudin/memory/team/${a}.md`, other: { scope: 'team' as const, path: `/repo/.claudin/memory/team/${b}.md` }, score: 1 })
+    const notes = Array.from({ length: 8 }, (_, i) => `note-${i}`)
+    const cluster = notes.flatMap((a, i) => notes.slice(i + 1).map(b => pair(a, b)))
+    const link = { kind: 'broken-link' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/x.md', target: '[[mine]]' }
+    const oversize = { kind: 'oversize' as const, scope: 'team' as const, path: '/repo/.claudin/memory/team/big.md', bytes: 9000 }
+    // The audit lists the oversized memory first; the digest puts the link, which one edit repairs, before it
+    const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], hygiene: [oversize, ...cluster, pair('a', 'b')], links: [link], cwd: '/repo' })
+    expect(digest).toContain('## Memory hygiene (4)')
+    const lines = digest.split('\n').filter(l => l.startsWith('- '))
+    expect(lines[0]).toStartWith('- broken link: `.claudin/memory/team/x.md`')
+    expect(lines).toContain('- near-duplicate: `.claudin/memory/team/a.md` (team) reads like `.claudin/memory/team/b.md` (team, 1)')
+    expect(lines.find(l => l.startsWith('- near-duplicates,'))).toBe(
+      '- near-duplicates, 8 memories that read alike: `.claudin/memory/team/note-0.md` (team), `.claudin/memory/team/note-1.md` (team), `.claudin/memory/team/note-2.md` (team), `.claudin/memory/team/note-3.md` (team), `.claudin/memory/team/note-4.md` (team), `.claudin/memory/team/note-5.md` (team) and 2 more',
+    )
   })
 
   test('with memory hygiene on and nothing found, there is no hygiene section', () => {
@@ -244,6 +301,21 @@ describe('buildDreamDigest', () => {
     const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], changedMemories: ['/r/x.md'], cwd: '/repo' })
     expect(digest).not.toContain('Nothing was modified')
     expect(digest).toContain('- /r/x.md')
+  })
+
+  test('team memory outside a subject is listed while the team has subjects, and not otherwise', () => {
+    const layout = { teamRoot: '/repo/.claudin/memory/team/', subjects: ['benches', 'censuses'], unsorted: ['census-a.md', 'decisions/drop.md'] }
+    const digest = buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], layout, cwd: '/repo' })
+    expect(digest).toContain('## Team memory outside a subject (2)')
+    expect(digest).toContain('The team files its knowledge by subject: `benches/`, `censuses/`.')
+    expect(digest).toContain('(`.claudin/memory/team`)')
+    expect(digest).toContain('- `census-a.md`\n- `decisions/drop.md`')
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], layout: { ...layout, subjects: [] }, cwd: '/repo' })).not.toContain(
+      'outside a subject',
+    )
+    expect(buildDreamDigest({ sinceMs: since, plans: [], sessions: [], commitSubjects: [], layout: { ...layout, unsorted: [] }, cwd: '/repo' })).not.toContain(
+      'outside a subject',
+    )
   })
 
   test('clips a long prompt to the prompt cap', () => {
@@ -353,3 +425,35 @@ describe('collectDreamDigest', () => {
     }
   })
 })
+
+describe('code changed since a memory', () => {
+  test('parseNameLog reads `git log --format=%x00%ct --name-only`, newest first', () => {
+    expect(parseNameLog('\u000030\n\nsrc/a.ts\nsrc/b.ts\n\u000020\n\n.claudin/memory/team/m.md\n')).toEqual([
+      { ts: 30, files: ['src/a.ts', 'src/b.ts'] },
+      { ts: 20, files: ['.claudin/memory/team/m.md'] },
+    ])
+  })
+
+  test('a memory whose cited file or directory changed after its last commit, the oldest first, capped', () => {
+    const commits = [
+      { ts: 50, files: ['src/memory/x.ts'] },
+      { ts: 40, files: ['src/a.ts', '.claudin/memory/team/recent.md'] },
+      { ts: 30, files: ['.claudin/memory/team/old.md'] },
+      { ts: 10, files: ['src/a.ts', 'src/b.ts'] },
+    ]
+    const memory = (rel: string, cited: string[]) => ({ path: `/repo/${rel}`, rel, cited })
+    const memories = [
+      memory('.claudin/memory/team/recent.md', ['src/a.ts', 'src/b.ts']),
+      memory('.claudin/memory/team/old.md', ['src/a.ts', 'src/b.ts', 'src/memory/']),
+      memory('.claudin/memory/team/ancient.md', ['src/b.ts']),
+      memory('.claudin/memory/team/quiet.md', ['src/never.ts']),
+    ]
+    expect(codeChangedSince(commits, memories, 8)).toEqual([
+      // Not in the log: older than it, so any change counts
+      { path: '/repo/.claudin/memory/team/ancient.md', changed: ['src/b.ts'] },
+      { path: '/repo/.claudin/memory/team/old.md', changed: ['src/a.ts', 'src/memory/'] },
+    ])
+    expect(codeChangedSince(commits, memories, 1)).toHaveLength(1)
+  })
+})
+

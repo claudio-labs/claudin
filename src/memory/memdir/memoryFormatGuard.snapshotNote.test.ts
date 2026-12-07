@@ -5,7 +5,7 @@ import { memoryHygieneNotesIn, type MemoryWrite } from 'src/memory/memdir/memory
 const PRIVATE = '/repo/.claudin/memory/'
 const TEAM = '/repo/.claudin/memory/team/'
 const dirs = testMemoryDirs({ global: '/home/u/.claudin/memory/', private: PRIVATE, team: TEAM })
-const fresh = (content: string): MemoryWrite => ({ content, isNew: true, indexNote: true })
+const fresh = (content: string): MemoryWrite => ({ content, isNew: true })
 const memory = (lines: string[]) => `---\n${lines.join('\n')}\n---\n\nBody.\n`
 
 // Found by the 2026-10-31 review round: 58 of this repo's 62 team decisions

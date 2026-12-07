@@ -1,0 +1,310 @@
+{
+  "test": [
+    "src/memory/memdir/memorySelfCorrection.test.ts",
+    "src/memory/memdir/derivedIndex.test.ts",
+    "src/memory/memdir/memoryHygiene.test.ts",
+    "src/memory/memdir/memoryAge.test.ts",
+    "src/memory/memdir/memoryLinks.test.ts",
+    "src/memory/memdir/memoryFormatGuard.test.ts",
+    "src/memory/memdir/memoryFacts.test.ts",
+    "src/memory/memdir/memoryWriteNotes.test.ts",
+    "src/memory/memdir/pathScopedMemories.test.ts",
+    "src/memory/forkToolGate.test.ts",
+    "src/memory/autoDream/autoDream.test.ts",
+    "src/memory/autoDream/dreamDigest.test.ts",
+    "src/commands/memory/tidyPrompt.test.ts"
+  ],
+  "source": "src/memory/memdir/derivedIndex.ts",
+  "probes": [
+    {
+      "name": "derived: a memory the preface does not link gets a line",
+      "source": "src/memory/memdir/derivedIndex.ts",
+      "find": "    groups.set(group, [...(groups.get(group) ?? []), `- ${memory.rel}${description}${marks}`])",
+      "replace": "    void group"
+    },
+    {
+      "name": "derived: the team root lists its subjects",
+      "source": "src/memory/memdir/derivedIndex.ts",
+      "find": "  const subjects = team && !onDemand ? teamSubjects(root) : []",
+      "replace": "  const subjects = [] as ReturnType<typeof teamSubjects>"
+    },
+    {
+      "name": "derived: an index marks an obsolete memory",
+      "source": "src/memory/memdir/derivedIndex.ts",
+      "find": "  if (obsolete !== null) marks.unshift(`obsolete: ${obsolete}`)",
+      "replace": "  void obsolete"
+    },
+    {
+      "name": "read: a subject's MEMORY.md is derived on Read",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "  const subjectIndex = path.basename(fullFilePath) === 'MEMORY.md' ? subjectIndexFor(fullFilePath) : null",
+      "replace": "  const subjectIndex = null as string | null"
+    },
+    {
+      "name": "depth: a paths: memory in a subject's category loads",
+      "source": "src/memory/memdir/pathScopedMemories.ts",
+      "find": "const MAX_DEPTH = 4",
+      "replace": "const MAX_DEPTH = 3"
+    },
+    {
+      "name": "pressure: an index at 90% of a cap is reported",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "export const INDEX_PRESSURE = 0.9",
+      "replace": "export const INDEX_PRESSURE = 1"
+    },
+    {
+      "name": "drift: the hygiene pass finds missing code",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "    const missing = code && file.scope !== 'global' && memory.verified === null ? missingCode(file.content, code) : []",
+      "replace": "    const missing: string[] = []"
+    },
+    {
+      "name": "obsolete: the hygiene pass reports a marked memory",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "      findings.push({ kind: 'obsolete', scope: memory.scope, path: memory.path, reason: memory.obsolete })",
+      "replace": "      void memory"
+    },
+    {
+      "name": "promotion: a feedback citing code or with paths: stays",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "    !ties.tied &&",
+      "replace": "    true &&"
+    },
+    {
+      "name": "promotion: a feedback team links stays",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "    !linkKeys(memory).some(key => teamLinked.has(key))",
+      "replace": "    true"
+    },
+    {
+      "name": "drift: a Read names the code that is gone",
+      "source": "src/memory/memdir/memoryAge.ts",
+      "find": "  if (facts.missingCode && facts.missingCode.length > 0 && isMemoryHygieneEnabled()) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "obsolete: a Read says not to rely on it",
+      "source": "src/memory/memdir/memoryAge.ts",
+      "find": "  if (facts.obsolete && isMemoryHygieneEnabled()) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "drift: the digest lists cited code changed since the memory",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "      return { path: memory.path, written, changed: memory.cited.filter(cited => lastChange(cited) > written) }",
+      "replace": "      return { path: memory.path, written, changed: [] as string[] }"
+    },
+    {
+      "name": "subjects: the digest lists team memory outside a subject",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "  if (layout && layout.subjects.length > 0 && layout.unsorted.length > 0) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "obsolete: a marked private memory goes with no survivor",
+      "source": "src/memory/forkToolGate.ts",
+      "find": "      if (scope === 'private' && obsoleteOnDisk(abs) === null) privateDeletes.push(abs)",
+      "replace": "      if (scope === 'private') privateDeletes.push(abs)"
+    },
+    {
+      "name": "retired: only a memory really gone is named",
+      "source": "src/memory/autoDream/autoDream.ts",
+      "find": "  for (const memory of retired) if (!exists(memory.path)) byPath.set(memory.path, memory)",
+      "replace": "  for (const memory of retired) byPath.set(memory.path, memory)"
+    },
+    {
+      "name": "dropped facts: a lone delete is no merge",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "  if (survivors.length === 0 || !isMemoryHygieneEnabled()) return []",
+      "replace": "  if (!isMemoryHygieneEnabled()) return []"
+    },
+    {
+      "name": "dropped facts: an obsolete memory is deleted for no longer holding",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "    if (obsoleteOf(content) !== null) return []",
+      "replace": "    void obsoleteOf"
+    },
+    {
+      "name": "dropped facts: a moved survivor is read before the move",
+      "source": "src/tools/ApplyPatchTool/applyPatch.ts",
+      "find": "      const text = patchedText(source, hunk)",
+      "replace": "      const text = patchedText(path, hunk)"
+    },
+    {
+      "name": "dropped facts: #42 is not kept by #4242",
+      "source": "src/memory/memdir/memoryFacts.ts",
+      "find": "    ...facts.refs.filter(ref => !keptRefs.has(ref)),",
+      "replace": "    ...facts.refs.filter(ref => !kept.includes(ref)),"
+    },
+    {
+      "name": "links: a link to a subject's derived index reaches it",
+      "source": "src/memory/memdir/memoryLinks.ts",
+      "find": "&& !isSubjectIndex(dir, memory.path, abs, own)) broken.add",
+      "replace": "&& true) broken.add"
+    },
+    {
+      "name": "guard: a subject's MEMORY.md is refused",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "  const subjectIndex = derivedSubjectIndexRefusal(dirs, filePath)",
+      "replace": "  const subjectIndex = null as string | null"
+    },
+    {
+      "name": "digest: near-duplicates join into groups",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "    ...nearDuplicateGroups(findings.filter((f): f is Extract<HygieneFinding, { kind: 'near-duplicate' }> => f.kind === 'near-duplicate')),",
+      "replace": "    ...findings.filter(f => f.kind === 'near-duplicate'),"
+    },
+    {
+      "name": "digest: what one edit repairs comes first",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": ".sort((a, b) => HYGIENE_ORDER.indexOf(a.kind) - HYGIENE_ORDER.indexOf(b.kind))",
+      "replace": ".sort(() => 0)"
+    },
+    {
+      "name": "links: the team index declares an empty subject",
+      "source": "src/memory/memdir/memoryLinks.ts",
+      "find": "  return from === dir.index || own.some(",
+      "replace": "  return own.some("
+    },
+    {
+      "name": "control: one more code-changed memory a run",
+      "expect": "green",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "const CODE_CHANGES_PER_RUN = 8",
+      "replace": "const CODE_CHANGES_PER_RUN = 9"
+    },
+    {
+      "name": "control: the retirement log's file name",
+      "expect": "green",
+      "source": "src/memory/autoDream/autoDream.ts",
+      "find": "const RETIRED_LOG = 'retired.log'",
+      "replace": "const RETIRED_LOG = 'retired.txt'"
+    },
+    {
+      "name": "cut: a description is cut at 100 characters",
+      "source": "src/memory/memdir/memoryTypes.ts",
+      "find": "export const INDEX_DESCRIPTION_CHARS = 100",
+      "replace": "export const INDEX_DESCRIPTION_CHARS = 150"
+    },
+    {
+      "name": "manifest: the extraction lists no saved memory",
+      "source": "src/memory/extract/prompts.ts",
+      "find": "  const hint = extraHint ? `\\n\\n${extraHint}` : ''",
+      "replace": "  const hint = `\\n\\n## Existing memory files\\n\\n- a.md${extraHint ? `\\n\\n${extraHint}` : ''}`"
+    },
+    {
+      "name": "digest: the link findings reach the dream",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "...(inputs.hygiene ? (inputs.links ?? []) : [])",
+      "replace": "...[]"
+    },
+    {
+      "name": "digest: obsolete comes before every other finding",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "  'obsolete',\n  'broken-link',\n  'duplicate-name',\n  'misplaced',\n  'index-over-cap',\n  'fixed-bug',\n  'open-contradiction',\n  'code-changed',\n  'code-drift',\n  'oversize',\n]",
+      "replace": "  'broken-link',\n  'duplicate-name',\n  'misplaced',\n  'index-over-cap',\n  'fixed-bug',\n  'open-contradiction',\n  'code-changed',\n  'code-drift',\n  'oversize',\n  'obsolete',\n]"
+    },
+    {
+      "name": "digest: eight drifted memories a run",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "const CODE_DRIFT_PER_RUN = 8",
+      "replace": "const CODE_DRIFT_PER_RUN = 80"
+    },
+    {
+      "name": "digest: a placed root memory is not outside a subject",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "!rel.endsWith('/MEMORY.md') && !placed.has(rel)",
+      "replace": "!rel.endsWith('/MEMORY.md')"
+    },
+    {
+      "name": "code-changed: an uncommitted memory takes no slot",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "    .filter(memory => !memory.pending)",
+      "replace": "    .filter(() => true)"
+    },
+    {
+      "name": "code-changed: counts from the verified day",
+      "source": "src/memory/autoDream/dreamDigest.ts",
+      "find": "Math.max(latest.get(memory.rel) ?? -Infinity, memory.verified ?? -Infinity)",
+      "replace": "latest.get(memory.rel) ?? -Infinity"
+    },
+    {
+      "name": "index: a curated line carries its memory marks",
+      "source": "src/memory/memdir/derivedIndex.ts",
+      "find": "      if (memory.marks && memory.marks.length > 0) marked.set(memory.rel, memory.marks)",
+      "replace": "      void memory"
+    },
+    {
+      "name": "index: the total counts the derived lines",
+      "source": "src/memory/instructions/claudemd/parsing.ts",
+      "find": "    totalEntryCount = countIndexEntries(rendered)",
+      "replace": "    void rendered"
+    },
+    {
+      "name": "index: a commented-out link places nothing",
+      "source": "src/memory/instructions/claudemd/parsing.ts",
+      "find": "stripHtmlCommentSpans(rawContent))",
+      "replace": "rawContent)"
+    },
+    {
+      "name": "verified: drift skips a checked memory",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "&& memory.verified === null ? missingCode(",
+      "replace": "? missingCode("
+    },
+    {
+      "name": "verified: no cross-project offer for a checked memory",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "    memory.verified === null &&\n",
+      "replace": ""
+    },
+    {
+      "name": "verified: a Read of a checked memory has no drift note",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": " && !(offset === 1 && verifiedOf(content) !== null)",
+      "replace": ""
+    },
+    {
+      "name": "verified: the guard refuses a non-date",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "  if (verified.kind === 'invalid') {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "fixed-bug: the audit finds a fixed team bug",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "    if (isFixedBug(memory, teamRoot)) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "fixed-bug: \"not fixed\" is no fixed bug",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "const FIXED_RE = /(?<!\\b(?:not|never) )\\bfixed\\b(?!-)/i",
+      "replace": "const FIXED_RE = /\\bfixed\\b(?!-)/i"
+    },
+    {
+      "name": "placement: no memory where no index lists it",
+      "source": "src/memory/memdir/memoryFormatGuard.ts",
+      "find": "  if (unlisted) return unlisted",
+      "replace": "  void unlisted"
+    },
+    {
+      "name": "tidy: the user retires an obsolete memory",
+      "source": "src/commands/memory/tidyPrompt.ts",
+      "find": "    ...(obsolete ? ['a memory marked",
+      "replace": "    ...(false ? ['a memory marked"
+    },
+    {
+      "name": "retired: each retirement is a line of retired.log",
+      "source": "src/memory/autoDream/autoDream.ts",
+      "find": "  if (lines.length > 0) appendFileSync(logPath, lines.join(''))",
+      "replace": "  void lines"
+    },
+    {
+      "name": "fixed-bug: a bug that names something open is kept",
+      "source": "src/memory/memdir/memoryHygiene.ts",
+      "find": "    !STILL_OPEN_RE.test(memory.description)",
+      "replace": "    true"
+    }
+  ]
+}

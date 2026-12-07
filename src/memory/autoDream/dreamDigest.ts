@@ -26,20 +26,29 @@
  * of the audit finds (memoryHygiene.ts) — near-duplicates, user memories
  * outside the global dir, open contradictions, indexes over their cap,
  * oversized memories — each with what the dream does about it.
+ * And, once the team files its knowledge by subject (derivedIndex.ts), the
+ * team memories still outside a subject, for the dream to move.
+ * And, from one `git log`, the team memories whose cited code changed after
+ * they were last committed (codeChangedSince), the oldest first and capped:
+ * the dream re-verifies a few a run.
  *
  * buildDreamDigest is pure over injected inputs and capped so the digest stays
  * a few KB; collectDreamDigest is the I/O half, and each source that fails to
  * read is simply left out.
  */
 
+import { readFileSync } from 'fs'
 import { readdir, readFile, stat } from 'fs/promises'
-import { join } from 'path'
+import { join, relative } from 'path'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
 import { readMemoryWrites } from 'src/memory/autoDream/memoryWrites.js'
-import { getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
-import { auditHygiene } from 'src/memory/memdir/memoryAudit.js'
-import { isExpired, localDay } from 'src/memory/memdir/memoryExpires.js'
+import { declaredSubjects, indexedMemoriesOnDisk, prefaceLinks, teamSubjects } from 'src/memory/memdir/derivedIndex.js'
+import { getMemoryDirs, type MemoryDir } from 'src/memory/memdir/memoryDirs.js'
+import { auditHygiene, auditLinks, codeContextOf, readMemoryFiles } from 'src/memory/memdir/memoryAudit.js'
+import { codePaths, memoryFacts } from 'src/memory/memdir/memoryFacts.js'
+import { isExpired, localDay, verifiedAt, verifiedOf } from 'src/memory/memdir/memoryExpires.js'
 import { type HygieneFinding, isMemoryHygieneEnabled } from 'src/memory/memdir/memoryHygiene.js'
+import type { LinkFinding } from 'src/memory/memdir/memoryLinks.js'
 import { type MemoryHeader, scanMemoryFiles } from 'src/memory/memdir/memoryScan.js'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { relativeIfInside } from 'src/shared/fs/path.js'
@@ -65,6 +74,23 @@ type DigestSession = {
 
 type DigestExpired = { path: string; expires: string }
 
+/** The team's subjects, and its memories still filed outside them (relative to the team dir). */
+type TeamLayout = { teamRoot: string; subjects: string[]; unsorted: string[] }
+
+/** A team memory whose cited code changed after the memory was last committed. */
+export type CodeChange = { path: string; changed: string[] }
+
+/** How many changed-code memories one dream is handed: each costs it a look at the code. */
+const CODE_CHANGES_PER_RUN = 8
+
+/**
+ * How many memories citing gone code one dream is handed, for the same
+ * reason; the rest are counted, and the next runs list them. Uncapped, this
+ * repo's 53 drifted team memories filled the section, and the obsolete and
+ * misplaced findings after them never reached the dream (review 2026-12-06).
+ */
+const CODE_DRIFT_PER_RUN = 8
+
 export type DreamDigestInputs = {
   sinceMs: number
   plans: DigestPlan[]
@@ -78,6 +104,12 @@ export type DreamDigestInputs = {
    * it is off, which also keeps the old rule for expired memories.
    */
   hygiene?: HygieneFinding[]
+  /** A link no reader can follow, and a name two memories share (memoryLinks.ts); with hygiene only. */
+  links?: LinkFinding[]
+  /** The team memories to file by subject; absent when the team has no subject. */
+  layout?: TeamLayout
+  /** Team memories whose cited code changed since (codeChangedSince); with hygiene only. */
+  codeChanges?: CodeChange[]
   /** What a memory path is shown relative to (relativeIfInside). */
   cwd: string
 }
@@ -93,6 +125,7 @@ export type DreamDigestCaps = {
   writesPerSession: number
   changedChars: number
   hygieneChars: number
+  layoutChars: number
 }
 
 export const DEFAULT_DIGEST_CAPS: DreamDigestCaps = {
@@ -105,6 +138,7 @@ export const DEFAULT_DIGEST_CAPS: DreamDigestCaps = {
   writesPerSession: 5,
   changedChars: 800,
   hygieneChars: 2_500,
+  layoutChars: 1_500,
 }
 
 const SECTION_HEADING_RE = /^## +(.+?)\s*$/
@@ -318,21 +352,56 @@ export function buildDreamDigest(
     if (left > 0) out.push(`…and ${left} more.`)
   }
 
-  const hygiene = inputs.hygiene ?? []
+  const codeChanges: Array<CodeChange & { kind: 'code-changed' }> = inputs.hygiene
+    ? (inputs.codeChanges ?? []).map(change => ({ kind: 'code-changed' as const, ...change }))
+    : []
+  const findings = [...(inputs.hygiene ?? []), ...(inputs.hygiene ? (inputs.links ?? []) : []), ...codeChanges]
+  const drift = findings.filter(f => f.kind === 'code-drift').sort((a, b) => a.path.localeCompare(b.path))
+  const driftShown = new Set(drift.slice(0, CODE_DRIFT_PER_RUN))
+  const driftLeft = drift.length - driftShown.size
+  const hygiene = [
+    ...findings
+      .filter(f => f.kind !== 'near-duplicate' && (f.kind !== 'code-drift' || driftShown.has(f)))
+      .sort((a, b) => HYGIENE_ORDER.indexOf(a.kind) - HYGIENE_ORDER.indexOf(b.kind)),
+    ...(driftLeft > 0 ? [{ kind: 'code-drift-left' as const, count: driftLeft }] : []),
+    ...nearDuplicateGroups(findings.filter((f): f is Extract<HygieneFinding, { kind: 'near-duplicate' }> => f.kind === 'near-duplicate')),
+  ]
   if (hygiene.length > 0) {
     const rel = (path: string) => `\`${relativeIfInside(path, inputs.cwd)}\``
+    const paths = (list: readonly string[]) => list.map(p => `\`${p}\``).join(', ')
     const lines = hygiene.map(f => {
       switch (f.kind) {
         case 'near-duplicate':
           return `- near-duplicate: ${rel(f.path)} (${f.scope}) reads like ${rel(f.other.path)} (${f.other.scope}, ${f.score})`
-        case 'misplaced-type':
-          return `- user memory outside the global dir: ${rel(f.path)} (${f.scope})`
+        case 'near-duplicate-group': {
+          const shown = f.members.slice(0, MAX_GROUP_SHOWN).map(m => `${rel(m.path)} (${m.scope})`)
+          const more = f.members.length > MAX_GROUP_SHOWN ? ` and ${f.members.length - MAX_GROUP_SHOWN} more` : ''
+          return `- near-duplicates, ${f.members.length} memories that read alike: ${shown.join(', ')}${more}`
+        }
+        case 'misplaced':
+          return f.reason === 'user-type'
+            ? `- user memory outside the global dir: ${rel(f.path)} (${f.scope})`
+            : `- may hold in any repository: ${rel(f.path)} (${f.scope} feedback citing nothing of this project)`
         case 'open-contradiction':
           return `- contradiction: ${rel(f.path)} (${f.scope}) contradicts ${f.targets.map(t => `\`${t}\``).join(', ')}`
         case 'index-over-cap':
-          return `- index over its cap: ${rel(f.path)}, ${f.lines} lines and ${f.bytes} bytes${f.shortened ? `, ${f.shortened} entries load without their hook` : ''}`
+          return `- index ${f.near ? 'near' : 'over'} its cap: ${rel(f.path)}, ${f.lines} lines and ${f.bytes} bytes${f.shortened ? `, ${f.shortened} entries load without their hook` : ''}`
         case 'oversize':
           return `- oversized: ${rel(f.path)} (${f.scope}), ${Math.round(f.bytes / 1024)} KB read whole on every recall`
+        case 'broken-link':
+          return `- broken link: ${rel(f.path)} (${f.scope}) links \`${f.target}\`, which no reader of it has`
+        case 'duplicate-name':
+          return `- duplicate name: ${rel(f.path)} (${f.scope}) shares \`name: ${f.name}\` with another memory of its directory`
+        case 'code-drift':
+          return `- code gone: ${rel(f.path)} (${f.scope}) cites ${paths(f.missing)}, which the repository no longer has`
+        case 'code-drift-left':
+          return `- code gone in ${f.count} more memories: the next runs list them`
+        case 'obsolete':
+          return `- obsolete: ${rel(f.path)} (${f.scope}) — ${f.reason}`
+        case 'fixed-bug':
+          return `- fixed bug: ${rel(f.path)} (${f.scope}) says it is fixed`
+        case 'code-changed':
+          return `- code changed: ${rel(f.path)} (team) cites ${paths(f.changed)}, changed after the memory was last committed`
       }
     })
     const { kept, left } = takeUnderCap(lines, caps.hygieneChars)
@@ -346,7 +415,76 @@ export function buildDreamDigest(
     if (left > 0) out.push(`…and ${left} more.`)
   }
 
+  const layout = inputs.layout
+  if (layout && layout.subjects.length > 0 && layout.unsorted.length > 0) {
+    const { kept, left } = takeUnderCap(layout.unsorted.map(rel => `- \`${rel}\``), caps.layoutChars)
+    out.push(
+      '',
+      `## Team memory outside a subject (${layout.unsorted.length})`,
+      '',
+      `The team files its knowledge by subject: ${layout.subjects.map(s => `\`${s}/\``).join(', ')}. These sit at the team root or in a root category (\`${relativeIfInside(layout.teamRoot, inputs.cwd)}\`). Move the ones that belong to a subject into it, as Phase 4 says; a convention, or a decision that spans subjects, stays where it is.`,
+      ...kept,
+    )
+    if (left > 0) out.push(`…and ${left} more.`)
+  }
+
   return out.join('\n')
+}
+
+/**
+ * The order the hygiene section lists findings in: what one edit settles
+ * first — a retirement, a link, a move — then what needs a look at the code,
+ * near-duplicates last. Whatever comes first survives the cap: a cluster of
+ * same-looking memories, and then 53 drifted ones, each cut what followed.
+ */
+const HYGIENE_ORDER: readonly string[] = [
+  'obsolete',
+  'broken-link',
+  'duplicate-name',
+  'misplaced',
+  'index-over-cap',
+  'fixed-bug',
+  'open-contradiction',
+  'code-changed',
+  'code-drift',
+  'oversize',
+]
+
+const MAX_GROUP_SHOWN = 6
+
+type NearDuplicateGroup = { kind: 'near-duplicate-group'; members: Array<{ path: string; scope: string }> }
+
+/**
+ * Near-duplicate pairs joined into groups: memories linked by any chain of
+ * pairs. A pair stays a pair line, with its score; three or more memories are
+ * one line, not one per pair — 50 alike component notes made 1,225 pairs, and
+ * the cap cut the broken link after them (hygiene eval, 2026-12-06).
+ */
+function nearDuplicateGroups(
+  pairs: ReadonlyArray<Extract<HygieneFinding, { kind: 'near-duplicate' }>>,
+): Array<Extract<HygieneFinding, { kind: 'near-duplicate' }> | NearDuplicateGroup> {
+  const parent = new Map<string, string>()
+  const find = (path: string): string => {
+    let root = path
+    while (parent.get(root) !== root) root = parent.get(root)!
+    parent.set(path, root)
+    return root
+  }
+  const scopes = new Map<string, string>()
+  for (const pair of pairs) {
+    for (const { path, scope } of [pair, pair.other]) {
+      if (!parent.has(path)) parent.set(path, path)
+      scopes.set(path, scope)
+    }
+    parent.set(find(pair.path), find(pair.other.path))
+  }
+  const groups = new Map<string, string[]>()
+  for (const path of parent.keys()) groups.set(find(path), [...(groups.get(find(path)) ?? []), path])
+  return [...groups.values()].map(members =>
+    members.length === 2
+      ? pairs.find(p => members.includes(p.path) && members.includes(p.other.path))!
+      : { kind: 'near-duplicate-group' as const, members: members.map(path => ({ path, scope: scopes.get(path)! })) },
+  )
 }
 
 export type DreamDigestDeps = {
@@ -357,6 +495,12 @@ export type DreamDigestDeps = {
   listMemoryHeaders(): Promise<MemoryHeader[]>
   /** What the hygiene pass finds across the memory dirs; absent, none. */
   listHygieneFindings?(): Promise<HygieneFinding[]>
+  /** What the structural pass finds (memoryLinks.ts); absent, none. */
+  listLinkFindings?(): Promise<LinkFinding[]>
+  /** The team memories whose cited code changed after them (codeChangedSince); absent, none. */
+  listCodeChanges?(): Promise<CodeChange[]>
+  /** The team's subjects and what is still filed outside them; absent or null, none. */
+  listTeamLayout?(): Promise<TeamLayout | null>
 }
 
 async function listPlansOnDisk(sinceMs: number): Promise<DigestPlan[]> {
@@ -412,6 +556,83 @@ async function commitSubjectsFromGit(sinceMs: number): Promise<string[]> {
   return stdout.split('\n').filter(line => line.trim().length > 0)
 }
 
+const COMMIT_MARK = '\u0000'
+
+/** `git log --format=%x00%ct --name-only` as commits, newest first: when, and which files. */
+export function parseNameLog(stdout: string): Array<{ ts: number; files: string[] }> {
+  return stdout
+    .split(COMMIT_MARK)
+    .map(chunk => chunk.split('\n').map(line => line.trim()).filter(Boolean))
+    .filter(lines => lines.length > 0)
+    .map(([ts, ...files]) => ({ ts: Number(ts), files }))
+}
+
+/**
+ * The team memories whose cited code changed after the memory itself was
+ * last committed, or verified (`verified:`, in seconds), from commits newest
+ * first. A cited directory changes with any file under it. A memory with no
+ * commit in the log is older than the log, so any change to its code counts
+ * — unless it is `pending`, written or edited since the last commit, which is
+ * newer than any change. The oldest memories first, `cap` of them. Pure.
+ */
+export function codeChangedSince(
+  commits: ReadonlyArray<{ ts: number; files: readonly string[] }>,
+  memories: ReadonlyArray<{ path: string; rel: string; cited: readonly string[]; pending?: boolean; verified?: number }>,
+  cap: number,
+): CodeChange[] {
+  const latest = new Map<string, number>()
+  for (const commit of commits) for (const file of commit.files) if (!latest.has(file)) latest.set(file, commit.ts)
+  const lastChange = (cited: string): number => {
+    const dir = cited.endsWith('/') ? cited : `${cited}/`
+    let ts = latest.get(cited) ?? -Infinity
+    for (const [file, when] of latest) if (when > ts && file.startsWith(dir)) ts = when
+    return ts
+  }
+  return memories
+    .filter(memory => !memory.pending)
+    .map(memory => {
+      const written = Math.max(latest.get(memory.rel) ?? -Infinity, memory.verified ?? -Infinity)
+      return { path: memory.path, written, changed: memory.cited.filter(cited => lastChange(cited) > written) }
+    })
+    .filter(memory => memory.changed.length > 0)
+    .sort((a, b) => a.written - b.written)
+    .slice(0, cap)
+    .map(({ path, changed }) => ({ path, changed }))
+}
+
+/**
+ * The team memories whose cited code changed after them, from one `git log`
+ * of the last 180 days. A memory cites code that still exists — what is gone
+ * is code drift's to report — except a verified one, whose drift is silent:
+ * a path deleted after its `verified:` day is a change like any other.
+ */
+async function codeChangesFromGit(): Promise<CodeChange[]> {
+  const team = getMemoryDirs().find(dir => dir.scope === 'team')
+  if (!team) return []
+  const code = codeContextOf()
+  const { stdout: status, code: statusExit } = await execFileNoThrow('git', ['-C', code.repoRoot, 'status', '--porcelain', '--untracked-files=all', '--', team.root])
+  const pending = new Set(statusExit === 0 ? status.split('\n').map(line => line.slice(3).split(' -> ').pop()!.trim()).filter(Boolean) : [])
+  const memories = (await readMemoryFiles([team]))
+    .filter(file => !file.path.endsWith('/MEMORY.md'))
+    .map(file => {
+      const rel = relative(code.repoRoot, file.path)
+      const verified = verifiedOf(file.content)
+      const cited = codePaths(memoryFacts(file.content).spans, code.topDirs)
+      return {
+        path: file.path,
+        rel,
+        cited: verified === null ? cited.filter(path => code.exists(join(code.repoRoot, path))) : cited,
+        pending: pending.has(rel),
+        ...(verified === null ? {} : { verified: verifiedAt(verified) }),
+      }
+    })
+    .filter(memory => memory.cited.length > 0)
+  if (memories.length === 0) return []
+  const { stdout, code: exit } = await execFileNoThrow('git', ['-C', code.repoRoot, 'log', '--since=180.days', '--format=%x00%ct', '--name-only'])
+  if (exit !== 0) return []
+  return codeChangedSince(parseNameLog(stdout), memories, CODE_CHANGES_PER_RUN)
+}
+
 async function memoryHeadersOnDisk(): Promise<MemoryHeader[]> {
   const signal = new AbortController().signal
   const headers: MemoryHeader[] = []
@@ -423,6 +644,31 @@ async function memoryHeadersOnDisk(): Promise<MemoryHeader[]> {
   return headers
 }
 
+/**
+ * The team's subjects, declared by its index or holding a memory, and the
+ * memories outside them that its index does not place: a convention or a
+ * cross-cutting decision the preface links sits at the root on purpose, and
+ * listing it every run invited the dream to move it.
+ */
+export function teamLayoutOf(team: MemoryDir): TeamLayout {
+  let preface = ''
+  try {
+    preface = readFileSync(team.index, 'utf8')
+  } catch {
+    // no index yet: nothing is placed
+  }
+  const subjects = [...new Set([...declaredSubjects(preface), ...teamSubjects(team.root).map(s => s.name)])].sort()
+  const placed = prefaceLinks(preface)
+  const unsorted = indexedMemoriesOnDisk(team.root, 'team', '')
+    .map(memory => memory.rel)
+    .filter(rel => !rel.endsWith('/MEMORY.md') && !placed.has(rel))
+  return { teamRoot: team.root, subjects, unsorted }
+}
+
+async function teamLayoutOnDisk(): Promise<TeamLayout | null> {
+  const team = getMemoryDirs().find(dir => dir.scope === 'team')
+  return team ? teamLayoutOf(team) : null
+}
 
 const defaultDreamDigestDeps: DreamDigestDeps = {
   listPlans: listPlansOnDisk,
@@ -430,6 +676,9 @@ const defaultDreamDigestDeps: DreamDigestDeps = {
   commitSubjectsSince: commitSubjectsFromGit,
   listMemoryHeaders: memoryHeadersOnDisk,
   listHygieneFindings: () => auditHygiene(getMemoryDirs()),
+  listLinkFindings: () => auditLinks(getMemoryDirs()),
+  listCodeChanges: codeChangesFromGit,
+  listTeamLayout: teamLayoutOnDisk,
 }
 
 /**
@@ -451,12 +700,16 @@ export async function collectDreamDigest(
   deps: DreamDigestDeps = defaultDreamDigestDeps,
 ): Promise<string> {
   const hygieneOn = isMemoryHygieneEnabled()
-  const [plans, sessions, commitSubjects, headers, hygiene] = await Promise.all([
+  const [plans, sessions, commitSubjects, headers, hygiene, links, codeChanges, layouts] = await Promise.all([
     orEmpty(deps.listPlans(sinceMs)),
     orEmpty(deps.listSessions(sessionIds)),
     orEmpty(deps.commitSubjectsSince(sinceMs)),
     orEmpty(deps.listMemoryHeaders()),
     hygieneOn && deps.listHygieneFindings ? orEmpty(deps.listHygieneFindings()) : Promise.resolve([]),
+    hygieneOn && deps.listLinkFindings ? orEmpty(deps.listLinkFindings()) : Promise.resolve([]),
+    hygieneOn && deps.listCodeChanges ? orEmpty(deps.listCodeChanges()) : Promise.resolve([]),
+    // Moving a memory is a prune Patch: only a dream with hygiene on can do it
+    hygieneOn && deps.listTeamLayout ? orEmpty(deps.listTeamLayout().then(layout => (layout ? [layout] : []))) : Promise.resolve([]),
   ])
   const today = localDay()
   const expired = headers.flatMap(h =>
@@ -470,7 +723,8 @@ export async function collectDreamDigest(
     commitSubjects,
     expired,
     changedMemories,
-    ...(hygieneOn ? { hygiene } : {}),
+    ...(hygieneOn ? { hygiene, links, codeChanges } : {}),
+    ...(layouts[0] ? { layout: layouts[0] } : {}),
     cwd: getOriginalCwd(),
   })
 }

@@ -29,7 +29,7 @@ non-streaming ping. Its header has the details.
 ## The two bills it answers
 
 From the 2026-09-09..10 census
-(`.claudin/memory/team/token-census-2026-09-10-hidden-injections.md`):
+(`.claudin/memory/team/censuses/token-census-2026-09-10-hidden-injections.md`):
 
 1. **Sub-agents that wait.** A fresh sub-agent is cached at the 5m tier
    (`should1hCacheTTL`: `agent:*` → 5m, because "reads refresh the TTL for

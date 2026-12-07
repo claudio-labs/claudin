@@ -5,6 +5,7 @@
  * memdir.ts pulls in. memdir.ts re-exports all of it.
  */
 import { ENTRYPOINT_NAME, INDEX_LINK_TARGET_RE } from 'src/memory/memdir/memoryScopes.js'
+import { INDEX_LINE_CHARS } from 'src/memory/memdir/memoryTypes.js'
 import { formatFileSize } from 'src/shared/text/format.js'
 import { plural } from 'src/shared/text/stringUtils.js'
 
@@ -22,10 +23,11 @@ const INDEX_ENTRY_RE = /^-[ \t]+\S/gm
 const ENTRY_LINE_RE = new RegExp(INDEX_ENTRY_RE.source)
 // An entry's hook is what follows the em dash after its LAST link — a line
 // grouping several memories (`- Censuses: [a](a.md) · [b](b.md) — hook`) has
-// its hook after the final one, and a title may carry a dash of its own.
+// its hook after the final one, and a title may carry a dash of its own. A
+// derived line (`- path.md — description`, derivedIndex.ts) has no link: its
+// hook follows its path. A prose bullet with neither keeps its text.
 const HOOK_SEPARATOR = ' — '
-// The line length every memory prompt asks of an index entry.
-const INDEX_LINE_CHARS = 150
+const DERIVED_ENTRY_RE = /^-[ \t]+\S+\.md(?= — )/
 
 /**
  * Count the pointer lines in a MEMORY.md index body.
@@ -44,6 +46,7 @@ function entryWithoutHook(line: string): string | null {
   if (!ENTRY_LINE_RE.test(line)) return null
   let linkEnd = -1
   for (const match of line.matchAll(INDEX_LINK_TARGET_RE)) linkEnd = match.index + match[0].length
+  if (linkEnd < 0) linkEnd = DERIVED_ENTRY_RE.exec(line)?.[0].length ?? -1
   if (linkEnd < 0) return null
   const hook = line.indexOf(HOOK_SEPARATOR, linkEnd)
   return hook < 0 ? null : line.slice(0, hook)

@@ -20,13 +20,13 @@
     },
     {
       "name": "an Update header is a written path",
-      "find": "export const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Update|Delete) File: (.+)$/\n",
-      "replace": "export const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Delete) File: (.+)$/\n"
+      "find": "const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Update|Delete) File: (.+)$/\n",
+      "replace": "const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Delete) File: (.+)$/\n"
     },
     {
       "name": "a Delete header is a written path",
-      "find": "export const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Update|Delete) File: (.+)$/\n",
-      "replace": "export const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Update) File: (.+)$/\n"
+      "find": "const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Update|Delete) File: (.+)$/\n",
+      "replace": "const PATCH_FILE_HEADER_RE = /^\\*\\*\\* (Add|Update) File: (.+)$/\n"
     },
     {
       "name": "a header path is trimmed, an empty one dropped",
@@ -75,12 +75,6 @@
       "source": "src/agent/tools/collapseReadSearch.ts",
       "find": "  return paths.length > 0 && paths.every(isAutoManagedMemoryFile) ? paths : null\n",
       "replace": "  return paths.length > 0 && paths.some(isAutoManagedMemoryFile) ? paths : null\n"
-    },
-    {
-      "name": "the guard's index scan reads Patch headers with the helper's regexes",
-      "source": "src/memory/memdir/memoryFormatGuard.ts",
-      "find": "        const move = PATCH_MOVE_RE.exec(line)\n",
-      "replace": "        const move = null as RegExpExecArray | null\n"
     }
   ]
 }
