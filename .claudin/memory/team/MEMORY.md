@@ -24,6 +24,7 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 0 startup requests
 - [code-review-graph — REJECTED 08-08](decisions/code-review-graph-evaluated-rejected.md) — loses to the diff
 - [De-fingerprinting round (08-15)](decisions/defingerprinting-branch-2026-08.md) — env clusters move as units
+- [Other agents' project config read in place (12-07)](decisions/foreign-agent-config-read-in-place.md) — 8 agents over /import adapters; AGENTS.md prevails; links/copies once
 
 ## Bugs
 - [Docker panel stopped for good after 60 min idle](bugs/container-panel-watcher-never-restarts-after-idle.md) — fixed 12-05
