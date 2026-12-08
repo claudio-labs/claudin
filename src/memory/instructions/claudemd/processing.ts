@@ -36,19 +36,25 @@ export async function processMemoryFile(
     return []
   }
 
-  // Resolve symlink path early for @import resolution
+  // A symlink loads as the file it points at, once: a link whose original was
+  // already processed adds nothing, and a link processed first records the
+  // original's path, so the original found later is skipped as well.
   const { resolvedPath, isSymlink } = safeResolvePath(
     getFsImplementation(),
     filePath,
   )
+  const normalizedResolvedPath = normalizePathForComparison(resolvedPath)
+  if (isSymlink && processedPaths.has(normalizedResolvedPath)) {
+    return []
+  }
 
   processedPaths.add(normalizedPath)
   if (isSymlink) {
-    processedPaths.add(normalizePathForComparison(resolvedPath))
+    processedPaths.add(normalizedResolvedPath)
   }
 
   const { info: memoryFile, includePaths: resolvedIncludePaths } =
-    await safelyReadMemoryFileAsync(filePath, type, resolvedPath)
+    await safelyReadMemoryFileAsync(resolvedPath, type, resolvedPath)
   if (!memoryFile || !memoryFile.content.trim()) {
     return []
   }
@@ -76,7 +82,7 @@ export async function processMemoryFile(
       processedPaths,
       includeExternal,
       depth + 1,
-      filePath, // Pass current file as parent
+      resolvedPath, // Pass current file as parent
     )
     result.push(...includedFiles)
   }
