@@ -118,6 +118,7 @@ describe('project.watch', () => {
         '.opencode/agents',
         '.opencode/agent',
       ],
+      cursor: ['.cursor/rules'],
     })
   })
 })

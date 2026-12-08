@@ -82,5 +82,7 @@ export const cursorAdapter: ForeignAgentAdapter = {
   project: {
     verbatim: {},
     translated: translatedAt,
+    // Its "Agent Requested" and "Manual" rules are skills.
+    watch: [join('.cursor', 'rules')],
   },
 }
