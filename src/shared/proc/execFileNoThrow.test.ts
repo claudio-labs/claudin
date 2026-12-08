@@ -60,6 +60,19 @@ function script(source: string): [string, string[]] {
   return [process.execPath, ['-e', source]]
 }
 
+// cross-spawn 8 throws a TypeError from spawn() itself on Windows for a
+// command cmd.exe cannot run safely (`^`, `%` or `"` in its path, a trailing
+// dot), and a throw in the promise executor rejected the call. Node's own
+// spawn() throws the same way for an invalid stdio value, on any platform.
+test('execFileNoThrowWithCwd resolves a synchronous spawn() throw as a failed result', async () => {
+  const result = await exec.execFileNoThrowWithCwd(process.execPath, ['--version'], {
+    stdin: 'bogus' as never,
+  })
+
+  expect(result.code).toBe(1)
+  expect(result.error).toBeDefined()
+})
+
 // Starts a grandchild that inherits the pipes and lives 3 s, and prints its
 // pid so the test can kill it instead of leaving it to outlive the suite.
 // unref() lets the child exit before it, the way xclip's parent does.
