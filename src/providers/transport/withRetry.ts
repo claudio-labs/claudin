@@ -43,7 +43,10 @@ import { isNonCustomOpusModel } from 'src/providers/model/model.js'
 import { sleep } from 'src/shared/sleep.js'
 import type { ThinkingConfig } from 'src/agent/context/thinking.js'
 import { REPEATED_529_ERROR_MESSAGE } from 'src/providers/transport/errors.js'
-import { extractConnectionErrorDetails } from 'src/providers/transport/errorUtils.js'
+import {
+  extractConnectionErrorDetails,
+  hasOverloadedErrorType,
+} from 'src/providers/transport/errorUtils.js'
 import {
   ADOPTED_BETAS,
   adoptedBetaFromRejection,
@@ -676,7 +679,7 @@ export function is529Error(error: unknown): boolean {
   return (
     error.status === 529 ||
     // See below: the SDK sometimes fails to properly pass the 529 status code during streaming
-    (error.message?.includes('"type":"overloaded_error"') ?? false)
+    hasOverloadedErrorType(error)
   )
 }
 
@@ -794,10 +797,10 @@ export function shouldRetry(
     return true
   }
 
-  // Check for overloaded errors first by examining the message content
+  // Check for overloaded errors first by the body's error type
   // The SDK sometimes fails to properly pass the 529 status code during streaming,
-  // so we need to check the error message directly
-  if (error.message?.includes('"type":"overloaded_error"')) {
+  // so we need to check the type directly
+  if (hasOverloadedErrorType(error)) {
     return true
   }
 

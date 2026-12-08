@@ -43,7 +43,11 @@ import {
   getRateLimitErrorMessage,
   type OverageDisabledReason,
 } from 'src/providers/claudeAiLimits.js'
-import { extractConnectionErrorDetails, formatAPIError } from 'src/providers/transport/errorUtils.js'
+import {
+  extractConnectionErrorDetails,
+  formatAPIError,
+  hasOverloadedErrorType,
+} from 'src/providers/transport/errorUtils.js'
 import {
   extractOpenAICategoryMarker,
   type OpenAICompatibilityFailureCategory,
@@ -1121,8 +1125,7 @@ export function classifyAPIError(error: unknown): string {
   // Server overload (529)
   if (
     isSdkApiError(error) &&
-    (error.status === 529 ||
-      error.message?.includes('"type":"overloaded_error"'))
+    (error.status === 529 || hasOverloadedErrorType(error))
   ) {
     return 'server_overload'
   }
@@ -1283,10 +1286,7 @@ export function classifyAPIError(error: unknown): string {
 export function categorizeRetryableAPIError(
   error: APIError,
 ): SDKAssistantMessageError {
-  if (
-    error.status === 529 ||
-    error.message?.includes('"type":"overloaded_error"')
-  ) {
+  if (error.status === 529 || hasOverloadedErrorType(error)) {
     return 'rate_limit'
   }
   if (error.status === 429) {

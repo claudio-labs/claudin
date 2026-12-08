@@ -224,11 +224,12 @@ describe('antigravityApiError', () => {
   })
 
   test('any other error is a generic API error, raw text kept', () => {
-    // A JSON body is kept as the error (quota rules read it); the SDK then shows the body.
+    // A JSON body is kept as the error (quota rules read it); since SDK 1.17
+    // the message is the body's own message rather than the whole body.
     const body = '{"error":{"message":"PERMISSION_DENIED"}}'
     const forbidden = antigravityApiError(403, body, new Headers())
     expect(forbidden.error).toEqual(JSON.parse(body))
-    expect(forbidden.message).toBe(`403 ${body}`)
+    expect(forbidden.message).toBe('403 PERMISSION_DENIED')
     expect(forbidden.message).not.toContain('suspended')
     const tos500 = antigravityApiError(500, 'TOS_VIOLATION', new Headers())
     expect(tos500.message).toContain('Antigravity API error 500: TOS_VIOLATION')

@@ -155,10 +155,12 @@ export function codexBackendBodyFields(
  * retry drops every reasoning item and sends the request again.
  */
 export function isCodexReplayRejected(error: unknown): boolean {
+  if (!isSdkApiError(error) || error.status !== 400) return false
+  // Since SDK 1.17 the message is the API's message, not the body, so the
+  // code is read from the body; the text check covers an unparsed body.
+  const body = error.error as { error?: { code?: unknown } } | undefined
   return (
-    isSdkApiError(error) &&
-    error.status === 400 &&
-    typeof error.message === 'string' &&
-    error.message.includes(CODEX_REPLAY_REFUSED_CODE)
+    body?.error?.code === CODEX_REPLAY_REFUSED_CODE ||
+    (typeof error.message === 'string' && error.message.includes(CODEX_REPLAY_REFUSED_CODE))
   )
 }
