@@ -1,6 +1,8 @@
 import type { Command } from 'src/commands/commands.js'
 import { RULE_MAP_ANNOTATE_INSTRUCTIONS } from 'src/memory/instructions/ruleMapAnnotatePrompt.js'
 import { maybeMarkProjectOnboardingComplete } from 'src/platform/projectOnboardingState.js'
+import { getCwd } from 'src/shared/fs/cwd.js'
+import { findGitRoot } from 'src/vcs/git/git.js'
 
 const INIT_PROMPT = `Set up a minimal AGENTS.md (and optionally CLAUDE.local.md, subagents, skills, hooks, and guardrails) for this repo. The root project instruction file is loaded into every Claudin session, so it must be concise — only include what Claude would get wrong without it.
 
@@ -28,7 +30,7 @@ Use AskUserQuestion to find out what the user wants:
 
 ## Phase 2: Explore the codebase
 
-Launch a subagent to survey the codebase, and ask it to read key files to understand the project: manifest files (package.json, Cargo.toml, pyproject.toml, go.mod, pom.xml, etc.), README, Makefile/build configs, CI config, existing CLAUDE.md, .claudin/rules/, AGENTS.md, .cursor/rules or .cursorrules, .github/copilot-instructions.md, .windsurfrules, .clinerules, .mcp.json.
+Launch a subagent to survey the codebase, and ask it to read key files to understand the project: manifest files (package.json, Cargo.toml, pyproject.toml, go.mod, pom.xml, etc.), README, Makefile/build configs, CI config, existing CLAUDE.md, .claudin/rules/, AGENTS.md, .cursor/rules or .cursorrules, .github/copilot-instructions.md, .windsurfrules, .clinerules, .mcp.json, and other agents' project config: .claude/ (rules, skills, commands, agents, settings.json hooks), .opencode/, .agents/skills/, .codex/, .gemini/, .qwen/, GEMINI.md, QWEN.md, opencode.json(c).
 
 Detect:
 - Build, test, and lint commands (especially non-standard ones)
@@ -37,6 +39,7 @@ Detect:
 - Code style rules that differ from language defaults
 - Non-obvious gotchas, required env vars, or workflow quirks
 - Existing \`.claudin/agents/\`, \`.claudin/skills/\`, and \`.claudin/rules/\` directories
+- What other agents' config already provides — if a "Other agents’ config in this project" section follows this prompt, it lists what Claudin reads in place; treat those skills, rules, subagents and hooks as existing
 - Formatter configuration (prettier, biome, ruff, black, gofmt, rustfmt, or a unified format script like \`npm run format\` / \`make fmt\`)
 - Sensitive areas (only relevant if guardrails were opted in): \`Dockerfile\` / \`docker-compose.yml\` / \`compose.yml\`, \`.github/workflows/\`, \`terraform/\` or \`*.tf\`, \`migrations/\`, npm/make scripts whose name contains \`prod\`, \`deploy\`, \`release\`, \`publish\`
 - Git worktree usage: run \`git worktree list\` to check if this repo has multiple worktrees (only relevant if the user wants a personal CLAUDE.local.md)
@@ -223,6 +226,8 @@ For each suggested skill, provide: name, one-line purpose, and why it fits this 
 
 If \`.claudin/skills/\` already exists with skills, review them first. Do not overwrite existing skills — only propose new ones that complement what is already there.
 
+The same goes for the skills other agents keep in this project (\`.claude/skills/\`, \`.opencode/skills/\`, \`.agents/skills/\`, \`.codex/skills/\`, \`.qwen/skills/\`, and Cursor rules that load by description): Claudin already loads them, so never propose one that duplicates them.
+
 When authoring each SKILL.md, invoke the bundled \`create\` skill (Skill tool, \`skill: "create"\`) for the full Claudin frontmatter contract (\`when_to_use\`, \`allowed-tools\`, \`context: fork\`, conditional \`paths\`, etc.) instead of relying on the minimal template below.
 
 Create each skill at \`.claudin/skills/<skill-name>/SKILL.md\`:
@@ -334,6 +339,8 @@ Note: \`.claudin/settings.json\` (project-scoped guardrails written in Phase 7) 
 
 Recap what was set up — which files were written and the key points included in each. Remind the user these files are a starting point: they should review and tweak them, and can run \`/init\` again anytime to re-scan.
 
+If the "Other agents’ config in this project" section listed anything not read in place, or copies kept for several agents, recap it in one short list: what \`/import\` can still copy, and which copies could become links.
+
 Then tell the user that you'll be introducing a few more suggestions for optimizing their codebase and Claudin setup based on what you found. Present these as a single, well-formatted to-do list where every item is relevant to this repo. Put the most impactful items first.
 
 When building the list, work through these checks and include only what applies:
@@ -366,10 +373,22 @@ const command = {
       setAppState: context?.setAppState,
     })
 
+    // What other agents keep in the project, so the prompt does not propose a
+    // skill or rule that already loads in place. Loaded here for the same
+    // reason as the scheduler above.
+    const { describeForeignProjectConfig } = await import(
+      'src/platform/foreignConfig/report.js'
+    )
+    const cwd = getCwd()
+    const foreign = await describeForeignProjectConfig(
+      cwd,
+      findGitRoot(cwd) ?? cwd,
+    )
+
     return [
       {
         type: 'text',
-        text: INIT_PROMPT,
+        text: foreign ? `${INIT_PROMPT}\n\n${foreign}` : INIT_PROMPT,
       },
     ]
   },
