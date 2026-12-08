@@ -53,6 +53,16 @@ export function getHooksSources(): string[] {
   return sources
 }
 
+/**
+ * The line the trust dialog shows for the settings files whose hooks will run
+ * in this folder once it is trusted — ours and a Claude Code project's
+ * `.claude/settings.json`, which runs in place — or null when there are none.
+ */
+export function hooksTrustNotice(sources: readonly string[]): string | null {
+  if (sources.length === 0) return null
+  return `Hooks in ${sources.join(', ')} will run shell commands here.`
+}
+
 function hasBashPermission(rules: PermissionRule[]): boolean {
   return rules.some(
     rule =>

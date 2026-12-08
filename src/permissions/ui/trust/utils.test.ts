@@ -21,6 +21,7 @@ import {
   getGcpCommandsSources,
   getHooksSources,
   getOtelHeadersHelperSources,
+  hooksTrustNotice,
 } from 'src/permissions/ui/trust/utils.js'
 
 const PROJECT = '.claudin/settings.json'
@@ -82,6 +83,15 @@ describe('getHooksSources', () => {
       { disableAllHooks: false, hooks: HOOKS },
     )
     expect(getHooksSources()).toEqual([LOCAL])
+  })
+})
+
+describe('hooksTrustNotice', () => {
+  test('names every file whose hooks will run, or nothing', () => {
+    expect(hooksTrustNotice([])).toBeNull()
+    expect(hooksTrustNotice([PROJECT, '.claude/settings.json'])).toBe(
+      'Hooks in .claudin/settings.json, .claude/settings.json will run shell commands here.',
+    )
   })
 })
 
