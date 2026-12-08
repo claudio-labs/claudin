@@ -223,7 +223,7 @@ ${DESCRIPTION}`
   renderToolResultMessage,
   async call(
     { url, prompt },
-    { abortController, options: { isNonInteractiveSession } },
+    { abortController },
   ) {
     const start = Date.now()
 
@@ -233,7 +233,6 @@ ${DESCRIPTION}`
         prompt,
         markdown,
         abortController.signal,
-        isNonInteractiveSession,
         false,
       )
       return {
@@ -309,7 +308,6 @@ To complete your request, I need to fetch content from the redirected URL. Pleas
         prompt,
         content,
         abortController.signal,
-        isNonInteractiveSession,
         isPreapproved,
       )
     }

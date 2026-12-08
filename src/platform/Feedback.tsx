@@ -343,9 +343,7 @@ async function generateTitle(description: string, abortSignal: AbortSignal): Pro
       userPrompt: description,
       signal: abortSignal,
       options: {
-        hasAppendSystemPrompt: false,
         toolChoice: undefined,
-        isNonInteractiveSession: false,
         agents: [],
         querySource: 'feedback',
         mcpTools: []

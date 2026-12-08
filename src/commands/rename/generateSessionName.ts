@@ -37,8 +37,6 @@ export async function generateSessionName(
       options: {
         querySource: 'rename_generate_name',
         agents: [],
-        isNonInteractiveSession: false,
-        hasAppendSystemPrompt: false,
         mcpTools: [],
       },
     })

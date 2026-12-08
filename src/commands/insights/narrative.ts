@@ -39,8 +39,6 @@ async function generateSectionInsight(
         model: getInsightsModel(),
         querySource: 'insights',
         agents: [],
-        isNonInteractiveSession: true,
-        hasAppendSystemPrompt: false,
         mcpTools: [],
         maxOutputTokensOverride: section.maxTokens,
       },
