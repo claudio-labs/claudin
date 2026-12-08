@@ -111,6 +111,7 @@ async function applyOne(
     case 'command':
     case 'agent':
     case 'rule':
+    case 'skill':
       deps.writeTextFile(artifact.destination, artifact.markdown)
       return
     case 'skillDir':

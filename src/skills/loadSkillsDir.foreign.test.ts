@@ -262,6 +262,38 @@ describe('skills', () => {
   })
 })
 
+describe('Cursor rules that are skills in our terms', () => {
+  test('an Agent Requested rule is a skill the model may load; a Manual one only the user', async () => {
+    readForeignAgents(['cursor'])
+    write('.cursor/rules/review.mdc', '---\ndescription: Use when reviewing\n---\nCheck the tests.\n')
+    write('.cursor/rules/release.mdc', 'Cut a release.\n')
+    write('.cursor/rules/always.mdc', '---\nalwaysApply: true\n---\nA rule, not a skill.\n')
+
+    const skills = await projectSkills()
+
+    expect(summary(skills)).toEqual([
+      ['release', 'cursor'],
+      ['review', 'cursor'],
+    ])
+    const review = skills.find(s => s.name === 'review')!
+    const release = skills.find(s => s.name === 'release')!
+    expect(review.description).toBe('Use when reviewing')
+    expect(review.type === 'prompt' && review.disableModelInvocation).toBe(false)
+    expect(release.type === 'prompt' && release.disableModelInvocation).toBe(true)
+    expect(await prompt(review)).toContain('Check the tests.')
+  })
+
+  test('our skill of the same name shadows it', async () => {
+    readForeignAgents(['cursor'])
+    skill('.claudin/skills/review', 'ours')
+    write('.cursor/rules/review.mdc', '---\ndescription: theirs\n---\nTheirs.\n')
+
+    const skills = await projectSkills()
+
+    expect(summary(skills)).toEqual([['review', undefined]])
+  })
+})
+
 describe('commands', () => {
   test('Claude Code commands load as they are; opencode and Gemini ones translated', async () => {
     readForeignAgents()

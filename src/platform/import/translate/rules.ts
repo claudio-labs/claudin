@@ -1,7 +1,7 @@
 /**
  * Turns Cursor's `.cursor/rules/**.mdc` into `.claudin/rules/*.md`.
  *
- * Two constraints from our own loader drive the whole translation:
+ * Two constraints from our own loader drive the translation of a rule:
  *
  * 1. **`paths` is the ONLY frontmatter key a rule may set**
  *    (`RULE_FRONTMATTER_SUPPORTED_KEYS`, `src/memory/instructions/ruleFrontmatter.ts:20`).
@@ -12,9 +12,10 @@
  *    becomes `paths`, and `description` moves into the body.
  * 2. **An unconditional rule is a permanent context tax.** Cursor's "Always"
  *    rules genuinely are unconditional and translate cleanly. Its "Agent
- *    Requested" and "Manual" types have no equivalent, and guessing either
- *    scoped or always-on for them would be wrong, so those are refused with a
- *    reason the user can act on.
+ *    Requested" and "Manual" types are not rules at all in our terms: one is
+ *    loaded when the model decides its description applies, the other only
+ *    when the user names it. That is a skill — model-invocable for the first,
+ *    user-invocable only for the second — so they translate to skills.
  */
 import { stringify as stringifyYaml } from 'yaml'
 
@@ -40,7 +41,15 @@ export type TranslatedRule = {
 
 export type RuleTranslation =
   | { ok: true; rule: TranslatedRule }
+  | { ok: true; skill: TranslatedSkill }
   | { ok: false; reason: string }
+
+export type TranslatedSkill = {
+  name: string
+  /** The whole SKILL.md. */
+  markdown: string
+  notes: string[]
+}
 
 export function ruleNameFromFileName(fileName: string): string {
   const base = fileName.replace(/\.mdc?$/i, '').split('/').join('-')
@@ -82,11 +91,22 @@ export function translateCursorRule(
   const description = asString(frontmatter.description)
 
   if (!alwaysApply && globs.length === 0) {
+    // Agent Requested: the model loads it when the description fits. Manual:
+    // only an explicit mention loads it, so the model may not invoke it.
+    const frontmatter = description
+      ? { description }
+      : { 'disable-model-invocation': true }
     return {
-      ok: false,
-      reason: description
-        ? 'is a Cursor "Agent Requested" rule (a description with no globs), which has no Claudin equivalent — a skill is the closest fit'
-        : 'is a Cursor "Manual" rule (no globs, no alwaysApply), which is only ever loaded by an explicit @-mention',
+      ok: true,
+      skill: {
+        name,
+        markdown: `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n${content.trim()}\n`,
+        notes: [
+          description
+            ? 'an "Agent Requested" rule, translated to a skill the model loads when its description applies'
+            : 'a "Manual" rule, translated to a skill only you invoke (/name)',
+        ],
+      },
     }
   }
 

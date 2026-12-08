@@ -5,12 +5,21 @@ import {
   translateCursorRule,
 } from 'src/platform/import/translate/rules.js'
 import { inspectRuleFrontmatter } from 'src/memory/instructions/ruleFrontmatter.js'
+import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 
 function expectOk(translation: ReturnType<typeof translateCursorRule>) {
   if (!translation.ok) {
     throw new Error(`expected a translation, got: ${translation.reason}`)
   }
+  if (!('rule' in translation)) throw new Error('expected a rule, got a skill')
   return translation.rule
+}
+
+function expectSkill(translation: ReturnType<typeof translateCursorRule>) {
+  if (!translation.ok || !('skill' in translation)) {
+    throw new Error('expected a skill')
+  }
+  return translation.skill
 }
 
 test('a globs rule becomes a paths rule the loader actually scopes', () => {
@@ -91,22 +100,26 @@ test('alwaysApply beats globs rather than silently narrowing the rule', () => {
   expect(rule.notes.join(' ')).toContain('overrides its globs')
 })
 
-test('an Agent Requested rule is refused, and the reason names the alternative', () => {
-  const result = translateCursorRule(
-    'ar.mdc',
-    '---\ndescription: Use when reviewing\nalwaysApply: false\n---\n\nBody.',
+test('an Agent Requested rule becomes a skill the model loads by its description', () => {
+  const skill = expectSkill(
+    translateCursorRule(
+      'review/ar.mdc',
+      '---\ndescription: Use when reviewing\nalwaysApply: false\n---\n\nBody.',
+    ),
   )
-  expect(result.ok).toBe(false)
-  if (result.ok) throw new Error('unreachable')
-  expect(result.reason).toContain('Agent Requested')
-  expect(result.reason).toContain('skill')
+  expect(skill.name).toBe('review-ar')
+  const { frontmatter, content } = parseFrontmatter(skill.markdown)
+  expect(frontmatter).toEqual({ description: 'Use when reviewing' })
+  expect(content.trim()).toBe('Body.')
+  expect(skill.notes.join(' ')).toContain('Agent Requested')
 })
 
-test('a Manual rule is refused and named as such', () => {
-  const result = translateCursorRule('m.mdc', '---\n---\n\nBody.')
-  expect(result.ok).toBe(false)
-  if (result.ok) throw new Error('unreachable')
-  expect(result.reason).toContain('Manual')
+test('a Manual rule becomes a skill only the user invokes', () => {
+  const skill = expectSkill(translateCursorRule('m.mdc', '---\n---\n\nBody.'))
+  const { frontmatter, content } = parseFrontmatter(skill.markdown)
+  expect(frontmatter).toEqual({ 'disable-model-invocation': true })
+  expect(content.trim()).toBe('Body.')
+  expect(skill.notes.join(' ')).toContain('Manual')
 })
 
 test('a nested rule path collapses into one flat rule name', () => {

@@ -41,6 +41,8 @@ export type ImportArtifactBody =
   | { kind: 'agent'; name: string; markdown: string }
   | { kind: 'rule'; name: string; markdown: string }
   | { kind: 'skillDir'; name: string; sourceDir: string }
+  /** A skill written from a translation, rather than a directory copied. */
+  | { kind: 'skill'; name: string; markdown: string }
   | { kind: 'settingsKey'; key: string; value: unknown }
   | {
       kind: 'providerHint'

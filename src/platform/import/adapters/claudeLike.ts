@@ -8,7 +8,9 @@
  *
  * Two surfaces are deliberately absent: a project `CLAUDE.md` and a project
  * `.mcp.json` are read by Claudin natively, so importing them would copy a file
- * onto itself.
+ * onto itself. The project's skills, commands and agents are read in place
+ * too while `claude` is in `foreignAgents`, and `/import` skips them then
+ * (`collect.ts`).
  */
 import { join } from 'path'
 

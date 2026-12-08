@@ -516,6 +516,23 @@ body
     },
     {
       "agent": "cursor",
+      "destination": "<root>/project/.claudin/skills/requested/SKILL.md",
+      "kind": "skill",
+      "markdown": 
+"---
+description: ask me
+---
+
+requested
+"
+,
+      "name": "requested",
+      "scope": "project",
+      "source": "<root>/project/.cursor/rules/requested.mdc",
+      "status": "new",
+    },
+    {
+      "agent": "cursor",
       "destination": "<root>/project/.claudin/rules/scoped.md",
       "kind": "rule",
       "markdown": 
@@ -568,7 +585,7 @@ scoped
   "warnings": [
     "command "g" (<root>/home/.gemini/commands/g.toml): rewrote {{args}} as $ARGUMENTS",
     "rule "always" (<root>/project/.cursor/rules/always.mdc): imported unconditional, so it loads every turn",
-    "rule (<root>/project/.cursor/rules/requested.mdc): is a Cursor "Agent Requested" rule (a description with no globs), which has no Claudin equivalent — a skill is the closest fit",
+    "skill "requested" (<root>/project/.cursor/rules/requested.mdc): an "Agent Requested" rule, translated to a skill the model loads when its description applies",
     "rule "scoped" (<root>/project/.cursor/rules/scoped.mdc): globs translated to paths",
   ],
 }

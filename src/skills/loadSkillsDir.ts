@@ -837,6 +837,38 @@ function translatedCommands(
 }
 
 /**
+ * Skills another agent keeps in a format of its own — a Cursor rule loaded by
+ * its description or only on request — translated at each level of the
+ * project walk.
+ */
+function translatedSkills(cwd: string): SkillWithPath[] {
+  const skills: SkillWithPath[] = []
+  for (const level of getProjectLevelsUpToHome(cwd)) {
+    for (const item of translatedAt(level).items) {
+      if (item.kind !== 'skill') continue
+      const { frontmatter, content } = parseFrontmatter(item.markdown, item.source)
+      const parsed = parseSkillFrontmatterFields(frontmatter, content, item.name)
+      skills.push({
+        skill: createSkillCommand({
+          ...parsed,
+          ...inPlaceAdjustments(item.agent, content, parsed.hooks),
+          skillName: item.name,
+          source: 'projectSettings',
+          baseDir: undefined,
+          loadedFrom: 'skills',
+          paths: undefined,
+        }),
+        filePath: item.source,
+        origin: item.agent,
+        level,
+        hash: contentHash(item.markdown),
+      })
+    }
+  }
+  return skills
+}
+
+/**
  * Loads all skills from both /skills/ and legacy /commands/ directories.
  *
  * Skills from /skills/ directories:
@@ -944,6 +976,7 @@ export const getSkillDirCommands = memoize(
       ...managedSkills,
       ...userSkills,
       ...projectSkillsNested.flat(),
+      ...(projectSettingsEnabled ? translatedSkills(cwd) : []),
       ...additionalSkillsNested.flat(),
       ...legacyCommands,
     ]

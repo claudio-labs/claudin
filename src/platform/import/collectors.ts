@@ -264,6 +264,22 @@ export function collectCursorRules(
       noteWarning(plan, sourcePath, 'rule', translated.reason)
       continue
     }
+    if ('skill' in translated) {
+      for (const note of translated.skill.notes) {
+        noteWarning(plan, sourcePath, `skill "${translated.skill.name}"`, note)
+      }
+      plan.artifacts.push({
+        ...base(
+          target,
+          sourcePath,
+          join(skillsDir(target.ctx, target.scope), translated.skill.name, 'SKILL.md'),
+        ),
+        kind: 'skill',
+        name: translated.skill.name,
+        markdown: translated.skill.markdown,
+      })
+      continue
+    }
     for (const note of translated.rule.notes) {
       noteWarning(plan, sourcePath, `rule "${translated.rule.name}"`, note)
     }

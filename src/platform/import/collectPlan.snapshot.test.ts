@@ -70,6 +70,43 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
+test('an agent read in place offers only what is not: user scope, MCP, settings', async () => {
+  const plan = await collectImportPlan(fixture, ['claude', 'gemini', 'cursor'], [
+    'claude',
+    'gemini',
+    'cursor',
+  ])
+
+  const project = plan.artifacts
+    .filter(artifact => artifact.scope === 'project')
+    .map(artifact => `${artifact.agent}:${artifact.kind}`)
+    .sort()
+  expect(project).toEqual([
+    'claude:mcpServer',
+    'claude:settingsKey',
+    'cursor:mcpServer',
+    'gemini:mcpServer',
+  ])
+  expect(plan.artifacts.some(artifact => artifact.scope === 'user' && artifact.kind === 'skillDir')).toBe(true)
+  expect(plan.notImportable.filter(note => note.label === 'project config')).toEqual([
+    {
+      agent: 'claude',
+      label: 'project config',
+      detail: '1 command, 1 agent, 1 skill read in place from this project, not copied — leave "claude" out of foreignAgents to import them',
+    },
+    {
+      agent: 'gemini',
+      label: 'project config',
+      detail: '1 command, 1 instruction file read in place from this project, not copied — leave "gemini" out of foreignAgents to import them',
+    },
+    {
+      agent: 'cursor',
+      label: 'project config',
+      detail: '2 rules, 1 skill read in place from this project, not copied — leave "cursor" out of foreignAgents to import them',
+    },
+  ])
+})
+
 test('the full /import plan over every agent is unchanged', async () => {
   const plan = await collectImportPlan(
     fixture,

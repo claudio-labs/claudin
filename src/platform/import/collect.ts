@@ -15,6 +15,7 @@ import {
   type CollectContext,
   type ForeignAgentId,
   type ImportArtifact,
+  type ImportArtifactKind,
   type ImportPlan,
 } from 'src/platform/import/types.js'
 import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
@@ -71,9 +72,37 @@ function dedupe(
   })
 }
 
+/**
+ * What an enabled agent's project already contributes in place
+ * (`src/platform/foreignConfig/`), by the word the note counts it with.
+ * Copying it as well would load it twice and leave two copies to keep in step.
+ */
+const READ_IN_PLACE: Partial<Record<ImportArtifactKind, string>> = {
+  rule: 'rule',
+  command: 'command',
+  agent: 'agent',
+  skillDir: 'skill',
+  skill: 'skill',
+  instructions: 'instruction file',
+}
+
+function readInPlaceNote(id: ForeignAgentId, skipped: ImportArtifact[]): string {
+  const counts = new Map<string, number>()
+  for (const artifact of skipped) {
+    const word = READ_IN_PLACE[artifact.kind]!
+    counts.set(word, (counts.get(word) ?? 0) + 1)
+  }
+  const what = [...counts]
+    .map(([word, count]) => `${count} ${word}${count === 1 ? '' : 's'}`)
+    .join(', ')
+  return `${what} read in place from this project, not copied — leave "${id}" out of foreignAgents to import them`
+}
+
 export async function collectImportPlan(
   ctx: CollectContext,
   agentIds: readonly ForeignAgentId[],
+  /** The agents whose project config is read in place, so not offered. */
+  readInPlace: readonly ForeignAgentId[] = [],
 ): Promise<ImportPlan> {
   const merged = emptyPlan()
   const labels = new Map<ForeignAgentId, string>()
@@ -84,7 +113,21 @@ export async function collectImportPlan(
     labels.set(id, adapter.label)
     try {
       const plan = await adapter.collect(ctx)
-      merged.artifacts.push(...plan.artifacts)
+      const skipped = readInPlace.includes(id)
+        ? plan.artifacts.filter(
+            artifact => artifact.scope === 'project' && artifact.kind in READ_IN_PLACE,
+          )
+        : []
+      merged.artifacts.push(
+        ...plan.artifacts.filter(artifact => !skipped.includes(artifact)),
+      )
+      if (skipped.length > 0) {
+        merged.notImportable.push({
+          agent: id,
+          label: 'project config',
+          detail: readInPlaceNote(id, skipped),
+        })
+      }
       merged.notImportable.push(...plan.notImportable)
       merged.warnings.push(...plan.warnings)
     } catch (e: unknown) {

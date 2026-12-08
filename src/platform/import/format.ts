@@ -81,6 +81,7 @@ function groupLabel(
     case 'rule':
       return plural(count, 'rule')
     case 'skillDir':
+    case 'skill':
       return plural(count, 'skill')
     case 'settingsKey':
       return plural(count, 'setting')
