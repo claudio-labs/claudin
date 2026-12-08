@@ -1,5 +1,10 @@
 import type { PermissionRule } from 'src/permissions/PermissionRule.js'
-import { getSettingsForSource } from 'src/platform/settings/settings.js'
+import { relative } from 'path'
+import { readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
+import {
+  getSettingsForSource,
+  getSettingsRootPathForSource,
+} from 'src/platform/settings/settings.js'
 import type { SettingsJson } from 'src/platform/settings/types.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { SAFE_ENV_VARS } from 'src/platform/config/managedEnvConstants.js'
@@ -37,6 +42,12 @@ export function getHooksSources(): string[] {
   const localSettings = getSettingsForSource('localSettings')
   if (hasHooks(localSettings)) {
     sources.push('.claudin/settings.local.json')
+  }
+
+  // A Claude Code project's hooks run in place too (foreignConfig/hooks.ts)
+  const root = getSettingsRootPathForSource('projectSettings')
+  for (const file of readForeignProjectHooks(root)) {
+    sources.push(relative(root, file.path))
   }
 
   return sources
