@@ -212,13 +212,28 @@ export function execFileNoThrowWithCwd(
 
   return new Promise(resolve => {
     const stdinMode = finalInput !== undefined ? 'pipe' : finalStdin ?? 'pipe'
-    const child = spawn(file, args, {
-      cwd: finalCwd,
-      env: sanitizedEnv.value,
-      shell: false,
-      signal: abortSignal,
-      stdio: [stdinMode, 'pipe', 'pipe'],
-    })
+    let child: ReturnType<typeof spawn>
+    try {
+      child = spawn(file, args, {
+        cwd: finalCwd,
+        env: sanitizedEnv.value,
+        shell: false,
+        signal: abortSignal,
+        stdio: [stdinMode, 'pipe', 'pipe'],
+      })
+    } catch (error) {
+      // cross-spawn 8 throws here on Windows for a command cmd.exe cannot run
+      // safely (`^`, `%` or `"` in its path, a trailing dot); a throw in this
+      // executor would reject the call instead of returning a result.
+      logError(error)
+      resolve({
+        stdout: '',
+        stderr: '',
+        code: 1,
+        error: error instanceof Error ? error.message : String(error),
+      })
+      return
+    }
 
     let settled = false
     let stdout = ''
