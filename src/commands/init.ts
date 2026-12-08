@@ -2,6 +2,7 @@ import type { Command } from 'src/commands/commands.js'
 import { RULE_MAP_ANNOTATE_INSTRUCTIONS } from 'src/memory/instructions/ruleMapAnnotatePrompt.js'
 import { maybeMarkProjectOnboardingComplete } from 'src/platform/projectOnboardingState.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
+import { logError } from 'src/shared/log.js'
 import { findGitRoot } from 'src/vcs/git/git.js'
 
 const INIT_PROMPT = `Set up a minimal AGENTS.md (and optionally CLAUDE.local.md, subagents, skills, hooks, and guardrails) for this repo. The root project instruction file is loaded into every Claudin session, so it must be concise — only include what Claude would get wrong without it.
@@ -380,10 +381,14 @@ const command = {
       'src/platform/foreignConfig/report.js'
     )
     const cwd = getCwd()
+    // The block is advice: if it cannot be built, /init runs without it.
     const foreign = await describeForeignProjectConfig(
       cwd,
       findGitRoot(cwd) ?? cwd,
-    )
+    ).catch((e: unknown) => {
+      logError(e)
+      return null
+    })
 
     return [
       {

@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, expect, mock, test } from 'bun:test'
+import { afterAll, beforeAll, expect, mock, spyOn, test } from 'bun:test'
+import * as reportModule from 'src/platform/foreignConfig/report.js'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -221,6 +222,24 @@ test('init appends what other agents keep in the project, and nothing when there
     expect(text).toContain('- Claude Code\n  - skills: .claude/skills/')
   } finally {
     rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('init still builds its prompt when the discovery block fails', async () => {
+  mock.module('src/platform/projectOnboardingState.js', () => ({
+    maybeMarkProjectOnboardingComplete: () => {},
+  }))
+  const spy = spyOn(reportModule, 'describeForeignProjectConfig').mockRejectedValue(
+    new Error('unreadable'),
+  )
+  try {
+    const command = await importInitCommand()
+    const blocks = await command.getPromptForCommand()
+
+    expect(spy).toHaveBeenCalled()
+    expect(String(blocks[0]?.text)).toContain('Phase 2: Explore the codebase')
+  } finally {
+    spy.mockRestore()
   }
 })
 

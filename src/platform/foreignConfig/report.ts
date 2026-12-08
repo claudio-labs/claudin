@@ -9,7 +9,7 @@
  * so the prompt can avoid proposing a duplicate and the recap can name what
  * is left to do.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'fs'
 import { basename, join, relative } from 'path'
 
 import { getProjectInstructionFilePath } from 'src/memory/instructions/projectInstructions.js'
@@ -24,6 +24,7 @@ import { readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
 import {
   foreignInstructionFiles,
   getEnabledForeignAgents,
+  isDirectory,
   isProjectDir,
   type Origin,
 } from 'src/platform/foreignConfig/inPlace.js'
@@ -37,6 +38,8 @@ import type {
   ForeignSurface,
   ImportArtifact,
 } from 'src/platform/import/types.js'
+import { logForDebugging } from 'src/shared/debug.js'
+import { isENOENT } from 'src/shared/errors.js'
 
 const SURFACES: readonly ForeignSurface[] = ['rules', 'skills', 'commands', 'agents']
 
@@ -49,14 +52,6 @@ const PENDING_WORDS: Partial<Record<ImportArtifact['kind'], string>> = {
   skillDir: 'skill',
   skill: 'skill',
   instructions: 'instruction file',
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
 }
 
 function count(n: number, word: string): string {
@@ -125,19 +120,39 @@ function agentLines(
 
 type Item = { path: string; name: string; origin: Origin; content: string }
 
+/**
+ * A file's text, or null when it cannot be read: a dangling link or an
+ * unreadable file is skipped here as every loader skips it.
+ */
+function readText(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf-8')
+  } catch (e: unknown) {
+    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot read ${path}: ${e}`)
+    return null
+  }
+}
+
+function realpathOrNull(path: string): string | null {
+  try {
+    return realpathSync(path)
+  } catch (e: unknown) {
+    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot resolve ${path}: ${e}`)
+    return null
+  }
+}
+
 function skillsIn(dir: string, origin: Origin): Item[] {
   if (!isDirectory(dir)) return []
   // Sorted, as the skill loader reads them, so the copy it keeps is named.
-  return readdirSync(dir)
-    .sort()
-    .map(name => join(dir, name, 'SKILL.md'))
-    .filter(existsSync)
-    .map(path => ({
-      path: join(path, '..'),
-      name: basename(join(path, '..')),
-      origin,
-      content: readFileSync(path, 'utf-8'),
-    }))
+  const items: Item[] = []
+  for (const name of readdirSync(dir).sort()) {
+    const content = readText(join(dir, name, 'SKILL.md'))
+    if (content !== null) {
+      items.push({ path: join(dir, name), name, origin, content })
+    }
+  }
+  return items
 }
 
 function rulesIn(dir: string, origin: Origin): Item[] {
@@ -148,7 +163,10 @@ function rulesIn(dir: string, origin: Origin): Item[] {
       const path = join(current, entry)
       if (isDirectory(path)) walk(path)
       else if (entry.endsWith('.md')) {
-        items.push({ path, name: relative(dir, path), origin, content: readFileSync(path, 'utf-8') })
+        const content = readText(path)
+        if (content !== null) {
+          items.push({ path, name: relative(dir, path), origin, content })
+        }
       }
     }
   }
@@ -183,19 +201,13 @@ function duplicateLines(cwd: string, enabled: readonly ForeignAgentId[]): string
         items.push(...list(join(cwd, dir), adapter.id))
       }
     }
-    const entries: DedupeEntry<Item>[] = items.map(item => {
-      let identity: string | null = null
-      try {
-        identity = realpathSync(item.path)
-      } catch {}
-      return {
-        item,
-        origin: item.origin,
-        path: item.path,
-        identity,
-        hash: contentHash(item.content),
-      }
-    })
+    const entries: DedupeEntry<Item>[] = items.map(item => ({
+      item,
+      origin: item.origin,
+      path: item.path,
+      identity: realpathOrNull(item.path),
+      hash: contentHash(item.content),
+    }))
     const deduped = dedupeForeign(entries)
     const shadowed = dropShadowed(
       deduped.kept.map(entry => ({
