@@ -107,7 +107,7 @@ function agentLines(
       ? off
       : loaded === instructionFile
         ? 'loaded'
-        : `not loaded: ${basename(loaded)} takes precedence`
+        : `not loaded: ${relative(cwd, loaded)} takes precedence`
     lines.push(`instructions: ${relative(cwd, instructionFile)} — ${status}`)
   }
 
@@ -122,7 +122,9 @@ type Item = { path: string; name: string; origin: Origin; content: string }
 
 function skillsIn(dir: string, origin: Origin): Item[] {
   if (!isDirectory(dir)) return []
+  // Sorted, as the skill loader reads them, so the copy it keeps is named.
   return readdirSync(dir)
+    .sort()
     .map(name => join(dir, name, 'SKILL.md'))
     .filter(existsSync)
     .map(path => ({
@@ -137,7 +139,7 @@ function rulesIn(dir: string, origin: Origin): Item[] {
   if (!isDirectory(dir)) return []
   const items: Item[] = []
   const walk = (current: string): void => {
-    for (const entry of readdirSync(current)) {
+    for (const entry of readdirSync(current).sort()) {
       const path = join(current, entry)
       if (isDirectory(path)) walk(path)
       else if (entry.endsWith('.md')) {
@@ -231,7 +233,7 @@ export async function describeForeignProjectConfig(
       const { files, skipped } = await collectOpencodeInstructions(cwd, projectRoot)
       const on = enabled.includes('opencode')
       for (const file of files) {
-        lines.push(`instructions: ${relative(cwd, file)} (opencode.json) — ${on ? 'loaded' : 'not read: left out of foreignAgents'}`)
+        lines.push(`instructions: ${relative(cwd, file)} (listed in opencode's config) — ${on ? 'loaded' : 'not read: left out of foreignAgents'}`)
       }
       for (const skip of skipped) {
         lines.push(`instructions: ${skip.entry} (${basename(skip.config)}) — not read: ${skip.reason}`)

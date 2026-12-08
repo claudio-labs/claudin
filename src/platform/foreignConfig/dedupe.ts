@@ -43,7 +43,7 @@ export type ShadowEntry<T> = {
   key: string
 }
 
-export type DroppedReason = 'link' | 'copy' | 'shadow'
+type DroppedReason = 'link' | 'copy' | 'shadow'
 
 export type Dropped<E> = {
   entry: E

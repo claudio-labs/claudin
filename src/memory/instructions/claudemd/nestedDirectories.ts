@@ -263,7 +263,7 @@ export async function processConditionedMdRules(
 }
 
 /** Whether a conditional rule's `paths` globs, relative to `baseDir`, match `targetPath`. */
-export function ruleGlobsMatch(
+function ruleGlobsMatch(
   file: MemoryFileInfo,
   baseDir: string,
   targetPath: string,

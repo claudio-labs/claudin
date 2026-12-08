@@ -29,7 +29,7 @@ export type ForeignDir = { path: string; origin: ForeignAgentId }
 
 type TranslatedKind = 'rule' | 'command' | 'agent' | 'skill'
 
-export type TranslatedItem = Extract<ImportArtifact, { kind: TranslatedKind }> & {
+type TranslatedItem = Extract<ImportArtifact, { kind: TranslatedKind }> & {
   agent: ForeignAgentId
 }
 

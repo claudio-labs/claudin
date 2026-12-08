@@ -20,7 +20,7 @@ const CONFIG_NAMES = ['opencode.jsonc', 'opencode.json'] as const
 /** A glob may name a whole tree; past this many files an entry is cut short. */
 export const MAX_FILES_PER_ENTRY = 50
 
-export type SkippedInstruction = {
+type SkippedInstruction = {
   entry: string
   /** The config file that listed it. */
   config: string

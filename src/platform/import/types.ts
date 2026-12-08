@@ -128,7 +128,7 @@ export type ForeignSurface = 'rules' | 'skills' | 'commands' | 'agents'
  * project root; reading in place reads it at every directory of the project
  * walk, which is why everything here takes the directory instead of `ctx.cwd`.
  */
-export type ProjectSurfaces = {
+type ProjectSurfaces = {
   /**
    * Directories, relative to the project directory, already in Claudin's own
    * format. They are read exactly as `.claudin/<surface>` is, so nesting,

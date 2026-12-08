@@ -129,7 +129,7 @@ describe('describeForeignProjectConfig', () => {
 
     const report = (await describeForeignProjectConfig(project))!
 
-    expect(report).toContain('  - instructions: docs/style.md (opencode.json) — loaded')
+    expect(report).toContain('  - instructions: docs/style.md (listed in opencode\'s config) — loaded')
     expect(report).toContain(
       '  - instructions: https://example.invalid/x.md (opencode.json) — not read: a URL',
     )
@@ -141,7 +141,7 @@ describe('describeForeignProjectConfig', () => {
     write('opencode.json', JSON.stringify({ instructions: ['docs/style.md'] }))
 
     expect(await describeForeignProjectConfig(project)).toContain(
-      'instructions: docs/style.md (opencode.json) — not read: left out of foreignAgents',
+      'instructions: docs/style.md (listed in opencode\'s config) — not read: left out of foreignAgents',
     )
   })
 

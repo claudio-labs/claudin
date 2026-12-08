@@ -44,7 +44,7 @@ export type RuleTranslation =
   | { ok: true; skill: TranslatedSkill }
   | { ok: false; reason: string }
 
-export type TranslatedSkill = {
+type TranslatedSkill = {
   name: string
   /** The whole SKILL.md. */
   markdown: string
