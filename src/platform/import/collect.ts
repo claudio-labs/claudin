@@ -7,8 +7,11 @@
  * the order the user checked them in — and every later claim becomes a
  * `conflict` row naming the winner, so nothing is silently dropped.
  */
-import { homedir } from 'os'
+import { existsSync } from 'fs'
+import { dirname } from 'path'
 
+import { getProjectInstructionFilePath } from 'src/memory/instructions/projectInstructions.js'
+import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
 import { getAdapter } from 'src/platform/import/registry.js'
 import {
   emptyPlan,
@@ -18,21 +21,7 @@ import {
   type ImportArtifactKind,
   type ImportPlan,
 } from 'src/platform/import/types.js'
-import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
 import { logError } from 'src/shared/log.js'
-
-export function createCollectContext(
-  overrides: Partial<CollectContext> = {},
-): CollectContext {
-  return {
-    homeDir: homedir(),
-    cwd: getCwd(),
-    claudinHomeDir: getClaudinConfigHomeDir(),
-    env: process.env,
-    ...overrides,
-  }
-}
 
 /**
  * What makes two artifacts the same thing. Files collide on their destination
@@ -98,6 +87,26 @@ function readInPlaceNote(id: ForeignAgentId, skipped: ImportArtifact[]): string 
   return `${what} read in place from this project, not copied — leave "${id}" out of foreignAgents to import them`
 }
 
+/**
+ * Whether an artifact is already read in place. An instruction file only is
+ * when the root chain picks it: the chain loads one file per directory, so a
+ * GEMINI.md beside a CLAUDE.md is not loaded and stays importable.
+ */
+function isReadInPlace(
+  artifact: ImportArtifact,
+  readInPlace: readonly ForeignAgentId[],
+): boolean {
+  if (artifact.scope !== 'project' || !(artifact.kind in READ_IN_PLACE)) {
+    return false
+  }
+  if (artifact.kind !== 'instructions') return true
+  return (
+    getProjectInstructionFilePath(dirname(artifact.source), existsSync, dir =>
+      foreignInstructionFiles(dir, readInPlace),
+    ) === artifact.source
+  )
+}
+
 export async function collectImportPlan(
   ctx: CollectContext,
   agentIds: readonly ForeignAgentId[],
@@ -114,9 +123,7 @@ export async function collectImportPlan(
     try {
       const plan = await adapter.collect(ctx)
       const skipped = readInPlace.includes(id)
-        ? plan.artifacts.filter(
-            artifact => artifact.scope === 'project' && artifact.kind in READ_IN_PLACE,
-          )
+        ? plan.artifacts.filter(artifact => isReadInPlace(artifact, readInPlace))
         : []
       merged.artifacts.push(
         ...plan.artifacts.filter(artifact => !skipped.includes(artifact)),

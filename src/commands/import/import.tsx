@@ -8,7 +8,8 @@ import {
   type AgentEntry,
 } from 'src/commands/import/tree.js'
 import { applyImportPlan } from 'src/platform/import/apply.js'
-import { collectImportPlan, createCollectContext } from 'src/platform/import/collect.js'
+import { collectImportPlan } from 'src/platform/import/collect.js'
+import { createCollectContext } from 'src/platform/import/context.js'
 import { getEnabledForeignAgents } from 'src/platform/foreignConfig/inPlace.js'
 import { detectForeignAgents } from 'src/platform/import/detect.js'
 import { markStatuses } from 'src/platform/import/diff.js'

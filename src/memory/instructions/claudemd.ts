@@ -62,6 +62,7 @@ import {
 } from 'src/memory/instructions/claudemd/foreignRules.js'
 import {
   clearForeignConfigCaches,
+  foreignInstructionFiles,
   getEnabledForeignAgents,
 } from 'src/platform/foreignConfig/inPlace.js'
 import { collectOpencodeInstructions } from 'src/platform/foreignConfig/opencodeInstructions.js'
@@ -120,6 +121,8 @@ export const getMemoryFiles = memoize(
 
     const result: MemoryFileInfo[] = []
     const processedPaths = new Set<string>()
+    // Other agents' root instruction files join the chain after ours.
+    const foreignFilesAt = (dir: string) => foreignInstructionFiles(dir)
     const config = getCurrentProjectConfig()
     const includeExternal =
       forceIncludeExternal ||
@@ -214,6 +217,7 @@ export const getMemoryFiles = memoize(
         const projectPath = getProjectInstructionFilePath(
           dir,
           getFsImplementation().existsSync,
+          foreignFilesAt,
         )
         result.push(
           ...(await processMemoryFile(
@@ -311,6 +315,7 @@ export const getMemoryFiles = memoize(
         const projectPath = getProjectInstructionFilePath(
           dir,
           getFsImplementation().existsSync,
+          foreignFilesAt,
         )
         result.push(
           ...(await processMemoryFile(

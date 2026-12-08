@@ -51,3 +51,16 @@ test('/memory edits the linked CLAUDE.md, not a new AGENTS.md that would shadow 
 
   expect(getProjectMemoryPathForSelector(files, project)).toBe(join(project, 'CLAUDE.md'))
 })
+
+test('/memory edits the .claude/CLAUDE.md the chain loaded, not a new AGENTS.md', async () => {
+  mkdirSync(join(project, '.claude'))
+  writeFileSync(join(project, '.claude', 'CLAUDE.md'), '# Claude Code project memory\n')
+  setOriginalCwd(project)
+  clearMemoryFileCaches()
+
+  const files = await getMemoryFiles()
+
+  expect(getProjectMemoryPathForSelector(files, project)).toBe(
+    join(project, '.claude', 'CLAUDE.md'),
+  )
+})

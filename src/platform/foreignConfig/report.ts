@@ -22,12 +22,14 @@ import {
 } from 'src/platform/foreignConfig/dedupe.js'
 import { readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
 import {
+  foreignInstructionFiles,
   getEnabledForeignAgents,
   isProjectDir,
   type Origin,
 } from 'src/platform/foreignConfig/inPlace.js'
 import { collectOpencodeInstructions } from 'src/platform/foreignConfig/opencodeInstructions.js'
-import { collectImportPlan, createCollectContext } from 'src/platform/import/collect.js'
+import { collectImportPlan } from 'src/platform/import/collect.js'
+import { createCollectContext } from 'src/platform/import/context.js'
 import { ADAPTERS } from 'src/platform/import/registry.js'
 import type {
   ForeignAgentAdapter,
@@ -103,7 +105,9 @@ function agentLines(
 
   const instructionFile = adapter.project.instructionFile?.(cwd)
   if (instructionFile && existsSync(instructionFile)) {
-    const loaded = getProjectInstructionFilePath(cwd, existsSync)
+    const loaded = getProjectInstructionFilePath(cwd, existsSync, dir =>
+      foreignInstructionFiles(dir),
+    )
     const status = !enabled
       ? off
       : loaded === instructionFile

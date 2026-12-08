@@ -2,6 +2,7 @@ import { getCwd } from 'src/shared/fs/cwd.js'
 import { isDirEmpty } from 'src/shared/fs/file.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { findProjectInstructionFilePathInAncestors } from 'src/memory/instructions/projectInstructions.js'
+import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
 
 export type Step = {
   key: string
@@ -16,6 +17,7 @@ export function getSteps(): Step[] {
     findProjectInstructionFilePathInAncestors(
       getCwd(),
       getFsImplementation().existsSync,
+      dir => foreignInstructionFiles(dir),
     ) !== null
   const isWorkspaceDirEmpty = isDirEmpty(getCwd())
 

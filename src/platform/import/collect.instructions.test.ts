@@ -11,7 +11,9 @@ import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
 import { getProjectInstructionFilePath } from 'src/memory/instructions/projectInstructions.js'
-import { collectImportPlan, createCollectContext } from 'src/platform/import/collect.js'
+import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
+import { collectImportPlan } from 'src/platform/import/collect.js'
+import { createCollectContext } from 'src/platform/import/context.js'
 import * as settingsModule from 'src/platform/settings/settings.js'
 
 let root: string
@@ -42,9 +44,9 @@ test('GEMINI.md that the chain does not load is still offered by /import', async
   write('GEMINI.md', '# Gemini-only instructions\n')
 
   // In place, the chain loads .claude/CLAUDE.md, not GEMINI.md.
-  expect(getProjectInstructionFilePath(project, existsSync)).toBe(
-    join(project, '.claude', 'CLAUDE.md'),
-  )
+  expect(
+    getProjectInstructionFilePath(project, existsSync, dir => foreignInstructionFiles(dir)),
+  ).toBe(join(project, '.claude', 'CLAUDE.md'))
 
   const ctx = createCollectContext({
     cwd: project,

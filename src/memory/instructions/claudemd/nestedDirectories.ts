@@ -8,6 +8,7 @@ import {
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import type { MemoryType } from 'src/memory/memdir/types.js'
 import { getProjectInstructionFilePath } from 'src/memory/instructions/projectInstructions.js'
+import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
 import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'
 import {
   hashesOf,
@@ -84,6 +85,7 @@ export async function getMemoryFilesForNestedDirectory(
     const projectPath = getProjectInstructionFilePath(
       dir,
       getFsImplementation().existsSync,
+      dir => foreignInstructionFiles(dir),
     )
     result.push(
       ...(await processMemoryFile(

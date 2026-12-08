@@ -13,7 +13,7 @@ import memoize from 'lodash-es/memoize.js'
 import { homedir } from 'os'
 import { isAbsolute, join, relative } from 'path'
 
-import { createCollectContext } from 'src/platform/import/collect.js'
+import { createCollectContext } from 'src/platform/import/context.js'
 import { ADAPTERS } from 'src/platform/import/registry.js'
 import type {
   ForeignAgentId,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 
 import {
@@ -10,20 +10,6 @@ import {
   isProjectInstructionFileName,
   PRIMARY_PROJECT_INSTRUCTION_FILE,
 } from 'src/memory/instructions/projectInstructions.js'
-import * as settingsModule from 'src/platform/settings/settings.js'
-
-let settingsSpy: ReturnType<typeof spyOn> | null = null
-
-function readForeignAgents(foreignAgents: string[] | undefined): void {
-  settingsSpy = spyOn(settingsModule, 'getInitialSettings').mockReturnValue(
-    (foreignAgents === undefined ? {} : { foreignAgents }) as never,
-  )
-}
-
-afterEach(() => {
-  settingsSpy?.mockRestore()
-  settingsSpy = null
-})
 
 describe('projectInstructions', () => {
   test('prefers AGENTS.md over CLAUDE.md for root project instructions', () => {
@@ -53,8 +39,7 @@ describe('projectInstructions', () => {
     expect(filePath).toBe(join(dir, FALLBACK_PROJECT_INSTRUCTION_FILE))
   })
 
-  test('with no agent read in place, the candidates are AGENTS.md and CLAUDE.md', () => {
-    readForeignAgents([])
+  test('without other agents\u2019 files, the candidates are AGENTS.md and CLAUDE.md', () => {
     const dir = '/repo'
 
     expect(getProjectInstructionFilePaths(dir)).toEqual([
@@ -121,56 +106,58 @@ describe('projectInstructions', () => {
 
 describe('projectInstructions — other agents\u2019 instruction files', () => {
   const dir = '/repo'
+  const foreign = (at: string) => [
+    join(at, '.claude', 'CLAUDE.md'),
+    join(at, 'GEMINI.md'),
+    join(at, 'QWEN.md'),
+  ]
 
-  test('follow AGENTS.md and CLAUDE.md, in registry order', () => {
-    readForeignAgents(undefined)
-    expect(getProjectInstructionFilePaths(dir)).toEqual([
+  test('follow AGENTS.md and CLAUDE.md, in the order given', () => {
+    expect(getProjectInstructionFilePaths(dir, foreign)).toEqual([
       join(dir, 'AGENTS.md'),
       join(dir, 'CLAUDE.md'),
       join(dir, '.claude', 'CLAUDE.md'),
-      join(dir, '.openclaude', 'CLAUDE.md'),
       join(dir, 'GEMINI.md'),
       join(dir, 'QWEN.md'),
     ])
   })
 
   test('AGENTS.md wins over every one of them', () => {
-    readForeignAgents(undefined)
     const existing = new Set([
       join(dir, 'AGENTS.md'),
       join(dir, '.claude', 'CLAUDE.md'),
       join(dir, 'GEMINI.md'),
       join(dir, 'QWEN.md'),
     ])
-    expect(getProjectInstructionFilePath(dir, path => existing.has(path))).toBe(
+    expect(getProjectInstructionFilePath(dir, path => existing.has(path), foreign)).toBe(
       join(dir, 'AGENTS.md'),
     )
   })
 
   test('the first that exists loads when AGENTS.md and CLAUDE.md are absent', () => {
-    readForeignAgents(undefined)
     const existing = new Set([join(dir, 'GEMINI.md'), join(dir, 'QWEN.md')])
-    expect(getProjectInstructionFilePath(dir, path => existing.has(path))).toBe(
+    expect(getProjectInstructionFilePath(dir, path => existing.has(path), foreign)).toBe(
       join(dir, 'GEMINI.md'),
     )
-    expect(hasProjectInstructionFile(dir, path => existing.has(path))).toBe(true)
+    expect(hasProjectInstructionFile(dir, path => existing.has(path), foreign)).toBe(true)
+    expect(
+      findProjectInstructionFilePathInAncestors(join(dir, 'src'), path => existing.has(path), foreign),
+    ).toBe(join(dir, 'GEMINI.md'))
   })
 
-  test('a disabled agent\u2019s file is not a candidate', () => {
-    readForeignAgents(['qwen'])
+  test('a caller that passes none sees only ours', () => {
     const existing = new Set([join(dir, 'GEMINI.md')])
     expect(hasProjectInstructionFile(dir, path => existing.has(path))).toBe(false)
   })
 
   test('with nothing on disk, the path to create is still CLAUDE.md', () => {
-    readForeignAgents(undefined)
-    expect(getProjectInstructionFilePath(dir, () => false)).toBe(
+    expect(getProjectInstructionFilePath(dir, () => false, foreign)).toBe(
       join(dir, 'CLAUDE.md'),
     )
   })
 
-  test('GEMINI.md and QWEN.md are recognised by name', () => {
-    expect(isProjectInstructionFileName('GEMINI.md')).toBe(true)
-    expect(isProjectInstructionFileName('QWEN.md')).toBe(true)
+  test('only our own names are recognised by name', () => {
+    expect(isProjectInstructionFileName('GEMINI.md')).toBe(false)
+    expect(isProjectInstructionFileName('QWEN.md')).toBe(false)
   })
 })
