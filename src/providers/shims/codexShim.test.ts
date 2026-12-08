@@ -1897,33 +1897,38 @@ describe('Codex SSE error events', () => {
     sequence_number: 3,
   })
 
-  async function rejectionOf(run: () => Promise<unknown>): Promise<{ status?: number; message: string }> {
+  async function rejectionOf(
+    run: () => Promise<unknown>,
+  ): Promise<{ status?: number; message: string; error?: unknown }> {
     try {
       await run()
     } catch (error) {
-      return error as { status?: number; message: string }
+      return error as { status?: number; message: string; error?: unknown }
     }
     throw new Error('expected a rejection, got a reply')
   }
 
+  // Since SDK 1.17 the message is the server's own message; the code stays in
+  // the body the error carries.
   test('a stream that ends on an error event throws the server error, as a 400', async () => {
     const error = await rejectionOf(() => streamEvents([NESTED_ERROR]))
     expect(error.status).toBe(400)
-    expect(error.message).toContain('invalid_encrypted_content')
     expect(error.message).toContain('could not be verified')
+    expect(error.error).toEqual({ error: expect.objectContaining({ code: 'invalid_encrypted_content' }) })
   })
 
   test('collect throws the server error instead of "ended without a completed payload"', async () => {
     const error = await rejectionOf(() => collectCodexCompletedResponse(responseFromChunks([NESTED_ERROR])))
     expect(error.status).toBe(400)
-    expect(error.message).toContain('invalid_encrypted_content')
+    expect(error.message).toContain('could not be verified')
+    expect(error.error).toEqual({ error: expect.objectContaining({ code: 'invalid_encrypted_content' }) })
   })
 
   test('an error event with the fields on the event itself, not an invalid request, is a 500', async () => {
     const error = await rejectionOf(() => streamEvents([FLAT_ERROR]))
     expect(error.status).toBe(500)
-    expect(error.message).toContain('server_error')
     expect(error.message).toContain('The server had an error')
+    expect(error.error).toEqual({ error: expect.objectContaining({ code: 'server_error' }) })
   })
 
   test('text streamed before the error event is still delivered before the throw', async () => {
@@ -2331,7 +2336,10 @@ describe('a refused reasoning replay', () => {
 
   test('an SSE refusal stops the earlier items and keeps the later ones', async () => {
     expect(reasoningIdsIn(OLD)).toEqual(['rs_old'])
-    await expect(streamEvents([sseEvent('error', { error: REFUSAL })])).rejects.toThrow('invalid_encrypted_content')
+    await expect(streamEvents([sseEvent('error', { error: REFUSAL })])).rejects.toMatchObject({
+      status: 400,
+      error: { error: { code: 'invalid_encrypted_content' } },
+    })
     expect(reasoningIdsIn(OLD)).toEqual([])
 
     const reply = convertCodexResponseToAnthropicMessage(

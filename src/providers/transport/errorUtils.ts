@@ -34,6 +34,22 @@ export type ConnectionErrorDetails = {
   isSSLError: boolean
 }
 
+const OVERLOADED_BODY_TEXT = '"type":"overloaded_error"'
+
+/**
+ * Whether an API error's body says overloaded_error, whatever its status: the
+ * SDK sometimes fails to pass the 529 through during streaming. Since SDK 1.17
+ * the message is the API's own message rather than the whole body, so the type
+ * is read from `error.type`; the text check covers an error whose body was
+ * never parsed and still sits in its message.
+ */
+export function hasOverloadedErrorType(error: APIError): boolean {
+  return (
+    error.type === 'overloaded_error' ||
+    (error.message?.includes(OVERLOADED_BODY_TEXT) ?? false)
+  )
+}
+
 /**
  * Extracts connection error details from the error cause chain.
  * The Anthropic SDK wraps underlying errors in the `cause` property.
