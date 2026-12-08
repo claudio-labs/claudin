@@ -98,7 +98,7 @@ describe('hook source display strings', () => {
   ]
 
   test('description', () => {
-    expect(ALL.map(hookSourceDescriptionDisplayString)).toEqual([
+    expect(ALL.map(source => hookSourceDescriptionDisplayString(source))).toEqual([
       'User settings (~/.claudin/settings.json)',
       'Project settings (.claudin/settings.json)',
       'Local settings (.claudin/settings.local.json)',
