@@ -153,8 +153,6 @@ export async function generateAgent(
       model,
       toolChoice: undefined,
       agents: [],
-      isNonInteractiveSession: false,
-      hasAppendSystemPrompt: false,
       querySource: 'agent_creation',
       mcpTools: [],
     },

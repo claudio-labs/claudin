@@ -72,7 +72,7 @@ for (const [platform, meta] of Object.entries(PLATFORMS)) {
       `publish — real binaries are published by CI (release-binaries.yml). ` +
       `Do not install directly; @claudiolabs/claudin pulls the matching one ` +
       `automatically via optionalDependencies.`,
-    license: 'MIT',
+    license: 'SEE LICENSE IN LICENSE',
     repository: {
       type: 'git',
       url: 'git+https://github.com/claudio-labs/claudin.git',

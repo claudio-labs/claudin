@@ -36,7 +36,6 @@ export type Options = {
     | BetaToolChoiceAuto
     | BetaToolChoiceNone
     | undefined
-  isNonInteractiveSession: boolean
   extraToolSchemas?: BetaToolUnion[]
   maxOutputTokensOverride?: number
   fallbackModel?: string
@@ -44,7 +43,6 @@ export type Options = {
   querySource: QuerySource
   agents: AgentDefinition[]
   allowedAgentTypes?: string[]
-  hasAppendSystemPrompt: boolean
   fetchOverride?: ClientOptions['fetch']
   enablePromptCaching?: boolean
   skipCacheWrite?: boolean

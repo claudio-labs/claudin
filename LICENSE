@@ -1,4 +1,42 @@
-MIT License
+NOTICE
+
+Claudin contains code from three origins, under different terms.
+
+1. Code derived from Anthropic's Claude Code CLI.
+
+     Copyright (c) Anthropic PBC. All rights reserved.
+
+   This code is proprietary software subject to Anthropic's Commercial
+   Terms of Service. It is NOT covered by the MIT License below. This
+   project does not have Anthropic's authorization to distribute it;
+   users and contributors should evaluate their own legal position.
+
+2. Code from OpenClaude (https://github.com/Gitlawb/openclaude), the
+   project Claudin was forked from. Its notice, reproduced as required:
+
+     Modifications and additions by OpenClaude contributors are offered under
+     the MIT License where legally permissible:
+
+       MIT License
+       Copyright (c) 2026 OpenClaude contributors (modifications only)
+
+       Permission is hereby granted, free of charge, to any person obtaining
+       a copy of the modifications made by OpenClaude contributors, to deal
+       in those modifications without restriction, including without limitation
+       the rights to use, copy, modify, merge, publish, distribute, sublicense,
+       and/or sell copies, subject to the following conditions:
+
+       The above copyright notice and this permission notice shall be included
+       in all copies or substantial portions of the modifications.
+
+       THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+3. Everything else: modifications and additions by Claudin contributors,
+   under the MIT License below.
+
+--------------------------------------------------------------------------------
+
+MIT License (covers item 3; item 2 is under the notice reproduced above)
 
 Copyright (c) 2026 Claudio Labs
 

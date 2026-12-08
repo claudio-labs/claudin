@@ -5,7 +5,7 @@
   <img alt="Node.js" src="https://img.shields.io/badge/Node.js-22.19+-339933?style=flat-square&logo=node.js&logoColor=white" />
   <a href="https://github.com/claudio-labs/claudin/actions/workflows/pr-checks.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/claudio-labs/claudin/pr-checks.yml?branch=main&style=flat-square&label=CI" /></a>
   <img alt="release" src="https://img.shields.io/npm/v/@claudiolabs/claudin?style=flat-square&label=release&color=CB3837" />
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-see%20LICENSE-2563eb?style=flat-square" /></a>
   <a href="https://github.com/claudio-labs/claudin/issues"><img alt="Issues" src="https://img.shields.io/github/issues/claudio-labs/claudin?style=flat-square&color=f59e0b" /></a>
   <a href="https://github.com/claudio-labs/claudin/pulls"><img alt="Pull requests" src="https://img.shields.io/github/issues-pr/claudio-labs/claudin?style=flat-square&color=8b5cf6" /></a>
   <a href="SECURITY.md"><img alt="Security policy" src="https://img.shields.io/badge/security-policy-0ea5e9?style=flat-square" /></a>
@@ -102,4 +102,4 @@ optional, and it unlocks nothing.
 
 ## License
 
-Released under the [MIT License](LICENSE). Claudin is an independent project and is not affiliated with or endorsed by any model provider.
+Claudin's own code is released under the MIT License. The repository also contains code derived from Anthropic's Claude Code, which is proprietary to Anthropic and not covered by that license, and code from OpenClaude under its MIT notice. See [LICENSE](LICENSE) for which terms apply to what. Claudin is an independent project and is not affiliated with or endorsed by any model provider.

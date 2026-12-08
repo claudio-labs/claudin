@@ -12,7 +12,7 @@ pkgrel=1
 pkgdesc="Terminal coding agent forked from Claude Code, opened to any LLM provider"
 arch=('x86_64' 'aarch64')
 url="https://github.com/claudio-labs/claudin"
-license=('MIT')
+license=('LicenseRef-Claudin')
 depends=('glibc')
 optdepends=('git: git-aware tools, /diff and worktree agents'
             'ripgrep: fallback search backend if the vendored rg is unusable')
