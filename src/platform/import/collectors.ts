@@ -38,11 +38,10 @@ import {
 } from 'src/platform/import/destinations.js'
 import {
   emptyPlan,
-  type CollectContext,
+  type CollectorTarget,
   type ForeignAgentId,
   type ImportArtifact,
   type ImportPlan,
-  type ImportScope,
 } from 'src/platform/import/types.js'
 import type { ProviderProfileInput } from 'src/providers/presets/providerProfiles.js'
 import { agentNameFromFileName } from 'src/platform/import/translate/agents.js'
@@ -52,12 +51,6 @@ import {
   countTopLevelEntries,
 } from 'src/platform/import/writers/files.js'
 import { existsSync, readdirSync, statSync } from 'fs'
-
-export type CollectorTarget = {
-  ctx: CollectContext
-  agent: ForeignAgentId
-  scope: ImportScope
-}
 
 function base(
   target: CollectorTarget,

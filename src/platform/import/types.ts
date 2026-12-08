@@ -8,7 +8,6 @@
  * except to name it in the report.
  */
 import type { McpServerConfig } from 'src/mcp/types.js'
-import type { CollectorTarget } from 'src/platform/import/collectors.js'
 import type { ProviderProfileInput } from 'src/providers/presets/providerProfiles.js'
 
 /** Every agent `/import` knows, in the order `registry.ts` lists them. */
@@ -120,8 +119,28 @@ export type ProbePath = {
   scope: ImportScope
 }
 
+/** Who a collector reads for, and where what it reads would be written. */
+export type CollectorTarget = {
+  ctx: CollectContext
+  agent: ForeignAgentId
+  scope: ImportScope
+}
+
 /** The surfaces a project holds that Claudin also loads from `.claudin/`. */
 export type ForeignSurface = 'rules' | 'skills' | 'commands' | 'agents'
+
+/** Instruction files an agent's own config lists, as read in place. */
+export type ListedInstructions = {
+  /** The files inside the project, in the order they load. */
+  files: string[]
+  /** The entries not read, with why — reported, never read or fetched. */
+  skipped: Array<{
+    entry: string
+    /** The config file that listed it. */
+    config: string
+    reason: 'a URL' | 'outside the project'
+  }>
+}
 
 /**
  * What an agent keeps inside one project directory. `/import` reads it at the
@@ -144,6 +163,17 @@ type ProjectSurfaces = {
   watch?: readonly string[]
   /** The agent's root instruction file in `dir`, whether or not it exists. */
   instructionFile?: (dir: string) => string
+  /**
+   * Instruction files the agent's config lists for `cwd`, read after the walk
+   * (opencode's `instructions`).
+   */
+  listedInstructions?: (cwd: string, projectRoot: string) => Promise<ListedInstructions>
+  /**
+   * Set when the agent writes Claude Code's own formats: its skills and hooks
+   * name Claude Code's variables (`foreignConfig/claudeVars.ts`), and the
+   * `hooks` of `<settingsDir>/settings*.json` run in place.
+   */
+  claudeCode?: { settingsDir: string }
 }
 
 /**

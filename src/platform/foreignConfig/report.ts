@@ -28,10 +28,9 @@ import {
   isProjectDir,
   type Origin,
 } from 'src/platform/foreignConfig/inPlace.js'
-import { collectOpencodeInstructions } from 'src/platform/foreignConfig/opencodeInstructions.js'
 import { collectImportPlan } from 'src/platform/import/collect.js'
 import { createCollectContext } from 'src/platform/import/context.js'
-import { ADAPTERS } from 'src/platform/import/registry.js'
+import { ADAPTERS, getAdapter } from 'src/platform/import/registry.js'
 import type {
   ForeignAgentAdapter,
   ForeignAgentId,
@@ -40,6 +39,7 @@ import type {
 } from 'src/platform/import/types.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isENOENT } from 'src/shared/errors.js'
+import { plural } from 'src/shared/text/stringUtils.js'
 
 const SURFACES: readonly ForeignSurface[] = ['rules', 'skills', 'commands', 'agents']
 
@@ -55,7 +55,7 @@ const PENDING_WORDS: Partial<Record<ImportArtifact['kind'], string>> = {
 }
 
 function count(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
+  return `${n} ${plural(n, word)}`
 }
 
 function countsOf(words: readonly string[]): string {
@@ -247,12 +247,13 @@ export async function describeForeignProjectConfig(
   ).map(adapter => adapter.id)
 
   for (const adapter of ADAPTERS) {
-    const lines = agentLines(adapter, cwd, enabled.includes(adapter.id))
-    if (adapter.id === 'opencode') {
-      const { files, skipped } = await collectOpencodeInstructions(cwd, projectRoot)
-      const on = enabled.includes('opencode')
+    const on = enabled.includes(adapter.id)
+    const lines = agentLines(adapter, cwd, on)
+    const listed = adapter.project.listedInstructions
+    if (listed) {
+      const { files, skipped } = await listed(cwd, projectRoot)
       for (const file of files) {
-        lines.push(`instructions: ${relative(cwd, file)} (listed in opencode's config) — ${on ? 'loaded' : 'not read: left out of foreignAgents'}`)
+        lines.push(`instructions: ${relative(cwd, file)} (listed in ${adapter.label}'s config) — ${on ? 'loaded' : 'not read: left out of foreignAgents'}`)
       }
       for (const skip of skipped) {
         lines.push(`instructions: ${skip.entry} (${basename(skip.config)}) — not read: ${skip.reason}`)
@@ -272,8 +273,7 @@ export async function describeForeignProjectConfig(
   if (sections.length === 0 && pending.size === 0) return null
 
   const duplicates = duplicateLines(cwd, enabled)
-  const labelOf = (id: ForeignAgentId): string =>
-    ADAPTERS.find(adapter => adapter.id === id)?.label ?? id
+  const labelOf = (id: ForeignAgentId): string => getAdapter(id)?.label ?? id
 
   const blocks = [
     '## Other agents\u2019 config in this project',

@@ -19,6 +19,7 @@ import {
   getEnabledForeignAgents,
   isProjectDir,
 } from 'src/platform/foreignConfig/inPlace.js'
+import { ADAPTERS } from 'src/platform/import/registry.js'
 import type { ForeignAgentId } from 'src/platform/import/types.js'
 import {
   isSettingSourceEnabled,
@@ -26,12 +27,7 @@ import {
 } from 'src/platform/settings/constants.js'
 import { HooksSchema, type HooksSettings } from 'src/platform/settings/types.js'
 import { logForDebugging } from 'src/shared/debug.js'
-
-/** The agents whose project settings carry hooks in our format. */
-const HOOK_DIRS: Partial<Record<ForeignAgentId, string>> = {
-  claude: '.claude',
-  openclaude: '.openclaude',
-}
+import { isENOENT } from 'src/shared/errors.js'
 
 const FILES: ReadonlyArray<{ name: string; source: SettingSource }> = [
   { name: 'settings.json', source: 'projectSettings' },
@@ -49,7 +45,8 @@ function readHooks(path: string): HooksSettings | null {
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(path, 'utf-8'))
-  } catch {
+  } catch (e: unknown) {
+    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot read ${path}: ${e}`)
     return null
   }
   if (typeof raw !== 'object' || raw === null || !('hooks' in raw)) return null
@@ -70,9 +67,10 @@ export function readForeignProjectHooks(
 ): ForeignHooksFile[] {
   const found: ForeignHooksFile[] = []
   if (!isProjectDir(root)) return found
-  for (const agent of enabled) {
-    const dir = HOOK_DIRS[agent]
-    if (!dir) continue
+  for (const adapter of ADAPTERS) {
+    const agent = adapter.id
+    const dir = adapter.project.claudeCode?.settingsDir
+    if (!enabled.includes(agent) || !dir) continue
     for (const { name, source } of FILES) {
       if (!isSettingSourceEnabled(source)) continue
       const path = join(root, dir, name)

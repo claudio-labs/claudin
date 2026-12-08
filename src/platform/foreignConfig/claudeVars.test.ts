@@ -5,9 +5,9 @@ import {
   claudeCodeVars,
   isClaudeHook,
   markClaudeHooks,
-  speaksClaudeVars,
   translateClaudeSkillVars,
 } from 'src/platform/foreignConfig/claudeVars.js'
+import { speaksClaudeVars } from 'src/platform/foreignConfig/inPlace.js'
 import type { HookCommand, HooksSettings } from 'src/platform/settings/types.js'
 
 const { skillDir, sessionId, projectDir } = claudeCodeVars

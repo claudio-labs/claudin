@@ -6,7 +6,8 @@ import { dirname, join } from 'path'
 import {
   collectOpencodeInstructions,
   MAX_FILES_PER_ENTRY,
-} from 'src/platform/foreignConfig/opencodeInstructions.js'
+} from 'src/platform/import/adapters/opencodeInstructions.js'
+import { listedInstructions } from 'src/platform/foreignConfig/inPlace.js'
 
 const roots: string[] = []
 
@@ -165,6 +166,17 @@ describe('collectOpencodeInstructions', () => {
     expect((await collectOpencodeInstructions(elsewhere, root)).files).toEqual([])
   })
 
+  test('listedInstructions: the enabled agents that list some, and nothing at the home directory', async () => {
+    const root = makeProject({
+      'opencode.json': JSON.stringify({ instructions: ['L.md'] }),
+      'L.md': 'l\n',
+    })
+    expect(await listedInstructions(root, root, ['claude', 'opencode'])).toEqual([
+      { agent: 'opencode', files: [join(root, 'L.md')], skipped: [] },
+    ])
+    expect(await listedInstructions(root, root, ['claude'])).toEqual([])
+  })
+
   test('reads nothing at the home directory', async () => {
     const home = makeProject({
       'opencode.json': JSON.stringify({ instructions: ['N.md'] }),
@@ -172,7 +184,8 @@ describe('collectOpencodeInstructions', () => {
     })
     const spy = spyOn(os, 'homedir').mockReturnValue(home)
     try {
-      expect(await collectOpencodeInstructions(home, home)).toEqual({ files: [], skipped: [] })
+      expect(await listedInstructions(home, home, ['opencode'])).toEqual([])
+      expect(await listedInstructions(home, home, [])).toEqual([])
     } finally {
       spy.mockRestore()
     }

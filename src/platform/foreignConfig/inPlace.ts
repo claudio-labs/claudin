@@ -19,6 +19,7 @@ import type {
   ForeignAgentId,
   ForeignSurface,
   ImportArtifact,
+  ListedInstructions,
 } from 'src/platform/import/types.js'
 // Import as module object so spyOn works in tests (direct imports bypass spies)
 import * as settingsModule from 'src/platform/settings/settings.js'
@@ -165,4 +166,30 @@ export function foreignInstructionFiles(
   return ADAPTERS.filter(
     adapter => enabled.includes(adapter.id) && adapter.project.instructionFile,
   ).map(adapter => adapter.project.instructionFile!(dir))
+}
+
+/**
+ * The instruction files the enabled agents' own config lists for `cwd`
+ * (opencode's `instructions`), per agent, in registry order.
+ */
+export async function listedInstructions(
+  cwd: string,
+  projectRoot: string,
+  enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
+): Promise<Array<ListedInstructions & { agent: ForeignAgentId }>> {
+  if (!isProjectDir(cwd)) return []
+  const lists: Array<ListedInstructions & { agent: ForeignAgentId }> = []
+  for (const adapter of ADAPTERS) {
+    const list = adapter.project.listedInstructions
+    if (!enabled.includes(adapter.id) || !list) continue
+    lists.push({ agent: adapter.id, ...(await list(cwd, projectRoot)) })
+  }
+  return lists
+}
+
+/** Whether files from this origin were written against Claude Code's names. */
+export function speaksClaudeVars(origin: Origin): boolean {
+  return ADAPTERS.some(
+    adapter => adapter.id === origin && adapter.project.claudeCode !== undefined,
+  )
 }

@@ -29,16 +29,14 @@ import {
   parseAgentToolsFromFrontmatter,
   parseSlashCommandToolsFromFrontmatter,
 } from 'src/memory/instructions/markdownConfigLoader.js'
-import {
-  markClaudeHooks,
-  speaksClaudeVars,
-} from 'src/platform/foreignConfig/claudeVars.js'
+import { markClaudeHooks } from 'src/platform/foreignConfig/claudeVars.js'
 import {
   dropShadowed,
   type ShadowEntry,
 } from 'src/platform/foreignConfig/dedupe.js'
 import {
   clearForeignConfigCaches,
+  speaksClaudeVars,
   translatedAt,
 } from 'src/platform/foreignConfig/inPlace.js'
 import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'

@@ -15,10 +15,10 @@ import {
   collectProviderHint,
   firstExistingPath,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { OPENCODE_AGENT_DIALECT } from 'src/platform/import/translate/agents.js'
 import { OPENCODE_COMMAND_DIALECT } from 'src/platform/import/translate/commands.js'
+import { collectOpencodeInstructions } from 'src/platform/import/adapters/opencodeInstructions.js'
 import { translateOpencodeServer } from 'src/platform/import/translate/mcpServers.js'
 import {
   readJsoncFile,
@@ -28,6 +28,7 @@ import { asString, type JsonTable } from 'src/platform/import/translate/values.j
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ImportPlan,
@@ -167,5 +168,6 @@ export const opencodeAdapter: ForeignAgentAdapter = {
     verbatim: { skills: [join('.opencode', 'skills'), join('.agents', 'skills')] },
     translated: translatedAt,
     watch: [...COMMAND_DIRS, ...AGENT_DIRS].map(name => join('.opencode', name)),
+    listedInstructions: collectOpencodeInstructions,
   },
 }

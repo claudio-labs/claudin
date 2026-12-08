@@ -12,7 +12,7 @@ import { existsSync, realpathSync, statSync } from 'fs'
 import { dirname, isAbsolute, join, relative, sep } from 'path'
 
 import { readJsoncFile } from 'src/platform/import/translate/readConfig.js'
-import { isProjectDir } from 'src/platform/foreignConfig/inPlace.js'
+import type { ListedInstructions } from 'src/platform/import/types.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { ripGrepWithStatus } from 'src/shared/fs/ripgrep.js'
 
@@ -20,18 +20,6 @@ const CONFIG_NAMES = ['opencode.jsonc', 'opencode.json'] as const
 
 /** A glob may name a whole tree; past this many files an entry is cut short. */
 export const MAX_FILES_PER_ENTRY = 50
-
-type SkippedInstruction = {
-  entry: string
-  /** The config file that listed it. */
-  config: string
-  reason: 'a URL' | 'outside the project'
-}
-
-export type OpencodeInstructions = {
-  files: string[]
-  skipped: SkippedInstruction[]
-}
 
 const GLOB_CHARS_RE = /[*?[{]/
 const URL_RE = /^https?:\/\//i
@@ -116,8 +104,7 @@ async function expandGlob(pattern: string, dir: string): Promise<string[]> {
 export async function collectOpencodeInstructions(
   cwd: string,
   projectRoot: string,
-): Promise<OpencodeInstructions> {
-  if (!isProjectDir(cwd)) return { files: [], skipped: [] }
+): Promise<ListedInstructions> {
   const dirs = searchDirs(cwd, projectRoot)
   const listed: { entry: string; config: string }[] = []
   for (const dir of dirs) {
@@ -131,7 +118,7 @@ export async function collectOpencodeInstructions(
   }
 
   const files: string[] = []
-  const skipped: SkippedInstruction[] = []
+  const skipped: ListedInstructions['skipped'] = []
   const add = (path: string): void => {
     if (isFile(path) && realpathInside(path, projectRoot) && !files.includes(path)) {
       files.push(path)

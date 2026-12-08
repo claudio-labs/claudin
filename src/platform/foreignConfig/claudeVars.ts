@@ -9,7 +9,6 @@
  * and its hooks run with `CLAUDE_PROJECT_DIR` beside `CLAUDIN_PROJECT_DIR`.
  * Nothing else sees them. This file is the test's one exemption, bucket E.
  */
-import type { Origin } from 'src/platform/foreignConfig/inPlace.js'
 import type { HookCommand, HooksSettings } from 'src/platform/settings/types.js'
 
 /** Callers and tests name them through this, so the spellings stay here. */
@@ -18,11 +17,6 @@ export const claudeCodeVars = {
   sessionId: 'CLAUDE_SESSION_ID',
   projectDir: 'CLAUDE_PROJECT_DIR',
 } as const
-
-/** Whether files from this origin were written against Claude Code's names. */
-export function speaksClaudeVars(origin: Origin): boolean {
-  return origin === 'claude' || origin === 'openclaude'
-}
 
 /**
  * Rewrites `${CLAUDE_SKILL_DIR}` and `${CLAUDE_SESSION_ID}` to our names, which

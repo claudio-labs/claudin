@@ -4,7 +4,7 @@
     "src/platform/foreignConfig/dedupe.test.ts",
     "src/platform/foreignConfig/hooks.test.ts",
     "src/platform/foreignConfig/report.test.ts",
-    "src/platform/foreignConfig/opencodeInstructions.test.ts",
+    "src/platform/import/adapters/opencodeInstructions.test.ts",
     "src/platform/foreignConfig/claudeVars.test.ts",
     "src/platform/import/collectPlan.snapshot.test.ts",
     "src/platform/import/projectSurfaces.test.ts",
@@ -49,20 +49,20 @@
     },
     {
       "name": "opencode instructions: a URL is no longer reported",
-      "source": "src/platform/foreignConfig/opencodeInstructions.ts",
+      "source": "src/platform/import/adapters/opencodeInstructions.ts",
       "find": "if (URL_RE.test(entry)) {",
       "replace": "if (false) {"
     },
     {
       "name": "opencode instructions: a link leaving the project is read",
-      "source": "src/platform/foreignConfig/opencodeInstructions.ts",
+      "source": "src/platform/import/adapters/opencodeInstructions.ts",
       "find": "if (isFile(path) && realpathInside(path, projectRoot) && !files.includes(path)) {",
       "replace": "if (isFile(path) && !files.includes(path)) {"
     },
     {
       "name": "instruction chain: other agents' files are not candidates",
       "source": "src/memory/instructions/projectInstructions.ts",
-      "find": "    ...foreignInstructionFiles(dir),\n",
+      "find": "    ...foreignFilesAt(dir),\n",
       "replace": "\n"
     },
     {
@@ -90,10 +90,10 @@
       "replace": "if (false) {"
     },
     {
-      "name": "rules: opencode instructions load with opencode disabled",
-      "source": "src/memory/instructions/claudemd.ts",
-      "find": "getEnabledForeignAgents().includes('opencode')",
-      "replace": "true"
+      "name": "listed instructions: a disabled agent's list is read",
+      "source": "src/platform/foreignConfig/inPlace.ts",
+      "find": "if (!enabled.includes(adapter.id) || !list) continue",
+      "replace": "if (!list) continue"
     },
     {
       "name": "dedupe: a mixed link group is not collapsed",

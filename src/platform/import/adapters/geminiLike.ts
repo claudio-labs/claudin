@@ -21,7 +21,6 @@ import {
   collectSkillDirs,
   collectTomlCommands,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { QWEN_AGENT_DIALECT } from 'src/platform/import/translate/agents.js'
 import { QWEN_COMMAND_DIALECT } from 'src/platform/import/translate/commands.js'
@@ -35,6 +34,7 @@ import {
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ForeignAgentId,

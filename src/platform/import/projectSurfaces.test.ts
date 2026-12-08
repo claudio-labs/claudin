@@ -13,7 +13,7 @@ import {
   artifactNames,
   makeFixture,
 } from 'src/platform/import/__testutils__/fixtures.js'
-import type { CollectorTarget } from 'src/platform/import/collectors.js'
+import type { CollectorTarget } from 'src/platform/import/types.js'
 import { ADAPTERS, getAdapter } from 'src/platform/import/registry.js'
 import type { ForeignAgentId } from 'src/platform/import/types.js'
 

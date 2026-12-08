@@ -12,7 +12,6 @@ import {
   collectMcpServers,
   reportUnimportablePermissions,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { translateCursorServer } from 'src/platform/import/translate/mcpServers.js'
 import { readJsonFile } from 'src/platform/import/translate/readConfig.js'
@@ -20,6 +19,7 @@ import { at } from 'src/platform/import/translate/values.js'
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ImportPlan,

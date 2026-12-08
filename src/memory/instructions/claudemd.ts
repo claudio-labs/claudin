@@ -63,9 +63,8 @@ import {
 import {
   clearForeignConfigCaches,
   foreignInstructionFiles,
-  getEnabledForeignAgents,
+  listedInstructions,
 } from 'src/platform/foreignConfig/inPlace.js'
-import { collectOpencodeInstructions } from 'src/platform/foreignConfig/opencodeInstructions.js'
 import {
   memoryFileHash,
   processMdRules,
@@ -278,16 +277,13 @@ export const getMemoryFiles = memoize(
       }
     }
 
-    // opencode's `instructions` load after the walk, as opencode loads them
-    // after its AGENTS.md files: only the entries inside the project.
-    if (
-      isSettingSourceEnabled('projectSettings') &&
-      getEnabledForeignAgents().includes('opencode')
-    ) {
-      const { files } = await collectOpencodeInstructions(
-        originalCwd,
-        gitRoot ?? originalCwd,
-      )
+    // Instruction files an agent's own config lists (opencode's
+    // `instructions`) load after the walk, as opencode loads them after its
+    // AGENTS.md files: only the entries inside the project.
+    if (isSettingSourceEnabled('projectSettings')) {
+      const files = (
+        await listedInstructions(originalCwd, gitRoot ?? originalCwd)
+      ).flatMap(list => list.files)
       const seenHashes = hashesOf(result)
       for (const file of files) {
         for (const info of await processMemoryFile(

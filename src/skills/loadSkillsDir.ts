@@ -65,7 +65,6 @@ import { registerMCPSkillBuilders } from 'src/skills/mcpSkillBuilders.js'
 import { nameScopedSkills, scopedSkillKey, type ScopedSkill } from 'src/skills/scopedSkills.js'
 import {
   markClaudeHooks,
-  speaksClaudeVars,
   translateClaudeSkillVars,
 } from 'src/platform/foreignConfig/claudeVars.js'
 import {
@@ -75,6 +74,7 @@ import {
 } from 'src/platform/foreignConfig/dedupe.js'
 import {
   clearForeignConfigCaches,
+  speaksClaudeVars,
   translatedAt,
   verbatimDirsAt,
   type Origin,

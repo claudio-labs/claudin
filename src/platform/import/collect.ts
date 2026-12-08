@@ -22,6 +22,7 @@ import {
   type ImportPlan,
 } from 'src/platform/import/types.js'
 import { logError } from 'src/shared/log.js'
+import { plural } from 'src/shared/text/stringUtils.js'
 
 /**
  * What makes two artifacts the same thing. Files collide on their destination
@@ -82,7 +83,7 @@ function readInPlaceNote(id: ForeignAgentId, skipped: ImportArtifact[]): string 
     counts.set(word, (counts.get(word) ?? 0) + 1)
   }
   const what = [...counts]
-    .map(([word, count]) => `${count} ${word}${count === 1 ? '' : 's'}`)
+    .map(([word, count]) => `${count} ${plural(count, word)}`)
     .join(', ')
   return `${what} read in place from this project, not copied — leave "${id}" out of foreignAgents to import them`
 }

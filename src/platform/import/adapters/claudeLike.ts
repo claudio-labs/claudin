@@ -22,13 +22,13 @@ import {
   collectVerbatimMarkdown,
   firstExistingPath,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { readJsonFile } from 'src/platform/import/translate/readConfig.js'
 import { translateClaudeShapedServer } from 'src/platform/import/translate/mcpServers.js'
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ForeignAgentId,
@@ -171,6 +171,7 @@ export function buildClaudeLikeAdapter(
       },
       translated: () => emptyPlan(),
       instructionFile: dir => join(dir, spec.projectDirName, 'CLAUDE.md'),
+      claudeCode: { settingsDir: spec.projectDirName },
     },
   }
 }
