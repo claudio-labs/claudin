@@ -28,14 +28,14 @@ import { applyRenderCadence } from 'src/terminal/render/renderCadence.js';
 import { getSettingsWithAllErrors } from 'src/platform/settings/allErrors.js';
 import { hasAutoModeOptIn, hasSkipDangerousModePermissionPrompt } from 'src/platform/settings/settings.js';
 import { profileCheckpoint } from 'src/platform/startupProfiler.js';
-export function completeOnboarding(): void {
+function completeOnboarding(): void {
   saveGlobalConfig(current => ({
     ...current,
     hasCompletedOnboarding: true,
     lastOnboardingVersion: MACRO.VERSION
   }));
 }
-export function showDialog<T = void>(root: Root, renderer: (done: (result: T) => void) => React.ReactNode): Promise<T> {
+function showDialog<T = void>(root: Root, renderer: (done: (result: T) => void) => React.ReactNode): Promise<T> {
   return new Promise<T>(resolve => {
     const done = (result: T): void => void resolve(result);
     root.render(renderer(done));
@@ -61,7 +61,7 @@ export async function exitWithError(root: Root, message: string, beforeExit?: ()
  * console output is swallowed by Ink's patchConsole, so we render
  * through the React tree instead.
  */
-export async function exitWithMessage(root: Root, message: string, options?: {
+async function exitWithMessage(root: Root, message: string, options?: {
   color?: TextProps['color'];
   exitCode?: number;
   beforeExit?: () => Promise<void>;
