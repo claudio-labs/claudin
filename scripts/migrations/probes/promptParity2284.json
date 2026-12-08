@@ -15,7 +15,7 @@
     {
       "name": "streaming.ts stops prepending the CLI prefix",
       "source": "src/providers/shims/claude/streaming.ts",
-      "find": "      getCLISyspromptPrefix({\n        isNonInteractive: options.isNonInteractiveSession,\n        hasAppendSystemPrompt: options.hasAppendSystemPrompt,\n      }),\n",
+      "find": "      getCLISyspromptPrefix(),\n",
       "replace": ""
     },
     {

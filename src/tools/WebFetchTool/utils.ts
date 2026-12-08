@@ -586,7 +586,6 @@ export async function applyPromptToMarkdown(
   prompt: string,
   markdownContent: string,
   signal: AbortSignal,
-  isNonInteractiveSession: boolean,
   isPreapprovedDomain: boolean,
 ): Promise<string> {
   // Truncate content to avoid "Prompt is too long" errors from the secondary model
@@ -611,8 +610,6 @@ export async function applyPromptToMarkdown(
         options: {
           querySource: 'web_fetch_apply',
           agents: [],
-          isNonInteractiveSession,
-          hasAppendSystemPrompt: false,
           mcpTools: [],
         },
       }),

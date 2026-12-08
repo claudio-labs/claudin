@@ -125,8 +125,6 @@ async function generateTitleAndBranch(description: string, signal: AbortSignal):
       options: {
         querySource: 'teleport_generate_title',
         agents: [],
-        isNonInteractiveSession: false,
-        hasAppendSystemPrompt: false,
         mcpTools: []
       }
     });

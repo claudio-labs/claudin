@@ -9,42 +9,18 @@ import {
 
 const DEFAULT_PREFIX =
   `You are Claudin, an open-source coding agent and CLI.`
-const AGENT_SDK_CLAUDE_CODE_PRESET_PREFIX =
-  `You are Claudin, an open-source coding agent and CLI running within the Claude Agent SDK.`
-const AGENT_SDK_PREFIX =
-  `You are Claudin, built on the Claude Agent SDK.`
 
-const CLI_SYSPROMPT_PREFIX_VALUES = [
-  DEFAULT_PREFIX,
-  AGENT_SDK_CLAUDE_CODE_PRESET_PREFIX,
-  AGENT_SDK_PREFIX,
-] as const
-
-export type CLISyspromptPrefix = (typeof CLI_SYSPROMPT_PREFIX_VALUES)[number]
+export type CLISyspromptPrefix = typeof DEFAULT_PREFIX
 
 /**
  * All possible CLI sysprompt prefix values, used by splitSysPromptPrefix
  * to identify prefix blocks by content rather than position.
  */
-export const CLI_SYSPROMPT_PREFIXES: ReadonlySet<string> = new Set(
-  CLI_SYSPROMPT_PREFIX_VALUES,
-)
+export const CLI_SYSPROMPT_PREFIXES: ReadonlySet<string> = new Set([
+  DEFAULT_PREFIX,
+])
 
-export function getCLISyspromptPrefix(options?: {
-  isNonInteractive: boolean
-  hasAppendSystemPrompt: boolean
-}): CLISyspromptPrefix {
-  const apiProvider = getAPIProvider()
-  if (apiProvider === 'vertex') {
-    return DEFAULT_PREFIX
-  }
-
-  if (options?.isNonInteractive) {
-    if (options.hasAppendSystemPrompt) {
-      return AGENT_SDK_CLAUDE_CODE_PRESET_PREFIX
-    }
-    return AGENT_SDK_PREFIX
-  }
+export function getCLISyspromptPrefix(): CLISyspromptPrefix {
   return DEFAULT_PREFIX
 }
 

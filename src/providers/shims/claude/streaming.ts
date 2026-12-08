@@ -519,10 +519,7 @@ export async function* queryModel(
   systemPrompt = asSystemPrompt(
     [
       getAttributionHeader(fingerprint),
-      getCLISyspromptPrefix({
-        isNonInteractive: options.isNonInteractiveSession,
-        hasAppendSystemPrompt: options.hasAppendSystemPrompt,
-      }),
+      getCLISyspromptPrefix(),
       ...systemPrompt,
     ].filter(Boolean),
   );

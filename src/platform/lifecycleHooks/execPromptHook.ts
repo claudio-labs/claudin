@@ -139,8 +139,6 @@ export async function execPromptHook(
           // which yields an empty text body and a spurious "JSON validation
           // failed" non-blocking error (observed live with haiku-4-5).
           toolChoice: isJudge ? { type: 'none' } : undefined,
-          isNonInteractiveSession: true,
-          hasAppendSystemPrompt: false,
           agents: [],
           querySource: 'hook_prompt',
           mcpTools: [],

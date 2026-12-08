@@ -949,8 +949,6 @@ async function streamCompactSummary({
         },
         model: context.options.mainLoopModel,
         toolChoice: undefined,
-        isNonInteractiveSession: context.options.isNonInteractiveSession,
-        hasAppendSystemPrompt: !!context.options.appendSystemPrompt,
         maxOutputTokensOverride: Math.min(
           COMPACT_MAX_OUTPUT_TOKENS,
           getMaxOutputTokensForModel(context.options.mainLoopModel),
