@@ -1,0 +1,68 @@
+{
+  "test": [
+    "src/tools/AgentTool/loadAgentsDir.cover.test.ts"
+  ],
+  "source": "src/tools/AgentTool/loadAgentsDir.ts",
+  "probes": [
+    {
+      "name": "precedence: user beats project",
+      "comment": "Swapping the user and project groups must turn the shadow and precedence tests red.",
+      "find": "    userAgents,\n    projectAgents,\n",
+      "replace": "    projectAgents,\n    userAgents,\n"
+    },
+    {
+      "name": "precedence: flag beats managed",
+      "comment": "Managed (policy) agents are the last group and must win over flag agents.",
+      "find": "    flagAgents,\n    managedAgents,\n",
+      "replace": "    managedAgents,\n    flagAgents,\n"
+    },
+    {
+      "name": "name: agentType taken from the filename",
+      "comment": "agentType comes from frontmatter name, never from the file name.",
+      "find": "      agentType: agentType,\n",
+      "replace": "      agentType: filename,\n"
+    },
+    {
+      "name": "name: filename keeps the .md extension",
+      "comment": "Only the .md extension is stripped from filename.",
+      "find": "    const filename = basename(filePath, '.md')\n",
+      "replace": "    const filename = basename(filePath)\n"
+    },
+    {
+      "name": "description: escaped newlines kept literal",
+      "comment": "A literal \\n in description is unescaped to a newline.",
+      "find": "    whenToUse = whenToUse.replace(/\\\\n/g, '\\n')\n",
+      "replace": "    whenToUse = whenToUse\n"
+    },
+    {
+      "name": "loader: unnamed docs reported as failures",
+      "comment": "A co-located markdown file with no name is skipped silently, not put in failedFiles.",
+      "find": "            if (!frontmatter['name']) {\n",
+      "replace": "            if (false) {\n"
+    },
+    {
+      "name": "loader: empty failedFiles reported as []",
+      "comment": "failedFiles is undefined when every named file parsed.",
+      "find": "        failedFiles: failedFiles.length > 0 ? failedFiles : undefined,\n",
+      "replace": "        failedFiles,\n"
+    },
+    {
+      "name": "cache: clearAgentDefinitionsCache keeps the memo",
+      "comment": "Clearing must drop the per-cwd memo of getAgentDefinitionsWithOverrides.",
+      "find": "  getAgentDefinitionsWithOverrides.cache.clear?.()\n",
+      "replace": ""
+    },
+    {
+      "name": "memory: markdown agents get no memory tools",
+      "comment": "With auto-memory on, a markdown agent with memory and explicit tools gains Write/Edit/Read.",
+      "find": "    if (isAutoMemoryEnabled() && memory && tools !== undefined) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "simple mode: custom agents loaded",
+      "comment": "CLAUDIN_SIMPLE returns the built-ins only.",
+      "find": "    if (isEnvTruthy(process.env.CLAUDIN_SIMPLE)) {\n",
+      "replace": "    if (false) {\n"
+    }
+  ]
+}

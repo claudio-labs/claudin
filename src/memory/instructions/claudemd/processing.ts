@@ -1,4 +1,7 @@
+import { existsSync } from 'fs'
 import { join } from 'path'
+import { contentHash } from 'src/platform/foreignConfig/dedupe.js'
+import { logForDebugging } from 'src/shared/debug.js'
 import { getErrnoCode } from 'src/shared/errors.js'
 import { normalizePathForComparison } from 'src/shared/fs/file.js'
 import { getFsImplementation, safeResolvePath } from 'src/shared/fs/fsOperations.js'
@@ -36,15 +39,22 @@ export async function processMemoryFile(
     return []
   }
 
-  // Resolve symlink path early for @import resolution
+  // A symlink loads its original's content once: a link whose original was
+  // already processed adds nothing, and a link processed first marks the
+  // original as processed too, so the original found later is skipped. The
+  // entry keeps the path it was found by — /memory edits the link it knows.
   const { resolvedPath, isSymlink } = safeResolvePath(
     getFsImplementation(),
     filePath,
   )
+  const normalizedResolvedPath = normalizePathForComparison(resolvedPath)
+  if (isSymlink && processedPaths.has(normalizedResolvedPath)) {
+    return []
+  }
 
   processedPaths.add(normalizedPath)
   if (isSymlink) {
-    processedPaths.add(normalizePathForComparison(resolvedPath))
+    processedPaths.add(normalizedResolvedPath)
   }
 
   const { info: memoryFile, includePaths: resolvedIncludePaths } =
@@ -85,6 +95,26 @@ export async function processMemoryFile(
 }
 
 /**
+ * Set when a rules directory belongs to another agent (`.claude/rules`). A
+ * rule whose path, relative to the rules directory, also exists in Claudin's
+ * own rules directory at the same level is shadowed by it, and a rule with
+ * the bytes of one already loaded is a copy; neither loads.
+ */
+export type ForeignRulesFilter = {
+  /** Claudin's own rules directory at the same level. */
+  shadowedBy: string
+  /** The path of the directory being read, relative to the rules directory. */
+  prefix: string
+  /** Digests of the rules loaded so far; extended as rules load. */
+  seenHashes: Set<string>
+}
+
+/** The digest a memory file is compared by: its bytes on disk. */
+export function memoryFileHash(file: MemoryFileInfo): string {
+  return contentHash(file.rawContent ?? file.content)
+}
+
+/**
  * Processes all .md files in the .claudin/rules/ directory and its subdirectories
  * @param rulesDir The path to the rules directory
  * @param type Type of memory file (User, Project, Local)
@@ -101,6 +131,7 @@ export async function processMdRules({
   includeExternal,
   conditionalRule,
   visitedDirs = new Set(),
+  foreign,
 }: {
   rulesDir: string
   type: MemoryType
@@ -108,6 +139,7 @@ export async function processMdRules({
   includeExternal: boolean
   conditionalRule: boolean
   visitedDirs?: Set<string>
+  foreign?: ForeignRulesFilter
 }): Promise<MemoryFileInfo[]> {
   if (visitedDirs.has(rulesDir)) {
     return []
@@ -160,9 +192,21 @@ export async function processMdRules({
             includeExternal,
             conditionalRule,
             visitedDirs,
+            ...(foreign
+              ? { foreign: { ...foreign, prefix: join(foreign.prefix, entry.name) } }
+              : {}),
           })),
         )
       } else if (isFile && entry.name.endsWith('.md')) {
+        if (
+          foreign &&
+          existsSync(join(foreign.shadowedBy, foreign.prefix, entry.name))
+        ) {
+          logForDebugging(
+            `[foreign-config] shadow: ${entryPath} (kept ${join(foreign.shadowedBy, foreign.prefix, entry.name)})`,
+          )
+          continue
+        }
         const files = await processMemoryFile(
           resolvedEntryPath,
           type,
@@ -170,7 +214,17 @@ export async function processMdRules({
           includeExternal,
         )
         result.push(
-          ...files.filter(f => (conditionalRule ? f.globs : !f.globs)),
+          ...files.filter(f => {
+            if (conditionalRule ? !f.globs : f.globs) return false
+            if (!foreign) return true
+            const hash = memoryFileHash(f)
+            if (foreign.seenHashes.has(hash)) {
+              logForDebugging(`[foreign-config] copy: ${f.path}`)
+              return false
+            }
+            foreign.seenHashes.add(hash)
+            return true
+          }),
         )
       }
     }

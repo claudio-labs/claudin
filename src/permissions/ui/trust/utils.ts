@@ -1,5 +1,10 @@
 import type { PermissionRule } from 'src/permissions/PermissionRule.js'
-import { getSettingsForSource } from 'src/platform/settings/settings.js'
+import { relative } from 'path'
+import { readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
+import {
+  getSettingsForSource,
+  getSettingsRootPathForSource,
+} from 'src/platform/settings/settings.js'
 import type { SettingsJson } from 'src/platform/settings/types.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { SAFE_ENV_VARS } from 'src/platform/config/managedEnvConstants.js'
@@ -39,7 +44,23 @@ export function getHooksSources(): string[] {
     sources.push('.claudin/settings.local.json')
   }
 
+  // A Claude Code project's hooks run in place too (foreignConfig/hooks.ts)
+  const root = getSettingsRootPathForSource('projectSettings')
+  for (const file of readForeignProjectHooks(root)) {
+    sources.push(relative(root, file.path))
+  }
+
   return sources
+}
+
+/**
+ * The line the trust dialog shows for the settings files whose hooks will run
+ * in this folder once it is trusted — ours and a Claude Code project's
+ * `.claude/settings.json`, which runs in place — or null when there are none.
+ */
+export function hooksTrustNotice(sources: readonly string[]): string | null {
+  if (sources.length === 0) return null
+  return `Hooks in ${sources.join(', ')} will run shell commands here.`
 }
 
 function hasBashPermission(rules: PermissionRule[]): boolean {

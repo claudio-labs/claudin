@@ -13,7 +13,6 @@ import {
   collectMcpServers,
   collectProviderHint,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { translateClaudeShapedServer } from 'src/platform/import/translate/mcpServers.js'
 import {
@@ -24,6 +23,7 @@ import { asString, asTable } from 'src/platform/import/translate/values.js'
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ImportPlan,
@@ -119,5 +119,9 @@ export const kimiAdapter: ForeignAgentAdapter = {
     plans.push(notes)
 
     return mergePlans(plans)
+  },
+  project: {
+    verbatim: {},
+    translated: () => emptyPlan(),
   },
 }

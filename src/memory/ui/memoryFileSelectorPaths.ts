@@ -1,11 +1,14 @@
-import { basename, join } from 'path'
+import { dirname, join } from 'path'
 
 import type { MemoryFileInfo } from 'src/memory/instructions/claudemd.js'
 import {
   findProjectInstructionFilePathInAncestors,
-  isProjectInstructionFileName,
+  getProjectInstructionFilePaths,
   PRIMARY_PROJECT_INSTRUCTION_FILE,
 } from 'src/memory/instructions/projectInstructions.js'
+import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
+
+const foreignFilesAt = (dir: string) => foreignInstructionFiles(dir)
 
 /**
  * The two instruction files /memory offers to edit. They are instructions —
@@ -29,11 +32,16 @@ export function instructionsFileName(
   return 'instructions file'
 }
 
+/**
+ * A loaded file that is one of the root chain's candidates: AGENTS.md or
+ * CLAUDE.md beside it, or another agent's file one level down
+ * (`.claude/CLAUDE.md`).
+ */
 function isLoadedProjectInstructionFile(file: MemoryFileInfo): boolean {
-  return (
-    file.type === 'Project' &&
-    file.parent === undefined &&
-    isProjectInstructionFileName(basename(file.path))
+  if (file.type !== 'Project' || file.parent !== undefined) return false
+  const dir = dirname(file.path)
+  return [dir, dirname(dir)].some(candidate =>
+    getProjectInstructionFilePaths(candidate, foreignFilesAt).includes(file.path),
   )
 }
 
@@ -51,6 +59,7 @@ export function getProjectMemoryPathForSelector(
     findProjectInstructionFilePathInAncestors(
       cwd,
       path => loadedProjectInstructionPaths.has(path),
+      foreignFilesAt,
     ) ?? join(cwd, PRIMARY_PROJECT_INSTRUCTION_FILE)
   )
 }

@@ -10,15 +10,19 @@
 import type { McpServerConfig } from 'src/mcp/types.js'
 import type { ProviderProfileInput } from 'src/providers/presets/providerProfiles.js'
 
-export type ForeignAgentId =
-  | 'claude'
-  | 'openclaude'
-  | 'codex'
-  | 'gemini'
-  | 'qwen'
-  | 'opencode'
-  | 'kimi'
-  | 'cursor'
+/** Every agent `/import` knows, in the order `registry.ts` lists them. */
+export const FOREIGN_AGENT_IDS = [
+  'claude',
+  'openclaude',
+  'codex',
+  'gemini',
+  'qwen',
+  'opencode',
+  'kimi',
+  'cursor',
+] as const
+
+export type ForeignAgentId = (typeof FOREIGN_AGENT_IDS)[number]
 
 /**
  * Where an artifact came from and where it lands. `user` is `~/.claudin`,
@@ -36,6 +40,8 @@ export type ImportArtifactBody =
   | { kind: 'agent'; name: string; markdown: string }
   | { kind: 'rule'; name: string; markdown: string }
   | { kind: 'skillDir'; name: string; sourceDir: string }
+  /** A skill written from a translation, rather than a directory copied. */
+  | { kind: 'skill'; name: string; markdown: string }
   | { kind: 'settingsKey'; key: string; value: unknown }
   | {
       kind: 'providerHint'
@@ -113,6 +119,63 @@ export type ProbePath = {
   scope: ImportScope
 }
 
+/** Who a collector reads for, and where what it reads would be written. */
+export type CollectorTarget = {
+  ctx: CollectContext
+  agent: ForeignAgentId
+  scope: ImportScope
+}
+
+/** The surfaces a project holds that Claudin also loads from `.claudin/`. */
+export type ForeignSurface = 'rules' | 'skills' | 'commands' | 'agents'
+
+/** Instruction files an agent's own config lists, as read in place. */
+export type ListedInstructions = {
+  /** The files inside the project, in the order they load. */
+  files: string[]
+  /** The entries not read, with why — reported, never read or fetched. */
+  skipped: Array<{
+    entry: string
+    /** The config file that listed it. */
+    config: string
+    reason: 'a URL' | 'outside the project'
+  }>
+}
+
+/**
+ * What an agent keeps inside one project directory. `/import` reads it at the
+ * project root; reading in place reads it at every directory of the project
+ * walk, which is why everything here takes the directory instead of `ctx.cwd`.
+ */
+type ProjectSurfaces = {
+  /**
+   * Directories, relative to the project directory, already in Claudin's own
+   * format. They are read exactly as `.claudin/<surface>` is, so nesting,
+   * symlinks and `paths:` frontmatter behave the same.
+   */
+  verbatim: Partial<Record<ForeignSurface, readonly string[]>>
+  /** The surfaces that need a translator, translated. Empty when none do. */
+  translated: (target: CollectorTarget, dir: string) => ImportPlan
+  /**
+   * Directories, relative to the project directory, whose changes change what
+   * `translated` returns for commands and agents, so they can be watched.
+   */
+  watch?: readonly string[]
+  /** The agent's root instruction file in `dir`, whether or not it exists. */
+  instructionFile?: (dir: string) => string
+  /**
+   * Instruction files the agent's config lists for `cwd`, read after the walk
+   * (opencode's `instructions`).
+   */
+  listedInstructions?: (cwd: string, projectRoot: string) => Promise<ListedInstructions>
+  /**
+   * Set when the agent writes Claude Code's own formats: its skills and hooks
+   * name Claude Code's variables (`foreignConfig/claudeVars.ts`), and the
+   * `hooks` of `<settingsDir>/settings*.json` run in place.
+   */
+  claudeCode?: { settingsDir: string }
+}
+
 /**
  * An adapter is a table entry, not a class. Adding a ninth agent means adding
  * one of these and one line in `registry.ts`; nothing else in the slice needs
@@ -129,6 +192,7 @@ export type ForeignAgentAdapter = {
    */
   probePaths: (ctx: CollectContext) => ProbePath[]
   collect: (ctx: CollectContext) => Promise<ImportPlan>
+  project: ProjectSurfaces
 }
 
 export type DetectedAgent = {

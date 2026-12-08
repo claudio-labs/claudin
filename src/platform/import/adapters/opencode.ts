@@ -15,10 +15,10 @@ import {
   collectProviderHint,
   firstExistingPath,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { OPENCODE_AGENT_DIALECT } from 'src/platform/import/translate/agents.js'
 import { OPENCODE_COMMAND_DIALECT } from 'src/platform/import/translate/commands.js'
+import { collectOpencodeInstructions } from 'src/platform/import/adapters/opencodeInstructions.js'
 import { translateOpencodeServer } from 'src/platform/import/translate/mcpServers.js'
 import {
   readJsoncFile,
@@ -28,6 +28,7 @@ import { asString, type JsonTable } from 'src/platform/import/translate/values.j
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ImportPlan,
@@ -132,6 +133,10 @@ function surfacePlans(target: CollectorTarget, root: string): ImportPlan[] {
   ]
 }
 
+function translatedAt(target: CollectorTarget, dir: string): ImportPlan {
+  return mergePlans(surfacePlans(target, join(dir, '.opencode')))
+}
+
 export const opencodeAdapter: ForeignAgentAdapter = {
   id: 'opencode',
   label: 'opencode',
@@ -154,7 +159,15 @@ export const opencodeAdapter: ForeignAgentAdapter = {
       ...configPlans(userTarget, readConfig(userRoot)),
       ...surfacePlans(userTarget, userRoot),
       ...configPlans(projectTarget, readConfig(ctx.cwd)),
-      ...surfacePlans(projectTarget, join(ctx.cwd, '.opencode')),
+      translatedAt(projectTarget, ctx.cwd),
     ])
+  },
+  // `.agents/skills` is the vendor-neutral Agent Skills directory, which
+  // opencode reads beside its own.
+  project: {
+    verbatim: { skills: [join('.opencode', 'skills'), join('.agents', 'skills')] },
+    translated: translatedAt,
+    watch: [...COMMAND_DIRS, ...AGENT_DIRS].map(name => join('.opencode', name)),
+    listedInstructions: collectOpencodeInstructions,
   },
 }

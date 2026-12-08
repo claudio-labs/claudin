@@ -61,6 +61,9 @@ export type PromptCommand = {
   hooks?: HooksSettings
   // Base directory for skill resources (used to set CLAUDIN_PLUGIN_ROOT environment variable for skill hooks)
   skillRoot?: string
+  // The other agent whose project directory this was read from in place
+  // ('claude', 'opencode'…); absent for Claudin's own
+  foreignAgent?: string
   // Execution context: 'inline' (default) or 'fork' (run as sub-agent)
   // 'inline' = skill content expands into the current conversation
   // 'fork' = skill runs in a sub-agent with separate context and token budget

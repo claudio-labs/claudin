@@ -101,7 +101,8 @@ function markOne(
 
     case 'command':
     case 'agent':
-    case 'rule': {
+    case 'rule':
+    case 'skill': {
       if (!deps.fileExists(artifact.destination)) return artifact
       if (deps.readFileIfExists(artifact.destination) === artifact.markdown) {
         return { ...artifact, status: 'identical' }

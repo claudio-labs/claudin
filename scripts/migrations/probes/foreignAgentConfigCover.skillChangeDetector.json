@@ -1,0 +1,64 @@
+{
+  "test": [
+    "src/skills/skillChangeDetector.test.ts",
+    "src/skills/ui/SkillsMenu.test.tsx"
+  ],
+  "source": "src/skills/skillChangeDetector.ts",
+  "probes": [
+    {
+      "name": "the user skills dir is not watched",
+      "comment": "watched paths: the order and membership pin must notice a dropped user dir",
+      "find": "      paths.push(userSkillsPath)",
+      "replace": "      void userSkillsPath"
+    },
+    {
+      "name": "the project skills dir stays relative to the cwd",
+      "comment": "watched paths: project dirs are resolved against process.cwd() before being handed to chokidar",
+      "find": "const absolutePath = platformPath.resolve(projectSkillsPath)",
+      "replace": "const absolutePath = projectSkillsPath"
+    },
+    {
+      "name": "an --add-dir contributes its commands dir instead of its skills dir",
+      "comment": "watched paths: only <add-dir>/.claudin/skills is watched",
+      "find": "platformPath.join(dir, '.claudin', 'skills')",
+      "replace": "platformPath.join(dir, '.claudin', 'commands')"
+    },
+    {
+      "name": "a missing --add-dir skills dir is watched anyway",
+      "comment": "watched paths: a dir that does not exist is skipped",
+      "find": "await fs.stat(additionalSkillsPath)",
+      "replace": "void additionalSkillsPath"
+    },
+    {
+      "name": "chokidar walks one level deeper",
+      "comment": "watcher options: depth 2 fits skill-name/SKILL.md",
+      "find": "depth: 2,",
+      "replace": "depth: 3,"
+    },
+    {
+      "name": "the .git ignore also swallows .gitignore and friends",
+      "comment": "watcher options: only an exact .git path segment is ignored",
+      "find": ".some(dir => dir === '.git')",
+      "replace": ".some(dir => dir.startsWith('.git'))"
+    },
+    {
+      "name": "the debounce no longer restarts on a new event",
+      "comment": "change handling: a burst reloads once",
+      "find": "  if (reloadTimer) clearTimeout(reloadTimer)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "a blocking ConfigChange hook no longer stops the reload",
+      "comment": "change handling: exit 2 from the hook skips the cache clear and the emit",
+      "find": "if (hasBlockingResult(results)) {",
+      "replace": "if (results.length < 0) {"
+    },
+    {
+      "name": "the empty /skills dialog stops naming the user skills dir",
+      "comment": "SkillsMenu text pin: the footer a later change edits",
+      "source": "src/skills/ui/SkillsMenu.tsx",
+      "find": "Create skills in .claudin/skills/ or ~/.claudin/skills/",
+      "replace": "Create skills in .claudin/skills/"
+    }
+  ]
+}

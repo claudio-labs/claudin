@@ -1,0 +1,151 @@
+{
+  "test": [
+    "src/platform/lifecycleHooks/hooksConfigSnapshot.cover.test.ts",
+    "src/platform/lifecycleHooks/hooksSettings.cover.test.ts",
+    "src/platform/lifecycleHooks/runners.cover.test.ts",
+    "src/permissions/ui/trust/utils.test.ts"
+  ],
+  "source": "src/platform/lifecycleHooks/hooksConfigSnapshot.ts",
+  "probes": [
+    {
+      "name": "snapshot: policy disableAllHooks no longer empties the snapshot",
+      "comment": "hooksConfigSnapshot.ts:22 gate",
+      "source": "src/platform/lifecycleHooks/hooksConfigSnapshot.ts",
+      "find": "  if (policySettings?.disableAllHooks === true) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "snapshot: allowManagedHooksOnly lets the merged hooks through",
+      "comment": "hooksConfigSnapshot.ts:28",
+      "source": "src/platform/lifecycleHooks/hooksConfigSnapshot.ts",
+      "find": "    return policySettings.hooks ?? {}",
+      "replace": "    return settingsModule.getInitialSettings().hooks ?? {}"
+    },
+    {
+      "name": "snapshot: strictPluginOnlyCustomization ['hooks'] ignored",
+      "comment": "hooksConfigSnapshot.ts:39",
+      "source": "src/platform/lifecycleHooks/hooksConfigSnapshot.ts",
+      "find": "if (isRestrictedToPluginOnly('hooks')) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "snapshot: non-managed disableAllHooks ignored",
+      "comment": "hooksConfigSnapshot.ts:47",
+      "source": "src/platform/lifecycleHooks/hooksConfigSnapshot.ts",
+      "find": "  if (mergedSettings.disableAllHooks === true) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "shouldAllowManagedHooksOnly: policy-sourced disableAllHooks counts as managed-only",
+      "comment": "hooksConfigSnapshot.ts:71",
+      "source": "src/platform/lifecycleHooks/hooksConfigSnapshot.ts",
+      "find": "    policySettings?.disableAllHooks !== true",
+      "replace": "    true"
+    },
+    {
+      "name": "/hooks: allowManagedHooksOnly stops hiding settings hooks",
+      "comment": "hooksSettings.ts:97",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "const restrictedToManagedOnly = policySettings?.allowManagedHooksOnly === true",
+      "replace": "const restrictedToManagedOnly = false"
+    },
+    {
+      "name": "/hooks: the same settings file is listed twice",
+      "comment": "hooksSettings.ts:118 seenFiles dedupe",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "        if (seenFiles.has(resolvedPath)) {",
+      "replace": "        if (false) {"
+    },
+    {
+      "name": "/hooks: every settings hook tagged as user",
+      "comment": "hooksSettings.ts:136",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "              source,\n",
+      "replace": "              source: 'userSettings' as const,\n"
+    },
+    {
+      "name": "/hooks: session hooks tagged as plugin hooks",
+      "comment": "hooksSettings.ts:154",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "          source: 'sessionHook',",
+      "replace": "          source: 'pluginHook',"
+    },
+    {
+      "name": "/hooks: project description names .claude",
+      "comment": "hooksSettings.ts:169 exact string",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "return 'Project settings (.claudin/settings.json)'",
+      "replace": "return 'Project settings (.claude/settings.json)'"
+    },
+    {
+      "name": "hook env: CLAUDIN_PROJECT_DIR follows the cwd instead of the project root",
+      "comment": "runners.ts:287",
+      "source": "src/platform/lifecycleHooks/runners.ts",
+      "find": "    CLAUDIN_PROJECT_DIR: toHookPath(projectDir),",
+      "replace": "    CLAUDIN_PROJECT_DIR: toHookPath(getCwd()),"
+    },
+    {
+      "name": "hook env: an extra variable leaks into every hook",
+      "comment": "runners.ts:286 env set pinned exactly",
+      "source": "src/platform/lifecycleHooks/runners.ts",
+      "find": "    ...subprocessEnv(),",
+      "replace": "    ...subprocessEnv(),\n    CLAUDIN_EXTRA_PROBE: '1',"
+    },
+    {
+      "name": "hook env: skill root exported under another name",
+      "comment": "runners.ts:311",
+      "source": "src/platform/lifecycleHooks/runners.ts",
+      "find": "    envVars.CLAUDIN_PLUGIN_ROOT = toHookPath(skillRoot)",
+      "replace": "    envVars.CLAUDIN_SKILL_ROOT = toHookPath(skillRoot)"
+    },
+    {
+      "name": "hook env: CwdChanged loses CLAUDIN_ENV_FILE",
+      "comment": "runners.ts:324",
+      "source": "src/platform/lifecycleHooks/runners.ts",
+      "find": "      hookEvent === 'CwdChanged' ||\n",
+      "replace": ""
+    },
+    {
+      "name": "hook cwd: no fallback when the cwd was deleted",
+      "comment": "runners.ts:335",
+      "source": "src/platform/lifecycleHooks/runners.ts",
+      "find": "const safeCwd = (await pathExists(hookCwd)) ? hookCwd : getOriginalCwd()",
+      "replace": "const safeCwd = hookCwd"
+    },
+    {
+      "name": "trust: statusLine no longer counts as a hook",
+      "comment": "trust/utils.ts:12",
+      "source": "src/permissions/ui/trust/utils.ts",
+      "find": "  if (settings.statusLine) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "trust: disableAllHooks no longer hides a file's hooks",
+      "comment": "trust/utils.ts:9",
+      "source": "src/permissions/ui/trust/utils.ts",
+      "find": "if (settings === null || settings.disableAllHooks) {",
+      "replace": "if (settings === null) {"
+    },
+    {
+      "name": "trust: empty event arrays count as hooks",
+      "comment": "trust/utils.ts:22",
+      "source": "src/permissions/ui/trust/utils.ts",
+      "find": "    if (hookConfig.length > 0) {",
+      "replace": "    if (true) {"
+    },
+    {
+      "name": "trust: settings.local.json hooks not listed",
+      "comment": "trust/utils.ts:38",
+      "source": "src/permissions/ui/trust/utils.ts",
+      "find": "if (hasHooks(localSettings)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "trust: deny/ask Bash rules counted as bash permission",
+      "comment": "trust/utils.ts:48",
+      "source": "src/permissions/ui/trust/utils.ts",
+      "find": "      rule.ruleBehavior === 'allow' &&\n",
+      "replace": ""
+    }
+  ]
+}

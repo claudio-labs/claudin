@@ -15,14 +15,32 @@ import {
   parseEffortValue,
 } from 'src/providers/effort/effort.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
-import { parsePositiveIntFromFrontmatter } from 'src/shared/frontmatterParser.js'
+import {
+  parseFrontmatter,
+  parsePositiveIntFromFrontmatter,
+} from 'src/shared/frontmatterParser.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { logError } from 'src/shared/log.js'
 import {
+  getProjectDirEntriesUpToHome,
+  getProjectLevelsUpToHome,
   loadMarkdownFilesForSubdir,
+  type MarkdownFile,
   parseAgentToolsFromFrontmatter,
   parseSlashCommandToolsFromFrontmatter,
 } from 'src/memory/instructions/markdownConfigLoader.js'
+import { markClaudeHooks } from 'src/platform/foreignConfig/claudeVars.js'
+import {
+  dropShadowed,
+  type ShadowEntry,
+} from 'src/platform/foreignConfig/dedupe.js'
+import {
+  clearForeignConfigCaches,
+  speaksClaudeVars,
+  translatedAt,
+} from 'src/platform/foreignConfig/inPlace.js'
+import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'
+import { isRestrictedToPluginOnly } from 'src/platform/settings/pluginOnlyPolicy.js'
 import {
   PERMISSION_MODES,
   type PermissionMode,
@@ -275,8 +293,8 @@ export const getAgentDefinitionsWithOverrides = memoize(
       const markdownFiles = await loadMarkdownFilesForSubdir('agents', cwd)
 
       const failedFiles: Array<{ path: string; error: string }> = []
-      const customAgents = markdownFiles
-        .map(({ filePath, baseDir, frontmatter, content, source }) => {
+      const fileAgents = markdownFiles
+        .map(({ filePath, baseDir, frontmatter, content, source, origin }) => {
           const agent = parseAgentFromMarkdown(
             filePath,
             baseDir,
@@ -298,9 +316,18 @@ export const getAgentDefinitionsWithOverrides = memoize(
             )
             return null
           }
+          if (speaksClaudeVars(origin) && agent.hooks) {
+            markClaudeHooks(agent.hooks)
+          }
           return agent
         })
         .filter(agent => agent !== null)
+      // Translated agents go first: a file agent of the same name, ours or
+      // another agent's own format, is the one that stays active.
+      const customAgents = [
+        ...translatedAgents(cwd, markdownFiles),
+        ...fileAgents,
+      ]
 
       const pluginAgents = await loadPluginAgents()
 
@@ -345,6 +372,70 @@ export const getAgentDefinitionsWithOverrides = memoize(
 export function clearAgentDefinitionsCache(): void {
   getAgentDefinitionsWithOverrides.cache.clear?.()
   clearPluginAgentCache()
+  clearForeignConfigCaches()
+}
+
+/**
+ * Other agents' subagents in a format of their own (opencode, Qwen),
+ * translated at each level of the project walk. Of the agents one name has at
+ * one level, the file agent wins — ours, then the registry's order — and so
+ * does the agent listed first between two translated ones (`dropShadowed`).
+ */
+function translatedAgents(
+  cwd: string,
+  files: readonly MarkdownFile[],
+): AgentDefinition[] {
+  if (
+    !isSettingSourceEnabled('projectSettings') ||
+    isRestrictedToPluginOnly('agents')
+  ) {
+    return []
+  }
+  const levelByDir = new Map(
+    getProjectDirEntriesUpToHome('agents', cwd).map(entry => [
+      entry.path,
+      entry.level,
+    ]),
+  )
+  const candidates: ShadowEntry<AgentDefinition | null>[] = files.flatMap(file => {
+    const level = levelByDir.get(file.baseDir)
+    return level === undefined
+      ? []
+      : [
+          {
+            item: null,
+            origin: file.origin,
+            path: file.filePath,
+            level,
+            key: String(file.frontmatter['name']),
+          },
+        ]
+  })
+  for (const level of getProjectLevelsUpToHome(cwd)) {
+    for (const item of translatedAt(level).items) {
+      if (item.kind !== 'agent') continue
+      const { frontmatter, content } = parseFrontmatter(item.markdown, item.source)
+      const agent = parseAgentFromMarkdown(
+        item.source,
+        level,
+        frontmatter,
+        content,
+        'projectSettings',
+      )
+      if (agent) {
+        candidates.push({
+          item: agent,
+          origin: item.agent,
+          path: item.source,
+          level,
+          key: agent.agentType,
+        })
+      }
+    }
+  }
+  return dropShadowed(candidates).kept.flatMap(entry =>
+    entry.item ? [entry.item] : [],
+  )
 }
 
 /**

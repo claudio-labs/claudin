@@ -12,7 +12,6 @@ import {
   collectMcpServers,
   reportUnimportablePermissions,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { translateCursorServer } from 'src/platform/import/translate/mcpServers.js'
 import { readJsonFile } from 'src/platform/import/translate/readConfig.js'
@@ -20,6 +19,7 @@ import { at } from 'src/platform/import/translate/values.js'
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ImportPlan,
@@ -40,6 +40,10 @@ function mcpPlan(target: CollectorTarget, path: string): ImportPlan {
   const servers = tableAt(read.value, 'mcpServers')
   if (!servers) return emptyPlan()
   return collectMcpServers(target, path, servers, translateCursorServer)
+}
+
+function translatedAt(target: CollectorTarget, dir: string): ImportPlan {
+  return collectCursorRules(target, join(dir, '.cursor', 'rules'))
 }
 
 export const cursorAdapter: ForeignAgentAdapter = {
@@ -64,7 +68,7 @@ export const cursorAdapter: ForeignAgentAdapter = {
     return mergePlans([
       mcpPlan(userTarget, join(home, 'mcp.json')),
       mcpPlan(projectTarget, join(projectCursor, 'mcp.json')),
-      collectCursorRules(projectTarget, join(projectCursor, 'rules')),
+      translatedAt(projectTarget, ctx.cwd),
       cliConfig.ok
         ? reportUnimportablePermissions(
             'cursor',
@@ -74,5 +78,11 @@ export const cursorAdapter: ForeignAgentAdapter = {
           )
         : emptyPlan(),
     ])
+  },
+  project: {
+    verbatim: {},
+    translated: translatedAt,
+    // Its "Agent Requested" and "Manual" rules are skills.
+    watch: [join('.cursor', 'rules')],
   },
 }

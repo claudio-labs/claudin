@@ -73,7 +73,7 @@ function stripHtmlCommentsFromTokens(tokens: ReturnType<Lexer['lex']>): {
  *
  * `memories` are what a memory index lists beside its preface (derivedIndex.ts).
  */
-function parseMemoryFileContent(
+export function parseMemoryFileContent(
   rawContent: string,
   filePath: string,
   type: MemoryType,

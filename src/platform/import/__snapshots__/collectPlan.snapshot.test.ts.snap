@@ -1,0 +1,592 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the full /import plan over every agent is unchanged 1`] = `
+{
+  "artifacts": [
+    {
+      "agent": "claude",
+      "config": {
+        "args": [],
+        "command": "uc",
+        "type": "stdio",
+      },
+      "destination": "user MCP config",
+      "kind": "mcpServer",
+      "name": "userclaude",
+      "scope": "user",
+      "source": "<root>/home/.claude/settings.json",
+      "status": "new",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/home/.claudin/settings.json",
+      "key": "theme",
+      "kind": "settingsKey",
+      "scope": "user",
+      "source": "<root>/home/.claude/settings.json",
+      "status": "new",
+      "value": "dark",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/home/.claudin/commands/uc.md",
+      "kind": "command",
+      "markdown": 
+"user claude command
+"
+,
+      "name": "uc",
+      "scope": "user",
+      "source": "<root>/home/.claude/commands/uc.md",
+      "status": "new",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/home/.claudin/agents/ua.md",
+      "kind": "agent",
+      "markdown": 
+"---
+name: ua
+description: user agent
+---
+body
+"
+,
+      "name": "ua",
+      "scope": "user",
+      "source": "<root>/home/.claude/agents/ua.md",
+      "status": "new",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/home/.claudin/skills/us",
+      "kind": "skillDir",
+      "name": "us",
+      "scope": "user",
+      "source": "<root>/home/.claude/skills/us",
+      "sourceDir": "<root>/home/.claude/skills/us",
+      "status": "new",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/home/.claudin/CLAUDE.md",
+      "kind": "instructions",
+      "scope": "user",
+      "source": "<root>/home/.claude/CLAUDE.md",
+      "status": "new",
+      "text": 
+"# user claude
+"
+,
+    },
+    {
+      "agent": "claude",
+      "config": {
+        "args": [],
+        "command": "pc",
+        "type": "stdio",
+      },
+      "destination": "project MCP config (private)",
+      "kind": "mcpServer",
+      "name": "projclaude",
+      "scope": "project",
+      "source": "<root>/project/.claude/settings.json",
+      "status": "new",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/project/.claudin/settings.json",
+      "key": "model",
+      "kind": "settingsKey",
+      "scope": "project",
+      "source": "<root>/project/.claude/settings.json",
+      "status": "new",
+      "value": "opus",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/project/.claudin/commands/pc.md",
+      "kind": "command",
+      "markdown": 
+"project claude command
+"
+,
+      "name": "pc",
+      "scope": "project",
+      "source": "<root>/project/.claude/commands/pc.md",
+      "status": "new",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/project/.claudin/agents/pa.md",
+      "kind": "agent",
+      "markdown": 
+"---
+name: pa
+description: project agent
+---
+body
+"
+,
+      "name": "pa",
+      "scope": "project",
+      "source": "<root>/project/.claude/agents/pa.md",
+      "status": "new",
+    },
+    {
+      "agent": "claude",
+      "destination": "<root>/project/.claudin/skills/ps",
+      "kind": "skillDir",
+      "name": "ps",
+      "scope": "project",
+      "source": "<root>/project/.claude/skills/ps",
+      "sourceDir": "<root>/project/.claude/skills/ps",
+      "status": "new",
+    },
+    {
+      "agent": "codex",
+      "config": {
+        "args": [],
+        "command": "cx",
+        "type": "stdio",
+      },
+      "destination": "user MCP config",
+      "kind": "mcpServer",
+      "name": "cx",
+      "scope": "user",
+      "source": "<root>/home/.codex/config.toml",
+      "status": "new",
+    },
+    {
+      "agent": "codex",
+      "baseUrl": "https://api.openai.com/v1",
+      "destination": "<root>/home/.claudin/config.json",
+      "kind": "providerHint",
+      "model": "gpt-x",
+      "name": "openai (from Codex)",
+      "provider": "openai",
+      "scope": "user",
+      "source": "<root>/home/.codex/config.toml",
+      "status": "new",
+    },
+    {
+      "agent": "codex",
+      "destination": "<root>/home/.claudin/CLAUDE.md",
+      "kind": "instructions",
+      "scope": "user",
+      "source": "<root>/home/.codex/AGENTS.md",
+      "status": "conflict",
+      "statusReason": "also provided by Claude Code, which was selected first",
+      "text": 
+"# codex user
+"
+,
+    },
+    {
+      "agent": "codex",
+      "destination": "<root>/home/.claudin/commands/p.md",
+      "kind": "command",
+      "markdown": 
+"codex prompt
+"
+,
+      "name": "p",
+      "scope": "user",
+      "source": "<root>/home/.codex/prompts/p.md",
+      "status": "new",
+    },
+    {
+      "agent": "codex",
+      "destination": "<root>/home/.claudin/skills/cs",
+      "kind": "skillDir",
+      "name": "cs",
+      "scope": "user",
+      "source": "<root>/home/.codex/skills/cs",
+      "sourceDir": "<root>/home/.codex/skills/cs",
+      "status": "new",
+    },
+    {
+      "agent": "codex",
+      "config": {
+        "args": [],
+        "command": "pcx",
+        "type": "stdio",
+      },
+      "destination": "project MCP config (private)",
+      "kind": "mcpServer",
+      "name": "pcx",
+      "scope": "project",
+      "source": "<root>/project/.codex/config.toml",
+      "status": "new",
+    },
+    {
+      "agent": "codex",
+      "destination": "<root>/project/.claudin/skills/pcs",
+      "kind": "skillDir",
+      "name": "pcs",
+      "scope": "project",
+      "source": "<root>/project/.codex/skills/pcs",
+      "sourceDir": "<root>/project/.codex/skills/pcs",
+      "status": "new",
+    },
+    {
+      "agent": "gemini",
+      "baseUrl": "",
+      "destination": "<root>/home/.claudin/config.json",
+      "kind": "providerHint",
+      "model": "gemini-x",
+      "name": "Gemini CLI (imported)",
+      "provider": "gemini",
+      "scope": "user",
+      "source": "<root>/home/.gemini/settings.json",
+      "status": "new",
+    },
+    {
+      "agent": "gemini",
+      "destination": "<root>/home/.claudin/CLAUDE.md",
+      "kind": "instructions",
+      "scope": "user",
+      "source": "<root>/home/.gemini/GEMINI.md",
+      "status": "conflict",
+      "statusReason": "also provided by Claude Code, which was selected first",
+      "text": 
+"# gemini user
+"
+,
+    },
+    {
+      "agent": "gemini",
+      "destination": "<root>/home/.claudin/commands/g.md",
+      "kind": "command",
+      "markdown": 
+"---
+description: g
+---
+
+gemini $ARGUMENTS
+"
+,
+      "name": "g",
+      "scope": "user",
+      "source": "<root>/home/.gemini/commands/g.toml",
+      "status": "new",
+    },
+    {
+      "agent": "gemini",
+      "config": {
+        "args": [],
+        "command": "pg",
+        "type": "stdio",
+      },
+      "destination": "project MCP config (private)",
+      "kind": "mcpServer",
+      "name": "pg",
+      "scope": "project",
+      "source": "<root>/project/.gemini/settings.json",
+      "status": "new",
+    },
+    {
+      "agent": "gemini",
+      "destination": "<root>/project/.claudin/commands/pg.md",
+      "kind": "command",
+      "markdown": 
+"project gemini
+"
+,
+      "name": "pg",
+      "scope": "project",
+      "source": "<root>/project/.gemini/commands/pg.toml",
+      "status": "new",
+    },
+    {
+      "agent": "gemini",
+      "destination": "<root>/project/AGENTS.md",
+      "kind": "instructions",
+      "scope": "project",
+      "source": "<root>/project/GEMINI.md",
+      "status": "new",
+      "text": 
+"# project gemini
+"
+,
+    },
+    {
+      "agent": "qwen",
+      "destination": "<root>/home/.claudin/agents/qa.md",
+      "kind": "agent",
+      "markdown": 
+"---
+name: qa
+description: qwen agent
+---
+
+body
+"
+,
+      "name": "qa",
+      "scope": "user",
+      "source": "<root>/home/.qwen/agents/qa.md",
+      "status": "new",
+    },
+    {
+      "agent": "qwen",
+      "destination": "<root>/home/.claudin/skills/qs",
+      "kind": "skillDir",
+      "name": "qs",
+      "scope": "user",
+      "source": "<root>/home/.qwen/skills/qs",
+      "sourceDir": "<root>/home/.qwen/skills/qs",
+      "status": "new",
+    },
+    {
+      "agent": "qwen",
+      "destination": "<root>/project/.claudin/commands/pq.md",
+      "kind": "command",
+      "markdown": 
+"qwen command
+"
+,
+      "name": "pq",
+      "scope": "project",
+      "source": "<root>/project/.qwen/commands/pq.md",
+      "status": "new",
+    },
+    {
+      "agent": "qwen",
+      "destination": "<root>/project/.claudin/agents/pqa.md",
+      "kind": "agent",
+      "markdown": 
+"---
+name: pqa
+description: qwen project agent
+---
+
+body
+"
+,
+      "name": "pqa",
+      "scope": "project",
+      "source": "<root>/project/.qwen/agents/pqa.md",
+      "status": "new",
+    },
+    {
+      "agent": "qwen",
+      "destination": "<root>/project/AGENTS.md",
+      "kind": "instructions",
+      "scope": "project",
+      "source": "<root>/project/QWEN.md",
+      "status": "conflict",
+      "statusReason": "also provided by Gemini CLI, which was selected first",
+      "text": 
+"# project qwen
+"
+,
+    },
+    {
+      "agent": "opencode",
+      "baseUrl": "",
+      "destination": "<root>/home/.claudin/config.json",
+      "kind": "providerHint",
+      "model": "x",
+      "name": "anthropic (from opencode)",
+      "provider": "anthropic",
+      "scope": "user",
+      "source": "<root>/home/.config/opencode/opencode.json",
+      "status": "new",
+    },
+    {
+      "agent": "opencode",
+      "destination": "<root>/home/.claudin/commands/oc.md",
+      "kind": "command",
+      "markdown": 
+"---
+description: oc
+---
+
+opencode $ARGUMENTS
+"
+,
+      "name": "oc",
+      "scope": "user",
+      "source": "<root>/home/.config/opencode/command/oc.md",
+      "status": "new",
+    },
+    {
+      "agent": "opencode",
+      "config": {
+        "args": [],
+        "command": "po",
+        "type": "stdio",
+      },
+      "destination": "project MCP config (private)",
+      "kind": "mcpServer",
+      "name": "po",
+      "scope": "project",
+      "source": "<root>/project/opencode.jsonc",
+      "status": "new",
+    },
+    {
+      "agent": "opencode",
+      "destination": "<root>/project/.claudin/commands/poc.md",
+      "kind": "command",
+      "markdown": 
+"---
+description: poc
+---
+
+opencode project
+"
+,
+      "name": "poc",
+      "scope": "project",
+      "source": "<root>/project/.opencode/commands/poc.md",
+      "status": "new",
+    },
+    {
+      "agent": "opencode",
+      "destination": "<root>/project/.claudin/agents/poa.md",
+      "kind": "agent",
+      "markdown": 
+"---
+name: poa
+description: opencode project agent
+---
+
+body
+"
+,
+      "name": "poa",
+      "scope": "project",
+      "source": "<root>/project/.opencode/agents/poa.md",
+      "status": "new",
+    },
+    {
+      "agent": "kimi",
+      "destination": "<root>/home/.claudin/CLAUDE.md",
+      "kind": "instructions",
+      "scope": "user",
+      "source": "<root>/home/.kimi/AGENTS.md",
+      "status": "conflict",
+      "statusReason": "also provided by Claude Code, which was selected first",
+      "text": 
+"# kimi
+"
+,
+    },
+    {
+      "agent": "cursor",
+      "config": {
+        "args": [],
+        "command": "cu",
+        "type": "stdio",
+      },
+      "destination": "user MCP config",
+      "kind": "mcpServer",
+      "name": "cu",
+      "scope": "user",
+      "source": "<root>/home/.cursor/mcp.json",
+      "status": "new",
+    },
+    {
+      "agent": "cursor",
+      "config": {
+        "args": [],
+        "command": "pcu",
+        "type": "stdio",
+      },
+      "destination": "project MCP config (private)",
+      "kind": "mcpServer",
+      "name": "pcu",
+      "scope": "project",
+      "source": "<root>/project/.cursor/mcp.json",
+      "status": "new",
+    },
+    {
+      "agent": "cursor",
+      "destination": "<root>/project/.claudin/rules/always.md",
+      "kind": "rule",
+      "markdown": 
+"always
+"
+,
+      "name": "always",
+      "scope": "project",
+      "source": "<root>/project/.cursor/rules/always.mdc",
+      "status": "new",
+    },
+    {
+      "agent": "cursor",
+      "destination": "<root>/project/.claudin/skills/requested/SKILL.md",
+      "kind": "skill",
+      "markdown": 
+"---
+description: ask me
+---
+
+requested
+"
+,
+      "name": "requested",
+      "scope": "project",
+      "source": "<root>/project/.cursor/rules/requested.mdc",
+      "status": "new",
+    },
+    {
+      "agent": "cursor",
+      "destination": "<root>/project/.claudin/rules/scoped.md",
+      "kind": "rule",
+      "markdown": 
+"---
+paths:
+  - src/**/*.ts
+---
+
+scoped
+"
+,
+      "name": "scoped",
+      "scope": "project",
+      "source": "<root>/project/.cursor/rules/scoped.mdc",
+      "status": "new",
+    },
+  ],
+  "notImportable": [
+    {
+      "agent": "claude",
+      "detail": "<root>/home/.claude/.credentials.json is never copied by /import — sign in with /provider",
+      "label": "credentials",
+    },
+    {
+      "agent": "codex",
+      "detail": "<root>/home/.codex/auth.json is never copied by /import — sign in with /provider",
+      "label": "credentials",
+    },
+    {
+      "agent": "codex",
+      "detail": "approval_policy and sandbox_mode have no equivalent — see /permissions",
+      "label": "approval & sandbox policy",
+    },
+    {
+      "agent": "opencode",
+      "detail": "the "permission" block in <root>/project/opencode.jsonc uses opencode's own syntax — see /permissions",
+      "label": "permissions",
+    },
+    {
+      "agent": "kimi",
+      "detail": "<root>/home/.kimi/credentials is never read by /import — sign in with /provider",
+      "label": "credentials",
+    },
+    {
+      "agent": "kimi",
+      "detail": "Kimi agents are YAML files loaded by --agent-file, with no directory to discover them in",
+      "label": "agents",
+    },
+  ],
+  "warnings": [
+    "command "g" (<root>/home/.gemini/commands/g.toml): rewrote {{args}} as $ARGUMENTS",
+    "rule "always" (<root>/project/.cursor/rules/always.mdc): imported unconditional, so it loads every turn",
+    "skill "requested" (<root>/project/.cursor/rules/requested.mdc): an "Agent Requested" rule, translated to a skill the model loads when its description applies",
+    "rule "scoped" (<root>/project/.cursor/rules/scoped.mdc): globs translated to paths",
+  ],
+}
+`;

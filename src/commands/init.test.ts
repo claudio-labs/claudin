@@ -1,4 +1,9 @@
-import { afterAll, beforeAll, expect, mock, test } from 'bun:test'
+import { afterAll, beforeAll, expect, mock, spyOn, test } from 'bun:test'
+import * as reportModule from 'src/platform/foreignConfig/report.js'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { RULE_MAP_KILLSWITCH } from 'src/memory/instructions/ruleMapAutoSync.js'
 import {
   getLastRuleMapRun,
@@ -176,6 +181,66 @@ test('init prompt includes guardrail categories and addPermissionRulesToSettings
   expect(text).toContain('Bash(git commit:*)')
   expect(text).toContain('Bash(<command>:*)')
   expect(text).toContain('Never run `npm install`')
+})
+
+test('init prompt tells the survey and the skill phase about other agents\u2019 config', async () => {
+  mock.module('src/platform/projectOnboardingState.js', () => ({
+    maybeMarkProjectOnboardingComplete: () => {},
+  }))
+
+  const command = await importInitCommand()
+  const blocks = await command.getPromptForCommand()
+  const text = String(blocks[0]?.text)
+
+  expect(text).toContain(".claude/ (rules, skills, commands, agents, settings.json hooks), .opencode/, .agents/skills/")
+  expect(text).toContain('treat those skills, rules, subagents and hooks as existing')
+  expect(text).toContain('Claudin already loads them, so never propose one that duplicates them')
+  expect(text).toContain('what `/import` can still copy, and which copies could become links')
+})
+
+test('init appends what other agents keep in the project, and nothing when there is none', async () => {
+  mock.module('src/platform/projectOnboardingState.js', () => ({
+    maybeMarkProjectOnboardingComplete: () => {},
+  }))
+  const project = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'init-foreign-')))
+  try {
+    const command = await importInitCommand()
+
+    const empty = await runWithCwdOverride(project, () => command.getPromptForCommand())
+    expect(String(empty[0]?.text)).not.toContain('## Other agents\u2019 config in this project')
+
+    mkdirSync(join(project, '.claude', 'skills', 'cc'), { recursive: true })
+    writeFileSync(
+      join(project, '.claude', 'skills', 'cc', 'SKILL.md'),
+      '---\ndescription: cc\n---\nbody\n',
+    )
+    const blocks = await runWithCwdOverride(project, () => command.getPromptForCommand())
+
+    expect(blocks).toHaveLength(1)
+    const text = String(blocks[0]?.text)
+    expect(text).toContain('## Other agents\u2019 config in this project')
+    expect(text).toContain('- Claude Code\n  - skills: .claude/skills/')
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+test('init still builds its prompt when the discovery block fails', async () => {
+  mock.module('src/platform/projectOnboardingState.js', () => ({
+    maybeMarkProjectOnboardingComplete: () => {},
+  }))
+  const spy = spyOn(reportModule, 'describeForeignProjectConfig').mockRejectedValue(
+    new Error('unreadable'),
+  )
+  try {
+    const command = await importInitCommand()
+    const blocks = await command.getPromptForCommand()
+
+    expect(spy).toHaveBeenCalled()
+    expect(String(blocks[0]?.text)).toContain('Phase 2: Explore the codebase')
+  } finally {
+    spy.mockRestore()
+  }
 })
 
 test('init prompt instructs final AGENTS.md pass to add Subagents / Skills / Guardrails sections', async () => {

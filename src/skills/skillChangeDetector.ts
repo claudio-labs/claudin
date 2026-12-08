@@ -1,4 +1,5 @@
 import chokidar, { type FSWatcher } from 'chokidar'
+import { realpath } from 'fs/promises'
 import * as platformPath from 'path'
 import { getAdditionalDirectoriesForClaudeMd } from 'src/platform/bootstrap/state.js'
 import {
@@ -15,6 +16,7 @@ import { registerCleanup } from 'src/shared/cleanupRegistry.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { executeConfigChangeHooks, hasBlockingResult } from 'src/platform/lifecycleHooks/hooks.js'
+import { foreignSkillSourceDirsAt } from 'src/platform/foreignConfig/inPlace.js'
 import { createSignal } from 'src/shared/signal.js'
 
 /**
@@ -214,6 +216,19 @@ async function getWatchablePaths(): Promise<string[]> {
     } catch {
       // Path doesn't exist, skip it
     }
+  }
+
+  // The skill and command directories other agents keep at the project root,
+  // read in place or translated, unless one links to a directory already
+  // watched.
+  const watched = new Set(
+    await Promise.all(paths.map(path => realpath(path).catch(() => path))),
+  )
+  for (const dir of foreignSkillSourceDirsAt(platformPath.resolve('.'))) {
+    const real = await realpath(dir).catch(() => dir)
+    if (watched.has(real)) continue
+    watched.add(real)
+    paths.push(dir)
   }
 
   // Additional directories (--add-dir) skills

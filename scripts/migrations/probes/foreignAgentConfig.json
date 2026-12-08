@@ -1,0 +1,274 @@
+{
+  "test": [
+    "src/platform/foreignConfig/inPlace.test.ts",
+    "src/platform/foreignConfig/dedupe.test.ts",
+    "src/platform/foreignConfig/hooks.test.ts",
+    "src/platform/foreignConfig/report.test.ts",
+    "src/platform/import/adapters/opencodeInstructions.test.ts",
+    "src/platform/foreignConfig/claudeVars.test.ts",
+    "src/platform/import/collectPlan.snapshot.test.ts",
+    "src/platform/import/projectSurfaces.test.ts",
+    "src/platform/import/translate/rules.test.ts",
+    "src/memory/instructions/projectInstructions.test.ts",
+    "src/memory/instructions/claudemd.symlink.test.ts",
+    "src/memory/instructions/claudemd.foreign.test.ts",
+    "src/skills/loadSkillsDir.foreign.test.ts",
+    "src/skills/skillChangeDetector.test.ts",
+    "src/memory/instructions/claudemd.foreignScope.test.ts",
+    "src/platform/foreignConfig/report.robustness.test.ts",
+    "src/memory/ui/memoryFileSelectorPaths.symlink.test.ts",
+    "src/platform/import/collect.instructions.test.ts",
+    "src/permissions/ui/trust/utils.test.ts",
+    "src/skills/ui/SkillsMenu.test.tsx"
+  ],
+  "source": "src/platform/foreignConfig/inPlace.ts",
+  "probes": [
+    {
+      "name": "foreignAgents: the setting is ignored",
+      "comment": "Without the filter every agent is read whatever the setting says.",
+      "find": "return configured ? ids.filter(id => configured.includes(id)) : ids",
+      "replace": "return ids"
+    },
+    {
+      "name": "hooks: the projectSettings/localSettings switches are ignored",
+      "source": "src/platform/foreignConfig/hooks.ts",
+      "find": "if (!isSettingSourceEnabled(source)) continue",
+      "replace": "if (false) continue"
+    },
+    {
+      "name": "hooks: the file's own disableAllHooks is ignored",
+      "source": "src/platform/foreignConfig/hooks.ts",
+      "find": "if ((raw as { disableAllHooks?: unknown }).disableAllHooks === true) return null",
+      "replace": "if (false) return null"
+    },
+    {
+      "name": "snapshot: Claude Code's project hooks are not merged",
+      "source": "src/platform/lifecycleHooks/hooksConfigSnapshot.ts",
+      "find": ").map(file => file.hooks),",
+      "replace": ").map(file => file.hooks).slice(0, 0),"
+    },
+    {
+      "name": "runner: a Claude Code hook loses CLAUDE_PROJECT_DIR",
+      "source": "src/platform/lifecycleHooks/runners.ts",
+      "find": "...(isClaudeHook(hook) ? claudeHookEnv(toHookPath(projectDir)) : {}),",
+      "replace": "...({}),"
+    },
+    {
+      "name": "opencode instructions: a URL is no longer reported",
+      "source": "src/platform/import/adapters/opencodeInstructions.ts",
+      "find": "if (URL_RE.test(entry)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "opencode instructions: a link leaving the project is read",
+      "source": "src/platform/import/adapters/opencodeInstructions.ts",
+      "find": "if (isFile(path) && realpathInside(path, projectRoot) && !files.includes(path)) {",
+      "replace": "if (isFile(path) && !files.includes(path)) {"
+    },
+    {
+      "name": "instruction chain: other agents' files are not candidates",
+      "source": "src/memory/instructions/projectInstructions.ts",
+      "find": "    ...foreignFilesAt(dir),\n",
+      "replace": "\n"
+    },
+    {
+      "name": "fix: a link whose original was loaded loads again",
+      "source": "src/memory/instructions/claudemd/processing.ts",
+      "find": "if (isSymlink && processedPaths.has(normalizedResolvedPath)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "rules: our rule at the same path no longer shadows a foreign one",
+      "source": "src/memory/instructions/claudemd/processing.ts",
+      "find": "existsSync(join(foreign.shadowedBy, foreign.prefix, entry.name))",
+      "replace": "false"
+    },
+    {
+      "name": "rules: a foreign copy with the same bytes loads twice",
+      "source": "src/memory/instructions/claudemd/processing.ts",
+      "find": "if (foreign.seenHashes.has(hash)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "rules: a translated rule ignores our rule of the same name",
+      "source": "src/memory/instructions/claudemd/foreignRules.ts",
+      "find": "if (existsSync(own)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "listed instructions: a disabled agent's list is read",
+      "source": "src/platform/foreignConfig/inPlace.ts",
+      "find": "if (!enabled.includes(adapter.id) || !list) continue",
+      "replace": "if (!list) continue"
+    },
+    {
+      "name": "dedupe: a mixed link group is not collapsed",
+      "source": "src/platform/foreignConfig/dedupe.ts",
+      "find": "if (new Set(group.map(e => e.origin)).size > 1) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "dedupe: our own identical entries are dropped as copies",
+      "source": "src/platform/foreignConfig/dedupe.ts",
+      "find": "if (entry.origin !== undefined && entry.hash) {",
+      "replace": "if (entry.hash) {"
+    },
+    {
+      "name": "CONTROL: the debug log wording changes",
+      "source": "src/platform/foreignConfig/dedupe.ts",
+      "find": "logForDebugging(`[foreign-config] ${reason}: ${entry.path} (kept ${kept.path})`)",
+      "replace": "logForDebugging(`[foreign] ${reason}: ${entry.path} (kept ${kept.path})`)",
+      "expect": "green"
+    },
+    {
+      "name": "commands/agents: foreign duplicates are not dropped",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": "return dropForeignDuplicates(subdir, deduplicatedFiles, projectEntries)",
+      "replace": "return deduplicatedFiles"
+    },
+    {
+      "name": "skills: shadowing keys on the path instead of the name",
+      "source": "src/skills/loadSkillsDir.ts",
+      "find": "        key: entry.skill.name,\n",
+      "replace": "        key: entry.filePath,\n"
+    },
+    {
+      "name": "skills: a Claude Code skill keeps CLAUDE_SKILL_DIR untranslated",
+      "source": "src/skills/loadSkillsDir.ts",
+      "find": "markdownContent: translateClaudeSkillVars(markdownContent),",
+      "replace": "markdownContent,"
+    },
+    {
+      "name": "skills: nested discovery skips other agents' folders",
+      "source": "src/skills/loadSkillsDir.ts",
+      "find": "        ...verbatimDirsAt(currentDir, 'skills').map(dir => dir.path),\n",
+      "replace": "\n"
+    },
+    {
+      "name": "watcher: a foreign dir linked to ours is watched twice",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "if (watched.has(real)) continue",
+      "replace": "if (false) continue"
+    },
+    {
+      "name": "/import: what is read in place is offered anyway",
+      "source": "src/platform/import/collect.ts",
+      "find": "const skipped = readInPlace.includes(id)",
+      "replace": "const skipped = false"
+    },
+    {
+      "name": "/init: a project with only listed config reports nothing",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "if (sections.length === 0 && pending.size === 0) return null",
+      "replace": "if (pending.size === 0) return null"
+    },
+    {
+      "name": "cursor: a Manual rule becomes a skill the model may invoke",
+      "source": "src/platform/import/translate/rules.ts",
+      "find": ": { 'disable-model-invocation': true }",
+      "replace": ": {}"
+    },
+    {
+      "name": "review: gemini's context.fileName may be a path",
+      "source": "src/platform/import/adapters/geminiLike.ts",
+      "find": "return name === basename(name) && name !== '.' && name !== '..' ? name : fallback",
+      "replace": "return name"
+    },
+    {
+      "name": "review: the home directory counts as a project",
+      "source": "src/platform/foreignConfig/inPlace.ts",
+      "find": "return toHome.startsWith('..') || isAbsolute(toHome)",
+      "replace": "return true"
+    },
+    {
+      "name": "review: a symlinked memory file is recorded under its target",
+      "source": "src/memory/instructions/claudemd/processing.ts",
+      "find": "await safelyReadMemoryFileAsync(filePath, type, resolvedPath)",
+      "replace": "await safelyReadMemoryFileAsync(resolvedPath, type, resolvedPath)"
+    },
+    {
+      "name": "review: /import skips every instruction file of an agent read in place",
+      "source": "src/platform/import/collect.ts",
+      "find": "  if (artifact.kind !== 'instructions') return true\n",
+      "replace": "  return true\n"
+    },
+    {
+      "name": "review: the /init report reads a dangling link",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot read ${path}: ${e}`)\n    return null",
+      "replace": "    throw e"
+    },
+    {
+      "name": "review: .cursor/rules is not watched",
+      "source": "src/platform/import/adapters/cursor.ts",
+      "find": "    watch: [join('.cursor', 'rules')],\n",
+      "replace": ""
+    },
+    {
+      "name": "design: an opencode glob is not anchored",
+      "source": "src/platform/import/adapters/opencodeInstructions.ts",
+      "find": "pattern.startsWith('/') || pattern.startsWith('**') ? pattern : `/${pattern}`",
+      "replace": "pattern"
+    },
+    {
+      "name": "design: translated agents are not shadowed by registry order",
+      "source": "src/tools/AgentTool/loadAgentsDir.ts",
+      "find": "return dropShadowed(candidates).kept.flatMap(",
+      "replace": "return candidates.flatMap("
+    },
+    {
+      "name": "design: /hooks ignores the file a hook came from",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "${filePath ?? '.claude/settings.json'}",
+      "replace": ".claude/settings.json"
+    },
+    {
+      "name": "trust: the dialog notice is empty",
+      "source": "src/permissions/ui/trust/utils.ts",
+      "find": "  return `Hooks in ${sources.join(', ')} will run shell commands here.`",
+      "replace": "  return null"
+    },
+    {
+      "name": "gap: agents shadow by file name instead of the agent's name",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": "String(file.frontmatter['name'] ?? file.filePath)",
+      "replace": "file.filePath.slice(file.baseDir.length)"
+    },
+    {
+      "name": "gap: shadowing ignores the level",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": "level: file.source === 'projectSettings' ? (levelOf.get(file.baseDir) ?? '') : '',",
+      "replace": "level: '',"
+    },
+    {
+      "name": "gap: plugin-only mode keeps translated agents",
+      "source": "src/tools/AgentTool/loadAgentsDir.ts",
+      "find": "    !isSettingSourceEnabled('projectSettings') ||\n    isRestrictedToPluginOnly('agents')\n",
+      "replace": "    !isSettingSourceEnabled('projectSettings')\n"
+    },
+    {
+      "name": "gap: foreign hook matchers sort before ours",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "          ? 500\n",
+      "replace": "          ? -1\n"
+    },
+    {
+      "name": "gap: claudeMdExcludes does not reach translated rules",
+      "source": "src/memory/instructions/claudemd/foreignRules.ts",
+      "find": "if (processedPaths.has(normalized) || isClaudeMdExcluded(item.source, type)) {",
+      "replace": "if (processedPaths.has(normalized)) {"
+    },
+    {
+      "name": "gap: a file named like a skill dir is listed",
+      "source": "src/platform/foreignConfig/inPlace.ts",
+      "find": "    .filter(isDirectory)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "gap: /skills drops the agent tag",
+      "source": "src/skills/ui/SkillsMenu.tsx",
+      "find": "{foreignAgent ? ` · ${foreignAgent}` : \"\"}",
+      "replace": ""
+    }
+  ]
+}

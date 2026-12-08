@@ -14,13 +14,13 @@ import { getFsImplementation } from 'src/shared/fs/fsOperations.js';
 import { gracefulShutdownSync } from 'src/shared/proc/gracefulShutdown.js';
 import { Select } from 'src/terminal/custom-select/index.js';
 import { PermissionDialog } from 'src/permissions/ui/PermissionDialog.js';
-import { getApiKeyHelperSources, getAwsCommandsSources, getBashPermissionSources, getDangerousEnvVarsSources, getGcpCommandsSources, getHooksSources, getOtelHeadersHelperSources } from 'src/permissions/ui/trust/utils.js';
+import { getApiKeyHelperSources, getAwsCommandsSources, getBashPermissionSources, getDangerousEnvVarsSources, getGcpCommandsSources, getHooksSources, getOtelHeadersHelperSources, hooksTrustNotice } from 'src/permissions/ui/trust/utils.js';
 type Props = {
   onDone(): void;
   commands?: Command[];
 };
 export function TrustDialog(t0: Props) {
-  const $ = _c(33);
+  const $ = _c(34);
   const {
     onDone,
     commands
@@ -192,6 +192,14 @@ export function TrustDialog(t0: Props) {
     t17 = $[21];
     t18 = $[22];
   }
+  let t18b;
+  if ($[33] === Symbol.for("react.memo_cache_sentinel")) {
+    const hooksNotice = hooksTrustNotice(hooksSettingSources);
+    t18b = hooksNotice ? <Text>{hooksNotice}</Text> : null;
+    $[33] = t18b;
+  } else {
+    t18b = $[33];
+  }
   let t19;
   if ($[23] === Symbol.for("react.memo_cache_sentinel")) {
     t19 = <Text dimColor={true}><Link url="https://code.claude.com/docs/en/security">Security guide</Link></Text>;
@@ -231,7 +239,7 @@ export function TrustDialog(t0: Props) {
   }
   let t23;
   if ($[30] !== t21 || $[31] !== t22) {
-    t23 = <PermissionDialog color="warning" titleColor="warning" title="Accessing workspace:"><Box flexDirection="column" gap={1} paddingTop={1}>{t16}{t17}{t18}{t19}{t21}{t22}</Box></PermissionDialog>;
+    t23 = <PermissionDialog color="warning" titleColor="warning" title="Accessing workspace:"><Box flexDirection="column" gap={1} paddingTop={1}>{t16}{t17}{t18}{t18b}{t19}{t21}{t22}</Box></PermissionDialog>;
     $[30] = t21;
     $[31] = t22;
     $[32] = t23;

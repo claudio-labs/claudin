@@ -8,6 +8,8 @@ import { estimateSkillFrontmatterTokens, getSkillsPath } from 'src/skills/loadSk
 import { getDisplayPath } from 'src/shared/fs/file.js';
 import { formatTokens } from 'src/shared/text/format.js';
 import { getSettingSourceName, type SettingSource } from 'src/platform/settings/constants.js';
+import { getAdapter } from 'src/platform/import/registry.js';
+import type { ForeignAgentId } from 'src/platform/import/types.js';
 import { plural } from 'src/shared/text/stringUtils.js';
 import { ConfigurableShortcutHint } from 'src/terminal/ConfigurableShortcutHint.js';
 import { Dialog } from 'src/terminal/design-system/Dialog.js';
@@ -43,7 +45,8 @@ function getSourceSubtitle(source: SkillSource, skills: SkillCommand[]): string 
   }
   const skillsPath = getDisplayPath(getSkillsPath(source, 'skills'));
   const hasCommandsSkills = skills.some(s => s.loadedFrom === 'commands_DEPRECATED');
-  return hasCommandsSkills ? `${skillsPath}, ${getDisplayPath(getSkillsPath(source, 'commands'))}` : skillsPath;
+  const paths = hasCommandsSkills ? `${skillsPath}, ${getDisplayPath(getSkillsPath(source, 'commands'))}` : skillsPath;
+  return skills.some(s => s.foreignAgent) ? `${paths}, other agents' folders` : paths;
 }
 function getSkillListLabel(skill: SkillCommand): string {
   const leafName = skill.name.split(':').pop() ?? skill.name;
@@ -106,7 +109,7 @@ export function SkillsMenu(t0: Props) {
   if (skills.length === 0) {
     let t3;
     if ($[6] === Symbol.for("react.memo_cache_sentinel")) {
-      t3 = <FullWidthRow><Text dimColor={true}>Create skills in .claudin/skills/ or ~/.claudin/skills/</Text></FullWidthRow>;
+      t3 = <FullWidthRow><Text dimColor={true}>Create skills in .claudin/skills/ or ~/.claudin/skills/; other agents' project skill folders (.claude/skills/, .agents/skills/…) are read too</Text></FullWidthRow>;
       $[6] = t3;
     } else {
       t3 = $[6];
@@ -231,7 +234,8 @@ function _temp3(skill_0: SkillCommand) {
   const estimatedTokens = estimateSkillFrontmatterTokens(skill_0);
   const tokenDisplay = `~${formatTokens(estimatedTokens)}`;
   const pluginName = skill_0.source === "plugin" ? skill_0.pluginInfo?.pluginManifest.name : undefined;
-  return <FullWidthRow key={`${skill_0.name}-${skill_0.source}`}><Text>{getSkillListLabel(skill_0)}</Text><Text dimColor={true}>{pluginName ? ` · ${pluginName}` : ""} · {tokenDisplay} description tokens</Text></FullWidthRow>;
+  const foreignAgent = skill_0.foreignAgent ? getAdapter(skill_0.foreignAgent as ForeignAgentId)?.label ?? skill_0.foreignAgent : undefined;
+  return <FullWidthRow key={`${skill_0.name}-${skill_0.source}-${skill_0.foreignAgent ?? ""}`}><Text>{getSkillListLabel(skill_0)}</Text><Text dimColor={true}>{pluginName ? ` · ${pluginName}` : ""}{foreignAgent ? ` · ${foreignAgent}` : ""} · {tokenDisplay} description tokens</Text></FullWidthRow>;
 }
 function _temp2(a: SkillCommand, b: SkillCommand) {
   return a.name.localeCompare(b.name);

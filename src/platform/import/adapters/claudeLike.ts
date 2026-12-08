@@ -8,7 +8,9 @@
  *
  * Two surfaces are deliberately absent: a project `CLAUDE.md` and a project
  * `.mcp.json` are read by Claudin natively, so importing them would copy a file
- * onto itself.
+ * onto itself. The project's skills, commands and agents are read in place
+ * too while `claude` is in `foreignAgents`, and `/import` skips them then
+ * (`collect.ts`).
  */
 import { join } from 'path'
 
@@ -20,13 +22,13 @@ import {
   collectVerbatimMarkdown,
   firstExistingPath,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { readJsonFile } from 'src/platform/import/translate/readConfig.js'
 import { translateClaudeShapedServer } from 'src/platform/import/translate/mcpServers.js'
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ForeignAgentId,
@@ -159,6 +161,17 @@ export function buildClaudeLikeAdapter(
       )
 
       return mergePlans(plans)
+    },
+    project: {
+      verbatim: {
+        rules: [join(spec.projectDirName, 'rules')],
+        skills: [join(spec.projectDirName, 'skills')],
+        commands: [join(spec.projectDirName, 'commands')],
+        agents: [join(spec.projectDirName, 'agents')],
+      },
+      translated: () => emptyPlan(),
+      instructionFile: dir => join(dir, spec.projectDirName, 'CLAUDE.md'),
+      claudeCode: { settingsDir: spec.projectDirName },
     },
   }
 }

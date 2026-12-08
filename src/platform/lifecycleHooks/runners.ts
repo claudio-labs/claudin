@@ -9,6 +9,10 @@
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process'
 import { pathExists } from 'src/shared/fs/file.js'
+import {
+  claudeHookEnv,
+  isClaudeHook,
+} from 'src/platform/foreignConfig/claudeVars.js'
 import { wrapSpawn, type ShellCommand } from 'src/shared/proc/ShellCommand.js'
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
@@ -285,6 +289,8 @@ export async function execCommandHook(
   const envVars: NodeJS.ProcessEnv = {
     ...subprocessEnv(),
     CLAUDIN_PROJECT_DIR: toHookPath(projectDir),
+    // A hook written for Claude Code reads the project dir under its own name
+    ...(isClaudeHook(hook) ? claudeHookEnv(toHookPath(projectDir)) : {}),
   }
 
   // Plugin and skill hooks both set CLAUDIN_PLUGIN_ROOT (skills use the same

@@ -1,0 +1,66 @@
+{
+  "test": ["src/memory/instructions/markdownConfigLoader.cover.test.ts"],
+  "source": "src/memory/instructions/markdownConfigLoader.ts",
+  "probes": [
+    {
+      "name": "the walk no longer stops at the git root",
+      "comment": "A .claudin/commands above the repo must not leak into the repo's walk.",
+      "find": "      gitRoot &&\n      normalizePathForComparison(current) ===",
+      "replace": "      false &&\n      normalizePathForComparison(current) ==="
+    },
+    {
+      "name": "$HOME is read as a project dir",
+      "comment": "Outside git the walk stops at $HOME without reading ~/.claudin/<subdir>, which loads separately as the user dir.",
+      "find": "normalizePathForComparison(current) === normalizePathForComparison(home)",
+      "replace": "false"
+    },
+    {
+      "name": "a nested repo inside the project no longer widens the stop",
+      "comment": "From inside vendor/dep (its own .git), the parent project's .claudin/commands must still be reached.",
+      "find": "    return sessionGitRoot\n",
+      "replace": "    return cwdGitRoot\n"
+    },
+    {
+      "name": "a worktree of the session repo is widened like a submodule",
+      "comment": "A worktree nested under main/.claudin/worktrees/ must stop at its own root, not reach main's commands.",
+      "find": "    cwdCanonical &&\n",
+      "replace": "    false &&\n"
+    },
+    {
+      "name": "the projectSettings gate is ignored",
+      "comment": "With projectSettings disallowed, no project dir may load.",
+      "find": "isSettingSourceEnabled('projectSettings') &&",
+      "replace": "true &&"
+    },
+    {
+      "name": "the userSettings gate is ignored",
+      "comment": "With userSettings disallowed, the config-home dir may not load.",
+      "find": "isSettingSourceEnabled('userSettings') &&",
+      "replace": "true &&"
+    },
+    {
+      "name": "strictPluginOnlyCustomization stops dropping project agents",
+      "comment": "With agents locked to plugin-only, project agents must not load (managed still does).",
+      "find": "isSettingSourceEnabled('projectSettings') &&\n      !(subdir === 'agents' && isRestrictedToPluginOnly('agents'))",
+      "replace": "isSettingSourceEnabled('projectSettings')"
+    },
+    {
+      "name": "the inode dedup lets duplicates through",
+      "comment": "A file reached via a symlinked ~/.claudin/commands and a hard link must load once, from the first source.",
+      "find": "if (existingSource !== undefined) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a worktree without the subdir no longer falls back to the main repo",
+      "comment": "A worktree lacking .claudin/commands must load main's untracked copy.",
+      "find": "if (!worktreeHasSubdir) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "project files sort ahead of managed and user",
+      "comment": "The combined list is managed, then user, then project; first wins in every consumer's dedup.",
+      "find": "const allFiles = [...managedFiles, ...userFiles, ...projectFiles]",
+      "replace": "const allFiles = [...projectFiles, ...userFiles, ...managedFiles]"
+    }
+  ]
+}

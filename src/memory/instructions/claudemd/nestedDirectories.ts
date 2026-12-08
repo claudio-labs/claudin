@@ -8,8 +8,14 @@ import {
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import type { MemoryType } from 'src/memory/memdir/types.js'
 import { getProjectInstructionFilePath } from 'src/memory/instructions/projectInstructions.js'
+import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
 import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'
 import {
+  hashesOf,
+  processForeignRules,
+} from 'src/memory/instructions/claudemd/foreignRules.js'
+import {
+  type ForeignRulesFilter,
   processMdRules,
   processMemoryFile,
 } from 'src/memory/instructions/claudemd/processing.js'
@@ -79,6 +85,7 @@ export async function getMemoryFilesForNestedDirectory(
     const projectPath = getProjectInstructionFilePath(
       dir,
       getFsImplementation().existsSync,
+      dir => foreignInstructionFiles(dir),
     )
     result.push(
       ...(await processMemoryFile(
@@ -133,6 +140,27 @@ export async function getMemoryFilesForNestedDirectory(
     )),
   )
 
+  // Then other agents' rules at this directory, after ours
+  const seenHashes = hashesOf(result)
+  result.push(
+    ...(await processForeignRules({
+      dir,
+      type: 'Project',
+      processedPaths: unconditionalProcessedPaths,
+      includeExternal: false,
+      conditionalRule: false,
+      seenHashes,
+    })),
+  )
+  result.push(
+    ...(await processConditionedForeignRules(
+      targetPath,
+      dir,
+      processedPaths,
+      seenHashes,
+    )),
+  )
+
   // processedPaths must be seeded with unconditional paths for subsequent directories
   for (const path of unconditionalProcessedPaths) {
     processedPaths.add(path)
@@ -156,13 +184,44 @@ export async function getConditionalRulesForCwdLevelDirectory(
   processedPaths: Set<string>,
 ): Promise<MemoryFileInfo[]> {
   const rulesDir = join(dir, '.claudin', 'rules')
-  return processConditionedMdRules(
+  const own = await processConditionedMdRules(
     targetPath,
     rulesDir,
     'Project',
     processedPaths,
     false,
   )
+  return [
+    ...own,
+    ...(await processConditionedForeignRules(
+      targetPath,
+      dir,
+      processedPaths,
+      hashesOf(own),
+    )),
+  ]
+}
+
+/**
+ * Other agents' conditional rules at `dir` that match `targetPath`. Their
+ * `paths` globs are relative to `dir`, the directory that holds `.claude/`
+ * or `.cursor/`, the way ours are relative to the one that holds `.claudin/`.
+ */
+async function processConditionedForeignRules(
+  targetPath: string,
+  dir: string,
+  processedPaths: Set<string>,
+  seenHashes: Set<string>,
+): Promise<MemoryFileInfo[]> {
+  const rules = await processForeignRules({
+    dir,
+    type: 'Project',
+    processedPaths,
+    includeExternal: false,
+    conditionalRule: true,
+    seenHashes,
+  })
+  return rules.filter(file => ruleGlobsMatch(file, dir, targetPath))
 }
 
 /**
@@ -181,6 +240,7 @@ export async function processConditionedMdRules(
   type: MemoryType,
   processedPaths: Set<string>,
   includeExternal: boolean,
+  foreign?: ForeignRulesFilter,
 ): Promise<MemoryFileInfo[]> {
   const conditionedRuleMdFiles = await processMdRules({
     rulesDir,
@@ -188,34 +248,44 @@ export async function processConditionedMdRules(
     processedPaths,
     includeExternal,
     conditionalRule: true,
+    ...(foreign ? { foreign } : {}),
   })
+
+  // For Project rules: glob patterns are relative to the directory containing .claudin
+  // For Managed/User rules: glob patterns are relative to the original CWD
+  const baseDir =
+    type === 'Project'
+      ? dirname(dirname(rulesDir)) // Parent of .claudin
+      : getOriginalCwd() // Project root for managed/user rules
 
   // Filter to only include files whose globs patterns match the targetPath
-  return conditionedRuleMdFiles.filter(file => {
-    if (!file.globs || file.globs.length === 0) {
-      return false
-    }
+  return conditionedRuleMdFiles.filter(file =>
+    ruleGlobsMatch(file, baseDir, targetPath),
+  )
+}
 
-    // For Project rules: glob patterns are relative to the directory containing .claudin
-    // For Managed/User rules: glob patterns are relative to the original CWD
-    const baseDir =
-      type === 'Project'
-        ? dirname(dirname(rulesDir)) // Parent of .claudin
-        : getOriginalCwd() // Project root for managed/user rules
+/** Whether a conditional rule's `paths` globs, relative to `baseDir`, match `targetPath`. */
+function ruleGlobsMatch(
+  file: MemoryFileInfo,
+  baseDir: string,
+  targetPath: string,
+): boolean {
+  if (!file.globs || file.globs.length === 0) {
+    return false
+  }
 
-    const relativePath = isAbsolute(targetPath)
-      ? relative(baseDir, targetPath)
-      : targetPath
-    // ignore() throws on empty strings, paths escaping the base (../),
-    // and absolute paths (Windows cross-drive relative() returns absolute).
-    // Files outside baseDir can't match baseDir-relative globs anyway.
-    if (
-      !relativePath ||
-      relativePath.startsWith('..') ||
-      isAbsolute(relativePath)
-    ) {
-      return false
-    }
-    return ignore().add(file.globs).ignores(relativePath)
-  })
+  const relativePath = isAbsolute(targetPath)
+    ? relative(baseDir, targetPath)
+    : targetPath
+  // ignore() throws on empty strings, paths escaping the base (../),
+  // and absolute paths (Windows cross-drive relative() returns absolute).
+  // Files outside baseDir can't match baseDir-relative globs anyway.
+  if (
+    !relativePath ||
+    relativePath.startsWith('..') ||
+    isAbsolute(relativePath)
+  ) {
+    return false
+  }
+  return ignore().add(file.globs).ignores(relativePath)
 }

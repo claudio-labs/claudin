@@ -14,7 +14,6 @@ import {
   collectMcpServers,
   collectProviderHint,
   collectSkillDirs,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { CODEX_PROMPT_DIALECT } from 'src/platform/import/translate/commands.js'
 import { translateCodexServer } from 'src/platform/import/translate/mcpServers.js'
@@ -23,6 +22,7 @@ import { asString, asTable } from 'src/platform/import/translate/values.js'
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ImportPlan,
@@ -136,5 +136,9 @@ export const codexAdapter: ForeignAgentAdapter = {
     plans.push(notes)
 
     return mergePlans(plans)
+  },
+  project: {
+    verbatim: { skills: [join('.codex', 'skills')] },
+    translated: () => emptyPlan(),
   },
 }

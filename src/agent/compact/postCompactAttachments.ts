@@ -28,6 +28,7 @@ import { getPlan, getPlanFilePath } from 'src/agent/plans/plans.js'
 import { buildSubagentPlanModeAttachment } from 'src/tools/AgentTool/subagentPlanMode.js'
 import { snapshotPlanModeReminder } from 'src/agent/messages/planMode.js'
 import { getProjectInstructionFilePaths } from 'src/memory/instructions/projectInstructions.js'
+import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
 import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
@@ -452,7 +453,9 @@ function shouldExcludeFromPostCompactRestore(
         expandPath(getMemoryPath(type)),
       ),
     )
-    for (const path of getProjectInstructionFilePaths(getOriginalCwd())) {
+    for (const path of getProjectInstructionFilePaths(getOriginalCwd(), dir =>
+      foreignInstructionFiles(dir),
+    )) {
       normalizedMemoryPaths.add(expandPath(path))
     }
 

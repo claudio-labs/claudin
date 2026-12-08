@@ -38,11 +38,10 @@ import {
 } from 'src/platform/import/destinations.js'
 import {
   emptyPlan,
-  type CollectContext,
+  type CollectorTarget,
   type ForeignAgentId,
   type ImportArtifact,
   type ImportPlan,
-  type ImportScope,
 } from 'src/platform/import/types.js'
 import type { ProviderProfileInput } from 'src/providers/presets/providerProfiles.js'
 import { agentNameFromFileName } from 'src/platform/import/translate/agents.js'
@@ -52,12 +51,6 @@ import {
   countTopLevelEntries,
 } from 'src/platform/import/writers/files.js'
 import { existsSync, readdirSync, statSync } from 'fs'
-
-export type CollectorTarget = {
-  ctx: CollectContext
-  agent: ForeignAgentId
-  scope: ImportScope
-}
 
 function base(
   target: CollectorTarget,
@@ -262,6 +255,22 @@ export function collectCursorRules(
     const translated = translateCursorRule(relative, read.value)
     if (!translated.ok) {
       noteWarning(plan, sourcePath, 'rule', translated.reason)
+      continue
+    }
+    if ('skill' in translated) {
+      for (const note of translated.skill.notes) {
+        noteWarning(plan, sourcePath, `skill "${translated.skill.name}"`, note)
+      }
+      plan.artifacts.push({
+        ...base(
+          target,
+          sourcePath,
+          join(skillsDir(target.ctx, target.scope), translated.skill.name, 'SKILL.md'),
+        ),
+        kind: 'skill',
+        name: translated.skill.name,
+        markdown: translated.skill.markdown,
+      })
       continue
     }
     for (const note of translated.rule.notes) {

@@ -57,6 +57,16 @@ import { getProjectInstructionFilePath } from 'src/memory/instructions/projectIn
 import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'
 import { safelyReadMemoryFileAsync } from 'src/memory/instructions/claudemd/parsing.js'
 import {
+  hashesOf,
+  processForeignRules,
+} from 'src/memory/instructions/claudemd/foreignRules.js'
+import {
+  clearForeignConfigCaches,
+  foreignInstructionFiles,
+  listedInstructions,
+} from 'src/platform/foreignConfig/inPlace.js'
+import {
+  memoryFileHash,
   processMdRules,
   processMemoryFile,
 } from 'src/memory/instructions/claudemd/processing.js'
@@ -110,6 +120,8 @@ export const getMemoryFiles = memoize(
 
     const result: MemoryFileInfo[] = []
     const processedPaths = new Set<string>()
+    // Other agents' root instruction files join the chain after ours.
+    const foreignFilesAt = (dir: string) => foreignInstructionFiles(dir)
     const config = getCurrentProjectConfig()
     const includeExternal =
       forceIncludeExternal ||
@@ -204,6 +216,7 @@ export const getMemoryFiles = memoize(
         const projectPath = getProjectInstructionFilePath(
           dir,
           getFsImplementation().existsSync,
+          foreignFilesAt,
         )
         result.push(
           ...(await processMemoryFile(
@@ -236,6 +249,18 @@ export const getMemoryFiles = memoize(
             conditionalRule: false,
           })),
         )
+
+        // Then other agents' rules at this directory (.claude/rules, .cursor/rules)
+        result.push(
+          ...(await processForeignRules({
+            dir,
+            type: 'Project',
+            processedPaths,
+            includeExternal,
+            conditionalRule: false,
+            seenHashes: hashesOf(result),
+          })),
+        )
       }
 
       // Try reading CLAUDE.local.md (Local) - only if localSettings is enabled
@@ -252,6 +277,29 @@ export const getMemoryFiles = memoize(
       }
     }
 
+    // Instruction files an agent's own config lists (opencode's
+    // `instructions`) load after the walk, as opencode loads them after its
+    // AGENTS.md files: only the entries inside the project.
+    if (isSettingSourceEnabled('projectSettings')) {
+      const files = (
+        await listedInstructions(originalCwd, gitRoot ?? originalCwd)
+      ).flatMap(list => list.files)
+      const seenHashes = hashesOf(result)
+      for (const file of files) {
+        for (const info of await processMemoryFile(
+          file,
+          'Project',
+          processedPaths,
+          includeExternal,
+        )) {
+          const hash = memoryFileHash(info)
+          if (seenHashes.has(hash)) continue
+          seenHashes.add(hash)
+          result.push(info)
+        }
+      }
+    }
+
     // Process root project instruction files from additional directories (--add-dir) if env var is enabled
     // This is controlled by CLAUDIN_ADDITIONAL_DIRECTORIES_CLAUDE_MD and defaults to off
     // Note: we don't check isSettingSourceEnabled('projectSettings') here because --add-dir
@@ -263,6 +311,7 @@ export const getMemoryFiles = memoize(
         const projectPath = getProjectInstructionFilePath(
           dir,
           getFsImplementation().existsSync,
+          foreignFilesAt,
         )
         result.push(
           ...(await processMemoryFile(
@@ -293,6 +342,16 @@ export const getMemoryFiles = memoize(
             processedPaths,
             includeExternal,
             conditionalRule: false,
+          })),
+        )
+        result.push(
+          ...(await processForeignRules({
+            dir,
+            type: 'Project',
+            processedPaths,
+            includeExternal,
+            conditionalRule: false,
+            seenHashes: hashesOf(result),
           })),
         )
       }
@@ -405,6 +464,7 @@ function consumeNextEagerLoadReason(): InstructionsLoadReason | undefined {
 export function clearMemoryFileCaches(): void {
   // ?.cache because tests spyOn this, which replaces the memoize wrapper.
   getMemoryFiles.cache?.clear?.()
+  clearForeignConfigCaches()
 }
 
 export function resetGetMemoryFilesCache(

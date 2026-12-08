@@ -123,6 +123,24 @@ const UNCLASSIFIED = new Set([
   'CLAUDE_SONNET_5_5_CONFIG',
 ])
 
+/**
+ * Bucket E — compat for Claude Code files read in place. A skill or hook
+ * written for Claude Code names these, and Claudin hands them back to that
+ * file only. One file holds them, so the exemption is a path, not a name: the
+ * same spelling anywhere else is still the silent knob this test catches.
+ */
+const READ_IN_PLACE_COMPAT = {
+  file: join('platform', 'foreignConfig', 'claudeVars.ts'),
+  names: ['CLAUDE_PROJECT_DIR', 'CLAUDE_SESSION_ID', 'CLAUDE_SKILL_DIR'],
+}
+
+function isExempt(file: string): boolean {
+  return (
+    file.endsWith('envNaming.test.ts') ||
+    file === join(SRC, READ_IN_PLACE_COMPAT.file)
+  )
+}
+
 const RENAMED = new Set([
   ...MAP.rename.map(e => e.from),
   ...MAP.writeOnlyOutbound.map(e => e.from).filter(n => !n.includes('<')),
@@ -151,8 +169,9 @@ describe('env var naming', () => {
   test('no renamed CLAUDE_* name reappears under src/', () => {
     const offenders: string[] = []
     for (const file of sourceFiles()) {
-      // This test file names the old spellings in its own prose.
-      if (file.endsWith('envNaming.test.ts')) continue
+      // This test file names the old spellings in its own prose; the
+      // read-in-place compat file is bucket E.
+      if (isExempt(file)) continue
       const text = readFileSync(file, 'utf-8')
       if (!text.includes('CLAUDE_')) continue
       for (const token of new Set(text.match(TOKEN) ?? [])) {
@@ -167,7 +186,7 @@ describe('env var naming', () => {
   test('the unclassified CLAUDE_* residue matches the pinned inventory', () => {
     const found = new Set<string>()
     for (const file of sourceFiles()) {
-      if (file.endsWith('envNaming.test.ts')) continue
+      if (isExempt(file)) continue
       const text = readFileSync(file, 'utf-8')
       if (!text.includes('CLAUDE_')) continue
       for (const token of text.match(TOKEN) ?? []) {
@@ -175,6 +194,13 @@ describe('env var naming', () => {
       }
     }
     expect([...found].sort()).toEqual([...UNCLASSIFIED].sort())
+  })
+
+  test('the read-in-place compat file names exactly the three Claude Code variables', () => {
+    const text = readFileSync(join(SRC, READ_IN_PLACE_COMPAT.file), 'utf-8')
+    expect([...new Set(text.match(TOKEN) ?? [])].sort()).toEqual(
+      READ_IN_PLACE_COMPAT.names,
+    )
   })
 
   test('the map itself is internally consistent', () => {

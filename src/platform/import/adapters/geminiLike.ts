@@ -10,7 +10,7 @@
  * And the nested sections (`model.name`, `context.fileName`) replaced flat keys
  * that older installs still carry, so both spellings are read.
  */
-import { join } from 'path'
+import { basename, join } from 'path'
 
 import {
   collectAgents,
@@ -21,7 +21,6 @@ import {
   collectSkillDirs,
   collectTomlCommands,
   tableAt,
-  type CollectorTarget,
 } from 'src/platform/import/collectors.js'
 import { QWEN_AGENT_DIALECT } from 'src/platform/import/translate/agents.js'
 import { QWEN_COMMAND_DIALECT } from 'src/platform/import/translate/commands.js'
@@ -35,6 +34,7 @@ import {
 import {
   emptyPlan,
   mergePlans,
+  type CollectorTarget,
   type CollectContext,
   type ForeignAgentAdapter,
   type ForeignAgentId,
@@ -62,6 +62,16 @@ function memoryFileName(settings: JsonTable | null, fallback: string): string {
     asString(settings.contextFileName) ??
     fallback
   )
+}
+
+/**
+ * The memory file named by a project's own settings, read in place. The repo
+ * writes that setting, so only a bare file name counts: a path could point
+ * Claudin at any file on the machine and load it as instructions.
+ */
+function projectMemoryFileName(settings: JsonTable | null, fallback: string): string {
+  const name = memoryFileName(settings, fallback)
+  return name === basename(name) && name !== '.' && name !== '..' ? name : fallback
 }
 
 function readSettings(path: string): {
@@ -131,6 +141,24 @@ function settingsPlans(
 export function buildGeminiLikeAdapter(
   spec: GeminiLikeSpec,
 ): ForeignAgentAdapter {
+  const translatedAt = (target: CollectorTarget, dir: string): ImportPlan => {
+    const agentDir = join(dir, spec.dirName)
+    const plans = [
+      collectTomlCommands(target, join(agentDir, 'commands')),
+      collectMarkdownCommands(
+        target,
+        join(agentDir, 'commands'),
+        QWEN_COMMAND_DIALECT,
+      ),
+    ]
+    if (spec.hasAgents) {
+      plans.push(
+        collectAgents(target, join(agentDir, 'agents'), QWEN_AGENT_DIALECT),
+      )
+    }
+    return mergePlans(plans)
+  }
+
   return {
     id: spec.id,
     label: spec.label,
@@ -191,23 +219,7 @@ export function buildGeminiLikeAdapter(
           project.warning,
         ),
       )
-      plans.push(collectTomlCommands(projectTarget, join(projectDir, 'commands')))
-      plans.push(
-        collectMarkdownCommands(
-          projectTarget,
-          join(projectDir, 'commands'),
-          QWEN_COMMAND_DIALECT,
-        ),
-      )
-      if (spec.hasAgents) {
-        plans.push(
-          collectAgents(
-            projectTarget,
-            join(projectDir, 'agents'),
-            QWEN_AGENT_DIALECT,
-          ),
-        )
-      }
+      plans.push(translatedAt(projectTarget, ctx.cwd))
       // The project memory file sits at the project ROOT, not inside the
       // agent's directory — GEMINI.md beside AGENTS.md rather than under
       // .gemini/.
@@ -218,6 +230,22 @@ export function buildGeminiLikeAdapter(
       plans.push(collectInstructions(projectTarget, join(ctx.cwd, projectMemory)))
 
       return mergePlans(plans)
+    },
+    project: {
+      verbatim: spec.hasSkills ? { skills: [join(spec.dirName, 'skills')] } : {},
+      translated: translatedAt,
+      watch: [
+        join(spec.dirName, 'commands'),
+        ...(spec.hasAgents ? [join(spec.dirName, 'agents')] : []),
+      ],
+      instructionFile: dir =>
+        join(
+          dir,
+          projectMemoryFileName(
+            readSettings(join(dir, spec.dirName, 'settings.json')).settings,
+            spec.defaultMemoryFile,
+          ),
+        ),
     },
   }
 }

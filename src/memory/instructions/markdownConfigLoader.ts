@@ -19,6 +19,16 @@ import {
 } from 'src/platform/settings/constants.js'
 import { getManagedFilePath } from 'src/platform/settings/managedPath.js'
 import { isRestrictedToPluginOnly } from 'src/platform/settings/pluginOnlyPolicy.js'
+import {
+  contentHash,
+  dedupeForeign,
+  dropShadowed,
+} from 'src/platform/foreignConfig/dedupe.js'
+import {
+  verbatimDirsAt,
+  type Origin,
+} from 'src/platform/foreignConfig/inPlace.js'
+import type { ForeignAgentId, ForeignSurface } from 'src/platform/import/types.js'
 
 // Claude configuration directory names
 export const CLAUDE_CONFIG_DIRECTORIES = [
@@ -31,12 +41,21 @@ export const CLAUDE_CONFIG_DIRECTORIES = [
 
 export type ClaudeConfigDirectory = (typeof CLAUDE_CONFIG_DIRECTORIES)[number]
 
+/** The subdirectories other agents keep too, read in place beside ours. */
+const FOREIGN_SURFACES: Partial<Record<ClaudeConfigDirectory, ForeignSurface>> = {
+  commands: 'commands',
+  agents: 'agents',
+  skills: 'skills',
+}
+
 export type MarkdownFile = {
   filePath: string
   baseDir: string
   frontmatter: FrontmatterData
   content: string
   source: SettingSource
+  /** The agent whose directory it was read from in place; absent for ours. */
+  origin?: ForeignAgentId
 }
 
 /**
@@ -214,25 +233,18 @@ function resolveStopBoundary(cwd: string): string | null {
 }
 
 /**
- * Traverses from the current directory up to the git root (or home directory if not in a git repo),
- * collecting all .claudin directories along the way.
+ * The directories the project walk visits, from the current directory up to
+ * the git root (or home directory if not in a git repo), most specific first.
  *
  * Stopping at git root prevents commands/skills from parent directories outside the repository
  * from leaking into projects. For example, if ~/projects/.claudin/commands/ exists, it won't
  * appear in ~/projects/my-repo/ if my-repo is a git repository.
- *
- * @param subdir Subdirectory (eg. "commands", "agents")
- * @param cwd Current working directory to start from
- * @returns Array of directory paths containing .claudin/subdir, from most specific (cwd) to least specific
  */
-export function getProjectDirsUpToHome(
-  subdir: ClaudeConfigDirectory,
-  cwd: string,
-): string[] {
+export function getProjectLevelsUpToHome(cwd: string): string[] {
   const home = resolve(homedir()).normalize('NFC')
   const gitRoot = resolveStopBoundary(cwd)
   let current = resolve(cwd)
-  const dirs: string[] = []
+  const levels: string[] = []
 
   // Traverse from current directory up to git root (or home if not in a git repo)
   while (true) {
@@ -244,19 +256,7 @@ export function getProjectDirsUpToHome(
       break
     }
 
-    const claudeSubdir = join(current, '.claudin', subdir)
-    // Filter to existing dirs. This is a perf filter (avoids spawning
-    // ripgrep on non-existent dirs downstream) and the worktree fallback
-    // in loadMarkdownFilesForSubdir relies on it. statSync + explicit error
-    // handling instead of existsSync — re-throws unexpected errors rather
-    // than silently swallowing them. Downstream loadMarkdownFiles handles
-    // the TOCTOU window (dir disappearing before read) gracefully.
-    try {
-      statSync(claudeSubdir)
-      dirs.push(claudeSubdir)
-    } catch (e: unknown) {
-      if (!isFsInaccessible(e)) throw e
-    }
+    levels.push(current)
 
     // Stop after processing the git root directory - this prevents commands from parent
     // directories outside the repository from appearing in the project
@@ -279,7 +279,66 @@ export function getProjectDirsUpToHome(
     current = parent
   }
 
-  return dirs
+  return levels
+}
+
+export type ProjectDirEntry = {
+  path: string
+  /** The agent whose directory this is; absent for `.claudin/<subdir>`. */
+  origin: Origin
+  /** The project directory that holds it. */
+  level: string
+}
+
+/**
+ * The existing `<subdir>` directories of the project walk, most specific
+ * level first, and at each level ours (`.claudin/<subdir>`) before the ones
+ * other agents keep there (`.claude/skills`, `.opencode/skills`…), in
+ * registry order.
+ */
+export function getProjectDirEntriesUpToHome(
+  subdir: ClaudeConfigDirectory,
+  cwd: string,
+): ProjectDirEntry[] {
+  const surface = FOREIGN_SURFACES[subdir]
+  const entries: ProjectDirEntry[] = []
+  for (const level of getProjectLevelsUpToHome(cwd)) {
+    const claudeSubdir = join(level, '.claudin', subdir)
+    // Filter to existing dirs. This is a perf filter (avoids spawning
+    // ripgrep on non-existent dirs downstream) and the worktree fallback
+    // in loadMarkdownFilesForSubdir relies on it. statSync + explicit error
+    // handling instead of existsSync — re-throws unexpected errors rather
+    // than silently swallowing them. Downstream loadMarkdownFiles handles
+    // the TOCTOU window (dir disappearing before read) gracefully.
+    try {
+      statSync(claudeSubdir)
+      entries.push({ path: claudeSubdir, origin: undefined, level })
+    } catch (e: unknown) {
+      if (!isFsInaccessible(e)) throw e
+    }
+    if (surface) {
+      for (const dir of verbatimDirsAt(level, surface)) {
+        entries.push({ path: dir.path, origin: dir.origin, level })
+      }
+    }
+  }
+  return entries
+}
+
+/**
+ * Traverses from the current directory up to the git root (or home directory if not in a git repo),
+ * collecting all .claudin directories along the way, and the directories other
+ * agents keep beside them.
+ *
+ * @param subdir Subdirectory (eg. "commands", "agents")
+ * @param cwd Current working directory to start from
+ * @returns Array of directory paths containing .claudin/subdir, from most specific (cwd) to least specific
+ */
+export function getProjectDirsUpToHome(
+  subdir: ClaudeConfigDirectory,
+  cwd: string,
+): string[] {
+  return getProjectDirEntriesUpToHome(subdir, cwd).map(entry => entry.path)
 }
 
 /**
@@ -296,7 +355,8 @@ export const loadMarkdownFilesForSubdir = memoize(
     const searchStartTime = Date.now()
     const userDir = join(getClaudinConfigHomeDir(), subdir)
     const managedDir = join(getManagedFilePath(), '.claudin', subdir)
-    const projectDirs = getProjectDirsUpToHome(subdir, cwd)
+    const projectEntries = getProjectDirEntriesUpToHome(subdir, cwd)
+    const projectDirs = projectEntries.map(entry => entry.path)
 
     // For git worktrees where the worktree does NOT have .claudin/<subdir> checked
     // out (e.g. sparse-checkout), fall back to the main repository's copy.
@@ -324,6 +384,11 @@ export const loadMarkdownFilesForSubdir = memoize(
         const mainClaudeSubdir = join(canonicalRoot, '.claudin', subdir)
         if (!projectDirs.includes(mainClaudeSubdir)) {
           projectDirs.push(mainClaudeSubdir)
+          projectEntries.push({
+            path: mainClaudeSubdir,
+            origin: undefined,
+            level: canonicalRoot,
+          })
         }
       }
     }
@@ -352,12 +417,13 @@ export const loadMarkdownFilesForSubdir = memoize(
       isSettingSourceEnabled('projectSettings') &&
       !(subdir === 'agents' && isRestrictedToPluginOnly('agents'))
         ? Promise.all(
-            projectDirs.map(projectDir =>
+            projectEntries.map(({ path: projectDir, origin }) =>
               loadMarkdownFiles(projectDir).then(_ =>
                 _.map(file => ({
                   ...file,
                   baseDir: projectDir,
                   source: 'projectSettings' as const,
+                  ...(origin ? { origin } : {}),
                 })),
               ),
             ),
@@ -407,12 +473,60 @@ export const loadMarkdownFilesForSubdir = memoize(
       )
     }
 
-
-    return deduplicatedFiles
+    return dropForeignDuplicates(subdir, deduplicatedFiles, projectEntries)
   },
   // Custom resolver creates cache key from both subdir and cwd parameters
   (subdir: ClaudeConfigDirectory, cwd: string) => `${subdir}:${cwd}`,
 )
+
+/**
+ * What a markdown file is compared by for the copy check. The frontmatter is
+ * part of it: two agents can share a prompt and still be two agents.
+ */
+export function markdownHash(frontmatter: FrontmatterData, content: string): string {
+  return contentHash(`${JSON.stringify(frontmatter)}\0${content}`)
+}
+
+/**
+ * One copy of what a project keeps for several agents: a link to the same file
+ * loads its original once, a foreign file with the bytes of one already loaded
+ * is a copy, and ours shadows a foreign file of the same name at the same level
+ * (`dedupe.ts`). Nothing changes when no file came from a foreign directory.
+ */
+async function dropForeignDuplicates(
+  subdir: ClaudeConfigDirectory,
+  files: MarkdownFile[],
+  projectEntries: readonly ProjectDirEntry[],
+): Promise<MarkdownFile[]> {
+  if (!files.some(file => file.origin)) return files
+
+  const levelOf = new Map(projectEntries.map(entry => [entry.path, entry.level]))
+  const identities = await Promise.all(
+    files.map(file => realpath(file.filePath).catch(() => null)),
+  )
+  const { kept } = dedupeForeign(
+    files.map((file, i) => ({
+      item: file,
+      origin: file.origin,
+      path: file.filePath,
+      identity: identities[i] ?? null,
+      hash: markdownHash(file.frontmatter, file.content),
+    })),
+  )
+  const { kept: unshadowed } = dropShadowed(
+    kept.map(({ item: file }) => ({
+      item: file,
+      origin: file.origin,
+      path: file.filePath,
+      level: file.source === 'projectSettings' ? (levelOf.get(file.baseDir) ?? '') : '',
+      key:
+        subdir === 'agents'
+          ? String(file.frontmatter['name'] ?? file.filePath)
+          : file.filePath.slice(file.baseDir.length),
+    })),
+  )
+  return unshadowed.map(entry => entry.item)
+}
 
 /**
  * Native implementation to find markdown files using Node.js fs APIs

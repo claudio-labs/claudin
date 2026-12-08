@@ -24,6 +24,7 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 0 startup requests
 - [code-review-graph — REJECTED 08-08](decisions/code-review-graph-evaluated-rejected.md) — loses to the diff
 - [De-fingerprinting round (08-15)](decisions/defingerprinting-branch-2026-08.md) — env clusters move as units
+- [Other agents' project config read in place (12-07)](decisions/foreign-agent-config-read-in-place.md) — 8 agents over /import adapters; AGENTS.md prevails; links/copies once
 
 ## Bugs
 - [Docker panel stopped for good after 60 min idle](bugs/container-panel-watcher-never-restarts-after-idle.md) — fixed 12-05
@@ -36,6 +37,7 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [Team path tests miss symlinks and case variants](bugs/team-path-symlink-case-gap.md) — they get the private carve-out
 - [Incremental bun install misses nested deps](bugs/incremental-bun-install-misses-nested-deps.md) — `bun install --force`
 - [teamMemoryShellWrites fails in any linked worktree](bugs/team-memory-shell-writes-test-fails-in-worktree.md) — team dir is the canonical checkout's; expected there
+- Pinned, not fixed: [foreign config 12-07](bugs/foreign-config-latent-bugs-pinned-2026-12-07.md) — own symlinks twice, watcher scope, /skill-doctor
 - FIXED: [sub-agents ran on the parent model](bugs/subagents-ran-on-parent-model.md)
 
 ## Docs

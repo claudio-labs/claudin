@@ -46,14 +46,7 @@ export function ViewHookMode(t0: Props) {
   } else {
     t3 = $[6];
   }
-  let t4;
-  if ($[7] !== selectedHook.source) {
-    t4 = hookSourceDescriptionDisplayString(selectedHook.source);
-    $[7] = selectedHook.source;
-    $[8] = t4;
-  } else {
-    t4 = $[8];
-  }
+  const t4 = hookSourceDescriptionDisplayString(selectedHook.source, selectedHook.filePath);
   let t5;
   if ($[9] !== t4) {
     t5 = <Text>Source:{" "}<Text dimColor={true}>{t4}</Text></Text>;

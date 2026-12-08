@@ -1,4 +1,4 @@
-import { resolve } from 'path'
+import { relative, resolve } from 'path'
 import type { HookEvent } from 'src/platform/entrypoints/agentSdkTypes.js'
 import { getSessionId } from 'src/platform/bootstrap/state.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
@@ -7,10 +7,12 @@ import { SOURCES } from 'src/platform/settings/constants.js'
 import {
   getSettingsFilePathForSource,
   getSettingsForSource,
+  getSettingsRootPathForSource,
 } from 'src/platform/settings/settings.js'
 import type { HookCommand, HookMatcher } from 'src/platform/settings/types.js'
 import { DEFAULT_HOOK_SHELL } from 'src/platform/shell/shellProvider.js'
 import { getSessionHooks } from 'src/platform/lifecycleHooks/sessionHooks.js'
+import { readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
 
 export type HookSource =
   | EditableSettingSource
@@ -18,6 +20,8 @@ export type HookSource =
   | 'pluginHook'
   | 'sessionHook'
   | 'builtinHook'
+  // A Claude Code project's .claude/settings*.json, read in place (read-only)
+  | 'foreignSettings'
 
 export interface IndividualHookConfig {
   event: HookEvent
@@ -25,6 +29,8 @@ export interface IndividualHookConfig {
   matcher?: string
   source: HookSource
   pluginName?: string
+  /** For a hook read in place, the file it came from, relative to the project. */
+  filePath?: string
 }
 
 /**
@@ -139,6 +145,23 @@ export function getAllHooks(appState: AppState): IndividualHookConfig[] {
         }
       }
     }
+
+    const root = getSettingsRootPathForSource('projectSettings')
+    for (const file of readForeignProjectHooks(root)) {
+      for (const [event, matchers] of Object.entries(file.hooks)) {
+        for (const matcher of matchers as HookMatcher[]) {
+          for (const hookCommand of matcher.hooks) {
+            hooks.push({
+              event: event as HookEvent,
+              config: hookCommand,
+              matcher: matcher.matcher,
+              source: 'foreignSettings',
+              filePath: relative(root, file.path),
+            })
+          }
+        }
+      }
+    }
   }
 
   // Get session hooks
@@ -161,7 +184,10 @@ export function getAllHooks(appState: AppState): IndividualHookConfig[] {
 }
 
 
-export function hookSourceDescriptionDisplayString(source: HookSource): string {
+export function hookSourceDescriptionDisplayString(
+  source: HookSource,
+  filePath?: string,
+): string {
   switch (source) {
     case 'userSettings':
       return 'User settings (~/.claudin/settings.json)'
@@ -169,6 +195,8 @@ export function hookSourceDescriptionDisplayString(source: HookSource): string {
       return 'Project settings (.claudin/settings.json)'
     case 'localSettings':
       return 'Local settings (.claudin/settings.local.json)'
+    case 'foreignSettings':
+      return `Claude Code project settings (${filePath ?? '.claude/settings.json'}), read in place`
     case 'pluginHook':
       // TODO: Get the actual plugin hook file paths instead of using glob pattern
       // We should capture the specific plugin paths during hook registration and display them here
@@ -191,6 +219,8 @@ export function hookSourceHeaderDisplayString(source: HookSource): string {
       return 'Project Settings'
     case 'localSettings':
       return 'Local Settings'
+    case 'foreignSettings':
+      return 'Claude Code Project Settings'
     case 'pluginHook':
       return 'Plugin Hooks'
     case 'sessionHook':
@@ -210,6 +240,8 @@ export function hookSourceInlineDisplayString(source: HookSource): string {
       return 'Project'
     case 'localSettings':
       return 'Local'
+    case 'foreignSettings':
+      return 'Claude Code'
     case 'pluginHook':
       return 'Plugin'
     case 'sessionHook':
@@ -246,11 +278,14 @@ export function sortMatchersByPriority(
     const bSources = Array.from(new Set(bHooks.map(h => h.source)))
 
     // Sort by highest priority source first (lowest priority number)
-    // Plugin hooks get lowest priority (highest number)
+    // Plugin hooks get lowest priority (highest number); another agent's
+    // project settings come after ours and before plugins
     const getSourcePriority = (source: HookSource) =>
       source === 'pluginHook' || source === 'builtinHook'
         ? 999
-        : sourcePriority[source as EditableSettingSource]
+        : source === 'foreignSettings'
+          ? 500
+          : sourcePriority[source as EditableSettingSource]
 
     const aHighestPriority = Math.min(...aSources.map(getSourcePriority))
     const bHighestPriority = Math.min(...bSources.map(getSourcePriority))

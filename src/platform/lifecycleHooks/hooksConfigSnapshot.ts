@@ -1,4 +1,8 @@
 import { resetSdkInitState } from 'src/platform/bootstrap/state.js'
+import {
+  mergeHooks,
+  readForeignProjectHooks,
+} from 'src/platform/foreignConfig/hooks.js'
 import { isRestrictedToPluginOnly } from 'src/platform/settings/pluginOnlyPolicy.js'
 // Import as module object so spyOn works in tests (direct imports bypass spies)
 import * as settingsModule from 'src/platform/settings/settings.js'
@@ -48,8 +52,14 @@ function getHooksFromAllowedSources(): HooksSettings {
     return policySettings?.hooks ?? {}
   }
 
-  // Otherwise, use all hooks (merged from all sources) - backwards compatible
-  return mergedSettings.hooks ?? {}
+  // Otherwise, use all hooks (merged from all sources) - backwards compatible,
+  // then the hooks of a Claude Code project's .claude/settings*.json
+  return mergeHooks(
+    mergedSettings.hooks ?? {},
+    readForeignProjectHooks(
+      settingsModule.getSettingsRootPathForSource('projectSettings'),
+    ).map(file => file.hooks),
+  )
 }
 
 /**
