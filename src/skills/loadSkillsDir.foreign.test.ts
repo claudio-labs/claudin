@@ -368,6 +368,14 @@ describe('subagents', () => {
     ])
   })
 
+  test('between two translated agents of one name, the agent listed first in the registry wins', async () => {
+    readForeignAgents()
+    write('.opencode/agents/x.md', '---\ndescription: from opencode\n---\nBody.\n')
+    write('.qwen/agents/x.md', '---\nname: x\ndescription: from qwen\n---\nBody.\n')
+
+    expect(await activeProjectAgents()).toEqual([['x', 'from qwen']])
+  })
+
   test('a Claude Code agent\u2019s hooks are marked for Claude Code\u2019s project-dir variable', async () => {
     readForeignAgents(['claude'])
     write(

@@ -19,7 +19,10 @@ import {
 } from 'src/platform/bootstrap/state.js'
 import { claudeCodeVars, isClaudeHook } from 'src/platform/foreignConfig/claudeVars.js'
 import { mergeHooks, readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
-import { getAllHooks } from 'src/platform/lifecycleHooks/hooksSettings.js'
+import {
+  getAllHooks,
+  hookSourceDescriptionDisplayString,
+} from 'src/platform/lifecycleHooks/hooksSettings.js'
 import { execCommandHook } from 'src/platform/lifecycleHooks/runners.js'
 import { getHooksSources } from 'src/permissions/ui/trust/utils.js'
 import * as settingsModule from 'src/platform/settings/settings.js'
@@ -231,5 +234,15 @@ describe('where /hooks and the trust dialog show them', () => {
   test('the trust dialog names the file', () => {
     write('.claude/settings.json', { hooks: hooksOf('theirs.sh') })
     expect(getHooksSources()).toEqual(['.claude/settings.json'])
+  })
+
+  test('/hooks names the file a hook came from, settings.local.json included', () => {
+    write('.claude/settings.local.json', { hooks: hooksOf('local.sh') })
+    const state = { sessionHooks: new Map() } as unknown as AppState
+    const [hook] = getAllHooks(state).filter(h => h.source === 'foreignSettings')
+
+    expect(hookSourceDescriptionDisplayString(hook!.source, hook!.filePath)).toBe(
+      'Claude Code project settings (.claude/settings.local.json), read in place',
+    )
   })
 })

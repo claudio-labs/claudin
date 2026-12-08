@@ -131,6 +131,16 @@ describe('collectOpencodeInstructions', () => {
     )
   })
 
+  test('a glob without a slash matches in its own directory only, as opencode reads it', async () => {
+    const root = makeProject({
+      'opencode.json': JSON.stringify({ instructions: ['*.md'] }),
+      'TOP.md': 'top\n',
+      'docs/deep.md': 'deep\n',
+    })
+
+    expect((await collectOpencodeInstructions(root, root)).files).toEqual([join(root, 'TOP.md')])
+  })
+
   test('no config, an unreadable config, or no instructions key yields nothing', async () => {
     const none = makeProject({})
     const broken = makeProject({ 'opencode.json': '{ not json' })
