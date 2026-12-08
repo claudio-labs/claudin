@@ -13,7 +13,6 @@
  */
 
 import { z } from 'zod/v4'
-import { getIsNonInteractiveSession } from 'src/platform/bootstrap/state.js'
 import { queryHaiku } from 'src/providers/shims/claude.js'
 import type { Message } from 'src/shared/types/message.js'
 import { logForDebugging } from 'src/shared/debug.js'
@@ -101,11 +100,6 @@ export async function generateSessionTitle(
       options: {
         querySource: 'generate_session_title',
         agents: [],
-        // Reflect the actual session mode — this module is called from
-        // both the SDK print path (non-interactive) and the CCR remote
-        // session path via useRemoteSession (interactive).
-        isNonInteractiveSession: getIsNonInteractiveSession(),
-        hasAppendSystemPrompt: false,
         mcpTools: [],
       },
     })
@@ -127,4 +121,3 @@ export async function generateSessionTitle(
     return 'Claudin'
   }
 }
-

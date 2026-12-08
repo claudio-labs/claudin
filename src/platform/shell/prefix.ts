@@ -213,8 +213,6 @@ async function getCommandPrefixImpl(
         enablePromptCaching: false,
         querySource,
         agents: [],
-        isNonInteractiveSession,
-        hasAppendSystemPrompt: false,
         mcpTools: [],
       },
     })

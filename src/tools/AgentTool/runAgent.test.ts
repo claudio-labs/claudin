@@ -428,14 +428,14 @@ describe('the model, tools and options a run gets', () => {
   test('an async run is non-interactive and drops tools outside the background allowlist', async () => {
     const local = stubTool({ name: 'LocalOnlyTool', result: 'x' })
     const run = await driveAgent({ script: JUST_TEXT, tools: [plainProbe(), local] })
-    expect(run.calls[0]!.isNonInteractiveSession).toBe(true)
+    expect(run.cacheSafe!.context.options.isNonInteractiveSession).toBe(true)
     expect(run.calls[0]!.toolNames).toEqual([PROBE])
   })
 
   test("a sync run keeps such a tool and the parent's interactivity", async () => {
     const local = stubTool({ name: 'LocalOnlyTool', result: 'x' })
     const run = await driveAgent({ script: JUST_TEXT, tools: [plainProbe(), local], params: { isAsync: false } })
-    expect(run.calls[0]!.isNonInteractiveSession).toBe(false)
+    expect(run.cacheSafe!.context.options.isNonInteractiveSession).toBe(false)
     expect(run.calls[0]!.toolNames).toEqual([PROBE, 'LocalOnlyTool'])
   })
 
@@ -454,7 +454,7 @@ describe('the model, tools and options a run gets', () => {
       params: { useExactTools: true, querySource: 'agent:builtin:fork' },
     })
     expect(run.calls[0]!.toolNames).toEqual([PROBE, 'LocalOnlyTool'])
-    expect(run.calls[0]!.isNonInteractiveSession).toBe(false)
+    expect(run.cacheSafe!.context.options.isNonInteractiveSession).toBe(false)
     expect(run.calls[0]!.thinkingConfig).toEqual({ type: 'adaptive' })
     expect(run.cacheSafe!.context.options.querySource).toBe('agent:builtin:fork')
   })

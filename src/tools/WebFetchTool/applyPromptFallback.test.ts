@@ -25,7 +25,6 @@ async function runApply(markdown = 'Hello world.', signal?: AbortSignal): Promis
     markdown,
     signal ?? ctrl.signal,
     false,
-    false,
   )
 }
 

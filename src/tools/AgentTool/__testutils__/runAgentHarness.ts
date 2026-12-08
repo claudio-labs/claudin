@@ -234,7 +234,6 @@ export type ModelCall = {
   querySource: string | undefined
   model: string | undefined
   thinkingConfig: unknown
-  isNonInteractiveSession: boolean | undefined
   allowedAgentTypes: string[] | undefined
   agentId: string | undefined
 }
@@ -265,7 +264,6 @@ export function installScriptedModel(
       querySource: options.querySource as string | undefined,
       model: options.model as string | undefined,
       thinkingConfig: args.thinkingConfig,
-      isNonInteractiveSession: options.isNonInteractiveSession as boolean | undefined,
       allowedAgentTypes: options.allowedAgentTypes as string[] | undefined,
       agentId: options.agentId as string | undefined,
     })
