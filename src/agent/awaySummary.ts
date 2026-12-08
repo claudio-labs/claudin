@@ -90,8 +90,6 @@ export async function generateAwaySummary(
         getToolPermissionContext: async () => getEmptyToolPermissionContext(),
         model: getSmallFastModel(),
         toolChoice: undefined,
-        isNonInteractiveSession: false,
-        hasAppendSystemPrompt: false,
         agents: [],
         querySource: 'away_summary',
         mcpTools: [],

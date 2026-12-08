@@ -32,7 +32,6 @@ type ToolInfo = {
 export type GenerateToolUseSummaryParams = {
   tools: ToolInfo[]
   signal: AbortSignal
-  isNonInteractiveSession: boolean
   lastAssistantText?: string
 }
 
@@ -45,7 +44,6 @@ export type GenerateToolUseSummaryParams = {
 export async function generateToolUseSummary({
   tools,
   signal,
-  isNonInteractiveSession,
   lastAssistantText,
 }: GenerateToolUseSummaryParams): Promise<string | null> {
   if (tools.length === 0) {
@@ -74,8 +72,6 @@ export async function generateToolUseSummary({
         querySource: 'tool_use_summary_generation',
         enablePromptCaching: true,
         agents: [],
-        isNonInteractiveSession,
-        hasAppendSystemPrompt: false,
         mcpTools: [],
       },
     })

@@ -833,8 +833,6 @@ export const WebSearchTool = buildTool({
       options: {
         getToolPermissionContext: async () => appState.toolPermissionContext,
         model: context.options.mainLoopModel,
-        isNonInteractiveSession: context.options.isNonInteractiveSession,
-        hasAppendSystemPrompt: !!context.options.appendSystemPrompt,
         extraToolSchemas: [toolSchema],
         querySource: 'web_search_tool',
         agents: context.options.agentDefinitions.activeAgents,

@@ -167,7 +167,7 @@ test('the identity reaches the model once, from the CLI prefix block', async () 
     join(import.meta.dir, '../../providers/shims/claude/streaming.ts'),
     'utf8',
   )
-  expect(streaming).toMatch(/getCLISyspromptPrefix\(\{[^}]*\}\),\s*\.\.\.systemPrompt,/)
+  expect(streaming).toMatch(/getCLISyspromptPrefix\(\),\s*\.\.\.systemPrompt,/)
   // Same wording as DEFAULT_AGENT_PROMPT, asserted below — a subagent that
   // reads a different identity than its parent has to reconcile the two.
   expect(DEFAULT_AGENT_PROMPT).toContain('Claudin, an open-source coding agent and CLI')

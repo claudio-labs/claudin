@@ -554,8 +554,6 @@ async function* queryLoop(
                 fastMode: appState.fastMode,
               }),
               toolChoice: undefined,
-              isNonInteractiveSession:
-                toolUseContext.options.isNonInteractiveSession,
               // One hop: a request already on the fallback has none, so its
               // errors surface instead of falling back onto itself.
               fallbackModel:
@@ -567,8 +565,6 @@ async function* queryLoop(
               agents: toolUseContext.options.agentDefinitions.activeAgents,
               allowedAgentTypes:
                 toolUseContext.options.agentDefinitions.allowedAgentTypes,
-              hasAppendSystemPrompt:
-                !!toolUseContext.options.appendSystemPrompt,
               maxOutputTokensOverride,
               fetchOverride: dumpPromptsFetch,
               mcpTools: appState.mcp.tools,
@@ -1071,7 +1067,6 @@ async function* queryLoop(
       nextPendingToolUseSummary = generateToolUseSummary({
         tools: toolInfoForSummary,
         signal: toolUseContext.abortController.signal,
-        isNonInteractiveSession: toolUseContext.options.isNonInteractiveSession,
         lastAssistantText,
       })
         .then(summary => {
