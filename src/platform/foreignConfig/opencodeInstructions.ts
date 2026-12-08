@@ -88,12 +88,17 @@ function readEntries(dir: string): { config: string; entries: string[] } | null 
 
 /**
  * ripgrep matches a glob against the path it prints, so it runs from `dir`
- * over `.` for a relative pattern to match `dir`-relative paths.
+ * over `.` for a relative pattern to match `dir`-relative paths. A pattern
+ * without a slash matches at any depth in ripgrep's gitignore syntax, while
+ * opencode means it relative to `dir`, so it is anchored there; `**` keeps
+ * its own meaning.
  */
 async function expandGlob(pattern: string, dir: string): Promise<string[]> {
+  const anchored =
+    pattern.startsWith('/') || pattern.startsWith('**') ? pattern : `/${pattern}`
   try {
     const { lines } = await ripGrepWithStatus(
-      ['--files', '--hidden', '--glob', pattern],
+      ['--files', '--hidden', '--glob', anchored],
       '.',
       AbortSignal.timeout(3000),
       { cwd: dir },
