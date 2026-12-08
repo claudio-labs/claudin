@@ -103,10 +103,11 @@ describe('verbatimDirsAt', () => {
 })
 
 describe('translatedAt', () => {
-  test('returns the translated rules and commands of the enabled agents, with the warnings', () => {
+  test('returns the translated rules, skills and commands of the enabled agents, with the notes', () => {
     const { items, warnings } = translatedAt(root, ['opencode', 'cursor'])
     expect(items.map(item => [item.agent, item.kind, item.name])).toEqual([
       ['opencode', 'command', 'oc'],
+      ['cursor', 'skill', 'manual'],
       ['cursor', 'rule', 'r'],
     ])
     expect(warnings.some(w => w.includes('manual.mdc'))).toBe(true)
