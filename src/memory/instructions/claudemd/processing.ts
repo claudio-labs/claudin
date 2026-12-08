@@ -39,9 +39,10 @@ export async function processMemoryFile(
     return []
   }
 
-  // A symlink loads as the file it points at, once: a link whose original was
-  // already processed adds nothing, and a link processed first records the
-  // original's path, so the original found later is skipped as well.
+  // A symlink loads its original's content once: a link whose original was
+  // already processed adds nothing, and a link processed first marks the
+  // original as processed too, so the original found later is skipped. The
+  // entry keeps the path it was found by — /memory edits the link it knows.
   const { resolvedPath, isSymlink } = safeResolvePath(
     getFsImplementation(),
     filePath,
@@ -57,7 +58,7 @@ export async function processMemoryFile(
   }
 
   const { info: memoryFile, includePaths: resolvedIncludePaths } =
-    await safelyReadMemoryFileAsync(resolvedPath, type, resolvedPath)
+    await safelyReadMemoryFileAsync(filePath, type, resolvedPath)
   if (!memoryFile || !memoryFile.content.trim()) {
     return []
   }
@@ -85,7 +86,7 @@ export async function processMemoryFile(
       processedPaths,
       includeExternal,
       depth + 1,
-      resolvedPath, // Pass current file as parent
+      filePath, // Pass current file as parent
     )
     result.push(...includedFiles)
   }
