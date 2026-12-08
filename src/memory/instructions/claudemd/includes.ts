@@ -8,6 +8,7 @@ import type { MarkdownToken } from 'src/memory/instructions/claudemd/types.js'
 export const TEXT_FILE_EXTENSIONS = new Set([
   // Markdown and text
   '.md',
+  '.mdc',
   '.txt',
   '.text',
   // Data formats
