@@ -34,6 +34,10 @@ import {
   speaksClaudeVars,
 } from 'src/platform/foreignConfig/claudeVars.js'
 import {
+  dropShadowed,
+  type ShadowEntry,
+} from 'src/platform/foreignConfig/dedupe.js'
+import {
   clearForeignConfigCaches,
   translatedAt,
 } from 'src/platform/foreignConfig/inPlace.js'
@@ -375,8 +379,9 @@ export function clearAgentDefinitionsCache(): void {
 
 /**
  * Other agents' subagents in a format of their own (opencode, Qwen),
- * translated at each level of the project walk. A file agent of the same name
- * at the same level shadows one.
+ * translated at each level of the project walk. Of the agents one name has at
+ * one level, the file agent wins — ours, then the registry's order — and so
+ * does the agent listed first between two translated ones (`dropShadowed`).
  */
 function translatedAgents(
   cwd: string,
@@ -394,20 +399,24 @@ function translatedAgents(
       entry.level,
     ]),
   )
-  const agents: AgentDefinition[] = []
+  const candidates: ShadowEntry<AgentDefinition | null>[] = files.flatMap(file => {
+    const level = levelByDir.get(file.baseDir)
+    return level === undefined
+      ? []
+      : [
+          {
+            item: null,
+            origin: file.origin,
+            path: file.filePath,
+            level,
+            key: String(file.frontmatter['name']),
+          },
+        ]
+  })
   for (const level of getProjectLevelsUpToHome(cwd)) {
-    const taken = new Set(
-      files
-        .filter(file => levelByDir.get(file.baseDir) === level)
-        .map(file => file.frontmatter['name']),
-    )
     for (const item of translatedAt(level).items) {
       if (item.kind !== 'agent') continue
       const { frontmatter, content } = parseFrontmatter(item.markdown, item.source)
-      if (taken.has(frontmatter['name'])) {
-        logForDebugging(`[foreign-config] shadow: ${item.source}`)
-        continue
-      }
       const agent = parseAgentFromMarkdown(
         item.source,
         level,
@@ -415,10 +424,20 @@ function translatedAgents(
         content,
         'projectSettings',
       )
-      if (agent) agents.push(agent)
+      if (agent) {
+        candidates.push({
+          item: agent,
+          origin: item.agent,
+          path: item.source,
+          level,
+          key: agent.agentType,
+        })
+      }
     }
   }
-  return agents
+  return dropShadowed(candidates).kept.flatMap(entry =>
+    entry.item ? [entry.item] : [],
+  )
 }
 
 /**
