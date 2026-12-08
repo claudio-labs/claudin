@@ -22,6 +22,8 @@ import { mergeHooks, readForeignProjectHooks } from 'src/platform/foreignConfig/
 import {
   getAllHooks,
   hookSourceDescriptionDisplayString,
+  sortMatchersByPriority,
+  type IndividualHookConfig,
 } from 'src/platform/lifecycleHooks/hooksSettings.js'
 import { execCommandHook } from 'src/platform/lifecycleHooks/runners.js'
 import { getHooksSources } from 'src/permissions/ui/trust/utils.js'
@@ -244,5 +246,27 @@ describe('where /hooks and the trust dialog show them', () => {
     expect(hookSourceDescriptionDisplayString(hook!.source, hook!.filePath)).toBe(
       'Claude Code project settings (.claude/settings.local.json), read in place',
     )
+  })
+
+  test('/hooks orders their matchers after ours and before plugins', () => {
+    const hook = (matcher: string, source: IndividualHookConfig['source']): IndividualHookConfig => ({
+      event: 'PostToolUse',
+      config: { type: 'command', command: `${matcher}.sh` } as HookCommand,
+      matcher,
+      source,
+    })
+    const byMatcher = {
+      PostToolUse: {
+        Plugin: [hook('Plugin', 'pluginHook')],
+        Theirs: [hook('Theirs', 'foreignSettings')],
+        Ours: [hook('Ours', 'projectSettings')],
+      },
+    }
+
+    expect(sortMatchersByPriority(['Plugin', 'Theirs', 'Ours'], byMatcher, 'PostToolUse')).toEqual([
+      'Ours',
+      'Theirs',
+      'Plugin',
+    ])
   })
 })

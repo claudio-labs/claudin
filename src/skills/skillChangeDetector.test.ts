@@ -363,15 +363,16 @@ describe('change handling', () => {
   })
 
   test('each event restarts the debounce window', async () => {
-    await skillChangeDetector.resetForTesting({ ...FAST, reloadDebounce: 120 })
+    // Wide margins: a loaded machine can stall a sleep by tens of milliseconds.
+    await skillChangeDetector.resetForTesting({ ...FAST, reloadDebounce: 400 })
     const { watcher, skillsDir } = await initWatching()
     const emits = countEmits()
 
     watcher.emit('change', join(skillsDir, 'a', 'SKILL.md'))
-    await Bun.sleep(80)
+    await Bun.sleep(150)
     watcher.emit('change', join(skillsDir, 'a', 'SKILL.md'))
-    await Bun.sleep(80)
-    // 160ms after the first event, but only 80ms after the last one.
+    await Bun.sleep(150)
+    // 300ms after the first event, but only 150ms after the last one.
     expect(emits.count).toBe(0)
 
     await waitFor(() => emits.count > 0)

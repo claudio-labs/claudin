@@ -45,7 +45,8 @@ function getSourceSubtitle(source: SkillSource, skills: SkillCommand[]): string 
   }
   const skillsPath = getDisplayPath(getSkillsPath(source, 'skills'));
   const hasCommandsSkills = skills.some(s => s.loadedFrom === 'commands_DEPRECATED');
-  return hasCommandsSkills ? `${skillsPath}, ${getDisplayPath(getSkillsPath(source, 'commands'))}` : skillsPath;
+  const paths = hasCommandsSkills ? `${skillsPath}, ${getDisplayPath(getSkillsPath(source, 'commands'))}` : skillsPath;
+  return skills.some(s => s.foreignAgent) ? `${paths}, other agents' folders` : paths;
 }
 function getSkillListLabel(skill: SkillCommand): string {
   const leafName = skill.name.split(':').pop() ?? skill.name;

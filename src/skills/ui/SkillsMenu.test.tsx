@@ -107,4 +107,21 @@ describe('SkillsMenu text', () => {
 
     expect(out).toContain('Project skills (.claudin/skills, .claudin/commands)')
   })
+
+  test('a skill read from another agent names that agent, and its group says so', async () => {
+    const foreign = { ...skill('hello', 'projectSettings'), foreignAgent: 'claude' } as Command
+    const out = flatten(await render([skill('mine', 'projectSettings'), foreign]))
+
+    expect(out).toContain("Project skills (.claudin/skills, other agents' folders)")
+    expect(out).toMatch(/hello · Claude Code · ~?\d+ description tokens/)
+    expect(out).not.toMatch(/mine · Claude Code/)
+  })
+
+  test('the empty state says other agents\' skill folders are read too', async () => {
+    const out = flatten(await render([]))
+
+    expect(out).toContain(
+      "other agents' project skill folders (.claude/skills/, .agents/skills/…) are read too",
+    )
+  })
 })

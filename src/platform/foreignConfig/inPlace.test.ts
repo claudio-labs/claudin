@@ -182,4 +182,15 @@ describe('foreignSkillSourceDirsAt', () => {
     setForeignAgents([])
     expect(foreignSkillSourceDirsAt(root)).toEqual([])
   })
+
+  test('a file where a directory is expected is not listed', () => {
+    const bare = realpathSync(mkdtempSync(join(realpathSync(os.tmpdir()), 'foreign-bare-')))
+    try {
+      mkdirSync(join(bare, '.claude'))
+      writeFileSync(join(bare, '.claude', 'skills'), 'not a directory\n')
+      expect(foreignSkillSourceDirsAt(bare, ['claude'])).toEqual([])
+    } finally {
+      rmSync(bare, { recursive: true, force: true })
+    }
+  })
 })

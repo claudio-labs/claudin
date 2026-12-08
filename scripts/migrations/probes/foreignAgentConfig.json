@@ -13,7 +13,13 @@
     "src/memory/instructions/claudemd.symlink.test.ts",
     "src/memory/instructions/claudemd.foreign.test.ts",
     "src/skills/loadSkillsDir.foreign.test.ts",
-    "src/skills/skillChangeDetector.test.ts"
+    "src/skills/skillChangeDetector.test.ts",
+    "src/memory/instructions/claudemd.foreignScope.test.ts",
+    "src/platform/foreignConfig/report.robustness.test.ts",
+    "src/memory/ui/memoryFileSelectorPaths.symlink.test.ts",
+    "src/platform/import/collect.instructions.test.ts",
+    "src/permissions/ui/trust/utils.test.ts",
+    "src/skills/ui/SkillsMenu.test.tsx"
   ],
   "source": "src/platform/foreignConfig/inPlace.ts",
   "probes": [
@@ -161,6 +167,108 @@
       "source": "src/platform/import/translate/rules.ts",
       "find": ": { 'disable-model-invocation': true }",
       "replace": ": {}"
+    },
+    {
+      "name": "review: gemini's context.fileName may be a path",
+      "source": "src/platform/import/adapters/geminiLike.ts",
+      "find": "return name === basename(name) && name !== '.' && name !== '..' ? name : fallback",
+      "replace": "return name"
+    },
+    {
+      "name": "review: the home directory counts as a project",
+      "source": "src/platform/foreignConfig/inPlace.ts",
+      "find": "return toHome.startsWith('..') || isAbsolute(toHome)",
+      "replace": "return true"
+    },
+    {
+      "name": "review: a symlinked memory file is recorded under its target",
+      "source": "src/memory/instructions/claudemd/processing.ts",
+      "find": "await safelyReadMemoryFileAsync(filePath, type, resolvedPath)",
+      "replace": "await safelyReadMemoryFileAsync(resolvedPath, type, resolvedPath)"
+    },
+    {
+      "name": "review: /import skips every instruction file of an agent read in place",
+      "source": "src/platform/import/collect.ts",
+      "find": "  if (artifact.kind !== 'instructions') return true\n",
+      "replace": "  return true\n"
+    },
+    {
+      "name": "review: the /init report reads a dangling link",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot read ${path}: ${e}`)\n    return null",
+      "replace": "    throw e"
+    },
+    {
+      "name": "review: .cursor/rules is not watched",
+      "source": "src/platform/import/adapters/cursor.ts",
+      "find": "    watch: [join('.cursor', 'rules')],\n",
+      "replace": ""
+    },
+    {
+      "name": "design: an opencode glob is not anchored",
+      "source": "src/platform/import/adapters/opencodeInstructions.ts",
+      "find": "pattern.startsWith('/') || pattern.startsWith('**') ? pattern : `/${pattern}`",
+      "replace": "pattern"
+    },
+    {
+      "name": "design: translated agents are not shadowed by registry order",
+      "source": "src/tools/AgentTool/loadAgentsDir.ts",
+      "find": "return dropShadowed(candidates).kept.flatMap(",
+      "replace": "return candidates.flatMap("
+    },
+    {
+      "name": "design: /hooks ignores the file a hook came from",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "${filePath ?? '.claude/settings.json'}",
+      "replace": ".claude/settings.json"
+    },
+    {
+      "name": "trust: the dialog notice is empty",
+      "source": "src/permissions/ui/trust/utils.ts",
+      "find": "  return `Hooks in ${sources.join(', ')} will run shell commands here.`",
+      "replace": "  return null"
+    },
+    {
+      "name": "gap: agents shadow by file name instead of the agent's name",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": "String(file.frontmatter['name'] ?? file.filePath)",
+      "replace": "file.filePath.slice(file.baseDir.length)"
+    },
+    {
+      "name": "gap: shadowing ignores the level",
+      "source": "src/memory/instructions/markdownConfigLoader.ts",
+      "find": "level: file.source === 'projectSettings' ? (levelOf.get(file.baseDir) ?? '') : '',",
+      "replace": "level: '',"
+    },
+    {
+      "name": "gap: plugin-only mode keeps translated agents",
+      "source": "src/tools/AgentTool/loadAgentsDir.ts",
+      "find": "    !isSettingSourceEnabled('projectSettings') ||\n    isRestrictedToPluginOnly('agents')\n",
+      "replace": "    !isSettingSourceEnabled('projectSettings')\n"
+    },
+    {
+      "name": "gap: foreign hook matchers sort before ours",
+      "source": "src/platform/lifecycleHooks/hooksSettings.ts",
+      "find": "          ? 500\n",
+      "replace": "          ? -1\n"
+    },
+    {
+      "name": "gap: claudeMdExcludes does not reach translated rules",
+      "source": "src/memory/instructions/claudemd/foreignRules.ts",
+      "find": "if (processedPaths.has(normalized) || isClaudeMdExcluded(item.source, type)) {",
+      "replace": "if (processedPaths.has(normalized)) {"
+    },
+    {
+      "name": "gap: a file named like a skill dir is listed",
+      "source": "src/platform/foreignConfig/inPlace.ts",
+      "find": "    .filter(isDirectory)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "gap: /skills drops the agent tag",
+      "source": "src/skills/ui/SkillsMenu.tsx",
+      "find": "{foreignAgent ? ` · ${foreignAgent}` : \"\"}",
+      "replace": ""
     }
   ]
 }

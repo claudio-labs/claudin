@@ -25,7 +25,12 @@ import {
   claudeCodeVars,
   isClaudeHook,
 } from 'src/platform/foreignConfig/claudeVars.js'
+import { loadMarkdownFilesForSubdir } from 'src/memory/instructions/markdownConfigLoader.js'
 import * as settingsModule from 'src/platform/settings/settings.js'
+import {
+  resetSettingsCache,
+  setCachedSettingsForSource,
+} from 'src/platform/settings/settingsCache.js'
 import type { Command } from 'src/shared/types/command.js'
 import {
   addSkillDirectories,
@@ -387,5 +392,34 @@ describe('subagents', () => {
     const { activeAgents } = await getAgentDefinitionsWithOverrides(project)
     const hook = activeAgents.find(a => a.agentType === 'h')?.hooks?.Stop?.[0]?.hooks[0]
     expect(hook && isClaudeHook(hook)).toBe(true)
+  })
+
+  test('ours shadows by the agent\u2019s name, not its file name', async () => {
+    readForeignAgents()
+    write('.claudin/agents/ours.md', '---\nname: rev\ndescription: ours\n---\nOurs.\n')
+    write('.claude/agents/theirs.md', '---\nname: rev\ndescription: theirs\n---\nTheirs.\n')
+
+    expect(await activeProjectAgents()).toEqual([['rev', 'ours']])
+  })
+
+  test('a foreign agent at another level is not shadowed by ours', async () => {
+    readForeignAgents()
+    write('.claudin/agents/rev.md', '---\nname: rev\ndescription: ours\n---\nOurs.\n')
+    write('sub/.claude/agents/rev.md', '---\nname: rev\ndescription: theirs\n---\nTheirs.\n')
+
+    loadMarkdownFilesForSubdir.cache?.clear?.()
+    const files = await loadMarkdownFilesForSubdir('agents', join(project, 'sub'))
+    expect(files.map(f => f.content.trim()).sort()).toEqual(['Ours.', 'Theirs.'])
+  })
+
+  test('strictPluginOnlyCustomization drops translated agents as it drops ours', async () => {
+    readForeignAgents()
+    write('.opencode/agents/oa.md', '---\ndescription: opencode agent\n---\nBody.\n')
+    setCachedSettingsForSource('policySettings', { strictPluginOnlyCustomization: ['agents'] })
+    try {
+      expect(await activeProjectAgents()).toEqual([])
+    } finally {
+      resetSettingsCache()
+    }
   })
 })

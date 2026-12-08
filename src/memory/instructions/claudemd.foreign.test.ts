@@ -48,9 +48,10 @@ function link(relative: string, target: string): string {
   return path
 }
 
-function readForeignAgents(foreignAgents: string[]): void {
+function readForeignAgents(foreignAgents: string[], extra: Record<string, unknown> = {}): void {
   settingsSpy = spyOn(settingsModule, 'getInitialSettings').mockReturnValue({
     foreignAgents,
+    ...extra,
   } as never)
   clearMemoryFileCaches()
 }
@@ -198,6 +199,14 @@ describe('Cursor rules (.cursor/rules/*.mdc), translated', () => {
 
     expect((await eagerUnderProject()).map(f => f.path)).toEqual([imported])
   })
+
+  test('claudeMdExcludes leaves a translated rule out', async () => {
+    readForeignAgents(['cursor'], { claudeMdExcludes: ['**/.cursor/rules/skip.mdc'] })
+    const kept = write('.cursor/rules/keep.mdc', '---\nalwaysApply: true\n---\nKeep.\n')
+    write('.cursor/rules/skip.mdc', '---\nalwaysApply: true\n---\nSkip.\n')
+
+    expect((await eagerUnderProject()).map(f => f.path)).toEqual([kept])
+  })
 })
 
 describe('opencode instructions (opencode.json)', () => {
@@ -249,7 +258,23 @@ describe('instruction files of other agents', () => {
     expect((await eagerUnderProject()).map(f => f.path)).toEqual([gemini])
   })
 
-  test('.claude/CLAUDE.md linked to AGENTS.md is the same file, loaded once', async () => {
+  test('QWEN.md loads when it is the only one', async () => {
+    readForeignAgents(['qwen'])
+    const qwen = write('QWEN.md', '# Qwen\n')
+
+    expect((await eagerUnderProject()).map(f => f.path)).toEqual([qwen])
+  })
+
+  test("gemini's context.fileName names the file it loads", async () => {
+    readForeignAgents(['gemini'])
+    write('.gemini/settings.json', JSON.stringify({ context: { fileName: 'HOUSE.md' } }))
+    write('GEMINI.md', '# Not this one\n')
+    const house = write('HOUSE.md', '# House rules\n')
+
+    expect((await eagerUnderProject()).map(f => f.path)).toEqual([house])
+  })
+
+  test('.claudin/CLAUDE.md linked to AGENTS.md is the same file, loaded once', async () => {
     readForeignAgents(['claude'])
     const agents = write('AGENTS.md', '# Shared\n')
     link('.claudin/CLAUDE.md', '../AGENTS.md')
