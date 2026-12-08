@@ -120,4 +120,8 @@ export const kimiAdapter: ForeignAgentAdapter = {
 
     return mergePlans(plans)
   },
+  project: {
+    verbatim: {},
+    translated: () => emptyPlan(),
+  },
 }

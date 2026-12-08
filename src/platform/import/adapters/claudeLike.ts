@@ -160,6 +160,16 @@ export function buildClaudeLikeAdapter(
 
       return mergePlans(plans)
     },
+    project: {
+      verbatim: {
+        rules: [join(spec.projectDirName, 'rules')],
+        skills: [join(spec.projectDirName, 'skills')],
+        commands: [join(spec.projectDirName, 'commands')],
+        agents: [join(spec.projectDirName, 'agents')],
+      },
+      translated: () => emptyPlan(),
+      instructionFile: dir => join(dir, spec.projectDirName, 'CLAUDE.md'),
+    },
   }
 }
 

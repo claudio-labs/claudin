@@ -132,6 +132,10 @@ function surfacePlans(target: CollectorTarget, root: string): ImportPlan[] {
   ]
 }
 
+function translatedAt(target: CollectorTarget, dir: string): ImportPlan {
+  return mergePlans(surfacePlans(target, join(dir, '.opencode')))
+}
+
 export const opencodeAdapter: ForeignAgentAdapter = {
   id: 'opencode',
   label: 'opencode',
@@ -154,7 +158,13 @@ export const opencodeAdapter: ForeignAgentAdapter = {
       ...configPlans(userTarget, readConfig(userRoot)),
       ...surfacePlans(userTarget, userRoot),
       ...configPlans(projectTarget, readConfig(ctx.cwd)),
-      ...surfacePlans(projectTarget, join(ctx.cwd, '.opencode')),
+      translatedAt(projectTarget, ctx.cwd),
     ])
+  },
+  // `.agents/skills` is the vendor-neutral Agent Skills directory, which
+  // opencode reads beside its own.
+  project: {
+    verbatim: { skills: [join('.opencode', 'skills'), join('.agents', 'skills')] },
+    translated: translatedAt,
   },
 }

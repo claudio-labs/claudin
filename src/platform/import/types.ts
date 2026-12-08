@@ -8,17 +8,22 @@
  * except to name it in the report.
  */
 import type { McpServerConfig } from 'src/mcp/types.js'
+import type { CollectorTarget } from 'src/platform/import/collectors.js'
 import type { ProviderProfileInput } from 'src/providers/presets/providerProfiles.js'
 
-export type ForeignAgentId =
-  | 'claude'
-  | 'openclaude'
-  | 'codex'
-  | 'gemini'
-  | 'qwen'
-  | 'opencode'
-  | 'kimi'
-  | 'cursor'
+/** Every agent `/import` knows, in the order `registry.ts` lists them. */
+export const FOREIGN_AGENT_IDS = [
+  'claude',
+  'openclaude',
+  'codex',
+  'gemini',
+  'qwen',
+  'opencode',
+  'kimi',
+  'cursor',
+] as const
+
+export type ForeignAgentId = (typeof FOREIGN_AGENT_IDS)[number]
 
 /**
  * Where an artifact came from and where it lands. `user` is `~/.claudin`,
@@ -113,6 +118,27 @@ export type ProbePath = {
   scope: ImportScope
 }
 
+/** The surfaces a project holds that Claudin also loads from `.claudin/`. */
+export type ForeignSurface = 'rules' | 'skills' | 'commands' | 'agents'
+
+/**
+ * What an agent keeps inside one project directory. `/import` reads it at the
+ * project root; reading in place reads it at every directory of the project
+ * walk, which is why everything here takes the directory instead of `ctx.cwd`.
+ */
+export type ProjectSurfaces = {
+  /**
+   * Directories, relative to the project directory, already in Claudin's own
+   * format. They are read exactly as `.claudin/<surface>` is, so nesting,
+   * symlinks and `paths:` frontmatter behave the same.
+   */
+  verbatim: Partial<Record<ForeignSurface, readonly string[]>>
+  /** The surfaces that need a translator, translated. Empty when none do. */
+  translated: (target: CollectorTarget, dir: string) => ImportPlan
+  /** The agent's root instruction file in `dir`, whether or not it exists. */
+  instructionFile?: (dir: string) => string
+}
+
 /**
  * An adapter is a table entry, not a class. Adding a ninth agent means adding
  * one of these and one line in `registry.ts`; nothing else in the slice needs
@@ -129,6 +155,7 @@ export type ForeignAgentAdapter = {
    */
   probePaths: (ctx: CollectContext) => ProbePath[]
   collect: (ctx: CollectContext) => Promise<ImportPlan>
+  project: ProjectSurfaces
 }
 
 export type DetectedAgent = {

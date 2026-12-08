@@ -137,4 +137,8 @@ export const codexAdapter: ForeignAgentAdapter = {
 
     return mergePlans(plans)
   },
+  project: {
+    verbatim: { skills: [join('.codex', 'skills')] },
+    translated: () => emptyPlan(),
+  },
 }

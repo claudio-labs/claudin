@@ -131,6 +131,24 @@ function settingsPlans(
 export function buildGeminiLikeAdapter(
   spec: GeminiLikeSpec,
 ): ForeignAgentAdapter {
+  const translatedAt = (target: CollectorTarget, dir: string): ImportPlan => {
+    const agentDir = join(dir, spec.dirName)
+    const plans = [
+      collectTomlCommands(target, join(agentDir, 'commands')),
+      collectMarkdownCommands(
+        target,
+        join(agentDir, 'commands'),
+        QWEN_COMMAND_DIALECT,
+      ),
+    ]
+    if (spec.hasAgents) {
+      plans.push(
+        collectAgents(target, join(agentDir, 'agents'), QWEN_AGENT_DIALECT),
+      )
+    }
+    return mergePlans(plans)
+  }
+
   return {
     id: spec.id,
     label: spec.label,
@@ -191,23 +209,7 @@ export function buildGeminiLikeAdapter(
           project.warning,
         ),
       )
-      plans.push(collectTomlCommands(projectTarget, join(projectDir, 'commands')))
-      plans.push(
-        collectMarkdownCommands(
-          projectTarget,
-          join(projectDir, 'commands'),
-          QWEN_COMMAND_DIALECT,
-        ),
-      )
-      if (spec.hasAgents) {
-        plans.push(
-          collectAgents(
-            projectTarget,
-            join(projectDir, 'agents'),
-            QWEN_AGENT_DIALECT,
-          ),
-        )
-      }
+      plans.push(translatedAt(projectTarget, ctx.cwd))
       // The project memory file sits at the project ROOT, not inside the
       // agent's directory — GEMINI.md beside AGENTS.md rather than under
       // .gemini/.
@@ -218,6 +220,18 @@ export function buildGeminiLikeAdapter(
       plans.push(collectInstructions(projectTarget, join(ctx.cwd, projectMemory)))
 
       return mergePlans(plans)
+    },
+    project: {
+      verbatim: spec.hasSkills ? { skills: [join(spec.dirName, 'skills')] } : {},
+      translated: translatedAt,
+      instructionFile: dir =>
+        join(
+          dir,
+          memoryFileName(
+            readSettings(join(dir, spec.dirName, 'settings.json')).settings,
+            spec.defaultMemoryFile,
+          ),
+        ),
     },
   }
 }

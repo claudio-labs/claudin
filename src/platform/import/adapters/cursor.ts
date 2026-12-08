@@ -42,6 +42,10 @@ function mcpPlan(target: CollectorTarget, path: string): ImportPlan {
   return collectMcpServers(target, path, servers, translateCursorServer)
 }
 
+function translatedAt(target: CollectorTarget, dir: string): ImportPlan {
+  return collectCursorRules(target, join(dir, '.cursor', 'rules'))
+}
+
 export const cursorAdapter: ForeignAgentAdapter = {
   id: 'cursor',
   label: 'Cursor',
@@ -64,7 +68,7 @@ export const cursorAdapter: ForeignAgentAdapter = {
     return mergePlans([
       mcpPlan(userTarget, join(home, 'mcp.json')),
       mcpPlan(projectTarget, join(projectCursor, 'mcp.json')),
-      collectCursorRules(projectTarget, join(projectCursor, 'rules')),
+      translatedAt(projectTarget, ctx.cwd),
       cliConfig.ok
         ? reportUnimportablePermissions(
             'cursor',
@@ -74,5 +78,9 @@ export const cursorAdapter: ForeignAgentAdapter = {
           )
         : emptyPlan(),
     ])
+  },
+  project: {
+    verbatim: {},
+    translated: translatedAt,
   },
 }
