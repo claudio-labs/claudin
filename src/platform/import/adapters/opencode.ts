@@ -166,5 +166,6 @@ export const opencodeAdapter: ForeignAgentAdapter = {
   project: {
     verbatim: { skills: [join('.opencode', 'skills'), join('.agents', 'skills')] },
     translated: translatedAt,
+    watch: [...COMMAND_DIRS, ...AGENT_DIRS].map(name => join('.opencode', name)),
   },
 }

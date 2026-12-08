@@ -6,6 +6,7 @@ import { dirname, join } from 'path'
 import {
   clearForeignConfigCaches,
   foreignInstructionFiles,
+  foreignSkillSourceDirsAt,
   getEnabledForeignAgents,
   translatedAt,
   verbatimDirsAt,
@@ -140,5 +141,21 @@ describe('foreignInstructionFiles', () => {
   test('reads the setting when no list is passed', () => {
     setForeignAgents([])
     expect(foreignInstructionFiles(root)).toEqual([])
+  })
+})
+
+describe('foreignSkillSourceDirsAt', () => {
+  test('lists the skill and command directories, read in place or translated', () => {
+    expect(foreignSkillSourceDirsAt(root, ['claude', 'opencode', 'gemini'])).toEqual([
+      join(root, '.claude/skills'),
+      join(root, '.opencode/skills'),
+      join(root, '.agents/skills'),
+      join(root, '.opencode/commands'),
+    ])
+  })
+
+  test('reads the setting when no list is passed', () => {
+    setForeignAgents([])
+    expect(foreignSkillSourceDirsAt(root)).toEqual([])
   })
 })

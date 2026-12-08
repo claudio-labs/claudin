@@ -46,8 +46,10 @@ import { isPathGitignored } from 'src/vcs/git/gitignore.js'
 import { logError } from 'src/shared/log.js'
 import {
   extractDescriptionFromMarkdown,
-  getProjectDirsUpToHome,
+  getProjectDirEntriesUpToHome,
+  getProjectLevelsUpToHome,
   loadMarkdownFilesForSubdir,
+  markdownHash,
   type MarkdownFile,
   parseSlashCommandToolsFromFrontmatter,
 } from 'src/memory/instructions/markdownConfigLoader.js'
@@ -61,6 +63,22 @@ import { HooksSchema, type HooksSettings } from 'src/platform/settings/types.js'
 import { createSignal } from 'src/shared/signal.js'
 import { registerMCPSkillBuilders } from 'src/skills/mcpSkillBuilders.js'
 import { nameScopedSkills, scopedSkillKey, type ScopedSkill } from 'src/skills/scopedSkills.js'
+import {
+  markClaudeHooks,
+  speaksClaudeVars,
+  translateClaudeSkillVars,
+} from 'src/platform/foreignConfig/claudeVars.js'
+import {
+  contentHash,
+  dedupeForeign,
+  dropShadowed,
+} from 'src/platform/foreignConfig/dedupe.js'
+import {
+  clearForeignConfigCaches,
+  translatedAt,
+  verbatimDirsAt,
+  type Origin,
+} from 'src/platform/foreignConfig/inPlace.js'
 
 export type LoadedFrom =
   | 'commands_DEPRECATED'
@@ -125,6 +143,38 @@ async function getFileIdentity(filePath: string): Promise<string | null> {
 type SkillWithPath = {
   skill: Command
   filePath: string
+  /** The agent whose directory it was read from in place; absent for ours. */
+  origin?: Origin
+  /** The project directory it belongs to; absent outside the project walk. */
+  level?: string
+  /** A digest of what it was read from, for the copy check. */
+  hash?: string
+}
+
+/**
+ * What reading a skill or command from another agent's directory changes:
+ * it is tagged with the agent, and a Claude Code file gets its variable names
+ * translated and its hooks run with Claude Code's project-dir variable
+ * (`claudeVars.ts`).
+ */
+function inPlaceAdjustments(
+  origin: Origin,
+  markdownContent: string,
+  hooks: HooksSettings | undefined,
+): {
+  markdownContent: string
+  hooks: HooksSettings | undefined
+  foreignAgent?: string
+} {
+  if (!origin) return { markdownContent, hooks }
+  if (!speaksClaudeVars(origin)) {
+    return { markdownContent, hooks, foreignAgent: origin }
+  }
+  return {
+    markdownContent: translateClaudeSkillVars(markdownContent),
+    hooks: hooks && markClaudeHooks(hooks),
+    foreignAgent: origin,
+  }
 }
 
 /**
@@ -294,6 +344,7 @@ export function createSkillCommand({
   paths,
   effort,
   shell,
+  foreignAgent,
 }: {
   skillName: string
   displayName: string | undefined
@@ -318,6 +369,7 @@ export function createSkillCommand({
   paths: string[] | undefined
   effort: EffortValue | undefined
   shell: FrontmatterShell | undefined
+  foreignAgent?: string
 }): Command {
   // Security: an MCP skill is written by a remote server. Its `allowed-tools`
   // would be granted without a prompt for the rest of the turn, and its
@@ -351,6 +403,7 @@ export function createSkillCommand({
     loadedFrom,
     hooks: isRemote ? undefined : hooks,
     skillRoot: baseDir,
+    ...(foreignAgent ? { foreignAgent } : {}),
     async getPromptForCommand(args, toolUseContext) {
       let finalContent = baseDir
         ? `Base directory for this skill: ${baseDir}\n\n${markdownContent}`
@@ -516,6 +569,8 @@ export async function findSkillMarkdownFiles(basePath: string): Promise<string[]
 async function loadSkillsFromSkillsDir(
   basePath: string,
   source: SettingSource,
+  origin?: Origin,
+  level?: string,
 ): Promise<SkillWithPath[]> {
   const fs = getFsImplementation()
   const skillFiles = await findSkillMarkdownFiles(basePath)
@@ -555,14 +610,17 @@ async function loadSkillsFromSkillsDir(
         return {
           skill: createSkillCommand({
             ...parsed,
+            ...inPlaceAdjustments(origin, markdownContent, parsed.hooks),
             skillName,
-            markdownContent,
             source,
             baseDir: skillDirPath,
             loadedFrom: 'skills',
             paths,
           }),
           filePath: skillFilePath,
+          origin,
+          level,
+          hash: contentHash(content),
         }
       } catch (error) {
         logError(error)
@@ -664,6 +722,12 @@ async function loadSkillsFromCommandsDir(
   try {
     const markdownFiles = await loadMarkdownFilesForSubdir('commands', cwd)
     const processedFiles = transformSkillFiles(markdownFiles)
+    const levelByDir = new Map(
+      getProjectDirEntriesUpToHome('commands', cwd).map(entry => [
+        entry.path,
+        entry.level,
+      ]),
+    )
 
     const skills: SkillWithPath[] = []
 
@@ -673,6 +737,7 @@ async function loadSkillsFromCommandsDir(
       frontmatter,
       content,
       source,
+      origin,
     } of processedFiles) {
       try {
         const isSkillFormat = isSkillFile(filePath)
@@ -695,26 +760,80 @@ async function loadSkillsFromCommandsDir(
         skills.push({
           skill: createSkillCommand({
             ...parsed,
+            ...inPlaceAdjustments(origin, content, parsed.hooks),
             skillName: cmdName,
             displayName: undefined,
-            markdownContent: content,
             source,
             baseDir: skillDirectory,
             loadedFrom: 'commands_DEPRECATED',
             paths: undefined,
           }),
           filePath,
+          origin,
+          level: levelByDir.get(baseDir),
+          hash: markdownHash(frontmatter, content),
         })
       } catch (error) {
         logError(error)
       }
     }
 
-    return skills
+    return [...skills, ...translatedCommands(cwd, skills)]
   } catch (error) {
     logError(error)
     return []
   }
+}
+
+/**
+ * Other agents' commands in a format of their own (opencode, Gemini, Qwen),
+ * translated at each level of the project walk. A command a file at the same
+ * level already defines wins, so these only fill names nothing else has.
+ */
+function translatedCommands(
+  cwd: string,
+  fromFiles: readonly SkillWithPath[],
+): SkillWithPath[] {
+  if (!isSettingSourceEnabled('projectSettings')) return []
+  const takenAt = (level: string, name: string): boolean =>
+    fromFiles.some(
+      entry => entry.skill.name === name && entry.level === level,
+    )
+
+  const skills: SkillWithPath[] = []
+  for (const level of getProjectLevelsUpToHome(cwd)) {
+    for (const item of translatedAt(level).items) {
+      if (item.kind !== 'command') continue
+      if (takenAt(level, item.name)) {
+        logForDebugging(`[foreign-config] shadow: ${item.source}`)
+        continue
+      }
+      const { frontmatter, content } = parseFrontmatter(item.markdown, item.source)
+      const parsed = parseSkillFrontmatterFields(
+        frontmatter,
+        content,
+        item.name,
+        'Custom command',
+      )
+      skills.push({
+        skill: createSkillCommand({
+          ...parsed,
+          ...inPlaceAdjustments(item.agent, content, parsed.hooks),
+          skillName: item.name,
+          displayName: undefined,
+          source: 'projectSettings',
+          baseDir: undefined,
+          loadedFrom: 'commands_DEPRECATED',
+          paths: undefined,
+        }),
+        filePath: item.source,
+        origin: item.agent,
+        level,
+        hash: markdownHash(frontmatter, content),
+      })
+    }
+  }
+  return skills
 }
 
 /**
@@ -734,14 +853,33 @@ export const getSkillDirCommands = memoize(
   async (cwd: string): Promise<Command[]> => {
     const userSkillsDir = join(getClaudinConfigHomeDir(), 'skills')
     const managedSkillsDir = join(getManagedFilePath(), '.claudin', 'skills')
-    const projectSkillsDirs = getProjectDirsUpToHome('skills', cwd)
+    const projectSkillsDirs = getProjectDirEntriesUpToHome('skills', cwd)
 
     logForDebugging(
-      `Loading skills from: managed=${managedSkillsDir}, user=${userSkillsDir}, project=[${projectSkillsDirs.join(', ')}]`,
+      `Loading skills from: managed=${managedSkillsDir}, user=${userSkillsDir}, project=[${projectSkillsDirs.map(dir => dir.path).join(', ')}]`,
     )
 
     // Load from additional directories (--add-dir)
     const additionalDirs = getAdditionalDirectoriesForClaudeMd()
+    const loadAdditionalDir = async (dir: string): Promise<SkillWithPath[]> => {
+      const nested = await Promise.all([
+        loadSkillsFromSkillsDir(
+          join(dir, '.claudin', 'skills'),
+          'projectSettings',
+          undefined,
+          dir,
+        ),
+        ...verbatimDirsAt(dir, 'skills').map(foreign =>
+          loadSkillsFromSkillsDir(
+            foreign.path,
+            'projectSettings',
+            foreign.origin,
+            dir,
+          ),
+        ),
+      ])
+      return nested.flat()
+    }
     const skillsLocked = isRestrictedToPluginOnly('skills')
     const projectSettingsEnabled =
       isSettingSourceEnabled('projectSettings') && !skillsLocked
@@ -758,12 +896,7 @@ export const getSkillDirCommands = memoize(
         return []
       }
       const additionalSkillsNested = await Promise.all(
-        additionalDirs.map(dir =>
-          loadSkillsFromSkillsDir(
-            join(dir, '.claudin', 'skills'),
-            'projectSettings',
-          ),
-        ),
+        additionalDirs.map(loadAdditionalDir),
       )
       // No dedup needed — explicit dirs, user controls uniqueness.
       return additionalSkillsNested.flat().map(s => s.skill)
@@ -787,19 +920,17 @@ export const getSkillDirCommands = memoize(
       projectSettingsEnabled
         ? Promise.all(
             projectSkillsDirs.map(dir =>
-              loadSkillsFromSkillsDir(dir, 'projectSettings'),
+              loadSkillsFromSkillsDir(
+                dir.path,
+                'projectSettings',
+                dir.origin,
+                dir.level,
+              ),
             ),
           )
         : Promise.resolve([]),
       projectSettingsEnabled
-        ? Promise.all(
-            additionalDirs.map(dir =>
-              loadSkillsFromSkillsDir(
-                join(dir, '.claudin', 'skills'),
-                'projectSettings',
-              ),
-            ),
-          )
+        ? Promise.all(additionalDirs.map(loadAdditionalDir))
         : Promise.resolve([]),
       // Legacy commands-as-skills goes through markdownConfigLoader with
       // subdir='commands', which our agents-only guard there skips. Block
@@ -809,7 +940,7 @@ export const getSkillDirCommands = memoize(
     ])
 
     // Flatten and combine all skills
-    const allSkillsWithPaths = [
+    const combined = [
       ...managedSkills,
       ...userSkills,
       ...projectSkillsNested.flat(),
@@ -820,19 +951,33 @@ export const getSkillDirCommands = memoize(
     // Deduplicate by resolved path (handles symlinks and duplicate parent directories)
     // Pre-compute file identities in parallel (realpath calls are independent),
     // then dedup synchronously (order-dependent first-wins)
-    const fileIds = await Promise.all(
-      allSkillsWithPaths.map(({ skill, filePath }) =>
+    const combinedIds = await Promise.all(
+      combined.map(({ skill, filePath }) =>
         skill.type === 'prompt'
           ? getFileIdentity(filePath)
           : Promise.resolve(null),
       ),
     )
 
+    // A link or copy of a skill kept for another agent loads once, as its
+    // original (dedupe.ts); a project with only .claudin/ is untouched.
+    const { kept } = dedupeForeign(
+      combined.map((entry, i) => ({
+        item: { entry, fileId: combinedIds[i] ?? null },
+        origin: entry.origin,
+        path: entry.filePath,
+        identity: combinedIds[i] ?? null,
+        hash: entry.hash ?? null,
+      })),
+    )
+    const allSkillsWithPaths = kept.map(({ item }) => item.entry)
+    const fileIds = kept.map(({ item }) => item.fileId)
+
     const seenFileIds = new Map<
       string,
       SettingSource | 'builtin' | 'mcp' | 'plugin' | 'bundled'
     >()
-    const deduplicatedSkills: Command[] = []
+    const deduplicatedEntries: SkillWithPath[] = []
 
     for (let i = 0; i < allSkillsWithPaths.length; i++) {
       const entry = allSkillsWithPaths[i]
@@ -841,7 +986,7 @@ export const getSkillDirCommands = memoize(
 
       const fileId = fileIds[i]
       if (fileId === null || fileId === undefined) {
-        deduplicatedSkills.push(skill)
+        deduplicatedEntries.push(entry)
         continue
       }
 
@@ -854,11 +999,22 @@ export const getSkillDirCommands = memoize(
       }
 
       seenFileIds.set(fileId, skill.source)
-      deduplicatedSkills.push(skill)
+      deduplicatedEntries.push(entry)
     }
 
-    const duplicatesRemoved =
-      allSkillsWithPaths.length - deduplicatedSkills.length
+    // Ours shadows another agent's skill of the same name at the same level.
+    const deduplicatedSkills = dropShadowed(
+      deduplicatedEntries.map(entry => ({
+        item: entry.skill,
+        origin: entry.origin,
+        path: entry.filePath,
+        // Outside the project walk nothing is foreign, so nothing is shadowed.
+        level: entry.level ?? '\0outside',
+        key: entry.skill.name,
+      })),
+    ).kept.map(({ item }) => item)
+
+    const duplicatesRemoved = combined.length - deduplicatedSkills.length
     if (duplicatesRemoved > 0) {
       logForDebugging(`Deduplicated ${duplicatesRemoved} skills (same file)`)
     }
@@ -901,6 +1057,7 @@ export const getSkillDirCommands = memoize(
 export function clearSkillCaches() {
   getSkillDirCommands.cache?.clear?.()
   loadMarkdownFilesForSubdir.cache?.clear?.()
+  clearForeignConfigCaches()
   conditionalSkills.clear()
   activatedConditionalSkillNames.clear()
 }
@@ -970,31 +1127,34 @@ export async function discoverSkillDirsForPaths(
     // CWD-level skills are already loaded at startup, so we only discover nested ones
     // Use prefix+separator check to avoid matching /project-backup when cwd is /project
     while (currentDir.startsWith(resolvedCwd + pathSep)) {
-      const skillDir = join(currentDir, '.claudin', 'skills')
-
-      // Skip if we've already checked this path (hit or miss) — avoids
-      // repeating the same failed stat on every Read/Write/Edit call when
-      // the directory doesn't exist (the common case).
-      if (!dynamicSkillDirs.has(skillDir)) {
+      // Ours first, then the skill directories other agents keep here.
+      const candidates = [
+        join(currentDir, '.claudin', 'skills'),
+        ...verbatimDirsAt(currentDir, 'skills').map(dir => dir.path),
+      ]
+      for (const skillDir of candidates) {
+        // Skip if we've already checked this path (hit or miss) — avoids
+        // repeating the same failed stat on every Read/Write/Edit call when
+        // the directory doesn't exist (the common case).
+        if (dynamicSkillDirs.has(skillDir)) continue
         dynamicSkillDirs.add(skillDir)
         try {
           await fs.stat(skillDir)
-          // Skills dir exists. Before loading, check if the containing dir
-          // is gitignored — blocks e.g. node_modules/pkg/.claudin/skills from
-          // loading silently. `git check-ignore` handles nested .gitignore,
-          // .git/info/exclude, and global gitignore. Fails open outside a
-          // git repo (exit 128 → false); the invocation-time trust dialog
-          // is the actual security boundary.
-          if (await isPathGitignored(currentDir, resolvedCwd)) {
-            logForDebugging(
-              `[skills] Skipped gitignored skills dir: ${skillDir}`,
-            )
-            continue
-          }
-          newDirs.push(skillDir)
         } catch {
           // Directory doesn't exist — already recorded above, continue
+          continue
         }
+        // Skills dir exists. Before loading, check if the containing dir
+        // is gitignored — blocks e.g. node_modules/pkg/.claudin/skills from
+        // loading silently. `git check-ignore` handles nested .gitignore,
+        // .git/info/exclude, and global gitignore. Fails open outside a
+        // git repo (exit 128 → false); the invocation-time trust dialog
+        // is the actual security boundary.
+        if (await isPathGitignored(currentDir, resolvedCwd)) {
+          logForDebugging(`[skills] Skipped gitignored skills dir: ${skillDir}`)
+          continue
+        }
+        newDirs.push(skillDir)
       }
 
       // Move to parent
@@ -1032,14 +1192,30 @@ export async function addSkillDirectories(dirs: string[]): Promise<void> {
 
   // Load skills from all directories
   const loadedSkills = await Promise.all(
-    dirs.map(dir => loadSkillsFromSkillsDir(dir, 'projectSettings')),
+    dirs.map(skillsDir => {
+      const dir = dirname(dirname(skillsDir))
+      const origin = verbatimDirsAt(dir, 'skills').find(
+        foreign => foreign.path === skillsDir,
+      )?.origin
+      return loadSkillsFromSkillsDir(skillsDir, 'projectSettings', origin, dir)
+    }),
   )
 
   for (const [i, skillsDir] of dirs.entries()) {
     const dir = dirname(dirname(skillsDir))
     for (const { skill } of loadedSkills[i] ?? []) {
       if (skill.type === 'prompt') {
-        dynamicSkills.set(scopedSkillKey({ skill, dir }), { skill, dir })
+        const key = scopedSkillKey({ skill, dir })
+        // Ours shadows another agent's skill of the same name in this directory.
+        const existing = dynamicSkills.get(key)?.skill
+        if (
+          skill.foreignAgent &&
+          existing?.type === 'prompt' &&
+          !existing.foreignAgent
+        ) {
+          continue
+        }
+        dynamicSkills.set(key, { skill, dir })
       }
     }
   }

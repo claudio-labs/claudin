@@ -15,14 +15,30 @@ import {
   parseEffortValue,
 } from 'src/providers/effort/effort.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
-import { parsePositiveIntFromFrontmatter } from 'src/shared/frontmatterParser.js'
+import {
+  parseFrontmatter,
+  parsePositiveIntFromFrontmatter,
+} from 'src/shared/frontmatterParser.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { logError } from 'src/shared/log.js'
 import {
+  getProjectDirEntriesUpToHome,
+  getProjectLevelsUpToHome,
   loadMarkdownFilesForSubdir,
+  type MarkdownFile,
   parseAgentToolsFromFrontmatter,
   parseSlashCommandToolsFromFrontmatter,
 } from 'src/memory/instructions/markdownConfigLoader.js'
+import {
+  markClaudeHooks,
+  speaksClaudeVars,
+} from 'src/platform/foreignConfig/claudeVars.js'
+import {
+  clearForeignConfigCaches,
+  translatedAt,
+} from 'src/platform/foreignConfig/inPlace.js'
+import { isSettingSourceEnabled } from 'src/platform/settings/constants.js'
+import { isRestrictedToPluginOnly } from 'src/platform/settings/pluginOnlyPolicy.js'
 import {
   PERMISSION_MODES,
   type PermissionMode,
@@ -275,8 +291,8 @@ export const getAgentDefinitionsWithOverrides = memoize(
       const markdownFiles = await loadMarkdownFilesForSubdir('agents', cwd)
 
       const failedFiles: Array<{ path: string; error: string }> = []
-      const customAgents = markdownFiles
-        .map(({ filePath, baseDir, frontmatter, content, source }) => {
+      const fileAgents = markdownFiles
+        .map(({ filePath, baseDir, frontmatter, content, source, origin }) => {
           const agent = parseAgentFromMarkdown(
             filePath,
             baseDir,
@@ -298,9 +314,18 @@ export const getAgentDefinitionsWithOverrides = memoize(
             )
             return null
           }
+          if (speaksClaudeVars(origin) && agent.hooks) {
+            markClaudeHooks(agent.hooks)
+          }
           return agent
         })
         .filter(agent => agent !== null)
+      // Translated agents go first: a file agent of the same name, ours or
+      // another agent's own format, is the one that stays active.
+      const customAgents = [
+        ...translatedAgents(cwd, markdownFiles),
+        ...fileAgents,
+      ]
 
       const pluginAgents = await loadPluginAgents()
 
@@ -345,6 +370,55 @@ export const getAgentDefinitionsWithOverrides = memoize(
 export function clearAgentDefinitionsCache(): void {
   getAgentDefinitionsWithOverrides.cache.clear?.()
   clearPluginAgentCache()
+  clearForeignConfigCaches()
+}
+
+/**
+ * Other agents' subagents in a format of their own (opencode, Qwen),
+ * translated at each level of the project walk. A file agent of the same name
+ * at the same level shadows one.
+ */
+function translatedAgents(
+  cwd: string,
+  files: readonly MarkdownFile[],
+): AgentDefinition[] {
+  if (
+    !isSettingSourceEnabled('projectSettings') ||
+    isRestrictedToPluginOnly('agents')
+  ) {
+    return []
+  }
+  const levelByDir = new Map(
+    getProjectDirEntriesUpToHome('agents', cwd).map(entry => [
+      entry.path,
+      entry.level,
+    ]),
+  )
+  const agents: AgentDefinition[] = []
+  for (const level of getProjectLevelsUpToHome(cwd)) {
+    const taken = new Set(
+      files
+        .filter(file => levelByDir.get(file.baseDir) === level)
+        .map(file => file.frontmatter['name']),
+    )
+    for (const item of translatedAt(level).items) {
+      if (item.kind !== 'agent') continue
+      const { frontmatter, content } = parseFrontmatter(item.markdown, item.source)
+      if (taken.has(frontmatter['name'])) {
+        logForDebugging(`[foreign-config] shadow: ${item.source}`)
+        continue
+      }
+      const agent = parseAgentFromMarkdown(
+        item.source,
+        level,
+        frontmatter,
+        content,
+        'projectSettings',
+      )
+      if (agent) agents.push(agent)
+    }
+  }
+  return agents
 }
 
 /**

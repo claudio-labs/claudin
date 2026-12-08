@@ -26,7 +26,7 @@ import {
   test,
 } from 'bun:test'
 import chokidar, { type FSWatcher } from 'chokidar'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 
@@ -200,12 +200,30 @@ describe('watched paths', () => {
     expect(watchCall().paths).toEqual([userCommands, projectSkills, withSkillsDir])
   })
 
-  test('only .claudin dirs count: other harness dirs are not watched', async () => {
-    mk(projectDir, '.claude', 'skills')
-    mk(projectDir, '.claude', 'commands')
-    mk(projectDir, '.opencode', 'skills')
-    mk(projectDir, '.agents', 'skills')
+  test('other agents\u2019 skill and command dirs are watched after ours, translated ones too', async () => {
+    const claudeSkills = mk(projectDir, '.claude', 'skills')
+    const claudeCommands = mk(projectDir, '.claude', 'commands')
+    const opencodeSkills = mk(projectDir, '.opencode', 'skills')
+    const agentsSkills = mk(projectDir, '.agents', 'skills')
+    const opencodeCommands = mk(projectDir, '.opencode', 'command')
     const projectSkills = mk(projectDir, '.claudin', 'skills')
+
+    await skillChangeDetector.initialize()
+
+    expect(watchCall().paths).toEqual([
+      projectSkills,
+      claudeSkills,
+      opencodeSkills,
+      agentsSkills,
+      claudeCommands,
+      opencodeCommands,
+    ])
+  })
+
+  test('another agent\u2019s dir linked to ours is watched once', async () => {
+    const projectSkills = mk(projectDir, '.claudin', 'skills')
+    mk(projectDir, '.claude')
+    symlinkSync(projectSkills, join(projectDir, '.claude', 'skills'))
 
     await skillChangeDetector.initialize()
 

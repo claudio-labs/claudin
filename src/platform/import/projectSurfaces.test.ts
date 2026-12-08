@@ -101,6 +101,27 @@ describe('project.translated', () => {
   })
 })
 
+describe('project.watch', () => {
+  test('names the directories behind the translated commands and agents', () => {
+    const table = Object.fromEntries(
+      ADAPTERS.filter(adapter => adapter.project.watch).map(adapter => [
+        adapter.id,
+        adapter.project.watch,
+      ]),
+    )
+    expect(table).toEqual({
+      gemini: ['.gemini/commands'],
+      qwen: ['.qwen/commands', '.qwen/agents'],
+      opencode: [
+        '.opencode/commands',
+        '.opencode/command',
+        '.opencode/agents',
+        '.opencode/agent',
+      ],
+    })
+  })
+})
+
 describe('project.instructionFile', () => {
   test('Claude Code keeps one inside its project directory', () => {
     expect(getAdapter('claude')!.project.instructionFile!(pkg)).toBe(

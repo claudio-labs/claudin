@@ -5,10 +5,12 @@
  * Repos that serve more than one agent link or copy the same skill and rule
  * into each agent's directory. Three cases, and the rules for them:
  *
- * - **Link** (two paths, one realpath): the entry that IS the file wins, so a
- *   `.claudin/skills/x -> ../../.claude/skills/x` loads as Claude Code's skill
- *   and gets its variables translated. Between two entries of the same origin
- *   the first wins, which is what the loaders did before foreign dirs existed.
+ * - **Link** (paths of different origins, one realpath): the entry that IS the
+ *   file wins, so a `.claudin/skills/x -> ../../.claude/skills/x` loads as
+ *   Claude Code's skill and gets its variables translated; if none is, the
+ *   first does. Entries of the winner's origin stay for the loader to decide
+ *   between, as it did before foreign dirs existed, so a project with only
+ *   `.claudin/` is untouched.
  * - **Copy** (same bytes, any name): a foreign entry identical to one already
  *   kept is dropped. Claudin's own entries are never compared with each other.
  * - **Shadow** (same name at the same level): Claudin's own wins, then the
@@ -69,49 +71,33 @@ function drop<E extends { path: string }>(
   return { entry, reason, keptPath: kept.path }
 }
 
-/** Per realpath, the entry that loads: the original, else the first. */
-function linkWinners<T>(
-  entries: readonly DedupeEntry<T>[],
-): Map<string, DedupeEntry<T>> {
-  const winners = new Map<string, DedupeEntry<T>>()
-  for (const entry of entries) {
-    if (entry.identity === null) continue
-    const current = winners.get(entry.identity)
-    if (!current) {
-      winners.set(entry.identity, entry)
-      continue
-    }
-    if (current.origin === entry.origin) continue
-    if (entry.path === entry.identity && current.path !== current.identity) {
-      winners.set(entry.identity, entry)
-    }
-  }
-  return winners
-}
-
 /**
- * Collapses links and copies. A link group's winner takes the place of the
- * group's first entry, so the loaders' "first one wins" order is unchanged for
- * everything that was not a duplicate.
+ * Collapses links and copies. What is kept keeps its order, so the loaders'
+ * "first one wins" is unchanged for everything that was not a duplicate.
  */
 export function dedupeForeign<T>(
   entries: readonly DedupeEntry<T>[],
 ): DedupeResult<DedupeEntry<T>> {
-  const winners = linkWinners(entries)
+  const groups = new Map<string, DedupeEntry<T>[]>()
+  for (const entry of entries) {
+    if (entry.identity === null) continue
+    const group = groups.get(entry.identity) ?? []
+    group.push(entry)
+    groups.set(entry.identity, group)
+  }
+
   const dropped: Dropped<DedupeEntry<T>>[] = []
   const chosen: DedupeEntry<T>[] = []
-  const emitted = new Set<string>()
-
   for (const entry of entries) {
-    if (entry.identity === null) {
-      chosen.push(entry)
-      continue
+    const group = entry.identity === null ? [] : groups.get(entry.identity)!
+    if (new Set(group.map(e => e.origin)).size > 1) {
+      const winner = group.find(e => e.path === e.identity) ?? group[0]!
+      if (entry.origin !== winner.origin) {
+        dropped.push(drop(entry, 'link', winner))
+        continue
+      }
     }
-    const winner = winners.get(entry.identity)!
-    if (winner !== entry) dropped.push(drop(entry, 'link', winner))
-    if (emitted.has(entry.identity)) continue
-    emitted.add(entry.identity)
-    chosen.push(winner)
+    chosen.push(entry)
   }
 
   // Claudin's own entries are registered first, so a foreign copy loses to

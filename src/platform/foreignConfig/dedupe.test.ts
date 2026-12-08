@@ -42,7 +42,7 @@ describe('dedupeForeign — links', () => {
     ])
   })
 
-  test('our link to a foreign original loads the original, in our place', () => {
+  test('our link to a foreign original loads the original', () => {
     const result = dedupeForeign([
       entry('first', undefined, '/p/.claudin/skills/a', '/p/.claudin/skills/a'),
       entry('ourLink', undefined, '/p/.claudin/skills/x', '/p/.claude/skills/x'),
@@ -60,12 +60,21 @@ describe('dedupeForeign — links', () => {
     expect(names(result)).toEqual(['a'])
   })
 
-  test('two entries of the same origin keep the first, as the loaders always did', () => {
+  test('two entries of the same origin are left to the loader', () => {
     const result = dedupeForeign([
       entry('link', undefined, '/p/.claudin/skills/a', '/p/.claudin/skills/b'),
       entry('original', undefined, '/p/.claudin/skills/b', '/p/.claudin/skills/b'),
     ])
-    expect(names(result)).toEqual(['link'])
+    expect(names(result)).toEqual(['link', 'original'])
+  })
+
+  test('in a mixed group, entries of the winner\u2019s origin all stay', () => {
+    const result = dedupeForeign([
+      entry('original', undefined, '/p/.claudin/skills/x', '/p/.claudin/skills/x'),
+      entry('ourLink', undefined, '/p/.claudin/skills/y', '/p/.claudin/skills/x'),
+      entry('theirLink', 'claude', '/p/.claude/skills/x', '/p/.claudin/skills/x'),
+    ])
+    expect(names(result)).toEqual(['original', 'ourLink'])
   })
 
   test('an entry with no identity is kept as it is', () => {

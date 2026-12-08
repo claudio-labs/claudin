@@ -224,6 +224,10 @@ export function buildGeminiLikeAdapter(
     project: {
       verbatim: spec.hasSkills ? { skills: [join(spec.dirName, 'skills')] } : {},
       translated: translatedAt,
+      watch: [
+        join(spec.dirName, 'commands'),
+        ...(spec.hasAgents ? [join(spec.dirName, 'agents')] : []),
+      ],
       instructionFile: dir =>
         join(
           dir,

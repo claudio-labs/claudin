@@ -122,6 +122,27 @@ export function clearForeignConfigCaches(): void {
   translatedAtCached.cache.clear?.()
 }
 
+/**
+ * The existing directories under `dir` that hold another agent's skills or
+ * commands, read in place or translated, for the skill watcher.
+ */
+export function foreignSkillSourceDirsAt(
+  dir: string,
+  enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
+): string[] {
+  const translatedSources = ADAPTERS.filter(adapter =>
+    enabled.includes(adapter.id),
+  )
+    .flatMap(adapter => adapter.project.watch ?? [])
+    .map(relative => join(dir, relative))
+    .filter(isDirectory)
+  return [
+    ...verbatimDirsAt(dir, 'skills', enabled).map(found => found.path),
+    ...verbatimDirsAt(dir, 'commands', enabled).map(found => found.path),
+    ...translatedSources,
+  ]
+}
+
 /** The enabled agents' own root instruction files in `dir`, in registry order. */
 export function foreignInstructionFiles(
   dir: string,

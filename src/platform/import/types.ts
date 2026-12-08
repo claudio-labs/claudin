@@ -135,6 +135,11 @@ export type ProjectSurfaces = {
   verbatim: Partial<Record<ForeignSurface, readonly string[]>>
   /** The surfaces that need a translator, translated. Empty when none do. */
   translated: (target: CollectorTarget, dir: string) => ImportPlan
+  /**
+   * Directories, relative to the project directory, whose changes change what
+   * `translated` returns for commands and agents, so they can be watched.
+   */
+  watch?: readonly string[]
   /** The agent's root instruction file in `dir`, whether or not it exists. */
   instructionFile?: (dir: string) => string
 }
