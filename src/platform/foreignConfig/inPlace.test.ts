@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import * as os from 'os'
 import { dirname, join } from 'path'
 
 import {
@@ -8,12 +8,13 @@ import {
   foreignInstructionFiles,
   foreignSkillSourceDirsAt,
   getEnabledForeignAgents,
+  isProjectDir,
   translatedAt,
   verbatimDirsAt,
 } from 'src/platform/foreignConfig/inPlace.js'
 import * as settingsModule from 'src/platform/settings/settings.js'
 
-const root = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'in-place-')))
+const root = realpathSync(mkdtempSync(join(realpathSync(os.tmpdir()), 'in-place-')))
 
 function write(relative: string, content: string): string {
   const path = join(root, relative)
@@ -142,6 +143,28 @@ describe('foreignInstructionFiles', () => {
   test('reads the setting when no list is passed', () => {
     setForeignAgents([])
     expect(foreignInstructionFiles(root)).toEqual([])
+  })
+})
+
+describe('the home directory', () => {
+  test('is not a project directory, and neither is anything above it', () => {
+    const home = os.homedir()
+    expect(isProjectDir(home)).toBe(false)
+    expect(isProjectDir(dirname(home))).toBe(false)
+    expect(isProjectDir(join(home, 'code', 'repo'))).toBe(true)
+    expect(isProjectDir(root)).toBe(true)
+  })
+
+  test('holds no foreign project config, whatever is in it', () => {
+    const spy = spyOn(os, 'homedir').mockReturnValue(root)
+    try {
+      expect(verbatimDirsAt(root, 'skills', ['claude'])).toEqual([])
+      expect(translatedAt(root, ['cursor']).items).toEqual([])
+      expect(foreignInstructionFiles(root, ['claude'])).toEqual([])
+      expect(foreignSkillSourceDirsAt(root, ['claude'])).toEqual([])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 

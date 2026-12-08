@@ -1,6 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import * as os from 'os'
 import { dirname, join } from 'path'
 
 import {
@@ -11,7 +11,7 @@ import {
 const roots: string[] = []
 
 function makeProject(files: Record<string, string>): string {
-  const root = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'oc-instructions-')))
+  const root = realpathSync(mkdtempSync(join(realpathSync(os.tmpdir()), 'oc-instructions-')))
   roots.push(root)
   for (const [relative, content] of Object.entries(files)) {
     const path = join(root, relative)
@@ -153,5 +153,18 @@ describe('collectOpencodeInstructions', () => {
 
     // The file is outside `root`, so it is still not read.
     expect((await collectOpencodeInstructions(elsewhere, root)).files).toEqual([])
+  })
+
+  test('reads nothing at the home directory', async () => {
+    const home = makeProject({
+      'opencode.json': JSON.stringify({ instructions: ['N.md'] }),
+      'N.md': 'n\n',
+    })
+    const spy = spyOn(os, 'homedir').mockReturnValue(home)
+    try {
+      expect(await collectOpencodeInstructions(home, home)).toEqual({ files: [], skipped: [] })
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

@@ -10,7 +10,7 @@
  * And the nested sections (`model.name`, `context.fileName`) replaced flat keys
  * that older installs still carry, so both spellings are read.
  */
-import { join } from 'path'
+import { basename, join } from 'path'
 
 import {
   collectAgents,
@@ -62,6 +62,16 @@ function memoryFileName(settings: JsonTable | null, fallback: string): string {
     asString(settings.contextFileName) ??
     fallback
   )
+}
+
+/**
+ * The memory file named by a project's own settings, read in place. The repo
+ * writes that setting, so only a bare file name counts: a path could point
+ * Claudin at any file on the machine and load it as instructions.
+ */
+function projectMemoryFileName(settings: JsonTable | null, fallback: string): string {
+  const name = memoryFileName(settings, fallback)
+  return name === basename(name) && name !== '.' && name !== '..' ? name : fallback
 }
 
 function readSettings(path: string): {
@@ -231,7 +241,7 @@ export function buildGeminiLikeAdapter(
       instructionFile: dir =>
         join(
           dir,
-          memoryFileName(
+          projectMemoryFileName(
             readSettings(join(dir, spec.dirName, 'settings.json')).settings,
             spec.defaultMemoryFile,
           ),

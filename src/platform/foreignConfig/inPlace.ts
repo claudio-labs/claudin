@@ -10,7 +10,8 @@
  */
 import { statSync } from 'fs'
 import memoize from 'lodash-es/memoize.js'
-import { join } from 'path'
+import { homedir } from 'os'
+import { isAbsolute, join, relative } from 'path'
 
 import { createCollectContext } from 'src/platform/import/collect.js'
 import { ADAPTERS } from 'src/platform/import/registry.js'
@@ -46,12 +47,22 @@ export function getEnabledForeignAgents(): ForeignAgentId[] {
   return configured ? ids.filter(id => configured.includes(id)) : ids
 }
 
-function isDirectory(path: string): boolean {
+export function isDirectory(path: string): boolean {
   try {
     return statSync(path).isDirectory()
   } catch {
     return false
   }
+}
+
+/**
+ * Whether `dir` can hold another agent's PROJECT config. The home directory
+ * and everything above it cannot: `~/.claude/` there is Claude Code's user
+ * config, which stays with `/import` and the startup migration.
+ */
+export function isProjectDir(dir: string): boolean {
+  const toHome = relative(dir, homedir())
+  return toHome.startsWith('..') || isAbsolute(toHome)
 }
 
 /** The existing verbatim directories for `surface` under `dir`, in registry order. */
@@ -61,6 +72,7 @@ export function verbatimDirsAt(
   enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
 ): ForeignDir[] {
   const found: ForeignDir[] = []
+  if (!isProjectDir(dir)) return found
   for (const adapter of ADAPTERS) {
     if (!enabled.includes(adapter.id)) continue
     for (const relative of adapter.project.verbatim[surface] ?? []) {
@@ -114,7 +126,7 @@ export function translatedAt(
   dir: string,
   enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
 ): TranslatedAt {
-  if (enabled.length === 0) return { items: [], warnings: [] }
+  if (enabled.length === 0 || !isProjectDir(dir)) return { items: [], warnings: [] }
   return translatedAtCached(dir, enabled)
 }
 
@@ -130,6 +142,7 @@ export function foreignSkillSourceDirsAt(
   dir: string,
   enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
 ): string[] {
+  if (!isProjectDir(dir)) return []
   const translatedSources = ADAPTERS.filter(adapter =>
     enabled.includes(adapter.id),
   )
@@ -148,6 +161,7 @@ export function foreignInstructionFiles(
   dir: string,
   enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
 ): string[] {
+  if (!isProjectDir(dir)) return []
   return ADAPTERS.filter(
     adapter => enabled.includes(adapter.id) && adapter.project.instructionFile,
   ).map(adapter => adapter.project.instructionFile!(dir))

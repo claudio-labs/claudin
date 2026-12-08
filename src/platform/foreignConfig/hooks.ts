@@ -15,7 +15,10 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 
 import { markClaudeHooks } from 'src/platform/foreignConfig/claudeVars.js'
-import { getEnabledForeignAgents } from 'src/platform/foreignConfig/inPlace.js'
+import {
+  getEnabledForeignAgents,
+  isProjectDir,
+} from 'src/platform/foreignConfig/inPlace.js'
 import type { ForeignAgentId } from 'src/platform/import/types.js'
 import {
   isSettingSourceEnabled,
@@ -66,6 +69,7 @@ export function readForeignProjectHooks(
   enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
 ): ForeignHooksFile[] {
   const found: ForeignHooksFile[] = []
+  if (!isProjectDir(root)) return found
   for (const agent of enabled) {
     const dir = HOOK_DIRS[agent]
     if (!dir) continue

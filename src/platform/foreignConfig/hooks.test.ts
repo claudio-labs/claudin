@@ -6,7 +6,7 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
-import { tmpdir } from 'os'
+import * as os from 'os'
 import { dirname, join } from 'path'
 
 import {
@@ -58,7 +58,7 @@ function commands(hooks: HooksSettings): string[] {
 }
 
 beforeEach(() => {
-  project = realpathSync(mkdtempSync(join(realpathSync(tmpdir()), 'foreign-hooks-')))
+  project = realpathSync(mkdtempSync(join(realpathSync(os.tmpdir()), 'foreign-hooks-')))
   roots.push(project)
   setOriginalCwd(project)
   setProjectRoot(project)
@@ -111,6 +111,12 @@ describe('readForeignProjectHooks', () => {
     write('.claude/settings.local.json', { hooks: { Stop: [] } })
     write('.openclaude/settings.json', { disableAllHooks: true, hooks: hooksOf('off.sh') })
     expect(readForeignProjectHooks(project, ['claude', 'openclaude'])).toEqual([])
+  })
+
+  test('reads nothing at the home directory, where .claude/ is Claude Code\u2019s user config', () => {
+    write('.claude/settings.json', { hooks: hooksOf('user.sh') })
+    spies.push(spyOn(os, 'homedir').mockReturnValue(project))
+    expect(readForeignProjectHooks(project, ['claude'])).toEqual([])
   })
 
   test('follows the projectSettings and localSettings switches', () => {

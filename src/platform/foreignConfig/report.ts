@@ -23,6 +23,7 @@ import {
 import { readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
 import {
   getEnabledForeignAgents,
+  isProjectDir,
   type Origin,
 } from 'src/platform/foreignConfig/inPlace.js'
 import { collectOpencodeInstructions } from 'src/platform/foreignConfig/opencodeInstructions.js'
@@ -216,6 +217,8 @@ export async function describeForeignProjectConfig(
   cwd: string,
   projectRoot: string = cwd,
 ): Promise<string | null> {
+  // At the home directory, `.claude/` and friends are user config, not project config.
+  if (!isProjectDir(cwd)) return null
   const enabled = getEnabledForeignAgents()
   const ctx = createCollectContext({ cwd })
   const sections: string[] = []

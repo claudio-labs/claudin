@@ -12,6 +12,7 @@ import { existsSync, realpathSync, statSync } from 'fs'
 import { dirname, isAbsolute, join, relative, sep } from 'path'
 
 import { readJsoncFile } from 'src/platform/import/translate/readConfig.js'
+import { isProjectDir } from 'src/platform/foreignConfig/inPlace.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { ripGrepWithStatus } from 'src/shared/fs/ripgrep.js'
 
@@ -111,6 +112,7 @@ export async function collectOpencodeInstructions(
   cwd: string,
   projectRoot: string,
 ): Promise<OpencodeInstructions> {
+  if (!isProjectDir(cwd)) return { files: [], skipped: [] }
   const dirs = searchDirs(cwd, projectRoot)
   const listed: { entry: string; config: string }[] = []
   for (const dir of dirs) {
