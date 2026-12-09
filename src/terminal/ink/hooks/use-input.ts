@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react'
-import { useEventCallback } from 'usehooks-ts'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { InputEvent, Key } from 'src/terminal/ink/events/input-event.js'
 import useStdin from 'src/terminal/ink/hooks/use-stdin.js'
 
@@ -63,11 +62,18 @@ const useInput = (inputHandler: Handler, options: Options = {}) => {
   // listener array is stable. If isActive were in the effect's deps, the
   // listener would re-append on false→true, moving it behind listeners
   // that registered while it was inactive — breaking
-  // stopImmediatePropagation() ordering. useEventCallback keeps the
-  // reference stable while reading latest isActive/inputHandler from
-  // closure (it syncs via useLayoutEffect, so it's compiler-safe).
-  const handleData = useEventCallback((event: InputEvent) => {
-    if (options.isActive === false) {
+  // stopImmediatePropagation() ordering. The listener reads the latest
+  // isActive/inputHandler from a ref synced in a layout effect: a key can
+  // arrive after a commit and before its passive effects run, and it must
+  // reach what that commit rendered. usehooks-ts' useEventCallback syncs in
+  // useEffect when there is no `window`, which in a terminal is always.
+  const latest = useRef({ inputHandler, isActive: options.isActive, internal_exitOnCtrlC })
+  useLayoutEffect(() => {
+    latest.current = { inputHandler, isActive: options.isActive, internal_exitOnCtrlC }
+  })
+  const handleData = useCallback((event: InputEvent) => {
+    const { inputHandler, isActive, internal_exitOnCtrlC } = latest.current
+    if (isActive === false) {
       return
     }
     const { input, key } = event
@@ -78,7 +84,7 @@ const useInput = (inputHandler: Handler, options: Options = {}) => {
     if (!(input === 'c' && key.ctrl) || !internal_exitOnCtrlC) {
       inputHandler(input, key, event)
     }
-  })
+  }, [])
 
   useEffect(() => {
     internal_eventEmitter?.on('input', handleData)
