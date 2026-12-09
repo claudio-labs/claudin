@@ -2,6 +2,7 @@ import type { UUID } from 'crypto'
 import React from 'react'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { type LiveSession, listLiveSessions } from 'src/sessions/concurrentSessions.js'
+import { deleteSessionFiles } from 'src/sessions/deleteSession.js'
 import { saveCustomTitle } from 'src/sessions/sessionStorage.js'
 import { SessionPreview } from 'src/sessions/ui/SessionPreview.js'
 import {
@@ -13,6 +14,7 @@ import {
   type SessionRow,
 } from 'src/sessions/ui/sessionRows.js'
 import { SESSION_LINE_ROWS, SessionsTable } from 'src/sessions/ui/SessionsTable.js'
+import { errorMessage } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 import type { LogOption } from 'src/shared/types/logs.js'
 import { useIsInsideModal, useModalOrTerminalSize } from 'src/terminal/contexts/modalContext.js'
@@ -38,7 +40,19 @@ const IDLE: CurrentSession = { turnActive: false, runningAgents: 0, costUSD: 0 }
 const readIdle = (): CurrentSession => IDLE
 const NO_SESSIONS: readonly string[] = []
 
-type Mode = 'list' | 'search' | 'rename' | 'preview' | 'confirm'
+type Mode = 'list' | 'search' | 'rename' | 'preview' | 'confirm' | 'delete'
+
+function heldElsewhere(holder: { pid: number; cwd: string }, then: string): string {
+  return `Open in another claudin (pid ${holder.pid}, ${holder.cwd}). Quit it there to ${then}.`
+}
+
+/** Why a row cannot be deleted, or undefined when it can: only an inactive one can. */
+function deleteRefusal(row: SessionRow): string | undefined {
+  if (row.holder) return heldElsewhere(row.holder, 'delete it')
+  if (row.status === 'current') return 'This is the session you are in.'
+  if (row.status === 'open') return 'Open in this claudin — it can be deleted once claudin restarts.'
+  return undefined
+}
 
 export type SessionsScreenProps = {
   logs: readonly LogOption[]
@@ -61,6 +75,8 @@ export type SessionsScreenProps = {
   initialSearchQuery?: string
   maxHeight?: number
   loadLiveSessions?: () => Promise<LiveSession[]>
+  /** Removes a session's files; the list drops its row once this resolves. */
+  deleteSession?: (sessionId: string, transcriptPath: string | undefined) => Promise<void>
 }
 
 /**
@@ -84,6 +100,7 @@ export function SessionsScreen({
   initialSearchQuery,
   maxHeight,
   loadLiveSessions = listLiveSessions,
+  deleteSession = deleteSessionFiles,
 }: SessionsScreenProps): React.ReactNode {
   useRegisterOverlay('sessions-screen')
   const size = useModalOrTerminalSize(useTerminalSize())
@@ -101,6 +118,8 @@ export function SessionsScreen({
   )
   const [notice, setNotice] = React.useState<string>()
   const [pending, setPending] = React.useState<{ log: LogOption; work: string }>()
+  const [pendingDelete, setPendingDelete] = React.useState<SessionRow>()
+  const [deleted, setDeleted] = React.useState<ReadonlySet<string>>(() => new Set())
   const [branch, setBranch] = React.useState<string>()
   const [branchOnly, setBranchOnly] = React.useState(false)
   const [renameValue, setRenameValue] = React.useState('')
@@ -140,7 +159,7 @@ export function SessionsScreen({
     void getBranch().then(setBranch, logError)
   }, [])
 
-  const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename')
+  const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename', onCtrlD)
   const { query, setQuery, cursorOffset } = useSearchInput({
     isActive: mode === 'search',
     onExit: () => setMode('list'),
@@ -163,9 +182,10 @@ export function SessionsScreen({
     [logs, currentSessionId, instanceSessionIds, liveElsewhere, releasedCostUSD, current, branch],
   )
   const rows = React.useMemo(() => {
-    const onBranch = branchOnly && branch ? allRows.filter(row => row.log?.gitBranch === branch) : allRows
+    const kept = deleted.size > 0 ? allRows.filter(row => !deleted.has(row.sessionId)) : allRows
+    const onBranch = branchOnly && branch ? kept.filter(row => row.log?.gitBranch === branch) : kept
     return filterSessionRows(onBranch, query)
-  }, [allRows, branchOnly, branch, query])
+  }, [allRows, deleted, branchOnly, branch, query])
   const lines = React.useMemo(() => layoutSessionLines(rows), [rows])
 
   // Focus follows a session, not a position, so rows loading in or a filter
@@ -196,7 +216,7 @@ export function SessionsScreen({
     setLiveElsewhere(live)
     const holder = live.find(session => session.sessionId === row.sessionId)
     if (holder) {
-      setNotice(`Open in another claudin (pid ${holder.pid}, ${holder.cwd}). Quit it there to continue here.`)
+      setNotice(heldElsewhere(holder, 'continue here'))
       return
     }
     const work = getRunningWork?.()
@@ -206,6 +226,47 @@ export function SessionsScreen({
       return
     }
     onSelect(row.log)
+  }
+
+  // Ctrl+D deletes here instead of closing; Esc still closes.
+  // A second Ctrl+D while asked does nothing, so the double-press habit never
+  // deletes. In the search box it stays the box's delete-char.
+  function onCtrlD(): boolean {
+    if (mode !== 'list') return mode === 'delete'
+    if (!focused) return true
+    const refusal = deleteRefusal(focused)
+    setNotice(refusal)
+    if (!refusal && focused.log) {
+      setPendingDelete(focused)
+      setMode('delete')
+    }
+    return true
+  }
+
+  async function confirmDelete(row: SessionRow): Promise<void> {
+    setPendingDelete(undefined)
+    setMode('list')
+    const index = rows.findIndex(candidate => candidate.sessionId === row.sessionId)
+    const next = rows[index + 1] ?? rows[index - 1]
+    // Re-read at the moment of deleting: another claudin may have opened it
+    // since the list was drawn.
+    const live = await loadLiveSessions()
+    setLiveElsewhere(live)
+    const holder = live.find(session => session.sessionId === row.sessionId)
+    if (holder) {
+      setNotice(heldElsewhere(holder, 'delete it'))
+      return
+    }
+    try {
+      await deleteSession(row.sessionId, row.log?.fullPath)
+    } catch (error) {
+      logError(error)
+      setNotice(`Could not delete: ${errorMessage(error)}`)
+      return
+    }
+    setFocusedId(next?.sessionId)
+    setDeleted(known => new Set(known).add(row.sessionId))
+    onLogsChanged?.()
   }
 
   async function submitRename(value: string): Promise<void> {
@@ -230,6 +291,14 @@ export function SessionsScreen({
         else if (input === 'b' && !key.ctrl && pending) onSelect(pending.log, true)
         else if (key.escape) {
           setPending(undefined)
+          setMode('list')
+        }
+        return
+      }
+      if (mode === 'delete') {
+        if (key.return && pendingDelete) void confirmDelete(pendingDelete)
+        else if (key.escape) {
+          setPendingDelete(undefined)
           setMode('list')
         }
         return
@@ -263,7 +332,7 @@ export function SessionsScreen({
         setMode('search')
       }
     },
-    { isActive: mode === 'list' || mode === 'confirm' || mode === 'rename' },
+    { isActive: mode === 'list' || mode === 'confirm' || mode === 'delete' || mode === 'rename' },
   )
 
   if (mode === 'preview' && focused?.log) {
@@ -301,6 +370,8 @@ export function SessionsScreen({
       </Box>
     ) : mode === 'confirm' && pending ? (
       <Text color="warning">Switching stops {pending.work} in this session. Enter to stop it and switch · B to keep it running · Esc to stay</Text>
+    ) : mode === 'delete' && pendingDelete ? (
+      <Text color="warning">Delete "{pendingDelete.title}" for good? Enter to delete · Esc to keep</Text>
     ) : notice ? (
       <Text color="warning">{notice}</Text>
     ) : loading ? (
@@ -321,7 +392,7 @@ export function SessionsScreen({
             '↑↓ select · Enter open · type to search',
             onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
             branch ? 'Ctrl+B branch' : undefined,
-            'Ctrl+V preview · Ctrl+R rename · Esc close',
+            'Ctrl+V preview · Ctrl+R rename · Ctrl+D delete · Esc close',
           ]
             .filter(Boolean)
             .join(' · ')

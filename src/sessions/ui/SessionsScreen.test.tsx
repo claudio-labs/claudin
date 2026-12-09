@@ -103,6 +103,7 @@ async function mount(props: Partial<SessionsScreenProps> & Pick<SessionsScreenPr
   })
   const selected: LogOption[] = []
   const keptRunning: (boolean | undefined)[] = []
+  const deletions: [string, string | undefined][] = []
   let cancelled = 0
   const root = await createRoot({
     stdout: stdout as unknown as NodeJS.WriteStream,
@@ -123,6 +124,9 @@ async function mount(props: Partial<SessionsScreenProps> & Pick<SessionsScreenPr
           }}
           onCancel={() => cancelled++}
           loadLiveSessions={async () => []}
+          deleteSession={async (sessionId, transcriptPath) => {
+            deletions.push([sessionId, transcriptPath])
+          }}
           {...props}
         />
       </KeybindingSetup>
@@ -137,6 +141,7 @@ async function mount(props: Partial<SessionsScreenProps> & Pick<SessionsScreenPr
     write: (sequence: string) => stdin.write(sequence),
     selected,
     keptRunning,
+    deletions,
     cancelled: () => cancelled,
     unmount: () => root.unmount(),
   }
@@ -364,11 +369,132 @@ describe('SessionsScreen', () => {
     }
   }, 30_000)
 
-  test('Ctrl+D twice closes the list', async () => {
+  test('Ctrl+D on an inactive session asks; Enter deletes it, the row leaves and the focus moves on', async () => {
+    let changed = 0
+    const screen = await mount({
+      logs: [
+        log('cur', 0, 'This one'),
+        log('a', 5, 'Another session'),
+        log('b', 10, 'Older session'),
+        log('c', 15, 'Oldest session'),
+      ],
+      onLogsChanged: () => changed++,
+    })
+    try {
+      expect(screen.frame()).toContain('Ctrl+D delete')
+      await screen.press(DOWN, () => screen.frame().includes('(3 of 4)'), 'the focus on b')
+      await screen.press(
+        CTRL_D,
+        () => screen.frame().includes('Delete "Older session" for good? Enter to delete · Esc to keep'),
+        'the confirmation',
+      )
+      expect(screen.deletions).toEqual([])
+      await screen.press(ENTER, () => screen.deletions.length > 0, 'the delete')
+      expect(screen.deletions).toEqual([['b', '/tmp/sessions-screen-test/b.jsonl']])
+      await waitFor(screen.frame, f => !f.includes('Older session') && f.includes('(3 of 3)'), 'the row gone, focus on c')
+      expect(changed).toBe(1)
+
+      // The last row gone, the focus steps back.
+      await screen.press(CTRL_D, () => screen.frame().includes('Delete "Oldest session"'), 'the second confirmation')
+      await screen.press(ENTER, () => screen.deletions.length > 1, 'the second delete')
+      await waitFor(screen.frame, f => !f.includes('Oldest session') && f.includes('(2 of 2)'), 'the focus on a')
+      expect(screen.cancelled()).toBe(0)
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('Esc keeps the session, and a second Ctrl+D neither deletes nor closes', async () => {
     const screen = await mount({ logs: [log('cur', 0, 'This one'), log('other', 5, 'Another session')] })
     try {
-      await screen.press(CTRL_D, () => screen.frame().includes('Press Ctrl-D again to exit'), 'the first press')
-      await screen.press(CTRL_D, () => screen.cancelled() > 0, 'the close')
+      await screen.press(CTRL_D, () => screen.frame().includes('Delete "Another session"'), 'the confirmation')
+      screen.write(CTRL_D)
+      await Bun.sleep(300)
+      expect(screen.frame()).toContain('Delete "Another session"')
+      expect(screen.frame()).not.toContain('Press Ctrl-D again')
+      await screen.press(ESC, () => !screen.frame().includes('for good?'), 'the list again')
+      expect(screen.frame()).toContain('Another session')
+      expect(screen.deletions).toEqual([])
+      expect(screen.cancelled()).toBe(0)
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('refuses this session, one open in this claudin and one another claudin holds', async () => {
+    const held: LiveSession = { sessionId: 'held', pid: 4242, cwd: '/elsewhere' }
+    const screen = await mount({
+      logs: [
+        log('cur', 0, 'This one'),
+        log('open', 5, 'Visited here'),
+        log('held', 10, 'Held elsewhere'),
+        log('idle', 15, 'Idle session'),
+      ],
+      instanceSessionIds: ['cur', 'open'],
+      loadLiveSessions: async () => [held],
+    })
+    try {
+      await waitFor(screen.frame, f => f.includes('(2 of 4)'), 'the focus on the open session')
+      await screen.press(
+        CTRL_D,
+        () => screen.frame().includes('Open in this claudin — it can be deleted once claudin restarts.'),
+        'the open-here notice',
+      )
+      await screen.press(DOWN, () => screen.frame().includes('(3 of 4)'), 'the focus on the held session')
+      await screen.press(
+        CTRL_D,
+        () => screen.frame().includes('Open in another claudin (pid 4242, /elsewhere). Quit it there to delete it.'),
+        'the elsewhere notice',
+      )
+      await screen.press(UP, () => screen.frame().includes('(2 of 4)'), 'the move up')
+      await screen.press(UP, () => screen.frame().includes('(1 of 4)'), 'the focus on this session')
+      await screen.press(CTRL_D, () => screen.frame().includes('This is the session you are in.'), 'the current notice')
+      expect(screen.deletions).toEqual([])
+      expect(screen.frame()).not.toContain('for good?')
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('a session another claudin opened since the list was drawn is not deleted', async () => {
+    const held: LiveSession = { sessionId: 'other', pid: 4242, cwd: '/elsewhere' }
+    let openedElsewhere = false
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), log('other', 5, 'Another session')],
+      loadLiveSessions: async () => (openedElsewhere ? [held] : []),
+    })
+    try {
+      await screen.press(CTRL_D, () => screen.frame().includes('Delete "Another session"'), 'the confirmation')
+      openedElsewhere = true
+      await screen.press(
+        ENTER,
+        () => screen.frame().includes('Open in another claudin (pid 4242, /elsewhere). Quit it there to delete it.'),
+        'the refusal',
+      )
+      expect(screen.deletions).toEqual([])
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('a failed delete says why and keeps the row', async () => {
+    let changed = 0
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), log('other', 5, 'Another session')],
+      deleteSession: async () => {
+        throw new Error('EACCES: permission denied')
+      },
+      onLogsChanged: () => changed++,
+    })
+    try {
+      await screen.press(CTRL_D, () => screen.frame().includes('Delete "Another session"'), 'the confirmation')
+      await screen.press(
+        ENTER,
+        () => screen.frame().includes('Could not delete: EACCES: permission denied'),
+        'the failure notice',
+      )
+      expect(screen.frame()).toContain('(2 of 2)')
+      expect(changed).toBe(0)
     } finally {
       screen.unmount()
     }

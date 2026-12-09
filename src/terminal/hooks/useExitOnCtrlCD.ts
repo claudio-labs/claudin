@@ -41,12 +41,15 @@ type UseKeybindingsHook = (
  *                   ctrl+c/d handlers will manage cancel/exit, and Dialog's
  *                   handler would otherwise double-fire (child useInput runs
  *                   before parent useKeybindings, so both see every keypress).
+ * @param onExitKey - Optional callback for features to handle exit (ctrl+d).
+ *                    Return true if handled, false to fall through to double-press exit.
  */
 export function useExitOnCtrlCD(
   useKeybindingsHook: UseKeybindingsHook,
   onInterrupt?: () => boolean,
   onExit?: () => void,
   isActive = true,
+  onExitKey?: () => boolean,
 ): ExitState {
   const { exit } = useApp()
   const [exitState, setExitState] = useState<ExitState>({
@@ -76,10 +79,11 @@ export function useExitOnCtrlCD(
   }, [handleCtrlCDoublePress, onInterrupt])
 
   // Handler for app:exit (ctrl+d by default)
-  // This also uses double-press to confirm exit
+  // Let features handle it first via callback; otherwise double-press to exit
   const handleExit = useCallback(() => {
+    if (onExitKey?.()) return // Feature handled it
     handleCtrlDDoublePress()
-  }, [handleCtrlDDoublePress])
+  }, [handleCtrlDDoublePress, onExitKey])
 
   const handlers = useMemo(
     () => ({

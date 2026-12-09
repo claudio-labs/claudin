@@ -14,11 +14,14 @@ export type { ExitState }
  * @param onInterrupt - Optional callback for features to handle interrupt (ctrl+c).
  *                      Return true if handled, false to fall through to double-press exit.
  * @param isActive - Whether the keybinding is active (default true).
+ * @param onExitKey - Optional callback for features to handle exit (ctrl+d).
+ *                    Return true if handled, false to fall through to double-press exit.
  */
 export function useExitOnCtrlCDWithKeybindings(
   onExit?: () => void,
   onInterrupt?: () => boolean,
   isActive?: boolean,
+  onExitKey?: () => boolean,
 ): ExitState {
-  return useExitOnCtrlCD(useKeybindings, onInterrupt, onExit, isActive)
+  return useExitOnCtrlCD(useKeybindings, onInterrupt, onExit, isActive, onExitKey)
 }
