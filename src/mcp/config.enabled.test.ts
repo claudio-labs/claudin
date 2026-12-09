@@ -41,10 +41,17 @@ describe('isMcpServerDisabled', () => {
     expect(isMcpServerDisabled('github')).toBe(true)
   })
 
-  test('a claude.ai connector is disabled until it is listed in enabledMcpServers', () => {
+  test('a claude.ai connector is enabled until it is listed in disabledMcpServers', () => {
+    expect(isMcpServerDisabled(CONNECTOR)).toBe(false)
+    project = { disabledMcpServers: [CONNECTOR] } as ProjectConfig
     expect(isMcpServerDisabled(CONNECTOR)).toBe(true)
+  })
+
+  test('an enabledMcpServers entry left from when connectors were opt-in changes nothing', () => {
     project = { enabledMcpServers: [CONNECTOR] } as ProjectConfig
     expect(isMcpServerDisabled(CONNECTOR)).toBe(false)
+    project = { enabledMcpServers: [CONNECTOR], disabledMcpServers: [CONNECTOR] } as ProjectConfig
+    expect(isMcpServerDisabled(CONNECTOR)).toBe(true)
   })
 })
 
@@ -66,19 +73,20 @@ describe('setMcpServerEnabled', () => {
     expect(project).toBe(before)
   })
 
-  test('enabling a claude.ai connector lists it in enabledMcpServers, disabling removes it', () => {
-    setMcpServerEnabled(CONNECTOR, true)
-    expect(project.enabledMcpServers).toEqual([CONNECTOR])
-    expect(isMcpServerDisabled(CONNECTOR)).toBe(false)
-
+  test('disabling a claude.ai connector lists it in disabledMcpServers, enabling removes it', () => {
     setMcpServerEnabled(CONNECTOR, false)
-    expect(project.enabledMcpServers).toEqual([])
+    expect(project.disabledMcpServers).toEqual([CONNECTOR])
+    expect(project.enabledMcpServers).toBeUndefined()
     expect(isMcpServerDisabled(CONNECTOR)).toBe(true)
+
+    setMcpServerEnabled(CONNECTOR, true)
+    expect(project.disabledMcpServers).toEqual([])
+    expect(isMcpServerDisabled(CONNECTOR)).toBe(false)
   })
 
   test('leaves the project config untouched when a claude.ai connector is already in that state', () => {
     const before = project
-    setMcpServerEnabled(CONNECTOR, false)
+    setMcpServerEnabled(CONNECTOR, true)
     expect(project).toBe(before)
   })
 })

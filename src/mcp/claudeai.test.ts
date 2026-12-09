@@ -84,13 +84,18 @@ describe('fetchClaudeAIMcpConfigsIfEligible gates', () => {
     expect(axiosGet).not.toHaveBeenCalled()
   })
 
-  test('skips the fetch under the essential-traffic default', async () => {
-    expect(await fetchClaudeAIMcpConfigsIfEligible()).toEqual({})
-    expect(axiosGet).not.toHaveBeenCalled()
+  test('fetches under the essential-traffic default', async () => {
+    expect(Object.keys(await fetchClaudeAIMcpConfigsIfEligible())).toEqual(['claude.ai Notion'])
+    expect(axiosGet).toHaveBeenCalledTimes(1)
   })
 
   test('skips the fetch when nonessential traffic is disabled explicitly', async () => {
     process.env.ANTHROPIC_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+    expect(await fetchClaudeAIMcpConfigsIfEligible()).toEqual({})
+
+    delete process.env.ANTHROPIC_DISABLE_NONESSENTIAL_TRAFFIC
+    process.env.CLAUDIN_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+    fetchClaudeAIMcpConfigsIfEligible.cache.clear?.()
     expect(await fetchClaudeAIMcpConfigsIfEligible()).toEqual({})
     expect(axiosGet).not.toHaveBeenCalled()
   })
