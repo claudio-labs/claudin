@@ -36,6 +36,7 @@ import {
 } from 'src/platform/bootstrap/state.js'
 import { resetHooksConfigSnapshot } from 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
 import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
+import { getProjectDir } from 'src/sessions/pure/paths.js'
 import { addSkillDirectories, clearDynamicSkills } from 'src/skills/loadSkillsDir.js'
 import { skillChangeDetector } from 'src/skills/skillChangeDetector.js'
 
@@ -104,6 +105,9 @@ afterEach(async () => {
   else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
   resetSettingsCache()
   resetHooksConfigSnapshot()
+  // Memoized by cwd only: a hook that read the transcript path while the
+  // config dir pointed here would pin it for every later file in the run.
+  getProjectDir.cache.clear?.()
   rmSync(root, { recursive: true, force: true })
 })
 

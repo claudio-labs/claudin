@@ -25,6 +25,7 @@ import { getAgentColorMap } from 'src/platform/bootstrap/state.js'
 import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
 import { clearPluginCache } from 'src/plugins/pluginLoader.js'
 import { loadMarkdownFilesForSubdir } from 'src/memory/instructions/markdownConfigLoader.js'
+import { getProjectDir } from 'src/sessions/pure/paths.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_READ_TOOL_NAME } from 'src/tools/FileReadTool/prompt.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
@@ -122,6 +123,9 @@ afterAll(() => {
   clearPluginCache()
   clearAgentDefinitionsCache()
   resetSettingsCache()
+  // Memoized by cwd only: a path resolved while the config dir pointed here
+  // would pin it for every later file in the run.
+  getProjectDir.cache.clear?.()
   rmSync(root, { recursive: true, force: true })
 })
 
