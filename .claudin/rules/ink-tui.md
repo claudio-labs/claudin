@@ -298,3 +298,11 @@ fix the right one.
   start before idle or `--until` counts.
 - The mouse, a mock API and seeded state are still recipes, not flags: team
   memory `tmux-mouse-click-verification`.
+- `keys <name> C-c C-c` is ONE `tmux send-keys`, so the app reads both keys in
+  one chunk: two Ctrl+C arrive as the text `\x03\x03` and land in a search box
+  instead of firing a double press. A double press needs two sends inside the
+  800 ms window (`DOUBLE_PRESS_TIMEOUT_MS`): `tmux -L claudin-probe send-keys -t
+  <name> C-c && sleep 0.3 && tmux -L claudin-probe send-keys -t <name> C-c`. The
+  unit-test twin: `createRoot` defaults to `exitOnCtrlC: true`, so Ink eats `\x03`
+  before any component sees it. Together they produced a false "Ctrl+C does not
+  close /resume" bug report on 2026-12-08.
