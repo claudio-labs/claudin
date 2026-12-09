@@ -1,9 +1,10 @@
 /**
  * Re-reading other agents' config after a `harness` change. The project is a
  * fresh git repo (so the walk stops at it) under a config dir of its own, and
- * the setting is read through a spy; nothing else is mocked.
+ * the setting is read through a spy; nothing else is mocked, and the hooks
+ * case runs against a real snapshot module, which another suite leaves mocked.
  */
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
@@ -18,11 +19,6 @@ import {
   refreshForeignAgents,
   reloadStartupSurfaces,
 } from 'src/platform/foreignConfig/refresh.js'
-import {
-  getHooksConfigFromSnapshot,
-  resetHooksConfigSnapshot,
-  updateHooksConfigSnapshot,
-} from 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
 import * as settingsModule from 'src/platform/settings/settings.js'
 import {
   addSkillDirectories,
@@ -37,6 +33,14 @@ import {
   getAgentDefinitionsWithOverrides,
   parseAgentsFromJson,
 } from 'src/tools/AgentTool/loadAgentsDir.js'
+
+// matching.characterization.test.ts leaves the snapshot module mocked for the
+// rest of the process, its update a no-op. A non-literal specifier: tsc does
+// not resolve a query string, bun does; this loads an unmocked instance.
+const SNAPSHOT = 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
+const FRESH_SNAPSHOT: string = `${SNAPSHOT}?refresh`
+const snapshot: typeof import('src/platform/lifecycleHooks/hooksConfigSnapshot.js') =
+  await import(FRESH_SNAPSHOT)
 
 let root: string
 let project: string
@@ -79,7 +83,7 @@ afterEach(() => {
   settingsSpy = null
   clearDynamicSkills()
   clearForeignAgentCaches()
-  resetHooksConfigSnapshot()
+  snapshot.resetHooksConfigSnapshot()
   setOriginalCwd(savedCwd)
   if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
   else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
@@ -106,9 +110,13 @@ describe('clearForeignAgentCaches', () => {
     expect(getUserContext()).not.toBe(context)
   })
 
-  test('the hooks of the agent now chosen run, and the others\u2019 stop', () => {
-    // The managed layer gates every hook; pinned empty, as the hook suites do,
-    // so a policy another file left in the process cannot hide these.
+  test('the hooks of the agent now chosen run, and the others\u2019 stop', async () => {
+    // Bun swaps a loaded module's exports in place for a plain object (not
+    // for a namespace), refresh.ts's import included: the real instance for
+    // this case, then whatever was there before.
+    const before = { ...(await import(SNAPSHOT)) }
+    mock.module(SNAPSHOT, () => ({ ...snapshot }))
+    // The managed layer gates every hook; pinned empty, as the hook suites do.
     const real = settingsModule.getSettingsForSource
     const policy = spyOn(settingsModule, 'getSettingsForSource').mockImplementation(source =>
       source === 'policySettings' ? null : real(source),
@@ -118,15 +126,16 @@ describe('clearForeignAgentCaches', () => {
     }))
     try {
       readHarness('opencode')
-      updateHooksConfigSnapshot()
-      expect(getHooksConfigFromSnapshot()?.Stop).toBeUndefined()
+      snapshot.updateHooksConfigSnapshot()
+      expect(snapshot.getHooksConfigFromSnapshot()?.Stop).toBeUndefined()
 
       readHarness('claude')
       clearForeignAgentCaches()
 
-      expect(getHooksConfigFromSnapshot()?.Stop).toHaveLength(1)
+      expect(snapshot.getHooksConfigFromSnapshot()?.Stop).toHaveLength(1)
     } finally {
       policy.mockRestore()
+      mock.module(SNAPSHOT, () => before)
     }
   })
 
