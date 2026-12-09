@@ -1,0 +1,94 @@
+{
+  "test": [
+    "src/sessions/deleteSession.test.ts",
+    "src/sessions/ui/SessionsScreen.test.tsx"
+  ],
+  "source": "src/sessions/deleteSession.ts",
+  "probes": [
+    {
+      "name": "an id that is not a UUID gets a footprint",
+      "find": "if (!validateUuid(sessionId) || !transcriptPath) return undefined",
+      "replace": "if (!transcriptPath) return undefined"
+    },
+    {
+      "name": "the transcript's name is not checked against the id",
+      "find": "if (basename(transcriptPath) !== `${sessionId}.jsonl`) return undefined",
+      "replace": ""
+    },
+    {
+      "name": "the transcript goes first",
+      "find": "  return [\n    join(projectDir, sessionId),",
+      "replace": "  return [\n    transcriptPath,\n    join(projectDir, sessionId),"
+    },
+    {
+      "name": "file-history is left behind",
+      "find": "    join(configHome, 'file-history', sessionId),\n",
+      "replace": ""
+    },
+    {
+      "name": "a failure does not stop the delete",
+      "find": "for (const path of paths) await remove(path)",
+      "replace": "await Promise.allSettled(paths.map(remove))"
+    },
+    {
+      "name": "the session in use here can be deleted",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "if (row.status === 'current') return 'This is the session you are in.'",
+      "replace": ""
+    },
+    {
+      "name": "a session open in this claudin can be deleted",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "if (row.status === 'open') return 'Open in this claudin — it can be deleted once claudin restarts.'",
+      "replace": ""
+    },
+    {
+      "name": "a session another claudin holds can be deleted",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "if (row.holder) return heldElsewhere(row.holder, 'delete it')",
+      "replace": ""
+    },
+    {
+      "name": "no live re-check at the moment of deleting",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "      setNotice(heldElsewhere(holder, 'delete it'))\n      return\n",
+      "replace": ""
+    },
+    {
+      "name": "a second Backspace or Delete confirms the delete",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "if (key.return && pendingDelete) void confirmDelete(pendingDelete)",
+      "replace": "if ((key.return || key.backspace || key.delete) && pendingDelete) void confirmDelete(pendingDelete)"
+    },
+    {
+      "name": "Backspace does not ask",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "else if (key.backspace || key.delete) {",
+      "replace": "else if (key.delete) {"
+    },
+    {
+      "name": "Delete does not ask",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "else if (key.backspace || key.delete) {",
+      "replace": "else if (key.backspace) {"
+    },
+    {
+      "name": "a deleted row stays listed",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "setDeleted(known => new Set(known).add(row.sessionId))",
+      "replace": ""
+    },
+    {
+      "name": "the focus does not move on after a delete",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "setFocusedId(next?.sessionId)",
+      "replace": ""
+    },
+    {
+      "name": "a failed delete reads as done",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "      setNotice(`Could not delete: ${errorMessage(error)}`)\n      return\n",
+      "replace": ""
+    }
+  ]
+}
