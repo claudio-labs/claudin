@@ -10,7 +10,6 @@ import {
 import { applyImportPlan } from 'src/platform/import/apply.js'
 import { collectImportPlan } from 'src/platform/import/collect.js'
 import { createCollectContext } from 'src/platform/import/context.js'
-import { getEnabledForeignAgents } from 'src/platform/foreignConfig/inPlace.js'
 import { detectForeignAgents } from 'src/platform/import/detect.js'
 import { markStatuses } from 'src/platform/import/diff.js'
 import { formatImportReport } from 'src/platform/import/format.js'
@@ -90,7 +89,6 @@ function ImportFlow({
       const collected = await collectImportPlan(
         ctx,
         selectedAgents.map(agent => agent.id),
-        getEnabledForeignAgents(),
       )
       const plan = markStatuses(collected, ctx)
       const entries = buildAgentEntries(selectedAgents, plan, ctx.homeDir)

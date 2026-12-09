@@ -6,11 +6,9 @@
  * implementation. Its config directory is not documented, so both candidates
  * are probed and whichever exists wins.
  *
- * Two surfaces are deliberately absent: a project `CLAUDE.md` and a project
- * `.mcp.json` are read by Claudin natively, so importing them would copy a file
- * onto itself. The project's skills, commands and agents are read in place
- * too while `claude` is in `foreignAgents`, and `/import` skips them then
- * (`collect.ts`).
+ * `/import` reads the user directory only. A project's `.claude/` is read in
+ * place (`project` below, `src/platform/foreignConfig/`), and its `CLAUDE.md`
+ * and `.mcp.json` natively.
  */
 import { join } from 'path'
 
@@ -109,12 +107,8 @@ export function buildClaudeLikeAdapter(
     id: spec.id,
     label: spec.label,
     probePaths: (ctx: CollectContext): ProbePath[] => [
-      ...spec.userDirs(ctx.homeDir).map(path => ({
-        path,
-        scope: 'user' as const,
-      })),
-      { path: spec.globalConfigFile(ctx.homeDir), scope: 'user' as const },
-      { path: join(ctx.cwd, spec.projectDirName), scope: 'project' as const },
+      ...spec.userDirs(ctx.homeDir).map(path => ({ path })),
+      { path: spec.globalConfigFile(ctx.homeDir) },
     ],
     collect: async (ctx: CollectContext): Promise<ImportPlan> => {
       const plans: ImportPlan[] = []
@@ -152,14 +146,6 @@ export function buildClaudeLikeAdapter(
         }
       }
 
-      const projectRoot = join(ctx.cwd, spec.projectDirName)
-      plans.push(
-        collectFromRoot(
-          { ctx, agent: spec.id, scope: 'project' },
-          projectRoot,
-        ),
-      )
-
       return mergePlans(plans)
     },
     project: {
@@ -170,7 +156,10 @@ export function buildClaudeLikeAdapter(
         agents: [join(spec.projectDirName, 'agents')],
       },
       translated: () => emptyPlan(),
-      instructionFile: dir => join(dir, spec.projectDirName, 'CLAUDE.md'),
+      instructionFiles: dir => [
+        join(dir, 'CLAUDE.md'),
+        join(dir, spec.projectDirName, 'CLAUDE.md'),
+      ],
       claudeCode: { settingsDir: spec.projectDirName },
     },
   }

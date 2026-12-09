@@ -9,6 +9,9 @@
  * sibling `mcp` section exists — that section holds allow/exclude policy only.
  * And the nested sections (`model.name`, `context.fileName`) replaced flat keys
  * that older installs still carry, so both spellings are read.
+ *
+ * `/import` reads the user directory only; a project's `.gemini/` and its
+ * memory file are read in place (`project` below).
  */
 import { basename, join } from 'path'
 
@@ -108,31 +111,29 @@ function settingsPlans(
     )
   }
 
-  if (target.scope === 'user') {
-    const model =
-      asString(at(settings, 'model', 'name')) ?? asString(settings.model)
-    const baseUrl =
-      asString(at(settings, 'model', 'baseUrl')) ?? asString(settings.baseUrl)
-    if (model || baseUrl) {
-      plans.push(
-        collectProviderHint(target, settingsPath, {
-          provider: spec.provider,
-          name: `${spec.label} (imported)`,
-          baseUrl: baseUrl ?? '',
-          model: model ?? '',
-        }),
-      )
-    }
+  const model =
+    asString(at(settings, 'model', 'name')) ?? asString(settings.model)
+  const baseUrl =
+    asString(at(settings, 'model', 'baseUrl')) ?? asString(settings.baseUrl)
+  if (model || baseUrl) {
+    plans.push(
+      collectProviderHint(target, settingsPath, {
+        provider: spec.provider,
+        name: `${spec.label} (imported)`,
+        baseUrl: baseUrl ?? '',
+        model: model ?? '',
+      }),
+    )
+  }
 
-    if (at(settings, 'security', 'auth') !== undefined) {
-      const plan = emptyPlan()
-      plan.notImportable.push({
-        agent: spec.id,
-        label: 'auth settings',
-        detail: `security.auth in ${settingsPath} selects a sign-in method — use /provider`,
-      })
-      plans.push(plan)
-    }
+  if (at(settings, 'security', 'auth') !== undefined) {
+    const plan = emptyPlan()
+    plan.notImportable.push({
+      agent: spec.id,
+      label: 'auth settings',
+      detail: `security.auth in ${settingsPath} selects a sign-in method — use /provider`,
+    })
+    plans.push(plan)
   }
 
   return plans
@@ -162,10 +163,7 @@ export function buildGeminiLikeAdapter(
   return {
     id: spec.id,
     label: spec.label,
-    probePaths: (ctx: CollectContext) => [
-      { path: join(ctx.homeDir, spec.dirName), scope: 'user' as const },
-      { path: join(ctx.cwd, spec.dirName), scope: 'project' as const },
-    ],
+    probePaths: (ctx: CollectContext) => [{ path: join(ctx.homeDir, spec.dirName) }],
     collect: async (ctx: CollectContext): Promise<ImportPlan> => {
       const plans: ImportPlan[] = []
 
@@ -202,33 +200,6 @@ export function buildGeminiLikeAdapter(
         plans.push(collectSkillDirs(userTarget, join(userDir, 'skills')))
       }
 
-      const projectDir = join(ctx.cwd, spec.dirName)
-      const projectTarget: CollectorTarget = {
-        ctx,
-        agent: spec.id,
-        scope: 'project',
-      }
-      const projectSettingsPath = join(projectDir, 'settings.json')
-      const project = readSettings(projectSettingsPath)
-      plans.push(
-        ...settingsPlans(
-          projectTarget,
-          spec,
-          projectSettingsPath,
-          project.settings,
-          project.warning,
-        ),
-      )
-      plans.push(translatedAt(projectTarget, ctx.cwd))
-      // The project memory file sits at the project ROOT, not inside the
-      // agent's directory — GEMINI.md beside AGENTS.md rather than under
-      // .gemini/.
-      const projectMemory = memoryFileName(
-        project.settings ?? user.settings,
-        spec.defaultMemoryFile,
-      )
-      plans.push(collectInstructions(projectTarget, join(ctx.cwd, projectMemory)))
-
       return mergePlans(plans)
     },
     project: {
@@ -238,7 +209,7 @@ export function buildGeminiLikeAdapter(
         join(spec.dirName, 'commands'),
         ...(spec.hasAgents ? [join(spec.dirName, 'agents')] : []),
       ],
-      instructionFile: dir =>
+      instructionFiles: dir => [
         join(
           dir,
           projectMemoryFileName(
@@ -246,6 +217,7 @@ export function buildGeminiLikeAdapter(
             spec.defaultMemoryFile,
           ),
         ),
+      ],
     },
   }
 }

@@ -2,9 +2,9 @@
  * The whole `/import` plan over one fixture that gives every agent something at
  * both scopes, pinned as a snapshot.
  *
- * Its job is to hold still while the adapters are reshaped: the project half
- * of each adapter moved into a function the in-place reader also calls, and
- * nothing a user sees in `/import` was meant to move with it.
+ * Its job is to hold still while the adapters are reshaped. The project half
+ * of the fixture stays on purpose: `/import` copies user config only, and the
+ * project's is read in place, so none of it may appear in the plan.
  */
 import { afterAll, expect, test } from 'bun:test'
 import { rmSync } from 'fs'
@@ -70,41 +70,27 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-test('an agent read in place offers only what is not: user scope, MCP, settings', async () => {
-  const plan = await collectImportPlan(fixture, ['claude', 'gemini', 'cursor'], [
-    'claude',
-    'gemini',
-    'cursor',
-  ])
+test('nothing from the project is offered, only what the user directories hold', async () => {
+  const plan = await collectImportPlan(fixture, ADAPTERS.map(adapter => adapter.id))
 
-  const project = plan.artifacts
-    .filter(artifact => artifact.scope === 'project')
-    .map(artifact => `${artifact.agent}:${artifact.kind}`)
-    .sort()
-  expect(project).toEqual([
+  expect(plan.artifacts.filter(artifact => artifact.scope === 'project')).toEqual([])
+  expect(
+    plan.artifacts.filter(artifact => artifact.source.startsWith(fixture.cwd)),
+  ).toEqual([])
+  const kinds = new Set(plan.artifacts.map(artifact => `${artifact.agent}:${artifact.kind}`))
+  for (const kind of [
     'claude:mcpServer',
     'claude:settingsKey',
+    'claude:skillDir',
+    'claude:instructions',
+    'codex:mcpServer',
+    'gemini:command',
+    'qwen:agent',
+    'opencode:command',
     'cursor:mcpServer',
-    'gemini:mcpServer',
-  ])
-  expect(plan.artifacts.some(artifact => artifact.scope === 'user' && artifact.kind === 'skillDir')).toBe(true)
-  expect(plan.notImportable.filter(note => note.label === 'project config')).toEqual([
-    {
-      agent: 'claude',
-      label: 'project config',
-      detail: '1 command, 1 agent, 1 skill read in place from this project, not copied — leave "claude" out of foreignAgents to import them',
-    },
-    {
-      agent: 'gemini',
-      label: 'project config',
-      detail: '1 command, 1 instruction file read in place from this project, not copied — leave "gemini" out of foreignAgents to import them',
-    },
-    {
-      agent: 'cursor',
-      label: 'project config',
-      detail: '2 rules, 1 skill read in place from this project, not copied — leave "cursor" out of foreignAgents to import them',
-    },
-  ])
+  ]) {
+    expect(kinds.has(kind)).toBe(true)
+  }
 })
 
 test('the full /import plan over every agent is unchanged', async () => {

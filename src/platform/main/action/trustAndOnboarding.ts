@@ -24,9 +24,11 @@ import type { FpsMetrics } from 'src/terminal/render/fpsTracker.js';
 import type { StatsStore } from 'src/terminal/contexts/stats.js';
 import type { ChannelEntry } from 'src/platform/bootstrap/state.js';
 import type { InternalPermissionMode } from 'src/shared/types/permissions.js';
-import { exitWithError, getRenderContext, showSetupScreens } from 'src/terminal/interactiveHelpers.js';
+import { exitWithError, getRenderContext, showSetupDialog, showSetupScreens } from 'src/terminal/interactiveHelpers.js';
 import { profileCheckpoint } from 'src/platform/startupProfiler.js';
 import type { AgentDefinitionsBundle } from 'src/platform/main/action/setupAgent.js';
+import type { StartupSurfaces } from 'src/platform/foreignConfig/startup.js';
+import { findGitRoot } from 'src/vcs/git/git.js';
 
 export type RunTrustAndOnboardingInput = {
   permissionMode: InternalPermissionMode;
@@ -35,6 +37,9 @@ export type RunTrustAndOnboardingInput = {
   devChannels: ChannelEntry[] | undefined;
   remoteControlOption: boolean | string | undefined;
   mainThreadAgentDefinition: AgentDefinitionsBundle['activeAgents'][number] | undefined;
+  /** The session's `--agents`, kept when a harness choice reloads the agents. */
+  cliAgents: AgentDefinitionsBundle['activeAgents'];
+  currentCwd: string;
   prompt: string | undefined;
   inputPrompt: string | AsyncIterable<string>;
 };
@@ -46,6 +51,8 @@ export type RunTrustAndOnboardingResult = {
   remoteControl: boolean;
   prompt: string | undefined;
   inputPrompt: string | AsyncIterable<string>;
+  /** The commands and agents read again after the harness question, when it changed them. */
+  reloaded: StartupSurfaces | null;
 };
 
 /**
@@ -83,6 +90,18 @@ export async function runTrustAndOnboarding(
     devChannels,
   );
   profileCheckpoint('trust_setup_screens_done');
+
+  // A project set up for several other agents asks whose config to read.
+  // After trust, and for every provider, unlike the dialogs above. Imported
+  // here, as those are, so the picker and its inventory load only when a
+  // session is interactive.
+  const { askHarnessAtStartup } = await import('src/platform/foreignConfig/startup.js');
+  const reloaded = await askHarnessAtStartup(
+    <T>(render: (done: (result: T) => void) => React.ReactNode) => showSetupDialog<T>(root, render),
+    input.currentCwd,
+    findGitRoot(input.currentCwd) ?? input.currentCwd,
+    input.cliAgents,
+  );
 
   // Now that trust is established, resolve the --remote-control / --rc
   // entitlement gate.
@@ -159,5 +178,6 @@ export async function runTrustAndOnboarding(
     remoteControl,
     prompt,
     inputPrompt,
+    reloaded,
   };
 }

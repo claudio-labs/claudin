@@ -73,7 +73,7 @@ test('credentials are named as not importable rather than copied', async () => {
   ).toBe(false)
 })
 
-test('a project .claude directory is collected at project scope', async () => {
+test('a project .claude directory is not imported: it is read in place', async () => {
   const ctx = makeFixture({
     project: {
       '.claude/settings.json': JSON.stringify({
@@ -83,11 +83,8 @@ test('a project .claude directory is collected at project scope', async () => {
     },
   })
   const plan = await claudeAdapter.collect(ctx)
-  expect(plan.artifacts.every(artifact => artifact.scope === 'project')).toBe(
-    true,
-  )
-  expect(artifactNames(plan, 'mcpServer')).toEqual(['local'])
-  expect(artifactNames(plan, 'command')).toEqual(['ship'])
+  expect(plan.artifacts).toEqual([])
+  expect(claudeAdapter.probePaths(ctx).every(probe => probe.path.startsWith(ctx.homeDir))).toBe(true)
 })
 
 test('openclaude is the same adapter pointed at its own directory', async () => {

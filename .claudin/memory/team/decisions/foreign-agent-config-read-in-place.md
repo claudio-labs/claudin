@@ -21,6 +21,7 @@ openclaude, opencode, Codex, Gemini, Qwen, Kimi or Cursor now works without copy
 - **Root instruction file: one per directory, AGENTS.md prevails** — then CLAUDE.md,
   `.claude/CLAUDE.md`, GEMINI.md (or `context.fileName`), QWEN.md (`projectInstructions.ts`).
 - **On by default**; `foreignAgents: [...]` in settings.json picks agents, `[]` turns it off.
+  Superseded before release by the scalar `harness` setting ([[foreign-harness-choice]]).
 - **Ours shadows theirs at the same level** (name for skills/commands/agents, relative path for
   rules); **a link loads its original once** (the entry at the realpath wins and its origin
   decides variable translation); **a foreign copy with the same bytes loads once**. Our own

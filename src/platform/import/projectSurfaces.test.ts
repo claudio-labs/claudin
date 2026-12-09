@@ -66,7 +66,7 @@ describe('project.verbatim', () => {
       codex: { skills: ['.codex/skills'] },
       gemini: {},
       qwen: { skills: ['.qwen/skills'] },
-      opencode: { skills: ['.opencode/skills', '.agents/skills'] },
+      opencode: { skills: ['.opencode/skills'] },
       kimi: {},
       cursor: {},
     })
@@ -123,28 +123,33 @@ describe('project.watch', () => {
   })
 })
 
-describe('project.instructionFile', () => {
-  test('Claude Code keeps one inside its project directory', () => {
-    expect(getAdapter('claude')!.project.instructionFile!(pkg)).toBe(
+describe('project.instructionFiles', () => {
+  test('Claude Code reads CLAUDE.md, then the one inside its project directory', () => {
+    expect(getAdapter('claude')!.project.instructionFiles!(pkg)).toEqual([
+      join(pkg, 'CLAUDE.md'),
       join(pkg, '.claude', 'CLAUDE.md'),
-    )
+    ])
+    expect(getAdapter('openclaude')!.project.instructionFiles!(pkg)).toEqual([
+      join(pkg, 'CLAUDE.md'),
+      join(pkg, '.openclaude', 'CLAUDE.md'),
+    ])
   })
 
   test('Gemini honours context.fileName from the directory it is asked about', () => {
-    const gemini = getAdapter('gemini')!.project.instructionFile!
-    expect(gemini(pkg)).toBe(join(pkg, 'AI.md'))
-    expect(gemini(fixture.cwd)).toBe(join(fixture.cwd, 'GEMINI.md'))
+    const gemini = getAdapter('gemini')!.project.instructionFiles!
+    expect(gemini(pkg)).toEqual([join(pkg, 'AI.md')])
+    expect(gemini(fixture.cwd)).toEqual([join(fixture.cwd, 'GEMINI.md')])
   })
 
   test('Qwen defaults to QWEN.md', () => {
-    expect(getAdapter('qwen')!.project.instructionFile!(pkg)).toBe(
+    expect(getAdapter('qwen')!.project.instructionFiles!(pkg)).toEqual([
       join(pkg, 'QWEN.md'),
-    )
+    ])
   })
 
-  test('the agents with no instruction file of their own declare none', () => {
+  test('the agents whose own file is AGENTS.md declare none', () => {
     for (const id of ['codex', 'opencode', 'kimi', 'cursor'] as const) {
-      expect(getAdapter(id)!.project.instructionFile).toBeUndefined()
+      expect(getAdapter(id)!.project.instructionFiles).toBeUndefined()
     }
   })
 })

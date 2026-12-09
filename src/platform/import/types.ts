@@ -25,6 +25,14 @@ export const FOREIGN_AGENT_IDS = [
 export type ForeignAgentId = (typeof FOREIGN_AGENT_IDS)[number]
 
 /**
+ * What the `harness` setting accepts: the one agent whose project config is
+ * read in place, every agent, or none.
+ */
+export const HARNESS_CHOICES = [...FOREIGN_AGENT_IDS, 'all', 'none'] as const
+
+export type Harness = (typeof HARNESS_CHOICES)[number]
+
+/**
  * Where an artifact came from and where it lands. `user` is `~/.claudin`,
  * `project` is `<cwd>/.claudin` — an agent that keeps the same surface in both
  * places produces one artifact per scope, not one merged artifact.
@@ -116,7 +124,6 @@ export type CollectContext = {
 
 export type ProbePath = {
   path: string
-  scope: ImportScope
 }
 
 /** Who a collector reads for, and where what it reads would be written. */
@@ -161,8 +168,12 @@ type ProjectSurfaces = {
    * `translated` returns for commands and agents, so they can be watched.
    */
   watch?: readonly string[]
-  /** The agent's root instruction file in `dir`, whether or not it exists. */
-  instructionFile?: (dir: string) => string
+  /**
+   * The root instruction files the agent itself reads in `dir`, in its own
+   * order, whether or not they exist. The ones that are also ours (AGENTS.md,
+   * CLAUDE.md) are listed too: as the chosen harness, they lead in its order.
+   */
+  instructionFiles?: (dir: string) => readonly string[]
   /**
    * Instruction files the agent's config lists for `cwd`, read after the walk
    * (opencode's `instructions`).

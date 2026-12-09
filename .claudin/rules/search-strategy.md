@@ -98,10 +98,13 @@ src/
 │   ├── config/ (22)             ← config.ts is a BARREL over config/ (types, defaults, fileStore,
 │   │                              globalConfig, projectConfig, trust, derived); claudinMigration
 │   ├── settings/ (35)           ← settings.json layers, precedence, remote-managed
-│   ├── import/                  ← /import: one adapter per foreign agent (registry.ts), its
-│   │                              translators, and each adapter's `project` surfaces
+│   ├── import/                  ← /import (user config only): one adapter per foreign agent
+│   │                              (registry.ts), its translators, and each adapter's `project` surfaces
 │   ├── foreignConfig/           ← reads those `project` surfaces in place (rules, skills, agents,
-│   │                              instruction files, .claude hooks); dedupe.ts, /init's report.ts
+│   │                              instruction files, .claude hooks) for the `harness` setting;
+│   │                              harnesses.ts (inventory), startup.tsx, ui/ (the picker that
+│   │                              startup and commands/harness show), refresh.ts, dedupe.ts,
+│   │                              /init's report.ts
 │   ├── lifecycleHooks/ (45)     ← Claude Code lifecycle hooks (PreToolUse …). React hooks live in
 │   │                              each slice's own hooks/ — these are the harness's
 │   ├── bash/ (24)               ← bash parsing, command splitting, shell snapshots

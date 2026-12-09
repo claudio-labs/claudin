@@ -14,11 +14,11 @@
  * - **Copy** (same bytes, any name): a foreign entry identical to one already
  *   kept is dropped. Claudin's own entries are never compared with each other.
  * - **Shadow** (same name at the same level): Claudin's own wins, then the
- *   agent listed first in the registry.
+ *   vendor-neutral `.agents/`, then the agent listed first in the registry.
  */
 import { createHash } from 'crypto'
 
-import type { Origin } from 'src/platform/foreignConfig/inPlace.js'
+import { NEUTRAL_ORIGIN, type Origin } from 'src/platform/foreignConfig/inPlace.js'
 import { FOREIGN_AGENT_IDS } from 'src/platform/import/types.js'
 import { logForDebugging } from 'src/shared/debug.js'
 
@@ -59,7 +59,9 @@ export function contentHash(content: string): string {
 }
 
 function rank(origin: Origin): number {
-  return origin === undefined ? -1 : FOREIGN_AGENT_IDS.indexOf(origin)
+  if (origin === undefined) return -2
+  if (origin === NEUTRAL_ORIGIN) return -1
+  return FOREIGN_AGENT_IDS.indexOf(origin)
 }
 
 function drop<E extends { path: string }>(

@@ -7,7 +7,7 @@ import {
   PERMISSION_MODES,
 } from 'src/permissions/PermissionMode.js'
 import { MarketplaceSourceSchema } from 'src/plugins/schemas.js'
-import { FOREIGN_AGENT_IDS } from 'src/platform/import/types.js'
+import { HARNESS_CHOICES } from 'src/platform/import/types.js'
 import { CLAUDE_CODE_SETTINGS_SCHEMA_URL } from 'src/platform/settings/constants.js'
 import { PermissionRuleSchema } from 'src/platform/settings/permissionValidation.js'
 
@@ -1033,13 +1033,15 @@ export const SettingsSchema = lazySchema(() =>
             'Only applies to User, Project, and Local memory types (Managed/policy files cannot be excluded). ' +
             'Examples: "/home/user/monorepo/AGENTS.md", "**/code/CLAUDE.md", "**/some-dir/.claude/rules/**"',
         ),
-      foreignAgents: z
-        .array(z.enum(FOREIGN_AGENT_IDS))
+      harness: z
+        .enum(HARNESS_CHOICES)
         .optional()
+        .catch(undefined)
         .describe(
-          'Other coding agents whose project config (rules, skills, commands, agents, ' +
-            'instruction files, and the hooks in .claude/settings.json) is read in place. ' +
-            'Omit to read every supported agent; [] reads none.',
+          'The other coding agent whose project config (instruction file, rules, skills, ' +
+            'commands, agents, and the hooks in .claude/settings.json) is read in place: ' +
+            'one agent, "all" or "none". Unset reads every supported agent and, in a ' +
+            'project set up for several, asks at startup. /harness sets it.',
         ),
       pluginTrustMessage: z
         .string()

@@ -33,20 +33,16 @@ test('mcpServers is read from the TOP level, not from the mcp policy section', a
   expect(byName.get('legacy')).toEqual({ type: 'sse', url: 'https://legacy/sse' })
 })
 
-test('GEMINI.md is imported at both scopes, from the right two places', async () => {
+test('the user GEMINI.md is imported; the project one is read in place', async () => {
   const ctx = makeFixture({
     home: { '.gemini/GEMINI.md': 'global gemini rules' },
     project: { 'GEMINI.md': 'project gemini rules' },
   })
   const plan = await geminiAdapter.collect(ctx)
   const instructions = artifactsOfKind(plan, 'instructions')
-  expect(instructions).toHaveLength(2)
-  expect(
-    instructions.find(a => a.scope === 'project')?.destination.endsWith('AGENTS.md'),
-  ).toBe(true)
-  expect(
-    instructions.find(a => a.scope === 'user')?.destination.endsWith('CLAUDE.md'),
-  ).toBe(true)
+  expect(instructions).toHaveLength(1)
+  expect(instructions[0]?.scope).toBe('user')
+  expect(instructions[0]?.destination.endsWith('CLAUDE.md')).toBe(true)
 })
 
 test('context.fileName overrides the memory filename', async () => {

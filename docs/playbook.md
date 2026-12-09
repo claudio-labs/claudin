@@ -192,7 +192,8 @@ When something breaks, in order:
 /provider             # list, edit, switch, add profiles
 /provider doctor      # health check active profile
 /provider migrate     # rerun legacy ~/.claude/ sign-in migration (tokens only)
-/import               # copy config in from another agent (never credentials)
+/import               # copy your global config in from another agent (never credentials)
+/harness              # pick which other agent's project config is read
 
 # from the shell
 claudin            # launch

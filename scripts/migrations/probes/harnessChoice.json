@@ -1,0 +1,323 @@
+{
+  "test": [
+    "src/platform/foreignConfig/harnesses.test.ts",
+    "src/platform/foreignConfig/harnessSetting.test.ts",
+    "src/platform/foreignConfig/refresh.test.ts",
+    "src/platform/foreignConfig/startup.test.tsx",
+    "src/platform/foreignConfig/ui/HarnessPicker.test.tsx",
+    "src/platform/foreignConfig/report.test.ts",
+    "src/commands/harness/harness.test.tsx",
+    "src/platform/settings/applySettingsChange.test.ts",
+    "src/skills/skillChangeDetector.test.ts",
+    "src/platform/main/__tests__/harnessQuestionWiring.test.ts"
+  ],
+  "source": "src/platform/foreignConfig/harnesses.ts",
+  "probes": [
+    {
+      "name": "inventory: a rule scoped by paths: costs as if always loaded",
+      "find": "if (!frontmatter.paths) this.tokens += this.estimate(content)",
+      "replace": "this.tokens += this.estimate(content)"
+    },
+    {
+      "name": "inventory: AGENTS.md or CLAUDE.md alone make an agent",
+      "find": "!isOwnProjectInstructionFile(level, path) && existsSync(path)",
+      "replace": "existsSync(path)"
+    },
+    {
+      "name": "inventory: the neutral .agents/skills counts for every agent",
+      "find": "          .filter(dir => dir.origin === adapter.id)\n",
+      "replace": ""
+    },
+    {
+      "name": "inventory: listed instruction files cost nothing",
+      "find": "    counted.tokens += counted.estimate(readText(file) ?? '')\n",
+      "replace": ""
+    },
+    {
+      "name": "inventory: All counts every agent's instruction file too",
+      "find": "harnesses.reduce((sum, harness) => sum + harness.tokens - harness.instructionTokens, 0) +",
+      "replace": "harnesses.reduce((sum, harness) => sum + harness.tokens, 0) +"
+    },
+    {
+      "name": "review: All is priced with no agent's instruction file",
+      "find": "  const ids = harnesses.map(harness => harness.id)\n",
+      "replace": "  const ids = harnesses.map(harness => harness.id).slice(0, 0)\n"
+    },
+    {
+      "name": "review: an unreadable folder fails the inventory",
+      "find": "    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot list ${dir}: ${e}`)\n    return []",
+      "replace": "    throw e"
+    },
+    {
+      "name": "review: a file that is not .md counts as a rule",
+      "find": "      else if (entry.endsWith('.md')) files.push(path)",
+      "replace": "      else files.push(path)"
+    },
+    {
+      "name": "review: only the session folder is looked at, not the levels up to the root",
+      "find": "  return getProjectLevelsUpToHome(cwd).filter(isProjectDir)",
+      "replace": "  return [cwd].filter(isProjectDir)"
+    },
+    {
+      "name": "review: the instruction file named is the nearest, not the project's",
+      "find": "      instructionFile: files.at(-1) ?? null,",
+      "replace": "      instructionFile: files[0] ?? null,"
+    },
+    {
+      "name": "review: a mistyped harness drops its whole settings file",
+      "source": "src/platform/settings/types.ts",
+      "find": "        .enum(HARNESS_CHOICES)\n        .optional()\n        .catch(undefined)\n",
+      "replace": "        .enum(HARNESS_CHOICES)\n        .optional()\n"
+    },
+    {
+      "name": "offer: one agent is enough to ask",
+      "find": "return found.length >= 2 ? found : null",
+      "replace": "return found.length >= 1 ? found : null"
+    },
+    {
+      "name": "offer: a choice already made is asked again",
+      "find": "if (getHarness() !== undefined || !isProjectDir(cwd)) return null",
+      "replace": "if (!isProjectDir(cwd)) return null"
+    },
+    {
+      "name": "save: the choice goes to the team's settings.json",
+      "find": "updateSettingsForSource('localSettings', { harness })",
+      "replace": "updateSettingsForSource('projectSettings', { harness })"
+    },
+    {
+      "name": "refresh: the session's --agents are dropped",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "prev.agentDefinitions.allAgents.filter(agent => agent.source === 'flagSettings'),",
+      "replace": "[],"
+    },
+    {
+      "name": "refresh: the REPL is not told to reload its commands",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "  skillChangeDetector.reloadSkillsNow()\n",
+      "replace": "\n"
+    },
+    {
+      "name": "refresh: the rendered user context survives the change",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "  getUserContext.cache.clear?.()\n",
+      "replace": "\n"
+    },
+    {
+      "name": "refresh: the agent definitions survive the change",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "  clearAgentDefinitionsCache()\n",
+      "replace": "\n"
+    },
+    {
+      "name": "review: nested skills of the agent left out keep loading",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "  clearDynamicSkills()\n",
+      "replace": ""
+    },
+    {
+      "name": "review: the instruction files survive the change",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "  clearMemoryFileCaches()\n",
+      "replace": ""
+    },
+    {
+      "name": "review: the hooks of the agent left out keep running",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "  clearPromptCache()\n  updateHooksConfigSnapshot()\n",
+      "replace": "  clearPromptCache()\n"
+    },
+    {
+      "name": "review: the watcher is not pointed at the new folders",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "  await skillChangeDetector.rewatch()\n",
+      "replace": ""
+    },
+    {
+      "name": "startup: the reload at startup drops --agents",
+      "source": "src/platform/foreignConfig/refresh.ts",
+      "find": "return { commands, agentDefinitions: withCliAgents(result, cliAgents) }",
+      "replace": "return { commands, agentDefinitions: withCliAgents(result, []) }"
+    },
+    {
+      "name": "startup: Esc saves anyway",
+      "source": "src/platform/foreignConfig/startup.tsx",
+      "find": "  if (choice === null) return null\n",
+      "replace": "\n"
+    },
+    {
+      "name": "startup: a failed save reloads as if it held",
+      "source": "src/platform/foreignConfig/startup.tsx",
+      "find": "  if (error) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "startup: Esc says cancel, not decide later",
+      "source": "src/platform/foreignConfig/startup.tsx",
+      "find": "cancelLabel=\"decide later\"",
+      "replace": "cancelLabel=\"cancel\""
+    },
+    {
+      "name": "review: a project that cannot be read fails the startup",
+      "source": "src/platform/foreignConfig/startup.tsx",
+      "find": "    logError(error)\n    return null\n  }\n  if (!harnesses) return null",
+      "replace": "    throw error\n  }\n  if (!harnesses) return null"
+    },
+    {
+      "name": "review: the picker is priced at nothing for All",
+      "source": "src/platform/foreignConfig/startup.tsx",
+      "find": "  const allTokens = estimateAllTokens(cwd, harnesses)",
+      "replace": "  const allTokens = 0"
+    },
+    {
+      "name": "review: the startup question ignores the project root",
+      "source": "src/platform/foreignConfig/startup.tsx",
+      "find": "    harnesses = await harnessesToOffer(cwd, projectRoot)",
+      "replace": "    harnesses = await harnessesToOffer(cwd)"
+    },
+    {
+      "name": "picker: the current choice is not marked",
+      "source": "src/platform/foreignConfig/ui/HarnessPicker.tsx",
+      "find": "return value === current ? `${label} (current)` : label",
+      "replace": "return label"
+    },
+    {
+      "name": "picker: All always says 'as now'",
+      "source": "src/platform/foreignConfig/ui/HarnessPicker.tsx",
+      "find": "${current === undefined ? 'every agent, as now' : 'every agent'}",
+      "replace": "every agent, as now"
+    },
+    {
+      "name": "picker: the footer ignores cancelLabel",
+      "source": "src/platform/foreignConfig/ui/HarnessPicker.tsx",
+      "find": "description={props.cancelLabel ?? 'cancel'}",
+      "replace": "description=\"cancel\""
+    },
+    {
+      "name": "review: with four agents the last rows are scrolled away",
+      "source": "src/platform/foreignConfig/ui/HarnessPicker.tsx",
+      "find": "        visibleOptionCount={options.length}\n",
+      "replace": ""
+    },
+    {
+      "name": "/harness: an argument in capitals is refused",
+      "source": "src/commands/harness/harness.tsx",
+      "find": "const value = arg.trim().toLowerCase()",
+      "replace": "const value = arg.trim()"
+    },
+    {
+      "name": "/harness: a failed save is reported as done",
+      "source": "src/commands/harness/harness.tsx",
+      "find": "  if (error) return `Could not save the harness: ${error.message}`\n",
+      "replace": "\n"
+    },
+    {
+      "name": "/harness: the choice is saved but not applied",
+      "source": "src/commands/harness/harness.tsx",
+      "find": "  applySettingsChange('localSettings', setAppState)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "/harness: the picker does not open on the current choice",
+      "source": "src/commands/harness/harness.tsx",
+      "find": "      current={getHarness()}\n",
+      "replace": "\n"
+    },
+    {
+      "name": "review: /harness names a choice a higher setting overrides",
+      "source": "src/commands/harness/harness.tsx",
+      "find": "  if (effective === harness || effective === undefined) {",
+      "replace": "  if (true) {"
+    },
+    {
+      "name": "review: /harness reads where the shell moved to",
+      "source": "src/commands/harness/harness.tsx",
+      "find": "  const cwd = getOriginalCwd()",
+      "replace": "  const cwd = process.cwd()"
+    },
+    {
+      "name": "review: /harness names an agent by its id",
+      "source": "src/commands/harness/harness.tsx",
+      "find": "    return `Reading ${getAdapter(harness)?.label ?? harness}'s project config (none in this project yet)`",
+      "replace": "    return `Reading ${harness}'s project config (none in this project yet)`"
+    },
+    {
+      "name": "settings change: a new harness is not applied",
+      "source": "src/platform/settings/applySettingsChange.ts",
+      "find": "harnessChanged = prev.settings.harness !== newSettings.harness",
+      "replace": "harnessChanged = false"
+    },
+    {
+      "name": "settings change: every change re-reads the agents",
+      "source": "src/platform/settings/applySettingsChange.ts",
+      "find": "harnessChanged = prev.settings.harness !== newSettings.harness",
+      "replace": "harnessChanged = true"
+    },
+    {
+      "name": "watcher: rewatch keeps the first watcher",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  initialized = false\n  await initialize()\n",
+      "replace": "  await initialize()\n"
+    },
+    {
+      "name": "watcher: reloadSkillsNow tells nobody",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  resetSentSkillNames()\n  skillsChanged.emit()\n}",
+      "replace": "  resetSentSkillNames()\n}"
+    },
+    {
+      "name": "review: two rewatches at once leave a watcher open",
+      "source": "src/skills/skillChangeDetector.ts",
+      "find": "  rewatching = rewatching.then(rewatchNow, rewatchNow)\n  return rewatching",
+      "replace": "  return rewatchNow()"
+    },
+    {
+      "name": "wiring: the question is asked without the git root",
+      "source": "src/platform/main/action/trustAndOnboarding.ts",
+      "find": "    findGitRoot(input.currentCwd) ?? input.currentCwd,\n",
+      "replace": "    input.currentCwd,\n"
+    },
+    {
+      "name": "wiring: main.tsx keeps the agents loaded before the question",
+      "source": "src/platform/main.tsx",
+      "find": "        agentDefinitions = trustResult.reloaded.agentDefinitions;\n",
+      "replace": "\n"
+    },
+    {
+      "name": "review: the question asked only when onboarding was not shown",
+      "source": "src/platform/main/action/trustAndOnboarding.ts",
+      "find": "  const reloaded = await askHarnessAtStartup(",
+      "replace": "  const reloaded = onboardingShown ? null : await askHarnessAtStartup("
+    },
+    {
+      "name": "/init: the harness question names no tokens",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "|| 'nothing else'} · ${formatHarnessTokens(harness.tokens)}`",
+      "replace": "|| 'nothing else'}`"
+    },
+    {
+      "name": "/init: the harness question keeps registry order",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "const options = [...harnesses].sort((a, b) => b.tokens - a.tokens).map(",
+      "replace": "const options = harnesses.map("
+    },
+    {
+      "name": "review: /init says AGENTS.md would not load when nothing leads",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "  return chosen && foreignInstructionFiles(cwd).leading.includes(file)",
+      "replace": "  return true"
+    },
+    {
+      "name": "review: /init has the model write the label, or skip the gitignore",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": ", the quoted value of the line chosen, never its label (merge it into the file when it exists). The file is personal: when `git check-ignore -q .claudin/settings.local.json` says it is not ignored, append `**/.claudin/settings.local.json` to `~/.config/git/ignore`, as Claudin does when it writes the file itself.",
+      "replace": " (merge it into the file when it exists; the file is personal and gitignored)."
+    },
+    {
+      "name": "CONTROL: the picker's subtitle wording changes",
+      "source": "src/platform/foreignConfig/ui/HarnessPicker.tsx",
+      "find": "subtitle=\"Which one's context should Claudin read? Its instruction file, rules, skills, commands, agents and hooks.\"",
+      "replace": "subtitle=\"Whose context should Claudin read?\"",
+      "expect": "green"
+    }
+  ]
+}

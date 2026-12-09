@@ -75,7 +75,7 @@ function providerHint(
 export const kimiAdapter: ForeignAgentAdapter = {
   id: 'kimi',
   label: 'Kimi CLI',
-  probePaths: ctx => [{ path: kimiHome(ctx), scope: 'user' }],
+  probePaths: ctx => [{ path: kimiHome(ctx) }],
   collect: async ctx => {
     const home = kimiHome(ctx)
     const target: CollectorTarget = { ctx, agent: 'kimi', scope: 'user' }

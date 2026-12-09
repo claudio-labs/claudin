@@ -13,21 +13,37 @@ import memoize from 'lodash-es/memoize.js'
 import { homedir } from 'os'
 import { isAbsolute, join, relative } from 'path'
 
+import type { ForeignInstructionFiles } from 'src/memory/instructions/projectInstructions.js'
 import { createCollectContext } from 'src/platform/import/context.js'
 import { ADAPTERS } from 'src/platform/import/registry.js'
 import type {
   ForeignAgentId,
   ForeignSurface,
+  Harness,
   ImportArtifact,
   ListedInstructions,
 } from 'src/platform/import/types.js'
 // Import as module object so spyOn works in tests (direct imports bypass spies)
 import * as settingsModule from 'src/platform/settings/settings.js'
 
-/** Whose config an item came from. `undefined` is Claudin's own. */
-export type Origin = ForeignAgentId | undefined
+/**
+ * The origin of what the vendor-neutral directories hold: no one agent owns
+ * `.agents/skills`, the Agent Skills standard, any more than AGENTS.md.
+ */
+export const NEUTRAL_ORIGIN = 'agents'
 
-export type ForeignDir = { path: string; origin: ForeignAgentId }
+/** Whose config an item came from. `undefined` is Claudin's own. */
+export type Origin = ForeignAgentId | typeof NEUTRAL_ORIGIN | undefined
+
+export type ForeignDir = { path: string; origin: Exclude<Origin, undefined> }
+
+/**
+ * Directories in our format that every agent may read. They load whatever the
+ * `harness` setting says, `none` included, and before any one agent's.
+ */
+const NEUTRAL_VERBATIM: Partial<Record<ForeignSurface, readonly string[]>> = {
+  skills: [join('.agents', 'skills')],
+}
 
 type TranslatedKind = 'rule' | 'command' | 'agent' | 'skill'
 
@@ -41,11 +57,27 @@ export type TranslatedAt = {
   warnings: string[]
 }
 
-/** The agents read in place, in registry order. No setting means all of them. */
+/** The `harness` setting, or undefined while nothing has chosen one. */
+export function getHarness(): Harness | undefined {
+  return settingsModule.getInitialSettings().harness
+}
+
+/** The one agent the `harness` setting picks; undefined for `all`, `none` and no choice. */
+export function getChosenHarness(): ForeignAgentId | undefined {
+  const harness = getHarness()
+  return harness === undefined || harness === 'all' || harness === 'none'
+    ? undefined
+    : harness
+}
+
+/** The agents read in place, in registry order. No choice, or `all`, means all of them. */
 export function getEnabledForeignAgents(): ForeignAgentId[] {
-  const configured = settingsModule.getInitialSettings().foreignAgents
+  const harness = getHarness()
   const ids = ADAPTERS.map(adapter => adapter.id)
-  return configured ? ids.filter(id => configured.includes(id)) : ids
+  // `none` is no agent's id, so the filter leaves nothing.
+  return harness === undefined || harness === 'all'
+    ? ids
+    : ids.filter(id => id === harness)
 }
 
 export function isDirectory(path: string): boolean {
@@ -66,7 +98,10 @@ export function isProjectDir(dir: string): boolean {
   return toHome.startsWith('..') || isAbsolute(toHome)
 }
 
-/** The existing verbatim directories for `surface` under `dir`, in registry order. */
+/**
+ * The existing verbatim directories for `surface` under `dir`: the
+ * vendor-neutral ones, then the enabled agents' in registry order.
+ */
 export function verbatimDirsAt(
   dir: string,
   surface: ForeignSurface,
@@ -74,6 +109,10 @@ export function verbatimDirsAt(
 ): ForeignDir[] {
   const found: ForeignDir[] = []
   if (!isProjectDir(dir)) return found
+  for (const relative of NEUTRAL_VERBATIM[surface] ?? []) {
+    const path = join(dir, relative)
+    if (isDirectory(path)) found.push({ path, origin: NEUTRAL_ORIGIN })
+  }
   for (const adapter of ADAPTERS) {
     if (!enabled.includes(adapter.id)) continue
     for (const relative of adapter.project.verbatim[surface] ?? []) {
@@ -157,15 +196,25 @@ export function foreignSkillSourceDirsAt(
   ]
 }
 
-/** The enabled agents' own root instruction files in `dir`, in registry order. */
+/**
+ * The enabled agents' own root instruction files in `dir`. The chosen
+ * harness's lead, so its CLAUDE.md or GEMINI.md wins over AGENTS.md; every
+ * other agent's trail ours, in registry order.
+ */
 export function foreignInstructionFiles(
   dir: string,
   enabled: readonly ForeignAgentId[] = getEnabledForeignAgents(),
-): string[] {
-  if (!isProjectDir(dir)) return []
-  return ADAPTERS.filter(
-    adapter => enabled.includes(adapter.id) && adapter.project.instructionFile,
-  ).map(adapter => adapter.project.instructionFile!(dir))
+): ForeignInstructionFiles {
+  const leading: string[] = []
+  const trailing: string[] = []
+  if (!isProjectDir(dir)) return { leading, trailing }
+  const chosen = getChosenHarness()
+  for (const adapter of ADAPTERS) {
+    if (!enabled.includes(adapter.id)) continue
+    const files = adapter.project.instructionFiles?.(dir) ?? []
+    ;(adapter.id === chosen ? leading : trailing).push(...files)
+  }
+  return { leading, trailing }
 }
 
 /**

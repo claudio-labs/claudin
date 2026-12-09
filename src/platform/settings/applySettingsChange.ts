@@ -11,6 +11,7 @@ import { loadAllPermissionRulesFromDisk } from 'src/permissions/permissionsLoade
 import type { SettingSource } from 'src/platform/settings/constants.js'
 import { getInitialSettings } from 'src/platform/settings/settings.js'
 import { getProjectEffortPin } from 'src/providers/effort/effort.js'
+import { logError } from 'src/shared/log.js'
 
 /**
  * Apply a settings change to app state. Re-reads settings from disk,
@@ -40,7 +41,9 @@ export function applySettingsChange(
   const updatedRules = loadAllPermissionRulesFromDisk()
   updateHooksConfigSnapshot()
 
+  let harnessChanged = false
   setAppState(prev => {
+    harnessChanged = prev.settings.harness !== newSettings.harness
     let newContext = syncPermissionRulesFromDisk(
       prev.toolPermissionContext,
       updatedRules,
@@ -81,4 +84,14 @@ export function applySettingsChange(
         : {}),
     }
   })
+
+  // Another `harness` changes what other agents' directories contribute:
+  // their skills, agents, rules and instruction file are read again. Imported
+  // on demand: refresh.ts pulls in the command registry and the agent loader,
+  // which a settings change otherwise never needs.
+  if (harnessChanged) {
+    void import('src/platform/foreignConfig/refresh.js')
+      .then(({ refreshForeignAgents }) => refreshForeignAgents(setAppState))
+      .catch(logError)
+  }
 }
