@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.2.5 — 2026-12-09
+
+### ✨ Features
+
+- feat(platform): ask which harness to read in multi-agent projects (#396) (45f3ed94)
+- feat(sessions): delete an inactive session from /resume (#395) (f04a2596)
+- feat(mcp): turn claude.ai connectors back on by default (#394) (707c5e5b)
+- feat(platform): read other agents' project config in place (#392) (993cbbf9)
+- feat(memory): derive indexes, file team memory by subject, retire stale memory (#387) (49fc2d08)
+
+### 🐛 Bug Fixes
+
+- fix(terminal): stop useInput from running a stale handler (#397) (c3ff7bad)
+- fix(test): clear the project dir memo the foreign-config suites leak (#393) (c68f5af5)
+- fix(prompts,license): drop the Agent SDK identity and fix the license (#391) (9b03b740)
+- fix(containers): restart the docker panel after an idle stop (#386) (f50e12eb)
+
+### 📦 Dependencies
+
+- chore(deps): bump the production-dependencies group with 11 updates (#389) (0dbf2166)
+- chore(deps): bump cross-spawn from 7.0.6 to 8.0.0 (#390) (3d15c08b)
+- chore(deps): bump knip from 6.48.0 to 6.51.1 in the dev-dependencies group (#388) (21ff309a)
+
+### 👥 Contributors
+
+- <a href="https://github.com/andersonviudes"><img src="https://github.com/andersonviudes.png?size=40" width="20" height="20" alt="@andersonviudes"></a> <a href="https://github.com/andersonviudes">@andersonviudes</a>
+
+
 ## v1.2.4 — 2026-12-02
 
 ### ✨ Features
