@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import * as React from 'react'
 import { PassThrough } from 'stream'
 import stripAnsi from 'strip-ansi'
@@ -10,6 +13,12 @@ import { KeybindingSetup } from 'src/terminal/keybindings/KeybindingProviderSetu
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
 
 const ENTER = '\r'
+const ESC = '\x1B'
+const UP = '\x1B[A'
+const DOWN = '\x1B[B'
+const CTRL_A = '\x01'
+const CTRL_D = '\x04'
+const CTRL_R = '\x12'
 
 function log(sessionId: string, minutesAgo: number, title: string): LogOption {
   const modified = new Date(Date.now() - minutesAgo * 60_000)
@@ -125,6 +134,7 @@ async function mount(props: Partial<SessionsScreenProps> & Pick<SessionsScreenPr
     frame,
     press: (sequence: string, done: () => boolean, label: string) =>
       pressUntil(s => stdin.write(s), sequence, done, label),
+    write: (sequence: string) => stdin.write(sequence),
     selected,
     keptRunning,
     cancelled: () => cancelled,
@@ -209,6 +219,158 @@ describe('SessionsScreen', () => {
       expect(alone.selected).toEqual([])
     } finally {
       alone.unmount()
+    }
+  }, 30_000)
+
+  test('focus starts past this session; ↓ and ↑ move it and stop at the ends', async () => {
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), log('a', 5, 'Another session'), log('b', 10, 'Older session')],
+    })
+    try {
+      await waitFor(screen.frame, f => f.includes('(2 of 3)'), 'the focus on the first other session')
+      await screen.press(DOWN, () => screen.frame().includes('(3 of 3)'), 'the move down')
+      screen.write(DOWN)
+      await Bun.sleep(100)
+      expect(screen.frame()).toContain('(3 of 3)')
+      await screen.press(UP, () => screen.frame().includes('(2 of 3)'), 'the move up')
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('Esc closes the list', async () => {
+    const screen = await mount({ logs: [log('cur', 0, 'This one'), log('a', 5, 'Another session')] })
+    try {
+      await screen.press(ESC, () => screen.cancelled() > 0, 'the close')
+      expect(screen.selected).toEqual([])
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('typing searches the list; Esc clears it; / opens the search too', async () => {
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), log('a', 5, 'Another session'), log('z', 10, 'Zebra crossing')],
+    })
+    try {
+      await screen.press('Z', () => screen.frame().includes('Type to search'), 'the search mode')
+      screen.write('eb')
+      await waitFor(screen.frame, f => f.includes('(1 of 1)'), 'the filtered list')
+      expect(screen.frame()).toContain('Zebra crossing')
+      expect(screen.frame()).not.toContain('Another session')
+      await screen.press(ESC, () => screen.frame().includes('↑↓ select'), 'the list again')
+      await screen.press('/', () => screen.frame().includes('Type to search'), 'the search via /')
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('Ctrl+R renames the focused session into its transcript; Esc cancels', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sessions-screen-rename-'))
+    const transcript = join(dir, 'other.jsonl')
+    writeFileSync(transcript, '')
+    let changed = 0
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), { ...log('other', 5, 'Another session'), fullPath: transcript }],
+      onLogsChanged: () => changed++,
+    })
+    try {
+      await screen.press(CTRL_R, () => screen.frame().includes('Enter save · Esc cancel'), 'the rename')
+      expect(screen.frame()).toContain('Rename:')
+      await screen.press(ESC, () => screen.frame().includes('↑↓ select'), 'the cancel')
+      expect(changed).toBe(0)
+
+      await screen.press(CTRL_R, () => screen.frame().includes('Enter save · Esc cancel'), 'the rename')
+      screen.write('Zebra')
+      await waitFor(screen.frame, f => f.includes('Zebra'), 'the typed title')
+      await screen.press(ENTER, () => changed > 0, 'the save')
+      expect(readFileSync(transcript, 'utf8')).toContain('"customTitle":"Zebra"')
+      await waitFor(screen.frame, f => f.includes('↑↓ select'), 'the list again')
+    } finally {
+      screen.unmount()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  test('Ctrl+A toggles all projects, and the header and hint follow the prop', async () => {
+    let toggles = 0
+    const here = await mount({
+      logs: [log('cur', 0, 'This one'), log('a', 5, 'Another session')],
+      onToggleAllProjects: () => toggles++,
+    })
+    try {
+      expect(here.frame()).toContain('Ctrl+A all projects')
+      await here.press(CTRL_A, () => toggles > 0, 'the toggle')
+    } finally {
+      here.unmount()
+    }
+
+    const all = await mount({
+      logs: [log('cur', 0, 'This one'), log('a', 5, 'Another session')],
+      showAllProjects: true,
+      onToggleAllProjects: () => {},
+    })
+    try {
+      expect(all.frame()).toContain('Ctrl+A this project')
+      expect(all.frame()).toContain('· all projects')
+    } finally {
+      all.unmount()
+    }
+  }, 30_000)
+
+  test('asks for more rows when the focus nears the end of the list', async () => {
+    const requested: number[] = []
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), log('a', 5, 'Another session')],
+      onLoadMore: count => requested.push(count),
+    })
+    try {
+      await waitFor(() => String(requested.length), n => n !== '0', 'the load-more request')
+      expect(requested[0]).toBeGreaterThan(0)
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('a session another claudin lets go keeps the cost it had there', async () => {
+    let calls = 0
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), log('other', 5, 'Another session')],
+      loadLiveSessions: async () => {
+        calls++
+        return calls === 1 ? [{ sessionId: 'other', pid: 4242, cwd: '/elsewhere', costUSD: 1.23 }] : []
+      },
+    })
+    try {
+      await waitFor(() => String(calls), n => Number(n) >= 3, 'the session to be let go')
+      expect(screen.frame()).toContain('$1.23')
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('Esc in the switch confirmation stays on the list', async () => {
+    const screen = await mount({
+      logs: [log('cur', 0, 'This one'), log('other', 5, 'Another session')],
+      getRunningWork: () => 'the running turn',
+    })
+    try {
+      await screen.press(ENTER, () => screen.frame().includes('Switching stops'), 'the confirmation')
+      await screen.press(ESC, () => !screen.frame().includes('Switching stops'), 'the list again')
+      expect(screen.selected).toEqual([])
+      expect(screen.cancelled()).toBe(0)
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('Ctrl+D twice closes the list', async () => {
+    const screen = await mount({ logs: [log('cur', 0, 'This one'), log('other', 5, 'Another session')] })
+    try {
+      await screen.press(CTRL_D, () => screen.frame().includes('Press Ctrl-D again to exit'), 'the first press')
+      await screen.press(CTRL_D, () => screen.cancelled() > 0, 'the close')
+    } finally {
+      screen.unmount()
     }
   }, 30_000)
 })
