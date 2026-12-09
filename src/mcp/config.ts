@@ -37,7 +37,6 @@ import type { ValidationError } from 'src/platform/settings/validation.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 import { fetchClaudeAIMcpConfigsIfEligible } from 'src/mcp/claudeai.js'
 import { expandEnvVarsInString } from 'src/mcp/envExpansion.js'
-import { isClaudeAIMcpServerName } from 'src/mcp/normalization.js'
 import { getServerByName } from 'src/mcp/serverLookup.js'
 import {
   type ConfigScope,
@@ -1490,22 +1489,13 @@ function isDefaultDisabledBuiltin(_name: string): boolean {
 }
 
 /**
- * claude.ai connectors (Gmail, Calendar, Drive, Notion, ...) are exposed via
- * the upstream proxy but treated as opt-in here: they appear in `/mcp` but
- * stay disabled until the user explicitly enables them via enabledMcpServers.
- */
-function isOptInByDefault(name: string): boolean {
-  return isDefaultDisabledBuiltin(name) || isClaudeAIMcpServerName(name)
-}
-
-/**
  * Check if an MCP server is disabled
  * @param name The name of the server
  * @returns true if the server is disabled
  */
 export function isMcpServerDisabled(name: string): boolean {
   const projectConfig = getCurrentProjectConfig()
-  if (isOptInByDefault(name)) {
+  if (isDefaultDisabledBuiltin(name)) {
     const enabledServers = projectConfig.enabledMcpServers || []
     return !enabledServers.includes(name)
   }
@@ -1533,7 +1523,7 @@ export function setMcpServerEnabled(name: string, enabled: boolean): void {
     isDefaultDisabledBuiltin(name) && isMcpServerDisabled(name) === enabled
 
   saveCurrentProjectConfig(current => {
-    if (isOptInByDefault(name)) {
+    if (isDefaultDisabledBuiltin(name)) {
       const prev = current.enabledMcpServers || []
       const next = toggleMembership(prev, name, enabled)
       if (next === prev) return current

@@ -6,7 +6,7 @@ import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js
 import { logForDebugging } from 'src/shared/debug.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { getAPIProvider } from 'src/providers/model/providers.js'
-import { isEssentialTrafficOnly } from 'src/platform/config/privacyLevel.js'
+import { getExplicitEssentialTrafficOnlyReason } from 'src/platform/config/privacyLevel.js'
 import { clearMcpAuthCache } from 'src/mcp/client.js'
 import { normalizeNameForMCP } from 'src/mcp/normalization.js'
 import type { ScopedMcpServerConfig } from 'src/mcp/types.js'
@@ -42,8 +42,11 @@ export const fetchClaudeAIMcpConfigsIfEligible = memoize(
         return {}
       }
 
-      if (isEssentialTrafficOnly()) {
-        logForDebugging('[claudeai-mcp] Skipped: essential traffic only')
+      // Only an explicit *_DISABLE_NONESSENTIAL_TRAFFIC opt-out skips this: the
+      // Claudin default would hide every connector, and without a claude.ai
+      // login the token check below stops the request anyway.
+      if (getExplicitEssentialTrafficOnlyReason() !== null) {
+        logForDebugging('[claudeai-mcp] Skipped: nonessential traffic disabled')
         return {}
       }
 
