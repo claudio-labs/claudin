@@ -8,9 +8,14 @@
       "replace": "if (false) {"
     },
     {
-      "name": "claudeai: the privacy gate is gone",
-      "find": "if (isEssentialTrafficOnly()) {",
+      "name": "claudeai: an explicit privacy opt-out is ignored",
+      "find": "if (getExplicitEssentialTrafficOnlyReason() !== null) {",
       "replace": "if (false) {"
+    },
+    {
+      "name": "claudeai: the privacy default blocks the fetch again",
+      "find": "if (getExplicitEssentialTrafficOnlyReason() !== null) {",
+      "replace": "if (true) {"
     },
     {
       "name": "claudeai: ENABLE_CLAUDEAI_MCP_SERVERS is ignored",
@@ -78,22 +83,16 @@
       "replace": "return true"
     },
     {
-      "name": "config: claude.ai connectors are not opt-in",
+      "name": "config: claude.ai connectors are opt-in again",
       "source": "src/mcp/config.ts",
-      "find": "return isDefaultDisabledBuiltin(name) || isClaudeAIMcpServerName(name)",
-      "replace": "return isDefaultDisabledBuiltin(name)"
+      "find": "  if (isDefaultDisabledBuiltin(name)) {\n    const enabledServers",
+      "replace": "  if (isDefaultDisabledBuiltin(name) || name.startsWith('claude.ai ')) {\n    const enabledServers"
     },
     {
       "name": "config: disabledMcpServers is ignored",
       "source": "src/mcp/config.ts",
       "find": "return disabledServers.includes(name)",
       "replace": "return false"
-    },
-    {
-      "name": "config: enabledMcpServers is ignored",
-      "source": "src/mcp/config.ts",
-      "find": "return !enabledServers.includes(name)",
-      "replace": "return true"
     },
     {
       "name": "config: toggleMembership always copies",
@@ -106,12 +105,6 @@
       "source": "src/mcp/config.ts",
       "find": "return shouldContain ? [...list, name] : list.filter(s => s !== name)",
       "replace": "return shouldContain ? list.filter(s => s !== name) : [...list, name]"
-    },
-    {
-      "name": "config: an unchanged opt-in list is saved anyway",
-      "source": "src/mcp/config.ts",
-      "find": "if (next === prev) return current\n      return { ...current, enabledMcpServers: next }",
-      "replace": "return { ...current, enabledMcpServers: next }"
     },
     {
       "name": "config: an unchanged disabled list is saved anyway",
