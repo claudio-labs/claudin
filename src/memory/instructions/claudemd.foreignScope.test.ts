@@ -37,7 +37,7 @@ beforeEach(() => {
   previousOriginalCwd = getOriginalCwd()
   previousConfigDir = process.env.CLAUDIN_CONFIG_DIR
   process.env.CLAUDIN_CONFIG_DIR = join(base, 'claudin-config')
-  // Every agent read in place: the default (no foreignAgents key).
+  // Every agent read in place: the default (no harness key).
   settingsSpy = spyOn(settingsModule, 'getInitialSettings').mockReturnValue({} as never)
 })
 

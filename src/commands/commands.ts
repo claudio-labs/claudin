@@ -32,6 +32,7 @@ import dream from 'src/commands/dream/index.js'
 import goal from 'src/commands/goal/index.js'
 import doctor from 'src/commands/doctor/index.js'
 import memory from 'src/commands/memory/index.js'
+import harness from 'src/commands/harness/index.js'
 import help from 'src/commands/help/index.js'
 import ide from 'src/commands/ide/index.js'
 import importCommand from 'src/commands/import/index.js'
@@ -208,6 +209,7 @@ const COMMANDS = memoize((): Command[] => [
   fast,
   fork,
   goal,
+  harness,
   heapDump,
   help,
   ide,

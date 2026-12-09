@@ -66,6 +66,7 @@ let initialized = false
 let disposed = false
 let dynamicSkillsCallbackRegistered = false
 let unregisterCleanup: (() => void) | null = null
+let rewatching: Promise<void> = Promise.resolve()
 const skillsChanged = createSignal()
 
 // Test overrides for timing constants
@@ -165,6 +166,47 @@ export function dispose(): Promise<void> {
  * Subscribe to skill changes
  */
 export const subscribe = skillsChanged.subscribe
+
+/**
+ * Points the watcher at the skill directories as they are now: a `harness`
+ * change enables another agent's, which nothing was watching. Unlike
+ * `dispose()` + `initialize()`, it keeps the subscribers and can run again.
+ * Before `initialize()` and after `dispose()` it does nothing.
+ *
+ * Runs one at a time: two at once would both open a watcher, and only the
+ * second would ever be closed.
+ */
+function rewatch(): Promise<void> {
+  // After the previous run, whether it settled or failed; its caller got the error.
+  rewatching = rewatching.then(rewatchNow, rewatchNow)
+  return rewatching
+}
+
+async function rewatchNow(): Promise<void> {
+  if (!initialized || disposed) return
+  if (watcher) {
+    await watcher.close()
+    watcher = null
+  }
+  if (unregisterCleanup) {
+    unregisterCleanup()
+    unregisterCleanup = null
+  }
+  initialized = false
+  await initialize()
+}
+
+/**
+ * Drops every cached skill and command and tells the subscribers, as a change
+ * on disk does once the debounce settles — for a change that is not on disk
+ * in a skill directory, such as the `harness` setting.
+ */
+function reloadSkillsNow(): void {
+  clearSkillCaches()
+  clearCommandsCache()
+  resetSentSkillNames()
+  skillsChanged.emit()
+}
 
 async function getWatchablePaths(): Promise<string[]> {
   const fs = getFsImplementation()
@@ -278,10 +320,7 @@ function scheduleReload(changedPath: string): void {
       )
       return
     }
-    clearSkillCaches()
-    clearCommandsCache()
-    resetSentSkillNames()
-    skillsChanged.emit()
+    reloadSkillsNow()
   }, testOverrides?.reloadDebounce ?? RELOAD_DEBOUNCE_MS)
 }
 
@@ -307,6 +346,7 @@ export async function resetForTesting(overrides?: {
   skillsChanged.clear()
   initialized = false
   disposed = false
+  rewatching = Promise.resolve()
   testOverrides = overrides ?? null
 }
 
@@ -314,5 +354,7 @@ export const skillChangeDetector = {
   initialize,
   dispose,
   subscribe,
+  rewatch,
+  reloadSkillsNow,
   resetForTesting,
 }

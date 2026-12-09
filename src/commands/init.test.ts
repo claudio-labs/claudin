@@ -194,8 +194,10 @@ test('init prompt tells the survey and the skill phase about other agents\u2019 
 
   expect(text).toContain(".claude/ (rules, skills, commands, agents, settings.json hooks), .opencode/, .agents/skills/")
   expect(text).toContain('treat those skills, rules, subagents and hooks as existing')
-  expect(text).toContain('Claudin already loads them, so never propose one that duplicates them')
-  expect(text).toContain('what `/import` can still copy, and which copies could become links')
+  expect(text).toContain('never propose one that duplicates them — the "Other agents’ config" section says which ones the `harness` setting has Claudin read')
+  expect(text).toContain('say which one was saved and that `/harness` changes it')
+  expect(text).toContain('If it listed copies kept for several agents, recap which could become links.')
+  expect(text).not.toContain('`/import`')
 })
 
 test('init appends what other agents keep in the project, and nothing when there is none', async () => {

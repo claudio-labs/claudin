@@ -21,9 +21,8 @@ import { markStatuses, type DiffDeps } from 'src/platform/import/diff.js'
 import { formatImportReport } from 'src/platform/import/format.js'
 import { makeFixture, type Fixture } from 'src/platform/import/__testutils__/fixtures.js'
 import { readJson } from 'src/platform/import/writers/files.js'
-import { inspectRuleFrontmatter } from 'src/memory/instructions/ruleFrontmatter.js'
 
-function fixtureWithFourAgents(): Fixture {
+function fixtureWithThreeAgents(): Fixture {
   return makeFixture({
     home: {
       '.claude/settings.json': JSON.stringify({
@@ -46,6 +45,7 @@ function fixtureWithFourAgents(): Fixture {
         'description = "Commit"\nprompt = "Commit {{args}}."',
     },
     project: {
+      // Project config is read in place, never imported: nothing of it lands.
       '.cursor/rules/ts.mdc':
         '---\ndescription: TS\nglobs: src/**/*.ts\nalwaysApply: false\n---\n\nUse zod.',
     },
@@ -92,15 +92,14 @@ function pipelineDeps(): { apply: ApplyDeps; diff: DiffDeps; mcp: string[] } {
   }
 }
 
-test('four agents import end to end, and every file lands where the plan said', async () => {
-  const ctx = fixtureWithFourAgents()
+test('three agents import end to end, and every file lands where the plan said', async () => {
+  const ctx = fixtureWithThreeAgents()
   const deps = pipelineDeps()
 
   const detected = detectForeignAgents(ctx)
   expect(detected.map(agent => agent.id).sort()).toEqual([
     'claude',
     'codex',
-    'cursor',
     'gemini',
   ])
 
@@ -138,15 +137,8 @@ test('four agents import end to end, and every file lands where the plan said', 
     JSON.parse(readFileSync(join(ctx.claudinHomeDir, 'settings.json'), 'utf8')),
   ).toEqual({ theme: 'dark' })
 
-  // The Cursor rule is scoped by `paths:` and carries no key our loader would
-  // reject — the whole point of translating it rather than copying it.
-  const rule = readFileSync(
-    join(ctx.cwd, '.claudin', 'rules', 'ts.md'),
-    'utf8',
-  )
-  const inspection = inspectRuleFrontmatter(rule)
-  expect(inspection.paths).toEqual(['src/**/*.ts'])
-  expect(inspection.unsupportedKeys).toEqual([])
+  // The project's Cursor rule is read in place, so the project gets nothing.
+  expect(existsSync(join(ctx.cwd, '.claudin'))).toBe(false)
 
   const output = formatImportReport(report, ctx.homeDir)
   expect(output).toContain('3 MCP servers')
@@ -154,7 +146,7 @@ test('four agents import end to end, and every file lands where the plan said', 
 })
 
 test('running the whole pipeline twice writes nothing the second time', async () => {
-  const ctx = fixtureWithFourAgents()
+  const ctx = fixtureWithThreeAgents()
   const deps = pipelineDeps()
   const ids = detectForeignAgents(ctx).map(agent => agent.id)
 
@@ -177,10 +169,9 @@ test('running the whole pipeline twice writes nothing the second time', async ()
   expect(formatImportReport(report)).toContain('Nothing was imported.')
 })
 
-test('a project that already has AGENTS.md keeps it, and the report says which file lost', async () => {
+test('a user CLAUDE.md already there is kept, and the report says which file lost', async () => {
   const ctx = makeFixture({
-    home: { '.gemini/settings.json': '{}' },
-    project: { 'AGENTS.md': 'mine', 'GEMINI.md': 'theirs' },
+    home: { '.claudin/CLAUDE.md': 'mine', '.gemini/GEMINI.md': 'theirs' },
   })
   const deps = pipelineDeps()
   const plan = markStatuses(
@@ -190,6 +181,6 @@ test('a project that already has AGENTS.md keeps it, and the report says which f
   )
   const report = await applyImportPlan(plan, plan.artifacts, {}, deps.apply)
 
-  expect(readFileSync(join(ctx.cwd, 'AGENTS.md'), 'utf8')).toBe('mine')
-  expect(formatImportReport(report)).toContain('AGENTS.md already exists here')
+  expect(readFileSync(join(ctx.claudinHomeDir, 'CLAUDE.md'), 'utf8')).toBe('mine')
+  expect(formatImportReport(report)).toContain('CLAUDE.md already exists here')
 })

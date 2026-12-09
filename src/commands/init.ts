@@ -227,7 +227,7 @@ For each suggested skill, provide: name, one-line purpose, and why it fits this 
 
 If \`.claudin/skills/\` already exists with skills, review them first. Do not overwrite existing skills — only propose new ones that complement what is already there.
 
-The same goes for the skills other agents keep in this project (\`.claude/skills/\`, \`.opencode/skills/\`, \`.agents/skills/\`, \`.codex/skills/\`, \`.qwen/skills/\`, and Cursor rules that load by description): Claudin already loads them, so never propose one that duplicates them.
+The same goes for the skills other agents keep in this project (\`.claude/skills/\`, \`.opencode/skills/\`, \`.agents/skills/\`, \`.codex/skills/\`, \`.qwen/skills/\`, and Cursor rules that load by description): never propose one that duplicates them — the "Other agents’ config" section says which ones the \`harness\` setting has Claudin read.
 
 When authoring each SKILL.md, invoke the bundled \`create\` skill (Skill tool, \`skill: "create"\`) for the full Claudin frontmatter contract (\`when_to_use\`, \`allowed-tools\`, \`context: fork\`, conditional \`paths\`, etc.) instead of relying on the minimal template below.
 
@@ -340,7 +340,7 @@ Note: \`.claudin/settings.json\` (project-scoped guardrails written in Phase 7) 
 
 Recap what was set up — which files were written and the key points included in each. Remind the user these files are a starting point: they should review and tweak them, and can run \`/init\` again anytime to re-scan.
 
-If the "Other agents’ config in this project" section listed anything not read in place, or copies kept for several agents, recap it in one short list: what \`/import\` can still copy, and which copies could become links.
+If the "Other agents’ config in this project" section had you choose the harness, say which one was saved and that \`/harness\` changes it. If it listed copies kept for several agents, recap which could become links.
 
 Then tell the user that you'll be introducing a few more suggestions for optimizing their codebase and Claudin setup based on what you found. Present these as a single, well-formatted to-do list where every item is relevant to this repo. Put the most impactful items first.
 

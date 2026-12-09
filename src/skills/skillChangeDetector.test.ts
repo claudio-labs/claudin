@@ -216,9 +216,9 @@ describe('watched paths', () => {
 
     expect(watchCall().paths).toEqual([
       projectSkills,
+      agentsSkills,
       claudeSkills,
       opencodeSkills,
-      agentsSkills,
       claudeCommands,
       opencodeCommands,
     ])
@@ -476,5 +476,57 @@ describe('dispose', () => {
 
     await Bun.sleep(80)
     expect(fired).toBe(0)
+  })
+})
+
+describe('rewatch and reloadSkillsNow', () => {
+  test('rewatch points a new watcher at the dirs as they are now, and keeps the subscribers', async () => {
+    const projectSkills = mk(projectDir, '.claudin', 'skills')
+    await skillChangeDetector.initialize()
+    const first = watchCall().watcher
+    const emits = countEmits()
+
+    const claudeSkills = mk(projectDir, '.claude', 'skills')
+    await skillChangeDetector.rewatch()
+
+    expect(first.closed).toBe(true)
+    expect(watchSpy).toHaveBeenCalledTimes(2)
+    const [paths] = watchSpy.mock.calls[1]!
+    expect(paths).toEqual([projectSkills, claudeSkills])
+
+    const second = watchSpy.mock.results[1]!.value as FSWatcher
+    second.emit('change', join(claudeSkills, 'a', 'SKILL.md'))
+    await Bun.sleep(80)
+    expect(emits.count).toBe(1)
+  })
+
+  test('rewatch does nothing before initialize or after dispose', async () => {
+    mk(projectDir, '.claudin', 'skills')
+    await skillChangeDetector.rewatch()
+    expect(watchSpy).not.toHaveBeenCalled()
+
+    await skillChangeDetector.initialize()
+    await skillChangeDetector.dispose()
+    await skillChangeDetector.rewatch()
+    expect(watchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  test('two rewatches at once take turns, and dispose closes the watcher they leave', async () => {
+    mk(projectDir, '.claudin', 'skills')
+    await skillChangeDetector.initialize()
+
+    await Promise.all([skillChangeDetector.rewatch(), skillChangeDetector.rewatch()])
+
+    const watchers = watchSpy.mock.results.map(result => result.value as FSWatcher)
+    expect(watchers).toHaveLength(3)
+    expect(watchers.map(watcher => watcher.closed)).toEqual([true, true, false])
+    await skillChangeDetector.dispose()
+    expect(watchers[2]!.closed).toBe(true)
+  })
+
+  test('reloadSkillsNow tells the subscribers at once', () => {
+    const emits = countEmits()
+    skillChangeDetector.reloadSkillsNow()
+    expect(emits.count).toBe(1)
   })
 })

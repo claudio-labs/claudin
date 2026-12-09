@@ -1,6 +1,7 @@
 {
   "test": [
     "src/platform/foreignConfig/inPlace.test.ts",
+    "src/platform/foreignConfig/harnessSetting.test.ts",
     "src/platform/foreignConfig/dedupe.test.ts",
     "src/platform/foreignConfig/hooks.test.ts",
     "src/platform/foreignConfig/report.test.ts",
@@ -17,17 +18,21 @@
     "src/memory/instructions/claudemd.foreignScope.test.ts",
     "src/platform/foreignConfig/report.robustness.test.ts",
     "src/memory/ui/memoryFileSelectorPaths.symlink.test.ts",
-    "src/platform/import/collect.instructions.test.ts",
     "src/permissions/ui/trust/utils.test.ts",
     "src/skills/ui/SkillsMenu.test.tsx"
   ],
   "source": "src/platform/foreignConfig/inPlace.ts",
   "probes": [
     {
-      "name": "foreignAgents: the setting is ignored",
+      "name": "harness: the setting is ignored",
       "comment": "Without the filter every agent is read whatever the setting says.",
-      "find": "return configured ? ids.filter(id => configured.includes(id)) : ids",
-      "replace": "return ids"
+      "find": "    : ids.filter(id => id === harness)",
+      "replace": "    : ids"
+    },
+    {
+      "name": "harness: all reads only the agent named all, which is none",
+      "find": "  return harness === undefined || harness === 'all'\n",
+      "replace": "  return harness === undefined\n"
     },
     {
       "name": "hooks: the projectSettings/localSettings switches are ignored",
@@ -68,8 +73,36 @@
     {
       "name": "instruction chain: other agents' files are not candidates",
       "source": "src/memory/instructions/projectInstructions.ts",
-      "find": "    ...foreignFilesAt(dir),\n",
+      "find": "      ...trailing,\n",
       "replace": "\n"
+    },
+    {
+      "name": "instruction chain: the chosen harness's files do not lead",
+      "source": "src/memory/instructions/projectInstructions.ts",
+      "find": "      ...leading,\n",
+      "replace": "\n"
+    },
+    {
+      "name": "instruction chain: the file to create follows the chosen harness",
+      "source": "src/memory/instructions/projectInstructions.ts",
+      "find": "    ) ?? join(dir, FALLBACK_PROJECT_INSTRUCTION_FILE)",
+      "replace": "    ) ?? getProjectInstructionFilePaths(dir, foreignFilesAt)[1]!"
+    },
+    {
+      "name": "inPlace: the chosen harness's files trail like the others",
+      "find": ";(adapter.id === chosen ? leading : trailing).push(...files)",
+      "replace": ";trailing.push(...files)"
+    },
+    {
+      "name": "inPlace: the neutral .agents/skills is not read",
+      "find": "    if (isDirectory(path)) found.push({ path, origin: NEUTRAL_ORIGIN })",
+      "replace": ""
+    },
+    {
+      "name": "dedupe: the neutral folder ranks after every agent",
+      "source": "src/platform/foreignConfig/dedupe.ts",
+      "find": "  if (origin === NEUTRAL_ORIGIN) return -1\n",
+      "replace": "  if (origin === NEUTRAL_ORIGIN) return FOREIGN_AGENT_IDS.length\n"
     },
     {
       "name": "fix: a link whose original was loaded loads again",
@@ -151,16 +184,34 @@
       "replace": "if (false) continue"
     },
     {
-      "name": "/import: what is read in place is offered anyway",
-      "source": "src/platform/import/collect.ts",
-      "find": "const skipped = readInPlace.includes(id)",
-      "replace": "const skipped = false"
-    },
-    {
       "name": "/init: a project with only listed config reports nothing",
       "source": "src/platform/foreignConfig/report.ts",
-      "find": "if (sections.length === 0 && pending.size === 0) return null",
-      "replace": "if (pending.size === 0) return null"
+      "find": "  if (sections.length === 0) return null",
+      "replace": "  if (sections.length < 2) return null"
+    },
+    {
+      "name": "/init: several agents and no harness, but nobody is asked",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "if (harnesses.length >= 2) blocks.push(harnessQuestion(cwd, harnesses))",
+      "replace": "if (false) blocks.push(harnessQuestion(cwd, harnesses))"
+    },
+    {
+      "name": "/init: the instruction file a harness loads is not named",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "    if (line) blocks.push(line)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "/init: AGENTS.md is named as if a harness had moved it",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "if (!existsSync(file) || file === join(cwd, PRIMARY_PROJECT_INSTRUCTION_FILE)) return null",
+      "replace": "if (!existsSync(file)) return null"
+    },
+    {
+      "name": "/init: the vendor-neutral folder is not reported",
+      "source": "src/platform/foreignConfig/report.ts",
+      "find": "  if (neutral.length > 0) {",
+      "replace": "  if (false) {"
     },
     {
       "name": "cursor: a Manual rule becomes a skill the model may invoke",
@@ -187,14 +238,8 @@
       "replace": "await safelyReadMemoryFileAsync(resolvedPath, type, resolvedPath)"
     },
     {
-      "name": "review: /import skips every instruction file of an agent read in place",
-      "source": "src/platform/import/collect.ts",
-      "find": "  if (artifact.kind !== 'instructions') return true\n",
-      "replace": "  return true\n"
-    },
-    {
       "name": "review: the /init report reads a dangling link",
-      "source": "src/platform/foreignConfig/report.ts",
+      "source": "src/platform/foreignConfig/harnesses.ts",
       "find": "    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot read ${path}: ${e}`)\n    return null",
       "replace": "    throw e"
     },

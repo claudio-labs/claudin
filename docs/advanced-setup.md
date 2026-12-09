@@ -52,7 +52,8 @@ After that, `claudin` boots straight into the REPL. To reconfigure later:
 - `/provider` — list, edit, switch, and add provider profiles
 - `/provider doctor` — health check the active profile (reachability, auth, model availability)
 - `/provider migrate` — rerun the legacy `~/.claude/` sign-in migration
-- `/import` — copy config in from another AI coding agent
+- `/import` — copy your global config in from another AI coding agent
+- `/harness` — pick which other agent's project config Claudin reads
 
 ## Migrating a Claude Code Sign-In
 
@@ -76,14 +77,39 @@ If you skip the banner, the choice is remembered and the banner is not shown aga
 
 ## Importing From Another Agent
 
-`/import` is the general form, and it reads eight agents rather than only Claude Code: Claude Code, openclaude, OpenAI Codex, Gemini CLI, Qwen Code, opencode, Kimi CLI and Cursor. It finds the ones you have installed, shows what each can contribute — MCP servers, skills, subagents, slash commands, rules and instructions, settings — and lets you deselect anything before it writes.
+`/import` is the general form, and it reads eight agents rather than only Claude Code: Claude Code, openclaude, OpenAI Codex, Gemini CLI, Qwen Code, opencode, Kimi CLI and Cursor. It finds the ones you have installed, shows what each keeps in your home directory — MCP servers, skills, subagents, slash commands, instructions, settings — and lets you deselect anything before it writes to `~/.claudin/`.
 
-Two things it deliberately does **not** do, and this is the difference from the migration above:
+Three things it deliberately does **not** do, and the first two are the difference from the migration above:
 
 - **Credentials are never copied.** No `.credentials.json`, no `auth.json`. It names the file it found and points you at `/provider` to sign in. `/provider migrate` is the one path that does copy Claude Code's tokens.
 - **Nothing is overwritten by default.** Anything you already have is reported as a conflict and left alone; overwriting is a separate, explicit choice on the confirmation screen. Running `/import` twice is a no-op.
+- **Nothing from the project is copied.** A project's instruction files, rules, skills, commands, subagents and Claude Code hooks are read where they are — see the next section — so a copy would only go stale. Other agents' project MCP servers and settings (`.cursor/mcp.json`, `.gemini/settings.json`, `.codex/config.toml`, `opencode.json`) are neither copied nor read; a project `.mcp.json` is, as Claudin's own.
 
 Permissions and approval policies are counted and reported rather than translated — rule syntax differs between agents, and a wrong guess in a `deny` list is a permission silently granted.
+
+## Projects Set Up for Other Agents
+
+A repository laid out for another agent works as it is: Claudin reads that agent's project config in place, on every load — its instruction file, rules, skills, slash commands, subagents and, for Claude Code, the hooks in `.claude/settings.json`. Nothing is copied. Its MCP servers and settings are the exception: they are not read, so add the servers you need to `.mcp.json`.
+
+A repository set up for several agents at once would load all of them, which fills the context with rules and skills that say the same thing several times. So the first time you start Claudin in a project with config for two or more agents — at its root or in any folder below it — it asks which one to use, with what each costs in context:
+
+```
+This project has config for 3 agents
+
+❯ 1. Claude Code  CLAUDE.md · 6 rules · 4 skills · 3 agents · ~5.8k tokens
+  2. Gemini CLI   GEMINI.md · 5 commands · ~1.2k tokens
+  3. opencode     AGENTS.md · 2 skills · 3 commands · 2 agents · ~900 tokens
+  4. All          every agent, as now · ~7.9k tokens
+  5. None         only Claudin's own: .claudin/, AGENTS.md or CLAUDE.md, .agents/skills
+```
+
+- **The chosen agent's instruction file wins.** With Claude Code chosen, `CLAUDE.md` (or `.claude/CLAUDE.md`) loads instead of `AGENTS.md`; with Gemini CLI, `GEMINI.md`. `AGENTS.md` is the fallback when the agent has none of its own. Without a choice, `AGENTS.md` comes first, as always.
+- **The choice is yours, not the repository's.** It is saved as `"harness"` in `.claudin/settings.local.json`, which git ignores, so everyone on a shared repository picks their own. A team that wants one answer for everybody can set `harness` in the committed `.claudin/settings.json`; a `harness` in `~/.claudin/settings.json` applies to every project. The most specific file wins, and `--settings` or a managed policy outranks them all: `/harness` then says the choice it saved is not the one in effect.
+- **Esc decides later**: the session reads every agent, and the question comes back next time. `All` answers it for good.
+- **`/harness` changes it** without a restart (`/harness claude`, `/harness all`, `/harness none`), and `/init` asks the same question when it finds several agents and no choice.
+- **Always read, whatever the choice**: `.claudin/`, `AGENTS.md` (or `CLAUDE.md` when there is no `AGENTS.md`) as the fallback, and the vendor-neutral `.agents/skills`.
+
+The `harness` setting takes one agent (`claude`, `openclaude`, `codex`, `gemini`, `qwen`, `opencode`, `kimi`, `cursor`), `all` or `none`.
 
 ## Multi-Profile Workflows
 

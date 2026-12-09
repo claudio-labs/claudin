@@ -414,7 +414,7 @@ async function run(): Promise<CommanderCommand> {
       userSpecifiedModel,
       userSpecifiedFallbackModel,
       currentCwd,
-      commands,
+      commands: loadedCommands,
       agentDefinitionsResult,
     } = await runActionPostSetup({
       options: options as ActionOptions,
@@ -426,6 +426,8 @@ async function run(): Promise<CommanderCommand> {
       agentDefsPromise,
     });
     profileCheckpoint('action_commands_loaded');
+    // Read again when the startup harness question changes them (Block E).
+    let commands = loadedCommands;
 
     const agentSetup = await runActionAgentSetup(
       {
@@ -442,13 +444,14 @@ async function run(): Promise<CommanderCommand> {
       { coordinatorModeModule },
     );
     const {
-      agentDefinitions,
+      agentDefinitions: setupAgentDefinitions,
       cliAgents,
       agentSetting,
       effectiveModel,
       initialMainLoopModel,
       resolvedInitialModel,
     } = agentSetup;
+    let agentDefinitions = setupAgentDefinitions;
     let mainThreadAgentDefinition = agentSetup.mainThreadAgentDefinition;
     systemPrompt = agentSetup.systemPrompt;
     appendSystemPrompt = agentSetup.appendSystemPrompt;
@@ -477,6 +480,8 @@ async function run(): Promise<CommanderCommand> {
         devChannels,
         remoteControlOption,
         mainThreadAgentDefinition,
+        cliAgents,
+        currentCwd,
         prompt,
         inputPrompt,
       });
@@ -486,6 +491,10 @@ async function run(): Promise<CommanderCommand> {
       remoteControl = trustResult.remoteControl;
       prompt = trustResult.prompt;
       inputPrompt = trustResult.inputPrompt;
+      if (trustResult.reloaded) {
+        commands = trustResult.reloaded.commands;
+        agentDefinitions = trustResult.reloaded.agentDefinitions;
+      }
     }
     // Wave 6 audit checkpoint (after trust dialog + onboarding + login +
     // orgValidation). Headless sessions skip the block entirely, so Δ is ~0

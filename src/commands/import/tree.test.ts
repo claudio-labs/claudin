@@ -50,7 +50,7 @@ function hint(agent: ImportArtifact['agent']): ImportArtifact {
 }
 
 function detected(id: ImportArtifact['agent'], label: string): DetectedAgent {
-  return { id, label, roots: [{ path: `/home/u/.${id}`, scope: 'user' }] }
+  return { id, label, roots: [{ path: `/home/u/.${id}` }] }
 }
 
 function planOf(artifacts: ImportArtifact[]): ImportPlan {

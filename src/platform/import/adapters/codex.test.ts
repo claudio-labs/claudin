@@ -93,18 +93,10 @@ test('Codex skills are imported, and its bundled .system ones are not', async ()
   expect(artifactNames(plan, 'skillDir')).toEqual(['deploy'])
 })
 
-test('a project .codex/skills directory is imported at project scope', async () => {
-  const ctx = makeFixture({
-    project: { '.codex/skills/local/SKILL.md': '---\nname: local\n---\n' },
-  })
-  const skills = artifactsOfKind(await codexAdapter.collect(ctx), 'skillDir')
-  expect(skills.map(skill => skill.name)).toEqual(['local'])
-  expect(skills[0]?.scope).toBe('project')
-})
-
-test('a project .codex/config.toml contributes MCP servers only', async () => {
+test('a project .codex directory is not imported: its skills are read in place', async () => {
   const ctx = makeFixture({
     project: {
+      '.codex/skills/local/SKILL.md': '---\nname: local\n---\n',
       '.codex/config.toml': [
         'model = "should-be-ignored"',
         '[mcp_servers.local]',
@@ -113,8 +105,10 @@ test('a project .codex/config.toml contributes MCP servers only', async () => {
     },
   })
   const plan = await codexAdapter.collect(ctx)
-  expect(artifactNames(plan, 'mcpServer')).toEqual(['local'])
+  expect(artifactsOfKind(plan, 'skillDir')).toEqual([])
+  expect(artifactNames(plan, 'mcpServer')).toEqual([])
   expect(artifactsOfKind(plan, 'providerHint')).toEqual([])
+  expect(detectForeignAgents(ctx).map(agent => agent.id)).not.toContain('codex')
 })
 
 test('CODEX_HOME relocates the whole search', async () => {

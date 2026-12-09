@@ -4,15 +4,20 @@
  * `/init` proposes skills, rules and hooks; in a repo set up for another agent
  * many of those already exist and already load in place. This lists, per
  * agent, what was found at the project root and what happens to it — read in
- * place, translated, left out by `foreignAgents`, or only reachable through
- * `/import` — plus the copies and links the project keeps for several agents,
- * so the prompt can avoid proposing a duplicate and the recap can name what
- * is left to do.
+ * place, translated, or left out by the `harness` setting — plus the copies
+ * and links the project keeps for several agents, so the prompt can avoid
+ * proposing a duplicate. It also names the root instruction file that loads,
+ * which a chosen harness can make CLAUDE.md or GEMINI.md rather than
+ * AGENTS.md, and, while a project with several agents has no harness yet,
+ * asks the model to have the user choose one first.
  */
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'fs'
-import { basename, join, relative } from 'path'
+import { existsSync, realpathSync } from 'fs'
+import { basename, dirname, join, relative, sep } from 'path'
 
-import { getProjectInstructionFilePath } from 'src/memory/instructions/projectInstructions.js'
+import {
+  getProjectInstructionFilePath,
+  PRIMARY_PROJECT_INSTRUCTION_FILE,
+} from 'src/memory/instructions/projectInstructions.js'
 import {
   contentHash,
   dedupeForeign,
@@ -20,118 +25,105 @@ import {
   type Dropped,
   type DedupeEntry,
 } from 'src/platform/foreignConfig/dedupe.js'
-import { readForeignProjectHooks } from 'src/platform/foreignConfig/hooks.js'
+import {
+  type AgentFindings,
+  describeHarnessContents,
+  findProjectConfig,
+  formatHarnessTokens,
+  harnessesFrom,
+  markdownFilesIn,
+  type ProjectHarness,
+  readText,
+  skillFilesIn,
+  unledInstructionFile,
+} from 'src/platform/foreignConfig/harnesses.js'
 import {
   foreignInstructionFiles,
+  getChosenHarness,
   getEnabledForeignAgents,
-  isDirectory,
+  getHarness,
   isProjectDir,
+  NEUTRAL_ORIGIN,
   type Origin,
+  verbatimDirsAt,
 } from 'src/platform/foreignConfig/inPlace.js'
-import { collectImportPlan } from 'src/platform/import/collect.js'
-import { createCollectContext } from 'src/platform/import/context.js'
 import { ADAPTERS, getAdapter } from 'src/platform/import/registry.js'
-import type {
-  ForeignAgentAdapter,
-  ForeignAgentId,
-  ForeignSurface,
-  ImportArtifact,
-} from 'src/platform/import/types.js'
+import type { ForeignAgentId, ForeignSurface } from 'src/platform/import/types.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { plural } from 'src/shared/text/stringUtils.js'
 
 const SURFACES: readonly ForeignSurface[] = ['rules', 'skills', 'commands', 'agents']
 
-const PENDING_WORDS: Partial<Record<ImportArtifact['kind'], string>> = {
-  mcpServer: 'MCP server',
-  settingsKey: 'setting',
-  rule: 'rule',
-  command: 'command',
-  agent: 'agent',
-  skillDir: 'skill',
-  skill: 'skill',
-  instructions: 'instruction file',
-}
-
 function count(n: number, word: string): string {
   return `${n} ${plural(n, word)}`
 }
 
-function countsOf(words: readonly string[]): string {
-  const counts = new Map<string, number>()
-  for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1)
-  return [...counts].map(([word, n]) => count(n, word)).join(', ')
+/** Why an agent is not read: only a `harness` choice leaves one out. */
+function offReason(): string {
+  return `not read: harness is "${getHarness()}"`
 }
 
-/** What one agent keeps at the project root, one line per thing found. */
-function agentLines(
-  adapter: ForeignAgentAdapter,
-  cwd: string,
-  enabled: boolean,
-): string[] {
-  const off = 'not read: left out of foreignAgents'
-  const lines: string[] = []
+/** The `harness` setting as the `/init` prompt names it. */
+function describeHarness(): string {
+  const harness = getHarness()
+  if (harness === undefined) return 'not chosen, so every agent'
+  if (harness === 'all') return 'every agent'
+  if (harness === 'none') return 'none'
+  return getAdapter(harness)?.label ?? harness
+}
 
-  for (const surface of SURFACES) {
-    for (const dir of adapter.project.verbatim[surface] ?? []) {
-      if (isDirectory(join(cwd, dir))) {
-        lines.push(`${surface}: ${dir}/ — ${enabled ? 'read in place' : off}`)
-      }
-    }
-  }
+/** The agent directory a translated file came from: `.cursor/rules`, `.gemini/commands`. */
+function sourceDir(item: { level: string; source: string }): string {
+  return join(item.level, ...relative(item.level, item.source).split(sep).slice(0, 2))
+}
 
-  const translated = adapter.project.translated(
-    { ctx: createCollectContext({ cwd }), agent: adapter.id, scope: 'project' },
-    cwd,
+/** What one agent keeps in the project, one line per thing found. */
+function agentLines(findings: AgentFindings, cwd: string, enabled: boolean): string[] {
+  const off = offReason()
+  const lines = findings.dirs.map(
+    dir => `${dir.surface}: ${relative(cwd, dir.path)}/ — ${enabled ? 'read in place' : off}`,
   )
+
   const byKind = new Map<string, string[]>()
-  for (const artifact of translated.artifacts) {
-    const names = byKind.get(artifact.kind) ?? []
-    names.push(relative(cwd, artifact.source))
-    byKind.set(artifact.kind, names)
+  for (const item of findings.translated) {
+    const sources = byKind.get(item.kind) ?? []
+    sources.push(relative(cwd, sourceDir(item)))
+    byKind.set(item.kind, sources)
   }
   for (const [kind, sources] of byKind) {
-    const from = [...new Set(sources.map(source => source.split('/').slice(0, 2).join('/')))]
     lines.push(
-      `${count(sources.length, kind)} from ${from.join(', ')} — ${enabled ? 'read in place, translated' : off}`,
+      `${count(sources.length, kind)} from ${[...new Set(sources)].join(', ')} — ${enabled ? 'read in place, translated' : off}`,
     )
   }
 
-  const instructionFile = adapter.project.instructionFile?.(cwd)
-  if (instructionFile && existsSync(instructionFile)) {
-    const loaded = getProjectInstructionFilePath(cwd, existsSync, dir =>
+  for (const file of findings.instructionFiles) {
+    const loaded = getProjectInstructionFilePath(file.level, existsSync, dir =>
       foreignInstructionFiles(dir),
     )
     const status = !enabled
       ? off
-      : loaded === instructionFile
+      : loaded === file.path
         ? 'loaded'
         : `not loaded: ${relative(cwd, loaded)} takes precedence`
-    lines.push(`instructions: ${relative(cwd, instructionFile)} — ${status}`)
+    lines.push(`instructions: ${relative(cwd, file.path)} — ${status}`)
   }
 
-  for (const file of readForeignProjectHooks(cwd, [adapter.id])) {
-    lines.push(`hooks: ${relative(cwd, file.path)} — ${enabled ? 'run in place' : off}`)
+  for (const file of findings.hooks) {
+    lines.push(`hooks: ${relative(cwd, file)} — ${enabled ? 'run in place' : off}`)
   }
 
+  const label = findings.adapter.label
+  for (const file of findings.listed.files) {
+    lines.push(`instructions: ${relative(cwd, file)} (listed in ${label}'s config) — ${enabled ? 'loaded' : off}`)
+  }
+  for (const skip of findings.listed.skipped) {
+    lines.push(`instructions: ${skip.entry} (${basename(skip.config)}) — not read: ${skip.reason}`)
+  }
   return lines
 }
 
 type Item = { path: string; name: string; origin: Origin; content: string }
-
-/**
- * A file's text, or null when it cannot be read: a dangling link or an
- * unreadable file is skipped here as every loader skips it.
- */
-function readText(path: string): string | null {
-  try {
-    return readFileSync(path, 'utf-8')
-  } catch (e: unknown) {
-    if (!isENOENT(e)) logForDebugging(`[foreign-config] cannot read ${path}: ${e}`)
-    return null
-  }
-}
 
 function realpathOrNull(path: string): string | null {
   try {
@@ -142,36 +134,20 @@ function realpathOrNull(path: string): string | null {
   }
 }
 
+// Sorted, as the loaders read them, so the copy they keep is the one named.
 function skillsIn(dir: string, origin: Origin): Item[] {
-  if (!isDirectory(dir)) return []
-  // Sorted, as the skill loader reads them, so the copy it keeps is named.
-  const items: Item[] = []
-  for (const name of readdirSync(dir).sort()) {
-    const content = readText(join(dir, name, 'SKILL.md'))
-    if (content !== null) {
-      items.push({ path: join(dir, name), name, origin, content })
-    }
-  }
-  return items
+  return skillFilesIn(dir).flatMap(file => {
+    const content = readText(file)
+    const path = dirname(file)
+    return content === null ? [] : [{ path, name: basename(path), origin, content }]
+  })
 }
 
 function rulesIn(dir: string, origin: Origin): Item[] {
-  if (!isDirectory(dir)) return []
-  const items: Item[] = []
-  const walk = (current: string): void => {
-    for (const entry of readdirSync(current).sort()) {
-      const path = join(current, entry)
-      if (isDirectory(path)) walk(path)
-      else if (entry.endsWith('.md')) {
-        const content = readText(path)
-        if (content !== null) {
-          items.push({ path, name: relative(dir, path), origin, content })
-        }
-      }
-    }
-  }
-  walk(dir)
-  return items
+  return markdownFilesIn(dir).flatMap(path => {
+    const content = readText(path)
+    return content === null ? [] : [{ path, name: relative(dir, path), origin, content }]
+  })
 }
 
 function describeDrop(cwd: string, dropped: Dropped<{ path: string }>): string {
@@ -195,11 +171,8 @@ function duplicateLines(cwd: string, enabled: readonly ForeignAgentId[]): string
     ['rules', rulesIn],
   ] as const) {
     const items: Item[] = [...list(join(cwd, '.claudin', surface), undefined)]
-    for (const adapter of ADAPTERS) {
-      if (!enabled.includes(adapter.id)) continue
-      for (const dir of adapter.project.verbatim[surface] ?? []) {
-        items.push(...list(join(cwd, dir), adapter.id))
-      }
+    for (const dir of verbatimDirsAt(cwd, surface, enabled)) {
+      items.push(...list(dir.path, dir.origin))
     }
     const entries: DedupeEntry<Item>[] = items.map(item => ({
       item,
@@ -225,6 +198,59 @@ function duplicateLines(cwd: string, enabled: readonly ForeignAgentId[]): string
   return lines
 }
 
+/** The vendor-neutral directories here, read whatever the harness. */
+function neutralLines(cwd: string): string[] {
+  return SURFACES.flatMap(surface =>
+    verbatimDirsAt(cwd, surface, [])
+      .filter(dir => dir.origin === NEUTRAL_ORIGIN)
+      .map(dir => `${surface}: ${relative(cwd, dir.path)}/ — read in place, whatever the harness`),
+  )
+}
+
+/**
+ * The root instruction file that loads here when it is not AGENTS.md, so
+ * Phase 4 edits the file that loads rather than writing one that does not.
+ */
+function instructionFileLine(cwd: string): string | null {
+  const file = getProjectInstructionFilePath(cwd, existsSync, dir => foreignInstructionFiles(dir))
+  if (!existsSync(file) || file === join(cwd, PRIMARY_PROJECT_INSTRUCTION_FILE)) return null
+  const loads = `The root instruction file Claudin loads here is \`${relative(cwd, file)}\`: Phase 4 updates it in place`
+  const chosen = getChosenHarness()
+  // Only a chosen harness's file outranks AGENTS.md; otherwise AGENTS.md is
+  // missing, and writing it would take this file's place.
+  return chosen && foreignInstructionFiles(cwd).leading.includes(file)
+    ? `${loads} instead of writing AGENTS.md, which would not load while the harness is ${getAdapter(chosen)?.label ?? chosen}.`
+    : `${loads} rather than writing AGENTS.md, which would load instead of it.`
+}
+
+/** The root instruction file that loads with nothing leading, for `all` and `none`. */
+function unledInstructionLine(cwd: string, enabled: readonly ForeignAgentId[]): string {
+  const file = unledInstructionFile(cwd, enabled)
+  return file ? relative(cwd, file) : 'none yet: AGENTS.md is the one to create'
+}
+
+/**
+ * Before Phase 1, while a project with several agents has no harness: what to
+ * ask, what to write, and which instruction file each answer leaves to edit.
+ * The agents come heaviest first, since AskUserQuestion shows four options
+ * and the ones that do not fit go to "Other".
+ */
+function harnessQuestion(cwd: string, harnesses: readonly ProjectHarness[]): string {
+  const options = [...harnesses].sort((a, b) => b.tokens - a.tokens).map(
+    harness =>
+      `- ${harness.label} (\`"${harness.id}"\`): ${harness.instructionFile ? relative(cwd, harness.instructionFile) : 'no instruction file yet: AGENTS.md is the one to create'} · ${describeHarnessContents({ ...harness, instructionFile: null }, cwd) || 'nothing else'} · ${formatHarnessTokens(harness.tokens)}`,
+  )
+  options.push(
+    `- All (\`"all"\`): ${unledInstructionLine(cwd, ADAPTERS.map(adapter => adapter.id))}, and every agent above`,
+    `- None (\`"none"\`): ${unledInstructionLine(cwd, [])}, and only Claudin's own config`,
+  )
+  return [
+    '### Before Phase 1: choose the harness',
+    'This project has config for several agents, and Claudin reads all of them until one is chosen. First ask, with AskUserQuestion, whose config Claudin should read, from the lines below. It takes four options: with more lines than that, offer the first three agents and All, and name every other line in the question so it can be typed in "Other" (by its label or its value). Write the answer right away, before the Phase 1 questions, into `.claudin/settings.local.json` as `"harness": "<value>"`, the quoted value of the line chosen, never its label (merge it into the file when it exists). The file is personal: when `git check-ignore -q .claudin/settings.local.json` says it is not ignored, append `**/.claudin/settings.local.json` to `~/.config/git/ignore`, as Claudin does when it writes the file itself. Use the instruction file named for that answer in Phase 4:',
+    options.join('\n'),
+  ].join('\n')
+}
+
 /**
  * The markdown block `/init` appends to its prompt, or null when the project
  * has nothing from another agent.
@@ -236,60 +262,36 @@ export async function describeForeignProjectConfig(
   // At the home directory, `.claude/` and friends are user config, not project config.
   if (!isProjectDir(cwd)) return null
   const enabled = getEnabledForeignAgents()
-  const ctx = createCollectContext({ cwd })
+  const findings = await findProjectConfig(cwd, projectRoot)
   const sections: string[] = []
-  // Every agent with something at the project root, listed or not: one whose
-  // only project config is an MCP server still has something to /import.
-  const found = ADAPTERS.filter(adapter =>
-    adapter
-      .probePaths(ctx)
-      .some(probe => probe.scope === 'project' && existsSync(probe.path)),
-  ).map(adapter => adapter.id)
 
-  for (const adapter of ADAPTERS) {
-    const on = enabled.includes(adapter.id)
-    const lines = agentLines(adapter, cwd, on)
-    const listed = adapter.project.listedInstructions
-    if (listed) {
-      const { files, skipped } = await listed(cwd, projectRoot)
-      for (const file of files) {
-        lines.push(`instructions: ${relative(cwd, file)} (listed in ${adapter.label}'s config) — ${on ? 'loaded' : 'not read: left out of foreignAgents'}`)
-      }
-      for (const skip of skipped) {
-        lines.push(`instructions: ${skip.entry} (${basename(skip.config)}) — not read: ${skip.reason}`)
-      }
-    }
+  for (const agent of findings) {
+    const lines = agentLines(agent, cwd, enabled.includes(agent.adapter.id))
     if (lines.length === 0) continue
-    sections.push(`- ${adapter.label}\n${lines.map(line => `  - ${line}`).join('\n')}`)
+    sections.push(`- ${agent.adapter.label}\n${lines.map(line => `  - ${line}`).join('\n')}`)
   }
-
-  const plan = await collectImportPlan(ctx, found, enabled)
-  const pending = new Map<ForeignAgentId, string[]>()
-  for (const artifact of plan.artifacts) {
-    const word = PENDING_WORDS[artifact.kind]
-    if (artifact.scope !== 'project' || !word) continue
-    pending.set(artifact.agent, [...(pending.get(artifact.agent) ?? []), word])
+  const neutral = neutralLines(cwd)
+  if (neutral.length > 0) {
+    sections.push(`- Vendor-neutral\n${neutral.map(line => `  - ${line}`).join('\n')}`)
   }
-  if (sections.length === 0 && pending.size === 0) return null
+  if (sections.length === 0) return null
 
   const duplicates = duplicateLines(cwd, enabled)
-  const labelOf = (id: ForeignAgentId): string => getAdapter(id)?.label ?? id
 
   const blocks = [
     '## Other agents\u2019 config in this project',
-    `Claudin reads these in place (the \`foreignAgents\` setting; now: ${enabled.length === ADAPTERS.length ? 'every agent' : enabled.length === 0 ? 'none' : enabled.join(', ')}). Do not propose a skill, rule, subagent or hook that one of them already provides.`,
+    `Claudin reads these in place (the \`harness\` setting; now: ${describeHarness()}). Do not propose a skill, rule, subagent or hook that one of them already provides.`,
   ]
+  const harnesses = getHarness() === undefined ? harnessesFrom(findings, cwd) : []
+  if (harnesses.length >= 2) blocks.push(harnessQuestion(cwd, harnesses))
+  else {
+    const line = instructionFileLine(cwd)
+    if (line) blocks.push(line)
+  }
   if (sections.length > 0) blocks.push(sections.join('\n'))
   if (duplicates.length > 0) {
     blocks.push(
       `Kept for several agents:\n${duplicates.map(line => `- ${line}`).join('\n')}`,
-    )
-  }
-  if (pending.size > 0) {
-    blocks.push(
-      `Not read in place — \`/import\` can copy them:\n${[...pending]
-        .map(([id, words]) => `- ${labelOf(id)}: ${countsOf(words)}`)
-        .join('\n')}`,
     )
   }
   return blocks.join('\n\n')

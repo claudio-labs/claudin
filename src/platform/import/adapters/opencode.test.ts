@@ -78,7 +78,7 @@ test('both the plural and the older singular directory names are read', async ()
   expect(artifactNames(singularPlan, 'agent')).toEqual(['rev'])
 })
 
-test('a project opencode.json and .opencode directory are project scope', async () => {
+test('a project opencode.json and .opencode directory are not imported: they are read in place', async () => {
   const ctx = makeFixture({
     project: {
       'opencode.json': JSON.stringify({
@@ -88,12 +88,13 @@ test('a project opencode.json and .opencode directory are project scope', async 
     },
   })
   const plan = await opencodeAdapter.collect(ctx)
-  expect(plan.artifacts.every(artifact => artifact.scope === 'project')).toBe(
-    true,
+  expect(plan.artifacts).toEqual([])
+  expect(detectForeignAgents(ctx).map(agent => agent.id)).not.toContain('opencode')
+  const translated = opencodeAdapter.project.translated(
+    { ctx, agent: 'opencode', scope: 'project' },
+    ctx.cwd,
   )
-  expect(artifactNames(plan, 'mcpServer')).toEqual(['local'])
-  expect(artifactNames(plan, 'command')).toEqual(['x'])
-  expect(detectForeignAgents(ctx).map(agent => agent.id)).toContain('opencode')
+  expect(artifactNames(translated, 'command')).toEqual(['x'])
 })
 
 test('a permission block is reported rather than translated', async () => {

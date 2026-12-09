@@ -28,7 +28,7 @@ import {
   verbatimDirsAt,
   type Origin,
 } from 'src/platform/foreignConfig/inPlace.js'
-import type { ForeignAgentId, ForeignSurface } from 'src/platform/import/types.js'
+import type { ForeignSurface } from 'src/platform/import/types.js'
 
 // Claude configuration directory names
 export const CLAUDE_CONFIG_DIRECTORIES = [
@@ -55,7 +55,7 @@ export type MarkdownFile = {
   content: string
   source: SettingSource
   /** The agent whose directory it was read from in place; absent for ours. */
-  origin?: ForeignAgentId
+  origin?: Origin
 }
 
 /**

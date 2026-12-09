@@ -71,9 +71,9 @@ function link(relative: string, target: string): void {
   symlinkSync(target, path)
 }
 
-function readForeignAgents(foreignAgents?: string[]): void {
+function readHarness(harness?: string): void {
   settingsSpy = spyOn(settingsModule, 'getInitialSettings').mockReturnValue(
-    (foreignAgents === undefined ? {} : { foreignAgents }) as never,
+    (harness === undefined ? {} : { harness }) as never,
   )
 }
 
@@ -121,7 +121,7 @@ afterEach(() => {
 
 describe('skills', () => {
   test('every agent\u2019s skill folder loads, tagged with the agent', async () => {
-    readForeignAgents()
+    readHarness()
     skill('.claudin/skills/ours', 'ours')
     skill('.claude/skills/cc', 'cc')
     skill('.opencode/skills/oc', 'oc')
@@ -130,7 +130,7 @@ describe('skills', () => {
     skill('.qwen/skills/qw', 'qw')
 
     expect(summary(await projectSkills())).toEqual([
-      ['ag', 'opencode'],
+      ['ag', 'agents'],
       ['cc', 'claude'],
       ['cx', 'codex'],
       ['oc', 'opencode'],
@@ -140,7 +140,7 @@ describe('skills', () => {
   })
 
   test('a Claude Code skill gets its variables and hooks back', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const file = write(
       '.claude/skills/hello/SKILL.md',
       `---\ndescription: hello\nhooks:\n  PostToolUse:\n    - hooks:\n        - type: command\n          command: echo done\n---\nRun ${SKILL_DIR}/run.sh\n`,
@@ -154,7 +154,7 @@ describe('skills', () => {
   })
 
   test('an opencode skill keeps its text as written', async () => {
-    readForeignAgents(['opencode'])
+    readHarness('opencode')
     skill('.opencode/skills/oc', 'oc', `Keep ${SKILL_DIR} literal\n`)
 
     const [oc] = await projectSkills()
@@ -163,7 +163,7 @@ describe('skills', () => {
   })
 
   test('ours shadows a diverged copy of the same name', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     skill('.claudin/skills/dup', 'ours')
     skill('.claude/skills/dup', 'theirs, diverged')
 
@@ -174,16 +174,16 @@ describe('skills', () => {
   })
 
   test('an identical copy under another name loads once', async () => {
-    readForeignAgents(['opencode'])
+    readHarness('opencode')
     skill('.opencode/skills/oc', 'same')
     skill('.opencode/skills/oc2', 'same')
     skill('.agents/skills/ag', 'same')
 
-    expect(summary(await projectSkills())).toEqual([['oc', 'opencode']])
+    expect(summary(await projectSkills())).toEqual([['ag', 'agents']])
   })
 
   test('our link to Claude Code\u2019s skill loads the original, as Claude Code\u2019s', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     skill('.claude/skills/hello', 'hello')
     link('.claudin/skills/linked', '../../.claude/skills/hello')
 
@@ -191,7 +191,7 @@ describe('skills', () => {
   })
 
   test('Claude Code\u2019s link to our skill loads ours once', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     skill('.claudin/skills/base', 'base')
     link('.claude/skills/base', '../../.claudin/skills/base')
 
@@ -199,7 +199,7 @@ describe('skills', () => {
   })
 
   test('a skills folder linked to ours loads every skill once', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     skill('.claudin/skills/a', 'a')
     skill('.claudin/skills/b', 'b')
     mkdirSync(join(project, '.claude'))
@@ -212,7 +212,7 @@ describe('skills', () => {
   })
 
   test('an --add-dir directory contributes its foreign skill folders too', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const extra = join(root, 'extra')
     mkdirSync(join(extra, '.claude', 'skills', 'added'), { recursive: true })
     writeFileSync(
@@ -228,17 +228,43 @@ describe('skills', () => {
     }
   })
 
-  test('nothing foreign loads with foreignAgents: []', async () => {
-    readForeignAgents([])
+  test('nothing of another agent loads with harness: none, the neutral folder does', async () => {
+    readHarness('none')
     skill('.claudin/skills/ours', 'ours')
     skill('.claude/skills/cc', 'cc')
     skill('.agents/skills/ag', 'ag')
 
-    expect(summary(await projectSkills())).toEqual([['ours', undefined]])
+    expect(summary(await projectSkills())).toEqual([
+      ['ag', 'agents'],
+      ['ours', undefined],
+    ])
+  })
+
+  test('the neutral folder loads whatever the harness', async () => {
+    readHarness('claude')
+    skill('.agents/skills/ag', 'ag')
+    skill('.opencode/skills/oc', 'oc')
+
+    expect(summary(await projectSkills())).toEqual([['ag', 'agents']])
+  })
+
+  test('ours shadows the neutral folder, which shadows an agent', async () => {
+    readHarness()
+    skill('.claudin/skills/dup', 'ours')
+    skill('.agents/skills/dup', 'neutral, diverged')
+    skill('.agents/skills/two', 'neutral two')
+    skill('.claude/skills/two', 'claude two, diverged')
+
+    const skills = await projectSkills()
+
+    expect(summary(skills)).toEqual([
+      ['dup', undefined],
+      ['two', 'agents'],
+    ])
   })
 
   test('a nested folder is discovered when a file under it is touched', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     write('pkg/x.ts', 'export {}\n')
     skill('pkg/.claude/skills/nested', 'nested')
 
@@ -251,7 +277,7 @@ describe('skills', () => {
   })
 
   test('a nested folder of ours shadows another agent\u2019s skill of the same name', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     write('pkg/x.ts', 'export {}\n')
     skill('pkg/.claudin/skills/n', 'ours')
     skill('pkg/.claude/skills/n', 'theirs')
@@ -269,7 +295,7 @@ describe('skills', () => {
 
 describe('Cursor rules that are skills in our terms', () => {
   test('an Agent Requested rule is a skill the model may load; a Manual one only the user', async () => {
-    readForeignAgents(['cursor'])
+    readHarness('cursor')
     write('.cursor/rules/review.mdc', '---\ndescription: Use when reviewing\n---\nCheck the tests.\n')
     write('.cursor/rules/release.mdc', 'Cut a release.\n')
     write('.cursor/rules/always.mdc', '---\nalwaysApply: true\n---\nA rule, not a skill.\n')
@@ -289,7 +315,7 @@ describe('Cursor rules that are skills in our terms', () => {
   })
 
   test('our skill of the same name shadows it', async () => {
-    readForeignAgents(['cursor'])
+    readHarness('cursor')
     skill('.claudin/skills/review', 'ours')
     write('.cursor/rules/review.mdc', '---\ndescription: theirs\n---\nTheirs.\n')
 
@@ -301,7 +327,7 @@ describe('Cursor rules that are skills in our terms', () => {
 
 describe('commands', () => {
   test('Claude Code commands load as they are; opencode and Gemini ones translated', async () => {
-    readForeignAgents()
+    readHarness()
     write('.claude/commands/cc.md', `---\ndescription: cc\n---\nRun for ${SESSION_ID}\n`)
     write('.opencode/command/oc-cmd.md', '---\ndescription: oc\n---\nopencode $ARGUMENTS\n')
     write('.gemini/commands/g.toml', 'description = "g"\nprompt = "gemini {{args}}"\n')
@@ -318,7 +344,7 @@ describe('commands', () => {
   })
 
   test('our command shadows a translated one of the same name at the same level', async () => {
-    readForeignAgents(['gemini'])
+    readHarness('gemini')
     write('.claudin/commands/g.md', '---\ndescription: ours\n---\nours\n')
     write('.gemini/commands/g.toml', 'description = "theirs"\nprompt = "theirs"\n')
 
@@ -329,7 +355,7 @@ describe('commands', () => {
   })
 
   test('our command shadows a Claude Code one of the same name', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     write('.claudin/commands/review.md', '---\ndescription: ours\n---\nours\n')
     write('.claude/commands/review.md', '---\ndescription: theirs\n---\ntheirs\n')
 
@@ -348,7 +374,7 @@ describe('subagents', () => {
   }
 
   test('Claude Code agents load as they are; opencode and Qwen ones translated', async () => {
-    readForeignAgents()
+    readHarness()
     write('.claude/agents/rev.md', '---\nname: rev\ndescription: cc reviewer\n---\nReview.\n')
     write('.opencode/agents/oa.md', '---\ndescription: opencode agent\n---\nBody.\n')
     write('.qwen/agents/qa.md', '---\nname: qa\ndescription: qwen agent\n---\nBody.\n')
@@ -361,7 +387,7 @@ describe('subagents', () => {
   })
 
   test('ours shadows another agent\u2019s agent of the same name, file or translated', async () => {
-    readForeignAgents()
+    readHarness()
     write('.claudin/agents/rev.md', '---\nname: rev\ndescription: ours\n---\nOurs.\n')
     write('.claude/agents/rev.md', '---\nname: rev\ndescription: theirs\n---\nTheirs.\n')
     write('.claudin/agents/oa.md', '---\nname: oa\ndescription: ours too\n---\nOurs.\n')
@@ -374,7 +400,7 @@ describe('subagents', () => {
   })
 
   test('between two translated agents of one name, the agent listed first in the registry wins', async () => {
-    readForeignAgents()
+    readHarness()
     write('.opencode/agents/x.md', '---\ndescription: from opencode\n---\nBody.\n')
     write('.qwen/agents/x.md', '---\nname: x\ndescription: from qwen\n---\nBody.\n')
 
@@ -382,7 +408,7 @@ describe('subagents', () => {
   })
 
   test('a Claude Code agent\u2019s hooks are marked for Claude Code\u2019s project-dir variable', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     write(
       '.claude/agents/h.md',
       '---\nname: h\ndescription: hooked\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: echo stop\n---\nBody.\n',
@@ -395,7 +421,7 @@ describe('subagents', () => {
   })
 
   test('ours shadows by the agent\u2019s name, not its file name', async () => {
-    readForeignAgents()
+    readHarness()
     write('.claudin/agents/ours.md', '---\nname: rev\ndescription: ours\n---\nOurs.\n')
     write('.claude/agents/theirs.md', '---\nname: rev\ndescription: theirs\n---\nTheirs.\n')
 
@@ -403,7 +429,7 @@ describe('subagents', () => {
   })
 
   test('a foreign agent at another level is not shadowed by ours', async () => {
-    readForeignAgents()
+    readHarness()
     write('.claudin/agents/rev.md', '---\nname: rev\ndescription: ours\n---\nOurs.\n')
     write('sub/.claude/agents/rev.md', '---\nname: rev\ndescription: theirs\n---\nTheirs.\n')
 
@@ -413,7 +439,7 @@ describe('subagents', () => {
   })
 
   test('strictPluginOnlyCustomization drops translated agents as it drops ours', async () => {
-    readForeignAgents()
+    readHarness()
     write('.opencode/agents/oa.md', '---\ndescription: opencode agent\n---\nBody.\n')
     setCachedSettingsForSource('policySettings', { strictPluginOnlyCustomization: ['agents'] })
     try {

@@ -38,6 +38,7 @@ exports[`slash-command registry — characterization the registered bindings mat
   "feedback",
   "fork",
   "goal",
+  "harness",
   "heapDump",
   "help",
   "hooks",

@@ -1,8 +1,9 @@
 /**
  * opencode (SST).
  *
- * Its config is JSON or JSONC, at `~/.config/opencode/` globally and at the
- * project root. Directory names went plural at some point — `agents/` and
+ * Its config is JSON or JSONC. `/import` reads `~/.config/opencode/` only; a
+ * project's `.opencode/` and its `instructions` are read in place (`project`
+ * below). Directory names went plural at some point — `agents/` and
  * `commands/` now, `agent/` and `command/` before — so both are read; a
  * half-migrated install would otherwise import as half a set.
  */
@@ -93,7 +94,7 @@ function configPlans(
   }
 
   const model = asString(config.model)
-  if (model && target.scope === 'user') {
+  if (model) {
     const [prefix, ...rest] = model.split('/')
     plans.push(
       collectProviderHint(target, found.path, {
@@ -140,32 +141,21 @@ function translatedAt(target: CollectorTarget, dir: string): ImportPlan {
 export const opencodeAdapter: ForeignAgentAdapter = {
   id: 'opencode',
   label: 'opencode',
-  probePaths: ctx => [
-    { path: globalDir(ctx), scope: 'user' },
-    { path: join(ctx.cwd, 'opencode.json'), scope: 'project' },
-    { path: join(ctx.cwd, 'opencode.jsonc'), scope: 'project' },
-    { path: join(ctx.cwd, '.opencode'), scope: 'project' },
-  ],
+  probePaths: ctx => [{ path: globalDir(ctx) }],
   collect: async ctx => {
     const userTarget: CollectorTarget = { ctx, agent: 'opencode', scope: 'user' }
-    const projectTarget: CollectorTarget = {
-      ctx,
-      agent: 'opencode',
-      scope: 'project',
-    }
     const userRoot = globalDir(ctx)
 
     return mergePlans([
       ...configPlans(userTarget, readConfig(userRoot)),
       ...surfacePlans(userTarget, userRoot),
-      ...configPlans(projectTarget, readConfig(ctx.cwd)),
-      translatedAt(projectTarget, ctx.cwd),
     ])
   },
-  // `.agents/skills` is the vendor-neutral Agent Skills directory, which
-  // opencode reads beside its own.
+  // opencode also reads `.agents/skills`, the vendor-neutral Agent Skills
+  // directory; that one is no agent's, so `foreignConfig/inPlace.ts` reads it
+  // whatever the harness.
   project: {
-    verbatim: { skills: [join('.opencode', 'skills'), join('.agents', 'skills')] },
+    verbatim: { skills: [join('.opencode', 'skills')] },
     translated: translatedAt,
     watch: [...COMMAND_DIRS, ...AGENT_DIRS].map(name => join('.opencode', name)),
     listedInstructions: collectOpencodeInstructions,

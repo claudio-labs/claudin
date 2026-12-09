@@ -7,8 +7,14 @@ import {
   makeFixture,
 } from 'src/platform/import/__testutils__/fixtures.js'
 import { inspectRuleFrontmatter } from 'src/memory/instructions/ruleFrontmatter.js'
+import type { CollectContext, ImportPlan } from 'src/platform/import/types.js'
 
-test('MCP servers come from both scopes and keep their own scope', async () => {
+/** The project's rules, as the in-place reader translates them. */
+function translated(ctx: CollectContext): ImportPlan {
+  return cursorAdapter.project.translated({ ctx, agent: 'cursor', scope: 'project' }, ctx.cwd)
+}
+
+test('MCP servers come from the user mcp.json only: the project is not imported', async () => {
   const ctx = makeFixture({
     home: {
       '.cursor/mcp.json': JSON.stringify({
@@ -26,7 +32,15 @@ test('MCP servers come from both scopes and keep their own scope', async () => {
     artifactsOfKind(plan, 'mcpServer').map(s => [s.name, s.scope]),
   )
   expect(byName.get('global')).toBe('user')
-  expect(byName.get('local')).toBe('project')
+  expect(byName.has('local')).toBe(false)
+})
+
+test('project rules are read in place, never imported', async () => {
+  const ctx = makeFixture({
+    project: { '.cursor/rules/a.mdc': '---\nalwaysApply: true\n---\nA.\n' },
+  })
+  expect(artifactsOfKind(await cursorAdapter.collect(ctx), 'rule')).toEqual([])
+  expect(artifactNames(translated(ctx), 'rule')).toEqual(['a'])
 })
 
 test('an auto-attached .mdc rule lands as a scoped rule our loader honours', async () => {
@@ -43,7 +57,7 @@ test('an auto-attached .mdc rule lands as a scoped rule our loader honours', asy
       ].join('\n'),
     },
   })
-  const plan = await cursorAdapter.collect(ctx)
+  const plan = translated(ctx)
   const rule = artifactsOfKind(plan, 'rule')[0]
   expect(rule?.name).toBe('ts')
   expect(rule?.destination.endsWith('.claudin/rules/ts.md')).toBe(true)
@@ -61,7 +75,7 @@ test('rule types with no equivalent are warned about, not imported unconditional
       '.cursor/rules/notes.md': 'Cursor ignores .md here, and so do we.',
     },
   })
-  const plan = await cursorAdapter.collect(ctx)
+  const plan = translated(ctx)
   expect(artifactNames(plan, 'rule')).toEqual([])
   expect(plan.warnings.join(' ')).toContain('Agent Requested')
   expect(plan.warnings.join(' ')).not.toContain('notes.md')

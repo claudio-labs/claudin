@@ -48,9 +48,9 @@ function link(relative: string, target: string): string {
   return path
 }
 
-function readForeignAgents(foreignAgents: string[], extra: Record<string, unknown> = {}): void {
+function readHarness(harness: string, extra: Record<string, unknown> = {}): void {
   settingsSpy = spyOn(settingsModule, 'getInitialSettings').mockReturnValue({
-    foreignAgents,
+    harness,
     ...extra,
   } as never)
   clearMemoryFileCaches()
@@ -96,7 +96,7 @@ afterEach(() => {
 
 describe('Claude Code rules (.claude/rules)', () => {
   test('an unconditional rule loads eagerly, after ours; a path-scoped one does not', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const ours = write('.claudin/rules/ours.md', '# Ours\n')
     const always = write('.claude/rules/always.md', '# Claude always\n')
     const scoped = write('.claude/rules/scoped.md', '---\npaths: src/**/*.ts\n---\n# Claude scoped\n')
@@ -108,14 +108,14 @@ describe('Claude Code rules (.claude/rules)', () => {
   })
 
   test('a path-scoped rule attaches when a file it matches is read', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const scoped = write('.claude/rules/scoped.md', '---\npaths: src/**/*.ts\n---\n# Claude scoped\n')
 
     expect(await attachedFor(join(project, 'src', 'a.ts'))).toContain(scoped)
   })
 
   test('a rule in a nested directory attaches when a file under it is read', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     write('pkg/x.ts', 'export const x = 1\n')
     const nested = write('pkg/.claude/rules/nested.md', '# Nested\n')
 
@@ -123,7 +123,7 @@ describe('Claude Code rules (.claude/rules)', () => {
   })
 
   test('our rule at the same relative path shadows it', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const ours = write('.claudin/rules/style/same.md', '# Ours\n')
     write('.claude/rules/style/same.md', '# Theirs, diverged\n')
 
@@ -131,7 +131,7 @@ describe('Claude Code rules (.claude/rules)', () => {
   })
 
   test('a copy with the same bytes under another name loads once', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const ours = write('.claudin/rules/testing.md', '# Run bun test\n')
     write('.claude/rules/tests.md', '# Run bun test\n')
 
@@ -139,7 +139,7 @@ describe('Claude Code rules (.claude/rules)', () => {
   })
 
   test('a link to our rule loads the original once', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const base = write('.claudin/rules/base.md', '# Base\n')
     link('.claude/rules/link.md', '../../.claudin/rules/base.md')
 
@@ -147,7 +147,7 @@ describe('Claude Code rules (.claude/rules)', () => {
   })
 
   test('a rules directory linked to ours loads every rule once', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const a = write('.claudin/rules/a.md', '# A\n')
     const b = write('.claudin/rules/b.md', '# B\n')
     link('.claude/rules', '../.claudin/rules')
@@ -156,7 +156,7 @@ describe('Claude Code rules (.claude/rules)', () => {
   })
 
   test('nothing from .claude loads when the agent is not enabled', async () => {
-    readForeignAgents([])
+    readHarness('none')
     const ours = write('.claudin/rules/ours.md', '# Ours\n')
     write('.claude/rules/always.md', '# Claude always\n')
     write('.claude/rules/scoped.md', '---\npaths: src/**/*.ts\n---\n# Claude scoped\n')
@@ -168,7 +168,7 @@ describe('Claude Code rules (.claude/rules)', () => {
 
 describe('Cursor rules (.cursor/rules/*.mdc), translated', () => {
   test('an alwaysApply rule loads eagerly as its translation', async () => {
-    readForeignAgents(['cursor'])
+    readHarness('cursor')
     const always = write('.cursor/rules/always.mdc', '---\nalwaysApply: true\ndescription: House style\n---\nUse tabs.\n')
 
     expect(await eagerUnderProject()).toEqual([
@@ -177,7 +177,7 @@ describe('Cursor rules (.cursor/rules/*.mdc), translated', () => {
   })
 
   test('a globs rule attaches when a file it matches is read, not before', async () => {
-    readForeignAgents(['cursor'])
+    readHarness('cursor')
     const scoped = write('.cursor/rules/ts.mdc', '---\nglobs: src/**/*.ts\n---\nStrict types.\n')
 
     expect((await eagerUnderProject()).map(f => f.path)).toEqual([])
@@ -185,7 +185,7 @@ describe('Cursor rules (.cursor/rules/*.mdc), translated', () => {
   })
 
   test('our rule of the translated name shadows it', async () => {
-    readForeignAgents(['cursor'])
+    readHarness('cursor')
     const ours = write('.claudin/rules/always.md', '# Ours\n')
     write('.cursor/rules/always.mdc', '---\nalwaysApply: true\n---\nTheirs.\n')
 
@@ -193,7 +193,7 @@ describe('Cursor rules (.cursor/rules/*.mdc), translated', () => {
   })
 
   test('a rule /import already copied into .claudin loads once', async () => {
-    readForeignAgents(['cursor'])
+    readHarness('cursor')
     const imported = write('.claudin/rules/always.md', 'Use tabs.\n')
     write('.cursor/rules/always-too.mdc', '---\nalwaysApply: true\n---\nUse tabs.\n')
 
@@ -201,7 +201,7 @@ describe('Cursor rules (.cursor/rules/*.mdc), translated', () => {
   })
 
   test('claudeMdExcludes leaves a translated rule out', async () => {
-    readForeignAgents(['cursor'], { claudeMdExcludes: ['**/.cursor/rules/skip.mdc'] })
+    readHarness('cursor', { claudeMdExcludes: ['**/.cursor/rules/skip.mdc'] })
     const kept = write('.cursor/rules/keep.mdc', '---\nalwaysApply: true\n---\nKeep.\n')
     write('.cursor/rules/skip.mdc', '---\nalwaysApply: true\n---\nSkip.\n')
 
@@ -211,7 +211,7 @@ describe('Cursor rules (.cursor/rules/*.mdc), translated', () => {
 
 describe('opencode instructions (opencode.json)', () => {
   test('the files it lists inside the project load after the walk, once', async () => {
-    readForeignAgents(['opencode'])
+    readHarness('opencode')
     const agents = write('AGENTS.md', '# Agents\n')
     const style = write('docs/style.md', '# Style\n')
     write(
@@ -225,7 +225,7 @@ describe('opencode instructions (opencode.json)', () => {
   })
 
   test('nothing loads when opencode is not enabled', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     write('docs/style.md', '# Style\n')
     write('opencode.json', JSON.stringify({ instructions: ['docs/style.md'] }))
 
@@ -235,14 +235,14 @@ describe('opencode instructions (opencode.json)', () => {
 
 describe('instruction files of other agents', () => {
   test('.claude/CLAUDE.md loads when there is no AGENTS.md or CLAUDE.md', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const dotClaude = write('.claude/CLAUDE.md', '# From Claude Code\n')
 
     expect((await eagerUnderProject()).map(f => f.path)).toEqual([dotClaude])
   })
 
   test('AGENTS.md prevails over CLAUDE.md, .claude/CLAUDE.md and GEMINI.md', async () => {
-    readForeignAgents(['claude', 'gemini'])
+    readHarness('all')
     const agents = write('AGENTS.md', '# Agents\n')
     write('CLAUDE.md', '# Claude\n')
     write('.claude/CLAUDE.md', '# Dot Claude\n')
@@ -251,22 +251,56 @@ describe('instruction files of other agents', () => {
     expect((await eagerUnderProject()).map(f => f.path)).toEqual([agents])
   })
 
+  test('with Claude Code chosen, CLAUDE.md wins over AGENTS.md', async () => {
+    readHarness('claude')
+    write('AGENTS.md', '# Agents\n')
+    const claude = write('CLAUDE.md', '# Claude\n')
+    write('GEMINI.md', '# Gemini\n')
+
+    expect((await eagerUnderProject()).map(f => f.path)).toEqual([claude])
+  })
+
+  test('with Claude Code chosen and no CLAUDE.md, .claude/CLAUDE.md wins over AGENTS.md', async () => {
+    readHarness('claude')
+    write('AGENTS.md', '# Agents\n')
+    const dotClaude = write('.claude/CLAUDE.md', '# Dot Claude\n')
+
+    expect((await eagerUnderProject()).map(f => f.path)).toEqual([dotClaude])
+  })
+
+  test('with Gemini chosen, GEMINI.md wins over AGENTS.md and CLAUDE.md', async () => {
+    readHarness('gemini')
+    write('AGENTS.md', '# Agents\n')
+    write('CLAUDE.md', '# Claude\n')
+    const gemini = write('GEMINI.md', '# Gemini\n')
+
+    expect((await eagerUnderProject()).map(f => f.path)).toEqual([gemini])
+  })
+
+  test('with Gemini chosen and no GEMINI.md, AGENTS.md is the fallback', async () => {
+    readHarness('gemini')
+    const agents = write('AGENTS.md', '# Agents\n')
+    write('.claude/CLAUDE.md', '# Dot Claude\n')
+
+    expect((await eagerUnderProject()).map(f => f.path)).toEqual([agents])
+  })
+
   test('GEMINI.md loads when it is the only one', async () => {
-    readForeignAgents(['gemini'])
+    readHarness('gemini')
     const gemini = write('GEMINI.md', '# Gemini\n')
 
     expect((await eagerUnderProject()).map(f => f.path)).toEqual([gemini])
   })
 
   test('QWEN.md loads when it is the only one', async () => {
-    readForeignAgents(['qwen'])
+    readHarness('qwen')
     const qwen = write('QWEN.md', '# Qwen\n')
 
     expect((await eagerUnderProject()).map(f => f.path)).toEqual([qwen])
   })
 
   test("gemini's context.fileName names the file it loads", async () => {
-    readForeignAgents(['gemini'])
+    readHarness('gemini')
     write('.gemini/settings.json', JSON.stringify({ context: { fileName: 'HOUSE.md' } }))
     write('GEMINI.md', '# Not this one\n')
     const house = write('HOUSE.md', '# House rules\n')
@@ -275,7 +309,7 @@ describe('instruction files of other agents', () => {
   })
 
   test('.claudin/CLAUDE.md linked to AGENTS.md is the same file, loaded once', async () => {
-    readForeignAgents(['claude'])
+    readHarness('claude')
     const agents = write('AGENTS.md', '# Shared\n')
     link('.claudin/CLAUDE.md', '../AGENTS.md')
 

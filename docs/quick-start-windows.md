@@ -38,7 +38,8 @@ Inside the REPL:
 - `/provider` — list, edit, switch, or add profiles
 - `/provider doctor` — health check the active profile
 - `/provider migrate` — rerun the legacy `~/.claude/` sign-in migration (tokens and provider profiles only)
-- `/import` — copy MCP servers, skills, subagents and commands in from another agent (Claude Code, Codex, Gemini, Qwen, opencode, Kimi, Cursor). Never copies credentials — sign in with `/provider`.
+- `/import` — copy your global MCP servers, skills, subagents and commands in from another agent (Claude Code, Codex, Gemini, Qwen, opencode, Kimi, Cursor). Never copies credentials — sign in with `/provider`.
+- `/harness` — in a project set up for other agents, pick whose config Claudin reads (it asks the first time when there are several).
 
 ## 5. Common Recipes
 

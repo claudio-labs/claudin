@@ -2,9 +2,8 @@
  * OpenAI Codex CLI.
  *
  * Everything except the prompts, the skills and `AGENTS.md` lives in one TOML
- * file. Its project-level `.codex/config.toml` deliberately cannot override
- * provider or auth keys, so the provider hint is read from the user-level file
- * only.
+ * file. `/import` reads the user directory only; a project's `.codex/skills`
+ * is read in place and its `AGENTS.md` natively.
  */
 import { join } from 'path'
 
@@ -80,10 +79,7 @@ function providerHintFrom(
 export const codexAdapter: ForeignAgentAdapter = {
   id: 'codex',
   label: 'OpenAI Codex',
-  probePaths: ctx => [
-    { path: codexHome(ctx), scope: 'user' },
-    { path: join(ctx.cwd, '.codex'), scope: 'project' },
-  ],
+  probePaths: ctx => [{ path: codexHome(ctx) }],
   collect: async ctx => {
     const home = codexHome(ctx)
     const userTarget: CollectorTarget = { ctx, agent: 'codex', scope: 'user' }
@@ -101,25 +97,11 @@ export const codexAdapter: ForeignAgentAdapter = {
         CODEX_PROMPT_DIALECT,
       ),
     )
-    // Codex takes the same SKILL.md layout, at `~/.codex/skills` and
-    // `.codex/skills`. Its own bundled skills live one level down under
-    // `skills/.system/`, which has no SKILL.md of its own and so is skipped
-    // for free — importing Codex's built-ins would not be a migration.
+    // Codex takes the same SKILL.md layout, at `~/.codex/skills`. Its own
+    // bundled skills live one level down under `skills/.system/`, which has
+    // no SKILL.md of its own and so is skipped for free — importing Codex's
+    // built-ins would not be a migration.
     plans.push(collectSkillDirs(userTarget, join(home, 'skills')))
-
-    const projectTarget: CollectorTarget = {
-      ctx,
-      agent: 'codex',
-      scope: 'project',
-    }
-    const projectMcp = mcpFrom(
-      projectTarget,
-      join(ctx.cwd, '.codex', 'config.toml'),
-    )
-    if (projectMcp) plans.push(projectMcp)
-    plans.push(
-      collectSkillDirs(projectTarget, join(ctx.cwd, '.codex', 'skills')),
-    )
 
     const notes = emptyPlan()
     notes.notImportable.push({

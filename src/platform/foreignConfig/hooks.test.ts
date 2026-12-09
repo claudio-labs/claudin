@@ -185,9 +185,10 @@ describe('the hooks snapshot', () => {
     expect(commands(settle(null, { disableAllHooks: true }))).toEqual([])
   })
 
-  test('foreignAgents without claude leaves them out', () => {
+  test('a harness other than claude leaves them out', () => {
     write('.claude/settings.json', { hooks: hooksOf('theirs.sh') })
-    expect(commands(settle(null, { foreignAgents: [] }))).toEqual([])
+    expect(commands(settle(null, { harness: 'none' }))).toEqual([])
+    expect(commands(settle(null, { harness: 'gemini' }))).toEqual([])
   })
 })
 
