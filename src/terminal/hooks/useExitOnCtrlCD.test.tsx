@@ -27,7 +27,6 @@ async function mount(args: {
   onInterrupt?: () => boolean
   onExit?: () => void
   isActive?: boolean
-  onExitKey?: () => boolean
 }) {
   const stdout = new PassThrough()
   const stdin = new PassThrough() as PassThrough & {
@@ -51,7 +50,7 @@ async function mount(args: {
     options = opts
   }
   function Probe(): React.ReactNode {
-    state = useExitOnCtrlCD(useFakeKeybindings, args.onInterrupt, args.onExit, args.isActive, args.onExitKey)
+    state = useExitOnCtrlCD(useFakeKeybindings, args.onInterrupt, args.onExit, args.isActive)
     return null
   }
 
@@ -165,40 +164,6 @@ describe('useExitOnCtrlCD', () => {
       declined.press('app:interrupt')
       declined.press('app:interrupt')
       expect(exits).toBe(1)
-    } finally {
-      declined.unmount()
-    }
-  })
-
-  test('a feature that claims Ctrl+D stops the exit; one that declines lets it through', async () => {
-    let exits = 0
-    let claims = 0
-    const claimed = await mount({
-      onExit: () => exits++,
-      onExitKey: () => {
-        claims++
-        return true
-      },
-    })
-    try {
-      claimed.press('app:exit')
-      claimed.press('app:exit')
-      expect(claims).toBe(2)
-      expect(exits).toBe(0)
-      expect(claimed.state().pending).toBe(false)
-      claimed.press('app:interrupt')
-      claimed.press('app:interrupt')
-      expect(claims).toBe(2)
-      expect(exits).toBe(1)
-    } finally {
-      claimed.unmount()
-    }
-
-    const declined = await mount({ onExit: () => exits++, onExitKey: () => false })
-    try {
-      declined.press('app:exit')
-      declined.press('app:exit')
-      expect(exits).toBe(2)
     } finally {
       declined.unmount()
     }

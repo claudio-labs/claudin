@@ -159,7 +159,7 @@ export function SessionsScreen({
     void getBranch().then(setBranch, logError)
   }, [])
 
-  const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename', onCtrlD)
+  const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename')
   const { query, setQuery, cursorOffset } = useSearchInput({
     isActive: mode === 'search',
     onExit: () => setMode('list'),
@@ -228,19 +228,15 @@ export function SessionsScreen({
     onSelect(row.log)
   }
 
-  // Ctrl+D deletes here instead of closing; Esc still closes.
-  // A second Ctrl+D while asked does nothing, so the double-press habit never
-  // deletes. In the search box it stays the box's delete-char.
-  function onCtrlD(): boolean {
-    if (mode !== 'list') return mode === 'delete'
-    if (!focused) return true
-    const refusal = deleteRefusal(focused)
+  // Backspace (the Mac's delete key) or Delete asks first; only Enter confirms,
+  // so a second press never deletes. In the search box they stay editing keys.
+  function requestDelete(row: SessionRow): void {
+    const refusal = deleteRefusal(row)
     setNotice(refusal)
-    if (!refusal && focused.log) {
-      setPendingDelete(focused)
+    if (!refusal && row.log) {
+      setPendingDelete(row)
       setMode('delete')
     }
-    return true
   }
 
   async function confirmDelete(row: SessionRow): Promise<void> {
@@ -316,7 +312,9 @@ export function SessionsScreen({
       else if (key.return) {
         if (focused) void choose(focused)
       } else if (key.escape) onCancel()
-      else if (key.ctrl) {
+      else if (key.backspace || key.delete) {
+        if (focused) requestDelete(focused)
+      } else if (key.ctrl) {
         const letter = input.toLowerCase()
         if (letter === 'a') onToggleAllProjects?.()
         else if (letter === 'b' && branch) setBranchOnly(on => !on)
@@ -392,7 +390,7 @@ export function SessionsScreen({
             '↑↓ select · Enter open · type to search',
             onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
             branch ? 'Ctrl+B branch' : undefined,
-            'Ctrl+V preview · Ctrl+R rename · Ctrl+D delete · Esc close',
+            'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
           ]
             .filter(Boolean)
             .join(' · ')

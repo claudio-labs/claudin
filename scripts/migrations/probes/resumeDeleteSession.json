@@ -1,8 +1,7 @@
 {
   "test": [
     "src/sessions/deleteSession.test.ts",
-    "src/sessions/ui/SessionsScreen.test.tsx",
-    "src/terminal/hooks/useExitOnCtrlCD.test.tsx"
+    "src/sessions/ui/SessionsScreen.test.tsx"
   ],
   "source": "src/sessions/deleteSession.ts",
   "probes": [
@@ -56,16 +55,22 @@
       "replace": ""
     },
     {
-      "name": "a second Ctrl+D confirms the delete",
+      "name": "a second Backspace or Delete confirms the delete",
       "source": "src/sessions/ui/SessionsScreen.tsx",
-      "find": "if (mode !== 'list') return mode === 'delete'",
-      "replace": "if (mode === 'delete' && pendingDelete) {\n      void confirmDelete(pendingDelete)\n      return true\n    }\n    if (mode !== 'list') return false"
+      "find": "if (key.return && pendingDelete) void confirmDelete(pendingDelete)",
+      "replace": "if ((key.return || key.backspace || key.delete) && pendingDelete) void confirmDelete(pendingDelete)"
     },
     {
-      "name": "Ctrl+D goes back to closing the list",
+      "name": "Backspace does not ask",
       "source": "src/sessions/ui/SessionsScreen.tsx",
-      "find": "useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename', onCtrlD)",
-      "replace": "useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename')"
+      "find": "else if (key.backspace || key.delete) {",
+      "replace": "else if (key.delete) {"
+    },
+    {
+      "name": "Delete does not ask",
+      "source": "src/sessions/ui/SessionsScreen.tsx",
+      "find": "else if (key.backspace || key.delete) {",
+      "replace": "else if (key.backspace) {"
     },
     {
       "name": "a deleted row stays listed",
@@ -84,18 +89,6 @@
       "source": "src/sessions/ui/SessionsScreen.tsx",
       "find": "      setNotice(`Could not delete: ${errorMessage(error)}`)\n      return\n",
       "replace": ""
-    },
-    {
-      "name": "the hook ignores onExitKey",
-      "source": "src/terminal/hooks/useExitOnCtrlCD.ts",
-      "find": "if (onExitKey?.()) return // Feature handled it",
-      "replace": ""
-    },
-    {
-      "name": "the keybindings wrapper drops onExitKey",
-      "source": "src/terminal/hooks/useExitOnCtrlCDWithKeybindings.ts",
-      "find": "isActive, onExitKey)",
-      "replace": "isActive)"
     }
   ]
 }
