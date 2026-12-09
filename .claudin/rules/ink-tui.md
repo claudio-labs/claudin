@@ -306,3 +306,22 @@ fix the right one.
   unit-test twin: `createRoot` defaults to `exitOnCtrlC: true`, so Ink eats `\x03`
   before any component sees it. Together they produced a false "Ctrl+C does not
   close /resume" bug report on 2026-12-08.
+
+## 14. usehooks-ts' "layout" effects are `useEffect` in a terminal
+
+- `usehooks-ts` picks `useIsomorphicLayoutEffect` as
+  `typeof window !== "undefined" ? useLayoutEffect : useEffect`, and a terminal
+  has no `window`. So `useEventCallback`, `useInterval` and `useDebounceCallback`
+  save their callback in a **passive** effect. Between a commit and its passive
+  effects, they still call the function from the render before.
+- A commit driven by a key flushes its passive effects before it returns, so the
+  gap only opens after a render from an async continuation (a `setState` after an
+  `await`). The bug then shows only when a stdin read lands inside that gap, which
+  is what happens under CI load. Until 2026-12-09 `use-input.ts` read its handler
+  through `useEventCallback`. On /resume, a Delete pressed right after a delete
+  reopened the confirmation for the row that was just removed, and the release
+  run timed out on it: 24 of 64 runs failed under 16-way load, and 0 after the fix.
+- When a stable callback must see the latest render, sync its ref yourself in a
+  `useLayoutEffect`, as `use-input.ts` now does. To pin it, send the event from a
+  later sibling's layout effect, which runs inside the gap
+  (`use-input.test.tsx`). A stress run alone does not prove the fix.
