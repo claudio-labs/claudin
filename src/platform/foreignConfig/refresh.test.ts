@@ -107,17 +107,27 @@ describe('clearForeignAgentCaches', () => {
   })
 
   test('the hooks of the agent now chosen run, and the others\u2019 stop', () => {
+    // The managed layer gates every hook; pinned empty, as the hook suites do,
+    // so a policy another file left in the process cannot hide these.
+    const real = settingsModule.getSettingsForSource
+    const policy = spyOn(settingsModule, 'getSettingsForSource').mockImplementation(source =>
+      source === 'policySettings' ? null : real(source),
+    )
     write('.claude/settings.json', JSON.stringify({
       hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo claude' }] }] },
     }))
-    readHarness('opencode')
-    updateHooksConfigSnapshot()
-    expect(getHooksConfigFromSnapshot()?.Stop).toBeUndefined()
+    try {
+      readHarness('opencode')
+      updateHooksConfigSnapshot()
+      expect(getHooksConfigFromSnapshot()?.Stop).toBeUndefined()
 
-    readHarness('claude')
-    clearForeignAgentCaches()
+      readHarness('claude')
+      clearForeignAgentCaches()
 
-    expect(getHooksConfigFromSnapshot()?.Stop).toHaveLength(1)
+      expect(getHooksConfigFromSnapshot()?.Stop).toHaveLength(1)
+    } finally {
+      policy.mockRestore()
+    }
   })
 
   test('nested skills found while another agent was read stop loading', async () => {
