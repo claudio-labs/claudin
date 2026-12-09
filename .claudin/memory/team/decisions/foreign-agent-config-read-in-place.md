@@ -6,7 +6,7 @@ scope: platform/foreignConfig, platform/import, memory/instructions, skills, lif
 impact: structural
 ---
 
-Branch `feat/foreign-agent-config-in-place` (2026-12-07). A repo laid out for Claude Code,
+Branch `feat/foreign-agent-config-in-place` (2026-12-07), merged as #392 on 2026-12-08. A repo laid out for Claude Code,
 openclaude, opencode, Codex, Gemini, Qwen, Kimi or Cursor now works without copying anything:
 `src/platform/foreignConfig/` reads it on every load, built on the `/import` adapters.
 

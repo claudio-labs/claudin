@@ -2,8 +2,6 @@
 name: mcp-sdk-v2-verified-behaviors
 description: What the MCP TypeScript SDK v2 (@modelcontextprotocol/client/server/core 2.4.0) actually does, established 2026-11-27 by running probes against real v2 and v1 servers — probe fallback vs reject, stdio double spawn, connect({prior}), modern results need resultType/ttlMs/cacheScope, the pre-connect onmessage seam, -32021 on bare elicitation, listen() never reconnects, no Tasks/Events runtime, Mcp-Name gaps, callTool output validation, offline_access consent; plus what changed silently in the migration (provider Authorization beats static header, abort → REQUEST_TIMEOUT, issuer check on discovery, moved AS not detected)
 type: project
-paths:
-  - "src/mcp/client/**"
 ---
 
 Verified 2026-11-27 for the SDK v2 migration ([[mcp-2026-07-28]], shipped in #373) by running probe scripts

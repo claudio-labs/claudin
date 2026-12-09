@@ -21,7 +21,7 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [All 94 upstream flag gates removed (09-25)](decisions/upstream-flag-gates-removed-claudin-killswitches.md) — 6 `CLAUDIN_*` killswitches
 - [Seven catch-all dirs retired](decisions/reorg-catch-all-dirs-retired.md) — 15 slices
 - [Explore agent: removed 08-18, back ON 09-25](decisions/explore-agent-removed.md) — calls −29%, wall +30%
-- [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 0 startup requests
+- [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 0 startup requests; claude.ai connectors exempt since 12-08
 - [code-review-graph — REJECTED 08-08](decisions/code-review-graph-evaluated-rejected.md) — loses to the diff
 - [De-fingerprinting round (08-15)](decisions/defingerprinting-branch-2026-08.md) — env clusters move as units
 - [Other agents' project config read in place (12-07)](decisions/foreign-agent-config-read-in-place.md) — 8 agents over /import adapters; AGENTS.md prevails; links/copies once
