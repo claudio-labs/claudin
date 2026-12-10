@@ -162,6 +162,23 @@ describe('review 12-09: the memory walk, its roots and its place in the chain', 
     )
   })
 
+  test('review 12-09: two symlink loops end the walk instead of running it forever', async () => {
+    // The old `readdir({ recursive: true })` never returned here and kept
+    // walking for the life of the process, so this pin is not on the red commit.
+    const project = join(base, 'hangproj')
+    const config = join(base, 'hanghome', '.claudin')
+    touch(join(project, '.claudin/memory/k.md'))
+    for (const dir of ['a', 'b']) {
+      mkdirSync(join(project, `.claudin/memory/${dir}`), { recursive: true })
+      symlinkSync('..', join(project, `.claudin/memory/${dir}/up`))
+    }
+    const outcome = await Promise.race([
+      inRoot(project, config, join(project, '.claudin/memory/private/k.md')),
+      new Promise<string>(resolve => setTimeout(() => resolve('still walking after 5 s'), 5_000)),
+    ])
+    expect(outcome).toBe(` Did you mean ${join(project, '.claudin/memory/k.md')}?`)
+  }, 10_000)
+
   test('review 12-09: the same name with another extension in the same directory answers first', async () => {
     touch(join(cwd, '.claudin/memory/order-note.txt'))
     touch(join(cwd, '.claudin/memory/team/x/order-note.md'))
