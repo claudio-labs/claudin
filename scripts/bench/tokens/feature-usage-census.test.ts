@@ -829,6 +829,7 @@ describe('census 12-09 A: the Bash share of grep, read and edit per main session
     add('Bash', { command: `sed -i 's/a/b/' "$F"` })
     add('Edit', { file_path: '/repo/a.ts' })
     add('Patch', { patchText: '*** Begin Patch' })
+    add('Write', { file_path: '/repo/b.ts' })
     while (n < 120) add('Bash', { command: 'bun test' })
     const small: unknown[] = []
     for (let i = 0; i < 5; i++) small.push(says(`s${i}`, 'Bash', { command: 'grep x y' }), answers(`s${i}`))
@@ -865,17 +866,17 @@ describe('census 12-09 A: the Bash share of grep, read and edit per main session
     expect(r.exitCode).toBe(0)
     const share = (JSON.parse(r.stdout.toString()) as { bashShare?: unknown }).bashShare
     expect(share).toEqual({
-      sessions: [{ session: 'big', calls: 120, grep: { bash: 3, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 2 } }],
+      sessions: [{ session: 'big', calls: 120, grep: { bash: 3, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 3 } }],
       // The small session is below the row floor and still in the totals.
-      totals: { sessions: 2, calls: 125, grep: { bash: 8, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 2 } },
+      totals: { sessions: 2, calls: 125, grep: { bash: 8, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 3 } },
     })
   })
 
   test('census 12-09 A: the text report prints the section', () => {
     const out = run().stdout.toString()
     expect(out).toContain('== Bash share per session ==')
-    expect(out).toMatch(/big\s+120\s+grep 75% of 4\s+read 25% of 4\s+edit 50% of 4/)
-    expect(out).toMatch(/all main\s+125\s+grep 89% of 9\s+read 25% of 4\s+edit 50% of 4/)
+    expect(out).toMatch(/big\s+120\s+grep 75% of 4\s+read 25% of 4\s+edit 40% of 5/)
+    expect(out).toMatch(/all main\s+125\s+grep 89% of 9\s+read 25% of 4\s+edit 40% of 5/)
   })
 })
 
@@ -958,5 +959,6 @@ describe('review 12-09: bashJob finds the edit the command makes', () => {
       bashJob(`python3 -c "import json; rows=open('/home/u/.claudin/projects/p/s.jsonl').read(); open('/tmp/out.json','w').write(rows)"`),
     ).toBeNull()
     expect(bashJob("python3 - <<'EOF'\nsrc=open('src/a.ts').read()\nopen('/tmp/a.ts','w').write(src)\nEOF")).toBeNull()
+    expect(bashJob("python3 - <<'EOF'\nprint(open('src/a.ts', 'r').read())\nEOF")).toBeNull()
   })
 })

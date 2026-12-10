@@ -192,4 +192,27 @@ describe('review 12-09: the memory walk, its roots and its place in the chain', 
       ` Did you mean ${join(cwd, '.claudin/memory/doubled.md')}?`,
     )
   })
+
+  test('review 12-09: the exact tail under the sibling root answers before the memory step', async () => {
+    touch(join(cwd, '.claudin/memory/tail-first.md'))
+    touch(join(cwd, '.claudin/memory/team/z/tail-first.md'))
+    expect(await hintFor(join(home, 'memory/tail-first.md'))).toBe(` Did you mean ${join(cwd, '.claudin/memory/tail-first.md')}?`)
+  })
+
+  test('review 12-09: three files of the name are still a guess, in path order', async () => {
+    for (const dir of ['p', 'q', 'r']) touch(join(cwd, `.claudin/memory/team/${dir}/thrice.md`))
+    expect(await hintFor(join(cwd, '.claudin/memory/private/thrice.md'))).toBe(
+      ` Did you mean ${['p', 'q'].map(d => join(cwd, `.claudin/memory/team/${d}/thrice.md`)).join(', ')} or ${join(cwd, '.claudin/memory/team/r/thrice.md')}?`,
+    )
+  })
+
+  test('review 12-09: a project with no memory dir of its own is answered from the home one', async () => {
+    const project = join(base, 'nomemory')
+    const config = join(base, 'nomemoryhome', '.claudin')
+    mkdirSync(project, { recursive: true })
+    touch(join(config, 'memory/home-only-note.md'))
+    expect(await inRoot(project, config, join(project, '.claudin/memory/private/home-only-note.md'))).toBe(
+      ` Did you mean ${join(config, 'memory/home-only-note.md')}?`,
+    )
+  })
 })

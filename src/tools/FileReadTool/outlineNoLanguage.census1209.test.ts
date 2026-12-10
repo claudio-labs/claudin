@@ -5,7 +5,10 @@
 // under it the whole body came back with nothing saying why. Each
 // `census 12-09 F2` test is red on main; the controls pin what must not move.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
+import { join } from 'path'
 
+import { resultDirs } from 'src/agent/tools/toolResultFiles.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import {
   makeContext,
@@ -124,6 +127,37 @@ describe('F2 view=outline on a file with no outline language', () => {
       const { data } = await read({ file_path: writeFixture('ranged.json', ten), view: 'outline', ...range })
       expect(data.type).toBe('text')
       expect([range, rendered(data)]).not.toContainEqual(expect.stringContaining('returned the whole file'))
+    }
+  })
+
+  test('review 12-09: a range asked with view=outline is the range, never the preview', async () => {
+    for (const range of [{ offset: 1, limit: 50 }, { offset: 100 }]) {
+      const { data } = await read({ file_path: writeFixture('range-mid.json', BIG), view: 'outline', ...range })
+      expect([range, data.type]).toEqual([range, 'text'])
+    }
+  })
+
+  test('review 12-09: view=outline beside a symbol reads as the symbol alone', async () => {
+    const p = writeFixture('symbol.json', BIG)
+    const alone = await read({ file_path: p, symbol: 'x' })
+    const both = await read({ file_path: p, symbol: 'x', view: 'outline' })
+    expect(both.data.type).toBe(alone.data.type)
+    expect(both.data.type).not.toBe('outline')
+  })
+
+  test('review 12-09: a saved tool result asked with view=outline comes back whole, as its clip stub promised', async () => {
+    const saved = resultDirs()[1]!
+    const madeDir = !existsSync(saved)
+    mkdirSync(saved, { recursive: true })
+    const p = join(saved, 'toolu_census1209-0123456789ab.txt')
+    writeFileSync(p, BIG)
+    try {
+      const { data } = await read({ file_path: p, view: 'outline' })
+      expect(data.type).toBe('text')
+      expect(rendered(data)).toContain('line 0200')
+    } finally {
+      rmSync(p, { force: true })
+      if (madeDir) rmSync(saved, { recursive: true, force: true })
     }
   })
 

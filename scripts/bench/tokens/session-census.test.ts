@@ -540,13 +540,15 @@ describe('review 12-09: a drop takes only its own turn\'s line', () => {
       prompt('03:00:00'),
       call('m3', '03:00:01', 150_000, 20_000),
       cacheLine('03:00:10', '[Cache: 150k read • hit 88% • prefix rewritten: idle-gap clip (54 tool results after 99min)]'),
-      // Turn 4 drops mid-turn: a tool result and a meta message (a skill's
-      // text) are no new turn, so the line at its end is its own.
+      // Turn 4 drops mid-turn: a tool result, a meta message (a skill's text)
+      // and a compaction summary after it are no new turn, so the line at its
+      // end is its own.
       prompt('04:00:00'),
       call('m4', '04:00:01', 170_000, 1000),
-      result('tu1', 'ok'),
-      { type: 'user', isMeta: true, timestamp: '2026-12-09T04:00:02Z', message: { role: 'user', content: [say('Base directory for this skill')] } },
       call('m5', '04:00:03', 14_000, 160_000),
+      result('tu1', 'ok'),
+      { type: 'user', isMeta: true, timestamp: '2026-12-09T04:00:04Z', message: { role: 'user', content: [say('Base directory for this skill')] } },
+      { type: 'user', isCompactSummary: true, timestamp: '2026-12-09T04:00:05Z', message: { role: 'user', content: 'This session is being continued' } },
       cacheLine('04:00:30', '[Cache: 1.2m read • hit 90% • prefix rewritten: relief clip (9 tool results, ~150k tokens, window lane)]'),
     ]
     writeFileSync(file, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
@@ -563,7 +565,7 @@ describe('review 12-09: a drop takes only its own turn\'s line', () => {
     expect(dropAt('01:20:01')).toMatchObject({ reason: 'unnamed' })
   })
 
-  test('control: a tool result and a meta message inside a turn keep its line', () => {
+  test('control: a tool result, a meta message and a compaction summary inside a turn keep its line', () => {
     expect(dropAt('04:00:03')).toMatchObject({ reason: 'prefix rewritten: relief clip (9 tool results, ~150k tokens, window lane)' })
   })
 
@@ -622,5 +624,11 @@ describe('cacheLineReason over the producer lines', () => {
     expect(cacheLineReason(formatCacheMetricsCompact(undefined))).toBeNull()
     expect(cacheLineReason(formatCacheMetricsCompact({ supported: true, read: 0, created: 0, hitRate: null } as never))).toBeNull()
     expect(cacheLineReason('Compacted the conversation')).toBeNull()
+  })
+
+  test('a server-side clear is named too, in both formats', () => {
+    const clears = { clearedToolUses: 3, clearedInputTokens: 12_000 }
+    expect(cacheLineReason(formatCacheMetricsCompact(metrics, clears))).toBe('server cleared 3 tool results (-12k)')
+    expect(cacheLineReason(formatCacheMetricsFull(metrics, clears))).toBe('server_cleared=3(-12k)')
   })
 })

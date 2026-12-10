@@ -10,40 +10,89 @@
   "source": "src/tools/shared/missingPath.ts",
   "probes": [
     {
-      "name": "F1: 1c leaves the chain",
+      "name": "F1: 2c leaves the chain",
       "source": "src/tools/shared/missingPath.ts",
       "find": "    (await sameNameInMemory(fullPath, readable)) ??\n",
       "replace": ""
     },
     {
-      "name": "F1: 1c guesses MEMORY.md",
+      "name": "F1: 2c answers before the same-directory guesses",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??\n    (await sameNameInMemory(fullPath, readable)) ??\n",
+      "replace": "    (await sameNameInMemory(fullPath, readable)) ??\n    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??\n"
+    },
+    {
+      "name": "F1: 2c answers before the sibling-root tail",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n",
+      "replace": "    (await sameNameInMemory(fullPath, readable)) ??\n    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n"
+    },
+    {
+      "name": "F1: 2c guesses MEMORY.md",
       "source": "src/tools/shared/missingPath.ts",
       "find": "if (basename(fullPath) === MEMORY_INDEX_NAME) return undefined",
       "replace": "if (basename(fullPath) === '') return undefined"
     },
     {
-      "name": "F1: 1c ignores the deny rules",
+      "name": "F1: 2c ignores the deny rules",
       "source": "src/tools/shared/missingPath.ts",
       "find": "return nameGuesses(found.filter(readable))",
       "replace": "return nameGuesses(found)"
     },
     {
-      "name": "F1: 1c answers any path, not only a memory one",
+      "name": "F1: 2c answers any path, not only a memory one",
       "source": "src/tools/shared/missingPath.ts",
       "find": "  if (!memoryRoots.some(root => fullPath.startsWith(root + sep))) return undefined\n",
       "replace": ""
     },
     {
+      "name": "F1: one root searched twice from the home dir",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "[...new Set(claudinRoots().map(root => join(root, 'memory')))]",
+      "replace": "claudinRoots().map(root => join(root, 'memory'))"
+    },
+    {
       "name": "F1: the memory walk stops at the top level",
       "source": "src/tools/shared/missingPath.ts",
-      "find": ".filter(entry => entry.split(sep).length <= MEMORY_WALK_MAX_DEPTH)",
-      "replace": ".filter(entry => entry.split(sep).length <= 1)"
+      "find": "depth < MEMORY_WALK_MAX_DEPTH && level.length > 0",
+      "replace": "depth < 1 && level.length > 0"
+    },
+    {
+      "name": "F1: a directory reached twice is walked twice",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "        if (seen.has(real)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "F1: an unreadable root throws",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "        children = await readdir(dir, { withFileTypes: true })\n      } catch {\n        continue\n      }",
+      "replace": "        children = await readdir(dir, { withFileTypes: true })\n      } finally {\n      }"
+    },
+    {
+      "name": "F1 control: a higher entry cap changes nothing",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "const MEMORY_WALK_MAX_ENTRIES = 5_000",
+      "replace": "const MEMORY_WALK_MAX_ENTRIES = 6_000",
+      "expect": "green"
     },
     {
       "name": "F2: view='outline' loses both previews",
       "source": "src/tools/FileReadTool/readDispatch.ts",
       "find": "(view === undefined || view === 'outline') &&",
       "replace": "view === undefined &&"
+    },
+    {
+      "name": "F2: an outline range gets the preview",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "    (view === undefined || view === 'outline') &&\n    offset === 1 &&\n",
+      "replace": "    (view === undefined || view === 'outline') &&\n"
+    },
+    {
+      "name": "F2: an outline beside a symbol gets the preview",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "    !outlineLang &&\n    symbol === undefined &&\n    (view === undefined || view === 'outline')",
+      "replace": "    !outlineLang &&\n    (view === undefined || view === 'outline')"
     },
     {
       "name": "F2: the over-cap preview calls itself a vanilla Read",
@@ -66,20 +115,27 @@
     {
       "name": "F2: a small file gets no note",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "(!outlineLang && view === 'outline' ? noOutlineLanguageNote(file_path) : undefined)",
+      "find": "(textPreviewWanted && previewAsked ? noOutlineLanguageNote(file_path) : undefined)",
       "replace": "undefined"
     },
     {
-      "name": "F2: a vanilla small file gets the note too",
+      "name": "F2: an outline range gets the whole-file note",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "!outlineLang && view === 'outline' ? noOutlineLanguageNote",
-      "replace": "!outlineLang ? noOutlineLanguageNote"
+      "find": "(textPreviewWanted && previewAsked ? noOutlineLanguageNote",
+      "replace": "(previewAsked ? noOutlineLanguageNote"
     },
     {
       "name": "F2: the note names the file, never its type",
       "source": "src/tools/FileReadTool/outlineView.ts",
       "find": "const subject = ext ? `${ext} files have` : `${basename(filePath)} has`",
       "replace": "const subject = `${basename(filePath)} has`"
+    },
+    {
+      "name": "F2 control: the predicate in another order changes nothing",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "    offset === 1 &&\n    limit === undefined\n  const previewAsked",
+      "replace": "    limit === undefined &&\n    offset === 1\n  const previewAsked",
+      "expect": "green"
     },
     {
       "name": "A: only `cd X &&` is stripped",
@@ -94,22 +150,64 @@
       "replace": "const compound = SHAPE_RE.test(command)"
     },
     {
-      "name": "A: a python write to /tmp counts as an edit",
+      "name": "A: a write to /tmp counts as an edit",
       "source": "scripts/bench/tokens/feature-usage-census.ts",
-      "find": "if (paths.some(path => !path.startsWith('/tmp/'))) return 'edit'",
-      "replace": "if (paths.length > 0) return 'edit'"
+      "find": "PATH_TOKEN_RE.test(path) && !path.startsWith('/tmp/')",
+      "replace": "PATH_TOKEN_RE.test(path)"
     },
     {
-      "name": "A: a python that only reads counts as an edit",
+      "name": "A: an in-place edit anywhere in a segment counts",
       "source": "scripts/bench/tokens/feature-usage-census.ts",
-      "find": "PYTHON_RE.test(command) && PYTHON_WRITE_RE.test(command)",
-      "replace": "PYTHON_RE.test(command)"
+      "find": "const IN_PLACE_EDIT_RE = /^(?:sed|perl)",
+      "replace": "const IN_PLACE_EDIT_RE = /\\b(?:sed|perl)"
     },
     {
-      "name": "A: only a bare `sed -i` is an in-place edit",
+      "name": "A: perl -0pi and --in-place are missed",
       "source": "scripts/bench/tokens/feature-usage-census.ts",
-      "find": "const IN_PLACE_EDIT_RE = /\\b(?:sed|perl)\\s+(?:-[a-zA-Z.]+\\s+)*-[a-zA-Z]*i/",
-      "replace": "const IN_PLACE_EDIT_RE = /\\bsed\\s+-i/"
+      "find": "(?:-[a-zA-Z0-9]*i\\S*|--in-place\\S*)",
+      "replace": "(?:-[a-zA-Z]*i\\S*)"
+    },
+    {
+      "name": "A: a tee is no edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "IN_PLACE_EDIT_RE.test(segment) || TEE_HEAD_RE.test(segment)",
+      "replace": "IN_PLACE_EDIT_RE.test(segment)"
+    },
+    {
+      "name": "A: an xargs sed is no edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": ".replace(ENV_PREFIX_RE, '').replace(XARGS_PREFIX_RE, '')",
+      "replace": ".replace(ENV_PREFIX_RE, '')"
+    },
+    {
+      "name": "A: a redirect is no edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "  for (const m of command.matchAll(WRITE_REDIRECT_RE)) targets.push(m[2]!)\n",
+      "replace": ""
+    },
+    {
+      "name": "A: a python name is not resolved",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "    for (const m of command.matchAll(PY_OPEN_WRITE_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')",
+      "replace": "    for (const m of command.matchAll(PY_OPEN_WRITE_RE)) targets.push(m[2] ?? '')"
+    },
+    {
+      "name": "A: write_text is no edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "    for (const m of command.matchAll(PY_WRITE_PATH_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')\n",
+      "replace": ""
+    },
+    {
+      "name": "A: a python read mode counts as a write",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "\\s*,\\s*(['\"])[wax]b?\\+?\\4/g",
+      "replace": "\\s*,\\s*(['\"])[rwax]b?\\+?\\4/g"
+    },
+    {
+      "name": "A: Write is no edit tool",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "const EDIT_TOOLS = new Set(['Edit', 'Write', 'apply_patch', 'Patch'])",
+      "replace": "const EDIT_TOOLS = new Set(['Edit', 'apply_patch', 'Patch'])"
     },
     {
       "name": "A: every session gets a row",
@@ -142,10 +240,34 @@
       "replace": ""
     },
     {
-      "name": "B: a drop takes the first line of the file",
+      "name": "B: a drop takes the next turn's line",
       "source": "scripts/bench/tokens/session-census.ts",
-      "find": ".find(l => l.ts >= c.ts)",
-      "replace": ".find(() => true)"
+      "find": ".find(l => l.ts >= c.ts && l.ts < nextPrompt)",
+      "replace": ".find(l => l.ts >= c.ts)"
+    },
+    {
+      "name": "B: a line before the drop is taken",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": ".find(l => l.ts >= c.ts && l.ts < nextPrompt)",
+      "replace": ".find(l => l.ts < nextPrompt)"
+    },
+    {
+      "name": "B: every user record opens a turn",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "          ? promptId !== lastPromptId.get(file)\n",
+      "replace": "          ? true\n"
+    },
+    {
+      "name": "B: a meta message opens a turn without a promptId",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "rec.isMeta !== true && rec.isCompactSummary !== true && ",
+      "replace": "rec.isCompactSummary !== true && "
+    },
+    {
+      "name": "B: a compaction summary opens a turn without a promptId",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "rec.isMeta !== true && rec.isCompactSummary !== true && ",
+      "replace": "rec.isMeta !== true && "
     },
     {
       "name": "B: the gap rounds to whole minutes",
@@ -176,6 +298,13 @@
       "source": "scripts/bench/tokens/session-census.ts",
       "find": "  gap ${d.gapMin}m  ${d.reason}`)",
       "replace": "`)"
+    },
+    {
+      "name": "B control: the reason text joined the same way changes nothing",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "return named.length > 0 ? named.join(' • ') : null",
+      "replace": "return named.length === 0 ? null : named.join(' • ')",
+      "expect": "green"
     }
   ]
 }
