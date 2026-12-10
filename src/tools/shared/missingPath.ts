@@ -11,30 +11,34 @@
  *  1. the same path under the cwd, when the cwd's own folder was dropped
  *     (`suggestPathUnderCwd`);
  *  1b. the same tail under the sibling config root — `~/.claudin/<tail>` for
- *     `<project root>/.claudin/<tail>` and back (`sameTailUnderSiblingRoot`);
+ *     `<project root>/.claudin/<tail>` and back (`sameTailUnderSiblingRoot`).
+ *     In a worktree the project memory lives under the canonical git root,
+ *     so that root's `.claudin` is a sibling too;
  *  2. the same name with another extension in the same directory
  *     (`findSimilarFile`, a bare file name);
  *  2b. the path with one doubled segment collapsed (`.claudin/.claudin/` →
  *     `.claudin/`, `collapsedDoubledSegment`). It comes after 2 because the
  *     collapse also finds directories: `src/cli/cli` is `src/cli/cli.ts`
  *     read without its extension far more often than the directory `src/cli`;
- *  2c. for a path under either memory dir, the same name anywhere under the
- *     two of them (`sameNameInMemory`): `memory/private/X.md` for a file kept
- *     at `memory/X.md`, `memory/team/X.md` for `memory/team/<subject>/X.md` —
- *     10 misses since 2026-11-01 that 1b, keeping the tail, could not reach
- *     (2026-12-09 census, F1). It comes after 2 and 2b, which look where the
- *     path points. `MEMORY.md` is never guessed: every memory dir has its own
- *     index;
  *  3. the entries of the same directory whose name starts with the missing
  *     stem (`batch.ts` → `batchRead.ts`), tests left out unless a test was
  *     asked for;
+ *  3b. for a path under a memory dir, the same name anywhere under the
+ *     memory dirs (`sameNameInMemory`): `memory/private/X.md` for a file kept
+ *     at `memory/X.md`, `memory/team/X.md` for `memory/team/<subject>/X.md` —
+ *     10 misses since 2026-11-01 that 1b, keeping the tail, could not reach
+ *     (2026-12-09 census, F1). It comes after every guess that looks where
+ *     the path points. `MEMORY.md` is never guessed: every memory dir has its
+ *     own index;
  *  4. the files or directories with the same name anywhere under the cwd,
  *     from `rg --files` (gitignore-aware, untracked included).
  *
- * 2c, 3 and 4 name at most three paths, and more than three is no guess at all.
- * Only a path under the cwd gets them, and a listing that fails or runs past
- * its budget gives no hint: a hint is worth one call, never a stall.
- * 1b, 2b and 2c ask the filesystem directly, because the project's
+ * 3, 3b and 4 name at most three paths, and more than three is no guess at all.
+ * Only a path under the cwd gets 3 and 4, and a listing that fails or runs past
+ * its budget gives no hint: a hint is worth one call, never a stall. 3b
+ * answers a memory path wherever it sits, and its walk is bounded by depth
+ * and entry count rather than time.
+ * 1b, 2b and 3b ask the filesystem directly, because the project's
  * `.gitignore` hides `/.claudin/memory/*` from the listing — the six misses
  * since 2026-11-27 were all memory files (2026-12-01 census, E3).
  *
@@ -51,6 +55,7 @@ import { getCwd } from 'src/shared/fs/cwd.js'
 import { findSimilarFile, pathExists, suggestPathUnderCwd } from 'src/shared/fs/file.js'
 import { ripGrep } from 'src/shared/fs/ripgrep.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
+import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 
 const MAX_GUESSES = 3
 const LISTING_TIMEOUT_MS = 3_000
@@ -59,7 +64,7 @@ const MEMORY_INDEX_NAME = 'MEMORY.md'
 const MEMORY_WALK_MAX_DEPTH = 4
 const MEMORY_WALK_MAX_ENTRIES = 5_000
 
-/** Every file under `root`, absolute; [] when it cannot be listed in time. */
+/** Every file or directory under `root`, absolute; [] when it cannot be listed in time. */
 export type ListFiles = (root: string) => Promise<string[]>
 
 async function listProjectFiles(root: string): Promise<string[]> {
@@ -119,7 +124,6 @@ export async function missingPathHint(
     (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??
     (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??
     (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??
-    (await sameNameInMemory(fullPath, readable)) ??
     (await likelyPaths(fullPath, listFiles, readable))
   return guess ? ` Did you mean ${guess}?` : ''
 }
@@ -154,14 +158,18 @@ function sameTailUnderSiblingRoot(fullPath: string): string[] {
 }
 
 function claudinRoots(): string[] {
-  return [join(getProjectRoot(), '.claudin'), getClaudinConfigHomeDir()]
+  // In a worktree the project memory is the canonical checkout's
+  // (getPrivateMemPath), and the worktree's own `.claudin` holds the tracked rest.
+  const project = getProjectRoot()
+  const canonical = findCanonicalGitRoot(project) ?? project
+  return [...new Set([join(project, '.claudin'), join(canonical, '.claudin'), getClaudinConfigHomeDir()])]
 }
 
 /**
- * The memory dirs under both `.claudin` roots hold the same kinds of file in
+ * The memory dirs under the `.claudin` roots hold the same kinds of file in
  * different subdirectories (`team/<subject>/`, a user's own `private/`), so a
  * name guessed under one subdirectory is often a file under another, or under
- * the other root.
+ * another root.
  */
 async function sameNameInMemory(
   fullPath: string,
@@ -180,8 +188,10 @@ async function sameNameInMemory(
 }
 
 /**
- * Every entry under a memory dir, read one level at a time so the depth and
- * entry caps bound the walk itself, each directory once by its real path.
+ * The files and directories under a memory dir, at most
+ * MEMORY_WALK_MAX_DEPTH levels down and MEMORY_WALK_MAX_ENTRIES in all, read one
+ * level at a time so both caps bound the walk itself, each directory once by
+ * its real path.
  * `readdir({ recursive: true })` followed a symlink loop forever and threw
  * ELOOP on a single one (2026-12-09 review). [] when the root cannot be read.
  */
@@ -225,14 +235,21 @@ function collapsedDoubledSegment(fullPath: string): string[] {
   return candidates
 }
 
+/** Steps 3, 3b and 4: siblings that start with the name, the memory dirs, the listing. */
 async function likelyPaths(
   fullPath: string,
   listFiles: ListFiles,
   readable: (path: string) => boolean,
 ): Promise<string | undefined> {
   const cwd = getCwd()
-  if (!fullPath.startsWith(cwd + sep)) return undefined
-  const siblings = (await siblingsStartingWith(fullPath)).filter(readable)
-  if (siblings.length > 0) return nameGuesses(siblings)
+  const underCwd = fullPath.startsWith(cwd + sep)
+  if (underCwd) {
+    const siblings = (await siblingsStartingWith(fullPath)).filter(readable)
+    if (siblings.length > 0) return nameGuesses(siblings)
+  }
+  // A path outside every memory dir comes back undefined at once, so 3 and 4
+  // answer the rest exactly as before 3b existed.
+  const inMemory = await sameNameInMemory(fullPath, readable)
+  if (inMemory !== undefined || !underCwd) return inMemory
   return nameGuesses((await sameNameUnder(cwd, fullPath, listFiles)).filter(readable))
 }
