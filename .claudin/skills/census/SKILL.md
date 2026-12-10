@@ -37,7 +37,8 @@ eight runs beside it in the response were skipped).
    - `bun scripts/bench/tokens/session-census.ts --since=$since --project=<slug>`
      answers the spend, the cache drops and the tool errors. Each drop carries
      its gap and what its turn's `[Cache:]` line named; `unnamed` on a main
-     thread is the one to look into.
+     thread is the one to look into. `no cache lines` is a transcript that
+     writes none (headless `-p`, or `showCacheStats` off), not a finding.
    - `bun scripts/bench/tokens/feature-usage-census.ts --since=$since --exclude=… --project=<slug>`,
      answers how Grep and Read were shaped, the Grep globs with a `/` that came
      back empty, the WaitFor re-polls, and how much grep, read and edit work
