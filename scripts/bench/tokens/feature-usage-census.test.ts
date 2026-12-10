@@ -962,3 +962,20 @@ describe('review 12-09: bashJob finds the edit the command makes', () => {
     expect(bashJob("python3 - <<'EOF'\nprint(open('src/a.ts', 'r').read())\nEOF")).toBeNull()
   })
 })
+
+// The second 12-09 review round: segments were split inside quoted scripts,
+// and a `>` inside quotes was read as a redirect.
+describe('review2 12-09: quoted text is not a segment or a redirect', () => {
+  test.each([
+    ["sed -i 's/a/b/; s/c/d/' src/a.ts", 'edit'],
+    ["sed -i 's/foo\\|bar/baz/g' src/a.ts", 'edit'],
+    ["perl -pi -e 's/a/b/g; s/c/d/g' lib/x.pm", 'edit'],
+    ["sed -i '/^import/d\n/^export/d' src/a.ts", 'edit'],
+    ['git commit -m "move helper -> src/shared/fs/path.ts"', null],
+    ['grep -rn "x > src/a/b.ts" docs', 'grep'],
+    // perl's -I names an include dir, not an in-place edit
+    ['perl -Ilib t/x.pl', null],
+  ] as const)('%s → %s', (command, job) => {
+    expect(bashJob(command)).toBe(job)
+  })
+})

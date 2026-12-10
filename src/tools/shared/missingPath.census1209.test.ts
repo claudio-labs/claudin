@@ -5,6 +5,7 @@
 // keeps the tail and only swaps the root, and the project listing never sees
 // the gitignored memory dir. Each `census 12-09 F1` test is red on main.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { execFileSync } from 'child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -213,6 +214,47 @@ describe('review 12-09: the memory walk, its roots and its place in the chain', 
     touch(join(config, 'memory/home-only-note.md'))
     expect(await inRoot(project, config, join(project, '.claudin/memory/private/home-only-note.md'))).toBe(
       ` Did you mean ${join(config, 'memory/home-only-note.md')}?`,
+    )
+  })
+})
+
+// The second 12-09 review round: in a worktree the project memory lives under
+// the canonical git root (paths.ts, getPrivateMemPath), not under the
+// worktree, and the memory step still answered before step 3's same-directory
+// guess.
+describe('review2 12-09: the canonical root, and step 3 before the memory step', () => {
+  const touch = (file: string): void => {
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, 'x\n')
+  }
+
+  test('review2 12-09: in a worktree session, a miss under the shared memory dir is hinted', async () => {
+    const main = join(base, 'wtmain')
+    const worktree = join(base, 'wt')
+    mkdirSync(main, { recursive: true })
+    const git = (...args: string[]) => execFileSync('git', ['-C', main, ...args], { stdio: 'ignore' })
+    git('init', '-q')
+    writeFileSync(join(main, 'README'), 'x\n')
+    git('add', 'README')
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init')
+    git('worktree', 'add', '-q', worktree)
+    touch(join(main, '.claudin/memory/wt-note.md'))
+    setProjectRoot(worktree)
+    try {
+      const hint = await runWithCwdOverride(worktree, () =>
+        missingPathHint(join(main, '.claudin/memory/private/wt-note.md'), perms, ignoredListing),
+      )
+      expect(hint).toBe(` Did you mean ${join(main, '.claudin/memory/wt-note.md')}?`)
+    } finally {
+      setProjectRoot(cwd)
+    }
+  })
+
+  test('review2 12-09: a sibling that starts with the name answers before the memory step', async () => {
+    touch(join(cwd, '.claudin/memory/team/order3-notes.md'))
+    touch(join(cwd, '.claudin/memory/team/q/order3.md'))
+    expect(await hintFor(join(cwd, '.claudin/memory/team/order3.md'))).toBe(
+      ` Did you mean ${join(cwd, '.claudin/memory/team/order3-notes.md')}?`,
     )
   })
 })

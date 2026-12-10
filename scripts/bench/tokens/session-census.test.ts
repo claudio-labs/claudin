@@ -632,3 +632,66 @@ describe('cacheLineReason over the producer lines', () => {
     expect(cacheLineReason(formatCacheMetricsFull(metrics, clears))).toBe('server_cleared=3(-12k)')
   })
 })
+
+// The second 12-09 review round: a known skill keeps the previous prompt's
+// promptId (setPromptId runs only for a text prompt or an unknown command), and
+// a headless `-p` session writes no `[Cache:]` line at all.
+describe('review2 12-09: a skill opens a turn, and a transcript with no line says so', () => {
+  const at = (time: string): number => Date.parse(`2026-12-09T${time}Z`)
+  const call = (id: string, time: string, read: number, created: number): Rec => ({
+    type: 'assistant',
+    timestamp: `2026-12-09T${time}Z`,
+    message: { id, model: OPUS, usage: usage(1, 1, read, created), content: [say('x')] },
+  })
+  const user = (time: string, promptId: string, content: unknown, extra: Rec = {}): Rec => ({
+    type: 'user',
+    promptId,
+    timestamp: `2026-12-09T${time}Z`,
+    message: { role: 'user', content },
+    ...extra,
+  })
+  const cacheLine = (time: string, content: string): Rec => ({ type: 'system', subtype: 'informational', timestamp: `2026-12-09T${time}Z`, content })
+  let root = ''
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'session-census-review2-'))
+  })
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const dropsOf = (name: string, recs: Rec[]) => {
+    const file = join(root, name)
+    writeFileSync(file, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
+    return buildReport(walk([file], at('00:00:00'))).drops as unknown as Array<Record<string, unknown>>
+  }
+
+  test('review2 12-09: a drop in an aborted turn is not named by a skill turn after it', () => {
+    const drops = dropsOf('eeeeeeee-5555.jsonl', [
+      user('01:00:00', 'p1', 'first'),
+      call('a1', '01:00:01', 0, 200_000),
+      cacheLine('01:00:05', '[Cache: 0 read • hit 0%]'),
+      user('01:20:00', 'p2', 'second'),
+      // the drop, then Esc: no line for this turn
+      call('a2', '01:20:01', 0, 200_000),
+      // a skill: the same promptId as the aborted turn
+      user('03:00:00', 'p2', '<command-name>/pre-pr</command-name>'),
+      user('03:00:00', 'p2', [say('Base directory for this skill')], { isMeta: true }),
+      call('a3', '03:00:01', 150_000, 20_000),
+      cacheLine('03:00:10', '[Cache: 150k read • hit 88% • prefix rewritten: idle-gap clip (54 tool results after 99min)]'),
+    ])
+    expect(drops.find(d => d.ts === at('01:20:01'))).toMatchObject({ reason: 'unnamed' })
+    // The skill turn's own drop keeps its own line.
+    expect(drops.find(d => d.ts === at('03:00:01'))).toMatchObject({ reason: 'prefix rewritten: idle-gap clip (54 tool results after 99min)' })
+  })
+
+  test('review2 12-09: a transcript with no [Cache:] line at all labels its drops apart from unnamed', () => {
+    const drops = dropsOf('ffffffff-6666.jsonl', [
+      user('01:00:00', 'h1', 'headless'),
+      call('h1', '01:00:01', 0, 200_000),
+      call('h2', '02:30:00', 0, 210_000),
+    ])
+    expect(drops.find(d => d.ts === at('02:30:00'))).toMatchObject({ reason: 'no cache lines' })
+  })
+})
