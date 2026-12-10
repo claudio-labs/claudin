@@ -50,6 +50,7 @@ import {
   makeSymbolOutlineData,
   makeTextPreviewData,
   makeUnfoldData,
+  noOutlineLanguageNote,
   outlineIsWorthThePivot,
   proseReadsWhole,
   READ_AUTO_OUTLINE_MIN_SYMBOLS,
@@ -350,6 +351,17 @@ export async function callInner(
   // --- Text file (single async read via readFileInRange) ---
   // offset is normalized to >= 1 in call() before reaching here.
   const lineOffset = offset - 1
+  // The head+tail preview answers a whole-file Read of a file no outline
+  // language covers: a vanilla one, and a `view='outline'` one, which has no
+  // skeleton to give — before 2026-12-09 that one ended in "exceeds maximum
+  // allowed tokens" over the cap, or the whole body under it (census F2).
+  const textPreviewWanted =
+    !outlineLang &&
+    symbol === undefined &&
+    (view === undefined || view === 'outline') &&
+    offset === 1 &&
+    limit === undefined
+  const previewAsked = view === 'outline' ? view : undefined
   let readResult: ReadFileRangeResult | undefined
   let overCapNote: string | undefined
   try {
@@ -388,15 +400,7 @@ export async function callInner(
     // was `head`/`wc -l` in Bash. Serve the head+tail preview instead — from
     // the body already read when only the TOKEN cap tripped, else from a
     // byte-capped re-read (same cap the symbol scan uses).
-    if (
-      autoOutlineOnElisionEnabled() &&
-      !outlineLang &&
-      symbol === undefined &&
-      view === undefined &&
-      offset === 1 &&
-      limit === undefined &&
-      overCap
-    ) {
+    if (autoOutlineOnElisionEnabled() && textPreviewWanted && overCap) {
       const preview = await readTextForPreview(
         readResult,
         resolvedFilePath,
@@ -412,7 +416,7 @@ export async function callInner(
           file_path,
           fullFilePath,
           readFileState,
-          { truncated: preview.truncated },
+          { truncated: preview.truncated, asked: previewAsked },
         )
       }
     }
@@ -519,11 +523,7 @@ export async function callInner(
   // paged result, shown one page, and keeps the preview.
   if (
     autoOutlineOnElisionEnabled() &&
-    !outlineLang &&
-    symbol === undefined &&
-    view === undefined &&
-    offset === 1 &&
-    limit === undefined &&
+    textPreviewWanted &&
     textPreviewApplies(content.length, totalLines) &&
     !(content.length <= DEFAULT_MAX_RESULT_SIZE_CHARS && isSavedResultPath(fullFilePath))
   ) {
@@ -537,6 +537,7 @@ export async function callInner(
       file_path,
       fullFilePath,
       readFileState,
+      { asked: previewAsked },
     )
   }
 
@@ -549,6 +550,7 @@ export async function callInner(
   })
   context.nestedMemoryAttachmentTriggers?.add(fullFilePath)
 
+  const note = overCapNote ?? (!outlineLang && view === 'outline' ? noOutlineLanguageNote(file_path) : undefined)
   const data = {
     type: 'text' as const,
     file: {
@@ -557,7 +559,7 @@ export async function callInner(
       numLines: lineCount,
       startLine: offset,
       totalLines,
-      ...(overCapNote === undefined ? {} : { note: overCapNote }),
+      ...(note === undefined ? {} : { note }),
     },
   }
   // A memory file of any directory gets the read note (memoryAge.ts): its

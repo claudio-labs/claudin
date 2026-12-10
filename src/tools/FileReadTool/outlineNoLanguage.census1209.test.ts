@@ -71,7 +71,10 @@ describe('F2 view=outline on a file with no outline language', () => {
     expect(data.type).toBe('outline')
     if (data.type !== 'outline') throw new Error('expected outline')
     expect(data.file.preview).toBe(true)
-    expect(data.file.content).toContain('the read stopped at the byte cap')
+    // The re-read runs under the scan's 10 MB cap, so the 20 KB body is read
+    // whole: the cap that tripped was the Read's own 8 KB.
+    expect(data.file.content).toContain('is 400 lines')
+    expect(data.file.content).toContain('line 0400')
   })
 
   test('census 12-09 F2: under the caps but past the preview size, the preview instead of the whole body', async () => {
@@ -113,9 +116,11 @@ describe('F2 view=outline on a file with no outline language', () => {
   })
 
   test('census 12-09 F2: a batch gives the .ts its outline and the .json its preview', async () => {
+    // Default limits: under a 1k-token cap the batch leaves the .json out
+    // whole ("Not shown — over the 1k tokens one Read returns").
     const ts = writeFixture('code.ts', bigTsSource('f'))
     const json = writeFixture('batch.json', BIG)
-    const { data } = await read({ file_paths: [ts, json], view: 'outline' }, makeContext(OVER_TOKENS))
+    const { data } = await read({ file_paths: [ts, json], view: 'outline' })
     const text = JSON.stringify(data)
     expect(text).toContain('f29')
     expect(text).toContain('line 0400')

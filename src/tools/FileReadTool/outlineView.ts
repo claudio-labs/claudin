@@ -1,4 +1,5 @@
 import { feature } from 'bun:bundle'
+import { basename, extname } from 'path'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import {
   renderOutline,
@@ -394,6 +395,10 @@ export function textPreviewApplies(
  *
  * Marked partial in readFileState for the same reason an outline is: the
  * model has not seen the middle, so Write must re-Read first.
+ *
+ * `asked: 'outline'` is a `view='outline'` of a file no outline language
+ * covers, which has no skeleton to give: the preview is its answer too, and
+ * the reminder names the request rather than calling it a vanilla Read.
  */
 export function makeTextPreviewData(
   content: string,
@@ -403,7 +408,7 @@ export function makeTextPreviewData(
   file_path: string,
   fullFilePath: string,
   readFileState: ToolUseContext['readFileState'],
-  options: { truncated?: boolean } = {},
+  options: { truncated?: boolean; asked?: 'outline' } = {},
 ): { data: Output } {
   const totalLines = lines.length
   const head = lines.slice(0, READ_TEXT_PREVIEW_HEAD_LINES)
@@ -417,8 +422,9 @@ export function makeTextPreviewData(
   const scope = options.truncated
     ? `the first ${totalLines.toLocaleString('en-US')} lines of ${kb} KB (the read stopped at the byte cap)`
     : `${totalLines.toLocaleString('en-US')} lines / ${kb} KB`
+  const request = options.asked === 'outline' ? "view='outline'" : 'this vanilla Read'
   const rendered =
-    `<system-reminder>${file_path} is ${scope} of plain text with no outline language, so this vanilla Read returned a preview: lines 1-${head.length} and ${tailStart + 1}-${totalLines}. Pass offset/limit for a range, Grep for a pattern, or view='full' for the whole body.</system-reminder>\n\n` +
+    `<system-reminder>${file_path} is ${scope} of plain text with no outline language, so ${request} returned a preview: lines 1-${head.length} and ${tailStart + 1}-${totalLines}. Pass offset/limit for a range, Grep for a pattern, or view='full' for the whole body.</system-reminder>\n\n` +
     addLineNumbers({ content: head.join('\n'), startLine: 1 }) +
     `\n\n… ${omitted.toLocaleString('en-US')} lines omitted …\n\n` +
     addLineNumbers({ content: tail.join('\n'), startLine: tailStart + 1 })
@@ -441,6 +447,13 @@ export function makeTextPreviewData(
       },
     },
   }
+}
+
+/** The note a whole body carries when `view='outline'` asked a file with no outline language. */
+export function noOutlineLanguageNote(filePath: string): string {
+  const ext = extname(filePath)
+  const subject = ext ? `${ext} files have` : `${basename(filePath)} has`
+  return `${subject} no outline language, so view='outline' returned the whole file.`
 }
 
 /**
