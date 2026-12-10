@@ -116,6 +116,17 @@ describe('F2 view=outline on a file with no outline language', () => {
     expect(rendered(data)).toContain("LICENSE-SMALL has no outline language, so view='outline' returned the whole file.")
   })
 
+  // The 12-09 review round: a range read carried the note too, which then
+  // claimed a whole file it had not returned.
+  test('review 12-09: a range asked with view=outline carries no whole-file note', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `{"row": ${i + 1}}`).join('\n') + '\n'
+    for (const range of [{ offset: 3, limit: 2 }, { limit: 2 }, { offset: 4 }]) {
+      const { data } = await read({ file_path: writeFixture('ranged.json', ten), view: 'outline', ...range })
+      expect(data.type).toBe('text')
+      expect([range, rendered(data)]).not.toContainEqual(expect.stringContaining('returned the whole file'))
+    }
+  })
+
   test('census 12-09 F2: a batch gives the .ts its outline and the .json its preview', async () => {
     // Default limits: under a 1k-token cap the batch leaves the .json out
     // whole ("Not shown — over the 1k tokens one Read returns").

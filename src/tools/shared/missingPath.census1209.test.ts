@@ -5,7 +5,7 @@
 // keeps the tail and only swaps the root, and the project listing never sees
 // the gitignored memory dir. Each `census 12-09 F1` test is red on main.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -109,5 +109,70 @@ describe('F1 a memory file kept in another memory subdirectory', () => {
       alwaysDenyRules: { cliArg: [`Read(/${join(cwd, '.claudin/memory/ci-wait-quirks.md')})`] },
     } as typeof perms
     expect(await hintFor(join(cwd, '.claudin/memory/private/ci-wait-quirks.md'), denied)).toBe('')
+  })
+})
+
+// The 12-09 review round: the memory walk followed symlinks with no bound,
+// a project rooted at the home dir searched the same memory dir twice, and
+// the memory step pre-empted the more specific same-directory guesses.
+describe('review 12-09: the memory walk, its roots and its place in the chain', () => {
+  const touch = (file: string): void => {
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, 'x\n')
+  }
+  const inRoot = async (project: string, config: string, path: string): Promise<string> => {
+    process.env.CLAUDIN_CONFIG_DIR = config
+    setProjectRoot(project)
+    try {
+      return await runWithCwdOverride(project, () => missingPathHint(path, perms, ignoredListing))
+    } finally {
+      process.env.CLAUDIN_CONFIG_DIR = home
+      setProjectRoot(cwd)
+    }
+  }
+
+  test('review 12-09: a project rooted at the home dir names its one file once', async () => {
+    // claudin run from ~: <projectRoot>/.claudin IS the config home.
+    const root = join(base, 'homeroot')
+    const config = join(root, '.claudin')
+    touch(join(config, 'memory/only-once.md'))
+    expect(await inRoot(root, config, join(config, 'memory/private/only-once.md'))).toBe(
+      ` Did you mean ${join(config, 'memory/only-once.md')}?`,
+    )
+  })
+
+  test('review 12-09: a project rooted at the home dir still guesses between two files', async () => {
+    const root = join(base, 'homeroot2')
+    const config = join(root, '.claudin')
+    touch(join(config, 'memory/team/a/twice.md'))
+    touch(join(config, 'memory/team/b/twice.md'))
+    expect(await inRoot(root, config, join(config, 'memory/private/twice.md'))).toBe(
+      ` Did you mean ${join(config, 'memory/team/a/twice.md')} or ${join(config, 'memory/team/b/twice.md')}?`,
+    )
+  })
+
+  test('review 12-09: a symlink loop in a memory dir does not silence the memory step', async () => {
+    const project = join(base, 'loopproj')
+    const config = join(base, 'loophome', '.claudin')
+    touch(join(project, '.claudin/memory/kept-here.md'))
+    mkdirSync(join(project, '.claudin/memory/team'), { recursive: true })
+    symlinkSync('..', join(project, '.claudin/memory/team/up'))
+    expect(await inRoot(project, config, join(project, '.claudin/memory/private/kept-here.md'))).toBe(
+      ` Did you mean ${join(project, '.claudin/memory/kept-here.md')}?`,
+    )
+  })
+
+  test('review 12-09: the same name with another extension in the same directory answers first', async () => {
+    touch(join(cwd, '.claudin/memory/order-note.txt'))
+    touch(join(cwd, '.claudin/memory/team/x/order-note.md'))
+    expect(await hintFor(join(cwd, '.claudin/memory/order-note.md'))).toBe(' Did you mean order-note.txt?')
+  })
+
+  test('review 12-09: a doubled segment answers before the memory step', async () => {
+    touch(join(cwd, '.claudin/memory/doubled.md'))
+    touch(join(cwd, '.claudin/memory/team/y/doubled.md'))
+    expect(await hintFor(join(cwd, '.claudin/memory/memory/doubled.md'))).toBe(
+      ` Did you mean ${join(cwd, '.claudin/memory/doubled.md')}?`,
+    )
   })
 })

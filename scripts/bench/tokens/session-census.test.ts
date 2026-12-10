@@ -512,6 +512,62 @@ describe('census 12-09 B: each cache drop carries its gap and the reason its tur
   })
 })
 
+// The 12-09 review round: the REPL writes no `[Cache:]` line for a turn the
+// user aborted (useOnQuery.ts:579), and a drop in that turn took the reason
+// the NEXT turn's line named, hours later.
+describe('review 12-09: a drop takes only its own turn\'s line', () => {
+  const at = (time: string): number => Date.parse(`2026-12-09T${time}Z`)
+  const call = (id: string, time: string, read: number, created: number): Rec => ({
+    type: 'assistant',
+    timestamp: `2026-12-09T${time}Z`,
+    message: { id, model: OPUS, usage: usage(1, 1, read, created), content: [say('x')] },
+  })
+  const prompt = (time: string, content: unknown = 'next'): Rec => ({ type: 'user', timestamp: `2026-12-09T${time}Z`, message: { role: 'user', content } })
+  const cacheLine = (time: string, content: string): Rec => ({ type: 'system', subtype: 'informational', timestamp: `2026-12-09T${time}Z`, content })
+  let root = ''
+  let file = ''
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'session-census-turns-'))
+    file = join(root, 'cccccccc-3333.jsonl')
+    const recs = [
+      prompt('01:00:00'),
+      call('m1', '01:00:01', 0, 200_000),
+      cacheLine('01:00:05', '[Cache: 0 read • hit 0%]'),
+      prompt('01:20:00'),
+      // Turn 2: the drop, then Esc — no line.
+      call('m2', '01:20:01', 0, 200_000),
+      prompt('03:00:00'),
+      call('m3', '03:00:01', 150_000, 20_000),
+      cacheLine('03:00:10', '[Cache: 150k read • hit 88% • prefix rewritten: idle-gap clip (54 tool results after 99min)]'),
+      // Turn 4 drops mid-turn: a tool result and a meta message (a skill's
+      // text) are no new turn, so the line at its end is its own.
+      prompt('04:00:00'),
+      call('m4', '04:00:01', 170_000, 1000),
+      result('tu1', 'ok'),
+      { type: 'user', isMeta: true, timestamp: '2026-12-09T04:00:02Z', message: { role: 'user', content: [say('Base directory for this skill')] } },
+      call('m5', '04:00:03', 14_000, 160_000),
+      cacheLine('04:00:30', '[Cache: 1.2m read • hit 90% • prefix rewritten: relief clip (9 tool results, ~150k tokens, window lane)]'),
+    ]
+    writeFileSync(file, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
+  })
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const dropAt = (time: string) =>
+    (buildReport(walk([file], at('00:00:00'))).drops as unknown as Array<Record<string, unknown>>).find(d => d.ts === at(time))
+
+  test('review 12-09: a drop in an aborted turn is unnamed, not the next turn\'s reason', () => {
+    expect(dropAt('01:20:01')).toMatchObject({ reason: 'unnamed' })
+  })
+
+  test('control: a tool result and a meta message inside a turn keep its line', () => {
+    expect(dropAt('04:00:03')).toMatchObject({ reason: 'prefix rewritten: relief clip (9 tool results, ~150k tokens, window lane)' })
+  })
+})
+
 // The census reads the line the app writes, in both `showCacheStats` formats:
 // a format change on either side turns this red instead of printing `unnamed`.
 describe('cacheLineReason over the producer lines', () => {

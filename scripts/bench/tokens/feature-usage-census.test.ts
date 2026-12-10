@@ -931,3 +931,32 @@ describe('bashJob: which dedicated tool a Bash command stood in for', () => {
     expect(bashJob(command)).toBeNull()
   })
 })
+
+// The 12-09 review round: an edit was looked for anywhere in the command and
+// in any path it named, and a write through a redirect was a read.
+describe('review 12-09: bashJob finds the edit the command makes', () => {
+  test.each([
+    ["cat > src/a.ts <<'EOF'\nexport const x = 1\nEOF", 'edit'],
+    ["cat <<'EOF' > src/a.ts\nx\nEOF", 'edit'],
+    ["tee docs/notes.md <<'EOF'\nx\nEOF", 'edit'],
+    ["cat <<'EOF' | tee -a docs/notes.md\nx\nEOF", 'edit'],
+    ["python3 - <<'EOF'\np='src/a.ts'\ns=open(p).read()\nopen('src/a.ts','w',encoding='utf-8').write(s)\nEOF", 'edit'],
+    ["perl -0pi -e 's/a/b/' lib/x.pm", 'edit'],
+    ["sed --in-place 's/a/b/' src/a.ts", 'edit'],
+    // a grep FOR the text of an edit is a grep
+    ['rg -n "sed -i" scripts/bench/tokens/feature-usage-census.ts', 'grep'],
+    ['grep -rn "open(p, \'w\')" scripts', 'grep'],
+    // a read whose output goes to scratch is a read
+    ['cat src/a.ts > /tmp/copy.ts', 'read'],
+  ] as const)('%s → %s', (command, job) => {
+    expect(bashJob(command)).toBe(job)
+  })
+
+  test('review 12-09: a python script that reads repo files and writes only to /tmp is no edit', () => {
+    // The census's own ad-hoc analyses: they read transcripts, write scratch.
+    expect(
+      bashJob(`python3 -c "import json; rows=open('/home/u/.claudin/projects/p/s.jsonl').read(); open('/tmp/out.json','w').write(rows)"`),
+    ).toBeNull()
+    expect(bashJob("python3 - <<'EOF'\nsrc=open('src/a.ts').read()\nopen('/tmp/a.ts','w').write(src)\nEOF")).toBeNull()
+  })
+})
