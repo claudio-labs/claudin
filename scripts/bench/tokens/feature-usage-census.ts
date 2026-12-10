@@ -24,7 +24,7 @@
  *   - Bash share per session — of the grep, file-read and edit work in each
  *     main-thread session, how much went through Bash rather than Grep, Read
  *     and Edit/Patch/Write. Two sessions of 2026-12-02..09 did 85% and 43% of
- *     their greps and 53% and 46% of their edits through Bash, and finding
+ *     their greps and 55% and 46% of their edits through Bash, and finding
  *     them took a walk over --dump.
  *
  * Same walk discipline as session-census.ts: recurses into
@@ -1040,9 +1040,16 @@ const GREP_HEAD_RE = /^(?:grep|rg)\b/
 const READ_HEAD_RE = /^(?:sed\s+-n|cat|head|tail)\b/
 const SEGMENT_SPLIT_RE = /\|\|?|&&|;|\n/
 const XARGS_PREFIX_RE = /^xargs(?:\s+-\S+)*\s+/
-/** `sed -i`, `sed -E -i.bak`, `sed --in-place`, `perl -pi`, `perl -0pi`, at the head of a segment. */
-const IN_PLACE_EDIT_RE = /^(?:sed|perl)\s(?:.*\s)?(?:-[a-zA-Z0-9]*i\S*|--in-place\S*)(?:\s|$)/
+/**
+ * `sed -i`, `sed -E -i.bak`, `sed --in-place`, `perl -pi`, `perl -0pi`, at the
+ * head of a segment; not `perl -Ilib`, whose `-I` names an include dir.
+ */
+const IN_PLACE_EDIT_RE = /^(?:sed|perl)\s(?:.*\s)?(?:-[a-zA-HJ-Z0-9]*i\S*|--in-place\S*)(?:\s|$)/
 const TEE_HEAD_RE = /^tee\s/
+/** `<<EOF`, `<<-'EOF'`, `<< "EOF"`; not a `<<<` here-string. */
+const HEREDOC_START_RE = /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_][\w-]*)\1/
+const QUOTED_RE = /'[^']*'|"(?:[^"\\]|\\.)*"/g
+const SHELL_META_RE = /[;|&<>\n]/g
 /** `> path`, `>> path`; not `2>` or `&>`, which carry a stream elsewhere. */
 const WRITE_REDIRECT_RE = /(?<![\d&<>])>>?\s*(['"]?)([^\s'";|&<>()]+)\1/g
 const PYTHON_RE = /\bpython3?\b/
@@ -1065,10 +1072,13 @@ for (const tool of EDIT_TOOLS) TOOL_JOB[tool] = 'edit'
 
 /**
  * The dedicated tool's job a Bash command did, or null. An edit is a write to
- * a path with a directory outside /tmp: an in-place `sed`/`perl` or a `tee` at
- * the head of a segment, a `>`/`>>` redirect, or a python `open(…, 'w')` /
- * `.write_text`. Scratch output is no edit, and a target held in a shell
- * variable (`"$F"`) or computed by the script is not seen, so edits undercount.
+ * a path with a directory outside /tmp — the Write tool's job: an in-place
+ * `sed`/`perl` or a `tee` at the head of a segment, a `>`/`>>` redirect (a log
+ * written into the repo included), or a python `open(…, 'w')` /
+ * `.write_text`. Scratch output is no edit. The count is an approximation:
+ * a target held in a shell variable, computed by a script, globbed, named
+ * without a directory or under `~/` is not seen, and neither are
+ * `find -exec sed -i`, `cp`, `mv`, `git apply` or `patch`.
  */
 export function bashJob(command: string): Job | null {
   if (writtenPaths(command).some(path => PATH_TOKEN_RE.test(path) && !path.startsWith('/tmp/'))) return 'edit'
@@ -1078,20 +1088,43 @@ export function bashJob(command: string): Job | null {
   return null
 }
 
-/** What the command writes to: the arguments of an in-place edit or a `tee`, redirect targets, python write targets. */
+/**
+ * What the command writes to: the arguments of an in-place edit or a `tee`,
+ * redirect targets, python write targets. Segments and redirects are read
+ * with the shell metacharacters inside quotes turned to spaces and the heredoc
+ * bodies dropped, so a `;` inside a sed script splits nothing and a `->` in a
+ * commit message redirects nothing, while a quoted path stays a path; the
+ * python targets are read from the whole text, heredoc included.
+ */
 function writtenPaths(command: string): string[] {
   const targets: string[] = []
-  for (const raw of command.split(SEGMENT_SPLIT_RE)) {
+  const shell = unquotedShell(command)
+  for (const raw of shell.split(SEGMENT_SPLIT_RE)) {
     const segment = stripLeadingCd(raw.trim()).replace(ENV_PREFIX_RE, '').replace(XARGS_PREFIX_RE, '')
     if (IN_PLACE_EDIT_RE.test(segment) || TEE_HEAD_RE.test(segment)) targets.push(...segment.split(ARG_SPLIT_RE))
   }
-  for (const m of command.matchAll(WRITE_REDIRECT_RE)) targets.push(m[2]!)
+  for (const m of shell.matchAll(WRITE_REDIRECT_RE)) targets.push(m[2]!)
   if (PYTHON_RE.test(command)) {
     const held = new Map([...command.matchAll(PY_ASSIGN_RE)].map(m => [m[1]!, m[3]!] as const))
     for (const m of command.matchAll(PY_OPEN_WRITE_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')
     for (const m of command.matchAll(PY_WRITE_PATH_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')
   }
   return targets
+}
+
+/** The command with every heredoc body dropped and the metacharacters inside quotes turned to spaces. */
+function unquotedShell(command: string): string {
+  const kept: string[] = []
+  let heredocEnd: string | null = null
+  for (const line of command.split('\n')) {
+    if (heredocEnd !== null) {
+      if (line.trim() === heredocEnd) heredocEnd = null
+      continue
+    }
+    kept.push(line)
+    heredocEnd = HEREDOC_START_RE.exec(line)?.[2] ?? null
+  }
+  return kept.join('\n').replace(QUOTED_RE, quoted => quoted.replace(SHELL_META_RE, ' '))
 }
 
 export function bashShareReport(calls: readonly Call[]) {
@@ -1272,7 +1305,7 @@ export function printSymbols(o: ReturnType<typeof overview>, g: ReturnType<typeo
 export function printBashShare(s: ReturnType<typeof bashShareReport>): void {
   console.log('\n== Bash share per session ==')
   console.log(
-    `  main-thread sessions with ≥${SHARE_MIN_CALLS} calls; an edit is sed -i / perl -i / a python write naming a path with a directory outside /tmp (a target in a shell variable is not seen)`,
+    `  main-thread sessions with ≥${SHARE_MIN_CALLS} calls; approximate: an edit is a write to a path with a directory outside /tmp (sed/perl -i, tee, >, a python write); globbed, bare or ~/ targets, shell variables, find -exec, cp, mv and git apply are not seen`,
   )
   const share = ({ bash, tool }: JobCounts): string =>
     pad(`${bash + tool === 0 ? 0 : Math.round((100 * bash) / (bash + tool))}% of ${bash + tool}`, 12)

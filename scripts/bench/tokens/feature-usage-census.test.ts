@@ -792,7 +792,7 @@ describe('walk and the script over synthetic transcripts', () => {
 
 // A of the 2026-12-02..09 census: which sessions did grep, reads and edits
 // through Bash took an ad-hoc walk over --dump (ee02c51e: grep 85%, edits
-// 53%; edits via Bash went from 5% in November to 22% in December). Each
+// 55%; edits via Bash went from 5% in November to 22% in December). Each
 // `census 12-09 A` test is red on main.
 describe('census 12-09 A: the Bash share of grep, read and edit per main session', () => {
   const SCRIPT = join(import.meta.dir, 'feature-usage-census.ts')
@@ -975,6 +975,11 @@ describe('review2 12-09: quoted text is not a segment or a redirect', () => {
     ['grep -rn "x > src/a/b.ts" docs', 'grep'],
     // perl's -I names an include dir, not an in-place edit
     ['perl -Ilib t/x.pl', null],
+    // a quoted target is still a path
+    ['sed -i \'s/a/b/\' "src/a b/x.ts"', 'edit'],
+    ['echo x > "src/a.ts"', 'edit'],
+    // a heredoc body is not shell: its `>` writes nothing
+    ["python3 - <<'EOF'\nif a > b: print(1)\nx = 'src/a.ts'\nEOF", null],
   ] as const)('%s → %s', (command, job) => {
     expect(bashJob(command)).toBe(job)
   })
