@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
-import { formatCacheMetricsCompact } from 'src/providers/cache/cacheMetrics.js'
+import { formatCacheMetricsCompact, formatCacheMetricsFull } from 'src/providers/cache/cacheMetrics.js'
 import { ALL_MODEL_CONFIGS } from 'src/providers/model/configs.js'
 import { getModelCosts } from 'src/providers/usage/modelCost.js'
 import { REPO_ROOT } from '../../repoRoot.js'
-import { buildReport, parseArgs, priceFor, print, walk } from './session-census.ts'
+import { buildReport, cacheLineReason, parseArgs, priceFor, print, walk } from './session-census.ts'
 
 // The census mirrors the app's price table because a bare script cannot load
 // it (see the header of session-census.ts). This is what keeps the mirror
@@ -237,8 +237,8 @@ describe('session census over synthetic transcripts', () => {
     expect(r.context).toEqual({ n: 11, p10: 9120, p50: 21_610, p90: 151_000, max: 260_000, over150k: 2, over250k: 1 })
     const at = (time: string): number => Date.parse(`2026-11-14T${time}Z`)
     expect(r.drops).toEqual([
-      { session: 'aaaaaaaa-1111', ts: at('10:30:00'), prev: 21_000, now: 0, created: 21_500 },
-      { session: 'aaaaaaaa-1111', ts: at('12:00:00'), prev: 21_600, now: 100, created: 9000 },
+      { session: 'aaaaaaaa-1111', ts: at('10:30:00'), prev: 21_000, now: 0, created: 21_500, gapMin: 28, reason: 'unnamed' },
+      { session: 'aaaaaaaa-1111', ts: at('12:00:00'), prev: 21_600, now: 100, created: 9000, gapMin: 86, reason: 'unnamed' },
     ])
     expect(r.flats).toEqual([{ session: 'aaaaaaaa-1111', calls: 4, tailIn: 10, nextRead: 100, nextCreated: 9000, wiped: true }])
     expect(r.gaps.under5).toBe(6)
@@ -333,7 +333,7 @@ describe('session census over synthetic transcripts', () => {
     expect(lines).toContain('\n--- context per call --- n=11 p10=9,120 p50=21,610 p90=151,000 max=260,000 | >150k: 2  >250k: 1')
     expect(lines).toContain('sidechain: 2 calls, cache reads $0.01 of $1.33')
     expect(lines).toContain("\n--- cache drops (the previous call's prefix not read back, created > 8k) --- n=2 re-written=30,500 tok")
-    expect(lines).toContain('  aaaaaaaa      2026-11-14T10:30 cached 21,000 → read 0  created=21,500')
+    expect(lines).toContain('  aaaaaaaa      2026-11-14T10:30 cached 21,000 → read 0  created=21,500  gap 28m  unnamed')
     expect(lines).toContain('--- flat no-write stretches (≥4 calls) --- n=1, 1 ended in a drop')
     expect(lines).toContain('  aaaaaaaa      flat= 4 tailIn=    10 → next read=100 created=9,000  <<< DROP')
     expect(lines).toContain('Bash                         n=   11 resultChars=       159 avg=     14')
@@ -509,5 +509,32 @@ describe('census 12-09 B: each cache drop carries its gap and the reason its tur
   test('control: which calls count as drops does not change', () => {
     // Ordered by what was re-written, largest first: compare as a set.
     expect(drops().map(d => d.ts as number).sort((a, b) => a - b)).toEqual(['01:18:36', '01:20:00', '01:40:00', '02:30:00', '04:00:00', '05:00:00'].map(at))
+  })
+})
+
+// The census reads the line the app writes, in both `showCacheStats` formats:
+// a format change on either side turns this red instead of printing `unnamed`.
+describe('cacheLineReason over the producer lines', () => {
+  const metrics = { supported: true, read: 1200, created: 340, hitRate: 0.78 } as never
+  const rewrites = ['relief clip (5 tool results + 2 inputs, ~13k tokens, window lane)', 'idle-gap clip (4 tool results after 90min)']
+
+  test('compact: the named segments, labels kept; the metrics alone name nothing', () => {
+    expect(cacheLineReason(formatCacheMetricsCompact(metrics))).toBeNull()
+    expect(cacheLineReason(formatCacheMetricsCompact(metrics, undefined, rewrites, ['tools changed']))).toBe(
+      'prefix rewritten: relief clip (5 tool results + 2 inputs, ~13k tokens, window lane), idle-gap clip (4 tool results after 90min) • cache break: tools changed',
+    )
+  })
+
+  test('full: everything after read/created/hit', () => {
+    expect(cacheLineReason(formatCacheMetricsFull(metrics))).toBeNull()
+    expect(cacheLineReason(formatCacheMetricsFull(metrics, undefined, rewrites, ['tools changed']))).toBe(
+      'rewrite=relief clip (5 tool results + 2 inputs, ~13k tokens, window lane)+idle-gap clip (4 tool results after 90min) break=tools changed',
+    )
+  })
+
+  test('the no-data forms and a line that is no cache line name nothing', () => {
+    expect(cacheLineReason(formatCacheMetricsCompact(undefined))).toBeNull()
+    expect(cacheLineReason(formatCacheMetricsCompact({ supported: true, read: 0, created: 0, hitRate: null } as never))).toBeNull()
+    expect(cacheLineReason('Compacted the conversation')).toBeNull()
   })
 })

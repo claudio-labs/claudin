@@ -35,7 +35,9 @@ eight runs beside it in the response were skipped).
      answers whether the Bash filter's cuts cost re-runs, and which cut shapes
      the read lane would now pass.
    - `bun scripts/bench/tokens/session-census.ts --since=$since --project=<slug>`
-     answers the spend, the cache drops and the tool errors.
+     answers the spend, the cache drops and the tool errors. Each drop carries
+     its gap and what its turn's `[Cache:]` line named; `unnamed` on a main
+     thread is the one to look into.
    - `bun scripts/bench/tokens/feature-usage-census.ts --since=$since --exclude=… --project=<slug>`,
      answers how Grep and Read were shaped, the Grep globs with a `/` that came
      back empty, the WaitFor re-polls, and how much grep, read and edit work

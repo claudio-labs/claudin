@@ -31,6 +31,12 @@
  *   - permission decisions, from the `permissionDecision` each tool_result
  *     record carries: prompts and their wait, rule hits, classifier verdicts.
  *
+ * Each cache drop carries its gap since the thread's previous call and what
+ * its turn's `[Cache: …]` line named — a relief clip, an idle-gap clip, a
+ * cache break — or `unnamed`; the line is main-thread only, so a sub-agent's
+ * drop says `sub-agent`. Before 2026-12-09 the one drop no line explained
+ * (17.6 min into a 1h prefix, read 0) took an ad-hoc transcript walk to find.
+ *
  * Transcripts are DATA: nothing here prints a command output, a file body or
  * a user prompt — only aggregates and command HEADS (the first token).
  *
@@ -201,6 +207,28 @@ type Walk = {
   permissions: Map<string, PermissionRecord>
   /** Transcript file → its last `cost-state`. */
   costStates: Map<string, CostStateRecord>
+  /** Transcript file → its `[Cache: …]` lines, each with what it names beside the metrics. */
+  cacheLines: Map<string, { ts: number; reason: string | null }[]>
+}
+
+const CACHE_LINE_RE = /^\[Cache: ([\s\S]*)\]$/
+/** The compact line's metric segments (`7.6m read`, `hit 99%`) and its no-data forms. */
+const COMPACT_METRIC_RE = /^(?:cold|N\/A|[\d.]+[km]? read|hit \d+%)$/
+/** `showCacheStats: 'full'` writes `read=… created=… hit=…` and the named parts after them. */
+const FULL_METRICS_RE = /^read=\S+ created=\S+ hit=\S+ ?/
+
+/**
+ * What a `[Cache: …]` line names beside its read/hit metrics, verbatim with
+ * its labels (`prefix rewritten: …`, `cache break: …`), or null when it names
+ * nothing. A label the app adds later is kept as well.
+ */
+export function cacheLineReason(content: string): string | null {
+  const m = CACHE_LINE_RE.exec(content.trim())
+  if (!m) return null
+  const body = m[1]!
+  if (FULL_METRICS_RE.test(body)) return body.replace(FULL_METRICS_RE, '') || null
+  const named = body.split(' • ').filter(segment => !COMPACT_METRIC_RE.test(segment))
+  return named.length > 0 ? named.join(' • ') : null
 }
 
 export function walk(files: readonly string[], since: number): Walk {
@@ -209,6 +237,7 @@ export function walk(files: readonly string[], since: number): Walk {
   const results = new Map<string, string>()
   const permissions = new Map<string, PermissionRecord>()
   const costStates = new Map<string, CostStateRecord>()
+  const cacheLines = new Map<string, { ts: number; reason: string | null }[]>()
   // Calls from before the window, so their later stream records stay out too.
   const before = new Set<string>()
   const order: string[] = []
@@ -233,6 +262,15 @@ export function walk(files: readonly string[], since: number): Walk {
 
       if (rec.type === 'cost-state') {
         costStates.set(file, rec as CostStateRecord)
+        continue
+      }
+      if (rec.type === 'system' && rec.subtype === 'informational' && typeof rec.content === 'string' && rec.content.startsWith('[Cache:')) {
+        const ts = Date.parse(String(rec.timestamp ?? ''))
+        if (!Number.isNaN(ts)) {
+          const lines = cacheLines.get(file) ?? []
+          lines.push({ ts, reason: cacheLineReason(rec.content) })
+          cacheLines.set(file, lines)
+        }
         continue
       }
       if (rec.type === 'user' && content) {
@@ -297,7 +335,7 @@ export function walk(files: readonly string[], since: number): Walk {
   }
 
   const calls = order.map(id => byId.get(id)!).sort((a, b) => a.ts - b.ts)
-  return { calls, uses, results, permissions, costStates }
+  return { calls, uses, results, permissions, costStates, cacheLines }
 }
 
 // ---------------------------------------------------------------------------
@@ -489,7 +527,7 @@ export function buildReport(w: Walk) {
   }
 
   // (3) cache drops + flat stretches, (7) gaps — all per transcript
-  const drops: { session: string; ts: number; prev: number; now: number; created: number }[] = []
+  const drops: { session: string; ts: number; prev: number; now: number; created: number; gapMin: number; reason: string }[] = []
   const flats: { session: string; calls: number; tailIn: number; nextRead: number; nextCreated: number; wiped: boolean }[] = []
   let gapsUnder5 = 0
   let gaps5to60 = 0
@@ -513,10 +551,12 @@ export function buildReport(w: Walk) {
       // sub-agent already at its floor rewrites the whole prefix on each later
       // expiry with read 9k → 9k (221 events, $331 in 2026-10-02..09).
       const prevCached = prevRead + (prev.usage.cache_creation_input_tokens ?? 0)
-      if (created > 8_000 && prevCached - read > 8_000) {
-        drops.push({ session, ts: c.ts, prev: prevCached, now: read, created })
-      }
       const gapMin = (c.ts - prev.ts) / 60_000
+      if (created > 8_000 && prevCached - read > 8_000) {
+        // The turn's line comes at its end, so the first one at or after the call.
+        const reason = c.sidechain ? 'sub-agent' : (w.cacheLines.get(file)?.find(l => l.ts >= c.ts)?.reason ?? 'unnamed')
+        drops.push({ session, ts: c.ts, prev: prevCached, now: read, created, gapMin: Math.round(gapMin * 10) / 10, reason })
+      }
       if (gapMin < 5) gapsUnder5++
       else {
         if (gapMin < 60) gaps5to60++
@@ -702,7 +742,7 @@ export function print(r: Report): void {
 
   console.log(`\n--- cache drops (the previous call's prefix not read back, created > 8k) --- n=${r.drops.length} re-written=${fmt(r.drops.reduce((s, d) => s + d.created, 0))} tok`)
   for (const d of r.drops.slice(0, 15)) {
-    console.log(`  ${pad(d.session.replace(SESSION_HEAD_RE, '$1'), 13)} ${iso(d.ts)} cached ${fmt(d.prev)} → read ${fmt(d.now)}  created=${fmt(d.created)}`)
+    console.log(`  ${pad(d.session.replace(SESSION_HEAD_RE, '$1'), 13)} ${iso(d.ts)} cached ${fmt(d.prev)} → read ${fmt(d.now)}  created=${fmt(d.created)}  gap ${d.gapMin}m  ${d.reason}`)
   }
   const wiped = r.flats.filter(f => f.wiped)
   console.log(`--- flat no-write stretches (≥4 calls) --- n=${r.flats.length}, ${wiped.length} ended in a drop`)
