@@ -237,8 +237,8 @@ describe('session census over synthetic transcripts', () => {
     expect(r.context).toEqual({ n: 11, p10: 9120, p50: 21_610, p90: 151_000, max: 260_000, over150k: 2, over250k: 1 })
     const at = (time: string): number => Date.parse(`2026-11-14T${time}Z`)
     expect(r.drops).toEqual([
-      { session: 'aaaaaaaa-1111', ts: at('10:30:00'), prev: 21_000, now: 0, created: 21_500, gapMin: 28, reason: 'unnamed' },
-      { session: 'aaaaaaaa-1111', ts: at('12:00:00'), prev: 21_600, now: 100, created: 9000, gapMin: 86, reason: 'unnamed' },
+      { session: 'aaaaaaaa-1111', ts: at('10:30:00'), prev: 21_000, now: 0, created: 21_500, gapMin: 28, reason: 'no cache lines' },
+      { session: 'aaaaaaaa-1111', ts: at('12:00:00'), prev: 21_600, now: 100, created: 9000, gapMin: 86, reason: 'no cache lines' },
     ])
     expect(r.flats).toEqual([{ session: 'aaaaaaaa-1111', calls: 4, tailIn: 10, nextRead: 100, nextCreated: 9000, wiped: true }])
     expect(r.gaps.under5).toBe(6)
@@ -333,7 +333,7 @@ describe('session census over synthetic transcripts', () => {
     expect(lines).toContain('\n--- context per call --- n=11 p10=9,120 p50=21,610 p90=151,000 max=260,000 | >150k: 2  >250k: 1')
     expect(lines).toContain('sidechain: 2 calls, cache reads $0.01 of $1.33')
     expect(lines).toContain("\n--- cache drops (the previous call's prefix not read back, created > 8k) --- n=2 re-written=30,500 tok")
-    expect(lines).toContain('  aaaaaaaa      2026-11-14T10:30 cached 21,000 → read 0  created=21,500  gap 28m  unnamed')
+    expect(lines).toContain('  aaaaaaaa      2026-11-14T10:30 cached 21,000 → read 0  created=21,500  gap 28m  no cache lines')
     expect(lines).toContain('--- flat no-write stretches (≥4 calls) --- n=1, 1 ended in a drop')
     expect(lines).toContain('  aaaaaaaa      flat= 4 tailIn=    10 → next read=100 created=9,000  <<< DROP')
     expect(lines).toContain('Bash                         n=   11 resultChars=       159 avg=     14')

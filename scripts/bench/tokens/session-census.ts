@@ -223,6 +223,8 @@ const CACHE_LINE_RE = /^\[Cache: ([\s\S]*)\]$/
 const COMPACT_METRIC_RE = /^(?:cold|N\/A|[\d.]+[km]? read|hit \d+%)$/
 /** `showCacheStats: 'full'` writes `read=… created=… hit=…` and the named parts after them. */
 const FULL_METRICS_RE = /^read=\S+ created=\S+ hit=\S+ ?/
+/** A typed slash command's record: `<command-name>/pre-pr</command-name>…` (formatCommandInputTags). */
+const COMMAND_OPEN_RE = /^\s*<command-name>/
 
 /**
  * What a `[Cache: …]` line names beside its read/hit metrics, verbatim with
@@ -284,14 +286,19 @@ export function walk(files: readonly string[], since: number): Walk {
       }
       // Every user record of a turn carries the turn's `promptId`, so a new
       // one opens a turn; a compaction summary or a tool result mid-turn does
-      // not. A transcript from before `promptId` opens one at the human's own
-      // text: no tool result, not the app's (a skill body, a summary).
+      // not. A typed slash command opens one too: a known skill keeps the last
+      // prompt's id (setPromptId runs only for a text prompt or an unknown
+      // command). A transcript from before `promptId` opens one at the human's
+      // own text: no tool result, not the app's (a skill body, a summary).
       const promptId = typeof rec.promptId === 'string' ? rec.promptId : undefined
+      const firstText = typeof message?.content === 'string' ? message.content : String(content?.find(b => b.type === 'text')?.text ?? '')
+      const typedCommand = rec.isMeta !== true && COMMAND_OPEN_RE.test(firstText)
       const opensTurn =
         rec.type === 'user' &&
-        (promptId !== undefined
-          ? promptId !== lastPromptId.get(file)
-          : rec.isMeta !== true && rec.isCompactSummary !== true && !content?.some(b => b.type === 'tool_result'))
+        (typedCommand ||
+          (promptId !== undefined
+            ? promptId !== lastPromptId.get(file)
+            : rec.isMeta !== true && rec.isCompactSummary !== true && !content?.some(b => b.type === 'tool_result')))
       if (rec.type === 'user' && promptId !== undefined) lastPromptId.set(file, promptId)
       if (opensTurn) {
         const ts = Date.parse(String(rec.timestamp ?? ''))
@@ -584,8 +591,12 @@ export function buildReport(w: Walk) {
         // The turn's line comes at its end: the first one at or after the
         // call, and before the prompt that opens the next turn.
         const nextPrompt = w.prompts.get(file)?.find(t => t > c.ts) ?? Number.POSITIVE_INFINITY
-        const ownLine = w.cacheLines.get(file)?.find(l => l.ts >= c.ts && l.ts < nextPrompt)
-        const reason = c.sidechain ? 'sub-agent' : (ownLine?.reason ?? 'unnamed')
+        const lines = w.cacheLines.get(file)
+        const ownLine = lines?.find(l => l.ts >= c.ts && l.ts < nextPrompt)
+        // Only the REPL writes the line: a headless `-p` transcript, or one
+        // with `showCacheStats` off, has none at all, and its drops are not
+        // the "unnamed" worth a look.
+        const reason = c.sidechain ? 'sub-agent' : lines === undefined ? 'no cache lines' : (ownLine?.reason ?? 'unnamed')
         drops.push({ session, ts: c.ts, prev: prevCached, now: read, created, gapMin: Math.round(gapMin * 10) / 10, reason })
       }
       if (gapMin < 5) gapsUnder5++
