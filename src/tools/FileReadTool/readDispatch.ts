@@ -550,7 +550,9 @@ export async function callInner(
   })
   context.nestedMemoryAttachmentTriggers?.add(fullFilePath)
 
-  const note = overCapNote ?? (!outlineLang && view === 'outline' ? noOutlineLanguageNote(file_path) : undefined)
+  // Only a whole-file outline request that came back whole says so: a range
+  // asked with view='outline' returns the range, not the file.
+  const note = overCapNote ?? (textPreviewWanted && previewAsked ? noOutlineLanguageNote(file_path) : undefined)
   const data = {
     type: 'text' as const,
     file: {
