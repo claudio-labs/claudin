@@ -791,8 +791,8 @@ describe('walk and the script over synthetic transcripts', () => {
 })
 
 // A of the 2026-12-02..09 census: which sessions did grep, reads and edits
-// through Bash took an ad-hoc walk over --dump (ee02c51e: grep 84%, edits
-// 57%; edits via Bash went from 5% in November to 22% in December). Each
+// through Bash took an ad-hoc walk over --dump (ee02c51e: grep 85%, edits
+// 53%; edits via Bash went from 5% in November to 22% in December). Each
 // `census 12-09 A` test is red on main.
 describe('census 12-09 A: the Bash share of grep, read and edit per main session', () => {
   const SCRIPT = join(import.meta.dir, 'feature-usage-census.ts')
@@ -880,8 +880,8 @@ describe('census 12-09 A: the Bash share of grep, read and edit per main session
 })
 
 // The head tables stripped only `cd X &&`: `cd X; …` and a quoted `cd` path
-// were counted under `cd`, the top head of the 12-02..09 window (192 commands,
-// 815K).
+// were counted under `cd`, the top head of the 12-02..09 window (287 commands,
+// 1,041K over claudin and ferrous-dns).
 describe('census 12-09 A: the head tables strip every leading cd', () => {
   test('census 12-09 A: `cd X; grep` and `cd \'a b\' && cat` count under grep and cat, as atomic commands', () => {
     const b = bashReport([call('Bash', { command: 'cd /repo/crates; grep -rn x .' }, 'x'.repeat(1500)), call('Bash', { command: "cd '/a b' && cat f" }, 'y')])

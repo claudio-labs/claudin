@@ -23,8 +23,8 @@
  *     polls, and the `timeout_s` asked for.
  *   - Bash share per session — of the grep, file-read and edit work in each
  *     main-thread session, how much went through Bash rather than Grep, Read
- *     and Edit/Patch/Write. Two sessions of 2026-12-02..09 did 84% and 43% of
- *     their greps and 57% and 48% of their edits through Bash, and finding
+ *     and Edit/Patch/Write. Two sessions of 2026-12-02..09 did 85% and 43% of
+ *     their greps and 53% and 46% of their edits through Bash, and finding
  *     them took a walk over --dump.
  *
  * Same walk discipline as session-census.ts: recurses into
@@ -1038,10 +1038,20 @@ export function overview(calls: Call[]) {
 const SHARE_MIN_CALLS = 100
 const GREP_HEAD_RE = /^(?:grep|rg)\b/
 const READ_HEAD_RE = /^(?:sed\s+-n|cat|head|tail)\b/
-/** `sed -i`, `sed -E -i`, `perl -pi`: an in-place edit, wherever it sits in the command. */
-const IN_PLACE_EDIT_RE = /\b(?:sed|perl)\s+(?:-[a-zA-Z.]+\s+)*-[a-zA-Z]*i/
+const SEGMENT_SPLIT_RE = /\|\|?|&&|;|\n/
+const XARGS_PREFIX_RE = /^xargs(?:\s+-\S+)*\s+/
+/** `sed -i`, `sed -E -i.bak`, `sed --in-place`, `perl -pi`, `perl -0pi`, at the head of a segment. */
+const IN_PLACE_EDIT_RE = /^(?:sed|perl)\s(?:.*\s)?(?:-[a-zA-Z0-9]*i\S*|--in-place\S*)(?:\s|$)/
+const TEE_HEAD_RE = /^tee\s/
+/** `> path`, `>> path`; not `2>` or `&>`, which carry a stream elsewhere. */
+const WRITE_REDIRECT_RE = /(?<![\d&<>])>>?\s*(['"]?)([^\s'";|&<>()]+)\1/g
 const PYTHON_RE = /\bpython3?\b/
-const PYTHON_WRITE_RE = /open\([^)]*,\s*['"][wa]b?['"]\s*\)|\.write_text\(/
+/** `open('a/b.py', 'w')` or `open(p, 'a', encoding=…)`: the path literal, or the name holding it. */
+const PY_OPEN_WRITE_RE = /open\(\s*(?:(['"])([^'"]+)\1|(\w+))\s*,\s*(['"])[wax]b?\+?\4/g
+/** `Path('a/b.md').write_text(…)` or `p.write_text(…)`. */
+const PY_WRITE_PATH_RE = /(?:Path\(\s*(['"])([^'"]+)\1\s*\)|\b(\w+))\.write_(?:text|bytes)\(/g
+/** `p = 'a/b.py'`, `p = Path('a/b.py')`: what a name the script writes through holds. */
+const PY_ASSIGN_RE = /\b(\w+)\s*=\s*(?:Path\(\s*)?(['"])([^'"]+)\2/g
 const ARG_SPLIT_RE = /[\s'"=(),;]+/
 /** A path with a directory and an extension: `src/a.ts`, `/tmp/x.json` — not a sed script, not `json.dumps`. */
 const PATH_TOKEN_RE = /^(?:~?\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)+\.[A-Za-z0-9]{1,8}$/
@@ -1054,20 +1064,34 @@ const TOOL_JOB: Record<string, Job> = { Grep: 'grep', Read: 'read' }
 for (const tool of EDIT_TOOLS) TOOL_JOB[tool] = 'edit'
 
 /**
- * The dedicated tool's job a Bash command did, or null. An edit is an
- * in-place `sed`/`perl` or a python script that writes, naming at least one
- * path outside /tmp: scratch output is no edit, and a target held in a shell
- * variable (`"$F"`) is not seen, so edits undercount.
+ * The dedicated tool's job a Bash command did, or null. An edit is a write to
+ * a path with a directory outside /tmp: an in-place `sed`/`perl` or a `tee` at
+ * the head of a segment, a `>`/`>>` redirect, or a python `open(…, 'w')` /
+ * `.write_text`. Scratch output is no edit, and a target held in a shell
+ * variable (`"$F"`) or computed by the script is not seen, so edits undercount.
  */
 export function bashJob(command: string): Job | null {
-  if (IN_PLACE_EDIT_RE.test(command) || (PYTHON_RE.test(command) && PYTHON_WRITE_RE.test(command))) {
-    const paths = command.split(ARG_SPLIT_RE).filter(token => PATH_TOKEN_RE.test(token))
-    if (paths.some(path => !path.startsWith('/tmp/'))) return 'edit'
-  }
+  if (writtenPaths(command).some(path => PATH_TOKEN_RE.test(path) && !path.startsWith('/tmp/'))) return 'edit'
   const head = stripLeadingCd(command.trim()).replace(ENV_PREFIX_RE, '')
   if (GREP_HEAD_RE.test(head)) return 'grep'
   if (READ_HEAD_RE.test(head)) return 'read'
   return null
+}
+
+/** What the command writes to: the arguments of an in-place edit or a `tee`, redirect targets, python write targets. */
+function writtenPaths(command: string): string[] {
+  const targets: string[] = []
+  for (const raw of command.split(SEGMENT_SPLIT_RE)) {
+    const segment = stripLeadingCd(raw.trim()).replace(ENV_PREFIX_RE, '').replace(XARGS_PREFIX_RE, '')
+    if (IN_PLACE_EDIT_RE.test(segment) || TEE_HEAD_RE.test(segment)) targets.push(...segment.split(ARG_SPLIT_RE))
+  }
+  for (const m of command.matchAll(WRITE_REDIRECT_RE)) targets.push(m[2]!)
+  if (PYTHON_RE.test(command)) {
+    const held = new Map([...command.matchAll(PY_ASSIGN_RE)].map(m => [m[1]!, m[3]!] as const))
+    for (const m of command.matchAll(PY_OPEN_WRITE_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')
+    for (const m of command.matchAll(PY_WRITE_PATH_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')
+  }
+  return targets
 }
 
 export function bashShareReport(calls: readonly Call[]) {

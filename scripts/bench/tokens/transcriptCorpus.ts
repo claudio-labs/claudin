@@ -208,14 +208,15 @@ export function padLeft(s: string, n: number): string {
  * A leading `cd <dir> &&` or `cd <dir>;` is navigation, not the command being
  * measured; a quoted dir included. Until 2026-12-09 the feature-usage census
  * stripped only `cd <dir> &&`, and filed `cd <dir>; …` under the head `cd` —
- * the top head of that week's window (192 commands, 815K).
+ * the top head of 2026-12-02..09 over claudin and ferrous-dns (287 commands,
+ * 1,041K).
  */
 export const LEADING_CD_RE = /^cd\s+(?:'[^']*'|"[^"]*"|[^\s;&|]+)\s*(?:&&|;)\s*/
 
 /** The command with every leading `cd` stripped. */
 export function stripLeadingCd(command: string): string {
   let rest = command
-  for (let next = rest.replace(LEADING_CD_RE, ''); next !== rest; next = rest.replace(LEADING_CD_RE, '')) rest = next
+  while (LEADING_CD_RE.test(rest)) rest = rest.replace(LEADING_CD_RE, '')
   return rest
 }
 
