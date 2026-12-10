@@ -21,6 +21,11 @@
  *   - WaitFor — why each wait ended, the runs of back-to-back waits (each call
  *     past the first is one more request) and the ones after a timeout, CI
  *     polls, and the `timeout_s` asked for.
+ *   - Bash share per session — of the grep, file-read and edit work in each
+ *     main-thread session, how much went through Bash rather than Grep, Read
+ *     and Edit/Patch/Write. Two sessions of 2026-12-02..09 did 85% and 43% of
+ *     their greps and 55% and 46% of their edits through Bash, and finding
+ *     them took a walk over --dump.
  *
  * Same walk discipline as session-census.ts: recurses into
  * `<session>/subagents/`, dedupes tool uses by id (a fork mirrors its parent's
@@ -51,6 +56,7 @@ import {
   padLeft,
   pct,
   projectDirs,
+  stripLeadingCd,
   transcriptFiles,
   type Block,
 } from './transcriptCorpus.js'
@@ -232,14 +238,13 @@ const REWRITTEN_TAG_RE = /^<bash-output-rewritten([^>]*)>/
 const PERSISTED_RE = /^<persisted-output/
 const ATTR_RE = /(\w+)="([^"]*)"/g
 const OMITTED_RE = /…(\d+) lines omitted…/g
-const CD_PREFIX_RE = /^cd\s+\S+\s*&&\s*/
 const ENV_PREFIX_RE = /^(?:\w+=(?:"[^"]*"|'[^']*'|\S*)\s*;?\s*)+/
 const SHAPE_RE = /\s(\|\|?|&&|;)\s/
 const TWO_TOKEN_HEADS = new Set(['bun', 'npm', 'npx', 'pnpm', 'yarn', 'git', 'gh', 'docker', 'cargo', 'go', 'python', 'python3'])
 const LISTING_HEADS = new Set(['ls', 'find', 'tree', 'du', 'wc'])
 
 function commandHead(command: string): string {
-  const c = command.trim().replace(CD_PREFIX_RE, '').replace(ENV_PREFIX_RE, '')
+  const c = stripLeadingCd(command.trim()).replace(ENV_PREFIX_RE, '')
   const toks = c.split(/\s+/)
   const first = toks[0] ?? ''
   if (TWO_TOKEN_HEADS.has(first) && toks[1] && !toks[1].startsWith('-')) return `${first} ${toks[1]}`
@@ -318,7 +323,7 @@ export function bashReport(calls: Call[]) {
   for (const c of ran) {
     const command = String(c.input.command ?? '')
     const head = commandHead(command)
-    const compound = SHAPE_RE.test(command.replace(CD_PREFIX_RE, ''))
+    const compound = SHAPE_RE.test(stripLeadingCd(command.trim()))
     const text = c.text
     const fm = FILTERED_TAG_RE.exec(text)
     if (fm) {
@@ -667,6 +672,8 @@ const READ_OUTLINE_LINES_RE = /^<system-reminder>\n[^\n]*?\((\d+) lines\)/
 // A batch Read's result: one `==> path <==` line ahead of each file's section.
 const BATCH_SECTION_RE = /^==> .+? <==$/m
 const SECTION_EDGE_RE = /^\n+|\n+$/g
+// `apply_patch` is the patch tool's wire name before 2026-09-24.
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'apply_patch', 'Patch'])
 
 function readShape(input: Block): string {
   if (input.symbol !== undefined) return 'symbol'
@@ -776,8 +783,7 @@ export function readReport(calls: Call[]) {
   let readAfterEditChars = 0
   const editedAt = new Map<string, number[]>() // `${file}\u0000${path}` → seq of each write
   for (const c of calls) {
-    // `apply_patch` is the patch tool's wire name before 2026-09-24.
-    if (c.tool !== 'Edit' && c.tool !== 'Write' && c.tool !== 'apply_patch' && c.tool !== 'Patch') continue
+    if (!EDIT_TOOLS.has(c.tool)) continue
     const paths: string[] = []
     if (typeof c.input.file_path === 'string') paths.push(c.input.file_path)
     if (typeof c.input.patchText === 'string') {
@@ -1025,6 +1031,132 @@ export function overview(calls: Call[]) {
 }
 
 // ---------------------------------------------------------------------------
+// Bash share per session
+// ---------------------------------------------------------------------------
+
+/** A session gets its own row from this many main-thread calls; the totals count every one. */
+const SHARE_MIN_CALLS = 100
+const GREP_HEAD_RE = /^(?:grep|rg)\b/
+const READ_HEAD_RE = /^(?:sed\s+-n|cat|head|tail)\b/
+const SEGMENT_SPLIT_RE = /\|\|?|&&|;|\n/
+const XARGS_PREFIX_RE = /^xargs(?:\s+-\S+)*\s+/
+/**
+ * `sed -i`, `sed -E -i.bak`, `sed --in-place`, `perl -pi`, `perl -0pi`, at the
+ * head of a segment; not `perl -Ilib`, whose `-I` names an include dir.
+ */
+const IN_PLACE_EDIT_RE = /^(?:sed|perl)\s(?:.*\s)?(?:-[a-zA-HJ-Z0-9]*i\S*|--in-place\S*)(?:\s|$)/
+const TEE_HEAD_RE = /^tee\s/
+/** `<<EOF`, `<<-'EOF'`, `<< "EOF"`; not a `<<<` here-string. */
+const HEREDOC_START_RE = /(?<!<)<<(?!<)-?\s*(['"]?)([A-Za-z_][\w-]*)\1/
+const QUOTED_RE = /'[^']*'|"(?:[^"\\]|\\.)*"/g
+const SHELL_META_RE = /[;|&<>\n]/g
+/** `> path`, `>> path`; not `2>` or `&>`, which carry a stream elsewhere. */
+const WRITE_REDIRECT_RE = /(?<![\d&<>])>>?\s*(['"]?)([^\s'";|&<>()]+)\1/g
+const PYTHON_RE = /\bpython3?\b/
+/** `open('a/b.py', 'w')` or `open(p, 'a', encoding=…)`: the path literal, or the name holding it. */
+const PY_OPEN_WRITE_RE = /open\(\s*(?:(['"])([^'"]+)\1|(\w+))\s*,\s*(['"])[wax]b?\+?\4/g
+/** `Path('a/b.md').write_text(…)` or `p.write_text(…)`. */
+const PY_WRITE_PATH_RE = /(?:Path\(\s*(['"])([^'"]+)\1\s*\)|\b(\w+))\.write_(?:text|bytes)\(/g
+/** `p = 'a/b.py'`, `p = Path('a/b.py')`: what a name the script writes through holds. */
+const PY_ASSIGN_RE = /\b(\w+)\s*=\s*(?:Path\(\s*)?(['"])([^'"]+)\2/g
+const ARG_SPLIT_RE = /[\s'"=(),;]+/
+/** A path with a directory and an extension: `src/a.ts`, `/tmp/x.json` — not a sed script, not `json.dumps`. */
+const PATH_TOKEN_RE = /^(?:~?\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)+\.[A-Za-z0-9]{1,8}$/
+
+type Job = 'grep' | 'read' | 'edit'
+type JobCounts = { bash: number; tool: number }
+type ShareRow = { session: string; calls: number } & Record<Job, JobCounts>
+
+const TOOL_JOB: Record<string, Job> = { Grep: 'grep', Read: 'read' }
+for (const tool of EDIT_TOOLS) TOOL_JOB[tool] = 'edit'
+
+/**
+ * The dedicated tool's job a Bash command did, or null. An edit is a write to
+ * a path with a directory outside /tmp — the Write tool's job: an in-place
+ * `sed`/`perl` or a `tee` at the head of a segment, a `>`/`>>` redirect (a log
+ * written into the repo included), or a python `open(…, 'w')` /
+ * `.write_text`. Scratch output is no edit. The count is an approximation:
+ * a target held in a shell variable, computed by a script, globbed, named
+ * without a directory or under `~/` is not seen, and neither are
+ * `find -exec sed -i`, `cp`, `mv`, `git apply` or `patch`.
+ */
+export function bashJob(command: string): Job | null {
+  if (writtenPaths(command).some(path => PATH_TOKEN_RE.test(path) && !path.startsWith('/tmp/'))) return 'edit'
+  const head = stripLeadingCd(command.trim()).replace(ENV_PREFIX_RE, '')
+  if (GREP_HEAD_RE.test(head)) return 'grep'
+  if (READ_HEAD_RE.test(head)) return 'read'
+  return null
+}
+
+/**
+ * What the command writes to: the arguments of an in-place edit or a `tee`,
+ * redirect targets, python write targets. Segments and redirects are read
+ * with the shell metacharacters inside quotes turned to spaces and the heredoc
+ * bodies dropped, so a `;` inside a sed script splits nothing and a `->` in a
+ * commit message redirects nothing, while a quoted path stays a path; the
+ * python targets are read from the whole text, heredoc included.
+ */
+function writtenPaths(command: string): string[] {
+  const targets: string[] = []
+  const shell = unquotedShell(command)
+  for (const raw of shell.split(SEGMENT_SPLIT_RE)) {
+    const segment = stripLeadingCd(raw.trim()).replace(ENV_PREFIX_RE, '').replace(XARGS_PREFIX_RE, '')
+    if (IN_PLACE_EDIT_RE.test(segment) || TEE_HEAD_RE.test(segment)) targets.push(...segment.split(ARG_SPLIT_RE))
+  }
+  for (const m of shell.matchAll(WRITE_REDIRECT_RE)) targets.push(m[2]!)
+  if (PYTHON_RE.test(command)) {
+    const held = new Map([...command.matchAll(PY_ASSIGN_RE)].map(m => [m[1]!, m[3]!] as const))
+    for (const m of command.matchAll(PY_OPEN_WRITE_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')
+    for (const m of command.matchAll(PY_WRITE_PATH_RE)) targets.push(m[2] ?? held.get(m[3]!) ?? '')
+  }
+  return targets
+}
+
+/** The command with every heredoc body dropped and the metacharacters inside quotes turned to spaces. */
+function unquotedShell(command: string): string {
+  const kept: string[] = []
+  let heredocEnd: string | null = null
+  for (const line of command.split('\n')) {
+    if (heredocEnd !== null) {
+      if (line.trim() === heredocEnd) heredocEnd = null
+      continue
+    }
+    kept.push(line)
+    heredocEnd = HEREDOC_START_RE.exec(line)?.[2] ?? null
+  }
+  return kept.join('\n').replace(QUOTED_RE, quoted => quoted.replace(SHELL_META_RE, ' '))
+}
+
+export function bashShareReport(calls: readonly Call[]) {
+  const noJobs = (): Record<Job, JobCounts> => ({
+    grep: { bash: 0, tool: 0 },
+    read: { bash: 0, tool: 0 },
+    edit: { bash: 0, tool: 0 },
+  })
+  const bySession = new Map<string, ShareRow>()
+  for (const c of calls) {
+    if (c.sub) continue
+    const row = bySession.get(c.session) ?? { session: c.session, calls: 0, ...noJobs() }
+    bySession.set(c.session, row)
+    row.calls++
+    const job = c.tool === 'Bash' ? bashJob(String(c.input.command ?? '')) : TOOL_JOB[c.tool]
+    if (job) row[job][c.tool === 'Bash' ? 'bash' : 'tool']++
+  }
+  const totals = { sessions: bySession.size, calls: 0, ...noJobs() }
+  for (const row of bySession.values()) {
+    totals.calls += row.calls
+    for (const job of ['grep', 'read', 'edit'] as const) {
+      totals[job].bash += row[job].bash
+      totals[job].tool += row[job].tool
+    }
+  }
+  return {
+    sessions: [...bySession.values()].filter(row => row.calls >= SHARE_MIN_CALLS).sort((a, b) => b.calls - a.calls),
+    totals,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Print
 // ---------------------------------------------------------------------------
 
@@ -1170,6 +1302,19 @@ export function printSymbols(o: ReturnType<typeof overview>, g: ReturnType<typeo
   )
 }
 
+export function printBashShare(s: ReturnType<typeof bashShareReport>): void {
+  console.log('\n== Bash share per session ==')
+  console.log(
+    `  main-thread sessions with ≥${SHARE_MIN_CALLS} calls; approximate: an edit is a write to a path with a directory outside /tmp (sed/perl -i, tee, >, a python write); globbed, bare or ~/ targets, shell variables, find -exec, cp, mv and git apply are not seen`,
+  )
+  const share = ({ bash, tool }: JobCounts): string =>
+    pad(`${bash + tool === 0 ? 0 : Math.round((100 * bash) / (bash + tool))}% of ${bash + tool}`, 12)
+  const line = (label: string, calls: number, row: Record<Job, JobCounts>): string =>
+    `  ${pad(label, 10)} ${padLeft(String(calls), 6)}   grep ${share(row.grep)} read ${share(row.read)} edit ${share(row.edit)}`.trimEnd()
+  for (const row of s.sessions) console.log(line(row.session.slice(0, 8), row.calls, row))
+  console.log(line('all main', s.totals.calls, s.totals))
+}
+
 // ---------------------------------------------------------------------------
 // Dump
 // ---------------------------------------------------------------------------
@@ -1237,8 +1382,9 @@ function main(): void {
   const g = grepReport(calls)
   const r = readReport(calls)
   const w = waitReport(calls)
+  const s = bashShareReport(calls)
   if (args.json) {
-    console.log(JSON.stringify({ overview: o, bash: b, grep: g, read: r, wait: w }, null, 2))
+    console.log(JSON.stringify({ overview: o, bash: b, grep: g, read: r, wait: w, bashShare: s }, null, 2))
     return
   }
   console.log(`window=${args.since}..${args.until} files scanned=${files.length} excluded sessions=${[...args.exclude].join(',') || '(none)'}`)
@@ -1248,6 +1394,7 @@ function main(): void {
   printRead(r)
   printWait(w)
   printSymbols(o, g, r)
+  printBashShare(s)
 }
 
 if (import.meta.main) main()

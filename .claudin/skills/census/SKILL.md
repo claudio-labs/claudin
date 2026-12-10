@@ -35,10 +35,14 @@ eight runs beside it in the response were skipped).
      answers whether the Bash filter's cuts cost re-runs, and which cut shapes
      the read lane would now pass.
    - `bun scripts/bench/tokens/session-census.ts --since=$since --project=<slug>`
-     answers the spend, the cache drops and the tool errors.
+     answers the spend, the cache drops and the tool errors. Each drop carries
+     its gap and what its turn's `[Cache:]` line named; `unnamed` on a main
+     thread is the one to look into. `no cache lines` is a transcript that
+     writes none (headless `-p`, or `showCacheStats` off), not a finding.
    - `bun scripts/bench/tokens/feature-usage-census.ts --since=$since --exclude=… --project=<slug>`,
      answers how Grep and Read were shaped, the Grep globs with a `/` that came
-     back empty, and the WaitFor re-polls.
+     back empty, the WaitFor re-polls, and how much grep, read and edit work
+     each main session did through Bash instead of Grep, Read and Edit/Patch.
 
    Both walk one project: run them once for each project on request-census's
    `projects:` line, with the matching directory under `~/.claudin/projects/`
@@ -60,6 +64,7 @@ eight runs beside it in the response were skipped).
    - mergeable requests;
    - Bash cuts and what followed them;
    - WaitFor re-polls and empty slash-glob Greps;
+   - the Bash share of grep, read and edit, per session and in total;
    - tool errors;
    - cache.
 

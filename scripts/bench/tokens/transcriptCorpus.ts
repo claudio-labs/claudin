@@ -204,6 +204,22 @@ export function padLeft(s: string, n: number): string {
   return s.length >= n ? s : ' '.repeat(n - s.length) + s
 }
 
+/**
+ * A leading `cd <dir> &&` or `cd <dir>;` is navigation, not the command being
+ * measured; a quoted dir included. Until 2026-12-09 the feature-usage census
+ * stripped only `cd <dir> &&`, and filed `cd <dir>; …` under the head `cd` —
+ * the top head of 2026-12-02..09 over claudin and ferrous-dns (287 commands,
+ * 1,041K).
+ */
+export const LEADING_CD_RE = /^cd\s+(?:'[^']*'|"[^"]*"|[^\s;&|]+)\s*(?:&&|;)\s*/
+
+/** The command with every leading `cd` stripped. */
+export function stripLeadingCd(command: string): string {
+  let rest = command
+  while (LEADING_CD_RE.test(rest)) rest = rest.replace(LEADING_CD_RE, '')
+  return rest
+}
+
 // ---------------------------------------------------------------------------
 // Bash replay corpus — shape and location
 // ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { dirname, join } from 'path'
 import { REPO_ROOT } from '../../repoRoot.js'
 import {
   type Call,
+  bashJob,
   bashReport,
   grepReport,
   overview,
@@ -786,5 +787,200 @@ describe('walk and the script over synthetic transcripts', () => {
       ['Edit', 's2', false, false, 'ok'],
     ])
     expect(rows[0]).toMatchObject({ project: '-proj', input: { file_path: '/repo/a.ts' }, chars: 4, cwd: '/repo' })
+  })
+})
+
+// A of the 2026-12-02..09 census: which sessions did grep, reads and edits
+// through Bash took an ad-hoc walk over --dump (ee02c51e: grep 85%, edits
+// 55%; edits via Bash went from 5% in November to 22% in December). Each
+// `census 12-09 A` test is red on main.
+describe('census 12-09 A: the Bash share of grep, read and edit per main session', () => {
+  const SCRIPT = join(import.meta.dir, 'feature-usage-census.ts')
+  const noon = new Date(2026, 11, 4, 12).toISOString()
+  const says = (id: string, name: string, input: Record<string, unknown>) => ({
+    type: 'assistant',
+    timestamp: noon,
+    message: { content: [{ type: 'tool_use', id, name, input }] },
+  })
+  const answers = (id: string) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } })
+  let root = ''
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'feature-usage-census-share-'))
+    const big: unknown[] = []
+    let n = 0
+    const add = (name: string, input: Record<string, unknown>) => {
+      const id = `t${n++}`
+      big.push(says(id, name, input), answers(id))
+    }
+    // grep: 3 through Bash (one behind `cd X &&`, one behind a quoted `cd X;`), 1 Grep
+    add('Bash', { command: 'grep -rn foo src' })
+    add('Bash', { command: 'cd crates/infra && rg bar' })
+    add('Bash', { command: "cd 'a b'; grep -n x f.rs" })
+    add('Grep', { pattern: 'x' })
+    // reads: 1 through Bash, 3 Read
+    add('Bash', { command: "sed -n '10,40p' src/a.ts" })
+    for (let i = 0; i < 3; i++) add('Read', { file_path: `/repo/r${i}.ts` })
+    // edits: sed -i and a python write on repo files count; a python write to /tmp
+    // and a write through a shell variable do not
+    add('Bash', { command: "sed -i 's/a/b/' src/a.ts" })
+    add('Bash', { command: "python3 - <<'EOF'\np='crates/x.rs'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nEOF" })
+    add('Bash', { command: "python3 - <<'EOF'\nopen('/tmp/out.json','w').write('{}')\nEOF" })
+    add('Bash', { command: `sed -i 's/a/b/' "$F"` })
+    add('Edit', { file_path: '/repo/a.ts' })
+    add('Patch', { patchText: '*** Begin Patch' })
+    add('Write', { file_path: '/repo/b.ts' })
+    while (n < 120) add('Bash', { command: 'bun test' })
+    const small: unknown[] = []
+    for (let i = 0; i < 5; i++) small.push(says(`s${i}`, 'Bash', { command: 'grep x y' }), answers(`s${i}`))
+    // A sub-agent of the big session: its calls are not the main thread's.
+    const fork: unknown[] = []
+    for (let i = 0; i < 3; i++) fork.push(says(`f${i}`, 'Bash', { command: 'grep z w' }), answers(`f${i}`))
+    for (const [name, recs, hour] of [
+      ['big', big, 13],
+      ['small', small, 14],
+      ['big/subagents/agent-a', fork, 12],
+    ] as const) {
+      const path = join(root, 'projects', '-proj', `${name}.jsonl`)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
+      utimesSync(path, new Date(2026, 11, 4, hour), new Date(2026, 11, 4, hour))
+    }
+  })
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const run = (...args: string[]) =>
+    Bun.spawnSync([process.execPath, SCRIPT, '--project=-proj', '--since=2026-12-04', '--until=2026-12-04', ...args], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, CLAUDIN_CONFIG_DIR: root },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+
+  test('census 12-09 A: --json carries bashShare, one row per main session of 100+ calls, and the totals', () => {
+    const r = run('--json')
+    expect(r.stderr.toString()).toBe('')
+    expect(r.exitCode).toBe(0)
+    const share = (JSON.parse(r.stdout.toString()) as { bashShare?: unknown }).bashShare
+    expect(share).toEqual({
+      sessions: [{ session: 'big', calls: 120, grep: { bash: 3, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 3 } }],
+      // The small session is below the row floor and still in the totals.
+      totals: { sessions: 2, calls: 125, grep: { bash: 8, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 3 } },
+    })
+  })
+
+  test('census 12-09 A: the text report prints the section', () => {
+    const out = run().stdout.toString()
+    expect(out).toContain('== Bash share per session ==')
+    expect(out).toMatch(/big\s+120\s+grep 75% of 4\s+read 25% of 4\s+edit 40% of 5/)
+    expect(out).toMatch(/all main\s+125\s+grep 89% of 9\s+read 25% of 4\s+edit 40% of 5/)
+  })
+})
+
+// The head tables stripped only `cd X &&`: `cd X; …` and a quoted `cd` path
+// were counted under `cd`, the top head of the 12-02..09 window (287 commands,
+// 1,041K over claudin and ferrous-dns).
+describe('census 12-09 A: the head tables strip every leading cd', () => {
+  test('census 12-09 A: `cd X; grep` and `cd \'a b\' && cat` count under grep and cat, as atomic commands', () => {
+    const b = bashReport([call('Bash', { command: 'cd /repo/crates; grep -rn x .' }, 'x'.repeat(1500)), call('Bash', { command: "cd '/a b' && cat f" }, 'y')])
+    expect(b.rawHeads).toEqual([
+      ['grep', { n: 1, chars: 1500, big: 1, compound: 0 }],
+      ['cat', { n: 1, chars: 1, big: 0, compound: 0 }],
+    ])
+  })
+
+  test('control: `cd X && ls` was already counted under ls', () => {
+    const b = bashReport([call('Bash', { command: 'cd /repo && ls' }, 'z')])
+    expect(b.rawHeads.map(([head]) => head)).toEqual(['ls'])
+  })
+})
+
+describe('bashJob: which dedicated tool a Bash command stood in for', () => {
+  test.each([
+    ['grep -rn foo src', 'grep'],
+    ['rg -n bar crates', 'grep'],
+    ['cd a && cd b; grep x f', 'grep'],
+    ['FOO=1 grep x f', 'grep'],
+    ["sed -n '1,40p' src/a.ts", 'read'],
+    ["cd '/a b'; tail -n 20 logs/x.log", 'read'],
+    ['head -5 README.md', 'read'],
+    ["sed -i 's/a/b/' src/a.ts", 'edit'],
+    ["sed -E -i 's/a/b/g' src/a.ts", 'edit'],
+    ["sed -i.bak 's/a/b/' src/a.ts", 'edit'],
+    ["perl -pi -e 's/a/b/' lib/x.pm", 'edit'],
+    ["grep -rl foo src | xargs sed -i 's/foo/bar/' src/a.ts", 'edit'],
+    ["python3 - <<'EOF'\nfrom pathlib import Path\nPath('docs/x.md').write_text('y')\nEOF", 'edit'],
+    ["python3 - <<'EOF'\np='crates/x.rs'\nopen(p,'a').write('z')\nEOF", 'edit'],
+  ] as const)('%s → %s', (command, job) => {
+    expect(bashJob(command)).toBe(job)
+  })
+
+  test.each([
+    // scratch output and a target the census cannot see are no edit
+    "python3 - <<'EOF'\nimport json\nopen('/tmp/out.json','w').write(json.dumps({}))\nEOF",
+    `sed -i 's/a/b/' "$F"`,
+    // a sed script is no path, and a python that only reads writes nothing
+    "sed -i 's/src.a/b/g'",
+    "python3 - <<'EOF'\nprint(open('src/a.ts').read())\nEOF",
+    'git grep -n foo',
+    'ls src',
+    'bun test',
+  ])('%s → null', command => {
+    expect(bashJob(command)).toBeNull()
+  })
+})
+
+// The 12-09 review round: an edit was looked for anywhere in the command and
+// in any path it named, and a write through a redirect was a read.
+describe('review 12-09: bashJob finds the edit the command makes', () => {
+  test.each([
+    ["cat > src/a.ts <<'EOF'\nexport const x = 1\nEOF", 'edit'],
+    ["cat <<'EOF' > src/a.ts\nx\nEOF", 'edit'],
+    ["tee docs/notes.md <<'EOF'\nx\nEOF", 'edit'],
+    ["cat <<'EOF' | tee -a docs/notes.md\nx\nEOF", 'edit'],
+    ["python3 - <<'EOF'\np='src/a.ts'\ns=open(p).read()\nopen('src/a.ts','w',encoding='utf-8').write(s)\nEOF", 'edit'],
+    ["perl -0pi -e 's/a/b/' lib/x.pm", 'edit'],
+    ["sed --in-place 's/a/b/' src/a.ts", 'edit'],
+    // a grep FOR the text of an edit is a grep
+    ['rg -n "sed -i" scripts/bench/tokens/feature-usage-census.ts', 'grep'],
+    ['grep -rn "open(p, \'w\')" scripts', 'grep'],
+    // a read whose output goes to scratch is a read
+    ['cat src/a.ts > /tmp/copy.ts', 'read'],
+  ] as const)('%s → %s', (command, job) => {
+    expect(bashJob(command)).toBe(job)
+  })
+
+  test('review 12-09: a python script that reads repo files and writes only to /tmp is no edit', () => {
+    // The census's own ad-hoc analyses: they read transcripts, write scratch.
+    expect(
+      bashJob(`python3 -c "import json; rows=open('/home/u/.claudin/projects/p/s.jsonl').read(); open('/tmp/out.json','w').write(rows)"`),
+    ).toBeNull()
+    expect(bashJob("python3 - <<'EOF'\nsrc=open('src/a.ts').read()\nopen('/tmp/a.ts','w').write(src)\nEOF")).toBeNull()
+    expect(bashJob("python3 - <<'EOF'\nprint(open('src/a.ts', 'r').read())\nEOF")).toBeNull()
+  })
+})
+
+// The second 12-09 review round: segments were split inside quoted scripts,
+// and a `>` inside quotes was read as a redirect.
+describe('review2 12-09: quoted text is not a segment or a redirect', () => {
+  test.each([
+    ["sed -i 's/a/b/; s/c/d/' src/a.ts", 'edit'],
+    ["sed -i 's/foo\\|bar/baz/g' src/a.ts", 'edit'],
+    ["perl -pi -e 's/a/b/g; s/c/d/g' lib/x.pm", 'edit'],
+    ["sed -i '/^import/d\n/^export/d' src/a.ts", 'edit'],
+    ['git commit -m "move helper -> src/shared/fs/path.ts"', null],
+    ['grep -rn "x > src/a/b.ts" docs', 'grep'],
+    // perl's -I names an include dir, not an in-place edit
+    ['perl -Ilib t/x.pl', null],
+    // a quoted target is still a path
+    ['sed -i \'s/a/b/\' "src/a b/x.ts"', 'edit'],
+    ['echo x > "src/a.ts"', 'edit'],
+    // a heredoc body is not shell: its `>` writes nothing
+    ["python3 - <<'EOF'\nprint(1) if a > b/c.py else 0\nEOF", null],
+  ] as const)('%s → %s', (command, job) => {
+    expect(bashJob(command)).toBe(job)
   })
 })
