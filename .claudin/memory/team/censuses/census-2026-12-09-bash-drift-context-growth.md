@@ -31,9 +31,10 @@ $368.74, ferrous-dns $260.78, the rest $25). Baseline: [[census-2026-12-01-bashf
   nothing named on the line.
 
 **Tool shape:**
-- Bash's share of each job (10-31 in brackets): grep 543 of 1,881 = 29% (29%), file read 408 of
-  2,388 = 17% (15%), find/ls 86 of 176 = 49% (64%), edits ≈324 `sed -i` + python heredoc writes
-  against 916 Edit/Patch/Write = 26% (10%).
+- Bash's share of each job (10-31 in brackets), all threads, from the ad-hoc walk over `--dump`:
+  grep 543 of 1,881 = 29% (29%), file read 408 of 2,388 = 17% (15%), find/ls 86 of 176 = 49% (64%),
+  edits ≈324 `sed -i` + python heredoc writes against 916 Edit/Patch/Write = 26% (10%). The
+  script's `all main` row (below) counts main threads only, so its denominators are smaller.
 - The edit drift is two sessions: ee02c51e (ferrous-dns, 846 min) and 81712bc3 (claudin) hold 281
   of the 324. Without them it is ~6%. In ee02c51e Grep went unused for 5.5 h after a 16K
   auto-pivot to symbols at 15:54. Other long sessions (77454ac9, 7a6667d0) stayed at 1–14%.
@@ -55,30 +56,45 @@ $368.74, ferrous-dns $260.78, the rest $25). Baseline: [[census-2026-12-01-bashf
   shape after 12-01's E3.
 - An explicit `view: 'outline'` on a 154k-token JSON (no outline language) returned the generic
   token-cap refusal rather than the head/tail preview a vanilla Read gives such a file.
-- In ee02c51e, `true` and `df -h /tmp` returned a bare `Exit code 1` three times running, while
-  a bench was filling the scratchpad tmpfs. After the model deleted files, the commands ran again.
-  The tool said nothing about why.
+- Bash returned a bare `Exit code 1` for `true` while the tmpfs was full:
+  [[bash-silent-exit-1-when-tmp-full]].
 
 **Fixed on `fix/census-2026-12-09` (2026-12-09, plan `sequential-churning-cherny.md`).** The
-user picked these four. Every finding was reproduced red on main first (23 tests, controls green),
-and the break-probe spec `census1209.json` has 28 probes, all red.
+user picked these four. Every finding was reproduced red on main first (23 tests, controls green).
+The break-probe spec `census1209.json` has 49 probes: 46 red, 3 green controls.
 - **F1:** a missing path under either memory dir now looks for the same name anywhere under
-  both (`sameNameInMemory`, step 1c of `missingPath.ts`). `MEMORY.md` is never guessed. Evidence it
-  pays: since 09-01, 7 of 10 hints were followed within 3 calls, and 124 of 136 unhinted misses
-  were followed by a search.
+  both. This is `sameNameInMemory`, step 2c of `missingPath.ts`, after the same-directory guesses
+  2 and 2b. The walk goes one level at a time, each directory once by realpath, depth ≤4 and
+  ≤5,000 entries. `MEMORY.md` is never guessed. Evidence it pays: since 09-01, 7 of 10 hints were
+  followed within 3 calls, and 124 of 136 unhinted misses were followed by a search.
 - **F2:** `view: 'outline'` on a file with no outline language gets the vanilla head+tail preview,
   and its reminder names `view='outline'`. A small file returns whole with a note. After 95 vanilla
-  previews only 3 asked `view: 'full'`.
+  previews only 3 asked `view: 'full'`. Rejected by the user: a JSON outline language (top-level
+  keys), because it would also turn the 29 vanilla `.json` previews since 09-01 into outlines.
 - **A:** `feature-usage-census.ts` prints `== Bash share per session ==` (main sessions ≥100 calls,
-  plus totals; `--json` key `bashShare`). Over this window: ee02c51e grep 85% / edit 59%,
-  81712bc3 43% / 48%, all main edits 26% of 1,124. It now strips every leading `cd` (`;` and quoted
+  plus totals; `--json` key `bashShare`). An edit is a write to a path with a directory outside
+  /tmp: an in-place sed/perl or a tee at the head of a segment, a `>` redirect, or a python write
+  target. Over this window: ee02c51e grep 85% / edit 53%, 81712bc3 43% / 46%, all main edits 23%
+  of 1,084. It now strips every leading `cd` (`;` and quoted
   dirs too), so **head-table rows before 12-09 are not comparable on `cd`**: the raw `cd` row (287
   commands, 1,041K) went to grep, sed, git show, cat and the other real heads.
 - **B:** `session-census.ts` ends each drop line with `gap Nm  <reason>`. The reason is what the
-  turn's `[Cache:]` line named, verbatim, or `unnamed`, or `sub-agent`. Over this window only
+  drop's own turn's `[Cache:]` line named, verbatim, or `unnamed`, or `sub-agent`. A turn opens where
+  the user records' `promptId` changes; an aborted turn writes no line. Over this window only
   3c4bf0bf (17.6 min, read 0) is `unnamed`.
 - **Left out on purpose:** the `/tmp`-full Bash message, an anchor-range Edit and context levers.
   `request-census.ts` and `cut-refetch-census.ts` keep their own `cd X &&`-only regex.
+
+**Review round (12-09: conventions, bugs, plan and numbers).** Six bugs survived a green suite and
+28 red probes. All were fixed with red tests first:
+- the memory walk (`readdir({recursive})`) ran forever on two symlink loops, and one loop threw ELOOP;
+- run from `$HOME`, the two memory roots were one dir, searched twice;
+- the memory step pre-empted the same-directory guesses;
+- a ranged `view:'outline'` claimed the whole file;
+- `bashJob` misread heredoc writes and a grep for the text `sed -i`;
+- an aborted turn's drop took the next turn's line.
+
+The test gaps the review named are pinned.
 
 **Checks for the next census:** the Bash share of edits per session (is the two-session drift
 recurring?), context p50/p90 against this window, `unnamed` drops on a main thread, Read misses
