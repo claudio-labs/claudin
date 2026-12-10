@@ -98,9 +98,10 @@ describe('F1 a memory file kept in another memory subdirectory', () => {
   })
 
   test('F1 control: a candidate the deny rules hide is never named', async () => {
+    // `//abs/path` is an absolute path in a rule; `/x` is relative to the settings dir.
     const denied = {
       ...perms,
-      alwaysDenyRules: { session: [`Read(${join(cwd, '.claudin/memory/ci-wait-quirks.md')})`] },
+      alwaysDenyRules: { cliArg: [`Read(/${join(cwd, '.claudin/memory/ci-wait-quirks.md')})`] },
     } as typeof perms
     expect(await hintFor(join(cwd, '.claudin/memory/private/ci-wait-quirks.md'), denied)).toBe('')
   })

@@ -12,6 +12,12 @@
  *     (`suggestPathUnderCwd`);
  *  1b. the same tail under the sibling config root — `~/.claudin/<tail>` for
  *     `<project root>/.claudin/<tail>` and back (`sameTailUnderSiblingRoot`);
+ *  1c. for a path under either memory dir, the same name anywhere under the
+ *     two of them (`sameNameInMemory`): `memory/private/X.md` for a file kept
+ *     at `memory/X.md`, `memory/team/X.md` for `memory/team/<subject>/X.md` —
+ *     10 misses since 2026-11-01 that 1b, keeping the tail, could not reach
+ *     (2026-12-09 census, F1). `MEMORY.md` is never guessed: every memory
+ *     dir has its own index;
  *  2. the same name with another extension in the same directory
  *     (`findSimilarFile`, a bare file name);
  *  2b. the path with one doubled segment collapsed (`.claudin/.claudin/` →
@@ -27,7 +33,7 @@
  * 3 and 4 name at most three paths, and more than three is no guess at all.
  * Only a path under the cwd gets them, and a listing that fails or runs past
  * its budget gives no hint: a hint is worth one call, never a stall.
- * 1b and 2b ask the filesystem about each candidate directly, because the project's
+ * 1b, 1c and 2b ask the filesystem directly, because the project's
  * `.gitignore` hides `/.claudin/memory/*` from the listing — the six misses
  * since 2026-11-27 were all memory files (2026-12-01 census, E3).
  *
@@ -47,6 +53,9 @@ import type { ToolPermissionContext } from 'src/tools/Tool.js'
 const MAX_GUESSES = 3
 const LISTING_TIMEOUT_MS = 3_000
 const TEST_FILE_RE = /\.(test|spec)\.[^.]+$/
+const MEMORY_INDEX_NAME = 'MEMORY.md'
+const MEMORY_WALK_MAX_DEPTH = 4
+const MEMORY_WALK_MAX_ENTRIES = 5_000
 
 /** Every file under `root`, absolute; [] when it cannot be listed in time. */
 export type ListFiles = (root: string) => Promise<string[]>
@@ -106,6 +115,7 @@ export async function missingPathHint(
   const guess =
     (underCwd && readable(underCwd) ? underCwd : undefined) ??
     (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??
+    (await sameNameInMemory(fullPath, readable)) ??
     (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??
     (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??
     (await likelyPaths(fullPath, listFiles, readable))
@@ -129,7 +139,7 @@ async function firstExisting(
  * the cwd: a Bash `cd sub` moves the cwd, and the project's `.claudin` stays.
  */
 function sameTailUnderSiblingRoot(fullPath: string): string[] {
-  const roots = [join(getProjectRoot(), '.claudin'), getClaudinConfigHomeDir()]
+  const roots = claudinRoots()
   const candidates: string[] = []
   for (const from of roots) {
     for (const to of roots) {
@@ -139,6 +149,44 @@ function sameTailUnderSiblingRoot(fullPath: string): string[] {
     }
   }
   return candidates
+}
+
+function claudinRoots(): string[] {
+  return [join(getProjectRoot(), '.claudin'), getClaudinConfigHomeDir()]
+}
+
+/**
+ * The memory dirs under both `.claudin` roots hold the same kinds of file in
+ * different subdirectories (`team/<subject>/`, a user's own `private/`), so a
+ * name guessed under one subdirectory is often a file under another, or under
+ * the other root.
+ */
+async function sameNameInMemory(
+  fullPath: string,
+  readable: (path: string) => boolean,
+): Promise<string | undefined> {
+  if (basename(fullPath) === MEMORY_INDEX_NAME) return undefined
+  const memoryRoots = claudinRoots().map(root => join(root, 'memory'))
+  if (!memoryRoots.some(root => fullPath.startsWith(root + sep))) return undefined
+  const found: string[] = []
+  for (const root of memoryRoots) {
+    found.push(...(await sameNameUnder(root, fullPath, listMemoryFiles)))
+  }
+  return nameGuesses(found.filter(readable))
+}
+
+/** Every entry under a memory dir, a few levels down; [] when it cannot be read. */
+async function listMemoryFiles(root: string): Promise<string[]> {
+  let entries: string[]
+  try {
+    entries = await readdir(root, { recursive: true })
+  } catch {
+    return []
+  }
+  return entries
+    .slice(0, MEMORY_WALK_MAX_ENTRIES)
+    .filter(entry => entry.split(sep).length <= MEMORY_WALK_MAX_DEPTH)
+    .map(entry => join(root, entry))
 }
 
 /** A path built by joining a root that already ends in a segment repeats it. */
