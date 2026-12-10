@@ -5,6 +5,7 @@ import { dirname, join } from 'path'
 import { REPO_ROOT } from '../../repoRoot.js'
 import {
   type Call,
+  bashJob,
   bashReport,
   grepReport,
   overview,
@@ -889,5 +890,40 @@ describe('census 12-09 A: the head tables strip every leading cd', () => {
   test('control: `cd X && ls` was already counted under ls', () => {
     const b = bashReport([call('Bash', { command: 'cd /repo && ls' }, 'z')])
     expect(b.rawHeads.map(([head]) => head)).toEqual(['ls'])
+  })
+})
+
+describe('bashJob: which dedicated tool a Bash command stood in for', () => {
+  test.each([
+    ['grep -rn foo src', 'grep'],
+    ['rg -n bar crates', 'grep'],
+    ['cd a && cd b; grep x f', 'grep'],
+    ['FOO=1 grep x f', 'grep'],
+    ["sed -n '1,40p' src/a.ts", 'read'],
+    ["cd '/a b'; tail -n 20 logs/x.log", 'read'],
+    ['head -5 README.md', 'read'],
+    ["sed -i 's/a/b/' src/a.ts", 'edit'],
+    ["sed -E -i 's/a/b/g' src/a.ts", 'edit'],
+    ["sed -i.bak 's/a/b/' src/a.ts", 'edit'],
+    ["perl -pi -e 's/a/b/' lib/x.pm", 'edit'],
+    ["grep -rl foo src | xargs sed -i 's/foo/bar/' src/a.ts", 'edit'],
+    ["python3 - <<'EOF'\nfrom pathlib import Path\nPath('docs/x.md').write_text('y')\nEOF", 'edit'],
+    ["python3 - <<'EOF'\np='crates/x.rs'\nopen(p,'a').write('z')\nEOF", 'edit'],
+  ] as const)('%s → %s', (command, job) => {
+    expect(bashJob(command)).toBe(job)
+  })
+
+  test.each([
+    // scratch output and a target the census cannot see are no edit
+    "python3 - <<'EOF'\nimport json\nopen('/tmp/out.json','w').write(json.dumps({}))\nEOF",
+    `sed -i 's/a/b/' "$F"`,
+    // a sed script is no path, and a python that only reads writes nothing
+    "sed -i 's/src.a/b/g'",
+    "python3 - <<'EOF'\nprint(open('src/a.ts').read())\nEOF",
+    'git grep -n foo',
+    'ls src',
+    'bun test',
+  ])('%s → null', command => {
+    expect(bashJob(command)).toBeNull()
   })
 })

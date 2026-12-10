@@ -76,6 +76,7 @@ import {
 import {
   CORPUS_PATH,
   type CorpusEntry,
+  LEADING_CD_RE,
   pad,
   padLeft,
   pct,
@@ -83,14 +84,6 @@ import {
 } from './transcriptCorpus.js'
 
 const WS_RE = /\s+/
-/**
- * A leading `cd <dir> &&` is navigation, not the command being measured.
- * Stripped textually rather than via `splitTopLevelSegments`, which returns null
- * for anything holding a pipe — and `cd x && grep … | head` is the single most
- * common shape in the corpus, so asking the splitter files 16% of the traffic
- * under the head `cd`.
- */
-const LEADING_CD_RE = /^cd\s+(?:'[^']*'|"[^"]*"|[^\s;&|]+)\s*(?:&&|;)\s*/
 /** The marker attributes the production filter left behind on an entry. */
 const MARKER_RE =
   /^<bash-output-(?:filtered|rewritten)(?:\s[^>]*)?>([\s\S]*)<\/bash-output-(?:filtered|rewritten)>$/
@@ -138,6 +131,10 @@ function classify(command: string): Gate {
 }
 
 function head(command: string): string {
+  // The leading `cd` is stripped textually rather than via
+  // `splitTopLevelSegments`, which returns null for anything holding a pipe —
+  // and `cd x && grep … | head` is the single most common shape in the corpus,
+  // so asking the splitter files 16% of the traffic under the head `cd`.
   let subject = canonicalizeForMatching(command)
   let stripped = subject.replace(LEADING_CD_RE, '')
   while (stripped !== subject) {

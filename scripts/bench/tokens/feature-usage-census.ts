@@ -21,6 +21,11 @@
  *   - WaitFor — why each wait ended, the runs of back-to-back waits (each call
  *     past the first is one more request) and the ones after a timeout, CI
  *     polls, and the `timeout_s` asked for.
+ *   - Bash share per session — of the grep, file-read and edit work in each
+ *     main-thread session, how much went through Bash rather than Grep, Read
+ *     and Edit/Patch/Write. Two sessions of 2026-12-02..09 did 84% and 43% of
+ *     their greps and 57% and 48% of their edits through Bash, and finding
+ *     them took a walk over --dump.
  *
  * Same walk discipline as session-census.ts: recurses into
  * `<session>/subagents/`, dedupes tool uses by id (a fork mirrors its parent's
@@ -51,6 +56,7 @@ import {
   padLeft,
   pct,
   projectDirs,
+  stripLeadingCd,
   transcriptFiles,
   type Block,
 } from './transcriptCorpus.js'
@@ -232,14 +238,13 @@ const REWRITTEN_TAG_RE = /^<bash-output-rewritten([^>]*)>/
 const PERSISTED_RE = /^<persisted-output/
 const ATTR_RE = /(\w+)="([^"]*)"/g
 const OMITTED_RE = /…(\d+) lines omitted…/g
-const CD_PREFIX_RE = /^cd\s+\S+\s*&&\s*/
 const ENV_PREFIX_RE = /^(?:\w+=(?:"[^"]*"|'[^']*'|\S*)\s*;?\s*)+/
 const SHAPE_RE = /\s(\|\|?|&&|;)\s/
 const TWO_TOKEN_HEADS = new Set(['bun', 'npm', 'npx', 'pnpm', 'yarn', 'git', 'gh', 'docker', 'cargo', 'go', 'python', 'python3'])
 const LISTING_HEADS = new Set(['ls', 'find', 'tree', 'du', 'wc'])
 
 function commandHead(command: string): string {
-  const c = command.trim().replace(CD_PREFIX_RE, '').replace(ENV_PREFIX_RE, '')
+  const c = stripLeadingCd(command.trim()).replace(ENV_PREFIX_RE, '')
   const toks = c.split(/\s+/)
   const first = toks[0] ?? ''
   if (TWO_TOKEN_HEADS.has(first) && toks[1] && !toks[1].startsWith('-')) return `${first} ${toks[1]}`
@@ -318,7 +323,7 @@ export function bashReport(calls: Call[]) {
   for (const c of ran) {
     const command = String(c.input.command ?? '')
     const head = commandHead(command)
-    const compound = SHAPE_RE.test(command.replace(CD_PREFIX_RE, ''))
+    const compound = SHAPE_RE.test(stripLeadingCd(command.trim()))
     const text = c.text
     const fm = FILTERED_TAG_RE.exec(text)
     if (fm) {
@@ -667,6 +672,8 @@ const READ_OUTLINE_LINES_RE = /^<system-reminder>\n[^\n]*?\((\d+) lines\)/
 // A batch Read's result: one `==> path <==` line ahead of each file's section.
 const BATCH_SECTION_RE = /^==> .+? <==$/m
 const SECTION_EDGE_RE = /^\n+|\n+$/g
+// `apply_patch` is the patch tool's wire name before 2026-09-24.
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'apply_patch', 'Patch'])
 
 function readShape(input: Block): string {
   if (input.symbol !== undefined) return 'symbol'
@@ -776,8 +783,7 @@ export function readReport(calls: Call[]) {
   let readAfterEditChars = 0
   const editedAt = new Map<string, number[]>() // `${file}\u0000${path}` → seq of each write
   for (const c of calls) {
-    // `apply_patch` is the patch tool's wire name before 2026-09-24.
-    if (c.tool !== 'Edit' && c.tool !== 'Write' && c.tool !== 'apply_patch' && c.tool !== 'Patch') continue
+    if (!EDIT_TOOLS.has(c.tool)) continue
     const paths: string[] = []
     if (typeof c.input.file_path === 'string') paths.push(c.input.file_path)
     if (typeof c.input.patchText === 'string') {
@@ -1025,6 +1031,75 @@ export function overview(calls: Call[]) {
 }
 
 // ---------------------------------------------------------------------------
+// Bash share per session
+// ---------------------------------------------------------------------------
+
+/** A session gets its own row from this many main-thread calls; the totals count every one. */
+const SHARE_MIN_CALLS = 100
+const GREP_HEAD_RE = /^(?:grep|rg)\b/
+const READ_HEAD_RE = /^(?:sed\s+-n|cat|head|tail)\b/
+/** `sed -i`, `sed -E -i`, `perl -pi`: an in-place edit, wherever it sits in the command. */
+const IN_PLACE_EDIT_RE = /\b(?:sed|perl)\s+(?:-[a-zA-Z.]+\s+)*-[a-zA-Z]*i/
+const PYTHON_RE = /\bpython3?\b/
+const PYTHON_WRITE_RE = /open\([^)]*,\s*['"][wa]b?['"]\s*\)|\.write_text\(/
+const ARG_SPLIT_RE = /[\s'"=(),;]+/
+/** A path with a directory and an extension: `src/a.ts`, `/tmp/x.json` — not a sed script, not `json.dumps`. */
+const PATH_TOKEN_RE = /^(?:~?\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)+\.[A-Za-z0-9]{1,8}$/
+
+type Job = 'grep' | 'read' | 'edit'
+type JobCounts = { bash: number; tool: number }
+type ShareRow = { session: string; calls: number } & Record<Job, JobCounts>
+
+const TOOL_JOB: Record<string, Job> = { Grep: 'grep', Read: 'read' }
+for (const tool of EDIT_TOOLS) TOOL_JOB[tool] = 'edit'
+
+/**
+ * The dedicated tool's job a Bash command did, or null. An edit is an
+ * in-place `sed`/`perl` or a python script that writes, naming at least one
+ * path outside /tmp: scratch output is no edit, and a target held in a shell
+ * variable (`"$F"`) is not seen, so edits undercount.
+ */
+export function bashJob(command: string): Job | null {
+  if (IN_PLACE_EDIT_RE.test(command) || (PYTHON_RE.test(command) && PYTHON_WRITE_RE.test(command))) {
+    const paths = command.split(ARG_SPLIT_RE).filter(token => PATH_TOKEN_RE.test(token))
+    if (paths.some(path => !path.startsWith('/tmp/'))) return 'edit'
+  }
+  const head = stripLeadingCd(command.trim()).replace(ENV_PREFIX_RE, '')
+  if (GREP_HEAD_RE.test(head)) return 'grep'
+  if (READ_HEAD_RE.test(head)) return 'read'
+  return null
+}
+
+export function bashShareReport(calls: readonly Call[]) {
+  const noJobs = (): Record<Job, JobCounts> => ({
+    grep: { bash: 0, tool: 0 },
+    read: { bash: 0, tool: 0 },
+    edit: { bash: 0, tool: 0 },
+  })
+  const bySession = new Map<string, ShareRow>()
+  for (const c of calls) {
+    if (c.sub) continue
+    const row = bySession.get(c.session) ?? { session: c.session, calls: 0, ...noJobs() }
+    bySession.set(c.session, row)
+    row.calls++
+    const job = c.tool === 'Bash' ? bashJob(String(c.input.command ?? '')) : TOOL_JOB[c.tool]
+    if (job) row[job][c.tool === 'Bash' ? 'bash' : 'tool']++
+  }
+  const totals = { sessions: bySession.size, calls: 0, ...noJobs() }
+  for (const row of bySession.values()) {
+    totals.calls += row.calls
+    for (const job of ['grep', 'read', 'edit'] as const) {
+      totals[job].bash += row[job].bash
+      totals[job].tool += row[job].tool
+    }
+  }
+  return {
+    sessions: [...bySession.values()].filter(row => row.calls >= SHARE_MIN_CALLS).sort((a, b) => b.calls - a.calls),
+    totals,
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Print
 // ---------------------------------------------------------------------------
 
@@ -1170,6 +1245,19 @@ export function printSymbols(o: ReturnType<typeof overview>, g: ReturnType<typeo
   )
 }
 
+export function printBashShare(s: ReturnType<typeof bashShareReport>): void {
+  console.log('\n== Bash share per session ==')
+  console.log(
+    `  main-thread sessions with ≥${SHARE_MIN_CALLS} calls; an edit is sed -i / perl -i / a python write naming a path with a directory outside /tmp (a target in a shell variable is not seen)`,
+  )
+  const share = ({ bash, tool }: JobCounts): string =>
+    pad(`${bash + tool === 0 ? 0 : Math.round((100 * bash) / (bash + tool))}% of ${bash + tool}`, 12)
+  const line = (label: string, calls: number, row: Record<Job, JobCounts>): string =>
+    `  ${pad(label, 10)} ${padLeft(String(calls), 6)}   grep ${share(row.grep)} read ${share(row.read)} edit ${share(row.edit)}`.trimEnd()
+  for (const row of s.sessions) console.log(line(row.session.slice(0, 8), row.calls, row))
+  console.log(line('all main', s.totals.calls, s.totals))
+}
+
 // ---------------------------------------------------------------------------
 // Dump
 // ---------------------------------------------------------------------------
@@ -1237,8 +1325,9 @@ function main(): void {
   const g = grepReport(calls)
   const r = readReport(calls)
   const w = waitReport(calls)
+  const s = bashShareReport(calls)
   if (args.json) {
-    console.log(JSON.stringify({ overview: o, bash: b, grep: g, read: r, wait: w }, null, 2))
+    console.log(JSON.stringify({ overview: o, bash: b, grep: g, read: r, wait: w, bashShare: s }, null, 2))
     return
   }
   console.log(`window=${args.since}..${args.until} files scanned=${files.length} excluded sessions=${[...args.exclude].join(',') || '(none)'}`)
@@ -1248,6 +1337,7 @@ function main(): void {
   printRead(r)
   printWait(w)
   printSymbols(o, g, r)
+  printBashShare(s)
 }
 
 if (import.meta.main) main()
