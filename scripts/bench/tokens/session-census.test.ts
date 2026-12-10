@@ -566,6 +566,36 @@ describe('review 12-09: a drop takes only its own turn\'s line', () => {
   test('control: a tool result and a meta message inside a turn keep its line', () => {
     expect(dropAt('04:00:03')).toMatchObject({ reason: 'prefix rewritten: relief clip (9 tool results, ~150k tokens, window lane)' })
   })
+
+  test('review 12-09: a compaction summary inside a turn keeps the turn\'s line, by its promptId', () => {
+    // ee02c51e 12-04 20:37: the turn compacted at 21:26, and its summary is a
+    // user record with the turn's own promptId.
+    const turnFile = join(root, 'dddddddd-4444.jsonl')
+    const user = (time: string, promptId: string, extra: Rec = {}): Rec => ({
+      type: 'user',
+      promptId,
+      timestamp: `2026-12-09T${time}Z`,
+      message: { role: 'user', content: 'x' },
+      ...extra,
+    })
+    const recs = [
+      user('05:00:00', 'p1'),
+      call('t1', '05:00:01', 0, 200_000),
+      cacheLine('05:00:05', '[Cache: 0 read • hit 0%]'),
+      user('06:00:00', 'p2'),
+      call('t2', '06:00:01', 0, 210_000),
+      user('06:30:00', 'p2', { isCompactSummary: true, isVisibleInTranscriptOnly: true }),
+      call('t3', '06:30:01', 0, 50_000),
+      cacheLine('06:31:00', '[Cache: 1.0m read • hit 80% • prefix rewritten: idle-gap clip (311 tool results after 80min)]'),
+      user('07:00:00', 'p3'),
+      call('t4', '07:00:01', 0, 60_000),
+    ]
+    writeFileSync(turnFile, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
+    const drops = buildReport(walk([turnFile], at('00:00:00'))).drops as unknown as Array<Record<string, unknown>>
+    expect(drops.find(d => d.ts === at('06:00:01'))).toMatchObject({ reason: 'prefix rewritten: idle-gap clip (311 tool results after 80min)' })
+    // The next promptId opens a turn that wrote no line.
+    expect(drops.find(d => d.ts === at('07:00:01'))).toMatchObject({ reason: 'unnamed' })
+  })
 })
 
 // The census reads the line the app writes, in both `showCacheStats` formats:

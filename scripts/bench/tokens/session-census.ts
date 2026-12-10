@@ -36,6 +36,9 @@
  * cache break — or `unnamed`; the line is main-thread only, so a sub-agent's
  * drop says `sub-agent`. Before 2026-12-09 the one drop no line explained
  * (17.6 min into a 1h prefix, read 0) took an ad-hoc transcript walk to find.
+ * The line comes at the end of its turn, and only of its turn: the REPL writes
+ * none for a turn the user aborted, so a line past the next prompt is not the
+ * drop's, and the drop is `unnamed`.
  *
  * Transcripts are DATA: nothing here prints a command output, a file body or
  * a user prompt — only aggregates and command HEADS (the first token).
@@ -198,6 +201,8 @@ type ToolUse = {
 /** The writer's own types: a type-only import is erased, so a bare run still works. */
 type CostStateRecord = Pick<CostStateEntry, 'sourceUsage'>
 type PermissionRecord = ToolPermissionRecord
+/** A turn's `[Cache: …]` line: when it was written and what it named beside the metrics. */
+type CacheLine = { ts: number; reason: string | null }
 
 type Walk = {
   calls: Call[]
@@ -208,7 +213,9 @@ type Walk = {
   /** Transcript file → its last `cost-state`. */
   costStates: Map<string, CostStateRecord>
   /** Transcript file → its `[Cache: …]` lines, each with what it names beside the metrics. */
-  cacheLines: Map<string, { ts: number; reason: string | null }[]>
+  cacheLines: Map<string, CacheLine[]>
+  /** Transcript file → when each turn was opened. */
+  prompts: Map<string, number[]>
 }
 
 const CACHE_LINE_RE = /^\[Cache: ([\s\S]*)\]$/
@@ -237,7 +244,9 @@ export function walk(files: readonly string[], since: number): Walk {
   const results = new Map<string, string>()
   const permissions = new Map<string, PermissionRecord>()
   const costStates = new Map<string, CostStateRecord>()
-  const cacheLines = new Map<string, { ts: number; reason: string | null }[]>()
+  const cacheLines = new Map<string, CacheLine[]>()
+  const prompts = new Map<string, number[]>()
+  const lastPromptId = new Map<string, string>()
   // Calls from before the window, so their later stream records stay out too.
   const before = new Set<string>()
   const order: string[] = []
@@ -272,6 +281,25 @@ export function walk(files: readonly string[], since: number): Walk {
           cacheLines.set(file, lines)
         }
         continue
+      }
+      // Every user record of a turn carries the turn's `promptId`, so a new
+      // one opens a turn; a compaction summary or a tool result mid-turn does
+      // not. A transcript from before `promptId` opens one at the human's own
+      // text: no tool result, not the app's (a skill body, a summary).
+      const promptId = typeof rec.promptId === 'string' ? rec.promptId : undefined
+      const opensTurn =
+        rec.type === 'user' &&
+        (promptId !== undefined
+          ? promptId !== lastPromptId.get(file)
+          : rec.isMeta !== true && rec.isCompactSummary !== true && !content?.some(b => b.type === 'tool_result'))
+      if (rec.type === 'user' && promptId !== undefined) lastPromptId.set(file, promptId)
+      if (opensTurn) {
+        const ts = Date.parse(String(rec.timestamp ?? ''))
+        if (!Number.isNaN(ts)) {
+          const opened = prompts.get(file) ?? []
+          opened.push(ts)
+          prompts.set(file, opened)
+        }
       }
       if (rec.type === 'user' && content) {
         for (const b of content) {
@@ -335,7 +363,7 @@ export function walk(files: readonly string[], since: number): Walk {
   }
 
   const calls = order.map(id => byId.get(id)!).sort((a, b) => a.ts - b.ts)
-  return { calls, uses, results, permissions, costStates, cacheLines }
+  return { calls, uses, results, permissions, costStates, cacheLines, prompts }
 }
 
 // ---------------------------------------------------------------------------
@@ -553,8 +581,11 @@ export function buildReport(w: Walk) {
       const prevCached = prevRead + (prev.usage.cache_creation_input_tokens ?? 0)
       const gapMin = (c.ts - prev.ts) / 60_000
       if (created > 8_000 && prevCached - read > 8_000) {
-        // The turn's line comes at its end, so the first one at or after the call.
-        const reason = c.sidechain ? 'sub-agent' : (w.cacheLines.get(file)?.find(l => l.ts >= c.ts)?.reason ?? 'unnamed')
+        // The turn's line comes at its end: the first one at or after the
+        // call, and before the prompt that opens the next turn.
+        const nextPrompt = w.prompts.get(file)?.find(t => t > c.ts) ?? Number.POSITIVE_INFINITY
+        const ownLine = w.cacheLines.get(file)?.find(l => l.ts >= c.ts && l.ts < nextPrompt)
+        const reason = c.sidechain ? 'sub-agent' : (ownLine?.reason ?? 'unnamed')
         drops.push({ session, ts: c.ts, prev: prevCached, now: read, created, gapMin: Math.round(gapMin * 10) / 10, reason })
       }
       if (gapMin < 5) gapsUnder5++
