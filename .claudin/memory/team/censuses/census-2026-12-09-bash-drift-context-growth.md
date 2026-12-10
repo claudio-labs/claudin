@@ -1,0 +1,85 @@
+---
+name: census-2026-12-09-bash-drift-context-growth
+description: Census 12-02..09 (9,022 uses, $654) — context p50 +25%, 26% of edits via Bash in 2 sessions, errors 1.27%
+type: project
+expires: 2027-02-09
+---
+
+Window 2026-12-02 → 12-09, census session 75d23e1a left out. 8 projects (claudin, ferrous-dns, two
+claudin worktrees, infra-home-lab, projeto0, projects), 9,022 paired tool uses. Spend ≈$654 (claudin
+$368.74, ferrous-dns $260.78, the rest $25). Baseline: [[census-2026-12-01-bashfilter-collapse-noexit]].
+
+**Counters:**
+- Spend by source (whole sessions): main thread $522, Code agents $155, auto-mode classifier $97
+  (12.1%; 8% on 12-01, 12% on 11-27..28; ferrous-dns 16.4%, ≈$0.043 per classifier call).
+- Context per call: claudin p50 232k / p90 597k, ferrous-dns p50 219k / p90 573k (11-26: 180k / 492k;
+  11-28: 172k / 510k). Cache reads are 61% of spend. 7 relief clips at ~730k, 1 compaction.
+- Re-reads (4,096 reads): main duplicates 26 of 2,088 without the >1h-idle ones (1.2%, same), sub 9
+  of 2,008 (0.45%, same). Outline → body: auto 76, asked 62. After a Bash cut: 15. Auto outline
+  followed by a full read 29 of 75 (39%; 52% before). Read of a path right after editing it: 102.
+- Mergeable: core union main 8.8% (403 of 4,556; 14.2% before), sub 9.6% (10.2%). `then` on
+  Edit/Patch, main: 76 of 612 (12.4%; 17.0%).
+- Bash caps 63 (main 15, sub 48), the lane kept 0, 10 recovered within 3 requests. Most were
+  `cd X; diff …; cat …` investigations by ferrous-dns sub-agents, outside the lane grammar.
+- WaitFor 106: match 97, notified 5, timeout 3 (none with the line present), `failing` 0. The 3
+  re-polls were re-issues after a `notified` wake. Empty slash-glob Greps 2 of 63.
+- Tool errors 115 of 9,022 (1.27%). No no-match exit counted as an error. The clipped-placeholder
+  guard refused 2 writes (Patch, Write) instead of writing the placeholder.
+- Cache: 11 drops, 2.89M re-written. 7 relief clips and 3 idle gaps over 1h, each named on the
+  `[Cache:]` line (the idle-gap clip shows up live, a 12-01 check). One drop is unexplained:
+  3c4bf0bf 12-09T01:35, 17.6 min after the last call on a 1h-TTL prefix, read 0, 183k re-written,
+  nothing named on the line.
+
+**Tool shape:**
+- Bash's share of each job (10-31 in brackets): grep 543 of 1,881 = 29% (29%), file read 408 of
+  2,388 = 17% (15%), find/ls 86 of 176 = 49% (64%), edits ≈324 `sed -i` + python heredoc writes
+  against 916 Edit/Patch/Write = 26% (10%).
+- The edit drift is two sessions: ee02c51e (ferrous-dns, 846 min) and 81712bc3 (claudin) hold 281
+  of the 324. Without them it is ~6%. In ee02c51e Grep went unused for 5.5 h after a 16K
+  auto-pivot to symbols at 15:54. Other long sessions (77454ac9, 7a6667d0) stayed at 1–14%.
+- Python edits: 253, of which 47 cut a region between two `s.index()` anchors, a shape Edit and
+  Patch can only express by quoting the old text.
+- Grep: 1,338 calls, content 91%, files_with_matches 5%, count 4%, explicit `symbols` 0, auto-pivot
+  21. Only 24 of the 543 Bash greps were a single uncompounded command.
+- Read: range 53%, default full 36%, explicit full 7.5%, outline 3.4%, symbol 0.4%.
+- Patch 304 calls (42% multi-file, 2 errors), Edit 341 (1 error), Write 271 (3 errors). Rename 0
+  and LSP 0. One identifier rename (`client_row_mapper` → `client_sql`, 6 files) went through
+  `sed -i`, twice, because the first run was in the wrong cwd.
+
+**Verified findings (not fixed):**
+- 7 of the 8 Read "File does not exist" errors were memory files read from a memory subdir they
+  are not in. ferrous-dns asked for `.claudin/memory/private/X.md` when X sits at
+  `.claudin/memory/X.md` (4) or `~/.claudin/memory/X.md` (1). None got a "Did you mean":
+  `sameTailUnderSiblingRoot` (`src/tools/shared/missingPath.ts:131`) swaps the root but keeps the
+  tail, and the `rg --files` listing does not see the gitignored memory dir. This is the third such
+  shape after 12-01's E3.
+- An explicit `view: 'outline'` on a 154k-token JSON (no outline language) returned the generic
+  token-cap refusal rather than the head/tail preview a vanilla Read gives such a file.
+- In ee02c51e, `true` and `df -h /tmp` returned a bare `Exit code 1` three times running, while
+  a bench was filling the scratchpad tmpfs. After the model deleted files, the commands ran again.
+  The tool said nothing about why.
+
+**Fixed on `fix/census-2026-12-09` (2026-12-09, plan `sequential-churning-cherny.md`).** The
+user picked these four. Every finding was reproduced red on main first (23 tests, controls green),
+and the break-probe spec `census1209.json` has 28 probes, all red.
+- **F1:** a missing path under either memory dir now looks for the same name anywhere under
+  both (`sameNameInMemory`, step 1c of `missingPath.ts`). `MEMORY.md` is never guessed. Evidence it
+  pays: since 09-01, 7 of 10 hints were followed within 3 calls, and 124 of 136 unhinted misses
+  were followed by a search.
+- **F2:** `view: 'outline'` on a file with no outline language gets the vanilla head+tail preview,
+  and its reminder names `view='outline'`. A small file returns whole with a note. After 95 vanilla
+  previews only 3 asked `view: 'full'`.
+- **A:** `feature-usage-census.ts` prints `== Bash share per session ==` (main sessions ≥100 calls,
+  plus totals; `--json` key `bashShare`). Over this window: ee02c51e grep 85% / edit 59%,
+  81712bc3 43% / 48%, all main edits 26% of 1,124. It now strips every leading `cd` (`;` and quoted
+  dirs too), so **head-table rows before 12-09 are not comparable on `cd`**: the raw `cd` row (287
+  commands, 1,041K) went to grep, sed, git show, cat and the other real heads.
+- **B:** `session-census.ts` ends each drop line with `gap Nm  <reason>`. The reason is what the
+  turn's `[Cache:]` line named, verbatim, or `unnamed`, or `sub-agent`. Over this window only
+  3c4bf0bf (17.6 min, read 0) is `unnamed`.
+- **Left out on purpose:** the `/tmp`-full Bash message, an anchor-range Edit and context levers.
+  `request-census.ts` and `cut-refetch-census.ts` keep their own `cd X &&`-only regex.
+
+**Checks for the next census:** the Bash share of edits per session (is the two-session drift
+recurring?), context p50/p90 against this window, `unnamed` drops on a main thread, Read misses
+under `.claudin/memory/` that still get no hint.
