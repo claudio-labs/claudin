@@ -832,9 +832,13 @@ describe('census 12-09 A: the Bash share of grep, read and edit per main session
     while (n < 120) add('Bash', { command: 'bun test' })
     const small: unknown[] = []
     for (let i = 0; i < 5; i++) small.push(says(`s${i}`, 'Bash', { command: 'grep x y' }), answers(`s${i}`))
+    // A sub-agent of the big session: its calls are not the main thread's.
+    const fork: unknown[] = []
+    for (let i = 0; i < 3; i++) fork.push(says(`f${i}`, 'Bash', { command: 'grep z w' }), answers(`f${i}`))
     for (const [name, recs, hour] of [
       ['big', big, 13],
       ['small', small, 14],
+      ['big/subagents/agent-a', fork, 12],
     ] as const) {
       const path = join(root, 'projects', '-proj', `${name}.jsonl`)
       mkdirSync(dirname(path), { recursive: true })

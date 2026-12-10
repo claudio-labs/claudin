@@ -37,6 +37,7 @@ beforeAll(() => {
     join(cwd, '.claudin/memory/feedback-project-only.md'),
     join(cwd, '.claudin/memory/MEMORY.md'),
     join(home, 'memory/MEMORY.md'),
+    join(cwd, '.claudin/memory/notes-only-in-memory.md'),
     ...['a', 'b', 'c', 'd'].map(d => join(cwd, `.claudin/memory/team/${d}/many.md`)),
   ]) {
     mkdirSync(join(file, '..'), { recursive: true })
@@ -95,6 +96,10 @@ describe('F1 a memory file kept in another memory subdirectory', () => {
 
   test('F1 control: four files of the same name are no guess', async () => {
     expect(await hintFor(join(cwd, '.claudin/memory/private/many.md'))).toBe('')
+  })
+
+  test('F1 control: a path outside the memory dirs is not answered from them', async () => {
+    expect(await hintFor(join(cwd, 'docs/notes-only-in-memory.md'))).toBe('')
   })
 
   test('F1 control: a candidate the deny rules hide is never named', async () => {

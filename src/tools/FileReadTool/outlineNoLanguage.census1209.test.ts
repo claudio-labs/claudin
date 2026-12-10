@@ -64,6 +64,7 @@ describe('F2 view=outline on a file with no outline language', () => {
     expect(data.file.content).toContain('lines 1-60 and 381-400')
     expect(data.file.content).toContain('line 0400')
     expect(data.file.content).not.toContain('line 0200')
+    expect(data.file.content).toContain("so view='outline' returned a preview")
   })
 
   test('census 12-09 F2: over the byte cap, the preview from the capped re-read', async () => {

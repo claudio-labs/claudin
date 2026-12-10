@@ -1,0 +1,181 @@
+{
+  "test": [
+    "src/tools/shared/missingPath.census1209.test.ts",
+    "src/tools/shared/missingPath.test.ts",
+    "src/tools/FileReadTool/outlineNoLanguage.census1209.test.ts",
+    "src/tools/FileReadTool/autoOutlineOnElision.test.ts",
+    "scripts/bench/tokens/feature-usage-census.test.ts",
+    "scripts/bench/tokens/session-census.test.ts"
+  ],
+  "source": "src/tools/shared/missingPath.ts",
+  "probes": [
+    {
+      "name": "F1: 1c leaves the chain",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    (await sameNameInMemory(fullPath, readable)) ??\n",
+      "replace": ""
+    },
+    {
+      "name": "F1: 1c guesses MEMORY.md",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "if (basename(fullPath) === MEMORY_INDEX_NAME) return undefined",
+      "replace": "if (basename(fullPath) === '') return undefined"
+    },
+    {
+      "name": "F1: 1c ignores the deny rules",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "return nameGuesses(found.filter(readable))",
+      "replace": "return nameGuesses(found)"
+    },
+    {
+      "name": "F1: 1c answers any path, not only a memory one",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  if (!memoryRoots.some(root => fullPath.startsWith(root + sep))) return undefined\n",
+      "replace": ""
+    },
+    {
+      "name": "F1: the memory walk stops at the top level",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": ".filter(entry => entry.split(sep).length <= MEMORY_WALK_MAX_DEPTH)",
+      "replace": ".filter(entry => entry.split(sep).length <= 1)"
+    },
+    {
+      "name": "F2: view='outline' loses both previews",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "(view === undefined || view === 'outline') &&",
+      "replace": "view === undefined &&"
+    },
+    {
+      "name": "F2: the over-cap preview calls itself a vanilla Read",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "{ truncated: preview.truncated, asked: previewAsked }",
+      "replace": "{ truncated: preview.truncated }"
+    },
+    {
+      "name": "F2: the under-cap preview calls itself a vanilla Read",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "      { asked: previewAsked },\n",
+      "replace": ""
+    },
+    {
+      "name": "F2: the reminder never names the outline request",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "options.asked === 'outline' ? \"view='outline'\" : 'this vanilla Read'",
+      "replace": "'this vanilla Read'"
+    },
+    {
+      "name": "F2: a small file gets no note",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "(!outlineLang && view === 'outline' ? noOutlineLanguageNote(file_path) : undefined)",
+      "replace": "undefined"
+    },
+    {
+      "name": "F2: a vanilla small file gets the note too",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "!outlineLang && view === 'outline' ? noOutlineLanguageNote",
+      "replace": "!outlineLang ? noOutlineLanguageNote"
+    },
+    {
+      "name": "F2: the note names the file, never its type",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "const subject = ext ? `${ext} files have` : `${basename(filePath)} has`",
+      "replace": "const subject = `${basename(filePath)} has`"
+    },
+    {
+      "name": "A: only `cd X &&` is stripped",
+      "source": "scripts/bench/tokens/transcriptCorpus.ts",
+      "find": "\\s*(?:&&|;)\\s*/",
+      "replace": "\\s*&&\\s*/"
+    },
+    {
+      "name": "A: compound reads the command with its cd",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "const compound = SHAPE_RE.test(stripLeadingCd(command.trim()))",
+      "replace": "const compound = SHAPE_RE.test(command)"
+    },
+    {
+      "name": "A: a python write to /tmp counts as an edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "if (paths.some(path => !path.startsWith('/tmp/'))) return 'edit'",
+      "replace": "if (paths.length > 0) return 'edit'"
+    },
+    {
+      "name": "A: a python that only reads counts as an edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "PYTHON_RE.test(command) && PYTHON_WRITE_RE.test(command)",
+      "replace": "PYTHON_RE.test(command)"
+    },
+    {
+      "name": "A: only a bare `sed -i` is an in-place edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "const IN_PLACE_EDIT_RE = /\\b(?:sed|perl)\\s+(?:-[a-zA-Z.]+\\s+)*-[a-zA-Z]*i/",
+      "replace": "const IN_PLACE_EDIT_RE = /\\bsed\\s+-i/"
+    },
+    {
+      "name": "A: every session gets a row",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "filter(row => row.calls >= SHARE_MIN_CALLS)",
+      "replace": "filter(row => row.calls >= 1)"
+    },
+    {
+      "name": "A: a sub-agent's calls count as the main thread's",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "    if (c.sub) continue\n    const row = bySession",
+      "replace": "    const row = bySession"
+    },
+    {
+      "name": "A: a dedicated tool counts as Bash",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "row[job][c.tool === 'Bash' ? 'bash' : 'tool']++",
+      "replace": "row[job].bash++"
+    },
+    {
+      "name": "A: --json leaves bashShare out",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "wait: w, bashShare: s }",
+      "replace": "wait: w }"
+    },
+    {
+      "name": "B: a sub-agent drop takes the main line",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "c.sidechain ? 'sub-agent' : ",
+      "replace": ""
+    },
+    {
+      "name": "B: a drop takes the first line of the file",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": ".find(l => l.ts >= c.ts)",
+      "replace": ".find(() => true)"
+    },
+    {
+      "name": "B: the gap rounds to whole minutes",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "gapMin: Math.round(gapMin * 10) / 10",
+      "replace": "gapMin: Math.round(gapMin)"
+    },
+    {
+      "name": "B: the read size counts as a reason",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "const COMPACT_METRIC_RE = /^(?:cold|N\\/A|[\\d.]+[km]? read|hit \\d+%)$/",
+      "replace": "const COMPACT_METRIC_RE = /^(?:cold|N\\/A|hit \\d+%)$/"
+    },
+    {
+      "name": "B: the full format is read as compact",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "  if (FULL_METRICS_RE.test(body)) return body.replace(FULL_METRICS_RE, '') || null\n",
+      "replace": ""
+    },
+    {
+      "name": "B: no cache line is read",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "rec.type === 'system' && rec.subtype === 'informational'",
+      "replace": "rec.type === 'system' && rec.subtype === 'never'"
+    },
+    {
+      "name": "B: the printed drop line loses its suffix",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "  gap ${d.gapMin}m  ${d.reason}`)",
+      "replace": "`)"
+    }
+  ]
+}
