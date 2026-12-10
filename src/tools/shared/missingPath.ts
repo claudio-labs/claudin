@@ -160,6 +160,8 @@ function sameTailUnderSiblingRoot(fullPath: string): string[] {
 function claudinRoots(): string[] {
   // In a worktree the project memory is the canonical checkout's
   // (getPrivateMemPath), and the worktree's own `.claudin` holds the tracked rest.
+  // Outside one, both are the same root, and so is the config home when claudin
+  // runs from the home dir: searching a root twice named every file twice.
   const project = getProjectRoot()
   const canonical = findCanonicalGitRoot(project) ?? project
   return [...new Set([join(project, '.claudin'), join(canonical, '.claudin'), getClaudinConfigHomeDir()])]
@@ -176,9 +178,7 @@ async function sameNameInMemory(
   readable: (path: string) => boolean,
 ): Promise<string | undefined> {
   if (basename(fullPath) === MEMORY_INDEX_NAME) return undefined
-  // One root when claudin runs from the home dir: `<project>/.claudin` is the
-  // config home, and searching it twice named every file twice.
-  const memoryRoots = [...new Set(claudinRoots().map(root => join(root, 'memory')))]
+  const memoryRoots = claudinRoots().map(root => join(root, 'memory'))
   if (!memoryRoots.some(root => fullPath.startsWith(root + sep))) return undefined
   const found: string[] = []
   for (const root of memoryRoots) {

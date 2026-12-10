@@ -162,7 +162,7 @@ describe('F2 view=outline on a file with no outline language', () => {
   })
 
   test('census 12-09 F2: a batch gives the .ts its outline and the .json its preview', async () => {
-    // Default limits: under a 1k-token cap the batch leaves the .json out
+    // Default limits, not the 1k cap above: under that cap the batch leaves the .json out
     // whole ("Not shown — over the 1k tokens one Read returns").
     const ts = writeFixture('code.ts', bigTsSource('f'))
     const json = writeFixture('batch.json', BIG)

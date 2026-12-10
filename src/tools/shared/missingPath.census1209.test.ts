@@ -173,10 +173,13 @@ describe('review 12-09: the memory walk, its roots and its place in the chain', 
       mkdirSync(join(project, `.claudin/memory/${dir}`), { recursive: true })
       symlinkSync('..', join(project, `.claudin/memory/${dir}/up`))
     }
+    let timer: ReturnType<typeof setTimeout> | undefined
     const outcome = await Promise.race([
       inRoot(project, config, join(project, '.claudin/memory/private/k.md')),
-      new Promise<string>(resolve => setTimeout(() => resolve('still walking after 5 s'), 5_000)),
-    ])
+      new Promise<string>(resolve => {
+        timer = setTimeout(() => resolve('still walking after 5 s'), 5_000)
+      }),
+    ]).finally(() => clearTimeout(timer))
     expect(outcome).toBe(` Did you mean ${join(project, '.claudin/memory/k.md')}?`)
   }, 10_000)
 
@@ -215,6 +218,44 @@ describe('review 12-09: the memory walk, its roots and its place in the chain', 
     expect(await inRoot(project, config, join(project, '.claudin/memory/private/home-only-note.md'))).toBe(
       ` Did you mean ${join(config, 'memory/home-only-note.md')}?`,
     )
+  })
+
+  // The walk's limits, each at its boundary.
+  test('review2 12-09: the walk reads four levels down and not five', async () => {
+    const project = join(base, 'depth')
+    const config = join(base, 'depthhome', '.claudin')
+    touch(join(project, '.claudin/memory/a/b/c/four-deep.md'))
+    touch(join(project, '.claudin/memory/a/b/c/d/five-deep.md'))
+    mkdirSync(config, { recursive: true })
+    expect(await inRoot(project, config, join(project, '.claudin/memory/private/four-deep.md'))).toBe(
+      ` Did you mean ${join(project, '.claudin/memory/a/b/c/four-deep.md')}?`,
+    )
+    expect(await inRoot(project, config, join(project, '.claudin/memory/private/five-deep.md'))).toBe('')
+  })
+
+  test('review2 12-09: a symlinked subdirectory is walked', async () => {
+    const project = join(base, 'linkedsub')
+    const config = join(base, 'linkedsubhome', '.claudin')
+    const outside = join(base, 'shared-notes')
+    touch(join(outside, 'linked-note.md'))
+    mkdirSync(join(project, '.claudin/memory'), { recursive: true })
+    mkdirSync(config, { recursive: true })
+    symlinkSync(outside, join(project, '.claudin/memory/shared'))
+    expect(await inRoot(project, config, join(project, '.claudin/memory/private/linked-note.md'))).toBe(
+      ` Did you mean ${join(project, '.claudin/memory/shared/linked-note.md')}?`,
+    )
+  })
+
+  test('review2 12-09: the walk stops at 5,000 entries', async () => {
+    const project = join(base, 'crowded')
+    const config = join(base, 'crowdedhome', '.claudin')
+    const memory = join(project, '.claudin/memory')
+    mkdirSync(memory, { recursive: true })
+    mkdirSync(config, { recursive: true })
+    // 5,000 entries at the top level fill the cap before level 1 is read.
+    for (let i = 0; i < 5_000; i++) writeFileSync(join(memory, `n${i}.md`), '')
+    touch(join(memory, 'deep/past-the-cap.md'))
+    expect(await inRoot(project, config, join(memory, 'private/past-the-cap.md'))).toBe('')
   })
 })
 

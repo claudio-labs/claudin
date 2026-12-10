@@ -695,3 +695,25 @@ describe('review2 12-09: a skill opens a turn, and a transcript with no line say
     expect(drops.find(d => d.ts === at('02:30:00'))).toMatchObject({ reason: 'no cache lines' })
   })
 })
+
+describe('review2 12-09: only a [Cache:] line names a drop', () => {
+  test('review2 12-09: another informational record between a drop and its line is not the line', () => {
+    const at = (time: string): number => Date.parse(`2026-12-09T${time}Z`)
+    const root = mkdtempSync(join(tmpdir(), 'session-census-info-'))
+    try {
+      const file = join(root, 'gggggggg-7777.jsonl')
+      const recs: Rec[] = [
+        { type: 'user', promptId: 'g1', timestamp: '2026-12-09T01:00:00Z', message: { role: 'user', content: 'go' } },
+        { type: 'assistant', timestamp: '2026-12-09T01:00:01Z', message: { id: 'g1', model: OPUS, usage: usage(1, 1, 0, 200_000), content: [say('x')] } },
+        { type: 'assistant', timestamp: '2026-12-09T02:30:00Z', message: { id: 'g2', model: OPUS, usage: usage(1, 1, 0, 210_000), content: [say('x')] } },
+        { type: 'system', subtype: 'informational', timestamp: '2026-12-09T02:30:02Z', content: 'Compacted the conversation' },
+        { type: 'system', subtype: 'informational', timestamp: '2026-12-09T02:30:05Z', content: '[Cache: 0 read • hit 0% • prefix rewritten: idle-gap clip (9 tool results after 89min)]' },
+      ]
+      writeFileSync(file, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
+      const drops = buildReport(walk([file], at('00:00:00'))).drops as unknown as Array<Record<string, unknown>>
+      expect(drops.find(d => d.ts === at('02:30:00'))).toMatchObject({ reason: 'prefix rewritten: idle-gap clip (9 tool results after 89min)' })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

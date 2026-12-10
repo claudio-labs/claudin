@@ -361,7 +361,7 @@ export async function callInner(
     (view === undefined || view === 'outline') &&
     offset === 1 &&
     limit === undefined
-  const previewAsked = view === 'outline' ? view : undefined
+  const previewAsked = view === 'outline'
   let readResult: ReadFileRangeResult | undefined
   let overCapNote: string | undefined
   try {
@@ -416,7 +416,7 @@ export async function callInner(
           file_path,
           fullFilePath,
           readFileState,
-          { truncated: preview.truncated, asked: previewAsked },
+          { truncated: preview.truncated, asked: previewAsked ? 'outline' : undefined },
         )
       }
     }
@@ -537,7 +537,7 @@ export async function callInner(
       file_path,
       fullFilePath,
       readFileState,
-      { asked: previewAsked },
+      { asked: previewAsked ? 'outline' : undefined },
     )
   }
 

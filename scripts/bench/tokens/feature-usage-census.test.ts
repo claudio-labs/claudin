@@ -979,7 +979,7 @@ describe('review2 12-09: quoted text is not a segment or a redirect', () => {
     ['sed -i \'s/a/b/\' "src/a b/x.ts"', 'edit'],
     ['echo x > "src/a.ts"', 'edit'],
     // a heredoc body is not shell: its `>` writes nothing
-    ["python3 - <<'EOF'\nif a > b: print(1)\nx = 'src/a.ts'\nEOF", null],
+    ["python3 - <<'EOF'\nprint(1) if a > b/c.py else 0\nEOF", null],
   ] as const)('%s → %s', (command, job) => {
     expect(bashJob(command)).toBe(job)
   })

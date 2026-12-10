@@ -10,37 +10,55 @@
   "source": "src/tools/shared/missingPath.ts",
   "probes": [
     {
-      "name": "F1: 2c leaves the chain",
+      "name": "F1: 3b leaves the chain",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "    (await sameNameInMemory(fullPath, readable)) ??\n",
-      "replace": ""
+      "find": "  const inMemory = await sameNameInMemory(fullPath, readable)\n  if (inMemory !== undefined || !underCwd) return inMemory\n",
+      "replace": "  if (!underCwd) return undefined\n"
     },
     {
-      "name": "F1: 2c answers before the same-directory guesses",
+      "name": "F1: 3b answers before steps 2 and 2b",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??\n    (await sameNameInMemory(fullPath, readable)) ??\n",
-      "replace": "    (await sameNameInMemory(fullPath, readable)) ??\n    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n    (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??\n"
+      "find": "    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n",
+      "replace": "    (await sameNameInMemory(fullPath, readable)) ??\n    (similar && readable(join(dirname(fullPath), similar)) ? similar : undefined) ??\n"
     },
     {
-      "name": "F1: 2c answers before the sibling-root tail",
+      "name": "F1: 3b answers before step 3",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  if (underCwd) {\n    const siblings",
+      "replace": "  const early = await sameNameInMemory(fullPath, readable)\n  if (early !== undefined) return early\n  if (underCwd) {\n    const siblings"
+    },
+    {
+      "name": "F1: 3b answers before the sibling-root tail",
       "source": "src/tools/shared/missingPath.ts",
       "find": "    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n",
       "replace": "    (await sameNameInMemory(fullPath, readable)) ??\n    (await firstExisting(sameTailUnderSiblingRoot(fullPath), readable)) ??\n"
     },
     {
-      "name": "F1: 2c guesses MEMORY.md",
+      "name": "F1: 3b only answers a path under the cwd",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  const inMemory = await sameNameInMemory(fullPath, readable)\n",
+      "replace": "  const inMemory = underCwd ? await sameNameInMemory(fullPath, readable) : undefined\n"
+    },
+    {
+      "name": "F1: step 4 never runs",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "if (inMemory !== undefined || !underCwd) return inMemory",
+      "replace": "if (true) return inMemory"
+    },
+    {
+      "name": "F1: 3b guesses MEMORY.md",
       "source": "src/tools/shared/missingPath.ts",
       "find": "if (basename(fullPath) === MEMORY_INDEX_NAME) return undefined",
       "replace": "if (basename(fullPath) === '') return undefined"
     },
     {
-      "name": "F1: 2c ignores the deny rules",
+      "name": "F1: 3b ignores the deny rules",
       "source": "src/tools/shared/missingPath.ts",
       "find": "return nameGuesses(found.filter(readable))",
       "replace": "return nameGuesses(found)"
     },
     {
-      "name": "F1: 2c answers any path, not only a memory one",
+      "name": "F1: 3b answers any path, not only a memory one",
       "source": "src/tools/shared/missingPath.ts",
       "find": "  if (!memoryRoots.some(root => fullPath.startsWith(root + sep))) return undefined\n",
       "replace": ""
@@ -48,14 +66,44 @@
     {
       "name": "F1: one root searched twice from the home dir",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "[...new Set(claudinRoots().map(root => join(root, 'memory')))]",
-      "replace": "claudinRoots().map(root => join(root, 'memory'))"
+      "find": "return [...new Set([join(project, '.claudin'), join(canonical, '.claudin'), getClaudinConfigHomeDir()])]",
+      "replace": "return [join(project, '.claudin'), join(canonical, '.claudin'), getClaudinConfigHomeDir()]"
+    },
+    {
+      "name": "F1: the canonical root is left out",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "join(project, '.claudin'), join(canonical, '.claudin'), ",
+      "replace": "join(project, '.claudin'), "
     },
     {
       "name": "F1: the memory walk stops at the top level",
       "source": "src/tools/shared/missingPath.ts",
       "find": "depth < MEMORY_WALK_MAX_DEPTH && level.length > 0",
       "replace": "depth < 1 && level.length > 0"
+    },
+    {
+      "name": "F1: the walk reads three levels",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "const MEMORY_WALK_MAX_DEPTH = 4",
+      "replace": "const MEMORY_WALK_MAX_DEPTH = 3"
+    },
+    {
+      "name": "F1: the walk reads five levels",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "const MEMORY_WALK_MAX_DEPTH = 4",
+      "replace": "const MEMORY_WALK_MAX_DEPTH = 5"
+    },
+    {
+      "name": "F1: a symlinked directory is not walked",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "if (child.isDirectory() || child.isSymbolicLink()) next.push(path)",
+      "replace": "if (child.isDirectory()) next.push(path)"
+    },
+    {
+      "name": "F1: the walk has no entry cap",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "        if (entries.length >= MEMORY_WALK_MAX_ENTRIES) return entries\n",
+      "replace": ""
     },
     {
       "name": "F1: a directory reached twice is walked twice",
@@ -70,10 +118,10 @@
       "replace": "        children = await readdir(dir, { withFileTypes: true })\n      } finally {\n      }"
     },
     {
-      "name": "F1 control: a higher entry cap changes nothing",
+      "name": "F1 control: the canonical root listed first changes nothing",
       "source": "src/tools/shared/missingPath.ts",
-      "find": "const MEMORY_WALK_MAX_ENTRIES = 5_000",
-      "replace": "const MEMORY_WALK_MAX_ENTRIES = 6_000",
+      "find": "[join(project, '.claudin'), join(canonical, '.claudin'), ",
+      "replace": "[join(canonical, '.claudin'), join(project, '.claudin'), ",
       "expect": "green"
     },
     {
@@ -97,13 +145,13 @@
     {
       "name": "F2: the over-cap preview calls itself a vanilla Read",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "{ truncated: preview.truncated, asked: previewAsked }",
+      "find": "{ truncated: preview.truncated, asked: previewAsked ? 'outline' : undefined }",
       "replace": "{ truncated: preview.truncated }"
     },
     {
       "name": "F2: the under-cap preview calls itself a vanilla Read",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "      { asked: previewAsked },\n",
+      "find": "      { asked: previewAsked ? 'outline' : undefined },\n",
       "replace": ""
     },
     {
@@ -164,8 +212,32 @@
     {
       "name": "A: perl -0pi and --in-place are missed",
       "source": "scripts/bench/tokens/feature-usage-census.ts",
-      "find": "(?:-[a-zA-Z0-9]*i\\S*|--in-place\\S*)",
-      "replace": "(?:-[a-zA-Z]*i\\S*)"
+      "find": "(?:-[a-zA-HJ-Z0-9]*i\\S*|--in-place\\S*)",
+      "replace": "(?:-[a-zA-HJ-Z]*i\\S*)"
+    },
+    {
+      "name": "A: perl -Ilib is an in-place edit",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "(?:-[a-zA-HJ-Z0-9]*i\\S*|",
+      "replace": "(?:-[a-zA-Z0-9]*i\\S*|"
+    },
+    {
+      "name": "A: quoted text splits segments and redirects",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "  const shell = unquotedShell(command)\n",
+      "replace": "  const shell = command\n"
+    },
+    {
+      "name": "A: a heredoc body is read as shell",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "    heredocEnd = HEREDOC_START_RE.exec(line)?.[2] ?? null\n",
+      "replace": "    heredocEnd = null\n"
+    },
+    {
+      "name": "A: quoted text is emptied, quoted paths with it",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "quoted => quoted.replace(SHELL_META_RE, ' ')",
+      "replace": "() => \"''\""
     },
     {
       "name": "A: a tee is no edit",
@@ -182,7 +254,7 @@
     {
       "name": "A: a redirect is no edit",
       "source": "scripts/bench/tokens/feature-usage-census.ts",
-      "find": "  for (const m of command.matchAll(WRITE_REDIRECT_RE)) targets.push(m[2]!)\n",
+      "find": "  for (const m of shell.matchAll(WRITE_REDIRECT_RE)) targets.push(m[2]!)\n",
       "replace": ""
     },
     {
@@ -234,6 +306,13 @@
       "replace": "wait: w }"
     },
     {
+      "name": "A control: the row floor written the other way round changes nothing",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "filter(row => row.calls >= SHARE_MIN_CALLS)",
+      "replace": "filter(row => SHARE_MIN_CALLS <= row.calls)",
+      "expect": "green"
+    },
+    {
       "name": "B: a sub-agent drop takes the main line",
       "source": "scripts/bench/tokens/session-census.ts",
       "find": "c.sidechain ? 'sub-agent' : ",
@@ -254,8 +333,26 @@
     {
       "name": "B: every user record opens a turn",
       "source": "scripts/bench/tokens/session-census.ts",
-      "find": "          ? promptId !== lastPromptId.get(file)\n",
-      "replace": "          ? true\n"
+      "find": "            ? promptId !== lastPromptId.get(file)\n",
+      "replace": "            ? true\n"
+    },
+    {
+      "name": "B: a typed command opens no turn",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "const typedCommand = rec.isMeta !== true && COMMAND_OPEN_RE.test(firstText)",
+      "replace": "const typedCommand = false"
+    },
+    {
+      "name": "B: a line-less transcript reads unnamed",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "lines === undefined ? 'no cache lines' : ",
+      "replace": ""
+    },
+    {
+      "name": "B: any informational record is a cache line",
+      "source": "scripts/bench/tokens/session-census.ts",
+      "find": "typeof rec.content === 'string' && rec.content.startsWith('[Cache:')",
+      "replace": "typeof rec.content === 'string'"
     },
     {
       "name": "B: a meta message opens a turn without a promptId",
