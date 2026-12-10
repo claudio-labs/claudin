@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
+import { formatCacheMetricsCompact } from 'src/providers/cache/cacheMetrics.js'
 import { ALL_MODEL_CONFIGS } from 'src/providers/model/configs.js'
 import { getModelCosts } from 'src/providers/usage/modelCost.js'
 import { REPO_ROOT } from '../../repoRoot.js'
@@ -397,5 +398,116 @@ describe('session census over synthetic transcripts', () => {
     expect(none.exitCode).toBe(0)
     expect(none.stdout.toString()).toBe('')
     expect(none.stderr.toString()).toContain('no transcripts modified since 2026-11-14 under ')
+  })
+})
+
+// B of the 2026-12-02..09 census: a cache drop printed no gap and no reason, so
+// the one drop its turn's `[Cache:]` line did not explain (3c4bf0bf, 17.6 min
+// into a 1h prefix) took an ad-hoc transcript walk to find. Each
+// `census 12-09 B` test is red on main.
+describe('census 12-09 B: each cache drop carries its gap and the reason its turn named', () => {
+  const at = (time: string): number => Date.parse(`2026-12-09T${time}Z`)
+  const call = (id: string, time: string, read: number, created: number, extra: Rec = {}): Rec => ({
+    type: 'assistant',
+    timestamp: `2026-12-09T${time}Z`,
+    message: { id, model: OPUS, usage: usage(1, 1, read, created), content: [say('x')] },
+    ...extra,
+  })
+  const cacheLine = (time: string, content: string): Rec => ({ type: 'system', subtype: 'informational', timestamp: `2026-12-09T${time}Z`, content })
+  let root = ''
+  let files: string[] = []
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'session-census-drops-'))
+    const put = (rel: string, recs: Rec[]): string => {
+      const path = join(root, rel)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
+      return path
+    }
+    // The producer's own line: a prefix rewrite and a client-side break.
+    const both = formatCacheMetricsCompact(
+      { supported: true, read: 1000, created: 100_000, hitRate: 0.01 } as never,
+      undefined,
+      ['idle-gap clip (4 tool results after 90min)'],
+      ['system prompt changed'],
+    )
+    files = [
+      put('aaaaaaaa-1111.jsonl', [
+        call('m1', '01:00:00', 0, 200_000),
+        call('m2', '01:01:00', 200_000, 1000),
+        cacheLine('01:01:01', '[Cache: 1.0m read • hit 99%]'),
+        // 17.6 min later, read 0, and the turn's line names nothing.
+        call('m3', '01:18:36', 0, 190_000),
+        cacheLine('01:18:40', '[Cache: 1.1m read • hit 85%]'),
+        call('m4', '01:19:00', 190_000, 1000),
+        // A relief clip, with commas inside its parentheses.
+        call('m5', '01:20:00', 14_000, 100_000),
+        cacheLine('01:20:30', '[Cache: 2.0m read • hit 90% • prefix rewritten: relief clip (177 tool results + 112 inputs, ~307k tokens, window lane)]'),
+        call('m6', '02:30:00', 0, 110_000),
+        cacheLine('02:30:10', '[Cache: 0.5m read • hit 50% • prefix rewritten: idle-gap clip (54 tool results + 5 inputs after 70min)]'),
+        call('m7', '04:00:00', 0, 100_000),
+        cacheLine('04:00:05', both),
+        // The session ended on a drop: no line after it.
+        call('m8', '05:00:00', 0, 100_000),
+      ]),
+      put('aaaaaaaa-1111/subagents/agent-x.jsonl', [
+        call('s1', '01:02:00', 0, 50_000, { isSidechain: true }),
+        call('s2', '01:40:00', 0, 50_000, { isSidechain: true }),
+      ]),
+    ]
+  })
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const drops = () => buildReport(walk(files, at('00:00:00'))).drops as unknown as Array<Record<string, unknown>>
+  const dropAt = (time: string) => drops().find(d => d.ts === at(time))
+
+  test('census 12-09 B: a drop its line names nothing about is unnamed, with its gap', () => {
+    expect(dropAt('01:18:36')).toMatchObject({ gapMin: 17.6, reason: 'unnamed' })
+  })
+
+  test('census 12-09 B: a relief clip is named whole, commas and all', () => {
+    expect(dropAt('01:20:00')).toMatchObject({
+      gapMin: 1,
+      reason: 'prefix rewritten: relief clip (177 tool results + 112 inputs, ~307k tokens, window lane)',
+    })
+  })
+
+  test('census 12-09 B: an idle-gap clip after 70 min', () => {
+    expect(dropAt('02:30:00')).toMatchObject({ gapMin: 70, reason: 'prefix rewritten: idle-gap clip (54 tool results + 5 inputs after 70min)' })
+  })
+
+  test('census 12-09 B: the producer line names a prefix rewrite and a cache break together', () => {
+    expect(dropAt('04:00:00')).toMatchObject({
+      gapMin: 90,
+      reason: 'prefix rewritten: idle-gap clip (4 tool results after 90min) • cache break: system prompt changed',
+    })
+  })
+
+  test('census 12-09 B: a drop with no line after it is unnamed', () => {
+    expect(dropAt('05:00:00')).toMatchObject({ gapMin: 60, reason: 'unnamed' })
+  })
+
+  test('census 12-09 B: a sub-agent drop says sub-agent, since the line is main-thread only', () => {
+    expect(dropAt('01:40:00')).toMatchObject({ gapMin: 38, reason: 'sub-agent' })
+  })
+
+  test('census 12-09 B: the printed drop line ends with its gap and reason', () => {
+    const lines: string[] = []
+    const log = spyOn(console, 'log').mockImplementation((...a: unknown[]) => void lines.push(a.join(' ')))
+    try {
+      print(buildReport(walk(files, at('00:00:00'))))
+    } finally {
+      log.mockRestore()
+    }
+    expect(lines.join('\n')).toContain('created=190,000  gap 17.6m  unnamed')
+  })
+
+  test('control: which calls count as drops does not change', () => {
+    // Ordered by what was re-written, largest first: compare as a set.
+    expect(drops().map(d => d.ts as number).sort((a, b) => a - b)).toEqual(['01:18:36', '01:20:00', '01:40:00', '02:30:00', '04:00:00', '05:00:00'].map(at))
   })
 })

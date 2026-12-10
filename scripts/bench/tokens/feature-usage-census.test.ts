@@ -788,3 +788,106 @@ describe('walk and the script over synthetic transcripts', () => {
     expect(rows[0]).toMatchObject({ project: '-proj', input: { file_path: '/repo/a.ts' }, chars: 4, cwd: '/repo' })
   })
 })
+
+// A of the 2026-12-02..09 census: which sessions did grep, reads and edits
+// through Bash took an ad-hoc walk over --dump (ee02c51e: grep 84%, edits
+// 57%; edits via Bash went from 5% in November to 22% in December). Each
+// `census 12-09 A` test is red on main.
+describe('census 12-09 A: the Bash share of grep, read and edit per main session', () => {
+  const SCRIPT = join(import.meta.dir, 'feature-usage-census.ts')
+  const noon = new Date(2026, 11, 4, 12).toISOString()
+  const says = (id: string, name: string, input: Record<string, unknown>) => ({
+    type: 'assistant',
+    timestamp: noon,
+    message: { content: [{ type: 'tool_use', id, name, input }] },
+  })
+  const answers = (id: string) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } })
+  let root = ''
+
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), 'feature-usage-census-share-'))
+    const big: unknown[] = []
+    let n = 0
+    const add = (name: string, input: Record<string, unknown>) => {
+      const id = `t${n++}`
+      big.push(says(id, name, input), answers(id))
+    }
+    // grep: 3 through Bash (one behind `cd X &&`, one behind a quoted `cd X;`), 1 Grep
+    add('Bash', { command: 'grep -rn foo src' })
+    add('Bash', { command: 'cd crates/infra && rg bar' })
+    add('Bash', { command: "cd 'a b'; grep -n x f.rs" })
+    add('Grep', { pattern: 'x' })
+    // reads: 1 through Bash, 3 Read
+    add('Bash', { command: "sed -n '10,40p' src/a.ts" })
+    for (let i = 0; i < 3; i++) add('Read', { file_path: `/repo/r${i}.ts` })
+    // edits: sed -i and a python write on repo files count; a python write to /tmp
+    // and a write through a shell variable do not
+    add('Bash', { command: "sed -i 's/a/b/' src/a.ts" })
+    add('Bash', { command: "python3 - <<'EOF'\np='crates/x.rs'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))\nEOF" })
+    add('Bash', { command: "python3 - <<'EOF'\nopen('/tmp/out.json','w').write('{}')\nEOF" })
+    add('Bash', { command: `sed -i 's/a/b/' "$F"` })
+    add('Edit', { file_path: '/repo/a.ts' })
+    add('Patch', { patchText: '*** Begin Patch' })
+    while (n < 120) add('Bash', { command: 'bun test' })
+    const small: unknown[] = []
+    for (let i = 0; i < 5; i++) small.push(says(`s${i}`, 'Bash', { command: 'grep x y' }), answers(`s${i}`))
+    for (const [name, recs, hour] of [
+      ['big', big, 13],
+      ['small', small, 14],
+    ] as const) {
+      const path = join(root, 'projects', '-proj', `${name}.jsonl`)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, recs.map(r => JSON.stringify(r)).join('\n') + '\n')
+      utimesSync(path, new Date(2026, 11, 4, hour), new Date(2026, 11, 4, hour))
+    }
+  })
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const run = (...args: string[]) =>
+    Bun.spawnSync([process.execPath, SCRIPT, '--project=-proj', '--since=2026-12-04', '--until=2026-12-04', ...args], {
+      cwd: REPO_ROOT,
+      env: { ...process.env, CLAUDIN_CONFIG_DIR: root },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+
+  test('census 12-09 A: --json carries bashShare, one row per main session of 100+ calls, and the totals', () => {
+    const r = run('--json')
+    expect(r.stderr.toString()).toBe('')
+    expect(r.exitCode).toBe(0)
+    const share = (JSON.parse(r.stdout.toString()) as { bashShare?: unknown }).bashShare
+    expect(share).toEqual({
+      sessions: [{ session: 'big', calls: 120, grep: { bash: 3, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 2 } }],
+      // The small session is below the row floor and still in the totals.
+      totals: { sessions: 2, calls: 125, grep: { bash: 8, tool: 1 }, read: { bash: 1, tool: 3 }, edit: { bash: 2, tool: 2 } },
+    })
+  })
+
+  test('census 12-09 A: the text report prints the section', () => {
+    const out = run().stdout.toString()
+    expect(out).toContain('== Bash share per session ==')
+    expect(out).toMatch(/big\s+120\s+grep 75% of 4\s+read 25% of 4\s+edit 50% of 4/)
+    expect(out).toMatch(/all main\s+125\s+grep 89% of 9\s+read 25% of 4\s+edit 50% of 4/)
+  })
+})
+
+// The head tables stripped only `cd X &&`: `cd X; …` and a quoted `cd` path
+// were counted under `cd`, the top head of the 12-02..09 window (192 commands,
+// 815K).
+describe('census 12-09 A: the head tables strip every leading cd', () => {
+  test('census 12-09 A: `cd X; grep` and `cd \'a b\' && cat` count under grep and cat, as atomic commands', () => {
+    const b = bashReport([call('Bash', { command: 'cd /repo/crates; grep -rn x .' }, 'x'.repeat(1500)), call('Bash', { command: "cd '/a b' && cat f" }, 'y')])
+    expect(b.rawHeads).toEqual([
+      ['grep', { n: 1, chars: 1500, big: 1, compound: 0 }],
+      ['cat', { n: 1, chars: 1, big: 0, compound: 0 }],
+    ])
+  })
+
+  test('control: `cd X && ls` was already counted under ls', () => {
+    const b = bashReport([call('Bash', { command: 'cd /repo && ls' }, 'z')])
+    expect(b.rawHeads.map(([head]) => head)).toEqual(['ls'])
+  })
+})
