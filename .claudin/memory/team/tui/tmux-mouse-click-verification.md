@@ -1,6 +1,6 @@
 ---
-name: Live-verifying TUI mouse click/hover under tmux
-description: How to drive and confirm TUI behavior in claudindev under tmux — fullscreen env + SGR mouse injection, a scratchpad CLAUDIN_CONFIG_DIR for seeded state (tasks) with no ~/.claudin writes and no rule-map rewrite, Claude subscription limit alerts through a local ANTHROPIC_BASE_URL mock, and model outages/fallback through a --bare stub
+name: tmux-mouse-click-verification
+description: "Drive a TUI check under tmux: SGR mouse clicks, seeded config dir, mock API for alerts, stub model"
 type: reference
 ---
 

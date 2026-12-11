@@ -1,6 +1,6 @@
 ---
 name: openclaude-audit-history
-description: The audit record behind openclaude-sibling-fork-reference — the 2026-09-10 verdict (28 claims re-verified, 17 real / 11 FALSIFIED, the ranked list), the 08-14 structural divergence, the 08-07 re-audit with its memdir and cache/perf diffs, and the 06-23 original
+description: "Audit record behind openclaude-sibling-fork-reference: 2026-09-10 verdict, 17 real, 11 FALSIFIED"
 type: reference
 ---
 

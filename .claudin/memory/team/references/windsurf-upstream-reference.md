@@ -1,6 +1,6 @@
 ---
-name: Windsurf upstream reference repo
-description: Sibling repo opencode-windsurf-auth holds the reverse-engineered Windsurf cloud wire format, OAuth flow, and proto field tags — Claudin has no windsurf provider slice, though a port branch did exist on the retired Gitea remote
+name: windsurf-upstream-reference
+description: Windsurf wire format, OAuth and proto tags live in opencode-windsurf-auth; Claudin has no provider
 type: reference
 ---
 

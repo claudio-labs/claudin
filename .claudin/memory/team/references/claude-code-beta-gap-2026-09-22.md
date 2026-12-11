@@ -1,6 +1,6 @@
 ---
 name: claude-code-beta-gap-2026-09-22
-description: The betas Claude Code 2.1.280 sends and Claudin does not, re-measured on the real first-party path — 9 headless + 1 interactive; the first list had a mock-URL artifact; display is a UX gap, not a cost; what the round adopts, defers, rejects
+description: Betas Claude Code 2.1.280 sends and Claudin does not, re-measured on the real path; what to adopt
 type: project
 paths:
   - src/providers/transport/betas.ts
@@ -12,8 +12,8 @@ interactive, Opus 5.5 / Fable 5.1 / Sonnet 5, both CLIs, zero real API calls.
 The matrix and Claude Code's gating logic (with bundle anchors) are in
 `docs/tech/anthropic-betas/wire-matrix.md`.
 
-**The first version of this memory was wrong in three places, all from one
-confound.**
+**Why:** The first version of this memory was wrong in three places, all from one
+confound.
 - A localhost `ANTHROPIC_BASE_URL` makes Claude Code classify the session as
   not first-party. Under that classification it:
   - SENDS `safeguards` + `dangerous-tool-use`
@@ -22,6 +22,10 @@ confound.**
 - `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL=1` is its own override. The
   harnesses now set it by default.
 - **Never read a Claude Code capture against a mock without it.**
+
+**How to apply:** Re-measure: `bun run scripts/bench/tokens/wire-matrix.ts capture`, then
+`interactive`, then `report --match=-oauth-`. A fresh `bun run build` comes
+first.
 
 **The gap on the real endpoint (OAuth):**
 - Nine headless betas: thinking-token-count, context-management,
@@ -81,9 +85,5 @@ context-management `keep:"all"`, prompt-caching-scope, cache-diagnosis and
   `tool_addition` blocks and, on Sonnet (`silent_turn_reminder`), "The user hasn't heard from
   you in a while — say in a few words what you're doing".
 - None of this moves thinking ([[thinking-gap-is-patch-shape-2026-10-21]]).
-
-Re-measure: `bun run scripts/bench/tokens/wire-matrix.ts capture`, then
-`interactive`, then `report --match=-oauth-`. A fresh `bun run build` comes
-first.
 
 Related: [[defingerprinting-branch-2026-08]], [[anti-narration-never-benched-on-claude-5]]

@@ -1,6 +1,6 @@
 ---
-name: opencode web-login providers still missing from claudin
-description: Concrete port queue of OAuth providers opencode ships and claudin doesn't — file paths, recommended order
+name: web-login-provider-port-queue
+description: Port queue of OAuth providers opencode ships and claudin lacks — file paths, recommended order
 type: project
 ---
 
@@ -8,7 +8,7 @@ After xAI lands, opencode still has these OAuth providers claudin lacks. Source 
 
 **Why:** Recurring user ask is "what else can we port from opencode" — having the inventory pre-mapped saves a fresh Explore pass each time.
 
-**How to apply (suggested order, highest value first):**
+**How to apply:** Suggested order, highest value first:
 1. **GitLab Duo** — external npm pkg `opencode-gitlab-auth` (referenced in `plugin/index.ts:16`). Enterprise relevance.
 2. **DigitalOcean** — `plugin/digitalocean.ts`. Small, self-contained.
 3. **Azure OAuth** — `plugin/azure.ts`. Current claudin Azure preset is API-key only; this upgrades it.

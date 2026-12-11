@@ -1,14 +1,18 @@
 ---
 name: claude-code-2.1.332-tool-diff
-description: Claude Code 2.1.332 vs Claudin (captured 2026-11-25, branch feat/cc-2-1-332-parity) — what was ported (privacy rule, downloads + curl env lines, pasted_content tags, defaulted fields not required, cron final-run notice, ExitWorktree honest result + refusals, peer anti-injection lines, review severity, PauseGoal + goal after compaction, MCP-output memory rule), the token cost, and what stayed out with its reason (GetGoal, cron 30 days, empty-reply reminder, inline pastes); plus its MCP stance grepped 11-27 (2026-07-28 auto on http/stdio, form-only elicitation, iss + application_type, tasks behind a flag, skills, no events, completions only ref/resource)
+description: "Claude Code 2.1.332 vs Claudin (2026-11-25): what feat/cc-2-1-332-parity ported, skipped; MCP view"
 type: project
 ---
 
-Captured 2026-11-25 with `extract-claude-code-prompt.ts` (stub, zero cost): CC 2.1.332 and
+**Why:** Captured 2026-11-25 with `extract-claude-code-prompt.ts` (stub, zero cost): CC 2.1.332 and
 2.1.323 against main@51c2b0e2, Opus 5.5. The text CC keeps behind flags came from a diff of
 the strings in the two binaries ([[claude-code-2.1.284-wire-diff]] has the method). Copying
 the user's 1498 cached flags into the stub config changed nothing on 2.1.332.
 Predecessor: [[claude-code-2.1.321-tool-diff]].
+
+**How to apply:** re-capture before the next port, since CC ships weekly. Keep the extracted
+text in the scratchpad and quote only what a finding needs.
+
 
 **Ported** on `feat/cc-2-1-332-parity`, one commit per area:
 - **System prompt.**
@@ -110,6 +114,3 @@ binary, which was never run. The local mise install is still 2.1.278.
     prompt arguments.
 - **Method.** `npm pack` the platform package into the scratchpad, take `grep -a -o` counts plus
   ~300 chars of context, then delete the extracted binary.
-
-**How to apply:** re-capture before the next port, since CC ships weekly. Keep the extracted
-text in the scratchpad and quote only what a finding needs.

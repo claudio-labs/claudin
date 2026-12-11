@@ -1,6 +1,6 @@
 ---
-name: /diff reviewer has a living design doc (feature 8.1)
-description: The /diff diff reviewer is actively iterated; its canonical spec lives in docs/features/8.1-diff-reviewer.md and is kept in sync as features land
+name: diff-reviewer-living-spec
+description: The /diff reviewer's spec is docs/features/8.1-diff-reviewer.md; read it first, update it after
 type: reference
 paths:
   - "src/terminal/ModalSlot.tsx"
@@ -9,12 +9,16 @@ paths:
   - "src/terminal/promptMention.ts"
 ---
 
-The `/diff` diff reviewer (feature "8.1") is an actively-developed Ink/TUI feature whose
+**Doc:** The `/diff` diff reviewer (feature "8.1") is an actively-developed Ink/TUI feature whose
 canonical spec is **`docs/features/8.1-diff-reviewer.md`** — a detailed living design doc updated
-in lockstep as each feature lands. It is the longest-running TUI thread in this repo and several
+in lockstep as each feature lands.
+
+**Covers:** It is the longest-running TUI thread in this repo and several
 team memories orbit it (fileTree, ScrollBox clipping, gitdiff prefix parsing, worktree grouping).
 
-**How to apply:** before changing diff-reviewer behavior, read the doc; after changing it, update
+**Start here when:** before changing diff-reviewer behavior, read the doc.
+
+**Kept in sync by:** after changing it, update
 the doc to match. That convention has held across every round so far, and the doc is where the
 *reasoning* for each decision lives — not the commit messages.
 

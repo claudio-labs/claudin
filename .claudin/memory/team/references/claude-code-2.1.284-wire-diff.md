@@ -1,6 +1,6 @@
 ---
 name: claude-code-2.1.284-wire-diff
-description: Claude Code 2.1.284 vs Claudin on the wire (2026-09-29) — five differences, all decided by measurement on perf/prompt-parity-2284: total_tokens parked then moot (CC dropped it in 2.1.316), env-as-role:system no-go (0.1%), auto-mode text not adopted, AskUserQuestion stays deferred; the lean3 dedup promoted; divergences not to "fix"; the extraction recipe every later capture reuses, plus (11-13) how to read commands/skills/flag-gated tools out of the Bun binary's embedded chunks
+description: "Claude Code 2.1.284 vs Claudin on the wire (2026-09-29): five differences measured; capture recipe"
 type: project
 ---
 
@@ -8,6 +8,24 @@ Captured 2026-09-29 with `scripts/bench/tokens/extract-claude-code-prompt.ts` (l
 cost): Claude Code 2.1.284 against the `fix/prompt-parity-cc` build, interactive TUI,
 `claude-opus-5-5`, same empty cwd. The bugs and stale texts it found were fixed on that branch.
 Predecessor: [[claude-code-2.1.270-prompt-diff]] (prose from `strings`, no wire).
+
+**Why:** the user wants parity only where a measurement says it pays. Size already ties: ≈46k
+characters the model reads on CC's first request, ≈47k on Claudin's ([[prompts-v2-2026-09]]).
+
+**How to apply:** The extraction recipe (reused for 2.1.316 and 2.1.321). Re-capture before any
+follow-up, since Claude Code ships weekly:
+`TMPDIR=<scratch> bun scripts/bench/tokens/extract-claude-code-prompt.ts
+--model=claude-opus-5-5 --out=<dir>`. For Claudin add `--bin=<checkout>/bin/claudin
+--config=<dir>` with a config.json whose anthropic profile has a fake apiKey AND a `baseUrl`;
+without one the profile is dropped and the TUI opens the provider wizard. Put that dir outside
+`<tmpdir>/cc-extract`, which every run deletes. Both CLIs can be captured at once with a
+separate `TMPDIR` each (done 2026-11-09 on CC 2.1.321, ~2 min). The work dir is
+`<TMPDIR>/cc-extract/work`, so the Claudin config's `projects[…].hasTrustDialogAccepted` key
+must name that same TMPDIR, and `customApiKeyResponses.approved` takes
+`"for-local-extraction"` (the stub key's last 20 chars). To size what the model reads, count
+only `request.json` tools without `defer_loading: true`; meta.json lists every tool sent. The
+extracted text is Anthropic's, so keep it in a temp dir. Run the arms with
+`scripts/bench/ab/session-cache-ab.ts --variant=…` ([[session-cache-ab-bench-2026-09-23]]).
 
 **Outcome, 2026-09-29** (branch `perf/prompt-parity-2284`, one PR). Nothing shipped on the text
 diff alone:
@@ -52,24 +70,6 @@ decision:
   block (OAuth may differ).
 - Claudin sends `block_binding: drop_block` on Opus 5.5 and CC does not
   ([[claude-code-beta-gap-2026-09-22]]).
-
-**Why:** the user wants parity only where a measurement says it pays. Size already ties: ≈46k
-characters the model reads on CC's first request, ≈47k on Claudin's ([[prompts-v2-2026-09]]).
-
-**How to apply — the extraction recipe** (reused for 2.1.316 and 2.1.321). Re-capture before any
-follow-up, since Claude Code ships weekly:
-`TMPDIR=<scratch> bun scripts/bench/tokens/extract-claude-code-prompt.ts
---model=claude-opus-5-5 --out=<dir>`. For Claudin add `--bin=<checkout>/bin/claudin
---config=<dir>` with a config.json whose anthropic profile has a fake apiKey AND a `baseUrl`;
-without one the profile is dropped and the TUI opens the provider wizard. Put that dir outside
-`<tmpdir>/cc-extract`, which every run deletes. Both CLIs can be captured at once with a
-separate `TMPDIR` each (done 2026-11-09 on CC 2.1.321, ~2 min). The work dir is
-`<TMPDIR>/cc-extract/work`, so the Claudin config's `projects[…].hasTrustDialogAccepted` key
-must name that same TMPDIR, and `customApiKeyResponses.approved` takes
-`"for-local-extraction"` (the stub key's last 20 chars). To size what the model reads, count
-only `request.json` tools without `defer_loading: true`; meta.json lists every tool sent. The
-extracted text is Anthropic's, so keep it in a temp dir. Run the arms with
-`scripts/bench/ab/session-cache-ab.ts --variant=…` ([[session-cache-ab-bench-2026-09-23]]).
 
 **What the wire does not show, and where to get it** (2026-11-13, CC 2.1.323). The stub capture
 holds only the tools sent with no flags (26 tools). Slash commands, bundled skills and flag-gated

@@ -1,13 +1,19 @@
 ---
 name: mcp-sdk-v2-wire-checklist
-description: Before changing src/mcp/client wire, auth or negotiation code — the 5 silent SDK v2 traps; full facts in mcp-sdk-v2-verified-behaviors
+description: The 5 silent MCP SDK v2 traps to check before changing src/mcp/client wire, auth or negotiation code
 type: project
 paths:
   - "src/mcp/client/**"
 ---
 
 Claudin's MCP wire filter, era cache and auth fallbacks rest on SDK 2.4.0 behaviors that no doc
-states; they were established by probes on 2026-11-27. [[mcp-sdk-v2-verified-behaviors]] holds all
+states; they were established by probes on 2026-11-27.
+
+**Why:** the full facts file is 10 KB; attaching it on every read under `src/mcp/client/` cost
+context even for unrelated questions (2026-12-08, a claude.ai-connector lookup in `transport.ts`).
+
+
+**How to apply:** [[mcp-sdk-v2-verified-behaviors]] holds all
 of them plus the recipe to re-run the live check. Read the section you are touching before changing
 negotiation, transport, auth or list code, and re-verify when bumping `@modelcontextprotocol/*`
 past 2.4.0.
@@ -23,6 +29,3 @@ The ones that break silently:
 - An aborted call rejects with `SdkError` `REQUEST_TIMEOUT`, never an `AbortError`.
 - A fetch wrapper must keep the caller's signal attached until the response body ends: on
   Streamable HTTP, closing the stream IS the cancel (fixed in 2ce36223).
-
-**Why:** the full facts file is 10 KB; attaching it on every read under `src/mcp/client/` cost
-context even for unrelated questions (2026-12-08, a claude.ai-connector lookup in `transport.ts`).

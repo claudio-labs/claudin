@@ -1,6 +1,6 @@
 ---
-name: opencode (SST) feature-gap reference for claudin
-description: Port-candidate backlog comparing the SST opencode monorepo at ../opencode against claudin, scouted 2026-06-24; distinct from the openclaude/gitlawb fork
+name: opencode-sst-feature-gap-reference
+description: Port-candidate backlog from the SST opencode monorepo (scouted 2026-06-24), not the openclaude fork
 type: reference
 ---
 

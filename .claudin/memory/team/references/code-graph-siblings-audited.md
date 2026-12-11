@@ -1,6 +1,6 @@
 ---
 name: code-graph-siblings-audited
-description: Three sibling code-graph implementations audited 2026-08-17 (code-graph-mcp Rust, code-review-graph Python, codegraphcontext Python) — none publishes an honest measured win, four ideas kept, and one of them corrected our own study
+description: "Three sibling code-graph repos audited 2026-08-17: none shows a measured win; four ideas kept"
 type: reference
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: tool-row-drawn-in-two-places
-description: A tool row header ("● Name(args)") is drawn by AssistantToolUseMessage, by CollapsedReadSearchContent's per-message detail (ctrl+o), AND by a tool's renderGroupedToolUse header when one turn makes 2+ calls (Agent, Edit); a change to one misses the others
+description: A tool row header is drawn in three places (standalone, ctrl+o detail, grouped); change all three
 type: project
 ---
 

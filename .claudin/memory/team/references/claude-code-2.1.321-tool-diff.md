@@ -1,6 +1,6 @@
 ---
 name: claude-code-2.1.321-tool-diff
-description: Claude Code 2.1.321 vs Claudin (captured 2026-11-09, shipped as #347 in v1.2.0 on 11-10) — what was ported (WebSearch date, CronCreate→Monitor, Monitor ws source + text, Agent effort input, directory-scoped and background skills), the review round's six bugs, real-wire facts the flagless stub capture misses; what stayed out is decisions/cc-2-1-321-parity-limits
+description: "Claude Code 2.1.321 vs Claudin (2026-11-09): what #347 ported in v1.2.0, six review bugs, stub gaps"
 type: project
 ---
 
@@ -9,6 +9,16 @@ Opus 5.5) plus a real-wire capture through `wire-proxy.ts` (CC interactive, Sonn
 user's OAuth and flags). Predecessor: [[claude-code-2.1.316-tool-prompt-diff]], whose three
 A/B follow-ups (Bash "don't poll", EnterWorktree honoring CLAUDE.md, the new intro line) are
 still open.
+
+**Why:** parity only where it is true of Claudin's tools; behavior levers go through a placebo
+A/B (a median gate can pass on noise, so the run that flips a default keeps a no-op arm and
+shows the mechanism fired).
+
+**How to apply:** re-capture both ways before a follow-up — the stub for byte-exact tool text,
+the proxy for flags and per-turn wire. A CC TUI driven on a pty in a new cwd now opens its trust
+dialog on "No, exit": send Down, then Enter. Live probes here run on the user's Max plan: read
+`/usage` first (tmux, throwaway cwd) and size the run.
+
 
 **Ported** (one commit each, merged as #347, released in v1.2.0 on 2026-11-10):
 - WebSearch names no month; it points at the conversation's `Today's date` (the cached
@@ -56,12 +66,3 @@ system message carries `output_config` and the deferred tools as `tool_addition`
 flags add system-prompt rules the flagless stub misses (`<pasted_content>`, treat the user's
 details as private, `EndConversation`, WebSearch `mode`) and drop the "games" paragraph;
 ScheduleWakeup on OAuth says 1-hour TTL, like Claudin's.
-
-**Why:** parity only where it is true of Claudin's tools; behavior levers go through a placebo
-A/B (a median gate can pass on noise, so the run that flips a default keeps a no-op arm and
-shows the mechanism fired).
-
-**How to apply:** re-capture both ways before a follow-up — the stub for byte-exact tool text,
-the proxy for flags and per-turn wire. A CC TUI driven on a pty in a new cwd now opens its trust
-dialog on "No, exit": send Down, then Enter. Live probes here run on the user's Max plan: read
-`/usage` first (tmux, throwaway cwd) and size the run.

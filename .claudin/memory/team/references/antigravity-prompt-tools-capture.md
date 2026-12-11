@@ -1,6 +1,6 @@
 ---
 name: antigravity-prompt-tools-capture
-description: agy 1.5.20's system prompt and tools captured from the wire on 2026-11-30 with scripts/bench/tokens/extract-antigravity-prompt.ts (the Claude Code extraction layout) — the account's listExperiments is the gate (10 tools / 9.5k chars stubbed vs 15 / 21.1k real), interactive adds <work_efficiently>, --mode and cwd change nothing; how to reproduce offline
+description: "agy 1.5.20 wire capture: listExperiments gates 10 tools / 9.5k chars vs 15 / 21.1k; repro offline"
 type: reference
 expires: 2027-01-29
 ---
