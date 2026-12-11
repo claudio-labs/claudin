@@ -1,6 +1,6 @@
 ---
 name: missing-module-stub-makes-dead-things-look-alive
-description: The build's missing-module stub exports a TRUTHY default, so `feature(TRUE_FLAG) ? require(absent) : null` registers a phantom — plus the two commands that can only fail because of a neutralized constant
+description: "Missing-module stub's truthy default makes `feature(TRUE_FLAG) ? require(absent) : null` a phantom"
 type: project
 paths:
   - "src/platform/install/download.ts"
@@ -8,13 +8,13 @@ paths:
   - "src/platform/entrypoints/mcp.ts"
 ---
 
-Audited 2026-09-15. Three live defects share one root: something that cannot
+**Symptom:** Audited 2026-09-15. Three live defects share one root: something that cannot
 work still *looks* wired, because the thing standing in for it is truthy or
 empty rather than absent.
 
 ## The truthy stub (a class of bug, belongs in build-system.md)
 
-`scripts/build/build.ts:707` serves every unresolved relative import
+**Where:** `scripts/build/build.ts:707` serves every unresolved relative import
 `const noop = () => null; export default noop`. **A function is truthy.** So
 
 ```ts
@@ -23,9 +23,11 @@ const x = feature('SOME_FLAG') ? require('./absent/index.js').default : null
 ...(x ? [x] : [])
 ```
 
-registers `noop` whenever the flag ships **true**. `FORK_SUBAGENT` is true and
+**Repro:** registers `noop` whenever the flag ships **true**. `FORK_SUBAGENT` is true and
 `src/commands/fork/` was never mirrored, so the slash-command list carried an
-entry named `noop` (the arrow function's inferred `.name`). Fixed by dropping
+entry named `noop` (the arrow function's inferred `.name`).
+
+**Status:** Fixed by dropping
 the require; the flag stays on, it gates the Agent tool's fork-by-default
 behaviour, not a command.
 
@@ -43,7 +45,7 @@ relative URL and throws. `installLatest` → `updateLatest` → `getLatestVersio
 is the **entire body** of the command, which is registered in
 `src/platform/main/commands/install.ts` and visible in `--help`.
 
-So the GCS half is not unreachable dead code you can quietly delete: it is the
+**Why not fixed:** So the GCS half is not unreachable dead code you can quietly delete: it is the
 only thing the command does. Options are to remove `claudin install` with the
 native `install/` path, repoint it at the npm updater that already exists in
 `autoUpdater.ts`, or leave it. **Do not touch the rest of `install/`** — the npm

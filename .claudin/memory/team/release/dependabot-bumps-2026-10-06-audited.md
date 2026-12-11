@@ -1,6 +1,6 @@
 ---
 name: dependabot-bumps-2026-10-06-audited
-description: Dependabot #275/#276 (anthropic sdk 0.131, mcp 1.31, shell-quote 1.11, ws 8.22, firecrawl 4.42, @types/react-reconciler 0.33.1) audited — shell-quote opened a Bash permission bypass, fixed with 2 follow-ups; #295 (10-13, @types/react-reconciler 0.34.0) broke typecheck:ci again, fixed with ActivityInstance → never
+description: shell-quote 1.11 opened a Bash permission bypass (fixed); #295 reconciler types broke typecheck:ci
 type: project
 ---
 
@@ -8,8 +8,9 @@ type: project
 landed on main 2026-10-05/06, after the v1.1.40 release. #275 failed `typecheck:ci`
 until the reconciler was adapted (commit on that PR: 20 type args, 11th
 `createContainer` arg, devtools name/version moved into the host config).
+Also in the batch: ws 8.22, firecrawl 4.42 and @types/react-reconciler 0.33.1.
 
-Audit 2026-10-06 diffed old vs new tarballs. Fixes on branch
+**Why:** Audit 2026-10-06 diffed old vs new tarballs. Fixes on branch
 `fix/shell-quote-ansi-c-and-dep-followups` (3 commits, probes in
 `scripts/migrations/probes/shellQuoteAnsiC.json` + `mcpOAuthIssuer.json`):
 
@@ -33,7 +34,7 @@ Audit 2026-10-06 diffed old vs new tarballs. Fixes on branch
 - No action: bedrock/vertex/foundry sdk (upload filename only), ws, firecrawl,
   chalk, ignore (lone `!` pattern now ignored), sharp, supports-hyperlinks (Warp).
 
-**Next dev batch, #295 (2026-10-13: @types/node 26.6.5, @types/react-reconciler
+**How to apply:** **Next dev batch, #295 (2026-10-13: @types/node 26.6.5, @types/react-reconciler
 0.34.0, knip 6.41):** failed `typecheck:ci` the same way. 0.34.0 added
 `ActivityInstance` to `removeChild`'s child union; ours was `unknown`, so
 `removeNode` became `unknown` (4 errors, `reconciler.ts:466-470`). Fixed by typing

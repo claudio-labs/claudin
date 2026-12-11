@@ -1,6 +1,6 @@
 ---
-name: v8cache GC blocked process exit — fixed; startup checkpoint deltas mislead
-description: bin/claudin's in-process v8cache sweep added ~334ms to EVERY launch (fast-path esp.); fixed via detached child + daily stamp. Plus: startup-perf deltas across awaits over-attribute (release-notes "135ms" was really 24ms).
+name: startup-v8cache-gc-blocked-exit
+description: v8cache GC sweep blocked exit, +334ms per launch (fixed); startup checkpoint deltas over-attribute
 type: project
 ---
 
@@ -10,7 +10,11 @@ Two findings from a 2026-07-13 startup-perf pass (claudindev vs claude; "Claudin
 - **Why:** async fs ops ref the libuv loop; nothing unref'd it. `CLAUDIN_V8CACHE_GC=0` dropped `--version` to 27ms, proving it.
 - **How fixed:** `bin/claudin` now spawns `node scripts/v8cache-gc.mjs <dir> <ttlDays>` **detached + unref'd** (never delays exit), throttled to once/day via a `.gc-stamp` mtime check. `v8cache-gc.mjs` got a `import.meta.main` CLI guard (tests import `gcV8Cache` directly, unaffected). Result: `--version`/`--help` → 27ms. Env overrides unchanged (`CLAUDIN_V8CACHE_GC=0`, `CLAUDIN_V8CACHE_TTL_DAYS`). Not bundled — no rebuild needed for these two files.
 
-**CAVEAT — `CLAUDIN_PROFILE_STARTUP=1` checkpoint deltas over-attribute across `await`.** The timeline showed `setup_after_release_notes` = ~135ms and I first blamed `getRecentActivity()` parsing 10 huge transcripts. WRONG: raw head+tail I/O for those 10 files is ~5ms warm; gating the whole block off (`CLAUDIN_RN_SKIP`) saved only **24ms** end-to-end. The other ~110ms is concurrent background work (`void`-fired tasks) draining during that await — it just moves to the next await when the block is removed. **Lesson:** for any checkpoint that brackets an `await`, the delta ≈ that call's work PLUS whatever background work drains; verify a suspected offender by actually removing it and diffing `repl_first_paint`, not by reading the delta. Did NOT "fix" release-notes — 24ms isn't worth degrading the feature.
+**CAVEAT — `CLAUDIN_PROFILE_STARTUP=1` checkpoint deltas over-attribute across `await`.** The timeline showed `setup_after_release_notes` = ~135ms and I first blamed `getRecentActivity()` parsing 10 huge transcripts. WRONG: raw head+tail I/O for those 10 files is ~5ms warm; gating the whole block off (`CLAUDIN_RN_SKIP`) saved only **24ms** end-to-end. The other ~110ms is concurrent background work (`void`-fired tasks) draining during that await — it just moves to the next await when the block is removed. 
+
+**How to apply:** **Lesson:** for any checkpoint that brackets an `await`, the delta ≈ that call's work PLUS whatever background work drains; verify a suspected offender by actually removing it and diffing `repl_first_paint`, not by reading the delta.
+
+Did NOT "fix" release-notes — 24ms isn't worth degrading the feature.
 
 **Still open:** interactive REPL first-paint (~720ms warm vs claude ~350ms) is NOT helped by the GC fix — it's dominated by app module-eval (`main_tsx_entry` ~228ms + `profiler_initialized` ~133ms of JS parse/eval), which is inherent to bundle size. Would need a CPU profile of the chunk-eval/mount path to attack.
 

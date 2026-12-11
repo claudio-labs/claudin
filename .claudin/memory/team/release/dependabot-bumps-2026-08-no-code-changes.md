@@ -1,6 +1,6 @@
 ---
 name: dependabot-bumps-2026-08-no-code-changes
-description: The three August 2026 Dependabot batches (08-03, 08-10, 08-17) needed zero source changes — and the couplings they surfaced: Vertex auth matches google-auth-library's ADC message text, undici h2 knobs go under h2Options, our identity headers outrank the SDK's User-Agent
+description: Dependabot batches 08-03/08-10/08-17 needed no source change; Vertex ADC text, undici h2Options
 type: project
 ---
 
@@ -14,7 +14,7 @@ Three batches, each audited and merged with **no source change** — don't re-au
   bedrock-sdk 0.32.4, vertex-sdk 0.19.4, foundry-sdk 0.4.3, firecrawl-js 4.32.1,
   google-auth-library 11.0.2; `@types/node` 26.2.0, knip 6.32.2.
 
-What each one taught, which the next bump of the same package will ask again:
+**Why:** What each one taught, which the next bump of the same package will ask again:
 
 - **Vertex auth matches an error string.** `isGoogleAuthLibraryCredentialError`
   (`src/providers/transport/withRetry.ts`) classifies a Vertex auth failure by the ADC message

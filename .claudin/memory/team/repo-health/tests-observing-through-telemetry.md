@@ -1,6 +1,6 @@
 ---
 name: tests-observing-through-telemetry
-description: Deleting an analytics event silently hollows every test that used it as its observation channel — the fix is to give the code a real decision record, not to delete or weaken the test
+description: Deleting an analytics event hollows every test that observed through it; add a real decision record
 type: feedback
 ---
 
@@ -14,7 +14,7 @@ it goes **vacuous**, or it fails for a reason that reads like a test bug.
 The test was never observing shipped behaviour; it was observing a report about
 behaviour that nothing receives.
 
-**How to apply.** When a removal makes a test fail on a captured event, sort it
+**How to apply:** When a removal makes a test fail on a captured event, sort it
 into one of three cases before touching anything — the answer differs:
 
 - **The event was the only view of a real internal decision.** Give the code a

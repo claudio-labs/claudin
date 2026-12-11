@@ -1,17 +1,17 @@
 ---
 name: dead-code-round-5-2026-09-19
-description: Fifth dead-code round — PR #214, 11 commits, −4.5k lines; the first transitive symbol-level fixpoint, the JSX-as-regex trap that fakes dead components, two real defects it exposed, and the 143-symbol tail left standing
+description: "Dead-code round 5 (PR #214): the transitive symbol fixpoint, the JSX-as-regex trap, 143 symbols left"
 type: project
 ---
 
 Branch `chore/dead-code-round-5`, cut from `main` at d7e8e54b (2026-09-19).
-**103 files, +267 / −4507**, 11 commits, PR
+**103 files, +267 / −4507** (−4.5k lines), 11 commits, PR
 [#214](https://github.com/claudio-labs/claudin/pull/214). Consumes what was left
 of [[dead-code-round-4-2026-09-18]].
 
 ## The file level is exhausted; the symbol level was never measured
 
-An import-graph scan over `src/` + `scripts/` finds **only ambient `.d.ts`** now
+**Why:** An import-graph scan over `src/` + `scripts/` finds **only ambient `.d.ts`** now
 — rounds 1-4 did their job. What was left needed a **transitive fixpoint** over
 top-level declarations: mark a symbol dead when every mention of its name
 outside its own body sits inside a body already proven dead, iterate. That found
@@ -87,7 +87,7 @@ validated by deleting the branch.
 
 ## Gate per commit
 
-build, Typecheck (zero new), full `bun test` (10,740 pass), smoke, `deadcode:ci`,
+**How to apply:** build, Typecheck (zero new), full `bun test` (10,740 pass), smoke, `deadcode:ci`,
 `deadcode:prod`, `deadcode:exports`, `test:floor` (24.04 → 24.97%). Final:
 `rm -rf dist/chunks` then `verify:privacy` (420 files, clean), `build:strict`,
 `verify:sdk-types`, `verify:rules`.

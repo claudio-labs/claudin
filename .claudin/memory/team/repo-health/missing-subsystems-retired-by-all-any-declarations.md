@@ -1,6 +1,6 @@
 ---
-name: the 107 TS2307 are the fork's shape, and only all-`any` declarations retire them
-description: 70 files this fork never received; concrete .d.ts shapes measured worse and were reverted, but all-`any` declarations retired the TS2307 cleanly on 2026-08-13
+name: missing-subsystems-retired-by-all-any-declarations
+description: All-any declarations retire ~107 TS2307 for 70 modules this fork lacks; concrete shapes were worse
 type: project
 ---
 
@@ -11,7 +11,7 @@ do not exist in this fork: most of `src/platform/server/`, and all of `src/platf
 this list too; that surface was deleted outright in the dead-code sweep rather than
 declared, so no stub for it exists today.)
 
-**CORRECTION, 2026-08-13: the old headline "declaring them away does not work"
+**Why:** **CORRECTION, 2026-08-13: the old headline "declaring them away does not work"
 was too broad**, and stood here for six days as a reason not to try. It works if
 every export is `any`. The 2026-08-07 attempt emitted CONCRETE invented shapes,
 so tsc resolved the import, walked into the caller, and raised TS2339 on
@@ -44,7 +44,7 @@ invented six exports nobody imports (`ToolResultBlockParam`/`ToolUseBlock` in
 `js` fragment), plus three whole files for modules nothing imports. Verify call
 sites before trusting a generated export list.
 
-**A scan for importers MUST include `await import()` and `require()`**, not just
+**How to apply:** **A scan for importers MUST include `await import()` and `require()`**, not just
 `import … from`. Counting only static imports made 60 of 88 files look
 unreferenced when only 3 actually were — the fork reaches most of this surface
 dynamically, which is the same reason it is gated.

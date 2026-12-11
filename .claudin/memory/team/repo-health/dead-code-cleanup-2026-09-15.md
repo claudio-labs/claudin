@@ -1,6 +1,6 @@
 ---
 name: dead-code-cleanup-2026-09-15
-description: The dead-code + upstream-codename cleanup MERGED to main as PR #204 on 2026-09-16 (6d46ec9c) — what landed, the census it used, and the phases deliberately left behind
+description: "Dead-code + codename cleanup merged as PR #204: what landed, the census it used, phases left behind"
 type: project
 ---
 
@@ -19,7 +19,7 @@ file: `.claudin/plans/wild-wishing-wilkinson.md`.
 
 ## The distinction the whole plan turns on
 
-The upstream codename prefix plays two roles and only one is dead: an **event name** (1st arg of
+**Why:** The upstream codename prefix plays two roles and only one is dead: an **event name** (1st arg of
 `logEvent`/`logEventAsync`) reaches an empty function, while a **gate key**
 (`getFeatureValue_*`/`checkGate_*`/`getDynamicConfig_*`) is what a user writes in
 `~/.claudin/feature-flags.json`. `scripts/build/build.ts:119-134` already draws
@@ -129,7 +129,7 @@ Three left that are deliberately NOT taken, each for its own reason:
   (`sessionArtifacts.ts`'s `addSlowOperation` has an empty body,
   `getSlowOperations` returns a frozen empty array).
 
-The pattern worth keeping: **removing one flag exposes the next layer.** Deleting
+**How to apply:** The pattern worth keeping: **removing one flag exposes the next layer.** Deleting
 `skillImprovement.ts` left `apiQueryHookHelper.ts` (141 lines) unreferenced, and
 `deadcode:ci` caught it one commit later. Run the gate after every flag, not once
 at the end of the batch.

@@ -1,13 +1,13 @@
 ---
 name: dependabot-bumps-2026-11-03-sdk-beta-query
-description: Dependabot #339 — @anthropic-ai/sdk 1.3.0 dropped ?beta=true from the beta endpoints (an internal __qualifiers field instead); client.ts puts it back on the first-party lane; the rest of #338/#339 audited, no action
+description: SDK 1.3.0 dropped ?beta=true from beta endpoints; client.ts restores it on the first-party lane
 type: project
 ---
 
-#339 (2026-11-03) bumped `@anthropic-ai/sdk` 1.2.0 → 1.3.0. CI was green; the
+#339 (2026-11-03, with #338) bumped `@anthropic-ai/sdk` 1.2.0 → 1.3.0. CI was green; the
 change is on the wire, where no test looked:
 
-- **The beta endpoints lost `?beta=true`.** 1.3.0 posts `beta.messages.create`
+**Why:** **The beta endpoints lost `?beta=true`.** 1.3.0 posts `beta.messages.create`
   and `countTokens` to bare `/v1/messages` and `/v1/messages/count_tokens`,
   marking them with `__qualifiers: { beta: 'true' }` (untyped in the `.d.ts`),
   which only the SDK's own middleware reads. Claude Code 2.1.316 still sends

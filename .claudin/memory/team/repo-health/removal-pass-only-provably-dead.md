@@ -1,6 +1,6 @@
 ---
 name: removal-pass-only-provably-dead
-description: In a dead-code pass remove only what the build proves unreachable; a behaviour change on a reachable path needs its own approval, and each phase gets its own commit
+description: In a dead-code pass remove only what the build proves unreachable; reachable paths need approval
 type: feedback
 ---
 
@@ -14,7 +14,7 @@ build folds away, and deleting reachable surfaces that happened to be broken or
 Anthropic-only. Both were approved, but the second kind is a product decision
 and the user wants it separated from the mechanical work, not bundled into it.
 
-**How to apply.**
+**How to apply:**
 
 - **Removable without asking:** a branch behind a `feature()` flag the build
   folds to `false`, a call whose destination the build stubs to an empty

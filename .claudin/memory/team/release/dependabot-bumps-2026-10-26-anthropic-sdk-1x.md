@@ -1,12 +1,14 @@
 ---
 name: dependabot-bumps-2026-10-26-anthropic-sdk-1x
-description: Dependabot #326 — @anthropic-ai/sdk 1.x changes the wire (anthropic-version 2026-10-21, API key as Bearer, platform SDKs copy the header into the body); client.ts pins what 0.x sent; #325 had already broken Bedrock's body version on main
+description: "SDK 1.x changes the wire: version header, Bearer key, body versions; client.ts pins what 0.x sent"
 type: project
 ---
 
 #326 bumped `@anthropic-ai/sdk` 0.135 → 1.2.0 (2026-10-26). CI stopped at
 `typecheck:ci` (11 errors), so the tests never ran there; locally the suite had
-3 failures. The real changes are on the wire, and no type error shows them:
+3 failures.
+
+**Why:** The real changes are on the wire, and no type error shows them:
 
 - **`anthropic-version: 2026-10-21`** on every request, where 0.x sent
   `2023-06-01`. Claude Code 2.1.311 (the same day) still sends `2023-06-01`

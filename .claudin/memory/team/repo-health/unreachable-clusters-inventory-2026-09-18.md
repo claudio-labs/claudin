@@ -1,6 +1,6 @@
 ---
 name: unreachable-clusters-inventory-2026-09-18
-description: Ranked inventory of ~8k lines that ship but no execution path can reach — found by a symbol-level reachability walk, all PRE-EXISTING (not caused by the dead-code rounds); includes the five false-positive classes that make this analysis lie
+description: Ranked ~8k lines that ship but no execution path reaches, from a symbol-level walk; all pre-existing
 type: project
 ---
 
@@ -13,7 +13,7 @@ type: project
 > `initMagicDocs()` seam, kept on purpose; row 2 is the unpublished SDK surface, a
 > product decision ([[dead-code-round-5-2026-09-19]]).**
 
-Measured 2026-09-18 by a reachability walk from `src/platform/entrypoints/cli.tsx`,
+**Why:** Measured 2026-09-18 by a reachability walk from `src/platform/entrypoints/cli.tsx`,
 as validation of [[dead-code-round-2-2026-09-18]]. **All of these predate that
 branch** — `git diff main...HEAD` touches only two of the files, and neither
 touch caused the finding.
@@ -37,7 +37,7 @@ drive it have no caller. `knip` cannot see any of it by construction.
 | 11 | `platform/MagicDocs/magicDocs.ts` | 183 / 229 | `initMagicDocs()` is an **empty body**; `updateMagicDocs`/`detectMagicDocHeader` unreachable |
 | 12 | `shared/fs/generatedFiles.ts` | 120 / 128 | knock-on of the inert `commitAttribution` half — decide with it |
 
-**Rot** (delete): 3, 4, 5, 6, 7, 9, 10, 12. **Deliberate but inert** (a wiring
+**How to apply:** **Rot** (delete): 3, 4, 5, 6, 7, 9, 10, 12. **Deliberate but inert** (a wiring
 or flag decision, not a delete): 1, 8 (flip the flag or drop the feature), 2
 (the SDK surface needs a real build entry to mean anything), 11 (an explicit
 internal-only no-op). Add [[bash-parser-unreachable-behind-tree-sitter-flag]]

@@ -1,6 +1,6 @@
 ---
 name: dependabot-bumps-2026-11-30-audited
-description: Dependabot #378/#381 (2026-11-30; #381 superseded #379) — client-bedrock-runtime 3.1179 keeps a mid-stream Converse exception's type, so the cassette test pinning the 500 went red; SDK 1.14, bedrock-sdk 1.1.3, firecrawl-js 4.57, ws, marked, undici, ignore, LSP protocol audited, no action
+description: AWS client-bedrock-runtime 3.1179 keeps mid-stream Converse exception types; cassette test red
 type: project
 ---
 
@@ -8,11 +8,13 @@ type: project
 closed it for #381, which adds firecrawl-js 4.57 and ws 8.23.1 and takes the AWS
 SDK to 3.1179. Only the AWS bump needed code.
 
-- **@aws-sdk/client-bedrock-runtime 3.1045 → 3.1179 — a test, not a fix.** An
+**Why:** **@aws-sdk/client-bedrock-runtime 3.1045 → 3.1179 — a test, not a fix.** An
   exception frame mid-stream used to reach `converseApiError` as a bare
   `{message}` (→ 500); it now keeps its name, so `throttlingException` maps to
   429. CI went red on exactly one test (`converse.cassette.test.ts > an exception
-  frame mid-stream …`, 1 of 21844). It now pins 429 and the type; the errors.ts
+  frame mid-stream …`, 1 of 21844).
+
+**How to apply:** It now pins 429 and the type; the errors.ts
   header and [[provider-wire-protocols-2026-11]] (the "known gaps" line) follow.
   The status does not pick the first retry: `streaming.ts` re-requests once in
   streaming mode, then falls back to non-streaming, whatever it is.

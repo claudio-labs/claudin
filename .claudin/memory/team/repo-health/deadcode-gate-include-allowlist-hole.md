@@ -1,6 +1,6 @@
 ---
 name: deadcode-gate-include-allowlist-hole
-description: How the three dead-code gates came to be and what none of them can see — :ci/:prod/:exports all run in CI now, but knip only ever answers "is it imported", never "can it be reached"
+description: Dead-code gates (:ci/:prod/:exports) run in CI now, but knip says 'imported', never 'reachable'
 type: project
 ---
 
@@ -16,8 +16,14 @@ type: project
 > see [[dead-code-round-5-2026-09-19]] for the transitive fixpoint that finds
 > them and the traps in writing one.
 
-Measured 2026-09-18 while validating [[dead-code-round-2-2026-09-18]]. Corrects
+**Why:** Measured 2026-09-18 while validating [[dead-code-round-2-2026-09-18]]. Corrects
 two things that were believed about this repo's dead-code gate.
+
+**How to apply:** And when counting occurrences to apply guard (a), **count raw occurrences rather
+than stripping comments**: a comment-stripping pass produced a false "dead"
+verdict for `getClaudeSkillScope`, which is live at
+`src/permissions/filePermissions/internalPaths.ts` (it was
+`src/permissions/filesystem.ts:1336` before the 2026-09-19 barrel split).
 
 ## 1. The gate has never checked a single export
 
@@ -74,9 +80,3 @@ ran `typecheck:ci`, `verify:sdk-types`, `verify:rules`, `smoke` and `bun test`,
 and `deadcode:ci` was only in the [/pre-pr](../../../skills/pre-pr/SKILL.md) skill.
 Since rounds 3–4 all three dead-code scripts run there (re-checked 2026-11-01),
 as the header says.
-
-And when counting occurrences to apply guard (a), **count raw occurrences rather
-than stripping comments**: a comment-stripping pass produced a false "dead"
-verdict for `getClaudeSkillScope`, which is live at
-`src/permissions/filePermissions/internalPaths.ts` (it was
-`src/permissions/filesystem.ts:1336` before the 2026-09-19 barrel split).

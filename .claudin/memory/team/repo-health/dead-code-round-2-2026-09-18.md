@@ -1,6 +1,6 @@
 ---
 name: dead-code-round-2-2026-09-18
-description: Second dead-code round, PR #211 — 12 commits, 210 files, −9370 lines; what shipped, the six flags that kept a ratchet entry and why, and what the three-agent validation round found
+description: "Dead-code round 2 (PR #211): 12 commits, -9370 lines; the six flags that kept a ratchet entry"
 type: project
 ---
 
@@ -9,7 +9,7 @@ opened as **PR #211**. **210 files, +561 / −9370**, 12 commits. Follows
 [[dead-code-cleanup-2026-09-15]] (PR #204) and its ULTRAPLAN follow-up (#210).
 What came next is [[dead-code-round-3-2026-09-18]].
 
-The round started from a broken tree: `main` carried an uncommitted **staged
+**Why:** The round started from a broken tree: `main` carried an uncommitted **staged
 deletion** of `filePersistence.ts` while `turnLoop.ts:37` still imported
 `executeFilePersistence`, so `bun run build` failed. Finishing that deletion was
 commit 1 of 8.
@@ -98,7 +98,7 @@ Three findings were worth acting on, all in `82654577`:
 
 ## Method notes that paid off
 
-Every phase ran the full gate before its commit: `build`, `build:strict`,
+**How to apply:** Every phase ran the full gate before its commit: `build`, `build:strict`,
 Typecheck (zero new), full `bun test`, `smoke`, `verify:privacy` over a
 **cleared** `dist/chunks`, `verify:sdk-types`, `deadcode:ci`, `test:floor`
 (24.04% floor, ended at 24.48%), plus a grep of the diff for a literal

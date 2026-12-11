@@ -1,6 +1,6 @@
 ---
 name: characterization-net-before-deletion
-description: Before deleting a feature here, pin its observable surface from the BUNDLE — and break each new assertion, because a characterization test is unusually easy to write tautologically
+description: Before deleting a feature, pin its observable surface from the BUNDLE and break each new assertion
 type: feedback
 ---
 
@@ -8,6 +8,16 @@ Deleting a subsystem needs the same net a file split needs
 ([[tier3-file-split-roadmap]] step 2), with one extra requirement and two traps
 that a split does not hit. Used on the 2026-09-15 dead-code round
 ([[dead-code-cleanup-2026-09-15]]) and it paid for itself three times.
+
+## What the net is FOR
+
+**Why:** Not "green after deletion" — **a diff you can read name by name**. The command
+registry named exactly the five bindings that left; the flag table named exactly
+`desktop_upsell` and `jade_anvil_4`. 
+
+**How to apply:** Never accept a snapshot change
+with a blanket `--update-snapshots`: read the removed names and confirm each was
+intended.
 
 ## The net must be captured from the bundle, not from source
 
@@ -54,11 +64,3 @@ For a snapshot taken through a subprocess, the assertion passing says nothing
 about the capture. Flip a shipped flag (`ANTI_NARRATION: true` → `false`),
 **rebuild**, and watch the comparison fail. That is ~2 minutes and it is the only
 thing that proves bundle → dump → normalize → compare is wired.
-
-## What the net is FOR
-
-Not "green after deletion" — **a diff you can read name by name**. The command
-registry named exactly the five bindings that left; the flag table named exactly
-`desktop_upsell` and `jade_anvil_4`. Never accept a snapshot change
-with a blanket `--update-snapshots`: read the removed names and confirm each was
-intended.
