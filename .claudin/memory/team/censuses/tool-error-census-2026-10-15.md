@@ -1,6 +1,6 @@
 ---
 name: tool-error-census-2026-10-15
-description: "Tool errors 10-08..15: 14,878 calls, 333 errors (2.2%); 8 harness causes fixed on the census branch"
+description: "Tool errors 10-08..15: 333 of 14,878 calls (2.2%); classifier, MCP schema, clip-stub causes fixed"
 type: project
 expires: 2026-12-14
 ---

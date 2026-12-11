@@ -1,6 +1,6 @@
 ---
 name: latent-bugs-pinned-not-fixed
-description: Two defects found writing coverage for the 2026-09-20 split, pinned as current behaviour, not fixed
+description: Two defects the 2026-09-20 split pinned, not fixed: sleep N autobackgrounds, deleted rules resurrect
 type: project
 paths:
   - "src/tools/BashTool/bashCommandClassification.ts"

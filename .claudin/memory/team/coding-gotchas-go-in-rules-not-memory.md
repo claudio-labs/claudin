@@ -36,7 +36,7 @@ deleting as "derivable".
 to keep the prose titles most files carried (`name: Node engine floor raised to
 22.12.0`), since the `[[…]]` links resolve against the FILENAME and every link
 pointed at an existing file. On 2026-12-10 they reversed it: every memory was
-brought to the current format (branch `docs/memory-format`), and `name:` now
+brought to the current format (on the docs/memory-format branch), and `name:` now
 equals the filename without `.md`, as the memory template asks. The prose title's
 job moved to `description:`, which is the index line. Links are unaffected —
 `memoryLinks.ts` resolves `[[x]]` by filename and by `name:` alike.

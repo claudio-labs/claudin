@@ -1,6 +1,6 @@
 ---
 name: tool-error-census-2026-09-20
-description: "Tool errors 09-14..20: read-before-edit refusals are 22% of errors; 3 harness bugs found and fixed"
+description: "Tool errors 09-14..20: Read-first refusals 22%; getChangedFiles LRU, watcher, plan-seed bugs fixed"
 type: project
 expires: 2026-11-19
 ---
