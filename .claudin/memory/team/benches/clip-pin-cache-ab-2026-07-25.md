@@ -1,7 +1,8 @@
 ---
-name: Clip-pin A/B (2026-07-25) — dev vs stable, 30 turns, aggressive profile
-description: Measured result of the READ_CLIP_PIN A/B on feat/read-clip-pin, plus the three bench-design traps (auto-outline file sizes, --revisits, the 60s Read tool-result cache) that make a naive run measure nothing
+name: clip-pin-cache-ab-2026-07-25
+description: "READ_CLIP_PIN A/B: stale −7.3%, re-run inconclusive; the three bench-design traps still hold"
 type: project
+expires: 2026-09-23
 ---
 
 A/B of `claudin` (stable 1.0.16, ships the OLD counter-based `READ_RERUN_BREAKER`)
@@ -26,7 +27,7 @@ only), i.e. the pass-2 copy survived the age prune and the third read returned t
 tiny "unchanged" stub. A constant ~4.5k of A's lead is turn-1 output noise
 (A emitted 4.1k output on turn 1 vs B's 227), so treat −7.3% as directional at n=1.
 
-> **STALE — do not cite this number.** Measured at `f595ba5`. Every review round
+> **Why:** **STALE — do not cite this number.** Measured at `f595ba5`. Every review round
 > since changed the measured path materially, not cosmetically: the stand-down
 > now consults the clip registry (so it fires in cases this run never reached),
 > a `STAND_DOWN_STRIKES` bound applies even with the pin disabled (so arm A's
@@ -46,6 +47,28 @@ tiny "unchanged" stub. A constant ~4.5k of A's lead is turn-1 output noise
 > redirect footer is bigger than that stub. Re-run from scratch.
 >
 > The **bench-design traps below are still valid** and are the reusable part.
+
+**How to apply:** Bench-design traps (each makes the feature unmeasurable if ignored):
+
+1. Files ≥250 lines AND ≥10k chars are intercepted by `AUTO_OUTLINE_ON_ELISION`.
+   The outline marks the readFileState entry `isPartialView`, which disqualifies
+   dedup outright, so the stand-down can never fire. The bench's default pool is
+   size-diverse and mostly outlines — pick files under 250 lines.
+2. `--revisits` only does ONE extra pass over a fixed list. The clip → re-read loop
+   needs the SAME (file, range) read a third time, which is what `--passes` adds.
+3. **The local Read tool-result cache (`TTL_MS.Read = 60_000`) short-circuits
+   `call()` entirely.** A re-read of the same input within 60s replays the first
+   read's cached body without ever running the dedup or the stand-down. This is
+   almost certainly why the whole measured signal landed in pass 3 — passes 1→2
+   of a 10-file cycle ran inside the TTL. Set
+   `CLAUDIN_DISABLE_TOOL_RESULT_CACHE=1` on BOTH sides, or space revisits past
+   60s, or the early passes measure the cache instead of the feature.
+   (Partly fixed in the tool on 2026-07-25 — `FileReadTool.bypassResultCache`
+   skips the cache for a re-read whose stand-down could fire, i.e. when the
+   prior tool_result is clipped/missing or the API has cleared in this session.
+   A re-read with an intact prior result still hits the cache by design, so the
+   bench flag is still required. Re-bench before citing the −7.3% again: the
+   fix changes disk IO on both arms.)
 
 **Re-run 2026-07-25 (at `0b02d8f` + the view/symbol + handover tests): INCONCLUSIVE,
 and that is the durable finding.** Same command as above plus
@@ -74,28 +97,6 @@ that is the feature:
   `aggressive` (`keepTurns=1`) when `pruneOldToolResults` runs on every `role:'user'`
   message and tool_results are role user. Until that is answered, assume a headless
   `-p` file-reading workload does not clip and pick a workload that provably does.
-
-**Bench-design traps (each makes the feature unmeasurable if ignored):**
-
-1. Files ≥250 lines AND ≥10k chars are intercepted by `AUTO_OUTLINE_ON_ELISION`.
-   The outline marks the readFileState entry `isPartialView`, which disqualifies
-   dedup outright, so the stand-down can never fire. The bench's default pool is
-   size-diverse and mostly outlines — pick files under 250 lines.
-2. `--revisits` only does ONE extra pass over a fixed list. The clip → re-read loop
-   needs the SAME (file, range) read a third time, which is what `--passes` adds.
-3. **The local Read tool-result cache (`TTL_MS.Read = 60_000`) short-circuits
-   `call()` entirely.** A re-read of the same input within 60s replays the first
-   read's cached body without ever running the dedup or the stand-down. This is
-   almost certainly why the whole measured signal landed in pass 3 — passes 1→2
-   of a 10-file cycle ran inside the TTL. Set
-   `CLAUDIN_DISABLE_TOOL_RESULT_CACHE=1` on BOTH sides, or space revisits past
-   60s, or the early passes measure the cache instead of the feature.
-   (Partly fixed in the tool on 2026-07-25 — `FileReadTool.bypassResultCache`
-   skips the cache for a re-read whose stand-down could fire, i.e. when the
-   prior tool_result is clipped/missing or the API has cleared in this session.
-   A re-read with an intact prior result still hits the cache by design, so the
-   bench flag is still required. Re-bench before citing the −7.3% again: the
-   fix changes disk IO on both arms.)
 
 **Cache health (the question the run was meant to answer): fine, and identical on
 both sides.** cache_write happens once at turn 1 (34.9k/36.9k = system+tools) and

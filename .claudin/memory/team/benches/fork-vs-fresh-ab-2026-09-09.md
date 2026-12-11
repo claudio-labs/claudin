@@ -1,7 +1,8 @@
 ---
 name: fork-vs-fresh-ab-2026-09-09
-description: Fork vs fresh Code agent A/B (Sonnet 5, N=3, 2026-09-09) — fresh −44% total at equal answers; parallel forks probe PASS (9/9 hits, no duplicate writes); count_tokens rate-limit stalls big Reads for minutes
+description: Fresh Code agent −44% vs a fork at equal answers (Sonnet 5, N=3); parallel forks keep the cache
 type: project
+expires: 2026-11-08
 ---
 
 Two benches landed 2026-09-09 in `scripts/bench/ab/` (shared parsing in `forkBench.ts`, unit-tested):

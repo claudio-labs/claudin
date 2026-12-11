@@ -1,6 +1,6 @@
 ---
 name: token-bench-measurement-traps
-description: Traps that make a headless A/B token bench measure the wrong thing — the --allowedTools non-gate, per-content-block usage rows, arm-ordering cache warmth, metrics structurally zero in one arm, dropping cache-read from cost, a rounding median, stream-json tool results counted twice, and a /tmp run dir lost before the next rep
+description: Traps that make a headless token A/B measure the wrong thing (allowedTools, usage rows, arm order)
 type: project
 ---
 

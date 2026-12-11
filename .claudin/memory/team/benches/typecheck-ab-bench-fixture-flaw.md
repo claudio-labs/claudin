@@ -1,6 +1,6 @@
 ---
-name: Typecheck A/B benched flat — and the fixture cannot test the baseline
-description: What the TypecheckTool A/B actually measured across five runs (cite cost and payload, never context), why the agent's own filtering absorbs the win, and the fixture flaw that makes the bench unable to exercise the baseline at all
+name: typecheck-ab-bench-fixture-flaw
+description: "TypecheckTool A/B, five runs: cite cost and payload, never context; the fixture cannot test baseline"
 type: project
 ---
 

@@ -1,6 +1,6 @@
 ---
-name: Headless -p does not drain auto-background agents
-description: In claudin `-p` print mode, auto-background sub-agents are orphaned, not awaited — breaks token benchmarks vs claude inline
+name: headless-bg-agents-not-drained
+description: Headless -p does not drain auto-background agents; orphaned runs look cheap and break token benches
 type: project
 ---
 

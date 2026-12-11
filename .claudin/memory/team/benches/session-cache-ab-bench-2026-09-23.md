@@ -1,7 +1,8 @@
 ---
 name: session-cache-ab-bench-2026-09-23
-description: Session cache A/B (claudindev vs Claude Code 2.1.280, Opus 5.5, two-prompt session with a --resume) — +53% → +7% after fix/session-cache (resume 40%→100%); round 2 found the N=5 noise floor (a placebo arm moved cost −6%) and a time-of-day drift (main +12% by afternoon), so compare only simultaneous arms; 09-24 main at effort medium: +14% (overlap), first turn 17.3k vs 21.0k, gap = thinking + tool results; 10-09 Sonnet 5.5 baseline +17%, 0 breaks; 10-15 Sonnet 5.5 rerun −18% SEPARATED (0 Read calls, resume write 7.2k → 737); 12-08 Sonnet 5.5 vs CC 2.1.337 −39% SEPARATED (CC first turn 23.6k → 33.8k, output 2×)
+description: "Session cache A/B vs Claude Code 2.1.280: +53% → +7% after the cache fix; Sonnet 5.5 12-08 is −39%"
 type: project
+expires: 2027-02-06
 ---
 
 `scripts/bench/ab/session-cache-ab.ts` (fixture in
@@ -14,6 +15,13 @@ claudindev arm with a killswitch set; `--replay=a.json,b.json` merges runs, and
 `--replay=new.json@after,old.json@before` keeps the same arm from two runs apart.
 `RESUME_DIFF_RUN=<run dir> bun test scripts/bench/ab/resume-transcript-diff.test.ts`
 diffs each recorded session's live vs resumed rendering offline.
+
+**Why:** Main itself went $1.37 → $1.53 between morning and afternoon, so most of the
++7% → +32% is time of day, not the branch. Main drifted +12% by the afternoon, and the cache fix took the resume read-back from 40% to 100%.
+
+**How to apply:** Read a cross-CLI gap only from arms
+run at the same time; a claudin-vs-claudin question needs its own simultaneous
+arms. 
 
 **Result 2026-09-23, 3 reps, all 6 runs 18/18 + committed** (median):
 
@@ -117,10 +125,7 @@ main and the branch were run SIMULTANEOUSLY (`-182338` main build via
 | output | 31.9k | 39.8k (+25%, overlap) |
 | cache read | 1.46M | 1.22M (−16%, overlap) |
 
-Main itself went $1.37 → $1.53 between morning and afternoon, so most of the
-+7% → +32% is time of day, not the branch. Read a cross-CLI gap only from arms
-run at the same time; a claudin-vs-claudin question needs its own simultaneous
-arms. The branch's output (+25%: fewer turns, bigger patches) is the number to
+The branch's output (+25%: fewer turns, bigger patches) is the number to
 watch next. In 3 of 5 final-round runs an ~8k-char multi-file patch was refused
 because README.md had only been `cat`'d (and capped) — the model re-sends the
 whole patch, a recurring output cost on both builds.

@@ -1,20 +1,9 @@
 ---
 name: delegation-steer-ab-2026-09-23
-description: Delegation A/B (scripts/bench/ab/delegation-steer-ab.ts) — questions that never mention agents, so a change to the delegation TEXT can be gated; lean Agent text vs full at N=5 held every gate; merge/pricing/env traps in the shared bench modules
+description: "Delegation A/B: questions never mention agents; lean Agent text held every gate vs full at N=5"
 type: project
+expires: 2026-11-24
 ---
-
-`scripts/bench/ab/delegation-steer-ab.ts` (built 2026-09-23 on
-`perf/session-cache-round-2`): 7 questions about this repo, answered in a
-throwaway clone at a pinned SHA (cached under `/tmp/delegation-steer-ab/`,
-fresh `cp -a` per session, never the live checkout). 5 are multi-hop (trace a
-flag to its effect, follow a name through three slices, find what gates a
-feature), 2 are directed lookups as controls. No prompt mentions agents, so
-the model decides — which is what a text change moves. The fork/fresh benches
-([[fork-vs-fresh-ab-2026-09-09]]) name the agent to launch, so they cannot gate
-steering text. Answers are graded by required substrings; `--dry-run` re-derives
-every key and proves each grader (reference passes, one missing item fails).
-Opus 5.5 effort high costs ~$3.8 per arm per rep (~$7.4/rep for two arms).
 
 **Result 2026-09-23, N=5, full vs lean Agent text (`CLAUDIN_LEAN_AGENT_PROMPT`)**
 — every pre-registered gate held, and the lean text became the default:
@@ -33,7 +22,19 @@ questions (`m3-hook` 4/5 vs 3/5 of reps, `m5-keybind` 3/5 each), never forks,
 never delegates a control and never picks a WebResearcher for code; the rest it
 answers inline with Grep/Read. Runs: rep 1 `-172734`, reps 2–5 `-173421`.
 
-**Traps, not fixed:**
+**Why:** `scripts/bench/ab/delegation-steer-ab.ts` (built 2026-09-23 on
+`perf/session-cache-round-2`): 7 questions about this repo, answered in a
+throwaway clone at a pinned SHA (cached under `/tmp/delegation-steer-ab/`,
+fresh `cp -a` per session, never the live checkout). 5 are multi-hop (trace a
+flag to its effect, follow a name through three slices, find what gates a
+feature), 2 are directed lookups as controls. No prompt mentions agents, so
+the model decides — which is what a text change moves. The fork/fresh benches
+([[fork-vs-fresh-ab-2026-09-09]]) name the agent to launch, so they cannot gate
+steering text. Answers are graded by required substrings; `--dry-run` re-derives
+every key and proves each grader (reference passes, one missing item fails).
+Opus 5.5 effort high costs ~$3.8 per arm per rep (~$7.4/rep for two arms).
+
+**How to apply:** Traps, not fixed:
 - `--replay=a.json,b.json` merges by rep NUMBER: two runs that each start at
   r1 collapse into one rep of 14 sessions (medians silently wrong). Renumber
   the second file's reps before merging. The replay also rewrites

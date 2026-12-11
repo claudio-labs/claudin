@@ -1,7 +1,8 @@
 ---
 name: edit-method-census-2026-10-21
-description: Claude Code edits through Bash (python heredocs, sed -i, cat >) because 2.1.28x+ injects a "bash-first" steer in auto AND bypass mode; paired benches Opus 5.5 CC 98% Bash vs Claudin 3%; the 10-21 A/B found it cost-neutral (N=5, within placebo). Any CC-vs-Claudin bench run with --dangerously-skip-permissions carries it
+description: Bash-first steer makes Claude Code edit via Bash (98% vs Claudin 3%, Opus 5.5); A/B cost-neutral
 type: project
+expires: 2026-12-20
 ---
 
 Census 2026-10-21 over `~/.claude/projects` and `~/.claudin/projects`, tool_use deduped by
@@ -11,7 +12,7 @@ python `open(…,'w')`/`write_text`, node/bun `writeFileSync`, `cat >`/heredoc, 
 plain `>` redirects). The script is `edit-census.ts` in that session's scratchpad, ~250
 lines; rebuild it rather than hunt for it.
 
-**Mechanism (CC 2.1.304 binary).** An `auto_mode` attachment with `bashFirst` is emitted
+**Why:** Mechanism (CC 2.1.304 binary). An `auto_mode` attachment with `bashFirst` is emitted
 in auto mode *and* in bypass mode (`bypass: s`) when Bash plus Edit/Write are loaded,
 gated by `Aln()` (session assignment forced/none/cohort, env `CLAUDE_CODE_THRIFTY_SONIC`).
 Strict variant (default): "Do your work through the Bash tool wherever it can … make file
@@ -19,6 +20,12 @@ changes with sed, heredocs, or short scripts, rather than using the dedicated Re
 or Write tools. Fall back to a dedicated tool only when Bash genuinely cannot do the job."
 `bashFirstSteer: "relaxed"` (`tengu_cozy_teapot`, `CLAUDE_CODE_COZY_TEAPOT`) is the soft one.
 This extends item 3 of [[claude-code-2.1.284-wire-diff]], which saw it in auto mode only.
+
+**How to apply:** a CC arm under `--dangerously-skip-permissions` edits with Bash by design.
+So an edit-shape, read-gate or own-writes comparison against it compares prompts, not
+models. To compare tool choice, run CC in `default`/`acceptEdits`, or pin the variant
+through those env vars. Bash edits are also what `ownWrites.ts` (`CLAUDIN_OWN_WRITES`)
+exists for.
 
 **Paired benches (same task, same model):**
 - Opus 5.5, session-cache-ab 10-09 `-230350`: CC 1 dedicated / 42 Bash; claudindev 35 / 1.
@@ -104,9 +111,3 @@ asked for ([[bash-read-lane]]).
   - That run took the 5h window from 84% to 92%.
 - **Flipped ON 10-21 by the user** (`=0` killswitch). The replay covered only edits the
   model wrote itself; the watch list for the next census is [[own-writes-next-census-checks]].
-
-**How to apply:** a CC arm under `--dangerously-skip-permissions` edits with Bash by design.
-So an edit-shape, read-gate or own-writes comparison against it compares prompts, not
-models. To compare tool choice, run CC in `default`/`acceptEdits`, or pin the variant
-through those env vars. Bash edits are also what `ownWrites.ts` (`CLAUDIN_OWN_WRITES`)
-exists for.

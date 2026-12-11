@@ -1,7 +1,8 @@
 ---
 name: session-cost-round-3-2026-09-23
-description: Round 3 of the claudin-vs-Claude-Code session A/B (proxy-recorded, N=5, 2026-09-23) — effort medium closes the thinking gap; display, ANTI_NARRATION, the rule map and removing tools do not; transplant replays pin the rest on the system prompt as a whole (±30–50%, Harness likeliest); resubmit + watcher fix shipped
+description: "Round 3 session A/B (N=5): effort medium closes the thinking gap; display, tools, rule map do not"
 type: project
+expires: 2026-12-20
 ---
 
 > **Refined 2026-10-21:** the gap is Opus-only and follows the Patch edit shape, not the prompt
@@ -14,6 +15,10 @@ running at the same time, N=5, Opus 5.5 at `--effort high`. All 90 claudin and
 Code added an AI trailer 15/15, claudin 0/90). Thinking is the API's count per
 message, recorded by the proxy. The run dirs are under `/tmp/session-cache-ab/`, so
 they will not survive a reboot.
+
+**Why:** Noise. Claude Code's thinking moved from 4.8k to 7.1k between runs 26 minutes apart. Identical claudin arms differed by 17–59%.
+
+**How to apply:** Compare only simultaneous arms, and judge a thinking arm against a placebo arm.
 
 | median | thinking | cost |
 |---|---|---|
@@ -40,7 +45,7 @@ they will not survive a reboot.
   - Without apply_patch, thinking drops ~40% but the model makes 48–62 Edit calls, and visible output rises 20–30% (old_string and new_string are re-sent). Cost stays flat.
   - Dropping the six rarely-used tools takes the first request from 28.4k to 21.2k tokens (cost −11%, overlap). But Grep is in 83% of real sessions and Build in 32% ([[request-prefix-size-2026-09-23]]); only Monitor (2.6%) is a cheap deferral.
 - **Where the extra thinking sits.** It is spread over more, smaller turns (9 vs 14 turns that think at all). The planning peak, the resume turn and the rest are each about 2× Claude Code's.
-- **The system prompt is the cause, as a whole.** In `-p` it is 19.6k chars against Claude Code's 6.2k: a 4.8k `# Harness` (Claude Code's is 1k), `# Delivering work`, `# Corrections`, and a 6.3k memory section. The memory section is why claudindev's first command is often `ls .claudin`. See "Debugging the thinking" below.
+- **The system prompt is the cause, as a whole.** In `-p` it is 19.6k chars against Claude Code's 6.2k: a 4.8k `# Harness` (Claude Code's is 1k), `# Delivering work`, `# Corrections`, and a 6.3k memory section. The memory section is why claudindev's first command is often `ls .claudin`. Transplant replays pin the rest on the prompt as a whole (±30–50%), with the Harness likeliest. See "Debugging the thinking" below.
 
 **Debugging the thinking (same day, `-223933` and its `replay/`, `replay-split/`).**
 - **Reading it.** `--proxy-display=summarized` has the proxy ask both CLIs' requests for the API's thinking summary; billing and signature are unchanged. Part 1 ran N=3, all 18/18 (claude 7.3k, claudindev 8.8k, overlap). `thinking-diff.ts` lays the summaries out per session.
@@ -61,8 +66,6 @@ they will not survive a reboot.
   - The range rule (pre-registered) says overlap for every single-batch variant. The rank test was chosen after seeing the data.
   - The summaries show our prompt's concerns entering Claude Code's reasoning, for example cleaning a `/tmp` file "outside the intended scratchpad".
 - **Next step, taken 2026-09-24:** not a lean Harness alone but the whole prompt in Claude Code's lean shape, behind four opt-in switches — [[prompts-v2-2026-09]]. Only a full session A/B gives net cost and quality: batching may save turns while adding thought.
-
-**Noise.** Claude Code's thinking moved from 4.8k to 7.1k between runs 26 minutes apart. Identical claudin arms differed by 17–59%. Compare only simultaneous arms, and judge a thinking arm against a placebo arm.
 
 **Shipped on `perf/session-cost-round-3`:**
 - **`*** Resubmit`.** A new `Tool.resolveInput` hook runs right after the zod parse. apply_patch keeps the patch when every problem was a served refusal.

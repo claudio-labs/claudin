@@ -1,15 +1,22 @@
 ---
 name: cat-read-and-batch-read-ab-2026-09-24
-description: A/Bs (N=5, 2026-09-24) of "a whole cat counts as a read" (CLAUDIN_BASH_READ_CREDIT + PASSTHROUGH) and the batch Read (CLAUDIN_READ_MULTI) on perf/cat-read-and-batch-read — batch Read PROMOTED (per-file hooks) and ties Claude Code ($1.04 vs $1.04); catread, even with cd/head/tail, adds +6% on top of it and stays off
+description: Batch Read promoted (per-file hooks), ties Claude Code $1.04 vs $1.04; catread adds +6%, stays off
 type: project
+expires: 2026-11-23
 ---
 
 Run `/tmp/session-cache-ab/20260924-212723` (`session-cache-ab.ts --reps=5
 --effort=medium --proxy`, build 1a1f9ca6, Claude Code 2.1.281, all five arms
-simultaneous; 25/25 sessions 18/18 + one commit). Why they exist: the 09-24
+simultaneous; 25/25 sessions 18/18 + one commit).
+
+**Why:** They exist because the 09-24
 section of [[session-cache-ab-bench-2026-09-23]] — claudin spent 4 reading
 turns and ~17 Reads where Claude Code `cat`s the project in 2–3 calls and
-edits without a Read.
+edits without a Read. These are the 2026-09-24 A/Bs (N=5) of "a whole cat counts as a read" (CLAUDIN_BASH_READ_CREDIT + PASSTHROUGH) and the batch Read (CLAUDIN_READ_MULTI) on perf/cat-read-and-batch-read.
+
+**How to apply:** Run to run it still swings: in
+`-212723` the readmulti arm was +20% against claude. Quote the tie only with
+its run.
 
 | median [min–max] | claude | claudindev | catread | readmulti | placebo |
 |---|---|---|---|---|---|
@@ -57,9 +64,7 @@ edits without a Read.
 | tool-result chars | 44.4k | 46.7k | 50.4k | 46.6k |
 
 - **Claudin with the batch Read ties Claude Code** on cost and API calls in the
-  same run — first time on this bench. Run to run it still swings: in
-  `-212723` the readmulti arm was +20% against claude. Quote the tie only with
-  its run.
+  same run — first time on this bench.
 - **catread on top of it is noise or worse**: +6% cost, +2 API calls, +20%
   cache read. The grammar misses fell (refused cats 2 → 1), but with the batch
   Read the model rarely reads by `cat` at all (1 count-as-read line per run).

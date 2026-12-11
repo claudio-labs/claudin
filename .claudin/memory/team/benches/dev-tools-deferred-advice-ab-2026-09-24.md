@@ -1,7 +1,8 @@
 ---
 name: dev-tools-deferred-advice-ab-2026-09-24
-description: A/B of deferring Build/RunTests/Typecheck/WaitFor + advisory Bash redirects (N=3, Opus 5.5 medium) — no cost regression, prefix −3.3k tokens, but deferred RunTests/Typecheck went unused (0/9) and the test lanes never fire on piped runs
+description: "Deferring Build/RunTests/Typecheck/WaitFor: no cost regression, −3.3k prefix tokens, but unused"
 type: project
+expires: 2026-11-23
 paths:
   - "src/tools/BashTool/redirectLanes.ts"
   - "src/tools/ToolSearchTool/prompt.ts"
@@ -12,6 +13,14 @@ Run `/tmp/session-cache-ab/20260924-143858` (`scripts/bench/ab/session-cache-ab.
 Four simultaneous arms of the same binary: `claudindev` (deferred + advice),
 `refuse` (`CLAUDIN_BASH_REDIRECT=refuse`), `eager` (`CLAUDIN_EAGER_DEV_TOOLS=1`),
 `placebo` (a no-op env). 12/12 sessions passed 18/18 hidden checks; ~$14 spent.
+
+**Why:** On this fixture neither the notes nor the generic line
+changes what the model does; only eager RunTests/Typecheck got them used.
+
+**How to apply:** If
+adoption matters, the levers are the piped/compound exclusion in advise mode
+(a note blocks nothing, unlike the refusal it was written for) or keeping
+RunTests eager — measure against these runs with `--replay`.
 
 | median [min–max] | claudindev | refuse | eager | placebo |
 |---|---|---|---|---|
@@ -45,9 +54,3 @@ move: 0 ToolSearch in 9 sessions, 0 RunTests/Typecheck in both claudindev and
 generic. The notes fired 0 times that round (tests piped again). One placebo
 session called `RunTests {}` three times WITHOUT loading it — a no-arg call
 needs no schema.
-
-**How to apply:** on this fixture neither the notes nor the generic line
-changes what the model does; only eager RunTests/Typecheck got them used. If
-adoption matters, the levers are the piped/compound exclusion in advise mode
-(a note blocks nothing, unlike the refusal it was written for) or keeping
-RunTests eager — measure against these runs with `--replay`.
