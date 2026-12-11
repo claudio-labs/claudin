@@ -122,6 +122,17 @@ describe('useOnQuery — a turn handed to a background task', () => {
     }
   })
 
+  test('once handed over, its tools stop drawing in the session in front', () => {
+    // A long Bash re-set its Ctrl+B hint there every second after the switch.
+    const context = onQueryImpl.indexOf('const toolUseContext = getToolUseContext(')
+    const mute = onQueryImpl.indexOf('toolUseContext.setToolJSX = args => {', context)
+    expect(mute).toBeGreaterThan(context)
+    expect(onQueryImpl.indexOf('for await (const event of query(')).toBeGreaterThan(mute)
+    expect(onQueryImpl.slice(mute)).toMatch(
+      /toolUseContext\.setToolJSX = args => \{\s*if \(!foregroundTurn\.sinkFor\(generation\)\) drawInFront\(args\);?\s*\};?/,
+    )
+  })
+
   test('it ends in finally, and a failure after the hand-over is the task\'s, not thrown here', () => {
     expect(onQuery).toMatch(/\} catch \(error\) \{\s*(\/\/[^\n]*\n\s*)*if \(!foregroundTurn\.end\(thisGeneration, error\)\) throw error;?\s*\} finally \{/)
     const fin = onQuery.indexOf('} finally {')
