@@ -4,6 +4,7 @@ description: RESOLVED 2026-09-15 — /upgrade, /extra-usage and /rate-limit-opti
 type: project
 scope: commands
 impact: functional
+verified: 2026-12-09
 ---
 
 **Status: removed on the dead-code cleanup branch

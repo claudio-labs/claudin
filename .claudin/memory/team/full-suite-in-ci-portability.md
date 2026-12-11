@@ -1,6 +1,6 @@
 ---
 name: full-suite-in-ci-portability
-description: CI-only red tests — the triage testing.md does not hold: compare names with main's run, force the leaked state instead of the order (bun ignores argument order), CI=1 for VCR, a PATH check; the STATE.modelStrings provider leak (#341, 11-08); WaitFor poll-count budgets (12-02); 07-08 → 11-08 history condensed
+description: CI-only red tests: triage, force the leaked state (grep its mock.module first), known leaks (modelStrings, hooksConfigSnapshot), WaitFor budgets
 type: project
 ---
 
@@ -23,6 +23,11 @@ reproduce an ordering leak. This memory keeps what that section does not.
    files reproduced 0 of 12 (11-08). What proved the leak was forcing its precondition: a probe
    file named to run first (`zzz…`, beside the suspect in the same directory) that sets the
    shared state, plus a copy of the suspect (`mmm…`) with an appended `afterAll` that prints it.
+   Before forcing anything, grep `mock.module(` for every module on the failing path, and read
+   the real order from the CI log's `##[group]src/…` lines. Forcing a GUESSED precondition only
+   proves the guess: on #396 (12-09) a synthetic policy leak reproduced the symptom, the "fix"
+   shipped, and CI stayed red — the cause was the snapshot mock below. Prove the fix by loading
+   the real leaker first: a temp test that mocks the same way, then `await import()`s the victim.
 5. Check PATH dependence with `env PATH=/usr/bin:/bin $(which bun) test <file>`. BuildTool/detect
    "node wins over go" needed a global `tsc` (a mise shim here, none on the runner); the fixture
    now carries `node_modules/.bin/tsc`.
@@ -38,12 +43,28 @@ reproduce an ordering leak. This memory keeps what that section does not.
   identified.
 - **mock.module:** restore from a plain snapshot (`{...(await import(x))}`), never from the live
   `import * as` view. When two call sites must agree on a mockable computation, route both
-  through one helper (`getSessionSpillDir()`, 07-08).
+  through one helper (`getSessionSpillDir()`, 07-08). Measured 12-09: on an already-loaded
+  module, a factory returning a PLAIN OBJECT replaces its exports in place, named bindings in
+  other modules included; a factory returning a module NAMESPACE (`() => freshInstance`) does
+  not, so code that already imported it keeps the old functions.
+- **`hooksConfigSnapshot` stays mocked after `matching.characterization.test.ts`** (by design,
+  never restored): `updateHooksConfigSnapshot` is a no-op and the snapshot reads `{}`. Any later
+  suite asserting on hooks through the real snapshot goes red only in CI's order (#396,
+  `refresh.test.ts`, 12-09). The fix: a fresh instance via a query specifier
+  (`'…/hooksConfigSnapshot.js?x'`, as `foreignConfig/hooks.test.ts` does), swapped in with
+  `mock.module(spec, () => ({ ...fresh }))` for the case and the prior snapshot put back after.
 - **The shared persistent shell is process-wide.** An earlier test left its cwd outside the
   repo and `git log` exited 128; `runShellCommand.test.ts` now `cd`s first.
 - **TTY and snapshots:** `process.stdout.isTTY = true` throws on a pipe, so use
   `Object.defineProperty`. `<REPL>` snapshots pin STATE cwd and `process.cwd()` plus
   `CLAUDIN_NERD_FONT=1` (`replTestHarness.ts`).
+- **The runner has `pwsh`; this machine does not.** A test that branches on finding PowerShell
+  spawns it for real only in CI. Cold start took 3.9 s in PR Checks and >5 s in the release
+  `validate` job of the same SHA (45f3ed94, 12-09), past bun's 5 s default
+  (`runners.cover.test.ts`, 30 s since #397). Give any pwsh-spawning test a long timeout.
+- **The release run is a second full suite.** `Release (native binaries)` re-runs `bun test` in
+  its `validate` job and can go red on timing alone while PR Checks on the same SHA was green
+  (12-09: pwsh above + the useInput race in `.claudin/rules/ink-tui.md` §14).
 - **Timing floors on a loaded runner:** WaitFor "settle" asserts ≥2 polls. One read opens the
   stable window and the next closes it, so 2 is the floor.
 - **WaitFor poll cadence in CI (12-02):** a poll cycle costs ~630-800 ms on the runner (bash
@@ -59,7 +80,12 @@ reproduce an ordering leak. This memory keeps what that section does not.
 
 **Latent (green now, may resurface when the order shifts):** getProjectTotals "folds last* from
 a different session" (`user.test.ts` partial-stubs getSessionId), and ProviderManager
-"discovers OpenAI-compatible models" ([[providermanager-tui-tests-fail-non-tty]]).
+"discovers OpenAI-compatible models" ([[providermanager-tui-tests-fail-non-tty]]). Seen once
+each, green on re-run: `SessionsScreen > in the confirmation, B switches and keeps the work
+running` timed out in CI ("Timed out waiting for the switch", #396 run 2, 12-09) — probably the
+stale useInput handler #397 fixed (a key landing right after a render from an async continuation;
+if it recurs after 12-09 it is something else), and `loadAgentsDir.cover` got `failedFiles` in
+swapped order ([[loadagentsdir-cover-failedfiles-order-flake]]).
 
 **History:**
 - 07-08: the first full CI run had ~42 red, all pre-existing (checkout path, TERM, an existing

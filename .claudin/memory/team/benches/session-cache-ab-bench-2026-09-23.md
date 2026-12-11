@@ -1,6 +1,6 @@
 ---
 name: session-cache-ab-bench-2026-09-23
-description: Session cache A/B (claudindev vs Claude Code 2.1.280, Opus 5.5, two-prompt session with a --resume) — +53% → +7% after fix/session-cache (resume 40%→100%); round 2 found the N=5 noise floor (a placebo arm moved cost −6%) and a time-of-day drift (main +12% by afternoon), so compare only simultaneous arms; 09-24 main at effort medium: +14% (overlap), first turn 17.3k vs 21.0k, gap = thinking + tool results; 10-09 Sonnet 5.5 baseline +17%, 0 breaks; 10-15 Sonnet 5.5 rerun −18% SEPARATED (0 Read calls, resume write 7.2k → 737)
+description: Session cache A/B (claudindev vs Claude Code 2.1.280, Opus 5.5, two-prompt session with a --resume) — +53% → +7% after fix/session-cache (resume 40%→100%); round 2 found the N=5 noise floor (a placebo arm moved cost −6%) and a time-of-day drift (main +12% by afternoon), so compare only simultaneous arms; 09-24 main at effort medium: +14% (overlap), first turn 17.3k vs 21.0k, gap = thinking + tool results; 10-09 Sonnet 5.5 baseline +17%, 0 breaks; 10-15 Sonnet 5.5 rerun −18% SEPARATED (0 Read calls, resume write 7.2k → 737); 12-08 Sonnet 5.5 vs CC 2.1.337 −39% SEPARATED (CC first turn 23.6k → 33.8k, output 2×)
 type: project
 ---
 
@@ -271,3 +271,22 @@ relief clip never fires at ~44k on a 1M window. claudindev $0.343
 claudindev against placebo, which is identical code: $0.343 vs $0.296. Against
 Claude Code ($0.416), the three claudin arms sit at −18% to −29%, all SEPARATED
 ([[relief-clip-all]]).
+
+**Sonnet 5.5 re-run (2026-12-08, run `-015733`: main @ 707c5e5b = v1.2.4 vs Claude
+Code 2.1.337, same flags as 10-09; all 6 sessions 18/18 + one commit, 0 breaks,
+resume 100%, ~2.2 min per rep):**
+
+| median [min–max] | claude | claudindev |
+|---|---|---|
+| first-turn context | 33.8k | 26.1k (−23%, SEPARATED) |
+| peak context | 76.8k | 52.8k (−31%, SEPARATED) |
+| output / of which thinking | 23.4k / 2.8k | 11.8k / 599 (−49% / −78%, SEPARATED) |
+| cache read / write | 965k / 64.6k | 646k / 44.6k (−33% / −31%, SEPARATED) |
+| test runs | 7 | 3 (SEPARATED) |
+| cost (one price table) | $0.684 [0.664–0.722] | $0.415 [0.412–0.443] (−39%, SEPARATED) |
+
+- Cross-day against 10-15, and this time the control moved: Claude Code's first
+  turn went 23.6k → 33.8k and its cost $0.394 → $0.684; claudindev $0.323 → $0.415.
+- Both arms still edit only through Bash, 0 Read calls. The run (~$3 CLI-reported,
+  6 sessions) moved the 5-hour Max window 26% → 36% and the week 44% → 45%,
+  with the main Opus session running alongside.
