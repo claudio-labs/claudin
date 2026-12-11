@@ -1,6 +1,6 @@
 ---
 name: dogfood-without-repo-steering
-description: Keep always-loaded steering (AGENTS.md, rules without paths:) minimal in the claudin repo — it makes Claudin behave better here than in other projects and hides the bugs users hit there; the user trimmed AGENTS.md and deleted agent-safety.md on 2026-09-24 for this
+description: "Keep AGENTS.md and path-less rules minimal: repo steering hides the bugs users hit elsewhere"
 type: feedback
 ---
 

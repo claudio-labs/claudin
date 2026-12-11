@@ -1,6 +1,6 @@
 ---
 name: memory-subsystem-design-doc
-description: The memory subsystem — memdir layout, team categories, secret guard, `paths:` on-demand loading, dream digest, what the transcript shows — is specified in docs/tech/memory/project-local-team-memory.md; start there before changing src/memory/
+description: "Memory subsystem spec: docs/tech/memory/project-local-team-memory.md; read before src/memory/ edits"
 type: reference
 paths:
   - "src/memory/**"

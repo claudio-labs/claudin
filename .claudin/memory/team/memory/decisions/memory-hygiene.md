@@ -1,6 +1,6 @@
 ---
 name: memory-hygiene
-description: Since 2026-10-31 memory cleans itself — audit hygiene findings, write-time notes, contradicts:, a dream that deletes merged/folded memories (on by default, its Patch all or nothing), tidy private→global, per-session extraction cursor + idle trigger; the dream never deletes to make room
+description: "Memory cleans itself: audit hygiene findings, contradicts:, a dream that deletes, extraction cursor"
 type: project
 scope: memory (memdir, autoDream, extract, tidy, write tools)
 impact: functional
@@ -14,14 +14,7 @@ paths:
   - "scripts/bench/ab/memory-hygiene-eval.ts"
 ---
 
-**Decision:** memory stopped only growing. Before this, the October census found the team
-index at its cap for seven weeks, one user fact in five places, and no record of memories
-that disagree. Nothing could clean them up:
-
-- the dream could not delete a file;
-- `/memory tidy` never merged across the global boundary;
-- the audit saw a duplicate only by an identical name;
-- the extraction never fired (0 requests in nine days).
+**Decision:** memory stopped only growing.
 
 What shipped on `feat/memory-hygiene`:
 
@@ -51,18 +44,19 @@ What shipped on `feat/memory-hygiene`:
   a run carries the session its stop fired in.
 - **Edit and Patch count a session `MEMORY.md` as read.**
 
-`CLAUDIN_MEMORY_HYGIENE=0` turns off every model-facing part. It is a bench seam: once a
+**Why:** before this, the October census found the team
+index at its cap for seven weeks, one user fact in five places, and no record of memories
+that disagree. Nothing could clean them up:
+
+- the dream could not delete a file;
+- `/memory tidy` never merged across the global boundary;
+- the audit saw a duplicate only by an identical name;
+- the extraction never fired (0 requests in nine days).
+
+**What changes for a teammate:** `CLAUDIN_MEMORY_HYGIENE=0` turns off every model-facing part. It is a bench seam: once a
 release has held (target 2026-12-31), it goes and `main` becomes the base arm.
 
-**Why:** benched 2026-11-01 in `scripts/bench/results/memory-hygiene-2026-11-01.md`, Opus
-5.5, N=3.
-
-- The hygiene eval went from base 0/3 to 3/3 on S3, E1, E2 and E3. The controls stayed
-  intact, nothing in global shrank, and the dream cost a median $0.49 against $0.52.
-- `snapshot` went 0/3 → 3/3.
-- The existing write and recall cases did not regress: 21/21 and 24/24.
-
-**Rejected / the trap:** the first run passed every pre-registered gate, yet every dream
+**Rejected:** the trap: the first run passed every pre-registered gate, yet every dream
 deleted 50 thin notes nobody had retired. The digest's "retire what nothing needs" for an
 over-cap index was the "index budget" option the user had rejected. The fix: never delete
 to make room. The eval also gained **S4**, a hard check that nothing outside the planted
@@ -70,6 +64,14 @@ candidates is deleted.
 
 A gate that only checks the controls cannot see over-deletion. Any future change to what
 the dream may delete must keep S4.
+
+**Evidence:** benched 2026-11-01 in `scripts/bench/results/memory-hygiene-2026-11-01.md`, Opus
+5.5, N=3.
+
+- The hygiene eval went from base 0/3 to 3/3 on S3, E1, E2 and E3. The controls stayed
+  intact, nothing in global shrank, and the dream cost a median $0.49 against $0.52.
+- `snapshot` went 0/3 → 3/3.
+- The existing write and recall cases did not regress: 21/21 and 24/24.
 
 **Review round (2026-10-31):** three agents found, each red before its fix, a private
 delete that landed when its survivor's write failed, a stale idle timer, a cursor written

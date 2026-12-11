@@ -1,16 +1,16 @@
 ---
-name: Plans directory moved to project-local .claudin/plans/, hardened 2026-07-05
-description: getPlansDirectory() default changed from ~/.claudin/plans to <cwd>/.claudin/plans; security/integration fixes applied same day
+name: plans-dir-project-local-hardening
+description: getPlansDirectory() now defaults to <cwd>/.claudin/plans, hardened 2026-07-05 (symlink, memoize)
 type: project
 ---
 
 `src/agent/plans/plans.ts` `getPlansDirectory()` default changed from `~/.claudin/plans/` to `<cwd>/.claudin/plans/` (uncommitted on `main` as of 2026-07-05). A 3-agent parallel review (correctness/memoization, security, integration) found real issues, all fixed same session:
 
-1. **Memoization bug (real regression)**: `getPlansDirectory` was a bare argument-less `lodash-es/memoize()`. Harmless with the old cwd-independent default, but with the new cwd-dependent default, subagents running with a `cwd` override (`runWithCwdOverride` in `AgentTool.tsx`, e.g. worktree-isolated subagents) could permanently poison the process-wide cached value to a path nested inside a worktree that later gets deleted. Fixed by keying the memoize on `getCwd()` (`memoize(fn, getCwd)`) instead of adding scattered `.cache.clear()` calls (which would be racy under concurrent subagents anyway).
-
 **Why:** cache correctness depends on which inputs the memoized function actually reads; a cwd-dependent function needs a cwd-keyed cache, not a global one.
 
 **How to apply:** if you see `memoize(fn)` with no resolver wrapping something that reads `getCwd()`/`process.cwd()`, treat it as a bug — resolvers are cheap, use `memoize(fn, () => getCwd())`.
+
+1. **Memoization bug (real regression)**: `getPlansDirectory` was a bare argument-less `lodash-es/memoize()`. Harmless with the old cwd-independent default, but with the new cwd-dependent default, subagents running with a `cwd` override (`runWithCwdOverride` in `AgentTool.tsx`, e.g. worktree-isolated subagents) could permanently poison the process-wide cached value to a path nested inside a worktree that later gets deleted. Fixed by keying the memoize on `getCwd()` (`memoize(fn, getCwd)`) instead of adding scattered `.cache.clear()` calls (which would be racy under concurrent subagents anyway).
 
 2. **Security: symlink escape (HIGH)**: since the plans dir now lives inside attacker-controllable repo content (vs. the old home-dir default), a malicious repo could plant a `.claudin` symlink escaping the project root. `mkdirSync`/`isSessionPlanFile()` path checks were lexical only (`startsWith`), so this could turn plan-mode's auto-approved read/write into an arbitrary-path primitive. Fixed: after `mkdirSync`, verify via `realpathSync` that the resolved directory is still within the real project root; fall back to the legacy `~/.claudin/plans` (non-project-controlled) location if not.
 

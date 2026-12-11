@@ -1,6 +1,6 @@
 ---
 name: mechanical-rewrites-skip-producers
-description: A repo-wide path rewrite updates derived artifacts but not the code that produces them, rewrites recorded results it should have left alone, and leaves prose pointers behind — the 2026-08 reorg hit all three, each silent
+description: Repo-wide path rewrites skip producers, rewrite records, leave prose pointers (2026-08 reorg, all 3)
 type: feedback
 ---
 
@@ -8,6 +8,26 @@ A repo-wide mechanical rewrite (path alias migration, directory reorg) walks
 files. It does not walk the **producers** of files. Anything generated,
 path-pinned, or matched by string ends up describing a tree that no longer
 exists, and the rewrite makes the stale thing look *more* current, not less.
+
+**Why:** these all sit downstream of the file walk. A generator, a plugin filter
+and a comment are *about* paths rather than *containing* imports, so nothing
+type-checks them and no test covered the pinning itself.
+
+**How to apply:** after any tree-wide rewrite, grep the **producers** — build
+plugins, code generators, `package.json` script globs, rule `paths:` frontmatter,
+skill trigger paths, CI workflow filters — before trusting a green suite. Then
+sweep the **prose** the same way, and *resolve* each path rather than checking
+that it looks post-reorg. When a
+mechanism is path-pinned and its failure mode is "silently does nothing", the
+guard must assert the pin resolves, not that the output looks right:
+`scripts/build/no-telemetry-stubs-resolve.test.ts` distinguishes a dead key (module the
+fork never received — reported) from a key disarmed by a move (fails, and names
+the destination). Re-run every ratchet the move could have desynced —
+`build:strict`, `test:floor`, the typecheck baseline — as part of the move, not
+after someone notices. And decide up front which trees are records: a bench
+result, a captured baseline and an archive are evidence, and evidence is not
+maintained. See [[rule-files-four-silent-failure-modes]] for the same shape in
+rule frontmatter, and [[reorg-catch-all-dirs-retired]] for the reorg itself.
 
 The 2026-08 screaming-architecture reorg hit this three times, and none of them
 failed loudly:
@@ -89,23 +109,3 @@ generation landed with PR #100, which moved `scripts/profile/` to
 mitigations were still in the code, comments and all — a re-raise says nothing
 about the fix, only about the path. Note this round came from a *scripts*
 reorg, not a `src/` one: any tree-wide move re-raises, not just slice moves.
-
-**Why:** these all sit downstream of the file walk. A generator, a plugin filter
-and a comment are *about* paths rather than *containing* imports, so nothing
-type-checks them and no test covered the pinning itself.
-
-**How to apply:** after any tree-wide rewrite, grep the **producers** — build
-plugins, code generators, `package.json` script globs, rule `paths:` frontmatter,
-skill trigger paths, CI workflow filters — before trusting a green suite. Then
-sweep the **prose** the same way, and *resolve* each path rather than checking
-that it looks post-reorg. When a
-mechanism is path-pinned and its failure mode is "silently does nothing", the
-guard must assert the pin resolves, not that the output looks right:
-`scripts/build/no-telemetry-stubs-resolve.test.ts` distinguishes a dead key (module the
-fork never received — reported) from a key disarmed by a move (fails, and names
-the destination). Re-run every ratchet the move could have desynced —
-`build:strict`, `test:floor`, the typecheck baseline — as part of the move, not
-after someone notices. And decide up front which trees are records: a bench
-result, a captured baseline and an archive are evidence, and evidence is not
-maintained. See [[rule-files-four-silent-failure-modes]] for the same shape in
-rule frontmatter, and [[reorg-catch-all-dirs-retired]] for the reorg itself.

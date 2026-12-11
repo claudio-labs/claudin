@@ -1,6 +1,6 @@
 ---
-name: Product roadmap 2026-07 (market-gap × codebase audit)
-description: Ranked roadmap of 5 opportunities from the 2026-07-17 market research (3 WebResearcher passes) crossed with a codebase capability audit; replaces the fully-shipped token-efficiency roadmap
+name: roadmap-2026-07
+description: Ranked 5-opportunity roadmap from the 2026-07-17 market research crossed with a codebase audit
 type: project
 ---
 

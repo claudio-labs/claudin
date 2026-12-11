@@ -1,6 +1,6 @@
 ---
 name: typescript-7-no-classic-compiler-api
-description: This repo is on TypeScript 7, whose package exposes only `version` — ts.createSourceFile is gone, so a codemod here has to be lexical or use typescript/unstable
+description: TS 7 exposes only `version`; ts.createSourceFile is gone, so codemods are lexical or unstable
 type: project
 ---
 

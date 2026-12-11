@@ -1,6 +1,6 @@
 ---
-name: Durable coding gotchas go in .claudin/rules/, not team memory
-description: Project convention — path-scoped rule files own renderer/cache/testing/build coding gotchas; team memory is reserved for project state, decisions, and external references
+name: coding-gotchas-go-in-rules-not-memory
+description: Durable coding gotchas go in path-scoped .claudin/rules/, not in team memory
 type: feedback
 ---
 
@@ -32,12 +32,11 @@ consolidating, on close read keep "shipped X" memories that carry an opt-out env
 var or an open follow-up (not purely derivable), and surface that rather than
 deleting as "derivable".
 
-**The `name:` frontmatter field is deliberately NOT normalized here.** Most files
-in this directory carry a prose title (`name: Node engine floor raised to
-22.12.0`) rather than the kebab-case slug the memory format documents, and about
-ten carry the slug. That mismatch is harmless and was reviewed on 2026-08-07: the
-user chose to leave it, because the `[[…]]` links in this corpus resolve against
-the FILENAME, not against `name:`, and every link was verified to point at an
-existing file. Do not propose a bulk `name:` rewrite in a tidy or consolidation
-pass — the prose titles are more informative than the slugs, and the slug already
-lives in the filename.
+**`name:` is the filename slug (since 2026-12-10).** On 2026-08-07 the user chose
+to keep the prose titles most files carried (`name: Node engine floor raised to
+22.12.0`), since the `[[…]]` links resolve against the FILENAME and every link
+pointed at an existing file. On 2026-12-10 they reversed it: every memory was
+brought to the current format (branch `docs/memory-format`), and `name:` now
+equals the filename without `.md`, as the memory template asks. The prose title's
+job moved to `description:`, which is the index line. Links are unaffected —
+`memoryLinks.ts` resolves `[[x]]` by filename and by `name:` alike.

@@ -1,6 +1,6 @@
 ---
 name: global-user-memory-dir
-description: Since 2026-10-09 (branch feat/global-memory) a third auto-memory dir, ~/.claudin/memory/, holds what is about the user in every project; memoryDirs.ts is the one registry of the three dirs and TYPE_SCOPES the one statement of where each type goes
+description: A third memory dir, ~/.claudin/memory/, holds what is about the user in every project (2026-10-09)
 type: project
 scope: memory
 impact: structural

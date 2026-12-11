@@ -1,15 +1,17 @@
 ---
 name: full-suite-in-ci-portability
-description: CI-only red tests: triage, force the leaked state (grep its mock.module first), known leaks (modelStrings, hooksConfigSnapshot), WaitFor budgets
+description: "CI-only red tests: triage, force the leaked state, known leaks (modelStrings, hooksConfigSnapshot)"
 type: project
 ---
 
 CI (`.github/workflows/pr-checks.yml`) has run the full `bun test` on every PR and main push
-since 2026-07-08. The general rule is in `.claudin/rules/testing.md` § "Process-global state a
+since 2026-07-08.
+
+**Why:** the general rule is in `.claudin/rules/testing.md` § "Process-global state a
 test file must put back": what a file must restore, and why a plain local `bun test` cannot
 reproduce an ordering leak. This memory keeps what that section does not.
 
-**Triage, cheapest first:**
+**How to apply:** triage, cheapest first:
 1. Compare the failure names with main's latest run (`gh run list --branch main`). The same
    names mean the failures are pre-existing (09-02: main and the PR had the same 16). If main is
    green on the same base, the PR owns them (11-08: 12 red in CI, 0 locally).

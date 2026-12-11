@@ -1,11 +1,13 @@
 ---
 name: tier3-file-split-history
-description: What each giant-file split round moved and cost (2026-09-14..09-20, #216/#217) — the barrel table, the 09-18/09-19 re-measurements, Group A/B/C numbers, the orphaned-test splits, ProviderManager/BashTool composition roots; the rule and recipe live in tier3-file-split-roadmap
+description: What each giant-file split round moved and cost, 2026-09-14..09-20; the rule is in the roadmap
 type: project
 ---
 
-History behind [[tier3-file-split-roadmap]], moved out of it on 2026-11-08 so the rule stays
+**Why:** history behind [[tier3-file-split-roadmap]], moved out of it on 2026-11-08 so the rule stays
 short. Numbers are as measured then; re-measure before acting on any of them.
+
+**How to apply:** read the dated entry closest to the case at hand; the rule lives in [[tier3-file-split-roadmap]].
 
 ## What is a barrel (2026-09-19)
 
