@@ -1,6 +1,6 @@
 ---
 name: team-memory-shell-writes-test-fails-in-worktree
-description: teamMemoryShellWrites.test.ts "the team dir sits inside the working directory" fails in any linked git worktree (.claudin/worktrees/<name>) because team memory resolves to the canonical checkout, not the cwd — the only full-suite fail in a fresh worktree on 2026-12-07
+description: teamMemoryShellWrites test fails in any linked worktree (team dir is the main checkout's); open
 type: project
 paths:
   - src/tools/BashTool/teamMemoryShellWrites.test.ts

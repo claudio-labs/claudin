@@ -1,12 +1,12 @@
 ---
 name: code-review-graph-evaluated-rejected
-description: The code-review-graph tree-sitter code-graph tool was audited 2026-08-08 and its graph REJECTED on measured data (284 MB db on claudin, impact answer = 203k tokens); four graph-free ideas kept — re-checked 2026-08-17, unchanged, and TWO stated causes were wrong
+description: "code-review-graph's tree-sitter code graph rejected on measured data: 284 MB db, 203k-token impact"
 type: project
 scope: repo-map
 impact: rejected
 ---
 
-`~/projects/code-review-graph` (tirth8205, Python, ~91k LOC, MIT) builds a
+**Decision:** `~/projects/code-review-graph` (tirth8205, Python, ~91k LOC, MIT) builds a
 tree-sitter graph in SQLite and serves 30 MCP tools for blast radius / impact /
 semantic search / risk-scored PR review. Audited 2026-08-08 against claudin.
 
@@ -22,7 +22,7 @@ semantic search / risk-scored PR review. Audited 2026-08-08 against claudin.
   truncated at 500 of 2,013 nodes, calling 236 files "affected". (**Cause corrected
   2026-08-17 — see below.**)
 
-**Their headline numbers do not support the premise:**
+**Why:** **Their headline numbers do not support the premise:**
 
 - "~65x fewer tokens" = *whole corpus* ÷ *a top-5 pointer list* (`token_benchmark.py:30-96`).
   Their own `README.md:239` calls it "an upper bound no real agent pays", and the
@@ -40,6 +40,8 @@ semantic search / risk-scored PR review. Audited 2026-08-08 against claudin.
 
 This independently reinforces [[repo-map-rejected-orientation-measured]]: a second
 project's own data fails to show a static/derived index beating grep-and-read.
+
+**What changes for a teammate:**
 
 **What was kept** (all graph-free, none beats D3 in [[dev-tooling-token-roadmap]]):
 
@@ -66,9 +68,11 @@ but the `/code-review` skill's allowed tools are only `Read` and `Grep`
 callers by grep every run. The capability exists and is unwired — see
 [[lsp-tool-reintroduced-plugin-only]] for why no server ships built in.
 
+**Rejected:** none recorded.
+
 ---
 
-**Re-checked 2026-08-17. The repo is unchanged** — HEAD `1a010de`, 2026-08-02,
+**Evidence:** **Re-checked 2026-08-17. The repo is unchanged** — HEAD `1a010de`, 2026-08-02,
 v2.3.7, the exact state the audit ran against. The verdict stands, but **two of
 the causes above were wrong**, and both corrections generalize:
 

@@ -1,22 +1,10 @@
 ---
 name: incremental-bun-install-misses-nested-deps
-description: An incremental bun install over an existing node_modules skips newly-nested transitive deps, breaking `bun run build` — CORRECTED 2026-08-31, plain `bun install` is NOT enough, use `bun install --force`
+description: Incremental bun install skips new nested deps and breaks the build; use `bun install --force`
 type: project
 ---
 
-After pulling a Dependabot bump, run **`bun install --force`** when
-`node_modules/` already exists.
-
-**CORRECTION (2026-08-31):** the original advice ("a plain `bun install` fixes
-it") is wrong. On the axios 1.19.0 → 1.20.0 bump (PR #148) a plain
-`bun install` reported `20 packages installed`, left
-`node_modules/axios/node_modules/https-proxy-agent` **absent**, and the build
-died with the exact same error. `bun install --force` (453 packages
-reinstalled, ~1.4 s) materialized the nested `5.0.1` and the build went green.
-Bun only lays the nested copy down on a full resolution pass, and a plain
-install still takes the incremental path when the lockfile is unchanged.
-
-First observed 2026-08-03 on the axios 1.18.1 → 1.19.0 bump (PR #46), and it
+**Symptom:** First observed 2026-08-03 on the axios 1.18.1 → 1.19.0 bump (PR #46), and it
 recurs on every axios bump. axios declares
 `https-proxy-agent: ^5.0.1` and imports it as a
 **default** import (`import HttpsProxyAgent from 'https-proxy-agent'` in
@@ -31,6 +19,22 @@ resolves to the hoisted 9.1.0 and `bun run build` dies with:
 error: No matching export in "node_modules/https-proxy-agent/dist/index.js" for import "default"
     at node_modules/axios/lib/adapters/http.js:6:8
 ```
+
+**Where:** none recorded.
+
+**Repro:** **CORRECTION (2026-08-31):** the original advice ("a plain `bun install` fixes
+it") is wrong. On the axios 1.19.0 → 1.20.0 bump (PR #148) a plain
+`bun install` reported `20 packages installed`, left
+`node_modules/axios/node_modules/https-proxy-agent` **absent**, and the build
+died with the exact same error. `bun install --force` (453 packages
+reinstalled, ~1.4 s) materialized the nested `5.0.1` and the build went green.
+Bun only lays the nested copy down on a full resolution pass, and a plain
+install still takes the incremental path when the lockfile is unchanged.
+
+**Status:** After pulling a Dependabot bump, run **`bun install --force`** when
+`node_modules/` already exists.
+
+**Why not fixed:** none recorded.
 
 **Why:** the failure looks like a source/bundler bug, not an install artifact,
 so it burns time twice — once on the error itself, once on the plain

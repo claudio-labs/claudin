@@ -1,6 +1,6 @@
 ---
 name: foreign-config-latent-bugs-pinned-2026-12-07
-description: Defects found while building in-place foreign agent config (2026-12-07) and left open — file-level symlinks among our own agents/commands load twice (lstat dedup), the skill watcher only watches the cwd's dirs and never a dir created later, --add-dir and nested discovery skip the translated lane, /skill-doctor flags supported links/copies as duplicate_name, /init's duplicate report covers only skills and rules at the cwd
+description: "Foreign-config defects found 2026-12-07 and left open: symlinks load twice, watcher, --add-dir"
 type: project
 paths:
   - "src/memory/instructions/markdownConfigLoader.ts"
@@ -10,7 +10,7 @@ paths:
   - "src/platform/foreignConfig/report.ts"
 ---
 
-Found on branch `feat/foreign-agent-config-in-place` (cover suites and the review round,
+**Symptom:** Found on branch `feat/foreign-agent-config-in-place` (cover suites and the review round,
 2026-12-07). Each is pinned as current behavior or recorded here; none is a regression of the
 branch. Fixing one means changing its pin on purpose.
 
@@ -32,6 +32,12 @@ branch. Fixing one means changing its pin on purpose.
    report reads them.
    Since 12-08 the per-agent lines come from the harness inventory ([[foreign-harness-choice]])
    at every project level, and the walk is shared; the drops are still re-derived, at the cwd.
+
+**Where:** none recorded.
+
+**Repro:** none recorded.
+
+**Status:** none recorded.
 
 **Why not fixed:** out of the branch's agreed scope; 4 and 5 were offered in the review round and
 not picked.

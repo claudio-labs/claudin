@@ -1,6 +1,6 @@
 ---
 name: upstream-flag-gates-removed-claudin-killswitches
-description: Since 2026-09-25 no upstream remote-flag gate exists — all 94 inlined to the value they resolved to, the growthbook resolver and ~/.claudin/feature-flags.json are gone, and the upstream codename is out of every tracked file; the six features the fork had flipped on became CLAUDIN_* killswitches
+description: All 94 upstream flag gates inlined 2026-09-25; six flipped-on features became CLAUDIN_* killswitches
 type: project
 scope: every former upstream flag read site; src/platform/analytics/ (deleted)
 impact: structural

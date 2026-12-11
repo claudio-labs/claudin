@@ -1,6 +1,6 @@
 ---
 name: explore-agent-removed
-description: The built-in Explore agent was REMOVED on 2026-08-18 and came back ON BY DEFAULT on 2026-09-25 (CLAUDIN_EXPLORE_AGENT=0 turns it off; haiku since 2026-10-07; verbatim path:start-end excerpts) — the A/B behind the flip, what it was worth in 2026-08, and the bench that reproduces both
+description: "Built-in Explore agent: removed 2026-08-18, on by default again 2026-09-25 (CLAUDIN_EXPLORE_AGENT=0)"
 type: project
 scope: tools/AgentTool
 impact: functional
@@ -29,29 +29,6 @@ the default the same day, after the A/B below.
 shape Write and Patch consume, with a per-call model (cheaper / stronger / same
 as the main).
 
-**A/B** (`delegation-steer-ab.ts`, N=5, Opus 5.5 at medium effort, arms
-baseline / explore / placebo; run `/tmp/delegation-steer-ab/20260925-032543`).
-The bench's pre-registered gates all passed for explore and for the placebo.
-
-| per rep, median [min–max] | baseline | explore | placebo |
-|---|---|---|---|
-| correct, all reps | 35/35 | 34/35 | 34/35 |
-| multi-hop delegated (of 5) | 0 [0–0] | 1 [1–2] SEPARATED | 0 [0–1] |
-| main-thread tool calls | 45 [39–48] | 32 [31–37] −29% SEPARATED | 46 [43–49] |
-| main-thread turns | 33 [29–37] | 26 [25–30] −21% | 32 [32–37] |
-| CLI total_cost_usd | 3.214 [3.033–3.292] | 2.921 [2.807–3.092] −9% (overlap) | 3.246 (+1%) |
-| wall time (s) | 141 [128–150] | 184 [162–214] +30% SEPARATED | 151 |
-
-- **Misses:** both misses are the same m3-hook item, so they are noise.
-- **Delegation:** every delegation went to Explore (7/7).
-- **Re-reads:** none of the 7 reports was followed by a re-read. The parent made
-  no Read at all after any of them, against 29.4% of calls on 2026-08-16.
-  Compression was 7.1x median (2.9–9.7).
-- **Scope:** the questions only ask for answers, so edit-time re-reads went
-  unmeasured. In the E2E the parent read just the quoted range before an Edit.
-- **Cost:** cite the CLI column. The bench's own cost row priced Explore children
-  as Opus (fixed since, see [[delegation-steer-ab-2026-09-23]]).
-
 **What changes for a teammate:**
 - **The default is on** by the user's decision, knowing the cost gain overlaps
   the noise and wall time is +30%. `CLAUDIN_EXPLORE_AGENT=0` is the killswitch;
@@ -75,7 +52,29 @@ The bench's pre-registered gates all passed for explore and for the placebo.
 - **Haiku default:** the user chose Sonnet on 2026-09-25 (Haiku 4.5 then), then
   Haiku on 2026-10-07 once Haiku 5.5 was the Anthropic default.
 
-**Evidence:**
+**Evidence:** **A/B** (`delegation-steer-ab.ts`, N=5, Opus 5.5 at medium effort, arms
+baseline / explore / placebo; run `/tmp/delegation-steer-ab/20260925-032543`).
+The bench's pre-registered gates all passed for explore and for the placebo.
+
+| per rep, median [min–max] | baseline | explore | placebo |
+|---|---|---|---|
+| correct, all reps | 35/35 | 34/35 | 34/35 |
+| multi-hop delegated (of 5) | 0 [0–0] | 1 [1–2] SEPARATED | 0 [0–1] |
+| main-thread tool calls | 45 [39–48] | 32 [31–37] −29% SEPARATED | 46 [43–49] |
+| main-thread turns | 33 [29–37] | 26 [25–30] −21% | 32 [32–37] |
+| CLI total_cost_usd | 3.214 [3.033–3.292] | 2.921 [2.807–3.092] −9% (overlap) | 3.246 (+1%) |
+| wall time (s) | 141 [128–150] | 184 [162–214] +30% SEPARATED | 151 |
+
+- **Misses:** both misses are the same m3-hook item, so they are noise.
+- **Delegation:** every delegation went to Explore (7/7).
+- **Re-reads:** none of the 7 reports was followed by a re-read. The parent made
+  no Read at all after any of them, against 29.4% of calls on 2026-08-16.
+  Compression was 7.1x median (2.9–9.7).
+- **Scope:** the questions only ask for answers, so edit-time re-reads went
+  unmeasured. In the E2E the parent read just the quoted range before an Edit.
+- **Cost:** cite the CLI column. The bench's own cost row priced Explore children
+  as Opus (fixed since, see [[delegation-steer-ab-2026-09-23]]).
+
 - **Run dir:** above.
 - **E2E, models:** no `model` → `claude-sonnet-5`, `haiku` →
   `claude-haiku-4-5-20251001`, `inherit` → `claude-opus-5-5`.

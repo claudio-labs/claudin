@@ -1,12 +1,12 @@
 ---
 name: reorg-catch-all-dirs-retired
-description: The 2026-08 reorg retired the seven catch-all dirs for feature slices; moduleBoundaries.test.ts guards them, and src/shared/ leaks upward under a ratchet since 2026-09-21
+description: The 2026-08 reorg replaced seven catch-all dirs with feature slices; moduleBoundaries.test.ts guards
 type: project
 scope: architecture
 impact: structural
 ---
 
-Branch `refactor/screaming-arch`, 2026-08-14/15, 21 commits, ~3.5k files. The
+**Decision:** Branch `refactor/screaming-arch`, 2026-08-14/15, 21 commits, ~3.5k files. The
 seven catch-all directories are gone — `src/components`, `src/services`,
 `src/utils`, `src/screens`, `src/constants`, `src/hooks`, `src/types` — replaced
 by 15 feature slices: `agent/ providers/ tools/ commands/ mcp/ containers/
@@ -19,6 +19,27 @@ top-level directories, which is where the "18 slices" miscount came from;
 is structural: one `src/utils/foo.ts` added in a hurry re-opens the bucket and
 the next twenty files follow it in, which is how they formed the first time.
 The manifest of every move is `scripts/migrations/reorg/manifest.ts`.
+
+**Why:** the trigger was `/diff` needing to reach across eleven top-level
+directories to do one feature's work.
+
+Since 2026-08-15 the two patterns are named in `AGENTS.md` under
+"Architecture — Screaming Architecture + Vertical Slice": the top level names the
+domain, each slice owns its whole stack. Before that the rule existed only as
+prose about "feature slices", which is why older notes never use either term.
+
+**What changes for a teammate:** new file goes in the slice that owns it; genuinely
+cross-cutting primitives go in `src/shared/`. If `moduleBoundaries.test.ts`
+fails, move the file — do not add the directory to its list, and do not raise
+the ratchet. The navigable map is `.claudin/rules/search-strategy.md`. See
+[[mechanical-rewrites-skip-producers]] for what the move broke silently. The
+sibling gate that resolves every `mock.module` specifier is
+`src/__tests__/mockModuleTargets.test.ts`, written up in
+`.claudin/rules/code-design.md` rather than here — it is a coding rule.
+
+**Rejected:** none recorded.
+
+**Evidence:** none recorded.
 
 **Two things the reorg did NOT establish, so don't cite them as invariants:**
 
@@ -35,20 +56,3 @@ The manifest of every move is `scripts/migrations/reorg/manifest.ts`.
 - The names that sound leaf-level collected the most. `constants/` held the
   entire system prompt (2.5k lines, now `src/agent/prompts/`) and `types/` held
   `Tool`'s own type surface. Treat "it's just constants" as a warning sign.
-
-**Why:** the trigger was `/diff` needing to reach across eleven top-level
-directories to do one feature's work.
-
-Since 2026-08-15 the two patterns are named in `AGENTS.md` under
-"Architecture — Screaming Architecture + Vertical Slice": the top level names the
-domain, each slice owns its whole stack. Before that the rule existed only as
-prose about "feature slices", which is why older notes never use either term.
-
-**How to apply:** new file goes in the slice that owns it; genuinely
-cross-cutting primitives go in `src/shared/`. If `moduleBoundaries.test.ts`
-fails, move the file — do not add the directory to its list, and do not raise
-the ratchet. The navigable map is `.claudin/rules/search-strategy.md`. See
-[[mechanical-rewrites-skip-producers]] for what the move broke silently. The
-sibling gate that resolves every `mock.module` specifier is
-`src/__tests__/mockModuleTargets.test.ts`, written up in
-`.claudin/rules/code-design.md` rather than here — it is a coding rule.

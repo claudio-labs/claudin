@@ -1,12 +1,12 @@
 ---
-name: Footer PR pill supports GitLab + Gitea (feat/pr-status-gitlab-gitea)
-description: How the prompt-input PR/MR status pill resolves host → CLI, and the accepted review-state limitations for GitLab/Gitea
+name: pr-status-gitlab-gitea
+description: "Footer PR/MR pill: host dispatch to gh, glab or tea; GitLab/Gitea review state is best-effort"
 type: project
 scope: vcs/git/pr-status
 impact: functional
 ---
 
-The footer PR pill (`src/vcs/git/ghPrStatus.ts` → `usePrStatus` → `buildPrPill`)
+**Decision:** The footer PR pill (`src/vcs/git/ghPrStatus.ts` → `usePrStatus` → `buildPrPill`)
 now works for GitHub (`gh`), GitLab (`glab`), and Gitea/Forgejo (`tea`), not just
 GitHub. Shipped on branch `feat/pr-status-gitlab-gitea` (off main, 2026-06-15).
 
@@ -18,7 +18,7 @@ wrapper. `PrStatus` gained a `label: 'PR' | 'MR'` field threaded through
 `usePrStatus` state and `buildPrPill(…, labelText)`. CLI spawns pass
 `useCwd: true` (the old gh call relied on `process.cwd()`).
 
-**Why these design choices (not obvious from code):**
+**Why:** these design choices (not obvious from code):
 - **Default unknown host → `github`** (`resolveHostKind`): preserves GitHub
   Enterprise (custom hostname) users who got the pill before; gh fails open if
   the host isn't actually GitHub.
@@ -51,7 +51,11 @@ wrapper. `PrStatus` gained a `label: 'PR' | 'MR'` field threaded through
   lacks PRs; bbt v0.1.0 has no JSON). A Bitbucket remote shows no pill (gh exits
   non-zero, fails open). A future `'bitbucket'` value slots into the dispatch.
 
-Config label relabeled "Show PR/MR status footer". Tests:
+**What changes for a teammate:** none recorded.
+
+**Rejected:** none recorded.
+
+**Evidence:** Config label relabeled "Show PR/MR status footer". Tests:
 `src/vcs/git/ghPrStatus.test.ts` (pure-function units) + `ghPrStatus.integration.test.ts`
 (boundary-mocked dispatch/detection; reuse the `setup({git,hosts,exec})` +
 `importFresh()` + `calls[]` harness). Live-verified 2026-06-16: pill `[ PR #81 ]`

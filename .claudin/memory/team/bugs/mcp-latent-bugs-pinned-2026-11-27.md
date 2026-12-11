@@ -1,6 +1,6 @@
 ---
 name: mcp-latent-bugs-pinned-2026-11-27
-description: Defects the 2026-11-27 cover suites pinned as current behavior and did NOT fix — mcp serve field leak and -32603; OAuth cleanup/abort; stdio cleanup early return and untyped configs; remote connect leaks its transport; v1 abort is McpError -32001 so the esc branch never runs; callback hooks can't answer elicitation; MCP skill allowed-tools granted; the connections hook never drops a server's resources and wipes tools after 5 failed reconnects; dead Bash-mode Tab completion and double fetches in useTypeahead; MCP resource tools' truncation hint never fires; -p task elicitation loses its form schema
+description: "MCP defects pinned by the 2026-11-27 cover suites and left open: serve leak, OAuth, abort, typeahead"
 type: project
 paths:
   - "src/platform/entrypoints/mcp.ts"
@@ -19,7 +19,7 @@ paths:
   - "src/tools/ListMcpResourcesTool/ListMcpResourcesTool.ts"
 ---
 
-Found while covering files to ≥70% before the SDK v2 migration (branch `feat/mcp-2026-07-28`, merged as
+**Symptom:** Found while covering files to ≥70% before the SDK v2 migration (branch `feat/mcp-2026-07-28`, merged as
 #373 on 2026-11-28). Every symptom is pinned as current behavior by a cover suite, now on main, so fixing
 one means changing its test on purpose.
 
@@ -97,6 +97,10 @@ one means changing its test on purpose.
 22. In print mode (`-p`), an MCP task's input goes through `handleElicitation`, which drops the form's
     `requestedSchema`. A form request inside a task therefore reaches the SDK caller with only its message.
     Seen while building task-augmented calls (fb7e9a7a; the code is `src/mcp/client/taskCall.ts` since 11-28).
+
+**Where:** none recorded.
+
+**Repro:** none recorded.
 
 **Status:** open, re-checked on main 2026-11-28: 1 is still the `...tool` spread (`mcp.ts:115`), 2 the
 `Tool ${name} not found` throw (`mcp.ts:177`), 14 the spread above.
