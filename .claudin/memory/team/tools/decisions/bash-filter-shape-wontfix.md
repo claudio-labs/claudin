@@ -1,37 +1,22 @@
 ---
 name: bash-filter-shape-wontfix
-description: Bash filter — shape blindness (pipes/chains) is CLOSED as wontfix with numbers; the only bucket a new spec can reach is 6.8% of chars, and the 2026-08-29 prefix round moved this corpus by +4 calls
+description: Bash filter shape blindness (pipes, chains) is wontfix; atomic specs can reach only 6.8% of chars
 type: project
 scope: tools/bash/output-filter
 impact: rejected
 ---
 
-The Bash output filter's coverage ceiling is a **shape** problem, not a missing-spec
+**Decision:** The Bash output filter's coverage ceiling is a **shape** problem, not a missing-spec
 problem, and both halves now have numbers. Do not re-open either without new data.
 
-**Measured 2026-08-29**, fresh 60-day corpus (`extract-bash-corpus.ts --days 60`,
-18,310 calls / 20.4M chars), replayed with `measure-bash-filter-replay.test.ts`:
-
-| first blocking gate | %chars |
-|---|---|
-| non-reducer pipe | 50.7% |
-| chain with disagreeing heads | 10.2% |
-| **atomic, no filter registered** | **6.8%** |
-| subshell or control flow | 4.2% |
-| reducer pipe, base has no filter | 2.1% |
-
-Coverage that build: 12.3% of calls, 12.8% of Bash chars (18.4% / 16.6% counting
-what production had already filtered before recording).
-
-**Shape = WONTFIX.** `registry.ts:56` returns null when segments disagree and
+**Why:** **Shape = WONTFIX.** `registry.ts:56` returns null when segments disagree and
 `pipeline.ts:366` bails on any top-level pipe, both because the router cannot
 attribute a line to a segment. The generic floor already covers those bodies: a
 separate check over one week of transcripts replayed today's filter across the
 291 unfiltered non-error results above 1 KB (651 KB) and found only **29 KB
-(4.5%)** left to take. Attacking it properly needs segment-boundary sentinels in
-the executed command — rejected on risk for that 4.5%.
+(4.5%)** left to take.
 
-**Specs = 6.8% ceiling.** That is the whole `atomic, no filter registered`
+**What changes for a teammate:** **Specs = 6.8% ceiling.** That is the whole `atomic, no filter registered`
 bucket, and the round of 2026-08-29 spent it on matching RULES rather than new
 specs: execution-prefix arms (`bundle exec`, `rbenv/pyenv/asdf exec`, `rye/pdm/
 conda/micromamba run`, `uvx`, `pipx run`, `npm/yarn exec`, `mise exec`, `dotnet
@@ -54,3 +39,20 @@ the repo, it holds verbatim output), `measure-bash-filter-replay.test.ts` (repor
 always passes), `measure-bash-error-floor.test.ts` (the failing-command lane,
 which transcripts cannot show at all — error output is never marker-wrapped), and
 `prefixRouting.test.ts` (the routing matrix, negatives included).
+
+**Rejected:** Attacking it properly needs segment-boundary sentinels in
+the executed command — rejected on risk for that 4.5%.
+
+**Evidence:** **Measured 2026-08-29**, fresh 60-day corpus (`extract-bash-corpus.ts --days 60`,
+18,310 calls / 20.4M chars), replayed with `measure-bash-filter-replay.test.ts`:
+
+| first blocking gate | %chars |
+|---|---|
+| non-reducer pipe | 50.7% |
+| chain with disagreeing heads | 10.2% |
+| **atomic, no filter registered** | **6.8%** |
+| subshell or control flow | 4.2% |
+| reducer pipe, base has no filter | 2.1% |
+
+Coverage that build: 12.3% of calls, 12.8% of Bash chars (18.4% / 16.6% counting
+what production had already filtered before recording).

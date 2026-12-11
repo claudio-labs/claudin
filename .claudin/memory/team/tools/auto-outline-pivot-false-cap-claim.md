@@ -1,6 +1,6 @@
 ---
 name: auto-outline-pivot-false-cap-claim
-description: Measured 2026-08-09 — the auto-outline pivot told 504 real source files they "exceed the read cap" when none did (1,809 events); the pivot itself works 68.3% of the time, so only the message was broken
+description: Auto-outline pivot falsely said 504 files "exceed the read cap"; pivot works 68.3%, message fixed
 type: project
 ---
 
@@ -10,7 +10,7 @@ deciding whether to keep PR #67 (closed) or retarget. Fixed on branch
 
 ## The bug
 
-`makeOutlineData` took `overCap: boolean, autoPivot = false` — four
+**Why:** `makeOutlineData` took `overCap: boolean, autoPivot = false` — four
 combinations for three real states, one of them meaningless. Both the
 threshold pivot and the genuine over-cap fallback passed `overCap=true`, so
 `renderOutline` emitted **"exceeds the read cap"** for a file that had merely

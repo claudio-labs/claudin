@@ -1,6 +1,6 @@
 ---
 name: search-stack-measured
-description: Measured 2026-08-12 — text/file search is best-in-class ripgrep, but symbol/method search is the weak axis (uncached regex scanner, no repo-wide "where is X defined", LSPTool unavailable by default)
+description: Text search (ripgrep) is best-in-class; symbol/method search is the weak axis — measured 2026-08-12
 type: project
 ---
 

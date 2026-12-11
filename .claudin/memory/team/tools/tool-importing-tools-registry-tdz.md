@@ -1,6 +1,6 @@
 ---
-name: A tool module must not statically import the tools.ts registry
-description: static import of src/tools.js (or a module that transitively does) from inside a tool def crashes startup with a bundler TDZ in AgentTool's eager buildTool
+name: tool-importing-tools-registry-tdz
+description: A tool module must not statically import the tools registry (src/tools.js) — startup TDZ crash
 type: feedback
 ---
 

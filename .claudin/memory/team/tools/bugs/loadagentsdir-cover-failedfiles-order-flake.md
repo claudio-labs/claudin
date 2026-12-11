@@ -1,6 +1,6 @@
 ---
 name: loadagentsdir-cover-failedfiles-order-flake
-description: loadAgentsDir.cover failedFiles order flakes under full bun test (12-08, 12-09); expected sorted, received not
+description: loadAgentsDir.cover failedFiles order flakes in full bun test runs (12-08, 12-09)
 type: project
 paths:
   - "src/tools/AgentTool/loadAgentsDir.cover.test.ts"

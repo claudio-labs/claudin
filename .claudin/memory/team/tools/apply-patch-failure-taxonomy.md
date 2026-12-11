@@ -1,6 +1,6 @@
 ---
 name: apply-patch-failure-taxonomy
-description: apply_patch fails 11.9% vs Edit 4.6% — measured breakdown, what is model error vs tool strictness, and the four parse repairs landed 2026-08-15
+description: apply_patch fails 11.9% vs Edit 4.6% — model error vs tool strictness, and the parse repairs
 type: project
 ---
 
@@ -9,7 +9,7 @@ Measured over 682 sessions (`~/.claudin/projects/**/*.jsonl`, 2026-07-15 → 08-
 Write 1.8% (n=932). Failed payloads are 16.2% of all patch bytes ever sent (~200k
 tokens of pure re-send).
 
-Where the 222 fail — the split is the point, because only the last third was ours:
+**Why:** Where the 222 fail — the split is the point, because only the last third was ours:
 
 - **read gates 119 (53.6%)** — never-read 56, coverage 28, partial-view 21, stale 12.
   Not a parser problem, but multiplied by atomicity: per-file gate failure is ~4%,
@@ -20,7 +20,7 @@ Where the 222 fail — the split is the point, because only the last third was o
   rescues; don't "fix" this side, there is nothing left to loosen safely.
 - **parse 25 (11.3%)** — pure tool strictness, all deterministically repairable.
 
-Two hypotheses **ruled out** on the data, so don't re-investigate them: the model
+**How to apply:** Two hypotheses **ruled out** on the data, so don't re-investigate them: the model
 never batches Read and the patch in one assistant message (0 of 1,867), and it does
 not abandon the tool after a failure (172 retry `apply_patch`, 36 fall back to Edit;
 1.17 failed attempts before success). Cold start is real though — the first patch of

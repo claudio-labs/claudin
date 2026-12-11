@@ -1,6 +1,6 @@
 ---
-name: bashfilter sample fixtures are byte-length-sensitive
-description: Editing bash-output-filter fixture samples must preserve byte length — the ROI tests under outputFilter/Bash/ assert output-reduction percentages that shift with fixture size
+name: bashfilter-fixtures-byte-length-sensitive
+description: Edit bash-filter fixture samples byte-length-preserving — ROI tests assert reduction percentages
 type: feedback
 ---
 

@@ -1,6 +1,6 @@
 ---
-name: typecheck ratchet phantom "new" errors — fixed 2026-08-07
-description: fingerprintDiagnostic hashed tsc's union elaboration, so adding any file re-hashed unrelated diagnostics; elideTruncatedUnion fixes it, and the triage step still applies if one slips through
+name: typecheck-baseline-message-fingerprint-fragile
+description: elideTruncatedUnion stops phantom "new" ratchet errors from tsc union elaboration; fixed 2026-08-07
 type: project
 ---
 
@@ -12,7 +12,7 @@ reading the backlog and the ratchet is [[typecheck-backlog-shape]].
 `bun run typecheck:ci` used to report "N new type errors" in files a branch
 never opened. Fixed on 2026-08-07 in `src/tools/TypecheckTool/fingerprint.ts`.
 
-**Cause.** The fingerprint's message component is the fragile one. For an error
+**Why:** **Cause.** The fingerprint's message component is the fragile one. For an error
 against a union too large to print, tsc expands ONE arbitrary constituent as the
 representative and truncates the rest to `| ... 17 more ... |`. Which member it
 picks depends on what else has been interned in the program, so adding an
@@ -30,7 +30,7 @@ union to its (stable) member count.
 errors before, 0 after, with the unique-fingerprint count unchanged at 2372 of
 3161 — no discrimination lost. 16 messages are touched.
 
-**If one still slips through**, the triage is: does the diagnostic reproduce at
+**How to apply:** **If one still slips through**, the triage is: does the diagnostic reproduce at
 the same line on a clean HEAD, and did the TOTAL count move? Unchanged total
 plus swapped hashes is a false positive and `bun run typecheck:baseline` is
 correct.

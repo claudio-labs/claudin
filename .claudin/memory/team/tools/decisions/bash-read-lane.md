@@ -1,6 +1,6 @@
 ---
 name: bash-read-lane
-description: Since 2026-10-09 a Bash read the model directed comes back whole (CLAUDIN_BASH_READ_LANE=0 kills it), and one cut replaces the cap + summarizer on Bash (CLAUDIN_BASH_ONE_CUT=0); Sonnet 5.5 session A/B −28%, first edit at call 2; Opus neutral; own writes ON since 10-21 (CLAUDIN_OWN_WRITES=0)
+description: Bash reads the model directed come back whole; one cut replaces cap+summarizer; Sonnet 5.5 A/B −28%
 type: project
 scope: bash/output-filter
 impact: functional
@@ -11,7 +11,7 @@ paths:
   - "src/agent/attachments/ownWrites.ts"
 ---
 
-**Decision (user, 2026-10-09, branch `perf/bash-read-lane`):** two levers ON by default, one parked.
+**Decision:** (user, 2026-10-09, branch `perf/bash-read-lane`) two levers ON by default, one parked.
 - **Read lane**: `isModelDirectedRead` (`readLane.ts`). A command made only of file prints (`cat`, `head`, `tail`), slices it bounds (`sed -n`, awk NR, `… | head -N`), non-recursive greps over named files, and glue comes back whole in `<bash-output-read>`, up to 28k chars.
   - The summarizer stands aside for that wrapper.
   - It replaced the parked pure-read pass-through and the bounded keep of #252. Both switches are gone: `CLAUDIN_BASH_READ_LANE=0` brings back every cut.

@@ -1,6 +1,6 @@
 ---
 name: agent-schema-drops-run-in-background
-description: Interactive sessions got an Agent schema without run_in_background and name, so every "background" agent ran inline — found 2026-09-24, FIXED 2026-09-26 on feat/agents-ask-each-other (wire schema trimmed per request)
+description: Agent schema lacked run_in_background and name, so background agents ran inline — FIXED 2026-09-26
 type: project
 paths:
   - "src/tools/AgentTool/AgentTool.tsx"
@@ -25,11 +25,7 @@ cause — **not verified**.
 (run_in_background: true, name: x) that …"; inspect the session JSONL for the
 Agent `input` — `"run_in_background":"true"`.
 
-**Why it matters:** SendMessage `"main"` only works from a background agent
-([[cross-session-messaging]]); with this bug the model cannot start one, only
-auto-background or `ctrl+b ctrl+b` can. Verified working that way.
-
-**Status 2026-09-24:** left in place — found during the cross-session E2E, out of
+**Status:** 2026-09-24: left in place — found during the cross-session E2E, out of
 that PR's scope. Still present later that day, after the v1.1.35 release
 (checkout at 9e93ba9c): an interactive session's Agent schema had the same six
 fields. `inputSchema` (`AgentTool.tsx`) omits only `cwd`, plus
@@ -58,3 +54,9 @@ schema is fixed and `hiddenSchemaFields` (`providers/transport/api.ts`) drops
 `run_in_background`. `agentSchema.wire.test.ts` loads `main.tsx` in the real
 startup order and asserts both fields. Verified live: the E2E's main sent
 `run_in_background: true` as a boolean and both agents ran in the background.
+
+**Why not fixed:** fixed — see Status.
+
+**Why it matters:** SendMessage `"main"` only works from a background agent
+([[cross-session-messaging]]); with this bug the model cannot start one, only
+auto-background or `ctrl+b ctrl+b` can. Verified working that way.

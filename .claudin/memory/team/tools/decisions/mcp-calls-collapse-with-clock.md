@@ -1,6 +1,6 @@
 ---
 name: mcp-calls-collapse-with-clock
-description: Since PR 284 (2026-10-10) every MCP call collapses into the read/search group as "Calling <server> N times · 12s", the clock spanning the whole batch and frozen once done; errored MCP calls leave the group so failures stay visible
+description: PR 284 (2026-10-10) MCP calls collapse as "Calling <server> N times · 12s"; errors leave the group
 type: project
 scope: agent/tools (collapsed read/search group), tools/MCPTool
 impact: functional
@@ -37,6 +37,15 @@ failures that used to show on their own rows.
   anchor.
 - **Don't shrink back to a whitelist** without asking the user. It was their call.
 
+**Rejected:**
+- **Anchoring the clock on the `started` message alone**, which gets overwritten.
+- **The shell's "slowest running call" rule.** It drops to 0 between serial calls.
+
+**Evidence:**
+- Plan `.claudin/plans/snoopy-gathering-dongarra.md`.
+- PR 284.
+- Break-probe `scripts/migrations/probes/mcpElapsed.json`.
+
 **Follow-up (2026-10-11), also the user's call, from a Codex screenshot:**
 - **Detail view (ctrl+o):** each call reads `Called server.tool({json})`.
   - The arguments are the model's compact JSON.
@@ -46,12 +55,3 @@ failures that used to show on their own rows.
 - **Left as they were, on purpose:**
   - the permission prompt keeps the `key: value` list;
   - an errored call, outside the group, keeps the old header.
-
-**Rejected:**
-- **Anchoring the clock on the `started` message alone**, which gets overwritten.
-- **The shell's "slowest running call" rule.** It drops to 0 between serial calls.
-
-**Evidence:**
-- Plan `.claudin/plans/snoopy-gathering-dongarra.md`.
-- PR 284.
-- Break-probe `scripts/migrations/probes/mcpElapsed.json`.

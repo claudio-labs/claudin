@@ -1,11 +1,13 @@
 ---
 name: symbol-parser-options-researched
-description: Researched 2026-08-12 — options for replacing the regex symbol scanner; tree-sitter IS shippable in a Bun --compile binary and its upstream tags.scm already solves our object-literal blind spot, but the blocker is the SYNC call in toolResultSummarizer, not size
+description: Researched 2026-08-12 — tree-sitter can replace the regex symbol scanner; sync call is the blocker
 type: project
 ---
 
 Web research plus a local constraint audit, done to decide how to fix
-[[outline-blind-to-nested-members]]. Recorded because it is expensive to re-derive.
+[[outline-blind-to-nested-members]].
+
+**Why:** Recorded because it is expensive to re-derive.
 
 **The size objection is dead — check the numbers before repeating it.** The compiled
 binary is *already* **224 MB** (`dist/bin/linux-x64/claudin`, plus a 25 MB `vendor/`),
@@ -54,7 +56,7 @@ And Anthropic **removed** the RAG/embedding index from Claude Code in May 2025, 
 agentic grep/glob/read "outperformed everything, by a lot" (staleness, fuzzy false
 positives, index upkeep) — relayed via secondary write-ups, not a first-party changelog.
 
-**Options, in the order they should be considered:**
+**How to apply:** **Options, in the order they should be considered:**
 1. **Extend the regex scanner** to emit object-literal members and nested declarations.
    Sync, zero deps, zero bytes, no async collision, and it targets the measured defect
    exactly. Use tags.scm as the shape checklist.

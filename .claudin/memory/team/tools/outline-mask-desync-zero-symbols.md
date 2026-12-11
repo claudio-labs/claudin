@@ -1,16 +1,16 @@
 ---
 name: outline-mask-desync-zero-symbols
-description: THREE mask desyncs made scanSymbols return [] for whole files, silently turning Read(view='outline'), Read(symbol=), Grep symbols mode and Rename site selection into full-file dumps — fixed 2026-08-25, with the census and the two claims that did NOT survive
+description: Three mask desyncs made scanSymbols return [] for whole files; fixed 2026-08-25, with census
 type: project
 ---
 
 Found and fixed 2026-08-25. Audit base: the 33 sessions since 2026-08-18 (656
 `Read` calls, 47 explicit `view:'outline'`, 26 auto-pivots) plus a census over
-`src/**/*.{ts,tsx}` (3,236 files).
+`src/**/*.{ts,tsx}` (3,236 files). Impact: an empty symbol table silently turned `Read(view='outline')` and `Read(symbol=)` into full-file dumps.
 
 ## What was broken
 
-`scanCLike` fails open — an unbalanced masked copy returns `[]` — so ANY mask
+**Why:** `scanCLike` fails open — an unbalanced masked copy returns `[]` — so ANY mask
 desync costs the whole file, not one symbol. Three distinct causes, each
 confirmed by breaking the fixed line and watching the test go red:
 
@@ -65,7 +65,7 @@ separate, unstarted piece of work worth ~195 files / 22,916 lines.
   n is far too small to move `READ_AUTO_OUTLINE_THRESHOLD_LINES` or
   `MIN_SYMBOLS`. **The thresholds were deliberately left alone.**
 
-Trap worth keeping: `renderOutline.ts` contains the pivot header string
+**How to apply:** Trap worth keeping: `renderOutline.ts` contains the pivot header string
 verbatim, so a corpus scan that greps for "is large — showing a structural
 outline" counts a plain Read of that file as a pivot. Same self-reference
 inflation as [[session-corpus-census-inflation]].

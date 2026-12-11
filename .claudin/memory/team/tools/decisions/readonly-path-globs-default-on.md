@@ -1,6 +1,6 @@
 ---
 name: readonly-path-globs-default-on
-description: Since 2026-09-25 a path glob in cat/head/tail/wc/ls/grep keeps Bash's read-only verdict (`cat src/*.ts` needs no prompt in default mode and no classifier request in auto) — why only those six commands with a `/` before the glob, and the CLAUDIN_READONLY_GLOBS=0 killswitch
+description: Since 2026-09-25 `cat src/*.ts`-style path globs keep Bash's read-only verdict, for six readers only
 type: project
 scope: src/tools/BashTool/readOnlyValidation.ts (readsPathGlobs, PATH_GLOB_READERS)
 impact: functional

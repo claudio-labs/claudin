@@ -1,6 +1,6 @@
 ---
-name: Git tool — D2, shipped 2026-08-04
-description: Design record for the Git tool (batched git+gh commands, delegated permissions, delta lane) — what to cite, what did not survive measurement, and the traps found building it
+name: git-tool-design
+description: "Git tool design record (shipped 2026-08-04): batched git+gh, delegated permissions, delta lane"
 type: project
 scope: tools/git
 impact: structural
@@ -11,15 +11,19 @@ that are citable, and the traps found building it. Its place in the ranked
 token-efficiency queue, and the 760-session sizing that picked it, are D2 of
 [[dev-tooling-token-roadmap]].
 
-`Git({commands: [...]})` — one tool over **all** of git and gh, reads and
+**Decision:** `Git({commands: [...]})` — one tool over **all** of git and gh, reads and
 mutations, landed on branch `feat/git-tool`. Each element is a verbatim shell command; shell
 composition is refused and stays in Bash.
 
 **Why:** the decisions below are not derivable from the code, and two of them
 were reached by discarding an intuition that measurement killed.
 
-**How to apply:** cite the numbers in the "what to cite" list and no others.
+**What changes for a teammate:** cite the numbers in the "what to cite" list and no others.
 When touching the tool, read the four traps before changing behaviour.
+
+**Rejected:** none recorded.
+
+**Evidence:** none recorded.
 
 ## The design decisions that are not obvious from the code
 
