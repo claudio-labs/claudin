@@ -1,15 +1,20 @@
 ---
 name: census-2026-11-09-tilde-pipes-interrupt-break
-description: Census 11-04..09 (claudin + ferrous-dns + infra-home-lab) — piped Bash never expands `~` since the 07-13 shell-quote bump (54 visible failures since 07-14); one new client-side cache break from Esc + a queued prompt during a running tool; Glob timeouts on a 101G target/; tools 1.27%; WaitFor and slash-glob fixes held; all fixed in #346 (v1.1.52, 11-10)
+description: "Census 11-04..09: piped Bash never expanded `~`, Esc plus a queued prompt broke cache; fixed #346"
 type: project
 expires: 2027-01-08
 ---
 
-Window 2026-11-04 → 11-09T18:32Z, the census session left out. 15 main sessions, 44 sub-agent
+**Why:** Window 2026-11-04 → 11-09T18:32Z, the census session left out. 15 main sessions, 44 sub-agent
 threads, 3,571 API calls (sub-agents 39%), 5,023 tool uses. $263, about $45/day: cache reads
 56%, writes 25%, output 19%. The classifier (`auto_mode`) cost $60 over 1,327 calls, $0.045 per
 call (it was $0.048 on 10-30). The 1h TTL premium was $21, where a 5m TTL would have rewritten
-about $143.
+about $143. The shell-quote bump behind the `~` bug landed on 07-13.
+
+**How to apply:** use this as the baseline for the next census. After the merge, piped `~`
+failures, Grep multi-path/`\n` refusals and Glob timeouts should be 0. A cache break named
+`messages mutated … (user: tool_result,text)` after an Esc means a tool whose abort ran past
+5 s, or a turn that started without going through `onQuery`.
 
 **Bug: a piped Bash command never expands `~`.** Verified live:
 - `ls -d ~/.cache | wc -l` gives `cannot access '~/.cache'`;
@@ -99,8 +104,3 @@ census-input tests, then one fix per cause. Every fix line is probed in
   - an unescaped `\n` turns on `-U`.
 - **Smaller fixes:** TaskStop on a stopped task succeeds; an escaped md heading is found;
   `limit: 0` means no limit; Edit on a missing file names Write.
-
-**How to apply:** use this as the baseline for the next census. After the merge, piped `~`
-failures, Grep multi-path/`\n` refusals and Glob timeouts should be 0. A cache break named
-`messages mutated … (user: tool_result,text)` after an Esc means a tool whose abort ran past
-5 s, or a turn that started without going through `onQuery`.

@@ -1,14 +1,18 @@
 ---
 name: census-2026-11-26-cache-clean-explore-caps
-description: Census 11-22..26 (claudin + ferrous-dns, v1.2.3) — cache and context clean (4 drops, all explained; 0 compactions); fixed in #370 — scoped git diffs kept by the read lane (26 of 63 caps), batch Read takes offset/limit, saved results up to 50k read whole, census miscounts (re-reads, WaitFor); Playwright re-pointed at Brave; mergeable 8.4→12.5% is the work mix
+description: "Census 11-22..26: cache and context clean; scoped git diffs now kept by the read lane (#370)"
 type: project
 expires: 2027-01-26
 ---
 
-Window 2026-11-22 → 11-26, claudin and ferrous-dns (infra-home-lab, olamma, claudin-site had no
+**Why:** Window 2026-11-22 → 11-26, claudin and ferrous-dns (infra-home-lab, olamma, claudin-site had no
 calls), the census session left out: 42 main sessions, 28 sub-agent threads (Code 622 calls,
 Explore 470), 3,903 API calls, 5,180 tool uses. $290.78 in the transcripts (claudin $259.71,
-ferrous-dns $31.07; ~$73 a day, $52 on 11-16).
+ferrous-dns $31.07; ~$73 a day, $52 on 11-16). Version: v1.2.3.
+
+**How to apply:** Checks for the next census: Explore caps against this window's 43, and the lane-kept count
+in `cut-refetch-census --lane`; batch Reads with `offset`/`limit` succeed; Playwright calls in
+ferrous-dns succeed; mergeable read per project, not pooled.
 
 **Spend by source (whole sessions, cost-state):** main thread $256.68, auto-mode classifier
 $26.56 (9%), Code agents $30.53, extract_memories $5.94, auto_dream $6.26, Explore $1.15.
@@ -90,7 +94,3 @@ against the project root`. Playwright in ferrous-dns failed 2/2 on `/usr/bin/chr
   <sha> -- <file> | head -150` came back as 150 lines in `<bash-output-read>`, `git diff A..B --
   '*' | head -150` was capped at 100, and a `file_paths` Read with `offset: 3, limit: 4` returned
   lines 3-6 of each file.
-
-**Checks for the next census:** Explore caps against this window's 43, and the lane-kept count
-in `cut-refetch-census --lane`; batch Reads with `offset`/`limit` succeed; Playwright calls in
-ferrous-dns succeed; mergeable read per project, not pooled.

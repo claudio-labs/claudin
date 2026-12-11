@@ -1,13 +1,19 @@
 ---
 name: feature-usage-census-2026-09-15
-description: Bash filter / Grep output modes / Read shape usage measured 2026-09-14..16 (two runs) — the floor cap's 33% re-ask rate, head_limit=0 on 1 in 5 Greps, symbols mode dead, auto-outline bypassed 1 in 3; outline 82/82 usable, filter −62% lines
+description: "Bash filter, Grep modes, Read shape 09-14..16: floor cap re-asked 33%, head_limit=0 on 1 in 5 Greps"
 type: project
+expires: 2026-11-19
 ---
 
-Measured 2026-09-15 with `scripts/bench/tokens/feature-usage-census.ts`
+**Why:** Measured 2026-09-15 with `scripts/bench/tokens/feature-usage-census.ts`
 (`--since=2026-09-14 --until=2026-09-15`, census session excluded), 14 sessions
 / 67 transcripts / 7,456 tool calls, 55% from sub-agents. Tool-result chars:
-Read 52.7%, Grep 26.0%, Bash 7.2%, Git 6.1%.
+Read 52.7%, Grep 26.0%, Bash 7.2%, Git 6.1%. Headline for the Bash filter: −62% lines.
+
+**How to apply:** re-run the script for any later window before citing these;
+day-by-day ratios held (2026-09-14 alone: filtered 11.4%, re-ask 10/35, auto
+outline → full 12/29). Related: [[session-corpus-census-inflation]] for why
+the walk dedupes by tool_use id.
 
 **Bash filter.** 1,247 calls → 92 redirected (Grep 29, Read 23, RunTests ~13,
 Glob 5), 110 errors, 1,044 ran; 143 (13.7%) got a filter marker, median
@@ -51,11 +57,6 @@ unused and steering them from the prompt is known inert
 ([[read-shape-steering-is-cost-neutral]]). The levers with numbers on them are
 mechanical: the cap's kept count, `head_limit: 0` as a pivot bypass, and the
 ISO-date guard.
-
-**How to apply:** re-run the script for any later window before citing these;
-day-by-day ratios held (2026-09-14 alone: filtered 11.4%, re-ask 10/35, auto
-outline → full 12/29). Related: [[session-corpus-census-inflation]] for why
-the walk dedupes by tool_use id.
 
 ## Validation run, 2026-09-16 (merged from feature-usage-census-2026-09-16)
 

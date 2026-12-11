@@ -1,13 +1,17 @@
 ---
 name: census-2026-12-09-bash-drift-context-growth
-description: Census 12-02..09 (9,022 uses, $654) — context p50 +25%, ~24% of main edits via Bash (2 sessions), errors 1.27%
+description: "Census 12-02..09: context p50 +25%, ~24% of main edits via Bash (2 sessions), errors 1.27%"
 type: project
 expires: 2027-02-09
 ---
 
-Window 2026-12-02 → 12-09, census session 75d23e1a left out. 8 projects (claudin, ferrous-dns, two
+**Why:** Window 2026-12-02 → 12-09, census session 75d23e1a left out. 8 projects (claudin, ferrous-dns, two
 claudin worktrees, infra-home-lab, projeto0, projects), 9,022 paired tool uses. Spend ≈$654 (claudin
 $368.74, ferrous-dns $260.78, the rest $25). Baseline: [[census-2026-12-01-bashfilter-collapse-noexit]].
+
+**How to apply:** Checks for the next census: the Bash share of edits per session (is the two-session drift
+recurring?), context p50/p90 against this window, `unnamed` drops on a main thread, Read misses
+under `.claudin/memory/` that still get no hint.
 
 **Counters:**
 - Spend by source (whole sessions): main thread $522, Code agents $155, auto-mode classifier $97
@@ -112,7 +116,3 @@ The second found four more, fixed the same way: the bashJob fix split segments i
 sed script (a regression) and read a `>` in a commit message as a write; a typed skill kept the
 aborted turn's promptId; a worktree session's memory lives under the canonical root. The test
 gaps both rounds named are pinned.
-
-**Checks for the next census:** the Bash share of edits per session (is the two-session drift
-recurring?), context p50/p90 against this window, `unnamed` drops on a main thread, Read misses
-under `.claudin/memory/` that still get no hint.

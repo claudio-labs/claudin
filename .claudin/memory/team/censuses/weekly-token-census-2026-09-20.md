@@ -1,7 +1,8 @@
 ---
 name: weekly-token-census-2026-09-20
-description: Token/cost census of 2026-09-14..20 (13.7k calls, Opus 5 $2,081) — the 1M-window regime with ZERO compactions is the top lever ($355-580/wk of reads above 300k), retain-profile relief thrashes above ~700k and its big clips ARE the full rewrites, tool_use inputs are 40% of transcript chars and never clipped, 5m-TTL sub-agents expire behind >5-min Bash calls, refusals+edit-gate errors ≈ $77/wk
+description: "Census 09-14..20 (13.7k calls, Opus 5 $2,081): zero compactions on the 1M window is the top lever"
 type: project
+expires: 2026-11-19
 ---
 
 Census of Mon 2026-09-14 → Sun 09-20 (`session-census.ts --since=2026-09-14`,
@@ -12,7 +13,19 @@ $273 + output $218 (thinking 38%) + uncached input $180**. Context per call
 p50 167k / p90 507k / max 958k. The census script prices unknown models at the
 Opus tier, so its $3,034 headline is wrong: glm/qwen/kimi lanes (OpenCode GO +
 OpenRouter, ~2,300 calls) are ≈$110 at `modelCost.ts` family prices, not $920 —
-`PRICES` in `session-census.ts` needs the glm/qwen/kimi rows.
+`PRICES` in `session-census.ts` needs the glm/qwen/kimi rows. Reads above 300k cost $355-580/wk.
+
+**Why:** the previous censuses ranked Read/injections; this week the cost is a
+regime — Opus 5's 1M window with a relief policy tuned for 200k — and the
+relief events themselves are the rewrites the lookback census was counting.
+
+**How to apply:** rank levers by Σ max(0, ctx−T) before touching tool shapes;
+the census dedupes by `message.id`/`tool_use.id` and one sub-agent's
+classifier flagged its own config.json read (redacted, no secrets printed).
+Related: [[weekly-token-census-2026-09-08]],
+[[token-census-2026-09-10-hidden-injections]],
+[[context-relief-unified-policy-ab]] (the 1M-window finding in full),
+[[cache-ttl-tiering-subagents]] (the 5m-TTL long-Bash finding).
 
 **1. Nothing compacted on Opus 5 all week.** 0 compactions in any opus session
 (17 autocompacts happened, all in the ~100k-limit flash-model sessions). 14 of
@@ -77,15 +90,3 @@ sub-agent keep-alive) are NOT done. Every new test was break-probed
 Live validation still owed: a >700k Opus session with `--debug` (expect one
 big `relief clip (… + N inputs …)` or `relief starved`, no 1-result runs) and
 a plan-mode + auto-mode Bash pipeline reaching the classifier.
-
-**Why:** the previous censuses ranked Read/injections; this week the cost is a
-regime — Opus 5's 1M window with a relief policy tuned for 200k — and the
-relief events themselves are the rewrites the lookback census was counting.
-
-**How to apply:** rank levers by Σ max(0, ctx−T) before touching tool shapes;
-the census dedupes by `message.id`/`tool_use.id` and one sub-agent's
-classifier flagged its own config.json read (redacted, no secrets printed).
-Related: [[weekly-token-census-2026-09-08]],
-[[token-census-2026-09-10-hidden-injections]],
-[[context-relief-unified-policy-ab]] (the 1M-window finding in full),
-[[cache-ttl-tiering-subagents]] (the 5m-TTL long-Bash finding).

@@ -1,13 +1,18 @@
 ---
 name: census-2026-11-16-grep-env-prompt-map-drop
-description: Census 11-14..16 (claudin + ferrous-dns, first field data for v1.2.2) — main cache clean; three things broken (a negated Grep glob asked for .env on 34 of 34 Grep prompts and dropped the .env exclusions, the navigation map deleted web/ on every sync, Playwright MCP unused behind a stale memory) and four cost leaks (agent_summary +57% over the agents, child writes as diff notes, the dream forking the whole parent, classifier reads up); fixed on fix/census-2026-11-16; dream-without-conversation eval kept the switch off
+description: "Census 11-14..16: negated Grep glob prompted for .env, map deleted web/, four cost leaks; all fixed"
 type: project
 expires: 2027-01-16
 ---
 
-Window 2026-11-14 → 11-16, claudin and ferrous-dns, the census session left out: five whole
+**Why:** Window 2026-11-14 → 11-16, claudin and ferrous-dns, the census session left out: five whole
 sessions on v1.2.2 and the tail of one on v1.2.1, 17 sub-agents, 1,456 calls (34% in
-sub-agents), 2,061 tool uses. $129 in the transcripts (~$52 a day; $45 on 11-09).
+sub-agents), 2,061 tool uses. $129 in the transcripts (~$52 a day; $45 on 11-09). Headline leak: agent_summary at +57% over the agents it summarised.
+
+**How to apply:** Checks for the next census: 0 Grep prompts carrying a `!` glob; no `(gone)` for a directory
+that still has tracked files; `edited_text_file` back near 7.6 per 1k calls, with
+`child_written_files` in its place; no `agent_summary` source in default-TUI sessions; Patch
+results carrying `resolved against the project root`; Playwright MCP calls in ferrous-dns.
 
 **Spend, $161 over the five whole sessions (cost-state `sourceUsage`):**
 
@@ -101,11 +106,6 @@ memory was rewritten with `expires:`; the config was not changed.
 cache writes for a fork of at most five turns; a plan-mode refusal of a Git batch that names no
 command (1 case); persisted Grep results fetched again 4 of 4 times in sub-agents; a 28-slice
 walk of one 281K HTML file in ferrous-dns; a live A/B of the classifier cap.
-
-**Checks for the next census:** 0 Grep prompts carrying a `!` glob; no `(gone)` for a directory
-that still has tracked files; `edited_text_file` back near 7.6 per 1k calls, with
-`child_written_files` in its place; no `agent_summary` source in default-TUI sessions; Patch
-results carrying `resolved against the project root`; Playwright MCP calls in ferrous-dns.
 
 Evidence: break-probe `census1116.json` (28 probes; two lines of the child-write record turned
 nothing red on the first pass and got tests). Full suite 18,723 pass. Every fix was also checked

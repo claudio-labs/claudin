@@ -1,14 +1,17 @@
 ---
 name: census-2026-10-30-cache-tools-context
-description: Census 10-25..30 (claudin + ferrous-dns, Opus/Haiku 5.5 only) — cache clean (11 rewrites, all idle/clip/5m TTL, tail 0); #321 classifier writes/call −67% live (14.2k→4.6k); tools 1.1%; zero compactions; map set-aside skips a multi-file dirty tree; Bash-filter cuts cause no excess re-reads, outlines do (40/44 followed by a body Read)
+description: "Census 10-25..30: cache clean; #321 classifier writes/call -67% live; outlines drive re-reads"
 type: project
 expires: 2026-12-29
 ---
 
-Window 2026-10-25T03Z → 10-30, record timestamps, `-tmp*` and the census session left out.
+**Why:** Window 2026-10-25T03Z → 10-30, record timestamps, `-tmp*` and the census session left out.
 12 main threads (2,112 calls, 1M window) and 51 sub-agents. No Gemini or other provider
 traffic: the native-transport work ran on Opus, and `…worktrees-gemini-native-ci` has no
-transcript.
+transcript. Models: Opus 5.5 and Haiku 5.5 only.
+
+**How to apply:** use this as the baseline for the next census. Expect the transcript `version`
+to be filled in, and a refused `git rebase` to be told about `--autostash`.
 
 **Cache: no break.** 11 rewrites: 9 idle >1h on main (3.14M, $25; 3 of them resumes), 1 relief
 clip (6e300fb6 10-28T17:58Z, freed ~331k, rewrote 390k, $3), 1 Haiku sub-agent 5m TTL lapse.
@@ -108,6 +111,3 @@ almost no re-reading:
   The committed census splits outlines the model asked for (52, mostly sub-agents) from Read's
   auto pivot (34). The scratch script had missed the asked ones.
 - The fixes and the A/B of their levers: [[census-10-30-tool-levers]].
-
-**How to apply:** use this as the baseline for the next census. Expect the transcript `version`
-to be filled in, and a refused `git rebase` to be told about `--autostash`.

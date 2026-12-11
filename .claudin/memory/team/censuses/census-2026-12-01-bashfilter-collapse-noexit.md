@@ -1,14 +1,18 @@
 ---
 name: census-2026-12-01-bashfilter-collapse-noexit
-description: Census 11-29..12-01 (5,859 paired uses, $392) — cache clean; tool errors 1.86% (0.84% before); the Bash floor's digit collapse hid data, the read lane refused reads over one segment, rewrite markers outweighed the tail, no-match exits counted as errors; all 14 findings fixed in #384 (merged by 12-02), two review rounds before it, plus a break-probe count bug; 150 stale probes pre-existing
+description: "Census 11-29..12-01: Bash digit collapse hid data, read lane refused reads; 14 fixed in #384"
 type: project
 expires: 2027-01-31
 ---
 
-Window 2026-11-29 13:45Z → 12-01 21:45Z, the census session c44bcdfc left out. 5,859 paired tool uses
+**Why:** Window 2026-11-29 13:45Z → 12-01 21:45Z, the census session c44bcdfc left out. 5,859 paired tool uses
 (claudin 5,365), 4,448 API calls, $392.43 (claudin $378.75; GLM's $55 is notional, Z.ai plan is
 flat). Main thread $247, Code agents $68, auto-mode classifier $32 (8%; 12% in 11-27..28).
-Baseline: [[census-2026-11-28-subagent-resume-cache]].
+Baseline: [[census-2026-11-28-subagent-resume-cache]]. Tool errors were 1.86%, against 0.84% before.
+
+**How to apply:** Checks for the next census: warm continuations (still none observed); the idle-gap clip named on
+the `[Cache:]` line; re-fetch after a Bash cut (60% for the lane's refusals before); no-match exits
+among errors; WaitFor `failing` — each should be a command error.
 
 **Counters:**
 - Re-reads (2,718): main duplicates 20 of 1,174 (14 without the >1h-idle ones, 1.2%; 0.5% before),
@@ -79,7 +83,3 @@ command error, never on a refused connection, a missing file or jq iterating `nu
   codexReasoningReplay 10, …): pre-existing, not touched here. A refactor that moves a guarded line
   leaves its probe refused, not red; to see which a branch broke, count each find on the base
   commit and on HEAD.
-
-**Checks for the next census:** warm continuations (still none observed); the idle-gap clip named on
-the `[Cache:]` line; re-fetch after a Bash cut (60% for the lane's refusals before); no-match exits
-among errors; WaitFor `failing` — each should be a command error.

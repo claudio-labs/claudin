@@ -1,11 +1,13 @@
 ---
 name: census-2026-10-31-tool-overlap
-description: Tool-overlap census 10-25..31 (claudin + ferrous-dns): Bash does a dedicated tool's job in 15–93% of uses depending on the job, but a switch is 1:1 in calls; only 24 of 739 classifier-bound Bash calls were read-only, so the "~250 avoidable classifier calls" estimate was wrong
+description: Bash does a dedicated tool's job in 15-93% of uses, 1:1 in calls; only 24 of 739 were read-only
 type: project
 expires: 2026-12-30
 ---
 
-Window 2026-10-25 → 10-31: 81 transcripts, 6,859 tool uses and 4,626 tool-bearing API calls. The main thread made 1,104 classifier calls. The analysis session was left out. The scratch script was not committed; the counters that held up went into `feature-usage-census.ts` ([[tool-repeat-calls]]).
+**Why:** Window 2026-10-25 → 10-31: 81 transcripts, 6,859 tool uses and 4,626 tool-bearing API calls. The main thread made 1,104 classifier calls. The analysis session was left out. The scratch script was not committed; the counters that held up went into `feature-usage-census.ts` ([[tool-repeat-calls]]).
+
+**How to apply:** use this as the baseline when a later census asks whether Bash still does a dedicated tool's job. Don't re-propose the read-only classifier lane from the overlap numbers alone.
 
 **Bash share of each job, counting the dedicated tool's uses plus Bash's:**
 
@@ -42,5 +44,3 @@ All three are fixed in [[tool-repeat-calls]].
 **Tool switches:**
 - 222 API calls used another tool of the same family on the same target in the next call. Most came after an "ok" result and are normal progress: search → read, Write → Edit.
 - About 50 followed a failure, and 41 of those started at a Grep, mostly the slash-glob empties.
-
-**How to apply:** use this as the baseline when a later census asks whether Bash still does a dedicated tool's job. Don't re-propose the read-only classifier lane from the overlap numbers alone.

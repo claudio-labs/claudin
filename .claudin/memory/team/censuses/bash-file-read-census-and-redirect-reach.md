@@ -1,13 +1,16 @@
 ---
 name: bash-file-read-census-and-redirect-reach
-description: Measured 2026-08-09, 08-15 and 08-16 — 82-85% of Bash file-reads are Grep/Glob work, the refusal converts 84.7%, the collector SIZES an arm before it is built (reach 940 → 1,112 → 1,217), and find's own round took its conversion 11.2% → 28.4% by growing Glob
+description: 82-85% of Bash file-reads are Grep/Glob work; a refusal naming the tool converts 84.7%
 type: project
+expires: 2026-10-15
 ---
 
-Census over 2,045 local transcripts / 71,621 tool calls, run 2026-08-09 after an
+**Why:** Census over 2,045 local transcripts / 71,621 tool calls, run 2026-08-09 after an
 `apply_patch` was refused with "has not been read yet" for three files the model
 had only seen through `Bash: cat`/`grep` (Bash output never populates
 `readFileState`, so the read-gate refusal was correct).
+
+**How to apply:** read the dated entry closest to the case at hand; the rule lives in [[tool-result-nudges-benched-zero-adoption]].
 
 **The numbers worth keeping:**
 

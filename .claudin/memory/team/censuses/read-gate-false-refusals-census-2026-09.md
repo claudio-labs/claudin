@@ -1,22 +1,14 @@
 ---
 name: read-gate-false-refusals-census-2026-09
-description: 2026-09-04 census of "Read it first" gate refusals (65 in 23 sessions) — the three false causes fixed in PR #157, what stayed out of scope, and the headless seeding gap that is still open
+description: "Read-gate refusals 08-17..09-04: 3 false causes fixed in PR #157; headless seeding gap still open"
 type: project
+expires: 2026-11-03
 ---
 
 Census of read-before-edit gate refusals over 69 sessions (2026-08-17 → 2026-09-04),
 paired tool_use↔tool_result: **65 real refusals in 23 sessions** — apply_patch 42/626
 calls (6.7%), Edit 22/459 (4.8%), Write 1/187. 63/65 recovered; 45 in 2 round-trips,
 7 refused twice. The outline→refusal loop the module header fears did NOT occur (0).
-
-Fixed in PR #157 (`fix/read-gate-false-refusals`, 2026-09-04):
-1. Edit `old_string` starting mid-line — `seenRegionCovers` sentinels refused text the
-   model held (6 cases). Now `seenRegionCoversText` for Edit; hunks unchanged.
-2. Injected CLAUDE.md/rule/MEMORY.md seeded `isPartialView` (8 cases, 7 MEMORY.md) — now
-   `FileState.injectedView` + `satisfiesLineScopedReadGate` for Edit/apply_patch Update;
-   Write/NotebookEdit/Delete keep the strict gate.
-3. `/resume` restored only whole-file Reads (2 cases) — now ranges, `symbol=`, apply_patch,
-   with `seenRanges` accumulation; outline results are no longer cached as file content.
 
 **Why:** each false refusal cost a round-trip, on MEMORY.md a ~25 KB `view='full'`.
 
@@ -33,3 +25,12 @@ Fixed in PR #157 (`fix/read-gate-false-refusals`, 2026-09-04):
 - Related rule: `.claudin/rules/cache.md` "four-tool invariant" bullet carries the
   `injectedView` exception; see [[outline-mask-desync-zero-symbols]] for the earlier
   gate-adjacent audit.
+
+Fixed in PR #157 (`fix/read-gate-false-refusals`, 2026-09-04):
+1. Edit `old_string` starting mid-line — `seenRegionCovers` sentinels refused text the
+   model held (6 cases). Now `seenRegionCoversText` for Edit; hunks unchanged.
+2. Injected CLAUDE.md/rule/MEMORY.md seeded `isPartialView` (8 cases, 7 MEMORY.md) — now
+   `FileState.injectedView` + `satisfiesLineScopedReadGate` for Edit/apply_patch Update;
+   Write/NotebookEdit/Delete keep the strict gate.
+3. `/resume` restored only whole-file Reads (2 cases) — now ranges, `symbol=`, apply_patch,
+   with `seenRanges` accumulation; outline results are no longer cached as file content.
