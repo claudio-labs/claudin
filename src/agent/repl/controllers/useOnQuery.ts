@@ -367,6 +367,14 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
         effortValue: effort
       });
     }
+    // A turn handed to a background task (turnHandoff.ts) no longer draws in
+    // the session in front: a long Bash kept re-setting its Ctrl+B hint there.
+    const drawInFront = toolUseContext.setToolJSX;
+    if (drawInFront) {
+      toolUseContext.setToolJSX = args => {
+        if (!foregroundTurn.sinkFor(generation)) drawInFront(args);
+      };
+    }
     queryCheckpoint('query_context_loading_start');
     const [, defaultSystemPrompt, baseUserContext, systemContext] = await Promise.all([
       // IMPORTANT: do this after setMessages() above, to avoid UI jank
