@@ -45,6 +45,7 @@ import {
   saveWorktreeState,
 } from 'src/sessions/sessionStorage.js'
 import { restoreRemoteAgentTasks } from 'src/agent/tasks/RemoteAgentTask/RemoteAgentTask.js'
+import { relinkRunningAgentOutputs } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js'
 import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
 import { restoreClippedState, snapshotClippedState } from 'src/agent/compact/stableStubState.js'
 import {
@@ -271,6 +272,9 @@ export async function resumeSession(
     } = await import('src/terminal/image/asciicast.js')
     await renameRecordingForSession()
     await resetSessionFilePointer()
+    // Background agents still running write under the session switched to
+    // from here on; their output links follow.
+    void relinkRunningAgentOutputs(store.getState().tasks)
 
     // Clear then restore session metadata so it's re-appended on exit via
     // reAppendSessionMetadata. clearSessionMetadata must be called first:

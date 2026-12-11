@@ -79,6 +79,7 @@ const REAL_MODULES: Array<[string, Record<string, unknown>]> = await Promise.all
     'src/agent/messages/messages.js',
     'src/shared/types/ids.js',
     'src/agent/compact/stableStubState.js',
+    'src/agent/tasks/LocalAgentTask/LocalAgentTask.js',
   ].map(
     async spec =>
       [spec, { ...(await import(spec)) }] as [string, Record<string, unknown>],
@@ -233,6 +234,14 @@ mock.module('src/agent/compact/stableStubState.js', () => ({
   restoreClippedState: mock((snapshot: unknown, sessionId: string) => {
     calls.push('restoreClippedState')
     clipRestores.push({ snapshot, sessionId })
+  }),
+}))
+
+const REAL_LOCAL_AGENT_TASK = Object.fromEntries(REAL_MODULES)['src/agent/tasks/LocalAgentTask/LocalAgentTask.js']!
+mock.module('src/agent/tasks/LocalAgentTask/LocalAgentTask.js', () => ({
+  ...REAL_LOCAL_AGENT_TASK,
+  relinkRunningAgentOutputs: mock(async () => {
+    calls.push('relinkRunningAgentOutputs')
   }),
 }))
 
@@ -410,6 +419,14 @@ describe('resumeSession', () => {
       makeDeps({ stopForegroundWork: stop }),
     )
     expect(stop).toHaveBeenCalledWith(undefined)
+  })
+
+  test("running agents' output links follow the session switched to, a branch's too", async () => {
+    for (const entrypoint of ['slash_command_picker', 'fork'] as const) {
+      calls.length = 0
+      await resumeSession(SESSION_ID, makeLog(), entrypoint, makeDeps())
+      expect(calls.indexOf('relinkRunningAgentOutputs')).toBeGreaterThan(calls.indexOf('switchSession'))
+    }
   })
 
   test('fork entrypoint takes fork branch (no worktree restore)', async () => {

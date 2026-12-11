@@ -75,10 +75,11 @@ describe('the default deps', () => {
 describe('wiring', () => {
   const src = (rel: string) => readFileSync(join(import.meta.dir, '..', '..', rel), 'utf8')
 
-  test('the REPL turn and the backgrounded session pass the fallback for their model', () => {
+  // A turn kept running in the background is the same query since 2026-12-10
+  // (turnHandoff.ts), so the REPL turn's fallback is its fallback too.
+  test('the REPL turn passes the fallback for its model', () => {
     const line = '      fallbackModel: getFallbackModel(toolUseContext.options.mainLoopModel)\n'
     expect(src('agent/repl/controllers/useOnQuery.ts')).toContain(line)
-    expect(src('agent/repl/controllers/useToolUseContext.ts')).toContain(`    ${line}`)
   })
 
   test('the flag reaches bootstrap state, and -p gets the resolved value', () => {

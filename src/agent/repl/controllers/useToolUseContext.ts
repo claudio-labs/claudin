@@ -30,15 +30,11 @@ import { type ResumeEntrypoint } from 'src/commands/commands.js';
 import type { ResumeOptions } from 'src/shared/types/command.js';
 import { type ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js';
 import type { PromptRequest, PromptResponse } from 'src/shared/types/hooks.js';
-import { getSystemPrompt } from 'src/agent/prompts/prompts.js';
-import { buildEffectiveSystemPrompt } from 'src/agent/systemPrompt.js';
-import { getSystemContext, getUserContext } from 'src/agent/context.js';
 import useCanUseTool from 'src/permissions/useCanUseTool.js';
 import type { ToolPermissionContext, Tool } from 'src/tools/Tool.js';
 import type { ThinkingConfig } from 'src/agent/context/thinking.js';
 import type { Message as MessageType } from 'src/shared/types/message.js';
 import { mergeClients } from 'src/mcp/hooks/useMergedClients.js';
-import { getQuerySourceForREPL } from 'src/agent/promptCategory.js';
 import { mergeAndFilterTools } from 'src/agent/tools/toolPool.js';
 import type { ScopedMcpServerConfig } from 'src/mcp/types.js';
 import { type IDESelection } from 'src/platform/ide/useIdeSelection.js';
@@ -50,11 +46,10 @@ import type { LogOption } from 'src/shared/types/logs.js';
 import { type FileHistoryState } from 'src/shared/fs/fileHistory.js';
 import { type AttributionState } from 'src/vcs/git/commitAttribution.js';
 import { type IDEExtensionInstallationStatus, type IdeType } from 'src/platform/ide/ide.js';
-import { type SetAppState, removeByFilter } from 'src/agent/messageQueueManager.js';
-import { startBackgroundSession } from 'src/agent/tasks/LocalMainSessionTask.js';
+import { type SetAppState } from 'src/agent/messageQueueManager.js';
+import { adoptMainSessionTurn } from 'src/agent/tasks/LocalMainSessionTask.js';
+import { foregroundTurn } from 'src/agent/repl/controllers/turnHandoff.js';
 import type { Theme } from 'src/terminal/theme/theme.js';
-import { createAttachmentMessage, getQueuedCommandAttachments } from 'src/agent/attachments/attachments.js';
-import { getFallbackModel } from 'src/providers/model/fallbackModel.js';
 
 export interface UseToolUseContextDeps {
   // --- static-ish session inputs
@@ -75,9 +70,6 @@ export interface UseToolUseContextDeps {
   theme: ProcessUserInputContext['options']['theme'];
   terminal: ReturnType<typeof import('src/terminal/ink/useTerminalNotification.js').useTerminalNotification>;
   terminalTitle: string;
-  mainLoopModel: string;
-  toolPermissionContext: ToolPermissionContext;
-  abortController: AbortController | null;
   store: ReturnType<typeof import('src/terminal/state/AppState.js').useAppStateStore>;
   // --- refs
   messagesRef: React.RefObject<MessageType[]>;
@@ -139,9 +131,6 @@ export function useToolUseContext(deps: UseToolUseContextDeps) {
     theme,
     terminal,
     terminalTitle,
-    mainLoopModel,
-    toolPermissionContext,
-    abortController,
     store,
     messagesRef,
     readFileState,
@@ -168,8 +157,8 @@ export function useToolUseContext(deps: UseToolUseContextDeps) {
     setSpinnerMessage,
   } = deps;
 
-  // handleBackgroundQuery needs getToolUseContext, which puts it in the
-  // context this ref is read through — assigned once the callback exists.
+  // getToolUseContext hands out handleBackgroundQuery, declared after it, so
+  // the context reads it through this ref — assigned once the callback exists.
   const backgroundTurnRef = useRef<() => Promise<void>>(async () => {});
 
   const setToolPermissionContext = useCallback((context: ToolPermissionContext, options?: {
@@ -342,59 +331,19 @@ export function useToolUseContext(deps: UseToolUseContextDeps) {
     };
   }, [commands, combinedInitialTools, mainThreadAgentDefinition, debug, initialMcpClients, ideInstallationStatus, dynamicMcpConfig, theme, allowedAgentTypes, store, setAppState, reverify, addNotification, setMessages, onChangeDynamicMcpConfig, resume, stopForegroundWork, requestPrompt, disabled, customSystemPrompt, appendSystemPrompt, setConversationId]);
 
-  // Session backgrounding (Ctrl+B to background/foreground)
-  // Resolves once the background task holds the conversation: a caller that
-  // clears it sooner hands the task an empty one.
-  const handleBackgroundQuery = useCallback((): Promise<void> => {
-    // Stop the foreground query so the background one takes over
-    abortController?.abort('background');
-    // Aborting subagents may produce task-completed notifications.
-    // Clear task notifications so the queue processor doesn't immediately
-    // start a new foreground query; forward them to the background session.
-    const removedNotifications = removeByFilter(cmd => cmd.mode === 'task-notification');
-    return (async () => {
-      const toolUseContext = getToolUseContext(messagesRef.current, [], new AbortController(), mainLoopModel);
-      const [defaultSystemPrompt, userContext, systemContext] = await Promise.all([getSystemPrompt(toolUseContext.options.tools, mainLoopModel, Array.from(toolPermissionContext.additionalWorkingDirectories.keys()), toolUseContext.options.mcpClients), getUserContext(), getSystemContext()]);
-      const systemPrompt = buildEffectiveSystemPrompt({
-        mainThreadAgentDefinition,
-        toolUseContext,
-        customSystemPrompt,
-        defaultSystemPrompt,
-        appendSystemPrompt
-      });
-      toolUseContext.renderedSystemPrompt = systemPrompt;
-      const notificationAttachments = await getQueuedCommandAttachments(removedNotifications).catch(() => []);
-      const notificationMessages = notificationAttachments.map(createAttachmentMessage);
-
-      // Deduplicate: if the query loop already yielded a notification into
-      // messagesRef before we removed it from the queue, skip duplicates.
-      // We use prompt text for dedup because source_uuid is not set on
-      // task-notification QueuedCommands (enqueuePendingNotification callers
-      // don't pass uuid), so it would always be undefined.
-      const existingPrompts = new Set<string>();
-      for (const m of messagesRef.current) {
-        if (m.type === 'attachment' && m.attachment.type === 'queued_command' && m.attachment.commandMode === 'task-notification' && typeof m.attachment.prompt === 'string') {
-          existingPrompts.add(m.attachment.prompt);
-        }
-      }
-      const uniqueNotifications = notificationMessages.filter(m => m.attachment.type === 'queued_command' && (typeof m.attachment.prompt !== 'string' || !existingPrompts.has(m.attachment.prompt)));
-      startBackgroundSession({
-        messages: [...messagesRef.current, ...uniqueNotifications],
-        queryParams: {
-          systemPrompt,
-          userContext,
-          systemContext,
-          canUseTool,
-          toolUseContext,
-          querySource: getQuerySourceForREPL(),
-          fallbackModel: getFallbackModel(toolUseContext.options.mainLoopModel)
-        },
-        description: terminalTitle,
-        setAppState,
-        agentDefinition: mainThreadAgentDefinition
-      });
-    })();
-  }, [abortController, mainLoopModel, toolPermissionContext, mainThreadAgentDefinition, getToolUseContext, customSystemPrompt, appendSystemPrompt, canUseTool, setAppState]);
+  // Session backgrounding (B in /resume, "keep it running" in /new): the
+  // running turn goes on in a background task, the tool it is running
+  // included (turnHandoff.ts). The task holds the conversation once this
+  // resolves, so the caller may then clear it.
+  const handleBackgroundQuery = useCallback(async (): Promise<void> => {
+    foregroundTurn.handOff(abortController => adoptMainSessionTurn({
+      messages: messagesRef.current,
+      abortController,
+      description: terminalTitle,
+      setAppState,
+      agentDefinition: mainThreadAgentDefinition
+    }));
+  }, [terminalTitle, setAppState, mainThreadAgentDefinition]);
 
   backgroundTurnRef.current = handleBackgroundQuery;
 

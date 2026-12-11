@@ -28,7 +28,7 @@ import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.j
  * Context for subagents (Agent tool agents).
  * Subagents run in-process for quick, delegated tasks.
  */
-export type SubagentContext = {
+type SubagentContext = {
   /** The subagent's UUID (from createAgentId()) */
   agentId: string
   /** The team lead's session ID (from CLAUDE_CODE_PARENT_SESSION_ID env var), undefined for main REPL subagents */

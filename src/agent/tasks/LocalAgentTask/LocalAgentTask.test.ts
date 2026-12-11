@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { readlink } from 'fs/promises'
 import type { SetAppState } from 'src/agent/Task.js'
 import {
   getCommandQueueSnapshot,
   resetCommandQueue,
 } from 'src/agent/messageQueueManager.js'
 import { drainSdkEvents } from 'src/agent/sdkEventQueue.js'
-import { cleanupTaskOutput, getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
+import { cleanupTaskOutput, getTaskOutputPath, initTaskOutputAsSymlink } from 'src/agent/tasks/diskOutput.js'
 import { PANEL_GRACE_MS } from 'src/agent/tasks/framework.js'
 import {
   appendMessageToLocalAgent,
@@ -28,6 +29,7 @@ import {
   queuePendingMessage,
   registerAgentForeground,
   registerAsyncAgent,
+  relinkRunningAgentOutputs,
   takePendingMessages,
   unregisterAgentForeground,
   updateAgentProgress,
@@ -41,6 +43,8 @@ import {
   setSdkAgentProgressSummariesEnabled,
 } from 'src/platform/bootstrap/state.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
+import { getAgentTranscriptPath } from 'src/sessions/sessionStorage.js'
+import { asAgentId } from 'src/shared/types/ids.js'
 import type { AgentToolResult } from 'src/tools/AgentTool/agentToolUtils.js'
 import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js'
 import { SYNTHETIC_OUTPUT_TOOL_NAME } from 'src/tools/SyntheticOutputTool/SyntheticOutputTool.js'
@@ -454,6 +458,25 @@ describe('background agent lifecycle', () => {
       })
       killAsyncAgent(agentId, store.setAppState)
     })
+  })
+})
+
+describe('output links after the session id moves', () => {
+  test("a running agent's link points at its transcript again; a finished one keeps its own", async () => {
+    const running = newId()
+    const done = newId()
+    await initTaskOutputAsSymlink(running, '/session-left/agent-running.jsonl')
+    await initTaskOutputAsSymlink(done, '/session-left/agent-done.jsonl')
+    const tasks = {
+      [running]: { id: running, type: 'local_agent', status: 'running', agentId: running },
+      [done]: { id: done, type: 'local_agent', status: 'completed', agentId: done },
+      shell: { id: 'shell', type: 'local_bash', status: 'running' },
+    } as unknown as AppState['tasks']
+
+    await relinkRunningAgentOutputs(tasks)
+
+    expect(await readlink(getTaskOutputPath(running))).toBe(getAgentTranscriptPath(asAgentId(running)))
+    expect(await readlink(getTaskOutputPath(done))).toBe('/session-left/agent-done.jsonl')
   })
 })
 

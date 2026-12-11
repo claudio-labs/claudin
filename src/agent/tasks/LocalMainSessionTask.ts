@@ -1,9 +1,10 @@
 /**
  * LocalMainSessionTask - Handles backgrounding the main session query.
  *
- * When user presses Ctrl+B twice during a query, the session is "backgrounded":
+ * When a session switch keeps the running turn (B in /resume, "keep it
+ * running" in /new), the turn is "backgrounded":
  * - The query continues running in the background
- * - The UI clears to a fresh prompt
+ * - The UI moves on to the session switched to
  * - A notification is sent when the query completes
  *
  * This reuses the LocalAgentTask state structure since the behavior is similar.
@@ -19,7 +20,7 @@ import {
   TASK_NOTIFICATION_TAG,
   TOOL_USE_ID_TAG,
 } from 'src/shared/constants/xml.js'
-import { type QueryParams, query } from 'src/agent/query.js'
+import type { TurnSink } from 'src/agent/repl/controllers/turnHandoff.js'
 import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
 import type { SetAppState } from 'src/agent/Task.js'
 import { createTaskStateBase } from 'src/agent/Task.js'
@@ -30,10 +31,6 @@ import type {
 import { asAgentId } from 'src/shared/types/ids.js'
 import type { Message } from 'src/shared/types/message.js'
 import { createAbortController } from 'src/shared/abortController.js'
-import {
-  runWithAgentContext,
-  type SubagentContext,
-} from 'src/agent/coordinator/agentContext.js'
 import { registerCleanup } from 'src/shared/cleanupRegistry.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { logError } from 'src/shared/log.js'
@@ -291,150 +288,143 @@ type ToolActivity = {
 }
 
 /**
- * Start a fresh background session with the given messages.
- *
- * Spawns an independent query() call with the current messages and registers it
- * as a background task. The caller's foreground query continues running normally.
+ * Hands the REPL's running turn to a background task (turnHandoff.ts). The
+ * query goes on where it is, the tool it is running included, and stopping
+ * the task aborts the turn through the controller the turn started with.
+ * What the turn yields from here on is written to the task's own transcript,
+ * never to the session's.
  */
-export function startBackgroundSession({
+export function adoptMainSessionTurn({
   messages,
-  queryParams,
+  abortController,
   description,
   setAppState,
   agentDefinition,
 }: {
   messages: Message[]
-  queryParams: Omit<QueryParams, 'messages'>
+  abortController: AbortController
   description: string
   setAppState: SetAppState
   agentDefinition?: AgentDefinition
-}): string {
-  const { taskId, abortSignal } = registerMainSessionTask(
+}): TurnSink {
+  const { taskId } = registerMainSessionTask(
     description,
     setAppState,
     agentDefinition,
+    abortController,
   )
 
-  // Persist the pre-backgrounding conversation to the task's isolated
-  // transcript so TaskOutput shows context immediately. Subsequent messages
-  // are written incrementally below.
+  // Persist the conversation so far to the task's isolated transcript so
+  // TaskOutput shows context immediately. What the turn yields next is
+  // written incrementally below.
   void recordSidechainTranscript(messages, taskId).catch(err =>
     logForDebugging(`bg-session initial transcript write failed: ${err}`),
   )
 
-  // Wrap in agent context so skill invocations scope to this task's agentId
-  // (not null). This lets clearInvokedSkills(preservedAgentIds) selectively
-  // preserve this task's skills across /clear. AsyncLocalStorage isolates
-  // concurrent async chains — this wrapper doesn't affect the foreground.
-  const agentContext: SubagentContext = {
-    agentId: taskId,
-    agentType: 'subagent',
-    subagentName: 'main-session',
-    isBuiltIn: true,
+  const bgMessages: Message[] = [...messages]
+  const recentActivities: ToolActivity[] = []
+  let toolCount = 0
+  let tokenCount = 0
+  let lastRecordedUuid: UUID | null = messages.at(-1)?.uuid ?? null
+
+  // Stopped, not completed. chat:killAgents already marked it notified and
+  // emitted; a stop from TaskStop or the tasks panel did not. Marking it
+  // notified makes every later call a no-op.
+  function stop(): void {
+    let alreadyNotified = false
+    updateTaskState<LocalMainSessionTaskState>(taskId, setAppState, task => {
+      alreadyNotified = task.notified === true
+      return alreadyNotified ? task : { ...task, notified: true }
+    })
+    if (!alreadyNotified) {
+      emitTaskTerminatedSdk(taskId, 'stopped', {
+        summary: description,
+      })
+    }
   }
 
-  void runWithAgentContext(agentContext, async () => {
-    try {
-      const bgMessages: Message[] = [...messages]
-      const recentActivities: ToolActivity[] = []
-      let toolCount = 0
-      let tokenCount = 0
-      let lastRecordedUuid: UUID | null = messages.at(-1)?.uuid ?? null
+  return {
+    push(event) {
+      if (abortController.signal.aborted) {
+        stop()
+        return
+      }
 
-      for await (const event of query({
-        messages: bgMessages,
-        ...queryParams,
-      })) {
-        if (abortSignal.aborted) {
-          // Aborted mid-stream — completeMainSessionTask won't be reached.
-          // chat:killAgents path already marked notified + emitted; stopTask path did not.
-          let alreadyNotified = false
-          updateTaskState<LocalMainSessionTaskState>(taskId, setAppState, task => {
-            alreadyNotified = task.notified === true
-            return alreadyNotified ? task : { ...task, notified: true }
-          })
-          if (!alreadyNotified) {
-            emitTaskTerminatedSdk(taskId, 'stopped', {
-              summary: description,
-            })
-          }
-          return
-        }
+      if (
+        event.type !== 'user' &&
+        event.type !== 'assistant' &&
+        event.type !== 'system'
+      ) {
+        return
+      }
 
-        if (
-          event.type !== 'user' &&
-          event.type !== 'assistant' &&
-          event.type !== 'system'
-        ) {
-          continue
-        }
+      bgMessages.push(event)
 
-        bgMessages.push(event)
+      // Per-message write (matches runAgent.ts pattern) — gives live
+      // TaskOutput progress and keeps the transcript file current even if
+      // /clear re-links the symlink mid-run.
+      void recordSidechainTranscript([event], taskId, lastRecordedUuid).catch(
+        err => logForDebugging(`bg-session transcript write failed: ${err}`),
+      )
+      lastRecordedUuid = event.uuid
 
-        // Per-message write (matches runAgent.ts pattern) — gives live
-        // TaskOutput progress and keeps the transcript file current even if
-        // /clear re-links the symlink mid-run.
-        void recordSidechainTranscript([event], taskId, lastRecordedUuid).catch(
-          err => logForDebugging(`bg-session transcript write failed: ${err}`),
-        )
-        lastRecordedUuid = event.uuid
-
-        if (event.type === 'assistant') {
-          for (const block of event.message.content) {
-            if (block.type === 'text') {
-              tokenCount += roughTokenCountEstimation(block.text)
-            } else if (block.type === 'tool_use') {
-              toolCount++
-              const activity: ToolActivity = {
-                toolName: block.name,
-                input: block.input as Record<string, unknown>,
-              }
-              recentActivities.push(activity)
-              if (recentActivities.length > MAX_RECENT_ACTIVITIES) {
-                recentActivities.shift()
-              }
+      if (event.type === 'assistant') {
+        for (const block of event.message.content) {
+          if (block.type === 'text') {
+            tokenCount += roughTokenCountEstimation(block.text)
+          } else if (block.type === 'tool_use') {
+            toolCount++
+            const activity: ToolActivity = {
+              toolName: block.name,
+              input: block.input as Record<string, unknown>,
+            }
+            recentActivities.push(activity)
+            if (recentActivities.length > MAX_RECENT_ACTIVITIES) {
+              recentActivities.shift()
             }
           }
         }
-
-        setAppState(prev => {
-          const task = prev.tasks[taskId]
-          if (!task || task.type !== 'local_agent') return prev
-          const prevProgress = task.progress
-          if (
-            prevProgress?.tokenCount === tokenCount &&
-            prevProgress.toolUseCount === toolCount &&
-            task.messages === bgMessages
-          ) {
-            return prev
-          }
-          return {
-            ...prev,
-            tasks: {
-              ...prev.tasks,
-              [taskId]: {
-                ...task,
-                progress: {
-                  tokenCount,
-                  toolUseCount: toolCount,
-                  recentActivities:
-                    prevProgress?.toolUseCount === toolCount
-                      ? prevProgress.recentActivities
-                      : [...recentActivities],
-                },
-                messages: bgMessages,
-              },
-            },
-          }
-        })
       }
 
-      completeMainSessionTask(taskId, true, setAppState)
-    } catch (error) {
-      logError(error)
-      completeMainSessionTask(taskId, false, setAppState)
-    }
-  })
+      setAppState(prev => {
+        const task = prev.tasks[taskId]
+        if (!task || task.type !== 'local_agent') return prev
+        const prevProgress = task.progress
+        if (
+          prevProgress?.tokenCount === tokenCount &&
+          prevProgress.toolUseCount === toolCount &&
+          task.messages === bgMessages
+        ) {
+          return prev
+        }
+        return {
+          ...prev,
+          tasks: {
+            ...prev.tasks,
+            [taskId]: {
+              ...task,
+              progress: {
+                tokenCount,
+                toolUseCount: toolCount,
+                recentActivities:
+                  prevProgress?.toolUseCount === toolCount
+                    ? prevProgress.recentActivities
+                    : [...recentActivities],
+              },
+              messages: bgMessages,
+            },
+          },
+        }
+      })
+    },
 
-  return taskId
+    end(error) {
+      if (abortController.signal.aborted) {
+        stop()
+        return
+      }
+      if (error !== undefined) logError(error)
+      completeMainSessionTask(taskId, error === undefined, setAppState)
+    },
+  }
 }

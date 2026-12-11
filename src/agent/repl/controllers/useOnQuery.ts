@@ -77,6 +77,7 @@ import { isBuddyEnabled } from 'src/terminal/buddy/feature.js';
 import { fireCompanionObserver } from 'src/terminal/buddy/observer.js';
 import { getFallbackModel } from 'src/providers/model/fallbackModel.js';
 import { createCancelledTurns } from 'src/agent/repl/controllers/cancelledTurn.js';
+import { foregroundTurn } from 'src/agent/repl/controllers/turnHandoff.js';
 import { refreshExpiredMcpLists } from 'src/mcp/listTtlRefresh.js';
 
 // Mirrors the module-level bindings in REPL.tsx. `feature()` must sit DIRECTLY in
@@ -366,6 +367,14 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
         effortValue: effort
       });
     }
+    // A turn handed to a background task (turnHandoff.ts) no longer draws in
+    // the session in front: a long Bash kept re-setting its Ctrl+B hint there.
+    const drawInFront = toolUseContext.setToolJSX;
+    if (drawInFront) {
+      toolUseContext.setToolJSX = args => {
+        if (!foregroundTurn.sinkFor(generation)) drawInFront(args);
+      };
+    }
     queryCheckpoint('query_context_loading_start');
     const [, defaultSystemPrompt, baseUserContext, systemContext] = await Promise.all([
       // IMPORTANT: do this after setMessages() above, to avoid UI jank
@@ -398,6 +407,13 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       querySource: getQuerySourceForREPL(),
       fallbackModel: getFallbackModel(toolUseContext.options.mainLoopModel)
     })) {
+      // Handed to a background task by a session switch that keeps it
+      // running (turnHandoff.ts): what it yields from here on is the task's.
+      const handedOff = foregroundTurn.sinkFor(generation);
+      if (handedOff) {
+        handedOff.push(event);
+        continue;
+      }
       // A newer turn gave up waiting for this one: it went out without these.
       if (cancelledTurns.isAbandoned(generation)) continue;
       onQueryEvent(event);
@@ -405,6 +421,9 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
     // Every message this turn yields is in the array now; a turn waiting on it
     // may append.
     cancelledTurns.end(generation);
+    // Handed over: the end of the turn is the task's (onQuery's finally), and
+    // the messages here are the session's in front now.
+    if (foregroundTurn.sinkFor(generation)) return;
     // Free RSS from large tool_result payloads after each turn.
     // pruneOldToolResults: stubs results outside the rolling window (every
     //   turn; a no-op under retain, where keepTurns is Infinity).
@@ -467,6 +486,15 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       return;
     }
     cancelledTurns.begin(thisGeneration);
+    // A session switch may hand this turn to a background task
+    // (turnHandoff.ts); it frees the foreground at once, the way Esc does.
+    foregroundTurn.begin(thisGeneration, abortController, () => {
+      queryGuard.forceEnd();
+      markTurnEnd();
+      resetLoadingState();
+      setAbortController(null);
+      cancelledTurns.end(thisGeneration);
+    });
     try {
       // A turn cancelled with Esc may still be yielding its aborted
       // tool_result and interrupt marker: they belong in front of this turn's
@@ -514,8 +542,12 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
         }
       }
       await onQueryImpl(latestMessages, newMessages, abortController, shouldQuery, additionalAllowedTools, mainLoopModelParam, effort, thisGeneration);
+    } catch (error) {
+      // A turn handed to a background task fails there, not in the session in front.
+      if (!foregroundTurn.end(thisGeneration, error)) throw error;
     } finally {
       cancelledTurns.end(thisGeneration);
+      foregroundTurn.end(thisGeneration);
       // queryGuard.end() atomically checks generation and transitions
       // running→idle. Returns false if a newer query owns the guard
       // (cancel+resubmit race where the stale finally fires as a microtask).

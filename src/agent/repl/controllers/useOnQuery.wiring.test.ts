@@ -73,3 +73,69 @@ describe('useOnQuery — MCP lists past their TTL are read before the turn takes
     expect(onQueryImpl).toMatch(/return mcp === prev\.mcp \? prev : \{ \.\.\.prev, mcp \}/)
   })
 })
+
+// The hand-over itself is turnHandoff.ts, tested there. What is pinned here is
+// that the hook lets a session switch take its running turn to a background
+// task: from then on what the turn yields is the task's, its end is not the
+// session in front's, and the foreground is free at once (2026-12-10: the
+// switch used to abort the turn, killing the tool it was running).
+describe('useOnQuery — a turn handed to a background task', () => {
+  const onQuery = body('const onQuery = useCallback(', '}, [onQueryImpl,')
+  const onQueryImpl = body('const onQueryImpl = useCallback(', 'const onQuery = useCallback(')
+
+  test('the turn offers itself as soon as it owns the guard', () => {
+    const start = onQuery.indexOf('queryGuard.tryStart()')
+    const begin = onQuery.indexOf('foregroundTurn.begin(thisGeneration, abortController,')
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(begin).toBeGreaterThan(start)
+    expect(onQuery.indexOf('await cancelledTurns.settle(thisGeneration)')).toBeGreaterThan(begin)
+  })
+
+  test('handing it over frees the foreground the way Esc does', () => {
+    const release = body('foregroundTurn.begin(thisGeneration, abortController,', '});')
+    for (const step of [
+      'queryGuard.forceEnd()',
+      'markTurnEnd()',
+      'resetLoadingState()',
+      'setAbortController(null)',
+      'cancelledTurns.end(thisGeneration)',
+    ]) {
+      expect(release).toContain(step)
+    }
+  })
+
+  test('what it yields after the hand-over goes to the task, ahead of every other check', () => {
+    expect(onQueryImpl).toMatch(
+      /const handedOff = foregroundTurn\.sinkFor\(generation\);?\s*if \(handedOff\) \{\s*handedOff\.push\(event\);?\s*continue;?\s*\}/,
+    )
+    expect(onQueryImpl.indexOf('foregroundTurn.sinkFor(generation)')).toBeLessThan(
+      onQueryImpl.indexOf('cancelledTurns.isAbandoned(generation)'),
+    )
+  })
+
+  test('its end is the task\'s: nothing after the loop runs for the session in front', () => {
+    const loopEnd = onQueryImpl.indexOf('onQueryEvent(event)')
+    const skip = onQueryImpl.indexOf('if (foregroundTurn.sinkFor(generation)) return', loopEnd)
+    expect(skip).toBeGreaterThan(loopEnd)
+    for (const after of ['settleTurnMessages(', 'resetLoadingState()', 'await onTurnComplete?.(']) {
+      expect(onQueryImpl.indexOf(after, loopEnd)).toBeGreaterThan(skip)
+    }
+  })
+
+  test('once handed over, its tools stop drawing in the session in front', () => {
+    // A long Bash re-set its Ctrl+B hint there every second after the switch.
+    const context = onQueryImpl.indexOf('const toolUseContext = getToolUseContext(')
+    const mute = onQueryImpl.indexOf('toolUseContext.setToolJSX = args => {', context)
+    expect(mute).toBeGreaterThan(context)
+    expect(onQueryImpl.indexOf('for await (const event of query(')).toBeGreaterThan(mute)
+    expect(onQueryImpl.slice(mute)).toMatch(
+      /toolUseContext\.setToolJSX = args => \{\s*if \(!foregroundTurn\.sinkFor\(generation\)\) drawInFront\(args\);?\s*\};?/,
+    )
+  })
+
+  test('it ends in finally, and a failure after the hand-over is the task\'s, not thrown here', () => {
+    expect(onQuery).toMatch(/\} catch \(error\) \{\s*(\/\/[^\n]*\n\s*)*if \(!foregroundTurn\.end\(thisGeneration, error\)\) throw error;?\s*\} finally \{/)
+    const fin = onQuery.indexOf('} finally {')
+    expect(onQuery.indexOf('foregroundTurn.end(thisGeneration);', fin)).toBeGreaterThan(fin)
+  })
+})
