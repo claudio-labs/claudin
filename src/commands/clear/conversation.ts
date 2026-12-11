@@ -76,10 +76,10 @@ export async function clearConversation({
 
   // Compute preserved tasks up front so their per-agent state survives the
   // cache wipe below. A task is preserved unless it explicitly has
-  // isBackgrounded === false. Main-session tasks (Ctrl+B) are preserved —
-  // they write to an isolated per-task transcript and run under an agent
-  // context, so they're safe across session ID regeneration. See
-  // LocalMainSessionTask.ts startBackgroundSession.
+  // isBackgrounded === false. Main-session tasks (a turn /new keeps running)
+  // are preserved — they write to an isolated per-task transcript, so they're
+  // safe across session ID regeneration. See LocalMainSessionTask.ts
+  // adoptMainSessionTurn.
   const preservedAgentIds = new Set<string>()
   const preservedLocalAgents: LocalAgentTaskState[] = []
   const shouldKillTask = (task: AppState['tasks'][string]): boolean =>
