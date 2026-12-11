@@ -54,7 +54,8 @@ import { consumeEarlyInput } from 'src/terminal/input/earlyInput.js';
 import { sendSandboxPermissionResponseViaMailbox } from 'src/agent/coordinator/swarm/permissionSync.js';
 import { WorkerPendingPermission } from 'src/permissions/ui/WorkerPendingPermission.js';
 import { injectUserMessageToTeammate, getAllInProcessTeammateTasks } from 'src/agent/tasks/InProcessTeammateTask/InProcessTeammateTask.js';
-import { isLocalAgentTask, queuePendingMessage, appendMessageToLocalAgent, killAllRunningAgentTasks, markAgentsNotified, type LocalAgentTaskState } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js';
+import { isLocalAgentTask, queuePendingMessage, appendMessageToLocalAgent, killAsyncAgent, markAgentsNotified, type LocalAgentTaskState } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js';
+import { runningSessionAgentIds } from 'src/sessions/sessionPresence.js';
 import { registerLeaderToolUseConfirmQueue, unregisterLeaderToolUseConfirmQueue } from 'src/agent/coordinator/swarm/leaderPermissionBridge.js';
 import { useLogMessages } from 'src/agent/hooks/useLogMessages.js';
 import { useReplBridge } from 'src/platform/bridge/useReplBridge.js';
@@ -1722,16 +1723,17 @@ export function REPL({
   // its turn (the Esc path), its background agents and its queued prompts —
   // so none of it writes into, or notifies, the session switched to.
   // `keepRunning` spares the agents (a turn handed to a background task is
-  // one of them): they carry on and report back as notifications.
+  // one of them): they carry on and report back as notifications. A turn
+  // kept running from a session left earlier is that session's, and carries
+  // on either way.
   stopForegroundWorkRef.current = (keepRunning = false) => {
     // Not queryGuard.isActive: the /resume dialog that asked for this switch
     // holds the guard in 'dispatching' itself.
     if (isTurnActive()) onCancel();
     if (!keepRunning) {
-      const tasks = store.getState().tasks;
-      killAllRunningAgentTasks(tasks, setAppState);
-      for (const [taskId, task] of Object.entries(tasks)) {
-        if (task.type === 'local_agent' && task.status === 'running') markAgentsNotified(taskId, setAppState);
+      for (const taskId of runningSessionAgentIds(store.getState().tasks)) {
+        killAsyncAgent(taskId, setAppState);
+        markAgentsNotified(taskId, setAppState);
       }
     }
     clearCommandQueue();

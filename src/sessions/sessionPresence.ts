@@ -5,6 +5,7 @@
  * read it from the PID record (hooks/useSessionPresence.ts).
  */
 import { getTotalCostUSD, isTurnActive } from 'src/platform/bootstrap/state.js'
+import { isMainSessionTask } from 'src/agent/tasks/LocalMainSessionTask.js'
 import type { AppState } from 'src/terminal/state/AppStateStore.js'
 
 export type SessionPresence = {
@@ -13,10 +14,22 @@ export type SessionPresence = {
   costUSD: number
 }
 
+/**
+ * The running agents that are this session's, which a switch away stops
+ * unless told to keep them. A turn kept running from a session left earlier
+ * (B in /resume) is a main-session task and that session's own.
+ */
+export function runningSessionAgentIds(tasks: AppState['tasks']): string[] {
+  return Object.entries(tasks)
+    .filter(
+      ([, task]) =>
+        task.type === 'local_agent' && task.status === 'running' && !isMainSessionTask(task),
+    )
+    .map(([taskId]) => taskId)
+}
+
 export function countRunningAgents(tasks: AppState['tasks']): number {
-  return Object.values(tasks).filter(
-    task => task.type === 'local_agent' && task.status === 'running',
-  ).length
+  return runningSessionAgentIds(tasks).length
 }
 
 export function readSessionPresence(tasks: AppState['tasks']): SessionPresence {
