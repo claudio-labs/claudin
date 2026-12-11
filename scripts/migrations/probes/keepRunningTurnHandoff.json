@@ -1,0 +1,147 @@
+{
+  "test": [
+    "src/agent/repl/controllers/turnHandoff.test.ts",
+    "src/agent/repl/controllers/useOnQuery.wiring.test.ts",
+    "src/agent/repl/controllers/useToolUseContext.wiring.test.ts",
+    "src/agent/tasks/LocalMainSessionTask.test.ts",
+    "src/sessions/sessionPresence.test.ts",
+    "src/agent/repl/REPL.stopForegroundWork.test.ts",
+    "src/agent/tasks/LocalAgentTask/LocalAgentTask.test.ts",
+    "src/agent/repl/resumeSession.test.ts"
+  ],
+  "source": "src/agent/repl/controllers/turnHandoff.ts",
+  "probes": [
+    {
+      "name": "a turn cancelled with Esc is not handed over",
+      "source": "src/agent/repl/controllers/turnHandoff.ts",
+      "find": "if (!turn || turn.abortController.signal.aborted) return false",
+      "replace": "if (!turn) return false"
+    },
+    {
+      "name": "the hand-over frees the foreground",
+      "source": "src/agent/repl/controllers/turnHandoff.ts",
+      "find": "      turn.release()\n",
+      "replace": "\n"
+    },
+    {
+      "name": "a turn is handed over once",
+      "source": "src/agent/repl/controllers/turnHandoff.ts",
+      "find": "      running = undefined\n      handedOver.set(",
+      "replace": "      handedOver.set("
+    },
+    {
+      "name": "a turn that ended is no longer in front",
+      "source": "src/agent/repl/controllers/turnHandoff.ts",
+      "find": "      if (running?.generation === generation) running = undefined\n",
+      "replace": "\n"
+    },
+    {
+      "name": "the end reaches the sink with its failure",
+      "source": "src/agent/repl/controllers/turnHandoff.ts",
+      "find": "      sink.end(error)\n",
+      "replace": "      sink.end()\n"
+    },
+    {
+      "name": "the end reaches the sink once",
+      "source": "src/agent/repl/controllers/turnHandoff.ts",
+      "find": "      handedOver.delete(generation)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "the task stops the turn through the turn's own controller",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "    agentDefinition,\n    abortController,\n  )\n",
+      "replace": "    agentDefinition,\n  )\n"
+    },
+    {
+      "name": "only messages are kept, not stream events",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "        event.type !== 'system'\n      ) {\n        return\n      }",
+      "replace": "        event.type !== 'system' &&\n        false\n      ) {\n        return\n      }"
+    },
+    {
+      "name": "what a stopped turn yields is dropped",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "    push(event) {\n      if (abortController.signal.aborted) {\n        stop()\n        return\n      }\n",
+      "replace": "    push(event) {\n"
+    },
+    {
+      "name": "a stopped turn is not completed",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "    end(error) {\n      if (abortController.signal.aborted) {\n        stop()\n        return\n      }\n",
+      "replace": "    end(error) {\n"
+    },
+    {
+      "name": "a stop already announced is not announced again",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "    if (!alreadyNotified) {\n      emitTaskTerminatedSdk(taskId, 'stopped', {",
+      "replace": "    if (true) {\n      emitTaskTerminatedSdk(taskId, 'stopped', {"
+    },
+    {
+      "name": "a turn whose query threw ends failed",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "completeMainSessionTask(taskId, error === undefined, setAppState)",
+      "replace": "completeMainSessionTask(taskId, true, setAppState)"
+    },
+    {
+      "name": "each message is written to the task's transcript, chained",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "      void recordSidechainTranscript([event], taskId, lastRecordedUuid).catch(",
+      "replace": "      void recordSidechainTranscript([event], taskId, null).catch("
+    },
+    {
+      "name": "tool uses are counted",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "            toolCount++\n",
+      "replace": "\n"
+    },
+    {
+      "name": "the activities keep the five latest",
+      "source": "src/agent/tasks/LocalMainSessionTask.ts",
+      "find": "              recentActivities.shift()\n",
+      "replace": "\n"
+    },
+    {
+      "name": "the loop gives a handed-over turn's events to its task",
+      "source": "src/agent/repl/controllers/useOnQuery.ts",
+      "find": "        handedOff.push(event);\n        continue;\n",
+      "replace": "        continue;\n"
+    },
+    {
+      "name": "a handed-over turn's tools stop drawing in front",
+      "source": "src/agent/repl/controllers/useOnQuery.ts",
+      "find": "        if (!foregroundTurn.sinkFor(generation)) drawInFront(args);\n",
+      "replace": "        drawInFront(args);\n"
+    },
+    {
+      "name": "the hand-over does not abort the turn",
+      "source": "src/agent/repl/controllers/useToolUseContext.ts",
+      "find": "    foregroundTurn.handOff(abortController => adoptMainSessionTurn({\n",
+      "replace": "    foregroundTurn.handOff(abortController => (abortController.abort('background'), adoptMainSessionTurn)({\n"
+    },
+    {
+      "name": "a turn kept from an earlier session is not this one's agent",
+      "source": "src/sessions/sessionPresence.ts",
+      "find": " && !isMainSessionTask(task),",
+      "replace": ","
+    },
+    {
+      "name": "a switch stops only the session's own agents",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "      for (const taskId of runningSessionAgentIds(store.getState().tasks)) {\n        killAsyncAgent(taskId, setAppState);\n        markAgentsNotified(taskId, setAppState);\n      }\n",
+      "replace": "      killAllRunningAgentTasks(store.getState().tasks, setAppState);\n"
+    },
+    {
+      "name": "only running agents are re-linked",
+      "source": "src/agent/tasks/LocalAgentTask/LocalAgentTask.tsx",
+      "find": "const running = Object.values(tasks).filter(isLocalAgentTask).filter(task => task.status === 'running');",
+      "replace": "const running = Object.values(tasks).filter(isLocalAgentTask);"
+    },
+    {
+      "name": "a /resume re-links running agents' outputs",
+      "source": "src/agent/repl/resumeSession.ts",
+      "find": "    void relinkRunningAgentOutputs(store.getState().tasks)\n",
+      "replace": "\n"
+    }
+  ]
+}
