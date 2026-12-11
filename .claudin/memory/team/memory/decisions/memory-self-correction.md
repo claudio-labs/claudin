@@ -73,3 +73,11 @@ difference is the lean index clause. Not separated from noise; re-run it after t
 prompt change. The two bench traps found on the way, the digest flooded by 1,225
 near-duplicate pairs and the dropped "Demote verbose entries" bullet, are in the results
 file.
+
+**Shortening descriptions raises near-duplicate scores (2026-12-10).** `memoryTokens`
+reads only the filename, `name:` and `description:`, so cutting a long description to the
+100-character line leaves mostly the filename's words. On the format pass of all 373
+memories, three tool-error censuses and the two pinned-bug files reached the 0.5 the dream
+offers to merge at. After any description rewrite, run `claudin memory audit` and give each
+flagged pair a word that tells it apart. Watch a team bug's description too: `fixed` (with
+no open/still/pending word) is what the dream deletes it on.
