@@ -23,7 +23,7 @@ src/
 │   │                              this name: agent/context.ts (prompt blocks), agent/context/
 │   │                              (accounting), terminal/contexts/ (React providers)
 │   ├── prompts/ (36)            ← prompts.ts (the system prompt), familyAddendums/, steeringToggles
-│   ├── repl/ (42)               ← REPL.tsx (main loop), controllers/, ui/ (8), replLauncher
+│   ├── repl/ (47)               ← REPL.tsx (main loop), controllers/, ui/ (8), replLauncher
 │   ├── ui/ (183)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
 │   ├── tools/ (42)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
 │   │                              is a BARREL over toolResultSummarizer/ — one module per strategy
@@ -131,7 +131,7 @@ src/
 │   ├── render/ (15)             ← fullscreen, render cadence, fpsTracker, streamJsonStdoutGuard
 │   ├── prompt-suggestion/ (11)  ← ghost text, file suggestions, speculation
 │   └── explorer/ vim/ wizard/ custom-select/ buddy/  ← dialogs and input modes
-├── commands/ (238)              ← slash commands (/provider, /review, /plan, /resume, /mcp …),
+├── commands/ (264)              ← slash commands (/provider, /review, /plan, /resume, /mcp …),
 │                                  one dir or file per command; registry in commands/commands.ts.
 │                                  plugin/ (19) and install-github-app/ (17) are the big ones;
 │                                  insights.ts is a BARREL over insights/ and must keep re-exporting
