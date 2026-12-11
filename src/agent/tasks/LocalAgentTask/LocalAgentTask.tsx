@@ -374,6 +374,19 @@ export function markAgentsNotified(taskId: string, setAppState: SetAppState): vo
 }
 
 /**
+ * Re-point each running agent's TaskOutput link after the session id moved
+ * (/resume, /branch). The link was made under the session it started in, but
+ * its transcript is written under the current one (getAgentTranscriptPath
+ * reads getSessionId()), so the output file stopped where the switch was.
+ * Finished agents keep theirs: they will not write again. /clear does the
+ * same for the tasks it preserves (conversation.ts).
+ */
+export function relinkRunningAgentOutputs(tasks: Record<string, TaskState>): Promise<unknown> {
+  const running = Object.values(tasks).filter(isLocalAgentTask).filter(task => task.status === 'running');
+  return Promise.all(running.map(task => initTaskOutputAsSymlink(task.id, getAgentTranscriptPath(asAgentId(task.agentId)))));
+}
+
+/**
  * Update progress for an agent task.
  * Preserves the existing summary field so that background summarization
  * results are not clobbered by progress updates from assistant messages.
