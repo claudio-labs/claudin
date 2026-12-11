@@ -1,6 +1,6 @@
 ---
-name: Codex strict schemas make the model send placeholder args
-description: Codex/OpenAI strict mode forces every tool property into `required`, so optional args arrive as "" or null — widen the schema, and strip placeholders only under that transport
+name: codex-strict-schema-placeholder-args
+description: "Codex strict mode forces every tool property into `required`: widen the schema, strip placeholders"
 type: project
 ---
 

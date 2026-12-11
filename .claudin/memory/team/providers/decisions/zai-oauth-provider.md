@@ -1,6 +1,6 @@
 ---
 name: zai-oauth-provider
-description: Since 2026-11-30 (branch feat/zai-oauth-login, PR #380) /provider → Z.AI offers "Log in with Z.ai (browser)" beside the API key — ZCode 4.0.0's polled login, its token chain and its headers, without ZCode's request-signing gateway; validated live end to end
+description: Z.AI browser login in /provider copies ZCode 4.0.0's flow and headers, not its signing gateway
 type: project
 scope: src/providers/oauth/zai*, providers/ui, shims/openaiShim/oauthProviderAuth, usage, commands/provider/doctor
 impact: functional
@@ -20,12 +20,6 @@ registry like xAI's and Kimi's. Model requests carry ZCode's header set and drop
 **Why:** the Coding Plan was API-key only. ZCode's login renews itself for 180 days, and the access
 token it mints is an API key for the public endpoints.
 
-**Rejected:** ZCode's own gateway, `zcode.z.ai/api/v1/ultra-zai`. It signs each request
-(`x-client-sig`, `x-client-pow`, from a key handed out by a `/v2/client` handshake), and copying it
-would forge their client attestation. That is the same wall that stopped the Devin port, and the
-public endpoints need none of it. `x-zcode-authorization` is not sent either: it is a zcode.z.ai
-credential, and ZCode never sends it to api.z.ai.
-
 **What changes for a teammate:**
 - The API-key preset shares the login's URL. Anything that tells them apart goes by `apiKey`
   (`findZaiOAuthProfile`, delete cleanup, the doctor, `/usage`, the 401 refresh), never by URL
@@ -36,6 +30,20 @@ credential, and ZCode never sends it to api.z.ai.
   `defaultHeaders`: the client is cached for minutes, and baked headers froze ZCode's ids.
 - When ZCode ships a new version, set `CLAUDIN_ZAI_ZCODE_VERSION` or bump `ZCODE_VERSION_DEFAULT`.
 
+**Rejected:** ZCode's own gateway, `zcode.z.ai/api/v1/ultra-zai`. It signs each request
+(`x-client-sig`, `x-client-pow`, from a key handed out by a `/v2/client` handshake), and copying it
+would forge their client attestation. That is the same wall that stopped the Devin port, and the
+public endpoints need none of it. `x-zcode-authorization` is not sent either: it is a zcode.z.ai
+credential, and ZCode never sends it to api.z.ai.
+
+**Evidence:**
+- Wire doc: `docs/tech/zai-coding-plan/wire-format.md`.
+- Probe specs: `zaiOAuthCore.json` and `zaiOAuthUi.json`.
+- Live run on 2026-11-30 under `tui-probe` through mitmproxy: login, a prompt, `/provider doctor`
+  and `/usage`. The headers matched ZCode's capture hop for hop. Re-run after the review fixes with
+  `CLAUDIN_VENDOR_ANTHROPIC_WIRE=all`: request ids new per request, query/trace ids new per prompt.
+- PR #380 (opened 2026-11-30).
+
 **Known gaps:**
 - The model discovery at startup (`openaiModelDiscovery.ts:96`) still calls `/models` and
   `/api/tags` with axios and no token, and gets 401s, as it does for every keyless OAuth profile.
@@ -45,11 +53,3 @@ credential, and ZCode never sends it to api.z.ai.
   passes an inline `onConfigured`: the restart-on-re-render bug #377 fixed for Antigravity and this
   branch fixed for Z.ai (`useZaiOAuthFlow.test.tsx`). The review saw the same shape there; not
   reproduced or fixed on those two hooks.
-
-**Evidence:**
-- Wire doc: `docs/tech/zai-coding-plan/wire-format.md`.
-- Probe specs: `zaiOAuthCore.json` and `zaiOAuthUi.json`.
-- Live run on 2026-11-30 under `tui-probe` through mitmproxy: login, a prompt, `/provider doctor`
-  and `/usage`. The headers matched ZCode's capture hop for hop. Re-run after the review fixes with
-  `CLAUDIN_VENDOR_ANTHROPIC_WIRE=all`: request ids new per request, query/trace ids new per prompt.
-- PR #380 (opened 2026-11-30).

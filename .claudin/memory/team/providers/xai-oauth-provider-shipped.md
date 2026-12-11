@@ -1,6 +1,6 @@
 ---
-name: xAI / Grok OAuth provider — shipped and merged
-description: xAI / Grok OAuth login is merged on main (verified 2026-09-10) — loopback PKCE only, audit-clean, device-code flow still deferred to a follow-up
+name: xai-oauth-provider-shipped
+description: "xAI / Grok OAuth login is merged on main (verified 2026-09-10): loopback PKCE, device-code deferred"
 type: project
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: antigravity-blocks-claude-code-prompt
-description: daily-cloudcode-pa answers 429 "Resource has been exhausted (e.g. check quota)" to any request whose system prompt carries one of four verbatim Claude Code sentences (the opener, the security paragraph, the system-reminder and pasted_content lines) — a fingerprint block disguised as quota, found 2026-12-01; Google's block stands, claudin rewords the lines on that host and fails fast on it; how to tell it from a real rate limit
+description: Antigravity 429 "exhausted" is a prompt-fingerprint block, not quota; stands, claudin rewords it
 type: project
 scope: src/providers/shims/gemini/antigravity, src/agent/prompts
 impact: functional
@@ -9,10 +9,10 @@ paths:
   - "src/agent/prompts/prompts.ts"
 ---
 
-**Symptom.** With a real login (free tier, 98 % weekly quota left), every main-turn request to
+**Symptom:** With a real login (free tier, 98 % weekly quota left), every main-turn request to
 `v1internal:streamGenerateContent` gets `429 {"error":{"code":429,"message":"Resource has been exhausted (e.g. check quota).","status":"RESOURCE_EXHAUSTED"}}` and claudin retries it 10× (headless `-p` takes >150 s to give up). agy on the same account answers at once, with the same `-xhigh` variant. The auto-mode classifier's small request passes because its prompt is its own.
 
-**Cause.** Google's backend matches the system prompt for Claude Code's canonical sentences and refuses with a quota-looking 429. Four lines of claudin's prompt trigger it, each alone (identity line + that line, tools and contents untouched):
+**Where:** cause — Google's backend matches the system prompt for Claude Code's canonical sentences and refuses with a quota-looking 429. Four lines of claudin's prompt trigger it, each alone (identity line + that line, tools and contents untouched):
 1. `You are an interactive agent that helps users with software engineering tasks.` — a substring match of the whole sentence: without `tasks` → 200, `…tasks, quickly.` → 429, `…software engineering work.` → 200.
 2. `IMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, …`
 3. ` - The system may send updates, reminders, or modifications to rules via mid-conversation system turns. …`
@@ -22,9 +22,9 @@ Everything else in the headless prompt (groups of 6 lines, 17 groups, then the 5
 
 **Two 429s on this endpoint, different meanings.** The block: `Resource has been exhausted (e.g. check quota)`, no `details`. A real limit: `You have exhausted your capacity on this model. Resets in 0s.` with `details[].reason = RATE_LIMIT_EXCEEDED` (seen when the scan sent 5 replays at once). The block will never clear by waiting; claudin's retry treats it as a per-minute throttle. Also a bare `503 No capacity available for model …` comes and goes under load.
 
-**Reproduce.** `scripts/bench/tokens/antigravity-header-log.py` behind mitmdump logs the bodies (`AGY_BODY_LOG`); the body swap was a scratch addon (not kept): rewrite `request.systemInstruction` on the fly and read the status. The login lives in the config dir's secure storage, so `--bare` cannot reach it; run headless from a project whose `activeProviderProfileId` is the Antigravity profile (`ferrous-dns` on this machine).
+**Repro:** reproduce: `scripts/bench/tokens/antigravity-header-log.py` behind mitmdump logs the bodies (`AGY_BODY_LOG`); the body swap was a scratch addon (not kept): rewrite `request.systemInstruction` on the fly and read the status. The login lives in the config dir's secure storage, so `--bare` cannot reach it; run headless from a project whose `activeProviderProfileId` is the Antigravity profile (`ferrous-dns` on this machine).
 
-**Status (2026-12-01):** the block is Google's and still stands; claudin works around it
+**Status:** (2026-12-01) the block is Google's and still stands; claudin works around it
 and fails fast on it.
 - **Fail-fast:** `antigravityApiError` (`codeAssist.ts`) throws an `AntigravityRefusedError`
   (a ClaudeError, so the retry layer stops) for a 429 `RESOURCE_EXHAUSTED` with no `details`
@@ -59,6 +59,8 @@ and fails fast on it.
   lean replay with that sentence, then with `ANTIGRAVITY_STYLE_OPENER` — after the weekly window
   resets (~2026-12-08; the account read 0.98% on 12-01) and with `CLAUDIN_MAX_RETRIES=0`, so a 429
   costs one request, not ten.
+
+**Why not fixed:** none recorded.
 
 **Cost of the first bisect:** ~45 replays carrying the full request body took the free tier's
 weekly window from 98.7% to 31% in an hour (it counts tokens). Strip replays to the

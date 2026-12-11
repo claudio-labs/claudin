@@ -1,6 +1,6 @@
 ---
 name: gemini-native-transport
-description: Since 2026-10-28 (branch feat/gemini-native) Gemini profiles on Google's own hosts talk native generateContent like gemini-cli (API key, ADC, Vertex), with thoughts shown and thought tokens billed; /provider has one Google row; /model on Gemini lists Google's own models; Code Assist / Login with Google REJECTED (ToS); killswitch CLAUDIN_GEMINI_NATIVE=0; 11-29 parity round — Google quota 429s, empty-reply retry with gemini-cli's nudge, ADC list project
+description: Gemini on Google's own hosts goes native generateContent like gemini-cli; Code Assist rejected
 type: project
 scope: src/providers/shims/gemini, providers/presets, providers/model, providers/ui
 impact: functional
@@ -36,7 +36,19 @@ holding the exact old default URL are moved once at startup; any other URL is le
 **Why:** the compat endpoint asked for no thoughts and showed none, and three bugs lived
 on that path (below). gemini-cli was analysed at `718e97c24` (2026-10-28).
 
-**Fixed on the way (red test first, break-probe `geminiBugFixes.json` 12/12,
+**What changes for a teammate:** prices in `modelCost.ts` carry dates —
+`gemini-4-argon` doubles on 2026-12-01, 3.6/3.8 Flash on 2027-01-01 — and the rows switch
+by themselves; re-check Google's pricing page when touching them. A provider change on
+this path needs `src/providers/shims/gemini/providerNeutrality.invariant.test.ts` green:
+it pins what the compat and other transports still receive.
+
+**Rejected:** Code Assist (`cloudcode-pa`, Login with Google). (Reversed for Antigravity's host only on
+2026-11-30, the user's decision: [[antigravity-provider]].) gemini-cli's own
+`docs/resources/tos-privacy.md:10-14` calls third-party use of its OAuth a violation that
+can suspend the account. Also not taken: Pro→Flash fallback on 429 and the per-turn
+classifier router (an extra call each turn).
+
+**Evidence:** **Fixed on the way (red test first, break-probe `geminiBugFixes.json` 12/12,
 `geminiModelFixes.json` 13/13):**
 - With tool search at `standard` — the default for every non-Anthropic provider —
   `normalizeMessagesForAPI` rebuilt `tool_use` without its `signature`, so every Gemini
@@ -49,18 +61,6 @@ on that path (below). gemini-cli was analysed at `718e97c24` (2026-10-28).
 - A reply that only thought and ended `end_turn` was accepted silently on EVERY provider;
   now it falls back like an empty stream (`classifyStreamEnd`), except after a
   `StructuredOutput` call. Killswitch `CLAUDIN_THINKING_ONLY_RETRY=0`.
-
-**What changes for a teammate:** prices in `modelCost.ts` carry dates —
-`gemini-4-argon` doubles on 2026-12-01, 3.6/3.8 Flash on 2027-01-01 — and the rows switch
-by themselves; re-check Google's pricing page when touching them. A provider change on
-this path needs `src/providers/shims/gemini/providerNeutrality.invariant.test.ts` green:
-it pins what the compat and other transports still receive.
-
-**Rejected:** Code Assist (`cloudcode-pa`, Login with Google). (Reversed for Antigravity's host only on
-2026-11-30, the user's decision: [[antigravity-provider]].) gemini-cli's own
-`docs/resources/tos-privacy.md:10-14` calls third-party use of its OAuth a violation that
-can suspend the account. Also not taken: Pro→Flash fallback on 429 and the per-turn
-classifier router (an extra call each turn).
 
 **Not validated live:** no Gemini key or GCP project was available; the native wire,
 Vertex and the model list are verified against mocks and recorded shapes only. The live

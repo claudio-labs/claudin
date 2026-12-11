@@ -1,6 +1,6 @@
 ---
-name: Devin port — f31 attestation RE-IMPLICATED by clean-window A/B; prior "f31 not enforced / rate-limit blocker" did NOT survive retest
-description: 2026-06-12 PM clean-window A/B (official CLI shows Pro 100% remaining, resets 8h46m, and SUCCEEDS) reverses the earlier conclusion. With a real Pro quota, official `devin` (metadata.f31 present) gets a real reply; Claudin (f31 ABSENT, metadata otherwise byte-identical, same valid UID swe-1-6-fast) gets permission_denied "an internal error occurred". Transport (curl HTTP/2+gzip) already exonerated. So f31 — NOT a rate limit — is the prime suspect again. The "rate-throttle / f31 dead" sections below are the OLD (confounded) conclusion; read the CONTRADICTION block first.
+name: devin-port-works-quota-blocker
+description: "Devin f31 re-implicated (2026-06-12 clean-window A/B): Claudin without it gets permission_denied"
 type: project
 ---
 
@@ -23,7 +23,7 @@ rate limit in play. Results:
   the very path that previously reached the rate-limiter, so the edge/TLS
   gate accepts it. Today's opaque error is downstream of the edge.
 
-**Therefore: f31 is the prime suspect again, and the blocker is NOT a rate
+**Why:** **Therefore: f31 is the prime suspect again, and the blocker is NOT a rate
 limit (Pro quota was 100% free).** The old "f31 NOT enforced" rested on a
 single data point — Claudin-no-f31 getting "Reached message rate limit",
 read as "authenticated+accepted". That reasoning is unsafe: the clean-window
@@ -41,6 +41,11 @@ vs `-8` official, both 11 bytes — could matter). To truly confirm f31, need
 to control transport AND inject a valid f31 (the sealed 366-byte attestation
 from the closed binary — hard) OR capture a genuinely-succeeding no-f31
 request. Until then: f31 re-implicated, not proven.
+
+**How to apply:** To actually use Devin:Needs quota headroom — paid/seat tier or a fresh window. Possible code
+follow-up: don't retry permission_denied (wastes 3× quota per failure via
+withRetry), and soften the error text which currently asserts tier-gating
+when it may be quota.
 
 Cosmetic diffs still present: UA `chisel/2026.5.26-5` vs official `-8`;
 Claudin Authorization len 195 (persistent token) vs official 385 (minted
@@ -138,9 +143,3 @@ quota.
 Run with `bun --preload ./src/stubs/test-preload.ts`. Reads the active
 provider profile, so global activeProviderProfileId must be the Devin one
 (or run from a non-git cwd so no project override applies).
-
-## To actually use Devin
-Needs quota headroom — paid/seat tier or a fresh window. Possible code
-follow-up: don't retry permission_denied (wastes 3× quota per failure via
-withRetry), and soften the error text which currently asserts tier-gating
-when it may be quota.

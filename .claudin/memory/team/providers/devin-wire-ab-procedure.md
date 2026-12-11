@@ -1,6 +1,6 @@
 ---
-name: Devin wire A/B procedure — capture official chisel + Claudin side-by-side via mitmproxy
-description: Exact reproducible steps to MITM-capture the official `devin` CLI and Claudin's GetChatMessage requests at the same time and proto-diff them. Use this whenever re-checking what the official client sends vs Claudin (f31, headers, model UID, metadata fields). The scripts it names are GONE as of 2026-09-21 — the method survives, the harness does not.
+name: devin-wire-ab-procedure
+description: How to MITM-capture official devin and Claudin's GetChatMessage side by side; the scripts are gone
 type: reference
 ---
 

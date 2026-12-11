@@ -1,6 +1,6 @@
 ---
 name: codex-0.162-wire-diff
-description: What the ChatGPT Codex backend accepts and sends, from captures against Codex CLI 0.162–0.172 (10-16 → 11-24) — replay and WebSocket at parity, the per-plan model list, quota weights, the rate-limit wire, and how to re-capture; the dated tables are in codex-wire-capture-history
+description: What the Codex backend accepts and sends, from captures vs Codex CLI 0.162–0.172 (10-16 → 11-24)
 type: project
 ---
 
@@ -16,7 +16,7 @@ messages; since 0.171 one `additional_tools` input item and no top-level `instru
 its `generate: false` prewarm, its telemetry (`x-codex-turn-metadata`, `client_metadata` in every
 frame), and `parallel_tool_calls` (Codex false, Claudin true).
 
-**Facts the captures and probes established:**
+**Why:** facts the captures and probes established:
 - The FREE test account accepts only gpt-6-luna, gpt-5.6-terra, gpt-5.6-luna (272k window,
   128k out, effort low..max; `ultra` on terra is sent by Codex CLI as `high`). The others
   answer 400 "not supported when using Codex with a ChatGPT account".

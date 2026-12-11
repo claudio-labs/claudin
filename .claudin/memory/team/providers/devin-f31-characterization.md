@@ -1,12 +1,41 @@
 ---
-name: Devin f31 attestation — what it is (builder, inputs, crypto shape), from binary + strace RE
-description: Evidence-based characterization of metadata.f31 in the official `devin`/chisel binary (v2026.5.26-8). f31 is a client-attestation token SEALED (encrypted-to-server), built in windsurf-api-client/src/translation.rs::create_metadata, binding the machine MAC-set + fresh randomness (+ almost certainly a body hash & timestamp) under a key embedded in the binary. Reproducing it needs the embedded recipient key + suite + plaintext layout (Ghidra-grade RE, brittle per release) OR harvesting f31 from a sidecar official binary per request. Use when deciding how to unblock the Devin port now that f31 is re-implicated.
+name: devin-f31-characterization
+description: metadata.f31 in the official `devin` binary is a sealed per-request attestation; faking it needs RE
 type: project
 ---
 
 RE'd 2026-06-12 on `~/.local/share/devin/cli/_versions/2026.5.26-8/bin/devin`
 (129MB static-PIE, stripped, Rust). Companion: devin-port-works-quota-blocker.md
 (CONTRADICTION block — clean-window A/B shows f31 IS the blocker).
+
+**Why:** Purpose: Anti-abuse / anti-third-party-client attestation: binds (machine identity ×
+request × time), sealed so only Cognition's backend can open+verify. A
+non-chisel client (Claudin) can't forge it without the embedded key AND the
+exact plaintext layout. This is why omitting f31 → opaque
+`permission_denied: "an internal error occurred"`.
+
+**How to apply:** **DECISION (user, 2026-06-12): do NOT pursue the Devin CLI port.** It is
+technically possible but a brittle, non-sustainable port surface:
+- Reuse/cache an f31 → impossible (per-request unique; replay rejected).
+- Sidecar-harvest from the official binary → impractical (official seals ITS
+  body+nonce, won't transfer to Claudin's body).
+- Static RE of the embedded key/suite/layout → hours in Ghidra AND rotates
+  every chisel release (self-breaks on each binary update).
+Contrast attempt — Windsurf is NOT a confirmed escape hatch: it shares the
+SAME GetChatMessage chat path where f31 lives (only extension_name differs,
+"windsurf" vs "chisel"). Whether the Windsurf tier enforces f31 is UNTESTED:
+no Windsurf IDE/language_server binary or Windsurf-entitled account available
+here; the only recorded live windsurf-preset attempt (2026-06-05, on a
+Devin-Pro account) returned permission_denied for every call (attributed to
+entitlement, but indistinguishable from an f31 gate); the branch's 108/108
+are UNIT tests, not live backend acceptance. Its OAuth+JSON AUTH surface is
+stable (doesn't rotate like f31), but that says nothing about the chat-path
+f31 gate. To settle it: get a real Windsurf account, capture the official
+language_server's GetChatMessage, check (a) does it send f31, (b) does the
+Claudin preset complete live. NOTE: metadata.ts still emits hex(rand_bytes(366))
+on the stale "server only validates UTF-8" theory — a random f31 fails the
+same as none (server decrypts/validates it). Capture showed Claudin actually
+sent NO f31 (245B metadata) — code/runtime inconsistency to verify if pursued.
 
 ## Where it's built
 `windsurf-api-client/src/translation.rs` → `create_metadata` /
@@ -44,13 +73,6 @@ Tracing the official binary emitting one request:
 - Crypto lib: **aws-lc-rs 1.16.2** (Ed25519, X25519, ChaCha20-Poly1305,
   AES-128/256-GCM, HKDF; HPKE/DHKEM present but possibly rustls-ECH).
 
-## Purpose
-Anti-abuse / anti-third-party-client attestation: binds (machine identity ×
-request × time), sealed so only Cognition's backend can open+verify. A
-non-chisel client (Claudin) can't forge it without the embedded key AND the
-exact plaintext layout. This is why omitting f31 → opaque
-`permission_denied: "an internal error occurred"`.
-
 ## f31 is PER-REQUEST unique (2026-06-12 confirmed) → port not viable
 Captured 4 official GetChatMessage requests (2 identical "oi" messages, each
 = 1 chat + 1 title-gen). All 4 f31 values are DISTINCT (4 different sha256),
@@ -58,29 +80,6 @@ each 366 bytes, no fixed prefix. Decisive: the two CHAT requests had a
 BYTE-identical body size (62551) — same message, same tools — yet different
 f31. So f31 carries a fresh nonce/timestamp/ephemeral key per call; it is NOT
 a pure function of the body. Cannot be cached or pre-generated.
-
-**DECISION (user, 2026-06-12): do NOT pursue the Devin CLI port.** It is
-technically possible but a brittle, non-sustainable port surface:
-- Reuse/cache an f31 → impossible (per-request unique; replay rejected).
-- Sidecar-harvest from the official binary → impractical (official seals ITS
-  body+nonce, won't transfer to Claudin's body).
-- Static RE of the embedded key/suite/layout → hours in Ghidra AND rotates
-  every chisel release (self-breaks on each binary update).
-Contrast attempt — Windsurf is NOT a confirmed escape hatch: it shares the
-SAME GetChatMessage chat path where f31 lives (only extension_name differs,
-"windsurf" vs "chisel"). Whether the Windsurf tier enforces f31 is UNTESTED:
-no Windsurf IDE/language_server binary or Windsurf-entitled account available
-here; the only recorded live windsurf-preset attempt (2026-06-05, on a
-Devin-Pro account) returned permission_denied for every call (attributed to
-entitlement, but indistinguishable from an f31 gate); the branch's 108/108
-are UNIT tests, not live backend acceptance. Its OAuth+JSON AUTH surface is
-stable (doesn't rotate like f31), but that says nothing about the chat-path
-f31 gate. To settle it: get a real Windsurf account, capture the official
-language_server's GetChatMessage, check (a) does it send f31, (b) does the
-Claudin preset complete live. NOTE: metadata.ts still emits hex(rand_bytes(366))
-on the stale "server only validates UTF-8" theory — a random f31 fails the
-same as none (server decrypts/validates it). Capture showed Claudin actually
-sent NO f31 (245B metadata) — code/runtime inconsistency to verify if pursued.
 
 ## (Historical) To unblock the port — both routes rejected above
 1. **Sidecar-harvest (pragmatic, works today):** spawn the official `devin`

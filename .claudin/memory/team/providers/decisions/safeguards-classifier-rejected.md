@@ -1,6 +1,6 @@
 ---
 name: safeguards-classifier-rejected
-description: Claudin does not send Claude Code's `safeguards` / dangerous-tool-use classifier context — Claude Code itself does not on the real endpoint, and it would ship permission rules, paths, git state and identity
+description: Claudin does not send Claude Code's `safeguards` classifier context (it would ship paths, git state)
 type: project
 scope: providers/anthropic-betas
 impact: rejected

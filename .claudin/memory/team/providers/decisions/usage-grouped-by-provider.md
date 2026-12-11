@@ -1,6 +1,6 @@
 ---
 name: usage-grouped-by-provider
-description: Since 2026-10-22 /usage has a chip per provider profile with that profile's limits and spend, spend is recorded per profile, older spend is attributed by model name as an estimate, and limit alerts name the provider first
+description: /usage has a chip per provider profile with its limits and spend; old spend estimated (2026-10-22)
 type: project
 scope: providers/usage, agent/cost-tracker, platform/settings/ui, platform/notifications
 impact: functional
@@ -45,6 +45,8 @@ was one flat model list across every provider, and only the active provider's li
   purpose.
 - `scripts/migrations/probes/usageByProvider.json` (coverage net) and
   `usageByProviderReviewFixes.json` (one mutation per review fix) prove the tests.
+
+**Rejected:** none recorded.
 
 **Evidence:** PR #316 (branch `feat/usage-by-provider`, plan `squishy-whistling-milner.md`). The
 wire facts are in [[codex-0.162-wire-diff]].

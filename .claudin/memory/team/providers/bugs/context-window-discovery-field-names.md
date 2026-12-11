@@ -1,15 +1,21 @@
 ---
-name: Runtime /models discovery only parses `context_length`
-description: FIXED 2026-11-12 (fix/sibling-ports-2026-11) — /models discovery reads context_length, context_window, max_context_length, max_model_len and meta.n_ctx_train; the setup-time path still keeps only ids
+name: context-window-discovery-field-names
+description: "FIXED 2026-11-12: /models discovery reads five field names; setup-time path still keeps only ids"
 type: project
 paths:
   - "src/providers/model/openaiModelDiscovery.ts"
   - "src/providers/presets/providerDiscovery.ts"
 ---
 
-**FIXED 2026-11-12** on `fix/sibling-ports-2026-11` (`contextWindowOf` in `openaiModelDiscovery.ts`, pinned in `openaiModelDiscovery.test.ts`). `context_length` still wins when present. The setup-time `listOpenAICompatibleModels` path below is unchanged. What follows is the original note.
+**Symptom:** Runtime model discovery (`src/providers/model/openaiModelDiscovery.ts`, startup prefetch for provider tag `openai`) feeds `discoveredContextWindows`, which `getOpenAIContextWindow` consults before the 128k fallback — but the parser only reads the **`context_length`** field (OpenRouter style). The map is in-memory per session (re-prefetched each startup, 5s timeout; a failed `/models` silently reverts that session to the table/128k fallback).
 
-Runtime model discovery (`src/providers/model/openaiModelDiscovery.ts`, startup prefetch for provider tag `openai`) feeds `discoveredContextWindows`, which `getOpenAIContextWindow` consults before the 128k fallback — but the parser only reads the **`context_length`** field (OpenRouter style). The map is in-memory per session (re-prefetched each startup, 5s timeout; a failed `/models` silently reverts that session to the table/128k fallback).
+**Where:** none recorded.
+
+**Repro:** none recorded.
+
+**Status:** **FIXED 2026-11-12** on `fix/sibling-ports-2026-11` (`contextWindowOf` in `openaiModelDiscovery.ts`, pinned in `openaiModelDiscovery.test.ts`). `context_length` still wins when present. The setup-time `listOpenAICompatibleModels` path below is unchanged. What follows is the original note.
+
+**Why not fixed:** fixed — see Status.
 
 **Why:** On 2026-07-02 a user-run proxy started returning `context_length` and the 1M window resolved with zero client changes — proving the plumbing works; only field-name coverage is missing for other backends.
 

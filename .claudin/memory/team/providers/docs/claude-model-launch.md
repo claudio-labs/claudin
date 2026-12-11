@@ -1,6 +1,6 @@
 ---
 name: claude-model-launch
-description: Adding a new Claude model starts from the launch capture and the parity fixtures, with the Opus 5.5 and Sonnet 5.5 launch PRs as templates — not from a grep for the previous id
+description: A new Claude model starts from the launch capture and parity fixtures, using past launch PRs
 type: reference
 paths:
   - src/providers/model/claudeCodeParity.test.ts

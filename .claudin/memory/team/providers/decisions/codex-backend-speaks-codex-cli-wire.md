@@ -1,6 +1,6 @@
 ---
 name: codex-backend-speaks-codex-cli-wire
-description: Since #307/#308 (2026-10-17, shipped v1.1.46) the Codex backend replays reasoning items and talks WebSocket by default, like Codex CLI; prewarm, responses_lite, x-codex telemetry and /codex/models rejected
+description: Codex backend replays reasoning, uses WebSocket by default like Codex CLI (#307/#308, 2026-10-17)
 type: project
 scope: providers/codex
 impact: functional

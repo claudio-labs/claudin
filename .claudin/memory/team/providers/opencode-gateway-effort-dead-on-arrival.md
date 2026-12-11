@@ -1,6 +1,6 @@
 ---
 name: opencode-gateway-effort-dead-on-arrival
-description: Reasoning effort on OpenAI-compatible providers was inert (picker refused every id, and the body never carried the field) — FIXED by the models.dev reasoning_options catalog on feat/reasoning-effort-catalog
+description: Effort on OpenAI-compatible providers was inert; fixed by the models.dev reasoning_options catalog
 type: project
 ---
 
@@ -19,7 +19,7 @@ breaks, both fixed on `feat/reasoning-effort-catalog`:
    `modelSupportsMaxEffort`), so ←/→ offered `medium` on a glm-5.3-flash. No
    unit test saw it. Deleted in favour of the shared `cycleEffortForModel`.
 
-**The fix is data, not a bigger table.** models.dev publishes
+**Why:** **The fix is data, not a bigger table.** models.dev publishes
 `reasoning_options` per (provider, model) — a union of `{type:'toggle'}`,
 `{type:'effort',values:[…]}` and `{type:'budget_tokens'}`. Vendored as
 `src/providers/model/reasoningCatalogData.ts` (21 providers, 423 models, 26 KB)
@@ -28,18 +28,7 @@ an opt-in on-disk refresh, off means zero network. `reasoningCatalog.ts` is the
 single resolver the picker AND `messagesClient` call, which is what
 `reasoningEffortInvariant.test.ts` pins.
 
-Four independent corroborations that the catalog is accurate, each matching
-vendor docs: glm-5.3 has no `medium`, glm-5/5.1 declare nothing (docs say
-"GLM-5.2 and above"), minimax declares only a toggle (no `reasoning_effort` in
-its docs), Groq lists `none|default|low|medium|high` (its prose page, not the
-API reference that contradicts it).
-
-**Verified live** (tmux, real requests, 2026-09-20): OpenCode GO glm-5.3-flash
-at `max` → 200; OpenRouter openai/gpt-5-mini at `high` via `reasoning:{effort}`
-→ 200. `/model` shows levels `low/high/max` for glm-5.3-flash and still says
-"Effort not supported for glm-5.1" one row above.
-
-Facts worth keeping:
+**How to apply:** Facts worth keeping:
 - The gateway `/models` returns only `id/object/created/owned_by` — no
   capability metadata, not even `context_length`. Nothing to discover there.
 - opencode itself is only *half* dynamic: `reasoningVariants()` reads
@@ -66,6 +55,17 @@ Facts worth keeping:
   `output.summary` of `gh api repos/<o>/<r>/commits/<sha>/check-runs`, and
   `gh api repos/<o>/<r>/code-scanning/alerts -f pr=<n> -f state=open` gives the
   file, line and message.
+
+Four independent corroborations that the catalog is accurate, each matching
+vendor docs: glm-5.3 has no `medium`, glm-5/5.1 declare nothing (docs say
+"GLM-5.2 and above"), minimax declares only a toggle (no `reasoning_effort` in
+its docs), Groq lists `none|default|low|medium|high` (its prose page, not the
+API reference that contradicts it).
+
+**Verified live** (tmux, real requests, 2026-09-20): OpenCode GO glm-5.3-flash
+at `max` → 200; OpenRouter openai/gpt-5-mini at `high` via `reasoning:{effort}`
+→ 200. `/model` shows levels `low/high/max` for glm-5.3-flash and still says
+"Effort not supported for glm-5.1" one row above.
 
 See [[context-window-discovery-field-names]] and
 [[shim-only-body-fields-model-aware-gate]].

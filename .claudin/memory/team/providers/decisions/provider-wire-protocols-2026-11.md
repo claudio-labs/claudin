@@ -1,6 +1,6 @@
 ---
 name: provider-wire-protocols-2026-11
-description: Branch feat/provider-wire-protocols (2026-11-28) — the four LLM wires opencode had and Claudin lacked; OpenAI/Azure GPT-5+ on the Responses API, MiniMax/Moonshot/DashScope on their /anthropic endpoints, non-Claude Bedrock on Converse, Patch as a freeform tool (off); one wire table with a sticky chat fallback; tool search moved ahead of every wire; the compiled binary's Bedrock was broken; evidence is opencode's recorded cassettes, not live accounts
+description: "Port four LLM wires opencode had: Responses, vendor /anthropic, Bedrock Converse, Patch (2026-11-28)"
 type: project
 scope: src/providers/presets, src/providers/shims, src/providers/transport, scripts/build
 impact: functional
@@ -57,15 +57,6 @@ search must be covered by `clientDefersTools`; a facade client builds its promis
 through `shims/clientFacade.ts` and its fallback through `withWireFallback`. A deferred tool called
 through `CallTool` keeps its arguments on Codex (`isClientGatewayTool`): the gateway is non-strict.
 
-**Known gaps, on purpose:** a Bedrock profile's small fast model is still a Claude Haiku id; Converse
-models have no cost rows. (A third, a mid-stream exception frame arriving as a bare `{message}` and
-mapped to a 500 whatever its type, closed with client-bedrock-runtime 3.1179 in #381: the SDK keeps
-its name now, so it maps like a request-time error — a throttle is a 429.) Deviations from the plan,
-accepted at the review round of 2026-11-28: no per-row vendor thinking caps, no `modelSupportOverrides` lookup and no
-`openaiContextWindows` rows (the vendor's thinking default and the 128k fallback apply, as on chat);
-no `reasoning.summary` on Responses (the stream reader drops summary events); no Converse `cachePoint`;
-`cache-probe` still probes chat for a Responses session; the chat e2e wraps the shim by hand.
-
 **Rejected:** reusing `codex_responses` for the Responses API (nine consumers key on it, from the
 Codex OAuth branch to the URL rewrite); `anthropic` profiles with a vendor base URL (the SDK ignores the
 profile's `baseUrl`, and the tag would turn every first-party gate on); Bedrock Mantle (bearer keys only).
@@ -76,3 +67,12 @@ binary, and the live freeform probe above. The 3-agent review of 2026-11-28 foun
 (binary pure rename, Converse region and Esc, replay on the profile model, concurrent fallback) and 4
 regressions (Codex strip via CallTool, Converse on RETAIN, Bedrock aliases, routing wider than the
 recordings); each now has a red-first test and a probe.
+
+**Known gaps, on purpose:** a Bedrock profile's small fast model is still a Claude Haiku id; Converse
+models have no cost rows. (A third, a mid-stream exception frame arriving as a bare `{message}` and
+mapped to a 500 whatever its type, closed with client-bedrock-runtime 3.1179 in #381: the SDK keeps
+its name now, so it maps like a request-time error — a throttle is a 429.) Deviations from the plan,
+accepted at the review round of 2026-11-28: no per-row vendor thinking caps, no `modelSupportOverrides` lookup and no
+`openaiContextWindows` rows (the vendor's thinking default and the 128k fallback apply, as on chat);
+no `reasoning.summary` on Responses (the stream reader drops summary events); no Converse `cachePoint`;
+`cache-probe` still probes chat for a Responses session; the chat e2e wraps the shim by hand.

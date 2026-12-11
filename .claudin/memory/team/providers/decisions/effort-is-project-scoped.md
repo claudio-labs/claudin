@@ -1,12 +1,12 @@
 ---
-name: Effort is project-scoped like provider and model
-description: Every /effort surface writes projects[].activeEffortForProject; no REPL surface writes settings.effortLevel anymore, and 'auto' is a pin sentinel
+name: effort-is-project-scoped
+description: "Effort is project-scoped: /effort writes activeEffortForProject, never settings.effortLevel"
 type: project
 scope: /effort
 impact: functional
 ---
 
-Since 2026-07-26, effort follows the same project scoping as provider and model:
+**Decision:** Since 2026-07-26, effort follows the same project scoping as provider and model:
 the pin lives in `~/.claudin/config.json → projects[<git root>].activeEffortForProject`
 and the global `settings.effortLevel` is only the inherited fallback.
 
@@ -14,7 +14,7 @@ and the global `settings.effortLevel` is only the inherited fallback.
 but `/effort` still wrote `userSettings`, so an effort choice in one repo bled into
 every other one.
 
-**How to apply:**
+**What changes for a teammate:**
 - A new surface that persists effort must call `persistEffortForProject` /
   `pinProjectEffortAuto` / `clearProjectEffortPin` from `src/providers/effort/effort.ts` —
   **never** `updateSettingsForSource('userSettings', { effortLevel })`. No REPL path
@@ -30,3 +30,7 @@ every other one.
   `setActiveProviderProfileForProject(null)` (unlike `activeModelForProject`):
   `resolveAppliedEffort` already normalizes per model, so a stale pin can't produce
   an invalid request.
+
+**Rejected:** none recorded.
+
+**Evidence:** none recorded.

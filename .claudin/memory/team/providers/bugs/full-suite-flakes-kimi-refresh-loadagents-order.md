@@ -1,6 +1,6 @@
 ---
 name: full-suite-flakes-kimi-refresh-loadagents-order
-description: Full-suite-only flake 12-09: two concurrent kimi refreshes reached the mocked fetch twice; open
+description: "Full-suite-only flake 12-09: two concurrent kimi refreshes reached the mocked fetch twice; open"
 type: project
 paths:
   - "src/providers/oauth/kimiCredentials.test.ts"

@@ -1,10 +1,12 @@
 ---
 name: codex-wire-capture-history
-description: The dated Codex backend captures behind codex-0.162-wire-diff — the 10-16/17 replay tables (#307), the WebSocket capture (#308), the 10-17 review round's five bugs, and the 11-23 re-capture against Codex CLI 0.171 with its numbers
+description: "Dated Codex captures behind codex-0.162-wire-diff: replay (#307), WebSocket (#308), 0.171 re-capture"
 type: project
 ---
 
-The evidence behind [[codex-0.162-wire-diff]], which holds the facts that came out of it.
+**Why:** the evidence behind [[codex-0.162-wire-diff]], which holds the facts that came out of it.
+
+**How to apply:** read the dated entry closest to the case at hand; the rule lives in [[codex-0.162-wire-diff]].
 
 **Found 2026-10-16** (mitmproxy, same ChatGPT account on both arms, gpt-5.6-terra, effort
 medium, the three `--hard` prompts): Claudin never asked for `reasoning.encrypted_content`

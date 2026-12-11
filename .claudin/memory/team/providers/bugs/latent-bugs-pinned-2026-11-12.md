@@ -1,6 +1,6 @@
 ---
 name: latent-bugs-pinned-2026-11-12
-description: Defects the 2026-11-12 characterization suites surfaced in openaiErrorClassification, errors.ts, proxy.ts and openaiModelDiscovery — pinned as current behavior, NOT fixed
+description: Latent defects the 2026-11-12 characterization suites pinned as current behavior, NOT fixed
 type: project
 paths:
   - "src/providers/shims/openaiErrorClassification.ts"
@@ -9,7 +9,9 @@ paths:
   - "src/providers/model/openaiModelDiscovery.ts"
 ---
 
-The cover-before-touching suites written for [[sibling-ports-2026-11]] pin today's answers, so fixing one of these means changing its pin in the same `fix(…)` commit.
+**Symptom:** The cover-before-touching suites written for [[sibling-ports-2026-11]] pin today's answers, so fixing one of these means changing its pin in the same `fix(…)` commit.
+
+**Where:**
 
 **openaiErrorClassification.ts** (`openaiErrorClassification.characterization.test.ts`):
 - A 502, 503 or 504 with an HTML gateway page is `malformed_provider_response`, `retryable: false`. The malformed check runs before the ≥500 check, so a Cloudflare 502 is never retried.
@@ -34,4 +36,8 @@ The cover-before-touching suites written for [[sibling-ports-2026-11]] pin today
 - One non-string `id` throws away the whole page.
 - Discovered windows are never cleared.
 
-Still open from before: the LSP client sends `version: 1` on every didChange ([[stale-diagnostics-notifications]]; openclaude fixed it in 9bf1040e).
+**Repro:** none recorded.
+
+**Status:** Still open from before: the LSP client sends `version: 1` on every didChange ([[stale-diagnostics-notifications]]; openclaude fixed it in 9bf1040e).
+
+**Why not fixed:** none recorded.
