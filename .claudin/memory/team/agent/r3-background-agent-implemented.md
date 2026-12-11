@@ -1,6 +1,6 @@
 ---
-name: R3 self-hosted background agent — implemented
-description: workflow run|watch commands, TriggerSource abstraction (github/url/command + --match), status/where-it-lives; supersedes the "planned" R3 line in the roadmap
+name: r3-background-agent-implemented
+description: "R3 background agent shipped: workflow run|watch with TriggerSource (github/url/command, --match)"
 type: project
 ---
 
@@ -12,7 +12,7 @@ run engine.
 **Why:** market-gap item — vendor "issue→PR" background agents, but self-hosted,
 outbound-only (no webhook server/port), privacy-first, under the user's own creds.
 
-**How to apply / where it lives:**
+**How to apply:** Where it lives:
 - `src/platform/main/commands/workflow.ts` — `workflow run <name> --task …` and
   `workflow watch --workflow …` subcommands (gated by `AGENT_WORKFLOWS`, on).
 - `src/platform/headless/workflow/runWorkflowHeadless.ts` — headless `ToolUseContext`

@@ -1,6 +1,6 @@
 ---
 name: classifier-transcript-stable-cut
-description: Since #321 (2026-10-24, v1.1.49) the auto-mode classifier's transcript is cut at 25k-char chunk boundaries counted from the first entry and gets the whole 200k budget, so a long session stops rewriting its classifier cache every call (−72% writes per call in the replay, −59% classifier spend live on Sonnet 5.5); killswitch CLAUDIN_CLASSIFIER_STABLE_CUT=0. A window-sized budget and a lag marker shipped opt-in in #350 (2026-11-12) and are on by default since the follow-up perf/classifier-levers-default-on, after a replay (−32%) and two live reps passing every gate; killswitches CLAUDIN_CLASSIFIER_WINDOW_BUDGET=0, CLAUDIN_CLASSIFIER_LAG_MARKER=0
+description: Classifier transcript cut at stable 25k-char chunks (#321, v1.1.49); window budget, lag marker #350
 type: project
 scope: src/permissions/yoloClassifier/transcript.ts, src/permissions/yoloClassifier/classify.ts
 impact: functional

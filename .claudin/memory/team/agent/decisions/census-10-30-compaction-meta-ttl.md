@@ -1,12 +1,12 @@
 ---
 name: census-10-30-compaction-meta-ttl
-description: Since 2026-10-31 deferred built-ins whose common call fits a line are listed with a call form and called without ToolSearch (CLAUDIN_DEFERRED_CALL_FORMS=0 reverts), and a one-shot -p run's main thread writes its cache at 5m (CLAUDIN_MAIN_CACHE_TTL=1h reverts); compacting a 1M thread early was measured on Opus and NOT promoted — −33% cost but 9× the edit-turn lookups
+description: "Since 2026-10-31: call forms for deferred tools, 5m cache for -p runs; compacting early not promoted"
 type: project
 scope: src/tools/ToolSearchTool/prompt.ts, src/providers/shims/claude/cacheControl.ts, src/agent/compact/autoCompact.ts
 impact: functional
 ---
 
-**Decision (user, 2026-10-31, every model):**
+**Decision:** (user, 2026-10-31, every model):
 - **On by default — call forms.** EnterPlanMode, ExitPlanMode, TaskList, TaskGet, TaskStop and
   TaskUpdate are listed as `Name — call directly: Name({…})`, and the listing's header and the
   ToolSearch prompt say such a tool is called without loading it. MCP tools never get a form.
@@ -16,7 +16,6 @@ impact: functional
   unset means `auto`: 5m for a one-shot print run (`-p` without `--input-format stream-json` or
   `--sdk-url`, `isOneShotPrint` in `clientType.ts`), 1h otherwise. A fork follows the main
   thread. `=1h` restores 1h everywhere.
-- **Not promoted — compacting early.** No code changed; `large-window-compaction` has the run.
 
 **Why:**
 - **Call forms** (`tool-gaps-ab.ts --only=current,current-placebo,meta`, Opus 5.5, N=3, all
@@ -38,3 +37,7 @@ impact: functional
   day ([[tool-repeat-calls]]).
 - The "-p seeds tasks with TaskUpdate absent" bug filed on 10-30 never existed
   ([[tasklist-unordered-exitplan-seeds-without-ids]]).
+
+**Rejected:** Not promoted — compacting early (a 1M thread, measured on Opus): −33% cost but 9× the edit-turn lookups. No code changed; `large-window-compaction` has the run.
+
+**Evidence:** none recorded.

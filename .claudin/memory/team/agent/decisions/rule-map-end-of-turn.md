@@ -1,6 +1,6 @@
 ---
 name: rule-map-end-of-turn
-description: Since PR 287 (merged 2026-10-11) the navigation map is synced at the end of a main-thread turn, not at startup, with a stateless dirty gate, a rule_map footer task and the /map command; an automatic LLM annotation fork was rejected
+description: Navigation map syncs at the end of a main-thread turn, not at startup (PR 287, 2026-10-11)
 type: project
 scope: memory/instructions (navigation map), agent/tasks
 impact: functional
@@ -68,6 +68,39 @@ an `edited_text_file` diff appended to the next turn (it does NOT stay as sent).
   `isBackgroundTask` (headless wait, running pill and counts, kill hints) still
   says no.
 
+**Rejected:**
+- **An automatic LLM fork, in the style of dream, that fills `TODO`s and places new
+  directories.** The user chose deterministic only. A fork costs tokens on every run
+  and writes judgment into a tracked file. Annotation stays on demand
+  (`/map annotate`, `/init`).
+- **Recording the hash of our last write in project config.** The stateless diff
+  check works across machines and pulls, which a per-user hash cannot.
+- **A lightweight status line instead of a real task.** The user wanted it beside
+  the dream icon and in the Shift+↓ dialog.
+- **Faking `running` for the display window.** It would hold `-p` exit at
+  `turnLoop.ts:686`.
+- **Splitting into two PRs.** The user chose one.
+
+**Evidence:**
+- Plan `dapper-swimming-penguin` (the plan file is no longer in the repo).
+- Two three-reviewer audits on 10-11 (correctness / elegance / UX+tests).
+  - Round 1: the subdirectory freeze, a note inside a generated tree being deleted,
+    `/init` vs `/map off`, and untested wiring.
+  - Round 2: four more ways an uncommitted edit to a generated map was read as the
+    healer's and deleted, plus `pending` counted as held, three phrasings, and the
+    drain not waiting for a queued sync.
+  - All of these were fixed the same day.
+- Break-probe `scripts/migrations/probes/ruleMapEndOfTurn.json`: 49 red, plus a green
+  control.
+- End-to-end runs in a throwaway repo:
+  - `-p`, from a repo subdirectory: created, then healed twice while `M`.
+  - `-p`: an uncommitted `← a ← b` note was kept while the tree grew. Committed, it
+    survived a regenerate whole. A committed note line inside the tree kept healing
+    numbers-only for two rounds.
+  - tmux: `● Navigation map updated …`; `Maps (1)` alone in the footer offered
+    `↓ to navigate`; Enter opened the detail view, which stayed open past 8 s and
+    evicted the row on close.
+
 **A mapped directory keeps its line while anything tracked is under it (2026-11-16,
 `fix/census-2026-11-16`).** The map counts only the dominant extensions, so in a Rust repo
 `web/` (61 tracked js/css/html files) read as zero and every regenerate deleted its line and
@@ -89,42 +122,9 @@ ferrous-dns working map was left without it.
 - The sync now runs `git status` for every existing map, where it used to wait for something
   to write; `git show` is still paid only when the map is modified.
 
-**Rejected:**
-- **An automatic LLM fork, in the style of dream, that fills `TODO`s and places new
-  directories.** The user chose deterministic only. A fork costs tokens on every run
-  and writes judgment into a tracked file. Annotation stays on demand
-  (`/map annotate`, `/init`).
-- **Recording the hash of our last write in project config.** The stateless diff
-  check works across machines and pulls, which a per-user hash cannot.
-- **A lightweight status line instead of a real task.** The user wanted it beside
-  the dream icon and in the Shift+↓ dialog.
-- **Faking `running` for the display window.** It would hold `-p` exit at
-  `turnLoop.ts:686`.
-- **Splitting into two PRs.** The user chose one.
-
 **Known gaps, 2026-10-11:**
 - The nf-md-file_tree glyph (U+F0645) is unverified on the user's font. tmux showed
   the `Maps` fallback.
 - System messages at level `info` are hidden outside verbose mode
   (`SystemTextMessage.tsx:197`), which is how the first build shipped an invisible
   notice.
-
-**Evidence:**
-- Plan `dapper-swimming-penguin` (the plan file is no longer in the repo).
-- Two three-reviewer audits on 10-11 (correctness / elegance / UX+tests).
-  - Round 1: the subdirectory freeze, a note inside a generated tree being deleted,
-    `/init` vs `/map off`, and untested wiring.
-  - Round 2: four more ways an uncommitted edit to a generated map was read as the
-    healer's and deleted, plus `pending` counted as held, three phrasings, and the
-    drain not waiting for a queued sync.
-  - All of these were fixed the same day.
-- Break-probe `scripts/migrations/probes/ruleMapEndOfTurn.json`: 49 red, plus a green
-  control.
-- End-to-end runs in a throwaway repo:
-  - `-p`, from a repo subdirectory: created, then healed twice while `M`.
-  - `-p`: an uncommitted `← a ← b` note was kept while the tree grew. Committed, it
-    survived a regenerate whole. A committed note line inside the tree kept healing
-    numbers-only for two rounds.
-  - tmux: `● Navigation map updated …`; `Maps (1)` alone in the footer offered
-    `↓ to navigate`; Enter opened the detail view, which stayed open past 8 s and
-    evicted the row on close.

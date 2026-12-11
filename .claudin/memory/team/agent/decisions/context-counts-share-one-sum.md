@@ -1,6 +1,6 @@
 ---
 name: context-counts-share-one-sum
-description: Since 2026-10-22 the footer warning, status line, /context and plan-exit dialog read the count autocompact fires on; status line used_percentage now includes output tokens, unlike Claude Code
+description: Footer, status line, /context and plan-exit dialog read one context count since 2026-10-22
 type: project
 scope: agent/context, agent/compact, agent/attachments
 impact: functional
@@ -33,6 +33,11 @@ each other and with when compaction actually fired.
 - `scripts/migrations/probes/contextUsageAndScratchpad.json` breaks each piece. The wiring in
   the React-Compiler components is pinned on source text in `contextUsage.test.ts`.
 
+**Rejected:** none recorded.
+
+**Evidence:** PR #315 (branch `fix/context-scratchpad-and-session-memory`). Open findings from the same
+audit are in [[context-audit-2026-10-22-open-findings]].
+
 **Same branch, same day:**
 - The output-style reminder goes once per prompt (`input !== null` in `pipeline.ts`), not after
   every tool batch. Accepted loss: a turn that starts with an image-only paste, or a prompt
@@ -41,6 +46,3 @@ each other and with when compaction actually fired.
   `ENABLE_CLAUDE_CODE_SM_COMPACT` only made every compaction look for a file nothing wrote.
 - The scratchpad section is keyed by session id, and `init()` subscribes a mkdir on session
   switch. Before, `/clear`, `/new` and `/resume` kept announcing the previous session's path.
-
-**Evidence:** PR #315 (branch `fix/context-scratchpad-and-session-memory`). Open findings from the same
-audit are in [[context-audit-2026-10-22-open-findings]].

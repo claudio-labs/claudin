@@ -1,6 +1,6 @@
 ---
-name: Reminders that say "don't tell the user" get flagged as prompt injection
-description: A system-reminder carrying instructions plus a gag order, or stapled onto a tool result mid-turn, is reported to the user as injected text — how to word and place injected reminders
+name: model-flags-hidden-reminders-as-injection
+description: A reminder with a gag order, or stapled onto a tool result, is flagged as injection
 type: feedback
 ---
 

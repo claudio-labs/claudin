@@ -1,6 +1,6 @@
 ---
 name: same-project-prefix-sharing-rejected
-description: The first message's static reminders stay behind the per-session scratchpad line, so a new session rewrites them; sharing them across sessions of one project measured ≤0.2% of main-thread spend on 2026-10-15 and was not built (same bar as env-as-system)
+description: Sharing a project's first-message reminders across sessions measured ≤0.2% of spend; not built
 type: project
 scope: src/providers/transport/api.ts
 impact: rejected
@@ -33,6 +33,8 @@ change would have needed four things:
 **What changes for a teammate:** nothing. Re-measure with the same command if
 session starts get much denser (for example, many short `-p` runs in one
 repo). The turn-1 write on this repo is ~21k tokens a session (10-15).
+
+**Rejected:** none recorded.
 
 **Evidence:** session-cache-ab `/tmp/session-cache-ab/20261015-211421`. The 9
 first-message blocks hashed equal across reps, except the system prompt

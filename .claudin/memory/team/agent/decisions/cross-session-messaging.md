@@ -1,6 +1,6 @@
 ---
 name: cross-session-messaging
-description: SendMessage reaches subagents, "main" and other local Claudin sessions over owner-only unix sockets since 2026-09-24; Claudin↔Claudin only, REPL-only inbox, no Windows, no Remote Control; mode parity holds messages across bypassPermissions
+description: SendMessage reaches subagents, "main" and other local sessions over unix sockets since 2026-09-24
 type: project
 scope: sessions/peers, tools/SendMessage, tools/ListAgents
 impact: structural

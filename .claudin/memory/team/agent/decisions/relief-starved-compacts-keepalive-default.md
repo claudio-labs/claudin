@@ -1,12 +1,12 @@
 ---
 name: relief-starved-compacts-keepalive-default
-description: Since 2026-10-09 (PR 280, merged to main) a relief clip must free one band, a starved window lane compacts on the same request, forks never run relief, and the 5m-tier keep-alive is on by default — the census fixes for $592 of sub-agent expiries, $142+$68 of ~4k clips and 3 fork-clip floors
+description: "PR 280: relief clips free one band, starved lanes compact, forks skip relief, 5m keep-alive on"
 type: project
 scope: src/agent/compact/microCompact.ts, src/agent/compact/reliefPolicy.ts, src/agent/compact/autoCompact.ts, src/agent/cache/anthropic/keepAlive.ts
 impact: functional
 ---
 
-**Decision (user, 2026-10-09):** four changes from [[weekly-token-census-2026-10-09]].
+**Decision:** (user, 2026-10-09) four changes from [[weekly-token-census-2026-10-09]].
 - **Keep-alive on by default.** Only the 5m tier is pinged, so in practice it covers sub-agents;
   the 1h main thread is untouched. `CLAUDIN_CACHE_KEEPALIVE=0` turns it off. The user accepted
   that nobody knows yet how the subscription quota weighs a ping.

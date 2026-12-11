@@ -1,6 +1,6 @@
 ---
 name: keep-running-turn-across-new-resume
-description: 2026-09-29 (#268), mechanism replaced 2026-12-10 — /new and /resume keep a running turn alive by handing the running query itself to a main-session task (turnHandoff.ts); a real multi-session runtime was rejected; the kept turn's output lands in the task's own transcript, not the session's
+description: /new and /resume keep a running turn alive by handing the query to a main-session task (#268)
 type: project
 scope: sessions, /new, /resume
 impact: functional
@@ -53,5 +53,5 @@ survives `clearConversation` and a `/resume` switch.
 AppState slice) — it touches REPL, AppState, the prompt cache and the process-wide session id;
 judged out of scope and not recommended.
 
-**Evidence:** commit 0dc5f216 (#268); branch `fix/keep-running-turn-handoff` (2026-12-10), red
+**Evidence:** commit 0dc5f216 (#268, 2026-09-29); branch `fix/keep-running-turn-handoff` (2026-12-10), red
 commit d7a51bd4, live tmux repro before and after.

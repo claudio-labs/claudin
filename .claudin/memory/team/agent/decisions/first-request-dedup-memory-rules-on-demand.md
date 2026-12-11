@@ -1,6 +1,6 @@
 ---
 name: first-request-dedup-memory-rules-on-demand
-description: 2026-09-29 — each rule of the first request stated once, and the memory-writing rules sent only when a memory write breaks them (memoryFormatGuard.ts refuses malformed memory files); measured as the lean3 arm, no killswitch left
+description: First request states each rule once; memory-writing rules ride the format guard's refusal (#271)
 type: project
 scope: prompts, memory
 impact: functional

@@ -1,6 +1,6 @@
 ---
 name: attachment-producers-leak-parent-state
-description: Six producers in allThreadAttachments read state the parent owns; the three-way classification now lives as a comment above the array in pipeline.ts, and isTeammateOwnLoop is the discriminator a bare agentId gate cannot replace
+description: Six attachment producers leaked parent state into sub-agents; gate on who owns the state
 type: project
 ---
 
@@ -11,9 +11,16 @@ merged into the same user turn as the `tool_result` before it. `runAgent` builds
 the child's opening turn itself (`initialMessages`), so a child never reaches
 this pipeline with a real input.
 
-That is why a leak here reads as **injected page content**: two `WebResearcher`
+**Why:** That is why a leak here reads as **injected page content**: two `WebResearcher`
 agents reported the parent's `plan_mode` / `auto_mode` reminders as a
 prompt-injection attempt in the page they had just fetched (#224, 2026-09-20).
+
+**How to apply:** To make a context field NOT inherit: assign it post-hoc in `runAgent`
+(beside `preserveToolUseResults`), **never** through `SubagentContextOverrides`.
+`createSubagentContext` builds its return object explicitly — fields it does not
+list are dropped, but override fields *are* copied into every nested fork
+(that is how `omitClaudeMdAttachments` reaches them, see
+[[cache-ttl-tiering-subagents]] which predicted this whole bug class).
 
 ## What shipped
 
@@ -70,13 +77,6 @@ and task list id are **identical on both sides**: identity cannot separate them.
 
 `ownsSessionScopedState()` in `src/agent/attachments/threadOwnership.ts` is the
 predicate; `isTeammateOwnLoop` on `ToolUseContext` is the discriminator.
-
-**How to make a context field NOT inherit:** assign it post-hoc in `runAgent`
-(beside `preserveToolUseResults`), **never** through `SubagentContextOverrides`.
-`createSubagentContext` builds its return object explicitly — fields it does not
-list are dropped, but override fields *are* copied into every nested fork
-(that is how `omitClaudeMdAttachments` reaches them, see
-[[cache-ttl-tiering-subagents]] which predicted this whole bug class).
 
 ## Stale comment, corrected
 

@@ -1,16 +1,33 @@
 ---
 name: prompt-tone-rewrite-unmeasurable
-description: Rewriting the shouted IMPORTANT/NEVER emphasis out of the tool prompts was measured and dropped — the corpus shows no over-compliance, and empty thinking blocks make it unmeasurable from logs at all
+description: "Rewriting the shouted IMPORTANT/NEVER emphasis out of tool prompts was dropped: no over-compliance"
 type: project
 scope: agent/prompts
 impact: rejected
 ---
 
-A prompt-parity audit (2026-09-13) proposed rewriting the ~13 shouted emphasis
+**Decision:** the tone phase is dropped, not deferred. Re-open it only with a
+graded A/B over a fixed task set scoring legitimate-`grep`-in-pipe and
+unnecessary-confirmation rates — and expect it to come back null. The
+contradiction fixes that shipped alongside this measurement
+(`refactor(prompts): single-owner delegation rules, leaner git body`) were worth
+doing on their own evidence; the tone rewrite was not.
+
+**Why:** It cannot be settled from logs either way: 6,639 `thinking` blocks
+persist with **zero characters**. The deliberation where over-compliance would
+live is not recorded, and a model does not narrate self-censorship in
+user-facing prose. Logs can measure refusals *of* the model; they structurally
+cannot measure the model's suppressed intentions.
+
+**What changes for a teammate:** none recorded.
+
+**Rejected:** A prompt-parity audit (2026-09-13) proposed rewriting the ~13 shouted emphasis
 markers in `src/tools/BashTool/prompt.ts` and the prohibition-shaped tool list
 ("Read files: Use Read (NOT cat/head/tail)"), on the theory that capable models
 **over-comply** with them: refusing a legitimate `grep` in a pipe, re-asking for
-a confirmation already given, dodging `cd`. Measured over 142 session files
+a confirmation already given, dodging `cd`.
+
+**Evidence:** Measured over 142 session files
 (23,697 assistant records, 16,234 tool_use calls, 3,391 Bash calls, paired
 `tool_use`↔`tool_result`, `isSidechain` false throughout so no sub-agent
 mirroring):
@@ -31,19 +48,6 @@ mirroring):
   session's first redirect (−4.7pp, z≈2.6), and the next call after a redirect
   is the correct Grep/Read 89% of the time. That is compliance working, not a
   clumsier route.
-
-**Why it cannot be settled from logs either way:** 6,639 `thinking` blocks
-persist with **zero characters**. The deliberation where over-compliance would
-live is not recorded, and a model does not narrate self-censorship in
-user-facing prose. Logs can measure refusals *of* the model; they structurally
-cannot measure the model's suppressed intentions.
-
-**Decision:** the tone phase is dropped, not deferred. Re-open it only with a
-graded A/B over a fixed task set scoring legitimate-`grep`-in-pipe and
-unnecessary-confirmation rates — and expect it to come back null. The
-contradiction fixes that shipped alongside this measurement
-(`refactor(prompts): single-owner delegation rules, leaner git body`) were worth
-doing on their own evidence; the tone rewrite was not.
 
 Related: [[tool-result-nudges-benched-zero-adoption]],
 [[session-corpus-census-inflation]], [[bash-file-read-census-and-redirect-reach]].

@@ -1,6 +1,6 @@
 ---
 name: large-window-compaction
-description: Compacting a 1M main thread early — NOT PROMOTED 2026-10-24 (inconclusive) and again 2026-10-31 (refuted on the mechanism); on Opus 5.5 at the real 1M window it cut cost 33% but the model looked up 9× more during the edits; clipping earlier loses money at Opus 5.5 prices
+description: "Compacting a 1M thread early: not promoted 2026-10-24 and 2026-10-31; cut cost 33% but lookups 9×"
 type: project
 scope: src/agent/compact/autoCompact.ts, src/agent/compact/reliefPolicy.ts
 impact: rejected

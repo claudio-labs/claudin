@@ -1,6 +1,6 @@
 ---
 name: clip-frontier-stalls-on-image-blocks
-description: FIXED 2026-10-15 on branch fix/cache-image-frontier — media blocks held the cache marker back (clipped screenshot never stubbed; media past the 100 cap all "mutable"), billing the tail uncached on every request ($243/wk, 81744358 $221 of $271); clip state now survives every resume path; the "mutated at 14" breaks are NOT a lost clip set and stay open
+description: "Fixed 2026-10-15: media blocks held the cache marker back; the \"mutated at 14\" breaks stay open"
 type: project
 paths:
   - "src/agent/compact/stableStubState/clipFrontier.ts"
@@ -11,11 +11,11 @@ paths:
 
 **Symptom:** `input_tokens` jumped from ~2 to tens or hundreds of thousands and
 `cache_read` froze for the rest of the session. There was no break line, only
-`hit 17%`. The rule that guards this now lives in `.claudin/rules/cache.md`
+`hit 17%`. It billed the tail uncached on every request ($243/wk, 81744358 $221 of $271). The rule that guards this now lives in `.claudin/rules/cache.md`
 §5 ("A block the frontier calls mutable must be one a rewriter WILL change"),
 and the design-doc history is in `docs/tech/cache/clip-frontier-breakpoint.md`.
 
-**Two causes:**
+**Where:** Two causes:
 - **Clipped screenshot.** The idle-gap clip put a screenshot's id in the clipped
   set. `stubOneBlock` never stubs an image. The frontier still waited for the
   stub: 72c401aa sat 2h at a frozen read, and 9a7b84f4 did the same.
@@ -23,7 +23,9 @@ and the design-doc history is in `docs/tech/cache/clip-frontier-breakpoint.md`.
   81744358 (playwright, Sonnet 5.5) sent ~470k uncached on each of 230 calls
   after its 101st image.
 
-**Fix (fix/cache-image-frontier, 2026-10-15), with a second round after three reviews:**
+**Repro:** none recorded.
+
+**Status:** Fix (fix/cache-image-frontier, 2026-10-15), with a second round after three reviews:
 - **One predicate.** `isStubbableResult` now decides for the stubber, the
   frontier, the relief candidates and the idle-gap clip. It refuses images and
   documents alike. The idle-gap clip also skips pinned results.
@@ -53,7 +55,7 @@ and the design-doc history is in `docs/tech/cache/clip-frontier-breakpoint.md`.
   branch sent 2 on every request. One announced strip rewrite of 15.4k, and no
   strict-mode violations.
 
-**Still open: the `messages mutated at 14` breaks in 81744358 (0.46M).**
+**Why not fixed:** Still open: the `messages mutated at 14` breaks in 81744358 (0.46M).**
 - **It is NOT a lost clip set**, which the first draft of this file claimed. A
   replay through v1.1.44 showed that every restart came after an idle gap over
   60 min, so the idle-gap clip re-clipped everything at turn 1. Message 14's

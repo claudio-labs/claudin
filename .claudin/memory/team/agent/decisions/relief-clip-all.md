@@ -1,6 +1,6 @@
 ---
 name: relief-clip-all
-description: Since 2026-10-15 a window-lane relief event clips every clearable result outside the last two turns, not one band — the rewrite starts at the oldest clip anyway; −22% SEPARATED on context-relief-ab, killswitch CLAUDIN_RELIEF_CLIP_ALL=0
+description: A relief event clips every clearable result outside the last two turns (−22%, 2026-10-15)
 type: project
 scope: src/agent/compact/reliefPolicy.ts
 impact: functional
@@ -20,7 +20,16 @@ one-band event paid for the whole history to free one band: 50.7k rewritten for
 ([[cache-break-census-2026-10-15]]). Extra stubs in the same event shrink the
 rewrite instead of adding to it.
 
-**Evidence (pre-registered gate, all five met):**
+**What changes for a teammate:** long sessions over the trigger drop to about
+half their context after a clip, and re-fetch a little more. The design doc
+(`docs/tech/cache/context-relief-policy.md`) has the section and a correction
+of its "tuning the band buys almost nothing": the rewrite size `R` is not fixed.
+The guards are the break-probe specs `reliefSelection.json` and
+`reliefClipAll.json`.
+
+**Rejected:** none recorded.
+
+**Evidence:** (pre-registered gate, all five met):
 - context-relief-ab, Sonnet 5.5, `--window=140000`, N=5, parallel arms, one
   price table:
   - cost $1.258 → $0.987, −22% SEPARATED; the placebo moved +1% (overlap);
@@ -36,13 +45,6 @@ rewrite instead of adding to it.
     5.5 at Opus 5's rates until then; re-run with the fixed prices it gives
     clip-all net $13.08 against band-only $5.59 (1,333 threads). The direction
     holds; do not cite the old figures.
-
-**What changes for a teammate:** long sessions over the trigger drop to about
-half their context after a clip, and re-fetch a little more. The design doc
-(`docs/tech/cache/context-relief-policy.md`) has the section and a correction
-of its "tuning the band buys almost nothing": the rewrite size `R` is not fixed.
-The guards are the break-probe specs `reliefSelection.json` and
-`reliefClipAll.json`.
 
 **Amended 2026-10-19:** "the last two turns" protects RESULTS only. A call's
 INPUT (patchText, content, new_string) stays whole while its result is among

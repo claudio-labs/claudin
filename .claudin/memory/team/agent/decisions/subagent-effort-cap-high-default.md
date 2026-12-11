@@ -1,6 +1,6 @@
 ---
 name: subagent-effort-cap-high-default
-description: Sub-agents run one effort level below a parent raised above its model's default since 2026-09-29 (max→xhigh, xhigh→high, Opus 5.5 high→medium; at/below default unchanged) — xhigh→high measured −24% on a real unit, disjoint; `CLAUDIN_SUBAGENT_EFFORT_STEP_DOWN=0` restores inheritance
+description: Sub-agents run one effort level below a parent set above its model's default (xhigh→high −24%)
 type: project
 scope: src/tools/AgentTool/subagentThinking.ts, src/tools/AgentTool/runAgent.ts
 impact: functional
