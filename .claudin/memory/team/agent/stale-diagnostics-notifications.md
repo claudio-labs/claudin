@@ -1,6 +1,6 @@
 ---
-name: new-diagnostics notifications can be stale mid-edit snapshots
-description: <new-diagnostics> reminders reported errors an edit had already fixed — FIXED 2026-09-24 (registry merged every publish, dropped the "clean" one, and missed file:// lookups); the separate mid-build "file modified" case is this repo's in-place preprocess, not a diagnostics bug
+name: stale-diagnostics-notifications
+description: Stale <new-diagnostics> reminders reported already-fixed errors; fixed 2026-09-24 in LSP registry
 type: project
 ---
 
@@ -8,7 +8,7 @@ type: project
 reminders flagged "Cannot find name", undefined constants and unreachable code
 that were already fixed in the file on disk.
 
-**Root cause, found 2026-09-24 (branch `fix/unmasked-cli-bugs`).** Three defects
+**Why:** Root cause, found 2026-09-24 (branch `fix/unmasked-cli-bugs`).** Three defects
 in the LSP diagnostic path, together:
 - `LSPDiagnosticRegistry` stored every publishDiagnostics under a random UUID
   and the turn-level pull delivered their union, so an error the next edit fixed
@@ -19,7 +19,7 @@ in the LSP diagnostic path, together:
   stored plain paths: the per-edit wait always timed out (1.5 s per edit), the
   end-of-turn tail-wait never found its file, and an edit never reset its file.
 
-**Fix.** One pending entry per (server, file) holding that server's latest
+**How to apply:** Fix. One pending entry per (server, file) holding that server's latest
 publish; an empty publish deletes it and answers a per-edit wait at once; every
 lookup normalizes to a path; `forgetDiagnosticsForEditedFile` drops a file's
 pre-edit diagnostics before the server is notified. Pinned by

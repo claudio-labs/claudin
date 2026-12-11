@@ -1,6 +1,6 @@
 ---
 name: legacy-memory-migration-resurrects-team-files
-description: FIXED on feat/memory-hygiene (2026-10-31) — migrateLegacyMemoryIfNeeded re-copied the whole legacy ~/.claudin/projects/<slug>/memory/ tree, team/ included, whenever the private dir had no top-level .md; it now never copies team/ and leaves a .migrated marker so it runs once
+description: "FIXED 2026-10-31: migrateLegacyMemoryIfNeeded re-copied legacy team/ files; now skips them"
 type: project
 paths:
   - "src/memory/memdir/memoryMigration.ts"
@@ -31,11 +31,6 @@ team dir — i.e. the ones since moved, renamed or deleted — are written back.
 (this machine still does: 64 team files from June 2026), leave only `team/` in
 the project-local memory dir, start a session.
 
-**Also bites:** a teammate who clones the repo while holding a legacy dir for
-the same slug — a fresh clone has no private files, so their stale team files
-land in the tracked team dir and show up in `git status`, ready to be committed.
-`memoryMigration.test.ts` pinned "copies the team/ subtree" as intended.
-
 **Status:** FIXED 2026-10-31 on `feat/memory-hygiene`. The copy filters out
 `team/` and then writes `.migrated` into the legacy dir, so a private dir that
 empties later is not refilled with the old snapshot either. Red tests first
@@ -45,3 +40,10 @@ untracked and are gone. Why the private dir was empty is unknown: it was intact 
 empty before 09-28 18:30. The 14 private memories written after June were lost
 with it and restored from session transcripts.
 Design context: [[memory-subsystem-design-doc]].
+
+**Why not fixed:** fixed — see Status.
+
+**Also bites:** a teammate who clones the repo while holding a legacy dir for
+the same slug — a fresh clone has no private files, so their stale team files
+land in the tracked team dir and show up in `git status`, ready to be committed.
+`memoryMigration.test.ts` pinned "copies the team/ subtree" as intended.

@@ -1,13 +1,13 @@
 ---
 name: latent-bugs-pinned-not-fixed
-description: Two defects surfaced while writing coverage for the 2026-09-20 giant-file split; both are pinned as current behaviour and deliberately NOT fixed
+description: Two defects the 2026-09-20 split pinned, not fixed: sleep N autobackgrounds, deleted rules resurrect
 type: project
 paths:
   - "src/tools/BashTool/bashCommandClassification.ts"
   - "src/permissions/permissionSetup/dangerousRuleStash.ts"
 ---
 
-Writing tests for code that had none — the standing bar on
+**Symptom:** Writing tests for code that had none — the standing bar on
 `refactor/split-remaining-giants` — surfaced two real defects. Both were left
 alone because that branch was a relocation and changing behaviour inside one
 hides the thing the diff is supposed to prove. Both are pinned by a test that
@@ -35,12 +35,16 @@ every stashed rule unconditionally, with no check against the current rule set.
 A rule the user deleted from settings while auto mode was active comes back when
 auto mode ends.
 
-What IS pinned is the narrower invariant that does hold: restore writes back
+**Where:** none recorded.
+
+**Repro:** none recorded.
+
+**Status:** What IS pinned is the narrower invariant that does hold: restore writes back
 only to the rule's own source, never to `session`, and clears the stash so a
 second exit is a no-op. The unwritable-source case is closed upstream — strip
 never stashes `policySettings`/`flagSettings`/`command`.
 
-**Why:** both are the kind of defect that only a first test finds, because the
+**Why not fixed:** both are the kind of defect that only a first test finds, because the
 code reads correctly and the wrong answer is reachable only through an input
 nobody wrote down. Recording them beats rediscovering them, and recording that
 they were seen and left beats a future reader assuming nobody looked.

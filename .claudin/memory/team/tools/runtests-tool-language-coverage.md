@@ -1,6 +1,6 @@
 ---
-name: RunTestsTool language coverage — reporter constraints + extension plan
-description: Which test runners RunTestsTool gets structured JUnit-XML/JSON from vs heuristic-only, the 23-runner extension now IMPLEMENTED (branch feat/run-tests-tool), why catch2/doctest are override-only, and the fake-runner validation method
+name: runtests-tool-language-coverage
+description: RunTestsTool reporter tiers — which runners give JUnit-XML/JSON vs heuristic-only; 23 runners done
 type: project
 ---
 

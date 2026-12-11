@@ -1,6 +1,6 @@
 ---
 name: frontmatter-hash-truncates-values
-description: FIXED 2026-10-23 — a frontmatter value with a space before a hash sign was cut there (YAML comment), and a mid-line triple dash split it (Bun reads a new document); both are now quoted before the first parse
+description: "FIXED 2026-10-23: a frontmatter value with \" #\" or a mid-line \"---\" was cut; both are now quoted"
 type: project
 paths:
   - src/shared/frontmatterParser.ts
@@ -14,10 +14,6 @@ first; in YAML a `#` after whitespace starts a comment, so that parse SUCCEEDS w
 cut. `quoteProblematicValues` — whose own comment lists `#` as a special character — is only the
 fallback after a parse error, so it never runs for these lines.
 
-**Reach:** every frontmatter the parser reads: memories (the extraction fork's manifest and the
-`/memory` browser show the cut description), skills, agents, rules. On 2026-09-29, 18 team
-memories had a ` #` in their description, all PR numbers.
-
 **Repro:** a memory whose description is `x after #1 y` parses to `description: 'x after'`.
 Found by reading the parser against YAML's comment rule; not executed.
 
@@ -29,3 +25,9 @@ which Bun's YAML reads as a document marker even mid-line (`d: a --- b` parsed t
 (`FRONTMATTER_REGEX`). Only top-level plain values are touched: a `#` inside an indented or
 list line is still a YAML comment. `/skill-doctor`'s `truncated_value` check stays as a
 guard for those.
+
+**Why not fixed:** fixed — see Status.
+
+**Reach:** every frontmatter the parser reads: memories (the extraction fork's manifest and the
+`/memory` browser show the cut description), skills, agents, rules. On 2026-09-29, 18 team
+memories had a ` #` in their description, all PR numbers.

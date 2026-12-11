@@ -1,16 +1,16 @@
 ---
 name: dead-code-round-4-2026-09-18
-description: Fourth dead-code round — 17 commits, −18.5k lines, on branch chore/dead-code-round-4; the empirical throw-probe method that replaced reading, the exports ratchet that now gates CI, two user-visible fixes the removal surfaced, and the 28 second-order findings left for round 5
+description: "Dead-code round 4: throw-probe method, exports ratchet now gating CI, 28 findings left for round 5"
 type: project
 ---
 
 Branch `chore/dead-code-round-4`, cut from `main` at 76a61870 on 2026-09-18.
-**75 files, +2497 / −20962**, 17 commits. Consumes
+**75 files, +2497 / −20962** (net −18.5k lines), 17 commits. Consumes
 the seed written after rounds 1-3 (the still-dead list, deleted 2026-12-06 once spent).
 
 ## The method that made this round different
 
-Previous rounds read call graphs. This one **broke the code and watched**:
+**Why:** Previous rounds read call graphs. This one **broke the code and watched**:
 
 - **For unreachability**, make the entry point `throw` and run the full suite.
   Nine AST entry points (`parseForSecurity`, `parseForSecurityFromAst`,
@@ -96,7 +96,7 @@ zero entries despite an obviously-unused export — so green is not proof.
 
 ## Gate per commit
 
-build, Typecheck (zero new), full `bun test`, smoke, `deadcode:ci`,
+**How to apply:** build, Typecheck (zero new), full `bun test`, smoke, `deadcode:ci`,
 `deadcode:prod`, `deadcode:exports`. Final: `rm -rf dist/chunks` then
 `verify:privacy` (417 bundle files, clean), `build:strict`, `verify:sdk-types`,
 `verify:rules`, `test:floor` (24.82% against a 24.04% floor — it went UP,

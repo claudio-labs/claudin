@@ -1,6 +1,6 @@
 ---
-name: AGENTS.md documents the repo, never Claudin-only runtime behavior
-description: Do not document Claudin-only tool redirects, killswitch env vars or on-by-default gates in AGENTS.md — other harnesses read that file too; the toggle table was deleted 2026-08-15 and verify:rules now caps the always-loaded budget
+name: agents-md-excludes-claudin-only-behavior
+description: AGENTS.md describes the repo, never Claudin-only redirects, killswitch env vars or default-on gates
 type: feedback
 ---
 
@@ -14,6 +14,13 @@ that opens it (Claude Code, Codex, Cursor, aider, …). A row describing a
 Claudin-only refusal reads to those harnesses as an instruction they cannot
 honor, so it is worse than absent. Decided 2026-07-26: commit 606bf24 removed
 the Bash→Read/Grep/Glob redirect row for exactly this reason.
+
+**How to apply:** when a review flags "this on-by-default behavior is
+undocumented", the fix is the module header (name the env var there) plus a
+`.claudin/rules/` entry if it changes how you write code — not a new row in the
+AGENTS.md toggle table, which no longer exists. `CLAUDIN_DISABLE_TOOL_REDIRECT`
+is documented at the top of `src/tools/BashTool/toolRedirect.ts` on purpose, and
+that file's header is the format to copy.
 
 **Correction 2026-08-04:** this memory used to add "and the sibling Bash→RunTests
 row went the same way". That is false and cost a review round. `git log -S` shows
@@ -38,10 +45,3 @@ invisible to the check meant to police it; root context files now count, and
 `scripts/verify/rules-check.ts` fails over `ALWAYS_LOADED_CHAR_BUDGET` (20,000 chars,
 ~20% headroom over the measured 17,058). When it fires, the fix is to move the
 prose into a `paths:`-scoped rule, not to raise the number.
-
-**How to apply:** when a review flags "this on-by-default behavior is
-undocumented", the fix is the module header (name the env var there) plus a
-`.claudin/rules/` entry if it changes how you write code — not a new row in the
-AGENTS.md toggle table, which no longer exists. `CLAUDIN_DISABLE_TOOL_REDIRECT`
-is documented at the top of `src/tools/BashTool/toolRedirect.ts` on purpose, and
-that file's header is the format to copy.

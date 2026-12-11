@@ -1,7 +1,8 @@
 ---
 name: token-census-2026-09-10-hidden-injections
-description: Census of 2026-09-09..10 sessions ($278, 1,882 calls) — the transcript census is blind to rule/CLAUDE.md attachments (~19% of all context), fresh Code agents carry 43% orientation, fork-at-300k and 5m-TTL-vs-nested-Agent findings, keep-alive economics
+description: Transcript census misses rule/CLAUDE.md attachments (~19% of context); fresh agents 43% orientation
 type: project
+expires: 2026-11-09
 ---
 
 Census of Tue 2026-09-09 → Wed 2026-09-10 (`session-census.ts --since=2026-09-09`):
@@ -9,6 +10,15 @@ Census of Tue 2026-09-09 → Wed 2026-09-10 (`session-census.ts --since=2026-09-
 uncached input 12%. Context p50 142k / p90 343k; sidechain cost $130 (47%), of
 which one 33-fresh-agent audit fan-out (5987df7b) was $59.74 and seven forks at
 ~300k parent context (121c385f) were $35.44.
+
+**Why:** a grep/usage census that trusts the transcript reports rules as "free"
+and blames Read for context growth; the injections are the second-largest
+component after the fixed prefix and the only one that scales with fan-out.
+
+**How to apply:** for any context attribution, run the residual method (or add it
+to `session-census.ts`) before ranking levers. Reproduce: the scripts were
+throwaway (`/tmp/deep-census.ts`, `/tmp/hidden-all.ts`) — the method is above.
+Related: [[weekly-token-census-2026-09-08]], [[fork-vs-fresh-ab-2026-09-09]].
 
 **The transcript census under-attributes ~19% of context.** `claude_md_delta` and
 `nested_memory` (AGENTS.md + always-on rules + both MEMORY.md indexes; the
@@ -35,12 +45,3 @@ tool has no `-C`/cwd and the redirect ignores `cd &&`. (5) ExitPlanMode echoes
 ~40% of the plan back in its result (67k chars / 10 calls). (6) Exact duplicate
 tool inputs are negligible (12 Reads) — the tool-result cache works; the
 "re-reads" are different ranges of the same file.
-
-**Why:** a grep/usage census that trusts the transcript reports rules as "free"
-and blames Read for context growth; the injections are the second-largest
-component after the fixed prefix and the only one that scales with fan-out.
-
-**How to apply:** for any context attribution, run the residual method (or add it
-to `session-census.ts`) before ranking levers. Reproduce: the scripts were
-throwaway (`/tmp/deep-census.ts`, `/tmp/hidden-all.ts`) — the method is above.
-Related: [[weekly-token-census-2026-09-08]], [[fork-vs-fresh-ab-2026-09-09]].

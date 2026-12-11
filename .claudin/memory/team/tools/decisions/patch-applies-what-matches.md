@@ -1,6 +1,6 @@
 ---
 name: patch-applies-what-matches
-description: Since 2026-09-29 Patch is no longer all-or-nothing — each hunk/section applies, is already applied, or is NOT applied with its reason; a never-read file is patched when every hunk matches exactly; `*** Resubmit` retired; CLAUDIN_PATCH_ALL_OR_NOTHING=1 restores the atomic patch
+description: Since 2026-09-29 Patch applies each hunk that matches and reports the rest, not all-or-nothing
 type: project
 scope: tools/ApplyPatchTool
 impact: functional

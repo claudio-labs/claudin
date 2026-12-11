@@ -1,14 +1,20 @@
 ---
 name: cache-break-census-2026-10-15
-description: Cache-break census 10-08..15, all projects (~$2.3k) — the new leak is the uncached tail from image blocks pinning the clip frontier ($243); sub-agent 5m expiries are gone after PR 280; post-280 relief clips on 1M free ~130-160k and rewrite ~600k each (9 clips, ~$54); idle>1h expected; no turn-opening thinking-drop rewrites
+description: "Cache breaks 10-08..15: image blocks pin the clip frontier, leaving an uncached tail ($243)"
 type: project
+expires: 2026-12-14
 ---
 
-Asked 2026-10-15: "do we still have cache breaks?" Method: `lookback-miss-census.ts
+**Why:** Asked 2026-10-15: "do we still have cache breaks?" Method: `lookback-miss-census.ts
 --since=7 --verbose`, plus `session-census.ts --since=2026-10-08` per project
 (claudin $1,246, ferrous-dns $795, infra-home-lab $292). A throwaway scan of
 every transcript summed `input_tokens` and `input_transformations` per session.
-The lookback census reports 47 events, 16.1M of 33.7M writes.
+The lookback census reports 47 events, 16.1M of 33.7M writes. Totals: ~$2.3k across all projects; the post-280 relief clips on 1M free ~130-160k and rewrite ~600k each.
+
+**How to apply:** check `input_tokens` along with read/write drops in a cache
+census. Before 10-15, every detector ignored it. Since the
+fix/cache-image-frontier branch, `lookback-miss-census.ts` prints an
+"uncached tail" section, and the `[Cache:]` line names one.
 
 - **New: uncached tail, $243.** Image blocks pin the clip frontier, so the tail
   is never cached. Details in [[clip-frontier-stalls-on-image-blocks]].
@@ -28,8 +34,3 @@ The lookback census reports 47 events, 16.1M of 33.7M writes.
 - Thinking drops (`prefix_binding_mismatch`) recur on every request after a
   clip in all the big sessions. The cache stays fine (`in`≈2), and no
   turn-opening #273-type rewrite was found.
-
-**How to apply:** check `input_tokens` along with read/write drops in a cache
-census. Before 10-15, every detector ignored it. Since the
-fix/cache-image-frontier branch, `lookback-miss-census.ts` prints an
-"uncached tail" section, and the `[Cache:]` line names one.

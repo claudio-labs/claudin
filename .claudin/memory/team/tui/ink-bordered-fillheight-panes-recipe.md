@@ -1,6 +1,6 @@
 ---
-name: TUI dialogs that rewrite rows in place need ink.repaint() BEFORE the state change
-description: ink's incremental diff interleaves old/new cells on in-place row updates; fix = instance.repaint()+invalidatePrevFrame() in the key handler before setState; verified via tmux rig
+name: ink-bordered-fillheight-panes-recipe
+description: A dialog that rewrites rows in place needs prepareFullRepaint() in the key handler before setState
 type: project
 ---
 
@@ -9,6 +9,7 @@ renders interleaved old/new characters ("test:tester" → "dctest:tvstwr"), stal
 previous frame under blank areas, and a drifting pane border. Established with a live tmux repro
 (2026-07-07, /workflows Running detail):
 
+**Why:**
 - The frame BUFFER is correct — a terminal resize (which rewrites every cell from scratch) always
   displayed the frame perfectly. The corruption is in the incremental EMISSION: partial-row writes
   positioned by model coordinates drift around ambiguous-width glyphs (✔ U+2714), interleaving cells.
@@ -16,7 +17,7 @@ previous frame under blank areas, and a drifting pane border. Established with a
   skips "unchanged" cells and emits positioned partial writes. In a `useLayoutEffect` it is also a
   frame late (fires after the garbled frame is on screen, and nothing triggers a follow-up render).
 
-**The fix** — in the useInput handler, BEFORE the setState that changes the layout:
+**How to apply:** The fix — in the useInput handler, BEFORE the setState that changes the layout:
 ```ts
 instances.get(process.stdout)?.prepareFullRepaint()  // src/terminal/ink/instances.ts
 ```

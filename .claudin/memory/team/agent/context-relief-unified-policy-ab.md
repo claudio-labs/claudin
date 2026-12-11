@@ -1,6 +1,6 @@
 ---
 name: context-relief-unified-policy-ab
-description: PR #156 (2026-09-03, merged) replaced four context-relief mechanisms with reliefPolicy.ts; the A/B numbers vs v1.1.24, the "re-reads" bench trap, and the 2026-09-20 measurement showing the retain profile cannot relieve a 1M window (floor above band, one-result ~0k clips, big clips = full rewrites)
+description: Unified relief policy (PR #156) A/B vs v1.1.24; the retain profile cannot relieve a 1M window
 type: project
 ---
 
@@ -10,6 +10,19 @@ clip, the RSS byte-guard, `evictOldStubbedMessages` and the display-cap
 eviction with one pre-request decision (`decideRelief`, window + rss lanes)
 whose only action is the byte-stable stub clip. Nothing drops a message from
 the API view anymore; `REPL.tsx` slices the last 200 for rendering only.
+
+**Why:** The bench's first `re-reads` column (Read calls on already-read
+paths) said 8 vs 15 — a regression that was not there. Both arms had clipped
+the reads and both relocated every edit anchor; v1.1.24 did it with `Grep`,
+the policy build with `Read(view: outline)`. A single-tool count measures
+tool choice, not information loss.
+
+**How to apply:** For any "did the model lose context" metric, count every
+lookup tool inside the phase (the bench's `edit-turn lookups`), not one tool.
+On a native 1M window 30 turns never reach a trigger — pass `--window` or the
+two arms are indistinguishable. Full measurements and the cost model:
+`docs/tech/cache/context-relief-policy.md`. Related: [[clip-pin-cache-ab-2026-07-25]],
+[[token-bench-measurement-traps]].
 
 A/B (`scripts/bench/ab/context-relief-ab.ts`, Sonnet 5, 30 turns = 10 Grep →
 10 full Reads → 10 Edits in those files, `--window=140000`, 3 reps, betas off
@@ -40,19 +53,6 @@ A recurring question from the user: "does 60k mean everything is cut to
 BELOW the trigger the clip descends once usage crosses it (~730k on native
 1M at fraction 0.75); below the trigger nothing is touched. Lead with that
 when the policy comes up.
-
-**Why:** The bench's first `re-reads` column (Read calls on already-read
-paths) said 8 vs 15 — a regression that was not there. Both arms had clipped
-the reads and both relocated every edit anchor; v1.1.24 did it with `Grep`,
-the policy build with `Read(view: outline)`. A single-tool count measures
-tool choice, not information loss.
-
-**How to apply:** For any "did the model lose context" metric, count every
-lookup tool inside the phase (the bench's `edit-turn lookups`), not one tool.
-On a native 1M window 30 turns never reach a trigger — pass `--window` or the
-two arms are indistinguishable. Full measurements and the cost model:
-`docs/tech/cache/context-relief-policy.md`. Related: [[clip-pin-cache-ab-2026-07-25]],
-[[token-bench-measurement-traps]].
 
 **vs Claude Code, Sonnet 5.5 (2026-10-09, v1.1.41 @ 39e5cfa3 vs 2.1.296,
 `--window=140000 --reps=3`, 10/10 edits in all 6):** run it as

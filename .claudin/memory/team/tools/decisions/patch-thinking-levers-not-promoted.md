@@ -1,12 +1,12 @@
 ---
 name: patch-thinking-levers-not-promoted
-description: Claudin keeps its batched-Patch edit flow — the 2026-10-21/22 levers against the extra thinking were measured on Opus 5.5 and Sonnet 5.5 and none became a default; CLAUDIN_LEAN_PATCH_PROMPT, CLAUDIN_SOFT_BATCH and the sed -n slice credit ship off like the cat credit, CLAUDIN_BASH_FIRST stays on the local branch perf/patch-thinking
+description: Claudin keeps its batched-Patch edit flow; no 2026-10-21/22 thinking lever became a default
 type: project
 scope: src/agent/prompts/steeringToggles.ts
 impact: rejected
 ---
 
-**Decision (user, 2026-10-22):** Claudin keeps today's file-editing flow: read the batch, then
+**Decision:** (user, 2026-10-22) Claudin keeps today's file-editing flow: read the batch, then
 land a multi-file change as ONE Patch. None of the levers built to cut the thinking around that
 flow becomes a default.
 - Three are in the code and off by default, the way the `cat` read credit already was. Unset,
@@ -35,10 +35,12 @@ kind, thinking up to the first edit, first-edit size and patch misses. An arm is
 `--variant=<label>:CLAUDIN_…=1` away. The probe specs are `patchThinking.json` and
 `sedReadCredit.json`.
 
-**Reopen it when:** the classifier stops charging for Bash edits in auto mode, a placebo-gated
-N≥8 Opus run puts bash-first beyond the noise, or latency to the first visible answer becomes the
-goal instead of cost.
+**Rejected:** none recorded.
 
 **Evidence:** session transcripts under `~/.claudin/projects/-tmp-session-cache-ab-20261022-*` and
 `~/.claude/projects/-tmp-session-cache-ab-20261022-032941-claude-*`. The `/tmp` run dirs and proxy
 recordings were lost to two reboots.
+
+**Reopen it when:** the classifier stops charging for Bash edits in auto mode, a placebo-gated
+N≥8 Opus run puts bash-first beyond the noise, or latency to the first visible answer becomes the
+goal instead of cost.

@@ -1,6 +1,6 @@
 ---
 name: context-audit-2026-10-22-open-findings
-description: What the 2026-10-22 context-subsystem audit confirmed in the code and left open — dead snip/collapse code, instruction edits invisible until compaction, a stale cache-policy row
+description: "Context audit 2026-10-22, left open: dead snip/collapse code, edits unseen until compaction"
 type: project
 paths:
   - "src/agent/context.ts"
@@ -8,11 +8,10 @@ paths:
   - "src/agent/compact/**"
 ---
 
-A seven-item audit of the context subsystem on 2026-10-22. The scratchpad, output-style, count
-and session-memory items were fixed in #315 ([[context-counts-share-one-sum]]). These were confirmed by reading the code, not reproduced,
-and left open.
+**Symptom:** A seven-item audit of the context subsystem on 2026-10-22. The scratchpad, output-style, count
+and session-memory items were fixed in #315 ([[context-counts-share-one-sum]]).
 
-**1. Dead code nobody removed.**
+**Where:** **1. Dead code nobody removed.**
 - `HISTORY_SNIP` is not in the build's flag map, so it folds to false. The arm at
   `Message.tsx:250-281` is dead, and `snipCompact.ts` is a stub. Removing that arm shifts the
   React-Compiler `$[n]` slots (`feature-flags-source-guard.test.ts`).
@@ -36,7 +35,12 @@ file or a file it already read changes (`edited_text_file`).
 under "retain" with server clear as the backstop, which cannot fire there:
 `shouldIncludeFirstPartyOnlyBetas` is first-party or Foundry only.
 
-**Why:** each was checked against the code with file:line evidence. Recording them saves the
+**Repro:** none recorded.
+
+**Status:** These were confirmed by reading the code, not reproduced,
+and left open.
+
+**Why not fixed:** each was checked against the code with file:line evidence. Recording them saves the
 next audit from re-deriving them, and says they were seen and left on purpose.
 
 **How to apply:** fix one per branch. Snip and collapse removal need the bundle-first pin

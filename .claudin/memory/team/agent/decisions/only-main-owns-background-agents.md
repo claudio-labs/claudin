@@ -1,6 +1,6 @@
 ---
 name: only-main-owns-background-agents
-description: Since 2026-10-15 only the main thread owns background agents — inside a sub-agent run_in_background, auto-background, the 120s timer and Ctrl+B all stay inline; routing the report to the sub-agent was rejected
+description: Since 2026-10-15 only main owns background agents; in a sub-agent run_in_background stays inline
 type: project
 scope: tools/AgentTool, agent/tasks
 impact: functional

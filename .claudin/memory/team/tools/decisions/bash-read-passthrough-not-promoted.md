@@ -1,6 +1,6 @@
 ---
 name: bash-read-passthrough-not-promoted
-description: CLAUDIN_BASH_FILE_READ_PASSTHROUGH + CLAUDIN_BASH_READ_CREDIT stay OFF (2026-09-23) — they passed the pre-registered median gate, but a placebo arm matched them; the model re-Reads anyway and the credit dies on --resume. Round 2 (09-24) fixed both blockers and the credit engages; promotion pending
+description: CLAUDIN_BASH_FILE_READ_PASSTHROUGH + CLAUDIN_BASH_READ_CREDIT stay OFF (2026-09-23); placebo matched
 type: project
 scope: bash/output-filter
 impact: rejected

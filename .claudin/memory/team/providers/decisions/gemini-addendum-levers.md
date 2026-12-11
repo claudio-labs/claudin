@@ -1,20 +1,10 @@
 ---
 name: gemini-addendum-levers
-description: Two opt-in levers on the Gemini addendum since 2026-11-30 (d182a6e5, branch fix/antigravity-login-and-prompt) — the command-shape note (CLAUDIN_BASH_PREFIX_SHAPES) and the batched-edits clause (CLAUDIN_GEMINI_BATCH_EDITS), both off until an A/B that is still owed; the gemini family now resolves by model id behind openai-compatible providers too, which also gives those the lean tool-prompt tier; the census numbers behind both
+description: Gemini addendum gets two opt-in levers (bash shapes, batched edits), off until an owed A/B 11-30
 type: project
 scope: src/agent/prompts/familyAddendums
 impact: functional
 ---
-
-**A/B — 2026-12-01, not run.** The Antigravity login worked and the prompt block was reworded
-([[antigravity-blocks-claude-code-prompt]]), so the bench could finally run there; the account
-was a free tier with a weekly window it counts in tokens. One `session-cache-ab` session cost
-10.79 pp (2 phases, 16 calls, 362k input, 82% cached); the bisect that found the block had
-already spent ~65 pp. At 0.98% the backend answers a third 429 shape: `Individual quota
-reached. Please upgrade your subscription… Resets in 165h`, `details[].reason = QUOTA_LIMITED`.
-`addendum-ab.ts` (new, quota-sized: one prompt, search a file, edit two, ~5 calls) is built for
-the day the window resets (2026-12-08): 4 arms × N=3 ≈ 12 runs ≈ 4–5 pp. Its first call was
-spent before the quota ran out, so it is uncalibrated — the run above is the only data point.
 
 **Decision:** `getGeminiAddendum()` (`familyAddendums/gemini.ts`) adds two bullets to the four-bullet
 Gemini addendum, each behind an opt-in `CLAUDIN_*` lever in `steeringToggles.ts`, OFF by default and
@@ -65,6 +55,8 @@ A pass goes default-on with a `=0` killswitch; a fail is parked with its verdict
 Alternative vehicle offered: the OpenRouter profile with `google/gemini-3-flash-preview` (now in the
 family; the harness already prices gemini-3-flash) — not the Antigravity wire.
 
+**Rejected:** none recorded.
+
 **Evidence:** `gemini.test.ts` + `index.test.ts` + `steeringToggles.test.ts` + the census test;
 break-probe `scripts/migrations/probes/geminiAddendum.json` 14/14 red, 1 control green; the 8
 cache/neutrality invariant suites green on the build; `dump-system-prompt` from the bundle under a
@@ -75,6 +67,16 @@ OpenRouter+gemini profile: the bullet reaches it. Full suite vs a main run in th
 `bun install`. One trap hit on the way: the census test called `test.afterAll` (not a Bun export),
 bun dropped the whole `describe` silently and the focused run read "21 pass, 0 fail" with exit 1 —
 the testing rule's "exit 1 with 0 fail is a real failure", verbatim; fixed, 504 green, exit 0.
+
+**A/B — 2026-12-01, not run.** The Antigravity login worked and the prompt block was reworded
+([[antigravity-blocks-claude-code-prompt]]), so the bench could finally run there; the account
+was a free tier with a weekly window it counts in tokens. One `session-cache-ab` session cost
+10.79 pp (2 phases, 16 calls, 362k input, 82% cached); the bisect that found the block had
+already spent ~65 pp. At 0.98% the backend answers a third 429 shape: `Individual quota
+reached. Please upgrade your subscription… Resets in 165h`, `details[].reason = QUOTA_LIMITED`.
+`addendum-ab.ts` (new, quota-sized: one prompt, search a file, edit two, ~5 calls) is built for
+the day the window resets (2026-12-08): 4 arms × N=3 ≈ 12 runs ≈ 4–5 pp. Its first call was
+spent before the quota ran out, so it is uncalibrated — the run above is the only data point.
 
 **Since:** the live header check (G0) passed on 12-01, 18/18 of agy's block ([[antigravity-provider]]),
 and the levers were committed as d182a6e5 on `fix/antigravity-login-and-prompt`.

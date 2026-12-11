@@ -1,15 +1,17 @@
 ---
 name: knip-unused-export-is-not-unused
-description: acting on knip's "unused exports" list requires three guards it does not give you; four codemod attempts corrupted the tree, and the third guard was learned from a red CI
+description: knip's unused-export list needs three guards before any delete; four codemods corrupted the tree
 type: project
 ---
 
 **"Unused export" means nothing IMPORTS it — not that it is unused.** The
-declaring module frequently calls its own export. Deleting on knip's signal
+declaring module frequently calls its own export.
+
+**Why:** Deleting on knip's signal
 alone removed 1039 live symbols here and produced 956 `TS2304 Cannot find name`.
 Of 1307 candidates, 1039 were used locally and only 268 were dead both ways.
 
-Three guards are mandatory before deleting anything from that list:
+**How to apply:** Three guards are mandatory before deleting anything from that list:
 
 1. **Referenced inside its own file**, outside its own declaration span. This
    rejects the large majority.

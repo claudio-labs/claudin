@@ -1,6 +1,6 @@
 ---
 name: leftover-adoption-tests-fail-on-local-main
-description: Five process-leftover tests (CLAUDIN_ADOPT_LEFTOVERS in ShellCommand/runShellCommand, "with real processes" in leftovers.test.ts) fail on a CLEAN main checkout when bun test runs from a Claudin session's Bash (2026-11-01, e243a09d), not reproduced from background Bash on 2026-11-10; three more suites flake only under full-suite load — not your branch's fault
+description: Five leftover-process tests fail on clean main from a Claudin Bash; open, not reproduced 11-10
 type: project
 paths:
   - "src/shared/proc/ShellCommand.test.ts"

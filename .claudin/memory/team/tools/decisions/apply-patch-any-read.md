@@ -1,6 +1,6 @@
 ---
 name: apply-patch-any-read
-description: apply_patch accepts any prior read since 2026-09-24 (outline, range, symbol, clipped, injected, changed on disk) — only a never-read file is refused; the hunk's own context match at apply time is the check. Edit/Write/NotebookEdit keep the full gate.
+description: apply_patch accepts any prior read since 2026-09-24 — only a never-read file is refused
 type: project
 scope: tools/apply_patch
 impact: functional

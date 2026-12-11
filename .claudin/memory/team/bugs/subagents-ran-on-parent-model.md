@@ -1,6 +1,6 @@
 ---
 name: subagents-ran-on-parent-model
-description: Every spawned sub-agent ran on the PARENT's model whatever its definition, /agents override or per-call `model` said — the query loop read the parent's app state; FIXED 2026-09-25 (agent/query/turnModel.ts), and WebResearcher/claudin-guide moved haiku→sonnet with it
+description: Every sub-agent ran on the parent's model whatever its definition said; fixed 2026-09-25
 type: project
 paths:
   - "src/agent/query/turnModel.ts"
@@ -21,12 +21,18 @@ untouched. The model runAgent resolved (`getAgentModel`) only reached
 `options.mainLoopModel`, which the loop used for token warnings and the prompt
 text. It had been like this since the fork's first commit.
 
+**Repro:** none recorded.
+
+**Status:** fixed 2026-09-25.
+
 **Fix:** `selectTurnModel` — a context spawned by runAgent (the only caller that
 sets `agentType`) calls `options.mainLoopModel`. The main thread and the internal
 forks (compaction, memory extraction, session memory, suggestions — none sets
 `agentType`) keep the app-state path, so their prompt-cache sharing did not move.
 An AgentTool fork resolves to the parent's model, as before. The loop's call is
 covered by the E2E only; `turnModel.test.ts` pins the decision.
+
+**Why not fixed:** fixed — see Status.
 
 **What changes for a teammate:**
 - Sub-agent cost moves on 2026-09-25 — compare across that date knowing it.

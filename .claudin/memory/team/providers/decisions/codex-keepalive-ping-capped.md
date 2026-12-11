@@ -1,6 +1,6 @@
 ---
 name: codex-keepalive-ping-capped
-description: Since 2026-11-23 the keep-alive ping on the ChatGPT Codex backend carries max_output_tokens (16) through a shim adapter method; Copilot GPT-5+ and other Responses hosts get no ping; Anthropic SDK clients ping exactly as before
+description: Codex keep-alive ping carries max_output_tokens (16); other Responses hosts get none (2026-11-23)
 type: project
 scope: agent/cache/keepAlive
 impact: functional

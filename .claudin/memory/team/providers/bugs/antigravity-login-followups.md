@@ -1,6 +1,6 @@
 ---
 name: antigravity-login-followups
-description: The Antigravity login's edge cases from the 2026-12-01 review round — open: access_denied shown as "no code", the browser's "complete" before the account loads, another process keeping the old account, a re-login resetting the profile's name and model; fixed in #382: the refresh race and a transient refresh failure read as an expired login; fixed in #383: the OAuth client is kept with the login, in its profile
+description: "Antigravity login edge cases from the 2026-12-01 review: four open; #382 and #383 fixed"
 type: project
 scope: src/providers/oauth/antigravity*, src/providers/shims/gemini/antigravity, providers/ui
 impact: functional
@@ -9,19 +9,9 @@ paths:
   - "src/providers/shims/gemini/antigravity/codeAssist.ts"
 ---
 
-Found by the login lens of the 12-01 review round, by reading; none reproduced live. All predate
+**Symptom:** Found by the login lens of the 12-01 review round, by reading; none reproduced live. All predate
 that round's branch (`fix/antigravity-login-and-prompt`), whose login change — the client pair in
 source, pulled back to env-only before the push — was judged correct.
-
-**Fixed** in #382 (`fix/antigravity-refresh-race`, opened 12-01; red tests first, `antigravityAuth.json`
-+7 probes):
-- A refresh or an account load that finished after a sign-in or a sign-out wrote the old login back
-  over the new one, or brought a cleared one back. Both now write only while the stored refresh token
-  is the one they started with, which also covers a sign-in from another process.
-- A forced refresh that failed for any reason ended the turn as "sign-in expired, run /provider". Now
-  only a 4xx from the token endpoint does (`AntigravityTokenRefreshError` keeps the status); a 5xx, a
-  429 or a network error goes to withRetry as an APIError or APIConnectionError, and a misconfigured
-  client keeps its own message.
 
 **Open:**
 - **Denied consent reads as "No authorization code received"**: `auth-code-listener.ts` ignores
@@ -34,6 +24,22 @@ source, pulled back to env-only before the push — was judged correct.
   `updateProviderProfile` with the default name and `login.defaultModel`, which replaces both. Maybe on
   purpose — a new account's catalog can differ.
 
+**Where:** none recorded.
+
+**Repro:** none recorded.
+
+**Status:** **Fixed** in #382 (`fix/antigravity-refresh-race`, opened 12-01; red tests first, `antigravityAuth.json`
++7 probes):
+- A refresh or an account load that finished after a sign-in or a sign-out wrote the old login back
+  over the new one, or brought a cleared one back. Both now write only while the stored refresh token
+  is the one they started with, which also covers a sign-in from another process.
+- A forced refresh that failed for any reason ended the turn as "sign-in expired, run /provider". Now
+  only a 4xx from the token endpoint does (`AntigravityTokenRefreshError` keeps the status); a 5xx, a
+  429 or a network error goes to withRetry as an APIError or APIConnectionError, and a misconfigured
+  client keeps its own message.
+
 **Fixed in #383:** the OAuth client was not stored with the login, so a refresh used whatever client
 was configured at that moment. The profile now keeps the pair that signed in, and every refresh reads
 it from the login's profile ([[antigravity-provider]]).
+
+**Why not fixed:** none recorded.

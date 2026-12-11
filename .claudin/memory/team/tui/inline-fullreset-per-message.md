@@ -1,6 +1,6 @@
 ---
 name: inline-fullreset-per-message
-description: 09-11 fix (#182) routed fitting frames through the in-place repaint — REVERSED 10-16, it stacked ghost copies of the banner/prompt on every shrink (the @ list); keeps the mechanism, the probe numbers and the A/B
+description: "In-place repaint of fitting frames (#182) was REVERSED 10-16: it stacked ghost banner/prompt copies"
 type: project
 ---
 
@@ -18,12 +18,18 @@ transcript, was removed by #182 itself. Pinned by the two `@ list` grid-replay
 tests in `log-update.test.ts`; the three tests pinning the old routing were
 deleted. The rest of this file is the 09-11 history.
 
-**Fixed on `fix/tui-anchor-fits-viewport` (2026-09-11).** PR #172 (`1ea4e2c3`,
+**Why:** Fixed on `fix/tui-anchor-fits-viewport` (2026-09-11). PR #172 (`1ea4e2c3`,
 v1.1.28) had fixed only the *reset-path* half; GitHub #165 was closed COMPLETED
 on 2026-09-10 by the PR link firing, not by a verification, and the other half
 shipped. Reported by a user on 2026-09-11 (46x184, `flickerFreeMode: false`) and
 reproduced by probe. Kept for the mechanism and the numbers — the trap here is
 believing a closed issue.
+
+## Escapes, if a variant of this ever shows up again
+
+**How to apply:** `ctrl+L` (forces reset `'clear'`), a one-column resize, or `/config` →
+flicker-free renderer — alt-screen reports `viewport.height = rows + 1` against a
+screen exactly `rows` tall, so `padRows` is always 0 and the path cannot fire.
 
 **The fix**: the in-place tail repaint's entry condition is `cursorAtBottom`
 instead of `prevHadScrollback`, so a shrinking frame that FITS the viewport takes
@@ -109,12 +115,6 @@ the killswitch restoring the incremental path. Reverting the condition to
 **Still uncovered**: a viewport height *increase*. `:196-201` only resets when
 the viewport gets SHORTER or narrower, so dragging the window taller still
 leaves the block anchored to the old bottom.
-
-## Escapes, if a variant of this ever shows up again
-
-`ctrl+L` (forces reset `'clear'`), a one-column resize, or `/config` →
-flicker-free renderer — alt-screen reports `viewport.height = rows + 1` against a
-screen exactly `rows` tall, so `padRows` is always 0 and the path cannot fire.
 
 ## The live A/B that closed it
 

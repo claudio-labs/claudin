@@ -1,7 +1,8 @@
 ---
 name: own-writes-next-census-checks
-description: Own writes is ON by default since 10-21 (#313); the 10-24 census ran checks 1-4 and names-only passed (notes −77%, 2 re-Reads in 59 claims, 0 Edit misses); check 5 (absorbed user edits on long calls) is still unsampled
+description: Own writes is on by default (#313); the 10-24 census passed names-only, check 5 still unsampled
 type: project
+expires: 2027-01-15
 ---
 
 **What changed (2026-10-21).** This applies after any call that may change files
@@ -16,7 +17,7 @@ user or by a linter") with a diff. `CLAUDIN_OWN_WRITES=0` brings that note back.
 `src/agent/attachments/ownWrites.ts`, hooked in `toolExecution.ts`. The numbers are in
 [[edit-method-census-2026-10-21]].
 
-**Why it needs checking.** The default rests on a branch-point replay:
+**Why:** it needs checking. The default rests on a branch-point replay:
 - the next action checked the file in 0 of 40 samples, both with the notes and with the line;
 - context was about 2% smaller.
 
@@ -31,7 +32,7 @@ only the name:
 - a user or IDE edit made during a long call, which is credited to the call. This is the
   known limit; for a sub-agent the window is minutes.
 
-**Checks for the next census.** Run them on the first window after a release that ships
+**How to apply:** Checks for the next census. Run them on the first window after a release that ships
 this, and compare with the Sep–Oct numbers in the census note.
 1. `edited_text_file` notes per 1k tool calls should fall by most of the 95% share that the
    model's own calls caused. If they do not, the claim is not firing.
@@ -56,7 +57,7 @@ user's call on 10-21.
    switch and revert. Patch and Build also made claims.
 3. A claimed path was Read again within 3 calls twice: once after `cargo fmt` and once
    after another Bash command. Git stash/checkout touched 93+31 files with no re-Read.
-4. No Edit or Patch missed on a claimed path.
+4. No Edit or Patch missed on a claimed path. Checks 1-4 ran, with notes down −77% (32.9 to 7.6 per 1k calls).
 
 B had no Agent claims. Check 5 was not sampled. See [[census-2026-10-24-classifier-cost]].
 

@@ -1,6 +1,6 @@
 ---
-name: A provider !== 'anthropic' check wrongly includes bedrock/vertex/foundry
-description: sanitizeProvider collapses most OpenAI-compat tags to 'openai' but cloud SDK providers keep their own non-anthropic tags; gate OpenAI-only behavior with an exclusion set, not != 'anthropic'
+name: provider-tag-not-anthropic-includes-cloud
+description: Gate OpenAI-only behavior on an exclusion set, not != 'anthropic'; cloud tags survive sanitize
 type: project
 ---
 

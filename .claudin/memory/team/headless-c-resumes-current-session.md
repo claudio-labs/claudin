@@ -1,6 +1,6 @@
 ---
-name: claudin -c hijacks the session you are working in
-description: Verifying multi-turn behavior with `claudin -c -p` resumes the CURRENT project session, replaying your own transcript — always use an isolated cwd
+name: headless-c-resumes-current-session
+description: "`claudin -c -p` resumes your OWN session, replaying it: verify multi-turn runs in an isolated cwd"
 type: feedback
 ---
 

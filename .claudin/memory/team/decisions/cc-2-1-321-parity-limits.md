@@ -1,6 +1,6 @@
 ---
 name: cc-2-1-321-parity-limits
-description: What #347 (v1.2.0, 2026-11-10) deliberately did NOT copy from Claude Code 2.1.321 — per-turn effort (beta per-turn-control) not sent because a top-level effort change already keeps the cache; Agent "When to use" failed its placebo A/B; forked skills go background only on opt-in; a ws Monitor always asks; cron jitter stays 10% / 15 min
+description: "#347 vs Claude Code 2.1.321: per-turn effort, Agent 'When to use', bg skills deliberately not copied"
 type: project
 scope: tools, providers/effort
 impact: rejected
@@ -8,6 +8,16 @@ impact: rejected
 
 **Decision:** #347 ports Claude Code 2.1.321's tool changes only where they hold for Claudin's
 tools. Five of CC's behaviors were measured or chosen against, and they stay out.
+
+#347 shipped in v1.2.0 on 2026-11-10.
+
+**Why:** parity only where it is true of Claudin's tools. A behavior lever ships only through
+an A/B with a placebo arm, and a wire lever only when a probe shows it pays.
+
+**What changes for a teammate:** a re-capture that shows CC's per-turn `output_config` or the
+"When to use" paragraph is not a parity gap to close. Re-run the probe, or the A/B with its
+placebo, first. Do not flip `background` to default-on, or offer a stored rule for ws monitors,
+without asking the user.
 
 **Rejected:**
 - **Per-turn effort on the wire.** CC moves the top-level effort to the turn's and adds
@@ -35,14 +45,6 @@ tools. Five of CC's behaviors were measured or chosen against, and they stay out
   still allows it. That was the user's call.
 - **Cron jitter at 50% / 30 min.** It stays at 10% / 15 min, also the user's call. CC's wider
   jitter spreads load on its own API.
-
-**Why:** parity only where it is true of Claudin's tools. A behavior lever ships only through
-an A/B with a placebo arm, and a wire lever only when a probe shows it pays.
-
-**What changes for a teammate:** a re-capture that shows CC's per-turn `output_config` or the
-"When to use" paragraph is not a parity gap to close. Re-run the probe, or the A/B with its
-placebo, first. Do not flip `background` to default-on, or offer a stored rule for ws monitors,
-without asking the user.
 
 **Evidence:** [[claude-code-2.1.321-tool-diff]] has the capture, what was ported and the review
 round. Plan `robust-greeting-hoare`; session 646ed873 (2026-11-09).

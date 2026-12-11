@@ -1,6 +1,6 @@
 ---
 name: patch-tool-rename
-description: apply_patch's wire name became Patch on 2026-09-24 (user decision) — alias + LEGACY_TOOL_NAME_ALIASES keep old rules/hooks/transcripts working; any census over transcripts must count both names
+description: apply_patch became Patch on the wire 2026-09-24; aliases keep old rules/hooks/transcripts working
 type: project
 scope: tools/ApplyPatchTool
 impact: functional

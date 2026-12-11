@@ -1,12 +1,12 @@
 ---
 name: foreign-agent-config-read-in-place
-description: Since 2026-12-07 Claudin reads other agents' PROJECT config in place (rules, skills, commands, agents, instruction files, .claude hooks) over the /import adapters; foreignAgents setting, AGENTS.md prevails, links/copies load once, global scope stays /import-only
+description: Reads other agents' project config in place (rules, skills, commands, agents), not by /import
 type: project
 scope: platform/foreignConfig, platform/import, memory/instructions, skills, lifecycleHooks
 impact: structural
 ---
 
-Branch `feat/foreign-agent-config-in-place` (2026-12-07), merged as #392 on 2026-12-08. A repo laid out for Claude Code,
+**Decision:** Branch `feat/foreign-agent-config-in-place` (2026-12-07), merged as #392 on 2026-12-08. A repo laid out for Claude Code,
 openclaude, opencode, Codex, Gemini, Qwen, Kimi or Cursor now works without copying anything:
 `src/platform/foreignConfig/` reads it on every load, built on the `/import` adapters.
 
@@ -49,8 +49,12 @@ openclaude, opencode, Codex, Gemini, Qwen, Kimi or Cursor now works without copy
 **Why:** the user's goal is "Claudin understands the skills and rules of other harnesses", not a
 one-shot migration; a copy goes stale and doubles what a multi-agent repo has to maintain.
 
-**How to apply:** a new surface or agent goes into its adapter's `project` field
+**What changes for a teammate:** a new surface or agent goes into its adapter's `project` field
 (`verbatim`, `translated`, `instructionFile`, `listedInstructions`, `claudeCode`, `watch`), not
 into a loader. A 3-agent review round found 6 bugs and 3 design gaps after a green suite; all
 fixed on the branch with red tests first. What it left open is in
 [[foreign-config-latent-bugs-pinned-2026-12-07]].
+
+**Rejected:** none recorded.
+
+**Evidence:** none recorded.

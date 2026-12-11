@@ -1,6 +1,6 @@
 ---
-name: Typecheck tool — baseline design and the exec output-truncation trap
-description: Why TypecheckTool keys its pre-existing-error baseline on a clean git tree, and the BASH_MAX_OUTPUT_LENGTH truncation that silently caps exec() output for anything that parses it
+name: typecheck-tool-baseline-design
+description: TypecheckTool keys its error baseline on a clean git tree; exec() output truncation trap
 type: project
 ---
 

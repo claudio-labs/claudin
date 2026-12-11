@@ -1,6 +1,6 @@
 ---
 name: resume-rewrites-cache-prefix
-description: FIXED 2026-09-23 — --resume re-sent a different prefix (dropped attachments, parallel tool results reordered on a timestamp tie), so claudin re-wrote the whole history into the cache (40% read-back vs Claude Code's 100%); now 100%
+description: "Fixed 2026-09-23: --resume re-sent another prefix and rewrote the cache (read-back 40%, now 100%)"
 type: project
 paths:
   - "src/sessions/pure/logging.ts"
@@ -8,7 +8,7 @@ paths:
   - "src/sessions/resume/chain.ts"
 ---
 
-**Symptom.** The first request after a resume reads back only the tools +
+**Symptom:** The first request after a resume reads back only the tools +
 system prefix (~27.7k tokens) and writes everything after it again. Measured
 by `scripts/bench/ab/session-cache-ab.ts` on 2026-09-23 (Opus 5.5, N=3):
 claudindev read back 40.4% [40.1–43.1%] of the prefix it had cached and wrote
@@ -16,7 +16,7 @@ claudindev read back 40.4% [40.1–43.1%] of the prefix it had cached and wrote
 Claude Code); Claude Code 2.1.280 read back 100% and wrote 1.3k. The cost grows
 with the context at resume time.
 
-**Root cause.** `isLoggableMessage` (`src/sessions/pure/logging.ts`) keeps only
+**Where:** Root cause. `isLoggableMessage` (`src/sessions/pure/logging.ts`) keeps only
 `deferred_tools_delta` (and opt-in `hook_additional_context`) out of all
 attachments for non-ant users, so on resume:
 - `messages[0]` loses `agent_listing_delta`, `git_status_delta`,
@@ -66,11 +66,11 @@ recorded transcripts found it in seconds — now committed as
 Claude Code 2.1.280 re-sends every message byte-identically (its only
 difference is the billing-header system block, which the API does not cache).
 
-**Reproduce** with zero API calls: `bun scripts/bench/ab/resume-wire-probe.ts`
+**Repro:** Reproduce with zero API calls: `bun scripts/bench/ab/resume-wire-probe.ts`
 (and `--bin=claude` for the reference). It prints the first diverging byte per
 message and the `messages[0]` block list before and after the resume.
 
-**Status: FIXED 2026-09-23 in PR #239 (`fix/session-cache`)** — an exhaustive
+**Status:** **FIXED 2026-09-23 in PR #239 (`fix/session-cache`)** — an exhaustive
 per-type persistence policy (`src/sessions/pure/attachmentPersistence.ts`),
 hook attachments ignored by the interruption check, nested_memory seeded from
 history, parallel results tie-broken by write order. Same A/B re-run: resume
@@ -78,3 +78,5 @@ read-back 40.4% → 100% in all three reps, resume-turn write 38.0k → 1.1k,
 session cost −27%. The durable contract is `.claudin/rules/cache.md` §7;
 guards: `resumePrefixDeterminism.test.ts`, `resume/chain.test.ts`, the probe,
 the transcript diff. See [[session-cache-ab-bench-2026-09-23]].
+
+**Why not fixed:** fixed — see Status.

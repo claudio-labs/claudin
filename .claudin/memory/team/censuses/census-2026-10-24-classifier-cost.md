@@ -1,13 +1,16 @@
 ---
 name: census-2026-10-24-classifier-cost
-description: Census A=10-20..23 vs B=10-23..24 — the auto-mode classifier is ~24% of all spend ($53 of ~$220 in B), 90% of it cache writes from a transcript window that slides every call (fixed in #321); session-census.ts priced Opus 5.5 and Haiku 5.5 ~2x too high (fixed); own-writes names-only passed every check; cache healthy
+description: The auto-mode classifier is ~24% of spend, 90% cache writes from a sliding transcript window (#321)
 type: project
+expires: 2026-12-23
 ---
 
-Windows are local days (UTC−3): A = 10-20T03Z..10-23T03Z, B = 10-23T03Z..10-24T15Z.
+**Why:** Windows are local days (UTC−3): A = 10-20T03Z..10-23T03Z, B = 10-23T03Z..10-24T15Z.
 Bench dirs (`-tmp*`) and the census session were left out. Method: one scratchpad walk
 that dedupes tool_use by id and messages by id, main files first, with calls bounded by
-their own timestamps. The B dollar figures use the app's prices (`modelCost.ts`).
+their own timestamps. The B dollar figures use the app's prices (`modelCost.ts`). In B the classifier was $53 of ~$220 total spend.
+
+**How to apply:** read the dated entry closest to the case at hand; the rule lives in [[classifier-transcript-stable-cut]].
 
 **session-census.ts over-reports about 2x.** Its `PRICES` mirror has no Opus 5.5 row, so
 `opus-5-5` matches the Opus 4.5/5 row ($5/$25, read $0.50) where the app charges

@@ -1,11 +1,18 @@
 ---
 name: mcp-sdk-v2-verified-behaviors
-description: What the MCP TypeScript SDK v2 (@modelcontextprotocol/client/server/core 2.4.0) actually does, established 2026-11-27 by running probes against real v2 and v1 servers — probe fallback vs reject, stdio double spawn, connect({prior}), modern results need resultType/ttlMs/cacheScope, the pre-connect onmessage seam, -32021 on bare elicitation, listen() never reconnects, no Tasks/Events runtime, Mcp-Name gaps, callTool output validation, offline_access consent; plus what changed silently in the migration (provider Authorization beats static header, abort → REQUEST_TIMEOUT, issuer check on discovery, moved AS not detected)
+description: "MCP SDK v2 (2.4.0) behaviors no doc states, probed 2026-11-27: negotiation, wire, auth and UX traps"
 type: project
 ---
 
 Verified 2026-11-27 for the SDK v2 migration ([[mcp-2026-07-28]], shipped in #373) by running probe scripts
 (scratchpad, since lost) against v2 2.4.0 and v1 1.32.2 servers, plus reading the dist. None of it is in the v2 docs.
+
+**Why:** about ten agent runs went into establishing these; the branch's wire filter, era cache and
+fallback rest on them.
+
+**How to apply:** check the relevant line before changing MCP negotiation/wire code, and re-verify each
+when bumping `@modelcontextprotocol/*` past 2.4.0.
+
 
 **Negotiation**
 - `versionNegotiation: { mode: 'legacy' | 'auto' | { pin }, probe: { timeoutMs, maxRetries } }`, default
@@ -117,9 +124,3 @@ Verified 2026-11-27 for the SDK v2 migration ([[mcp-2026-07-28]], shipped in #37
     then fails with "Input must be provided either through stdin or as a prompt argument".
   - It uses the real config, for the credentials. Point it only at a modern HTTP server, which writes no era
     verdict, so `~/.claudin/mcp-era-cache.json` stays untouched.
-
-**Why:** about ten agent runs went into establishing these; the branch's wire filter, era cache and
-fallback rest on them.
-
-**How to apply:** check the relevant line before changing MCP negotiation/wire code, and re-verify each
-when bumping `@modelcontextprotocol/*` past 2.4.0.

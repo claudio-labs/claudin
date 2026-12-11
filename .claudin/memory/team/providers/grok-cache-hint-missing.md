@@ -1,6 +1,6 @@
 ---
 name: grok-cache-hint-missing
-description: xAI's prompt-cache key is the x-grok-conv-id HEADER; we now send it (2026-09-11) but the cache effect is still UNMEASURED — no xAI account
+description: xAI's prompt-cache key is the x-grok-conv-id header; now sent (2026-09-11), effect still UNMEASURED
 type: project
 ---
 

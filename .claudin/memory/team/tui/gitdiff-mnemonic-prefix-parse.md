@@ -1,6 +1,6 @@
 ---
-name: parseGitDiff must not assume a/ b/ prefixes
-description: git diff.mnemonicPrefix emits c/ w/ (not a/ b/) and broke the /diff hunk parser — force prefixes + loose regex
+name: gitdiff-mnemonic-prefix-parse
+description: diff.mnemonicPrefix emits c/ w/, not a/ b/, and broke the /diff hunk parser; force prefixes
 type: project
 ---
 

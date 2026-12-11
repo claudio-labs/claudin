@@ -1,7 +1,8 @@
 ---
 name: session-cache-ab-bench-2026-09-23
-description: Session cache A/B (claudindev vs Claude Code 2.1.280, Opus 5.5, two-prompt session with a --resume) — +53% → +7% after fix/session-cache (resume 40%→100%); round 2 found the N=5 noise floor (a placebo arm moved cost −6%) and a time-of-day drift (main +12% by afternoon), so compare only simultaneous arms; 09-24 main at effort medium: +14% (overlap), first turn 17.3k vs 21.0k, gap = thinking + tool results; 10-09 Sonnet 5.5 baseline +17%, 0 breaks; 10-15 Sonnet 5.5 rerun −18% SEPARATED (0 Read calls, resume write 7.2k → 737)
+description: "Session cache A/B vs Claude Code 2.1.280: +53% → +7% after the cache fix; Sonnet 5.5 12-08 is −39%"
 type: project
+expires: 2027-02-06
 ---
 
 `scripts/bench/ab/session-cache-ab.ts` (fixture in
@@ -14,6 +15,13 @@ claudindev arm with a killswitch set; `--replay=a.json,b.json` merges runs, and
 `--replay=new.json@after,old.json@before` keeps the same arm from two runs apart.
 `RESUME_DIFF_RUN=<run dir> bun test scripts/bench/ab/resume-transcript-diff.test.ts`
 diffs each recorded session's live vs resumed rendering offline.
+
+**Why:** Main itself went $1.37 → $1.53 between morning and afternoon, so most of the
++7% → +32% is time of day, not the branch. Main drifted +12% by the afternoon, and the cache fix took the resume read-back from 40% to 100%.
+
+**How to apply:** Read a cross-CLI gap only from arms
+run at the same time; a claudin-vs-claudin question needs its own simultaneous
+arms. 
 
 **Result 2026-09-23, 3 reps, all 6 runs 18/18 + committed** (median):
 
@@ -117,10 +125,7 @@ main and the branch were run SIMULTANEOUSLY (`-182338` main build via
 | output | 31.9k | 39.8k (+25%, overlap) |
 | cache read | 1.46M | 1.22M (−16%, overlap) |
 
-Main itself went $1.37 → $1.53 between morning and afternoon, so most of the
-+7% → +32% is time of day, not the branch. Read a cross-CLI gap only from arms
-run at the same time; a claudin-vs-claudin question needs its own simultaneous
-arms. The branch's output (+25%: fewer turns, bigger patches) is the number to
+The branch's output (+25%: fewer turns, bigger patches) is the number to
 watch next. In 3 of 5 final-round runs an ~8k-char multi-file patch was refused
 because README.md had only been `cat`'d (and capped) — the model re-sends the
 whole patch, a recurring output cost on both builds.
@@ -271,3 +276,22 @@ relief clip never fires at ~44k on a 1M window. claudindev $0.343
 claudindev against placebo, which is identical code: $0.343 vs $0.296. Against
 Claude Code ($0.416), the three claudin arms sit at −18% to −29%, all SEPARATED
 ([[relief-clip-all]]).
+
+**Sonnet 5.5 re-run (2026-12-08, run `-015733`: main @ 707c5e5b = v1.2.4 vs Claude
+Code 2.1.337, same flags as 10-09; all 6 sessions 18/18 + one commit, 0 breaks,
+resume 100%, ~2.2 min per rep):**
+
+| median [min–max] | claude | claudindev |
+|---|---|---|
+| first-turn context | 33.8k | 26.1k (−23%, SEPARATED) |
+| peak context | 76.8k | 52.8k (−31%, SEPARATED) |
+| output / of which thinking | 23.4k / 2.8k | 11.8k / 599 (−49% / −78%, SEPARATED) |
+| cache read / write | 965k / 64.6k | 646k / 44.6k (−33% / −31%, SEPARATED) |
+| test runs | 7 | 3 (SEPARATED) |
+| cost (one price table) | $0.684 [0.664–0.722] | $0.415 [0.412–0.443] (−39%, SEPARATED) |
+
+- Cross-day against 10-15, and this time the control moved: Claude Code's first
+  turn went 23.6k → 33.8k and its cost $0.394 → $0.684; claudindev $0.323 → $0.415.
+- Both arms still edit only through Bash, 0 Read calls. The run (~$3 CLI-reported,
+  6 sessions) moved the 5-hour Max window 26% → 36% and the week 44% → 45%,
+  with the main Opus session running alongside.

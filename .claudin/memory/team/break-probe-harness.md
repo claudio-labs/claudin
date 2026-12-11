@@ -1,6 +1,6 @@
 ---
 name: break-probe-harness
-description: scripts/migrations/break-probe.ts runs the break-and-restore method (now in testing.md) as a batch over a committed JSON spec; 43 specs under scripts/migrations/probes/ on 2026-09-24, re-runnable after any later refactor
+description: break-probe.ts runs break-and-restore over a JSON spec; a probe turning nothing red is the finding
 type: reference
 ---
 

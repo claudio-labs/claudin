@@ -1,6 +1,6 @@
 ---
-name: PRs for this repo go to GitHub via gh (origin changed from Gitea)
-description: origin is now github.com/claudio-labs/claudin; open PRs with gh. The old self-hosted Gitea (git.viudescloud.uk) + tea flow no longer applies to this checkout.
+name: repo-prs-github-via-gh
+description: "origin is github.com/claudio-labs/claudin: open PRs with gh; the old Gitea (tea) flow is gone"
 type: reference
 ---
 

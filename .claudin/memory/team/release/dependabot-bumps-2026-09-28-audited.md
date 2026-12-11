@@ -1,6 +1,6 @@
 ---
 name: dependabot-bumps-2026-09-28-audited
-description: Dependabot #263/#264 (sdk 0.128, undici 8.11.2, smol-toml 1.9, ignore 7.0.10, marked 18.0.14, mcp 1.30.1, knip 6.38) audited — one real finding, NO_PROXY axios/undici drift, fixed
+description: Dependabot #263/#264 audited; undici 8.11 NO_PROXY drift in the axios proxy path fixed, rest inert
 type: project
 ---
 
@@ -9,7 +9,7 @@ type: project
 `typecheck:ci`, `verify:privacy`, `verify:sdk-types`, `verify:rules`, the three
 deadcode gates, `bun test` 13,289 pass / 0 fail. Only one bump needed code.
 
-- **undici 8.10.2 → 8.11.2 — the finding.** 8.11.0 changed EnvHttpProxyAgent's
+**Why:** **undici 8.10.2 → 8.11.2 — the finding.** 8.11.0 changed EnvHttpProxyAgent's
   NO_PROXY rules: `*` anywhere in the list (`localhost,*`, ` * `) bypasses all,
   `*:80` bypasses one port, `*.example.com` matches subdomains only (never the
   apex), `host:port` also covers subdomains on that port. The axios path
@@ -23,7 +23,7 @@ deadcode gates, `bun test` 13,289 pass / 0 fail. Only one bump needed code.
   hook POSTs through axios, whose interceptor calls the same function.
   No GHSA in this range — the ones search results attribute to 8.11.0 were
   already fixed at 8.10.2.
-- **Parity check recipe:** `import 'undici'` dies under Bun
+**How to apply:** **Parity check recipe:** `import 'undici'` dies under Bun
   (`webidl.util.markAsUncloneable is not a function`). Import
   `lib/dispatcher/env-http-proxy-agent.js`, `lib/dispatcher/dispatcher.js` and
   `lib/api/index.js`, `Object.assign(Dispatcher.prototype, api)`, point the proxy

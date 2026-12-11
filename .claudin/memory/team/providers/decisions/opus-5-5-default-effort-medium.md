@@ -1,6 +1,6 @@
 ---
 name: opus-5-5-default-effort-medium
-description: 2026-09-24 default flip — Opus 5.5 on first-party Anthropic defaults to medium effort (was high), the default Claude Code ships; the only lever that brought claudin's session cost to Claude Code's
+description: Opus 5.5 on first-party Anthropic defaults to medium effort (was high), like Claude Code; 2026-09-24
 type: project
 scope: providers/effort
 impact: functional

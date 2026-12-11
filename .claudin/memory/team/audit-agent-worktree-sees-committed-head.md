@@ -1,12 +1,12 @@
 ---
-name: isolation:worktree audit agents review COMMITTED HEAD, not uncommitted edits
-description: Dispatching an isolation:"worktree" review agent against uncommitted working-tree changes makes it audit stale committed code; how to avoid phantom findings
+name: audit-agent-worktree-sees-committed-head
+description: Worktree-isolated review agents audit a stale base, not your edits — pin the SHA first
 type: feedback
 ---
 
 An Agent launched with `isolation:"worktree"` gets a worktree whose base **lags behind the current branch tip** — it does NOT reliably reflect your latest commit, let alone uncommitted edits. The agent will silently audit a STALE version unless you force it onto the right commit.
 
-**Why (two observations, same branch `feat/apply-patch-tool`, 2026-06-25):**
+**Why:** two observations, same branch `feat/apply-patch-tool`, 2026-06-25:
 1. *Uncommitted edits invisible:* `patchFormat.ts` had uncommitted `ops`/`rebuildSegment` byte-preservation; a worktree agent on committed `d3df5a85` reported "rebuildSegment/ChunkOp does not exist; no byte preservation" — phantom, the code existed in the working tree.
 2. *Committing first was NOT enough:* I then committed the hardening as `98ce0dc0` (branch tip) and launched 3 worktree agents. Their worktree bases came up at `c10da608` and `d3df5a85` (one/two commits BEHIND `98ce0dc0`), not the tip. The matcher agent dutifully audited `d3df5a85` and again declared `rebuildSegment`/`SEEK_PASSES`/the "Overlapping edits" guard "absent" — all present at `98ce0dc0`. Its whole "not-ready" verdict was invalid. Meanwhile a sibling agent that ran `git checkout 98ce0dc0` in its worktree first produced a fully valid review, and the IO-layer agent was valid only because its file (`applyPatch.ts`) happened to be unchanged between the two commits.
 

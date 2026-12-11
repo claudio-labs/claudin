@@ -1,6 +1,6 @@
 ---
 name: antigravity-provider
-description: Since 2026-11-30 (branch feat/google-antigravity) /provider → Google → "Sign in with Google (Antigravity)" logs in with a Google account like the agy CLI and talks to daily-cloudcode-pa v1internal over the native Gemini transport, copying agy 1.5.20's wire; the OAuth client pair lives in the profile's extras in config.json, typed at the sign-in when neither the profile nor ANTIGRAVITY_OAUTH_CLIENT_ID/_SECRET has one (never in source: push protection); the login and the headers are validated live (18/18 agy's block); Google blocks Claude Code's prompt sentences, which claudin rewords on that host since 12-01 (see the bug memory); reverses the Code Assist rejection for Antigravity only, knowing its ToS clause 6
+description: Antigravity provider logs in with Google and copies agy 1.5.20's wire over the Gemini transport
 type: project
 scope: src/providers/shims/gemini/antigravity, src/providers/oauth/antigravity*, providers/ui, usage
 impact: functional
@@ -17,6 +17,37 @@ picks the account's model variant, and posts it in agy's Code Assist envelope, a
 third-party use of the Antigravity login a violation that suspends the account automatically. The
 reversal covers Antigravity only. The gemini-cli Code Assist login stays rejected
 ([[gemini-native-transport]]).
+
+**Why:** none recorded.
+
+**What changes for a teammate:**
+
+**Accepted divergences:** functionResponse goes out with role `user` (agy sends `model` on Gemini).
+`maxOutputTokens` is Claudin's max_tokens, which on Antigravity is the catalog's cap (262144 on the
+Hydrogen family, as agy sends); the compaction reserve stays capped at 20k, accepted 2026-11-30.
+Tools use `parametersJsonSchema`. The prompt content is
+Claudin's. Claudin merges same-role turns, so after agy's two consecutive user entries its step count
+is one lower. `cassette.test.ts` asserts each of these divergences, so a change to one of them shows.
+
+**Traps for whoever touches it:**
+- `CodeAssistDeps` carries the credential read and save, so a test's fake (`__testutils__/fakeCodeAssist.ts`)
+  never reaches the developer's stored login; a test that builds its own deps must pass both.
+- An `afterEach` that asserts before restoring its spies leaves them on the modules when it fails, and
+  every later file in the run fails with it: restore first, then assert.
+- A constant named `CLAUDE_*` trips `envNaming.test.ts`.
+
+**Rejected:** reading the client pair from the installed `agy` binary at runtime — its 281 MB holds
+three client ids and three `GOCSPX-` secrets in Go's string table with no pairing by proximity (11-30).
+
+**Evidence:** Status (2026-12-01): validated live — the sign-in and every Code Assist call answer 200, and 18/18
+request header blocks are agy's byte for byte. A turn works once four Claude Code lines are reworded for
+this host, the user's decision that day ([[antigravity-blocks-claude-code-prompt]]). The Claude-model
+path still rests on the 11-29 cassettes: the free plan lost Claude/GPT models on 11-30. Headless runs
+cannot use `--bare` (the login is in the secure storage it skips); run from a project whose active
+profile is Antigravity's. The client step and the profile storage (#383, rebased on #382) are pinned by
+tests and break-probes but not yet driven live: a sign-in with no env exported is owed. Login edge
+cases: [[antigravity-login-followups]].
+What was verified, offline and live, and when: [[antigravity-provider-history]].
 
 **What agy 1.5.20 sends** (mitmproxy captures, 2026-11-29; sanitized in `antigravity/__fixtures__/`):
 - Every `v1internal:*` call is HTTP/1.1 with exactly these headers, in this order:
@@ -78,30 +109,3 @@ reversal covers Antigravity only. The gemini-cli Code Assist login stays rejecte
 
 From the second turn on, a `last_execution_id` label names the turn before it. agy's turn is a user
 prompt, Claudin's `promptId`.
-
-**Accepted divergences:** functionResponse goes out with role `user` (agy sends `model` on Gemini).
-`maxOutputTokens` is Claudin's max_tokens, which on Antigravity is the catalog's cap (262144 on the
-Hydrogen family, as agy sends); the compaction reserve stays capped at 20k, accepted 2026-11-30.
-Tools use `parametersJsonSchema`. The prompt content is
-Claudin's. Claudin merges same-role turns, so after agy's two consecutive user entries its step count
-is one lower. `cassette.test.ts` asserts each of these divergences, so a change to one of them shows.
-
-**Traps for whoever touches it:**
-- `CodeAssistDeps` carries the credential read and save, so a test's fake (`__testutils__/fakeCodeAssist.ts`)
-  never reaches the developer's stored login; a test that builds its own deps must pass both.
-- An `afterEach` that asserts before restoring its spies leaves them on the modules when it fails, and
-  every later file in the run fails with it: restore first, then assert.
-- A constant named `CLAUDE_*` trips `envNaming.test.ts`.
-
-**Rejected:** reading the client pair from the installed `agy` binary at runtime — its 281 MB holds
-three client ids and three `GOCSPX-` secrets in Go's string table with no pairing by proximity (11-30).
-
-**Status (2026-12-01):** validated live — the sign-in and every Code Assist call answer 200, and 18/18
-request header blocks are agy's byte for byte. A turn works once four Claude Code lines are reworded for
-this host, the user's decision that day ([[antigravity-blocks-claude-code-prompt]]). The Claude-model
-path still rests on the 11-29 cassettes: the free plan lost Claude/GPT models on 11-30. Headless runs
-cannot use `--bare` (the login is in the secure storage it skips); run from a project whose active
-profile is Antigravity's. The client step and the profile storage (#383, rebased on #382) are pinned by
-tests and break-probes but not yet driven live: a sign-in with no env exported is owed. Login edge
-cases: [[antigravity-login-followups]].
-What was verified, offline and live, and when: [[antigravity-provider-history]].

@@ -1,13 +1,24 @@
 ---
 name: tier3-file-split-roadmap
-description: How to split a giant file here — rank by size × churn × shape, cover first, move byte-identical and prove it by md5, the four traps (text-reading tests, bench fixtures, prose rules, ratchet paths), the feature() fold gate; the cheap splits are done (09-14..09-20), numbers in tier3-file-split-history
+description: "How to split a giant file: rank by size × churn × shape, cover first, prove the move by md5, 4 traps"
 type: project
 ---
 
 **Status (2026-09-20):** ROADMAP item 11's list is exhausted — measure the tree, don't work from it
 (`git show cbf3325d:ROADMAP.md` has the original grades). Every high-churn relocatable file is a
 barrel now; the live list is `code-design.md` §1. What each round moved and cost:
-[[tier3-file-split-history]].
+[[tier3-file-split-history]]. The cheap splits landed 09-14..09-20.
+
+**Why:** ranking: size × churn (`git log --follow`, mandatory since the 2026-08 reorg) × **shape**. Size
+alone predicts nothing: on 2026-09-19 the four biggest files were all frozen. "Covered" means a
+colocated `*.test.ts` that imports the module's FUNCTIONS — `claudemd.ts` and `compact.ts` were costed
+as covered and were not. The Read outline reports only a signature's range when its parameter list
+is long, so check the top symbol's body (`toolExecution.ts` read 11%, was 56%).
+
+**How to apply:** before moving: run the ownership check first — does each symbol live in the slice that owns the
+behavior? `filesystem.ts` had 10 of 30 exports belonging elsewhere; moving them first halved the
+barrel. Caller count is not the test (`toPosixPath` belongs in `shared/fs/path.ts`). Order those
+moves by dependency. A split surfaces duplicates: delete one, never relocate it into a tidy sibling.
 
 **What is left:**
 - **Group B — high churn but monolithic** (`REPL.tsx`, `PromptInput.tsx`, `claude/streaming.ts`,
@@ -22,12 +33,6 @@ barrel now; the live list is `code-design.md` §1. What each round moved and cos
 - **Eight giants have zero characterization**, a risk without any split: `marketplaceManager.ts`
   (runs `gitClone`/`gitPull`, pinned only as TEXT) and `PowerShellTool/readOnlyValidation.ts` are
   next — both security surfaces.
-
-**Ranking:** size × churn (`git log --follow`, mandatory since the 2026-08 reorg) × **shape**. Size
-alone predicts nothing: on 2026-09-19 the four biggest files were all frozen. "Covered" means a
-colocated `*.test.ts` that imports the module's FUNCTIONS — `claudemd.ts` and `compact.ts` were costed
-as covered and were not. The Read outline reports only a signature's range when its parameter list
-is long, so check the top symbol's body (`toolExecution.ts` read 11%, was 56%).
 
 ## The recipe, as executed four times
 
@@ -45,11 +50,6 @@ is long, so check the top symbol's body (`toolExecution.ts` read 11%, was 56%).
 
 Worked proof: during #129 an extraction over-trimmed a `checkPathConstraints` import — build and
 typecheck passed, four characterization tests failed with `ReferenceError`.
-
-**Before moving:** run the ownership check first — does each symbol live in the slice that owns the
-behavior? `filesystem.ts` had 10 of 30 exports belonging elsewhere; moving them first halved the
-barrel. Caller count is not the test (`toPosixPath` belongs in `shared/fs/path.ts`). Order those
-moves by dependency. A split surfaces duplicates: delete one, never relocate it into a tidy sibling.
 
 **While moving:**
 - Move a constant DOWN into the sibling and re-export it from the root. Keeping it "up top" for one

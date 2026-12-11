@@ -1,6 +1,6 @@
 ---
 name: edit-then-and-cap-keep-paths-default-on
-description: Since 2026-09-25 Patch and Edit take `then` (up to 3 check commands run after the edit, in the same call) and the Bash cap keeps the path lines of a listing — both ON by default (CLAUDIN_EDIT_THEN=0 / CLAUDIN_CAP_KEEP_PATHS=0); `then` also arms the response guard by default
+description: Since 2026-09-25 Patch/Edit take `then` (3 checks per edit); Bash cap keeps listing paths; both ON
 type: project
 scope: src/tools/shared/editThen/, src/tools/shared/outputFilter/Bash/floor.ts, src/agent/tools/responseChain.ts
 impact: functional

@@ -1,6 +1,6 @@
 ---
 name: per-turn-fs-scan-audit
-description: Audit 2026-08-07 of claudin's repeated filesystem/directory scans — scanMemoryFiles is uncached (but gated OFF per-turn in the open build; see the correction), getMemoryFiles' memo omits cwd, and the worktree-exit dialog leaks stale rule caches
+description: "Fs-scan audit: scanMemoryFiles uncached, getMemoryFiles memo omits cwd, worktree dialog leaks rules"
 type: project
 ---
 

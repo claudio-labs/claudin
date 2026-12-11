@@ -1,7 +1,8 @@
 ---
 name: tool-error-census-2026-09-20
-description: Tool error census 2026-09-14..20 (19.5k calls, 1,009 errors) — the read-before-edit family is 22% of errors and ~$70/wk; THREE harness bugs found AND FIXED on fix/tool-error-census-2026-09-20 (getChangedFiles reversed LRU recency; the watcher skipped every Read entry; post-compact plan unseeded), plus the served-region refusal, dedupExempt, the classifier stage-2 retry, Git head/tail, and a carry hole (outline source counted as seen)
+description: "Tool errors 09-14..20: Read-first refusals 22%; getChangedFiles LRU, watcher, plan-seed bugs fixed"
 type: project
+expires: 2026-11-19
 ---
 
 Paired tool_use↔tool_result over every transcript modified since 2026-09-14
@@ -11,7 +12,21 @@ classifier denials, 19 user-rejected ExitPlanMode. Real errors ≈ 500 (2.5%).
 Per tool: apply_patch 165/1131 (14.6%, up from 11.9% in 08-15), Edit 63/958
 (6.6%), Git 68/929 (7.3%), Write 16/357, Read 42/6211 (0.7%), Grep 28/3730.
 Reaction turns priced at $135/wk for the next call ($276 for two): redirects
-$45, apply_patch read-gate $28→$60, classifier $11, plan-mode $9.
+$45, apply_patch read-gate $28→$60, classifier $11, plan-mode $9. The read-before-edit family cost ~$70/wk, over a corpus of 19.5k calls.
+
+**Why:** the previous censuses counted the family; this one shows a third of
+its refusals are the harness losing state it had, not the model skipping a
+Read.
+
+**How to apply:** re-run `tool-error-census.ts --since=<next Monday>` and
+count apply_patch coverage/stale refusals from before 2026-09-24 only — the
+tool stopped issuing them that day ([[apply-patch-any-read]]) — and
+expect stale ≈ 0, wrote-then-lost/compacted = 0, coverage and never-read
+recovering in ONE call; if the import-block share is still high, the next
+lever is the Read shape (Grep → Read(range)), not the gate. Watch the
+`dedupExempt` rule in cache.md when adding any producer of range-shaped
+entries. Related: [[read-gate-false-refusals-census-2026-09]],
+[[apply-patch-failure-taxonomy]], [[weekly-token-census-2026-09-20]].
 
 **Read-gate family = 219 refusals (apply_patch 172 bullets, Edit 40, Write 7),
 root causes at path level** (scripts rebuilt in the session scratchpad —
@@ -79,17 +94,3 @@ all red; `break-probe.ts` now takes a list of suites. Live (headless
 `claudindev -p` in a throwaway repo): Read(range) → `sed -i` → Edit passed
 with no re-read; apply_patch on the import block was refused WITH lines
 1–4 and the identical resubmit applied; `git log --oneline | head -3` ran.
-
-**Why:** the previous censuses counted the family; this one shows a third of
-its refusals are the harness losing state it had, not the model skipping a
-Read.
-
-**How to apply:** re-run `tool-error-census.ts --since=<next Monday>` and
-count apply_patch coverage/stale refusals from before 2026-09-24 only — the
-tool stopped issuing them that day ([[apply-patch-any-read]]) — and
-expect stale ≈ 0, wrote-then-lost/compacted = 0, coverage and never-read
-recovering in ONE call; if the import-block share is still high, the next
-lever is the Read shape (Grep → Read(range)), not the gate. Watch the
-`dedupExempt` rule in cache.md when adding any producer of range-shaped
-entries. Related: [[read-gate-false-refusals-census-2026-09]],
-[[apply-patch-failure-taxonomy]], [[weekly-token-census-2026-09-20]].

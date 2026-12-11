@@ -1,6 +1,6 @@
 ---
 name: codex-cross-session-prefix-rejected
-description: Sharing Claudin's prompt prefix across NEW sessions on the ChatGPT Codex backend (scratchpad line moved out of instructions, stable prompt_cache_key) was probed and NOT built on 2026-11-23 — same key + same prefix still missed 3 s apart
+description: Cross-session prompt-prefix sharing on the Codex backend was probed and NOT built (2026-11-23)
 type: project
 scope: providers/codex
 impact: rejected
@@ -31,5 +31,7 @@ user and one project.
 **What changes for a teammate:** nothing ships. Reopen it only with a lever the probe did not try, such
 as a `session-id` header that stays stable across sessions (untested, and it changes WS continuity and
 rate-limit signals), and with a budget for N ≥ 3.
+
+**Rejected:** none recorded.
 
 **Evidence:** the probe's header (per-arm numbers), PR #362, the capture in [[codex-0.162-wire-diff]].

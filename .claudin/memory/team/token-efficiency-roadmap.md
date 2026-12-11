@@ -1,13 +1,13 @@
 ---
-name: Token-efficiency feature roadmap (ranked verdicts)
-description: The 2026-06-27 token-saving roadmap — BUILD #1–#7 shipped by 06-29, its tool-result compression half deleted 10-10 (compacted, never cut); what survives is the /usage tokens-saved line, verbosity steering and the loop→memory trigger, plus the full reason behind each SKIP
+name: token-efficiency-roadmap
+description: "2026-06-27 token-saving roadmap: BUILD #1–#7 shipped, compression half deleted; keeps SKIP reasons"
 type: project
 ---
 
-Ranked by a 7-agent research pass on 2026-06-27, each verdict grounded in this codebase. As a
+**Why:** ranked by a 7-agent research pass on 2026-06-27, each verdict grounded in this codebase. As a
 roadmap it is superseded by [[roadmap-2026-07]], which condenses the SKIPs; this file keeps their
 full reasons. The 2026-06 write-up of each BUILD item (benches, review rounds, SHAs) is in this
-file's git history.
+file's git history. Its BUILD #1–#7 had shipped by 06-29.
 
 **How to apply:** if asked to build a SKIP item, surface the recorded reason first.
 

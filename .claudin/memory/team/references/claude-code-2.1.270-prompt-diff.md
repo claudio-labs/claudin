@@ -1,6 +1,6 @@
 ---
 name: claude-code-2.1.270-prompt-diff
-description: What Claude Code 2.1.270's system prompt actually contains vs claudin's — narration policy is INVERTED upstream, and 3 blocks we thought were claudin-only are upstream verbatim
+description: "Claude Code 2.1.270's prompt vs claudin's: narration mandated upstream; 3 'ours' blocks are upstream"
 type: project
 ---
 
@@ -12,13 +12,19 @@ string literals, so prompt prose survives verbatim. Prompt builders visible as
 `MRo` (Tone and style), `RRo` (Using your tools), `lRo` (Communicating with the user),
 `ORo` (lean intro), `TRo` (autonomy append), `LRo`/`FRo` (Delivering work / Corrections).
 
-**The headline: upstream now steers the OPPOSITE way on narration.** Claude Code has no
+**Why:** The headline: upstream now steers the OPPOSITE way on narration. Claude Code has no
 anti-narration bullets and no "4 checkpoints" rule. It mandates narration:
 *"Before your first tool call, say in a sentence what you're about to do; while working,
 give brief updates when you find something load-bearing or change direction."* The lean
 variant adds *"Brief is good — silent is not."* There is a separate `CLAUDE_CODE_TURN_UPDATES`
 steering block saying the same. So claudin's `ANTI_NARRATION` is a divergence from upstream,
 not a leftover of it.
+
+**How to apply:** Consequence for any "trim the prompt for Claude 5" proposal: the token-saving motive is
+much smaller than a naive diff suggests, because a large share of what looks claudin-only
+is upstream. The real question is behavioral and narrower — whether `ANTI_NARRATION`
+should fire on Claude 5 at all. See [[anti-narration-never-benched-on-claude-5]].
+
 
 **Present upstream verbatim (do NOT treat as claudin-only):**
 - `# Delivering work` and `# Corrections` — gated `delivering_work_max` / `overcorrection`.
@@ -55,8 +61,3 @@ only "match its comment density, naming, and idiom" is upstream), the full
 - An explicit risky-action taxonomy (destructive / hard-to-reverse / shared-state / third-party
   upload) plus "In a git repository, run `git status` before any command that could discard
   uncommitted work". Claudin compresses this into one `getActionsSection` paragraph.
-
-Consequence for any "trim the prompt for Claude 5" proposal: the token-saving motive is
-much smaller than a naive diff suggests, because a large share of what looks claudin-only
-is upstream. The real question is behavioral and narrower — whether `ANTI_NARRATION`
-should fire on Claude 5 at all. See [[anti-narration-never-benched-on-claude-5]].

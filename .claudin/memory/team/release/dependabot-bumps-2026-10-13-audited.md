@@ -1,15 +1,16 @@
 ---
 name: dependabot-bumps-2026-10-13-audited
-description: Dependabot #296 (shell-quote 1.12, anthropic sdk 0.133, mcp 1.32.1, marked 18.1, execa 10.1, p-map 7.1, firecrawl 4.46, google-auth 11.2, smol-toml 1.9.1) audited 10-13 — shell-quote 1.12's new ops left extractOutputRedirections blind to &> >| <> targets (decisions unchanged); capture restored in fix/shell-quote-1.12-redirect-ops
+description: shell-quote 1.12 ops blinded extractOutputRedirections to &> >| <> targets; capture restored
 type: project
 ---
 
 #296 (12 production deps) landed on main 2026-10-13 (`1a077be5`), next to #295
 (dev batch, see [[dependabot-bumps-2026-10-06-audited]]). Audited the same day by
 diffing the old and new trees in `~/.bun/install/cache/<pkg>@<ver>@@@1/`. No
-code change was required.
+code change was required. Versions in the batch: mcp 1.32.1, marked 18.1, execa 10.1, p-map 7.1,
+firecrawl 4.46, google-auth 11.2, smol-toml 1.9.1.
 
-- **shell-quote 1.11 → 1.12 — the one to watch.** `parse()` now emits `&>`,
+**Why:** **shell-quote 1.11 → 1.12 — the one to watch.** `parse()` now emits `&>`,
   `&>>`, `>|`, `<>`, `>(`, `<<`, `<<-`, `;&`, `;;&` as ONE op (before: `&`+`>`,
   `>`+`|`, `<`+`<`…). `handleRedirection` in `src/platform/bash/commands.ts`
   knows only `>`, `>>`, `>&`, so `extractOutputRedirections` no longer captures
@@ -44,7 +45,7 @@ code change was required.
   types; unbalanced-paren link defs now render as text), execa, p-map, smol-toml,
   google-auth (build/ byte-identical), firecrawl.
 
-**Recipe — replay a dep bump over the corpus:** a scratch `*.test.ts` that does
+**How to apply:** **Recipe — replay a dep bump over the corpus:** a scratch `*.test.ts` that does
 `mock.module('shell-quote', () => require('<cache>/shell-quote@OLD@@@1/index.js'))`
 under an env flag and imports `src/` by absolute path, run once per arm, diff the
 JSONL. Placeholders (`__NEW_LINE_<salt>__`, `__HEREDOC_0_<salt>__`) leak into

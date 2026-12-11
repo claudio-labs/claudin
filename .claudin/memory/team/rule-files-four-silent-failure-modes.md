@@ -1,6 +1,6 @@
 ---
 name: rule-files-four-silent-failure-modes
-description: A .claudin/rules/ file can be silently inert, silently unconditional, carry wrong facts inside a fenced block, or be a curated map whose structure drifts under a green verify:rules; all four look identical to a working rule at runtime (2026-08-07, shipped and audited 2026-08-17)
+description: "A .claudin/rules/ file can fail silently four ways: inert, unconditional, wrong fenced facts, drift"
 type: project
 ---
 
@@ -9,6 +9,14 @@ schema on the frontmatter, no glob check, no existence check on cited paths.
 Four failure modes follow, and none produces any runtime signal. Classes A and B
 were found on 2026-08-07 and are the two a checker can catch; C and D were found
 on 2026-08-17 and are described further down, after the tooling built for A/B.
+
+**Why:** the only telemetry on that path is
+`claude_rules_md_permission_error`, EACCES only.
+
+**How to apply:** three surfaces now exist, all over `src/memory/instructions/rulesLint.ts` —
+`bun run verify:rules` (CI + `/pre-pr`, hard-fails both classes), a `/doctor`
+line under "Context Usage Warnings", and `/refresh-rules` for the semantic half
+no checker can see. Two things learned building it, worth keeping:
 
 **Class A — inert.** `parseFrontmatterPaths` (`src/memory/instructions/claudemd.ts`) hands
 patterns to `ignore().add(...)` — the *gitignore* library, not a glob matcher.
@@ -20,14 +28,6 @@ A rule authored with `globs:` (the Cursor convention, common enough that
 `/create` carries a migration note) gets no patterns, falls into the
 unconditional lane, and loads into **every session, every turn**. One wrong
 frontmatter key turns a scoped rule into a permanent context tax, invisibly.
-
-**Why:** the only telemetry on that path is
-`claude_rules_md_permission_error`, EACCES only.
-
-**How to apply:** three surfaces now exist, all over `src/memory/instructions/rulesLint.ts` —
-`bun run verify:rules` (CI + `/pre-pr`, hard-fails both classes), a `/doctor`
-line under "Context Usage Warnings", and `/refresh-rules` for the semantic half
-no checker can see. Two things learned building it, worth keeping:
 
 - **Prose-path checking needs a project anchor or it is pure noise.** The first
   version reported 15 findings, ~13 of them false: npm specifiers

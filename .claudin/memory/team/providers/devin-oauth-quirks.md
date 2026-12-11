@@ -1,13 +1,37 @@
 ---
-name: Devin OAuth + chat wire quirks (auth endpoint, token prefix, tier-gated models, top-level proto gate)
-description: Non-obvious gotchas porting Devin to claudin — wrong-endpoint exchange, devin-session-token$ prefix for codeium Basic auth, chat_model_uid tier-gating, and the GetChatMessage top-level field set (f2/f15/f20/f21) that Cognition gates on. Its 06-06 "f31 is cosmetic" verdict was re-implicated by the 06-12 clean-window A/B (devin-port-works-quota-blocker).
+name: devin-oauth-quirks
+description: "Devin port gotchas: token endpoint, `devin-session-token$` prefix, tier-gated f21, top-level fields"
 type: project
 ---
 
 Verified by side-by-side mitm capture of `chisel` (Devin CLI v2026.5.26-5)
 vs claudin in the same session, 2026-06-05
-(`/tmp/devin-re/mitm/clean.mitm`). All three were reasoned around for
+(`/tmp/devin-re/mitm/clean.mitm`).
+
+**Why:** All three were reasoned around for
 hours before the captures pinned them.
+
+**How to apply:** When porting any Cognition CLI:
+
+1. ALWAYS mitm-capture the real CLI BEFORE reverse-engineering from
+   sibling CLIs. Windsurf shares the codeium backend but Devin has
+   its own auth endpoint AND its own server-side model resolution.
+2. When debugging PKCE 401s: verify endpoint URL matches the trace
+   EXACTLY, then `SHA256(verifier) == challenge`, THEN headers/transport.
+3. When debugging chat 403 permission_denied / "internal error":
+   diff the top-level proto fields claudin sends vs what chisel sends.
+   Server-side gating on optional fields is a common failure mode —
+   the safe default is to send EVERY field chisel sends, and to
+   capture chisel + your-client in the same mitm so the diff is
+   byte-comparable (REQUIRES HTTPS_PROXY+NODE_EXTRA_CA_CERTS+
+   SSL_CERT_FILE env exported in YOUR shell before launching your
+   client — otherwise your client bypasses the proxy and you debug
+   blind against chisel alone).
+4. Decoding chisel's gzipped Connect-protocol frames: strip the 5-byte
+   prefix (1 flag byte + 4 length bytes), gunzip if flag bit 0 set,
+   then walk proto fields. Working python recipe was developed at
+   `/tmp/walk3.py` / `/tmp/extract_field.py` during the 2026-06-05
+   session.
 
 ## 1. PKCE code → token exchange endpoint
 
@@ -170,25 +194,3 @@ quirk. Server tolerates it. Do not chase this if you see it in a log.
   IS the problem (tier-gated), the field is required.
 - Chisel doubling the `devin-session-token$` prefix on its own retries
   (see "Red herring" above).
-
-## How to apply when porting any Cognition CLI
-
-1. ALWAYS mitm-capture the real CLI BEFORE reverse-engineering from
-   sibling CLIs. Windsurf shares the codeium backend but Devin has
-   its own auth endpoint AND its own server-side model resolution.
-2. When debugging PKCE 401s: verify endpoint URL matches the trace
-   EXACTLY, then `SHA256(verifier) == challenge`, THEN headers/transport.
-3. When debugging chat 403 permission_denied / "internal error":
-   diff the top-level proto fields claudin sends vs what chisel sends.
-   Server-side gating on optional fields is a common failure mode —
-   the safe default is to send EVERY field chisel sends, and to
-   capture chisel + your-client in the same mitm so the diff is
-   byte-comparable (REQUIRES HTTPS_PROXY+NODE_EXTRA_CA_CERTS+
-   SSL_CERT_FILE env exported in YOUR shell before launching your
-   client — otherwise your client bypasses the proxy and you debug
-   blind against chisel alone).
-4. Decoding chisel's gzipped Connect-protocol frames: strip the 5-byte
-   prefix (1 flag byte + 4 length bytes), gunzip if flag bit 0 set,
-   then walk proto fields. Working python recipe was developed at
-   `/tmp/walk3.py` / `/tmp/extract_field.py` during the 2026-06-05
-   session.

@@ -1,6 +1,6 @@
 ---
 name: opencode-integration-protocols-dropped
-description: Four integration protocols opencode has and Claudin does not — phone push with pairing, an out-of-process plugin RPC, a PTY daemon, an ssh-askpass relay — REJECTED 2026-11-28 with the reason for each; ACP (dropped 11-12) has grown since and would now cost more
+description: Four opencode protocols (phone push, plugin RPC, PTY daemon, ssh-askpass) rejected 2026-11-28
 type: project
 scope: platform, plugins, sessions, vcs
 impact: rejected

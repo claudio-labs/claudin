@@ -1,13 +1,13 @@
 ---
 name: dependabot-bumps-2026-12-08-audited
-description: Dependabot #388/#389/#390 (2026-12-08) — SDK 1.17 builds APIError.message from the API's message, so the Codex refusal and overloaded_error checks read the body now; knip 6.51 found 8 real dead exports; cross-spawn 8 throws synchronously on Windows (execFileNoThrow catches it), @types/cross-spawn gone
+description: "2026-12-08: SDK 1.17 APIError.message holds the API's message; Codex/overloaded checks read the body"
 type: project
 ---
 
 Merged in order #388 → #390 → #389, each with main merged in (no force-push)
 and CI green before the next.
 
-- **@anthropic-ai/sdk 1.14 → 1.17 (#389) — code.** 1.17 builds
+**Why:** **@anthropic-ai/sdk 1.14 → 1.17 (#389) — code.** 1.17 builds
   `APIError.message` as `<status> <body.error.message> (error_code, request_id,
   path, type …)` instead of `JSON.stringify(body)`, and adds `apiMessage`,
   `type`, `errorCode`, `details`. Every check that searched the message for
@@ -40,7 +40,7 @@ and CI green before the next.
   imports it), undici 8.14.1 (security fixes), AWS SDK 3.1184, firecrawl 4.58,
   marked 18.4, lru-cache, sharp: fixes only.
 
-**Traps:** after merging main into a dependabot branch, install with
+**How to apply:** **Traps:** after merging main into a dependabot branch, install with
 `bun install --force` — an incremental install left `https-proxy-agent` without
 its default export and every provider test file failed to load (team bug
 `incremental-bun-install-misses-nested-deps`). Resolve a `bun.lock` conflict hunk

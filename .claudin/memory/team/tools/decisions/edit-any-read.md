@@ -1,6 +1,6 @@
 ---
 name: edit-any-read
-description: Edit takes Patch's in-place read rule since 2026-10-12 - any read authorizes it, a never-read file is edited when old_string occurs exactly once (result says unread); partial-view, stale and coverage refusals, served regions and the call() staleness throw deleted, no killswitch
+description: "Edit follows Patch since 2026-10-12: any read authorizes it, a unique old_string edits unread files"
 type: project
 scope: tools/FileEditTool
 impact: functional

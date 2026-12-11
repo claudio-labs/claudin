@@ -1,6 +1,6 @@
 ---
 name: websocket-sites-latent-bugs
-description: Latent bugs the 2026-10-17 coverage suites pinned as-is (not fixed) in the five WebSocket sites — sessions retry limits never apply, reconnect race, relay 502 gaps, headless double backoff, MCP double onclose, direct connect frame loss; plus Codex models calling Agent with no args
+description: Latent bugs the 2026-10-17 coverage suites pinned in five WebSocket sites, left open (#308)
 type: project
 paths:
   - "src/platform/remote/SessionsWebSocket.ts"
@@ -11,7 +11,7 @@ paths:
   - "src/platform/server/directConnectManager.ts"
 ---
 
-Found while covering each file to ≥70% before moving its socket to `openWebSocket`
+**Symptom:** Found while covering each file to ≥70% before moving its socket to `openWebSocket`
 (#308, merged 2026-10-17). The suites pin today's behavior, so
 fixing one means changing its test on purpose, in its own `fix(…)` commit.
 
@@ -57,3 +57,11 @@ fixing one means changing its test on purpose, in its own `fix(…)` commit.
 Fixed in the same branch, so not here: the headless replay on Node (`ws.upgradeReq`, gone
 in ws 8), MCP `start()` hanging on a socket that closes before opening, and the MCP Node
 constructor listeners that were never removed.
+
+**Where:** none recorded.
+
+**Repro:** none recorded.
+
+**Status:** none recorded.
+
+**Why not fixed:** none recorded.

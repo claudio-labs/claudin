@@ -1,6 +1,6 @@
 ---
-name: mitmproxy recipe that works against Rust agent CLIs
-description: SSL_CERT_FILE + NODE_EXTRA_CA_CERTS + REQUESTS_CA_BUNDLE combined-bundle trick that successfully intercepts the Devin Rust binary's TLS traffic
+name: mitmproxy-rust-binary-recipe
+description: "Intercept a Rust agent CLI's TLS with mitmproxy: SSL_CERT_FILE plus two sibling vars, one CA bundle"
 type: reference
 ---
 

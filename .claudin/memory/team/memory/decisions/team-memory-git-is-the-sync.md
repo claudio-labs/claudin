@@ -1,6 +1,6 @@
 ---
 name: team-memory-git-is-the-sync
-description: 2026-09-21 — the server-mediated team-memory sync and the per-turn LLM memory recall were deleted; git is the sync, `paths:` on a memory is the on-demand loader, the team dir gained decisions/ bugs/ docs/ and a blocking secret guard
+description: "Team memory sync is git, not a server; per-turn LLM recall deleted; paths: loads on demand"
 type: project
 scope: memory
 impact: structural

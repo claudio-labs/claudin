@@ -1,6 +1,6 @@
 ---
 name: cc-2-1-323-commands-port
-description: The 2026-11-13 Claude Code 2.1.323 tools/commands analysis — /fork, /subtask, /autocompact and /recap built CC-like on feat/fork-autocompact-recap, the user's four choices (both fork names, no 150k gate, recap keeps the fast-model generator, per-model global window), the review round's fixes, and every candidate dropped with its reason
+description: CC 2.1.323 port takes only /fork, /subtask, /autocompact and /recap (2026-11-13), all user-typed
 type: project
 scope: commands, agent/fork, compact, away summary
 impact: functional
@@ -43,7 +43,18 @@ code points.
   runtime string keeps `[1m]`, which changes the window), and one launcher for the three
   background-agent spawns (fork, background skill, Agent tool), a follow-up.
 
-**Rejected or dropped in the same analysis** (filtered against decisions/ first):
+**Why:** none recorded.
+
+**What changes for a teammate:**
+- A later capture that shows CC's recap fork on the main model, or a typed fork without a size
+  gate, is not a parity gap. Both were chosen above.
+- Two coding gotchas from this branch live in the rules: command output is markdown, so
+  `\<directive\>` (ink-tui.md §12), and `bun test` writes the real user settings.json
+  (testing.md, the ambient-settings paragraph).
+- `/autocompact auto` removes the model's entry, and `modelSettings` too when it ends up empty,
+  so no `{}` is left behind (live check on 11-13).
+
+**Rejected:** rejected or dropped in the same analysis (filtered against decisions/ first):
 - `/context all`: in CC it only expands sections that fullscreen collapses, and Claudin's
   `/context` collapses nothing.
 - WrapUp: one tool call every turn means tokens every turn. ProposeGoal, EndConversation and
@@ -57,15 +68,6 @@ code points.
 - Dropped as already decided: `/advisor`, `/keybindings`, LSP built-ins, `/brief` with the
   push/send tools, `/background` `/stop` `/daemon` `/peers`, `/version`, and everything tied to
   cloud or an Anthropic account.
-
-**What changes for a teammate:**
-- A later capture that shows CC's recap fork on the main model, or a typed fork without a size
-  gate, is not a parity gap. Both were chosen above.
-- Two coding gotchas from this branch live in the rules: command output is markdown, so
-  `\<directive\>` (ink-tui.md §12), and `bun test` writes the real user settings.json
-  (testing.md, the ambient-settings paragraph).
-- `/autocompact auto` removes the model's entry, and `modelSettings` too when it ends up empty,
-  so no `{}` is left behind (live check on 11-13).
 
 **Evidence:** plan `.claudin/plans/deep-chasing-coral.md`. CC behavior was read from chunks
 pulled out of the 2.1.323 binary (method in [[claude-code-2.1.284-wire-diff]]). Live check on

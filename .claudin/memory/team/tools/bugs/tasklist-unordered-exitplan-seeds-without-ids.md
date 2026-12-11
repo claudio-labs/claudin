@@ -1,6 +1,6 @@
 ---
 name: tasklist-unordered-exitplan-seeds-without-ids
-description: TaskList printed tasks in readdir order (#13, #7, #8, #2…) and ExitPlanMode named no task ids while TaskUpdate is deferred — both FIXED in #329 (sorted; ids + direct call by default); the "-p seeds tasks with TaskUpdate absent" item filed beside them was never a bug
+description: TaskList printed tasks in readdir order and ExitPlanMode named no task ids — both FIXED in #329
 type: project
 paths:
   - "src/agent/tasks/tasks.ts"
@@ -29,6 +29,8 @@ seeded task and the direct TaskUpdate call by default (`CLAUDIN_PLAN_TASK_IDS=0`
 On Opus 5.5 that took the ToolSearch + TaskList pair after an approval from 3/5 sessions to
 0/5 ([[census-10-30-tool-levers]]). The census found it
 ([[census-2026-10-30-cache-tools-context]]).
+
+**Why not fixed:** fixed — see Status.
 
 **Not a bug, though filed here on 10-30:** "in `-p` without `CLAUDIN_ENABLE_TASKS=1` an approval
 seeds tasks and points at a TaskUpdate the session lacks". `seedTasksFromPlan` has returned early

@@ -1,6 +1,6 @@
 ---
 name: extract-memories-haiku-rejected
-description: Background memory extraction stays a fork on the session's model — a fresh Haiku 5.5 agent cost 92–94% less per extraction but was judged not worth it on 2026-10-10; CLAUDIN_EXTRACT_MEMORIES_MODEL stays opt-in, the bench stays
+description: Memory extraction stays a fork on the session's model; fresh Haiku 5.5 cut cost 92–94%, not worth it
 type: project
 scope: src/memory/extract/extractMemories.ts
 impact: rejected

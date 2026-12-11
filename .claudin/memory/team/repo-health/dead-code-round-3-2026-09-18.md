@@ -1,6 +1,6 @@
 ---
 name: dead-code-round-3-2026-09-18
-description: Third dead-code round — 14 commits, −7.7k lines; the knip production gate that now runs in CI, the three inventory claims that were WRONG, and what the round deliberately left standing
+description: "Dead-code round 3 (14 commits, -7.7k lines): knip prod gate in CI; three inventory claims wrong"
 type: project
 ---
 
@@ -11,7 +11,7 @@ groups A, D and the new E are done; B is untouched by choice.
 
 ## The gate landed first, and it works
 
-`deadcode:prod` (`knip --production --include files`) now exists and **both**
+**Why:** `deadcode:prod` (`knip --production --include files`) now exists and **both**
 knip gates run in `pr-checks.yml`, where neither ran before. What made it real
 was the production `!` suffixes in `knip.json`: without them production mode
 keeps no entry, negates every project pattern, analyzes **zero** files and
@@ -76,7 +76,7 @@ Pending is not concluded. Every documented user-facing killswitch stays.
 
 ## Method notes
 
-- `bun test --update-snapshots` was needed once: deleting `EmergencyTip.tsx`
+**How to apply:** `bun test --update-snapshots` was needed once: deleting `EmergencyTip.tsx`
   removed the last site of `top-of-feed-tip`, one of the two hyphenated
   gate keys, so the flag-resolution table moved. Same class as
   `checkRepoForRemoteAccess` in round 2 — a deletion that moves that snapshot is

@@ -1,6 +1,6 @@
 ---
-name: Appended <system-reminder> nudges benched at zero adoption
-description: SERIAL_READ_NUDGE was killed on merit (adoption 0); prefer removing structural friction over persuading the model, and land new nudges flag-OFF as bench instrumentation
+name: tool-result-nudges-benched-zero-adoption
+description: "Appended system-reminder nudges got zero adoption: remove friction instead, land new nudges flag-OFF"
 type: feedback
 ---
 

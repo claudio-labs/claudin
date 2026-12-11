@@ -1,6 +1,6 @@
 ---
-name: isolation:worktree break-and-restore agents leak edits into the shared main checkout
-description: parallel worktree review agents that mutate source (break-and-restore) can write to the real src/ via bun-test path canonicalization; their in-worktree restore does NOT revert main — verify git diff HEAD on the main tree afterward
+name: worktree-agent-edits-leak-to-main-checkout
+description: Break-and-restore worktree agents leak edits into the main checkout; check git diff HEAD there after
 type: feedback
 ---
 

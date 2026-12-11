@@ -1,6 +1,6 @@
 ---
 name: dev-tooling-token-roadmap
-description: Ranked roadmap for the next dev-loop token savings (Grep budget, git diff wrapper, Read re-read dedup, redirect coverage, build wrapper), backed by a 2026-08-04 transcript measurement
+description: Ranked roadmap of the next dev-loop token savings, backed by a 2026-08-04 transcript measurement
 type: project
 ---
 

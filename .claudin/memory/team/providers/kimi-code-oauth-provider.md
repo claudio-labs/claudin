@@ -1,6 +1,6 @@
 ---
-name: Kimi Code OAuth provider (device-flow), wire-format doc, CLI-impersonation decision
-description: feat/kimi-code-oauth-provider adds Moonshot Kimi Code as an OAuth device-flow provider mirroring xAI; RE wire-format lives in docs/tech/kimi-code/
+name: kimi-code-oauth-provider
+description: Kimi Code is an OAuth device-flow provider mirroring xAI; wire format in docs/tech/kimi-code/
 type: project
 ---
 

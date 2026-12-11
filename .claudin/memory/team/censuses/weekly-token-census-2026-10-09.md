@@ -1,12 +1,20 @@
 ---
 name: weekly-token-census-2026-10-09
-description: Census 2026-10-02..09 ($2,783, 13.3k calls, writes 39%) — #273 causes gone; sub-agent 5m-TTL expiries behind foreground sleep/break-probe waits $592; 4k relief clips rewrite ~800k prefixes ($142 + follow-on turn floors $68); 1M still never compacts (trigger 967k)
+description: "Census 10-02..09 ($2,783): sub-agent 5m-TTL expiries $592; 4k relief clips rewrite ~800k prefixes"
 type: project
+expires: 2026-12-08
 ---
 
 Census of 2026-10-02 → 10-09 (`session-census.ts --since=2026-10-02`, `lookback-miss-census.ts
 --since=7 --verbose`, three read-only forensic agents). $2,783 = writes $1,091 (39%, vs ~13-19% in
-September) + reads $1,373 + output $319. ed9c2e1c (clean-base rewrite, 202 sub-agents) = $2,128.
+September) + reads $1,373 + output $319. ed9c2e1c (clean-base rewrite, 202 sub-agents) = $2,128. The window held 13.3k calls.
+
+**Why:** the rewrite share doubled in one week. Every dollar of it was relief clips or
+waits that outlived the TTL, not prompt bytes.
+
+**How to apply:** scale the relief minimum to the prefix size before touching anything else,
+and keep sub-agent waits under the TTL. [[weekly-token-census-2026-09-20]]
+[[turn-opening-full-prefix-rewrites]]
 
 **No #273 cause recurred.** The other main-thread sessions (on `main`) had zero full rewrites. In
 ed9c2e1c, the `[Cache:]` line carries the "server dropped N thinking blocks" label, so the
@@ -40,10 +48,3 @@ peaked at 957k (avg 611k) with zero compactions, and "relief starved" never esca
 [[relief-starved-compacts-keepalive-default]]. The 3 "mutations" turned out to be
 `extract_memories` fork clips, which landed in main's clipped set. Both census scripts were fixed
 the same day.
-
-**Why:** the rewrite share doubled in one week. Every dollar of it was relief clips or
-waits that outlived the TTL, not prompt bytes.
-
-**How to apply:** scale the relief minimum to the prefix size before touching anything else,
-and keep sub-agent waits under the TTL. [[weekly-token-census-2026-09-20]]
-[[turn-opening-full-prefix-rewrites]]

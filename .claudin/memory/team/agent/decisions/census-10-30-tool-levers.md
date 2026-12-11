@@ -1,12 +1,12 @@
 ---
 name: census-10-30-tool-levers
-description: Since 2026-10-30 (#329) the plan approval names the seeded task ids and the direct TaskUpdate call (CLAUDIN_PLAN_TASK_IDS=0 reverts), and Bash's "only reads or searches files" note is off in advise mode (CLAUDIN_FILE_TOOLS_NOTE=1 restores); adopting leftover processes and reading short prose whole stay off — 4-arm A/Bs on Sonnet 5.5 and Opus 5.5
+description: Plan approval names seeded task ids and Bash's file-reads note is off (#329, 2026-10-30)
 type: project
 scope: src/tools/ExitPlanModeTool/ExitPlanModeV2Tool.ts, src/tools/BashTool/redirectLanes.ts
 impact: functional
 ---
 
-**Decision (user, 2026-10-30, after both A/Bs, for every model):**
+**Decision:** (user, 2026-10-30, after both A/Bs, for every model):
 - **On by default:** the plan approval lists the seeded tasks as `#id subject`, and while
   TaskUpdate is deferred it spells out the direct call. `CLAUDIN_PLAN_TASK_IDS=0` goes back to
   the count alone.
@@ -36,7 +36,7 @@ sessions per model passed every hidden test.
 - **Prose:** no headroom on either model. The fixture's docs were outlined in at most 1/5 base
   sessions, because both models read them in ranges.
 
-**Shipped unconditionally on the same branch:**
+**What changes for a teammate:** Shipped unconditionally on the same branch:
 - TaskList lists tasks in id order.
 - The read lane takes `~` and a loop over literal ranges into `sed`.
 - A pivoted diff read through Bash names `| cat` and `-- <path>`, never the Git tool. The main
@@ -45,6 +45,16 @@ sessions per model passed every hidden test.
 - Commands run with job control off (`set +m`). The shell snapshot was replaying
   `set -o monitor`.
 - `-p` does not wait for an adopted task (`holdsHeadlessExit`).
+
+**Rejected:** none recorded.
+
+**Evidence:**
+- Reports: `/tmp/tool-gaps-ab/20261030-172617/report.md` (Sonnet) and
+  `/tmp/tool-gaps-ab/20261030-182253/report.md` (Opus). `/tmp` does not survive a reboot.
+- Two pre-registered gates count the wrong thing. The tasks gate counts a TaskStop load that
+  takes TaskUpdate along. The diff gate counts the `| cat` the new wording asks for. The report
+  prints a diagnostics section beside the gates.
+- Probes: `scripts/migrations/probes/censusGaps.json`, 33, all red.
 
 **Reopen it when:** a fixture shows the headroom the prose lever lacked (auto-outlined notes,
 sub-agents asking for outlines), or a session needs a server stopped without the prompt saying
@@ -55,11 +65,3 @@ Field evidence so far, below any gate (user kept it off, 2026-11-26): in 11-22..
 markdown files of 175–211 lines were auto-outlined in sub-agents and then read whole — two plan
 files and `src/agent/cache/README.md` ([[census-2026-11-26-cache-clean-explore-caps]]), 3 calls in
 3,903.
-
-**Evidence:**
-- Reports: `/tmp/tool-gaps-ab/20261030-172617/report.md` (Sonnet) and
-  `/tmp/tool-gaps-ab/20261030-182253/report.md` (Opus). `/tmp` does not survive a reboot.
-- Two pre-registered gates count the wrong thing. The tasks gate counts a TaskStop load that
-  takes TaskUpdate along. The diff gate counts the `| cat` the new wording asks for. The report
-  prints a diagnostics section beside the gates.
-- Probes: `scripts/migrations/probes/censusGaps.json`, 33, all red.

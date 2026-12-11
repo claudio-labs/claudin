@@ -1,14 +1,16 @@
 ---
-name: /create bundled skill (commit 28eacc0c)
-description: bundled /create teaches skill/rule/agent/hook/plugin authoring in .claudin; cite the COMMIT, not "#98" — that number is a different PR on GitHub
+name: create-skill-bundled-pr
+description: Bundled /create skill teaches skill/rule/agent/hook/plugin authoring; cite the commit, not "#98"
 type: project
 ---
 
 Commit `28eacc0c` (branch `feat/create-skill`, 2026-07-03) adds a bundled `/create` skill (`src/skills/bundled/create.ts`) that teaches the model to create/refine skills, rules, and custom agents in `.claudin/` (project) and `~/.claudin/` (global). Replaces the recommendation to install `skill-creator@claude-plugins-official` in `/init`.
 
-**Its `(#98)` suffix is NOT a GitHub number.** That PR was opened on the retired
+**Why:** its `(#98)` suffix is NOT a GitHub number. That PR was opened on the retired
 `git.viudescloud.uk` remote, whose numbering is independent — GitHub's own #98 is
-an unrelated bash-filter fix opened 2026-08-15. Every PR reference in a commit
+an unrelated bash-filter fix opened 2026-08-15.
+
+**How to apply:** every PR reference in a commit
 message from before the GitHub move has the same problem, so resolve one by
 commit SHA rather than by asking `gh` for the number.
 

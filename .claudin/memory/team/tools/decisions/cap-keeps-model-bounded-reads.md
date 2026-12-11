@@ -1,6 +1,6 @@
 ---
 name: cap-keeps-model-bounded-reads
-description: Since PR #252 (2026-09-25) the Bash floor cap leaves whole a read whose command declares its own line bound (sed -n A,Bp, head -N, grep … | head -N) when bound and output are ≤150 lines — ON by default, CLAUDIN_CAP_KEEP_BOUNDED=0; validated by corpus replay + tests, no paid bench
+description: Since PR #252 (2026-09-25) the Bash cap leaves whole a read bounded by its own command (≤150 lines)
 type: project
 scope: src/tools/shared/outputFilter/Bash/lineBound.ts, floor.ts, index.ts
 impact: functional

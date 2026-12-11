@@ -1,6 +1,6 @@
 ---
 name: codex-model-list-per-account
-description: Since 2026-11-24 the Codex backend's model list, windows, effort levels and default effort come from the account's own GET /backend-api/codex/models, with Codex CLI 0.172's bundled catalog as the fallback snapshot; gpt-6.x rows and the GPT-5+ effort fallback for the other providers
+description: Codex model list, windows and effort come from the account's own /codex/models; 0.172 as fallback
 type: project
 scope: providers/model/codexModelCatalog
 impact: functional

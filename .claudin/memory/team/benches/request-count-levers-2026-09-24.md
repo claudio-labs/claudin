@@ -1,7 +1,8 @@
 ---
 name: request-count-levers-2026-09-24
-description: The "fewer API requests per session" work (2026-09-24/25, branches perf/request-count-levers and perf/request-count-round-4), four A/B rounds — where requests go (bench + real corpus census); chains, one Patch, one-call commit (N=10, no), Read globs and Grep bodies PARKED off; read-only path globs PROMOTED (#249); round 4's Patch/Edit `then` and path-keeping cap PROMOTED 2026-09-25 (#250); the sub-agent audit bench and its validity gate; plus the harness facts the trace found
+description: "Fewer-requests A/B, four rounds: read-only globs, Patch/Edit `then`, path cap promoted; rest parked"
 type: project
+expires: 2026-11-24
 paths:
   - "src/agent/tools/StreamingToolExecutor.ts"
   - "src/agent/tools/toolOrchestration.ts"
@@ -14,11 +15,22 @@ paths:
   - "scripts/bench/ab/subagent-audit-ab.ts"
 ---
 
-**Context.** Once the batch Read tied Claude Code on API calls (17 each, run
+The 2026-09-24/25 work on branches perf/request-count-levers and perf/request-count-round-4 ended with read-only path globs PROMOTED (#249), round 4's Patch/Edit `then` and path-keeping cap PROMOTED 2026-09-25 (#250), and chains, one Patch, one-call commit (N=10, no), Read globs and Grep bodies PARKED off.
+
+**Why:** Context. Once the batch Read tied Claude Code on API calls (17 each, run
 `-231111`, [[cat-read-and-batch-read-ab-2026-09-24]]), the user asked for more
 levers of that kind. One request = one model response, and calls in one response
 already share it, so only merging *sequential* turns saves anything. The session plan
 was local and is since deleted.
+
+**How to apply:** To resume, the notes in `steeringToggles.ts` and `readGlobs.ts` say what
+each parked lever needs first:
+- chains: a capability rather than a sentence;
+- one Patch: a hunk miss that can be fixed without re-sending the patch;
+- the sub-agent note: a fixture whose base arm serializes;
+- the one-call commit: a rerun at N≥10, since its arm's noise hid the effect;
+- Read globs: a first call that can be the glob Read, e.g. with the project's
+  file list already in context.
 
 **Where the requests go.** Both tools are committed:
 `scripts/bench/ab/turn-taxonomy.ts <stamp> <arms>` for a bench run, and
@@ -113,15 +125,6 @@ sessions 18/18 with one commit.
   `CLAUDIN_READONLY_GLOBS=0` to measure the old verdict.
 - **Proof:** `read-credit-e2e.ts` (43 checks), `response-chain-e2e.ts` (74), and
   `scripts/migrations/probes/requestLevers2.json` (134 probes, all red).
-
-**How to resume.** The notes in `steeringToggles.ts` and `readGlobs.ts` say what
-each parked lever needs first:
-- chains: a capability rather than a sentence;
-- one Patch: a hunk miss that can be fixed without re-sending the patch;
-- the sub-agent note: a fixture whose base arm serializes;
-- the one-call commit: a rerun at N≥10, since its arm's noise hid the effect;
-- Read globs: a first call that can be the glob Read, e.g. with the project's
-  file list already in context.
 
 Across both rounds, prompt text moved no call count, which matches
 [[tool-result-nudges-benched-zero-adoption]]. The batch Read cut calls because

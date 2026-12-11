@@ -1,6 +1,6 @@
 ---
-name: Launcher jemalloc LD_PRELOAD leaked to all child processes
-description: bin/claudin heap-bump re-exec injects LD_PRELOAD=jemalloc; before 2026-06-11 fix it leaked to every spawned child — Chromium browsers segfault under it, silently breaking OAuth browser opening on Linux
+name: launcher-jemalloc-ld-preload-leak
+description: bin/claudin's jemalloc LD_PRELOAD leaked to children; Chromium segfaults broke OAuth browser opening
 type: project
 ---
 

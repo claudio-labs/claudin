@@ -1,16 +1,23 @@
 ---
 name: tool-cache-permission-census-2026-10-19
-description: Census A=10-12..15 vs B=10-16..19 (first window on 1.1.45/46) — $1,488→$596, uncached tail $234→$0, 10-15 expected-zeros hold; Git 5.7%; relief stubbed 30-s-old patch inputs; sideQuery spend (auto-mode classifier) was in no cost counter; permission decisions unpersisted — all four fixed in PR 312
+description: "Census A=10-12..15 vs B=10-16..19: cost $1,488→$596, uncached tail $234→$0; four fixes in PR #312"
 type: project
+expires: 2026-12-23
 ---
 
-Windows are local days (UTC−3): A = 10-12T03Z..10-16T03Z, B = 10-16T03Z..10-20T03Z.
+**Why:** Windows are local days (UTC−3): A = 10-12T03Z..10-16T03Z, B = 10-16T03Z..10-20T03Z.
 Method: one scratchpad walk (dedupe message.id / tool_use.id, main files first,
 windows by record timestamp, `-tmp*` split out), plus `lookback-miss-census.ts
 --since=4 --verbose`. At the time, `session-census.ts` filtered FILES by mtime,
 not calls by time, so its per-project totals included pre-window calls
 (81744358 showed $288 for "since 10-16"; in the window it was $17). Fixed on
-the branch.
+the branch. B is the first window on builds 1.1.45 and 1.1.46.
+
+**How to apply:** the next census runs `session-census.ts`, whose "spend by
+source" and "permission decisions" sections only fill from a build with this
+branch. Count the classifier's share before deciding its model. Count
+placeholder echoes per relief clip (expected 0) and gh-checks errors (expected
+0). Related: [[tool-error-census-2026-10-15]], [[cache-break-census-2026-10-15]].
 
 **A → B:** real cost $1,488 → $596 (7,646 → 3,516 calls). Uncached input $234 →
 $0.03 (#302). Rewrites 28/$84 → 12/$26. Sub-agents $155 → $46, with no sub-agent
@@ -93,9 +100,3 @@ crash.
 - `api_error` retries: 5 in B, 9 in A. All recovered on attempt 1. The record's
   `error.type: null` is the SDK's (`type ?? null` when the body has no
   `error.type`).
-
-**How to apply:** the next census runs `session-census.ts`, whose "spend by
-source" and "permission decisions" sections only fill from a build with this
-branch. Count the classifier's share before deciding its model. Count
-placeholder echoes per relief clip (expected 0) and gh-checks errors (expected
-0). Related: [[tool-error-census-2026-10-15]], [[cache-break-census-2026-10-15]].

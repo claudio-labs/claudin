@@ -1,15 +1,23 @@
 ---
 name: tool-error-census-2026-10-15
-description: Tool error census 2026-10-08..15 — real traffic 14,878 calls / 333 errors (2.2%); Edit/Write/Patch read-gate refusals ~0 on 1.1.44; 8 harness causes (~58 errors/wk) fixed on fix/tool-error-census-2026-10-15 - classifier API refusal, MCP 2020-12 schemas, clip-stub echo, Git --format split and no-upstream, Read file_paths of one, agent notifications held to turn end, TaskOutput after eviction
+description: "Tool errors 10-08..15: 333 of 14,878 calls (2.2%); classifier, MCP schema, clip-stub causes fixed"
 type: project
+expires: 2026-12-14
 ---
 
-Paired tool_use↔tool_result over every transcript modified since 2026-10-08,
+**Why:** Paired tool_use↔tool_result over every transcript modified since 2026-10-08,
 deduped by tool_use id, `-tmp*` bench projects split out (`census.ts`,
 `buckets.ts`, `detail.ts`, and a reviewer's `audit/*.ts`, in that session's
 scratchpad — rebuild rather than hunt). Real: **14,878 calls, 333 errors
 (2.2%)**; bench 2,156/127. Top: Bash 72/3977 (mostly real command failures),
-Git 53/808, playwright MCP ~75 (page selectors), ExitPlanMode 28 (rejections).
+Git 53/808, playwright MCP ~75 (page selectors), ExitPlanMode 28 (rejections). The 8 harness causes were ~58 errors/wk.
+
+**How to apply:** re-run the census a week after the merge. Expect 0
+"unparseable (stop_reason=refusal" denials (they become prompts), 0 "Failed to
+compile JSON schema", 0 "missing Begin/End" from a stub, 0 "Too small …
+file_paths", 0 no-upstream Git errors, TaskOutput not-found ≈ 0. Related:
+[[edit-write-error-census-2026-10-12]], [[devtool-error-census-2026-10-11]],
+[[tool-error-census-2026-09-20]].
 
 **#292 verified:** after 1.1.44 was installed (10-13 23:14Z) Edit/Write/Patch
 had no read-gate refusal except one 27 s after the install, in a session
@@ -81,10 +89,3 @@ started before it (`toolu_018EgrqsmhArZS5kNYqxv2h3`).
   text. The block now resolves in `decideClassifierBlock` (`denial.ts`), typed
   ask | deny; `denial.types.test.ts` makes widening it a tsc error.
 - Probes: `subagentBackgroundInline.json`, `classifierBlockDecision.json`.
-
-**How to apply:** re-run the census a week after the merge. Expect 0
-"unparseable (stop_reason=refusal" denials (they become prompts), 0 "Failed to
-compile JSON schema", 0 "missing Begin/End" from a stub, 0 "Too small …
-file_paths", 0 no-upstream Git errors, TaskOutput not-found ≈ 0. Related:
-[[edit-write-error-census-2026-10-12]], [[devtool-error-census-2026-10-11]],
-[[tool-error-census-2026-09-20]].

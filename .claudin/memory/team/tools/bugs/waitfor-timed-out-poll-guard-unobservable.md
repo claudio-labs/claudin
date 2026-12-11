@@ -1,6 +1,6 @@
 ---
 name: waitfor-timed-out-poll-guard-unobservable
-description: WaitFor's `!poll.timedOut` clause in the failing-poll count could not change any outcome, so its test and probe guarded nothing — FIXED 2026-12-02 by deleting it; ShellCommand's "Command timed out" note is the mechanism, and the test and probe now guard that
+description: WaitFor `!poll.timedOut` guard changed no outcome, its test guarded nothing — FIXED 2026-12-02
 type: project
 paths:
   - src/tools/WaitForTool/WaitForTool.ts
@@ -25,12 +25,14 @@ failing" in `scripts/migrations/probes/review1201Misc.json` should therefore rep
 `WaitForTool.census1201.test.ts` → 0 red (2026-12-02, branch fix/census-2026-12-01). The same
 spec's control (adding "couldn't connect" to `PERMANENT_FAILURE_RE`) went red as it should.
 
-**Fix (2026-12-02, branch fix/census-2026-12-01, PR #384):** the clause was deleted rather than
+**Status:** **Fix (2026-12-02, branch fix/census-2026-12-01, PR #384):** the clause was deleted rather than
 documented: with both it and the note in place, neither could be broken alone and seen, while
 the note alone is guarded by the existing test. The loop's comment and the test's comment now
 name the note. The review1201Misc.json probe mutates `ShellCommand.ts`'s
 `} else if (code === SIGTERM) {` instead, and the two census1201Agent.json probes that
 searched for the old line were rewritten for the new one.
+
+**Why not fixed:** fixed — see Status.
 
 **How to apply:** if ShellCommand ever stops heading a 143's stderr with the note (moves it to a
 field, rewords it per poll), "a poll that timed out does not count toward failing" goes red —

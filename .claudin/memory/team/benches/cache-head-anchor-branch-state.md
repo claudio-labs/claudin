@@ -1,7 +1,8 @@
 ---
-name: feat/cache-head-anchor branch state (Plan B)
-description: 2026-06-08 — feat/cache-head-anchor adds default-on messages[0] cache_control anchor; controlled A/B is directional only (r:w 1.06→3.39), head-to-head vs claude blocked by cache-ab-bench harness bugs
+name: cache-head-anchor-branch-state
+description: feat/cache-head-anchor adds a messages[0] cache marker; A/B directional only, r:w 1.06→3.39
 type: project
+expires: 2026-08-07
 ---
 
 `feat/cache-head-anchor` (not merged) extends the defer-cache-marker work in `src/providers/shims/claude/paramBuilders.ts:addCacheBreakpoints` with a SECOND `cache_control` marker pinned to `messages[0]`. Default ON; kill-switch `CLAUDIN_DISABLE_CACHE_HEAD_ANCHOR=1` (deprecated alias `CLAUDIN_ANCHOR_CACHE_HEAD=0`). Skipped when `skipCacheWrite=true` (preserves fork-subagent fire-and-forget invariant) and when `messages.length <= 1`. Coalesces with the trailing marker when walk-back pins to index 0. Two commits on the branch: `8f91a7fb` (bench expansion to 30 mixed-size files) and `56cf0893` (head-anchor default-on + 5 new tests + stableStub.benchmark expectation 1→2 markers).

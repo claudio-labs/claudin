@@ -1,10 +1,12 @@
 ---
 name: antigravity-provider-history
-description: Dated verification log of the Antigravity provider, 2026-11-29 → 12-01 — what was checked offline (mitm stub, Node header pin, ClientHello, Anthropic wire byte-identical), the 11-30 sign-in blocked on the env client, and the 12-01 live login, 18/18 header blocks and prompt block; the decision itself is decisions/antigravity-provider
+description: Antigravity provider verification log, 2026-11-29 → 12-01; the decision is antigravity-provider
 type: project
 ---
 
-The history behind [[antigravity-provider]]; read that one for what the provider does and why.
+**Why:** The history behind [[antigravity-provider]]; read that one for what the provider does and why.
+
+**How to apply:** read the dated entry closest to the case at hand; the decision lives in [[antigravity-provider]].
 
 **Verified at the change (11-29/30):**
 - The built bundle, run against a local mitm stub that serves the fixtures, sends agy's header block,

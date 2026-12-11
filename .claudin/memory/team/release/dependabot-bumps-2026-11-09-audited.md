@@ -1,17 +1,19 @@
 ---
 name: dependabot-bumps-2026-11-09-audited
-description: Dependabot #342/#343/#344 (2026-11-09) — knip 6.44.1 needed a baseline refresh (import().then() member tracking); SDK 1.6 now sets error.name; the rest audited, no action
+description: knip 6.44.1 needed a deadcode baseline refresh; SDK 1.6 sets error.name; the rest audited, no action
 type: project
 ---
 
 All three merged 2026-11-09 after a rebase onto main (#343/#344 were red only on
 the 6 tests #341 had already fixed).
 
-- **knip 6.44.1 (#342) — baseline refreshed, no code change.** It now tracks the
+**Why:** **knip 6.44.1 (#342) — baseline refreshed, no code change.** It now tracks the
   members destructured in `import('x').then(({ foo }) => …)` (knip#2264); 6.44.0
   counted the whole namespace as used. That surfaced 23 pre-existing unused
   exports in the six modules reached only that way (`commands/clear/caches.ts`,
-  `platform/setup.ts:289`). `bun run deadcode:baseline` also dropped 64 entries
+  `platform/setup.ts:289`).
+
+**How to apply:** `bun run deadcode:baseline` also dropped 64 entries
   that had become used since 09-25 — among them
   `teammate.ts#setDynamicTeamContext`, one of the two "known FALSE" entries
   (a test imports it now); the `scripts/verify/deadcode-ci.ts` header was

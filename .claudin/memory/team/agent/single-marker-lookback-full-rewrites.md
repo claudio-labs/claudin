@@ -1,6 +1,6 @@
 ---
 name: single-marker-lookback-full-rewrites
-description: FIXED 2026-09-13 (lagging marker) — the single deferred cache marker caused full-history rewrites when it jumped ≥20 positions past the last write (Anthropic lookback window); 38.6% of 30 days of cache writes; detector said "likely server-side"
+description: Cache marker jumping 20+ positions caused full rewrites (38.6% of writes); fixed 2026-09-13
 type: project
 ---
 

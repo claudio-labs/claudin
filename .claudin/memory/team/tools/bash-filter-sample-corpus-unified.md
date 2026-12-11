@@ -1,6 +1,6 @@
 ---
-name: Bash filter samples live in ONE dir since 2026-08-06
-description: The docs/discovery sample copy was merged into src/tools/shared/outputFilter/Bash/__fixtures__/samples/; don't recreate the mirror, and mind which fixtures a harness actually loads
+name: bash-filter-sample-corpus-unified
+description: Bash filter samples live in one dir; don't recreate the docs mirror, check what a harness loads
 type: project
 ---
 
@@ -11,7 +11,7 @@ sample is [[bashfilter-fixtures-byte-length-sensitive]].
 The bash output filter's sample corpus is **one directory**:
 `src/tools/shared/outputFilter/Bash/__fixtures__/samples/` (142 `.txt` + a README).
 
-Until 2026-08-06 (commit e3b730b8) it existed twice, and the split was
+**Why:** Until 2026-08-06 (commit e3b730b8) it existed twice, and the split was
 load-bearing in both directions — which is why neither copy could just be
 deleted:
 
@@ -28,7 +28,7 @@ gradle/mvn/terraform sets) that existed only under `docs/`. The 21 files that
 differed were not rival measurements: all 21 were `claudio` → `claudin` drift,
 and `find.txt`/`npm-ls.txt` still described the gRPC service deleted in #22.
 
-**Do not recreate the mirror.** The validation harness was pointed at the src
+**How to apply:** **Do not recreate the mirror.** The validation harness was pointed at the src
 corpus and has since been archived to
 `docs/archive/discovery/bash-output-filter/validation/validate.ts`. The 2026-08
 reorg left its sample specifier behind on a `src/outputFilter/…` path that no

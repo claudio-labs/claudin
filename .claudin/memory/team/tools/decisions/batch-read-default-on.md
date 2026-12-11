@@ -1,6 +1,6 @@
 ---
 name: batch-read-default-on
-description: 2026-09-24 — the batch Read (file_paths, symbol lists) is ON by default, with hooks run per file; CLAUDIN_READ_MULTI=0 is the killswitch
+description: Batch Read (file_paths, symbol lists) ON by default since 2026-09-24; CLAUDIN_READ_MULTI=0 kills it
 type: project
 scope: tools/FileReadTool + platform/lifecycleHooks
 impact: functional

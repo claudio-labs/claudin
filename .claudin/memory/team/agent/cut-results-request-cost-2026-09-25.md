@@ -1,12 +1,14 @@
 ---
 name: cut-results-request-cost-2026-09-25
-description: Audit 2026-09-25 of whether cut tool results (Bash filter cap, tool-result summarizer, Grep/Glob pagination, persisted output, Read head-tail) cost extra requests via re-runs/re-reads — ~0.3% of requests; the Grep summarizer costs none; the one leak is the cap on model-bounded reads (sed -n / head -N) in sub-agents
+description: Cut tool results cost ~0.3% of requests; only the Bash cap on model-bounded reads leaks
 type: project
 ---
 
 Question: is the request count partly the model re-running a Bash or
 re-reading a file because the filter cap or the summarizer cut its result?
-Answer: barely. Measured over every session-cache A/B transcript (09-23..25,
+Answer: barely (audit of 2026-09-25).
+
+**Why:** Measured over every session-cache A/B transcript (09-23..25,
 ~450 claudin sessions, 7,728 requests, plus the Claude Code arm as control) and
 the real corpus 09-14..25 (17.2k main + 16.7k sub-agent requests). Method: a
 "pure recovery" request = within 3 requests of a cut, no edit in between, and

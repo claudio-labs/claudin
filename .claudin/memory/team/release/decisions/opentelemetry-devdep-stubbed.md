@@ -1,6 +1,6 @@
 ---
 name: opentelemetry-devdep-stubbed
-description: Since 2026-10-19 @opentelemetry/api is bundled in both builds, not external; SDK 0.135 imports it and, left external, it crashed the compiled binary. Replaces the 07-08 "keep the OTel devDeps" verdict
+description: "@opentelemetry/api is bundled in both builds since 2026-10-19; SDK 0.135 imports it, binary crashed"
 type: project
 scope: build
 impact: structural

@@ -1,6 +1,6 @@
 ---
 name: pr-129-lost-to-force-push
-description: A merged PR's code vanished from main (locally AND on GitHub) via a non-fast-forward push; refs/pull/N/head is how to get it back, and `gh pr diff` lies about what the PR contained
+description: PR #129's merged code vanished from main via a non-fast-forward push; refs/pull/N/head recovers it
 type: project
 ---
 
@@ -8,7 +8,9 @@ On 2026-08-22 PR #129 (`refactor(bash): split bashPermissions and bashSecurity
 into barrels`) merged cleanly — squash commit `97ac18e6`, parent `cdc87dc4`
 (=`#128`). **Thirty seconds later a local branch that had not pulled the merge
 pushed `1e5f7b88` on top of `cdc87dc4` and the merge commit was gone.** `#130`
-built on that and cemented it. Nobody noticed for three weeks, because the
+built on that and cemented it.
+
+**Why:** nobody noticed for three weeks, because the
 commit that survived was the *memory file recording the split* — so the docs
 described 5,100 lines of work whose code no longer existed.
 
@@ -16,7 +18,7 @@ Recovered and re-landed on 2026-09-14 (see [[tier3-file-split-history]]).
 
 ## How to detect this class of problem
 
-The tell was a memory that disagreed with `wc -l`. Confirm it like this:
+**How to apply:** the tell was a memory that disagreed with `wc -l`. Confirm it like this:
 
     gh pr view <N> --json state,mergeCommit      # MERGED, with a SHA
     git cat-file -t <that sha>                   # fatal: could not get object info

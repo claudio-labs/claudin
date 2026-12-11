@@ -1,6 +1,6 @@
 ---
 name: bash-parser-unreachable-behind-tree-sitter-flag
-description: RESOLVED 2026-09-18 in PR #213 — option 2 was taken and the hand-written TS bash parser plus the whole AST layer is deleted; kept for the two things that outlived it, the EVAL_LIKE_BUILTINS gap and the one live import that dragged 4.5k lines into the bundle
+description: RESOLVED 2026-09-18, PR #213 — bash parser and AST deleted; kept for EVAL_LIKE_BUILTINS, one import
 type: project
 ---
 
@@ -9,7 +9,7 @@ type: project
 #213) removed them, and the real size was more than double the estimate here:
 the whole AST layer went, **16,957 lines in one commit**.
 
-What this memory used to say, and what was wrong with it: it recorded the parser
+**Why:** What this memory used to say, and what was wrong with it: it recorded the parser
 as ~4.5k lines that "no code path can reach" and framed enable/delete/leave as a
 product decision needing a human. The reachability half was right. The size was
 an undercount, and one specific claim was **false** — `bashParser/tokens.ts` was
@@ -17,7 +17,7 @@ listed as *live* because `ast.ts` imported `SHELL_KEYWORDS` from it, but
 `ast.ts` was itself dead, so the keywords' only consumers were `checkSemantics`
 and the parser itself.
 
-Three things worth keeping:
+**How to apply:** Three things worth keeping:
 
 - **The shape.** A complete, tested implementation that no shipped path can
   reach stays green forever, because its tests import it directly. knip cannot

@@ -1,6 +1,6 @@
 ---
-name: Shim-only request-body fields must be gated model-aware (github_copilot+Claude routes native)
-description: A provider-specific field added to the openaiShim request body 400s native Anthropic and Copilot-on-Claude unless gated on activeTransportUsesOpenAiShim(model)
+name: shim-only-body-fields-model-aware-gate
+description: Gate shim-only request-body fields on activeTransportUsesOpenAiShim(model), or native Anthropic 400s
 type: project
 ---
 

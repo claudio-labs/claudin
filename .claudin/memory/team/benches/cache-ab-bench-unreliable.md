@@ -1,6 +1,6 @@
 ---
-name: cache-ab-bench harness has structural bugs
-description: scripts/bench/ab/cache-ab-bench.ts per-turn table is cumulative-replicated not delta, run-to-run variance is huge, and claude binary exits 1 in ~17s under the harness even after stdin fix
+name: cache-ab-bench-unreliable
+description: cache-ab-bench.ts per-turn table is cumulative not delta, variance is huge, claude exits 1 in ~17s
 type: project
 ---
 

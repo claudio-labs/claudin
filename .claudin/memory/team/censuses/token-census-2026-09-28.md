@@ -1,14 +1,25 @@
 ---
 name: token-census-2026-09-28
-description: Token/cost census of 2026-09-26..28 ($1,823, 8,739 calls) — one clean-room-rewrite fan-out (501d7261, 54 Code sub-agents) was 77%; output tokens incl. thinking stay resident (fit k≈1.0); sub-agents never relieved below 750k; 5m-TTL expiries behind WaitFor/fg Bash $65; Bash filter and Read re-reads are NOT the lever
+description: "Census 09-26..28 ($1,823): one 54-agent fan-out was 77%; thinking stays resident; not Bash/Read"
 type: project
+expires: 2026-11-27
 ---
 
 Census of Sat 2026-09-26 → Mon 09-28 (all projects; claudin 96%). $1,823 =
 reads $1,139 (62%) + writes $345 + output $339. Session 501d7261 (the
 clean-base rewrite: 54 fresh Code sub-agents, one per characterize/implement
 unit) = $1,395 — sub-agents $1,223, 88-206 calls each, max ctx p50 418k /
-max 710k, zero compactions (1M window, trigger ≈750k, never reached).
+max 710k, zero compactions (1M window, trigger ≈750k, never reached). The window held 8,739 calls.
+
+**Why:** the cost is a regime (long sub-agents at xhigh on a 1M window), not
+tool shapes — the same finding as 09-20, sharper.
+
+**How to apply:** rank by Σ max(0, ctx−T) and by output residency before
+touching filters. Method traps: split batch Read results on `==> path <==`
+headers (files cut by "Not shown — over the …k tokens" and batch
+auto-outline → `view:'full'` pairs otherwise count as identical re-reads);
+`cut-refetch-census.ts` needs `bun --preload ./src/stubs/test-preload.ts`;
+write census stdout to a file — the Bash filter line-capped a report table.
 
 Levers, 3-day $ (upper bounds):
 1. **Context ceiling** — cache reads above 200k: main $190 + sub $263;
@@ -35,13 +46,3 @@ Levers, 3-day $ (upper bounds):
    Read re-reads: overlap+contained+after-edit ≈250 items / 1.25M chars
    (≈6% of Read chars, residency ≈$30); dedup stub fired once because
    re-reads are different ranges.
-
-**Why:** the cost is a regime (long sub-agents at xhigh on a 1M window), not
-tool shapes — the same finding as 09-20, sharper.
-
-**How to apply:** rank by Σ max(0, ctx−T) and by output residency before
-touching filters. Method traps: split batch Read results on `==> path <==`
-headers (files cut by "Not shown — over the …k tokens" and batch
-auto-outline → `view:'full'` pairs otherwise count as identical re-reads);
-`cut-refetch-census.ts` needs `bun --preload ./src/stubs/test-preload.ts`;
-write census stdout to a file — the Bash filter line-capped a report table.

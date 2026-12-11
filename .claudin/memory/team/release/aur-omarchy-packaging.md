@@ -1,6 +1,6 @@
 ---
 name: aur-omarchy-packaging
-description: claudin-bin AUR package (PR #134) — the /usr/lib layout that keeps the vendored rg+sharp working, and the two manual steps still pending before it goes live
+description: "claudin-bin AUR package: /usr/lib layout keeps vendored rg+sharp working; two manual steps pending"
 type: project
 ---
 
@@ -9,7 +9,18 @@ Arch `-bin` package over the `linux-x64` / `linux-arm64` tarballs the release
 already attaches. Mechanics live in `packaging/README.md`; this is the state and
 the parts that are not in the tree.
 
-**BLOCKED — the package is NOT on the AUR, and cannot be as of 2026-08-23:**
+**Why:** the binary is under `/usr/lib/claudin/` and `/usr/bin/claudin` is a
+wrapper: both sidecar lookups resolve against
+`dirname(realpath(process.execPath))`, so a binary installed straight into
+`/usr/bin` finds neither `vendor/ripgrep` nor `vendor/sharp`. Both degrade
+**silently** — Grep falls back to the system `rg`, images stop being resized —
+so `--version` and `--help` pass either way. Verified empirically with a
+mutation check on both (move the vendor dir away, watch the live run change).
+The same wrapper defaults `CLAUDIN_SKIP_STARTUP_UPDATE=1` and
+`DISABLE_AUTOUPDATER=1`, since the startup notice advises an npm update and the
+auto-updater would write into a pacman-owned directory.
+
+**How to apply:** **BLOCKED — the package is NOT on the AUR, and cannot be as of 2026-08-23:**
 
 1. **AUR account registration is closed** and has been since the 2026-06-12
    "Active AUR malicious packages incident"; still closed at the aurweb v6.5.0
@@ -33,16 +44,5 @@ the parts that are not in the tree.
 `{"source":"aur","release_ring":"fast"}` — the shape `claude-code`,
 `openai-codex-bin` and `crush-bin` all use there. The AUR package has to exist
 first. Until the PR lands, `omarchy pkg aur add claudin-bin` already works.
-
-**Why the binary is under `/usr/lib/claudin/` and `/usr/bin/claudin` is a
-wrapper**: both sidecar lookups resolve against
-`dirname(realpath(process.execPath))`, so a binary installed straight into
-`/usr/bin` finds neither `vendor/ripgrep` nor `vendor/sharp`. Both degrade
-**silently** — Grep falls back to the system `rg`, images stop being resized —
-so `--version` and `--help` pass either way. Verified empirically with a
-mutation check on both (move the vendor dir away, watch the live run change).
-The same wrapper defaults `CLAUDIN_SKIP_STARTUP_UPDATE=1` and
-`DISABLE_AUTOUPDATER=1`, since the startup notice advises an npm update and the
-auto-updater would write into a pacman-owned directory.
 
 Related: [[compile-binary-distribution]], [[binary-release-rollout-state]].

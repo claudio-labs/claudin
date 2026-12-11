@@ -1,15 +1,21 @@
 ---
 name: edit-write-error-census-2026-10-12
-description: Edit/Write error census 2026-10-05..12 — Edit 22/557 (3.9%, was 6.6%), Write 9/389 (2.3%); 19 of 22 Edit errors were its own read lanes, 14 resubmitted byte-identical. ALL FIXED on branch fix/edit-write-census - Edit takes Patch's any-read rule, sub-agent resume rebuilds readFileState, refused Write not restored, Write counts accumulated reads and shows small files, LRU 500
+description: "Edit/Write error census 10-05..12: 19 of 22 Edit errors were its own read lanes; all fixed"
 type: project
+expires: 2026-12-11
 ---
 
-Paired tool_use↔tool_result over every transcript since 2026-10-05, deduped by
+**Why:** Paired tool_use↔tool_result over every transcript since 2026-10-05, deduped by
 tool_use id, `-tmp*` bench projects split out (`census.ts`, `rootcause.ts`,
 `followup.ts` in that session's scratchpad, ~60 lines each — rebuild rather
 than hunt). Bench-only: 27 memory-guard refusals in memory-write-ab (every
 run's first decision write lacked `scope:`/`impact:`; real traffic 1/11) and 2
-sensitive-file denials in extract-memories-ab.
+sensitive-file denials in extract-memories-ab. Edit was 22/557 (3.9%, down from 6.6%), and 14 of its errors were resubmitted byte-identical.
+
+**How to apply:** re-run the census a week after the merge. Expect Edit's
+"has not been read yet" only where old_string does not occur exactly once,
+no partial/coverage/stale Edit refusals, no "not read yet" on a file read
+before a sub-agent resume, and Edit near 0.5% (model errors only).
 
 **Real traffic.** Edit 22/557: never-read 11, partial-view 8 (all served
 regions, so every one was an exact unique match), not-found 2, multi-match 1.
@@ -54,8 +60,3 @@ short line copied from a SIBLING file can land unread in the wrong file (the
 result says unread); one blind Edit leaves a whole-file entry, so the next
 Write passes (Patch has the same parity); 9 of the month's 45 Write errors are
 "Classifier stage 2 unparseable" denials.
-
-**How to apply:** re-run the census a week after the merge. Expect Edit's
-"has not been read yet" only where old_string does not occur exactly once,
-no partial/coverage/stale Edit refusals, no "not read yet" on a file read
-before a sub-agent resume, and Edit near 0.5% (model errors only).

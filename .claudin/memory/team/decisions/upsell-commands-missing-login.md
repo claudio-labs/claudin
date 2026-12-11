@@ -1,22 +1,32 @@
 ---
 name: upsell-commands-missing-login
-description: RESOLVED 2026-09-15 — /upgrade, /extra-usage and /rate-limit-options were deleted; kept as the record of why, and of the auto-open that made the third one worse than the other two
+description: "Removed 2026-09-15: /upgrade, /extra-usage and /rate-limit-options hung on a missing Login"
 type: project
 scope: commands
 impact: functional
+verified: 2026-12-09
 ---
 
-**Status: removed on the dead-code cleanup branch
+**Decision:** **Status: removed on the dead-code cleanup branch
 ([[dead-code-cleanup-2026-09-15]]).** The product call this memory was waiting
 on since 2026-08-06 was made: they are Anthropic consumer-billing surfaces in a
 project that is not affiliated with Anthropic, and all three were a hang rather
 than a feature. Do not go looking for them.
 
-What was wrong: `upgrade.tsx` and `extra-usage.tsx` both imported `Login` from
+**Why:** What was wrong: `upgrade.tsx` and `extra-usage.tsx` both imported `Login` from
 `../login/login.js`, and `src/commands/login/` never existed in this fork. The
 build's missing-module pre-scan served `() => null`, so `<Login …/>` rendered
 nothing and its `onDone` never fired — the command sat in its running state with
 a blank body until Ctrl-C.
+
+**What changes for a teammate:** **What replaced the behaviour:** nothing for the upsell; the limit *message* is
+unchanged. `LimitMessage` (`src/agent/ui/messages/ProviderLimitMessage.tsx`)
+keeps the live countdown for a provider limit and renders anything else — the
+Anthropic subscription limit included — as recorded.
+
+**Rejected:** none recorded.
+
+**Evidence:** none recorded.
 
 **The part that was not in the original note:** `/rate-limit-options` was the
 worst of the three, because nobody had to type it. `RateLimitMessage`
@@ -29,8 +39,3 @@ Removed with them, because their only remaining job was to name those commands:
 `RateLimitMessage` and its upsell line, the `onOpenRateLimitOptions` prop drilled
 through six components, and the referral / guest-passes / overage-credit /
 `/passes` / desktop-upsell cluster around them.
-
-**What replaced the behaviour:** nothing for the upsell; the limit *message* is
-unchanged. `LimitMessage` (`src/agent/ui/messages/ProviderLimitMessage.tsx`)
-keeps the live countdown for a provider limit and renders anything else — the
-Anthropic subscription limit included — as recorded.

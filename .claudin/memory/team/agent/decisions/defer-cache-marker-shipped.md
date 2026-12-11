@@ -1,12 +1,12 @@
 ---
-name: Defer-cache-marker — shipped 2026-06-07, default REVERSED to 0 on 2026-09-23
-description: The message cache marker walked back 2048 tokens (2026-06-07) on an unreliable bench; the graded session bench showed it cost 4–17% more, so the default is 0 (last message, capped at the clip frontier) and 2048 is opt-in
+name: defer-cache-marker-shipped
+description: Cache marker defaults to 0 (last message, at the clip frontier); deferring at 2048 cost 4–17% more
 type: project
 scope: cache/defer-marker
 impact: functional
 ---
 
-**Decision (2026-09-23):** `DEFAULT_DEFER_CACHE_MARKER_TOKENS = 0` in
+**Decision:** (2026-09-23) `DEFAULT_DEFER_CACHE_MARKER_TOKENS = 0` in
 `src/providers/shims/claude/paramBuilders.ts` — the single message marker goes
 on the last message, capped at the clip frontier, like Claude Code.
 `CLAUDIN_DEFER_CACHE_MARKER=2048` restores the deferred walk; the walk, its

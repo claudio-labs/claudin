@@ -1,6 +1,6 @@
 ---
 name: openclaude-sibling-fork-reference
-description: openclaude (@gitlawb) at ../openclaude is the fork claudin was cut from (9e23c2be, 2026-04-25; 12-07 provenance census — 2.8% of production lines theirs, 39.7% Claude Code; LICENSE became a three-part NOTICE crediting both on 12-07); mine their fix( stream over inherited code, not their feature list — next audit starts at 9b92b89c
+description: openclaude is the fork claudin was cut from (2026-04-25); mine its fix( stream, not its features
 type: reference
 ---
 

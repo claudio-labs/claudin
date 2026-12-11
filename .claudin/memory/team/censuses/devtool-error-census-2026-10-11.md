@@ -1,14 +1,21 @@
 ---
 name: devtool-error-census-2026-10-11
-description: Dev-tool error census 2026-10-05..11 (Git 527 calls/27 errors, WaitFor 125/4, RunTests 65/3, Typecheck 29/0, Build 17/0) — 6 harness bugs, 2 softer ones and the 4 follow-ups the reviews found, all fixed in PR 288 with 30+10+11 break-probes
+description: "Dev-tool errors 10-05..11 (Git 27/527, WaitFor 4/125): 6 harness bugs, 4 follow-ups, fixed in PR 288"
 type: project
+expires: 2026-12-10
 ---
 
-Paired tool_use↔tool_result over every transcript since 2026-10-05, deduped
+**Why:** Paired tool_use↔tool_result over every transcript since 2026-10-05, deduped
 by tool_use id (`devtool-census.ts` + `followups.ts` in that session's
 scratchpad, ~50 lines each — rebuild rather than hunt). Of 27 Git errors, 17
 were the tool's to fix; Build and Typecheck each gave one false answer
-without an error flag.
+without an error flag. Per tool: Git 527 calls/27 errors, WaitFor 125/4, RunTests 65/3, Typecheck 29/0, Build 17/0; the three probe specs hold 30+10+11 break-probes.
+
+**How to apply:** re-run the census a week after the merge; expect the Git
+"no such tool", WaitFor regex and pull buckets at 0. Specs:
+`scripts/migrations/probes/devtoolErrorCensus.json`, `devtoolCensusPins.json`
+and `devtoolCensusFollowups.json`.
+Related: [[tool-error-census-2026-09-20]].
 
 **Fixed (branch `fix/devtool-error-census`, one commit per item):**
 1. Build: cargo `workRe` counts `Checking` too (`BuildTool/noOp.ts`); a
@@ -49,9 +56,3 @@ their loop needs a live model, so the wiring is pinned on the source.
 
 **Not code:** `git config --global rebase.autoStash true` would remove the pull
 bucket outright; the dirty files were always the harness's own writes.
-
-**How to apply:** re-run the census a week after the merge; expect the Git
-"no such tool", WaitFor regex and pull buckets at 0. Specs:
-`scripts/migrations/probes/devtoolErrorCensus.json`, `devtoolCensusPins.json`
-and `devtoolCensusFollowups.json`.
-Related: [[tool-error-census-2026-09-20]].

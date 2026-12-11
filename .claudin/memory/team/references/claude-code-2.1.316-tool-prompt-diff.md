@@ -1,12 +1,20 @@
 ---
 name: claude-code-2.1.316-tool-prompt-diff
-description: Claude Code 2.1.316 vs Claudin tool prompts on the wire (2026-11-01) — adopted in #337, v1.1.51 (Monitor streaming + timeout_ms, TaskStop by name, five stale texts, AskUserQuestion/@name/Bash-description lines, cron next run); the untrusted-downloads bullet and three A/B-only levers stay follow-ups
+description: "Claude Code 2.1.316 vs Claudin tool prompts (2026-11-01): what #337 adopted in v1.1.51; follow-ups"
 type: project
 ---
 
 Captured 2026-11-01 with `scripts/bench/tokens/extract-claude-code-prompt.ts` (CC 2.1.311 and
 2.1.316 against a build of main@82a322dd, Opus 5.5, local stub, zero cost). Predecessor:
 [[claude-code-2.1.284-wire-diff]], whose extraction recipe still works.
+
+**Why:** the user wants parity only where it is true of Claudin's tools; behavior levers go
+through a bench with a no-op/placebo arm (a median gate can pass on noise; separate the ranges
+or show the mechanism fired before a default flips).
+
+**How to apply:** re-capture before any follow-up, since CC ships weekly; keep the extracted text
+in a temp dir and quote only what a finding needs.
+
 
 **Upstream since 2.1.284:** `<total_tokens>` is gone (2.1.316); the "Write code that reads like the
 surrounding code" line is gone; the env message gained an untrusted-downloads bullet (own dir per
@@ -44,10 +52,3 @@ paragraph. Still 26 tools, env still in a `role: "system"` message.
   poll" (the lean3 text says "Read its output file later"); EnterWorktree honoring CLAUDE.md or
   memory; CC's new intro line ("an agent working with the user toward their goals").
 - WebFetch `offset` paging: only if a census shows the 100k cut biting.
-
-**Why:** the user wants parity only where it is true of Claudin's tools; behavior levers go
-through a bench with a no-op/placebo arm (a median gate can pass on noise; separate the ranges
-or show the mechanism fired before a default flips).
-
-**How to apply:** re-capture before any follow-up, since CC ships weekly; keep the extracted text
-in a temp dir and quote only what a finding needs.

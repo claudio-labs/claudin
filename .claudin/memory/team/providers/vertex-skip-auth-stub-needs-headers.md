@@ -1,6 +1,6 @@
 ---
 name: vertex-skip-auth-stub-needs-headers
-description: The CLAUDIN_SKIP_VERTEX_AUTH stub GoogleAuth must return a real Headers from getRequestHeaders() — a plain object kills every Vertex request
+description: The CLAUDIN_SKIP_VERTEX_AUTH stub must return a real Headers from getRequestHeaders()
 type: project
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: typecheck-backlog-shape
-description: how to read the tsc backlog and the baseline ratchet; TWO claims here were later disproven — "cannot be hand-fixed" (2026-08-07) and "never reaches zero" (2026-08-13)
+description: How to read the tsc backlog and the baseline ratchet; it reached zero and was hand-fixable after all
 type: project
 ---
 
@@ -25,7 +25,13 @@ whose own "declaring them away does not work" headline was corrected the same
 day. Verify a large drop is real before believing it: the failure mode is tsc
 skipping semantic analysis after a parse error in a generated `.d.ts`.
 
-`bun run typecheck` is **not** a pass/fail gate — read it as a diff, never as an
+**Why:** it was 4623. The fork shipped without `src/shared/types/message.ts` (39 types,
+~240 imports) and with `src/platform/entrypoints/sdk/coreTypes.generated.ts` +
+`runtimeTypes.ts` as empty stubs, so `Message`, `Options`, `SDKMessage` and every
+hook-input type were silently `any`. All 22 modules were reconstructed from their
+use sites; every import of them is `import type`, so nothing changed at runtime.
+
+**How to apply:** `bun run typecheck` is **not** a pass/fail gate — read it as a diff, never as an
 absolute number. What CI runs is `bun run typecheck:ci`, a ratchet that fails a PR
 only for fingerprints absent from the committed `typecheck-baseline.json`; refresh
 it with `bun run typecheck:baseline`.
@@ -80,12 +86,6 @@ Shape of the backlog, measured 2026-08-06 on branch `chore/repo-improvements`
   `.ts`/`.tsx` sibling.
 - The rest are genuine mismatches, newly visible now that the central types
   resolve.
-
-**Why it was 4623.** The fork shipped without `src/shared/types/message.ts` (39 types,
-~240 imports) and with `src/platform/entrypoints/sdk/coreTypes.generated.ts` +
-`runtimeTypes.ts` as empty stubs, so `Message`, `Options`, `SDKMessage` and every
-hook-input type were silently `any`. All 22 modules were reconstructed from their
-use sites; every import of them is `import type`, so nothing changed at runtime.
 
 **Two files that must stay in sync with the build:**
 - `src/globals.d.ts` ← the `MACRO.*` keys in `scripts/build/build.ts`'s `define` map. A

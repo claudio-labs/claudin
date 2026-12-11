@@ -1,6 +1,6 @@
 ---
 name: sibling-ports-2026-11
-description: The 2026-11-12 round against opencode and openclaude (a838b670..2d98d107) — what was ported on fix/sibling-ports-2026-11 (10 inherited bugs, .env read ask, auto-mode ask-rule hole, JSON error marker), the review round's 9 fixes, and every candidate dropped, with the measured reason
+description: "2026-11-12 sibling round vs opencode and openclaude: inherited bugs, .env read ask, auto-mode fix"
 type: project
 scope: providers, permissions, mcp, plugins, terminal
 impact: functional
@@ -10,8 +10,10 @@ paths:
   - "src/providers/shims/openaiErrorClassification.ts"
 ---
 
-**Decision (user, 2026-11-12):** port the inherited bugs and the small, token-free ports; drop the rest.
+**Decision:** (user, 2026-11-12) port the inherited bugs and the small, token-free ports; drop the rest.
 Branch `fix/sibling-ports-2026-11`, one PR, one commit per area, red test commits first.
+
+The round covered opencode and openclaude commits a838b670..2d98d107.
 
 **Ported:**
 - wrap-ansi pinned to 9.0.2. Version 10 expands tabs, so `Cursor` threw on the Node path (npm/dist). The binary uses `Bun.wrapAnsi`. `wrapAnsi.test.ts` holds npm == Bun, so a bump to 10 goes red in CI. **Superseded 11-16:** v10 shipped with a zero-width tab sentinel in `wrapAnsi.ts` ([[dependabot-bumps-2026-11-16-audited]]).
@@ -29,7 +31,11 @@ Branch `fix/sibling-ports-2026-11`, one PR, one commit per area, red test commit
 - **.env read ask**, a non-approvable `safetyCheck`. It applies at all three read gates: `checkReadPermissionForTool` with the batch Read, the Bash `isPathAllowed`, and the PowerShell mirror. A batch binds the strictest reason. Templates (`.example`, `.sample`, `.template`, `.dist`) are free. **Only an allow rule whose pattern names a .env opts out** (`envFileReadAllowRule`). The first version honored any matching allow rule, and the live check under `/tmp` was silently allowed by a user `Read(//tmp/**)`.
 - `request-census` gained an InputValidationError-per-family table.
 
-**Dropped, and why:**
+**Why:** none recorded.
+
+**What changes for a teammate:** none recorded.
+
+**Rejected:** dropped, and why:
 - Built-in LSP servers, LSP recommendation, `/lsp`: removed on 06-17 ([[lsp-tool-reintroduced-plugin-only]]).
 - Formatter-on-write: it rewrites the file under the model, so stale Edits follow. A PostToolUse hook covers it.
 - Repo map: rejected twice. keybindings.json: deleted on 09-25 as unused.
@@ -42,6 +48,15 @@ Branch `fix/sibling-ports-2026-11`, one PR, one commit per area, red test commit
 - **Tool-arg coercion:** the census of 2026-10-29..11-12 (5 projects, ~21k tool uses) found 12 InputValidationErrors, only 1 a wrong type. Re-run `request-census` before reopening.
 - Command palette, tabs, embedded terminal, ACP/Zed: no demand signal.
 
+**Evidence:** `scripts/migrations/probes/inheritedBugs20261112.json` (41 probes, all red on break).
+
+Live on the built bundle:
+- A fake OpenAI server: a 403 with Retry-After, then a llama.cpp overflow, became a retry and then "Prompt is too long".
+- Haiku `-p`: `.env` Read and `cat .env` denied, `.env.example` read.
+- Auto mode `--debug` logged `[auto-mode] new action being classified: Read …secrets/key.txt`.
+- A Node-bundled Cursor driver measured a tab without throwing.
+- After the review round: a 403 with an 8 h Retry-After ended in 1 s with "resets in 8h"; a JSON 500 retried, then showed "CUDA out of memory"; a tool-count 400 was not prompt-too-long; Haiku's recursive Grep skipped `prod.env` and showed the template; `cat *.env` and a `*.env` Grep glob were denied; `ls .env` on a venv ran.
+
 **Review round (3 agents, same day), 8 fixes the full suite and the live checks had missed:**
 - A rate_limited 403 skipped the long-reset stop and the quota check, both 429-only (`rateLimitInfo.ts` `isRateLimitStatus`). An 8 h Retry-After slept 8 h ×10.
 - Grep printed `.env` content: it checked only its root. A search now passes `!.env`, `!.env.*`, `!*.env`, and a glob naming one asks. Templates leave the sweep too: a positive rg glob turns every glob into a whitelist, so they cannot be re-included. Named as the path, they are still searched.
@@ -53,15 +68,6 @@ Branch `fix/sibling-ports-2026-11`, one PR, one commit per area, red test commit
 - A PreToolUse hook with `args` failed open (status 1): it now exits 2 there, and 1 elsewhere, since 2 on Stop forces a continue.
 - Found by the live check after the fix round: the marked 403 stopped at its 8 h reset but said "no reset time reported". The marker branch now formats the `extractRateLimitInfo` a 429 gets.
 - Not fixed, by choice: wrap-ansi 9 splits ZWJ emoji and drops ANSI on wrap under Node, the same as Bun, and parity was the goal. A JSON 404 retried 2×: the design of the 404 retry.
-
-**Evidence:** `scripts/migrations/probes/inheritedBugs20261112.json` (41 probes, all red on break).
-
-Live on the built bundle:
-- A fake OpenAI server: a 403 with Retry-After, then a llama.cpp overflow, became a retry and then "Prompt is too long".
-- Haiku `-p`: `.env` Read and `cat .env` denied, `.env.example` read.
-- Auto mode `--debug` logged `[auto-mode] new action being classified: Read …secrets/key.txt`.
-- A Node-bundled Cursor driver measured a tab without throwing.
-- After the review round: a 403 with an 8 h Retry-After ended in 1 s with "resets in 8h"; a JSON 500 retried, then showed "CUDA out of memory"; a tool-count 400 was not prompt-too-long; Haiku's recursive Grep skipped `prod.env` and showed the template; `cat *.env` and a `*.env` Grep glob were denied; `ls .env` on a venv ran.
 
 **Traps hit:**
 - `fastMode.test.ts` mocked axios without re-pinning it, which broke `axios.create` only in the full run (fixed).

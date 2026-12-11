@@ -1,6 +1,6 @@
 ---
 name: collapsed-writes-one-line
-description: Since 2026-10-12 a running collapsed group shows its writes on ONE ⎿ line, replaced in place, the way MCP calls do; the stacked per-file rows (up to 8 plus "and N more") are gone; the latest operation of any kind owns the line; no clock on writes
+description: A running collapsed group shows its writes on ONE ⎿ line, replaced in place; latest operation wins
 type: project
 scope: agent/tools (collapsed read/search group)
 impact: functional

@@ -1,14 +1,19 @@
 ---
 name: ttl-expiry-check-2026-10-12
-description: TTL-expiry check of the 13 sessions over 1h on 10-08..12 — no unexpected expiry; every main-thread write is 1h; 22 rewrites ~$83, only ~$18 TTL (idle >1h, sub-agents woken after 5m); the rest pre-PR-280 relief clips, two next-turn floors after a clip, one resume on a rebuilt binary
+description: "TTL-expiry check 10-08..12: no unexpected expiry; 22 rewrites ~$83, only ~$18 of it TTL"
 type: project
+expires: 2026-12-11
 ---
 
-Asked 2026-10-12: "are long sessions re-creating the cache because it expires?" Answer: no
+**Why:** Asked 2026-10-12: "are long sessions re-creating the cache because it expires?" Answer: no
 unexpected expiry. Method: every transcript over 1h (13; claudin, ferrous-dns, infra-home-lab),
 main + `subagents/`, deduped by `message.id`. A rewrite = read ≥2k below the previous call's
 read+write AND wrote ≥20k. Classified by gap and by the previous write's tier
 (`cache_creation.ephemeral_1h/5m`). Prices are API list, premium = write − read.
+
+**How to apply:** before blaming TTL, check the previous write's tier. A "5min TTL" label on a
+main thread from before the ttlMs fix is wrong. `lookback-miss-census.ts` covers main threads
+only; it does not read `subagents/`.
 
 - **Every main-thread write was 1h tier** (5m=0 on every call). The 1h TTL works.
 - **Expected expiries, ~$18:** 6 main-thread rewrites after 1.5–9h idle ($15.7). 3 sub-agents
@@ -26,7 +31,3 @@ read+write AND wrote ≥20k. Classified by gap and by the previous write's tier
   behavior on 1M is still unexercised in real use.
 - 111424f5 06:05Z: a resume 3 min after the turn, on a claudindev rebuilt at 05:54, read only
   9.9k, below the 12.7k system+tools floor ($5.9). Dogfooding artifact, not a §7 bug.
-
-**How to apply:** before blaming TTL, check the previous write's tier. A "5min TTL" label on a
-main thread from before the ttlMs fix is wrong. `lookback-miss-census.ts` covers main threads
-only; it does not read `subagents/`.

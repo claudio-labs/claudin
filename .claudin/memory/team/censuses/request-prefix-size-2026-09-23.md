@@ -1,7 +1,8 @@
 ---
 name: request-prefix-size-2026-09-23
-description: Why claudin's first request was 32.1k tokens vs Claude Code's 21.2k on Opus 5.5 (2026-09-23; 17.3k vs 21.0k after #242/#244) — eager tools are the bulk (deferred schemas are sent but not billed at their size), per-tool usage over 14 days, and which trims are cheap vs behaviour-sensitive
+description: "First request: 32.1k tokens vs Claude Code's 21.2k, eager tools the bulk (17.3k after #242/#244)"
 type: project
+expires: 2026-11-28
 ---
 
 Measured 2026-09-23 from mock captures (`scripts/bench/ab/resume-wire-probe.ts`)
@@ -17,6 +18,12 @@ and the session A/B ([[session-cache-ab-bench-2026-09-23]]).
 Tokens at ~2.8 chars/token, calibrated on real Opus 5.5 usage (the 21,021-token
 cross-session read is the tools array plus 120 chars of system); chars/4
 undercounts by ~30%.
+
+**Why:** Value: the whole 11k gap is ≈ $0.05–0.10 per session on Opus 5.5, mostly
+cache reads — the smallest of the three session-cache findings.
+
+**How to apply:** Anything past
+deferral should go through a `session-cache-ab.ts --variant` A/B first.
 
 **Deferred schemas are sent but not billed at their size.** Adding
 EnterPlanMode + ExitPlanMode (~7.4k chars) to the array measured +93 tokens
@@ -72,10 +79,6 @@ section's write-time rules left the prompt; first-turn context 17.7k → **15.8k
 Code 2.1.284's 21.4k in the same run (`/tmp/session-cache-ab/20260929-231527`,
 [[claude-code-2.1.284-wire-diff]]). Cost moved inside the placebo band, as the value note below
 predicts.
-
-**Value:** the whole 11k gap is ≈ $0.05–0.10 per session on Opus 5.5, mostly
-cache reads — the smallest of the three session-cache findings. Anything past
-deferral should go through a `session-cache-ab.ts --variant` A/B first.
 
 Tests that pin the prefix: `measure-tool-schemas.test.ts`, the system-prompt
 characterization snapshots (need `dist/`; see

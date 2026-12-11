@@ -1,17 +1,19 @@
 ---
 name: memory-cites-pre-reorg-paths
-description: Where pre-reorg paths cited in team memory live now, and how to tell a live citation from a historical one
+description: Where pre-reorg paths cited in team memory live now; live vs historical citations
 type: project
 ---
 
 The 2026-08 reorg retired seven catch-all directories, but it never touched the
 memory corpus — memory files are not source, so the tree-wide rewrite skipped
-them entirely. Measured 2026-09-10: **23 of the 135 team memories carried 55
+them entirely.
+
+**Why:** measured 2026-09-10: **23 of the 135 team memories carried 55
 citations of a directory that no longer exists.** The ones presented as *where
 the code is today* were fixed in place on 2026-09-21 (list below); what remains
 is historical narrative, which is correct as written.
 
-Treat any such path inside a memory as a stale *label* for a file that usually
+**How to apply:** treat any such path inside a memory as a stale *label* for a file that usually
 still exists under another name. Glob the basename before concluding anything is
 gone. The resolutions confirmed on 2026-09-10:
 

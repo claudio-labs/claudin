@@ -1,12 +1,14 @@
 ---
 name: census-2026-11-11-classifier-chunk-moves
-description: Census 11-04..11 (claudin + ferrous-dns) — the main cache is clean (16 full rewrites, all explained); the classifier is 15% of spend and 62% of what it writes is the stable cut moving, 13% lookback misses; window budget + lag marker −32% in replay and all six live gates in both reps, shipped opt-in in #350, on by default 11-12; read-slice levers have no headroom (0.1% of calls); a 1h keep-alive nets +$1.5/week at Opus 5.5 prices, +$9 at Fable 5.2; /cd left instructions, git status and branch stale (fixed)
+description: "Census 11-04..11: classifier is 15% of spend, 62% of its writes the stable cut moving; fixed in #350"
 type: project
 expires: 2027-01-10
 ---
 
-Window 2026-11-04 → 11-11, claudin and ferrous-dns, the census session left out. Every session
+**Why:** Window 2026-11-04 → 11-11, claudin and ferrous-dns, the census session left out. Every session
 in it ran v1.1.51, so #346 and #347 have no field data yet: the next census is their first.
+
+**How to apply:** read the dated entry closest to the case at hand; the rule lives in [[classifier-transcript-stable-cut]].
 
 **Spend, $568 over the whole sessions active in the window (cost-state `sourceUsage`):**
 

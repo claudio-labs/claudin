@@ -1,6 +1,6 @@
 ---
-name: Live-verifying TUI mouse click/hover under tmux
-description: How to drive and confirm TUI behavior in claudindev under tmux — fullscreen env + SGR mouse injection, a scratchpad CLAUDIN_CONFIG_DIR for seeded state (tasks) with no ~/.claudin writes and no rule-map rewrite, Claude subscription limit alerts through a local ANTHROPIC_BASE_URL mock, and model outages/fallback through a --bare stub
+name: tmux-mouse-click-verification
+description: "Drive a TUI check under tmux: SGR mouse clicks, seeded config dir, mock API for alerts, stub model"
 type: reference
 ---
 
@@ -122,6 +122,19 @@ the end of the first turn once [[rule-map-end-of-turn]] lands, so a zero-turn
 UI check is then safe without it. That
 leaves a tracked-file change in the branch diff, and it shows up in `/diff`'s own
 file list during the check.
+
+## Double presses and seeded sessions through tui-probe (2026-12-08)
+
+- **`tui-probe keys <name> C-c C-c` never fires a double-press binding.** Both keys leave in one
+  write, and on the same build the prompt stayed up. Two separate
+  `tmux -L claudin-probe send-keys -t <name> C-c` calls 300 ms apart (inside the 800 ms window)
+  exited it, for Ctrl+C and for Ctrl+D. Without that, a check of "Ctrl+C twice still quits" reads
+  as a false regression. Check for the exit with `tmux -L claudin-probe list-panes`: it reports
+  "no server running" once the process is gone.
+- **Seeded sessions for `/resume` / `claudin -r`:** write `<uuid>.jsonl` under
+  `<cfg>/projects/<sanitizePath(cwd)>/` with one user line, one assistant line (with
+  `message.usage`) and a `{"type":"custom-title",…}` entry. The picker lists it with no provider
+  configured.
 
 ## Driving the subscription limit alerts with a local mock (2026-10-22)
 

@@ -1,6 +1,6 @@
 ---
 name: ask-user-question-option-notes
-description: Since 2026-11-01 (PR #335) AskUserQuestion takes a note on ANY option — `n` on the focused option in normal, multi-select and preview questions — sent in the existing annotations[q].notes; the option is deliberately NOT turned into a type:'input' row
+description: AskUserQuestion takes a note on ANY option via `n` (PR #335, 2026-11-01); not a `type:'input'` row
 type: project
 scope: AskUserQuestion (permissions/ui + tools/AskUserQuestionTool)
 impact: functional

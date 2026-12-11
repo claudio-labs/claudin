@@ -1,12 +1,18 @@
 ---
 name: thinking-gap-is-patch-shape-2026-10-21
-description: Claudin's ~2x thinking vs Claude Code is Opus-only (medium) and follows the Patch edit shape (forced Patch on Sonnet reproduces it); the 10-21/22 bench tables for the lean, soft and bash-first levers — bash-first edits like CC but only −16% vs placebo, classifier ×4 in auto; none promoted
+description: Claudin's ~2x thinking vs Claude Code is Opus-only and follows the Patch shape; no lever promoted
 type: project
+expires: 2026-12-21
 ---
 
-Session A/B (`session-cache-ab.ts --proxy`), 2026-10-21, v1.1.46 @ 65720b0e vs Claude Code
+**Why:** Session A/B (`session-cache-ab.ts --proxy`), 2026-10-21, v1.1.46 @ 65720b0e vs Claude Code
 2.1.304; every session passed the hidden tests. Refines [[session-cost-round-3-2026-09-23]], which
 pinned the gap on "the system prompt as a whole".
+
+**How to apply:** to cut thinking or latency, change the edit shape (bash-first text, smaller
+patches), not the prompt prose or the wire. Benchmark thinking questions on Opus, or force Patch on
+Sonnet; plain Sonnet measures nothing here. In auto mode, price the classifier: a Bash edit pays
+for it and a Patch does not.
 
 | run | claude | claudindev | placebo | forced Patch |
 |---|---|---|---|---|
@@ -144,8 +150,3 @@ meaning of Claude Code's default strict steer. The first wording followed its re
 **Decision 2026-10-22:** the user kept today's batched-Patch flow as the more economical one. Every
 lever stays opt-in. Lean, soft and the `sed -n` credit ship off by default (#314), and bash-first stays
 on the local branch `perf/patch-thinking` ([[patch-thinking-levers-not-promoted]]).
-
-**How to apply:** to cut thinking or latency, change the edit shape (bash-first text, smaller
-patches), not the prompt prose or the wire. Benchmark thinking questions on Opus, or force Patch on
-Sonnet; plain Sonnet measures nothing here. In auto mode, price the classifier: a Bash edit pays
-for it and a Patch does not.

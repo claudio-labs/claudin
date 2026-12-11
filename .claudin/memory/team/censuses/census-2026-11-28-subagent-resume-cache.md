@@ -1,17 +1,24 @@
 ---
 name: census-2026-11-28-subagent-resume-cache
-description: Census 11-27..28 (claudin + ferrous-dns, 6,677 paired uses, $402.90) — every warm SendMessage continuation of a finished sub-agent re-wrote its cache (5 of 5 since 11-01), because runAgent.ts never recorded loop attachments in the sidechain; an unlabeled rewrite at the cache floor; fresh sub-agents had no scratchpad path; re-run 11-29: WaitFor sat ~60 min on agents that had ended; all fixed in PR #375 (fix/census-2026-11-28, 11-29), `then` for sub-agents not pursued
+description: "Census 11-27..28: warm SendMessage continuations of a finished sub-agent re-wrote its cache (#375)"
 type: project
 expires: 2027-01-28
 ---
 
-Window 2026-11-27 → 11-28, claudin (5 sessions) and ferrous-dns (1), the census session left out:
+**Why:** Window 2026-11-27 → 11-28, claudin (5 sessions) and ferrous-dns (1), the census session left out:
 6,677 paired tool uses (4,984 in sub-agents), 5,413 API calls. $402.90 in the transcripts
 (claudin $400.10, ferrous-dns $2.80), about $200 a day against ~$58 in
 [[census-2026-11-26-cache-clean-explore-caps]]. The difference is the work mix: two large features
 (#373 MCP v2, #374 provider wires) built through Code agents. Code agents $200.91 (50%), main
 thread $193.31, auto-mode classifier $49.69 (12%; 9% before), extract_memories $10.61, Explore
 $5.74. All Anthropic models, priced.
+
+**How to apply:** Checks for the next census:
+- Warm continuations (SendMessage within 5 min): expect each to read back the previous call.
+- `floor rewrite` labels on `[Cache:]` lines: what each was (expect ~1 a fortnight).
+- `then` share in Code agents.
+- Sub-agent writes under `<repo>/scratchpad/`.
+- WaitFor on `tasks/a*.output` or a never-matching `until`: expect `notified`, not a timeout.
 
 **Cache: 17 drops, 4.0M tokens re-written (~$26, 6.5% of spend).** Opus 5.5 rates: $5/M for a 5m
 write, $8/M for 1h, $0.2/M for a read.
@@ -158,10 +165,3 @@ task-notification that `query.ts:1139-1150` drains only between tool calls, and
 - Ad-hoc transcript scans: 1, denied by its brief; `--dump`: only this census.
 - Batch Reads with offset/limit: 21, 1 error (the shape case above).
 - Playwright in ferrous-dns: 3 of 3 succeeded.
-
-**Checks for the next census:**
-- Warm continuations (SendMessage within 5 min): expect each to read back the previous call.
-- `floor rewrite` labels on `[Cache:]` lines: what each was (expect ~1 a fortnight).
-- `then` share in Code agents.
-- Sub-agent writes under `<repo>/scratchpad/`.
-- WaitFor on `tasks/a*.output` or a never-matching `until`: expect `notified`, not a timeout.

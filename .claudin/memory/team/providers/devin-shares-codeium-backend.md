@@ -1,6 +1,6 @@
 ---
-name: Devin CLI reuses Windsurf cloud backend
-description: Devin CLI (Cognition) talks to the same server.codeium.com Connect-RPC backend as Windsurf, distinguished only by extension_name/ide_name="chisel" — informs the planned Claudin /provider devin preset
+name: devin-shares-codeium-backend
+description: Devin CLI talks to the same server.codeium.com backend as Windsurf; only the chisel metadata differs
 type: project
 ---
 

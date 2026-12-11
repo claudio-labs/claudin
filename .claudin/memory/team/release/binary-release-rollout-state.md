@@ -1,6 +1,6 @@
 ---
-name: Binary release process — release-binaries.yml + npm OIDC gotchas
-description: The single binary-release path (release-binaries.yml, OIDC not NPM_TOKEN) and its durable publish gotchas; rollout is DONE (binaries live since v1.0.1, now v1.0.8+)
+name: binary-release-rollout-state
+description: release-binaries.yml is the sole release path (npm OIDC); rerun --failed finishes a dead leg
 type: project
 ---
 
@@ -12,12 +12,16 @@ Durable release-process facts for the native-binary distribution. The 2026-07-14
 are live (tags v1.0.1 → v1.0.8+ published; `@claudiolabs/claudin@latest` is the
 binary wrapper, not the old Node package). What remains durable:
 
-**`release-binaries.yml` is the SOLE release path.** The old Node `release.yml` was
+**`release-binaries.yml` is the SOLE release path.**
+
+**Why:** The old Node `release.yml` was
 deleted (commit 67b13b1) — it used to publish the legacy Node package to `latest`
 and shadow the binary wrapper. Its metadata steps (contributor-credited changelog,
 CHANGELOG.md update, claudin-site changelog push) were folded into
 release-binaries.yml's `version` job. Publish auth is npm **trusted publishing
-(OIDC)** — deliberately NOT NPM_TOKEN (user's explicit CI choice). **Do not propose
+(OIDC)** — deliberately NOT NPM_TOKEN (user's explicit CI choice).
+
+**How to apply:** **Do not propose
 NPM_TOKEN.**
 
 **Durable gotchas:**
@@ -55,6 +59,16 @@ NPM_TOKEN.**
 - **Verify-publish**: a freshly published npm package 404s on `npm view` / the public
   registry API for minutes (read-CDN lag), but `npm access list packages
   @claudiolabs` (authenticated) reflects it immediately — use that to confirm.
+  **The packument lists a version before its tarball is served, so `latest` on
+  `npm view` does not mean the package installs.** On 2026-12-09 the wrapper's
+  publish finished at 12:22:45 UTC (npm logs "being processed and may take a few
+  minutes"). The registry showed `latest=1.2.5` around 12:37. The user then ran
+  `npm install -g` on macOS at 12:38 and 12:40 and got E404 on
+  `@claudiolabs/claudin/-/claudin-1.2.5.tgz`; that tarball returned 200 at
+  12:42. The platform packages took 3-7 min, while the wrapper, which is
+  published last, took about 15. Before telling the user a release installs,
+  HEAD every `…/-/claudin[-<platform>]-X.Y.Z.tgz` for a 200, or run a scratch
+  `npm install -g --prefix <tmp>` and its `--version`.
 - **`assemble-packages.ts` hard-fails if ANY of the 7 platform binaries is missing**
   — a flaky musl-Alpine leg fails the whole release rather than shipping a partial
   wrapper. (8 until win32-arm64 was dropped 2026-10-23, see
@@ -73,6 +87,18 @@ NPM_TOKEN.**
   A pinned `macos-N` label dies the same way when GitHub keeps only the newest
   two macOS images, so check the runner-images retirement notices before a
   release.
+  **When the leg died on infra and no code needs to change, finish the SAME run
+  instead: `gh run rerun <run-id> --failed`.** It re-runs only the failed leg
+  and its dependents (`publish`, `aur`) against the existing tag and `version`
+  outputs, so there is no new bump and no second CHANGELOG section. The case was
+  v1.2.5 on 2026-12-09. `build (darwin-arm64, macos-15)` sat queued for 15 min
+  with zero steps, and GitHub then cancelled it with "The job was not acquired
+  by Runner of type hosted even after multiple attempts", alongside a notice
+  about macOS arm64 capacity. Meanwhile `darwin-x64`, on the same label, got a
+  runner. The tag and a 0-asset GitHub release existed, and npm stayed at 1.2.4.
+  One rerun attached all 8 assets and published all 8 packages. A *cancelled*
+  leg with an empty runner name and no steps is this case, not a code failure.
+  The rerun publishes to npm, so confirm with the user first.
 - **Publish order is platform-first, wrapper-LAST** — the wrapper's
   `optionalDependencies` pin exact platform versions, so publishing it before its
   legs would point `latest` at a version whose binaries do not exist yet. A bad

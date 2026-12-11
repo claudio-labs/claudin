@@ -1,6 +1,6 @@
 ---
 name: transcript-ui-round-2026-11-24
-description: Since 2026-11-24 a Nerd Font terminal draws each tool's icon in place of the row's ● (the status in its color), icons on collapsed-badge parts, todos, the mode footer and AskUserQuestion tabs; tool results carry no ⎿ (only harness lines do, via `mark`); the spinner verb names the running tools; the thinking status and the orb glyph are gone
+description: Nerd Font terminals draw tool icons in place of the row's ●; results lose ⎿; spinner names tools
 type: project
 scope: agent/ui (transcript rows, spinner)
 impact: functional
@@ -33,6 +33,8 @@ paths:
   the todo in progress, else the mode's verb. Random verbs (`spinnerVerbs`) are teammates' only.
   The "thinking with X effort" / "thought for Ns" status and the orb glyph are gone for every
   terminal; the user kept that when the review flagged reduced motion.
+
+**Why:** none recorded.
 
 **What changes for a teammate:**
 - A change to how a tool row looks goes in all three renderers ([[tool-row-drawn-in-two-places]]).

@@ -1,6 +1,6 @@
 ---
 name: read-shape-steering-is-cost-neutral
-description: Steering the model's Read shape from the prompt (outline/symbol/range vs whole file) moves the shape and does not move the bill — measured twice on Sonnet 5, and the Grep symbols nudge is inert in two different wordings
+description: Steering Read shape from the prompt moves the shape, not the bill; the Grep symbols nudge is inert
 type: project
 ---
 
@@ -15,7 +15,7 @@ moved a lot and while arm B did 24 reads per run against A's 32. **Read shape is
 not a cost lever in this harness** — an optimization written against it is
 optimizing a proxy that does not appear on the invoice.
 
-**The prompt does steer the shape, including in the wrong direction.** A clause
+**Why:** The prompt does steer the shape, including in the wrong direction. A clause
 reading `slice when you know where to look, not to explore` moved whole-body
 reads from 32% to 40% of all reads, consistently (A 29/31/38% per run, B
 38/42/39% — the arms barely overlap). It contradicted step 1 of the same ladder,
@@ -23,15 +23,17 @@ where opening an unknown file at `view='outline'` IS exploring. Removing it
 closed the gap to 2 points. So the text works; it is the *direction* that needs
 evidence, and a plausible-sounding clause can push the wrong way.
 
+**How to apply:** What works on this axis is
+`src/tools/GrepTool/autoPivot.ts`, which returns the symbol map by behaviour when
+a search is broad — measured over 5,109 recorded results. Widen the mechanism;
+do not write a third sentence.
+
 **Two wordings of a Grep `symbols` nudge were inert.** A preference ("reach for
 symbols when you want to know WHERE something is used") and a capability
 statement ("a match line does not carry the function it sits in") both measured
 **zero** adoption: 0/43 vs 0/44 Grep calls in one round, 0/36 vs 0/34 in the
 next, plus zero across 3 runs of `grep-rubric-ab` and a live tmux session. The
-cost of carrying it was +135 bytes per request. What works on this axis is
-`src/tools/GrepTool/autoPivot.ts`, which returns the symbol map by behaviour when
-a search is broad — measured over 5,109 recorded results. Widen the mechanism;
-do not write a third sentence.
+cost of carrying it was +135 bytes per request. 
 
 **Bench traps this cost us, all three fixed in the script:**
 

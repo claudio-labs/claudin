@@ -1,6 +1,6 @@
 ---
-name: Node engine floor raised to 22.19.0
-description: engines.node is >=22.19.0 since 2026-10-19 for undici 8.12 (zstd at load); was >=22.12.0 for commander 15, >=20 before
+name: node-engine-floor-22
+description: engines.node >=22.19.0 since 2026-10-19 for undici 8.12 (zstd at load); was >=22.12.0, >=20 before
 type: project
 ---
 

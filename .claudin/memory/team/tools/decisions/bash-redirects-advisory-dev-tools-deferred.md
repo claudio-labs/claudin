@@ -1,6 +1,6 @@
 ---
 name: bash-redirects-advisory-dev-tools-deferred
-description: Since 2026-09-24 Bash runs a command a dedicated tool could do and appends a note naming it, instead of refusing it once; Build/RunTests/Typecheck/WaitFor are deferred behind ToolSearch
+description: Since 2026-09-24 Bash runs what a dedicated tool could do and adds a note naming it, not a refusal
 type: project
 scope: tools/BashTool + tools/ToolSearchTool
 impact: functional

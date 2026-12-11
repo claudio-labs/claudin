@@ -1,6 +1,6 @@
 ---
-name: Native-1M models need an explicit getContextWindowForModel branch
-description: Model-launch gotcha — modelSupports1M returning true does NOT set the runtime context window for a native-1M (no-[1m]-suffix) model
+name: native-1m-context-window
+description: A native-1M model needs its own getContextWindowForModel branch; modelSupports1M alone leaves 200k
 type: project
 ---
 

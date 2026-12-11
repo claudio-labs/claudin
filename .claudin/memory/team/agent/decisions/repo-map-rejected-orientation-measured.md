@@ -1,18 +1,18 @@
 ---
 name: repo-map-rejected-orientation-measured
-description: Porting an aider-style repo map (and generating a navigation rule from transcripts) was rejected on transcript data 2026-08-07 — orientation is real but almost none of it is *locating*; the follow-up measurement demanded here was done 2026-08-17 and confirmed the no
+description: "Aider-style repo map rejected 2026-08-07: orientation is real, but almost none of it is locating"
 type: project
 scope: repo-map
 impact: rejected
 ---
 
-> **Follow-up done.** The "do not re-open without new measurement" clause below
-> was honored on 2026-08-16/17: the algorithm was prototyped and measured, along
-> with two variants proposed since (a static prefix tree, and an on-demand SQLite
-> symbol graph). All rejected, for reasons independent of the transcript evidence
-> here — see [[repo-map-graph-topology-degenerate]] and `docs/tech/repo-map/`.
-> This memory remains the *demand-side* argument; that one is the *structural*
-> argument.
+**Decision:** Follow-up done. The "do not re-open without new measurement" clause below
+was honored on 2026-08-16/17: the algorithm was prototyped and measured, along
+with two variants proposed since (a static prefix tree, and an on-demand SQLite
+symbol graph). All rejected, for reasons independent of the transcript evidence
+here — see [[repo-map-graph-topology-degenerate]] and `docs/tech/repo-map/`.
+This memory remains the *demand-side* argument; that one is the *structural*
+argument.
 
 Two related proposals were measured and settled on 2026-08-07: porting
 openclaude's aider-style `repoMap`, and generating a `search-strategy.md` from
@@ -42,7 +42,7 @@ The corollary that redirects effort: the orientation prefix is dominated by
 **Read (64.6%)**, which is roadmap item D3 in [[dev-tooling-token-roadmap]] —
 a ~58% target versus repo map's 2%.
 
-**How to apply:** do not re-open the repo-map port or a "generate the project
+**What changes for a teammate:** do not re-open the repo-map port or a "generate the project
 index" feature without new measurement — the numbers above are the answer, and
 they were reproduced from two independent directions. Do treat rule *accuracy*
 as the live problem: the audit that produced these numbers found this repo's own
@@ -52,7 +52,9 @@ as the live problem: the audit that produced these numbers found this repo's own
 misdirects is worse than no rule, and that class is invisible to every
 mechanical check, which is why `/refresh-rules` exists alongside the linter.
 
-**Two corrections, measured 2026-08-17.** The `context/` misdirection named above
+**Rejected:** none recorded.
+
+**Evidence:** **Two corrections, measured 2026-08-17.** The `context/` misdirection named above
 **was fixed**: `search-strategy.md:213–217` now names `context.ts` and explicitly
 disambiguates all three things called *context*. The file has also grown — 467
 lines / 28,745 chars, so ~7.2k tokens, not 4,462; re-measure before quoting a

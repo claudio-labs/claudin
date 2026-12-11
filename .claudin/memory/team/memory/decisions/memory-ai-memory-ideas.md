@@ -1,6 +1,6 @@
 ---
 name: memory-ai-memory-ideas
-description: Since 2026-10-16 memory takes six ideas from ai-memory (index fit, team trust note, shell writes ask, memory audit, expires:, dream provenance); round 2 on 10-23 escapes envelope closers, reads secrets past invisible characters, refuses bidi/tag characters in team memory, lints links and reachability — and did NOT promote a "taste is user" wording
+description: Six ai-memory ideas adopted 2026-10-16 (index fit, trust note, shell-write ask, audit) + round 2
 type: project
 scope: memory (memdir, instructions, autoDream, permissions)
 impact: functional

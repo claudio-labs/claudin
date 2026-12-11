@@ -1,6 +1,6 @@
 ---
 name: git-tool-collapse
-description: Since 2026-10-15 a Git tool call collapses under fullscreen like a Bash command (one shell command per batch element, commits/pushes/PRs on the badge, a failed batch leaves the group); a bare commit is read from the filter's "✓ committed" line via FILTERED_COMMIT_MARK
+description: Since 2026-10-15 a Git call collapses under fullscreen like Bash; commits/pushes/PRs lead the badge
 type: project
 scope: agent/tools (collapsed read/search group)
 impact: functional

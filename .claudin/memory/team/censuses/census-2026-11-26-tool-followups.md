@@ -1,14 +1,20 @@
 ---
 name: census-2026-11-26-tool-followups
-description: Tool census 11-19..26 (claudin + ferrous-dns, 5,939 paired uses) checked against the corpus since 09-01 (94k calls) — Git cut full:true output at 30,000 bytes (68 results), WaitFor ^/$ anchored the whole output (12 timeouts with the line present), missing paths named no file (top error Oct–Nov); fixed in #371 with Git word quoting, Read over-cap paging, Grep -o/exclude, census exits/--dump and scripts/dev/tui-probe; the review round fixed 10 more (Read refresh marker, page recount, flag-value quoting)
+description: "Tool census 11-19..26: Git cut output at 30k, WaitFor anchors hid matches, paths unnamed (#371)"
 type: project
 expires: 2027-01-26
 ---
 
-Window 2026-11-19 → 11-26, claudin and ferrous-dns, this session left out: 5,939 paired tool
+**Why:** Window 2026-11-19 → 11-26, claudin and ferrous-dns, this session left out: 5,939 paired tool
 uses. Each finding was then re-counted over the corpus since 2026-09-01 (94,205 calls) and
 reproduced on `main` before any fix: 21 red, 9 controls green. This is a different census from
 [[census-2026-11-26-cache-clean-explore-caps]] (11-22..26, Explore caps, batch Read range).
+
+**How to apply:** Checks for the next census: Git results at exactly 30,000 bytes (expect 0); WaitFor timeouts
+whose last output holds the `until` line; Git "inside the argument" refusals; Grep/Read
+"does not exist" without a "Did you mean"; Read "exceeds maximum allowed tokens"; ad-hoc
+`python3`/`grep` passes over `~/.claudin/projects` against `--dump` use; raw tmux calls against
+`tui-probe` use.
 
 **Found and fixed on `fix/tool-census-followups-2026-11-26` (2026-11-26; PR #371, merged as ee797cd5):**
 - **Git cut at 30,000 bytes, silently.** 68 single-command results since 09-01 at exactly the
@@ -76,9 +82,3 @@ has 0 such refusals since 09-01; no `until` used a PCRE-only escape (`\Z` is a l
 break-probe `censusFollowups{Git,WaitFor,Tools,Scripts}.json`, 65 probes, all red (three lines
 turned nothing red on a first pass and got cases); full suite 19,320 pass; live on the bundle
 with Haiku 5.5, ~$0.026 for every check, the permission one in default mode.
-
-**Checks for the next census:** Git results at exactly 30,000 bytes (expect 0); WaitFor timeouts
-whose last output holds the `until` line; Git "inside the argument" refusals; Grep/Read
-"does not exist" without a "Did you mean"; Read "exceeds maximum allowed tokens"; ad-hoc
-`python3`/`grep` passes over `~/.claudin/projects` against `--dump` use; raw tmux calls against
-`tui-probe` use.
