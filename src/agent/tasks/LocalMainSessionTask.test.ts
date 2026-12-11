@@ -321,6 +321,18 @@ describe('adoptMainSessionTurn', () => {
       expect(events[0]).toMatchObject({ task_id: taskId, status: 'stopped', summary: 'run the suite' })
     })
 
+    test('stopped with nothing yielded after, its end announces the stop, not a completion', () => {
+      const store = makeStore()
+      const { sink, taskId } = adopt(store)
+      killAsyncAgent(taskId, store.setAppState)
+      drainSdkEvents()
+      sink.end()
+      expect(getCommandQueueSnapshot()).toEqual([])
+      expect(drainSdkEvents()).toMatchObject([{ task_id: taskId, status: 'stopped' }])
+      sink.end()
+      expect(drainSdkEvents()).toEqual([])
+    })
+
     test('a stop that already announced itself is not announced again', () => {
       const store = makeStore()
       const { sink, taskId } = adopt(store)

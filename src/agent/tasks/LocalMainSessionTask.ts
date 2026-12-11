@@ -326,12 +326,11 @@ export function adoptMainSessionTurn({
   let toolCount = 0
   let tokenCount = 0
   let lastRecordedUuid: UUID | null = messages.at(-1)?.uuid ?? null
-  let stopped = false
 
   // Stopped, not completed. chat:killAgents already marked it notified and
-  // emitted; a stop from TaskStop or the tasks panel did not.
+  // emitted; a stop from TaskStop or the tasks panel did not. Marking it
+  // notified makes every later call a no-op.
   function stop(): void {
-    stopped = true
     let alreadyNotified = false
     updateTaskState<LocalMainSessionTaskState>(taskId, setAppState, task => {
       alreadyNotified = task.notified === true
@@ -346,7 +345,6 @@ export function adoptMainSessionTurn({
 
   return {
     push(event) {
-      if (stopped) return
       if (abortController.signal.aborted) {
         stop()
         return
@@ -421,7 +419,6 @@ export function adoptMainSessionTurn({
     },
 
     end(error) {
-      if (stopped) return
       if (abortController.signal.aborted) {
         stop()
         return
