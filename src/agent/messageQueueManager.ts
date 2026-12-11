@@ -263,30 +263,6 @@ export function remove(commandsToRemove: QueuedCommand[]): void {
 }
 
 /**
- * Remove commands matching a predicate.
- * Returns the removed commands.
- */
-export function removeByFilter(
-  predicate: (cmd: QueuedCommand) => boolean,
-): QueuedCommand[] {
-  const removed: QueuedCommand[] = []
-  for (let i = commandQueue.length - 1; i >= 0; i--) {
-    if (predicate(commandQueue[i]!)) {
-      removed.unshift(commandQueue.splice(i, 1)[0]!)
-    }
-  }
-
-  if (removed.length > 0) {
-    notifySubscribers()
-    for (const _cmd of removed) {
-      logOperation('remove')
-    }
-  }
-
-  return removed
-}
-
-/**
  * Clear all commands from the queue.
  * Used by ESC cancellation to discard queued notifications.
  */
