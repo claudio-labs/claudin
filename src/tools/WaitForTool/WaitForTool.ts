@@ -154,8 +154,10 @@ async function runOnce(
   const stderr = result.stderr.trim()
   return {
     text: stderr ? `${result.stdout}\n${stderr}` : result.stdout,
-    // ShellCommand reports its own timeout as exit 143 (SIGTERM) with a
-    // "Command timed out" line prepended to stderr — not as `interrupted`.
+    // A poll ShellCommand killed for its timeout comes back as exit 143
+    // (SIGTERM) with a "Command timed out" line prepended to stderr — not as
+    // `interrupted`. A script's own exit 143 gets no such line (S2), but this
+    // check reads only the code, so it is flagged timed out here too.
     timedOut: result.code === EXIT_SIGTERM,
     code: result.code,
   }
@@ -372,9 +374,11 @@ export const WaitForTool = buildTool({
           break
         }
       }
-      // `output` still holds the previous poll's text here. A timed-out poll
-      // needs no exclusion: ShellCommand heads its text with "Command timed out
-      // after …", which no later poll repeats, so the count starts over.
+      // `output` still holds the previous poll's text here. A poll ShellCommand
+      // killed for its timeout needs no exclusion: ShellCommand heads its text
+      // with "Command timed out after …", which no later poll repeats, so the
+      // count starts over. A script's own exit 143 carries no such line (S2)
+      // and counts like any other failure.
       if (poll.code !== 0 && isPermanentFailure(next)) {
         failingPolls = failingPolls > 0 && next === output ? failingPolls + 1 : 1
       } else {

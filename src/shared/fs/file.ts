@@ -14,7 +14,7 @@ import {
 } from 'path'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
-import { isENOENT, isFsInaccessible } from 'src/shared/errors.js'
+import { getErrnoCode, isENOENT, isFsInaccessible } from 'src/shared/errors.js'
 import {
   detectEncodingForResolvedPath,
   detectLineEndingsForString,
@@ -367,8 +367,11 @@ function symlinkWriteTarget(filePath: string): string {
   let target = filePath
   try {
     target = fs.realpathSync(filePath)
-  } catch {
-    // ENOENT at the end of the chain, or ELOOP
+  } catch (e) {
+    // ENOENT at the end of the chain, or ELOOP: follow it by hand. Anything
+    // else (EACCES, EIO …) is a real failure, not a chain to walk.
+    const code = getErrnoCode(e)
+    if (code !== 'ENOENT' && code !== 'ELOOP') throw e
     for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop++) {
       let link: string
       try {
@@ -403,9 +406,11 @@ export function writeFileSyncAndFlush(
 ): void {
   const fs = getFsImplementation()
 
-  // Check if the target file is a symlink to preserve it for all users
-  // Note: We don't use safeResolvePath here because we need to manually handle
-  // symlinks to ensure we write to the target while preserving the symlink itself
+  // Write through a symlink to the file at the end of its chain, so the link
+  // itself is preserved. symlinkWriteTarget resolves the chain with
+  // realpathSync, as safeResolvePath does, but safeResolvePath answers the link
+  // path itself for a dangling or looping chain, and a rename over that path
+  // would replace the link; symlinkWriteTarget follows such a chain by hand.
   const targetPath = symlinkWriteTarget(filePath)
 
   // Try atomic write first
