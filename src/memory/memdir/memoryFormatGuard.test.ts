@@ -476,7 +476,9 @@ describe('the write paths consult the guard', () => {
     const edit = source('../../tools/FileEditTool/FileEditTool.ts')
     expect(edit).toContain('const formatError = checkMemoryFileFormat(fullFilePath, content)')
     expect(edit.split('return memoryFormatVerdict(fullFilePath, new_string)')).toHaveLength(3)
-    expect(edit).toContain('const verdict = memoryFormatVerdict(\n      fullFilePath,\n      applyEditToFile(')
+    // A change judges the file the edit leaves, computed once with applyEditToFile.
+    expect(edit).toContain('const edited = applyEditToFile(')
+    expect(edit).toContain('const verdict = memoryFormatVerdict(fullFilePath, edited)')
     expect(edit).toContain('notesToAdvice(memoryWriteNotes(path, { content, isNew: creates && onDisk === null }))')
 
     const patch = source('../../tools/ApplyPatchTool/applyPatch.ts')

@@ -423,18 +423,18 @@ describe('WaitForTool', () => {
       expect(data.polls).toBe(3)
     }, 10_000)
 
-    test('a poll that timed out does not count toward failing', async () => {
-      // Exit 143 is how a poll killed for its timeout reports; the first poll
-      // is the one the loop keeps going after. ShellCommand's "Command timed
-      // out" line keeps it from matching the next poll; without it the wait
-      // would end after the third poll instead of the fourth.
+    test("a command's own exit 143 is a failure like any other, not a timeout", async () => {
+      // Only a poll ShellCommand killed for its timeout is headed "Command
+      // timed out", which keeps it from matching the next poll. A script that
+      // exits 143 itself gets no such line since exit codes stopped standing
+      // for our own kills, so its three identical polls end the wait.
       const count = join(dir, 'count')
       const { data } = await wait(
         `${nthPoll(count)}; echo 'unknown flag: --x' >&2; if [ "$n" -eq 0 ]; then exit 143; fi; exit 1`,
         COUNTED,
       )
       expect(data.reason).toBe('failing')
-      expect(data.polls).toBe(4)
+      expect(data.polls).toBe(3)
     }, 10_000)
 
     test('a permanent-looking error whose output changes is not the same failure', async () => {
