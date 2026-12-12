@@ -14,7 +14,7 @@ const INFO_HEADER_SIZE = 40
 const BI_RGB = 0
 const BI_BITFIELDS = 3
 
-export class BmpDecodeError extends ClaudeError {}
+class BmpDecodeError extends ClaudeError {}
 
 export type DecodedBitmap = {
   width: number
