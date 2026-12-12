@@ -34,10 +34,10 @@
       "replace": ""
     },
     {
-      "name": "shell: a shell killed by SIGTERM from outside exits like a timeout",
+      "name": "shell: a shell killed by SIGTERM from outside is labelled a timeout",
       "source": "src/shared/proc/ShellCommand.ts",
-      "find": "          ? 144\n",
-      "replace": "          ? 143\n"
+      "find": "    } else if (this.#killedWith === SIGTERM) {\n",
+      "replace": "    } else if (code === SIGTERM) {\n"
     },
     {
       "name": "shell: the timeout never offers to background",

@@ -100,8 +100,8 @@
     {
       "name": "a symlink is replaced by a regular file",
       "comment": "file.cover: the link kept (single and dangling)",
-      "find": "const linkTarget = fs.readlinkSync(filePath)",
-      "replace": "const linkTarget = fs.readlinkSync(filePath + '.no-such-link')"
+      "find": "    fs.readlinkSync(filePath)\n",
+      "replace": "    fs.readlinkSync(filePath + '.no-such-link')\n"
     },
     {
       "name": "the temp file is left behind after a failed rename",
@@ -515,8 +515,8 @@
     {
       "name": "Write rewrites the endings the model sent",
       "comment": "FileWriteTool.cover: endings the model sent",
-      "find": "writeTextContent(fullFilePath, content, enc, 'LF')",
-      "replace": "writeTextContent(fullFilePath, content, enc, 'CRLF')",
+      "find": "writeTextContent(fullFilePath, keepBom ? BOM + content : content, enc, 'LF')",
+      "replace": "writeTextContent(fullFilePath, keepBom ? BOM + content : content, enc, 'CRLF')",
       "source": "src/tools/FileWriteTool/FileWriteTool.ts"
     },
     {

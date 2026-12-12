@@ -132,8 +132,8 @@
     {
       "name": "review: a Write refusal shows a file of any size",
       "source": "src/tools/FileWriteTool/FileWriteTool.ts",
-      "find": "      fileSize > MAX_SERVED_FILE_BYTES\n",
-      "replace": "      false\n"
+      "find": "      if (fileSize > MAX_SERVED_FILE_BYTES) return null\n",
+      "replace": "      if (false) return null\n"
     },
     {
       "name": "review: the stale Write refusal invites the same Write again",

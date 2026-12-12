@@ -82,8 +82,8 @@
     {
       "name": "S2: the Bash timeout is no longer capped",
       "source": "src/tools/BashTool/runShellCommand.tsx",
-      "find": "Math.min(timeout || getDefaultTimeoutMs(), getMaxTimeoutMs())",
-      "replace": "timeout || getDefaultTimeoutMs()"
+      "find": "resolveShellTimeout(timeout, getDefaultTimeoutMs(), getMaxTimeoutMs())",
+      "replace": "resolveShellTimeout(timeout, getDefaultTimeoutMs(), Infinity)"
     },
     {
       "name": "S3: bash is prepended to the whole line again",

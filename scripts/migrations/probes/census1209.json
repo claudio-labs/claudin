@@ -145,14 +145,14 @@
     {
       "name": "F2: the over-cap preview calls itself a vanilla Read",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "{ truncated: preview.truncated, asked: previewAsked ? 'outline' : undefined }",
-      "replace": "{ truncated: preview.truncated }"
+      "find": "{ truncated: preview.truncated, asked: previewAsked ? 'outline' : undefined, encoding }",
+      "replace": "{ truncated: preview.truncated, encoding }"
     },
     {
       "name": "F2: the under-cap preview calls itself a vanilla Read",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "      { asked: previewAsked ? 'outline' : undefined },\n",
-      "replace": ""
+      "find": "      { asked: previewAsked ? 'outline' : undefined, encoding },\n",
+      "replace": "      { encoding },\n"
     },
     {
       "name": "F2: the reminder never names the outline request",

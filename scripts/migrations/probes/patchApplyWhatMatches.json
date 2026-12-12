@@ -50,7 +50,7 @@
     },
     {
       "name": "an Add with the same content is refused",
-      "find": "    if (!strict && readFileForStaging(absPath).content === addContent(first)) {",
+      "find": "    if (!strict && readFileAsIs(absPath).content === addContent(first)) {",
       "replace": "    if (false as boolean) {"
     },
     {

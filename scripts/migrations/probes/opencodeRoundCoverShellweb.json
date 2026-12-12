@@ -81,8 +81,8 @@
       "name": "utils: 301 is no longer a redirect",
       "comment": "a same-host 301 is followed",
       "source": "src/tools/WebFetchTool/utils.ts",
-      "find": "[301, 302, 307, 308].includes(error.response.status)",
-      "replace": "[302].includes(error.response.status)"
+      "find": "      error.response.status in REDIRECT_STATUS_TEXT\n",
+      "replace": "      error.response.status in REDIRECT_STATUS_TEXT &&\n      error.response.status !== 301\n"
     },
     {
       "name": "utils: every redirect is followed, even off-host",
@@ -130,8 +130,8 @@
       "name": "utils: binary bodies are not saved",
       "comment": "a binary content type is saved to disk",
       "source": "src/tools/WebFetchTool/utils.ts",
-      "find": "if (isBinaryContentType(contentType)) {",
-      "replace": "if (false) {"
+      "find": "  if (isBinaryBody(contentType, rawBuffer)) {",
+      "replace": "  if (false) {"
     },
     {
       "name": "utils: long content is not truncated",
@@ -220,9 +220,9 @@
     {
       "name": "tool: 301 loses its label",
       "comment": "a cross-host 301 is reported as Moved Permanently",
-      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
-      "find": "response.statusCode === 301\n          ? 'Moved Permanently'",
-      "replace": "response.statusCode === 999\n          ? 'Moved Permanently'"
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "  301: 'Moved Permanently',\n",
+      "replace": "  301: 'Found',\n"
     },
     {
       "name": "tool: preapproved markdown goes through the model",

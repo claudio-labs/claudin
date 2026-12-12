@@ -67,13 +67,13 @@
     {
       "name": "resizer: the no-processor passthrough is gone",
       "comment": "imageResizer.cover 'no processor at all: a PNG … passes through raw'",
-      "find": "    if (base64Size <= API_IMAGE_MAX_BASE64_SIZE && !overDim) {",
-      "replace": "    if (false) {"
+      "find": "    if (processorUnavailable && detected && !overLimit) {\n",
+      "replace": "    if (false) {\n"
     },
     {
       "name": "resizer: the over-dimension guard on a failed resize is gone",
       "comment": "imageResizer.cover 'a processor failure on a PNG whose header is over the dimension cap is refused'",
-      "find": "      (imageBuffer.readUInt32BE(16) > IMAGE_MAX_WIDTH ||\n        imageBuffer.readUInt32BE(20) > IMAGE_MAX_HEIGHT)",
+      "find": "      (inputBuffer.readUInt32BE(16) > IMAGE_MAX_WIDTH ||\n        inputBuffer.readUInt32BE(20) > IMAGE_MAX_HEIGHT)",
       "replace": "      false"
     },
     {
@@ -91,8 +91,8 @@
     {
       "name": "compress: an image within the limit is processed anyway",
       "comment": "imageResizer.cover 'a real PNG within the byte limit comes back unchanged'",
-      "find": "    if (originalSize <= maxBytes) {\n      return createCompressedImageResult(imageBuffer, format, originalSize)",
-      "replace": "    if (false) {\n      return createCompressedImageResult(imageBuffer, format, originalSize)"
+      "find": "    if (apiImage.buffer.length <= maxBytes) {\n      return createCompressedImageResult(apiImage.buffer, format, originalSize)",
+      "replace": "    if (false) {\n      return createCompressedImageResult(apiImage.buffer, format, originalSize)"
     },
     {
       "name": "compress: the scale ladder skips 0.75",
@@ -127,8 +127,8 @@
     {
       "name": "compress: the no-processor passthrough is gone",
       "comment": "imageResizer.cover 'no processor: a PNG within the limit passes through'",
-      "find": "    if (imageBuffer.length <= maxBytes) {\n      // Detect actual format",
-      "replace": "    if (false) {\n      // Detect actual format"
+      "find": "    if (detected && imageBuffer.length <= maxBytes) {\n",
+      "replace": "    if (false) {\n"
     },
     {
       "name": "compress: tokens convert to base64 chars, not bytes",
@@ -185,8 +185,8 @@
       "name": "imageRead: the raw fallback is labelled jpeg",
       "comment": "imageRead.cover 'any other resize failure falls back to the bytes as read'",
       "source": "src/tools/FileReadTool/imageRead.ts",
-      "find": "    result = createImageResponse(\n      imageBuffer,\n      detectedFormat,",
-      "replace": "    result = createImageResponse(\n      imageBuffer,\n      'jpeg',"
+      "find": "    result = rawImageResponse(\n      imageBuffer,\n      detectedMediaType,",
+      "replace": "    result = rawImageResponse(\n      imageBuffer,\n      'image/jpeg',"
     },
     {
       "name": "imageRead: the token budget is never exceeded",
@@ -199,7 +199,7 @@
       "name": "imageRead: the compression loses the detected media type",
       "comment": "imageRead.cover 'the compression gets the budget and the detected media type'",
       "source": "src/tools/FileReadTool/imageRead.ts",
-      "find": "        maxTokens,\n        detectedMediaType,",
+      "find": "        maxTokens,\n        detectedMediaType ?? undefined,",
       "replace": "        maxTokens,\n        undefined,"
     },
     {
@@ -227,8 +227,8 @@
       "name": "toolResult: an image part is mislabelled gif",
       "comment": "toolResult.cover 'a valid PNG image part is forwarded byte-identical'",
       "source": "src/mcp/client/toolResult.ts",
-      "find": "\n            data: resized.buffer.toString('base64'),\n            media_type:\n              `image/${resized.mediaType}` as Base64ImageSource['media_type'],",
-      "replace": "\n            data: resized.buffer.toString('base64'),\n            media_type:\n              'image/gif' as Base64ImageSource['media_type'],"
+      "find": "\n        data: resized.buffer.toString('base64'),\n        media_type:\n          `image/${resized.mediaType}` as Base64ImageSource['media_type'],",
+      "replace": "\n        data: resized.buffer.toString('base64'),\n        media_type:\n          'image/gif' as Base64ImageSource['media_type'],"
     },
     {
       "name": "toolResult: a text resource loses its prefix",
@@ -241,8 +241,8 @@
       "name": "toolResult: an inlined blob image loses its prefix block",
       "comment": "toolResult.cover 'an image/png blob resource is inlined after its prefix'",
       "source": "src/mcp/client/toolResult.ts",
-      "find": "          if (prefix) {\n            content.push({",
-      "replace": "          if (false) {\n            content.push({"
+      "find": "    if (prefix) {\n      content.push({ type: 'text', text: prefix })",
+      "replace": "    if (false) {\n      content.push({ type: 'text', text: prefix })"
     },
     {
       "name": "toolResult: the blob id drops the normalized server name",
@@ -332,8 +332,8 @@
       "name": "paste: clipboard images lose their dimensions",
       "comment": "imagePaste.cover 'a PNG comes back byte-identical … with its dimensions'",
       "source": "src/terminal/image/imagePaste.ts",
-      "find": "      dimensions: resized.dimensions,\n    }\n  } catch {",
-      "replace": "      dimensions: undefined,\n    }\n  } catch {"
+      "find": "      dimensions: resized.dimensions,\n    }\n  } catch (e) {",
+      "replace": "      dimensions: undefined,\n    }\n  } catch (e) {"
     },
     {
       "name": "paste: the clipboard path is not trimmed",
@@ -378,13 +378,6 @@
       "replace": "      if (clipboardPath) {"
     },
     {
-      "name": "paste: an empty dropped file is not caught",
-      "comment": "imagePaste.cover 'an empty file: null'",
-      "source": "src/terminal/image/imagePaste.ts",
-      "find": "  if (imageBuffer.length === 0) {\n    logForDebugging",
-      "replace": "  if (false) {\n    logForDebugging"
-    },
-    {
       "name": "paste: dropped images are always labelled png",
       "comment": "imagePaste.cover 'JPEG bytes in a .png file are labelled image/jpeg'",
       "source": "src/terminal/image/imagePaste.ts",
@@ -409,8 +402,8 @@
       "name": "validation: only non-user messages are checked",
       "comment": "imageValidation.cover 'a user’s own image over the 5MB base64 limit is refused'",
       "source": "src/terminal/image/imageValidation.ts",
-      "find": "    if (m.type !== 'user') continue",
-      "replace": "    if (m.type === 'user') continue"
+      "find": "    if (m.type !== 'user') return msg",
+      "replace": "    if (m.type === 'user') return msg"
     },
     {
       "name": "validation: an image exactly at the limit is refused",
