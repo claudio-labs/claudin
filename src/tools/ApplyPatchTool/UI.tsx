@@ -1,8 +1,11 @@
 import * as React from 'react'
 import { useState } from 'react'
+import { MessageResponse } from 'src/agent/ui/MessageResponse.js'
 import { FilePathLink } from 'src/terminal/FilePathLink.js'
+import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js'
 import { Box, Text } from 'src/terminal/ink.js'
 import { getDisplayPath } from 'src/shared/fs/file.js'
+import { StructuredDiffList } from 'src/vcs/diff/structured/StructuredDiffList.js'
 import type {
   ApplyPatchChangeType,
   ApplyPatchFileResult,
@@ -71,6 +74,84 @@ function groupLabel(group: Group): string {
   return `${LABEL[group.type]} ${n} file${n === 1 ? '' : 's'}`
 }
 
+/**
+ * One file's `Update(path)` line and its added/removed counts, the way an Edit
+ * result opens. `dim` for the rows under a condensed group header.
+ */
+function FileHeader({
+  file,
+  dim,
+}: {
+  file: ApplyPatchFileResult
+  dim: boolean
+}): React.ReactNode {
+  const path = targetPath(file)
+  return (
+    <Box flexDirection="column">
+      <Text>
+        <Text bold>{LABEL[file.type]}</Text>
+        {'('}
+        <Text dimColor={dim}>
+          <FilePathLink filePath={path}>{getDisplayPath(path)}</FilePathLink>
+        </Text>
+        {')'}
+        {file.type === 'move' ? (
+          <Text dimColor>{` (renamed from ${getDisplayPath(file.absPath)})`}</Text>
+        ) : null}
+      </Text>
+      {file.additions > 0 || file.deletions > 0 ? (
+        <Text dimColor={dim}>
+          {file.additions > 0 ? (
+            <>
+              Added <Text bold>{file.additions}</Text>{' '}
+              {file.additions > 1 ? 'lines' : 'line'}
+            </>
+          ) : null}
+          {file.additions > 0 && file.deletions > 0 ? ', ' : null}
+          {file.deletions > 0 ? (
+            <>
+              {file.additions === 0 ? 'R' : 'r'}emoved{' '}
+              <Text bold>{file.deletions}</Text>{' '}
+              {file.deletions > 1 ? 'lines' : 'line'}
+            </>
+          ) : null}
+        </Text>
+      ) : null}
+    </Box>
+  )
+}
+
+/**
+ * One file of the patch shown as an Edit shows its result: the header, then
+ * the hunks. A deleted file stops at "Removed N lines" — its hunk is the whole
+ * file in red.
+ */
+function FileDiff({
+  file,
+  width,
+}: {
+  file: ApplyPatchFileResult
+  width: number
+}): React.ReactNode {
+  return (
+    <Box flexDirection="column">
+      <FileHeader file={file} dim={false} />
+      {file.type !== 'delete' && file.structuredPatch.length > 0 ? (
+        // StructuredDiffList returns one node per hunk: stack them.
+        <Box flexDirection="column">
+          <StructuredDiffList
+            hunks={file.structuredPatch}
+            dim={false}
+            width={width}
+            filePath={targetPath(file)}
+            firstLine={null}
+          />
+        </Box>
+      ) : null}
+    </Box>
+  )
+}
+
 // One clickable group row. The header (label + aggregate counts) carries no
 // disclosure marker; clicking it (or global verbose) reveals each file under a
 // two-column indent, unmarked like the rest of a tool result. (We avoid a
@@ -113,67 +194,88 @@ function GroupRow({
         <Text color="error">{' '}−{group.deletions}</Text>
       </Box>
       {expanded
-        ? group.files.map(file => {
-            const path = targetPath(file)
-            return (
-              <Box key={path} flexDirection="row">
-                <Box width={2} flexShrink={0} />
-                <Box flexDirection="column">
-                  <Box flexDirection="row">
-                    <Text bold>{LABEL[file.type]}</Text>
-                    <Text>(</Text>
-                    <Text dimColor>
-                      <FilePathLink filePath={path}>
-                        {getDisplayPath(path)}
-                      </FilePathLink>
-                    </Text>
-                    <Text>)</Text>
-                    {file.type === 'move' ? (
-                      <Text dimColor>
-                        {` (renamed from ${getDisplayPath(file.absPath)})`}
-                      </Text>
-                    ) : null}
-                  </Box>
-                  {file.additions > 0 || file.deletions > 0 ? (
-                    <Text dimColor>
-                      {file.additions > 0 ? (
-                        <>
-                          Added <Text bold>{file.additions}</Text>{' '}
-                          {file.additions > 1 ? 'lines' : 'line'}
-                        </>
-                      ) : null}
-                      {file.additions > 0 && file.deletions > 0 ? ', ' : null}
-                      {file.deletions > 0 ? (
-                        <>
-                          {file.additions === 0 ? 'R' : 'r'}emoved{' '}
-                          <Text bold>{file.deletions}</Text>{' '}
-                          {file.deletions > 1 ? 'lines' : 'line'}
-                        </>
-                      ) : null}
-                    </Text>
-                  ) : null}
-                </Box>
-              </Box>
-            )
-          })
+        ? group.files.map(file => (
+            <Box key={targetPath(file)} flexDirection="row">
+              <Box width={2} flexShrink={0} />
+              <FileHeader file={file} dim />
+            </Box>
+          ))
         : null}
     </Box>
   )
 }
 
-function ApplyPatchResultMessage({
-  files,
-  notApplied,
-  alreadyApplied,
-  then,
-  verbose,
-}: {
+type ResultProps = {
   files: ApplyPatchFileResult[]
   notApplied: number
   alreadyApplied: number
   then: ThenRun[] | undefined
   verbose: boolean
-}): React.ReactNode {
+}
+
+/** What a patch adds around its files: changes left out, already on disk, `then` runs. */
+function ResultNotes({
+  notApplied,
+  alreadyApplied,
+  then,
+}: Pick<ResultProps, 'notApplied' | 'alreadyApplied' | 'then'>): React.ReactNode {
+  return (
+    <>
+      {notApplied > 0 ? (
+        <Text color="warning">{`${notApplied} change${notApplied === 1 ? '' : 's'} not applied`}</Text>
+      ) : null}
+      {alreadyApplied > 0 ? (
+        <Text dimColor>{`${alreadyApplied} already applied`}</Text>
+      ) : null}
+      {(then ?? []).map(run => (
+        <Text key={run.command} dimColor={run.ran && run.exitCode === 0}>
+          {`$ ${run.command}  `}
+          {!run.ran ? (
+            <Text dimColor>not run</Text>
+          ) : run.exitCode === 0 ? (
+            <Text color="success">✓</Text>
+          ) : (
+            <Text color="error">{run.exitCode === null ? '✗ interrupted' : `✗ exit ${run.exitCode}`}</Text>
+          )}
+        </Text>
+      ))}
+    </>
+  )
+}
+
+/**
+ * The patch outside a collapsed group: every file as an Edit result reads,
+ * `Update(path)`, its counts and its diff, in patch order.
+ */
+function ApplyPatchDiffMessage({
+  files,
+  notApplied,
+  alreadyApplied,
+  then,
+}: ResultProps): React.ReactNode {
+  const { columns } = useTerminalSize()
+  return (
+    <MessageResponse>
+      <Box flexDirection="column">
+        <Box flexDirection="column" gap={1}>
+          {files.map(file => (
+            <FileDiff key={targetPath(file)} file={file} width={columns - 12} />
+          ))}
+        </Box>
+        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />
+      </Box>
+    </MessageResponse>
+  )
+}
+
+/** The condensed view (a sub-agent's progress): one row per change type. */
+function ApplyPatchSummaryMessage({
+  files,
+  notApplied,
+  alreadyApplied,
+  then,
+  verbose,
+}: ResultProps): React.ReactNode {
   const [expanded, setExpanded] = useState<ReadonlySet<ApplyPatchChangeType>>(
     () => new Set(),
   )
@@ -197,24 +299,7 @@ function ApplyPatchResultMessage({
           onToggle={() => toggle(group.type)}
         />
       ))}
-      {notApplied > 0 ? (
-        <Text color="warning">{`${notApplied} change${notApplied === 1 ? '' : 's'} not applied`}</Text>
-      ) : null}
-      {alreadyApplied > 0 ? (
-        <Text dimColor>{`${alreadyApplied} already applied`}</Text>
-      ) : null}
-      {(then ?? []).map(run => (
-        <Text key={run.command} dimColor={run.ran && run.exitCode === 0}>
-          {`$ ${run.command}  `}
-          {!run.ran ? (
-            <Text dimColor>not run</Text>
-          ) : run.exitCode === 0 ? (
-            <Text color="success">✓</Text>
-          ) : (
-            <Text color="error">{run.exitCode === null ? '✗ interrupted' : `✗ exit ${run.exitCode}`}</Text>
-          )}
-        </Text>
-      ))}
+      <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />
       {files.length > 0 ? <Text dimColor>run /diff to review full changes</Text> : null}
     </Box>
   )
@@ -223,19 +308,16 @@ function ApplyPatchResultMessage({
 export function renderToolResultMessage(
   output: ApplyPatchOutput,
   _progressMessagesForMessage: unknown,
-  { verbose }: { verbose: boolean },
+  { style, verbose }: { style?: 'condensed'; verbose: boolean },
 ): React.ReactNode {
   const { files, then } = output
   const notApplied = output.notApplied?.length ?? 0
   const alreadyApplied = output.alreadyApplied?.length ?? 0
   if (files.length === 0 && alreadyApplied === 0) return null
-  return (
-    <ApplyPatchResultMessage
-      files={files}
-      notApplied={notApplied}
-      alreadyApplied={alreadyApplied}
-      then={then}
-      verbose={verbose}
-    />
+  const props = { files, notApplied, alreadyApplied, then, verbose }
+  return style === 'condensed' ? (
+    <ApplyPatchSummaryMessage {...props} />
+  ) : (
+    <ApplyPatchDiffMessage {...props} />
   )
 }
