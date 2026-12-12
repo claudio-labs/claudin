@@ -1,0 +1,47 @@
+{
+  "test": [
+    "src/tools/WebFetchTool/WebFetchTool.redirectStatus.test.ts",
+    "src/tools/WebFetchTool/utils.fetchSafety.test.ts",
+    "src/tools/WebFetchTool/utils.cover.test.ts",
+    "src/tools/WebFetchTool/WebFetchTool.cover.test.ts",
+    "src/__tests__/security-hardening.test.ts"
+  ],
+  "source": "src/tools/WebFetchTool/utils.ts",
+  "probes": [
+    {
+      "name": "S3: Turndown keeps script/style bodies",
+      "comment": "Red: S3 RED.",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "return new Turndown().remove(['script', 'style', 'noscript', 'template'])",
+      "replace": "return new Turndown()"
+    },
+    {
+      "name": "S4: 303 is not followed",
+      "comment": "The pre-fix status list. Red: S4 RED same-host 303, S4 RED tool 303 label.",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "error.response.status in REDIRECT_STATUS_TEXT",
+      "replace": "[301, 302, 307, 308].includes(error.response.status)"
+    },
+    {
+      "name": "S4: the tool labels a 303 \"Found\"",
+      "comment": "Label only; the redirect itself still reported. Red: S4 RED at the tool.",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "const statusText = REDIRECT_STATUS_TEXT[response.statusCode] ?? 'Found'",
+      "replace": "const statusText = (response.statusCode === 303 ? undefined : REDIRECT_STATUS_TEXT[response.statusCode]) ?? 'Found'"
+    },
+    {
+      "name": "S5/S5b: the unguarded native-fetch fallback is back",
+      "comment": "Re-inserts a fetch after a response-less axios error: no SSRF lookup, no cap, no deadline. Red: S5 RED x2, S5b RED. The stalled body ends when the test aborts its controller.",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "    // axios is the only path, timeouts included: it carries the SSRF-guarded\n",
+      "replace": "    if (axios.isAxiosError(error) && !error.response && !signal.aborted) {\n      const fallback = await fetch(url, { signal, redirect: 'manual' })\n      return { data: new Uint8Array(await fallback.arrayBuffer()), status: fallback.status, statusText: fallback.statusText, headers: Object.fromEntries(fallback.headers.entries()) } as unknown as AxiosResponse<ArrayBuffer>\n    }\n    // axios is the only path, timeouts included: it carries the SSRF-guarded\n"
+    },
+    {
+      "name": "S7: a binary body is decoded as text again",
+      "comment": "Disables the save-and-return branch. Red: S7 RED.",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (isBinaryBody(contentType, rawBuffer)) {",
+      "replace": "if (isBinaryBody(contentType, rawBuffer) && bytes < 0) {"
+    }
+  ]
+}

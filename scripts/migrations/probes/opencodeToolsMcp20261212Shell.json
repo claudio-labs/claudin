@@ -1,0 +1,70 @@
+{
+  "test": [
+    "src/shared/proc/ShellCommand.exitStatus.test.ts",
+    "src/tools/BashTool/runShellCommand.timeoutClamp.test.ts",
+    "src/tools/PowerShellTool/PowerShellTool.timeoutClamp.test.ts",
+    "src/tools/TaskOutputTool/TaskOutputTool.runningTail.test.ts",
+    "src/shared/proc/ShellCommand.test.ts",
+    "src/tools/TaskOutputTool/TaskOutputTool.test.ts",
+    "src/tools/TaskOutputTool/TaskOutputTool.cover.test.tsx"
+  ],
+  "source": "src/shared/proc/ShellCommand.ts",
+  "probes": [
+    {
+      "name": "S1: no size watchdog in the foreground",
+      "comment": "Drops the start of the watchdog at spawn; only background() starts it again. Red: S1 RED.",
+      "source": "src/shared/proc/ShellCommand.ts",
+      "find": "    if (this.taskOutput.stdoutToFile) {\n      this.#startSizeWatchdog()\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "S2: a signal exit becomes 1 again",
+      "comment": "Undoes 128 + signo. Red: S2 RED SIGKILL 137, SIGUSR1 138; flipped ShellCommand.test.ts pins.",
+      "source": "src/shared/proc/ShellCommand.ts",
+      "find": "this.#resolveExitCode(code ?? (signo ? 128 + signo : 1))",
+      "replace": "this.#resolveExitCode(code ?? 1)"
+    },
+    {
+      "name": "S2: interrupted read off the exit code",
+      "comment": "Red: S2 RED a command that itself exits 137 is not \"interrupted\".",
+      "source": "src/shared/proc/ShellCommand.ts",
+      "find": "interrupted: this.#killedWith === SIGKILL,",
+      "replace": "interrupted: code === SIGKILL,"
+    },
+    {
+      "name": "S2: \"timed out\" read off the exit code",
+      "comment": "Red: S2 RED a command that itself exits 143 is not reported as timed out.",
+      "source": "src/shared/proc/ShellCommand.ts",
+      "find": "} else if (this.#killedWith === SIGTERM) {",
+      "replace": "} else if (code === SIGTERM) {"
+    },
+    {
+      "name": "S6: a running file-mode task reads the head again",
+      "comment": "Disables the tail branch; file mode falls to getStdout(). Red: S6 RED.",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "if (taskOutputObj?.stdoutToFile) {",
+      "replace": "if (taskOutputObj?.stdoutToFile && taskOutputObj.taskId === \"\") {"
+    },
+    {
+      "name": "S8: the resolver keeps a negative timeout",
+      "comment": "Back to `timeout || default`. Red: S8 RED x2 and N6 RED.",
+      "source": "src/tools/shared/shellTimeout.ts",
+      "find": "requested !== undefined && requested > 0 ? requested : defaultMs",
+      "replace": "requested || defaultMs"
+    },
+    {
+      "name": "S8: Bash bypasses the resolver",
+      "comment": "The pre-fix expression at runShellCommand. Red: S8 RED x2.",
+      "source": "src/tools/BashTool/runShellCommand.tsx",
+      "find": "const timeoutMs = resolveShellTimeout(timeout, getDefaultTimeoutMs(), getMaxTimeoutMs());",
+      "replace": "const timeoutMs = Math.min(timeout || getDefaultTimeoutMs(), getMaxTimeoutMs()) + 0 * resolveShellTimeout(1, 1, 1);"
+    },
+    {
+      "name": "N6: PowerShell bypasses the resolver",
+      "comment": "The pre-fix expression at PowerShellTool. Red: N6 RED. Same code that ran when the red suite was recorded; no loop guard touched.",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "const timeoutMs = resolveShellTimeout(timeout, getDefaultTimeoutMs(), getMaxTimeoutMs());",
+      "replace": "const timeoutMs = Math.min(timeout || getDefaultTimeoutMs(), getMaxTimeoutMs()) + 0 * resolveShellTimeout(1, 1, 1);"
+    }
+  ]
+}
