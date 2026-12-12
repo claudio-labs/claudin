@@ -154,7 +154,7 @@ src/
 │   │                              groups read it through there, none repeats the feature() block
 │   ├── toolPermission/          ← per-mode handlers (interactive, coordinator, swarm worker)
 │   └── ui/                      ← one request component per tool + rules/ editor
-├── mcp/ (154)                   ← client/ (connection, transport, callTool, authCache;
+├── mcp/ (170)                   ← client/ (connection, transport, callTool, authCache;
 │                                  listValidation checks list entries one by one, serverOptions
 │                                  resolves per-server timeouts and cwd, connectRetry, clientInfo,
 │                                  promptArguments; negotiation + eraCache pick the protocol era,
@@ -195,10 +195,10 @@ src/
 │                                  ruleMapScheduler sees the git index move (/map is its command)
 ├── skills/ (38)                 ← user-invocable skills (/<name>); bundled/ + /create authoring;
 │                                  skillsLint + skillUsageCensus feed /skill-doctor
-├── shared/ (162)                ← cross-cutting primitives ONLY — a subsystem here is a bug.
+├── shared/ (179)                ← cross-cutting primitives ONLY — a subsystem here is a bug.
 │   │                              moduleBoundaries.test.ts pins how many imports reach UP from
 │   │                              here into a slice (131) — a ceiling that only goes down
-│   ├── fs/ (37)                 ← path.ts, glob.ts, ripgrep.ts, textEncoding.ts, file IO
+│   ├── fs/ (41)                 ← path.ts, glob.ts, ripgrep.ts, textEncoding.ts, file IO
 │   ├── data/ proc/ text/        ← pure data helpers, Shell.ts/execFileNoThrow, string/format
 │   ├── constants/ types/        ← the genuinely shared ones; feature constants live in their slice
 │   ├── schemas/                 ← shared zod schemas

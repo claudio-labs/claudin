@@ -110,6 +110,20 @@ when bumping `@modelcontextprotocol/*` past 2.4.0.
   not (the SDK's own `listen()` uses it); stdio ignores it. When a result arrives and then the stream closes,
   the request has settled before the hook fires.
 
+**Found in the opencode tools+MCP round (12-12, branch `fix/opencode-tools-mcp-2026-12`)**
+- On a refused POST (404/-32001) the Streamable HTTP transport calls `onerror` BEFORE its `send` rejects
+  (`index.mjs:1805-1806`). Closing the transport inside `onerror` therefore hands the call that sent it a
+  "Connection closed" instead of its own 404; `connection.ts` defers the close one task so the call sees
+  its 404 (retry only that one). M1's never-resend rule rests on this ordering.
+- `TransportSendOptions` carry only `headers` into the request; the fetch init comes from `_requestInit`.
+  A per-request fetch option (e.g. `keepalive`) cannot travel through `send`, so a fetch wrapper has to
+  key on the JSON-RPC body (`fetch.ts` `isToolsCallBody`).
+- Bun's `fetch` (so `bun test` and the compiled binary) silently re-sends a POST when a reused
+  keep-alive socket closes before any answer; Node never does. A `Connection: close` header does not
+  stop it, `keepalive: false` does; a fresh socket that resets fails with ECONNRESET and is not
+  re-sent. A non-idempotent tools/call could run twice, so tools/call POSTs go out with
+  `keepalive: false` (one new connection per call, under Bun only).
+
 **Re-running the live check** (the 11-28 scripts lived in the scratchpad and are lost; rebuild them like this):
 - **Host script.** Import `src/mcp/__testutils__/eraServers.ts` by absolute path and start four servers: `serveModern`
   with one tool, `serveLegacy()`, `serveLegacy({ discoverStatus: 500 })` and `writeModernStdioServer()`.

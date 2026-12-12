@@ -78,6 +78,12 @@ copying the current line, the way `feat/codex-gpt-6-models` did for the five it 
   before running its specs, and leave the pre-existing ones alone unless that spec is the job.
 - The checker is about 20 lines: for each probe, `text.split(probe.find).length - 1` against
   `probe.source ?? spec.source`.
+- 2026-12-12: main (`fac22307`) had **155** stale probes. Branch `fix/opencode-tools-mcp-2026-12` made
+  27 more stale across 13 specs, its own cover specs included, because its fixes rewrote the lines the
+  cover step had probed. For the diff, run the checker on a detached worktree of main, then on HEAD;
+  `comm -13` gives the branch's own. A spec re-run after repointing still ends rc=1 when one of its
+  pre-existing stale probes is refused, for example `review1201Misc` "E3". Read the tail of the run
+  before blaming the repoint.
 
 **Never alongside another test run (2026-11-27).** A probe edits the source file on disk for the whole
 suite run, so any other `bun test` that imports it meanwhile sees the mutation — parallel agents'
