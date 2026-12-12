@@ -16,7 +16,10 @@
     "src/tools/FileEditTool/FileEditTool.settingsSimulation.test.ts",
     "src/shared/fs/file.symlinkChain.test.ts",
     "src/tools/ApplyPatchTool/patchFormat.test.ts",
-    "src/shared/fs/lineEndings.test.ts"
+    "src/shared/fs/lineEndings.test.ts",
+    "src/agent/attachments/changedFile.test.ts",
+    "src/tools/FileReadTool/encoding.test.ts",
+    "src/tools/RenameTool/RenameTool.test.ts"
   ],
   "source": "src/shared/fs/fileRead.ts",
   "probes": [
@@ -24,14 +27,14 @@
       "name": "F1 decodeTextFile accepts a non-UTF-8 file with no recorded encoding",
       "comment": "the refusal becomes a lossy UTF-8 decode: Edit/Patch of the Latin-1 file write ef bf bd",
       "source": "src/shared/fs/fileRead.ts",
-      "find": "  if (label === null) return null\n",
-      "replace": "  if (label === null) return { text: bytes.toString('utf8'), encoding: 'utf8' }\n"
+      "find": "  return label === null ? null : decodeRoundTrip(bytes, label)\n",
+      "replace": "  return label === null ? { text: bytes.toString('utf8'), encoding: 'utf8' } : decodeRoundTrip(bytes, label)\n"
     },
     {
       "name": "F1 readFileSyncForWrite never looks past a lossy UTF-8 decode",
       "comment": "Patch of the Latin-1 file goes lossy; the cp1252/sjis Edit call() no longer finds old_string",
       "source": "src/shared/fs/fileRead.ts",
-      "find": "if (native === 'utf8' && text.includes('\\uFFFD')) {",
+      "find": "if (native === 'utf8' && needsRecordedDecode(text, readEncoding)) {",
       "replace": "if (false) {"
     },
     {
@@ -150,15 +153,15 @@
       "name": "F4 restoreLineEndings gives every line the dominant ending",
       "comment": "unchanged lines lose their own ending",
       "source": "src/shared/fs/lineEndings.ts",
-      "find": "      for (let i = 0; i < change.count; i++) eols.push(old.eols[oldIndex++] || dominant)\n",
-      "replace": "      for (let i = 0; i < change.count; i++) { oldIndex++; eols.push(dominant) }\n"
+      "find": "    eols.push(old.eols[oldIndex] || dominant)\n",
+      "replace": "    eols.push(dominant)\n"
     },
     {
       "name": "F4 a changed line takes the dominant ending, not the replaced line's",
       "comment": "the 1:1 tie edit turns B's LF into CRLF",
       "source": "src/shared/fs/lineEndings.ts",
-      "find": "    for (let i = 0; i < added; i++) eols.push(removed[i] || dominant)\n",
-      "replace": "    for (let i = 0; i < added; i++) eols.push(dominant)\n"
+      "find": "      for (let i = 0; i < added; i++) take(nextLines[nextIndex++]!, removed[i] || dominant)\n",
+      "replace": "      for (let i = 0; i < added; i++) take(nextLines[nextIndex++]!, dominant)\n"
     },
     {
       "name": "F4 Edit does not hand the raw text to the writer",
@@ -187,6 +190,83 @@
       "source": "src/shared/fs/file.ts",
       "find": "    target = fs.realpathSync(filePath)\n",
       "replace": "    target = (() => { const l = fs.readlinkSync(filePath); return isAbsolute(l) ? l : resolve(dirname(filePath), l) })()\n"
+    },
+    {
+      "name": "B1 a deleted file is rolled back from its decoded text, not its bytes",
+      "comment": "a binary deleted and rolled back after a later file changed on disk returns as U+FFFD bytes",
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "find": "        if (change.oldBytes !== undefined) {\n",
+      "replace": "        if (false) {\n"
+    },
+    {
+      "name": "B1 a character a later file cannot hold is found only mid-commit",
+      "comment": "the earlier file is written and rolled back: its mtime moves",
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "find": "  assertEncodable(staged)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "B2 past the diff bound a same-count span takes the dominant ending",
+      "comment": "the 8k-line replace_all loses every LF line's ending",
+      "source": "src/shared/fs/lineEndings.ts",
+      "find": "      else take(nextMiddle[i]!, old.eols[head + i] || dominant)\n",
+      "replace": "      else take(nextMiddle[i]!, dominant)\n"
+    },
+    {
+      "name": "B3 the new text's CRLFs are folded again",
+      "comment": "an untouched a\\r\\r\\n line loses a \\r",
+      "source": "src/shared/fs/lineEndings.ts",
+      "find": "  const nextLines = newText.split('\\n')\n",
+      "replace": "  const nextLines = newText.replaceAll('\\r\\n', '\\n').split('\\n')\n"
+    },
+    {
+      "name": "B5 UTF-8 wins over a recorded UTF-16 encoding",
+      "comment": "the BOM-less UTF-16LE ASCII file is refused as not found",
+      "source": "src/shared/fs/fileRead.ts",
+      "find": "  if (label !== null && isUtf16Label(label)) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "R1 the changed-file refresh re-reads without the recorded encoding",
+      "comment": "the cp1252 diff shows U+FFFD and the entry loses its encoding",
+      "source": "src/agent/attachments/changedFile.ts",
+      "find": "      ...(fileState.encoding !== undefined && { encoding: fileState.encoding }),\n    }\n",
+      "replace": "    }\n"
+    },
+    {
+      "name": "R1 any Read note is taken for the over-cap page",
+      "comment": "a non-UTF-8 file read with no encoding is marked too large",
+      "source": "src/agent/attachments/changedFile.ts",
+      "find": "      result.data.file.numLines < result.data.file.totalLines\n",
+      "replace": "      result.data.file.note !== undefined\n"
+    },
+    {
+      "name": "R4 the range refresh decodes as UTF-8",
+      "comment": "a touched cp1252 range entry reports U+FFFD noise as a change",
+      "source": "src/agent/attachments/changedFile.ts",
+      "find": "      undefined,\n      { encoding: fileState.encoding },\n    ))",
+      "replace": "      undefined,\n      {},\n    ))"
+    },
+    {
+      "name": "R2 the non-UTF-8 note reads the whole file",
+      "comment": "a ranged Read of a file past 2 GiB loses its note (the whole read fails)",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "readFileBytes(resolvedFilePath, NON_UTF8_NOTE_MAX_BYTES)",
+      "replace": "readFileBytes(resolvedFilePath)"
+    },
+    {
+      "name": "R7 a file that is not UTF-8 is reported as unreadable",
+      "comment": "the summary and preview say Could not read, and logError fires",
+      "source": "src/tools/RenameTool/findSites.ts",
+      "find": "      if (e instanceof NonUtf8FileError) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "R8 the Write refusal says only which character",
+      "comment": "no iconv or delete-and-Write hint",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+      "find": "      if (e instanceof UnencodableTextError) throw new UnencodableWriteError(e)\n",
+      "replace": "\n"
     }
   ]
 }

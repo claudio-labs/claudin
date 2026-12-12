@@ -417,6 +417,7 @@ describe('summarizeRename', () => {
     skippedMasked: 0,
     unparsedFiles: [],
     unreadable: [],
+    nonUtf8: [],
   }
 
   test('lists every file with its site count', () => {

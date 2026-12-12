@@ -4,7 +4,8 @@
 // (F4), and a file with no final newline gains one (F5). Each red asserts the
 // fixed behavior; the controls pin what stays as today.
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, statSync, utimesSync } from 'fs'
+import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from 'fs'
+import { getFsImplementation, setFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { hex, raw, useFileBytesEnv } from 'src/tools/shared/__testutils__/fileBytesHarness.js'
 
 const env = useFileBytesEnv('patch-bytes-')
@@ -54,8 +55,9 @@ describe('F5 trailing newline', () => {
   })
 })
 
+const BIN = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x80, 0x81, 0xc0, 0xfe, 0x00, 0xff])
+
 describe('a Patch that fails on a character a later file cannot hold', () => {
-  const BIN = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x80, 0x81, 0xc0, 0xfe, 0x00, 0xff])
   // windows-1252 `name = "ação"\nmarker = 1\n`; ✓ has no byte in it.
   const CP1252 = Buffer.concat([Buffer.from('name = "a'), Buffer.from([0xe7, 0xe3]), Buffer.from('o"\nmarker = 1\n')])
 
@@ -90,5 +92,32 @@ describe('a Patch that fails on a character a later file cannot hold', () => {
     expect(readFileSync(first, 'utf8')).toBe('a = 1\n')
     // Not written and rolled back: never written at all.
     expect(statSync(first).mtimeMs).toBe(longAgo.getTime())
+  })
+})
+
+describe('a Patch rolled back part-way', () => {
+  test('a deleted binary file rolled back after a later file changed on disk comes back byte for byte', async () => {
+    const bin = env.file('logo-rollback.png', BIN)
+    const later = env.file('later.txt', 'a = 1\n')
+    // The later file changes on disk right after the delete is written, so
+    // its own re-check fails and the delete is rolled back.
+    const real = getFsImplementation()
+    setFsImplementation({
+      ...real,
+      unlinkSync: (path: string) => {
+        real.unlinkSync(path)
+        if (path === bin) writeFileSync(later, 'a = 99\n')
+      },
+    })
+    try {
+      const error = await env.patchError(
+        `*** Delete File: ${bin}\n*** Update File: ${later}\n@@\n-a = 1\n+a = 2`,
+      )
+      expect(error).not.toBeNull()
+    } finally {
+      setFsImplementation(real)
+    }
+    expect(existsSync(bin)).toBe(true)
+    expect(hex(bin)).toBe(BIN.toString('hex'))
   })
 })

@@ -196,8 +196,14 @@ export async function refreshChangedFile(
 
     // `view: 'full'` is load-bearing, not a default made explicit — see the
     // module header. The same object goes to validateInput and to call, so the
-    // validation cannot disagree with what is read.
-    const fileInput = { file_path: normalizedPath, view: 'full' as const }
+    // validation cannot disagree with what is read. A file the model read
+    // with `encoding` is re-read in it, so the text diffs against what it saw
+    // and the entry the Read writes keeps the encoding the write tools need.
+    const fileInput = {
+      file_path: normalizedPath,
+      view: 'full' as const,
+      ...(fileState.encoding !== undefined && { encoding: fileState.encoding }),
+    }
 
     // Validate file path is valid
     const isValid = await FileReadTool.validateInput(fileInput, toolUseContext)
@@ -209,8 +215,13 @@ export async function refreshChangedFile(
     // Past the token cap a view='full' Read answers with its first page and a
     // note (overCapPage.ts). Diffed against the whole file, that page read as
     // every later line deleted, and adopting it let Write through: it takes
-    // the over-cap marker below instead, as the error it replaced did.
-    if (result.data.type === 'text' && result.data.file.note !== undefined) {
+    // the over-cap marker below instead, as the error it replaced did. A page
+    // is told by its lines, not by its note: a Read of a file that is not
+    // UTF-8 carries a note of its own.
+    if (
+      result.data.type === 'text' &&
+      result.data.file.numLines < result.data.file.totalLines
+    ) {
       await markTooLargeToRefresh(cacheKey, normalizedPath, readFileState)
       return null
     }
@@ -395,6 +406,8 @@ async function refreshRangeEntry(
       0,
       undefined,
       RANGE_REFRESH_MAX_BYTES,
+      undefined,
+      { encoding: fileState.encoding },
     ))
   } catch (err) {
     if (isENOENT(err)) {
@@ -432,6 +445,7 @@ async function refreshRangeEntry(
     limit: fileState.limit,
     seenRanges: survivors.length > 0 ? survivors : undefined,
     dedupExempt: true,
+    ...(fileState.encoding !== undefined && { encoding: fileState.encoding }),
   })
 
   if (!ownChanged) return null
@@ -477,24 +491,28 @@ export async function adoptWrittenEntry(
     return
   }
   readFileState.set(cacheKey, {
-    content: await readAdoptedContent(normalizedPath),
+    content: await readAdoptedContent(normalizedPath, fileState.encoding),
     timestamp: mtime,
     offset: undefined,
     limit: undefined,
     dedupExempt: true,
+    ...(fileState.encoding !== undefined && { encoding: fileState.encoding }),
   })
 }
 
 /**
  * The content a whole-file entry adopted from the disk holds: what a Read
- * stores, so without the final newline. Throws as `readFileInRange` does.
+ * stores, so without the final newline, decoded in the `encoding` the entry's
+ * Read named. Throws as `readFileInRange` does.
  */
-export async function readAdoptedContent(normalizedPath: string): Promise<string> {
+export async function readAdoptedContent(normalizedPath: string, encoding?: string): Promise<string> {
   const { content } = await readFileInRange(
     normalizedPath,
     0,
     undefined,
     ADOPT_MAX_BYTES,
+    undefined,
+    { encoding },
   )
   return content
 }

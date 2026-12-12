@@ -37,6 +37,17 @@ describe('restoreLineEndings', () => {
     expect(restoreLineEndings(rawOld, 'a\r\nB\r\nc\r\n')).toBe('a\r\nB\nc\r\n')
   })
 
+  test('an untouched line between two changed ones keeps its own ending', () => {
+    expect(restoreLineEndings(rawOld, 'A\nb\nC\n')).toBe('A\r\nb\nC\r\n')
+  })
+
+  test('past the diff bound with a line count that changed, the changed span takes the dominant ending', () => {
+    // 1200 lines, every one changed and one added: no pairing is left to trust.
+    const old = Array.from({ length: 1200 }, (_, i) => `line ${i}${i % 3 ? '\r\n' : '\n'}`).join('')
+    const next = Array.from({ length: 1201 }, (_, i) => `LINE ${i}\n`).join('')
+    expect(restoreLineEndings(old, next)).toBe(next.replaceAll('\n', '\r\n'))
+  })
+
   // A line ending in a stray `\r` before its CRLF (`a\r\r\n`): the reader's
   // replaceAll('\r\n', '\n') leaves `a\r\n` in the content, the line `a\r`.
   // Folding that CRLF a second time made it `a`, written back as `a\r\n`.

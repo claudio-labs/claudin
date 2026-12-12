@@ -108,7 +108,10 @@ export function writeTextContent(
     toWrite = content.replaceAll('\r\n', '\n').split('\n').join('\r\n')
   }
 
-  if (Buffer.isEncoding(encoding)) {
+  // `utf-16le` passes Buffer.isEncoding, but Bun's writeFileSync rejects it. It
+  // is the WHATWG name of a file kept in its recorded UTF-16LE encoding
+  // (decodeTextFile), so encodeText writes it like every other such label.
+  if (Buffer.isEncoding(encoding) && encoding !== 'utf-16le') {
     writeFileSyncAndFlush(filePath, toWrite, { encoding })
   } else {
     writeFileSyncAndFlush(filePath, encodeText(toWrite, encoding))

@@ -80,8 +80,8 @@
     {
       "name": "review 11-26 — changedFile: a page is diffed and adopted instead of marked",
       "source": "src/agent/attachments/changedFile.ts",
-      "find": "    if (result.data.type === 'text' && result.data.file.note !== undefined) {\n",
-      "replace": "    if (false) {\n"
+      "find": "      result.data.file.numLines < result.data.file.totalLines\n",
+      "replace": "      false\n"
     },
     {
       "name": "review 11-26 — readDispatch: the page is not counted again",

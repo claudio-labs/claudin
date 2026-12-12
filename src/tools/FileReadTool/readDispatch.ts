@@ -18,6 +18,7 @@ import {
   SCAN_MAX_BYTES,
 } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
+import { logError } from 'src/shared/log.js'
 import { encodingOverride } from 'src/shared/fs/textEncoding.js'
 import { readNotebook } from 'src/tools/shared/notebook.js'
 import { extractPDFPages, getPDFPageCount, readPDF } from 'src/shared/fs/pdf.js'
@@ -598,6 +599,10 @@ export async function callInner(
  * line naming `encoding` sends the model to the Read that can be edited. Only
  * text holding U+FFFD pays for re-reading the bytes, and only a file whose
  * bytes are not UTF-8 gets the line — a UTF-8 file may hold U+FFFD itself.
+ *
+ * The bytes judged are the file's first NON_UTF8_NOTE_MAX_BYTES: a ranged
+ * Read streams with no size cap, and lines 1-100 of a multi-GB log must not
+ * load all of it. A read that fails gives no note; the Read stands.
  */
 async function nonUtf8Note(
   resolvedFilePath: string,
@@ -605,9 +610,29 @@ async function nonUtf8Note(
   content: string,
 ): Promise<string | undefined> {
   if (!content.includes('\uFFFD')) return undefined
-  const bytes = await getFsImplementation().readFileBytes(resolvedFilePath)
-  if (isUtf8(bytes)) return undefined
+  let bytes: Buffer
+  try {
+    bytes = await getFsImplementation().readFileBytes(resolvedFilePath, NON_UTF8_NOTE_MAX_BYTES)
+  } catch (e) {
+    logError(e)
+    return undefined
+  }
+  const judged = bytes.length === NON_UTF8_NOTE_MAX_BYTES ? withoutCutSequence(bytes) : bytes
+  if (isUtf8(judged)) return undefined
   return `${file_path} is not valid UTF-8: each \uFFFD above stands for bytes UTF-8 cannot decode. To see its text, and before editing it, Read it again with \`encoding\` (e.g. windows-1252, shift_jis, utf-16be).`
+}
+
+/** How much of a file nonUtf8Note reads to judge it. */
+const NON_UTF8_NOTE_MAX_BYTES = 1024 * 1024
+
+/** `bytes` without the UTF-8 sequence a cut through it left incomplete, which isUtf8 would count as invalid. */
+function withoutCutSequence(bytes: Buffer): Buffer {
+  // Back over the continuation bytes (10xxxxxx) to the last sequence's lead byte.
+  let lead = bytes.length - 1
+  while (lead > 0 && bytes.length - lead < 4 && (bytes[lead]! & 0xc0) === 0x80) lead--
+  const first = bytes[lead]!
+  const length = first >= 0xf0 ? 4 : first >= 0xe0 ? 3 : first >= 0xc0 ? 2 : 1
+  return lead + length > bytes.length ? bytes.subarray(0, lead) : bytes
 }
 
 /**

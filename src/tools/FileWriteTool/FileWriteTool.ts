@@ -29,7 +29,7 @@ import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged, getPatchForDisplay } from 'src/vcs/git/diff.js'
-import { isENOENT } from 'src/shared/errors.js'
+import { isENOENT, UnencodableTextError } from 'src/shared/errors.js'
 import { getFileModificationTime, writeTextContent } from 'src/shared/fs/file.js'
 import {
   fileHistoryEnabled,
@@ -38,6 +38,7 @@ import {
 } from 'src/shared/fs/fileHistory.js'
 import {
   decodeTextFile,
+  needsRecordedDecode,
   readFileSyncForWrite,
   readFileSyncWithMetadata,
 } from 'src/shared/fs/fileRead.js'
@@ -129,6 +130,18 @@ function withServedFile(message: string, served: string | null, next: string): s
   return `${message} Its current content is shown below and now counts as read — ${next}:\n${served}`
 }
 
+/**
+ * A Write keeps an existing file in its encoding, so new text holding a
+ * character that encoding lacks cannot be written. The whole file is new text,
+ * so the way forward is to make it UTF-8 first, which the refusal says.
+ */
+class UnencodableWriteError extends UnencodableTextError {
+  constructor(cause: UnencodableTextError) {
+    super(cause.character, cause.encoding)
+    this.message = `${cause.message} To make the file UTF-8 instead, convert it with iconv via Bash (\`iconv -f ${cause.encoding} -t UTF-8 <file> > <file>.utf8 && mv <file>.utf8 <file>\`) and Read it again, or delete it and Write it anew: a new file is written as UTF-8.`
+  }
+}
+
 type CurrentText = { text: string; encoding?: string }
 
 /**
@@ -140,7 +153,7 @@ type CurrentText = { text: string; encoding?: string }
  */
 function currentText(fullFilePath: string, readEncoding: string | undefined): CurrentText {
   const text = readFileSyncWithMetadata(fullFilePath).content
-  if (readEncoding === undefined || !text.includes('\uFFFD')) return { text }
+  if (readEncoding === undefined || !needsRecordedDecode(text, readEncoding)) return { text }
   const decoded = decodeTextFile(getFsImplementation().readFileBytesSync(fullFilePath), readEncoding)
   return decoded === null
     ? { text }
@@ -439,7 +452,12 @@ export const FileWriteTool = buildTool({
     // A file that opened with a BOM keeps it: the model's content never shows
     // one (Read drops it), so writing it as sent would strip the file's.
     const keepBom = oldContent?.startsWith(BOM) === true && !content.startsWith(BOM)
-    writeTextContent(fullFilePath, keepBom ? BOM + content : content, enc, 'LF')
+    try {
+      writeTextContent(fullFilePath, keepBom ? BOM + content : content, enc, 'LF')
+    } catch (e) {
+      if (e instanceof UnencodableTextError) throw new UnencodableWriteError(e)
+      throw e
+    }
     await fileHistoryRecordWrite(updateFileHistoryState, fullFilePath)
 
     // Notify LSP servers about file modification (didChange) and save (didSave)

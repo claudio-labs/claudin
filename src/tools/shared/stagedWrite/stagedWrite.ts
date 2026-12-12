@@ -29,7 +29,11 @@ import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged, getPatchFromContents } from 'src/vcs/git/diff.js'
 import { countAddDel } from 'src/vcs/git/diffStat.js'
 import { AbortError, isENOENT } from 'src/shared/errors.js'
-import { getFileModificationTime, writeTextContent } from 'src/shared/fs/file.js'
+import {
+  getFileModificationTime,
+  writeFileSyncAndFlush,
+  writeTextContent,
+} from 'src/shared/fs/file.js'
 import {
   fileHistoryEnabled,
   fileHistoryRecordWrite,
@@ -37,10 +41,12 @@ import {
 } from 'src/shared/fs/fileHistory.js'
 import {
   type LineEndingType,
+  readFileSyncAsIs,
   readFileSyncForWrite,
-  readFileSyncWithMetadata,
 } from 'src/shared/fs/fileRead.js'
+import { fileReadCache } from 'src/shared/fs/fileReadCache.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
+import { encodeText } from 'src/shared/fs/textEncoding.js'
 import { logError } from 'src/shared/log.js'
 import { FILE_UNEXPECTEDLY_MODIFIED_ERROR } from 'src/tools/FileEditTool/constants.js'
 
@@ -67,6 +73,9 @@ export type StagedChange = {
   // The old file's text before CRLF normalization: a file with both endings
   // keeps each untouched line's own (writeTextContent). Absent for an add.
   rawOld?: string
+  // A delete's file as bytes, what its rollback writes back: `oldContent` is
+  // a lossy decode of a file that is not UTF-8, and of a binary.
+  oldBytes?: Buffer
   additions: number
   deletions: number
   structuredPatch: StructuredPatchHunk[]
@@ -94,6 +103,8 @@ export type FileForStaging = {
   endings: LineEndingType
   /** The text before CRLF normalization; absent when the file does not exist. */
   raw?: string
+  /** The bytes `content` was decoded from, for a read that writes no text (readFileAsIs). */
+  bytes?: Buffer
 }
 
 /**
@@ -112,11 +123,11 @@ export function readFileForStaging(absPath: string, readEncoding?: string): File
  * modification check, decoded as before.
  */
 export function readFileAsIs(absPath: string): FileForStaging {
-  return stagingRead(() => readFileSyncWithMetadata(absPath))
+  return stagingRead(() => readFileSyncAsIs(absPath))
 }
 
 function stagingRead(
-  read: () => { content: string; encoding: string; lineEndings: LineEndingType; raw: string },
+  read: () => { content: string; encoding: string; lineEndings: LineEndingType; raw: string; bytes?: Buffer },
 ): FileForStaging {
   try {
     const meta = read()
@@ -126,6 +137,7 @@ function stagingRead(
       encoding: meta.encoding,
       endings: meta.lineEndings,
       raw: meta.raw,
+      ...(meta.bytes !== undefined && { bytes: meta.bytes }),
     }
   } catch (e) {
     if (isENOENT(e)) {
@@ -249,6 +261,19 @@ export function writeChange(change: StagedChange): void {
   }
 }
 
+/**
+ * Encodes every text the batch writes in a file's own encoding before the
+ * first write, so a character that encoding lacks refuses the whole batch
+ * with nothing written (UnencodableTextError), rather than part-way through
+ * with earlier files rewritten and rolled back. A Node encoding holds any text.
+ */
+function assertEncodable(staged: readonly StagedChange[]): void {
+  for (const change of staged) {
+    if (writesNoText(change) || Buffer.isEncoding(change.encoding)) continue
+    encodeText(change.newContent, change.encoding)
+  }
+}
+
 /** Best-effort reversal of an already-committed change. Never throws. */
 export function rollbackChange(change: StagedChange): void {
   const fs = getFsImplementation()
@@ -259,7 +284,10 @@ export function rollbackChange(change: StagedChange): void {
         break
       case 'update':
       case 'delete':
-        if (change.oldContent !== null) {
+        if (change.oldBytes !== undefined) {
+          writeFileSyncAndFlush(change.absPath, change.oldBytes)
+          fileReadCache.invalidate(change.absPath)
+        } else if (change.oldContent !== null) {
           writeTextContent(
             change.absPath,
             change.oldContent,
@@ -322,6 +350,7 @@ export async function commitStagedChanges(
   const { readFileState, updateFileHistoryState, agentId, abortController } =
     context
 
+  assertEncodable(staged)
   const committed: StagedChange[] = []
   try {
     for (const change of staged) {

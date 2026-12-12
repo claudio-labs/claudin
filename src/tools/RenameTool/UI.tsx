@@ -74,7 +74,7 @@ function Caveats({ output }: { output: RenameOutput }): React.ReactNode {
     )
   }
   if (output.excluded > 0) lines.push(`${output.excluded} excluded`)
-  if (lines.length === 0 && output.unparsedFiles.length === 0) return null
+  if (lines.length === 0 && output.unparsedFiles.length === 0 && output.nonUtf8.length === 0) return null
   return (
     <Box flexDirection="column">
       {lines.length > 0 ? <Text dimColor>{lines.join(' · ')}</Text> : null}
@@ -88,6 +88,11 @@ function Caveats({ output }: { output: RenameOutput }): React.ReactNode {
       {output.unreadable.length > 0 ? (
         <Text color="warning">
           {`could not read ${output.unreadable.join(', ')} — left untouched`}
+        </Text>
+      ) : null}
+      {output.nonUtf8.length > 0 ? (
+        <Text color="warning">
+          {`not UTF-8, skipped: ${output.nonUtf8.join(', ')} — Read with encoding to include`}
         </Text>
       ) : null}
     </Box>

@@ -20,6 +20,7 @@ import {
   createTextDecoder,
   encodeText,
   encodingOverride,
+  isUtf16Label,
 } from 'src/shared/fs/textEncoding.js'
 
 export type LineEndingType = 'CRLF' | 'LF'
@@ -107,6 +108,34 @@ export function readFileSyncWithMetadata(filePath: string): {
   }
 }
 
+/**
+ * readFileSyncWithMetadata for a change that writes no text (a delete), from
+ * one read of the bytes, which come back too: a rollback puts back those
+ * bytes, where the decode is lossy for a file that is not UTF-8 and would
+ * return a binary as U+FFFD.
+ */
+export function readFileSyncAsIs(filePath: string): ReturnType<typeof readFileSyncWithMetadata> & { bytes: Buffer } {
+  const fs = getFsImplementation()
+  const { resolvedPath, isSymlink } = safeResolvePath(fs, filePath)
+
+  if (isSymlink) {
+    logForDebugging(`Reading through symlink: ${filePath} -> ${resolvedPath}`)
+  }
+
+  const bytes = fs.readFileBytesSync(resolvedPath)
+  // detectEncodingForResolvedPath's verdict, from the bytes in hand.
+  const encoding: BufferEncoding =
+    bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8'
+  const raw = bytes.toString(encoding)
+  return {
+    content: raw.replaceAll('\r\n', '\n'),
+    encoding,
+    lineEndings: detectLineEndingsForString(raw.slice(0, 4096)),
+    raw,
+    bytes,
+  }
+}
+
 export function readFileSync(filePath: string): string {
   return readFileSyncWithMetadata(filePath).content
 }
@@ -118,7 +147,9 @@ export type DecodedTextFile = { text: string; encoding: string }
  * there is no such reading of them. One decoder for every writer, so Edit's
  * validation and its write can never disagree about a file.
  *
- * - a UTF-16LE BOM → utf16le, and valid UTF-8 → utf8, as before;
+ * - a UTF-16LE BOM → utf16le, as before;
+ * - a `readEncoding` that is UTF-16 (either byte order), before UTF-8;
+ * - valid UTF-8 → utf8, as before;
  * - anything else only in `readEncoding`, the encoding the model's last Read
  *   of the file named, decoded by the decoder Read used (so `old_string`
  *   matches what the model saw), and only when encoding the text again
@@ -136,14 +167,30 @@ export function decodeTextFile(
   if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
     return { text: bytes.toString('utf16le'), encoding: 'utf16le' }
   }
+  const label = recordedLabel(readEncoding)
+  // ASCII text in UTF-16 is valid UTF-8 too, every other byte a NUL: a UTF-16
+  // encoding the Read named wins whenever it round-trips.
+  if (label !== null && isUtf16Label(label)) {
+    const decoded = decodeRoundTrip(bytes, label)
+    if (decoded !== null) return decoded
+  }
   if (isUtf8(bytes)) return { text: bytes.toString('utf8'), encoding: 'utf8' }
-  // `utf16le` is the name the BOM arm above hands back, so a writer re-reading
-  // what it staged passes it; it is no label TextDecoder knows.
-  const label =
-    readEncoding === undefined || readEncoding === 'utf16le'
-      ? null
-      : encodingOverride(readEncoding)
-  if (label === null) return null
+  return label === null ? null : decodeRoundTrip(bytes, label)
+}
+
+/**
+ * The encoding the model's last Read named, as a TextDecoder label, or null.
+ * `utf16le` is the name decodeTextFile's BOM arm hands back, so a writer
+ * re-reading what it staged passes it; it is no label TextDecoder knows.
+ */
+function recordedLabel(readEncoding: string | undefined): string | null {
+  return readEncoding === undefined || readEncoding === 'utf16le'
+    ? null
+    : encodingOverride(readEncoding)
+}
+
+/** `bytes` in `label`, decoded as Read decodes it, when encoding the text again reproduces them exactly. */
+function decodeRoundTrip(bytes: Buffer, label: string): DecodedTextFile | null {
   const decoder = createTextDecoder(label, { ignoreBOM: true })
   const text = decoder.decode(bytes)
   try {
@@ -154,6 +201,17 @@ export function decodeTextFile(
     if (e instanceof UnencodableTextError) return null
     throw e
   }
+}
+
+/**
+ * True when a UTF-8 decode of a file is not the text to edit and its bytes
+ * must go through decodeTextFile: the decode holds U+FFFD, or the model's last
+ * Read named a UTF-16 encoding, which UTF-8 never fails on ASCII text.
+ */
+export function needsRecordedDecode(utf8Text: string, readEncoding?: string): boolean {
+  if (utf8Text.includes('\uFFFD')) return true
+  const label = recordedLabel(readEncoding)
+  return label !== null && isUtf16Label(label)
 }
 
 /**
@@ -183,12 +241,12 @@ export function readFileSyncForWrite(
   }
 
   // The read every UTF-8 file has always taken. Only a decode holding U+FFFD
-  // — the mark of bytes UTF-8 could not decode — sends the bytes through
-  // decodeTextFile, so a file that is UTF-8 pays nothing new.
+  // — the mark of bytes UTF-8 could not decode — or a UTF-16 Read sends the
+  // bytes through decodeTextFile, so a file that is UTF-8 pays nothing new.
   const native = detectEncodingForResolvedPath(resolvedPath)
   let text = fs.readFileSync(resolvedPath, { encoding: native })
   let encoding: string = native
-  if (native === 'utf8' && text.includes('\uFFFD')) {
+  if (native === 'utf8' && needsRecordedDecode(text, readEncoding)) {
     const decoded = decodeTextFile(fs.readFileBytesSync(resolvedPath), readEncoding)
     if (decoded === null) throw new NonUtf8FileError(filePath, readEncoding)
     text = decoded.text

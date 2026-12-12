@@ -17,7 +17,7 @@ import { statSync } from 'fs'
 import { relative } from 'path'
 
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { AbortError, isENOENT } from 'src/shared/errors.js'
+import { AbortError, isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 import { ripGrep } from 'src/shared/fs/ripgrep.js'
 import {
@@ -100,6 +100,11 @@ export type FindSitesResult = {
   skippedMasked: number
   /** Files ripgrep matched that could not be read. */
   unreadable: string[]
+  /**
+   * Files ripgrep matched that are not UTF-8 and were not Read in an
+   * `encoding` they round-trip through: skipped, as Edit and Patch refuse them.
+   */
+  nonUtf8: string[]
   /**
    * Fingerprint of this exact site list. `exclude` is only meaningful against
    * the pass that produced it, so the tool refuses a mismatched pair.
@@ -271,8 +276,13 @@ export async function findSites(params: {
   /** Search root; defaults to the session's working directory. */
   cwd?: string
   abortSignal: AbortSignal
+  /**
+   * The `encoding` the model's last Read of a file named: a file that is not
+   * UTF-8 is read in it, as Edit and Patch read it, or skipped.
+   */
+  encodingOf?: (absPath: string) => string | undefined
 }): Promise<FindSitesResult> {
-  const { symbol, scope, abortSignal } = params
+  const { symbol, scope, abortSignal, encodingOf } = params
   const cwd = params.cwd ?? getCwd()
 
   const files = await candidateFiles(symbol, scope, cwd, abortSignal)
@@ -282,7 +292,10 @@ export async function findSites(params: {
     )
   }
 
-  const memoKey = [cwd, symbol, scope ?? ''].join('\u0000')
+  // The encodings are part of the key: a Read with `encoding` changes what a
+  // file reads as without changing its stamp.
+  const encodings = files.map(f => encodingOf?.(f) ?? '')
+  const memoKey = [cwd, symbol, scope ?? '', ...encodings].join('\u0000')
   const stamps = stampFiles(files)
   const now = Date.now()
   const cached = discoveryMemo.get(memoKey)
@@ -293,6 +306,7 @@ export async function findSites(params: {
   const sites: RenameSite[] = []
   const touched: string[] = []
   const unreadable: string[] = []
+  const nonUtf8: string[] = []
   let skippedMasked = 0
 
   for (const absPath of files) {
@@ -302,13 +316,18 @@ export async function findSites(params: {
     if (abortSignal.aborted) throw new AbortError()
     let source: string
     try {
-      const read = readFileForStaging(absPath)
+      const read = readFileForStaging(absPath, encodingOf?.(absPath))
       if (!read.fileExists) {
         unreadable.push(relative(cwd, absPath))
         continue
       }
       source = read.content
     } catch (e) {
+      // Expected, not an I/O failure: the file is in an encoding no Read named.
+      if (e instanceof NonUtf8FileError) {
+        nonUtf8.push(relative(cwd, absPath))
+        continue
+      }
       logError(e)
       unreadable.push(relative(cwd, absPath))
       continue
@@ -357,6 +376,7 @@ export async function findSites(params: {
     files: touched,
     skippedMasked,
     unreadable,
+    nonUtf8,
     sitesToken: computeToken(sites),
   }
 

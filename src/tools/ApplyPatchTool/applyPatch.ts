@@ -665,6 +665,7 @@ function stageFile(group: FileGroup): StagedFile {
         encoding: current.encoding,
         endings: current.endings,
         rawOld: current.raw,
+        oldBytes: current.bytes,
         ...countAddDel(structuredPatch),
         structuredPatch,
       },

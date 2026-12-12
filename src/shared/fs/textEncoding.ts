@@ -76,6 +76,11 @@ export function createTextDecoder(
   }
 }
 
+/** True when `label` decodes as UTF-16, in either byte order. */
+export function isUtf16Label(label: string): boolean {
+  return createTextDecoder(label).encoding.startsWith('utf-16')
+}
+
 export function decodeBuffer(buf: Uint8Array, label: string): string {
   return createTextDecoder(label).decode(buf)
 }

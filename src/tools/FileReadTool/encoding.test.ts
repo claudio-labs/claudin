@@ -207,4 +207,37 @@ export class WideFactory {
       setFsImplementation(real)
     }
   })
+
+  test('a UTF-8 file whose judged head ends inside a character gets no non-UTF-8 note', async () => {
+    // The head judged is 1 MiB; `é` (c3 a9) straddles its end, and line 2
+    // holds a U+FFFD of its own, which is what sends the Read to judge.
+    const p = writeBufferFixture(
+      'enc-cut-head.log',
+      Buffer.from(`${'x'.repeat(1024 * 1024 - 1)}é\nline \uFFFD\n`),
+    )
+    const r = await readWith(p, { offset: 2, limit: 1 })
+    expect(textOf(r.data)).toContain('line \uFFFD')
+    expect(noteOf(r.data)).toBe('')
+  })
+
+  test('a Read whose bytes cannot be re-read for the note stands, with no note', async () => {
+    const p = writeBufferFixture(
+      'enc-note-unreadable.log',
+      Buffer.concat([Buffer.from('caf'), Buffer.from([0xe9]), Buffer.from('\nnext\n')]),
+    )
+    const real = getFsImplementation()
+    setFsImplementation({
+      ...real,
+      readFileBytes: async () => {
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      },
+    })
+    try {
+      const r = await readWith(p, { offset: 1, limit: 1 })
+      expect(textOf(r.data)).toContain('caf\uFFFD')
+      expect(noteOf(r.data)).toBe('')
+    } finally {
+      setFsImplementation(real)
+    }
+  })
 })
