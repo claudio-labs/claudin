@@ -144,17 +144,17 @@ describe('ShellCommand — exit codes and output', () => {
     expect(command.status).toBe('completed')
   })
 
-  test('a shell killed by SIGTERM from outside exits 144', async () => {
+  test('a shell killed by SIGTERM from outside exits 128+15', async () => {
     const { command } = startPiped('kill -TERM $$')
     const result = await command.result
-    expect(result.code).toBe(144)
+    expect(result.code).toBe(143)
     expect(result.stderr).toBe('')
   })
 
-  test('a shell killed by any other signal from outside exits 1', async () => {
+  test('a shell killed by any other signal from outside exits 128+signo, not interrupted', async () => {
     const { command } = startPiped('kill -KILL $$')
     const result = await command.result
-    expect(result.code).toBe(1)
+    expect(result.code).toBe(137)
     expect(result.interrupted).toBe(false)
   })
 
