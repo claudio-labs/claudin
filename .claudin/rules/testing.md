@@ -563,6 +563,10 @@ control can be red for any change at all, which is a test nobody keeps.
 
 **A SIGKILLed run leaves the mutation in the working tree:** the restore is a
 `finally` plus a SIGINT/SIGTERM handler, and SIGKILL reaches neither.
+The OOM killer is the usual sender: a mutation that leaves a loop allocating
+without end grows `bun test` until the OS kills the whole terminal, this script
+included. break-probe kills the suite first at 8 GB of RSS (or half the
+machine's RAM) and counts it red, with a `killed:` line naming the size.
 
 **A mutation can send a flow to the real browser.** A suite that drives an OAuth
 screen sets `process.env.BROWSER = 'true'` by default (and restores the real one),
