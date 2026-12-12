@@ -4,6 +4,7 @@ import {
   SdkErrorCode,
   SdkHttpError,
   SseError,
+  UnauthorizedError,
 } from '@modelcontextprotocol/client'
 import { TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from 'src/shared/errors.js'
 
@@ -88,21 +89,40 @@ export function httpStatusOf(error: unknown): number | undefined {
   return undefined
 }
 
+/**
+ * A remote connect refused for authorization, which a login can fix: the
+ * SDK's UnauthorizedError (no token, or no refresh), or its 401 AFTER it
+ * refreshed the token (ClientHttpAuthentication). Unlike isAuthConnectError
+ * (negotiation.ts) it leaves out 403, which a login does not fix.
+ */
+export function isRemoteAuthFailure(error: unknown): boolean {
+  return (
+    error instanceof UnauthorizedError ||
+    (error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpAuthentication)
+  )
+}
+
 /** The SDK's local "Connection closed", which rejects every pending request. */
 export function isMcpConnectionClosedError(error: unknown): boolean {
   return error instanceof SdkError && error.code === SdkErrorCode.ConnectionClosed
 }
 
+// What a restarted stateful server answers a session it no longer knows, as
+// 400 instead of the spec's 404: a 1.x SDK transport that was never
+// initialized, and the routers copied from the older SDK example.
+const UNKNOWN_SESSION_400_RE = /Server not initialized|No valid session ID/
+
 /**
- * Detects whether an error is an MCP "Session not found" error (HTTP 404 + JSON-RPC code -32001).
- * Per the MCP spec, servers return 404 when a session ID is no longer valid.
- * We check both signals to avoid false positives from generic 404s (wrong URL, server gone, etc.).
+ * Detects whether an error is an MCP "Session not found" error: HTTP 404 +
+ * JSON-RPC code -32001, as the spec says, or a 400 whose body says the
+ * session is unknown (UNKNOWN_SESSION_400_RE). Both signals are checked to
+ * avoid false positives from generic 404s and 400s (wrong URL, bad request).
  */
 export function isMcpSessionExpiredError(error: Error): boolean {
-  if (httpStatusOf(error) !== 404) {
-    return false
-  }
+  const status = httpStatusOf(error)
   // The SDK embeds the response body text in the error message.
+  if (status === 400) return UNKNOWN_SESSION_400_RE.test(error.message)
+  if (status !== 404) return false
   // MCP servers return: {"error":{"code":-32001,"message":"Session not found"},...}
   // Check for the JSON-RPC error code to distinguish from generic web server 404s.
   return (

@@ -3,7 +3,6 @@ import {
   Client,
   StreamableHTTPClientTransport,
   type Transport,
-  UnauthorizedError,
 } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { SKILLS_EXTENSION_ID } from '@modelcontextprotocol/client/ext/skills'
@@ -26,7 +25,7 @@ import type {
   ScopedMcpServerConfig,
 } from 'src/mcp/types.js'
 import { setMcpAuthCacheEntry } from 'src/mcp/client/authCache.js'
-import { httpStatusOf, isMcpSessionExpiredError } from 'src/mcp/client/errors.js'
+import { httpStatusOf, isMcpSessionExpiredError, isRemoteAuthFailure } from 'src/mcp/client/errors.js'
 import {
   getMcpConnectTimeoutMs,
   getMcpExtensionEnabled,
@@ -158,6 +157,14 @@ function handleRemoteAuthFailure(
 // Shutdown gives every registered cleanup 2 s in total (gracefulShutdown.ts).
 const SESSION_DELETE_TIMEOUT_MS = 1000
 
+// A stdio server's stderr: what it writes while connecting is kept (its last
+// STARTUP_STDERR_CHARS) and logged once, after the connect succeeds or fails;
+// after that each chunk is logged as it comes. The last STDERR_TAIL_CHARS are
+// logged again when the server closes on its own, so a crash keeps its last
+// words beside the close.
+const STARTUP_STDERR_CHARS = 64 * 1024
+const STDERR_TAIL_CHARS = 1000
+
 /**
  * Ends a Streamable HTTP session with the DELETE the transports spec asks of
  * a client that no longer needs it. A 2026-07-28 connection has no session,
@@ -233,18 +240,16 @@ export const connectToServer = memoize(
       // Store handler reference for cleanup to prevent memory leaks
       let stderrHandler: ((data: Buffer) => void) | undefined
       let stderrOutput = ''
+      let stderrTail = ''
+      let stderrLive = false
       if (serverRef.type === 'stdio' || !serverRef.type) {
         const stdioTransport = transport as StdioClientTransport
         if (stdioTransport.stderr) {
           stderrHandler = (data: Buffer) => {
-            // Cap stderr accumulation to prevent unbounded memory growth
-            if (stderrOutput.length < 64 * 1024 * 1024) {
-              try {
-                stderrOutput += data.toString()
-              } catch {
-                // Ignore errors from exceeding max string length
-              }
-            }
+            const text = data.toString()
+            if (stderrLive) logMCPDebug(name, `Server stderr: ${text}`)
+            else stderrOutput = (stderrOutput + text).slice(-STARTUP_STDERR_CHARS)
+            stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS)
           }
           stdioTransport.stderr.on('data', stderrHandler)
         }
@@ -371,6 +376,7 @@ export const connectToServer = memoize(
           logMCPError(name, `Server stderr: ${stderrOutput}`)
           stderrOutput = '' // Release accumulated string to prevent memory growth
         }
+        stderrLive = true
         const elapsed = Date.now() - connectStartTime
         logMCPDebug(
           name,
@@ -430,7 +436,7 @@ export const connectToServer = memoize(
           )
           logMCPError(name, error)
 
-          if (error instanceof UnauthorizedError) {
+          if (isRemoteAuthFailure(error)) {
             return handleRemoteAuthFailure(name, serverRef, 'sse')
           }
         } else if (serverRef.type === 'http' && error instanceof Error) {
@@ -446,7 +452,7 @@ export const connectToServer = memoize(
           )
           logMCPError(name, error)
 
-          if (error instanceof UnauthorizedError) {
+          if (isRemoteAuthFailure(error)) {
             return handleRemoteAuthFailure(name, serverRef, 'http')
           }
         } else if (
@@ -637,7 +643,8 @@ export const connectToServer = memoize(
           }
         }
 
-        // For HTTP transports, detect session expiry (404 + JSON-RPC -32001)
+        // For HTTP transports, detect session expiry (404 + JSON-RPC -32001,
+        // or a 400 naming an unknown session — isMcpSessionExpiredError)
         // and close the transport so pending tool calls reject and the next
         // call reconnects with a fresh session ID.
         if (
@@ -646,10 +653,10 @@ export const connectToServer = memoize(
         ) {
           logMCPDebug(
             name,
-            `MCP session expired (server returned 404 with session-not-found), triggering reconnection`,
+            `MCP session expired (server returned ${httpStatusOf(error)} for an unknown session), triggering reconnection`,
           )
           // One task later: the transport reports a refused POST here before
-          // its send rejects, and the call that sent it must see that 404
+          // its send rejects, and the call that sent it must see that refusal
           // (never ran, retried), not the "Connection closed" the close
           // hands every call still pending (may have run, not retried).
           setTimeout(closeTransportAndRejectPending, 0, 'session expired')
@@ -701,6 +708,9 @@ export const connectToServer = memoize(
         }
       }
 
+      // Our own close (cleanup): the server's stderr tail is not news then.
+      let cleaningUp = false
+
       // Enhanced close handler with connection drop context
       client.onclose = () => {
         const uptime = Date.now() - connectionStartTime
@@ -710,6 +720,9 @@ export const connectToServer = memoize(
           name,
           `${transportType.toUpperCase()} connection closed after ${Math.floor(uptime / 1000)}s (${hasErrorOccurred ? 'with errors' : 'cleanly'})`,
         )
+        if (stderrTail && !cleaningUp) {
+          logMCPError(name, `Server stderr before the connection closed (last ${STDERR_TAIL_CHARS} chars): ${stderrTail}`)
+        }
 
         // Clear the memoization cache so next operation reconnects
         const key = getServerCacheKey(name, serverRef)
@@ -732,6 +745,7 @@ export const connectToServer = memoize(
       }
 
       const cleanup = async () => {
+        cleaningUp = true
         await stopMcpSubscriptions(client)
         // In-process servers (e.g. Chrome MCP) don't have child processes or stderr
         if (inProcessServer) {

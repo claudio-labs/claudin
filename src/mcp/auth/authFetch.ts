@@ -7,6 +7,7 @@ import {
   discoverAuthorizationServerMetadata,
   discoverOAuthServerInfo,
   type FetchLike,
+  IssuerMismatchError,
 } from '@modelcontextprotocol/client'
 import { OAuthMetadataSchema } from '@modelcontextprotocol/core'
 import { errorMessage } from 'src/shared/errors.js'
@@ -64,6 +65,84 @@ export function createAuthFetch(): FetchLike {
   }
 }
 
+const TRAILING_SLASH_RE = /\/$/
+
+/**
+ * A metadata issuer check that failed only because the issuer has a trailing
+ * slash the URL it was discovered from lacks (JumpCloud). RFC 8414 §3.3 asks
+ * for an exact echo; the SDK forgives the opposite case (a slash the URL has
+ * and the issuer lacks), not this one.
+ */
+function slashOnlyIssuerMismatch(error: unknown): IssuerMismatchError | undefined {
+  if (!(error instanceof IssuerMismatchError) || error.kind !== 'metadata') return undefined
+  const { expected, received } = error
+  if (expected === undefined || received === undefined || expected === received) return undefined
+  return received.replace(TRAILING_SLASH_RE, '') === expected.replace(TRAILING_SLASH_RE, '') ? error : undefined
+}
+
+/**
+ * Runs `discover`, and on a slash-only issuer mismatch runs it again without
+ * the SDK's issuer check, keeping the result only when its issuer is exactly
+ * the one the failed check received. Any other failure is thrown as it came.
+ */
+async function allowingIssuerSlash<T>(
+  discover: (skipIssuerValidation: boolean) => Promise<T>,
+  issuerOf: (result: T) => string | undefined,
+): Promise<{ result: T; slashAllowed: boolean }> {
+  try {
+    return { result: await discover(false), slashAllowed: false }
+  } catch (error) {
+    const mismatch = slashOnlyIssuerMismatch(error)
+    if (!mismatch) throw error
+    const result = await discover(true)
+    if (issuerOf(result) !== mismatch.received) throw error
+    return { result, slashAllowed: true }
+  }
+}
+
+/** discoverAuthorizationServerMetadata, accepting an issuer that differs from `url` only by a trailing slash. */
+export async function discoverAuthServerMetadataAllowingSlash(
+  url: string | URL,
+  options: { fetchFn?: FetchLike } = {},
+): ReturnType<typeof discoverAuthorizationServerMetadata> {
+  const { result } = await allowingIssuerSlash(
+    skipIssuerValidation => discoverAuthorizationServerMetadata(url, { ...options, skipIssuerValidation }),
+    metadata => metadata?.issuer,
+  )
+  return result
+}
+
+function discoverServerInfo(
+  serverUrl: string | URL,
+  options: { fetchFn?: FetchLike; resourceMetadataUrl?: URL },
+) {
+  return allowingIssuerSlash(
+    skipIssuerMetadataValidation => discoverOAuthServerInfo(serverUrl, { ...options, skipIssuerMetadataValidation }),
+    info => info.authorizationServerMetadata?.issuer,
+  )
+}
+
+/** discoverOAuthServerInfo, accepting an issuer that differs from its server URL only by a trailing slash. */
+async function discoverOAuthServerInfoAllowingSlash(
+  serverUrl: string | URL,
+  options: { fetchFn?: FetchLike; resourceMetadataUrl?: URL } = {},
+): ReturnType<typeof discoverOAuthServerInfo> {
+  return (await discoverServerInfo(serverUrl, options)).result
+}
+
+/**
+ * What discoverOAuthServerInfoAllowingSlash finds, but only when the SDK's
+ * own discovery would have refused it for the trailing slash; undefined when
+ * the SDK's check passes.
+ */
+export async function discoverOAuthServerInfoNeedingSlash(
+  serverUrl: string | URL,
+  options: { fetchFn?: FetchLike } = {},
+): Promise<Awaited<ReturnType<typeof discoverOAuthServerInfo>> | undefined> {
+  const { result, slashAllowed } = await discoverServerInfo(serverUrl, options)
+  return slashAllowed ? result : undefined
+}
+
 /**
  * Fetches authorization server metadata, using a configured metadata URL if available,
  * otherwise performing RFC 9728 → RFC 8414 discovery via the SDK.
@@ -107,7 +186,7 @@ export async function fetchAuthServerMetadata(
   }
 
   try {
-    const { authorizationServerMetadata } = await discoverOAuthServerInfo(
+    const { authorizationServerMetadata } = await discoverOAuthServerInfoAllowingSlash(
       serverUrl,
       {
         ...(fetchFn && { fetchFn }),

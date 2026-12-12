@@ -92,6 +92,8 @@ describe('A3 — a refused proactive refresh', () => {
       second: second?.access_token,
       stored: store.data().mcpOAuth?.[key]?.accessToken,
     }).toEqual({ refreshTried: true, first: 'still-valid', second: 'still-valid', stored: 'still-valid' })
+    // The refused refresh token is not handed out again, already on the call that was refused.
+    expect({ first: first?.refresh_token, second: second?.refresh_token }).toEqual({ first: undefined, second: undefined })
   }, 15_000)
 
   test('control: invalid_grant on an EXPIRED token clears it', async () => {

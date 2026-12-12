@@ -11,10 +11,11 @@
  * is compared with what was asked, and the difference logged.
  *
  * The SDK never reopens a stream. A stream the server or the network ended
- * (`closed === 'remote'`), or a listen that failed, is reopened after 1 s,
+ * (`closed === 'remote'`), or a listen that got no answer, is reopened after 1 s,
  * then 2, 4 … up to 30 s; the delay starts over once a stream has stayed open
- * for 30 s. A stream the server ended deliberately (`'graceful'`), one closed
- * here (`'local'`) or a closed connection ends it for good.
+ * for 30 s. A stream the server ended deliberately (`'graceful'`), a listen it
+ * refused with a JSON-RPC error, one closed here (`'local'`) or a closed
+ * connection ends it for good.
  * Closing it posts `notifications/cancelled`, which the SDK waits on for up
  * to the 60 s request timeout; stop() gives it 1 s, so the cleanup of a
  * server that stopped answering, and the reconnect behind it, are not held.
@@ -28,11 +29,12 @@
  * connection to the server is handed the URIs read before it in one call
  * (resumeMcpResourceWatches in resourceWatch.ts).
  */
-import type {
-  Client,
-  McpSubscription,
-  ServerCapabilities,
-  SubscriptionFilter,
+import {
+  type Client,
+  type McpSubscription,
+  ProtocolError,
+  type ServerCapabilities,
+  type SubscriptionFilter,
 } from '@modelcontextprotocol/client'
 import { errorMessage } from 'src/shared/errors.js'
 import { logMCPDebug, logMCPError } from 'src/shared/log.js'
@@ -127,6 +129,13 @@ class ListenLoop implements McpSubscriptions {
       subscription = await this.client.listen(filter)
     } catch (error) {
       if (this.superseded(generation)) return
+      // A JSON-RPC error is the server's answer (-32601: it has no listen),
+      // and asking again gets the same one; only a listen that got no answer
+      // is tried again.
+      if (error instanceof ProtocolError) {
+        logMCPError(this.name, `subscriptions/listen refused (${error.code}): ${errorMessage(error)}; not listening again`)
+        return
+      }
       logMCPError(this.name, `subscriptions/listen failed: ${errorMessage(error)}`)
       this.scheduleReopen(generation)
       return

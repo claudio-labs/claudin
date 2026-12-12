@@ -433,7 +433,8 @@ export async function callMCPTool({
         throw new McpRequestInterruptedError(name, tool, 'its reply stream ended with no reply')
       }
 
-      // A 404 + JSON-RPC -32001 (SdkHttpError) is this call's own POST
+      // A 404 + JSON-RPC -32001, or a 400 naming an unknown session
+      // (SdkHttpError, isMcpSessionExpiredError), is this call's own POST
       // refused as an unknown session: the server never ran it, so the cache
       // is cleared and the caller retries on a fresh session.
       // "Connection closed" (SdkError) ends every call still waiting when the
@@ -442,7 +443,7 @@ export async function callMCPTool({
       // never retried. connection.ts closes one task after an expiry so the
       // call whose POST was refused sees its own 404 first.
       if (isMcpSessionExpiredError(e)) {
-        logMCPDebug(name, `MCP session expired during tool call (404/-32001), clearing connection cache for re-initialization`)
+        logMCPDebug(name, `MCP session expired during tool call (HTTP ${httpStatusOf(e)}), clearing connection cache for re-initialization`)
         await clearServerCache(name, config)
         throw new McpSessionExpiredError(name)
       }

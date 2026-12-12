@@ -5,7 +5,7 @@
 
 import {
   type AuthorizationServerMetadata,
-  discoverAuthorizationServerMetadata,
+  type discoverAuthorizationServerMetadata,
   discoverOAuthProtectedResourceMetadata,
   type OAuthClientMetadata,
   type OAuthClientProvider,
@@ -34,6 +34,8 @@ import { buildRedirectUri } from 'src/mcp/oauthPort.js'
 import type { McpHTTPServerConfig, McpSSEServerConfig } from 'src/mcp/types.js'
 import {
   createAuthFetch,
+  discoverAuthServerMetadataAllowingSlash,
+  discoverOAuthServerInfoNeedingSlash,
   fetchAuthServerMetadata,
 } from 'src/mcp/auth/authFetch.js'
 import { redactSensitiveUrlParams } from 'src/mcp/auth/callbackParams.js'
@@ -52,6 +54,56 @@ function storedDiscoveryState(
   return {
     authorizationServerUrl: cached.authorizationServerUrl,
     resourceMetadataUrl: cached.resourceMetadataUrl,
+  }
+}
+
+/**
+ * `state` with its authorization server's metadata. Only the URLs are stored
+ * (saveDiscoveryState), and the SDK would fetch the metadata itself with an
+ * issuer check that refuses a trailing slash the URL lacks.
+ */
+async function withAuthServerMetadata(
+  serverName: string,
+  state: OAuthDiscoveryState,
+): Promise<OAuthDiscoveryState> {
+  if (state.authorizationServerMetadata) return state
+  try {
+    const metadata = await discoverAuthServerMetadataAllowingSlash(state.authorizationServerUrl, {
+      fetchFn: createAuthFetch(),
+    })
+    return metadata ? { ...state, authorizationServerMetadata: metadata } : state
+  } catch (error) {
+    // Left to the SDK's own fetch, which reports what failed.
+    logMCPDebug(serverName, `Authorization server metadata unavailable: ${errorMessage(error)}`)
+    return state
+  }
+}
+
+/**
+ * With nothing stored the SDK discovers on its own. Only a server whose
+ * issuer differs from its discovery URL by a trailing slash, which the SDK's
+ * check refuses, is discovered here, for the caller to record and hand over.
+ */
+async function discoverAllowingIssuerSlash(
+  serverName: string,
+  serverUrl: string,
+): Promise<OAuthDiscoveryState | undefined> {
+  try {
+    const info = await discoverOAuthServerInfoNeedingSlash(serverUrl, { fetchFn: createAuthFetch() })
+    if (!info) return undefined
+    logMCPDebug(
+      serverName,
+      `The authorization server's issuer adds a trailing slash; using ${info.authorizationServerMetadata?.issuer}`,
+    )
+    return {
+      authorizationServerUrl: String(info.authorizationServerUrl),
+      resourceMetadata: info.resourceMetadata,
+      authorizationServerMetadata: info.authorizationServerMetadata,
+    }
+  } catch (error) {
+    // The SDK's own discovery runs next and reports it.
+    logMCPDebug(serverName, `Discovery left to the SDK: ${errorMessage(error)}`)
+    return undefined
   }
 }
 
@@ -284,6 +336,8 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       return undefined
     }
 
+    let refreshToken = tokenData.refreshToken
+
     // If token is expired or about to expire (within 5 minutes) and we have a refresh token, refresh it proactively.
     // This proactive refresh is a UX improvement - it avoids the latency of a failed request followed by token refresh.
     // While MCP servers should return 401 for expired tokens (which triggers SDK-level refresh), proactively refreshing
@@ -325,12 +379,15 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
           `Token refresh error: ${errorMessage(error)}`,
         )
       }
+      // A refused refresh drops the refresh token from storage (_doRefresh);
+      // it is not handed out again.
+      refreshToken = (await storage.readAsync())?.mcpOAuth?.[serverKey]?.refreshToken
     }
 
     // Return current tokens (may be expired if refresh failed or not needed yet)
     const tokens = {
       access_token: tokenData.accessToken,
-      refresh_token: needsStepUp ? undefined : tokenData.refreshToken,
+      refresh_token: needsStepUp ? undefined : refreshToken,
       expires_in: expiresIn,
       scope: tokenData.scope,
       token_type: 'Bearer',
@@ -343,6 +400,16 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
     logMCPDebug(this.serverName, `Expires in: ${Math.floor(expiresIn)}s`)
 
     return tokens
+  }
+
+  /**
+   * The scope last granted, named on the SDK's 401 refresh as our proactive
+   * one names it: a server that reads a refresh without `scope` as "no
+   * scope" narrows or refuses it. It never asks for more than was granted
+   * (RFC 6749 §6).
+   */
+  scopeForRefresh(tokens: StoredOAuthTokens): string | undefined {
+    return tokens.scope
   }
 
   async saveTokens(tokens: StoredOAuthTokens): Promise<void> {
@@ -378,7 +445,8 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
     storage.update(updatedData)
   }
 
-  async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
+  async redirectToAuthorization(sdkAuthorizationUrl: URL): Promise<void> {
+    const authorizationUrl = withAuthorizationQuirks(sdkAuthorizationUrl)
     // Store the authorization URL
     this._authorizationUrl = authorizationUrl.toString()
 
@@ -582,7 +650,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
         this.serverName,
         `Returning cached discovery state (authServer: ${stored.authorizationServerUrl})`,
       )
-      if (this._codeVerifier) return stored
+      if (this._codeVerifier) return withAuthServerMetadata(this.serverName, stored)
       let resourceMetadata: OAuthDiscoveryState['resourceMetadata']
       try {
         resourceMetadata = await discoverOAuthProtectedResourceMetadata(
@@ -593,7 +661,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       } catch (error) {
         // No metadata to compare against: keep the recorded server.
         logMCPDebug(this.serverName, `Resource metadata unavailable: ${errorMessage(error)}`)
-        return stored
+        return withAuthServerMetadata(this.serverName, stored)
       }
       const servers = resourceMetadata.authorization_servers ?? []
       if (servers.length > 0 && !servers.some(s => sameServerUrl(String(s), stored.authorizationServerUrl))) {
@@ -603,7 +671,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
         )
         return undefined
       }
-      return { ...stored, resourceMetadata }
+      return withAuthServerMetadata(this.serverName, { ...stored, resourceMetadata })
     }
 
     // Check config hint for direct metadata URL
@@ -634,7 +702,9 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
       }
     }
 
-    return undefined
+    const discovered = await discoverAllowingIssuerSlash(this.serverName, this.serverConfig.url)
+    if (discovered) await this.saveDiscoveryState(discovered)
+    return discovered
   }
 
   async refreshAuthorization(
@@ -760,7 +830,7 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
               this.serverName,
               `Re-discovering metadata from persisted auth server URL: ${cached.authorizationServerUrl}`,
             )
-            metadata = await discoverAuthorizationServerMetadata(
+            metadata = await discoverAuthServerMetadataAllowingSlash(
               cached.authorizationServerUrl,
               { fetchFn: authFetch },
             )
@@ -787,12 +857,16 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
           return undefined
         }
 
+        const stored = getSecureStorage().read()?.mcpOAuth?.[
+          getServerKey(this.serverName, this.serverConfig)
+        ]
         const newTokens = await sdkRefreshAuthorization(
           new URL(this.serverConfig.url),
           {
             metadata,
             clientInformation: clientInfo,
             refreshToken,
+            scope: stored?.scope,
             resource: new URL(this.serverConfig.url),
             fetchFn: authFetch,
           },
@@ -838,6 +912,17 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
               }
             }
           }
+          if (data && tokenData && tokenData.expiresAt > Date.now()) {
+            // The access token still works until it expires: only the
+            // refresh token is gone, and the user signs in again then.
+            logMCPDebug(
+              this.serverName,
+              `Refresh token refused; keeping the access token until it expires`,
+            )
+            tokenData.refreshToken = undefined
+            storage.update(data)
+            return undefined
+          }
           logMCPDebug(
             this.serverName,
             `No valid tokens in storage, clearing stored tokens`,
@@ -874,6 +959,26 @@ export class ClaudeAuthProvider implements OAuthClientProvider {
 
     return undefined
   }
+}
+
+/**
+ * Parameters an authorization server needs on its authorization URL that the
+ * SDK does not send, by host. Each is added only when the URL lacks it.
+ */
+const AUTHORIZATION_URL_QUIRKS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // Google issues a refresh token only to an offline request.
+  'accounts.google.com': { access_type: 'offline' },
+}
+
+/** `url` with its host's AUTHORIZATION_URL_QUIRKS added; the same URL when it has none. */
+function withAuthorizationQuirks(url: URL): URL {
+  const quirks = AUTHORIZATION_URL_QUIRKS[url.hostname.toLowerCase()]
+  if (!quirks) return url
+  const withQuirks = new URL(url)
+  for (const [name, value] of Object.entries(quirks)) {
+    if (!withQuirks.searchParams.has(name)) withQuirks.searchParams.set(name, value)
+  }
+  return withQuirks
 }
 
 /**

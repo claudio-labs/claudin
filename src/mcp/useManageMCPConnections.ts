@@ -294,11 +294,18 @@ export function useManageMCPConnections(
                       `${transportType} reconnection attempt ${attempt} completed with status: ${result.client.type}`,
                     )
 
-                    // On final attempt, update state with the result
-                    if (attempt === MAX_RECONNECT_ATTEMPTS) {
+                    // A server that wants a login answers the same on every
+                    // attempt: show needs-auth now. On the final attempt,
+                    // update state with the result.
+                    if (
+                      result.client.type === 'needs-auth' ||
+                      attempt === MAX_RECONNECT_ATTEMPTS
+                    ) {
                       logMCPDebug(
                         client.name,
-                        `Max reconnection attempts (${MAX_RECONNECT_ATTEMPTS}) reached, giving up`,
+                        result.client.type === 'needs-auth'
+                          ? `Reconnection needs authorization, stopping retry`
+                          : `Max reconnection attempts (${MAX_RECONNECT_ATTEMPTS}) reached, giving up`,
                       )
                       reconnectTimersRef.current.delete(client.name)
                       onConnectionAttempt(result)

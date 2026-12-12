@@ -152,5 +152,7 @@ describe('A7 — a stdio server’s stderr after connect', () => {
       closed: true,
       stderrLogged: true,
     })
+    // The tail is logged again beside the close, not only chunk by chunk.
+    expect(loggedText().some(line => line.includes('before the connection closed') && line.includes(marker))).toBe(true)
   }, 15_000)
 })
