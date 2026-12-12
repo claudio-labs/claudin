@@ -55,6 +55,7 @@ import {
 import { expandPath } from 'src/shared/fs/path.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { writtenPaths } from 'src/tools/shared/writtenPaths.js'
+import { collapsedEditTools } from 'src/agent/tools/collapseEditTools.js'
 
 /**
  * Result of checking if a tool use is a search or read operation.
@@ -178,9 +179,9 @@ function emptyMemoryOps(): Record<MemoryScope, MemoryScopeOps> {
 /** A file a write tool is about to touch, known from its input alone. */
 type WriteTarget = { path: string; kind: WriteKind }
 
-/** `/config` → "Collapse file writes". undefined ⇒ on. */
-function isWriteCollapseEnabled(): boolean {
-  return getGlobalConfig().collapseFileWritesEnabled !== false
+/** `/config` → "Collapse edits": whether this edit tool folds into the group. */
+function isWriteCollapseEnabled(toolName: string): boolean {
+  return collapsedEditTools(getGlobalConfig()).has(toolName)
 }
 
 // Re-parsing the envelope on every transcript re-render would cost O(patch) per
@@ -432,8 +433,9 @@ export function getToolSearchOrReadInfo(
 
   // Writes outside the memory dir. Checked after the memory arm so a memory
   // write keeps saying "Wrote 1 private memory", and before the search/read fallback
-  // because none of these tools implements isSearchOrReadCommand.
-  if (isWriteCollapseEnabled() && getWriteTargets(toolName, toolInput)) {
+  // because none of these tools implements isSearchOrReadCommand. A tool the
+  // user left out of "Collapse edits" falls through and keeps its own block.
+  if (isWriteCollapseEnabled(toolName) && getWriteTargets(toolName, toolInput)) {
     return {
       isCollapsible: true,
       isSearch: false,

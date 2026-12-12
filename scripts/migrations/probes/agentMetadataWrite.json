@@ -1,0 +1,24 @@
+{
+  "test": [
+    "src/sessions/indexing/agents.test.ts",
+    "src/tools/AgentTool/runAgent.test.ts"
+  ],
+  "source": "src/sessions/indexing/agents.ts",
+  "probes": [
+    {
+      "name": "the metadata is renamed into place, not written over",
+      "find": "    await writeFile(staging, JSON.stringify(metadata))\n    await rename(staging, path)\n",
+      "replace": "    await writeFile(path, JSON.stringify(metadata))\n"
+    },
+    {
+      "name": "each write stages under its own name",
+      "find": "  const staging = `${path}.${randomUUID()}.tmp`\n",
+      "replace": "  const staging = `${path}.tmp`\n"
+    },
+    {
+      "name": "a failed write leaves no staging copy",
+      "find": "    await rm(staging, { force: true })\n",
+      "replace": ""
+    }
+  ]
+}

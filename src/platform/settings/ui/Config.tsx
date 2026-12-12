@@ -27,6 +27,8 @@ import { Dialog } from 'src/terminal/design-system/Dialog.js';
 import { Select } from 'src/terminal/custom-select/index.js';
 import { OutputStylePicker } from 'src/platform/OutputStylePicker.js';
 import { LanguagePicker } from 'src/platform/LanguagePicker.js';
+import { CollapseEditToolsPicker } from 'src/platform/settings/ui/CollapseEditToolsPicker.js';
+import { collapsedEditTools, formatCollapsedEditTools } from 'src/agent/tools/collapseEditTools.js';
 import { getExternalClaudeMdIncludes, getMemoryFiles, hasExternalClaudeMdIncludes } from 'src/memory/instructions/claudemd.js';
 import { KeyboardShortcutHint } from 'src/terminal/design-system/KeyboardShortcutHint.js';
 import { ConfigurableShortcutHint } from 'src/terminal/ConfigurableShortcutHint.js';
@@ -83,7 +85,7 @@ type Setting = (SettingBase & {
   onChange(value: string): void;
   type: 'managedEnum';
 });
-type SubMenu = 'Theme' | 'Model' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'ChannelDowngrade' | 'Language' | 'EnableAutoUpdates';
+type SubMenu = 'Theme' | 'Model' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'ChannelDowngrade' | 'Language' | 'EnableAutoUpdates' | 'CollapseEditTools';
 export function Config({
   onClose,
   context,
@@ -405,20 +407,11 @@ export function Config({
       });
     }
   }, {
-    id: 'collapseFileWritesEnabled',
-    label: 'Collapse file writes',
-    value: globalConfig.collapseFileWritesEnabled !== false,
-    type: 'boolean' as const,
-    onChange(collapseFileWritesEnabled: boolean) {
-      saveGlobalConfig(current => ({
-        ...current,
-        collapseFileWritesEnabled
-      }));
-      setGlobalConfig({
-        ...getGlobalConfig(),
-        collapseFileWritesEnabled
-      });
-    }
+    id: 'collapseEditTools',
+    label: 'Collapse edits',
+    value: formatCollapsedEditTools(collapsedEditTools(globalConfig)),
+    type: 'managedEnum' as const,
+    onChange: () => {} // handled by CollapseEditToolsPicker submenu
   }, {
     id: 'workflowsDefaultBackground',
     label: 'Workflows run in background',
@@ -1249,8 +1242,9 @@ export function Config({
     if (globalConfig.repeatedFailureHintEnabled !== initialConfig.current.repeatedFailureHintEnabled) {
       formattedChanges.push(`${globalConfig.repeatedFailureHintEnabled !== false ? 'Enabled' : 'Disabled'} repeated-failure hint`);
     }
-    if (globalConfig.collapseFileWritesEnabled !== initialConfig.current.collapseFileWritesEnabled) {
-      formattedChanges.push(`${globalConfig.collapseFileWritesEnabled !== false ? 'Enabled' : 'Disabled'} collapse file writes`);
+    const collapsedEdits = formatCollapsedEditTools(collapsedEditTools(globalConfig));
+    if (collapsedEdits !== formatCollapsedEditTools(collapsedEditTools(initialConfig.current))) {
+      formattedChanges.push(`Set collapse edits to ${chalk.bold(collapsedEdits)}`);
     }
     if (globalConfig.respectGitignore !== initialConfig.current.respectGitignore) {
       formattedChanges.push(`${globalConfig.respectGitignore ? 'Enabled' : 'Disabled'} respect .gitignore in file picker`);
@@ -1422,7 +1416,7 @@ export function Config({
       }
       return;
     }
-    if (setting_0.id === 'theme' || setting_0.id === 'model' || setting_0.id === 'teammateDefaultModel' || setting_0.id === 'showExternalIncludesDialog' || setting_0.id === 'outputStyle' || setting_0.id === 'language') {
+    if (setting_0.id === 'theme' || setting_0.id === 'model' || setting_0.id === 'teammateDefaultModel' || setting_0.id === 'showExternalIncludesDialog' || setting_0.id === 'outputStyle' || setting_0.id === 'language' || setting_0.id === 'collapseEditTools') {
       // managedEnum items open a submenu — isDirty is set by the submenu's
       // completion callback, not here (submenu may be cancelled).
       switch (setting_0.id) {
@@ -1448,6 +1442,10 @@ export function Config({
           return;
         case 'language':
           setShowSubmenu('Language');
+          setTabsHidden(true);
+          return;
+        case 'collapseEditTools':
+          setShowSubmenu('CollapseEditTools');
           setTabsHidden(true);
           return;
       }
@@ -1699,6 +1697,32 @@ export function Config({
         // Save to user settings
         updateSettingsForSource('userSettings', {
           language
+        });
+      }} onCancel={() => {
+        setShowSubmenu(null);
+        setTabsHidden(false);
+      }} />
+          <Text dimColor>
+            <Byline>
+              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
+              <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />
+            </Byline>
+          </Text>
+        </> : showSubmenu === 'CollapseEditTools' ? <>
+          <CollapseEditToolsPicker initialTools={collapsedEditTools(globalConfig)} onComplete={tools => {
+        isDirty.current = true;
+        setShowSubmenu(null);
+        setTabsHidden(false);
+        // The list replaces the legacy boolean: undefined drops it from the file.
+        saveGlobalConfig(current_cet => ({
+          ...current_cet,
+          collapseEditTools: tools,
+          collapseFileWritesEnabled: undefined
+        }));
+        setGlobalConfig({
+          ...getGlobalConfig(),
+          collapseEditTools: tools,
+          collapseFileWritesEnabled: undefined
         });
       }} onCancel={() => {
         setShowSubmenu(null);
