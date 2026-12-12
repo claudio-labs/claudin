@@ -54,6 +54,7 @@ import {
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { getPatchFromContents } from 'src/vcs/git/diff.js'
+import { NonUtf8FileError } from 'src/shared/errors.js'
 import { getFileModificationTime } from 'src/shared/fs/file.js'
 import type { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
@@ -77,6 +78,7 @@ import {
   commitStagedChanges,
   countAddDel,
   type DiagnosticAttachment,
+  readFileAsIs,
   readFileForStaging,
   type StagedChange,
   type StagedChangeType,
@@ -227,8 +229,12 @@ const bullets = (messages: string[]): string =>
 // Planning — what each file of the patch can have done to it
 // ---------------------------------------------------------------------------
 
-/** The sections that write one file, in patch order; `fromRoot` when a path of theirs fell back to the project root. */
-type FileGroup = { absPath: string; rel: string; hunks: Hunk[]; fromRoot: boolean }
+/**
+ * The sections that write one file, in patch order; `fromRoot` when a path of
+ * theirs fell back to the project root; `readEncoding` the `encoding` the last
+ * Read of the file named, which a file that is not UTF-8 is patched in.
+ */
+type FileGroup = { absPath: string; rel: string; hunks: Hunk[]; fromRoot: boolean; readEncoding: string | undefined }
 
 type Plan =
   | { kind: 'stage'; group: FileGroup; unread: boolean }
@@ -312,9 +318,22 @@ function planPatch(hunks: Hunk[], context: ToolUseContext, strict: boolean): Pla
     if (group) {
       group.hunks.push(hunk)
       group.fromRoot ||= fromRoot
-    } else groups.set(absPath, { absPath, rel: displayPath(absPath), hunks: [hunk], fromRoot })
+    } else {
+      const readEncoding = context.readFileState.get(absPath)?.encoding
+      groups.set(absPath, { absPath, rel: displayPath(absPath), hunks: [hunk], fromRoot, readEncoding })
+    }
   }
-  for (const group of groups.values()) plans.push(planFile(group, context, strict))
+  for (const group of groups.values()) {
+    try {
+      plans.push(planFile(group, context, strict))
+    } catch (e) {
+      // A file not UTF-8 nor in its recorded encoding is that file's problem,
+      // not the whole patch's.
+      if (!(e instanceof NonUtf8FileError)) throw e
+      const changes = group.hunks.reduce((n, h) => n + changesIn(h), 0)
+      plans.push({ kind: 'problem', message: e.message, changes, readRemedy: false })
+    }
+  }
   return plans
 }
 
@@ -335,7 +354,7 @@ function planFile(group: FileGroup, context: ToolUseContext, strict: boolean): P
   if (elision) return problem(elisionRefusal(`${APPLY_PATCH_TOOL_NAME}: an added line of ${rel}`, elision))
   if (first.type === 'add') {
     if (!fs.existsSync(absPath)) return { kind: 'stage', group, unread: false }
-    if (!strict && readFileForStaging(absPath).content === addContent(first)) {
+    if (!strict && readFileAsIs(absPath).content === addContent(first)) {
       return { kind: 'already', group, note: `${rel}: the file already has that content` }
     }
     return problem(`${APPLY_PATCH_TOOL_NAME}: cannot Add File ${rel} — it already exists. Use "*** Update File:" to modify it.`)
@@ -609,7 +628,11 @@ function stageFile(group: FileGroup): StagedFile {
     }
   }
 
-  const current = readFileForStaging(absPath)
+  // A delete or a pure rename writes no text: the file is read as it is. Every
+  // other change is staged in the file's own encoding, or refused.
+  const pureMove = group.hunks.every(h => h.type === 'update' && h.chunks.length === 0)
+  const current =
+    first.type === 'delete' || pureMove ? readFileAsIs(absPath) : readFileForStaging(absPath, group.readEncoding)
 
   if (first.type === 'delete') {
     const structuredPatch = getPatchFromContents({
@@ -635,7 +658,6 @@ function stageFile(group: FileGroup): StagedFile {
 
   // update (optionally a move): every section matched against the file as it is.
   // A pure rename has no section to apply: the file is renamed, never rewritten.
-  const pureMove = group.hunks.every(h => h.type === 'update' && h.chunks.length === 0)
   const { text, outcomes } = pureMove
     ? { text: current.content, outcomes: [] }
     : applySections(

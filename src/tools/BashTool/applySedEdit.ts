@@ -1,6 +1,7 @@
 import type { AssistantMessage } from 'src/shared/types/message.js';
 import { isENOENT } from 'src/shared/errors.js';
-import { detectFileEncoding, detectLineEndings, getFileModificationTime, writeTextContent } from 'src/shared/fs/file.js';
+import { detectLineEndings, getFileModificationTime, writeTextContent } from 'src/shared/fs/file.js';
+import { decodeTextFile } from 'src/shared/fs/fileRead.js';
 import { fileHistoryEnabled, fileHistoryRecordWrite, fileHistoryTrackEdit } from 'src/shared/fs/fileHistory.js';
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js';
 import { expandPath } from 'src/shared/fs/path.js';
@@ -30,12 +31,9 @@ export async function applySedEdit(simulatedEdit: {
   const fs = getFsImplementation();
 
   // Read original content for VS Code notification
-  const encoding = detectFileEncoding(absoluteFilePath);
-  let originalContent: string;
+  let bytes: Buffer;
   try {
-    originalContent = await fs.readFile(absoluteFilePath, {
-      encoding
-    });
+    bytes = await fs.readFileBytes(absoluteFilePath);
   } catch (e) {
     if (isENOENT(e)) {
       return {
@@ -48,6 +46,20 @@ export async function applySedEdit(simulatedEdit: {
     }
     throw e;
   }
+  // The preview was decoded as UTF-8, so on a file that is not UTF-8 it holds
+  // U+FFFD for every foreign byte, and writing it back would put them on disk.
+  // Edit can change such a file in its own encoding; this shortcut cannot.
+  const decoded = decodeTextFile(bytes);
+  if (decoded === null) {
+    return {
+      data: {
+        stdout: '',
+        stderr: `sed: ${filePath}: not valid UTF-8, left unchanged. Read it with \`encoding\` (e.g. windows-1252, shift_jis), then use Edit.\nExit code 1`,
+        interrupted: false
+      }
+    };
+  }
+  const { text: originalContent, encoding } = decoded;
 
   // Track file history before making changes (for undo support)
   if (fileHistoryEnabled() && parentMessage) {

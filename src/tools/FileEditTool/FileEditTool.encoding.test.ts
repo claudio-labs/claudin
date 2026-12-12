@@ -94,6 +94,24 @@ describe('F1 through the real tools: Read with `encoding`, then Edit', () => {
     expect(error).toMatch(/encoding/)
   })
 
+  test('windows-1252: an Edit adding a character cp1252 lacks is refused naming it, file byte-identical', async () => {
+    const p = env.unread('cp1252-unencodable.txt', CP1252)
+    await env.read(p, { encoding: 'windows-1252' })
+    const error = await env.editError({ file_path: p, old_string: 'name = "ação"', new_string: 'name = "ação日"' })
+    expect(error).toContain('日')
+    expect(hex(p)).toBe(CP1252.toString('hex'))
+  })
+
+  test('windows-1252: a file holding 0x81 (undefined in cp1252) is refused on Edit, file byte-identical', async () => {
+    const bytes = cat('name = "a', [0xe7, 0xe3], 'o"\nodd = ', [0x81], '\n')
+    const p = env.unread('cp1252-undefined-byte.txt', bytes)
+    await env.read(p, { encoding: 'windows-1252' })
+    const error = await env.editError({ file_path: p, old_string: 'name = "ação"', new_string: 'name = "ações"' })
+    // The read-side round trip refuses it, before any write is attempted.
+    expect(error).toMatch(/does not round-trip through windows-1252/)
+    expect(hex(p)).toBe(bytes.toString('hex'))
+  })
+
   test('a default Read of a non-UTF-8 file carries a note naming `encoding`', async () => {
     const p = env.unread('cp1252-note.txt', CP1252)
     const shown = await env.read(p)

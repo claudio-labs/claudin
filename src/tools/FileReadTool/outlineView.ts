@@ -17,6 +17,7 @@ import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { addLineNumbers } from 'src/shared/fs/file.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { readFileInRange } from 'src/shared/fs/readFileInRange.js'
+import { encodingOverride } from 'src/shared/fs/textEncoding.js'
 import { logError } from 'src/shared/log.js'
 import type { Output } from 'src/tools/FileReadTool/schemas.js'
 
@@ -196,6 +197,8 @@ export type ScannedFile = {
   mtimeMs: number
   /** true when the read was byte-capped — the scan only saw the head. */
   truncated: boolean
+  /** The non-UTF-8 label it was decoded with, recorded in readFileState. */
+  encoding?: string
 }
 
 /**
@@ -261,7 +264,8 @@ export async function scanFile(
   if (lines.length > 1 && lines[lines.length - 1] === '') {
     lines.pop()
   }
-  return { lines, source, entries, mtimeMs, truncated }
+  const encoding = encodingOverride(options.encoding)
+  return { lines, source, entries, mtimeMs, truncated, ...(encoding !== null && { encoding }) }
 }
 
 // A markdown backslash escape: `\`` for a backtick, `\*` for an asterisk.
@@ -337,6 +341,7 @@ export function makeOutlineData(
     offset: undefined,
     limit: undefined,
     isPartialView: true,
+    ...(scanned.encoding !== undefined && { encoding: scanned.encoding }),
   })
   return {
     data: {
@@ -408,7 +413,7 @@ export function makeTextPreviewData(
   file_path: string,
   fullFilePath: string,
   readFileState: ToolUseContext['readFileState'],
-  options: { truncated?: boolean; asked?: 'outline' } = {},
+  options: { truncated?: boolean; asked?: 'outline'; encoding?: string } = {},
 ): { data: Output } {
   const totalLines = lines.length
   const head = lines.slice(0, READ_TEXT_PREVIEW_HEAD_LINES)
@@ -428,12 +433,14 @@ export function makeTextPreviewData(
     addLineNumbers({ content: head.join('\n'), startLine: 1 }) +
     `\n\n… ${omitted.toLocaleString('en-US')} lines omitted …\n\n` +
     addLineNumbers({ content: tail.join('\n'), startLine: tailStart + 1 })
+  const encoding = encodingOverride(options.encoding)
   readFileState.set(fullFilePath, {
     content,
     timestamp: Math.floor(mtimeMs),
     offset: undefined,
     limit: undefined,
     isPartialView: true,
+    ...(encoding !== null && { encoding }),
   })
   return {
     data: {
@@ -494,6 +501,7 @@ export function makeSymbolOutlineData(
     offset: undefined,
     limit: undefined,
     isPartialView: true,
+    ...(scanned.encoding !== undefined && { encoding: scanned.encoding }),
   })
   return {
     data: {
@@ -532,6 +540,7 @@ export function makeUnfoldData(
     offset: entry.startLine,
     limit: numLines,
     toolUseId,
+    ...(scanned.encoding !== undefined && { encoding: scanned.encoding }),
   })
   return {
     data: {

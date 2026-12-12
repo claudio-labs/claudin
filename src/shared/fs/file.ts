@@ -21,6 +21,7 @@ import {
   type LineEndingType,
 } from 'src/shared/fs/fileRead.js'
 import { fileReadCache } from 'src/shared/fs/fileReadCache.js'
+import { encodeText } from 'src/shared/fs/textEncoding.js'
 import { getFsImplementation, safeResolvePath } from 'src/shared/fs/fsOperations.js'
 import { logError } from 'src/shared/log.js'
 import { expandPath } from 'src/shared/fs/path.js'
@@ -79,10 +80,16 @@ export async function getFileModificationTimeAsync(
   return Math.floor(s.mtimeMs)
 }
 
+/**
+ * `encoding` is a Node encoding (written as it always was) or any other label
+ * `readFileSyncForWrite` returned for a file kept in its own encoding, which
+ * `encodeText` writes back — and refuses, before anything is written, when the
+ * text holds a character that encoding has no byte form for.
+ */
 export function writeTextContent(
   filePath: string,
   content: string,
-  encoding: BufferEncoding,
+  encoding: string,
   endings: LineEndingType,
 ): void {
   let toWrite = content
@@ -92,7 +99,11 @@ export function writeTextContent(
     toWrite = content.replaceAll('\r\n', '\n').split('\n').join('\r\n')
   }
 
-  writeFileSyncAndFlush(filePath, toWrite, { encoding })
+  if (Buffer.isEncoding(encoding)) {
+    writeFileSyncAndFlush(filePath, toWrite, { encoding })
+  } else {
+    writeFileSyncAndFlush(filePath, encodeText(toWrite, encoding))
+  }
   fileReadCache.invalidate(filePath)
 }
 
@@ -336,7 +347,8 @@ export function readFileSyncCached(filePath: string): string {
  */
 export function writeFileSyncAndFlush(
   filePath: string,
-  content: string,
+  // Bytes are written as they are; `encoding` applies to a string only.
+  content: string | Uint8Array,
   options: { encoding: BufferEncoding; mode?: number } = { encoding: 'utf-8' },
 ): void {
   const fs = getFsImplementation()

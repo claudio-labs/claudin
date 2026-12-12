@@ -37,6 +37,7 @@ import {
 } from 'src/shared/fs/fileHistory.js'
 import {
   type LineEndingType,
+  readFileSyncForWrite,
   readFileSyncWithMetadata,
 } from 'src/shared/fs/fileRead.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
@@ -59,7 +60,9 @@ export type StagedChange = {
   oldContent: string | null
   // '' for a delete.
   newContent: string
-  encoding: BufferEncoding
+  // A Node encoding, or the label a file kept in its own encoding was read in
+  // (readFileSyncForWrite).
+  encoding: string
   endings: LineEndingType
   additions: number
   deletions: number
@@ -84,13 +87,34 @@ export type CommitStagedOptions = {
 export type FileForStaging = {
   content: string
   fileExists: boolean
-  encoding: BufferEncoding
+  encoding: string
   endings: LineEndingType
 }
 
-export function readFileForStaging(absPath: string): FileForStaging {
+/**
+ * `readEncoding` is the `encoding` the model's last Read of the file named: a
+ * file that is not UTF-8 is staged in it, or refused with NonUtf8FileError
+ * (readFileSyncForWrite) rather than decoded into U+FFFD and written back.
+ */
+export function readFileForStaging(absPath: string, readEncoding?: string): FileForStaging {
+  return stagingRead(() => readFileSyncForWrite(absPath, readEncoding))
+}
+
+/**
+ * The read for a change that writes no text — a delete, a pure rename: the
+ * bytes go or move as they are, so a file no encoding round-trips (a binary)
+ * is no reason to refuse it. Its content only feeds the diff and the
+ * modification check, decoded as before.
+ */
+export function readFileAsIs(absPath: string): FileForStaging {
+  return stagingRead(() => readFileSyncWithMetadata(absPath))
+}
+
+function stagingRead(
+  read: () => { content: string; encoding: string; lineEndings: LineEndingType },
+): FileForStaging {
   try {
-    const meta = readFileSyncWithMetadata(absPath)
+    const meta = read()
     return {
       content: meta.content,
       fileExists: true,
@@ -103,6 +127,11 @@ export function readFileForStaging(absPath: string): FileForStaging {
     }
     throw e
   }
+}
+
+/** A change whose staging read was `readFileAsIs`. */
+function writesNoText(change: StagedChange): boolean {
+  return change.type === 'delete' || change.rename === true
 }
 
 // Re-exported so Patch/Rename keep importing it from here; the body moved
@@ -170,7 +199,11 @@ export function isUnexpectedlyModified(change: StagedChange): boolean {
   ) {
     return true
   }
-  const current = readFileForStaging(change.absPath)
+  // Re-read the way it was staged: in the encoding it was staged in, or a
+  // file kept in its own encoding would be refused as not UTF-8.
+  const current = writesNoText(change)
+    ? readFileAsIs(change.absPath)
+    : readFileForStaging(change.absPath, change.encoding)
   return !current.fileExists || current.content !== change.oldContent
 }
 
@@ -346,6 +379,9 @@ export async function commitStagedChanges(
       offset: undefined,
       limit: undefined,
       ...(options.markReadStatePartial ? { isPartialView: true } : {}),
+      // A file kept in its own encoding keeps it for the next edit; the two
+      // native decodes need no record.
+      ...(change.encoding !== 'utf8' && change.encoding !== 'utf16le' && { encoding: change.encoding }),
     })
     notifyLsp(target, change.newContent)
     notifyVscodeFileUpdated(target, change.oldContent ?? '', change.newContent)

@@ -36,7 +36,11 @@ import {
   fileHistoryRecordWrite,
   fileHistoryTrackEdit,
 } from 'src/shared/fs/fileHistory.js'
-import { readFileSyncWithMetadata } from 'src/shared/fs/fileRead.js'
+import {
+  decodeTextFile,
+  readFileSyncForWrite,
+  readFileSyncWithMetadata,
+} from 'src/shared/fs/fileRead.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { logError } from 'src/shared/log.js'
@@ -121,6 +125,24 @@ const MERGE = 'it changed since you read it, so merge your change into it before
 function withServedFile(message: string, served: string | null, next: string): string {
   if (served === null) return message
   return `${message} Its current content is shown below and now counts as read — ${next}:\n${served}`
+}
+
+type CurrentText = { text: string; encoding?: string }
+
+/**
+ * The file as the model's last Read showed it: decoded in the `encoding` that
+ * Read named (decodeTextFile, the decoder call() writes through) when a UTF-8
+ * decode holds U+FFFD and the bytes round-trip in it, else as UTF-8 — a file
+ * neither fits is left to call(), which refuses it. `encoding` is set only when
+ * the recorded one was used.
+ */
+function currentText(fullFilePath: string, readEncoding: string | undefined): CurrentText {
+  const text = readFileSyncWithMetadata(fullFilePath).content
+  if (readEncoding === undefined || !text.includes('\uFFFD')) return { text }
+  const decoded = decodeTextFile(getFsImplementation().readFileBytesSync(fullFilePath), readEncoding)
+  return decoded === null
+    ? { text }
+    : { text: decoded.text.replaceAll('\r\n', '\n'), encoding: readEncoding }
 }
 
 /** Refuses content carrying an elision placeholder the file does not already hold (elisionGuard.ts). */
@@ -256,12 +278,20 @@ export const FileWriteTool = buildTool({
     const lastWriteTime = Math.floor(fileMtimeMs)
     // The file as it is now — for the whole-file check, and for the refusals
     // that show it — read at most once, and not at all past the serving cap.
-    let text: string | undefined
-    const fileText = () => (text ??= readFileSyncWithMetadata(fullFilePath).content)
-    const serve = () =>
-      fileSize > MAX_SERVED_FILE_BYTES
-        ? null
-        : serveWholeFile(toolUseContext.readFileState, fullFilePath, fileText(), lastWriteTime)
+    // In the encoding the last Read named, as call() will write it.
+    let current: CurrentText | undefined
+    const fileText = () => (current ??= currentText(fullFilePath, readTimestamp?.encoding)).text
+    const serve = () => {
+      if (fileSize > MAX_SERVED_FILE_BYTES) return null
+      const served = serveWholeFile(toolUseContext.readFileState, fullFilePath, fileText(), lastWriteTime)
+      // The served entry replaces the Read's: it keeps the encoding the text
+      // was shown in, or the resubmitted Write would be refused as not UTF-8.
+      const entry = toolUseContext.readFileState.get(fullFilePath)
+      if (served !== null && entry && current?.encoding !== undefined) {
+        toolUseContext.readFileState.set(fullFilePath, { ...entry, encoding: current.encoding })
+      }
+      return served
+    }
     // Shared with NotebookEdit: an outline-only entry used to be refused here
     // as "has not been read yet", which is false and sends the model back into
     // a re-Read that returns another outline.
@@ -362,11 +392,14 @@ export const FileWriteTool = buildTool({
       )
     }
 
-    // Load current state and confirm no changes since last read.
+    // Load current state and confirm no changes since last read. An existing
+    // file that is not UTF-8 is written in the encoding its last Read named,
+    // or refused (readFileSyncForWrite); a new file is UTF-8.
     // Please avoid async operations between here and writing to disk to preserve atomicity.
-    let meta: ReturnType<typeof readFileSyncWithMetadata> | null
+    const readEncoding = readFileState.get(fullFilePath)?.encoding
+    let meta: ReturnType<typeof readFileSyncForWrite> | null
     try {
-      meta = readFileSyncWithMetadata(fullFilePath)
+      meta = readFileSyncForWrite(fullFilePath, readEncoding)
     } catch (e) {
       if (isENOENT(e)) {
         meta = null
@@ -434,6 +467,7 @@ export const FileWriteTool = buildTool({
       timestamp: getFileModificationTime(fullFilePath),
       offset: undefined,
       limit: undefined,
+      ...(meta !== null && readEncoding !== undefined && { encoding: readEncoding }),
     })
 
     // Per-edit LSP diagnostic injection: wait briefly for the LSP server to

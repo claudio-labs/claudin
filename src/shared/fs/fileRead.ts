@@ -3,8 +3,8 @@
  *
  * file.ts sits in the settings SCC via log.ts → types/logs.ts → types/message.ts →
  * Tool.ts → commands.ts → … Anything that needs readFileSync from file.ts
- * pulls in the whole chain. This leaf imports only fsOperations and debug,
- * both of which terminate in Node builtins.
+ * pulls in the whole chain. This leaf imports only fsOperations, debug,
+ * errors and textEncoding, none of which reaches back into that chain.
  *
  * detectFileEncoding/detectLineEndings stay in file.ts — they call logError
  * (log.ts → SCC) on unexpected failures. The -ForResolvedPath/-ForString
@@ -12,8 +12,15 @@
  * import from file.ts.
  */
 
+import { isUtf8 } from 'buffer'
 import { logForDebugging } from 'src/shared/debug.js'
+import { NonUtf8FileError, UnencodableTextError } from 'src/shared/errors.js'
 import { getFsImplementation, safeResolvePath } from 'src/shared/fs/fsOperations.js'
+import {
+  createTextDecoder,
+  encodeText,
+  encodingOverride,
+} from 'src/shared/fs/textEncoding.js'
 
 export type LineEndingType = 'CRLF' | 'LF'
 
@@ -99,4 +106,93 @@ export function readFileSyncWithMetadata(filePath: string): {
 
 export function readFileSync(filePath: string): string {
   return readFileSyncWithMetadata(filePath).content
+}
+
+export type DecodedTextFile = { text: string; encoding: string }
+
+/**
+ * A file's bytes as text an edit can write back byte for byte, or null when
+ * there is no such reading of them. One decoder for every writer, so Edit's
+ * validation and its write can never disagree about a file.
+ *
+ * - a UTF-16LE BOM → utf16le, and valid UTF-8 → utf8, as before;
+ * - anything else only in `readEncoding`, the encoding the model's last Read
+ *   of the file named, decoded by the decoder Read used (so `old_string`
+ *   matches what the model saw), and only when encoding the text again
+ *   reproduces the bytes exactly. windows-1252 leaves five bytes undefined
+ *   (81 8D 8F 90 9D), and a file holding one fails here: that is a refusal,
+ *   never a write.
+ *
+ * Without the check every byte UTF-8 cannot decode became U+FFFD (`ef bf bd`)
+ * on disk, even when the edit touched one ASCII line.
+ */
+export function decodeTextFile(
+  bytes: Buffer,
+  readEncoding?: string,
+): DecodedTextFile | null {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return { text: bytes.toString('utf16le'), encoding: 'utf16le' }
+  }
+  if (isUtf8(bytes)) return { text: bytes.toString('utf8'), encoding: 'utf8' }
+  // `utf16le` is the name the BOM arm above hands back, so a writer re-reading
+  // what it staged passes it; it is no label TextDecoder knows.
+  const label =
+    readEncoding === undefined || readEncoding === 'utf16le'
+      ? null
+      : encodingOverride(readEncoding)
+  if (label === null) return null
+  const decoder = createTextDecoder(label, { ignoreBOM: true })
+  const text = decoder.decode(bytes)
+  try {
+    return encodeText(text, decoder.encoding).equals(bytes)
+      ? { text, encoding: decoder.encoding }
+      : null
+  } catch (e) {
+    if (e instanceof UnencodableTextError) return null
+    throw e
+  }
+}
+
+/**
+ * readFileSyncWithMetadata for a caller about to write the file back (Edit,
+ * Patch, Write, the sed shortcut): decoded by `decodeTextFile`, so the
+ * encoding it returns is one `writeTextContent` reproduces the untouched bytes
+ * in. Throws NonUtf8FileError instead of returning text that would not.
+ *
+ * A separate function rather than a mode of readFileSyncWithMetadata: its
+ * readers (settings, the IDE diff, the read-state refresh after a write) take
+ * a lossy decode of a foreign file over an exception, as they always have.
+ */
+export function readFileSyncForWrite(
+  filePath: string,
+  readEncoding?: string,
+): {
+  content: string
+  encoding: string
+  lineEndings: LineEndingType
+} {
+  const fs = getFsImplementation()
+  const { resolvedPath, isSymlink } = safeResolvePath(fs, filePath)
+
+  if (isSymlink) {
+    logForDebugging(`Reading through symlink: ${filePath} -> ${resolvedPath}`)
+  }
+
+  // The read every UTF-8 file has always taken. Only a decode holding U+FFFD
+  // — the mark of bytes UTF-8 could not decode — sends the bytes through
+  // decodeTextFile, so a file that is UTF-8 pays nothing new.
+  const native = detectEncodingForResolvedPath(resolvedPath)
+  let text = fs.readFileSync(resolvedPath, { encoding: native })
+  let encoding: string = native
+  if (native === 'utf8' && text.includes('\uFFFD')) {
+    const decoded = decodeTextFile(fs.readFileBytesSync(resolvedPath), readEncoding)
+    if (decoded === null) throw new NonUtf8FileError(filePath, readEncoding)
+    text = decoded.text
+    encoding = decoded.encoding
+  }
+  return {
+    content: text.replaceAll('\r\n', '\n'),
+    encoding,
+    lineEndings: detectLineEndingsForString(text.slice(0, 4096)),
+  }
 }

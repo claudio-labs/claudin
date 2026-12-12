@@ -4,7 +4,7 @@
 // opened with. Each red asserts the fixed behavior; the controls pin what a
 // plain UTF-8 file and a new file do today (and keep doing).
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { hex, useFileBytesEnv } from 'src/tools/shared/__testutils__/fileBytesHarness.js'
 
@@ -41,6 +41,36 @@ describe('F1 Write keeps an existing file in its encoding', () => {
       Buffer.from('o"\nnew = 1\n'),
     ])
     expect(hex(p)).toBe(expected.toString('hex'))
+  })
+
+  test('F1 a Write refused because the cp1252 file changed shows it in cp1252, and the resubmit writes cp1252', async () => {
+    const p = env.unread('cp1252-changed.txt', CP1252)
+    await env.read(p, { encoding: 'windows-1252' })
+    // Another writer appends a line after the Read.
+    writeFileSync(p, Buffer.concat([CP1252, Buffer.from('other = 2\n')]))
+    const later = new Date(Date.now() + 60_000)
+    utimesSync(p, later, later)
+
+    const refusal = await env.write(p, 'name = "ação"\nother = 3\n').catch((e: Error) => e.message)
+    expect(refusal).toContain('modified since read')
+    expect(refusal).toContain('ação') // the served file, decoded as the Read decoded it
+    expect(refusal).not.toContain('\uFFFD')
+
+    await env.write(p, 'name = "ação"\nother = 3\n')
+    expect(hex(p)).toBe(
+      Buffer.concat([Buffer.from('name = "a'), Buffer.from([0xe7, 0xe3]), Buffer.from('o"\nother = 3\n')]).toString('hex'),
+    )
+  })
+
+  test('control: a cp1252 file read with encoding in two slices is written in cp1252', async () => {
+    const twoLines = Buffer.concat([CP1252, Buffer.from('b = 1\n')])
+    const p = env.unread('cp1252-slices.txt', twoLines)
+    await env.read(p, { encoding: 'windows-1252', offset: 1, limit: 1 })
+    await env.read(p, { encoding: 'windows-1252', offset: 2, limit: 1 })
+    await env.write(p, 'name = "ação"\nb = 2\n')
+    expect(hex(p)).toBe(
+      Buffer.concat([Buffer.from('name = "a'), Buffer.from([0xe7, 0xe3]), Buffer.from('o"\nb = 2\n')]).toString('hex'),
+    )
   })
 
   test('control: a new file is written as UTF-8', async () => {
