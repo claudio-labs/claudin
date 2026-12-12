@@ -2,21 +2,25 @@
  * A tools/call whose connection drops or whose reply never comes (M1, M3,
  * NEW-1 of the opencode tools+MCP round, 2026-12-12).
  *
- * Each "RED" test asserts the behavior the fix will give, so on main it fails
- * and its failure shows the bug; each "control" passes before and after.
+ * The tests named by finding id pin the behavior that round settled; each
+ * "control" pins a path that already worked.
  *
- * - M1: `callTool.ts` turns a "Connection closed" over http into
- *   McpSessionExpiredError, and fetchCapabilities resends the call on a new
- *   session — even when the server already ran it.
- * - NEW-1: that recovery opens a throwaway session first (clearServerCache
- *   connects just to clean up), so one expiry costs two initializes.
- * - M3: a POST answered with an SSE stream that ends with no reply waits the
- *   whole toolTimeout.
+ * - M1: a call the server may already have run is not sent again; only a call
+ *   whose own POST was answered 404/-32001 (so it never ran) is retried on a new
+ *   session. Before 2026-12-12 `callTool.ts` turned any "Connection closed" over
+ *   http into McpSessionExpiredError, and fetchCapabilities resent the call even
+ *   when the server already ran it.
+ * - NEW-1: recovering from an expiry opens one new session. Before 2026-12-12
+ *   clearServerCache connected just to clean up, so one expiry cost two
+ *   initializes.
+ * - M3: a POST answered with an SSE stream that ends with no reply fails as soon
+ *   as the stream ends, with McpRequestInterruptedError. Before 2026-12-12 it
+ *   waited the whole toolTimeout.
  *
  * The servers are raw Bun/node HTTP servers on port 0, so a test counts how
  * many times the tool really ran.
  */
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Server } from 'bun'
 import { createServer, type Server as NodeHttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -31,7 +35,6 @@ import {
 } from 'src/mcp/client/fetchCapabilities.js'
 import type { MCPServerConnection, ScopedMcpServerConfig } from 'src/mcp/types.js'
 import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
-import * as log from 'src/shared/log.js'
 import type { Tool, ToolUseContext } from 'src/tools/Tool.js'
 
 // --- process-global state, put back after each test ----------------------------
@@ -287,7 +290,7 @@ type LooseCall = (
 ) => Promise<{ data: unknown }>
 
 // The model's tool_use block: its id travels as `_meta['claudecode/toolUseId']`,
-// which is what the fix keys a call's POST outcome by (a call without one is
+// which is what the client keys a call's POST outcome by (a call without one is
 // never retried), so every call here carries one.
 let toolUseSeq = 0
 function toolUseMessage() {
@@ -320,18 +323,19 @@ async function callChargeThroughTool(name: string, config: ScopedMcpServerConfig
 // --- M1 / NEW-1 ---------------------------------------------------------------------
 
 describe('M1 — a call that may have run is not sent again', () => {
-  test('M1 RED: a call whose stream dropped after the server ran it is not run a second time', async () => {
+  test('M1: a call whose stream dropped after the server ran it is not run a second time', async () => {
     const server = startCountingServer('run-then-drop')
     const outcome = await callChargeThroughTool('m1-run-then-drop', httpServerConfig(server.url))
-    // Bug on main: the transport resumes, gets 404, the connection closes, and
-    // callTool calls that a session expiry — the call is resent on a new session.
+    // Before 2026-12-12 the transport resumed, got 404, the connection closed,
+    // and callTool called that a session expiry, so the call was resent on a new
+    // session.
     expect({ executions: server.executions(), settled: outcome.settled }).toEqual({ executions: 1, settled: 'rejected' })
     // NEW-1: onclose already dropped the cache entry, so clearing it must not
     // open a throwaway session — and the call is not retried, so no second one.
     expect(server.initializes()).toBe(1)
   }, 15_000)
 
-  test('M1 RED (network error): a POST that failed before any HTTP answer is not sent again', async () => {
+  test('M1 (network error): a POST that failed before any HTTP answer is not sent again', async () => {
     const server = await startSocketDropServer()
     const outcome = await callChargeThroughTool('m1-socket-drop', httpServerConfig(server.url))
     // The server may have received the request, so the client must not repeat it.
@@ -340,24 +344,18 @@ describe('M1 — a call that may have run is not sent again', () => {
 
   test('control: a call whose own POST was answered 404/-32001 (never ran) is retried once and runs once', async () => {
     const server = startCountingServer('expired-before-run')
-    const debug = spyOn(log, 'logMCPDebug')
-    let outcome: Awaited<ReturnType<typeof callChargeThroughTool>>
-    try {
-      outcome = await callChargeThroughTool('m1-expired-before-run', httpServerConfig(server.url))
-    } finally {
-      debug.mockRestore()
-    }
+    const outcome = await callChargeThroughTool('m1-expired-before-run', httpServerConfig(server.url))
     expect(outcome.settled).toBe('resolved')
     expect(outcome.value).toEqual([{ type: 'text', text: 'charged' }])
     expect({ attempts: server.attempts(), executions: server.executions() }).toEqual({ attempts: 2, executions: 1 })
   }, 15_000)
 
-  test('NEW-1 RED: recovering from an expiry opens one new session, not a throwaway one first', async () => {
+  test('NEW-1: recovering from an expiry opens one new session, not a throwaway one first', async () => {
     const server = startCountingServer('expired-before-run')
     await callChargeThroughTool('new1-one-session', httpServerConfig(server.url))
-    // s1 = the original session, s2 = the retry's. Bug: clearServerCache finds the
-    // cache already emptied by onclose, connects s2 only to clean it up (DELETE s2),
-    // and the retry runs on s3.
+    // s1 = the original session, s2 = the retry's. Before 2026-12-12
+    // clearServerCache found the cache already emptied by onclose, connected s2
+    // only to clean it up (DELETE s2), and the retry ran on s3.
     expect(server.initializes()).toBe(2)
   }, 15_000)
 })
@@ -367,14 +365,15 @@ describe('M1 — a call that may have run is not sent again', () => {
 describe('M3 — a reply stream that ends with no reply', () => {
   const TOOL_TIMEOUT_MS = 1500
 
-  test('M3 RED: a call whose SSE reply stream ends with no reply fails at once, not at toolTimeout', async () => {
+  test('M3: a call whose SSE reply stream ends with no reply fails at once, not at toolTimeout', async () => {
     const server = startCountingServer('lost-reply')
     const outcome = await callChargeThroughTool(
       'm3-lost-reply',
       httpServerConfig(server.url, { toolTimeout: TOOL_TIMEOUT_MS }),
     )
     expect(outcome.settled).toBe('rejected')
-    // Correct: rejects as soon as the stream ends (a few ms). Bug: only when toolTimeout fires.
+    // It rejects as soon as the stream ends (a few ms); before 2026-12-12 it
+    // waited for toolTimeout.
     expect(outcome.elapsedMs).toBeLessThan(500)
   }, 15_000)
 

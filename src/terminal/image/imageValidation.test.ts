@@ -7,12 +7,9 @@
 // base64 → a text block; bytes that are not png/jpeg/gif/webp → a text
 // block; an allowed type under the wrong label → relabelled; a tool_result
 // image over the size limit → a text block (a throw on a history block would
-// fail every later turn). A user's own oversized top-level image keeps
-// today's ImageSizeError, and valid images come out byte-identical (the
-// prompt-cache prefix must not move).
-//
-// RED tests assert the correct behavior and fail on main for the reason in
-// their name; CONTROL tests pass on main and must keep passing.
+// fail every later turn). A user's own oversized top-level image still
+// throws ImageSizeError, and valid images come out byte-identical (the
+// prompt-cache prefix must not move); the control tests pin both.
 import { describe, expect, spyOn, test } from 'bun:test'
 
 import { createAssistantMessage, createUserMessage } from 'src/agent/messages/factories.js'
@@ -51,40 +48,40 @@ const types = (blocks: Block[]) => blocks.map(b => b.type)
 
 const TEXT_BYTES = Buffer.from('this is plain text and not an image\n')
 
-describe('RED: bad image blocks become text at the request boundary', () => {
-  test('RED: a resumed tool_result holding an image/png block whose bytes are text sends a text block instead', () => {
+describe('bad image blocks become text at the request boundary', () => {
+  test('a resumed tool_result holding an image/png block whose bytes are text sends a text block instead', () => {
     const result = sendToolResult([text('screenshot:'), imageOf('image/png', TEXT_BYTES)])
     expect(types(result.content as Block[])).toEqual(['text', 'text'])
   })
 
-  test('RED: a resumed top-level image/png block whose bytes are text sends a text block instead', () => {
+  test('a resumed top-level image/png block whose bytes are text sends a text block instead', () => {
     const out = normalizeMessagesForAPI([user([imageOf('image/png', TEXT_BYTES), text('what is this')])])
     expect(types(contentOf(out[0]!))).toEqual(['text', 'text'])
   })
 
-  test('RED: an image block with empty data sends a text block instead', () => {
+  test('an image block with empty data sends a text block instead', () => {
     const out = normalizeMessagesForAPI([user([image('image/png', ''), text('q')])])
     expect(types(contentOf(out[0]!))).toEqual(['text', 'text'])
   })
 
-  test('RED: a tool_result image whose data is not base64 sends a text block instead', () => {
+  test('a tool_result image whose data is not base64 sends a text block instead', () => {
     const result = sendToolResult([image('image/png', '%%% not base64 at all %%%')])
     expect(types(result.content as Block[])).toEqual(['text'])
   })
 
-  test('RED: a JPEG labelled image/png inside a tool_result is relabelled image/jpeg, bytes untouched', async () => {
+  test('a JPEG labelled image/png inside a tool_result is relabelled image/jpeg, bytes untouched', async () => {
     const jpeg = await solid('jpeg')
     const result = sendToolResult([imageOf('image/png', jpeg)])
     expect(result.content).toEqual([imageOf('image/jpeg', jpeg)])
   })
 
-  test('RED: a top-level JPEG labelled image/png is relabelled image/jpeg, bytes untouched', async () => {
+  test('a top-level JPEG labelled image/png is relabelled image/jpeg, bytes untouched', async () => {
     const jpeg = await solid('jpeg')
     const out = normalizeMessagesForAPI([user([imageOf('image/png', jpeg), text('q')])])
     expect(contentOf(out[0]!)).toEqual([imageOf('image/jpeg', jpeg), text('q')])
   })
 
-  test('RED (N4): a tool_result image over the API size limit sends a text block, and does not throw', () => {
+  test('N4: a tool_result image over the API size limit sends a text block, and does not throw', () => {
     const oversized = imageOf('image/png', pngHeaderPaddedTo(4 * 1024 * 1024))
     let result: Block | undefined
     expect(() => {
@@ -94,9 +91,9 @@ describe('RED: bad image blocks become text at the request boundary', () => {
   })
 })
 
-describe('CONTROL: valid images pass byte-identical; a user’s own oversized paste still throws', () => {
+describe('control: valid images pass byte-identical; a user’s own oversized paste still throws', () => {
   test.each(['png', 'jpeg', 'gif', 'webp'] as const)(
-    'CONTROL: a valid top-level %s block is byte-identical',
+    'control: a valid top-level %s block is byte-identical',
     async fmt => {
       const blocks = [text('before'), imageOf(`image/${fmt}`, await solid(fmt)), text('after')]
       const out = normalizeMessagesForAPI([user(blocks)])
@@ -105,14 +102,14 @@ describe('CONTROL: valid images pass byte-identical; a user’s own oversized pa
   )
 
   test.each(['png', 'jpeg', 'gif', 'webp'] as const)(
-    'CONTROL: a valid %s block inside a tool_result is byte-identical',
+    'control: a valid %s block inside a tool_result is byte-identical',
     async fmt => {
       const content = [text('shot:'), imageOf(`image/${fmt}`, await solid(fmt))]
       expect(sendToolResult(content).content).toEqual(content)
     },
   )
 
-  test('CONTROL: a user’s own oversized top-level image still throws ImageSizeError', () => {
+  test('control: a user’s own oversized top-level image still throws ImageSizeError', () => {
     const oversized = imageOf('image/png', pngHeaderPaddedTo(4 * 1024 * 1024))
     expect(() => normalizeMessagesForAPI([user([oversized, text('look')])])).toThrow(ImageSizeError)
   })

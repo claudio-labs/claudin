@@ -1,9 +1,10 @@
-// Cover for TaskOutputTool.tsx ahead of the opencode-round fixes
-// (.claudin/plans/soft-leaping-key.md, "Shell", S6). Pins what S6 keeps: the
-// blocking wait, every task type's fields, the result block, and the TUI
-// renderers. S6 changes how a RUNNING file-mode shell is read (tail instead of
-// head); that is TaskOutputTool.runningTail.test.ts's, so no test here reads a
-// running local_bash task through its TaskOutput.
+// Cover for TaskOutputTool.tsx, written ahead of the opencode-round fixes
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Shell", S6). Pins what S6 kept: the blocking wait, every task type's fields,
+// the result block, and the TUI renderers. S6 changed how a RUNNING file-mode
+// shell is read (tail instead of head); that is pinned in
+// TaskOutputTool.runningTail.test.ts, so no test here reads a running
+// local_bash task through its TaskOutput.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname } from 'path'

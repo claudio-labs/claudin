@@ -1,9 +1,9 @@
 /**
  * A1 (opencode tools+MCP round, 2026-12-12): a connect-time 401 that the SDK
  * raises AFTER it refreshed the token (SdkHttpError ClientHttpAuthentication)
- * lands `failed`, so the user is never offered a login; an UnauthorizedError
- * lands `needs-auth`. RED tests assert the fix (both are `needs-auth`); the
- * controls pin the UnauthorizedError path.
+ * lands `needs-auth`, like an UnauthorizedError, so the user is offered a login.
+ * Before 2026-12-12 it landed `failed`. The controls pin the UnauthorizedError
+ * path.
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -85,7 +85,7 @@ function seedToken(name: string, config: ScopedMcpServerConfig, mcpUrl: string, 
 }
 
 describe('A1 — a connect-time 401 after the SDK refreshed', () => {
-  test('A1 RED (seam): SdkHttpError(ClientHttpAuthentication) from connect lands needs-auth', async () => {
+  test('A1 (seam): SdkHttpError(ClientHttpAuthentication) from connect lands needs-auth', async () => {
     const error = new SdkHttpError(SdkErrorCode.ClientHttpAuthentication, 'Server returned 401 after re-authentication', {
       status: 401,
       statusText: 'Unauthorized',
@@ -95,7 +95,7 @@ describe('A1 — a connect-time 401 after the SDK refreshed', () => {
     expect(connection.type).toBe('needs-auth')
   })
 
-  test('A1 RED (real server): stored tokens, the SDK refreshes them, the server still 401s → needs-auth', async () => {
+  test('A1 (real server): stored tokens, the SDK refreshes them, the server still 401s → needs-auth', async () => {
     const resource = protectedResource()
     const name = 'a1-refreshed-401'
     const config = { type: 'http', url: resource.mcpUrl, scope: 'user' } as ScopedMcpServerConfig

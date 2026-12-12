@@ -3,9 +3,9 @@
 // a direct 400px JPEG) — on real images, with the resizer's two entry points
 // spied only where a test needs one of them to fail.
 //
-// Pinned only where the opencode-round fixes keep the outcome: a valid image
-// in, a valid png/jpeg out. Its raw-buffer fallbacks on bytes that are not
-// an image are the red suite's (imageRead.invalidImage.test.ts).
+// Pinned only where the opencode-round fixes (2026-12-12) kept the outcome: a
+// valid image in, a valid png/jpeg out. What bytes that are not an image
+// become is pinned in imageRead.invalidImage.test.ts.
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'

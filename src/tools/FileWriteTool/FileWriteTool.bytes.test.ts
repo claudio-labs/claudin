@@ -1,8 +1,8 @@
 // F1 / F3 for Write (opencode comparison, 2026-12-12): a Write over an
-// existing file keeps that file's encoding and its UTF-8 BOM. On main Write
-// always encodes the new content as UTF-8 and drops the `ef bb bf` a file
-// opened with. Each red asserts the fixed behavior; the controls pin what a
-// plain UTF-8 file and a new file do today (and keep doing).
+// existing file keeps that file's encoding and its UTF-8 BOM. Before
+// 2026-12-12 Write always encoded the new content as UTF-8 and dropped the
+// `ef bb bf` a file opened with. The controls pin what a plain UTF-8 file and a
+// new file do.
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, utimesSync, writeFileSync } from 'fs'
 import { join } from 'path'

@@ -1,10 +1,11 @@
-// Cover for WebFetchTool.ts ahead of the opencode-round fixes
-// (.claudin/plans/soft-leaping-key.md, "Web"). Pins the tool surface those
-// fixes keep: metadata, input validation, the permission decision by domain,
-// the Firecrawl and fetch paths of call(), the redirect report and the result
-// block. What the fixes change is left to WebFetchTool.redirectStatus.test.ts
-// (the 303 label) and utils.fetchSafety.test.ts (binary bodies, S7): no test
-// here asserts on a 303 or on how a binary body is summarised.
+// Cover for WebFetchTool.ts, written ahead of the opencode-round fixes
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Web"). Pins the tool surface those fixes kept: metadata, input validation,
+// the permission decision by domain, the Firecrawl and fetch paths of call(),
+// the redirect report and the result block. What the fixes changed is pinned in
+// WebFetchTool.redirectStatus.test.ts (the 303 label) and
+// utils.fetchSafety.test.ts (binary bodies, S7): no test here asserts on a 303
+// or on how a binary body is summarised.
 //
 // axios.get and the secondary model are swapped per test; nothing reaches the
 // network.

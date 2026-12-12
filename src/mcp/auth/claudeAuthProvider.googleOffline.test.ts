@@ -1,8 +1,9 @@
 /**
  * A5 (opencode tools+MCP round, 2026-12-12): Google issues no refresh token
- * unless the authorization URL asks for `access_type=offline`, and the URL is
- * opened as the SDK built it. RED asserts the fix (the quirk table adds it for
- * accounts.google.com); the control opens every other server's URL unchanged.
+ * unless the authorization URL asks for `access_type=offline`, and the SDK does
+ * not add it, so the quirk table adds it for accounts.google.com (before
+ * 2026-12-12 the URL was opened as the SDK built it). The control opens every
+ * other server's URL unchanged.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
@@ -36,7 +37,7 @@ async function urlOpened(authorizationUrl: string): Promise<URL> {
 }
 
 describe('A5 — the Google authorization URL', () => {
-  test('A5 RED: accounts.google.com gets access_type=offline', async () => {
+  test('A5: accounts.google.com gets access_type=offline', async () => {
     const url = await urlOpened(
       'https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=x&scope=openid%20email&redirect_uri=http%3A%2F%2Flocalhost%3A9%2Fcallback',
     )

@@ -1,9 +1,9 @@
 /**
  * A6 (opencode tools+MCP round, 2026-12-12; opencode 0081ffabb4, JumpCloud):
  * an authorization server whose issuer differs from its discovery URL only by
- * a trailing slash fails metadata validation (IssuerMismatchError), so both
- * Claudin's own metadata fetch and the SDK login lose it. RED tests assert the
- * fix; the control serves an exactly matching issuer.
+ * a trailing slash is accepted by Claudin's own metadata fetch and by the SDK
+ * login. Before 2026-12-12 it failed metadata validation (IssuerMismatchError),
+ * so both lost it. The control serves an exactly matching issuer.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Server } from 'bun'
@@ -67,13 +67,13 @@ function startSlashMismatch(issuerSlash: boolean) {
 }
 
 describe('A6 — an issuer with a trailing slash its discovery URL lacks', () => {
-  test("A6 RED (fetchAuthServerMetadata, root MCP URL): the metadata is kept", async () => {
+  test("A6 (fetchAuthServerMetadata, root MCP URL): the metadata is kept", async () => {
     const fx = startSlashMismatch(true)
     const metadata = await fetchAuthServerMetadata('a6-metadata', fx.mcpUrl, undefined)
     expect(metadata?.issuer).toBe(`${fx.asBase}/`)
   })
 
-  test("A6 RED (the login's first sdkAuth call): discovery succeeds and the login redirects", async () => {
+  test("A6 (the login's first sdkAuth call): discovery succeeds and the login redirects", async () => {
     const fx = startSlashMismatch(true)
     const provider = new ClaudeAuthProvider('a6-login', { type: 'http', url: fx.mcpUrl })
     const result = await auth(provider, { serverUrl: fx.mcpUrl }).catch((e: Error) => `${e.name}: ${e.message}`)

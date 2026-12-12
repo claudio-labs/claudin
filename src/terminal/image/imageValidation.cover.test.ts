@@ -1,12 +1,11 @@
 // Cover suite for imageValidation.ts: ImageSizeError's wording and the
 // request-boundary size check, driven through normalizeMessagesForAPI — the
-// one production caller, whose last step runs it — so the suite survives the
-// check being reworked into a sanitizer.
+// one production caller, whose last step runs it — so the suite does not
+// depend on how the check is built (it became a sanitizer on 2026-12-12).
 //
 // Pinned: a user's own oversized top-level image throws ImageSizeError, and
 // valid images pass byte-identical. How a bad or oversized image INSIDE a
-// tool_result is handled changes with the fix; that is the red suite's
-// (imageValidation.test.ts).
+// tool_result is handled is pinned in imageValidation.test.ts.
 import { describe, expect, test } from 'bun:test'
 
 import { createAssistantMessage, createUserMessage } from 'src/agent/messages/factories.js'

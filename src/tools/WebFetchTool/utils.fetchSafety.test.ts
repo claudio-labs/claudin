@@ -1,14 +1,18 @@
-// Reproductions from the opencode tools+MCP comparison (2026-12-12): S3, S4,
-// S5, S5b and S7 in WebFetch's fetch path. Each RED test asserts the behavior
-// the plan's fix gives (.claudin/plans/soft-leaping-key.md, "Web"); the
-// controls pin what must keep working through it.
+// S3, S4, S5, S5b and S7 from the opencode tools+MCP comparison (2026-12-12),
+// in WebFetch's fetch path
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Web"). The controls pin what kept working through the change.
 //
-// S3  — Turndown keeps <script>/<style> bodies in the markdown.
-// S4  — a 303 See Other is not followed (it fails the fetch).
-// S5  — after an axios timeout, a native fetch retries with no body cap and no
-//       deadline of its own.
-// S5b — that fallback skips the SSRF-guarded DNS lookup.
-// S7  — a binary body is decoded as UTF-8 and handed on as U+FFFD text.
+// S3  — <script>/<style> bodies do not reach the markdown (Turndown used to
+//       keep them).
+// S4  — a 303 See Other is followed (it used to fail the fetch).
+// S5  — axios is the only path, timeouts included: it carries the body cap and
+//       the deadline. Before 2026-12-12 a native fetch retried after an axios
+//       timeout with no body cap and no deadline of its own.
+// S5b — for the same reason the SSRF-guarded DNS lookup is never skipped; the
+//       native-fetch fallback skipped it.
+// S7  — a binary body is saved to disk, not decoded as UTF-8 and handed on as
+//       U+FFFD text.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import axios from 'axios'
 import { mkdtempSync, rmSync } from 'fs'
@@ -92,7 +96,7 @@ describe('S3 — script and style bodies stay out of the markdown', () => {
     '<html><head><style>.x{color:red}</style><script>var SECRET_JS=1;</script></head>' +
     '<body><h1>Title</h1><script>window.INLINE=2</script><p>Body text</p></body></html>'
 
-  test('S3 RED: script and style bodies do not reach the markdown', async () => {
+  test('S3: script and style bodies do not reach the markdown', async () => {
     stubAxios({ body: HTML, contentType: 'text/html; charset=utf-8' })
     const out = await getURLMarkdownContent('https://s3-red.example/page', new AbortController())
     if ('type' in out) throw new Error('unexpected redirect')
@@ -115,7 +119,7 @@ describe('S7 — a binary body is not decoded as text', () => {
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0xc3, 0x28, 0x80, 0x81, 0x9f,
   ])
 
-  test('S7 RED: an application/octet-stream body is saved, not turned into U+FFFD text', async () => {
+  test('S7: an application/octet-stream body is saved, not turned into U+FFFD text', async () => {
     stubAxios({ body: PNG_ISH, contentType: 'application/octet-stream' })
     const out = await getURLMarkdownContent('https://s7-red.example/blob', new AbortController())
     if ('type' in out) throw new Error('unexpected redirect')
@@ -208,7 +212,7 @@ describe('S4 — 303 See Other is followed like 302', () => {
     })
   }
 
-  test('S4 RED: a same-host 303 is followed to its target', async () => {
+  test('S4: a same-host 303 is followed to its target', async () => {
     const base = await redirectServer(303)
     const res = await getWithPermittedRedirects(`${base}/from`, new AbortController().signal, isPermittedRedirect).catch(
       (e: Error) => ({ status: `threw: ${e.message}` }),
@@ -229,7 +233,7 @@ describe('S5/S5b — no unguarded native-fetch fallback after an axios timeout',
   const AXIOS_TIMEOUT = () => Promise.reject(new axios.AxiosError('timeout of 60000ms exceeded', 'ECONNABORTED'))
   const ELEVEN_MB = 11 * 1024 * 1024
 
-  test('S5 RED: an axios timeout never yields a body past the 10 MB cap', async () => {
+  test('S5: an axios timeout never yields a body past the 10 MB cap', async () => {
     const base = await serve({
       '/big': (_q, r) => {
         r.writeHead(200, { 'content-type': 'text/plain' })
@@ -244,7 +248,7 @@ describe('S5/S5b — no unguarded native-fetch fallback after an axios timeout',
     expect(received).toBeLessThanOrEqual(10 * 1024 * 1024)
   })
 
-  test('S5 RED: an axios timeout fails the fetch instead of hanging on a stalled body', async () => {
+  test('S5: an axios timeout fails the fetch instead of hanging on a stalled body', async () => {
     const base = await serve({
       // Headers and one chunk, then silence: only a deadline ends this.
       '/stall': (_q, r) => {
@@ -267,7 +271,7 @@ describe('S5/S5b — no unguarded native-fetch fallback after an axios timeout',
     expect(settled).toBe('rejected')
   })
 
-  test('S5b RED: an axios timeout does not reach an address the SSRF guard blocks', async () => {
+  test('S5b: an axios timeout does not reach an address the SSRF guard blocks', async () => {
     axios.get = AXIOS_TIMEOUT as typeof axios.get
     const urls: string[] = []
     globalThis.fetch = (async (input: RequestInfo | URL) => {

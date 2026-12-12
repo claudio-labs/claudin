@@ -1,8 +1,8 @@
 /**
- * M2 (opencode tools+MCP round, 2026-12-12): an `isError` tool result keeps
- * only `content[0].text`, so a server that splits its message over several text
- * parts, or puts an image first, loses the reason. RED tests assert the fixed
- * behavior (every text part joined); the control passes before and after.
+ * M2 (opencode tools+MCP round, 2026-12-12): the error raised for an `isError`
+ * tool result joins every text part, so a server that splits its message over
+ * several text parts, or puts an image first, keeps the reason. Before
+ * 2026-12-12 only `content[0].text` was kept. The control pins a single text part.
  */
 import { describe, expect, test } from 'bun:test'
 
@@ -18,7 +18,7 @@ function errorMessageOf(result: Parameters<typeof throwIfToolError>[0]): string 
 }
 
 describe('M2 — the error text of an isError result', () => {
-  test('M2 RED: every text part of an isError result reaches the error', () => {
+  test('M2: every text part of an isError result reaches the error', () => {
     const message = errorMessageOf({
       isError: true,
       content: [
@@ -29,7 +29,7 @@ describe('M2 — the error text of an isError result', () => {
     expect(message).toContain('field "amount" must be positive')
   })
 
-  test('M2 RED: an isError result whose text follows a non-text part is not "Unknown error"', () => {
+  test('M2: an isError result whose text follows a non-text part is not "Unknown error"', () => {
     const message = errorMessageOf({
       isError: true,
       content: [

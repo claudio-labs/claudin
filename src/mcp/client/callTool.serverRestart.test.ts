@@ -1,11 +1,11 @@
 /**
  * A2 / A2b (opencode tools+MCP round, 2026-12-12): after a stateful Streamable
  * HTTP server restarts, what it answers the old session decides whether the
- * client heals. A 404/-32001 is a session expiry (handled); a 400 "Server not
- * initialized" (a restarted 1.x SDK server) or "No valid session ID provided"
- * (routers copied from the older SDK example) is not, and the connection
- * never heals. RED tests assert the fix (both 400s are McpSessionExpiredError);
- * the control pins the 404.
+ * client heals. A 404/-32001, a 400 "Server not initialized" (a restarted 1.x
+ * SDK server) and a 400 "No valid session ID provided" (routers copied from the
+ * older SDK example) are all classified as a session expiry
+ * (McpSessionExpiredError). Before 2026-12-12 only the 404 was, and after
+ * either 400 the connection never healed. The control pins the 404.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { Server } from 'bun'
@@ -126,12 +126,12 @@ describe('A2 — session-expiry classification after a server restart', () => {
     expect(error?.name).toBe('McpSessionExpiredError')
   }, 15_000)
 
-  test('A2b RED: a restarted SDK server answers the old session 400 "Server not initialized" — classified as expiry', async () => {
+  test('A2b: a restarted SDK server answers the old session 400 "Server not initialized" — classified as expiry', async () => {
     const error = await callAfterRestart('a2b-sdk-400', 'sdk')
     expect(error?.name).toBe('McpSessionExpiredError')
   }, 15_000)
 
-  test('A2 RED: 400 "No valid session ID provided" (older SDK example router) is classified as expiry', async () => {
+  test('A2: 400 "No valid session ID provided" (older SDK example router) is classified as expiry', async () => {
     const error = await callAfterRestart('a2-old-400', 'old-400')
     expect(error?.name).toBe('McpSessionExpiredError')
   }, 15_000)

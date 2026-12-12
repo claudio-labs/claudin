@@ -1,10 +1,10 @@
-// N1 (found by the opencode-comparison repro, 2026-12-12): Edit's settings
-// check validates the file a simulated edit leaves, and that simulation must
-// be what call() writes. On main it simulates with String.replace, where `$&`
-// in new_string expands to the matched text, while call() (applyEditToFile)
-// writes `$&` literally. So the validator judges a file nobody writes: it
-// passes an edit that leaves invalid JSON, and refuses one that leaves a
-// valid file. The fix simulates with applyEditToFile.
+// N1 (found by the opencode comparison, 2026-12-12): Edit's settings check
+// validates the file a simulated edit leaves, and that simulation must be what
+// call() writes, so it simulates with applyEditToFile, as call() does. Before
+// 2026-12-12 it simulated with String.replace, where `$&` in new_string expands
+// to the matched text, while call() writes `$&` literally. So the validator
+// judged a file nobody writes: it passed an edit that left invalid JSON, and
+// refused one that left a valid file.
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'

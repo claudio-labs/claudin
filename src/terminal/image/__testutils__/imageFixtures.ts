@@ -6,10 +6,11 @@
 // (sharp/libvips cannot read BMP, so those bytes are assembled here).
 //
 // `useRealImageProcessor()` pins `getImageProcessor()` to the sharp this file
-// imports. `imageResizer.test.ts` `mock.module`s the processor module with a
-// stub that throws, and a module mock outlives its file under `bun test`; a
-// suite that needs the real decoder calls this at its top level so the run
-// order cannot hand it the stub.
+// imports, through a spy restored after each test. It is defensive: no suite
+// `mock.module`s the processor module (`imageResizer.test.ts` stubs it with a
+// restorable spy), but a module mock would outlive its file under `bun test`,
+// so a suite that needs the real decoder calls this at its top level and the
+// run order can never hand it a stub.
 //
 // This is NOT a `*.test.ts` file: it declares no tests and bun does not
 // collect it. It is only ever imported.

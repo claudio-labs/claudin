@@ -1,14 +1,13 @@
 // F1 / N2 — Edit and Patch on a file that is not UTF-8 (opencode comparison,
-// 2026-12-12). On main both decode every file as UTF-8 (UTF-16LE with a BOM
-// aside) and write the text back as UTF-8, so a Latin-1, Shift-JIS, UTF-16BE
-// or binary file comes back with every non-UTF-8 byte turned into U+FFFD
-// (`ef bf bd`) — even when the edit touched one ASCII line.
+// 2026-12-12). Both edit a file in its own encoding: the one the model's last
+// Read named (`encoding`), behind a lossless round-trip guard, and refuse —
+// with a message naming `encoding` — when no Read named one. The controls pin
+// what a UTF-8 or UTF-16LE file does.
 //
-// The fix edits a file in its own encoding: the one the model's last Read
-// named (`encoding`), behind a lossless round-trip guard, and refuses — with
-// a message naming `encoding` — when no Read named one. Each red below asserts
-// that behavior, so it fails on main showing the corruption or the refusal it
-// lacks; the controls pin what a UTF-8 or UTF-16LE file does today.
+// Before 2026-12-12 both decoded every file as UTF-8 (UTF-16LE with a BOM
+// aside) and wrote the text back as UTF-8, so a Latin-1, Shift-JIS, UTF-16BE
+// or binary file came back with every non-UTF-8 byte turned into U+FFFD
+// (`ef bf bd`) — even when the edit touched one ASCII line.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { hex, useFileBytesEnv } from 'src/tools/shared/__testutils__/fileBytesHarness.js'
@@ -34,7 +33,7 @@ const SJIS_EDITED = cat('title = ', NIHON, GO, '\nbody = ', TESUTO, '\n')
 
 const utf16be = (s: string): Buffer => Buffer.from(s, 'utf16le').swap16()
 
-describe('F1 non-UTF-8 bytes (G1 repro)', () => {
+describe('F1 non-UTF-8 bytes (G1)', () => {
   test('F1 Edit of an ASCII line in a Latin-1 file leaves the other bytes alone (or refuses)', async () => {
     const p = env.file('latin1.txt', LATIN1)
     await env.editError({ file_path: p, old_string: 'marker = 1', new_string: 'marker = 2' })
@@ -73,7 +72,7 @@ describe('F1 through the real tools: Read with `encoding`, then Edit', () => {
   test('windows-1252: an Edit of the line holding ç changes only that line, in cp1252', async () => {
     const p = env.unread('cp1252.txt', CP1252)
     const shown = await env.read(p, { encoding: 'windows-1252' })
-    expect(shown).toContain('ação') // the Read itself decodes; the Edit is what fails on main
+    expect(shown).toContain('ação') // the Read decodes; before 2026-12-12 the Edit corrupted the bytes
     await env.edit({ file_path: p, old_string: 'name = "ação"', new_string: 'name = "ações"' })
     expect(hex(p)).toBe(CP1252_EDITED.toString('hex'))
   })
@@ -115,7 +114,7 @@ describe('F1 through the real tools: Read with `encoding`, then Edit', () => {
   test('a default Read of a non-UTF-8 file carries a note naming `encoding`', async () => {
     const p = env.unread('cp1252-note.txt', CP1252)
     const shown = await env.read(p)
-    expect(shown).toContain('\uFFFD') // what the model sees today, the reason for the note
+    expect(shown).toContain('\uFFFD') // what a default Read shows, the reason for the note
     expect(shown).toMatch(/encoding/)
   })
 })

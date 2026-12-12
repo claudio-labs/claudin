@@ -1,9 +1,9 @@
 // F4 for Edit (opencode comparison, 2026-12-12): a file with MIXED line
-// endings keeps every untouched line's own ending. On main Edit counts CRLF
-// against LF, picks the majority (a tie goes LF) and rewrites EVERY line to
-// it. The fix diffs the lines and copies each unchanged line's ending, so
-// these reds pass then; the controls pin the uniform-ending, BOM and
-// final-newline behavior that stays byte for byte as today.
+// endings keeps every untouched line's own ending: Edit diffs the lines and
+// copies each unchanged line's ending. Before 2026-12-12 it counted CRLF
+// against LF, picked the majority (a tie went LF) and rewrote EVERY line to
+// it. The controls pin the uniform-ending, BOM and final-newline behavior,
+// byte for byte.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { hex, raw, useFileBytesEnv } from 'src/tools/shared/__testutils__/fileBytesHarness.js'
@@ -24,7 +24,7 @@ describe('F4 mixed line endings', () => {
     expect(raw(p)).toBe(j('A\nb\nc\r\nd\n'))
   })
 
-  test('F4 Edit on a 1:1 tie keeps the CRLF line (tie goes LF on main)', async () => {
+  test('F4 Edit on a 1:1 tie keeps the CRLF line', async () => {
     const p = env.file('mixed-tie.txt', 'a\r\nb\n')
     await env.edit({ file_path: p, old_string: 'b', new_string: 'B' })
     expect(raw(p)).toBe(j('a\r\nB\n'))

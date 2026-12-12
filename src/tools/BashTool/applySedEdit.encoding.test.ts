@@ -1,10 +1,10 @@
 // F1 for the approved-sed shortcut (opencode comparison, 2026-12-12). The
 // permission dialog previews a `sed -i` by decoding the file as UTF-8, and
 // applySedEdit writes that preview back. On a file that is not UTF-8 the
-// preview already holds U+FFFD for every foreign byte, so on main the write
-// turns a Latin-1 file into `ef bf bd` soup. The fix writes nothing on such a
-// file and returns a sed-shaped error (exit 1), sending the model to Read
-// with `encoding` and Edit.
+// preview already holds U+FFFD for every foreign byte, so applySedEdit writes
+// nothing on such a file and returns a sed-shaped error (exit 1), sending the
+// model to Read with `encoding` and Edit. Before 2026-12-12 the write turned a
+// Latin-1 file into `ef bf bd` soup.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

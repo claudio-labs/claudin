@@ -5,8 +5,8 @@
 // Real images and a real on-disk config dir; the two seams spied are the
 // token counter (the API call that decides "too large") and the two writers,
 // to reach their error branches. Image parts here are valid png/jpeg — what an
-// invalid or non-API image part becomes is the red suite's
-// (toolResult.images.test.ts).
+// invalid or non-API image part becomes is pinned in
+// toolResult.images.test.ts.
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'

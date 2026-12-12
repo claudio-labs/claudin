@@ -1,8 +1,8 @@
 // F6 (opencode comparison, 2026-12-12): an Edit or Patch through a CHAIN of
-// symlinks (a → b → c) writes c and leaves every link in place. On main
-// writeFileSyncAndFlush follows one readlink hop: it renames its temp file
-// over b, so b stops being a link and c keeps the old bytes. The fix resolves
-// the whole chain (realpathSync); the single-link control stays as today.
+// symlinks (a → b → c) writes c and leaves every link in place:
+// writeFileSyncAndFlush resolves the whole chain (realpathSync). Before
+// 2026-12-12 it followed one readlink hop and renamed its temp file over b, so b
+// stopped being a link and c kept the old bytes. The control pins a single link.
 import { describe, expect, test } from 'bun:test'
 import { lstatSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from 'fs'
 import { join } from 'path'

@@ -1,8 +1,8 @@
 /**
  * M6 (opencode tools+MCP round, 2026-12-12): an MCP prompt invoked with an
- * empty line sends every declared argument as "", required or not. RED tests
- * assert the fix (a missing required argument stops before the server; an
- * absent optional one is left out); the control sends a typed argument by name.
+ * empty line stops before the server when a required argument is missing, and
+ * leaves an absent optional one out. Before 2026-12-12 it sent every declared
+ * argument as "", required or not. The control sends a typed argument by name.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 
@@ -47,17 +47,17 @@ async function promptServer(name: string) {
 }
 
 describe('M6 — prompt arguments the user left out', () => {
-  test('M6 RED: an empty line for a REQUIRED argument does not reach the server as ""', async () => {
+  test('M6: an empty line for a REQUIRED argument does not reach the server as ""', async () => {
     const { command, sent } = await promptServer('m6-required')
     const answer = await command('summarize')
       .getPromptForCommand('')
       .catch((e: unknown) => (e as Error).message)
     expect(sent()).toEqual([])
-    // The fix answers a usage line that names the missing argument.
+    // The answer is a usage line that names the missing argument.
     expect(JSON.stringify(answer)).toContain('topic')
   })
 
-  test('M6b RED (same root): an OPTIONAL argument left out is omitted, not sent as ""', async () => {
+  test('M6b (same root): an OPTIONAL argument left out is omitted, not sent as ""', async () => {
     const { command, sent } = await promptServer('m6-optional')
     await command('greet').getPromptForCommand('')
     expect(sent()).toEqual([{}])

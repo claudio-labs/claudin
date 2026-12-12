@@ -1,8 +1,8 @@
 // F3 / F4 / F5 for Patch (opencode comparison, 2026-12-12): a Patch changes
-// the lines its hunks name and no other byte. On main a hunk on line 1 drops
-// the UTF-8 BOM (F3), a mixed-ending file is rewritten to its majority ending
-// (F4), and a file with no final newline gains one (F5). Each red asserts the
-// fixed behavior; the controls pin what stays as today.
+// the lines its hunks name and no other byte: a hunk on line 1 keeps the UTF-8
+// BOM (F3), a mixed-ending file keeps each line's own ending (F4), and a file
+// with no final newline does not gain one (F5). Before 2026-12-12 each of those
+// was lost. The controls pin the cases Patch already handled.
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, statSync, utimesSync, writeFileSync } from 'fs'
 import { getFsImplementation, setFsImplementation } from 'src/shared/fs/fsOperations.js'

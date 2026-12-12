@@ -2,12 +2,14 @@
  * What the connections hook does when a dropped server's reconnect ends
  * (opencode tools+MCP round, 2026-12-12):
  *
- * - M5: when the reconnect gives up (`failed`), the server's MCP skills vanish
- *   from mcp.commands, though they are kept while it is `pending`.
- * - A8: a reconnect answered `needs-auth` is retried five times with backoff,
- *   so the server shows `failed` after ~15 s instead of `needs-auth` at once.
+ * - M5: when the reconnect gives up (`failed`), the server's MCP skills stay in
+ *   mcp.commands, as they do while it is `pending`. Before 2026-12-12 they
+ *   vanished.
+ * - A8: a reconnect answered `needs-auth` stops at once and shows `needs-auth`.
+ *   Before 2026-12-12 it was retried five times with backoff, so the server
+ *   showed `failed` after ~15 s.
  *
- * RED tests assert the fixed behavior; the controls pass before and after.
+ * The controls pin what the hook already did right.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createServer } from 'node:http'
@@ -103,7 +105,7 @@ describe('M5 — MCP skills when the reconnect gives up', () => {
     expect(commandNames(ui!.state())).toContain('m5-pending:notes')
   })
 
-  test('M5 RED: after five failed reconnects (failed result), the skill is still listed', async () => {
+  test('M5: after five failed reconnects (failed result), the skill is still listed', async () => {
     const { sdk, config } = await mountWithSkill('m5-failed')
     installed.fakes.reconnect = [failed('m5-failed', config)]
     sdk.onclose!()
@@ -166,7 +168,7 @@ describe('M5 — MCP skills when the reconnect gives up', () => {
     }
   }, 15_000)
 
-  test('M5 RED: after five reconnects that throw, the skill is still listed', async () => {
+  test('M5: after five reconnects that throw, the skill is still listed', async () => {
     const { sdk } = await mountWithSkill('m5-throws')
     installed.fakes.reconnect = [new Error('refused')]
     sdk.onclose!()
@@ -179,7 +181,7 @@ describe('M5 — MCP skills when the reconnect gives up', () => {
 // --- A8 -----------------------------------------------------------------------------
 
 describe('A8 — a reconnect that answers needs-auth', () => {
-  test('A8 RED: a reconnect answered needs-auth stops at once and shows needs-auth', async () => {
+  test('A8: a reconnect answered needs-auth stops at once and shows needs-auth', async () => {
     const config = httpConfig('https://auth.test/mcp', 'dynamic')
     const sdk = await mountConnected('a8-needs-auth', config)
     installed.fakes.reconnect = [needsAuth('a8-needs-auth', config)]

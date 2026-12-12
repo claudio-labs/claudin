@@ -1,13 +1,14 @@
-// Reproductions from the opencode tools+MCP comparison (2026-12-12), S1 and S2.
-// Each RED test asserts the behavior the plan's fix gives
-// (.claudin/plans/soft-leaping-key.md, "Shell"); the controls pin what must
-// keep working through it.
+// S1 and S2 from the opencode tools+MCP comparison (2026-12-12)
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Shell"). The controls pin what kept working through the change.
 //
-// S1 — the output-size watchdog only runs once a command is backgrounded, so a
-//      foreground file-mode command can write past maxOutputBytes.
-// S2 — the exit code and the interrupted/timed-out labels are read off the exit
-//      code: a signal other than SIGTERM becomes 1, and a command that exits
-//      137 or 143 on its own is reported as interrupted or timed out.
+// S1 — the output-size watchdog runs in the foreground too, so a foreground
+//      file-mode command cannot write past maxOutputBytes. Before 2026-12-12 it
+//      ran only once a command was backgrounded.
+// S2 — the exit code comes from the signal (128+n), and the interrupted and
+//      timed-out labels from our own kill flags. Before 2026-12-12 both were read
+//      off the exit code: a signal other than SIGTERM became 1, and a command
+//      that exited 137 or 143 on its own was reported as interrupted or timed out.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { spawn, type ChildProcess } from 'child_process'
 import { closeSync, mkdirSync, openSync, rmSync } from 'fs'
@@ -80,7 +81,7 @@ const SLOW_WRITER = `while :; do head -c 65536 /dev/zero | tr '\\0' x; sleep 0.0
 const TINY_CAP = 64 * 1024
 
 describe('S1 — the output-size watchdog runs in the foreground too', () => {
-  test('S1 RED: a foreground file-mode command past maxOutputBytes is stopped', async () => {
+  test('S1: a foreground file-mode command past maxOutputBytes is stopped', async () => {
     const { command } = startToFile(SLOW_WRITER, TINY_CAP)
     // The background watchdog polls every 5 s; give a foreground one the same budget.
     await waitFor(() => command.status !== 'running', 7_000)
@@ -91,33 +92,33 @@ describe('S1 — the output-size watchdog runs in the foreground too', () => {
     const { command } = startToFile(SLOW_WRITER, TINY_CAP)
     expect(command.background('bg-s1')).toBe(true)
     const result = await Promise.race([command.result, Bun.sleep(9_000).then(() => null)])
-    // The stderr wording is reworded by the fix; that the run ended killed is what stays.
+    // The stderr wording is not pinned here; that the run ended killed is.
     expect(result).not.toBeNull()
     expect(command.status).toBe('killed')
   }, 15_000)
 })
 
 describe('S2 — exit status comes from the signal and our own flags', () => {
-  test('S2 RED: a shell killed by SIGKILL from outside reports 128+9, not 1', async () => {
+  test('S2: a shell killed by SIGKILL from outside reports 128+9, not 1', async () => {
     const { command } = startPiped('kill -KILL $$')
     const result = await command.result
     expect(result.code).toBe(137)
   })
 
-  test('S2 RED: a shell killed by another signal (SIGUSR1) reports 128+10', async () => {
+  test('S2: a shell killed by another signal (SIGUSR1) reports 128+10', async () => {
     const { command } = startPiped('kill -USR1 $$')
     const result = await command.result
     expect(result.code).toBe(138)
   })
 
-  test('S2 RED: a command that itself exits 137 is not "interrupted"', async () => {
+  test('S2: a command that itself exits 137 is not "interrupted"', async () => {
     const { command } = startPiped('exit 137')
     const result = await command.result
     expect(command.status).toBe('completed')
     expect(result.interrupted).toBe(false)
   })
 
-  test('S2 RED: a command that itself exits 143 is not reported as timed out', async () => {
+  test('S2: a command that itself exits 143 is not reported as timed out', async () => {
     const { command } = startPiped('exit 143')
     const result = await command.result
     expect(result.stderr).not.toContain('timed out')

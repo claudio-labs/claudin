@@ -2,12 +2,14 @@
  * The MCP OAuth refresh (opencode tools+MCP round, 2026-12-12):
  *
  * - A3: a proactive refresh the server refuses (invalid_grant) while the access
- *   token still has life wipes that token, signing the user out early.
- * - A4: neither the proactive refresh nor the SDK's 401 refresh (auth()) names
- *   the stored scope, and the provider has no `scopeForRefresh`.
+ *   token still has life keeps that token. Before 2026-12-12 it wiped it,
+ *   signing the user out early.
+ * - A4: both the proactive refresh and the SDK's 401 refresh (auth()) name the
+ *   stored scope; the provider answers `scopeForRefresh`. Before 2026-12-12
+ *   neither named it.
  *
- * RED tests assert the fix; the controls pass before and after. The token
- * endpoint is a local server that records every request body.
+ * The controls pin what the refresh already did right. The token endpoint is a
+ * local server that records every request body.
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -75,7 +77,7 @@ function storedEntry(name: string, resource: ProtectedResource, fields: Record<s
 const invalidGrant = () => Response.json({ error: 'invalid_grant', error_description: 'revoked' }, { status: 400 })
 
 describe('A3 — a refused proactive refresh', () => {
-  test('A3 RED: invalid_grant while the access token has 200 s left keeps the access token', async () => {
+  test('A3: invalid_grant while the access token has 200 s left keeps the access token', async () => {
     const resource = protectedResource(invalidGrant)
     const name = 'a3-still-valid'
     const config: McpHTTPServerConfig = { type: 'http', url: resource.mcpUrl }
@@ -123,7 +125,7 @@ describe('A3 — a refused proactive refresh', () => {
 })
 
 describe('A4 — the scope a refresh names', () => {
-  test('A4 RED (proactive refresh): the stored scope is sent', async () => {
+  test('A4 (proactive refresh): the stored scope is sent', async () => {
     const resource = protectedResource()
     const name = 'a4-proactive'
     const config: McpHTTPServerConfig = { type: 'http', url: resource.mcpUrl }
@@ -140,7 +142,7 @@ describe('A4 — the scope a refresh names', () => {
     }).toEqual({ grant: 'refresh_token', scope: 'read write' })
   }, 15_000)
 
-  test("A4 RED (the SDK's 401 refresh, auth()): the provider answers scopeForRefresh and the scope is sent", async () => {
+  test("A4 (the SDK's 401 refresh, auth()): the provider answers scopeForRefresh and the scope is sent", async () => {
     const resource = protectedResource()
     const name = 'a4-sdk'
     const config: McpHTTPServerConfig = { type: 'http', url: resource.mcpUrl }

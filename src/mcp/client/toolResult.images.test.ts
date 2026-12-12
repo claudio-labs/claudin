@@ -1,14 +1,15 @@
 // I2/I3 (opencode round 2026-12-12): MCP image content.
 //
-// I2 — an MCP `image` part goes to the API with no allowlist and no decode
-// check, so garbage, SVG, TIFF, BMP or AVIF reach the request as an image
-// block (and 400 every later turn); and an ImageResizeError on one part
-// loses the WHOLE result, text parts included.
-// I3 — the resource-blob image gate is an exact MIME match, so `image/PNG`
-// or `image/png; charset=x` is saved to disk instead of inlined.
+// I2 — an MCP `image` part goes through an allowlist and a decode check, so
+// garbage, SVG, TIFF, BMP or AVIF never reach the request as an image block the
+// API rejects (which would 400 every later turn); and an ImageResizeError on
+// one part keeps the rest of the result, text parts included.
+// I3 — the resource-blob image gate ignores MIME case and parameters, so
+// `image/PNG` or `image/png; charset=x` is inlined, not saved to disk.
 //
-// RED tests assert the correct behavior and fail on main for the reason in
-// their name; CONTROL tests pass on main and must keep passing.
+// Before 2026-12-12 there was no allowlist or decode check, one bad part lost
+// the WHOLE result, and the gate was an exact MIME match. The control tests pin
+// the valid images that already went through.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
@@ -62,32 +63,32 @@ const mcpImage = (data: Buffer, mimeType: string) =>
   ({ type: 'image', data: data.toString('base64'), mimeType }) as never
 
 describe('I2 MCP image content', () => {
-  test('RED I2a: garbage bytes labelled image/png are not forwarded as an image', async () => {
+  test('I2a: garbage bytes labelled image/png are not forwarded as an image', async () => {
     const blocks = await transformResultContent(mcpImage(Buffer.from('definitely not an image'), 'image/png'), 'srv')
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('RED I2b: image/svg+xml is not forwarded as media_type image/svg', async () => {
+  test('I2b: image/svg+xml is not forwarded as media_type image/svg', async () => {
     const blocks = await transformResultContent(mcpImage(SVG, 'image/svg+xml'), 'srv')
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('RED I2c: image/tiff is not forwarded as media_type image/tiff', async () => {
+  test('I2c: image/tiff is not forwarded as media_type image/tiff', async () => {
     const blocks = await transformResultContent(mcpImage(await solid('tiff'), 'image/tiff'), 'srv')
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('RED I2d: image/bmp is not forwarded as BMP bytes labelled image/png', async () => {
+  test('I2d: image/bmp is not forwarded as BMP bytes labelled image/png', async () => {
     const blocks = await transformResultContent(mcpImage(bmp2x2(), 'image/bmp'), 'srv')
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('RED I2e: AVIF (image/avif) is not forwarded as media_type image/heif', async () => {
+  test('I2e: AVIF (image/avif) is not forwarded as media_type image/heif', async () => {
     const blocks = await transformResultContent(mcpImage(await solid('avif'), 'image/avif'), 'srv')
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('RED I2f: an empty image part does not lose the text parts (processMCPResult)', async () => {
+  test('I2f: an empty image part does not lose the text parts (processMCPResult)', async () => {
     const result = {
       content: [
         { type: 'text', text: 'IMPORTANT-TEXT-PART' },
@@ -101,7 +102,7 @@ describe('I2 MCP image content', () => {
     expect(outcome).toBe(true)
   })
 
-  test('RED I2g: callMCPTool keeps the text when an image part is >5MB garbage', async () => {
+  test('I2g: callMCPTool keeps the text when an image part is >5MB garbage', async () => {
     const big = Buffer.alloc(4 * 1024 * 1024, 0x41) // 4 MiB raw -> 5.6 MB base64, not an image
     const client = fakeServer(async () => ({
       content: [
@@ -116,18 +117,18 @@ describe('I2 MCP image content', () => {
     expect(outcome).toBe(true)
   })
 
-  test('CONTROL I2: a valid PNG image part is forwarded as a valid image/png block', async () => {
+  test('control (I2): a valid PNG image part is forwarded as a valid image/png block', async () => {
     const blocks = await transformResultContent(mcpImage(await solid('png'), 'image/png'), 'srv')
     expect(blocks.some(b => b.type === 'image')).toBe(true)
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('CONTROL I2: JPEG bytes declared image/png are relabelled image/jpeg', async () => {
+  test('control (I2): JPEG bytes declared image/png are relabelled image/jpeg', async () => {
     const blocks = await transformResultContent(mcpImage(await solid('jpeg'), 'image/png'), 'srv')
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('CONTROL I2: callMCPTool with text + valid image keeps both', async () => {
+  test('control (I2): callMCPTool with text + valid image keeps both', async () => {
     const png = await solid('png')
     const client = fakeServer(async () => ({
       content: [
@@ -151,23 +152,23 @@ describe('I3 MCP resource blob image gate', () => {
       'srv',
     )
 
-  test('RED I3a: mimeType image/PNG (case) is inlined as an image', async () => {
+  test('I3a: mimeType image/PNG (case) is inlined as an image', async () => {
     const blocks = await resource('image/PNG')
     expect(blocks.map(b => b.type)).toContain('image')
   })
 
-  test('RED I3b: mimeType "image/png; charset=x" (parameters) is inlined as an image', async () => {
+  test('I3b: mimeType "image/png; charset=x" (parameters) is inlined as an image', async () => {
     const blocks = await resource('image/png; charset=x')
     expect(blocks.map(b => b.type)).toContain('image')
   })
 
-  test('CONTROL I3: mimeType image/png is inlined as a valid image block', async () => {
+  test('control (I3): mimeType image/png is inlined as a valid image block', async () => {
     const blocks = await resource('image/png')
     expect(blocks.map(b => b.type)).toEqual(['text', 'image'])
     expect(await allImageProblems(blocks)).toEqual([])
   })
 
-  test('CONTROL I3: a non-image blob (application/pdf) is saved to disk, not inlined', async () => {
+  test('control (I3): a non-image blob (application/pdf) is saved to disk, not inlined', async () => {
     const blocks = await transformResultContent(
       {
         type: 'resource',

@@ -1,9 +1,9 @@
 /**
  * A9 (opencode tools+MCP round, 2026-12-12): a 2026-07-28 server that answers
- * `subscriptions/listen` with a JSON-RPC error (e.g. -32601) is asked again
- * after every backoff, forever. RED tests assert the fix (a protocol refusal is
- * logged, not reopened); the control keeps the backoff for a listen that
- * failed locally with no answer.
+ * `subscriptions/listen` with a JSON-RPC error (e.g. -32601) is not asked
+ * again: a protocol refusal is logged, not reopened. Before 2026-12-12 it was
+ * asked again after every backoff, forever. The control keeps the backoff for a
+ * listen that failed locally with no answer.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -44,7 +44,7 @@ function fakeListenClient() {
 }
 
 describe('A9 — a subscriptions/listen the server refuses (hand-settled client)', () => {
-  test('A9 RED: a JSON-RPC refusal (-32601) is not listened again', async () => {
+  test('A9: a JSON-RPC refusal (-32601) is not listened again', async () => {
     const fake = fakeListenClient()
     startMcpSubscriptions('a9-refused', fake.client, { timings: FAST })
     fake.listens[0]!.reject(new ProtocolError(ProtocolErrorCode.MethodNotFound, 'Method not found'))
@@ -92,7 +92,7 @@ describe('A9 — a real 2026-07-28 server that answers listen with -32601', () =
     else macroHost.MACRO = savedMacro
   })
 
-  test('A9 RED: one listen, not a retry loop', async () => {
+  test('A9: one listen, not a retry loop', async () => {
     savedMacro = macroHost.MACRO
     macroHost.MACRO = { ...(savedMacro as Record<string, unknown> | undefined), VERSION: '0.0.0-test' }
     dir = mkdtempSync(join(tmpdir(), 'mcp-a9-'))

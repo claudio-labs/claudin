@@ -1,10 +1,11 @@
-// Cover for WebFetchTool/utils.ts ahead of the opencode-round fixes
-// (.claudin/plans/soft-leaping-key.md, "Web"). Pins only what those fixes keep:
-// URL validation, the redirect rule, the domain preflight, the redirect and
-// egress handling of the axios path, the cache, and the secondary-model step.
-// What the fixes change is left to utils.fetchSafety.test.ts (S3, S4, S5, S5b,
-// S7): no test here goes through the native-fetch fallback, follows a 303,
-// asserts on Turndown's script/style handling or on how a binary body decodes.
+// Cover for WebFetchTool/utils.ts, written ahead of the opencode-round fixes
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Web"). Pins only what those fixes kept: URL validation, the redirect rule,
+// the domain preflight, the redirect and egress handling of the axios path, the
+// cache, and the secondary-model step. What the fixes changed is pinned in
+// utils.fetchSafety.test.ts (S3, S4, S5, S5b, S7): no test here reaches the
+// removed native-fetch fallback, follows a 303, asserts on Turndown's
+// script/style handling or on how a binary body decodes.
 //
 // axios.get is swapped per test (the module reads it at call time) and the
 // provider and secondary-model seams are spies; nothing reaches the network.

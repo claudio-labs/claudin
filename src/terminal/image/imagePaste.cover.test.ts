@@ -2,8 +2,8 @@
 // image (or a path) off the clipboard, and turning a pasted path into an
 // image — through a fake `xclip`/`wl-paste` on PATH and real image bytes.
 //
-// BMP input is left to the red suite (imagePaste.bmp.test.ts): today sharp
-// cannot read it, and the fix replaces that conversion.
+// BMP input is pinned in imagePaste.bmp.test.ts: sharp cannot read it, so it
+// goes through our own decoder (bmpDecode.ts).
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'

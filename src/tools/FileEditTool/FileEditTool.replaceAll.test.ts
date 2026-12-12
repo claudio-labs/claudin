@@ -1,8 +1,8 @@
 // F2 (opencode comparison, 2026-12-12): a replace_all DELETION removes every
-// match. On main applyEditToFile, seeing one match followed by a newline,
-// deletes only the `old+'\n'` occurrences, so a match in the middle of a line
-// survives — while the tool reports "All occurrences were successfully
-// replaced." The fix removes `old+'\n'` and then the remaining `old`.
+// match: applyEditToFile removes `old+'\n'` and then the remaining `old`.
+// Before 2026-12-12, seeing one match followed by a newline, it deleted only
+// the `old+'\n'` occurrences, so a match in the middle of a line survived —
+// while the tool reported "All occurrences were successfully replaced."
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'

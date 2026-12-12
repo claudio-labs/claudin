@@ -1,8 +1,9 @@
-// Cover for PowerShellTool.tsx ahead of the opencode-round fixes
-// (.claudin/plans/soft-leaping-key.md, "Shell", N6). Pins the tool surface and
-// the foreground/background lifecycle of runPowerShellCommand, which N6 leaves
-// alone apart from how the timeout is resolved — that part (a non-positive
-// timeout) is PowerShellTool.timeoutClamp.test.ts's, so no test here passes one.
+// Cover for PowerShellTool.tsx, written ahead of the opencode-round fixes
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Shell", N6). Pins the tool surface and the foreground/background lifecycle
+// of runPowerShellCommand, which N6 left alone apart from how the timeout is
+// resolved — that part (a non-positive timeout) is pinned in
+// PowerShellTool.timeoutClamp.test.ts, so no test here passes one.
 //
 // There is no pwsh on the test machines. The exec seam is faked by
 // __testutils__/fakePwsh.ts: the pre-flight sees a pwsh path, and each command

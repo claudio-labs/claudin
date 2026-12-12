@@ -6,10 +6,10 @@
 // FsOperations wrapper (a stat the disk cannot produce) and a spy on the LSP
 // manager accessor, both put back after each test.
 //
-// Behavior the opencode-round fixes change (non-UTF-8 decoding, mixed line
-// endings, replace_all deletion, the settings `$&` simulation) is pinned in
-// the red suites (FileEditTool.encoding/lineEndings/replaceAll/
-// settingsSimulation), not here.
+// Behavior the opencode-round fixes (2026-12-12) changed (non-UTF-8 decoding,
+// mixed line endings, replace_all deletion, the settings `$&` simulation) is
+// pinned in FileEditTool.encoding/lineEndings/replaceAll/settingsSimulation,
+// not here.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { homedir } from 'os'

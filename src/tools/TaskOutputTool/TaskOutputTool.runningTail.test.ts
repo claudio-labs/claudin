@@ -1,8 +1,9 @@
-// Reproduction from the opencode tools+MCP comparison (2026-12-12), S6: on a
-// running background shell, TaskOutput reads the HEAD of the output file
-// (TaskOutput.getStdout), so a poller never sees the newest lines. The RED test
-// asserts what the plan's fix gives (.claudin/plans/soft-leaping-key.md,
-// "Shell", S6); the control pins the tail read a finished task already gets.
+// S6 from the opencode tools+MCP comparison (2026-12-12): on a running
+// background shell, TaskOutput reads the TAIL of the output file, so a poller
+// sees the newest lines
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Shell", S6). Before 2026-12-12 it read the HEAD (TaskOutput.getStdout). The
+// control pins the tail read a finished task already got.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'fs'
 import { dirname } from 'path'
@@ -43,7 +44,7 @@ function taskId(): string {
 }
 
 describe('S6 — TaskOutput on a running background shell', () => {
-  test('S6 RED: a running local_bash task returns the newest output', async () => {
+  test('S6: a running local_bash task returns the newest output', async () => {
     const id = taskId()
     writeTaskFile(id)
     const taskOutput = new TaskOutput(id, null, true)

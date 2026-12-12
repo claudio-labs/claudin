@@ -1,10 +1,11 @@
-// Reproduction from the opencode tools+MCP comparison (2026-12-12), N6: the
-// PowerShell tool computes its timeout as `Math.min(timeout || default, max)`
-// (PowerShellTool.tsx, runPowerShellCommand), so a negative timeout reaches the
-// shell and the command is killed at once — S8's bug in the second shell. The
-// plan's fix (.claudin/plans/soft-leaping-key.md, "Shell", S8/N6) routes both
-// tools through one resolver that sends a non-positive timeout to the default.
-// pwsh is not needed: the exec seam is faked (see __testutils__/fakePwsh.ts).
+// N6 from the opencode tools+MCP comparison (2026-12-12): the PowerShell tool
+// and Bash resolve their timeout through one resolver that sends a non-positive
+// timeout to the default
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Shell", S8/N6). Before 2026-12-12 runPowerShellCommand computed
+// `Math.min(timeout || default, max)`, so a negative timeout reached the shell
+// and the command was killed at once — S8's bug in the second shell. pwsh is
+// not needed: the exec seam is faked (see __testutils__/fakePwsh.ts).
 import { afterEach, describe, expect, test } from 'bun:test'
 import { PowerShellTool } from 'src/tools/PowerShellTool/PowerShellTool.js'
 import { getDefaultTimeoutMs, getMaxTimeoutMs } from 'src/tools/PowerShellTool/prompt.js'
@@ -24,7 +25,7 @@ async function callWith(timeout: number | undefined, command = 'sleep 0.3; echo 
 }
 
 describe('N6 — a non-positive PowerShell timeout falls back to the default', () => {
-  test('N6 RED: a negative timeout reaches the shell as the default timeout', async () => {
+  test('N6: a negative timeout reaches the shell as the default timeout', async () => {
     const { timeouts } = await callWith(-1).catch((e: Error) => ({
       data: null,
       timeouts: fake!.calls.map(c => c.options?.timeout).concat([`threw: ${e.message}` as never]),

@@ -1,8 +1,8 @@
-// Reproduction from the opencode tools+MCP comparison (2026-12-12), S4 at the
-// tool: a 303 See Other to another host fails the whole WebFetch call instead
-// of reporting the redirect with its status label. The RED test asserts what
-// the plan's fix gives (.claudin/plans/soft-leaping-key.md, "Web", S4); the
-// controls pin the labels that already work.
+// S4 from the opencode tools+MCP comparison (2026-12-12), at the tool: a 303
+// See Other to another host is reported as a redirect with its status label
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Web", S4). Before 2026-12-12 it failed the whole WebFetch call. The controls
+// pin the labels that already worked.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import axios from 'axios'
 import type { ToolUseContext } from 'src/tools/Tool.js'
@@ -50,7 +50,7 @@ async function callFor(url: string) {
 }
 
 describe('WebFetch reports a cross-host redirect with its status label', () => {
-  test('S4 RED: a 303 to another host is reported as "303 See Other"', async () => {
+  test('S4: a 303 to another host is reported as "303 See Other"', async () => {
     stubRedirect(303, 'https://elsewhere.example/landing')
     const out = await callFor('https://redirect-303.example/start').catch((e: Error) => ({
       data: { code: -1, codeText: '', result: `threw: ${e.message}` },

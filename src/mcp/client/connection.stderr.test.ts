@@ -1,9 +1,9 @@
 /**
- * A7 (opencode tools+MCP round, 2026-12-12): a stdio server's stderr is logged
- * only while connecting. What it writes after connect — and the last words of
- * a server that crashes — never reach the log. RED tests assert the fix (each
- * chunk goes to the MCP debug log, and the tail is logged on close); the
- * control pins the startup stderr.
+ * A7 (opencode tools+MCP round, 2026-12-12): a stdio server's stderr reaches
+ * the log after connect too: each chunk goes to the MCP debug log, and the tail
+ * is logged on close, so the last words of a server that crashes are kept.
+ * Before 2026-12-12 it was logged only while connecting. The control pins the
+ * startup stderr.
  *
  * The fixture is a newline-delimited JSON-RPC stdio server written to a temp
  * dir, driven by env:
@@ -124,7 +124,7 @@ describe('A7 — a stdio server’s stderr after connect', () => {
     expect(loggedText().some(line => line.includes(marker))).toBe(true)
   }, 15_000)
 
-  test('A7 RED: stderr a running server writes after connect reaches the log', async () => {
+  test('A7: stderr a running server writes after connect reaches the log', async () => {
     const marker = `late-${crypto.randomUUID()}`
     const connection = await connect('a7-late', stdioConfig({ FIXTURE_LATE_STDERR: marker }))
     expect(connection.type).toBe('connected')
@@ -142,7 +142,7 @@ describe('A7 — a stdio server’s stderr after connect', () => {
     })
   }, 15_000)
 
-  test('A7 RED: the stderr of a server that crashes after connect reaches the log', async () => {
+  test('A7: the stderr of a server that crashes after connect reaches the log', async () => {
     const marker = `fatal-${crypto.randomUUID()}`
     const connection = await connect('a7-crash', stdioConfig({ FIXTURE_LATE_STDERR: marker, FIXTURE_CRASH: '1' }))
     expect(connection.type).toBe('connected')

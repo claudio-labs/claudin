@@ -1,7 +1,7 @@
 /**
  * M4 (opencode tools+MCP round, 2026-12-12): MCP Apps views (`ui://` resources
- * and templates) are listed to the model, which cannot render them. RED asserts
- * the fix (they are left out of ListMcpResources); the control keeps every
+ * and templates) are left out of ListMcpResources, since the model cannot
+ * render them. Before 2026-12-12 they were listed. The control keeps every
  * other resource and template listed.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -55,7 +55,7 @@ async function appsServer(name: string) {
 }
 
 describe('M4 — ListMcpResources and MCP Apps views', () => {
-  test('M4 RED: ui:// resources and templates are not listed to the model', async () => {
+  test('M4: ui:// resources and templates are not listed to the model', async () => {
     const { data } = await ListMcpResourcesTool.call({} as never, ctxWithClients([await appsServer('m4-apps')]))
     const uris = data.map(entry => ('uri' in entry ? entry.uri : 'uriTemplate' in entry ? entry.uriTemplate : entry.event))
     expect(uris.filter(uri => uri.startsWith('ui://'))).toEqual([])

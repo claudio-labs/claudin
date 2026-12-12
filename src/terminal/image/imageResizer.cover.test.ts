@@ -9,10 +9,11 @@
 //   bytes each attempt yields. The fake answers every chained call and
 //   records it, so a test can say which attempt won.
 //
-// Only behavior that survives the opencode-round image fixes is pinned here
-// (valid png/jpeg/gif/webp in, the same family out). The doomed fallbacks —
-// unknown bytes passed through as image/png, a truncated image returned
-// as-is — are asserted the other way round by the red suites.
+// Only behavior the opencode-round image fixes (2026-12-12) kept is pinned
+// here (valid png/jpeg/gif/webp in, the same family out). The fallbacks that
+// round removed — unknown bytes passed through as image/png, a truncated image
+// returned as-is — are asserted the other way round by the suites that pin it
+// (imageRead.invalidImage, toolResult.images, imageValidation).
 import { describe, expect, test } from 'bun:test'
 
 import {

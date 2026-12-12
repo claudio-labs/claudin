@@ -1,9 +1,10 @@
-// Reproduction from the opencode tools+MCP comparison (2026-12-12), S8: a
-// negative Bash `timeout` survives `Math.min(timeout || default, max)` and the
-// command is killed at once as "timed out after -0.0s". The plan's fix
-// (.claudin/plans/soft-leaping-key.md, "Shell", S8/N6) clamps a non-positive
-// timeout to the default in one shared resolver; the schema does not change,
-// so the RED tests go through runShellCommand, where the resolver is applied.
+// S8 from the opencode tools+MCP comparison (2026-12-12): a non-positive Bash
+// `timeout` is clamped to the default in one shared resolver
+// (.claudin/memory/team/tools/decisions/opencode-tools-mcp-round-2026-12.md,
+// "Shell", S8/N6). Before 2026-12-12 a negative one survived
+// `Math.min(timeout || default, max)` and the command was killed at once as
+// "timed out after -0.0s". The schema does not change, so the S8 tests go
+// through runShellCommand, where the resolver is applied.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { isLocalShellTask } from 'src/agent/tasks/LocalShellTask/guards.js'
 import * as Shell from 'src/shared/proc/Shell.js'
@@ -55,13 +56,13 @@ async function run(input: BashToolInput): Promise<ExecResult> {
 const SHORT = 'sleep 0.3; echo ok'
 
 describe('S8 — a non-positive Bash timeout falls back to the default', () => {
-  test('S8 RED: a negative timeout reaches exec as the default timeout', async () => {
+  test('S8: a negative timeout reaches exec as the default timeout', async () => {
     const seen = recordExecTimeouts()
     await run({ command: SHORT, timeout: -1 })
     expect(seen).toEqual([getDefaultTimeoutMs()])
   }, 20_000)
 
-  test('S8 RED: a negative timeout does not send the command to the background at once', async () => {
+  test('S8: a negative timeout does not send the command to the background at once', async () => {
     // A timeout of -1 fires after 1 ms; this command may be auto-backgrounded,
     // so it is registered as a background task the moment it starts.
     const result = await run({ command: SHORT, timeout: -1 })
