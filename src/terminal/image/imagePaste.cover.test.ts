@@ -218,7 +218,8 @@ describe.skipIf(!onLinux)('tryReadImageFromPath', () => {
     const png = await solid('png')
     mkdirSync(join(clipboard.dir(), 'with space'), { recursive: true })
     const p = fixture(join('with space', 'my shot.png'), png)
-    const escaped = p.replace(/ /g, '\\ ')
+    // As a shell escapes it: a backslash before each space (and backslash).
+    const escaped = p.replace(/[\\ ]/g, c => `\\${c}`)
     expect((await tryReadImageFromPath(escaped))?.path).toBe(p)
   })
 

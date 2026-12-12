@@ -92,6 +92,24 @@ function shellTasks(h: StateHarness) {
   return Object.values(h.getState().tasks).filter(isLocalShellTask)
 }
 
+/**
+ * Runs `action` once the command's foreground task is registered (past the
+ * 2 s progress threshold). A fixed delay raced that registration on a loaded
+ * CI runner: Ctrl+B fired before the task existed and the command ran out.
+ */
+function onceForegroundRegistered(h: StateHarness, action: () => void): void {
+  let polls = 0
+  const poll = setInterval(() => {
+    // Gives up with the test's own timeout, so a run that never registers
+    // fails on its assertions instead of leaving the poll behind.
+    if (++polls * 50 > TEST_TIMEOUT_MS) return clearInterval(poll)
+    if (shellTasks(h).length === 0) return
+    clearInterval(poll)
+    action()
+  }, 50)
+  poll.unref()
+}
+
 function asWindowsUnderStrictSandboxPolicy(): void {
   spies.push(spyOn(platform, 'getPlatform').mockReturnValue('windows'))
   spies.push(spyOn(SandboxManager, 'isSandboxEnabledInSettings').mockReturnValue(true))
@@ -442,7 +460,7 @@ describe('call — background lifecycle', () => {
       fake = installFakePwsh()
       const h = state()
       const abortController = new AbortController()
-      setTimeout(() => abortController.abort('interrupt'), 2_600)
+      onceForegroundRegistered(h, () => abortController.abort('interrupt'))
       const { data } = await PowerShellTool.call(
         { command: 'echo partial; sleep 6' },
         makeContext(h, { abortController, setToolJSX: () => {} }),
@@ -461,7 +479,7 @@ describe('call — background lifecycle', () => {
     async () => {
       fake = installFakePwsh()
       const h = state()
-      setTimeout(() => backgroundAll(h.getState, h.setAppState), 2_600)
+      onceForegroundRegistered(h, () => backgroundAll(h.getState, h.setAppState))
       const { data } = await PowerShellTool.call(
         { command: 'sleep 6; echo never' },
         makeContext(h, { setToolJSX: () => {} }),

@@ -78,7 +78,9 @@ function stubAxios(page: { body: Uint8Array | string; contentType: string }) {
 type Route = (req: IncomingMessage, res: ServerResponse) => void
 async function serve(routes: Record<string, Route>): Promise<string> {
   const server = createServer((req, res) => {
-    const route = routes[req.url ?? '']
+    const url = req.url ?? ''
+    // Own keys only: a request for /__proto__ or /constructor is a 404, not a call.
+    const route = Object.hasOwn(routes, url) ? routes[url] : undefined
     if (route) route(req, res)
     else {
       res.writeHead(404)
