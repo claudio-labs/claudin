@@ -67,6 +67,21 @@ type ImageVerdict =
   | { kind: 'relabel'; mediaType: string }
   | { kind: 'refuse'; reason: string }
 
+// Every request re-sends the whole history, and the base64 check is linear in
+// the payload, so each block is judged once. Keyed by the block object: a
+// history block is the same object from one request to the next, and a
+// verdict never outlives its block.
+const verdicts = new WeakMap<Base64ImageBlock, ImageVerdict>()
+
+function verdictFor(block: Base64ImageBlock): ImageVerdict {
+  let verdict = verdicts.get(block)
+  if (!verdict) {
+    verdict = judgeImage(block)
+    verdicts.set(block, verdict)
+  }
+  return verdict
+}
+
 /**
  * What the API would make of one image's bytes, read from a 64-byte sniff
  * and a charset check — never a decode, so it can run on every request. A
@@ -105,7 +120,7 @@ function refusedImageText(reason: string): { type: 'text'; text: string } {
  * another API format, or a text block saying why it was dropped.
  */
 function sanitizeImageBlock(block: Base64ImageBlock): unknown {
-  const verdict = judgeImage(block)
+  const verdict = verdictFor(block)
   if (verdict.kind === 'ok') return block
   if (verdict.kind === 'relabel') {
     return {

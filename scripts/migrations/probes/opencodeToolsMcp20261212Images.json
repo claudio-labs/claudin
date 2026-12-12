@@ -120,6 +120,13 @@
       "source": "src/tools/BashTool/utils.ts",
       "find": "    if (!(e instanceof ImageResizeError)) throw e\n    logError(e)\n    return null",
       "replace": "    throw e"
+    },
+    {
+      "name": "R10: every request judges every image again",
+      "comment": "Drops the verdict memo. Red: two normalize calls over the same history sniff each image once.",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "  let verdict = verdicts.get(block)",
+      "replace": "  let verdict: ImageVerdict | undefined"
     }
   ]
 }
