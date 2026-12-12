@@ -1,0 +1,530 @@
+{
+  "test": [
+    "src/shared/fs/file.cover.test.ts",
+    "src/tools/FileEditTool/FileEditTool.cover.test.ts",
+    "src/tools/FileEditTool/utils.cover.test.ts",
+    "src/tools/FileWriteTool/FileWriteTool.cover.test.ts"
+  ],
+  "source": "src/shared/fs/file.ts",
+  "probes": [
+    {
+      "name": "pathExists says yes to a missing path",
+      "comment": "file.cover: pathExists",
+      "find": "    await stat(path)\n    return true\n  } catch {\n    return false",
+      "replace": "    await stat(path)\n    return true\n  } catch {\n    return true"
+    },
+    {
+      "name": "readFileSafe answers an empty string for an unreadable file",
+      "comment": "file.cover: readFileSafe",
+      "find": "    logError(error)\n    return null",
+      "replace": "    logError(error)\n    return ''"
+    },
+    {
+      "name": "the mtime is not floored",
+      "comment": "file.cover: sync and async mtimes agree, floored",
+      "find": "return Math.floor(fs.statSync(filePath).mtimeMs)",
+      "replace": "return fs.statSync(filePath).mtimeMs"
+    },
+    {
+      "name": "CRLF join doubles a CR the content already had",
+      "comment": "file.cover: writeTextContent CRLF",
+      "find": "toWrite = content.replaceAll('\\r\\n', '\\n').split('\\n').join('\\r\\n')",
+      "replace": "toWrite = content.split('\\n').join('\\r\\n')"
+    },
+    {
+      "name": "a missing file is logged as an error by detectFileEncoding",
+      "comment": "file.cover: quiet for a missing file",
+      "find": "if (isFsInaccessible(error)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "detectLineEndings falls back to CRLF",
+      "comment": "file.cover: detectLineEndings fallback",
+      "find": "    logError(error)\n    return 'LF'",
+      "replace": "    logError(error)\n    return 'CRLF'"
+    },
+    {
+      "name": "a leading tab becomes one space",
+      "comment": "file.cover: convertLeadingTabsToSpaces",
+      "find": "'  '.repeat(_.length)",
+      "replace": "' '.repeat(_.length)"
+    },
+    {
+      "name": "a home path is shown absolute, not with ~",
+      "comment": "file.cover: getDisplayPath",
+      "find": "return '~' + filePath.slice(homeDir.length)",
+      "replace": "return filePath"
+    },
+    {
+      "name": "findSimilarFile ignores the base name",
+      "comment": "file.cover: findSimilarFile none",
+      "find": "basename(file.name, extname(file.name)) === fileBaseName &&",
+      "replace": "true &&"
+    },
+    {
+      "name": "findSimilarFile stops logging unexpected errors",
+      "comment": "file.cover: findSimilarFile logs",
+      "find": "    if (!isENOENT(error)) {\n      logError(error)\n    }\n    return undefined",
+      "replace": "    if (false) {\n      logError(error)\n    }\n    return undefined"
+    },
+    {
+      "name": "suggestPathUnderCwd never suggests",
+      "comment": "file.cover: the dropped-repo-folder path",
+      "find": "    return correctedPath\n  } catch {",
+      "replace": "    return undefined\n  } catch {"
+    },
+    {
+      "name": "addLineNumbers splits on LF only",
+      "comment": "file.cover: CRLF split like LF",
+      "find": "const lines = content.split(/\\r?\\n/)",
+      "replace": "const lines = content.split('\\n')"
+    },
+    {
+      "name": "isDirEmpty calls an unreadable dir empty",
+      "comment": "file.cover: an error is not empty",
+      "find": "return isENOENT(e)",
+      "replace": "return true"
+    },
+    {
+      "name": "a new file ignores the given mode",
+      "comment": "file.cover: a new file takes the given mode",
+      "find": "    if (!targetExists && options.mode !== undefined) {\n      writeOptions.mode = options.mode",
+      "replace": "    if (false) {\n      writeOptions.mode = options.mode"
+    },
+    {
+      "name": "an existing file loses its permissions",
+      "comment": "file.cover: an existing file keeps its own mode",
+      "find": "chmodSync(tempPath, targetMode)",
+      "replace": "void 0"
+    },
+    {
+      "name": "a symlink is replaced by a regular file",
+      "comment": "file.cover: the link kept (single and dangling)",
+      "find": "const linkTarget = fs.readlinkSync(filePath)",
+      "replace": "const linkTarget = fs.readlinkSync(filePath + '.no-such-link')"
+    },
+    {
+      "name": "the temp file is left behind after a failed rename",
+      "comment": "file.cover: cleaning the temp file up",
+      "find": "fs.unlinkSync(tempPath)",
+      "replace": "void 0"
+    },
+    {
+      "name": "the non-atomic fallback writes nothing",
+      "comment": "file.cover: a failed rename falls back",
+      "find": "fsWriteFileSync(targetPath, content, fallbackOptions)",
+      "replace": "void 0"
+    },
+    {
+      "name": "the fallback forgets a new file mode",
+      "comment": "file.cover: the fallback gives a new file its mode",
+      "find": "fallbackOptions.mode = options.mode",
+      "replace": "void 0"
+    },
+    {
+      "name": "a stat failure is swallowed and the write goes ahead",
+      "comment": "file.cover: stat failure propagates",
+      "find": "if (!isENOENT(e)) throw e",
+      "replace": "if (false) throw e"
+    },
+    {
+      "name": "macOS desktop is the home directory",
+      "comment": "file.cover: getDesktopPath macOS",
+      "find": "  if (platform === 'macos') {\n    return join(homeDir, 'Desktop')",
+      "replace": "  if (platform === 'macos') {\n    return homeDir"
+    },
+    {
+      "name": "the WSL path is built on the wrong drive",
+      "comment": "file.cover: USERPROFILE desktop under /mnt/c",
+      "find": "const desktopPath = `/mnt/c${wslPath}/Desktop`",
+      "replace": "const desktopPath = `/mnt/d${wslPath}/Desktop`"
+    },
+    {
+      "name": "the Public profile is not skipped",
+      "comment": "file.cover: skipping the system profiles",
+      "find": "user.name === 'Public' ||",
+      "replace": ""
+    },
+    {
+      "name": "Linux with no Desktop answers the missing Desktop path",
+      "comment": "file.cover: else the home directory",
+      "find": "  // If Desktop folder doesn't exist, fallback to home directory\n  return homeDir",
+      "replace": "  return desktopPath"
+    },
+    {
+      "name": "a file at the size limit is over it",
+      "comment": "file.cover: isFileWithinReadSizeLimit",
+      "find": "return stats.size <= maxSizeBytes",
+      "replace": "return stats.size < maxSizeBytes"
+    },
+    {
+      "name": "path comparison never folds Windows case or slashes",
+      "comment": "file.cover: pathsEqual on Windows",
+      "find": "if (getPlatform() === 'windows') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "readFileSyncCached answers nothing",
+      "comment": "file.cover: the read cache sees the new content",
+      "find": "const { content } = fileReadCache.readFile(filePath)\n  return content",
+      "replace": "const { content } = fileReadCache.readFile(filePath)\n  return content.slice(0, 0)"
+    },
+    {
+      "name": "Edit stops refusing team-memory secrets",
+      "comment": "FileEditTool.cover: secret refused before disk access",
+      "find": "    if (secretError) {",
+      "replace": "    if (false) {",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "Edit ignores a deny rule",
+      "comment": "FileEditTool.cover: a path a deny rule covers is refused",
+      "find": "    if (denyRule !== null) {",
+      "replace": "    if (false) {",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "Edit has no size cap",
+      "comment": "FileEditTool.cover: a file over 1 GiB is refused",
+      "find": "if (size > MAX_EDIT_FILE_SIZE) {",
+      "replace": "if (false) {",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "Edit swallows a stat failure",
+      "comment": "FileEditTool.cover: a stat failure other than ENOENT propagates",
+      "find": "        throw e\n      }\n    }\n\n    // Read the file as bytes first",
+      "replace": "        void e\n      }\n    }\n\n    // Read the file as bytes first",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "the missing-file refusal stops saying how to create it",
+      "comment": "FileEditTool.cover: a missing file",
+      "find": "message += ' To create it, use Write, or Edit with an empty old_string.'",
+      "replace": "void 0",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "empty old_string overwrites a file with content",
+      "comment": "FileEditTool.cover: Cannot create new file",
+      "find": "if (fileContent.trim() !== '') {",
+      "replace": "if (false) {",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "a notebook is edited as text",
+      "comment": "FileEditTool.cover: a notebook is sent to NotebookEdit",
+      "find": "if (fullFilePath.endsWith('.ipynb')) {",
+      "replace": "if (false) {",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "the multiple-matches message stops naming the lines",
+      "comment": "FileEditTool.cover: list their lines",
+      "find": "at lines ${lines.join(', ')}",
+      "replace": "at lines ${lines.length}",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "validateInput drops the whitespace-tolerant match",
+      "comment": "FileEditTool.cover: whitespace-drifted old_string",
+      "find": "        actualOldString = fuzzy.matchedOldString\n        effectiveNewString = fuzzy.adjustedNewString",
+      "replace": "        void 0\n        effectiveNewString = fuzzy.adjustedNewString",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "call() drops the whitespace-tolerant match",
+      "comment": "FileEditTool.cover: whitespace-drifted old_string (call)",
+      "find": "        actualOldString = fuzzy.matchedOldString\n        actualNewString = fuzzy.adjustedNewString",
+      "replace": "        void 0\n        actualNewString = fuzzy.adjustedNewString",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "the LSP server is not told of the change",
+      "comment": "FileEditTool.cover: LSP change and save",
+      "find": "        .changeFile(absoluteFilePath, updatedFile)",
+      "replace": "        .saveFile(absoluteFilePath)",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "a rejected LSP change is not logged",
+      "comment": "FileEditTool.cover: a rejected notice is logged",
+      "find": "          logError(err)\n        })\n      // didSave",
+      "replace": "          void err\n        })\n      // didSave",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "backfill leaves ~ unexpanded",
+      "comment": "FileEditTool.cover: backfillObservableInput",
+      "find": "      input.file_path = expandPath(input.file_path)",
+      "replace": "      void 0",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "checkPermissions ignores the write permission check",
+      "comment": "FileEditTool.cover: checkPermissions denies",
+      "find": "checkWritePermissionForTool(FileEditTool, input, appState.toolPermissionContext),",
+      "replace": "({ behavior: 'ask', message: '' }),",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "inputsEquivalent compares the first path with itself",
+      "comment": "FileEditTool.cover: another file",
+      "find": "        file_path: input2.file_path,",
+      "replace": "        file_path: input1.file_path,",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "the unread note is dropped",
+      "comment": "FileEditTool.cover: applied-unread note",
+      "find": "const unreadNote = data.unread",
+      "replace": "const unreadNote = false",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "the user-modified note is dropped",
+      "comment": "FileEditTool.cover: a user-modified edit",
+      "find": "const modifiedNote = userModified",
+      "replace": "const modifiedNote = false",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "the activity text loses the path",
+      "comment": "FileEditTool.cover: activity text",
+      "find": "return summary ? `Editing ${summary}` : 'Editing file'",
+      "replace": "return 'Editing file'",
+      "source": "src/tools/FileEditTool/FileEditTool.ts"
+    },
+    {
+      "name": "trailing whitespace is kept",
+      "comment": "utils.cover: stripTrailingWhitespace",
+      "find": "result += part.replace(/\\s+$/, '')",
+      "replace": "result += part",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "every line ending becomes LF",
+      "comment": "utils.cover: keeps CRLF, LF and CR",
+      "find": "        // Odd indices are line endings\n        result += part",
+      "replace": "        // Odd indices are line endings\n        result += '\\n'",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "an unindented old_string is not re-indented",
+      "comment": "utils.cover: re-indented to the file line",
+      "find": "      if (oldIndent === '') {\n        return fileIndent + line",
+      "replace": "      if (oldIndent === '') {\n        return line",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "a quote after ( closes",
+      "comment": "utils.cover: open after brackets",
+      "find": "    prev === '(' ||",
+      "replace": "",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "a quote after an em dash closes",
+      "comment": "utils.cover: open after an em dash",
+      "find": "    prev === '\\u2014' || // em dash",
+      "replace": "    // em dash",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "single quotes open where they close",
+      "comment": "utils.cover: a quote opens after a space",
+      "find": "            ? LEFT_SINGLE_CURLY_QUOTE\n            : RIGHT_SINGLE_CURLY_QUOTE",
+      "replace": "            ? RIGHT_SINGLE_CURLY_QUOTE\n            : LEFT_SINGLE_CURLY_QUOTE",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "single quotes are never curled",
+      "comment": "utils.cover: both kinds at once",
+      "find": "  if (hasSingleQuotes) {\n    result = applyCurlySingleQuotes(result)",
+      "replace": "  if (false) {\n    result = applyCurlySingleQuotes(result)",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "replace expands $& patterns",
+      "comment": "utils.cover: new_string written literally",
+      "find": "content.replace(search, () => replace)",
+      "replace": "content.replace(search, replace)",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "an old_string inside an earlier new_string is allowed",
+      "comment": "utils.cover: substring refused",
+      "find": "previousNewString.includes(oldStringToCheck)",
+      "replace": "false",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "an edit that changes nothing is not reported as not found",
+      "comment": "utils.cover: not found",
+      "find": "    if (updatedFile === previousContent) {",
+      "replace": "    if (false) {",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "edits that cancel out are accepted",
+      "comment": "utils.cover: no-op refused",
+      "find": "  if (updatedFile === fileContents) {",
+      "replace": "  if (false) {",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "the empty-file special case is skipped",
+      "comment": "utils.cover: empty file, empty edit",
+      "find": "    edits[0].new_string === ''\n  ) {",
+      "replace": "    false\n  ) {",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "a long snippet is never cut",
+      "comment": "utils.cover: snippet past 8 KB",
+      "find": "if (full.length <= DIFF_SNIPPET_MAX_BYTES) {",
+      "replace": "if (true) {",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "a single huge line is not cut at the cap",
+      "comment": "utils.cover: single huge line",
+      "find": "cutoff > 0 ? full.slice(0, cutoff) : full.slice(0, DIFF_SNIPPET_MAX_BYTES)",
+      "replace": "full.slice(0, cutoff)",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "added lines are dropped from getEditsForPatch",
+      "comment": "utils.cover: + in new",
+      "find": "        // Added line - only in new version\n        newLines.push(line.slice(1))",
+      "replace": "        // Added line - only in new version\n        void 0",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "markdown loses its hard line breaks",
+      "comment": "utils.cover: markdown keeps two trailing spaces",
+      "find": "const isMarkdown = /\\.(md|mdx)$/i.test(file_path)",
+      "replace": "const isMarkdown = false",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "the desanitize swap is not applied to new_string",
+      "comment": "utils.cover: same swap applies to new_string",
+      "find": "desanitizedNewString = desanitizedNewString.replaceAll(from, to)",
+      "replace": "void 0",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "one failed edit set equals a successful one",
+      "comment": "utils.cover: one failure is not equivalent",
+      "find": "  if (error1 !== null || error2 !== null) {\n    return false",
+      "replace": "  if (error1 !== null || error2 !== null) {\n    return true",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "any two successful edit sets are equivalent",
+      "comment": "utils.cover: a different outcome is not",
+      "find": "return result1!.updatedFile === result2!.updatedFile",
+      "replace": "return true",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "inputs on different files can be equivalent",
+      "comment": "utils.cover: another path is never equivalent",
+      "find": "  if (input1.file_path !== input2.file_path) {\n    return false",
+      "replace": "  if (false) {\n    return false",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "an unreadable file compares as empty",
+      "comment": "utils.cover: read failure propagates",
+      "find": "    if (!isENOENT(error)) {\n      throw error",
+      "replace": "    if (false) {\n      throw error",
+      "source": "src/tools/FileEditTool/utils.ts"
+    },
+    {
+      "name": "Write stops refusing team-memory secrets",
+      "comment": "FileWriteTool.cover: secret refused",
+      "find": "    if (secretError) {",
+      "replace": "    if (false) {",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "Write ignores a deny rule",
+      "comment": "FileWriteTool.cover: deny rule",
+      "find": "    if (denyRule !== null) {",
+      "replace": "    if (false) {",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "Write swallows a stat failure",
+      "comment": "FileWriteTool.cover: stat failure propagates",
+      "find": "      throw e\n    }\n\n    const readTimestamp",
+      "replace": "      void e\n    }\n\n    const readTimestamp",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "a created file is reported with other words",
+      "comment": "FileWriteTool.cover: reported as created",
+      "find": "content: `File created successfully at: ${filePath}`,",
+      "replace": "content: `File created at: ${filePath}`,",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "an update is reported as a create",
+      "comment": "FileWriteTool.cover: reported as updated, with a patch",
+      "find": "    if (oldContent) {",
+      "replace": "    if (false) {",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "the written file is not cached as read",
+      "comment": "FileWriteTool.cover: cached as read",
+      "find": "    readFileState.set(fullFilePath, {\n      content,\n",
+      "replace": "    readFileState.set(fullFilePath + '.x', {\n      content,\n",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "the LSP server is not told of the change",
+      "comment": "FileWriteTool.cover: LSP change and save",
+      "find": "lspManager.changeFile(fullFilePath, content).catch",
+      "replace": "lspManager.saveFile(fullFilePath).catch",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "a rejected LSP change is not logged",
+      "comment": "FileWriteTool.cover: a rejected notice is logged",
+      "find": "        logError(err)\n      })\n      // didSave",
+      "replace": "        void err\n      })\n      // didSave",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "the permission matcher matches only the exact path",
+      "comment": "FileWriteTool.cover: permission matcher",
+      "find": "return pattern => matchWildcardPattern(pattern, file_path)",
+      "replace": "return pattern => pattern === file_path",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "the activity text loses the path",
+      "comment": "FileWriteTool.cover: activity text",
+      "find": "return summary ? `Writing ${summary}` : 'Writing file'",
+      "replace": "return 'Writing file'",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "Write rewrites the endings the model sent",
+      "comment": "FileWriteTool.cover: endings the model sent",
+      "find": "writeTextContent(fullFilePath, content, enc, 'LF')",
+      "replace": "writeTextContent(fullFilePath, content, enc, 'CRLF')",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    },
+    {
+      "name": "backfill leaves ~ unexpanded",
+      "comment": "FileWriteTool.cover: backfillObservableInput",
+      "find": "      input.file_path = expandPath(input.file_path)",
+      "replace": "      void 0",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts"
+    }
+  ]
+}

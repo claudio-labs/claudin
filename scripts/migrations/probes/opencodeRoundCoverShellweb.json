@@ -1,0 +1,536 @@
+{
+  "test": [
+    "src/tools/WebFetchTool/utils.cover.test.ts",
+    "src/tools/WebFetchTool/WebFetchTool.cover.test.ts",
+    "src/tools/TaskOutputTool/TaskOutputTool.cover.test.tsx",
+    "src/tools/PowerShellTool/PowerShellTool.cover.test.ts"
+  ],
+  "source": "src/tools/WebFetchTool/utils.ts",
+  "probes": [
+    {
+      "name": "utils: an over-long URL is accepted",
+      "comment": "validateURL refuses an over-long URL",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (url.length > MAX_URL_LENGTH) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: a URL with credentials is accepted",
+      "comment": "validateURL refuses credentials",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (parsed.username || parsed.password) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: a single-label host is accepted",
+      "comment": "validateURL refuses localhost",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (parts.length < 2) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: a third-party provider still runs the first-party preflight",
+      "comment": "checkDomainBlocklist skips the preflight off first party",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (getAPIProvider() !== 'firstParty') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: the allowed-domain cache is ignored",
+      "comment": "a second check of an allowed domain is served from the cache",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (DOMAIN_CHECK_CACHE.has(domain)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: can_fetch false is allowed",
+      "comment": "can_fetch false is blocked",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (response.data.can_fetch === true) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "utils: a redirect to another port is permitted",
+      "comment": "isPermittedRedirect refuses a port change",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (parsedRedirect.port !== parsedOriginal.port) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: www. is not stripped when comparing hosts",
+      "comment": "adding or removing www. is permitted",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "const stripWww = (hostname: string) => hostname.replace(/^www\\./, '')",
+      "replace": "const stripWww = (hostname: string) => hostname"
+    },
+    {
+      "name": "utils: the redirect cap drops to 3",
+      "comment": "a loop stops after 10 hops, with that number in the message",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "const MAX_REDIRECTS = 10",
+      "replace": "const MAX_REDIRECTS = 3"
+    },
+    {
+      "name": "utils: a redirect without Location is followed to a made-up path",
+      "comment": "a redirect with no Location fails with its own message",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "      const redirectLocation = error.response.headers.location\n",
+      "replace": "      const redirectLocation = error.response.headers.location || '/x'\n"
+    },
+    {
+      "name": "utils: 301 is no longer a redirect",
+      "comment": "a same-host 301 is followed",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "[301, 302, 307, 308].includes(error.response.status)",
+      "replace": "[302].includes(error.response.status)"
+    },
+    {
+      "name": "utils: every redirect is followed, even off-host",
+      "comment": "a refused redirect comes back as redirect info",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (redirectChecker(url, redirectUrl)) {\n        // Recursively follow the permitted redirect",
+      "replace": "if (true) {\n        // Recursively follow the permitted redirect"
+    },
+    {
+      "name": "utils: the egress-proxy 403 is not recognised",
+      "comment": "a proxy 403 becomes EGRESS_BLOCKED",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "error.response.headers['x-proxy-error'] === 'blocked-by-allowlist'",
+      "replace": "false"
+    },
+    {
+      "name": "utils: an invalid URL is fetched",
+      "comment": "getURLMarkdownContent refuses an invalid URL before any request",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (!validateURL(url)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: http is no longer upgraded",
+      "comment": "http is upgraded to https",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "parsedUrl.protocol = 'https:'",
+      "replace": "parsedUrl.protocol = 'http:'"
+    },
+    {
+      "name": "utils: a blocked domain is fetched anyway",
+      "comment": "a blocked domain fails with the user-facing message",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "        case 'blocked':\n          throw new DomainBlockedError(hostname)",
+      "replace": "        case 'blocked':\n          break"
+    },
+    {
+      "name": "utils: HTML is not converted",
+      "comment": "HTML is converted to markdown",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "const markdownContent = contentType.includes('text/html')",
+      "replace": "const markdownContent = contentType.includes('text/x-none')"
+    },
+    {
+      "name": "utils: binary bodies are not saved",
+      "comment": "a binary content type is saved to disk",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (isBinaryContentType(contentType)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: long content is not truncated",
+      "comment": "content past the limit is truncated with a marker",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "markdownContent.length > MAX_MARKDOWN_LENGTH",
+      "replace": "markdownContent.length > MAX_MARKDOWN_LENGTH * 2"
+    },
+    {
+      "name": "utils: an abort from the model falls back instead of propagating",
+      "comment": "an abort from the model call propagates",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if (err instanceof AbortError || (err as Error)?.name === 'AbortError') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "utils: a pre-aborted signal is not checked",
+      "comment": "an already-aborted signal rejects at once (goes red by the 5 s test timeout)",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "    if (signal.aborted) {\n      clearTimeout(timer)",
+      "replace": "    if (false) {\n      clearTimeout(timer)"
+    },
+    {
+      "name": "utils: a non-text answer block is read as text",
+      "comment": "a non-text block falls back to the raw content",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "if ('text' in contentBlock!) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "tool: the description no longer names the host",
+      "comment": "description names the host",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "return `Claude wants to fetch content from ${hostname}`",
+      "replace": "return `Claude wants to fetch content from this URL`"
+    },
+    {
+      "name": "tool: preapproved hosts are not auto-allowed",
+      "comment": "a preapproved host is allowed without a rule",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "if (isPreapprovedHost(parsedUrl.hostname, parsedUrl.pathname)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "tool: deny rules are ignored",
+      "comment": "a deny rule for the domain denies",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "if (denyRule) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "tool: ask rules are ignored",
+      "comment": "an ask rule asks with a rule decision reason",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "if (askRule) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "tool: allow rules are ignored",
+      "comment": "an allow rule allows",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "if (allowRule) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "tool: rules are keyed by host: instead of domain:",
+      "comment": "rule content and suggestions use domain:<host>",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "return `domain:${hostname}`",
+      "replace": "return `host:${hostname}`"
+    },
+    {
+      "name": "tool: an unparseable URL passes validation",
+      "comment": "validateInput refuses an unparseable URL",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "    try {\n      new URL(url)\n    } catch {",
+      "replace": "    try {\n      void url\n    } catch {"
+    },
+    {
+      "name": "tool: Firecrawl is never used",
+      "comment": "with FIRECRAWL_API_KEY set, Firecrawl scrapes",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "if (isFirecrawlEnabled()) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "tool: 301 loses its label",
+      "comment": "a cross-host 301 is reported as Moved Permanently",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "response.statusCode === 301\n          ? 'Moved Permanently'",
+      "replace": "response.statusCode === 999\n          ? 'Moved Permanently'"
+    },
+    {
+      "name": "tool: preapproved markdown goes through the model",
+      "comment": "a preapproved markdown page is returned without the model",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "contentType.includes('text/markdown') &&",
+      "replace": "contentType.includes('text/x-none') &&"
+    },
+    {
+      "name": "tool: the result block content is altered",
+      "comment": "the result text becomes the tool_result content",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "      content: result,\n    }\n  },\n} satisfies",
+      "replace": "      content: result + '!',\n    }\n  },\n} satisfies"
+    },
+    {
+      "name": "tool: the classifier input drops the prompt",
+      "comment": "the auto-classifier sees the URL with the prompt",
+      "source": "src/tools/WebFetchTool/WebFetchTool.ts",
+      "find": "return input.prompt ? `${input.url}: ${input.prompt}` : input.url",
+      "replace": "return input.url"
+    },
+    {
+      "name": "taskoutput: stderr is dropped from a live shell's output",
+      "comment": "a finished pipe-mode shell reads stdout and stderr",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "output = [stdout, stderr].filter(Boolean).join('\\n');",
+      "replace": "output = stdout;"
+    },
+    {
+      "name": "taskoutput: the exit code is dropped",
+      "comment": "a finished shell carries its exit code",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "exitCode: bashTask.result?.code ?? null,",
+      "replace": "exitCode: null,"
+    },
+    {
+      "name": "taskoutput: an agent's clean answer is ignored",
+      "comment": "a local_agent prefers the clean final answer",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "const cleanResult = agentTask.result ? extractTextContent(agentTask.result.content, '\\n') : undefined;",
+      "replace": "const cleanResult = undefined;"
+    },
+    {
+      "name": "taskoutput: a remote agent loses its prompt",
+      "comment": "a remote_agent carries its command as the prompt",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "prompt: remoteTask.command",
+      "replace": "prompt: undefined"
+    },
+    {
+      "name": "taskoutput: an abort while waiting is ignored",
+      "comment": "an abort while waiting rejects",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "if (abortController?.signal.aborted) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "taskoutput: a task that left state is reported as finished",
+      "comment": "a task that leaves state while waited on is timeout with no task",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "    if (!task) {\n      return null;\n    }",
+      "replace": "    if (!task) {\n      return { id: taskId, type: 'remote_agent', status: 'completed', description: '' } as unknown as TaskState;\n    }"
+    },
+    {
+      "name": "taskoutput: a task still pending at the deadline counts as done",
+      "comment": "a task still running at the timeout is timeout",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "if (completedTask.status === 'running' || completedTask.status === 'pending') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "taskoutput: a finished task reads as not_ready",
+      "comment": "a finished task is success and marked notified",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "      if (task.status !== 'running' && task.status !== 'pending') {\n        // Mark as notified",
+      "replace": "      if (false) {\n        // Mark as notified"
+    },
+    {
+      "name": "taskoutput: no progress is reported while waiting",
+      "comment": "blocking wait reports progress once",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "if (onProgress) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "taskoutput: the exit code is left out of the block",
+      "comment": "the block lists the exit code",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "if (data.task.exitCode !== undefined && data.task.exitCode !== null) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "taskoutput: the error is left out of the block",
+      "comment": "the block lists the error",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "parts.push(`<error>${data.task.error}</error>`);",
+      "replace": "void 0;"
+    },
+    {
+      "name": "taskoutput: block:false is not labelled",
+      "comment": "renderToolUseMessage says non-blocking",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "return 'non-blocking';",
+      "replace": "return '';"
+    },
+    {
+      "name": "taskoutput: an agent's line count is lost",
+      "comment": "verbose agent shows its line count",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "const lineCount = task.result ? countCharInString(task.result, \"\\n\") + 1 : 0;",
+      "replace": "const lineCount = 0;"
+    },
+    {
+      "name": "taskoutput: a remote agent's verbose output is hidden",
+      "comment": "a remote agent shows its output when verbose",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "t4 = task.output && verbose && <Box paddingLeft={4} marginTop={1}><Text>{task.output}</Text></Box>;",
+      "replace": "t4 = null;"
+    },
+    {
+      "name": "taskoutput: other task types show 50 chars",
+      "comment": "another task type shows the first 500 chars",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "task.output.slice(0, 500)",
+      "replace": "task.output.slice(0, 50)"
+    },
+    {
+      "name": "taskoutput: an unknown retrieval state reads as running",
+      "comment": "an agent in no known state says Task not ready",
+      "source": "src/tools/TaskOutputTool/TaskOutputTool.tsx",
+      "find": "<Text dimColor={true}>Task not ready</Text>",
+      "replace": "<Text dimColor={true}>Task is still running…</Text>"
+    },
+    {
+      "name": "pwsh: a 1 s sleep is blocked",
+      "comment": "sub-2 s sleeps are fine",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (secs < 2) return null;",
+      "replace": "if (secs < 1) return null;"
+    },
+    {
+      "name": "pwsh: what follows a sleep is not named",
+      "comment": "a sleep followed by more work names it",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "return rest ? `Start-Sleep ${secs} followed by: ${rest}` : `standalone Start-Sleep ${secs}`;",
+      "replace": "return `standalone Start-Sleep ${secs}`;"
+    },
+    {
+      "name": "pwsh: Write-Output stops being neutral",
+      "comment": "Get-Content; Write-Output stays a read",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "    if (PS_SEMANTIC_NEUTRAL_COMMANDS.has(canonical)) {\n      continue;\n    }",
+      "replace": "    if (false) {\n      continue;\n    }"
+    },
+    {
+      "name": "pwsh: a non-read cmdlet in the pipeline is ignored",
+      "comment": "a pipeline with Remove-Item is not a read",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (!isPartSearch && !isPartRead) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pwsh: Start-Sleep may be auto-backgrounded",
+      "comment": "sleep is never auto-backgrounded",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "return !DISALLOWED_AUTO_BACKGROUND_COMMANDS.includes(canonical);",
+      "replace": "return true;"
+    },
+    {
+      "name": "pwsh: the Windows sandbox policy is never violated",
+      "comment": "validateInput and call refuse under the strict Windows policy",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "return getPlatform() === 'windows' && SandboxManager.isSandboxEnabledInSettings() && !SandboxManager.areUnsandboxedCommandsAllowed();",
+      "replace": "return false;"
+    },
+    {
+      "name": "pwsh: the description no longer wins the summary",
+      "comment": "getToolUseSummary prefers the description",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "    if (description) {\n      return description;\n    }",
+      "replace": "    if (false) {\n      return description;\n    }"
+    },
+    {
+      "name": "pwsh: the tool description ignores the input",
+      "comment": "description returns the given description",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "return description || 'Run PowerShell command';",
+      "replace": "return 'Run PowerShell command';"
+    },
+    {
+      "name": "pwsh: a sub-agent may change the cwd",
+      "comment": "a sub-agent run may not change the cwd",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "preventCwdChanges: !isMainThread,",
+      "replace": "preventCwdChanges: false,"
+    },
+    {
+      "name": "pwsh: the shell gets a fixed 5 ms timeout",
+      "comment": "exec gets the default timeout",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "      timeout: timeoutMs,\n      onProgress(",
+      "replace": "      timeout: 5,\n      onProgress("
+    },
+    {
+      "name": "pwsh: a pre-spawn failure is not thrown as itself",
+      "comment": "a preSpawnError throws its message",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (result.preSpawnError) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pwsh: a failing command does not throw",
+      "comment": "a failing command throws a ShellError",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (interpretation.isError && !isInterrupt) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pwsh: spilled output is not pointed at",
+      "comment": "output past the inline limit points at the saved file",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "const persistedOutputPath = saved?.filepath;",
+      "replace": "const persistedOutputPath = undefined;"
+    },
+    {
+      "name": "pwsh: image output is not flagged",
+      "comment": "a data-URI image comes back flagged",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "let isImage = isImageOutput(stdout);",
+      "replace": "let isImage = false;"
+    },
+    {
+      "name": "pwsh: hint tags reach the model",
+      "comment": "hint tags are stripped",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "      stdout = extracted.stripped;\n",
+      "replace": "      void extracted;\n"
+    },
+    {
+      "name": "pwsh: a missing pwsh is silent",
+      "comment": "no pwsh: stderr says so",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "stderr: 'PowerShell is not available on this system.',",
+      "replace": "stderr: '',"
+    },
+    {
+      "name": "pwsh: an exec rejection is silent",
+      "comment": "exec rejecting is reported in stderr",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "stderr: `Failed to execute PowerShell command: ${getErrorMessage(e)}`,",
+      "replace": "stderr: '',"
+    },
+    {
+      "name": "pwsh: run_in_background runs in the foreground",
+      "comment": "run_in_background returns a task id at once",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (run_in_background === true && !isBackgroundTasksDisabled) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pwsh: a timeout never auto-backgrounds",
+      "comment": "a timeout moves an auto-backgroundable command to the background",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (shellCommand.onTimeout && shouldAutoBackground) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pwsh: an interrupt is not turned into backgrounding",
+      "comment": "an interrupt backgrounds the command (red after the command runs out, ~6 s)",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (abortController.signal.aborted && abortController.signal.reason === 'interrupt' && !interruptBackgroundingStarted) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pwsh: Ctrl+B is not noticed",
+      "comment": "Ctrl+B returns backgroundedByUser (red after the command runs out, ~6 s)",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "if (shellCommand.status === 'backgrounded') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pwsh: the foreground task is never registered",
+      "comment": "Ctrl+B finds a foreground task to background",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "foregroundTaskId = registerForeground({",
+      "replace": "foregroundTaskId = undefined && registerForeground({"
+    },
+    {
+      "name": "pwsh: progress loses its timeout",
+      "comment": "progress carries timeoutMs when the model set one",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "...(timeout ? {\n          timeoutMs\n        } : undefined)",
+      "replace": "...(undefined)"
+    },
+    {
+      "name": "pwsh: the foreground task is left registered",
+      "comment": "the foreground registration is gone after completion",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "unregisterForeground(foregroundTaskId, setAppState);",
+      "replace": "void 0;"
+    },
+    {
+      "name": "pwsh: call() drops the background task id",
+      "comment": "background runs return their task id",
+      "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
+      "find": "            backgroundTaskId: result.backgroundTaskId,\n            backgroundedByUser",
+      "replace": "            backgroundTaskId: undefined,\n            backgroundedByUser"
+    }
+  ]
+}
