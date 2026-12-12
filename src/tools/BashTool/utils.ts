@@ -10,7 +10,11 @@ import { getCwd } from 'src/shared/fs/cwd.js'
 import { pathInAllowedWorkingPath } from 'src/permissions/filePermissions.js'
 import { setCwd } from 'src/shared/proc/Shell.js'
 import { shouldMaintainProjectWorkingDir } from 'src/shared/envUtils.js'
-import { maybeResizeAndDownsampleImageBuffer } from 'src/terminal/image/imageResizer.js'
+import {
+  ImageResizeError,
+  maybeResizeAndDownsampleImageBuffer,
+} from 'src/terminal/image/imageResizer.js'
+import { logError } from 'src/shared/log.js'
 import { getMaxOutputLength } from 'src/platform/shell/outputLimits.js'
 import { countCharInString, plural } from 'src/shared/text/stringUtils.js'
 /**
@@ -104,7 +108,8 @@ const MAX_IMAGE_FILE_SIZE = 20 * 1024 * 1024
  * resolution and poisons many-image requests (CC-304).
  *
  * Returns the re-encoded data URI on success, or null if the source didn't
- * parse as a data URI (caller decides whether to flip isImage).
+ * parse as a data URI or holds no image the API can decode (caller decides
+ * whether to flip isImage).
  */
 export async function resizeShellImageOutput(
   stdout: string,
@@ -121,11 +126,16 @@ export async function resizeShellImageOutput(
   if (!parsed) return null
   const buf = Buffer.from(parsed.data, 'base64')
   const ext = parsed.mediaType.split('/')[1] || 'png'
-  const resized = await maybeResizeAndDownsampleImageBuffer(
-    buf,
-    buf.length,
-    ext,
-  )
+  let resized
+  try {
+    resized = await maybeResizeAndDownsampleImageBuffer(buf, buf.length, ext)
+  } catch (e) {
+    // Undecodable, truncated or unconvertible bytes: sent as text, never as
+    // an image block that would fail every later request.
+    if (!(e instanceof ImageResizeError)) throw e
+    logError(e)
+    return null
+  }
   return `data:image/${resized.mediaType};base64,${resized.buffer.toString('base64')}`
 }
 
@@ -188,5 +198,4 @@ export function resetCwdIfOutsideProject(
   }
   return false
 }
-
 

@@ -1,10 +1,14 @@
 import { randomBytes } from 'crypto'
 import { execa } from 'execa'
 import { basename, extname, isAbsolute, join } from 'path'
-import { getImageProcessor } from 'src/tools/FileReadTool/imageProcessor.js'
+import {
+  getImageProcessor,
+  type SharpInstance,
+} from 'src/tools/FileReadTool/imageProcessor.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { execFileNoThrowWithCwd } from 'src/shared/proc/execFileNoThrow.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
+import { decodeBmp, isBmp } from 'src/terminal/image/bmpDecode.js'
 import {
   detectImageFormatFromBase64,
   type ImageDimensions,
@@ -102,6 +106,25 @@ export type ImageWithDimensions = {
   dimensions?: ImageDimensions
 }
 
+// The processor seam types only `sharp(buffer)`; encoding decoded pixels
+// needs sharp's raw-input form as well.
+type RawInputSharp = (
+  input: Buffer,
+  options: { raw: { width: number; height: number; channels: 4 } },
+) => SharpInstance
+
+/**
+ * BMP is not supported by the API, and sharp/libvips cannot read it: decode
+ * it here and let sharp encode the pixels as PNG. This handles WSL2, where
+ * Windows copies images as BMP by default.
+ * @throws BmpDecodeError for a BMP the decoder does not support
+ */
+async function bmpToPng(bmp: Buffer): Promise<Buffer> {
+  const { width, height, rgba } = decodeBmp(bmp)
+  const sharp = (await getImageProcessor()) as unknown as RawInputSharp
+  return sharp(rgba, { raw: { width, height, channels: 4 } }).png().toBuffer()
+}
+
 /**
  * Check if clipboard contains an image without retrieving it.
  */
@@ -140,15 +163,8 @@ export async function getImageFromClipboard(): Promise<ImageWithDimensions | nul
     // Read the image and convert to base64
     let imageBuffer = getFsImplementation().readFileBytesSync(screenshotPath)
 
-    // BMP is not supported by the API — convert to PNG via Sharp.
-    // This handles WSL2 where Windows copies images as BMP by default.
-    if (
-      imageBuffer.length >= 2 &&
-      imageBuffer[0] === 0x42 &&
-      imageBuffer[1] === 0x4d
-    ) {
-      const sharp = await getImageProcessor()
-      imageBuffer = await sharp(imageBuffer).png().toBuffer()
+    if (isBmp(imageBuffer)) {
+      imageBuffer = await bmpToPng(imageBuffer)
     }
 
     // Resize if needed to stay under 5MB API limit
@@ -170,7 +186,9 @@ export async function getImageFromClipboard(): Promise<ImageWithDimensions | nul
       mediaType,
       dimensions: resized.dimensions,
     }
-  } catch {
+  } catch (e) {
+    // An unsupported BMP or bytes no decoder reads: the paste finds no image.
+    logError(e)
     return null
   }
 }
@@ -319,24 +337,25 @@ export async function tryReadImageFromPath(
     return null
   }
 
-  // BMP is not supported by the API — convert to PNG via Sharp.
-  if (
-    imageBuffer.length >= 2 &&
-    imageBuffer[0] === 0x42 &&
-    imageBuffer[1] === 0x4d
-  ) {
-    const sharp = await getImageProcessor()
-    imageBuffer = await sharp(imageBuffer).png().toBuffer()
+  let resized
+  try {
+    if (isBmp(imageBuffer)) {
+      imageBuffer = await bmpToPng(imageBuffer)
+    }
+    // Resize if needed to stay under 5MB API limit
+    // Extract extension from path for format hint
+    const ext = extname(imagePath).slice(1).toLowerCase() || 'png'
+    resized = await maybeResizeAndDownsampleImageBuffer(
+      imageBuffer,
+      imageBuffer.length,
+      ext,
+    )
+  } catch (e) {
+    // Not an image the API can take (an unsupported BMP, a text file named
+    // .png): the caller pastes the path as text instead.
+    logError(e)
+    return null
   }
-
-  // Resize if needed to stay under 5MB API limit
-  // Extract extension from path for format hint
-  const ext = extname(imagePath).slice(1).toLowerCase() || 'png'
-  const resized = await maybeResizeAndDownsampleImageBuffer(
-    imageBuffer,
-    imageBuffer.length,
-    ext,
-  )
   const base64Image = resized.buffer.toString('base64')
 
   // Detect format from the actual file contents using magic bytes

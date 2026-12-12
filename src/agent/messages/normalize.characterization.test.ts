@@ -392,7 +392,12 @@ describe('normalizeMessagesForAPI message-level passes', () => {
     const plain = user([image, text('look')])
     const err = createAssistantAPIErrorMessage({ content: getImageTooLargeErrorMessage() })
     const out = normalizeMessagesForAPI([plain, err])
-    expect(contentOf(out[0]!)).toEqual([image, text('look')])
+    // Not stripped: the image reaches the request-boundary guard, which sends
+    // its fake bytes (one 0x00) as text instead of an image the API rejects.
+    expect(contentOf(out[0]!)).toEqual([
+      text('[image could not be sent: the bytes labelled image/png are not a PNG, JPEG, GIF or WebP image]'),
+      text('look'),
+    ])
   })
 
   test('the final assistant loses its trailing thinking blocks', () => {

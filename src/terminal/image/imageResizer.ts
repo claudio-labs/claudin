@@ -21,6 +21,20 @@ import { logError } from 'src/shared/log.js'
 
 type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
 
+// The formats the API decodes (Base64ImageSource['media_type']), as sharp
+// names them. Anything else sharp can read (svg, tiff, heif/avif, …) is
+// converted to PNG; bytes it cannot read are refused, never passed on.
+const API_IMAGE_FORMATS: ReadonlySet<string> = new Set([
+  'png',
+  'jpeg',
+  'gif',
+  'webp',
+])
+
+// The processor seam types only what the resize ladder calls; the full
+// decode below needs sharp's `raw()` as well.
+type DecodableSharpInstance = SharpInstance & { raw?: () => SharpInstance }
+
 // Error type constants for analytics (numeric to comply with logEvent restrictions)
 const ERROR_TYPE_MODULE_LOAD = 1
 const ERROR_TYPE_PROCESSING = 2
@@ -162,30 +176,73 @@ interface CompressedImageResult {
   originalSize: number
 }
 
+function normalizeFormat(format: string): string {
+  return format === 'jpg' ? 'jpeg' : format
+}
+
+/**
+ * Decode every pixel, not only the header: a truncated PNG reports its
+ * dimensions from the IHDR and fails only here. The output is discarded.
+ */
+async function assertFullyDecodes(
+  sharp: SharpFunction,
+  imageBuffer: Buffer,
+): Promise<void> {
+  const decoder: DecodableSharpInstance = sharp(imageBuffer)
+  await (decoder.raw ? decoder.raw() : decoder).toBuffer()
+}
+
+/**
+ * The input as a format the API takes: png/jpeg/gif/webp unchanged, any
+ * other format sharp reads re-encoded as PNG (sharp rasterizes SVG and
+ * reads TIFF/AVIF, but the API rejects them).
+ */
+async function toApiFormat(
+  sharp: SharpFunction,
+  imageBuffer: Buffer,
+  format: string,
+): Promise<{ buffer: Buffer; format: string; converted: boolean }> {
+  if (API_IMAGE_FORMATS.has(format)) {
+    return { buffer: imageBuffer, format, converted: false }
+  }
+  logForDebugging(`Converting ${format} image to PNG`)
+  const buffer = await sharp(imageBuffer).png().toBuffer()
+  return { buffer, format: 'png', converted: true }
+}
+
 /**
  * Extracted from FileReadTool's readImage function
  * Resizes image buffer to meet size and dimension constraints
  */
 export async function maybeResizeAndDownsampleImageBuffer(
-  imageBuffer: Buffer,
-  originalSize: number,
+  inputBuffer: Buffer,
+  inputSize: number,
   ext: string,
 ): Promise<ResizeResult> {
-  if (imageBuffer.length === 0) {
+  if (inputBuffer.length === 0) {
     // Empty buffer would fall through the catch block below (sharp throws
     // "Unable to determine image format"), and the fallback's size check
     // `0 ≤ 5MB` would pass it through, yielding an empty base64 string
     // that the API rejects with `image cannot be empty`.
     throw new ImageResizeError('Image file is empty (0 bytes)')
   }
+  let imageBuffer = inputBuffer
+  let originalSize = inputSize
   try {
     const sharp = await getImageProcessor()
-    const image = sharp(imageBuffer)
-    const metadata = await image.metadata()
+    let metadata = await sharp(imageBuffer).metadata()
 
-    const mediaType = metadata.format ?? ext
-    // Normalize "jpg" to "jpeg" for media type compatibility
-    const normalizedMediaType = mediaType === 'jpg' ? 'jpeg' : mediaType
+    const apiImage = await toApiFormat(
+      sharp,
+      imageBuffer,
+      normalizeFormat(metadata.format ?? ext),
+    )
+    if (apiImage.converted) {
+      imageBuffer = apiImage.buffer
+      originalSize = imageBuffer.length
+      metadata = await sharp(imageBuffer).metadata()
+    }
+    const normalizedMediaType = apiImage.format
 
     // If dimensions aren't available from metadata
     if (!metadata.width || !metadata.height) {
@@ -214,6 +271,9 @@ export async function maybeResizeAndDownsampleImageBuffer(
       width <= IMAGE_MAX_WIDTH &&
       height <= IMAGE_MAX_HEIGHT
     ) {
+      // Only bytes passed on unchanged need the check: anything re-encoded
+      // below was decoded to be re-encoded.
+      if (!apiImage.converted) await assertFullyDecodes(sharp, imageBuffer)
       return {
         buffer: imageBuffer,
         mediaType: normalizedMediaType,
@@ -391,15 +451,17 @@ export async function maybeResizeAndDownsampleImageBuffer(
     // oversized-dimension guard below is moot (there's nothing we could do
     // about it anyway), and first-party APIs downscale >1568px server-side
     // without error. Pass the raw image through as long as it's under the
-    // hard 5MB base64 limit; only that limit truly rejects the request.
+    // hard 5MB base64 limit and its magic bytes name a format the API
+    // decodes. With a processor, a failure means sharp could not read the
+    // bytes, and the API would not either: they are refused, never passed on
+    // (one undecodable image block fails every later request).
     const processorUnavailable = error instanceof ImageProcessorUnavailableError
 
     // Detect actual format from magic bytes instead of trusting extension
-    const detected = detectImageFormatFromBuffer(imageBuffer)
-    const normalizedExt = detected.slice(6) // Remove 'image/' prefix
+    const detected = detectImageFormatFromBuffer(inputBuffer)
 
     // Calculate the base64 size (API limit is on base64-encoded length)
-    const base64Size = Math.ceil((originalSize * 4) / 3)
+    const base64Size = Math.ceil((inputSize * 4) / 3)
 
     // Size-under-5MB does not imply dimensions-under-cap. Don't return the
     // raw buffer if the PNG header says it's oversized — fall through to
@@ -408,31 +470,37 @@ export async function maybeResizeAndDownsampleImageBuffer(
     // blocking here would turn every oversized paste into a silent failure.
     const overDim =
       !processorUnavailable &&
-      imageBuffer.length >= 24 &&
-      imageBuffer[0] === 0x89 &&
-      imageBuffer[1] === 0x50 &&
-      imageBuffer[2] === 0x4e &&
-      imageBuffer[3] === 0x47 &&
-      (imageBuffer.readUInt32BE(16) > IMAGE_MAX_WIDTH ||
-        imageBuffer.readUInt32BE(20) > IMAGE_MAX_HEIGHT)
+      inputBuffer.length >= 24 &&
+      inputBuffer[0] === 0x89 &&
+      inputBuffer[1] === 0x50 &&
+      inputBuffer[2] === 0x4e &&
+      inputBuffer[3] === 0x47 &&
+      (inputBuffer.readUInt32BE(16) > IMAGE_MAX_WIDTH ||
+        inputBuffer.readUInt32BE(20) > IMAGE_MAX_HEIGHT)
+    const overLimit = base64Size > API_IMAGE_MAX_BASE64_SIZE
 
-    // If original image's base64 encoding is within API limit, allow it through uncompressed
-    if (base64Size <= API_IMAGE_MAX_BASE64_SIZE && !overDim) {
-      return { buffer: imageBuffer, mediaType: normalizedExt }
+    if (processorUnavailable && detected && !overLimit) {
+      return { buffer: inputBuffer, mediaType: detected.slice(6) }
     }
 
-    // Image is too large and we failed to compress it - fail with user-friendly error
+    // Fail with a user-friendly error
     throw new ImageResizeError(
       processorUnavailable
-        ? `Unable to process image (${formatFileSize(originalSize)} raw, ${formatFileSize(base64Size)} base64). ` +
+        ? detected
+          ? `Unable to process image (${formatFileSize(inputSize)} raw, ${formatFileSize(base64Size)} base64). ` +
             `No image processor is available in this build to compress it, and it exceeds the 5MB API limit. ` +
             `Please resize the image manually or use a smaller image.`
+          : `Unable to process image: it is not a PNG, JPEG, GIF or WebP image, and no image processor ` +
+            `is available in this build to convert it.`
         : overDim
           ? `Unable to resize image — dimensions exceed the ${IMAGE_MAX_WIDTH}x${IMAGE_MAX_HEIGHT}px limit and image processing failed. ` +
               `Please resize the image to reduce its pixel dimensions.`
-          : `Unable to resize image (${formatFileSize(originalSize)} raw, ${formatFileSize(base64Size)} base64). ` +
+          : overLimit
+            ? `Unable to resize image (${formatFileSize(inputSize)} raw, ${formatFileSize(base64Size)} base64). ` +
               `The image exceeds the 5MB API limit and compression failed. ` +
-              `Please resize the image manually or use a smaller image.`,
+              `Please resize the image manually or use a smaller image.`
+            : `Unable to read image (${errorMsg.split('\n')[0]}): it is not a PNG, JPEG, GIF or WebP image ` +
+              `the API can decode, or it is truncated or corrupt.`,
     )
   }
 }
@@ -512,11 +580,16 @@ export async function compressImageBuffer(
   try {
     const sharp = await getImageProcessor()
     const metadata = await sharp(imageBuffer).metadata()
-    const format = metadata.format || normalizedFallback
     const originalSize = imageBuffer.length
+    const apiImage = await toApiFormat(
+      sharp,
+      imageBuffer,
+      normalizeFormat(metadata.format || normalizedFallback),
+    )
+    const format = apiImage.format
 
     const context: ImageCompressionContext = {
-      imageBuffer,
+      imageBuffer: apiImage.buffer,
       metadata,
       format,
       maxBytes,
@@ -524,8 +597,8 @@ export async function compressImageBuffer(
     }
 
     // If image is already within size limit, return as-is without processing
-    if (originalSize <= maxBytes) {
-      return createCompressedImageResult(imageBuffer, format, originalSize)
+    if (apiImage.buffer.length <= maxBytes) {
+      return createCompressedImageResult(apiImage.buffer, format, originalSize)
     }
 
     // Try progressive resizing with format preservation
@@ -556,10 +629,12 @@ export async function compressImageBuffer(
     const errorType = classifyImageError(error)
     const errorMsg = errorMessage(error)
 
-    // If original image is within the requested limit, allow it through
-    if (imageBuffer.length <= maxBytes) {
-      // Detect actual format from magic bytes instead of trusting the provided media type
-      const detected = detectImageFormatFromBuffer(imageBuffer)
+    // Detect actual format from magic bytes instead of trusting the provided media type
+    const detected = detectImageFormatFromBuffer(imageBuffer)
+
+    // If original image is within the requested limit and is a format the
+    // API decodes, allow it through
+    if (detected && imageBuffer.length <= maxBytes) {
       return {
         base64: imageBuffer.toString('base64'),
         mediaType: detected,
@@ -569,8 +644,11 @@ export async function compressImageBuffer(
 
     // Image is too large and compression failed - throw error
     throw new ImageResizeError(
-      `Unable to compress image (${formatFileSize(imageBuffer.length)}) to fit within ${formatFileSize(maxBytes)}. ` +
-        `Please use a smaller image.`,
+      imageBuffer.length > maxBytes
+        ? `Unable to compress image (${formatFileSize(imageBuffer.length)}) to fit within ${formatFileSize(maxBytes)}. ` +
+          `Please use a smaller image.`
+        : `Unable to read image (${errorMsg.split('\n')[0]}): it is not a PNG, JPEG, GIF or WebP image ` +
+          `the API can decode.`,
     )
   }
 }
@@ -763,10 +841,13 @@ async function createUltraCompressedJPEG(
 /**
  * Detect image format from a buffer using magic bytes
  * @param buffer Buffer containing image data
- * @returns Media type string (e.g., 'image/png', 'image/jpeg') or 'image/png' as default
+ * @returns Media type string (e.g., 'image/png', 'image/jpeg'), or null when
+ *   the bytes are none of the four formats the API decodes
  */
-export function detectImageFormatFromBuffer(buffer: Buffer): ImageMediaType {
-  if (buffer.length < 4) return 'image/png' // default
+export function detectImageFormatFromBuffer(
+  buffer: Buffer,
+): ImageMediaType | null {
+  if (buffer.length < 4) return null
 
   // Check PNG signature
   if (
@@ -806,8 +887,7 @@ export function detectImageFormatFromBuffer(buffer: Buffer): ImageMediaType {
     }
   }
 
-  // Default to PNG if unknown
-  return 'image/png'
+  return null
 }
 
 /**
@@ -820,7 +900,9 @@ export function detectImageFormatFromBase64(
 ): ImageMediaType {
   try {
     const buffer = Buffer.from(base64Data, 'base64')
-    return detectImageFormatFromBuffer(buffer)
+    // A label, not a verdict: the request boundary (sanitizeImagesForAPI)
+    // turns bytes that are no API image into text.
+    return detectImageFormatFromBuffer(buffer) ?? 'image/png'
   } catch {
     // Default to PNG on any error
     return 'image/png'
