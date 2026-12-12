@@ -12,7 +12,7 @@
       "name": "S3: Turndown keeps script/style bodies",
       "comment": "Red: S3 RED.",
       "source": "src/tools/WebFetchTool/utils.ts",
-      "find": "return new Turndown().remove(['script', 'style', 'noscript', 'template'])",
+      "find": "return new Turndown().remove(['script', 'style', 'template'])",
       "replace": "return new Turndown()"
     },
     {
@@ -42,6 +42,20 @@
       "source": "src/tools/WebFetchTool/utils.ts",
       "find": "if (isBinaryBody(contentType, rawBuffer)) {",
       "replace": "if (isBinaryBody(contentType, rawBuffer) && bytes < 0) {"
+    },
+    {
+      "name": "R6: noscript is stripped again",
+      "comment": "Red: a <noscript> fallback reaches the markdown.",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "return new Turndown().remove(['script', 'style', 'template'])",
+      "replace": "return new Turndown().remove(['script', 'style', 'noscript', 'template'])"
+    },
+    {
+      "name": "R5: every non-text type is binary again",
+      "comment": "Red: UTF-8 text served as octet-stream, yaml, x-yaml, toml, x-sh, x-ndjson is passed on as text.",
+      "source": "src/tools/WebFetchTool/utils.ts",
+      "find": "  if (isKnownBinaryType(contentType)) return true",
+      "replace": "  if (!TEXT_MEDIA_TYPE_RE.test(contentType)) return true"
     }
   ]
 }

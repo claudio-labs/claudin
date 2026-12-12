@@ -6,10 +6,7 @@ import { AbortError } from 'src/shared/errors.js'
 import { getWebFetchUserAgent } from 'src/shared/http.js'
 import { logError } from 'src/shared/log.js'
 import { getAPIProvider } from 'src/providers/model/providers.js'
-import {
-  isBinaryContentType,
-  persistBinaryContent,
-} from 'src/mcp/mcpOutputStorage.js'
+import { persistBinaryContent } from 'src/mcp/mcpOutputStorage.js'
 import { getInitialSettings } from 'src/platform/settings/settings.js'
 import { asSystemPrompt } from 'src/agent/systemPromptType.js'
 import { ssrfGuardedLookup } from 'src/platform/lifecycleHooks/ssrfGuard.js'
@@ -100,7 +97,9 @@ function getTurndownService(): Promise<InstanceType<TurndownCtor>> {
     const Turndown = (m as unknown as { default: TurndownCtor }).default
     // Turndown keeps the text of every element it has no rule for, so a
     // script's or a stylesheet's body would reach the model as page text.
-    return new Turndown().remove(['script', 'style', 'noscript', 'template'])
+    // <noscript> stays: it is the fallback written for a client that runs no
+    // JavaScript, which is what this is.
+    return new Turndown().remove(['script', 'style', 'template'])
   }))
 }
 
@@ -149,6 +148,55 @@ export const REDIRECT_STATUS_TEXT: Readonly<Record<number, string>> = {
 export const MAX_MARKDOWN_LENGTH = 100_000
 
 const TEXT_MEDIA_TYPE_RE = /^\s*text\//i
+
+// Media types whose bytes are never page text. Anything else — yaml, toml,
+// x-sh, ndjson, a text file a CDN serves as octet-stream — is judged by its
+// bytes (isBinaryBody).
+const BINARY_TOP_LEVEL_RE = /^(?:image|audio|video|font)\//
+// image/svg+xml and the like are XML or JSON text whatever their top level.
+const STRUCTURED_TEXT_SUFFIX_RE = /\+(?:xml|json)$/
+// Office documents: Word/Excel/PowerPoint, OOXML and OpenDocument.
+const OFFICE_MEDIA_TYPE_RE =
+  /^application\/(?:msword|vnd\.ms-|vnd\.openxmlformats-officedocument\.|vnd\.oasis\.opendocument\.)/
+const BINARY_APPLICATION_TYPES: ReadonlySet<string> = new Set([
+  'application/pdf',
+  // archives and compressed files
+  'application/zip',
+  'application/gzip',
+  'application/x-gzip',
+  'application/x-tar',
+  'application/x-bzip2',
+  'application/x-xz',
+  'application/zstd',
+  'application/x-zstd',
+  'application/x-7z-compressed',
+  'application/x-rar-compressed',
+  'application/vnd.rar',
+  'application/x-compress',
+  'application/java-archive',
+  'application/vnd.android.package-archive',
+  'application/x-apple-diskimage',
+  'application/x-iso9660-image',
+  // executables and compiled code
+  'application/wasm',
+  'application/x-executable',
+  'application/x-msdownload',
+  'application/x-mach-binary',
+  'application/x-sharedlib',
+  'application/x-shockwave-flash',
+  // fonts under their legacy types
+  'application/font-woff',
+  'application/x-font-ttf',
+  'application/x-font-otf',
+  // binary data formats
+  'application/vnd.sqlite3',
+  'application/x-sqlite3',
+  'application/x-protobuf',
+  'application/protobuf',
+  'application/msgpack',
+  'application/x-msgpack',
+  'application/cbor',
+])
 
 export function isPreapprovedUrl(url: string): boolean {
   try {
@@ -370,13 +418,25 @@ function isRedirectInfo(
 }
 
 /**
- * A body that is not text: a binary content type, or bytes that are not UTF-8
- * under a type that does not declare text. A declared `text/*` body is decoded
- * as before, so a Latin-1 page still gets its summary.
+ * A body that is not text: a type known to be binary, or, under any other
+ * type that does not declare `text/*`, bytes that are not UTF-8 or hold a NUL.
+ * A declared `text/*` body is decoded as before, so a Latin-1 page still gets
+ * its summary.
  */
 function isBinaryBody(contentType: string, body: Buffer): boolean {
-  if (isBinaryContentType(contentType)) return true
-  return !TEXT_MEDIA_TYPE_RE.test(contentType) && !isUtf8(body)
+  if (isKnownBinaryType(contentType)) return true
+  if (TEXT_MEDIA_TYPE_RE.test(contentType)) return false
+  return body.includes(0) || !isUtf8(body)
+}
+
+function isKnownBinaryType(contentType: string): boolean {
+  const mt = (contentType.split(';')[0] ?? '').trim().toLowerCase()
+  if (STRUCTURED_TEXT_SUFFIX_RE.test(mt)) return false
+  return (
+    BINARY_TOP_LEVEL_RE.test(mt) ||
+    OFFICE_MEDIA_TYPE_RE.test(mt) ||
+    BINARY_APPLICATION_TYPES.has(mt)
+  )
 }
 
 export type FetchedContent = {
