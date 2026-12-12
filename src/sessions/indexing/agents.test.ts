@@ -1,0 +1,51 @@
+import { describe, expect, test } from 'bun:test'
+import { link, readdir, readFile, rm } from 'fs/promises'
+import { basename, dirname } from 'path'
+import { readAgentMetadata, writeAgentMetadata } from 'src/sessions/indexing/agents.js'
+import { getAgentTranscriptPath } from 'src/sessions/pure/paths.js'
+import { createAgentId } from 'src/shared/data/uuid.js'
+import type { AgentId } from 'src/shared/types/ids.js'
+
+// runAgent writes an agent's metadata without awaiting it, and a resume (or
+// runAgent.test's poll) may read it meanwhile: a rewrite must never show the
+// file empty, which a plain writeFile does between its truncate and its write.
+
+function metadataPath(agentId: AgentId): string {
+  return getAgentTranscriptPath(agentId).replace(/\.jsonl$/, '.meta.json')
+}
+
+describe('agent metadata sidecar', () => {
+  test('a rewrite replaces the file instead of truncating it in place', async () => {
+    const agentId = createAgentId()
+    const path = metadataPath(agentId)
+    const before = `${path}.before`
+    try {
+      await writeAgentMetadata(agentId, { agentType: 'Code' })
+      // A hard link keeps the inode it was made on: a file written in place
+      // shows it the new bytes, one replaced by a rename leaves it the old.
+      await link(path, before)
+      await writeAgentMetadata(agentId, { agentType: 'Code', toolFilter: 'async' })
+      expect(JSON.parse(await readFile(before, 'utf8'))).toEqual({ agentType: 'Code' })
+      expect(await readAgentMetadata(agentId)).toEqual({ agentType: 'Code', toolFilter: 'async' })
+    } finally {
+      await rm(before, { force: true })
+      await rm(path, { force: true })
+    }
+  })
+
+  test('two writes at once leave one whole file and no staging copy', async () => {
+    const agentId = createAgentId()
+    const path = metadataPath(agentId)
+    try {
+      await Promise.all([
+        writeAgentMetadata(agentId, { agentType: 'Code' }),
+        writeAgentMetadata(agentId, { agentType: 'Plan' }),
+      ])
+      const siblings = (await readdir(dirname(path))).filter(name => name.startsWith(basename(path)))
+      expect(siblings).toEqual([basename(path)])
+      expect(['Code', 'Plan']).toContain((await readAgentMetadata(agentId))?.agentType)
+    } finally {
+      await rm(path, { force: true })
+    }
+  })
+})
