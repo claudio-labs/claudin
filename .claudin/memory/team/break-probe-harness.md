@@ -53,6 +53,12 @@ The same hang comes from a test whose fake clock never moves (2026-11-30, `zaiOA
 sat 30 min on its third probe. Give fake sleeps a clock they advance, so a missed exit ends at the
 deadline and goes red.
 
+**Trap (2026-12-12): a mutation can allocate without end.** Deleting PowerShellTool's interrupt guard
+(`… && !interruptBackgroundingStarted`) makes the progress loop wake itself every turn, and the suite
+reached 41 GB until systemd-oomd killed the terminal tab three times, leaving `if (false)` in the
+source each time. break-probe now kills a suite past 8 GB RSS and counts it red (`killed: …`); after
+any OOM, `git diff` the probed source before running anything else.
+
 **Stale specs on main (2026-11-24).** Re-running the 11 specs that read the Codex catalog,
 effort and context files found 5 probes refused, all already stale on `main`:
 - `codexReasoningReplay` "KEEP: the render rebuilds a call without its backend id" (`normalize.ts`)

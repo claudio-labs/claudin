@@ -39,6 +39,7 @@
 // settled tree has.
 
 import { readFileSync, writeFileSync } from 'node:fs'
+import { totalmem } from 'node:os'
 
 type Probe = {
   name: string
@@ -63,6 +64,22 @@ const spec: Spec = JSON.parse(readFileSync(specPath, 'utf8'))
 const COUNTS_RE = /^\s*(\d+) pass$/gm
 const FAIL_RE = /^\s*(\d+) fail$/gm
 const lastCount = (re: RegExp, out: string): number => Number([...out.matchAll(re)].at(-1)?.[1] ?? 0)
+
+// A mutation can leave a loop that allocates without end. The PowerShell
+// interrupt-guard probe did on 2026-12-12: with the guard gone the progress
+// loop spins, `bun test` reached 41 GB, and systemd-oomd killed the whole
+// terminal — this script with it, so no restore ran and the mutation stayed in
+// the source, three times in one afternoon. The suite is killed here first, at
+// 8 GB or half the machine, whichever is lower, and the kill counts as red: a
+// run that cannot finish is not a pass.
+const MAX_RSS_KB = Math.min(8 * 1024 * 1024, Math.floor(totalmem() / 1024 / 2))
+const RSS_POLL_MS = 500
+
+/** The resident set of `pid` in KB, 0 once it has exited. `ps` answers on Linux and macOS alike. */
+function rssKb(pid: number): number {
+  const ps = Bun.spawnSync(['ps', '-o', 'rss=', '-p', String(pid)])
+  return Number(ps.stdout.toString().trim()) || 0
+}
 
 /** The mutation on disk right now, and the suite run judging it. */
 let inFlight: { path: string; original: string } | null = null
@@ -92,11 +109,19 @@ async function runSuite(): Promise<{ pass: number; fail: number; names: string[]
     stderr: 'pipe',
   })
   running = proc
+  let killedAtKb = 0
+  const watchdog = setInterval(() => {
+    const kb = rssKb(proc.pid)
+    if (kb <= MAX_RSS_KB) return
+    killedAtKb = kb
+    proc.kill('SIGKILL')
+  }, RSS_POLL_MS)
   const [stdout, stderr] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
     proc.exited,
   ])
+  clearInterval(watchdog)
   running = null
   const out = `${stdout}\n${stderr}`
   const names: string[] = []
@@ -104,9 +129,13 @@ async function runSuite(): Promise<{ pass: number; fail: number; names: string[]
     const m = /^\(fail\)\s+(.*?)(?:\s+\[[\d.]+ms\])?$/.exec(line.trim())
     if (m?.[1]) names.push(m[1])
   }
+  if (killedAtKb > 0) {
+    names.push(`killed: bun test reached ${Math.round(killedAtKb / 1024)} MB, over the ${Math.round(MAX_RSS_KB / 1024)} MB cap`)
+  }
+  const fail = lastCount(FAIL_RE, out)
   return {
     pass: lastCount(COUNTS_RE, out),
-    fail: lastCount(FAIL_RE, out),
+    fail: killedAtKb > 0 ? Math.max(1, fail) : fail,
     names,
   }
 }
