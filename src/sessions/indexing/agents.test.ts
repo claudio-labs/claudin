@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { link, readdir, readFile, rm } from 'fs/promises'
+import { link, mkdir, readdir, readFile, rm } from 'fs/promises'
 import { basename, dirname } from 'path'
 import { readAgentMetadata, writeAgentMetadata } from 'src/sessions/indexing/agents.js'
 import { getAgentTranscriptPath } from 'src/sessions/pure/paths.js'
@@ -43,9 +43,23 @@ describe('agent metadata sidecar', () => {
       ])
       const siblings = (await readdir(dirname(path))).filter(name => name.startsWith(basename(path)))
       expect(siblings).toEqual([basename(path)])
-      expect(['Code', 'Plan']).toContain((await readAgentMetadata(agentId))?.agentType)
+      expect(['Code', 'Plan']).toContain((await readAgentMetadata(agentId))?.agentType ?? 'none')
     } finally {
       await rm(path, { force: true })
+    }
+  })
+
+  test('a write that cannot land fails and takes its staging copy with it', async () => {
+    const agentId = createAgentId()
+    const path = metadataPath(agentId)
+    try {
+      // A directory where the file goes: the rename into place fails.
+      await mkdir(path, { recursive: true })
+      await expect(writeAgentMetadata(agentId, { agentType: 'Code' })).rejects.toThrow()
+      const siblings = (await readdir(dirname(path))).filter(name => name.startsWith(basename(path)))
+      expect(siblings).toEqual([basename(path)])
+    } finally {
+      await rm(path, { recursive: true, force: true })
     }
   })
 })

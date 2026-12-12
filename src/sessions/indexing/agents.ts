@@ -8,8 +8,9 @@
  * still-running CCR sessions on resume.
  */
 
+import { randomUUID } from 'crypto'
 import type { Dirent } from 'fs'
-import { mkdir, readdir, readFile, unlink, writeFile } from 'fs/promises'
+import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 import {
   getOriginalCwd,
@@ -65,7 +66,17 @@ export async function writeAgentMetadata(
 ): Promise<void> {
   const path = getAgentMetadataPath(agentId)
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, JSON.stringify(metadata))
+  // Staged beside it and renamed into place: runAgent does not await this
+  // write, and a reader landing between writeFile's truncate and its write
+  // would parse an empty file. Unique per write, as two for one agent overlap.
+  const staging = `${path}.${randomUUID()}.tmp`
+  try {
+    await writeFile(staging, JSON.stringify(metadata))
+    await rename(staging, path)
+  } catch (e) {
+    await rm(staging, { force: true })
+    throw e
+  }
 }
 
 export async function readAgentMetadata(
