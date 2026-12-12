@@ -124,7 +124,11 @@ function onlyGroup(messages: RenderableMessage[]): CollapsedReadSearchGroup {
 }
 
 afterEach(() => {
-  saveGlobalConfig(c => ({ ...c, collapseFileWritesEnabled: undefined }))
+  saveGlobalConfig(c => ({
+    ...c,
+    collapseEditTools: undefined,
+    collapseFileWritesEnabled: undefined,
+  }))
 })
 
 describe('progress updates', () => {
@@ -440,6 +444,78 @@ describe('write collapse', () => {
     const group = collapsed[0] as CollapsedReadSearchGroup
     expect(group.readCount).toBe(1)
     expect(group.writeFileStats).toBeUndefined()
+  })
+
+  test('collapseEditTools: [] restores the per-write blocks', () => {
+    saveGlobalConfig(c => ({ ...c, collapseEditTools: [] }))
+
+    const collapsed = collapse([
+      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
+      toolResult('r1', { file: {} }),
+      toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
+      toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [hunk(4, 1)] }),
+    ])
+
+    expect(collapsed.map(m => m.type)).toEqual([
+      'collapsed_read_search',
+      'assistant',
+      'user',
+    ])
+  })
+
+  test('a tool left out of collapseEditTools keeps its block between collapsed edits', () => {
+    saveGlobalConfig(c => ({ ...c, collapseEditTools: ['Edit'] }))
+    const patchText = [
+      '*** Begin Patch',
+      '*** Add File: /repo/new.ts',
+      '+x',
+      '*** End Patch',
+    ].join('\n')
+
+    const collapsed = collapse([
+      toolUse('e1', 'Edit', { file_path: '/repo/a.ts' }),
+      toolResult('e1', { filePath: '/repo/a.ts', structuredPatch: [hunk(2, 0)] }),
+      toolUse('p1', 'Patch', { patchText }),
+      toolResult('p1', {
+        files: [{ absPath: '/repo/new.ts', type: 'add', additions: 1, deletions: 0 }],
+      }),
+      toolUse('e2', 'Edit', { file_path: '/repo/b.ts' }),
+      toolResult('e2', { filePath: '/repo/b.ts', structuredPatch: [hunk(0, 3)] }),
+    ])
+
+    expect(collapsed.map(m => m.type)).toEqual([
+      'collapsed_read_search',
+      'assistant',
+      'user',
+      'collapsed_read_search',
+    ])
+    expect((collapsed[0] as CollapsedReadSearchGroup).writeFileStats).toEqual([
+      { path: '/repo/a.ts', kind: 'M', additions: 2, deletions: 0 },
+    ])
+    expect((collapsed[3] as CollapsedReadSearchGroup).writeFileStats).toEqual([
+      { path: '/repo/b.ts', kind: 'M', additions: 0, deletions: 3 },
+    ])
+  })
+
+  test('a tool named in collapseEditTools folds as before', () => {
+    saveGlobalConfig(c => ({ ...c, collapseEditTools: ['Patch'] }))
+    const patchText = [
+      '*** Begin Patch',
+      '*** Add File: /repo/new.ts',
+      '+x',
+      '*** End Patch',
+    ].join('\n')
+
+    const group = onlyGroup([
+      toolUse('p1', 'Patch', { patchText }),
+      toolResult('p1', {
+        files: [{ absPath: '/repo/new.ts', type: 'add', additions: 1, deletions: 0 }],
+      }),
+    ])
+
+    expect(group.writeFileStats).toEqual([
+      { path: '/repo/new.ts', kind: 'A', additions: 1, deletions: 0 },
+    ])
   })
 })
 
