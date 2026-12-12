@@ -10,8 +10,10 @@
  * RED tests assert the fixed behavior; the controls pass before and after.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 
-import type { Command } from 'src/commands/commands.js'
+import type { Command, PromptCommand } from 'src/commands/commands.js'
 import {
   clientTypes,
   connected,
@@ -25,8 +27,13 @@ import {
   mountConnections,
   needsAuth,
 } from 'src/mcp/__testutils__/mcpConnectionsHarness.js'
+import { connectSkillServer, skillCatalog, type SkillServer } from 'src/mcp/__testutils__/skillServers.js'
+import { connectToServer, ensureConnectedClient, getServerCacheKey } from 'src/mcp/client/connection.js'
+import { clearLoadedMcpSkills, listMcpSkillCommands } from 'src/mcp/mcpSkills.js'
 import type { ScopedMcpServerConfig } from 'src/mcp/types.js'
+import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
+import type { ToolUseContext } from 'src/tools/Tool.js'
 
 let installed: Fakes
 let ui: Harness | undefined
@@ -77,6 +84,15 @@ async function mountWithSkill(name: string) {
   return { sdk, config }
 }
 
+/** An http URL nothing listens on: the port was bound, then released. */
+async function downUrl(): Promise<string> {
+  const probe = createServer()
+  await new Promise<void>(resolve => probe.listen(0, '127.0.0.1', () => resolve()))
+  const { port } = probe.address() as AddressInfo
+  await new Promise<void>(resolve => probe.close(() => resolve()))
+  return `http://127.0.0.1:${port}/mcp`
+}
+
 describe('M5 — MCP skills when the reconnect gives up', () => {
   test('control: while the reconnect is pending, the skill stays listed', async () => {
     const { sdk, config } = await mountWithSkill('m5-pending')
@@ -95,6 +111,60 @@ describe('M5 — MCP skills when the reconnect gives up', () => {
     await ui!.until(s => clientTypes(s)['m5-failed'] === 'failed', 'failed')
     expect(commandNames(ui!.state())).toContain('m5-failed:notes')
   })
+
+  test('invoking the kept skill while the server is down says it is not connected, at once', async () => {
+    const name = 'm5-down'
+    const config = httpConfig(await downUrl(), 'dynamic')
+    const macroHost = globalThis as Record<string, unknown>
+    const savedMacro = macroHost.MACRO
+    macroHost.MACRO = { ...(savedMacro as Record<string, unknown> | undefined), VERSION: '0.0.0-test' }
+    _setSecureStorageForTesting({
+      name: 'memory',
+      read: () => ({}),
+      readAsync: async () => ({}),
+      update: () => ({ success: true }),
+      delete: () => true,
+    })
+    let server: SkillServer | undefined
+    try {
+      // A real skill command, listed from a live server and read through the
+      // real ensureConnectedClient, whose config points where nothing answers.
+      server = await connectSkillServer(
+        name,
+        'legacy',
+        await skillCatalog({ 'notes/SKILL.md': '---\nname: notes\ndescription: Team notes\n---\nRead the notes.' }),
+        { config },
+      )
+      const skills = await listMcpSkillCommands(server.connection, ensureConnectedClient)
+      expect(skills.map(c => c.name)).toEqual([`${name}:notes`])
+      const sdk = await mountConnected(name, config, { tools: [fakeTool(name, 'echo')], commands: skills })
+      installed.fakes.reconnect = [failed(name, config)]
+      sdk.onclose!()
+      await ui!.until(s => clientTypes(s)[name] === 'failed', 'failed')
+
+      const kept = ui!.state().mcp.commands.find(c => c.name === `${name}:notes`) as (Command & PromptCommand) | undefined
+      expect(kept).toBeDefined()
+      const started = Date.now()
+      const blocks = await kept!.getPromptForCommand('', {} as ToolUseContext)
+      // A load failure the user reads, not a hang or a raw SDK error.
+      expect(blocks).toEqual([
+        {
+          type: 'text',
+          text: `The skill "${name}:notes" could not be loaded from the MCP server "${name}": MCP server "${name}" is not connected`,
+        },
+      ])
+      expect(Date.now() - started).toBeLessThan(5_000)
+    } finally {
+      const cached = connectToServer.cache.get(getServerCacheKey(name, config)) as Promise<unknown> | undefined
+      connectToServer.cache.delete(getServerCacheKey(name, config))
+      await cached?.catch(() => undefined)
+      clearLoadedMcpSkills(name)
+      await server?.close()
+      _setSecureStorageForTesting(null)
+      if (savedMacro === undefined) delete macroHost.MACRO
+      else macroHost.MACRO = savedMacro
+    }
+  }, 15_000)
 
   test('M5 RED: after five reconnects that throw, the skill is still listed', async () => {
     const { sdk } = await mountWithSkill('m5-throws')

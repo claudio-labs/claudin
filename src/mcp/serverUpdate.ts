@@ -72,6 +72,11 @@ export function resolveUpdatedTools(
   return out
 }
 
+/** An MCP skill (`<server>:<skill>`, loadedFrom 'mcp'), as against an MCP prompt. */
+function isMcpSkill(command: Command): boolean {
+  return command.type === 'prompt' && command.loadedFrom === 'mcp'
+}
+
 /** One server's new state, with the lists that changed; an undefined list is kept as it is. */
 export type McpServerUpdate = MCPServerConnection & {
   tools?: Tool[]
@@ -83,8 +88,8 @@ export type McpServerUpdate = MCPServerConnection & {
  * AppState's mcp slice with `update` applied. When tools, commands, or
  * resources are undefined, the existing values are preserved. When type is
  * 'disabled', tools/commands/resources are cleared; 'failed' clears
- * commands/resources but KEEPS tools (prompt-cache stability — see
- * resolveUpdatedTools).
+ * prompts/resources but KEEPS tools (prompt-cache stability — see
+ * resolveUpdatedTools) and MCP skills.
  */
 export function applyServerUpdate(
   mcp: AppState['mcp'],
@@ -124,12 +129,20 @@ export function applyServerUpdate(
     rawTools,
   )
 
+  // A failed server keeps its skills, as it does while pending: they stay
+  // listed, and invoking one while the server is down says it is not
+  // connected. Its prompts go.
+  const keptOnFailure = (c: Command) =>
+    client.type === 'failed' &&
+    isMcpSkill(c) &&
+    !commands?.some(fresh => fresh.name === c.name)
   const updatedCommands =
     commands === undefined
       ? mcp.commands
       : [
-          ...reject(mcp.commands, c =>
-            commandBelongsToServer(c, client.name),
+          ...reject(
+            mcp.commands,
+            c => commandBelongsToServer(c, client.name) && !keptOnFailure(c),
           ),
           ...commands,
         ]

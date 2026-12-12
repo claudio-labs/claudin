@@ -210,7 +210,7 @@ describe('callMCPTool — results', () => {
 })
 
 describe('callMCPTool — isError results', () => {
-  test('throws McpToolCallError with the first text block and carries _meta', async () => {
+  test('throws McpToolCallError with every text block joined and carries _meta', async () => {
     const client = await serverWith(async () => ({
       isError: true,
       content: [{ type: 'text', text: 'boom: bad input' }, { type: 'text', text: 'second' }],
@@ -219,8 +219,8 @@ describe('callMCPTool — isError results', () => {
     const error = await callMCPTool({ client, tool: 'fail', args: {}, signal: signal() }).catch(e => e)
     expect(error).toBeInstanceOf(McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS)
     expect(error.name).toBe('McpToolCallError')
-    expect(error.message).toBe('boom: bad input')
-    expect(error.telemetryMessage).toBe('MCP tool [fixture] fail: boom: bad input')
+    expect(error.message).toBe('boom: bad input\nsecond')
+    expect(error.telemetryMessage).toBe('MCP tool [fixture] fail: boom: bad input\nsecond')
     expect(error.mcpMeta).toEqual({ _meta: { requestId: 'r-9' } })
   })
 

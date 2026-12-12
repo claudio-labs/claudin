@@ -155,11 +155,11 @@ describe('MCP prompt arguments', () => {
     })
   }
 
-  test('no arguments send the first one empty, as before', async () => {
+  test('no arguments leave the optional ones out', async () => {
     const { client, prompts } = await listServer('args-none', reviewPrompt)
     const [command] = await fetchCommandsForClient(client)
     await (command as unknown as PromptCommand).getPromptForCommand('')
-    expect(JSON.stringify(prompts)).toBe(JSON.stringify([{ name: 'review', arguments: { file: '' } }]))
+    expect(JSON.stringify(prompts)).toBe(JSON.stringify([{ name: 'review', arguments: {} }]))
   })
 })
 

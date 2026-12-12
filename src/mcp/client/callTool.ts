@@ -479,20 +479,21 @@ type RawToolResult = {
 /** Throws the McpToolCallError an `isError` result stands for. */
 export function throwIfToolError(result: RawToolResult, name: string, tool: string): void {
   if (!result.isError) return
-  let errorDetails = 'Unknown error'
-  if (Array.isArray(result.content) && result.content.length > 0) {
-    const firstContent: unknown = result.content[0]
-    if (
-      firstContent &&
-      typeof firstContent === 'object' &&
-      'text' in firstContent
-    ) {
-      errorDetails = String(firstContent.text)
-    }
-  } else if ('error' in result) {
-    // Fallback for legacy error format
-    errorDetails = String(result.error)
-  }
+  // Every text part, in order: a server may split its message over several,
+  // or put an image before it.
+  const texts = Array.isArray(result.content)
+    ? result.content.flatMap((part: unknown) =>
+      part && typeof part === 'object' && (part as { type?: unknown }).type === 'text' && 'text' in part
+        ? [String(part.text)]
+        : [],
+    )
+    : []
+  const errorDetails =
+    texts.length > 0
+      ? texts.join('\n')
+      : 'error' in result
+        ? String(result.error) // Fallback for legacy error format
+        : 'Unknown error'
   logMCPError(name, errorDetails)
   // Include server and tool name in telemetry for debugging, but keep
   // the human-readable message unchanged to avoid breaking error consumers

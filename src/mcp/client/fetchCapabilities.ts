@@ -5,7 +5,6 @@ import {
   SdkError,
   type Transport,
 } from '@modelcontextprotocol/client'
-import zipObject from 'lodash-es/zipObject.js'
 import pMap from 'p-map'
 import type { Command } from 'src/commands/commands.js'
 import {
@@ -22,6 +21,7 @@ import { count } from 'src/shared/data/array.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import {
   errorMessage,
+  MalformedCommandError,
   TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
 } from 'src/shared/errors.js'
 import { logMCPDebug, logMCPError } from 'src/shared/log.js'
@@ -428,6 +428,27 @@ export const fetchResourceTemplatesForClient = memoizeWithLRUExceptFailures(
   MCP_FETCH_CACHE_SIZE,
 )
 
+/**
+ * The `arguments` of a prompts/get, from the words typed after the command, in
+ * the order the prompt declares them. An argument left empty is left out, so
+ * a server applies its own default instead of reading ""; a required one left
+ * empty stops the command here with a usage line that names it.
+ */
+function bindPromptArguments(
+  commandName: string,
+  specs: ReadonlyArray<{ name: string; required: boolean }>,
+  words: readonly string[],
+): Record<string, string> {
+  const missing = specs.filter((spec, i) => spec.required && !words[i])
+  if (missing.length > 0) {
+    const usage = specs.map(spec => (spec.required ? `<${spec.name}>` : `[${spec.name}]`)).join(' ')
+    throw new MalformedCommandError(
+      `Missing required argument${missing.length > 1 ? 's' : ''} ${missing.map(spec => `"${spec.name}"`).join(', ')}. Usage: /${commandName} ${usage}`,
+    )
+  }
+  return Object.fromEntries(specs.flatMap((spec, i) => (words[i] ? [[spec.name, words[i]]] : [])))
+}
+
 export const fetchCommandsForClient = memoizeWithLRUExceptFailures(
   async (client: MCPServerConnection): Promise<Command[]> => {
     if (client.type !== 'connected') return []
@@ -457,9 +478,10 @@ export const fetchCommandsForClient = memoizeWithLRUExceptFailures(
           argSpecs.length > 0 && client.capabilities?.completions
             ? createPromptArgumentCompleter(client, prompt.name, ensureConnectedClient)
             : undefined
+        const commandName = 'mcp__' + normalizeNameForMCP(client.name) + '__' + prompt.name
         return {
           type: 'prompt' as const,
-          name: 'mcp__' + normalizeNameForMCP(client.name) + '__' + prompt.name,
+          name: commandName,
           description: prompt.description ?? '',
           hasUserSpecifiedDescription: !!prompt.description,
           contentLength: 0, // Dynamic MCP content
@@ -477,12 +499,12 @@ export const fetchCommandsForClient = memoizeWithLRUExceptFailures(
           ...(argumentValues && { argumentValues }),
           source: 'mcp',
           async getPromptForCommand(args: string) {
-            const argsArray = splitPromptArguments(args)
+            const promptArguments = bindPromptArguments(commandName, argSpecs, splitPromptArguments(args))
             try {
               const connectedClient = await ensureConnectedClient(client)
               const result = await connectedClient.client.getPrompt({
                 name: prompt.name,
-                arguments: zipObject(argNames, argsArray),
+                arguments: promptArguments,
               })
               const transformed = await Promise.all(
                 result.messages.map(message =>
