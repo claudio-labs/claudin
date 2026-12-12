@@ -159,6 +159,7 @@ class ShellCommandImpl implements ShellCommand {
    * The code #doKill resolved the result with — SIGTERM for a timeout,
    * SIGKILL for kill()/abort/size. The interrupted and timed-out labels come
    * from here, never from the exit code: a command may exit 137 or 143 itself.
+   * Only a kill that settled the exit code sets it.
    */
   #killedWith: number | null = null
   #maxOutputBytes: number
@@ -352,7 +353,8 @@ class ShellCommandImpl implements ShellCommand {
       code,
       stdout,
       stderr: this.taskOutput.getStderr(),
-      interrupted: this.#killedWith === SIGKILL,
+      // A size kill stopped a runaway writer, not the user: its stderr line says why.
+      interrupted: this.#killedWith === SIGKILL && !this.#killedForSize,
       backgroundTaskId: this.#backgroundTaskId,
     }
 
@@ -396,8 +398,13 @@ class ShellCommandImpl implements ShellCommand {
   }
 
   #doKill(code?: number, graceful = true): void {
-    this.#status = 'killed'
-    this.#killedWith = code ?? SIGKILL
+    const killCode = code ?? SIGKILL
+    // Once the exit code is settled the run ended on its own, and a kill() that
+    // lands then (a poll loop, killShellTasks, /clear) must not relabel it.
+    if (this.#exitCodeResolver) {
+      this.#status = 'killed'
+      this.#killedWith = killCode
+    }
     const child = this.#childProcess
     const pid = child.pid
     const shellRunning = () => child.exitCode === null && child.signalCode === null
@@ -419,7 +426,7 @@ class ShellCommandImpl implements ShellCommand {
       }, killGraceMs)
       escalate.unref()
     }
-    this.#resolveExitCode(this.#killedWith)
+    this.#resolveExitCode(killCode)
   }
 
   kill(): void {

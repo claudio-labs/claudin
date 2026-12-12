@@ -400,16 +400,21 @@ export const BashTool = buildTool({
         // error is the page of the whole saved output instead, whose pointer
         // names the file's line count, so the end of a long failing run —
         // where the failure usually is — is one Read away.
+        // ShellCommand's own line ("Command timed out after …", "Command killed:
+        // output file exceeded …") is the only place a run it stopped says why;
+        // the merged output never holds it, so it leads, as PowerShell's does.
+        const stopNote = result.stderr && !(result.stdout || '').includes(result.stderr) ? result.stderr : '';
         const saved = await saveSpilledRun(result);
         const failedOutput = saved
           ? safeAnnotateStderrWithSandboxFailures(input.command, pageFailedShellRun(saved, {
               code: result.code,
               interrupted: result.interrupted,
-              others: safeAnnotateStderrWithSandboxFailures(input.command, '')
+              others: [stopNote, safeAnnotateStderrWithSandboxFailures(input.command, '')].filter(Boolean).join('\n')
             }))
           : safeAnnotateStderrWithSandboxFailures(input.command, result.stdout || '');
+        const stoppedOutput = stopNote ? `${stopNote}\n${failedOutput}` : failedOutput;
         // A failed run can still have left a server running (`sh start.sh && curl …`).
-        const errorOutput = result.leftoverNote ? `${failedOutput}\n${result.leftoverNote}` : failedOutput;
+        const errorOutput = result.leftoverNote ? `${stoppedOutput}\n${result.leftoverNote}` : stoppedOutput;
         throw new ShellError('', errorOutput, result.code, result.interrupted);
       }
       wasInterrupted = result.interrupted;

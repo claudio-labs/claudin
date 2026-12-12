@@ -6,7 +6,8 @@
     "src/tools/TaskOutputTool/TaskOutputTool.runningTail.test.ts",
     "src/shared/proc/ShellCommand.test.ts",
     "src/tools/TaskOutputTool/TaskOutputTool.test.ts",
-    "src/tools/TaskOutputTool/TaskOutputTool.cover.test.tsx"
+    "src/tools/TaskOutputTool/TaskOutputTool.cover.test.tsx",
+    "src/tools/BashTool/BashTool.sizeKill.test.ts"
   ],
   "source": "src/shared/proc/ShellCommand.ts",
   "probes": [
@@ -28,8 +29,8 @@
       "name": "S2: interrupted read off the exit code",
       "comment": "Red: S2 RED a command that itself exits 137 is not \"interrupted\".",
       "source": "src/shared/proc/ShellCommand.ts",
-      "find": "interrupted: this.#killedWith === SIGKILL,",
-      "replace": "interrupted: code === SIGKILL,"
+      "find": "interrupted: this.#killedWith === SIGKILL && !this.#killedForSize,",
+      "replace": "interrupted: code === SIGKILL && !this.#killedForSize,"
     },
     {
       "name": "S2: \"timed out\" read off the exit code",
@@ -65,6 +66,27 @@
       "source": "src/tools/PowerShellTool/PowerShellTool.tsx",
       "find": "const timeoutMs = resolveShellTimeout(timeout, getDefaultTimeoutMs(), getMaxTimeoutMs());",
       "replace": "const timeoutMs = Math.min(timeout || getDefaultTimeoutMs(), getMaxTimeoutMs()) + 0 * resolveShellTimeout(1, 1, 1);"
+    },
+    {
+      "name": "B4: a kill() after the exit relabels the run",
+      "comment": "Records the kill even once the exit code is settled. Red: kill() after the shell exited on its own does not report the run as interrupted.",
+      "source": "src/shared/proc/ShellCommand.ts",
+      "find": "    if (this.#exitCodeResolver) {\n      this.#status = 'killed'\n      this.#killedWith = killCode\n    }",
+      "replace": "    {\n      this.#status = 'killed'\n      this.#killedWith = killCode\n    }"
+    },
+    {
+      "name": "R3: a size kill reads as an interrupt",
+      "comment": "Red: a foreground command stopped for its output size exits 137, says why, and is not interrupted.",
+      "source": "src/shared/proc/ShellCommand.ts",
+      "find": "interrupted: this.#killedWith === SIGKILL && !this.#killedForSize,",
+      "replace": "interrupted: this.#killedWith === SIGKILL,"
+    },
+    {
+      "name": "R3: Bash drops ShellCommand's stop line",
+      "comment": "Red: BashTool.sizeKill.test.ts, the size-kill and timeout failures.",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "const stoppedOutput = stopNote ? `${stopNote}\\n${failedOutput}` : failedOutput;",
+      "replace": "const stoppedOutput = failedOutput;"
     }
   ]
 }

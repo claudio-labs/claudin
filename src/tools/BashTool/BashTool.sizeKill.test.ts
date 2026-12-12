@@ -1,7 +1,8 @@
 // R3 of the 2026-12-12 review: ShellCommand's foreground size watchdog stops
 // a command whose output file passes the cap, and puts the reason on stderr
 // ("Command killed: output file exceeded …"). Bash builds its failure from the
-// merged stdout alone, so the model saw a bare "Exit code 137" and never why.
+// merged stdout alone, so the model saw a bare "Exit code 137" and never why;
+// a timeout's "Command timed out after …" line was dropped the same way.
 // Shell.exec is a spy (no mock.module) answering the result ShellCommand gives
 // such a run; everything after it in BashTool.call runs for real.
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test'
@@ -87,4 +88,17 @@ test('control: an ordinary failing command fails with its exit code and its own 
   execEndsWith({ code: 2, stdout: 'ls: cannot access nope\n', stderr: '', interrupted: false })
   const text = await failureText('ls nope')
   expect(text).toBe('Exit code 2\nls: cannot access nope')
+})
+
+test('a command stopped at its timeout fails with the timeout line ahead of its output', async () => {
+  execEndsWith({ code: 143, stdout: 'partial\n', stderr: 'Command timed out after 2m 0s', interrupted: false })
+  const text = await failureText('sleep 999')
+  expect(text).toBe('Exit code 143\nCommand timed out after 2m 0s\npartial')
+})
+
+test('a stop line the output already holds is not repeated', async () => {
+  const line = 'Command killed: output file exceeded 5GB'
+  execEndsWith({ code: 137, stdout: `row 1\n${line}\n`, stderr: line, interrupted: false })
+  const text = await failureText('yes')
+  expect(text.split(line)).toHaveLength(2)
 })
