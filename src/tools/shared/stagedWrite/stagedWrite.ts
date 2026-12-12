@@ -64,6 +64,9 @@ export type StagedChange = {
   // (readFileSyncForWrite).
   encoding: string
   endings: LineEndingType
+  // The old file's text before CRLF normalization: a file with both endings
+  // keeps each untouched line's own (writeTextContent). Absent for an add.
+  rawOld?: string
   additions: number
   deletions: number
   structuredPatch: StructuredPatchHunk[]
@@ -89,6 +92,8 @@ export type FileForStaging = {
   fileExists: boolean
   encoding: string
   endings: LineEndingType
+  /** The text before CRLF normalization; absent when the file does not exist. */
+  raw?: string
 }
 
 /**
@@ -111,7 +116,7 @@ export function readFileAsIs(absPath: string): FileForStaging {
 }
 
 function stagingRead(
-  read: () => { content: string; encoding: string; lineEndings: LineEndingType },
+  read: () => { content: string; encoding: string; lineEndings: LineEndingType; raw: string },
 ): FileForStaging {
   try {
     const meta = read()
@@ -120,6 +125,7 @@ function stagingRead(
       fileExists: true,
       encoding: meta.encoding,
       endings: meta.lineEndings,
+      raw: meta.raw,
     }
   } catch (e) {
     if (isENOENT(e)) {
@@ -176,6 +182,7 @@ export function stageContentReplacement(
     newContent,
     encoding: current.encoding,
     endings: current.endings,
+    rawOld: current.raw,
     ...countAddDel(structuredPatch),
     structuredPatch,
   }
@@ -218,6 +225,7 @@ export function writeChange(change: StagedChange): void {
         change.newContent,
         change.encoding,
         change.endings,
+        change.rawOld,
       )
       break
     case 'move':
@@ -231,6 +239,7 @@ export function writeChange(change: StagedChange): void {
         change.newContent,
         change.encoding,
         change.endings,
+        change.rawOld,
       )
       fs.unlinkSync(change.absPath)
       break
@@ -256,6 +265,7 @@ export function rollbackChange(change: StagedChange): void {
             change.oldContent,
             change.encoding,
             change.endings,
+            change.rawOld,
           )
         }
         break
@@ -270,6 +280,7 @@ export function rollbackChange(change: StagedChange): void {
             change.oldContent,
             change.encoding,
             change.endings,
+            change.rawOld,
           )
         }
         if (change.movePath && fs.existsSync(change.movePath)) {

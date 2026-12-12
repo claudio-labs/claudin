@@ -54,6 +54,7 @@ import {
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { getPatchFromContents } from 'src/vcs/git/diff.js'
+import { stripBOM } from 'src/shared/data/jsonRead.js'
 import { NonUtf8FileError } from 'src/shared/errors.js'
 import { getFileModificationTime } from 'src/shared/fs/file.js'
 import type { FileStateCache } from 'src/shared/fs/fileStateCache.js'
@@ -583,11 +584,26 @@ function patchedText(path: string, hunk: Hunk): string | null {
   if (hunk.type === 'add') return addContent(hunk)
   if (hunk.type === 'delete') return null
   try {
-    const { text, outcomes } = applySections(path, [hunk.chunks], readFileForStaging(path).content)
+    const { text, outcomes } = applyToText(path, [hunk.chunks], readFileForStaging(path).content)
     return outcomes.flat().some(o => o.kind === 'failed') ? null : text
   } catch {
     return null
   }
+}
+
+/**
+ * applySections over a file's text, around its UTF-8 BOM: the hunks are
+ * matched without it (a `-first` line of a BOM file would otherwise replace
+ * the BOM along with it) and it is put back on the result.
+ */
+function applyToText(
+  path: string,
+  sections: Parameters<typeof applySections>[1],
+  content: string,
+): ReturnType<typeof applySections> {
+  const body = stripBOM(content)
+  const result = applySections(path, sections, body)
+  return body === content ? result : { ...result, text: `\uFEFF${result.text}` }
 }
 
 /** What staging one file produced: its change, if any, and the reports of its hunks. */
@@ -648,6 +664,7 @@ function stageFile(group: FileGroup): StagedFile {
         newContent: '',
         encoding: current.encoding,
         endings: current.endings,
+        rawOld: current.raw,
         ...countAddDel(structuredPatch),
         structuredPatch,
       },
@@ -660,7 +677,7 @@ function stageFile(group: FileGroup): StagedFile {
   // A pure rename has no section to apply: the file is renamed, never rewritten.
   const { text, outcomes } = pureMove
     ? { text: current.content, outcomes: [] }
-    : applySections(
+    : applyToText(
         absPath,
         group.hunks.map(h => (h.type === 'update' ? h.chunks : [])),
         current.content,
@@ -693,6 +710,7 @@ function stageFile(group: FileGroup): StagedFile {
       newContent: text,
       encoding: current.encoding,
       endings: current.endings,
+      rawOld: current.raw,
       ...countAddDel(structuredPatch),
       structuredPatch,
     },

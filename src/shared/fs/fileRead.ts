@@ -83,6 +83,8 @@ export function readFileSyncWithMetadata(filePath: string): {
   content: string
   encoding: BufferEncoding
   lineEndings: LineEndingType
+  /** The text before CRLF normalization, for restoreLineEndings (lineEndings.ts). */
+  raw: string
 } {
   const fs = getFsImplementation()
   const { resolvedPath, isSymlink } = safeResolvePath(fs, filePath)
@@ -101,6 +103,7 @@ export function readFileSyncWithMetadata(filePath: string): {
     content: raw.replaceAll('\r\n', '\n'),
     encoding,
     lineEndings,
+    raw,
   }
 }
 
@@ -170,6 +173,7 @@ export function readFileSyncForWrite(
   content: string
   encoding: string
   lineEndings: LineEndingType
+  raw: string
 } {
   const fs = getFsImplementation()
   const { resolvedPath, isSymlink } = safeResolvePath(fs, filePath)
@@ -194,5 +198,6 @@ export function readFileSyncForWrite(
     content: text.replaceAll('\r\n', '\n'),
     encoding,
     lineEndings: detectLineEndingsForString(text.slice(0, 4096)),
+    raw: text,
   }
 }

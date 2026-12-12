@@ -113,6 +113,8 @@ type OutputSchema = ReturnType<typeof outputSchema>
 export type Output = z.infer<OutputSchema>
 export type FileWriteToolInput = InputSchema
 
+const BOM = '\uFEFF'
+
 const RESUBMIT = 'resubmit the Write if it still applies'
 // The same Write again would erase the change the refusal is showing.
 const MERGE = 'it changed since you read it, so merge your change into it before writing again'
@@ -434,7 +436,10 @@ export const FileWriteTool = buildTool({
     // the old file's line endings (or sampled the repo via ripgrep for new
     // files), which silently corrupted e.g. bash scripts with \r on Linux when
     // overwriting a CRLF file or when binaries in cwd poisoned the repo sample.
-    writeTextContent(fullFilePath, content, enc, 'LF')
+    // A file that opened with a BOM keeps it: the model's content never shows
+    // one (Read drops it), so writing it as sent would strip the file's.
+    const keepBom = oldContent?.startsWith(BOM) === true && !content.startsWith(BOM)
+    writeTextContent(fullFilePath, keepBom ? BOM + content : content, enc, 'LF')
     await fileHistoryRecordWrite(updateFileHistoryState, fullFilePath)
 
     // Notify LSP servers about file modification (didChange) and save (didSave)

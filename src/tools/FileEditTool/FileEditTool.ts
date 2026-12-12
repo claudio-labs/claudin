@@ -435,35 +435,31 @@ export const FileEditTool = buildTool({
       }
     }
 
+    // The file as call() will write it: the same replacement, the quote style
+    // call() preserves, the trailing newline a deletion takes along. Both
+    // checks below judge this file — a String.replace simulation expanded `$&`
+    // in new_string, which call() writes literally.
+    const edited = applyEditToFile(
+      file,
+      actualOldString,
+      fuzzyMatched
+        ? effectiveNewString
+        : preserveQuoteStyle(old_string, actualOldString, new_string),
+      replace_all,
+    )
+
     // Additional validation for Claude settings files
     const settingsValidationResult = validateInputForSettingsFileEdit(
       fullFilePath,
       file,
-      () => {
-        // Simulate the edit to get the final content using the exact same logic as the tool
-        return replace_all
-          ? file.replaceAll(actualOldString, effectiveNewString)
-          : file.replace(actualOldString, effectiveNewString)
-      },
+      () => edited,
     )
 
     if (settingsValidationResult !== null) {
       return settingsValidationResult
     }
 
-    // The file as call() will write it: the same replacement, the quote style
-    // call() preserves, the trailing newline a deletion takes along
-    const verdict = memoryFormatVerdict(
-      fullFilePath,
-      applyEditToFile(
-        file,
-        actualOldString,
-        fuzzyMatched
-          ? effectiveNewString
-          : preserveQuoteStyle(old_string, actualOldString, new_string),
-        replace_all,
-      ),
-    )
+    const verdict = memoryFormatVerdict(fullFilePath, edited)
     if (!verdict.result) {
       return verdict
     }
@@ -577,6 +573,7 @@ export const FileEditTool = buildTool({
       fileExists,
       encoding,
       lineEndings: endings,
+      raw,
     } = readFileForEdit(absoluteFilePath, readEncoding)
 
     // A file never read: the check validateInput made, against the bytes
@@ -637,7 +634,7 @@ export const FileEditTool = buildTool({
     })
 
     // 5. Write to disk
-    writeTextContent(absoluteFilePath, updatedFile, encoding, endings)
+    writeTextContent(absoluteFilePath, updatedFile, encoding, endings, raw)
     await fileHistoryRecordWrite(updateFileHistoryState, absoluteFilePath)
 
     // Notify LSP servers about file modification (didChange) and save (didSave)
@@ -747,6 +744,8 @@ function readFileForEdit(absoluteFilePath: string, readEncoding?: string): {
   fileExists: boolean
   encoding: string
   lineEndings: LineEndingType
+  /** The text before CRLF normalization; undefined for a file not there yet. */
+  raw?: string
 } {
   try {
     // eslint-disable-next-line custom-rules/no-sync-fs
@@ -756,6 +755,7 @@ function readFileForEdit(absoluteFilePath: string, readEncoding?: string): {
       fileExists: true,
       encoding: meta.encoding,
       lineEndings: meta.lineEndings,
+      raw: meta.raw,
     }
   } catch (e) {
     if (isENOENT(e)) {

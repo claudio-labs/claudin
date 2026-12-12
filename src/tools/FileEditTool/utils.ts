@@ -361,9 +361,12 @@ export function applyEditToFile(
   const stripTrailingNewline =
     !oldString.endsWith('\n') && originalContent.includes(oldString + '\n')
 
-  return stripTrailingNewline
-    ? f(originalContent, oldString + '\n', newString)
-    : f(originalContent, oldString, newString)
+  if (!stripTrailingNewline) return f(originalContent, oldString, newString)
+  const stripped = f(originalContent, oldString + '\n', newString)
+  // replace_all deletes every match: a whole-line match takes its newline
+  // along, and one mid-line (no newline after it) goes too — the tool says
+  // "All occurrences were successfully replaced".
+  return replaceAll ? f(stripped, oldString, newString) : stripped
 }
 
 /**

@@ -1,9 +1,9 @@
 // Pure port of opencode's Codex `apply_patch` envelope parser + applier
 // (packages/opencode/src/patch/index.ts), de-Effected for Claudin's Node
 // runtime. Differences from the source, on purpose:
-//   - BOM-free: callers read/write through Claudin's encoding+lineEnding utils
-//     (src/shared/fs/fileRead.ts / writeTextContent), so this module operates on
-//     plain LF-normalized text and never touches a BOM.
+//   - Plain text only: this module operates on LF-normalized text. A UTF-8
+//     BOM is applyPatch.ts's to strip before applySections and put back after;
+//     encodings and line endings are fileRead.ts's and writeTextContent's.
 //   - No `generateUnifiedDiff` (opencode's is a naive placeholder and unused
 //     for display) — the tool computes diffs via src/vcs/git/diff.ts.
 //   - No `maybeParseApplyPatch` (Bash-invocation detection) — out of scope.
@@ -789,11 +789,12 @@ function applyReplacements(lines: string[], replacements: Replacement[]): string
 }
 
 /**
- * Applies the Update sections of one file to its original text (LF-normalized,
- * no BOM). Every section is matched against the ORIGINAL text with a cursor of
+ * Applies the Update sections of one file to its original text (LF-normalized;
+ * applyPatch.ts strips a BOM before it). Every section is matched against the ORIGINAL text with a cursor of
  * its own, and every chunk is decided on its own: applied, already applied, or
  * failed with the reason — a chunk that fails no longer stops the ones after
- * it. `text` carries every applied chunk, with a trailing newline.
+ * it. `text` carries every applied chunk, ending in a newline when the
+ * original did (or was empty).
  *
  * Until 2026-09-29 the first chunk that did not match threw and the whole
  * patch was refused, so the model re-sent every hunk to fix one (603k chars
@@ -870,8 +871,10 @@ export function applySections(
 
   const newLines = applyReplacements(originalLines, kept.map(k => k.replacement))
 
-  // Ensure a trailing newline (last element becomes '').
-  if (newLines.length === 0 || newLines[newLines.length - 1] !== '') {
+  // A trailing newline only where the original had one (or was empty): a
+  // patch of `a\nb` changes its lines, not the end of the file.
+  const endsWithNewline = originalText === '' || originalText.endsWith('\n')
+  if (endsWithNewline && (newLines.length === 0 || newLines[newLines.length - 1] !== '')) {
     newLines.push('')
   }
 
