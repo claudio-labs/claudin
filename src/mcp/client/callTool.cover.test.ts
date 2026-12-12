@@ -23,6 +23,7 @@ import {
 import { connectToServer, getServerCacheKey } from 'src/mcp/client/connection.js'
 import {
   McpAuthError,
+  McpRequestInterruptedError,
   McpSessionExpiredError,
   McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
 } from 'src/mcp/client/errors.js'
@@ -209,7 +210,7 @@ describe('callMCPTool — results', () => {
 })
 
 describe('callMCPTool — isError results', () => {
-  test('throws McpToolCallError with the first text block and carries _meta', async () => {
+  test('throws McpToolCallError with every text block joined and carries _meta', async () => {
     const client = await serverWith(async () => ({
       isError: true,
       content: [{ type: 'text', text: 'boom: bad input' }, { type: 'text', text: 'second' }],
@@ -218,8 +219,8 @@ describe('callMCPTool — isError results', () => {
     const error = await callMCPTool({ client, tool: 'fail', args: {}, signal: signal() }).catch(e => e)
     expect(error).toBeInstanceOf(McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS)
     expect(error.name).toBe('McpToolCallError')
-    expect(error.message).toBe('boom: bad input')
-    expect(error.telemetryMessage).toBe('MCP tool [fixture] fail: boom: bad input')
+    expect(error.message).toBe('boom: bad input\nsecond')
+    expect(error.telemetryMessage).toBe('MCP tool [fixture] fail: boom: bad input\nsecond')
     expect(error.mcpMeta).toEqual({ _meta: { requestId: 'r-9' } })
   })
 
@@ -314,13 +315,16 @@ describe('callMCPTool — protocol and transport errors', () => {
     await expect(callMCPTool({ client, tool: 't', args: {}, signal: signal() })).rejects.toBe(original)
   })
 
-  test('"Connection closed" on HTTP is treated as an expired session', async () => {
+  test('"Connection closed" on HTTP clears the cache and is not retried', async () => {
     const seeded = seedConnection('closed', HTTP)
     const client = fakeServer(async () => {
       throw new SdkError(SdkErrorCode.ConnectionClosed, 'Connection closed')
     }, HTTP, 'closed')
-    await expect(callMCPTool({ client, tool: 't', args: {}, signal: signal() })).rejects.toBeInstanceOf(
-      McpSessionExpiredError,
+    // The call may have run, so it fails as interrupted, not as an expiry to retry.
+    const error = await callMCPTool({ client, tool: 't', args: {}, signal: signal() }).catch(e => e)
+    expect(error).toBeInstanceOf(McpRequestInterruptedError)
+    expect(error.message).toBe(
+      'MCP tool "t" on "closed" was interrupted when the connection dropped. It may already have run, and Claudin did not repeat it. Check before calling it again.',
     )
     expect(seeded.cleaned()).toBe(1)
   })

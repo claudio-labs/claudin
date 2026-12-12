@@ -55,6 +55,19 @@ reproduce an ordering leak. This memory keeps what that section does not.
   `refresh.test.ts`, 12-09). The fix: a fresh instance via a query specifier
   (`'…/hooksConfigSnapshot.js?x'`, as `foreignConfig/hooks.test.ts` does), swapped in with
   `mock.module(spec, () => ({ ...fresh }))` for the case and the prior snapshot put back after.
+- **Two `mock.module` leakers found 2026-12-12:** `imageResizer.test.ts` swapped the image
+  processor for one that throws, for the rest of the run — a later suite got `ImageResizeError` on a
+  real PNG, and once the resizer refused on a processor failure it turned `PowerShellTool.cover`'s
+  data-URI test red only when run after it. Fixed on branch `fix/opencode-tools-mcp-2026-12`
+  (`781068a9`): a restorable `spyOn`, and the image suites call `useRealImageProcessor()`
+  (`src/terminal/image/__testutils__/imageFixtures.ts`). Still open: `applyPromptFallback.test.ts:12`
+  mocks the `providers/shims/claude` module and never restores it (left out of that round by the
+  user); it also skews coverage of `WebFetchTool/utils.ts` measured over the whole directory.
+- **`user.test.ts` left `execa` mocked** (exit 1, empty stdout) for the rest of the run. It restored
+  every other module in `afterAll` but not that one. The new `imagePaste` clipboard suites read an
+  empty clipboard, and only the full run showed it. It is fixed in `78f38d9c` with a plain-snapshot
+  restore. To find such a leaker, `bun test <suspect> <victim>` with the two files paired reproduced
+  all 7 failures at once.
 - **The shared persistent shell is process-wide.** An earlier test left its cwd outside the
   repo and `git log` exited 128; `runShellCommand.test.ts` now `cd`s first.
 - **TTY and snapshots:** `process.stdout.isTTY = true` throws on a pipe, so use

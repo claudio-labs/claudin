@@ -1,19 +1,17 @@
 import type { ChildProcess } from 'child_process'
 import { stat } from 'fs/promises'
+import { constants as osConstants } from 'os'
 import type { Readable } from 'stream'
 import treeKill from 'tree-kill'
 import { generateTaskId } from 'src/agent/Task.js'
-import { formatDuration } from 'src/shared/text/format.js'
+import { formatDuration, formatFileSize } from 'src/shared/text/format.js'
 import {
   findProcessGroup,
   isAdoptLeftoversEnabled,
   type ProcessGroup,
   signalProcessGroup,
 } from 'src/shared/proc/processGroup.js'
-import {
-  MAX_TASK_OUTPUT_BYTES,
-  MAX_TASK_OUTPUT_BYTES_DISPLAY,
-} from 'src/agent/tasks/diskOutput.js'
+import { MAX_TASK_OUTPUT_BYTES } from 'src/agent/tasks/diskOutput.js'
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js'
 
 export type ExecResult = {
@@ -85,8 +83,9 @@ export function _setKillGraceMsForTesting(ms: number | null): void {
   killGraceMs = ms ?? KILL_GRACE_MS
 }
 
-// Background tasks write stdout/stderr directly to a file fd (no JS involvement),
-// so a stuck append loop can fill the disk. Poll file size and kill when exceeded.
+// File-mode commands write stdout/stderr directly to a file fd (no JS
+// involvement), foreground and background alike, so a stuck append loop can
+// fill the disk. Poll file size and kill when exceeded.
 const SIZE_WATCHDOG_INTERVAL_MS = 5_000
 
 function prependStderr(prefix: string, stderr: string): string {
@@ -156,6 +155,13 @@ class ShellCommandImpl implements ShellCommand {
   #timeoutId: NodeJS.Timeout | null = null
   #sizeWatchdog: NodeJS.Timeout | null = null
   #killedForSize = false
+  /**
+   * The code #doKill resolved the result with — SIGTERM for a timeout,
+   * SIGKILL for kill()/abort/size. The interrupted and timed-out labels come
+   * from here, never from the exit code: a command may exit 137 or 143 itself.
+   * Only a kill that settled the exit code sets it.
+   */
+  #killedWith: number | null = null
   #maxOutputBytes: number
   #abortSignal: AbortSignal
   #onTimeoutCallback:
@@ -233,13 +239,11 @@ class ShellCommandImpl implements ShellCommand {
   }
 
   #exitHandler(code: number | null, signal: NodeJS.Signals | null): void {
-    const exitCode =
-      code !== null && code !== undefined
-        ? code
-        : signal === 'SIGTERM'
-          ? 144
-          : 1
-    this.#resolveExitCode(exitCode)
+    // A signal exit reads as the shell convention, 128 + the signal number.
+    const signo = signal
+      ? osConstants.signals[signal as keyof typeof osConstants.signals]
+      : undefined
+    this.#resolveExitCode(code ?? (signo ? 128 + signo : 1))
   }
 
   #errorHandler(): void {
@@ -284,7 +288,6 @@ class ShellCommandImpl implements ShellCommand {
           // (process exited on its own) — otherwise we'd mislabel stderr.
           if (
             s.size > this.#maxOutputBytes &&
-            this.#status === 'backgrounded' &&
             this.#sizeWatchdog !== null
           ) {
             this.#killedForSize = true
@@ -319,6 +322,9 @@ class ShellCommandImpl implements ShellCommand {
       this.#timeout,
       this,
     ) as NodeJS.Timeout
+    if (this.taskOutput.stdoutToFile) {
+      this.#startSizeWatchdog()
+    }
 
     const exitPromise = new Promise<number>(resolve => {
       this.#exitCodeResolver = resolve
@@ -347,7 +353,8 @@ class ShellCommandImpl implements ShellCommand {
       code,
       stdout,
       stderr: this.taskOutput.getStderr(),
-      interrupted: code === SIGKILL,
+      // A size kill stopped a runaway writer, not the user: its stderr line says why.
+      interrupted: this.#killedWith === SIGKILL && !this.#killedForSize,
       backgroundTaskId: this.#backgroundTaskId,
     }
 
@@ -373,10 +380,10 @@ class ShellCommandImpl implements ShellCommand {
 
     if (this.#killedForSize) {
       result.stderr = prependStderr(
-        `Background command killed: output file exceeded ${MAX_TASK_OUTPUT_BYTES_DISPLAY}`,
+        `Command killed: output file exceeded ${formatFileSize(this.#maxOutputBytes)}`,
         result.stderr,
       )
-    } else if (code === SIGTERM) {
+    } else if (this.#killedWith === SIGTERM) {
       result.stderr = prependStderr(
         `Command timed out after ${formatDuration(this.#timeout)}`,
         result.stderr,
@@ -391,7 +398,13 @@ class ShellCommandImpl implements ShellCommand {
   }
 
   #doKill(code?: number, graceful = true): void {
-    this.#status = 'killed'
+    const killCode = code ?? SIGKILL
+    // Once the exit code is settled the run ended on its own, and a kill() that
+    // lands then (a poll loop, killShellTasks, /clear) must not relabel it.
+    if (this.#exitCodeResolver) {
+      this.#status = 'killed'
+      this.#killedWith = killCode
+    }
     const child = this.#childProcess
     const pid = child.pid
     const shellRunning = () => child.exitCode === null && child.signalCode === null
@@ -413,7 +426,7 @@ class ShellCommandImpl implements ShellCommand {
       }, killGraceMs)
       escalate.unref()
     }
-    this.#resolveExitCode(code ?? SIGKILL)
+    this.#resolveExitCode(killCode)
   }
 
   kill(): void {
@@ -427,8 +440,8 @@ class ShellCommandImpl implements ShellCommand {
       this.#cleanupListeners()
       if (this.taskOutput.stdoutToFile) {
         // File mode: child writes directly to the fd with no JS involvement.
-        // The foreground timeout is gone, so watch file size to prevent
-        // a stuck append loop from filling the disk (768GB incident).
+        // The foreground timeout is gone; #cleanupListeners() stopped the size
+        // watchdog with it, so restart it (768GB incident).
         this.#startSizeWatchdog()
       } else {
         // Pipe mode: spill the in-memory buffer so readers can find it on disk.

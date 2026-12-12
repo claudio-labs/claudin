@@ -14,6 +14,10 @@
  * server whose cursors cycle, or that pages past MAX_LIST_PAGES, ends its
  * listing instead of failing it.
  *
+ * They also follow each tools/call until its reply: one whose reply stream
+ * ends with no reply is failed at once with a JSON-RPC error (callTool.ts
+ * turns it into McpRequestInterruptedError).
+ *
  * The transport itself is neither wrapped nor subclassed: the SDK tells a
  * stdio transport from an HTTP one by its class, to probe on a sibling
  * process or to classify HTTP errors, and a stand-in would defeat both.
@@ -22,9 +26,15 @@
  * the server's name. It lives here rather than beside the fetchers so that
  * attaching one does not pull in fetchCapabilities.ts.
  */
-import type { JSONRPCMessage, RequestId, Transport } from '@modelcontextprotocol/client'
+import {
+  type JSONRPCMessage,
+  ProtocolErrorCode,
+  type RequestId,
+  type Transport,
+} from '@modelcontextprotocol/client'
 import { logError, logMCPDebug, logMCPError } from 'src/shared/log.js'
 import { createCursorCycleGuard } from 'src/mcp/client/cursorCycleGuard.js'
+import { LOST_REPLY_REASON } from 'src/mcp/client/errors.js'
 import { isRecord, type SkippedEntry } from 'src/mcp/client/listValidation.js'
 import {
   SEND_RULES,
@@ -45,6 +55,8 @@ export type WireFilterOptions = WireRuleContext & {
   onCursorCycle?: (method: string, cursor: string) => void
   /** A listing cut short at MAX_LIST_PAGES pages, with more to come. */
   onPageLimit?: (method: string, pages: number) => void
+  /** A tools/call whose reply stream ended with no reply, now failed. */
+  onLostReply?: (id: RequestId) => void
 }
 
 function requestId(message: JSONRPCMessage): RequestId | undefined {
@@ -62,6 +74,49 @@ function applySendRule(rule: SendRule, message: JSONRPCMessage): JSONRPCMessage 
   }
 }
 
+type CallTracker = {
+  /** tools/call request ids still waiting for a reply. */
+  awaiting: Set<RequestId>
+  /** The transport closed: the SDK has already rejected every pending call. */
+  closed: boolean
+}
+
+/**
+ * Sends a tools/call asking the transport to say when its reply stream ends.
+ * A stream that ends with no reply for the call is answered here with a
+ * JSON-RPC error, so the call fails at once instead of waiting out its
+ * toolTimeout. The SDK never fires that hook for a JSON reply, and delivers
+ * an SSE reply through onmessage before the stream ends, so an answered call
+ * is never failed.
+ */
+function sendTrackedCall(
+  transport: Transport,
+  tracker: CallTracker,
+  send: Transport['send'],
+  id: RequestId,
+  message: JSONRPCMessage,
+  sendOptions: Parameters<Transport['send']>[1],
+  onLostReply: ((id: RequestId) => void) | undefined,
+): Promise<void> {
+  tracker.awaiting.add(id)
+  const onRequestStreamEnd = () => {
+    sendOptions?.onRequestStreamEnd?.()
+    const unanswered = tracker.awaiting.delete(id)
+    if (!unanswered || tracker.closed) return
+    onLostReply?.(id)
+    transport.onmessage?.({
+      jsonrpc: '2.0',
+      id,
+      error: {
+        code: ProtocolErrorCode.InternalError,
+        message: 'The reply stream ended with no reply',
+        data: { reason: LOST_REPLY_REASON },
+      },
+    })
+  }
+  return send(message, { ...sendOptions, onRequestStreamEnd })
+}
+
 export function attachWireFilter(transport: Transport, options: WireFilterOptions): void {
   const rules = options.rules ?? WIRE_RULES
   const sendRules = options.sendRules ?? SEND_RULES
@@ -70,6 +125,7 @@ export function attachWireFilter(transport: Transport, options: WireFilterOption
   // response, success or error.
   const methods = new Map<RequestId, string>()
   const cursors = createCursorCycleGuard()
+  const tracker: CallTracker = { awaiting: new Set(), closed: false }
 
   const send = transport.send.bind(transport)
   transport.send = (message, sendOptions) => {
@@ -84,12 +140,23 @@ export function attachWireFilter(transport: Transport, options: WireFilterOption
       typeof method === 'string' && Object.hasOwn(sendRules, method)
         ? applySendRule(sendRules[method]!, message)
         : message
-    return send(outgoing, sendOptions)
+    return id !== undefined && method === 'tools/call'
+      ? sendTrackedCall(transport, tracker, send, id, outgoing, sendOptions, options.onLostReply)
+      : send(outgoing, sendOptions)
+  }
+
+  // A closed transport rejects every pending call itself; a stream that ends
+  // after that has no call left to answer.
+  const previousClose = transport.onclose
+  transport.onclose = () => {
+    tracker.closed = true
+    previousClose?.()
   }
 
   const previous = transport.onmessage
   transport.onmessage = (message, extra) => {
     const id = requestId(message)
+    if (id !== undefined && !('method' in message)) tracker.awaiting.delete(id)
     const method = id === undefined || 'method' in message ? undefined : methods.get(id)
     if (method !== undefined) {
       methods.delete(id!)
@@ -141,5 +208,7 @@ export function attachMcpWireFilter(
       logMCPError(serverName, `${method} repeated the cursor "${cursor}"; the list stops at the entries already received`),
     onPageLimit: (method, pages) =>
       logMCPDebug(serverName, `${method} still had a next page after ${pages} pages; the list stops at the entries already received`),
+    onLostReply: id =>
+      logMCPError(serverName, `The reply stream of tools/call ${String(id)} ended with no reply; the call fails now`),
   })
 }

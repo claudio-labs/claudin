@@ -1,14 +1,12 @@
 import axios, { type AxiosResponse } from 'axios'
+import { isUtf8 } from 'buffer'
 import { LRUCache } from 'lru-cache'
 import { queryHaiku } from 'src/providers/shims/claude.js'
 import { AbortError } from 'src/shared/errors.js'
 import { getWebFetchUserAgent } from 'src/shared/http.js'
 import { logError } from 'src/shared/log.js'
 import { getAPIProvider } from 'src/providers/model/providers.js'
-import {
-  isBinaryContentType,
-  persistBinaryContent,
-} from 'src/mcp/mcpOutputStorage.js'
+import { persistBinaryContent } from 'src/mcp/mcpOutputStorage.js'
 import { getInitialSettings } from 'src/platform/settings/settings.js'
 import { asSystemPrompt } from 'src/agent/systemPromptType.js'
 import { ssrfGuardedLookup } from 'src/platform/lifecycleHooks/ssrfGuard.js'
@@ -97,7 +95,11 @@ let turndownServicePromise: Promise<InstanceType<TurndownCtor>> | undefined
 function getTurndownService(): Promise<InstanceType<TurndownCtor>> {
   return (turndownServicePromise ??= import('turndown').then(m => {
     const Turndown = (m as unknown as { default: TurndownCtor }).default
-    return new Turndown()
+    // Turndown keeps the text of every element it has no rule for, so a
+    // script's or a stylesheet's body would reach the model as page text.
+    // <noscript> stays: it is the fallback written for a client that runs no
+    // JavaScript, which is what this is.
+    return new Turndown().remove(['script', 'style', 'template'])
   }))
 }
 
@@ -129,8 +131,72 @@ const DOMAIN_CHECK_TIMEOUT_MS = 10_000
 // common client defaults (axios=5, follow-redirects=21, Chrome=20).
 const MAX_REDIRECTS = 10
 
+/**
+ * The redirect statuses followed on the same host, or reported across hosts,
+ * with the label the tool reports them by. 303 See Other turns the next
+ * request into a GET, which is the only method this fetch sends.
+ */
+export const REDIRECT_STATUS_TEXT: Readonly<Record<number, string>> = {
+  301: 'Moved Permanently',
+  302: 'Found',
+  303: 'See Other',
+  307: 'Temporary Redirect',
+  308: 'Permanent Redirect',
+}
+
 // Truncate to not spend too many tokens
 export const MAX_MARKDOWN_LENGTH = 100_000
+
+const TEXT_MEDIA_TYPE_RE = /^\s*text\//i
+
+// Media types whose bytes are never page text. Anything else — yaml, toml,
+// x-sh, ndjson, a text file a CDN serves as octet-stream — is judged by its
+// bytes (isBinaryBody).
+const BINARY_TOP_LEVEL_RE = /^(?:image|audio|video|font)\//
+// image/svg+xml and the like are XML or JSON text whatever their top level.
+const STRUCTURED_TEXT_SUFFIX_RE = /\+(?:xml|json)$/
+// Office documents: Word/Excel/PowerPoint, OOXML and OpenDocument.
+const OFFICE_MEDIA_TYPE_RE =
+  /^application\/(?:msword|vnd\.ms-|vnd\.openxmlformats-officedocument\.|vnd\.oasis\.opendocument\.)/
+const BINARY_APPLICATION_TYPES: ReadonlySet<string> = new Set([
+  'application/pdf',
+  // archives and compressed files
+  'application/zip',
+  'application/gzip',
+  'application/x-gzip',
+  'application/x-tar',
+  'application/x-bzip2',
+  'application/x-xz',
+  'application/zstd',
+  'application/x-zstd',
+  'application/x-7z-compressed',
+  'application/x-rar-compressed',
+  'application/vnd.rar',
+  'application/x-compress',
+  'application/java-archive',
+  'application/vnd.android.package-archive',
+  'application/x-apple-diskimage',
+  'application/x-iso9660-image',
+  // executables and compiled code
+  'application/wasm',
+  'application/x-executable',
+  'application/x-msdownload',
+  'application/x-mach-binary',
+  'application/x-sharedlib',
+  'application/x-shockwave-flash',
+  // fonts under their legacy types
+  'application/font-woff',
+  'application/x-font-ttf',
+  'application/x-font-otf',
+  // binary data formats
+  'application/vnd.sqlite3',
+  'application/x-sqlite3',
+  'application/x-protobuf',
+  'application/protobuf',
+  'application/msgpack',
+  'application/x-msgpack',
+  'application/cbor',
+])
 
 export function isPreapprovedUrl(url: string): boolean {
   try {
@@ -295,63 +361,13 @@ export async function getWithPermittedRedirects(
   try {
     return await axios.get(url, axiosConfig)
   } catch (error) {
-    // Try native fetch as a fallback for timeout / network errors
-    // (Bun/Node bundled contexts occasionally hang with axios + custom lookup.)
-    const isTimeoutLike =
-      axios.isAxiosError(error) &&
-      (!error.response &&
-        (error.code === 'ECONNABORTED' ||
-          error.code === 'ETIMEDOUT' ||
-          error.message?.toLowerCase().includes('timeout')))
-    if (isTimeoutLike && !signal.aborted) {
-      try {
-        const fetchResponse = await fetch(url, {
-          signal,
-          redirect: 'manual',
-          headers: axiosConfig.headers,
-        })
-        // Handle redirects manually
-        if ([301, 302, 307, 308].includes(fetchResponse.status)) {
-          const redirectLocation = fetchResponse.headers.get('location')
-          if (!redirectLocation) {
-            throw new Error('Redirect missing Location header')
-          }
-          const redirectUrl = new URL(redirectLocation, url).toString()
-          if (redirectChecker(url, redirectUrl)) {
-            return getWithPermittedRedirects(
-              redirectUrl,
-              signal,
-              redirectChecker,
-              depth + 1,
-            )
-          } else {
-            return {
-              type: 'redirect' as const,
-              originalUrl: url,
-              redirectUrl,
-              statusCode: fetchResponse.status,
-            }
-          }
-        }
-        const arrayBuffer = await fetchResponse.arrayBuffer()
-        // Build an AxiosResponse-like shape so downstream code stays happy
-        return {
-          data: new Uint8Array(arrayBuffer),
-          status: fetchResponse.status,
-          statusText: fetchResponse.statusText,
-          headers: Object.fromEntries(fetchResponse.headers.entries()),
-          config: axiosConfig,
-          request: undefined,
-        } as unknown as AxiosResponse<ArrayBuffer>
-      } catch {
-        // Fall through to original error handling
-      }
-    }
-
+    // axios is the only path, timeouts included: it carries the SSRF-guarded
+    // lookup, the body cap and the deadline. The native-fetch retry that used
+    // to follow a timeout had none of the three.
     if (
       axios.isAxiosError(error) &&
       error.response &&
-      [301, 302, 307, 308].includes(error.response.status)
+      error.response.status in REDIRECT_STATUS_TEXT
     ) {
       const redirectLocation = error.response.headers.location
       if (!redirectLocation) {
@@ -399,6 +415,28 @@ function isRedirectInfo(
   response: AxiosResponse<ArrayBuffer> | RedirectInfo | CacheEntry,
 ): response is RedirectInfo {
   return 'type' in response && response.type === 'redirect'
+}
+
+/**
+ * A body that is not text: a type known to be binary, or, under any other
+ * type that does not declare `text/*`, bytes that are not UTF-8 or hold a NUL.
+ * A declared `text/*` body is decoded as before, so a Latin-1 page still gets
+ * its summary.
+ */
+function isBinaryBody(contentType: string, body: Buffer): boolean {
+  if (isKnownBinaryType(contentType)) return true
+  if (TEXT_MEDIA_TYPE_RE.test(contentType)) return false
+  return body.includes(0) || !isUtf8(body)
+}
+
+function isKnownBinaryType(contentType: string): boolean {
+  const mt = (contentType.split(';')[0] ?? '').trim().toLowerCase()
+  if (STRUCTURED_TEXT_SUFFIX_RE.test(mt)) return false
+  return (
+    BINARY_TOP_LEVEL_RE.test(mt) ||
+    OFFICE_MEDIA_TYPE_RE.test(mt) ||
+    BINARY_APPLICATION_TYPES.has(mt)
+  )
 }
 
 export type FetchedContent = {
@@ -492,24 +530,28 @@ async function doFetch(
   const contentTypeHeader = response.headers['content-type']
   const contentType =
     typeof contentTypeHeader === 'string' ? contentTypeHeader : ''
+  const bytes = rawBuffer.length
 
-  // Binary content: save raw bytes to disk with a proper extension so Claude
-  // can inspect the file later. We still fall through to the utf-8 decode +
-  // Haiku path below — for PDFs in particular the decoded string has enough
-  // ASCII structure (/Title, text streams) that Haiku can summarize it, and
-  // the saved file is a supplement rather than a replacement.
-  let persistedPath: string | undefined
-  let persistedSize: number | undefined
-  if (isBinaryContentType(contentType)) {
+  // Binary content: save the raw bytes to disk with a proper extension and
+  // hand back only where they are. Decoded as UTF-8 they reached the
+  // secondary model (and the model) as U+FFFD noise. A failed save falls
+  // through to the text path below; persistBinaryContent logged why.
+  if (isBinaryBody(contentType, rawBuffer)) {
     const persistId = `webfetch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const result = await persistBinaryContent(rawBuffer, contentType, persistId)
     if (!('error' in result)) {
-      persistedPath = result.filepath
-      persistedSize = result.size
+      return {
+        bytes,
+        code: response.status,
+        codeText: response.statusText,
+        content: '',
+        contentType,
+        persistedPath: result.filepath,
+        persistedSize: result.size,
+      }
     }
   }
 
-  const bytes = rawBuffer.length
   const htmlContent = rawBuffer.toString('utf-8')
 
   const markdownContent = contentType.includes('text/html')
@@ -525,8 +567,6 @@ async function doFetch(
     codeText: response.statusText,
     content: markdownContent,
     contentType,
-    persistedPath,
-    persistedSize,
   }
 }
 

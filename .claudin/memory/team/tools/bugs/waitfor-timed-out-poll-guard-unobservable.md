@@ -34,6 +34,12 @@ searched for the old line were rewritten for the new one.
 
 **Why not fixed:** fixed — see Status.
 
-**How to apply:** if ShellCommand ever stops heading a 143's stderr with the note (moves it to a
-field, rewords it per poll), "a poll that timed out does not count toward failing" goes red —
-put an explicit timed-out check back in WaitFor then, don't loosen the test.
+**How to apply:** if ShellCommand ever stops heading a real timeout's stderr with the note (moves it
+to a field, rewords it per poll), put an explicit timed-out check back in WaitFor, don't loosen the
+test.
+
+**Since 2026-12-12 (branch `fix/opencode-tools-mcp-2026-12`, S2):** the note heads only a poll
+ShellCommand itself killed for its timeout (`#killedWith === SIGTERM`), never a script's own
+`exit 143`. The test that used `exit 143` as a timeout stand-in became "a command's own exit 143 is a
+failure like any other" and ends at poll 3 (flipped on purpose). A real timed-out poll uses up the
+wait's whole budget, because the per-poll timeout is what remains, so no later poll can follow it.

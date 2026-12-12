@@ -14,13 +14,15 @@ import {
 } from 'path'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
-import { isENOENT, isFsInaccessible } from 'src/shared/errors.js'
+import { getErrnoCode, isENOENT, isFsInaccessible } from 'src/shared/errors.js'
 import {
   detectEncodingForResolvedPath,
   detectLineEndingsForString,
   type LineEndingType,
 } from 'src/shared/fs/fileRead.js'
 import { fileReadCache } from 'src/shared/fs/fileReadCache.js'
+import { hasMixedLineEndings, restoreLineEndings } from 'src/shared/fs/lineEndings.js'
+import { encodeText } from 'src/shared/fs/textEncoding.js'
 import { getFsImplementation, safeResolvePath } from 'src/shared/fs/fsOperations.js'
 import { logError } from 'src/shared/log.js'
 import { expandPath } from 'src/shared/fs/path.js'
@@ -79,20 +81,41 @@ export async function getFileModificationTimeAsync(
   return Math.floor(s.mtimeMs)
 }
 
+/**
+ * `encoding` is a Node encoding (written as it always was) or any other label
+ * `readFileSyncForWrite` returned for a file kept in its own encoding, which
+ * `encodeText` writes back — and refuses, before anything is written, when the
+ * text holds a character that encoding has no byte form for.
+ *
+ * `rawOld` is the file's text before CRLF normalization, from the read the
+ * edit was made on. A file with both endings keeps each untouched line's own
+ * (restoreLineEndings); one with a single ending is written with `endings`,
+ * byte for byte as before. Write passes none: it writes the endings it was sent.
+ */
 export function writeTextContent(
   filePath: string,
   content: string,
-  encoding: BufferEncoding,
+  encoding: string,
   endings: LineEndingType,
+  rawOld?: string,
 ): void {
   let toWrite = content
-  if (endings === 'CRLF') {
+  if (rawOld !== undefined && hasMixedLineEndings(rawOld)) {
+    toWrite = restoreLineEndings(rawOld, content)
+  } else if (endings === 'CRLF') {
     // Normalize any existing CRLF to LF first so a new_string that already
     // contains \r\n (raw model output) doesn't become \r\r\n after the join.
     toWrite = content.replaceAll('\r\n', '\n').split('\n').join('\r\n')
   }
 
-  writeFileSyncAndFlush(filePath, toWrite, { encoding })
+  // `utf-16le` passes Buffer.isEncoding, but Bun's writeFileSync rejects it. It
+  // is the WHATWG name of a file kept in its recorded UTF-16LE encoding
+  // (decodeTextFile), so encodeText writes it like every other such label.
+  if (Buffer.isEncoding(encoding) && encoding !== 'utf-16le') {
+    writeFileSyncAndFlush(filePath, toWrite, { encoding })
+  } else {
+    writeFileSyncAndFlush(filePath, encodeText(toWrite, encoding))
+  }
   fileReadCache.invalidate(filePath)
 }
 
@@ -322,6 +345,47 @@ export function readFileSyncCached(filePath: string): string {
   return content
 }
 
+// Linux's MAXSYMLINKS: past this many hops a chain is a loop.
+const MAX_SYMLINK_HOPS = 40
+
+/**
+ * The file a write to `filePath` lands in: `filePath` itself, or the end of
+ * the symlink chain it starts. The WHOLE chain — following one hop renamed the
+ * temp file over the middle link of a→b→c, turning b into a regular file and
+ * leaving c's old bytes. realpathSync resolves it at once (as safeResolvePath
+ * does); a chain that ends nowhere (the file is being created through a
+ * dangling link) or loops is followed by hand, as far as it goes.
+ */
+function symlinkWriteTarget(filePath: string): string {
+  const fs = getFsImplementation()
+  try {
+    fs.readlinkSync(filePath)
+  } catch {
+    // ENOENT (doesn't exist) or EINVAL (not a symlink) — write the path itself
+    return filePath
+  }
+  let target = filePath
+  try {
+    target = fs.realpathSync(filePath)
+  } catch (e) {
+    // ENOENT at the end of the chain, or ELOOP: follow it by hand. Anything
+    // else (EACCES, EIO …) is a real failure, not a chain to walk.
+    const code = getErrnoCode(e)
+    if (code !== 'ENOENT' && code !== 'ELOOP') throw e
+    for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop++) {
+      let link: string
+      try {
+        link = fs.readlinkSync(target)
+      } catch {
+        break // the first path that is not a link: the file to create
+      }
+      target = isAbsolute(link) ? link : resolve(dirname(target), link)
+    }
+  }
+  logForDebugging(`Writing through symlink: ${filePath} -> ${target}`)
+  return target
+}
+
 /**
  * Atomic sync write with fsync. Writes to a temp file and renames into
  * place, preserving symlinks and existing permissions.
@@ -336,26 +400,18 @@ export function readFileSyncCached(filePath: string): string {
  */
 export function writeFileSyncAndFlush(
   filePath: string,
-  content: string,
+  // Bytes are written as they are; `encoding` applies to a string only.
+  content: string | Uint8Array,
   options: { encoding: BufferEncoding; mode?: number } = { encoding: 'utf-8' },
 ): void {
   const fs = getFsImplementation()
 
-  // Check if the target file is a symlink to preserve it for all users
-  // Note: We don't use safeResolvePath here because we need to manually handle
-  // symlinks to ensure we write to the target while preserving the symlink itself
-  let targetPath = filePath
-  try {
-    // Try to read the symlink - if successful, it's a symlink
-    const linkTarget = fs.readlinkSync(filePath)
-    // Resolve to absolute path
-    targetPath = isAbsolute(linkTarget)
-      ? linkTarget
-      : resolve(dirname(filePath), linkTarget)
-    logForDebugging(`Writing through symlink: ${filePath} -> ${targetPath}`)
-  } catch {
-    // ENOENT (doesn't exist) or EINVAL (not a symlink) — keep targetPath = filePath
-  }
+  // Write through a symlink to the file at the end of its chain, so the link
+  // itself is preserved. symlinkWriteTarget resolves the chain with
+  // realpathSync, as safeResolvePath does, but safeResolvePath answers the link
+  // path itself for a dangling or looping chain, and a rename over that path
+  // would replace the link; symlinkWriteTarget follows such a chain by hand.
+  const targetPath = symlinkWriteTarget(filePath)
 
   // Try atomic write first
   const tempPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`

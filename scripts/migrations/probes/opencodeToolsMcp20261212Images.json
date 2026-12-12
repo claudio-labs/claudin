@@ -1,0 +1,132 @@
+{
+  "test": [
+    "src/agent/messages/normalize.characterization.test.ts",
+    "src/mcp/client/toolResult.cover.test.ts",
+    "src/mcp/client/toolResult.images.test.ts",
+    "src/terminal/image/imagePaste.bmp.test.ts",
+    "src/terminal/image/imagePaste.cover.test.ts",
+    "src/terminal/image/imageResizer.cover.test.ts",
+    "src/terminal/image/imageResizer.formats.test.ts",
+    "src/terminal/image/imageResizer.test.ts",
+    "src/terminal/image/imageValidation.cover.test.ts",
+    "src/terminal/image/imageValidation.test.ts",
+    "src/tools/BashTool/utils.images.test.ts",
+    "src/tools/FileReadTool/imageRead.cover.test.ts",
+    "src/tools/FileReadTool/imageRead.invalidImage.test.ts"
+  ],
+  "source": "src/terminal/image/imageResizer.ts",
+  "probes": [
+    {
+      "name": "I1b: no full decode for bytes passed on unchanged",
+      "comment": "a truncated PNG with an intact IHDR is returned as image/png again",
+      "source": "src/terminal/image/imageResizer.ts",
+      "find": "if (!apiImage.converted) await assertFullyDecodes(sharp, imageBuffer)",
+      "replace": "// probe: no full decode"
+    },
+    {
+      "name": "I1c/I1d/I2b/I2c/I2e: no conversion of svg/tiff/avif to PNG",
+      "comment": "every format sharp reads is passed on under its own name",
+      "source": "src/terminal/image/imageResizer.ts",
+      "find": "if (API_IMAGE_FORMATS.has(format)) {",
+      "replace": "if (format.length > 0) {"
+    },
+    {
+      "name": "I1a/I2a: a processor failure passes raw bytes through again",
+      "comment": "the pre-fix fallback: anything under 5MB goes out, labelled png when unknown",
+      "source": "src/terminal/image/imageResizer.ts",
+      "find": "    if (processorUnavailable && detected && !overLimit) {\n      return { buffer: inputBuffer, mediaType: detected.slice(6) }",
+      "replace": "    if (!overLimit && !overDim) {\n      return { buffer: inputBuffer, mediaType: detected?.slice(6) ?? 'png' }"
+    },
+    {
+      "name": "boundary: unknown magic bytes default to image/png again",
+      "comment": "detectImageFormatFromBuffer never says \"not an image\", so the guard lets text bytes through",
+      "source": "src/terminal/image/imageResizer.ts",
+      "find": "  return null\n}\n\n/**\n * Detect image format from base64",
+      "replace": "  return 'image/png'\n}\n\n/**\n * Detect image format from base64"
+    },
+    {
+      "name": "boundary: top-level image blocks are not sanitized",
+      "comment": "only the size check runs on a user message image",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "          out = sanitizeImageBlock(block)",
+      "replace": "          out = block"
+    },
+    {
+      "name": "N4: tool_result images are not sanitized",
+      "comment": "the pre-fix walk skipped tool_result.content",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "        out = sanitizeToolResultImages(block)",
+      "replace": "        out = block"
+    },
+    {
+      "name": "N4: an oversized tool_result image is passed on instead of becoming text",
+      "comment": "size check dropped inside tool_result",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "      size > API_IMAGE_MAX_BASE64_SIZE\n        ? refusedImageText(",
+      "replace": "      size < 0\n        ? refusedImageText("
+    },
+    {
+      "name": "boundary: a mislabelled API format is not relabelled",
+      "comment": "JPEG bytes stay labelled image/png",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "  return detected === declared\n    ? { kind: 'ok' }",
+      "replace": "  return detected === declared || detected !== null\n    ? { kind: 'ok' }"
+    },
+    {
+      "name": "I2: one bad image part fails the whole MCP result again",
+      "comment": "imageToBlocks rethrows instead of saving the bytes with the reason",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "  } catch (e) {\n    const reason = errorMessage(e)",
+      "replace": "  } catch (e) {\n    if (e) throw e\n    const reason = errorMessage(e)"
+    },
+    {
+      "name": "I3: the resource-blob gate matches the raw MIME again",
+      "comment": "image/PNG and image/png; charset=x are saved to disk, not inlined",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "IMAGE_MIME_TYPES.has(normalizeMimeType(resource.mimeType))",
+      "replace": "IMAGE_MIME_TYPES.has(resource.mimeType ?? '')"
+    },
+    {
+      "name": "N3: clipboard BMP is not decoded",
+      "comment": "the BMP bytes go to the resizer, which refuses them",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "      imageBuffer = await bmpToPng(imageBuffer)\n    }\n\n",
+      "replace": "      imageBuffer = Buffer.from(imageBuffer)\n    }\n\n"
+    },
+    {
+      "name": "N3c: dropped-file BMP is not decoded",
+      "comment": "tryReadImageFromPath hands BMP bytes to the resizer",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "      imageBuffer = await bmpToPng(imageBuffer)\n    }\n    // Resize",
+      "replace": "      imageBuffer = Buffer.from(imageBuffer)\n    }\n    // Resize"
+    },
+    {
+      "name": "N3a: bottom-up rows are read top-down",
+      "comment": "the picture comes out upside down",
+      "source": "src/terminal/image/bmpDecode.ts",
+      "find": "const srcRow = topDown ? row : height - 1 - row",
+      "replace": "const srcRow = row"
+    },
+    {
+      "name": "N3: red read from the blue channel",
+      "comment": "channel order swapped",
+      "source": "src/terminal/image/bmpDecode.ts",
+      "find": "rgba[out] = readChannel(pixel, red)",
+      "replace": "rgba[out] = readChannel(pixel, blue)"
+    },
+    {
+      "name": "N5: an undecodable data-URI image throws out of the Bash call again",
+      "comment": "needs the proposed suite (scratchpad/utils.images.test.ts) at src/tools/BashTool/utils.images.test.ts",
+      "source": "src/tools/BashTool/utils.ts",
+      "find": "    if (!(e instanceof ImageResizeError)) throw e\n    logError(e)\n    return null",
+      "replace": "    throw e"
+    },
+    {
+      "name": "R10: every request judges every image again",
+      "comment": "Drops the verdict memo. Red: two normalize calls over the same history sniff each image once.",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "  let verdict = verdicts.get(block)",
+      "replace": "  let verdict: ImageVerdict | undefined"
+    }
+  ]
+}

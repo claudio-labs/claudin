@@ -26,8 +26,10 @@ import { clearServerCache } from 'src/mcp/client/connection.js'
 import {
   httpStatusOf,
   isMcpConnectionClosedError,
+  isLostReplyError,
   isMcpSessionExpiredError,
   McpAuthError,
+  McpRequestInterruptedError,
   McpSessionExpiredError,
   McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
 } from 'src/mcp/client/errors.js'
@@ -425,24 +427,33 @@ export async function callMCPTool({
         )
       }
 
-      // Check for session expiry — two error shapes can surface here:
-      // 1. Direct 404 + JSON-RPC -32001 from the server (SdkHttpError)
-      // 2. "Connection closed" (SdkError) — the SDK closes the transport
-      //    after the onerror handler fires, so the pending callTool() rejects
-      //    with this derived error instead of the original 404.
-      // In both cases, clear the connection cache so the next tool call
-      // creates a fresh session.
-      const isSessionExpired = isMcpSessionExpiredError(e)
-      const isConnectionClosedOnHttp =
-        isMcpConnectionClosedError(e) &&
-        (config.type === 'http' || config.type === 'claudeai-proxy')
-      if (isSessionExpired || isConnectionClosedOnHttp) {
-        logMCPDebug(
-          name,
-          `MCP session expired during tool call (${isSessionExpired ? '404/-32001' : 'connection closed'}), clearing connection cache for re-initialization`,
-        )
+      // The reply stream ended with no reply (wireFilter.ts): the server
+      // has the call and may have run it.
+      if (isLostReplyError(e)) {
+        throw new McpRequestInterruptedError(name, tool, 'its reply stream ended with no reply')
+      }
+
+      // A 404 + JSON-RPC -32001, or a 400 naming an unknown session
+      // (SdkHttpError, isMcpSessionExpiredError), is this call's own POST
+      // refused as an unknown session: the server never ran it, so the cache
+      // is cleared and the caller retries on a fresh session.
+      // "Connection closed" (SdkError) ends every call still waiting when the
+      // transport closes — after another request's expiry, or a dropped
+      // stream — and the server may already have run this one, so it is
+      // never retried. connection.ts closes one task after an expiry so the
+      // call whose POST was refused sees its own 404 first.
+      if (isMcpSessionExpiredError(e)) {
+        logMCPDebug(name, `MCP session expired during tool call (HTTP ${httpStatusOf(e)}), clearing connection cache for re-initialization`)
         await clearServerCache(name, config)
         throw new McpSessionExpiredError(name)
+      }
+      if (
+        isMcpConnectionClosedError(e) &&
+        (config.type === 'http' || config.type === 'claudeai-proxy')
+      ) {
+        logMCPDebug(name, `Connection closed during tool '${tool}', clearing connection cache; the call is not repeated`)
+        await clearServerCache(name, config)
+        throw new McpRequestInterruptedError(name, tool, 'the connection dropped')
       }
     }
 
@@ -469,20 +480,21 @@ type RawToolResult = {
 /** Throws the McpToolCallError an `isError` result stands for. */
 export function throwIfToolError(result: RawToolResult, name: string, tool: string): void {
   if (!result.isError) return
-  let errorDetails = 'Unknown error'
-  if (Array.isArray(result.content) && result.content.length > 0) {
-    const firstContent: unknown = result.content[0]
-    if (
-      firstContent &&
-      typeof firstContent === 'object' &&
-      'text' in firstContent
-    ) {
-      errorDetails = String(firstContent.text)
-    }
-  } else if ('error' in result) {
-    // Fallback for legacy error format
-    errorDetails = String(result.error)
-  }
+  // Every text part, in order: a server may split its message over several,
+  // or put an image before it.
+  const texts = Array.isArray(result.content)
+    ? result.content.flatMap((part: unknown) =>
+      part && typeof part === 'object' && (part as { type?: unknown }).type === 'text' && 'text' in part
+        ? [String(part.text)]
+        : [],
+    )
+    : []
+  const errorDetails =
+    texts.length > 0
+      ? texts.join('\n')
+      : 'error' in result
+        ? String(result.error) // Fallback for legacy error format
+        : 'Unknown error'
   logMCPError(name, errorDetails)
   // Include server and tool name in telemetry for debugging, but keep
   // the human-readable message unchanged to avoid breaking error consumers

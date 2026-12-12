@@ -71,6 +71,8 @@ export type RenameOutput =
       unparsedFiles: string[]
       /** Candidates ripgrep matched that could not be read. */
       unreadable: string[]
+      /** Candidates that are not UTF-8 and were not Read with `encoding`: skipped. */
+      nonUtf8: string[]
     }
 
 /**
@@ -148,6 +150,7 @@ export async function checkRenamePermissions(
     scope: input.scope,
     cwd,
     abortSignal: context.abortController.signal,
+    encodingOf: recordedEncoding(context),
   })
   const paths = filterExcluded(found.sites, input).map(s => s.absPath)
   const unique = [...new Set(paths)]
@@ -172,6 +175,15 @@ export async function checkRenamePermissions(
     return { ...decision, updatedInput: input }
   }
   return decision
+}
+
+/**
+ * The `encoding` the model's last Read of a file named. Discovery and staging
+ * read a file that is not UTF-8 in it, as Edit and Patch do, so the offsets
+ * found are offsets into the text that is staged.
+ */
+function recordedEncoding(context: ToolUseContext): (absPath: string) => string | undefined {
+  return absPath => context.readFileState.get(absPath)?.encoding
 }
 
 function filterExcluded(sites: RenameSite[], input: RenameInput): RenameSite[] {
@@ -220,6 +232,7 @@ export async function runRename(
     scope: input.scope,
     cwd,
     abortSignal: context.abortController.signal,
+    encodingOf: recordedEncoding(context),
   })
 
   if (input.mode === 'preview') {
@@ -264,6 +277,7 @@ export async function runRename(
         skippedMasked: found.skippedMasked,
         unparsedFiles: [],
         unreadable: found.unreadable,
+        nonUtf8: found.nonUtf8,
       },
       newMessages: [],
     }
@@ -306,7 +320,7 @@ export async function runRename(
       // stageContentReplacement as the base: the commit-time check compares
       // disk against it, so an edit landing after it is caught instead of
       // being overwritten by content derived from a stale snapshot.
-      const current = readFileForStaging(absPath)
+      const current = readFileForStaging(absPath, recordedEncoding(context)(absPath))
       if (!current.fileExists) {
         throw new Error(`${absPath} no longer exists.`)
       }
@@ -360,6 +374,7 @@ export async function runRename(
         ...new Set(sites.filter(s => s.unparsed).map(s => s.relPath)),
       ],
       unreadable: found.unreadable,
+      nonUtf8: found.nonUtf8,
     },
     newMessages,
   }
@@ -392,6 +407,11 @@ export function summarizeRename(output: RenameOutput): string {
   if (output.unreadable.length > 0) {
     lines.push(
       `Could not read ${output.unreadable.length} matching file(s), left untouched: ${output.unreadable.join(', ')}.`,
+    )
+  }
+  if (output.nonUtf8.length > 0) {
+    lines.push(
+      `Skipped ${output.nonUtf8.length} matching file(s) that are not UTF-8, left untouched: ${output.nonUtf8.join(', ')}. Read each with \`encoding\` (e.g. windows-1252, shift_jis) to include it in a rename.`,
     )
   }
   return lines.join('\n')

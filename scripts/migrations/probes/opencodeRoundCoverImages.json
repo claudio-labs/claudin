@@ -1,0 +1,437 @@
+{
+  "test": [
+    "src/terminal/image/imageResizer.cover.test.ts",
+    "src/terminal/image/imageResizer.test.ts",
+    "src/tools/FileReadTool/imageRead.cover.test.ts",
+    "src/mcp/client/toolResult.cover.test.ts",
+    "src/mcp/client.regression.test.ts",
+    "src/terminal/image/imagePaste.cover.test.ts",
+    "src/terminal/image/imageValidation.cover.test.ts"
+  ],
+  "source": "src/terminal/image/imageResizer.ts",
+  "probes": [
+    {
+      "name": "resizer: an empty buffer is no longer refused up front",
+      "comment": "imageResizer.cover 'an empty buffer is refused before any processing'",
+      "find": "    throw new ImageResizeError('Image file is empty (0 bytes)')\n",
+      "replace": "    void 0\n"
+    },
+    {
+      "name": "resizer: an image within limits is re-encoded instead of returned as-is",
+      "comment": "imageResizer.cover 'a small valid PNG comes back byte-identical'",
+      "find": "      originalSize <= IMAGE_TARGET_RAW_SIZE &&\n      width <= IMAGE_MAX_WIDTH &&",
+      "replace": "      originalSize < 0 &&\n      width <= IMAGE_MAX_WIDTH &&"
+    },
+    {
+      "name": "resizer: a PNG over the byte target skips the palette attempt",
+      "comment": "imageResizer.cover 'a PNG tries palette PNG first'",
+      "find": "      if (isPng) {\n        // Create fresh sharp instance for each compression attempt",
+      "replace": "      if (false) {\n        // Create fresh sharp instance for each compression attempt"
+    },
+    {
+      "name": "resizer: the JPEG quality ladder skips 60",
+      "comment": "imageResizer.cover 'a JPEG steps down the qualities'",
+      "find": "      for (const quality of [80, 60, 40, 20]) {\n        // Create fresh sharp instance for each attempt",
+      "replace": "      for (const quality of [80, 40, 20]) {\n        // Create fresh sharp instance for each attempt"
+    },
+    {
+      "name": "resizer: a wide image keeps its height when capped",
+      "comment": "imageResizer.cover 'a wide image is resized to the width cap' + real 2000x1000",
+      "find": "      height = Math.round((height * IMAGE_MAX_WIDTH) / width)",
+      "replace": "      height = Math.round(height)"
+    },
+    {
+      "name": "resizer: a tall image keeps its width when capped",
+      "comment": "imageResizer.cover 'a tall image is resized to the height cap'",
+      "find": "      width = Math.round((width * IMAGE_MAX_HEIGHT) / height)",
+      "replace": "      width = Math.round(width)"
+    },
+    {
+      "name": "resizer: after a resize, the palette PNG attempt is skipped",
+      "comment": "imageResizer.cover 'tries palette PNG at the new size'",
+      "find": "      if (isPng) {\n        const pngCompressed = await sharp(imageBuffer)\n          .resize(",
+      "replace": "      if (false) {\n        const pngCompressed = await sharp(imageBuffer)\n          .resize("
+    },
+    {
+      "name": "resizer: the last-resort width is 1200, not 1000",
+      "comment": "imageResizer.cover 'last resort a 1000px-wide JPEG'",
+      "find": "      const smallerWidth = Math.min(width, 1000)",
+      "replace": "      const smallerWidth = Math.min(width, 1200)"
+    },
+    {
+      "name": "resizer: no-dimension inputs over the target are no longer re-encoded",
+      "comment": "imageResizer.cover 'with no dimensions … re-encoded as JPEG'",
+      "find": "      if (originalSize > IMAGE_TARGET_RAW_SIZE) {\n        // Create fresh sharp instance for compression",
+      "replace": "      if (false) {\n        // Create fresh sharp instance for compression"
+    },
+    {
+      "name": "resizer: the no-processor passthrough is gone",
+      "comment": "imageResizer.cover 'no processor at all: a PNG … passes through raw'",
+      "find": "    if (processorUnavailable && detected && !overLimit) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "resizer: the over-dimension guard on a failed resize is gone",
+      "comment": "imageResizer.cover 'a processor failure on a PNG whose header is over the dimension cap is refused'",
+      "find": "      (inputBuffer.readUInt32BE(16) > IMAGE_MAX_WIDTH ||\n        inputBuffer.readUInt32BE(20) > IMAGE_MAX_HEIGHT)",
+      "replace": "      false"
+    },
+    {
+      "name": "resizer: the no-processor refusal stops naming the missing processor",
+      "comment": "imageResizer.cover 'naming the missing processor'",
+      "find": "            `No image processor is available in this build to compress it, and it exceeds the 5MB API limit. ` +",
+      "replace": "            `It exceeds the 5MB API limit. ` +"
+    },
+    {
+      "name": "resizer: a resized block keeps its declared media type",
+      "comment": "imageResizer.cover 'a JPEG declared image/png is relabelled image/jpeg'",
+      "find": "        media_type:\n          `image/${resized.mediaType}` as Base64ImageSource['media_type'],\n        data: resized.buffer.toString('base64'),",
+      "replace": "        media_type: imageBlock.source.media_type,\n        data: resized.buffer.toString('base64'),"
+    },
+    {
+      "name": "compress: an image within the limit is processed anyway",
+      "comment": "imageResizer.cover 'a real PNG within the byte limit comes back unchanged'",
+      "find": "    if (apiImage.buffer.length <= maxBytes) {\n      return createCompressedImageResult(apiImage.buffer, format, originalSize)",
+      "replace": "    if (false) {\n      return createCompressedImageResult(apiImage.buffer, format, originalSize)"
+    },
+    {
+      "name": "compress: the scale ladder skips 0.75",
+      "comment": "imageResizer.cover 'progressive resizing … stops at the first scale that fits'",
+      "find": "  const scalingFactors = [1.0, 0.75, 0.5, 0.25]",
+      "replace": "  const scalingFactors = [1.0, 0.5, 0.25]"
+    },
+    {
+      "name": "compress: webp loses its re-encode",
+      "comment": "imageResizer.cover 'a webp is re-encoded in its own format'",
+      "find": "    case 'webp':\n      return image.webp({ quality: 80 })",
+      "replace": "    case 'webp':\n      return image"
+    },
+    {
+      "name": "compress: the palette fallback keeps 128 colours",
+      "comment": "imageResizer.cover 'falls back to a 64-colour palette at 800px'",
+      "find": "      colors: 64, // Reduce colors to 64 for better compression",
+      "replace": "      colors: 128,"
+    },
+    {
+      "name": "compress: the JPEG fallback is 700px",
+      "comment": "imageResizer.cover 'then a 600px JPEG at quality 50'",
+      "find": "    .resize(600, 600, {",
+      "replace": "    .resize(700, 700, {"
+    },
+    {
+      "name": "compress: the ultra-compressed fallback is 300px",
+      "comment": "imageResizer.cover 'and last a 400px JPEG at quality 20'",
+      "find": "    .resize(400, 400, {",
+      "replace": "    .resize(300, 300, {"
+    },
+    {
+      "name": "compress: the no-processor passthrough is gone",
+      "comment": "imageResizer.cover 'no processor: a PNG within the limit passes through'",
+      "find": "    if (detected && imageBuffer.length <= maxBytes) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "compress: tokens convert to base64 chars, not bytes",
+      "comment": "imageResizer.cover 'an input one byte over the budget is compressed'",
+      "find": "  const maxBytes = Math.floor(maxBase64Chars * 0.75)",
+      "replace": "  const maxBytes = Math.floor(maxBase64Chars)"
+    },
+    {
+      "name": "compressImageBlock: a block within the limit is recompressed",
+      "comment": "imageResizer.cover 'a base64 image within the limit is returned as-is'",
+      "find": "  if (imageBuffer.length <= maxBytes) {\n    return imageBlock\n  }",
+      "replace": "  if (false) {\n    return imageBlock\n  }"
+    },
+    {
+      "name": "detect: GIF is no longer recognised",
+      "comment": "imageResizer.cover 'real gif bytes are detected' + 'GIF87a'",
+      "find": "  if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "metadata text: the scale factor is inverted",
+      "comment": "imageResizer.cover 'resized: … the scale factor'",
+      "find": "    const scaleFactor = originalWidth / displayWidth",
+      "replace": "    const scaleFactor = displayWidth / originalWidth"
+    },
+    {
+      "name": "metadata text: a source alone no longer earns a line",
+      "comment": "imageResizer.cover 'not resized with a source: the source only'",
+      "find": "  if (!wasResized && !sourcePath) {",
+      "replace": "  if (!wasResized) {"
+    },
+    {
+      "name": "imageRead: an empty file is not refused by name",
+      "comment": "imageRead.cover 'an empty file is refused, naming the path'",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "  if (originalSize === 0) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "imageRead: maxBytes is not passed to the read",
+      "comment": "imageRead.cover 'maxBytes caps how much of the file is read'",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "    filePath,\n    maxBytes,\n  )",
+      "replace": "    filePath,\n    undefined,\n  )"
+    },
+    {
+      "name": "imageRead: an ImageResizeError is swallowed into the raw fallback",
+      "comment": "imageRead.cover 'an ImageResizeError from the resize is the caller’s to see'",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "    if (e instanceof ImageResizeError) throw e",
+      "replace": "    void 0"
+    },
+    {
+      "name": "imageRead: the raw fallback is labelled jpeg",
+      "comment": "imageRead.cover 'any other resize failure falls back to the bytes as read'",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "    result = rawImageResponse(\n      imageBuffer,\n      detectedMediaType,",
+      "replace": "    result = rawImageResponse(\n      imageBuffer,\n      'image/jpeg',"
+    },
+    {
+      "name": "imageRead: the token budget is never exceeded",
+      "comment": "imageRead.cover 'over the token budget: compressed …'",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "  const estimatedTokens = Math.ceil(result.file.base64.length * 0.125)",
+      "replace": "  const estimatedTokens = 0"
+    },
+    {
+      "name": "imageRead: the compression loses the detected media type",
+      "comment": "imageRead.cover 'the compression gets the budget and the detected media type'",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "        maxTokens,\n        detectedMediaType ?? undefined,",
+      "replace": "        maxTokens,\n        undefined,"
+    },
+    {
+      "name": "imageRead: the compressed result loses its path",
+      "comment": "imageRead.cover 'over the token budget' (filePath)",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "          originalSize,\n          filePath,\n        },",
+      "replace": "          originalSize,\n        },"
+    },
+    {
+      "name": "imageRead: the direct fallback is 300px",
+      "comment": "imageRead.cover 'when that compression fails, a 400px JPEG'",
+      "source": "src/tools/FileReadTool/imageRead.ts",
+      "find": "          .resize(400, 400, {",
+      "replace": "          .resize(300, 300, {"
+    },
+    {
+      "name": "toolResult: audio loses its source prefix",
+      "comment": "toolResult.cover 'an audio part is saved to disk …'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "        `[Audio from ${serverName}] `,",
+      "replace": "        '',"
+    },
+    {
+      "name": "toolResult: an image part is mislabelled gif",
+      "comment": "toolResult.cover 'a valid PNG image part is forwarded byte-identical'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "\n        data: resized.buffer.toString('base64'),\n        media_type:\n          `image/${resized.mediaType}` as Base64ImageSource['media_type'],",
+      "replace": "\n        data: resized.buffer.toString('base64'),\n        media_type:\n          'image/gif' as Base64ImageSource['media_type'],"
+    },
+    {
+      "name": "toolResult: a text resource loses its prefix",
+      "comment": "toolResult.cover 'a text resource becomes one text block prefixed …'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "              `${prefix}${resource.text}`,",
+      "replace": "              resource.text,"
+    },
+    {
+      "name": "toolResult: an inlined blob image loses its prefix block",
+      "comment": "toolResult.cover 'an image/png blob resource is inlined after its prefix'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "    if (prefix) {\n      content.push({ type: 'text', text: prefix })",
+      "replace": "    if (false) {\n      content.push({ type: 'text', text: prefix })"
+    },
+    {
+      "name": "toolResult: the blob id drops the normalized server name",
+      "comment": "toolResult.cover 'an audio part …' (mcp-my_server-blob-)",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "const persistId = `mcp-${normalizeNameForMCP(serverName)}-blob-",
+      "replace": "const persistId = `mcp-${serverName}-blob-"
+    },
+    {
+      "name": "toolResult: a failed blob save stops saying it was not saved",
+      "comment": "toolResult.cover 'an audio part whose save fails says so'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "could not be saved to disk: ${result.error}",
+      "replace": "failed: ${result.error}"
+    },
+    {
+      "name": "toolResult: a resource link loses its description",
+      "comment": "toolResult.cover 'a resource link becomes a text line, with its description'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "        text += ` (${resourceLink.description})`",
+      "replace": "        text += ''"
+    },
+    {
+      "name": "toolResult: an undefined structuredContent shadows the content array",
+      "comment": "toolResult.cover 'an undefined structuredContent falls through'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "      result.structuredContent !== undefined",
+      "replace": "      true"
+    },
+    {
+      "name": "toolResult: the ide server gets large-output handling",
+      "comment": "toolResult.cover 'the ide server is exempt'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "  if (name === 'ide') {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "toolResult: ENABLE_MCP_LARGE_OUTPUT_FILES=false is ignored",
+      "comment": "toolResult.cover 'with large-output files turned off, … truncated'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "  if (isEnvDefinedFalsy(process.env.ENABLE_MCP_LARGE_OUTPUT_FILES)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "toolResult: a large result with an image is saved to a file",
+      "comment": "toolResult.cover 'a large result holding an image is truncated, not saved'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "  if (contentContainsImages(content)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "toolResult: a failed large-output save loses its reason",
+      "comment": "toolResult.cover 'when the save fails …'",
+      "source": "src/mcp/client/toolResult.ts",
+      "find": "Failed to save output to file: ${persistResult.error}.",
+      "replace": "Failed: ${persistResult.error}."
+    },
+    {
+      "name": "paste: the check command stops escaping the slash",
+      "comment": "imagePaste.cover 'the check lists the clipboard targets …'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "    mimeType.replace('/', '\\\\/'),",
+      "replace": "    mimeType,"
+    },
+    {
+      "name": "paste: the save command drops wl-paste's --type",
+      "comment": "imagePaste.cover 'the save tries each image type …'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "    `wl-paste --type ${mimeType} > \"${screenshotPath}\" 2>/dev/null`,",
+      "replace": "    `wl-paste ${mimeType} > \"${screenshotPath}\" 2>/dev/null`,"
+    },
+    {
+      "name": "paste: hasImageInClipboard asks off macOS too",
+      "comment": "imagePaste.cover 'off macOS it never asks'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "  if (process.platform !== 'darwin') {\n    return false",
+      "replace": "  if (false) {\n    return false"
+    },
+    {
+      "name": "paste: clipboard images are always labelled png",
+      "comment": "imagePaste.cover 'a JPEG served for image/jpeg is labelled image/jpeg'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "    const mediaType = detectImageFormatFromBase64(base64Image)\n\n    // Cleanup",
+      "replace": "    const mediaType = 'image/png'\n\n    // Cleanup"
+    },
+    {
+      "name": "paste: clipboard images lose their dimensions",
+      "comment": "imagePaste.cover 'a PNG comes back byte-identical … with its dimensions'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "      dimensions: resized.dimensions,\n    }\n  } catch (e) {",
+      "replace": "      dimensions: undefined,\n    }\n  } catch (e) {"
+    },
+    {
+      "name": "paste: the clipboard path is not trimmed",
+      "comment": "imagePaste.cover 'the clipboard text, trimmed'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "    return result.stdout.trim()",
+      "replace": "    return result.stdout"
+    },
+    {
+      "name": "paste: single quotes are not stripped",
+      "comment": "imagePaste.cover \"'/a/b.gif'\" case",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "    (text.startsWith(\"'\") && text.endsWith(\"'\"))",
+      "replace": "    false"
+    },
+    {
+      "name": "paste: Windows paths are unescaped too",
+      "comment": "imagePaste.cover 'on Windows backslashes are path separators and are kept'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "  if (platform === 'win32') {\n    return path\n  }",
+      "replace": "  if (false) {\n    return path\n  }"
+    },
+    {
+      "name": "paste: shell escapes are kept",
+      "comment": "imagePaste.cover escaped-path cases",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "  const withoutEscapes = withPlaceholder.replace(/\\\\(.)/g, '$1')",
+      "replace": "  const withoutEscapes = withPlaceholder"
+    },
+    {
+      "name": "paste: the image extension match turns case-sensitive",
+      "comment": "imagePaste.cover '/a/b.JPG' case",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "export const IMAGE_EXTENSION_REGEX = /\\.(png|jpe?g|gif|webp)$/i",
+      "replace": "export const IMAGE_EXTENSION_REGEX = /\\.(png|jpe?g|gif|webp)$/"
+    },
+    {
+      "name": "paste: any clipboard path answers a bare file name",
+      "comment": "imagePaste.cover 'a bare file name that does not match the clipboard path: null'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "      if (clipboardPath && imagePath === basename(clipboardPath)) {",
+      "replace": "      if (clipboardPath) {"
+    },
+    {
+      "name": "paste: dropped images are always labelled png",
+      "comment": "imagePaste.cover 'JPEG bytes in a .png file are labelled image/jpeg'",
+      "source": "src/terminal/image/imagePaste.ts",
+      "find": "  const mediaType = detectImageFormatFromBase64(base64Image)\n  return {",
+      "replace": "  const mediaType = 'image/png'\n  return {"
+    },
+    {
+      "name": "validation: the single-image message changes",
+      "comment": "imageValidation.cover 'one image: its size against the limit' + normalize oversized",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "        `Please resize the image before sending.`",
+      "replace": "        `Resize it.`"
+    },
+    {
+      "name": "validation: the per-image list is joined with semicolons",
+      "comment": "imageValidation.cover 'several images' + 'two oversized images …'",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "          .join(', ') +",
+      "replace": "          .join('; ') +"
+    },
+    {
+      "name": "validation: only non-user messages are checked",
+      "comment": "imageValidation.cover 'a user’s own image over the 5MB base64 limit is refused'",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "    if (m.type !== 'user') return msg",
+      "replace": "    if (m.type === 'user') return msg"
+    },
+    {
+      "name": "validation: an image exactly at the limit is refused",
+      "comment": "imageValidation.cover 'an image exactly at the limit is accepted'",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "        if (base64Size > API_IMAGE_MAX_BASE64_SIZE) {",
+      "replace": "        if (base64Size >= API_IMAGE_MAX_BASE64_SIZE) {"
+    },
+    {
+      "name": "validation: images are not numbered",
+      "comment": "imageValidation.cover 'two oversized images … Image 1 … Image 2'",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "        imageIndex++\n",
+      "replace": "        void 0\n"
+    },
+    {
+      "name": "validation: oversized images are never refused",
+      "comment": "imageValidation.cover oversized tests",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "  if (oversizedImages.length > 0) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "validation: url images are treated as base64",
+      "comment": "imageValidation.cover 'a url image is left alone'",
+      "source": "src/terminal/image/imageValidation.ts",
+      "find": "  return source.type === 'base64' && typeof source.data === 'string'",
+      "replace": "  return true"
+    }
+  ]
+}

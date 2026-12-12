@@ -118,6 +118,12 @@ export type FileState = {
   // generic "has not been read yet" sends the model to `view='full'`, which
   // fails on the same cap. A Read of any range replaces this entry.
   refreshFailed?: 'too-large'
+  // The `encoding` the Read that wrote this entry decoded with, when it was
+  // not UTF-8 (Edit, Patch and Write carry it onto their own entries). The
+  // write tools edit a file that is not UTF-8 only in this encoding, behind
+  // a byte-for-byte round trip (`decodeTextFile`, fileRead.ts); absent, they
+  // refuse such a file instead of writing U+FFFD over its foreign bytes.
+  encoding?: string
 }
 
 /**

@@ -20,6 +20,7 @@ import {
   getURLMarkdownContent,
   isPreapprovedUrl,
   MAX_MARKDOWN_LENGTH,
+  REDIRECT_STATUS_TEXT,
 } from 'src/tools/WebFetchTool/utils.js'
 
 function isFirecrawlEnabled(): boolean {
@@ -251,14 +252,7 @@ ${DESCRIPTION}`
 
     // Check if we got a redirect to a different host
     if ('type' in response && response.type === 'redirect') {
-      const statusText =
-        response.statusCode === 301
-          ? 'Moved Permanently'
-          : response.statusCode === 308
-            ? 'Permanent Redirect'
-            : response.statusCode === 307
-              ? 'Temporary Redirect'
-              : 'Found'
+      const statusText = REDIRECT_STATUS_TEXT[response.statusCode] ?? 'Found'
 
       const message = `REDIRECT DETECTED: The URL redirects to a different host.
 
@@ -297,7 +291,11 @@ To complete your request, I need to fetch content from the redirected URL. Pleas
     const isPreapproved = isPreapprovedUrl(url)
 
     let result: string
-    if (
+    if (persistedPath) {
+      // A binary body was saved raw and never decoded (utils.ts, doFetch):
+      // there is no text to summarize, only the file to point at.
+      result = `[Binary content (${contentType || 'unknown type'}, ${formatFileSize(persistedSize ?? bytes)}) saved to ${persistedPath}]`
+    } else if (
       isPreapproved &&
       contentType.includes('text/markdown') &&
       content.length < MAX_MARKDOWN_LENGTH
@@ -310,13 +308,6 @@ To complete your request, I need to fetch content from the redirected URL. Pleas
         abortController.signal,
         isPreapproved,
       )
-    }
-
-    // Binary content (PDFs, etc.) was additionally saved to disk with a
-    // mime-derived extension. Note it so Claude can inspect the raw file
-    // if the Haiku summary above isn't enough.
-    if (persistedPath) {
-      result += `\n\n[Binary content (${contentType}, ${formatFileSize(persistedSize ?? bytes)}) also saved to ${persistedPath}]`
     }
 
     const output: Output = {

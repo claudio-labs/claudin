@@ -45,6 +45,31 @@ function createImageResponse(
 }
 
 /**
+ * The bytes as read, for when processing failed — only if their magic bytes
+ * name a format the API decodes. Anything else would put an image block in
+ * the transcript that fails every later request.
+ */
+function rawImageResponse(
+  buffer: Buffer,
+  detectedMediaType: Base64ImageSource['media_type'] | null,
+  originalSize: number,
+  filePath: string,
+): ImageResult {
+  if (!detectedMediaType) {
+    throw new ImageResizeError(
+      `${filePath} is not a PNG, JPEG, GIF or WebP image the API can decode.`,
+    )
+  }
+  return createImageResponse(
+    buffer,
+    detectedMediaType.slice('image/'.length),
+    originalSize,
+    undefined,
+    filePath,
+  )
+}
+
+/**
  * Reads an image file and applies token-based compression if needed.
  * Reads the file ONCE, then applies standard resize. If the result exceeds
  * the token limit, applies aggressive compression from the same buffer.
@@ -70,7 +95,7 @@ export async function readImageWithTokenBudget(
   }
 
   const detectedMediaType = detectImageFormatFromBuffer(imageBuffer)
-  const detectedFormat = detectedMediaType.split('/')[1] || 'png'
+  const detectedFormat = detectedMediaType?.split('/')[1] || 'png'
 
   // Try standard resize
   let result: ImageResult
@@ -90,11 +115,10 @@ export async function readImageWithTokenBudget(
   } catch (e) {
     if (e instanceof ImageResizeError) throw e
     logError(e)
-    result = createImageResponse(
+    result = rawImageResponse(
       imageBuffer,
-      detectedFormat,
+      detectedMediaType,
       originalSize,
-      undefined,
       filePath,
     )
   }
@@ -107,7 +131,7 @@ export async function readImageWithTokenBudget(
       const compressed = await compressImageBufferWithTokenLimit(
         imageBuffer,
         maxTokens,
-        detectedMediaType,
+        detectedMediaType ?? undefined,
       )
       return {
         type: 'image',
@@ -147,11 +171,10 @@ export async function readImageWithTokenBudget(
         )
       } catch (error) {
         logError(error)
-        return createImageResponse(
+        return rawImageResponse(
           imageBuffer,
-          detectedFormat,
+          detectedMediaType,
           originalSize,
-          undefined,
           filePath,
         )
       }

@@ -6,8 +6,10 @@
  * typed, and a quote inside a word (`don't`) is part of it. The shell parser
  * a skill's $ARGUMENTS goes through dropped or rewrote all of those.
  *
- * An empty line still sends one empty argument, as the space split before it
- * did, so a server that checks a required argument sees it present.
+ * An empty line still yields one empty argument, as the space split before
+ * it did. fetchCapabilities.ts leaves an empty optional argument out of the
+ * prompts/get, and answers a missing required one with a usage line instead
+ * of sending it.
  */
 const ARGUMENT_RE = /"([^"]*)"|'([^']*)'|(\S+)/g
 

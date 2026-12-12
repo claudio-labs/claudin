@@ -155,8 +155,8 @@
     {
       "name": "an Edit is checked with the replacement it makes, not the file before it",
       "source": "src/tools/FileEditTool/FileEditTool.ts",
-      "find": "          : preserveQuoteStyle(old_string, actualOldString, new_string),\n",
-      "replace": "          : new_string.toUpperCase(),\n"
+      "find": "        : preserveQuoteStyle(old_string, actualOldString, new_string),\n",
+      "replace": "        : new_string.toUpperCase(),\n"
     }
   ]
 }

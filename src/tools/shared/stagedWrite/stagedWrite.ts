@@ -29,7 +29,11 @@ import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged, getPatchFromContents } from 'src/vcs/git/diff.js'
 import { countAddDel } from 'src/vcs/git/diffStat.js'
 import { AbortError, isENOENT } from 'src/shared/errors.js'
-import { getFileModificationTime, writeTextContent } from 'src/shared/fs/file.js'
+import {
+  getFileModificationTime,
+  writeFileSyncAndFlush,
+  writeTextContent,
+} from 'src/shared/fs/file.js'
 import {
   fileHistoryEnabled,
   fileHistoryRecordWrite,
@@ -37,9 +41,12 @@ import {
 } from 'src/shared/fs/fileHistory.js'
 import {
   type LineEndingType,
-  readFileSyncWithMetadata,
+  readFileSyncAsIs,
+  readFileSyncForWrite,
 } from 'src/shared/fs/fileRead.js'
+import { fileReadCache } from 'src/shared/fs/fileReadCache.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
+import { encodeText } from 'src/shared/fs/textEncoding.js'
 import { logError } from 'src/shared/log.js'
 import { FILE_UNEXPECTEDLY_MODIFIED_ERROR } from 'src/tools/FileEditTool/constants.js'
 
@@ -59,8 +66,16 @@ export type StagedChange = {
   oldContent: string | null
   // '' for a delete.
   newContent: string
-  encoding: BufferEncoding
+  // A Node encoding, or the label a file kept in its own encoding was read in
+  // (readFileSyncForWrite).
+  encoding: string
   endings: LineEndingType
+  // The old file's text before CRLF normalization: a file with both endings
+  // keeps each untouched line's own (writeTextContent). Absent for an add.
+  rawOld?: string
+  // A delete's file as bytes, what its rollback writes back: `oldContent` is
+  // a lossy decode of a file that is not UTF-8, and of a binary.
+  oldBytes?: Buffer
   additions: number
   deletions: number
   structuredPatch: StructuredPatchHunk[]
@@ -84,18 +99,45 @@ export type CommitStagedOptions = {
 export type FileForStaging = {
   content: string
   fileExists: boolean
-  encoding: BufferEncoding
+  encoding: string
   endings: LineEndingType
+  /** The text before CRLF normalization; absent when the file does not exist. */
+  raw?: string
+  /** The bytes `content` was decoded from, for a read that writes no text (readFileAsIs). */
+  bytes?: Buffer
 }
 
-export function readFileForStaging(absPath: string): FileForStaging {
+/**
+ * `readEncoding` is the `encoding` the model's last Read of the file named: a
+ * file that is not UTF-8 is staged in it, or refused with NonUtf8FileError
+ * (readFileSyncForWrite) rather than decoded into U+FFFD and written back.
+ */
+export function readFileForStaging(absPath: string, readEncoding?: string): FileForStaging {
+  return stagingRead(() => readFileSyncForWrite(absPath, readEncoding))
+}
+
+/**
+ * The read for a change that writes no text — a delete, a pure rename: the
+ * bytes go or move as they are, so a file no encoding round-trips (a binary)
+ * is no reason to refuse it. Its content only feeds the diff and the
+ * modification check, decoded as before.
+ */
+export function readFileAsIs(absPath: string): FileForStaging {
+  return stagingRead(() => readFileSyncAsIs(absPath))
+}
+
+function stagingRead(
+  read: () => { content: string; encoding: string; lineEndings: LineEndingType; raw: string; bytes?: Buffer },
+): FileForStaging {
   try {
-    const meta = readFileSyncWithMetadata(absPath)
+    const meta = read()
     return {
       content: meta.content,
       fileExists: true,
       encoding: meta.encoding,
       endings: meta.lineEndings,
+      raw: meta.raw,
+      ...(meta.bytes !== undefined && { bytes: meta.bytes }),
     }
   } catch (e) {
     if (isENOENT(e)) {
@@ -103,6 +145,11 @@ export function readFileForStaging(absPath: string): FileForStaging {
     }
     throw e
   }
+}
+
+/** A change whose staging read was `readFileAsIs`. */
+function writesNoText(change: StagedChange): boolean {
+  return change.type === 'delete' || change.rename === true
 }
 
 // Re-exported so Patch/Rename keep importing it from here; the body moved
@@ -147,6 +194,7 @@ export function stageContentReplacement(
     newContent,
     encoding: current.encoding,
     endings: current.endings,
+    rawOld: current.raw,
     ...countAddDel(structuredPatch),
     structuredPatch,
   }
@@ -170,7 +218,11 @@ export function isUnexpectedlyModified(change: StagedChange): boolean {
   ) {
     return true
   }
-  const current = readFileForStaging(change.absPath)
+  // Re-read the way it was staged: in the encoding it was staged in, or a
+  // file kept in its own encoding would be refused as not UTF-8.
+  const current = writesNoText(change)
+    ? readFileAsIs(change.absPath)
+    : readFileForStaging(change.absPath, change.encoding)
   return !current.fileExists || current.content !== change.oldContent
 }
 
@@ -185,6 +237,7 @@ export function writeChange(change: StagedChange): void {
         change.newContent,
         change.encoding,
         change.endings,
+        change.rawOld,
       )
       break
     case 'move':
@@ -198,12 +251,26 @@ export function writeChange(change: StagedChange): void {
         change.newContent,
         change.encoding,
         change.endings,
+        change.rawOld,
       )
       fs.unlinkSync(change.absPath)
       break
     case 'delete':
       fs.unlinkSync(change.absPath)
       break
+  }
+}
+
+/**
+ * Encodes every text the batch writes in a file's own encoding before the
+ * first write, so a character that encoding lacks refuses the whole batch
+ * with nothing written (UnencodableTextError), rather than part-way through
+ * with earlier files rewritten and rolled back. A Node encoding holds any text.
+ */
+function assertEncodable(staged: readonly StagedChange[]): void {
+  for (const change of staged) {
+    if (writesNoText(change) || Buffer.isEncoding(change.encoding)) continue
+    encodeText(change.newContent, change.encoding)
   }
 }
 
@@ -217,12 +284,16 @@ export function rollbackChange(change: StagedChange): void {
         break
       case 'update':
       case 'delete':
-        if (change.oldContent !== null) {
+        if (change.oldBytes !== undefined) {
+          writeFileSyncAndFlush(change.absPath, change.oldBytes)
+          fileReadCache.invalidate(change.absPath)
+        } else if (change.oldContent !== null) {
           writeTextContent(
             change.absPath,
             change.oldContent,
             change.encoding,
             change.endings,
+            change.rawOld,
           )
         }
         break
@@ -237,6 +308,7 @@ export function rollbackChange(change: StagedChange): void {
             change.oldContent,
             change.encoding,
             change.endings,
+            change.rawOld,
           )
         }
         if (change.movePath && fs.existsSync(change.movePath)) {
@@ -278,6 +350,7 @@ export async function commitStagedChanges(
   const { readFileState, updateFileHistoryState, agentId, abortController } =
     context
 
+  assertEncodable(staged)
   const committed: StagedChange[] = []
   try {
     for (const change of staged) {
@@ -346,6 +419,9 @@ export async function commitStagedChanges(
       offset: undefined,
       limit: undefined,
       ...(options.markReadStatePartial ? { isPartialView: true } : {}),
+      // A file kept in its own encoding keeps it for the next edit; the two
+      // native decodes need no record.
+      ...(change.encoding !== 'utf8' && change.encoding !== 'utf16le' && { encoding: change.encoding }),
     })
     notifyLsp(target, change.newContent)
     notifyVscodeFileUpdated(target, change.oldContent ?? '', change.newContent)

@@ -1,0 +1,205 @@
+{
+  "test": [
+    "src/mcp/client/callTool.interrupted.test.ts",
+    "src/mcp/client/callTool.serverRestart.test.ts",
+    "src/mcp/client/callTool.cover.test.ts",
+    "src/mcp/client/connection.cover.test.ts",
+    "src/mcp/client/connection.remote.test.ts",
+    "src/mcp/client/wireFilter.test.ts",
+    "src/mcp/client/fetch.test.ts",
+    "src/mcp/client.regression.test.ts",
+    "src/mcp/client/callTool.errorText.test.ts",
+    "src/mcp/client/fetchCapabilities.promptArgs.test.ts",
+    "src/mcp/client/fetchCapabilities.malformed.test.ts",
+    "src/mcp/client/fetchCapabilities.cover.test.ts",
+    "src/tools/ListMcpResourcesTool/ListMcpResourcesTool.mcpApps.test.ts",
+    "src/tools/ListMcpResourcesTool/ListMcpResourcesTool.test.ts",
+    "src/mcp/useManageMCPConnections.reconnectOutcome.test.ts",
+    "src/mcp/useManageMCPConnections.cover.test.tsx",
+    "src/mcp/client/connection.authFailure.test.ts",
+    "src/mcp/client/connection.stderr.test.ts",
+    "src/mcp/client/subscriptions.refusal.test.ts",
+    "src/mcp/auth/claudeAuthProvider.refresh.test.ts",
+    "src/mcp/auth/claudeAuthProvider.googleOffline.test.ts",
+    "src/mcp/auth/authFetch.issuerSlash.test.ts",
+    "src/mcp/auth.test.ts"
+  ],
+  "source": "src/mcp/client/callTool.ts",
+  "probes": [
+    {
+      "name": "M1: a call cut off by a closed connection is retried again",
+      "comment": "Undoes M1 in callTool: 'Connection closed' over http becomes a session expiry again, so fetchCapabilities resends a call the server already ran. Red: 'M1 RED: a call whose stream dropped ...' (executions 2) and the flipped cover test ('Connection closed' on HTTP ... is not retried).",
+      "source": "src/mcp/client/callTool.ts",
+      "find": "throw new McpRequestInterruptedError(name, tool, 'the connection dropped')",
+      "replace": "throw new McpSessionExpiredError(name)"
+    },
+    {
+      "name": "M1: the session-expiry close is no longer deferred",
+      "comment": "Undoes the one-task deferral in connection.ts onerror: the transport closes before the refused POST's send rejects, so the call that never ran sees 'Connection closed' and is not retried. Red: the M1 control ('own POST was answered 404/-32001 ... retried once') and the A2 control in callTool.serverRestart.test.ts.",
+      "source": "src/mcp/client/connection.ts",
+      "find": "setTimeout(closeTransportAndRejectPending, 0, 'session expired')",
+      "replace": "closeTransportAndRejectPending('session expired')"
+    },
+    {
+      "name": "M3: a reply stream that ends with no reply is not answered",
+      "comment": "Disables the lost-reply injection in the wire filter: the call waits out its toolTimeout again. Red: 'M3 RED: ... fails at once, not at toolTimeout' (1500 ms).",
+      "source": "src/mcp/client/wireFilter.ts",
+      "find": "if (!unanswered || tracker.closed) return",
+      "replace": "if (!unanswered || tracker.closed || unanswered) return"
+    },
+    {
+      "name": "NEW-1: clearServerCache connects on a cache miss again",
+      "comment": "Restores the throwaway connect on a cache miss. Red: 'M1 RED: a call whose stream dropped ...' \u2014 its new `server.initializes()` assertion reads 2 (onclose already emptied the entry, so the miss connects a second session).",
+      "source": "src/mcp/client/connection.ts",
+      "find": "const wrappedClient = await cached",
+      "replace": "const wrappedClient = await (cached ?? connectToServer(name, serverRef))"
+    },
+    {
+      "name": "M3: the lost-reply error is no longer mapped to McpRequestInterruptedError",
+      "comment": "Disables the callTool mapping: the injected JSON-RPC error reaches the caller as a bare ProtocolError. Red: 'M3: the lost reply reaches the caller as McpRequestInterruptedError ...'.",
+      "source": "src/mcp/client/callTool.ts",
+      "find": "if (isLostReplyError(e)) {",
+      "replace": "if (isLostReplyError(e) && e === undefined) {"
+    },
+    {
+      "name": "M1: a tools/call POST may reuse a keep-alive socket again",
+      "comment": "Drops keepalive: false from tools/call POSTs: Bun's fetch re-sends the POST whose reused socket closed before answering. Red: 'M1 RED (network error)' (attempts 2, resolved).",
+      "source": "src/mcp/client/fetch.ts",
+      "find": "...(isToolsCallBody(init) && { keepalive: false }),",
+      "replace": "...(isToolsCallBody(init) && {}),"
+    },
+    {
+      "name": "M2: only the first part of an isError result is read",
+      "comment": "Undoes M2: the error keeps the first content part only, so a second text part is lost and a text after an image reads 'Unknown error'. Red: both M2 REDs in callTool.errorText.test.ts and the flipped cover test ('every text block joined').",
+      "source": "src/mcp/client/callTool.ts",
+      "find": "? result.content.flatMap((part: unknown) =>",
+      "replace": "? result.content.slice(0, 1).flatMap((part: unknown) =>"
+    },
+    {
+      "name": "M4: ui:// views are listed to the model again",
+      "comment": "Disables the MCP Apps filter. Red: 'M4 RED: ui:// resources and templates are not listed to the model'.",
+      "source": "src/tools/ListMcpResourcesTool/ListMcpResourcesTool.ts",
+      "find": "return MCP_APP_URI_RE.test('uri' in entry ? entry.uri : entry.uriTemplate)",
+      "replace": "return MCP_APP_URI_RE.test('uri' in entry ? entry.uri : entry.uriTemplate) && false"
+    },
+    {
+      "name": "M5: a failed server's skills are dropped again",
+      "comment": "Disables the keep-on-failure rule. Red: both M5 REDs in useManageMCPConnections.reconnectOutcome.test.ts.",
+      "source": "src/mcp/serverUpdate.ts",
+      "find": "    isMcpSkill(c) &&",
+      "replace": "    isMcpSkill(c) && false &&"
+    },
+    {
+      "name": "M6: a missing required argument reaches the server",
+      "comment": "Disables the required-argument check. Red: 'M6 RED: an empty line for a REQUIRED argument does not reach the server'.",
+      "source": "src/mcp/client/fetchCapabilities.ts",
+      "find": "const missing = specs.filter((spec, i) => spec.required && !words[i])",
+      "replace": "const missing = specs.filter(() => false)"
+    },
+    {
+      "name": "M6b: an empty optional argument is sent as \"\" again",
+      "comment": "Sends every typed position, empty included. Red: 'M6b RED (same root)' and the flipped malformed test ('no arguments leave the optional ones out').",
+      "source": "src/mcp/client/fetchCapabilities.ts",
+      "find": "(words[i] ? [[spec.name, words[i]]] : [])",
+      "replace": "(words[i] !== undefined ? [[spec.name, words[i]]] : [])"
+    },
+    {
+      "name": "A1: a 401 after the SDK's refresh is not an auth failure",
+      "comment": "Undoes A1: SdkHttpError ClientHttpAuthentication lands failed again. Red: both A1 REDs in connection.authFailure.test.ts.",
+      "source": "src/mcp/client/errors.ts",
+      "find": "(error instanceof SdkHttpError && error.code === SdkErrorCode.ClientHttpAuthentication)",
+      "replace": "(error instanceof SdkHttpError && false)"
+    },
+    {
+      "name": "A2/A2b: a 400 naming an unknown session is not an expiry",
+      "comment": "Undoes A2/A2b. Red: 'A2b RED' and 'A2 RED' in callTool.serverRestart.test.ts.",
+      "source": "src/mcp/client/errors.ts",
+      "find": "if (status === 400) return UNKNOWN_SESSION_400_RE.test(error.message)",
+      "replace": "if (status === 400) return false"
+    },
+    {
+      "name": "A3: a refused refresh wipes a live access token again",
+      "comment": "Undoes A3's keep branch: invalid_grant with 200 s left clears the tokens. Red: 'A3 RED' in claudeAuthProvider.refresh.test.ts.",
+      "source": "src/mcp/auth/claudeAuthProvider.ts",
+      "find": "if (data && tokenData && tokenData.expiresAt > Date.now()) {",
+      "replace": "if (data && tokenData && false) {"
+    },
+    {
+      "name": "A4: the proactive refresh names no scope",
+      "comment": "Red: 'A4 RED (proactive refresh)'.",
+      "source": "src/mcp/auth/claudeAuthProvider.ts",
+      "find": "scope: stored?.scope,",
+      "replace": "scope: undefined,"
+    },
+    {
+      "name": "A4: scopeForRefresh answers nothing",
+      "comment": "Red: \"A4 RED (the SDK's 401 refresh, auth())\" (scope null).",
+      "source": "src/mcp/auth/claudeAuthProvider.ts",
+      "find": "    return tokens.scope\n",
+      "replace": "    return undefined\n"
+    },
+    {
+      "name": "A5: Google's quirk is empty",
+      "comment": "Red: 'A5 RED: accounts.google.com gets access_type=offline'.",
+      "source": "src/mcp/auth/claudeAuthProvider.ts",
+      "find": "'accounts.google.com': { access_type: 'offline' },",
+      "replace": "'accounts.google.com': {},"
+    },
+    {
+      "name": "A6: a slash-only issuer mismatch is not forgiven",
+      "comment": "Disables the slash tolerance at its root. Red: both A6 REDs in authFetch.issuerSlash.test.ts.",
+      "source": "src/mcp/auth/authFetch.ts",
+      "find": "const mismatch = slashOnlyIssuerMismatch(error)",
+      "replace": "const mismatch = slashOnlyIssuerMismatch(undefined)"
+    },
+    {
+      "name": "A7: stderr after connect is not logged as it comes",
+      "comment": "Red: 'A7 RED: stderr a running server writes after connect reaches the log' (the crash case still passes through the tail logged on close).",
+      "source": "src/mcp/client/connection.ts",
+      "find": "if (stderrLive) logMCPDebug(name, `Server stderr: ${text}`)",
+      "replace": "if (stderrLive && false) logMCPDebug(name, `Server stderr: ${text}`)"
+    },
+    {
+      "name": "A8: a needs-auth reconnect is retried five times again",
+      "comment": "Red: 'A8 RED' in useManageMCPConnections.reconnectOutcome.test.ts.",
+      "source": "src/mcp/useManageMCPConnections.ts",
+      "find": "result.client.type === 'needs-auth' ||",
+      "replace": "false ||"
+    },
+    {
+      "name": "A9: a refused listen is reopened again",
+      "comment": "Red: both A9 REDs in subscriptions.refusal.test.ts.",
+      "source": "src/mcp/client/subscriptions.ts",
+      "find": "if (error instanceof ProtocolError) {",
+      "replace": "if (error instanceof ProtocolError && false) {"
+    },
+    {
+      "name": "A7: the stderr tail is not logged on close",
+      "comment": "Disables the tail line. Red: 'A7 RED: the stderr of a server that crashes after connect reaches the log' (its 'before the connection closed' assertion; the chunk-by-chunk debug line alone no longer satisfies it).",
+      "source": "src/mcp/client/connection.ts",
+      "find": "if (stderrTail && !cleaningUp) {",
+      "replace": "if (stderrTail && !cleaningUp && false) {"
+    },
+    {
+      "name": "A3: tokens() hands out the refused refresh token again",
+      "comment": "Drops the re-read after a failed refresh, so tokens() returns the refresh token it read before the refresh. Red: 'A3 RED' (first.refresh_token is 'stored-refresh').",
+      "source": "src/mcp/auth/claudeAuthProvider.ts",
+      "find": "      refreshToken = (await storage.readAsync())?.mcpOAuth?.[serverKey]?.refreshToken\n",
+      "replace": "\n"
+    },
+    {
+      "name": "A6: the refresh re-discovers with the SDK's strict issuer check",
+      "comment": "The refresh path calls the SDK's discoverAuthorizationServerMetadata itself: the slash mismatch throws, _doRefresh returns undefined and the old token comes back. Red: 'A6 (refresh): the proactive refresh re-discovers the metadata past the slash and refreshes'.",
+      "source": "src/mcp/auth/claudeAuthProvider.ts",
+      "find": "metadata = await discoverAuthServerMetadataAllowingSlash(\n              cached.authorizationServerUrl,",
+      "replace": "metadata = await (await import('@modelcontextprotocol/client')).discoverAuthorizationServerMetadata(\n              cached.authorizationServerUrl,"
+    },
+    {
+      "name": "A6: a stored discovery state is handed over without metadata",
+      "comment": "withAuthServerMetadata returns the state as stored, so the SDK fetches the metadata with its strict check and auth() throws IssuerMismatchError. Red: 'A6 (login, stored state): the provider fills in the metadata past the slash and the login redirects'.",
+      "source": "src/mcp/auth/claudeAuthProvider.ts",
+      "find": "if (state.authorizationServerMetadata) return state",
+      "replace": "if (state.authorizationServerMetadata || state) return state"
+    }
+  ]
+}

@@ -38,8 +38,8 @@
     },
     {
       "name": "callMCPTool: an expired session leaves the cached connection in place",
-      "find": "        await clearServerCache(name, config)\n",
-      "replace": ""
+      "find": "        await clearServerCache(name, config)\n        throw new McpSessionExpiredError(name)\n",
+      "replace": "        throw new McpSessionExpiredError(name)\n"
     },
     {
       "name": "callMCPTool: an AbortError is thrown instead of resolving undefined content",

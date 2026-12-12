@@ -28,7 +28,7 @@ const DEFAULT_MAX_READ_BYTES = 8 * 1024 * 1024 // 8MB
  * drops chunks past this limit. Shared so both caps stay in sync.
  */
 export const MAX_TASK_OUTPUT_BYTES = 5 * 1024 * 1024 * 1024
-export const MAX_TASK_OUTPUT_BYTES_DISPLAY = '5GB'
+const MAX_TASK_OUTPUT_BYTES_DISPLAY = '5GB'
 
 /**
  * Get the task output directory for this session.

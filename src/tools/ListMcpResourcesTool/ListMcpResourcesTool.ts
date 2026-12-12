@@ -59,6 +59,14 @@ export type Output = z.infer<OutputSchema>
 type Entry = Output[number]
 type EventEntry = Extract<Entry, { event: string }>
 
+// An MCP Apps view (ui://) is HTML for a host to render, not something the
+// model can read; the fetchers keep it for whatever renders it.
+const MCP_APP_URI_RE = /^ui:\/\//i
+
+function isMcpAppView(entry: { uri: string } | { uriTemplate: string }): boolean {
+  return MCP_APP_URI_RE.test('uri' in entry ? entry.uri : entry.uriTemplate)
+}
+
 function isEventEntry(entry: Entry): entry is EventEntry {
   return 'event' in entry
 }
@@ -139,7 +147,11 @@ export const ListMcpResourcesTool = buildTool({
             fetchResourceTemplatesForClient(fresh),
             eventEntries(fresh),
           ])
-          return [...resources, ...templates, ...events]
+          return [
+            ...resources.filter(resource => !isMcpAppView(resource)),
+            ...templates.filter(template => !isMcpAppView(template)),
+            ...events,
+          ]
         } catch (error) {
           // One server's reconnect failure shouldn't sink the whole result.
           logMCPError(client.name, errorMessage(error))

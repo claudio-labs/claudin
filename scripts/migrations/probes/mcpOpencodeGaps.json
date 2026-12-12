@@ -65,8 +65,8 @@
     {
       "name": "B3: a tools/call gets the 60 s cap again",
       "source": "src/mcp/client/fetch.ts",
-      "find": "    ? toolCallTimeoutMs\n",
-      "replace": "    ? MCP_REQUEST_TIMEOUT_MS\n"
+      "find": "  return isToolsCallBody(init) ? toolCallTimeoutMs : MCP_REQUEST_TIMEOUT_MS\n",
+      "replace": "  return isToolsCallBody(init) ? MCP_REQUEST_TIMEOUT_MS : MCP_REQUEST_TIMEOUT_MS\n"
     },
     {
       "name": "B3/P2: an http server's toolTimeout does not reach its fetch cap",
@@ -179,8 +179,8 @@
     {
       "name": "I3: prompt arguments split on single spaces again",
       "source": "src/mcp/client/fetchCapabilities.ts",
-      "find": "            const argsArray = splitPromptArguments(args)\n",
-      "replace": "            const argsArray = args.split(' ')\n"
+      "find": "bindPromptArguments(commandName, argSpecs, splitPromptArguments(args))",
+      "replace": "bindPromptArguments(commandName, argSpecs, args.split(' '))"
     },
     {
       "name": "I1: the clientInfo describes Anthropic's tool again",

@@ -124,6 +124,45 @@ export class ConfigParseError extends Error {
   }
 }
 
+/**
+ * A write tool met a file that is not UTF-8 and that it cannot write back byte
+ * for byte: no UTF-16LE BOM, and either no `encoding` recorded by the model's
+ * last Read of it or one the bytes do not round-trip through
+ * (`decodeTextFile`, fileRead.ts). Writing the decoded text would turn every
+ * foreign byte into U+FFFD, so nothing is written.
+ */
+export class NonUtf8FileError extends ClaudeError {
+  constructor(
+    readonly filePath: string,
+    readonly readEncoding?: string,
+  ) {
+    super(
+      readEncoding === undefined
+        ? `${filePath} is not valid UTF-8 and was left unchanged. Read it with \`encoding\` (e.g. windows-1252, shift_jis, utf-16be), then edit again.`
+        : `${filePath} is not valid UTF-8 and does not round-trip through ${readEncoding} byte for byte, so it was left unchanged. Read it with the \`encoding\` it is in (e.g. windows-1252, shift_jis, utf-16be), then edit again.`,
+    )
+  }
+}
+
+/**
+ * The text to write holds a character the file's encoding has no byte form
+ * for (`encodeText`, textEncoding.ts). Nothing is written.
+ */
+export class UnencodableTextError extends ClaudeError {
+  constructor(
+    readonly character: string | undefined,
+    readonly encoding: string,
+  ) {
+    const what =
+      character === undefined
+        ? 'The new text'
+        : `"${character}" (U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')})`
+    super(
+      `${what} cannot be written in ${encoding}, the file's encoding, so the file was left unchanged. Use only characters ${encoding} has.`,
+    )
+  }
+}
+
 export class ShellError extends Error {
   constructor(
     public readonly stdout: string,

@@ -54,4 +54,10 @@ type: reference
 - Ported: the context-overflow phrases plus exclusions (from `packages/ai/src/provider-error.ts`) and the `.env` read ask, extended to the Bash and PowerShell gates.
 - Measured and dropped: tool-input repair (1 wrong-type rejection in ~21k uses), Read on a directory, formatter-on-write, cross-pending (claudin already has it) and doom_loop (gone upstream).
 
+**2026-12-12 tools+MCP round ([[opencode-tools-mcp-round-2026-12]]):** the diff is 130 tool/MCP commits,
+`449c128a5b`..`ea5c2690`. It is a bug-fix round, not a port. opencode's `file-mutation.ts`
+(`InvalidUtf8Error`), `session/model-request.ts:178-200` (image validation at the request) and its
+lost-reply SDK patch pointed at the defects. Claudin fixed them its own way: the edit keeps the encoding
+the model read with instead of refusing, and the SDK stays unpatched.
+
 **2026-11-26 MCP round ([[opencode-mcp-ports]], #372):** opencode's MCP lives in `packages/core/src/mcp/` (~4.6k lines, `@modelcontextprotocol/client` 2.4.0). Ported mcp login/logout, per-server timeouts and cwd, resource templates and the connect retry. The SDK v2 / 2026-07-28 protocol followed in its own plan, #373 ([[mcp-2026-07-28]]), with a wire filter where opencode patched the SDK.

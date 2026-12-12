@@ -34,6 +34,7 @@ import {
   READ_AUTO_OUTLINE_THRESHOLD_LINES,
 } from 'src/tools/FileReadTool/outlineView.js'
 import {
+  adoptWrittenEntry,
   changedFileCandidates,
   getChangedFileAttachments,
   refreshChangedFile,
@@ -477,6 +478,135 @@ describe('refreshChangedFile', () => {
 
     expect(await refreshChangedFile(p, p, entry, ctx)).toBeNull()
     expect(ctx.readFileState.has(p)).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// A file the model read with `encoding` (windows-1252 here) keeps that
+// encoding on its entry, and Edit, Patch and Write edit it only in it. Every
+// refresh lane re-read it as UTF-8: the whole-file one got the Read's
+// "not valid UTF-8" note and took it for the over-cap note, so the next Edit
+// was refused as "too large to re-read whole"; the range and adopt lanes
+// dropped `encoding`, and the range lane diffed U+FFFD against the text.
+// ---------------------------------------------------------------------------
+describe('a file kept in its own encoding', () => {
+  const ENCODING = 'windows-1252'
+  const cp1252 = (text: string): Buffer =>
+    Buffer.from(Array.from(text, ch => (ch === 'ç' ? 0xe7 : ch === 'ã' ? 0xe3 : ch === 'õ' ? 0xf5 : ch.charCodeAt(0))))
+  const decode = (bytes: Buffer): string => new TextDecoder(ENCODING).decode(bytes)
+
+  /** Write cp1252 bytes and force the mtime forward so the watcher sees a change. */
+  function writeBytesAhead(path: string, bytes: Buffer, secondsAhead = 10): void {
+    writeFileSync(path, bytes)
+    const when = new Date(Date.now() + secondsAhead * 1000)
+    utimesSync(path, when, when)
+  }
+
+  /** `count` lines `l1..lN` with line 3 holding `ação`, and the given ones replaced. */
+  function legacyLines(count: number, replace: Record<number, string> = {}): string {
+    return numbered(count, { 3: 'name = "ação"', ...replace })
+  }
+
+  test('a whole-file entry that changed on disk yields a decoded diff, not the too-large marker', async () => {
+    const p = join(dir, 'legacy-whole.txt')
+    writeFileSync(p, cp1252(legacyLines(5)))
+    const ctx = makeContext()
+    ctx.readFileState.set(p, {
+      ...postWriteEntry(legacyLines(5), getFileModificationTime(p)),
+      encoding: ENCODING,
+    })
+
+    writeBytesAhead(p, cp1252(legacyLines(5, { 4: 'other = "ações"' })))
+    const attachment = await refreshChangedFile(p, p, ctx.readFileState.get(p)!, ctx)
+
+    const entry = ctx.readFileState.get(p)!
+    expect(entry.refreshFailed).toBeUndefined()
+    expect(entry.isPartialView).toBeFalsy()
+    expect(entry.encoding).toBe(ENCODING)
+    expect(attachment).toMatchObject({ type: 'edited_text_file' })
+    const snippet = (attachment as { snippet: string }).snippet
+    expect(snippet).toContain('ações')
+    expect(snippet).not.toContain('\uFFFD')
+  })
+
+  test('a non-UTF-8 entry read with no encoding is not taken for an over-cap file', async () => {
+    // The Read's own "not valid UTF-8" note is not the over-cap note.
+    const p = join(dir, 'legacy-unlabelled.txt')
+    writeFileSync(p, cp1252(legacyLines(5)))
+    const ctx = makeContext()
+    ctx.readFileState.set(
+      p,
+      postWriteEntry(readFileSync(p, 'utf8'), getFileModificationTime(p)),
+    )
+
+    writeBytesAhead(p, cp1252(legacyLines(5, { 4: 'other = 2' })))
+    await refreshChangedFile(p, p, ctx.readFileState.get(p)!, ctx)
+
+    expect(ctx.readFileState.get(p)!.refreshFailed).toBeUndefined()
+  })
+
+  test('a range entry touched with identical bytes keeps its text and its encoding', async () => {
+    const p = join(dir, 'legacy-range-touch.txt')
+    const bytes = cp1252(legacyLines(20))
+    writeFileSync(p, bytes)
+    const ctx = makeContext()
+    const own = `${decode(bytes).split('\n').slice(1, 5).join('\n')}\n`
+    ctx.readFileState.set(p, {
+      content: own,
+      timestamp: getFileModificationTime(p),
+      offset: 2,
+      limit: 4,
+      encoding: ENCODING,
+    })
+
+    const when = new Date(Date.now() + 10_000)
+    utimesSync(p, when, when)
+    expect(await refreshChangedFile(p, p, ctx.readFileState.get(p)!, ctx)).toBeNull()
+
+    const entry = ctx.readFileState.get(p)!
+    expect(entry.content).toBe(own)
+    expect(entry.encoding).toBe(ENCODING)
+  })
+
+  test('a range entry whose slice changed reports it decoded', async () => {
+    const p = join(dir, 'legacy-range-change.txt')
+    const bytes = cp1252(legacyLines(20))
+    writeFileSync(p, bytes)
+    const ctx = makeContext()
+    ctx.readFileState.set(p, {
+      content: `${decode(bytes).split('\n').slice(1, 5).join('\n')}\n`,
+      timestamp: getFileModificationTime(p),
+      offset: 2,
+      limit: 4,
+      encoding: ENCODING,
+    })
+
+    writeBytesAhead(p, cp1252(legacyLines(20, { 4: 'other = "ações"' })))
+    const attachment = await refreshChangedFile(p, p, ctx.readFileState.get(p)!, ctx)
+
+    const snippet = (attachment as { snippet: string }).snippet
+    expect(snippet).toContain('ações')
+    expect(snippet).not.toContain('\uFFFD')
+    expect(ctx.readFileState.get(p)!.encoding).toBe(ENCODING)
+  })
+
+  test('a whole-file entry adopted after the session wrote it keeps its encoding and decodes with it', async () => {
+    const p = join(dir, 'legacy-adopt.txt')
+    writeFileSync(p, cp1252(legacyLines(5)))
+    const ctx = makeContext()
+    const entry: FileState = {
+      ...postWriteEntry(legacyLines(5), getFileModificationTime(p)),
+      encoding: ENCODING,
+    }
+    ctx.readFileState.set(p, entry)
+
+    writeBytesAhead(p, cp1252(legacyLines(5, { 4: 'other = "ações"' })))
+    await adoptWrittenEntry(p, p, entry, getFileModificationTime(p), ctx.readFileState)
+
+    const adopted = ctx.readFileState.get(p)!
+    expect(adopted.content).toContain('other = "ações"')
+    expect(adopted.content).not.toContain('\uFFFD')
+    expect(adopted.encoding).toBe(ENCODING)
   })
 })
 

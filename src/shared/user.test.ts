@@ -11,6 +11,7 @@ const realAuthForUserTest = { ...(await import('src/providers/auth/auth.js')) }
 const realBootstrapStateForUserTest = { ...(await import('src/platform/bootstrap/state.js')) }
 const realCwdForUserTest = { ...(await import('src/shared/fs/cwd.js')) }
 const realEnvForUserTest = { ...(await import('src/shared/env.js')) }
+const realExecaForUserTest = { ...(await import('execa')) }
 
 async function importFreshUserModule() {
   return import(`./user.ts?ts=${Date.now()}-${Math.random()}`)
@@ -82,6 +83,9 @@ afterAll(() => {
   mock.module('src/platform/bootstrap/state.js', () => realBootstrapStateForUserTest)
   mock.module('src/shared/fs/cwd.js', () => realCwdForUserTest)
   mock.module('./env.js', () => realEnvForUserTest)
+  // Left mocked, every later `execa` call answered exit 1 with no output —
+  // the imagePaste clipboard suites read an empty clipboard.
+  mock.module('execa', () => realExecaForUserTest)
 })
 
 describe('user email fallbacks', () => {

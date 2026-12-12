@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import * as imageProcessor from 'src/tools/FileReadTool/imageProcessor.js'
 import { ImageProcessorUnavailableError } from 'src/tools/FileReadTool/imageProcessor.js'
 
 // Build a minimal PNG whose IHDR declares the given pixel dimensions. Only the
@@ -15,31 +16,22 @@ function fakePng(width: number, height: number, padTo = 64): Buffer {
   return buf
 }
 
+// A spy, not mock.module: a module mock outlives this file under `bun test`,
+// and every later suite would get a processor that throws — which the
+// resizer now (rightly) answers by refusing the image.
 function mockProcessorUnavailable(): void {
-  mock.module('src/tools/FileReadTool/imageProcessor.js', () => ({
-    ImageProcessorUnavailableError,
-    async getImageProcessor() {
-      throw new ImageProcessorUnavailableError()
-    },
-    async getImageCreator() {
-      throw new ImageProcessorUnavailableError()
-    },
-  }))
+  spyOn(imageProcessor, 'getImageProcessor').mockImplementation(async () => {
+    throw new ImageProcessorUnavailableError()
+  })
 }
 
 // A processor that is present but fails mid-resize (e.g. libvips rejects the
 // input). This is NOT an ImageProcessorUnavailableError, so the fallback must
 // NOT relax the dimension guard.
 function mockProcessorThrowsGeneric(): void {
-  mock.module('src/tools/FileReadTool/imageProcessor.js', () => ({
-    ImageProcessorUnavailableError,
-    async getImageProcessor() {
-      throw new Error('vips: unsupported image format')
-    },
-    async getImageCreator() {
-      throw new Error('vips: unsupported image format')
-    },
-  }))
+  spyOn(imageProcessor, 'getImageProcessor').mockImplementation(async () => {
+    throw new Error('vips: unsupported image format')
+  })
 }
 
 describe('maybeResizeAndDownsampleImageBuffer — no image processor available', () => {

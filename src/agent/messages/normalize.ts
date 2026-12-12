@@ -47,7 +47,7 @@ import type { HookAttachment } from 'src/agent/attachments/attachments.js'
 import { isAdvisorBlock } from 'src/platform/doctor/advisor.js'
 import { normalizeToolInput, normalizeToolInputForAPI } from 'src/providers/transport/api.js'
 import { logForDebugging } from 'src/shared/debug.js'
-import { validateImagesForAPI } from 'src/terminal/image/imageValidation.js'
+import { sanitizeImagesForAPI } from 'src/terminal/image/imageValidation.js'
 import { safeParseJSON } from 'src/shared/data/json.js'
 import { logError } from 'src/shared/log.js'
 import { codexStateToKeep } from 'src/providers/shims/codex/backend.js'
@@ -970,10 +970,8 @@ export function normalizeMessagesForAPI(
   // image-in-error tool_result 400s forever.
   const sanitized = sanitizeErrorToolResultContent(withNonEmpty)
 
-  // Validate all images are within API size limits before sending
-  validateImagesForAPI(sanitized)
-
-  return sanitized
+  // Only images the API decodes go out; a user's oversized image still throws
+  return sanitizeImagesForAPI(sanitized)
 }
 
 export function mergeUserMessagesAndToolResults(

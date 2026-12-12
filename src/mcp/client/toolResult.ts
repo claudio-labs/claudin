@@ -7,7 +7,10 @@ import type {
   ResourceLink,
 } from '@modelcontextprotocol/client'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
-import { TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from 'src/shared/errors.js'
+import {
+  errorMessage,
+  TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+} from 'src/shared/errors.js'
 import { maybeResizeAndDownsampleImageBuffer } from 'src/terminal/image/imageResizer.js'
 import { logMCPError } from 'src/shared/log.js'
 import {
@@ -36,6 +39,56 @@ const IMAGE_MIME_TYPES = new Set([
   'image/gif',
   'image/webp',
 ])
+
+/** `image/PNG; charset=x` → `image/png`: servers vary case and add parameters. */
+function normalizeMimeType(mimeType: string | undefined): string {
+  return (mimeType ?? '').split(';')[0]!.trim().toLowerCase()
+}
+
+/**
+ * One MCP image as API blocks: converted and resized to a format the API
+ * decodes, or — when the bytes are not an image it can decode — saved to
+ * disk and named in a text block with the reason. A bad image never fails
+ * the whole result, and never reaches the request as an image block.
+ */
+async function imageToBlocks(
+  imageBuffer: Buffer,
+  mimeType: string | undefined,
+  serverName: string,
+  prefix: string,
+): Promise<Array<ContentBlockParam>> {
+  const normalizedMime = normalizeMimeType(mimeType)
+  const ext = normalizedMime.split('/')[1] || 'png'
+  try {
+    const resized = await maybeResizeAndDownsampleImageBuffer(
+      imageBuffer,
+      imageBuffer.length,
+      ext,
+    )
+    const content: ContentBlockParam[] = []
+    if (prefix) {
+      content.push({ type: 'text', text: prefix })
+    }
+    content.push({
+      type: 'image',
+      source: {
+        data: resized.buffer.toString('base64'),
+        media_type:
+          `image/${resized.mediaType}` as Base64ImageSource['media_type'],
+        type: 'base64',
+      },
+    })
+    return content
+  } catch (e) {
+    const reason = errorMessage(e)
+    logMCPError(serverName, `Image (${mimeType || 'no type'}) not sent: ${reason}`)
+    const description = `${prefix}[Image from ${serverName} could not be sent as an image: ${reason}] `
+    if (imageBuffer.length === 0) {
+      return [{ type: 'text', text: description.trimEnd() }]
+    }
+    return persistBlobToTextBlock(imageBuffer, mimeType, serverName, description)
+  }
+}
 
 /**
  * Transform result content from an MCP tool or MCP prompt into message blocks
@@ -67,24 +120,12 @@ export async function transformResultContent(
     }
     case 'image': {
       // Resize and compress image data, enforcing API dimension limits
-      const imageBuffer = Buffer.from(String(resultContent.data), 'base64')
-      const ext = resultContent.mimeType?.split('/')[1] || 'png'
-      const resized = await maybeResizeAndDownsampleImageBuffer(
-        imageBuffer,
-        imageBuffer.length,
-        ext,
+      return await imageToBlocks(
+        Buffer.from(String(resultContent.data), 'base64'),
+        resultContent.mimeType,
+        serverName,
+        '',
       )
-      return [
-        {
-          type: 'image',
-          source: {
-            data: resized.buffer.toString('base64'),
-            media_type:
-              `image/${resized.mediaType}` as Base64ImageSource['media_type'],
-            type: 'base64',
-          },
-        },
-      ]
     }
     case 'resource': {
       const resource = resultContent.resource
@@ -100,34 +141,16 @@ export async function transformResultContent(
           },
         ]
       } else if ('blob' in resource) {
-        const isImage = IMAGE_MIME_TYPES.has(resource.mimeType ?? '')
+        const isImage = IMAGE_MIME_TYPES.has(normalizeMimeType(resource.mimeType))
 
         if (isImage) {
           // Resize and compress image blob, enforcing API dimension limits
-          const imageBuffer = Buffer.from(resource.blob, 'base64')
-          const ext = resource.mimeType?.split('/')[1] || 'png'
-          const resized = await maybeResizeAndDownsampleImageBuffer(
-            imageBuffer,
-            imageBuffer.length,
-            ext,
+          return await imageToBlocks(
+            Buffer.from(resource.blob, 'base64'),
+            resource.mimeType,
+            serverName,
+            prefix,
           )
-          const content: ContentBlockParam[] = []
-          if (prefix) {
-            content.push({
-              type: 'text',
-              text: prefix,
-            })
-          }
-          content.push({
-            type: 'image',
-            source: {
-              data: resized.buffer.toString('base64'),
-              media_type:
-                `image/${resized.mediaType}` as Base64ImageSource['media_type'],
-              type: 'base64',
-            },
-          })
-          return content
         } else {
           return await persistBlobToTextBlock(
             Buffer.from(resource.blob, 'base64'),

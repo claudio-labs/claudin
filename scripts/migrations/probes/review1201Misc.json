@@ -46,10 +46,10 @@
       "replace": "/\\bcompile error\\b|\\brequires string inputs\\b|"
     },
     {
-      "name": "B4: a poll that timed out counts toward failing",
+      "name": "B4: a command's own exit 143 is taken for a timed-out poll",
       "source": "src/shared/proc/ShellCommand.ts",
-      "find": "    } else if (code === SIGTERM) {\n",
-      "replace": "    } else if (false) {\n"
+      "find": "    } else if (this.#killedWith === SIGTERM) {\n",
+      "replace": "    } else if (code === SIGTERM) {\n"
     },
     {
       "name": "B4: two identical failures end the wait",

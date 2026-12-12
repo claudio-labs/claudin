@@ -31,7 +31,7 @@ import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged } from 'src/vcs/git/diff.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
-import { isENOENT } from 'src/shared/errors.js'
+import { isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
 import {
   FILE_NOT_FOUND_CWD_NOTE,
   getFileModificationTime,
@@ -43,8 +43,9 @@ import {
   fileHistoryTrackEdit,
 } from 'src/shared/fs/fileHistory.js'
 import {
+  decodeTextFile,
   type LineEndingType,
-  readFileSyncWithMetadata,
+  readFileSyncForWrite,
 } from 'src/shared/fs/fileRead.js'
 import { formatFileSize } from 'src/shared/text/format.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
@@ -289,16 +290,22 @@ export const FileEditTool = buildTool({
     // Read the file as bytes first so we can detect encoding from the buffer
     // instead of calling detectFileEncoding (which does its own sync readSync
     // and would fail with a wasted ENOENT when the file doesn't exist).
+    // Decoded as call() decodes it (decodeTextFile), so a file kept in the
+    // encoding its last Read named validates against the text call() edits.
     let fileContent: string | null
     try {
       const fileBuffer = await fs.readFileBytes(fullFilePath)
-      const encoding: BufferEncoding =
-        fileBuffer.length >= 2 &&
-        fileBuffer[0] === 0xff &&
-        fileBuffer[1] === 0xfe
-          ? 'utf16le'
-          : 'utf8'
-      fileContent = fileBuffer.toString(encoding).replaceAll('\r\n', '\n')
+      const readEncoding = toolUseContext.readFileState.get(fullFilePath)?.encoding
+      const decoded = decodeTextFile(fileBuffer, readEncoding)
+      if (decoded === null) {
+        return {
+          result: false,
+          behavior: 'ask',
+          message: new NonUtf8FileError(fullFilePath, readEncoding).message,
+          errorCode: 12,
+        }
+      }
+      fileContent = decoded.text.replaceAll('\r\n', '\n')
     } catch (e) {
       if (isENOENT(e)) {
         fileContent = null
@@ -428,35 +435,31 @@ export const FileEditTool = buildTool({
       }
     }
 
+    // The file as call() will write it: the same replacement, the quote style
+    // call() preserves, the trailing newline a deletion takes along. Both
+    // checks below judge this file — a String.replace simulation expanded `$&`
+    // in new_string, which call() writes literally.
+    const edited = applyEditToFile(
+      file,
+      actualOldString,
+      fuzzyMatched
+        ? effectiveNewString
+        : preserveQuoteStyle(old_string, actualOldString, new_string),
+      replace_all,
+    )
+
     // Additional validation for Claude settings files
     const settingsValidationResult = validateInputForSettingsFileEdit(
       fullFilePath,
       file,
-      () => {
-        // Simulate the edit to get the final content using the exact same logic as the tool
-        return replace_all
-          ? file.replaceAll(actualOldString, effectiveNewString)
-          : file.replace(actualOldString, effectiveNewString)
-      },
+      () => edited,
     )
 
     if (settingsValidationResult !== null) {
       return settingsValidationResult
     }
 
-    // The file as call() will write it: the same replacement, the quote style
-    // call() preserves, the trailing newline a deletion takes along
-    const verdict = memoryFormatVerdict(
-      fullFilePath,
-      applyEditToFile(
-        file,
-        actualOldString,
-        fuzzyMatched
-          ? effectiveNewString
-          : preserveQuoteStyle(old_string, actualOldString, new_string),
-        replace_all,
-      ),
-    )
+    const verdict = memoryFormatVerdict(fullFilePath, edited)
     if (!verdict.result) {
       return verdict
     }
@@ -564,12 +567,14 @@ export const FileEditTool = buildTool({
     // 2. Load current state. Whether old_string is still in it decides the
     // edit, not whether the file changed since it was read.
     // Please avoid async operations between here and writing to disk to preserve atomicity
+    const readEncoding = readFileState.get(absoluteFilePath)?.encoding
     const {
       content: originalFileContents,
       fileExists,
       encoding,
       lineEndings: endings,
-    } = readFileForEdit(absoluteFilePath)
+      raw,
+    } = readFileForEdit(absoluteFilePath, readEncoding)
 
     // A file never read: the check validateInput made, against the bytes
     // about to be replaced.
@@ -629,7 +634,7 @@ export const FileEditTool = buildTool({
     })
 
     // 5. Write to disk
-    writeTextContent(absoluteFilePath, updatedFile, encoding, endings)
+    writeTextContent(absoluteFilePath, updatedFile, encoding, endings, raw)
     await fileHistoryRecordWrite(updateFileHistoryState, absoluteFilePath)
 
     // Notify LSP servers about file modification (didChange) and save (didSave)
@@ -658,12 +663,14 @@ export const FileEditTool = buildTool({
     // Notify VSCode about the file change for diff view
     notifyVscodeFileUpdated(absoluteFilePath, originalFileContents, updatedFile)
 
-    // 6. Update read timestamp, to invalidate stale writes
+    // 6. Update read timestamp, to invalidate stale writes. The encoding
+    // stays, so the next edit of a file kept in it is not refused.
     readFileState.set(absoluteFilePath, {
       content: updatedFile,
       timestamp: getFileModificationTime(absoluteFilePath),
       offset: undefined,
       limit: undefined,
+      ...(readEncoding !== undefined && { encoding: readEncoding }),
     })
 
     countLinesChanged(patch)
@@ -732,20 +739,23 @@ export const FileEditTool = buildTool({
 
 // --
 
-function readFileForEdit(absoluteFilePath: string): {
+function readFileForEdit(absoluteFilePath: string, readEncoding?: string): {
   content: string
   fileExists: boolean
-  encoding: BufferEncoding
+  encoding: string
   lineEndings: LineEndingType
+  /** The text before CRLF normalization; undefined for a file not there yet. */
+  raw?: string
 } {
   try {
     // eslint-disable-next-line custom-rules/no-sync-fs
-    const meta = readFileSyncWithMetadata(absoluteFilePath)
+    const meta = readFileSyncForWrite(absoluteFilePath, readEncoding)
     return {
       content: meta.content,
       fileExists: true,
       encoding: meta.encoding,
       lineEndings: meta.lineEndings,
+      raw: meta.raw,
     }
   } catch (e) {
     if (isENOENT(e)) {

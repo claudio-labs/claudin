@@ -105,5 +105,10 @@ one means changing its test on purpose.
 **Status:** open, re-checked on main 2026-11-28: 1 is still the `...tool` spread (`mcp.ts:115`), 2 the
 `Tool ${name} not found` throw (`mcp.ts:177`), 14 the spread above.
 
+Re-checked 2026-12-12 by the opencode tools+MCP round ([[opencode-tools-mcp-round-2026-12]]). That round
+changed `callTool.ts`, `connection.ts`, `serverUpdate.ts` and `useManageMCPConnections.ts` but fixed none
+of the 22. #16 stays on purpose: M5 keeps a failed server's skills, not its tools, and the pin at
+`useManageMCPConnections.cover.test.tsx:538-548` is unchanged.
+
 **Why not fixed:** out of the migration plan's scope; 1 and 2 were to be offered to the user as a
 decision, and #373 shipped without them.

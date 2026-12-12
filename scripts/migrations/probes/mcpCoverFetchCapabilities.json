@@ -34,8 +34,8 @@
     },
     {
       "name": "the prompt command name skips server-name normalization",
-      "find": "          name: 'mcp__' + normalizeNameForMCP(client.name) + '__' + prompt.name,",
-      "replace": "          name: 'mcp__' + client.name + '__' + prompt.name,"
+      "find": "        const commandName = 'mcp__' + normalizeNameForMCP(client.name) + '__' + prompt.name\n",
+      "replace": "        const commandName = 'mcp__' + client.name + '__' + prompt.name\n"
     },
     {
       "name": "getPromptForCommand returns one array per message",

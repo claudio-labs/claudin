@@ -35,6 +35,7 @@ import { mapShellResultToToolResultBlockParam, pageFailedShellRun, saveSpilledRu
 import { interpretCommandResult } from 'src/tools/PowerShellTool/commandSemantics.js';
 import { powershellToolHasPermission } from 'src/tools/PowerShellTool/powershellPermissions.js';
 import { getDefaultTimeoutMs, getMaxTimeoutMs, getPrompt } from 'src/tools/PowerShellTool/prompt.js';
+import { resolveShellTimeout } from 'src/tools/shared/shellTimeout.js';
 import { hasSyncSecurityConcerns, isReadOnlyCommand, resolveToCanonical } from 'src/tools/PowerShellTool/readOnlyValidation.js';
 import { POWERSHELL_TOOL_NAME } from 'src/tools/PowerShellTool/toolName.js';
 import { renderToolResultMessage, renderToolUseErrorMessage, renderToolUseMessage, renderToolUseProgressMessage, renderToolUseQueuedMessage } from 'src/tools/PowerShellTool/UI.js';
@@ -612,7 +613,7 @@ async function* runPowerShellCommand({
     dangerouslyDisableSandbox,
     _dangerouslyDisableSandboxApproved
   } = input;
-  const timeoutMs = Math.min(timeout || getDefaultTimeoutMs(), getMaxTimeoutMs());
+  const timeoutMs = resolveShellTimeout(timeout, getDefaultTimeoutMs(), getMaxTimeoutMs());
   let fullOutput = '';
   let lastProgressOutput = '';
   let lastTotalLines = 0;

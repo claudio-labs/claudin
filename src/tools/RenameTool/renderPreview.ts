@@ -58,7 +58,7 @@ export function renderPreview(
   result: FindSitesResult,
   params: { symbol: string; replacement: string },
 ): string {
-  const { sites, skippedMasked, unreadable, sitesToken, files } = result
+  const { sites, skippedMasked, unreadable, nonUtf8, sitesToken, files } = result
 
   if (sites.length === 0) {
     return `Rename preview: no code site for "${params.symbol}".${
@@ -116,6 +116,11 @@ export function renderPreview(
   }
   for (const path of unreadable) {
     lines.push(`Could not read ${path} — it is not part of this rename.`)
+  }
+  for (const path of nonUtf8) {
+    lines.push(
+      `Skipped ${path} — it is not UTF-8. Read it with \`encoding\` (e.g. windows-1252, shift_jis) to include it in this rename.`,
+    )
   }
   lines.push(
     `sitesToken: ${sitesToken} — pass it with \`exclude\` to drop specific sites; it is only valid while the tree is unchanged.`,

@@ -69,7 +69,12 @@ async function getTaskOutputData(task: TaskState): Promise<TaskOutput> {
   if (task.type === 'local_bash') {
     const bashTask = task as LocalShellTaskState;
     const taskOutputObj = bashTask.shellCommand?.taskOutput;
-    if (taskOutputObj) {
+    if (taskOutputObj?.stdoutToFile) {
+      // File mode: getStdout() reads the HEAD of the file (what a finished
+      // foreground result needs); a poller of a running task wants the newest
+      // lines, the tail a finished task already gets below.
+      output = await getTaskOutput(taskOutputObj.taskId);
+    } else if (taskOutputObj) {
       const stdout = await taskOutputObj.getStdout();
       const stderr = taskOutputObj.getStderr();
       output = [stdout, stderr].filter(Boolean).join('\n');
