@@ -1,6 +1,6 @@
 ---
 name: tmux-mouse-click-verification
-description: "Drive a TUI check under tmux: SGR mouse clicks, seeded config dir, mock API for alerts, stub model"
+description: "Drive a TUI check under tmux: mouse clicks, seeded config dir, crafted tool-call resume, mock API, stub model"
 type: reference
 ---
 
@@ -135,6 +135,18 @@ file list during the check.
   `<cfg>/projects/<sanitizePath(cwd)>/` with one user line, one assistant line (with
   `message.usage`) and a `{"type":"custom-title",…}` entry. The picker lists it with no provider
   configured.
+- **A seeded session carrying a tool call (2026-12-12):** this shows how a tool's result renders,
+  zero tokens spent. Copy one real assistant entry (keep only its `tool_use` block) and its
+  `tool_result` user entry (with `toolUseResult`) from a transcript into a fresh session. Re-link
+  `parentUuid` and point the result's `sourceToolAssistantUUID` at the new assistant uuid. Give
+  the entries **distinct, increasing timestamps**. Two attempts with one shared timestamp
+  resumed as the prompt plus an empty `<synthetic>` assistant row, even under ctrl+o / ctrl+e.
+  Launch with `tui-probe start <name> … -- <checkout>/bin/claudin --resume <id>`, then Escape
+  the provider screen. The footer shows the copied usage as cost, but no request goes out.
+- `capture --lines N` gave only the visible pane for an inline transcript. Starting with
+  `--size 184x200` fit a two-file diff block on one screen.
+- `keys <name> Space Enter` is also one write. SelectMulti read `" \r"` as one input and did
+  neither. Send each key in its own call.
 
 ## Driving the subscription limit alerts with a local mock (2026-10-22)
 
