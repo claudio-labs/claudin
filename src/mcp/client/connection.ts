@@ -648,7 +648,11 @@ export const connectToServer = memoize(
             name,
             `MCP session expired (server returned 404 with session-not-found), triggering reconnection`,
           )
-          closeTransportAndRejectPending('session expired')
+          // One task later: the transport reports a refused POST here before
+          // its send rejects, and the call that sent it must see that 404
+          // (never ran, retried), not the "Connection closed" the close
+          // hands every call still pending (may have run, not retried).
+          setTimeout(closeTransportAndRejectPending, 0, 'session expired')
           if (originalOnerror) {
             originalOnerror(error)
           }
@@ -958,14 +962,20 @@ export async function clearServerCache(
 ): Promise<void> {
   const key = getServerCacheKey(name, serverRef)
 
+  // Only a connection already cached is cleaned up: connecting on a miss
+  // would open a session just to close it (onclose has usually emptied the
+  // entry by the time a recovery gets here).
+  const cached = connectToServer.cache.get(key) as Promise<MCPServerConnection> | undefined
   try {
-    const wrappedClient = await connectToServer(name, serverRef)
+    const wrappedClient = await cached
 
-    if (wrappedClient.type === 'connected') {
+    if (wrappedClient?.type === 'connected') {
       await wrappedClient.cleanup()
     }
-  } catch {
-    // Ignore errors - server might have failed to connect
+  } catch (error) {
+    // The server failed to connect, or its cleanup failed: either way the
+    // entry goes below.
+    logMCPDebug(name, `Clearing the connection cache: ${errorMessage(error)}`)
   }
 
   // Clear from cache (both connection and fetch caches so reconnect

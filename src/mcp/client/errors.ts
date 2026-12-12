@@ -1,4 +1,5 @@
 import {
+  ProtocolError,
   SdkError,
   SdkErrorCode,
   SdkHttpError,
@@ -30,6 +31,35 @@ export class McpSessionExpiredError extends Error {
     super(`MCP server "${serverName}" session expired`)
     this.name = 'McpSessionExpiredError'
   }
+}
+
+/**
+ * A tools/call that got no reply and may already have run on the server: the
+ * connection dropped while it waited, or its reply stream ended with no
+ * reply. Unlike McpSessionExpiredError it is never retried, since a retry
+ * could run the tool twice.
+ */
+export class McpRequestInterruptedError extends TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS {
+  constructor(serverName: string, tool: string, cause: string) {
+    super(
+      `MCP tool "${tool}" on "${serverName}" was interrupted when ${cause}. It may already have run, and Claudin did not repeat it. Check before calling it again.`,
+      'MCP tool call interrupted',
+    )
+    this.name = 'McpRequestInterruptedError'
+  }
+}
+
+/**
+ * The `data.reason` of the JSON-RPC error the wire filter answers a tools/call
+ * with when its reply stream ends with no reply (wireFilter.ts).
+ */
+export const LOST_REPLY_REASON = 'claudin/reply-stream-ended'
+
+/** The error wireFilter.ts injected for a tools/call whose reply never came. */
+export function isLostReplyError(error: unknown): boolean {
+  if (!(error instanceof ProtocolError)) return false
+  const data: unknown = error.data
+  return typeof data === 'object' && data !== null && (data as { reason?: unknown }).reason === LOST_REPLY_REASON
 }
 
 /**

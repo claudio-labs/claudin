@@ -26,8 +26,10 @@ import { clearServerCache } from 'src/mcp/client/connection.js'
 import {
   httpStatusOf,
   isMcpConnectionClosedError,
+  isLostReplyError,
   isMcpSessionExpiredError,
   McpAuthError,
+  McpRequestInterruptedError,
   McpSessionExpiredError,
   McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
 } from 'src/mcp/client/errors.js'
@@ -425,24 +427,32 @@ export async function callMCPTool({
         )
       }
 
-      // Check for session expiry — two error shapes can surface here:
-      // 1. Direct 404 + JSON-RPC -32001 from the server (SdkHttpError)
-      // 2. "Connection closed" (SdkError) — the SDK closes the transport
-      //    after the onerror handler fires, so the pending callTool() rejects
-      //    with this derived error instead of the original 404.
-      // In both cases, clear the connection cache so the next tool call
-      // creates a fresh session.
-      const isSessionExpired = isMcpSessionExpiredError(e)
-      const isConnectionClosedOnHttp =
-        isMcpConnectionClosedError(e) &&
-        (config.type === 'http' || config.type === 'claudeai-proxy')
-      if (isSessionExpired || isConnectionClosedOnHttp) {
-        logMCPDebug(
-          name,
-          `MCP session expired during tool call (${isSessionExpired ? '404/-32001' : 'connection closed'}), clearing connection cache for re-initialization`,
-        )
+      // The reply stream ended with no reply (wireFilter.ts): the server
+      // has the call and may have run it.
+      if (isLostReplyError(e)) {
+        throw new McpRequestInterruptedError(name, tool, 'its reply stream ended with no reply')
+      }
+
+      // A 404 + JSON-RPC -32001 (SdkHttpError) is this call's own POST
+      // refused as an unknown session: the server never ran it, so the cache
+      // is cleared and the caller retries on a fresh session.
+      // "Connection closed" (SdkError) ends every call still waiting when the
+      // transport closes — after another request's expiry, or a dropped
+      // stream — and the server may already have run this one, so it is
+      // never retried. connection.ts closes one task after an expiry so the
+      // call whose POST was refused sees its own 404 first.
+      if (isMcpSessionExpiredError(e)) {
+        logMCPDebug(name, `MCP session expired during tool call (404/-32001), clearing connection cache for re-initialization`)
         await clearServerCache(name, config)
         throw new McpSessionExpiredError(name)
+      }
+      if (
+        isMcpConnectionClosedError(e) &&
+        (config.type === 'http' || config.type === 'claudeai-proxy')
+      ) {
+        logMCPDebug(name, `Connection closed during tool '${tool}', clearing connection cache; the call is not repeated`)
+        await clearServerCache(name, config)
+        throw new McpRequestInterruptedError(name, tool, 'the connection dropped')
       }
     }
 

@@ -22,6 +22,7 @@ import { createServer, type Server as NodeHttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { connectToServer, getServerCacheKey } from 'src/mcp/client/connection.js'
+import { McpRequestInterruptedError } from 'src/mcp/client/errors.js'
 import {
   fetchCommandsForClient,
   fetchResourcesForClient,
@@ -325,6 +326,9 @@ describe('M1 — a call that may have run is not sent again', () => {
     // Bug on main: the transport resumes, gets 404, the connection closes, and
     // callTool calls that a session expiry — the call is resent on a new session.
     expect({ executions: server.executions(), settled: outcome.settled }).toEqual({ executions: 1, settled: 'rejected' })
+    // NEW-1: onclose already dropped the cache entry, so clearing it must not
+    // open a throwaway session — and the call is not retried, so no second one.
+    expect(server.initializes()).toBe(1)
   }, 15_000)
 
   test('M1 RED (network error): a POST that failed before any HTTP answer is not sent again', async () => {
@@ -372,6 +376,23 @@ describe('M3 — a reply stream that ends with no reply', () => {
     expect(outcome.settled).toBe('rejected')
     // Correct: rejects as soon as the stream ends (a few ms). Bug: only when toolTimeout fires.
     expect(outcome.elapsedMs).toBeLessThan(500)
+  }, 15_000)
+
+  test('M3: the lost reply reaches the caller as McpRequestInterruptedError, saying the tool may have run', async () => {
+    const server = startCountingServer('lost-reply')
+    const name = 'm3-lost-reply-error'
+    const config = httpServerConfig(server.url, { toolTimeout: TOOL_TIMEOUT_MS })
+    usedNames.push({ name, config })
+    const connection = await connectToServer(name, config)
+    if (connection.type !== 'connected') throw new Error(`fixture did not connect: ${connection.type}`)
+    const [tool] = await fetchToolsForClient(connection)
+    const call = (tool as Tool).call.bind(tool) as unknown as LooseCall
+    const error = await call({}, makeContext(), undefined, toolUseMessage()).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(McpRequestInterruptedError)
+    expect((error as Error).message).toBe(
+      `MCP tool "charge" on "${name}" was interrupted when its reply stream ended with no reply. It may already have run, and Claudin did not repeat it. Check before calling it again.`,
+    )
+    expect(server.executions()).toBe(1)
   }, 15_000)
 
   test('control: the same server answering on the SSE stream resolves at once', async () => {

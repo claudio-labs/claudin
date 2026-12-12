@@ -80,9 +80,11 @@ export function requestTimeoutMs(
   init: RequestInit | undefined,
   toolCallTimeoutMs: number = getMcpToolTimeoutMs(),
 ): number {
+  return isToolsCallBody(init) ? toolCallTimeoutMs : MCP_REQUEST_TIMEOUT_MS
+}
+
+function isToolsCallBody(init: RequestInit | undefined): boolean {
   return typeof init?.body === 'string' && TOOLS_CALL_BODY_RE.test(init.body)
-    ? toolCallTimeoutMs
-    : MCP_REQUEST_TIMEOUT_MS
 }
 
 /**
@@ -196,6 +198,11 @@ export function wrapFetchWithTimeout(
         ...init,
         headers,
         signal: controller.signal,
+        // Bun's fetch silently re-sends a POST whose reused keep-alive socket
+        // closes before it answers, so a tool could run twice; a tools/call
+        // gets a socket of its own. Under Node this is the spec's keepalive,
+        // false already, and changes nothing.
+        ...(isToolsCallBody(init) && { keepalive: false }),
       })
       clearTimeout(timer)
       if (!parentSignal || !isEventStream(response)) {
