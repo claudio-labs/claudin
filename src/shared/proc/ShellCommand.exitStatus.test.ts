@@ -139,3 +139,28 @@ describe('S2 — exit status comes from the signal and our own flags', () => {
     expect(result.stderr).toBe('')
   })
 })
+
+// Review round 2026-12-12. B4: the labels come from #killedWith, so a kill()
+// that lands once the exit code is settled (the Bash and PowerShell poll
+// loops, killShellTasks and /clear can all call it as a command finishes)
+// must not relabel a clean exit. R3: the size watchdog stops a runaway
+// writer, which is not the user interrupting it.
+describe('a kill labels only the run it stopped', () => {
+  test('kill() after the shell exited on its own does not report the run as interrupted', async () => {
+    const { child, command } = startPiped('exit 0')
+    // Registered after wrapSpawn's own 'exit' listener: the code is already resolved.
+    child.once('exit', () => command.kill())
+    const result = await command.result
+    expect(result.code).toBe(0)
+    expect(result.interrupted).toBe(false)
+  })
+
+  test('a foreground command stopped for its output size exits 137, says why, and is not interrupted', async () => {
+    const { command } = startToFile(SLOW_WRITER, TINY_CAP)
+    const result = await Promise.race([command.result, Bun.sleep(9_000).then(() => null)])
+    expect(result).not.toBeNull()
+    expect(result!.code).toBe(137)
+    expect(result!.stderr).toStartWith('Command killed: output file exceeded ')
+    expect(result!.interrupted).toBe(false)
+  }, 15_000)
+})

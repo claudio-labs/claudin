@@ -30,6 +30,12 @@ describe('F4 mixed line endings', () => {
     expect(raw(p)).toBe(j('a\r\nB\n'))
   })
 
+  test('an untouched line ending in a stray \\r before its CRLF keeps both carriage returns', async () => {
+    const p = env.file('mixed-stray-cr.txt', 'a\r\r\nb\nc\r\n')
+    await env.edit({ file_path: p, old_string: 'b', new_string: 'B' })
+    expect(raw(p)).toBe(j('a\r\r\nB\nc\r\n'))
+  })
+
   test('control: Edit on a pure CRLF file keeps CRLF everywhere', async () => {
     const p = env.file('crlf.txt', 'a\r\nb\r\nc\r\n')
     await env.edit({ file_path: p, old_string: 'b', new_string: 'B\nB2' })

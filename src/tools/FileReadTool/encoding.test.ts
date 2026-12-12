@@ -10,6 +10,10 @@ import { writeFileSync } from 'fs'
 import { join } from 'path'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
+import {
+  getFsImplementation,
+  setFsImplementation,
+} from 'src/shared/fs/fsOperations.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import {
   fixtureDir,
@@ -60,6 +64,11 @@ export class WideFactory {
   function textOf(data: unknown): string {
     const file = (data as { file?: { content?: string } }).file
     return file?.content ?? ''
+  }
+
+  function noteOf(data: unknown): string {
+    const file = (data as { file?: { note?: string } }).file
+    return file?.note ?? ''
   }
 
   test('a full read decodes UTF-16LE', async () => {
@@ -164,5 +173,38 @@ export class WideFactory {
     const bare = await readWith(p, {})
     const labelled = await readWith(p, { encoding: 'utf-8' })
     expect(textOf(labelled.data)).toBe(textOf(bare.data))
+  })
+
+  test('the non-UTF-8 note of a ranged Read judges the bytes read, never the whole file', async () => {
+    // A ranged Read streams and has no size cap: lines 100-102 of a multi-GB
+    // log must not load all of it to decide the note. The whole-file read
+    // here fails the way Node's does past 2 GiB.
+    const head = Array.from({ length: 99 }, (_, i) => `line ${i + 1}`).join('\n')
+    const tail = Array.from({ length: 100 }, (_, i) => `line ${i + 101}`).join('\n')
+    // windows-1252 `café` on line 100.
+    const p = writeBufferFixture(
+      'enc-ranged-latin1.log',
+      Buffer.concat([Buffer.from(`${head}\ncaf`), Buffer.from([0xe9]), Buffer.from(`\n${tail}\n`)]),
+    )
+    const real = getFsImplementation()
+    const wholeReads: string[] = []
+    setFsImplementation({
+      ...real,
+      readFileBytes: async (path: string, maxBytes?: number) => {
+        if (maxBytes !== undefined) return real.readFileBytes(path, maxBytes)
+        wholeReads.push(path)
+        throw Object.assign(new RangeError('File size is greater than 2 GiB'), {
+          code: 'ERR_FS_FILE_TOO_LARGE',
+        })
+      },
+    })
+    try {
+      const r = await readWith(p, { offset: 100, limit: 3 })
+      expect(textOf(r.data)).toContain('caf\uFFFD')
+      expect(noteOf(r.data)).toMatch(/encoding/)
+      expect(wholeReads).toEqual([])
+    } finally {
+      setFsImplementation(real)
+    }
   })
 })

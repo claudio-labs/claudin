@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
+import { getInMemoryErrors } from 'src/shared/log.js'
 import {
   getFsImplementation,
   setFsImplementation,
@@ -332,6 +333,64 @@ describe('runRename — atomicity', () => {
     ).rejects.toThrow()
     setOriginalFsImplementation()
     expect(readFileSync(a, 'utf8')).toBe('export const cfg = 99\n')
+  })
+})
+
+// A file that is not UTF-8 is renamed only in the encoding the model's last
+// Read of it named, as Edit and Patch do. Without one it is skipped, and the
+// skip says so in its own words: "Could not read" sent the model looking for
+// a permissions or I/O problem the file never had.
+describe('runRename — a file that is not UTF-8', () => {
+  // windows-1252 `export const cfg = "ação"\n`
+  const legacy = (name: string) =>
+    Buffer.concat([Buffer.from(`export const ${name} = "a`), Buffer.from([0xe7, 0xe3]), Buffer.from('o"\n')])
+
+  test('read with `encoding`, it is renamed in that encoding', async () => {
+    const a = write('src/legacy.ts', '')
+    writeFileSync(a, legacy('cfg'))
+    ctx.readFileState.set(a, {
+      content: 'export const cfg = "ação"\n',
+      timestamp: Date.now() + 60_000,
+      offset: undefined,
+      limit: undefined,
+      encoding: 'windows-1252',
+    })
+
+    const { output } = await rename({ symbol: 'cfg', replacement: 'config' })
+
+    expect(readFileSync(a).toString('hex')).toBe(legacy('config').toString('hex'))
+    expect(output).toMatchObject({ type: 'apply', siteCount: 1 })
+  })
+
+  test('with no encoding on record, it is skipped by a line naming `encoding`, not logged as an error', async () => {
+    write('src/a.ts', 'export const cfg = 1\n')
+    const b = write('src/legacy.ts', '')
+    writeFileSync(b, legacy('cfg'))
+    const loggedForIt = () =>
+      getInMemoryErrors().filter(e => e.error.includes('legacy.ts')).length
+    const loggedBefore = loggedForIt()
+
+    const { output } = await rename({ symbol: 'cfg', replacement: 'config' })
+    const text = summarizeRename(output)
+
+    expect(readFileSync(b).toString('hex')).toBe(legacy('cfg').toString('hex'))
+    expect(text).toContain('legacy.ts')
+    expect(text).toMatch(/encoding/)
+    expect(text).not.toMatch(/Could not read/)
+    expect(loggedForIt()).toBe(loggedBefore)
+  })
+
+  test('the preview names `encoding` for the file it skips', async () => {
+    write('src/a.ts', 'export const cfg = 1\n')
+    const b = write('src/legacy.ts', '')
+    writeFileSync(b, legacy('cfg'))
+
+    const { output } = await rename({ symbol: 'cfg', replacement: 'config', mode: 'preview' })
+
+    if (output.type !== 'preview') throw new Error('unreachable')
+    expect(output.text).toContain('legacy.ts')
+    expect(output.text).toMatch(/encoding/)
+    expect(output.text).not.toMatch(/Could not read/)
   })
 })
 

@@ -36,4 +36,30 @@ describe('restoreLineEndings', () => {
   test('stray CRLFs in the new text are not doubled', () => {
     expect(restoreLineEndings(rawOld, 'a\r\nB\r\nc\r\n')).toBe('a\r\nB\nc\r\n')
   })
+
+  // A line ending in a stray `\r` before its CRLF (`a\r\r\n`): the reader's
+  // replaceAll('\r\n', '\n') leaves `a\r\n` in the content, the line `a\r`.
+  // Folding that CRLF a second time made it `a`, written back as `a\r\n`.
+  test('an untouched line ending in \\r\\r\\n keeps both carriage returns', () => {
+    const old = 'a\r\r\nb\nc\r\n'
+    const content = old.replaceAll('\r\n', '\n') // what readFileSyncForWrite hands the edit
+    const edited = content.replace('b', 'B')
+    expect(JSON.stringify(restoreLineEndings(old, edited))).toBe(JSON.stringify('a\r\r\nB\nc\r\n'))
+  })
+
+  // It runs synchronously on every write to a mixed-ending file (Edit, Patch,
+  // Rename, a rollback). A whole-file Myers diff is O(N·D): 8k lines with 4k
+  // changed took about 10 s, 20k/10k about 66 s, with the TUI frozen.
+  test('an 8k-line mixed file after a 4k-line replace_all is restored well under 2 s, every line keeping its ending', () => {
+    const lines = Array.from({ length: 8000 }, (_, i) => (i % 2 ? `foo ${i}` : `bar ${i}`))
+    const old = lines.map((l, i) => l + (i % 3 ? '\r\n' : '\n')).join('')
+    const edited = old.replaceAll('\r\n', '\n').replaceAll('foo', 'baz')
+
+    const started = performance.now()
+    const out = restoreLineEndings(old, edited)
+    const elapsedMs = performance.now() - started
+
+    expect(out).toBe(old.replaceAll('foo', 'baz'))
+    expect(elapsedMs).toBeLessThan(2000)
+  }, 120_000)
 })

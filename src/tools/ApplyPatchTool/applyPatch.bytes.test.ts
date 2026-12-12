@@ -4,7 +4,7 @@
 // (F4), and a file with no final newline gains one (F5). Each red asserts the
 // fixed behavior; the controls pin what stays as today.
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync, statSync, utimesSync } from 'fs'
 import { hex, raw, useFileBytesEnv } from 'src/tools/shared/__testutils__/fileBytesHarness.js'
 
 const env = useFileBytesEnv('patch-bytes-')
@@ -51,5 +51,44 @@ describe('F5 trailing newline', () => {
     const p = env.file('nl-patch.txt', 'a\nb\n')
     await env.patch(`*** Update File: ${p}\n@@\n-a\n+A\n b`)
     expect(raw(p)).toBe(j('A\nb\n'))
+  })
+})
+
+describe('a Patch that fails on a character a later file cannot hold', () => {
+  const BIN = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x80, 0x81, 0xc0, 0xfe, 0x00, 0xff])
+  // windows-1252 `name = "ação"\nmarker = 1\n`; ✓ has no byte in it.
+  const CP1252 = Buffer.concat([Buffer.from('name = "a'), Buffer.from([0xe7, 0xe3]), Buffer.from('o"\nmarker = 1\n')])
+
+  // The delete was staged from a lossy UTF-8 decode (readFileAsIs), and the
+  // rollback wrote that text back: the binary returned as U+FFFD bytes.
+  test('a deleted binary file comes back byte for byte', async () => {
+    const bin = env.file('logo.png', BIN)
+    const legacy = env.unread('legacy.txt', CP1252)
+    await env.read(legacy, { encoding: 'windows-1252' })
+
+    const error = await env.patchError(
+      `*** Delete File: ${bin}\n*** Update File: ${legacy}\n@@\n-marker = 1\n+marker = \u2713`,
+    )
+    expect(error).not.toBeNull()
+    expect(hex(legacy)).toBe(CP1252.toString('hex'))
+    expect(existsSync(bin)).toBe(true)
+    expect(hex(bin)).toBe(BIN.toString('hex'))
+  })
+
+  test('is refused before any file is written', async () => {
+    const first = env.file('first.txt', 'a = 1\n')
+    const longAgo = new Date('2020-01-01T00:00:00Z')
+    utimesSync(first, longAgo, longAgo)
+    env.markRead(first)
+    const legacy = env.unread('legacy-late.txt', CP1252)
+    await env.read(legacy, { encoding: 'windows-1252' })
+
+    const error = await env.patchError(
+      `*** Update File: ${first}\n@@\n-a = 1\n+a = 2\n*** Update File: ${legacy}\n@@\n-marker = 1\n+marker = \u2713`,
+    )
+    expect(error).toContain('\u2713')
+    expect(readFileSync(first, 'utf8')).toBe('a = 1\n')
+    // Not written and rolled back: never written at all.
+    expect(statSync(first).mtimeMs).toBe(longAgo.getTime())
   })
 })

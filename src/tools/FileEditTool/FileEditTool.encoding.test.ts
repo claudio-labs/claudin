@@ -141,6 +141,20 @@ describe('N2 UTF-16BE', () => {
   })
 })
 
+describe('BOM-less UTF-16', () => {
+  // ASCII-only UTF-16 is valid UTF-8 (every other byte a NUL), so a decoder
+  // trying UTF-8 first matched old_string against `k\0e\0y\0…` and refused
+  // with a bare "not found", the recorded encoding never used.
+  test('a BOM-less UTF-16LE ASCII file read with encoding utf-16le is edited in UTF-16LE', async () => {
+    const p = env.unread('wide.txt', Buffer.from('key = 1\nother = 2\n', 'utf16le'))
+    const shown = await env.read(p, { encoding: 'utf-16le' })
+    expect(shown).toContain('key = 1') // the Read decodes it
+    const error = await env.editError({ file_path: p, old_string: 'key = 1', new_string: 'key = 2' })
+    expect(error).toBeNull()
+    expect(hex(p)).toBe(Buffer.from('key = 2\nother = 2\n', 'utf16le').toString('hex'))
+  })
+})
+
 describe('controls: the encodings Edit already handles', () => {
   test('control: a UTF-8 file read through the real Read edits byte for byte', async () => {
     const p = env.unread('utf8-real.txt', 'título = "ação"\nmarker = 1\n')

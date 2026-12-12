@@ -73,6 +73,22 @@ describe('F1 Write keeps an existing file in its encoding', () => {
     )
   })
 
+  // Write keeps the recorded encoding, so new text holding a character it
+  // lacks cannot be written; the refusal names the ways to convert the file.
+  test('a Write adding a character cp1252 lacks is refused with how to convert the file, file byte-identical', async () => {
+    const p = env.unread('cp1252-convert.txt', CP1252)
+    await env.read(p, { encoding: 'windows-1252' })
+    const refusal = await env.write(p, 'name = "ação ✓"\n').then(
+      () => null,
+      (e: Error) => e.message,
+    )
+    expect(refusal).toContain('✓')
+    expect(refusal).toMatch(/iconv/)
+    expect(refusal).toMatch(/delete/i)
+    expect(refusal).toMatch(/UTF-8/)
+    expect(hex(p)).toBe(CP1252.toString('hex'))
+  })
+
   test('control: a new file is written as UTF-8', async () => {
     const p = join(env.dir(), 'new-utf8.txt')
     expect(existsSync(p)).toBe(false)

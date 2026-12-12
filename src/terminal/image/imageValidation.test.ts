@@ -13,11 +13,12 @@
 //
 // RED tests assert the correct behavior and fail on main for the reason in
 // their name; CONTROL tests pass on main and must keep passing.
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 
 import { createAssistantMessage, createUserMessage } from 'src/agent/messages/factories.js'
 import { normalizeMessagesForAPI } from 'src/agent/messages/normalize.js'
 import type { Message, UserMessage } from 'src/shared/types/message.js'
+import * as imageResizer from 'src/terminal/image/imageResizer.js'
 import { ImageSizeError } from 'src/terminal/image/imageValidation.js'
 import { pngHeaderPaddedTo, solid } from 'src/terminal/image/__testutils__/imageFixtures.js'
 
@@ -114,5 +115,40 @@ describe('CONTROL: valid images pass byte-identical; a user’s own oversized pa
   test('CONTROL: a user’s own oversized top-level image still throws ImageSizeError', () => {
     const oversized = imageOf('image/png', pngHeaderPaddedTo(4 * 1024 * 1024))
     expect(() => normalizeMessagesForAPI([user([oversized, text('look')])])).toThrow(ImageSizeError)
+  })
+})
+
+// Review round 2026-12-12, R10: the guard runs on every request over the whole
+// history, and the base64 check is linear in the payload (about 3 ms per 2 MB
+// image), so a block already judged is not judged again. The sniff runs once
+// per judgement, which makes it the count.
+describe('each image block is judged once across requests', () => {
+  test('two normalize calls over the same history sniff each image once', () => {
+    const history = [
+      user([imageOf('image/png', pngHeaderPaddedTo(2048)), text('what is this')]),
+      assistant([{ type: 'tool_use', id: 't1', name: 'Read', input: {} }]),
+      user([{ type: 'tool_result', tool_use_id: 't1', content: [imageOf('image/png', pngHeaderPaddedTo(4096))] }]),
+    ]
+    const sniff = spyOn(imageResizer, 'detectImageFormatFromBuffer')
+    try {
+      const first = normalizeMessagesForAPI(history)
+      const second = normalizeMessagesForAPI(history)
+      expect(contentOf(second[0]!)).toEqual(contentOf(first[0]!))
+      expect(sniff).toHaveBeenCalledTimes(2)
+    } finally {
+      sniff.mockRestore()
+    }
+  })
+
+  test('control: an equal block that is a different object is judged on its own', () => {
+    const bytes = pngHeaderPaddedTo(2048)
+    const sniff = spyOn(imageResizer, 'detectImageFormatFromBuffer')
+    try {
+      normalizeMessagesForAPI([user([imageOf('image/png', bytes), text('a')])])
+      normalizeMessagesForAPI([user([imageOf('image/png', bytes), text('b')])])
+      expect(sniff).toHaveBeenCalledTimes(2)
+    } finally {
+      sniff.mockRestore()
+    }
   })
 })

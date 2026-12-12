@@ -132,6 +132,68 @@ describe('S7 — a binary body is not decoded as text', () => {
   })
 })
 
+// Review round 2026-12-12, R6: <noscript> is the fallback written for a
+// client that runs no JavaScript, which is what WebFetch is; only script,
+// style and template bodies are kept out.
+describe('noscript content is page text', () => {
+  test('a <noscript> fallback reaches the markdown', async () => {
+    const html =
+      '<html><body><div id="root"></div>' +
+      '<noscript><p>You need to enable JavaScript to run this app.</p></noscript></body></html>'
+    stubAxios({ body: html, contentType: 'text/html' })
+    const out = await getURLMarkdownContent('https://noscript.example/app', new AbortController())
+    if ('type' in out) throw new Error('unexpected redirect')
+    expect(out.content).toContain('You need to enable JavaScript to run this app.')
+  })
+
+  test('control: a <template> body stays out', async () => {
+    const html = '<html><body><p>Shown</p><template><p>TEMPLATE_ONLY</p></template></body></html>'
+    stubAxios({ body: html, contentType: 'text/html' })
+    const out = await getURLMarkdownContent('https://template.example/page', new AbortController())
+    if ('type' in out) throw new Error('unexpected redirect')
+    expect(out.content).toContain('Shown')
+    expect(out.content).not.toContain('TEMPLATE_ONLY')
+  })
+})
+
+// Review round 2026-12-12, R5: only a type known to be binary saves the body
+// unread. Any other type is judged by the bytes — valid UTF-8 with no NUL is
+// text — so a YAML spec or a text file a CDN serves as octet-stream is still
+// summarized.
+describe('a body is binary by a binary type or by its bytes', () => {
+  const YAML = 'openapi: 3.1.0\ninfo:\n  title: Pets — API\n'
+
+  test.each([
+    'application/octet-stream',
+    'application/yaml',
+    'application/x-yaml',
+    'application/toml',
+    'application/x-sh',
+    'application/x-ndjson',
+  ])('UTF-8 text served as %s is passed on as text, not saved', async contentType => {
+    stubAxios({ body: YAML, contentType })
+    const out = await getURLMarkdownContent(`https://text-as-${contentType.replace('/', '-')}.example/f`, new AbortController())
+    if ('type' in out) throw new Error('unexpected redirect')
+    expect(out.persistedPath).toBeUndefined()
+    expect(out.content).toBe(YAML)
+  })
+
+  test('control: UTF-8 bytes with a NUL under application/octet-stream are saved', async () => {
+    stubAxios({ body: new Uint8Array([0x61, 0x62, 0x00, 0x63, 0x0a]), contentType: 'application/octet-stream' })
+    const out = await getURLMarkdownContent('https://nul.example/blob', new AbortController())
+    if ('type' in out) throw new Error('unexpected redirect')
+    expect(out.persistedPath).toBeString()
+  })
+
+  test('control: a known binary type is saved even when its bytes are ASCII', async () => {
+    stubAxios({ body: '%PDF-1.4\n1 0 obj\n<< >>\nendobj\n', contentType: 'application/pdf' })
+    const out = await getURLMarkdownContent('https://pdf.example/doc.pdf', new AbortController())
+    if ('type' in out) throw new Error('unexpected redirect')
+    expect(out.persistedPath).toBeString()
+    expect(out.content).toBe('')
+  })
+})
+
 describe('S4 — 303 See Other is followed like 302', () => {
   async function redirectServer(status: number): Promise<string> {
     return serve({
