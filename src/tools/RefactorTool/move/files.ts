@@ -6,25 +6,33 @@
 // already ran `git mv`, `mv` or a Patch, and the importers still point at the
 // old path. The same call rewrites them, resolved against the old layout.
 
+import { spawnSync } from 'child_process'
 import { lstatSync, readdirSync, statSync } from 'fs'
 import { basename, dirname, extname, join, relative, sep } from 'path'
 
 import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { expandPath } from 'src/shared/fs/path.js'
+import { gitExe } from 'src/vcs/git/git.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import type { MovedFile } from 'src/tools/RefactorTool/references/types.js'
 
 /** A directory move past this many files is a request to move a smaller one. */
 export const MAX_MOVED_FILES = 2_000
 
-/** Never walked into: version-control metadata is not part of the tree. */
-const SKIPPED_DIRS = new Set(['.git', '.hg', '.svn'])
+/** Version-control metadata: never read, and it travels with its checkout, as `mv` carries it. */
+const VCS_ENTRIES = new Set(['.git', '.hg', '.svn'])
 
 const TRAILING_SEPARATOR_RE = /[/\\]$/
 
 export type ResolvedMove = {
-  /** Every file the move relocates, a directory's included. */
+  /** Every file the move relocates and reads, a directory's included. */
   files: MovedFile[]
+  /**
+   * Paths renamed as they are and never read: a `.git`, a symlink, an empty
+   * directory, a gitignored file or directory. References to them are not
+   * rewritten; build output and checkouts are regenerated or self-contained.
+   */
+  units: MovedFile[]
   /** from → to of the directory `from` named, when it named one. */
   dirs: Map<string, string>
   /** The files were already at `to`: only references are rewritten. */
@@ -57,18 +65,51 @@ function sameFile(a: string, b: string): boolean {
 }
 
 /**
- * Every file under `dir`, in name order: the order feeds the preview's site
- * ids and its sitesToken, and readdir promises none.
+ * The gitignored paths under `dir`, absolute — a wholly ignored directory as
+ * itself, not its files. Empty outside a git checkout.
  */
-function walkFiles(dir: string, out: string[] = []): string[] {
-  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      if (!SKIPPED_DIRS.has(entry.name)) walkFiles(join(dir, entry.name), out)
-    } else {
-      out.push(join(dir, entry.name))
+function gitIgnoredUnder(dir: string): Set<string> {
+  const listed = spawnSync(
+    gitExe(),
+    ['-C', dir, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--', '.'],
+    { encoding: 'utf8', timeout: 10_000 },
+  )
+  if (listed.status !== 0 || typeof listed.stdout !== 'string') return new Set()
+  return new Set(
+    listed.stdout
+      .split('\0')
+      .filter(Boolean)
+      .map(path => join(dir, path.replace(TRAILING_SEPARATOR_RE, ''))),
+  )
+}
+
+type Walked = { files: string[]; units: string[] }
+
+/**
+ * What a directory move carries, in name order (the order feeds the preview's
+ * site ids and its sitesToken, and readdir promises none): the files it reads
+ * and rewrites, and the paths it renames as they are (ResolvedMove.units).
+ * `skip` and what is under it stay where they are.
+ */
+function walkTree(dir: string, skip?: string): Walked {
+  const ignored = gitIgnoredUnder(dir)
+  const out: Walked = { files: [], units: [] }
+  const walk = (at: string): void => {
+    const entries = readdirSync(at, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    for (const entry of entries) {
+      const full = join(at, entry.name)
+      if (full === skip) continue
+      if (VCS_ENTRIES.has(entry.name) || entry.isSymbolicLink() || ignored.has(full)) {
+        out.units.push(full)
+      } else if (entry.isDirectory()) {
+        if (readdirSync(full).length === 0) out.units.push(full)
+        else walk(full)
+      } else {
+        out.files.push(full)
+      }
     }
   }
+  walk(dir)
   return out
 }
 
@@ -178,23 +219,24 @@ function intoOwnSubdirectory(fromAbs: string, toAbs: string, root: string): Reso
   if (toExisted && kindOf(toAbs) !== 'dir') {
     return refuse(`${display(toAbs, root)} already exists and is not a directory.`)
   }
-  const files = walkFiles(fromAbs)
-    .filter(file => !isInside(file, toAbs))
-    .map(file => ({ from: file, to: join(toAbs, relative(fromAbs, file)) }))
-  if (files.length === 0) {
+  const walked = walkTree(fromAbs, toAbs)
+  const landing = (path: string): MovedFile => ({ from: path, to: join(toAbs, relative(fromAbs, path)) })
+  const files = walked.files.map(landing)
+  const units = walked.units.map(landing)
+  if (files.length === 0 && units.length === 0) {
     return refuse(`${display(fromAbs, root)} holds nothing outside ${display(toAbs, root)} to move into it.`)
   }
   if (files.length > MAX_MOVED_FILES) {
     return refuse(`${display(fromAbs, root)} holds ${files.length} files, over the ${MAX_MOVED_FILES}-file limit for one move. Move its subdirectories one at a time.`)
   }
-  const taken = files.find(file => kindOf(file.to) !== null)
+  const taken = [...files, ...units].find(file => kindOf(file.to) !== null)
   if (taken) {
     return refuse(`${display(taken.to, root)} already exists. Move it out of the way first, or pick another destination.`)
   }
   const split = goPackageSplit(files, root)
   if (split) return refuse(split)
   const dirs = toExisted ? new Map<string, string>() : new Map([[fromAbs, toAbs]])
-  return { files, dirs, repair: false, warnings: caseCollisions(files, root) }
+  return { files, units, dirs, repair: false, warnings: caseCollisions(files, root) }
 }
 
 /**
@@ -220,13 +262,14 @@ export function resolveMove(from: string, to: string, root: string, base: string
       )
     }
     if (landedKind === 'file') {
-      return { files: [{ from: fromAbs, to: landed }], dirs: new Map(), repair: true, warnings: [] }
+      return { files: [{ from: fromAbs, to: landed }], units: [], dirs: new Map(), repair: true, warnings: [] }
     }
-    const files = walkFiles(landed).map(file => ({ from: join(fromAbs, relative(landed, file)), to: file }))
+    // Already moved: only the files that were read before are read again.
+    const files = walkTree(landed).files.map(file => ({ from: join(fromAbs, relative(landed, file)), to: file }))
     if (files.length > MAX_MOVED_FILES) {
       return refuse(`${display(landed, root)} holds ${files.length} files, over the ${MAX_MOVED_FILES}-file limit for one move.`)
     }
-    return { files, dirs: new Map([[fromAbs, landed]]), repair: true, warnings: [] }
+    return { files, units: [], dirs: new Map([[fromAbs, landed]]), repair: true, warnings: [] }
   }
 
   if (fromKind === 'dir' && isInside(toAbs, fromAbs)) return intoOwnSubdirectory(fromAbs, toAbs, root)
@@ -241,12 +284,20 @@ export function resolveMove(from: string, to: string, root: string, base: string
   }
 
   let files: MovedFile[]
+  let units: MovedFile[] = []
   const dirs = new Map<string, string>()
-  if (fromKind === 'file') {
+  if (lstatSync(fromAbs).isSymbolicLink()) {
+    // The link itself moves, as `mv` moves it; reading it would read its target.
+    files = []
+    units = [{ from: fromAbs, to: dest }]
+  } else if (fromKind === 'file') {
     files = [{ from: fromAbs, to: dest }]
   } else {
-    files = walkFiles(fromAbs).map(file => ({ from: file, to: join(dest, relative(fromAbs, file)) }))
-    if (files.length === 0) {
+    const walked = walkTree(fromAbs)
+    const landing = (path: string): MovedFile => ({ from: path, to: join(dest, relative(fromAbs, path)) })
+    files = walked.files.map(landing)
+    units = walked.units.map(landing)
+    if (files.length === 0 && units.length === 0) {
       return refuse(`${display(fromAbs, root)} is an empty directory — nothing refers to its files, so \`mv\` it.`)
     }
     if (files.length > MAX_MOVED_FILES) {
@@ -258,5 +309,5 @@ export function resolveMove(from: string, to: string, root: string, base: string
   const split = goPackageSplit(files, root)
   if (split) return refuse(split)
 
-  return { files, dirs, repair: false, warnings: caseCollisions(files, root) }
+  return { files, units, dirs, repair: false, warnings: caseCollisions(files, root) }
 }

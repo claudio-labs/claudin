@@ -183,7 +183,13 @@ async function pathImporters(
   scope: string | undefined,
   encodingOf: (absPath: string) => string | undefined,
 ): Promise<string[]> {
-  const pretended = { files: [{ from: sourcePath, to: `${sourcePath}.refactor-probe` }], dirs: new Map(), repair: false, warnings: [] }
+  const pretended = {
+    files: [{ from: sourcePath, to: `${sourcePath}.refactor-probe` }],
+    units: [],
+    dirs: new Map<string, string>(),
+    repair: false,
+    warnings: [],
+  }
   const { ctx, physicalPath, identityOf } = moveContext(root, pretended, encodingOf)
   const scan = await scanReferences({
     ctx,

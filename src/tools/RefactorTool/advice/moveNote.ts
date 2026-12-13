@@ -71,7 +71,7 @@ async function importersOfAll(
     resolvedChanges.push({ change, files: own })
   }
   if (files.length === 0) return []
-  const { ctx, physicalPath, identityOf } = moveContext(root, { files, dirs, repair: false, warnings: [] }, () => undefined)
+  const { ctx, physicalPath, identityOf } = moveContext(root, { files, units: [], dirs, repair: false, warnings: [] }, () => undefined)
   const scan = await scanReferences({ ctx, resolvers, physicalPath, identityOf, abortSignal, encodingOf: () => undefined })
   const importers = resolvedChanges.map(() => new Set<string>())
   const tokens = resolvedChanges.map(({ change, files: own }) => tokensOf(change, own))

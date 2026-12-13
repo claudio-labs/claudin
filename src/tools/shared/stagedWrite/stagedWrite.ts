@@ -62,6 +62,12 @@ export type StagedChange = {
   movePath?: string
   /** A move with no edit: the file is renamed, its bytes never read as text. */
   rename?: true
+  /**
+   * A path renamed as it is and never read: a symlink, a `.git`, an empty or
+   * gitignored directory, a gitignored file. Not text, so no read-state, file
+   * history or LSP; always with `rename`.
+   */
+  asIs?: true
   // null when the file did not exist before (an `add`).
   oldContent: string | null
   // '' for a delete.
@@ -152,6 +158,16 @@ function writesNoText(change: StagedChange): boolean {
   return change.type === 'delete' || change.rename === true
 }
 
+/** Whether `path` names anything, a dangling symlink included. */
+function lexists(path: string): boolean {
+  try {
+    getFsImplementation().lstatSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Two names of one file: a case-only rename on a case-insensitive disk (APFS,
  * NTFS) moves `Foo.ts` to `foo.ts`, and both stat as one inode.
@@ -218,6 +234,7 @@ export function stageContentReplacement(
 /** True when the on-disk content no longer matches what we staged. */
 export function isUnexpectedlyModified(change: StagedChange): boolean {
   const fs = getFsImplementation()
+  if (change.asIs) return !lexists(change.absPath) || lexists(change.movePath!)
   if (change.oldContent === null) {
     // An add: the file must still not exist.
     return fs.existsSync(change.absPath)
@@ -323,6 +340,25 @@ export function stageMove(
   }
 }
 
+/** Stages a path renamed as it is (StagedChange.asIs): nothing is read. */
+export function stageAsIs(absPath: string, movePath: string): StagedChange {
+  if (!lexists(absPath)) throw new Error(`${absPath} no longer exists.`)
+  return {
+    type: 'move',
+    absPath,
+    movePath,
+    rename: true,
+    asIs: true,
+    oldContent: '',
+    newContent: '',
+    encoding: 'utf8',
+    endings: 'LF',
+    additions: 0,
+    deletions: 0,
+    structuredPatch: [],
+  }
+}
+
 export function writeChange(change: StagedChange): void {
   const fs = getFsImplementation()
   switch (change.type) {
@@ -403,7 +439,7 @@ export function rollbackChange(change: StagedChange): void {
         break
       case 'move':
         if (change.rename) {
-          if (change.movePath && fs.existsSync(change.movePath)) fs.renameSync(change.movePath, change.absPath)
+          if (change.movePath && lexists(change.movePath)) fs.renameSync(change.movePath, change.absPath)
           break
         }
         if (change.movePath && isSameFile(change.absPath, change.movePath)) {
@@ -472,7 +508,7 @@ function notifyLsp(target: string, content: string): void {
 /** The rename pairs a committed batch sends to the language server. */
 export function lspRenamesOf(committed: readonly StagedChange[]): { oldPath: string; newPath: string }[] {
   return committed.flatMap(change =>
-    change.type === 'move' && change.movePath ? [{ oldPath: change.absPath, newPath: change.movePath }] : [],
+    change.type === 'move' && change.movePath && !change.asIs ? [{ oldPath: change.absPath, newPath: change.movePath }] : [],
   )
 }
 
@@ -521,15 +557,13 @@ export async function commitStagedChanges(
       }
 
       const historyTargets =
-        change.type === 'move'
-          ? [change.absPath, change.movePath!]
-          : [change.absPath]
+        change.asIs ? [] : change.type === 'move' ? [change.absPath, change.movePath!] : [change.absPath]
       if (fileHistoryEnabled()) {
         for (const t of historyTargets) {
           await fileHistoryTrackEdit(updateFileHistoryState, t, messageId)
         }
       }
-      await diagnosticTracker.beforeFileEditedCompat(change.absPath)
+      if (!change.asIs) await diagnosticTracker.beforeFileEditedCompat(change.absPath)
 
       // Record the change as in-flight BEFORE touching the filesystem. A move
       // writes the destination and then unlinks the source; if that unlink
@@ -556,6 +590,7 @@ export async function commitStagedChanges(
   notifyLspRenames(committed)
   const newMessages: DiagnosticAttachment[] = []
   for (const change of committed) {
+    if (change.asIs) continue
     countLinesChanged(
       change.structuredPatch,
       change.type === 'add' ? change.newContent : undefined,

@@ -27,6 +27,7 @@ describe('resolveMove', () => {
     const from = write('src/a/foo.ts')
     expect(resolveMove('src/a/foo.ts', 'src/b/bar.ts', dir)).toEqual({
       files: [{ from, to: join(dir, 'src/b/bar.ts') }],
+      units: [],
       dirs: new Map(),
       repair: false,
       warnings: [],
@@ -40,7 +41,7 @@ describe('resolveMove', () => {
     expect(resolveMove('src/a/foo.ts', 'src/c', dir)).toMatchObject({ files: [{ from, to: join(dir, 'src/c/foo.ts') }] })
   })
 
-  test('a directory lists every file under it and records the directory move', () => {
+  test('a directory lists every file under it, its .git as a unit, and records the directory move', () => {
     write('src/a/one.ts')
     write('src/a/deep/two.ts')
     write('src/a/.git/HEAD')
@@ -50,6 +51,7 @@ describe('resolveMove', () => {
       ['/src/a/deep/two.ts', '/src/b/deep/two.ts'],
       ['/src/a/one.ts', '/src/b/one.ts'],
     ])
+    expect(result.units).toEqual([{ from: join(dir, 'src/a/.git'), to: join(dir, 'src/b/.git') }])
     expect(result.dirs).toEqual(new Map([[join(dir, 'src/a'), join(dir, 'src/b')]]))
   })
 
@@ -57,6 +59,7 @@ describe('resolveMove', () => {
     const landed = write('src/b/foo.ts')
     expect(resolveMove('src/a/foo.ts', 'src/b/foo.ts', dir)).toEqual({
       files: [{ from: join(dir, 'src/a/foo.ts'), to: landed }],
+      units: [],
       dirs: new Map(),
       repair: true,
       warnings: [],

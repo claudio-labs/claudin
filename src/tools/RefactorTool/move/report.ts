@@ -74,6 +74,7 @@ export function renderMovePreview(params: {
   root: string
   sites: readonly MoveSite[]
   created: readonly string[]
+  units: readonly string[]
   notRewritten: readonly NotRewritten[]
   warnings: readonly string[]
   sitesToken: string
@@ -94,6 +95,8 @@ export function renderMovePreview(params: {
   if (params.created.length > 0) {
     lines.push('Creates:', ...params.created.map(path => `  ${relative(root, path) || path}`))
   }
+  const units = unitsLine(params.units, root, 'Moves')
+  if (units) lines.push(units)
   if (params.notRewritten.length > 0) {
     lines.push('Not rewritten:', ...params.notRewritten.map(n => `  ${n.at}  ${n.reason}: ${n.text}`))
   }
@@ -112,12 +115,23 @@ function kindCounts(edits: readonly ReferenceEdit[]): string {
   return [...counts].map(([kind, n]) => `${n} ${kind}`).join(', ')
 }
 
+const MAX_LISTED_UNITS = 5
+
+/** The line naming what moved unread (ResolvedMove.units), or null when nothing did. */
+function unitsLine(units: readonly string[], root: string, verb: string): string | null {
+  if (units.length === 0) return null
+  const listed = units.slice(0, MAX_LISTED_UNITS).map(path => relative(root, path) || path)
+  const more = units.length > MAX_LISTED_UNITS ? `, and ${units.length - MAX_LISTED_UNITS} more` : ''
+  return `${verb} as they are, unread (a .git, a symlink, an empty or gitignored path; references to them are not rewritten): ${listed.join(', ')}${more}.`
+}
+
 export function summarizeMoveApply(params: {
   move: MoveHeadline
   root: string
   edits: readonly ReferenceEdit[]
   excluded: number
   created: readonly string[]
+  units: readonly string[]
   notRewritten: readonly NotRewritten[]
   warnings: readonly string[]
   unreadable: readonly string[]
@@ -140,6 +154,8 @@ export function summarizeMoveApply(params: {
     }
   }
   if (params.created.length > 0) lines.push(`Created ${params.created.map(path => relative(root, path) || path).join(', ')}.`)
+  const units = unitsLine(params.units, root, 'Moved')
+  if (units) lines.push(units)
   if (params.excluded > 0) lines.push(`Excluded ${params.excluded} site(s).`)
   if (params.notRewritten.length > 0) {
     lines.push('Not rewritten — review these:', ...params.notRewritten.map(n => `  ${n.at}  ${n.reason}: ${n.text}`))

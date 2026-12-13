@@ -22,6 +22,7 @@ import {
   readFileForStaging,
   type StagedChange,
   stageAdd,
+  stageAsIs,
   stageContentReplacement,
   stageMove,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
@@ -35,11 +36,13 @@ export type PlannedFile =
   | { kind: 'update'; absPath: string; edits: FileEdit[] }
   /** `edits` apply to the source's text; none means the bytes move as they are. */
   | { kind: 'move'; absPath: string; movePath: string; edits: FileEdit[] }
+  /** A path renamed and never read (StagedChange.asIs). */
+  | { kind: 'moveAsIs'; absPath: string; movePath: string }
   | { kind: 'add'; absPath: string; content: string }
 
 /** The path a planned file is written at — a move's destination. */
 export function writtenPath(file: PlannedFile): string {
-  return file.kind === 'move' ? file.movePath : file.absPath
+  return file.kind === 'move' || file.kind === 'moveAsIs' ? file.movePath : file.absPath
 }
 
 /**
@@ -50,7 +53,7 @@ export function touchedPaths(files: readonly PlannedFile[]): string[] {
   const paths = new Set<string>()
   for (const file of files) {
     paths.add(file.absPath)
-    if (file.kind === 'move') paths.add(file.movePath)
+    if (file.kind === 'move' || file.kind === 'moveAsIs') paths.add(file.movePath)
   }
   return [...paths]
 }
@@ -144,6 +147,8 @@ function stagePlannedFile(
   switch (file.kind) {
     case 'add':
       return stageAdd(file.absPath, file.content)
+    case 'moveAsIs':
+      return stageAsIs(file.absPath, file.movePath)
     case 'move': {
       if (file.edits.length === 0) return stageMove(file.absPath, file.movePath)
       const base = readFileForStaging(file.absPath, encodingOf(file.absPath))

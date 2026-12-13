@@ -211,6 +211,9 @@ function plannedFiles(plan: MovePlan, sites: readonly MoveSite[]): PlannedFile[]
     }
   }
   for (const [absPath, edits] of editsOf) files.push({ kind: 'update', absPath, edits })
+  if (!plan.resolved.repair) {
+    for (const unit of plan.resolved.units) files.push({ kind: 'moveAsIs', absPath: unit.from, movePath: unit.to })
+  }
   for (const created of plan.scan.created) files.push({ kind: 'add', absPath: created.absPath, content: created.content })
   return files
 }
@@ -271,11 +274,12 @@ export async function runMoveFiles(
   resolvers: Resolvers,
 ): Promise<{ output: MoveFilesOutput; newMessages: DiagnosticAttachment[] }> {
   const plan = await planMove(request, context, resolvers)
-  const first = plan.resolved.files[0]!
+  // A symlink moves as a unit alone: it is the move's only path.
+  const first = plan.resolved.files[0] ?? plan.resolved.units[0]!
   const move = {
     from: plan.resolved.dirs.size > 0 ? [...plan.resolved.dirs.keys()][0]! : first.from,
     to: plan.resolved.dirs.size > 0 ? [...plan.resolved.dirs.values()][0]! : first.to,
-    fileCount: plan.resolved.files.length,
+    fileCount: plan.resolved.files.length + plan.resolved.units.length,
     repair: plan.resolved.repair,
   }
 
@@ -288,6 +292,7 @@ export async function runMoveFiles(
           root: plan.root,
           sites: plan.sites,
           created: plan.scan.created.map(c => c.absPath),
+          units: plan.resolved.repair ? [] : plan.resolved.units.map(unit => unit.from),
           notRewritten: plan.notRewritten,
           warnings: [...plan.resolved.warnings, ...plan.scan.warnings],
           sitesToken: plan.sitesToken,
@@ -332,6 +337,7 @@ export async function runMoveFiles(
         edits,
         excluded: plan.sites.length - sites.length,
         created: plan.scan.created.map(c => c.absPath),
+        units: plan.resolved.repair ? [] : plan.resolved.units.map(unit => unit.from),
         notRewritten: plan.notRewritten,
         warnings: [...plan.resolved.warnings, ...plan.scan.warnings],
         unreadable: plan.scan.unreadable,
