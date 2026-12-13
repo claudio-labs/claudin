@@ -30,8 +30,11 @@ export type ShimRequest = {
 }
 
 export type ShimResult =
-  /** The stub written at the old path, and what the result says it does. */
-  | { content: string; says: string }
+  /**
+   * The stub, and what the result says it does. It is written at the old
+   * path, or at `path` when the old path is a directory (a Go package).
+   */
+  | { content: string; says: string; path?: string; note?: string }
   /** Why the old path cannot stand in for this file: its importers are rewritten instead. */
   | { cannot: string }
 

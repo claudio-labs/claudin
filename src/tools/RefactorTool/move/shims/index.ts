@@ -11,12 +11,18 @@
 
 import { relative } from 'path'
 
+import { cShim } from 'src/tools/RefactorTool/move/shims/c.js'
+import { goShim } from 'src/tools/RefactorTool/move/shims/go.js'
+import { luaShim } from 'src/tools/RefactorTool/move/shims/lua.js'
+import { pythonShim } from 'src/tools/RefactorTool/move/shims/python.js'
+import { rubyShim } from 'src/tools/RefactorTool/move/shims/ruby.js'
+import { shellShim } from 'src/tools/RefactorTool/move/shims/shell.js'
 import { typescriptShim } from 'src/tools/RefactorTool/move/shims/typescript.js'
 import type { ShimImporter, ShimRow } from 'src/tools/RefactorTool/move/shims/types.js'
 import type { ReferenceScan } from 'src/tools/RefactorTool/references/index.js'
 import type { CreatedFile, MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 
-export const SHIM_ROWS: readonly ShimRow[] = [typescriptShim]
+export const SHIM_ROWS: readonly ShimRow[] = [typescriptShim, pythonShim, goShim, cShim, rubyShim, luaShim, shellShim]
 
 export type ShimOutcome = {
   /** The scan's edits, less the import rewrites a shim makes unnecessary. */
@@ -81,9 +87,13 @@ export function applyShims(scan: ReferenceScan, ctx: MoveContext, rows: readonly
       rewritten.push(`  ${display(target, ctx.root)}: ${result.cannot}; ${plural(files, 'importer')} rewritten`)
       continue
     }
-    stubs.push({ absPath: target, content: result.content })
+    stubs.push({ absPath: result.path ?? target, content: result.content })
     aliased.add(target)
-    kept.push(`  ${display(target, ctx.root)} ${result.says} ${display(to, ctx.root)} (${plural(files, 'importer')} left as they are)`)
+    kept.push(
+      `  ${display(result.path ?? target, ctx.root)} ${result.says} ${display(to, ctx.root)} (${plural(files, 'importer')} left as they are${
+        result.note ? `; ${result.note}` : ''
+      })`,
+    )
   }
 
   const lines: string[] = []
