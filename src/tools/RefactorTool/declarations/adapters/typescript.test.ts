@@ -21,6 +21,7 @@ import {
   relativeSpecifier,
   typescriptDeclarationAdapter,
 } from 'src/tools/RefactorTool/declarations/adapters/typescript.js'
+import { DISK } from 'src/tools/RefactorTool/references/index.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -82,6 +83,7 @@ function attempt(symbols: string[], from: string, to: string, options: Options =
       lang: detectOutlineLangFromPath(rel),
     })),
     fileExists: isFile,
+    dirExists: DISK.dirExists,
     readConfig: path => (isFile(path) ? readFileSync(path, 'utf8') : null),
   })
 }

@@ -18,7 +18,6 @@
 // method or a field the other side used), and `macro_rules!` scoping, which
 // follows text order rather than paths — the result warns about the macros.
 
-import { statSync } from 'fs'
 import { join, relative } from 'path'
 
 import { maskSourceForLang, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
@@ -149,14 +148,6 @@ type World = {
 
 function fail(message: string): { error: string } {
   return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
 }
 
 function stripRaw(ident: string): string {
@@ -718,7 +709,7 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
     destinationOf: new Map(),
     movedDirs: new Map(),
     fileExists: params.fileExists,
-    dirExists: isDirectory,
+    dirExists: params.dirExists,
     readConfig: params.readConfig,
   }
   const model = moveModel(ctx)

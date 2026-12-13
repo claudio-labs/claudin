@@ -7,38 +7,27 @@
 // hand. The style comes free: relative stays relative, an alias stays an
 // alias, the extension is kept, a Python import stays absolute or relative.
 
-import { statSync } from 'fs'
-
 import type { Resolvers } from 'src/tools/RefactorTool/references/index.js'
-import { readCandidate } from 'src/tools/RefactorTool/references/index.js'
+import { DISK, readerOf } from 'src/tools/RefactorTool/references/index.js'
 import type {
   CandidateFile,
   MoveContext,
   ReferenceEdit,
+  TreeReader,
 } from 'src/tools/RefactorTool/references/types.js'
 
-function isKind(path: string, kind: 'file' | 'dir'): boolean {
-  try {
-    const stat = statSync(path)
-    return kind === 'file' ? stat.isFile() : stat.isDirectory()
-  } catch {
-    return false
-  }
-}
+const DISK_READER = readerOf(DISK)
 
-/** The tree as it is, with `from` pretended to be moving to `to`. */
-export function virtualMove(root: string, from: string, to: string): MoveContext {
+/** The tree as `tree` reads it (the disk by default), with `from` pretended to be moving to `to`. */
+export function virtualMove(root: string, from: string, to: string, tree: TreeReader = DISK_READER): MoveContext {
   return {
     root,
     moves: [{ from, to }],
     destinationOf: new Map([[from, to]]),
     movedDirs: new Map(),
-    fileExists: path => path === from || isKind(path, 'file'),
-    dirExists: path => isKind(path, 'dir'),
-    readConfig: path => {
-      const read = readCandidate(path, undefined)
-      return read.kind === 'read' ? read.source : null
-    },
+    fileExists: path => path === from || tree.fileExists(path),
+    dirExists: path => tree.dirExists(path),
+    readConfig: path => tree.readConfig(path),
   }
 }
 
@@ -48,8 +37,15 @@ export function virtualMove(root: string, from: string, to: string): MoveContext
  * caller keeps the ones inside the statement it rewrites; the rest (a
  * mention in a comment, a path string) belong to a file move, not to this.
  */
-export function respell(file: CandidateFile, from: string, to: string, root: string, resolvers: Resolvers): ReferenceEdit[] {
-  const ctx = virtualMove(root, from, to)
+export function respell(
+  file: CandidateFile,
+  from: string,
+  to: string,
+  root: string,
+  resolvers: Resolvers,
+  tree: TreeReader = DISK_READER,
+): ReferenceEdit[] {
+  const ctx = virtualMove(root, from, to, tree)
   const edits = [...resolvers.path.references(file, ctx).edits]
   for (const adapter of resolvers.names) {
     if (adapter.appliesTo(file)) edits.push(...adapter.references(file, ctx).edits)

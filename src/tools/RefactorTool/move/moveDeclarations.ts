@@ -9,7 +9,6 @@
 
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
-import { statSync } from 'fs'
 import { relative } from 'path'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
@@ -51,7 +50,7 @@ import {
   rewriteText,
   siteIds,
 } from 'src/tools/RefactorTool/move/report.js'
-import { filesMentioning, readCandidate, scanReferences } from 'src/tools/RefactorTool/references/index.js'
+import { DISK, filesMentioning, readCandidate, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
 import type { CandidateFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
@@ -106,22 +105,6 @@ type DeclarationsPlan = {
 function display(path: string, root: string): string {
   const rel = relative(root, path)
   return rel && !rel.startsWith('..') ? rel : path
-}
-
-function isDirectory(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
-}
-
-function isFile(path: string): boolean {
-  try {
-    return statSync(path).isFile()
-  } catch {
-    return false
-  }
 }
 
 /** JavaScript is valid TypeScript, so it may land in a .ts file; nothing else crosses languages. */
@@ -184,6 +167,7 @@ async function pathImporters(
   context: ToolUseContext,
   scope: string | undefined,
   encodingOf: (absPath: string) => string | undefined,
+  tree: TreeView,
 ): Promise<string[]> {
   const pretended = {
     files: [{ from: sourcePath, to: `${sourcePath}.refactor-probe` }],
@@ -192,7 +176,7 @@ async function pathImporters(
     repair: false,
     warnings: [],
   }
-  const { ctx, physicalPath, identityOf } = moveContext(root, pretended, encodingOf)
+  const { ctx, physicalPath, identityOf } = moveContext(root, pretended, encodingOf, tree === DISK ? undefined : tree)
   const scan = await scanReferences({
     ctx,
     resolvers: DEFAULT_RESOLVERS,
@@ -200,6 +184,7 @@ async function pathImporters(
     identityOf,
     abortSignal: context.abortController.signal,
     encodingOf,
+    tree,
     ...(scope !== undefined && { scope }),
   })
   return [...new Set(scan.edits.filter(edit => edit.kind !== 'mention').map(edit => edit.file))]
@@ -216,6 +201,7 @@ async function planDeclarations(
   request: MoveDeclarationsRequest,
   context: ToolUseContext,
   adapters: readonly DeclarationAdapter[],
+  tree: TreeView = DISK,
 ): Promise<DeclarationsPlan> {
   const root = refactorRoot()
   // `to` is read against the same base as `from`: a model writing one from the root wrote both.
@@ -224,14 +210,14 @@ async function planDeclarations(
     request.from !== undefined
       ? expandPath(request.from, base)
       : await findDeclaringFile(request.symbols, root, context, request.scope)
-  if (!isFile(sourcePath)) {
+  if (!tree.fileExists(sourcePath)) {
     throw new Error(`${REFACTOR_TOOL_NAME}: ${display(sourcePath, root)} is not a file.`)
   }
   const lang = detectOutlineLangFromPath(sourcePath)
   if (lang === null) {
     throw new Error(`${REFACTOR_TOOL_NAME}: the outline does not know ${display(sourcePath, root)}'s language, so it cannot find a declaration there.`)
   }
-  if (request.to.endsWith('/') || isDirectory(expandPath(request.to, base))) {
+  if (request.to.endsWith('/') || tree.dirExists(expandPath(request.to, base))) {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: a declaration lands in a file; \`to\` (${request.to}) is a directory. Name the file, new or existing.`,
     )
@@ -245,17 +231,17 @@ async function planDeclarations(
   }
 
   const encodingOf = recordedEncoding(context)
-  const sourceRead = readCandidate(sourcePath, encodingOf(sourcePath))
+  const sourceRead = tree.read(sourcePath, encodingOf(sourcePath))
   if (sourceRead.kind !== 'read') {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: could not read ${display(sourcePath, root)}${sourceRead.kind === 'nonUtf8' ? ' (not UTF-8: Read it with `encoding` first)' : ''}.`,
     )
   }
   const sourceText = sourceRead.source
-  const destExists = isFile(destPath)
+  const destExists = tree.fileExists(destPath)
   let destText: string | null = null
   if (destExists) {
-    const destRead = readCandidate(destPath, encodingOf(destPath))
+    const destRead = tree.read(destPath, encodingOf(destPath))
     if (destRead.kind !== 'read') throw new Error(`${REFACTOR_TOOL_NAME}: could not read ${display(destPath, root)}.`)
     destText = destRead.source
   }
@@ -285,8 +271,15 @@ async function planDeclarations(
     wholeWord: true,
     ...(request.scope !== undefined && { scope: request.scope }),
   })
-  const byPath = await pathImporters(sourcePath, root, context, request.scope, encodingOf)
-  const candidatePaths = [...new Set([...mentions.map(rel => expandPath(rel, root)), ...byPath])]
+  const byPath = await pathImporters(sourcePath, root, context, request.scope, encodingOf, tree)
+  // What an earlier entry of the batch wrote is not on disk for ripgrep: a
+  // written file naming a moved name is a candidate too.
+  const wordOf = (symbol: string): RegExp => new RegExp(`(?<![\\w$])${escapeRegExp(symbol)}(?![\\w$])`)
+  const writtenMentions = tree.written().filter(abs => {
+    const read = tree.read(abs, encodingOf(abs))
+    return read.kind === 'read' && request.symbols.some(symbol => wordOf(symbol).test(read.source))
+  })
+  const candidatePaths = [...new Set([...mentions.map(rel => expandPath(rel, root)), ...byPath, ...writtenMentions])]
   if (candidatePaths.length > MAX_CANDIDATES) {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: ${request.symbols.join(', ')} appear in ${candidatePaths.length} files, over the ${MAX_CANDIDATES}-file limit. Narrow it with \`scope\`.`,
@@ -296,7 +289,7 @@ async function planDeclarations(
   const sources = new Map<string, string>()
   for (const abs of candidatePaths) {
     if (abs === sourcePath || abs === destPath) continue
-    const read = readCandidate(abs, encodingOf(abs))
+    const read = tree.read(abs, encodingOf(abs))
     if (read.kind !== 'read') continue
     candidates.push({ absPath: abs, source: read.source, lang: detectOutlineLangFromPath(abs) })
     sources.set(abs, read.source)
@@ -321,9 +314,10 @@ async function planDeclarations(
       moved: request.symbols,
       reexport: request.reexport,
       candidates,
-      fileExists: isFile,
+      fileExists: tree.fileExists,
+      dirExists: tree.dirExists,
       readConfig: path => {
-        const read = readCandidate(path, encodingOf(path))
+        const read = tree.read(path, encodingOf(path))
         return read.kind === 'read' ? read.source : null
       },
     })

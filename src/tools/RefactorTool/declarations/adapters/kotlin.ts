@@ -410,7 +410,7 @@ function importerReferences(
   for (const entry of movedEntries) if (!isClassLike(entry)) for (const name of javaNamesOf(entry)) callables.set(name, entry.name)
   const facade = facadeOf(p.source.text, p.source.absPath)
   const destFacade = facadeOf(p.dest.text, p.dest.absPath)
-  const ctx = virtualMove(p.root, p.source.absPath, p.dest.absPath)
+  const ctx = virtualMove(p.root, p.source.absPath, p.dest.absPath, p)
   // Kotlin, Scala and Groovy use a top-level function bare; Java only a class.
   const tables = samePackage
     ? null

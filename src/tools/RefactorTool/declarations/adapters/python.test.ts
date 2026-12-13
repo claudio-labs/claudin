@@ -18,6 +18,7 @@ import {
   runMoveDeclarations,
 } from 'src/tools/RefactorTool/move/moveDeclarations.js'
 import { pythonDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/python.js'
+import { DISK } from 'src/tools/RefactorTool/references/index.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -61,6 +62,7 @@ function plan(from: string, to: string, symbols: string[], options: { reexport?:
     reexport: options.reexport ?? false,
     candidates: (options.candidates ?? []).map(rel => ({ absPath: join(dir, rel), source: read(rel), lang: detectOutlineLangFromPath(rel) })),
     fileExists: path => existsSync(path),
+    dirExists: DISK.dirExists,
     readConfig: path => (existsSync(path) ? readFileSync(path, 'utf8') : null),
   })
   if ('error' in result) throw new Error(result.error)

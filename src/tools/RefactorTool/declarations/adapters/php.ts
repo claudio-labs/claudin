@@ -226,7 +226,7 @@ function destinationNamespace(p: DeclarationPlanParams, oldNamespace: string, de
   if (dest) return singleNamespace(dest, rel(p.dest.absPath))
   const destDir = dirname(p.dest.absPath)
   if (destDir === dirname(p.source.absPath) || oldNamespace === '') return oldNamespace
-  const composer = composerFor(destDir, virtualMove(p.root, p.source.absPath, p.dest.absPath), rel)
+  const composer = composerFor(destDir, virtualMove(p.root, p.source.absPath, p.dest.absPath, p), rel)
   if (composer && 'error' in composer) return fail(composer.error)
   const segments = composer ? namespaceOf(destDir, composer.roots) : null
   if (!segments || segments.length === 0) {
@@ -469,7 +469,7 @@ function importerReferences(
   const importerEdits: ReferenceEdit[] = []
   const skipped: SkippedReference[] = []
   const table = tableOf(p, oldNamespace, newNamespace)
-  const ctx = virtualMove(p.root, p.source.absPath, p.dest.absPath)
+  const ctx = virtualMove(p.root, p.source.absPath, p.dest.absPath, p)
   for (const file of p.candidates) {
     if (file.lang === 'php') {
       const refs = sourceReferences(file, ctx, table)

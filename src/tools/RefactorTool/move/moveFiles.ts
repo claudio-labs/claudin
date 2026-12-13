@@ -44,7 +44,7 @@ import {
   siteIds,
   summarizeMoveApply,
 } from 'src/tools/RefactorTool/move/report.js'
-import { type ReferenceScan, type Resolvers, scanReferences } from 'src/tools/RefactorTool/references/index.js'
+import { type ReferenceScan, type Resolvers, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
 import type { MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 
 export type MoveFilesRequest = {
@@ -84,8 +84,16 @@ function display(path: string, root: string): string {
   return rel && !rel.startsWith('..') ? rel : path
 }
 
-/** The tree before the move, whichever side of it the disk is on. */
-export function moveContext(root: string, resolved: ResolvedMove, encodingOf: (absPath: string) => string | undefined): {
+/**
+ * The tree before the move, whichever side of it the disk is on — read
+ * through `tree` when one is given (a batch's view), from the disk otherwise.
+ */
+export function moveContext(
+  root: string,
+  resolved: ResolvedMove,
+  encodingOf: (absPath: string) => string | undefined,
+  tree?: TreeView,
+): {
   ctx: MoveContext
   physicalPath(identity: string): string
   identityOf(physical: string): string
@@ -113,15 +121,19 @@ export function moveContext(root: string, resolved: ResolvedMove, encodingOf: (a
     fileExists: path => {
       if (destinationOf.has(path)) return true
       if (originOf.has(path)) return false
-      return statOf(path)?.isFile() === true
+      return tree ? tree.fileExists(path) : statOf(path)?.isFile() === true
     },
     dirExists: path => {
       const prefix = `${path}${sep}`
       if (resolved.files.some(file => file.from.startsWith(prefix))) return true
       if (resolved.repair && [...resolved.dirs.values()].includes(path)) return false
-      return statOf(path)?.isDirectory() === true
+      return tree ? tree.dirExists(path) : statOf(path)?.isDirectory() === true
     },
     readConfig: path => {
+      if (tree) {
+        const read = tree.read(physicalPath(path), encodingOf(physicalPath(path)))
+        return read.kind === 'read' ? read.source : null
+      }
       try {
         const read = readFileForStaging(physicalPath(path), encodingOf(physicalPath(path)))
         return read.fileExists ? read.content : null

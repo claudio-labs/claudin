@@ -39,7 +39,12 @@ export type DeclarationPlanParams = {
   reexport: boolean
   /** Other files that mention a moved name as a whole word (source and destination excluded). */
   candidates: readonly CandidateFile[]
+  /**
+   * The tree as the move sees it — the disk, or inside a batch the disk under
+   * what the earlier entries planned. Anything an adapter reads goes through these.
+   */
   fileExists(absPath: string): boolean
+  dirExists(absPath: string): boolean
   readConfig(absPath: string): string | null
 }
 

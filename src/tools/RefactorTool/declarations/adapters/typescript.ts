@@ -816,7 +816,7 @@ function planImporters(
   const skipped: SkippedReference[] = []
   const names = [...moved]
   for (const file of params.candidates) {
-    const found = respell(file, source.absPath, dest.absPath, root, DEFAULT_RESOLVERS).filter(edit => edit.kind === 'import')
+    const found = respell(file, source.absPath, dest.absPath, root, DEFAULT_RESOLVERS, params).filter(edit => edit.kind === 'import')
     if (found.length === 0) continue
     const skip = (offset: number, text: string, reason: string): void => {
       skipped.push({ file: file.absPath, offset, text, reason })
@@ -851,7 +851,7 @@ function planImporters(
           continue
         }
         if (reexportsDest === null) {
-          const toDest = respell(file, dest.absPath, probeOf(dest.absPath), root, DEFAULT_RESOLVERS)
+          const toDest = respell(file, dest.absPath, probeOf(dest.absPath), root, DEFAULT_RESOLVERS, params)
           reexportsDest = statements.some(other => other.star && other.namespace === null && editIn(toDest, other) !== null)
         }
         if (!reexportsDest) {
@@ -954,8 +954,8 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
 
   // --- Which of the source's specifiers name the destination, and each one re-spelled from there.
   const cutFile: CandidateFile = { absPath: source.absPath, source: cut, lang }
-  const fromDestination = respell(cutFile, source.absPath, dest.absPath, root, DEFAULT_RESOLVERS)
-  const toDestination = respell(cutFile, dest.absPath, probeOf(dest.absPath), root, DEFAULT_RESOLVERS)
+  const fromDestination = respell(cutFile, source.absPath, dest.absPath, root, DEFAULT_RESOLVERS, params)
+  const toDestination = respell(cutFile, dest.absPath, probeOf(dest.absPath), root, DEFAULT_RESOLVERS, params)
 
   // --- The source's imports: what the moved code takes along, what the source no longer needs.
   const sourceChanges = new Map<Statement, Change>()
@@ -1048,7 +1048,14 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
   let destSourceStatement: Statement | null = null
   let destKeepsSourceImport = false
   if (destExisting) {
-    const toSource = respell({ absPath: dest.absPath, source: destText, lang }, source.absPath, probeOf(source.absPath), root, DEFAULT_RESOLVERS)
+    const toSource = respell(
+      { absPath: dest.absPath, source: destText, lang },
+      source.absPath,
+      probeOf(source.absPath),
+      root,
+      DEFAULT_RESOLVERS,
+      params,
+    )
     for (const stmt of destStatements) {
       if (editIn(toSource, stmt) === null) continue
       for (const item of stmt.named ?? []) {

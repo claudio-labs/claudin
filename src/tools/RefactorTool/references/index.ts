@@ -5,6 +5,7 @@
 // edits are merged into one list per file; an edit that overlaps another is
 // dropped into `skipped` rather than guessed between.
 
+import { statSync } from 'fs'
 import { relative } from 'path'
 
 import { isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
@@ -21,6 +22,7 @@ import type {
   NameAdapter,
   ReferenceEdit,
   SkippedReference,
+  TreeReader,
 } from 'src/tools/RefactorTool/references/types.js'
 
 /** A move rewriting more than this is a request to move a smaller part at a time. */
@@ -67,6 +69,8 @@ export type ScanParams = {
    * file: the loop is synchronous, so a timer could not stop it.
    */
   deadline?: number
+  /** How each candidate is read; the disk when unset. Its written files are candidates too. */
+  tree?: TreeView
 }
 
 /** The scan ran past ScanParams.deadline. */
@@ -110,6 +114,47 @@ export function readCandidate(physical: string, encoding: string | undefined): R
     if (e instanceof NonUtf8FileError) return { kind: 'nonUtf8' }
     if (!isENOENT(e)) logError(e)
     return { kind: 'unreadable' }
+  }
+}
+
+/**
+ * How a planner reads the tree: the disk, or — while a batch plans its entry
+ * k — the disk under the texts entries 1…k−1 planned, so every entry is
+ * planned against the ones before it and nothing is written until the end.
+ */
+export type TreeView = {
+  read(absPath: string, encoding: string | undefined): ReadOutcome
+  fileExists(absPath: string): boolean
+  dirExists(absPath: string): boolean
+  /** The files whose text here is not the disk's: created or rewritten by an earlier entry. */
+  written(): readonly string[]
+}
+
+function statKind(path: string): 'file' | 'dir' | null {
+  try {
+    const stat = statSync(path)
+    return stat.isFile() ? 'file' : stat.isDirectory() ? 'dir' : null
+  } catch {
+    return null
+  }
+}
+
+export const DISK: TreeView = {
+  read: readCandidate,
+  fileExists: path => statKind(path) === 'file',
+  dirExists: path => statKind(path) === 'dir',
+  written: () => [],
+}
+
+/** The resolver's questions answered from `view`, a config read as UTF-8. */
+export function readerOf(view: TreeView): TreeReader {
+  return {
+    fileExists: view.fileExists,
+    dirExists: view.dirExists,
+    readConfig: path => {
+      const read = view.read(path, undefined)
+      return read.kind === 'read' ? read.source : null
+    },
   }
 }
 
@@ -166,6 +211,8 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
   for (const physical of await filesMentioning(terms, search)) {
     identities.add(params.identityOf(physical))
   }
+  const tree = params.tree ?? DISK
+  for (const written of tree.written()) identities.add(written)
 
   const found: ReferenceEdit[] = []
   const skipped: SkippedReference[] = []
@@ -177,7 +224,7 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
     if (params.abortSignal.aborted) throw new Error(`${REFACTOR_TOOL_NAME}: aborted.`)
     if (params.deadline !== undefined && Date.now() > params.deadline) throw new ScanDeadlineError()
     const physical = params.physicalPath(identity)
-    const read = readCandidate(physical, params.encodingOf(physical))
+    const read = tree.read(physical, params.encodingOf(physical))
     if (read.kind === 'nonUtf8') {
       nonUtf8.push(relative(ctx.root, physical))
       continue

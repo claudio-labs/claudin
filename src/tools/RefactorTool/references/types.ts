@@ -40,6 +40,9 @@ export type MoveContext = {
   readConfig(absPath: string): string | null
 }
 
+/** What a resolver asks of the tree, apart from the move itself: a declaration move asks it too. */
+export type TreeReader = Pick<MoveContext, 'fileExists' | 'dirExists' | 'readConfig'>
+
 /**
  * How a reference names the file. The kind is shown in the preview and decides
  * nothing else: every kind is applied, and every one can be excluded.

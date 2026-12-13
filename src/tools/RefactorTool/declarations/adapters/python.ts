@@ -318,7 +318,7 @@ function planPython(p: DeclarationPlanParams): DeclarationPlan | { error: string
   const masked = maskSourceForLang(p.source.text, 'python')
   if (masked === null) return fail(`could not tell code from strings and comments in ${sourceDisplay}.`)
 
-  const index = moveIndex(virtualMove(p.root, p.source.absPath, p.dest.absPath))
+  const index = moveIndex(virtualMove(p.root, p.source.absPath, p.dest.absPath, p))
   const sourceModule = modulePathOf(p.source.absPath)
   const destModule = modulePathOf(p.dest.absPath)
   const moved = new Set(p.moved)
@@ -339,7 +339,14 @@ function planPython(p: DeclarationPlanParams): DeclarationPlan | { error: string
   const stillUsed = (name: string): boolean => usedInRest.has(name) || exported.has(name)
 
   // --- the destination's imports -------------------------------------------------
-  const ownSpelling = respell({ absPath: p.source.absPath, source: p.source.text, lang: 'python' }, p.source.absPath, p.dest.absPath, p.root, DEFAULT_RESOLVERS)
+  const ownSpelling = respell(
+    { absPath: p.source.absPath, source: p.source.text, lang: 'python' },
+    p.source.absPath,
+    p.dest.absPath,
+    p.root,
+    DEFAULT_RESOLVERS,
+    p,
+  )
   const needed: NeededImport[] = []
   const copiedBindings = new Set<string>()
   const sourceImportsDest: string[] = []
@@ -565,7 +572,7 @@ function importerReferences(
     skipped.push({ file: file.absPath, offset, text, reason })
   }
   let spelled: ReferenceEdit[] | null = null
-  const respelled = (): ReferenceEdit[] => (spelled ??= respell(file, p.source.absPath, p.dest.absPath, p.root, DEFAULT_RESOLVERS))
+  const respelled = (): ReferenceEdit[] => (spelled ??= respell(file, p.source.absPath, p.dest.absPath, p.root, DEFAULT_RESOLVERS, p))
   const isPyproject = basename(file.absPath) === 'pyproject.toml'
   if (file.lang !== 'python' && !isPyproject) return { edits, skipped }
 
