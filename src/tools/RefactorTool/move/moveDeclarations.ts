@@ -9,7 +9,7 @@
 
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
-import { relative } from 'path'
+import { relative, sep } from 'path'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
@@ -54,16 +54,22 @@ import { DISK, filesMentioning, readCandidate, scanReferences, type TreeView } f
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
 import type { CandidateFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+import type { DeclarationEntry, DeclarationTarget } from 'src/tools/RefactorTool/input.js'
 
 export type MoveDeclarationsRequest = {
-  symbols: string[]
-  from?: string
-  to: string
   reexport: boolean
   scope?: string
   mode?: 'apply' | 'preview'
   exclude?: string[]
   sitesToken?: string
+} & DeclarationTarget
+
+/** One entry as the engine plans it. */
+type StepRequest = DeclarationEntry & { reexport: boolean; scope?: string }
+
+/** A single move is a batch of one. */
+function entriesOf(request: MoveDeclarationsRequest): readonly DeclarationEntry[] {
+  return 'entries' in request ? request.entries : [{ symbols: request.symbols, ...(request.from !== undefined && { from: request.from }), to: request.to }]
 }
 
 export type MoveDeclarationsOutput =
@@ -85,6 +91,8 @@ const TRAILING_NEWLINES_RE = /\n*$/
 
 type DeclarationsPlan = {
   root: string
+  /** The names this step moves. */
+  symbols: string[]
   sourcePath: string
   destPath: string
   destExists: boolean
@@ -198,7 +206,7 @@ function plainPlan(afterCut: string, destText: string | null, blockText: string)
 }
 
 async function planDeclarations(
-  request: MoveDeclarationsRequest,
+  request: StepRequest,
   context: ToolUseContext,
   adapters: readonly DeclarationAdapter[],
   tree: TreeView = DISK,
@@ -274,7 +282,8 @@ async function planDeclarations(
   const byPath = await pathImporters(sourcePath, root, context, request.scope, encodingOf, tree)
   // What an earlier entry of the batch wrote is not on disk for ripgrep: a
   // written file naming a moved name is a candidate too.
-  const wordOf = (symbol: string): RegExp => new RegExp(`(?<![\\w$])${escapeRegExp(symbol)}(?![\\w$])`)
+  // Whole words as ripgrep's -w reads them, so a written file is a candidate exactly when it would be on disk.
+  const wordOf = (symbol: string): RegExp => new RegExp(`(?<!\\w)${escapeRegExp(symbol)}(?!\\w)`)
   const writtenMentions = tree.written().filter(abs => {
     const read = tree.read(abs, encodingOf(abs))
     return read.kind === 'read' && request.symbols.some(symbol => wordOf(symbol).test(read.source))
@@ -351,6 +360,7 @@ async function planDeclarations(
 
   return {
     root,
+    symbols: request.symbols,
     sourcePath,
     destPath,
     destExists,
@@ -366,18 +376,118 @@ async function planDeclarations(
   }
 }
 
-function keptSites(plan: DeclarationsPlan, request: MoveDeclarationsRequest): MoveSite[] {
-  if (!request.exclude?.length) return plan.sites
-  if (request.sitesToken !== plan.sitesToken) {
+/**
+ * What a call plans: a step per entry, each planned against the texts the
+ * steps before it planned (a draft over the disk), so a split into several
+ * siblings writes in one call what the same moves made one call at a time
+ * write — and nothing is written until every step is planned.
+ */
+type BatchPlan = {
+  root: string
+  steps: DeclarationsPlan[]
+  /** Every step's importer sites, numbered across the batch. */
+  sites: MoveSite[]
+  sitesToken: string
+  /** The batch's writes, one per file; null for a single step, whose own plan writes. */
+  draftFiles: PlannedFile[] | null
+}
+
+/** The disk under the texts a batch's earlier steps planned. */
+function draftOver(encodingOf: (absPath: string) => string | undefined): {
+  view: TreeView
+  set(absPath: string, text: string): void
+  files(): PlannedFile[]
+} {
+  const texts = new Map<string, string>()
+  /** Each path's text before the batch; null for one the batch creates. */
+  const originals = new Map<string, string | null>()
+  return {
+    view: {
+      read: (absPath, encoding) => {
+        const text = texts.get(absPath)
+        return text !== undefined ? { kind: 'read', source: text } : DISK.read(absPath, encoding)
+      },
+      fileExists: absPath => texts.has(absPath) || DISK.fileExists(absPath),
+      dirExists: absPath => DISK.dirExists(absPath) || [...texts.keys()].some(path => path.startsWith(`${absPath}${sep}`)),
+      written: () => [...texts.keys()],
+    },
+    set(absPath, text) {
+      if (!originals.has(absPath)) {
+        const read = DISK.read(absPath, encodingOf(absPath))
+        originals.set(absPath, read.kind === 'read' ? read.source : null)
+      }
+      texts.set(absPath, text)
+    },
+    files() {
+      const out: PlannedFile[] = []
+      for (const [absPath, original] of originals) {
+        const text = texts.get(absPath)!
+        if (original === null) out.push({ kind: 'add', absPath, content: text })
+        else if (text !== original) out.push({ kind: 'update', absPath, edits: [{ offset: 0, before: original, after: text }] })
+      }
+      return out
+    },
+  }
+}
+
+/** A step's writes, laid over the draft for the steps after it. */
+function foldStep(step: DeclarationsPlan, draft: ReturnType<typeof draftOver>): void {
+  draft.set(step.sourcePath, step.plan.source)
+  draft.set(step.destPath, step.plan.destination)
+  const byFile = new Map<string, Array<{ offset: number; before: string; after: string }>>()
+  for (const { edit } of step.sites) {
+    byFile.set(edit.file, [...(byFile.get(edit.file) ?? []), { offset: edit.offset, before: edit.before, after: edit.after }])
+  }
+  for (const [file, edits] of byFile) draft.set(file, applyEdits(step.sources.get(file) ?? '', edits))
+}
+
+async function planBatch(
+  request: MoveDeclarationsRequest,
+  context: ToolUseContext,
+  adapters: readonly DeclarationAdapter[],
+): Promise<BatchPlan> {
+  const entries = entriesOf(request)
+  const plan = (entry: DeclarationEntry, tree?: TreeView): Promise<DeclarationsPlan> =>
+    planDeclarations({ ...entry, reexport: request.reexport, ...(request.scope !== undefined && { scope: request.scope }) }, context, adapters, tree)
+  if (entries.length === 1) {
+    const only = await plan(entries[0]!)
+    return { root: only.root, steps: [only], sites: only.sites, sitesToken: only.sitesToken, draftFiles: null }
+  }
+  if (request.exclude?.length) {
+    throw new Error(`${REFACTOR_TOOL_NAME}: \`exclude\` takes site ids from a preview of one move; preview and exclude one declaration move at a time.`)
+  }
+  const draft = draftOver(recordedEncoding(context))
+  const steps: DeclarationsPlan[] = []
+  for (const entry of entries) {
+    const step = await plan(entry, draft.view)
+    foldStep(step, draft)
+    steps.push(step)
+  }
+  const all = steps.flatMap(step => step.sites)
+  const idOf = siteIds(all.length)
+  const token = createHash('sha256')
+  for (const step of steps) token.update(`${step.sitesToken}\u0000`)
+  return {
+    root: steps[0]!.root,
+    steps,
+    sites: all.map((site, i) => ({ ...site, id: idOf(i) })),
+    sitesToken: token.digest('hex').slice(0, 12),
+    draftFiles: draft.files(),
+  }
+}
+
+function keptSites(batch: BatchPlan, request: MoveDeclarationsRequest): MoveSite[] {
+  if (!request.exclude?.length) return batch.sites
+  if (request.sitesToken !== batch.sitesToken) {
     throw new Error(
-      `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${request.sitesToken} is now ${plan.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
+      `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${request.sitesToken} is now ${batch.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
     )
   }
-  const known = new Set(plan.sites.map(site => site.id))
+  const known = new Set(batch.sites.map(site => site.id))
   const unknown = request.exclude.filter(id => !known.has(id))
   if (unknown.length > 0) throw new Error(`${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`)
   const drop = new Set(request.exclude)
-  return plan.sites.filter(site => !drop.has(site.id))
+  return batch.sites.filter(site => !drop.has(site.id))
 }
 
 function plannedFiles(plan: DeclarationsPlan, sites: readonly MoveSite[]): PlannedFile[] {
@@ -401,9 +511,20 @@ function plannedFiles(plan: DeclarationsPlan, sites: readonly MoveSite[]): Plann
   return files
 }
 
+/** What the call writes: a single step's own plan, or the batch's one write per file. */
+function batchFiles(batch: BatchPlan, sites: readonly MoveSite[]): PlannedFile[] {
+  return batch.draftFiles ?? plannedFiles(batch.steps[0]!, sites)
+}
+
 function approvalKeyOf(request: MoveDeclarationsRequest, root: string): string {
   return approvalKey(
-    ['declarations', request.symbols.join(','), request.from ?? '', request.to, request.scope ?? '', String(request.reexport), (request.exclude ?? []).join(',')],
+    [
+      'declarations',
+      ...entriesOf(request).flatMap(entry => [entry.symbols.join(','), entry.from ?? '', entry.to]),
+      request.scope ?? '',
+      String(request.reexport),
+      (request.exclude ?? []).join(','),
+    ],
     root,
   )
 }
@@ -414,8 +535,8 @@ export async function checkMoveDeclarationsPermissions(
   adapters: readonly DeclarationAdapter[],
 ): Promise<PermissionDecision> {
   if (request.mode === 'preview') return { behavior: 'allow' }
-  const plan = await planDeclarations(request, context, adapters)
-  const paths = touchedPaths(plannedFiles(plan, keptSites(plan, request)))
+  const batch = await planBatch(request, context, adapters)
+  const paths = touchedPaths(batchFiles(batch, keptSites(batch, request)))
   const decision = checkBatchWritePermission(
     REFACTOR_TOOL_NAME,
     paths,
@@ -423,24 +544,41 @@ export async function checkMoveDeclarationsPermissions(
     { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
   )
   // Recorded for an ask too: a yes at the prompt reaches call() with this set.
-  if (decision.behavior !== 'deny') recordApproval(approvalKeyOf(request, plan.root), paths)
+  if (decision.behavior !== 'deny') recordApproval(approvalKeyOf(request, batch.root), paths)
   return decision
 }
 
-function headline(plan: DeclarationsPlan, request: MoveDeclarationsRequest): string {
+function headline(plan: DeclarationsPlan, reexport: boolean): string {
   const lines = plan.blocks.reduce((n, block) => n + block.text.split('\n').length - (block.text.endsWith('\n') ? 1 : 0), 0)
-  return `${request.symbols.join(', ')}: ${display(plan.sourcePath, plan.root)} → ${display(plan.destPath, plan.root)}${
+  return `${plan.symbols.join(', ')}: ${display(plan.sourcePath, plan.root)} → ${display(plan.destPath, plan.root)}${
     plan.destExists ? '' : ' (new file)'
-  }, ${lines} line(s)${request.reexport ? ', re-exported from the source' : ''}`
+  }, ${lines} line(s)${reexport ? ', re-exported from the source' : ''}`
 }
 
-function tail(plan: DeclarationsPlan): string[] {
+function tail(steps: readonly DeclarationsPlan[]): string[] {
   const lines: string[] = []
-  if (plan.notRewritten.length > 0) {
-    lines.push('Not rewritten — review these:', ...plan.notRewritten.map(n => `  ${n.at}  ${n.reason}: ${n.text}`))
+  const notRewritten = steps.flatMap(step => step.notRewritten)
+  const warnings = steps.flatMap(step => step.plan.warnings)
+  if (notRewritten.length > 0) {
+    lines.push('Not rewritten — review these:', ...notRewritten.map(n => `  ${n.at}  ${n.reason}: ${n.text}`))
   }
-  if (plan.plan.warnings.length > 0) lines.push('Warnings:', ...plan.plan.warnings.map(w => `  ${w}`))
+  if (warnings.length > 0) lines.push('Warnings:', ...warnings.map(w => `  ${w}`))
   return lines
+}
+
+/** A batch's first line and one line per step; a single step's one headline. */
+function batchHeadline(batch: BatchPlan, reexport: boolean, mode: 'apply' | 'preview'): string[] {
+  const [first, ...rest] = batch.steps
+  if (rest.length === 0) return [`${mode === 'apply' ? 'Moved' : 'Refactor move preview:'} ${headline(first!, reexport)}`]
+  const n = batch.steps.length
+  const what = rest.every(step => step.sourcePath === first!.sourcePath)
+    ? mode === 'apply'
+      ? `Split ${display(first!.sourcePath, batch.root)} in ${n} moves:`
+      : `Refactor move preview: split of ${display(first!.sourcePath, batch.root)} in ${n} moves.`
+    : mode === 'apply'
+      ? `Moved declarations in ${n} moves:`
+      : `Refactor move preview: ${n} declaration moves.`
+  return [what, ...batch.steps.map(step => `  ${headline(step, reexport)}`)]
 }
 
 export async function runMoveDeclarations(
@@ -449,37 +587,36 @@ export async function runMoveDeclarations(
   messageId: UUID,
   adapters: readonly DeclarationAdapter[],
 ): Promise<{ output: MoveDeclarationsOutput; newMessages: DiagnosticAttachment[] }> {
-  const plan = await planDeclarations(request, context, adapters)
+  const batch = await planBatch(request, context, adapters)
+  const single = batch.steps.length === 1
 
   if (request.mode === 'preview') {
-    const lines = [
-      `Refactor move preview: ${headline(plan, request)}. ${plan.sites.length} import(s) to rewrite in ${
-        new Set(plan.sites.map(site => site.edit.file)).size
-      } other file(s). sitesToken: ${plan.sitesToken}`,
-    ]
+    const count = `${batch.sites.length} import(s) to rewrite in ${new Set(batch.sites.map(site => site.edit.file)).size} other file(s). sitesToken: ${batch.sitesToken}`
+    const heads = batchHeadline(batch, request.reexport, 'preview')
+    const lines = single ? [`${heads[0]}. ${count}`] : [`${heads[0]} ${count}`, ...heads.slice(1)]
     let current = ''
-    for (const site of plan.sites) {
+    for (const site of batch.sites) {
       if (site.edit.file !== current) {
         current = site.edit.file
-        lines.push(display(current, plan.root))
+        lines.push(display(current, batch.root))
       }
       lines.push(`  ${site.id}  L${site.line}  ${site.edit.kind.padEnd(11)} ${rewriteText(site.edit)}`)
     }
-    lines.push(...tail(plan))
+    lines.push(...tail(batch.steps))
     lines.push(
-      plan.sites.length > 0
-        ? `Apply with mode:"apply"; to leave sites untouched, add exclude:["${plan.sites[0]!.id}", …] and sitesToken:"${plan.sitesToken}".`
+      single && batch.sites.length > 0
+        ? `Apply with mode:"apply"; to leave sites untouched, add exclude:["${batch.sites[0]!.id}", …] and sitesToken:"${batch.sitesToken}".`
         : 'Apply with mode:"apply".',
     )
     return {
-      output: { type: 'declarationsPreview', text: lines.join('\n'), siteCount: plan.sites.length, sitesToken: plan.sitesToken },
+      output: { type: 'declarationsPreview', text: lines.join('\n'), siteCount: batch.sites.length, sitesToken: batch.sitesToken },
       newMessages: [],
     }
   }
 
-  const sites = keptSites(plan, request)
-  const files = plannedFiles(plan, sites)
-  const unapproved = unapprovedFiles(approvalKeyOf(request, plan.root), touchedPaths(files))
+  const sites = keptSites(batch, request)
+  const files = batchFiles(batch, sites)
+  const unapproved = unapprovedFiles(approvalKeyOf(request, batch.root), touchedPaths(files))
   if (unapproved === null) {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
@@ -488,7 +625,7 @@ export async function runMoveDeclarations(
   if (unapproved.length > 0) {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started importing the moved code after this call was approved (${unapproved
-        .map(path => display(path, plan.root))
+        .map(path => display(path, batch.root))
         .join(', ')}). Nothing was written — run the tool again.`,
     )
   }
@@ -496,18 +633,22 @@ export async function runMoveDeclarations(
   const staged = stagePlan(files, recordedEncoding(context))
   const { committed, newMessages } = await commitStaged(staged, context, messageId)
   const edits = sites.map(site => site.edit)
+  // A batch's own files are not "other" files: a sibling one step created is rewritten by the next.
+  const own = new Set(batch.steps.flatMap(step => [step.sourcePath, step.destPath]))
   const byFile = new Map<string, number>()
-  for (const edit of edits) byFile.set(edit.file, (byFile.get(edit.file) ?? 0) + 1)
-  const lines = [`Moved ${headline(plan, request)}.`]
+  for (const edit of edits) if (single || !own.has(edit.file)) byFile.set(edit.file, (byFile.get(edit.file) ?? 0) + 1)
+  const heads = batchHeadline(batch, request.reexport, 'apply')
+  const lines = single ? [`${heads[0]}.`] : heads
+  const imports = [...byFile.values()].reduce((a, b) => a + b, 0)
   if (byFile.size > 0) {
-    lines.push(`Rewrote ${edits.length} import(s) in ${byFile.size} other file(s):`)
-    for (const [file, n] of byFile) lines.push(`  ${display(file, plan.root)}  ${n}`)
-  } else if (!plan.noAdapter) {
+    lines.push(`Rewrote ${imports} import(s) in ${byFile.size} other file(s):`)
+    for (const [file, n] of byFile) lines.push(`  ${display(file, batch.root)}  ${n}`)
+  } else if (!batch.steps.some(step => step.noAdapter)) {
     lines.push(request.reexport ? 'No importer changes: the source re-exports the moved code.' : 'No other file imported the moved code.')
   }
-  const excluded = plan.sites.length - sites.length
+  const excluded = batch.sites.length - sites.length
   if (excluded > 0) lines.push(`Excluded ${excluded} site(s).`)
-  lines.push(...tail(plan))
+  lines.push(...tail(batch.steps))
   return {
     output: {
       type: 'declarations',
@@ -515,8 +656,8 @@ export async function runMoveDeclarations(
       files: committed.map(fileChangeOf),
       siteCount: edits.length,
       excluded,
-      notRewritten: plan.notRewritten,
-      warnings: plan.plan.warnings,
+      notRewritten: batch.steps.flatMap(step => step.notRewritten),
+      warnings: batch.steps.flatMap(step => step.plan.warnings),
     },
     newMessages,
   }

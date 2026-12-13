@@ -34,10 +34,16 @@ export type RefactorInput = {
 export type RefactorRequest =
   | { kind: 'rename'; rename: RenameInput }
   | ({ kind: 'moveFiles' } & MoveTarget)
-  | { kind: 'moveDeclarations'; symbols: string[]; from?: string; to: string; reexport: boolean }
+  | ({ kind: 'moveDeclarations'; reexport: boolean } & DeclarationTarget)
 
 /** What a file move moves: one `from` → `to`, or a batch. */
 export type MoveTarget = { from: string; to: string } | { moves: MoveEntry[] }
+
+/** One declaration move: the names, the file they leave (found when absent), the file they land in. */
+export type DeclarationEntry = { symbols: string[]; from?: string; to: string }
+
+/** What a declaration move moves: one entry, or a batch (a split: one source, several destinations). */
+export type DeclarationTarget = DeclarationEntry | { entries: DeclarationEntry[] }
 
 /** `symbol` lists several declarations the way `scope` lists globs. */
 const LIST_SEPARATOR_RE = /[\s,]+/
@@ -55,6 +61,18 @@ function refuse(message: string): { error: string } {
 
 function blank(value: string | undefined): boolean {
   return value === undefined || value.trim() === ''
+}
+
+/** `symbol` as the list of declarations it names, or the refusal of a name that is not one. */
+function declarationNames(symbol: string): string[] | { error: string } {
+  const symbols = symbolList(symbol)
+  const bad = symbols.find(name => !isValidIdentifier(name))
+  if (bad !== undefined) {
+    return refuse(
+      `"${bad}" is not an identifier. \`symbol\` names the declarations to move (functions, classes, types), separated by commas; to move a file, leave \`symbol\` out and pass its path in \`from\`.`,
+    )
+  }
+  return symbols
 }
 
 /** `moves`, each entry classified as a file move or a declaration move. */
@@ -86,13 +104,21 @@ function classifyMoves(input: RefactorInput): RefactorRequest | { error: string 
     }
     return { kind: 'moveFiles', moves: files }
   }
-  if (moves.length > 1) return refuse('a split into several files is one declaration move per call for now.')
-  const entry = moves[0]!
-  const { moves: _list, ...single } = input
-  return classifyRefactorInput(
-    { ...single, symbol: entry.symbol, to: entry.to, ...(!blank(entry.from) ? { from: entry.from } : {}) },
-    () => false,
-  )
+  if (moves.length > 1 && input.exclude?.length) {
+    return refuse(
+      '`exclude` takes site ids from a preview of one move; in a batch each entry is planned on top of the ones before, so preview and exclude one declaration move at a time.',
+    )
+  }
+  const entries: DeclarationEntry[] = []
+  for (const entry of moves) {
+    if (blank(entry.to)) return refuse('each declaration move in `moves` takes `symbol` and `to` (and `from`, or a top-level `from`).')
+    const symbols = declarationNames(entry.symbol!)
+    if ('error' in symbols) return symbols
+    const from = blank(entry.from) ? defaultFrom : entry.from!.trim()
+    entries.push({ symbols, ...(from !== undefined && { from }), to: entry.to.trim() })
+  }
+  const reexport = input.reexport === true
+  return entries.length === 1 ? { kind: 'moveDeclarations', ...entries[0]!, reexport } : { kind: 'moveDeclarations', entries, reexport }
 }
 
 /**
@@ -146,13 +172,8 @@ export function classifyRefactorInput(
   }
 
   if (!blank(input.symbol)) {
-    const symbols = symbolList(input.symbol!)
-    const bad = symbols.find(name => !isValidIdentifier(name))
-    if (bad !== undefined) {
-      return refuse(
-        `"${bad}" is not an identifier. \`symbol\` names the declarations to move (functions, classes, types), separated by commas; to move a file, leave \`symbol\` out and pass its path in \`from\`.`,
-      )
-    }
+    const symbols = declarationNames(input.symbol!)
+    if ('error' in symbols) return symbols
     return {
       kind: 'moveDeclarations',
       symbols,

@@ -104,7 +104,7 @@ describe('RefactorTool definition', () => {
     // `to` is optional in the schema, since a batch's entries carry it; a
     // single call without one is refused by the tool, not the schema.
     expect(schema.safeParse({ operation: 'rename', symbol: 'a' }).success).toBe(true)
-    const refused = await RefactorTool.validateInput!({ operation: 'rename', symbol: 'a' } as never, makeContext())
+    const refused = await RefactorTool.validateInput!({ operation: 'rename', symbol: 'a' } as never)
     expect(refused).toMatchObject({ result: false, message: expect.stringContaining('`to` is required') })
   })
 

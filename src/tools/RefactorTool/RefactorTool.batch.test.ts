@@ -319,6 +319,26 @@ describe('a split into several files in one call', () => {
     expect(read('src/use.ts')).toBe(USE)
   })
 
+  test('without reexport the importer follows every step, as calls one at a time leave it', async () => {
+    const batchDir = dir
+    await refactor({ operation: 'move', from: 'src/big.ts', moves: SPLIT })
+    const batch = treeOf(batchDir)
+
+    dir = mkdtempSync(join(tmpdir(), 'refactor-batch-seq-'))
+    try {
+      write('src/big.ts', BIG)
+      write('src/use.ts', USE)
+      for (const entry of SPLIT) await refactor({ operation: 'move', symbol: entry.symbol, from: 'src/big.ts', to: entry.to })
+      expect(batch).toEqual(treeOf(dir))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+      dir = batchDir
+    }
+    expect(read('src/use.ts')).toContain("from './big/alpha.js'")
+    expect(read('src/use.ts')).toContain("from './big/gd.js'")
+    expect(tscErrors()).toBe('')
+  })
+
   test('the result names each sibling and says the source exports what it did', async () => {
     const text = await refactor({ operation: 'move', from: 'src/big.ts', moves: SPLIT, reexport: true })
     expect(text).toContain('alpha: src/big.ts → src/big/alpha.ts')

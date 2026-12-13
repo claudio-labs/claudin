@@ -184,10 +184,14 @@ export const RefactorTool = buildTool({
         const resolved = resolveMoves(moves, refactorRoot())
         return 'error' in resolved ? { result: false, message: resolved.error, errorCode: 1 } : { result: true }
       }
-      case 'moveDeclarations':
-        return request.from === undefined || pathExists(request.from)
+      case 'moveDeclarations': {
+        // A batch's sources exist before it runs; one an earlier entry creates is not a source.
+        const entries = 'entries' in request ? request.entries : [request]
+        const missing = entries.find(entry => entry.from !== undefined && !pathExists(entry.from))
+        return missing === undefined
           ? { result: true }
-          : { result: false, message: `${REFACTOR_TOOL_NAME}: ${request.from} does not exist.`, errorCode: 1 }
+          : { result: false, message: `${REFACTOR_TOOL_NAME}: ${missing.from} does not exist.`, errorCode: 1 }
+      }
     }
   },
   async checkPermissions(input, context) {
