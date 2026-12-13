@@ -88,6 +88,27 @@ describe('countImporters', () => {
     expect(counted?.map(c => [relative(dir, c.change.from), c.importers.length])).toEqual([['src/gone.ts', 1]])
   })
 
+  // A batch of moves reads the tree once (ferrous-dns: thirty `git mv` in one
+  // Git call ran out the time budget one scan at a time), and each importer is
+  // credited to the change whose name its old reference holds.
+  test('a batch is counted in one scan, each importer credited to its change', async () => {
+    const alpha = write('src/alpha.ts', '')
+    const beta = write('src/beta.ts', '')
+    write('src/one.ts', "import 'src/alpha.ts'\n")
+    write('src/two.ts', "import 'src/beta.ts'\nimport 'src/alpha.ts'\n")
+    const counted = await countImporters(
+      [
+        { via: 'git mv', from: alpha, to: join(dir, 'lib/alpha.ts') },
+        { via: 'git mv', from: beta, to: join(dir, 'lib/beta.ts') },
+      ],
+      { root: dir, resolvers: rootPaths, abortSignal: signal },
+    )
+    expect(counted?.map(c => [relative(dir, c.change.from), c.importers.map(path => relative(dir, path))])).toEqual([
+      ['src/alpha.ts', ['src/one.ts', 'src/two.ts']],
+      ['src/beta.ts', ['src/two.ts']],
+    ])
+  })
+
   test('a path outside the root is not counted', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'refactor-note-outside-'))
     try {

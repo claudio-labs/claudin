@@ -7,7 +7,7 @@
 // resolvers over the tree as it is before the command runs, prose mentions
 // left out. A note fires only when there is one to rewrite, once per command.
 
-import { relative } from 'path'
+import { basename, relative } from 'path'
 
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { logError } from 'src/shared/log.js'
@@ -23,7 +23,7 @@ export function isRefactorNoteEnabled(): boolean {
 }
 
 /** Past this, the count is dropped: the note must never hold the command up for long. */
-export const NOTE_TIMEOUT_MS = 3_000
+export const NOTE_TIMEOUT_MS = 5_000
 const NAMED_IMPORTERS = 3
 const NAMED_CHANGES = 3
 
@@ -34,28 +34,53 @@ function probeDestination(from: string): string {
   return `${from}.refactor-note-probe`
 }
 
+const EXT_RE = /\.[^./]+$/
+
+/** The words an old reference to `change` holds: the moved file's or directory's name, and each moved file's stem. */
+function tokensOf(change: PathChange, files: ReadonlyArray<{ from: string }>): string[] {
+  const names = [basename(change.from), ...files.map(file => basename(file.from).replace(EXT_RE, ''))]
+  return [...new Set(names.filter(name => name.length > 0 && name !== 'mod' && name !== 'index'))]
+}
+
 /**
- * The files outside `touched` that refer to `change.from` by a path or a name
- * the move would rewrite; [] when none or when the scan cannot tell.
+ * The files outside `touched` that refer to the changes' paths by a path or a
+ * name a move would rewrite, attributed to the change whose name the old
+ * reference holds. One scan for the whole call: a batch of thirty `git mv`
+ * reads the tree once.
  */
-async function importersOf(
-  change: PathChange,
+async function importersOfAll(
+  changes: readonly PathChange[],
   root: string,
   resolvers: Resolvers,
   touched: ReadonlySet<string>,
   abortSignal: AbortSignal,
-): Promise<string[]> {
-  const resolved = resolveMove(change.from, change.to ?? probeDestination(change.from), root)
-  if ('error' in resolved || resolved.repair) return []
-  const { ctx, physicalPath, identityOf } = moveContext(root, resolved, () => undefined)
-  const scan = await scanReferences({ ctx, resolvers, physicalPath, identityOf, abortSignal, encodingOf: () => undefined })
-  const moved = new Set(resolved.files.map(file => file.from))
-  const files = new Set<string>()
-  for (const edit of scan.edits) {
-    if (edit.kind === 'mention' || moved.has(edit.file) || touched.has(edit.file)) continue
-    files.add(edit.file)
+): Promise<ChangeImporters[]> {
+  const resolvedChanges: Array<{ change: PathChange; files: Array<{ from: string; to: string }> }> = []
+  const files: Array<{ from: string; to: string }> = []
+  const dirs = new Map<string, string>()
+  const seen = new Set<string>()
+  for (const change of changes) {
+    const resolved = resolveMove(change.from, change.to ?? probeDestination(change.from), root)
+    if ('error' in resolved || resolved.repair) continue
+    const own = resolved.files.filter(file => !seen.has(file.from))
+    for (const file of own) seen.add(file.from)
+    files.push(...own)
+    for (const [from, to] of resolved.dirs) dirs.set(from, to)
+    resolvedChanges.push({ change, files: own })
   }
-  return [...files].sort()
+  if (files.length === 0) return []
+  const { ctx, physicalPath, identityOf } = moveContext(root, { files, dirs, repair: false, warnings: [] }, () => undefined)
+  const scan = await scanReferences({ ctx, resolvers, physicalPath, identityOf, abortSignal, encodingOf: () => undefined })
+  const importers = resolvedChanges.map(() => new Set<string>())
+  const tokens = resolvedChanges.map(({ change, files: own }) => tokensOf(change, own))
+  for (const edit of scan.edits) {
+    if (edit.kind === 'mention' || seen.has(edit.file) || touched.has(edit.file)) continue
+    const at = tokens.findIndex(words => words.some(word => edit.before.includes(word)))
+    importers[at < 0 ? 0 : at]!.add(edit.file)
+  }
+  return resolvedChanges
+    .map(({ change }, i) => ({ change, importers: [...importers[i]!].sort() }))
+    .filter(item => item.importers.length > 0)
 }
 
 /** Every change with its importers, within the time budget; null past it or on failure. */
@@ -69,14 +94,7 @@ export async function countImporters(
   })
   if (inRoot.length === 0) return []
   const touched = new Set(params.touched ?? [])
-  const work = (async () => {
-    const counted: ChangeImporters[] = []
-    for (const change of inRoot) {
-      const importers = await importersOf(change, params.root, params.resolvers, touched, params.abortSignal)
-      if (importers.length > 0) counted.push({ change, importers })
-    }
-    return counted
-  })()
+  const work = importersOfAll(inRoot, params.root, params.resolvers, touched, params.abortSignal)
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<null>(resolve => {
     timer = setTimeout(() => resolve(null), NOTE_TIMEOUT_MS)
