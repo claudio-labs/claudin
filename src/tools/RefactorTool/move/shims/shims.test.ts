@@ -272,7 +272,7 @@ describe('Rust: the old parent keeps the path, where it can', () => {
 
   function structural(files: Record<string, string>, from: string, to: string) {
     const fm = fakeMove(files, [[from, to]])
-    return rustAdapter.structural!({ ...fm.ctx, reexport: true })
+    return rustAdapter.structural!(fm.ctx, { reexport: true })
   }
 
   test('a public module becomes a `pub use` of its new place, its attributes kept', () => {

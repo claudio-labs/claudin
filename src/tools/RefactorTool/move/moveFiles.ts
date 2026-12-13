@@ -173,9 +173,7 @@ async function planMove(
       )
     }
   }
-  const built = moveContext(root, resolved, recordedEncoding(context), tree)
-  const { physicalPath, identityOf } = built
-  const ctx = request.reexport ? { ...built.ctx, reexport: true } : built.ctx
+  const { ctx, physicalPath, identityOf } = moveContext(root, resolved, recordedEncoding(context), tree)
   const scan = await scanReferences({
     ctx,
     resolvers,
@@ -185,6 +183,7 @@ async function planMove(
     abortSignal: context.abortController.signal,
     encodingOf: recordedEncoding(context),
     tree,
+    reexport: request.reexport === true,
   })
   const shims = request.reexport ? applyShims(scan, ctx) : null
   const ordered = [...(shims?.edits ?? scan.edits)].sort((a, b) => a.file.localeCompare(b.file) || a.offset - b.offset)

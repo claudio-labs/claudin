@@ -78,6 +78,8 @@ export type ScanParams = {
   deadline?: number
   /** How each candidate is read; the disk when unset. Its written files are candidates too. */
   tree?: TreeView
+  /** The move keeps the old paths importable: a structural pass may alias a moved module in place. */
+  reexport?: boolean
 }
 
 export type SearchParams = {
@@ -350,7 +352,7 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
   const warnings: string[] = []
   const aliased: string[] = []
   for (const adapter of resolvers.names) {
-    const result = adapter.structural?.(ctx)
+    const result = adapter.structural?.(ctx, { reexport: params.reexport === true })
     if (!result) continue
     found.push(...result.edits)
     skipped.push(...result.skipped)

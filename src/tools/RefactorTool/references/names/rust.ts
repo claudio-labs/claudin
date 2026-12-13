@@ -1195,15 +1195,18 @@ function namedOutsideDecls(parsed: Parsed, decls: readonly ModDecl[], name: stri
  * crate, so they are rewritten as without `reexport`; an alias nobody used
  * was an unused import (the directed #425 run deleted two by hand).
  */
-function keepsOldPath(ctx: MoveContext, mm: MovedModule, parent: Parsed): boolean {
-  if (ctx.reexport !== true || !mm.parentFile || ctx.destinationOf.has(mm.parentFile)) return false
+function keepsOldPath(ctx: MoveContext, mm: MovedModule, parent: Parsed, reexport: boolean): boolean {
+  if (!reexport || !mm.parentFile || ctx.destinationOf.has(mm.parentFile)) return false
   if (mm.decls.some(decl => decl.pathAttr || MODULE_ONLY_ATTR_RE.test(parent.source.slice(decl.blockStart, decl.declStart)))) {
     return false
   }
   return mm.decls.some(decl => visRank(decl.vis) === 3) || namedOutsideDecls(parent, mm.decls, last(mm.old.path))
 }
 
-function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]; warnings: string[]; aliased?: string[] } {
+function structural(
+  ctx: MoveContext,
+  options: { reexport: boolean } = { reexport: false },
+): FileReferences & { created: CreatedFile[]; warnings: string[]; aliased?: string[] } {
   const model = moveModel(ctx)
   const skipped: SkippedReference[] = [...model.skipped]
   const warnings: string[] = []
@@ -1246,7 +1249,7 @@ function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]
       }
       continue
     }
-    const alias = keepsOldPath(ctx, mm, parent) ? renderAbsolute(mm.new, mm.old.unit, false) : null
+    const alias = keepsOldPath(ctx, mm, parent, options.reexport) ? renderAbsolute(mm.new, mm.old.unit, false) : null
     if (alias !== null) {
       // The old path stays: its `mod` line becomes the `use` of the new place,
       // attributes and docs kept, the old name kept with `as` when it changed.

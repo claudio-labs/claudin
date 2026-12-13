@@ -768,8 +768,23 @@ function claim(scan: Scan, start: number, end: number): void {
   scan.claimed.fill(1, start, end)
 }
 
-function addEdit(scan: Scan, offset: number, before: string, after: string, kind: ReferenceKind, target?: string): void {
-  scan.edits.push({ file: scan.file.absPath, offset, before, after, kind, ...(target !== undefined && { targets: [target] }) })
+function addEdit(
+  scan: Scan,
+  offset: number,
+  before: string,
+  after: string,
+  kind: ReferenceKind,
+  reaches?: { target: string; followsMove: boolean },
+): void {
+  scan.edits.push({
+    file: scan.file.absPath,
+    offset,
+    before,
+    after,
+    kind,
+    ...(reaches !== undefined && { targets: [reaches.target] }),
+    ...(reaches?.followsMove && { followsMove: true as const }),
+  })
 }
 
 function addSkip(scan: Scan, offset: number, text: string, reason: string): void {
@@ -777,8 +792,9 @@ function addSkip(scan: Scan, offset: number, text: string, reason: string): void
 }
 
 /**
- * Records the rewrite of one resolved reference, if the move changes it. An
- * `aliasable` one names its moved target, so `reexport` can leave it on a shim.
+ * Records the rewrite of one resolved reference, if the move changes it,
+ * naming the moved file it reaches; `followsMove` marks one a shim at the old
+ * path cannot stand in for (rules.ts).
  */
 function emitResolved(
   scan: Scan,
@@ -788,7 +804,7 @@ function emitResolved(
   rules: ModuleRules,
   kind: ReferenceKind,
   style: SpecStyle,
-  aliasable = true,
+  followsMove = false,
 ): void {
   claim(scan, offset, offset + written.length)
   const landing = targetLanding(scan.world, resolved)
@@ -801,7 +817,7 @@ function emitResolved(
   const formatted = formatSpec(scan, resolved, styled, rules, style)
   if ('skip' in formatted) addSkip(scan, offset, written, formatted.skip)
   else if (formatted.text !== written) {
-    addEdit(scan, offset, written, formatted.text, kind, landing === null || !aliasable ? undefined : resolved.target)
+    addEdit(scan, offset, written, formatted.text, kind, landing === null ? undefined : { target: resolved.target, followsMove })
   }
 }
 
@@ -814,7 +830,7 @@ function handleModuleSpec(scan: Scan, offset: number, raw: string, context: Modu
   if (!scan.moves && !sharesMovedWord(scan.world, spec)) return
   const style = styleOf(spec, rules)
   const resolved = resolveSpec(scan, spec, rules, style)
-  if (resolved) emitResolved(scan, offset, spec, resolved, rules, context.kind, style, context.followsMove !== true)
+  if (resolved) emitResolved(scan, offset, spec, resolved, rules, context.kind, style, context.followsMove === true)
 }
 
 /**

@@ -38,12 +38,6 @@ export type MoveContext = {
   dirExists(absPath: string): boolean
   /** A config file's text — tsconfig.json, go.mod, Cargo.toml, composer.json, pyproject.toml — or null. */
   readConfig(absPath: string): string | null
-  /**
-   * The move keeps the old paths importable (`reexport`): a structural pass
-   * aliases a moved module where its language does it in the module tree
-   * (Rust: the old parent's `mod x;` becomes a `pub use`).
-   */
-  reexport?: boolean
 }
 
 /** What a resolver asks of the tree, apart from the move itself: a declaration move asks it too. */
@@ -76,10 +70,16 @@ export type ReferenceEdit = {
   /**
    * The moved files (or moved directories) — paths BEFORE the move — this
    * rewrite follows. Set on a reference TO what moves; absent on one a moved
-   * file makes to what stays. `reexport` keeps a reference pointing at a
-   * shim instead when every one of its targets got one.
+   * file makes to what stays. `reexport` keeps an import pointing at a shim
+   * instead when every one of its targets got one.
    */
   targets?: readonly string[]
+  /**
+   * The reference must reach the new path even with `reexport`: a mock
+   * replaces the module it names, an augmentation extends it, so a stub at
+   * the old path cannot stand in (rules.ts `followsMove`).
+   */
+  followsMove?: true
 }
 
 /** A reference found and deliberately left alone. */
@@ -118,11 +118,16 @@ export interface NameAdapter {
   searchTerms(ctx: MoveContext): string[]
   /** The references in one file, including a moved file's own (`super::`, `package`). */
   references(file: CandidateFile, ctx: MoveContext): FileReferences
-  /** Changes outside any one referencing file: Rust parent `mod` lines, a new parent module. */
-  structural?(ctx: MoveContext): FileReferences & {
+  /**
+   * Changes outside any one referencing file: Rust parent `mod` lines, a new
+   * parent module. With `reexport` a pass may keep a moved module reachable
+   * at its old path in the module tree (Rust: the old parent's `mod x;`
+   * becomes a `pub use`).
+   */
+  structural?(ctx: MoveContext, options?: { reexport: boolean }): FileReferences & {
     created: CreatedFile[]
     warnings?: string[]
-    /** With `ctx.reexport`: the moved files (paths before) the module tree still reaches at their old path. */
+    /** With `reexport`: the moved files (paths before) the module tree still reaches at their old path. */
     aliased?: string[]
   }
 }

@@ -64,7 +64,7 @@ function plural(n: number, word: string): string {
 export function applyShims(scan: ReferenceScan, ctx: MoveContext, rows: readonly ShimRow[] = SHIM_ROWS): ShimOutcome {
   const moved = new Set(ctx.moves.map(move => move.from))
   const staysImport = (edit: ReferenceEdit): boolean =>
-    edit.kind === 'import' && edit.targets !== undefined && edit.targets.length > 0 && !moved.has(edit.file)
+    edit.kind === 'import' && edit.followsMove !== true && edit.targets !== undefined && edit.targets.length > 0 && !moved.has(edit.file)
 
   const importersOf = new Map<string, ReferenceEdit[]>()
   for (const edit of scan.edits) {
