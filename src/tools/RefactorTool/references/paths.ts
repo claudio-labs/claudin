@@ -698,9 +698,11 @@ function formatSpec(
     case 'base': {
       const dir = baseDirAfter(scan, via)
       const rel = dir === null ? null : relative(dir, styled)
-      if (rel === null || (escapes(rel) && via.base !== 'file')) {
-        // Out of a load path, an include dir or a package: only a language
-        // that also reads the file's own directory can still name it.
+      // A `./` or `../` specifier is a path from its base and may climb out
+      // of it (`sqlx::migrate!("../../migrations")` in a workspace crate).
+      if (rel === null || (escapes(rel) && via.base !== 'file' && via.lead !== './')) {
+        // A bare name out of a load path, an include dir or a package: only a
+        // language that also reads the file's own directory can still name it.
         if (!rules.bases.includes('file') && !rules.dotBases.includes('file')) {
           return { skip: SKIP_REASONS.outsideBase }
         }

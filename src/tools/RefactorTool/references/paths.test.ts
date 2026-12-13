@@ -511,6 +511,13 @@ describe('other languages', () => {
     expect(after(move, 'lib/app/cli.rb')).toBe("require_relative 'support/util'\nrequire 'app/support/util'\nrequire 'json'\n")
   })
 
+  test('Ruby: a load-path require cannot climb out of lib/, so it is listed', () => {
+    const move = fakeMove({ 'lib/app/cli.rb': "require 'app/util'\n", 'lib/app/util.rb': '' }, [['lib/app/util.rb', 'vendor/util.rb']])
+    const refs = refsOf(move, 'lib/app/cli.rb')
+    expect(refs.edits).toEqual([])
+    expect(refs.skipped.map(s => s.reason)).toEqual([SKIP_REASONS.outsideBase])
+  })
+
   test('Lua: a dotted require keeps its dots', () => {
     const move = fakeMove(
       { 'lua/app/util.lua': '', 'init.lua': 'local util = require("app.util")\n' },
