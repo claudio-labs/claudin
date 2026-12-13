@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.2.6 — 2026-12-13
+
+### ✨ Features
+
+- feat(tools): refactor moves files and symbols and fixes their imports (#404) (1ff7a1c6)
+- feat(tui): choose which edit tools fold into the collapsed group (#403) (d020e53d)
+
+### 🐛 Bug Fixes
+
+- fix(tools): stop file corruption, poisoned images and MCP resends (#402) (4ea86052)
+- fix(scripts): kill a break-probe suite past 8 GB instead of the terminal (#401) (fac22307)
+- fix(repl): stop killing a turn kept running across a session switch (#399) (908ecd2f)
+- fix(tools): hint misplaced memory files, preview outline-less reads (#398) (a72b9133)
+
+### 📚 Documentation
+
+- docs(memory): bring team memories to the current format (#400) (b31c07d9)
+
+### 👥 Contributors
+
+- <a href="https://github.com/andersonviudes"><img src="https://github.com/andersonviudes.png?size=40" width="20" height="20" alt="@andersonviudes"></a> <a href="https://github.com/andersonviudes">@andersonviudes</a>
+
+
 ## v1.2.5 — 2026-12-09
 
 ### ✨ Features
