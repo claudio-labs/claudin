@@ -1,0 +1,83 @@
+{
+  "test": [
+    "src/tools/RenameTool/RenameTool.tool.test.ts",
+    "src/tools/RenameTool/UI.test.tsx",
+    "src/tools/ApplyPatchTool/ApplyPatchTool.test.ts"
+  ],
+  "source": "src/tools/RenameTool/RenameTool.ts",
+  "probes": [
+    {
+      "name": "Rename stays deferred",
+      "find": "  shouldDefer: true,\n",
+      "replace": "  shouldDefer: false,\n"
+    },
+    {
+      "name": "the classifier sees old -> new",
+      "find": "    return `${input.symbol} -> ${input.replacement}`\n",
+      "replace": "    return `${input.symbol}`\n"
+    },
+    {
+      "name": "the result maps to the summary",
+      "find": "      content: summarizeRename(output),\n",
+      "replace": "      content: '',\n"
+    },
+    {
+      "name": "the tool-use line names a preview",
+      "find": "    const mode = input.mode === 'preview' ? ' (preview)' : ''\n",
+      "replace": "    const mode = ''\n"
+    },
+    {
+      "name": "the tool reads as writing",
+      "find": "  isReadOnly: () => false,\n",
+      "replace": "  isReadOnly: () => true,\n"
+    },
+    {
+      "name": "Rename UI: the count line pluralizes sites",
+      "source": "src/tools/RenameTool/UI.tsx",
+      "find": "          {` site${output.siteCount === 1 ? '' : 's'} in `}\n",
+      "replace": "          {' sites in '}\n"
+    },
+    {
+      "name": "Rename UI: the budget folds the rest",
+      "source": "src/tools/RenameTool/UI.tsx",
+      "find": "      if (!verbose && lines >= MAX_INLINE_DIFF_LINES) break\n",
+      "replace": ""
+    },
+    {
+      "name": "Rename UI: unparsed files get their warning",
+      "source": "src/tools/RenameTool/UI.tsx",
+      "find": "          )} — strings and comments there were renamed too`}\n",
+      "replace": "          )}`}\n"
+    },
+    {
+      "name": "Rename UI: an empty apply says so",
+      "source": "src/tools/RenameTool/UI.tsx",
+      "find": "        <Text dimColor>No site renamed.</Text>\n",
+      "replace": "        <Text dimColor>Nothing.</Text>\n"
+    },
+    {
+      "name": "Patch keeps its legacy alias",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "  aliases: [LEGACY_APPLY_PATCH_TOOL_NAME],\n",
+      "replace": "  aliases: [],\n"
+    },
+    {
+      "name": "Patch clears its patch text from old turns",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "  clearableInputFields: ['patchText'],\n",
+      "replace": "  clearableInputFields: [],\n"
+    },
+    {
+      "name": "Patch maps the checks that ran",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "      content: summarizeApplyPatch(output) + formatThen(output.then, output.thenNote),\n",
+      "replace": "      content: summarizeApplyPatch(output),\n"
+    },
+    {
+      "name": "Patch advises through the memory notes",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "    return applyPatchMemoryNotes(input)\n",
+      "replace": "    return { message: 'x' } as never\n"
+    }
+  ]
+}
