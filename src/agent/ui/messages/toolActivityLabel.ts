@@ -130,7 +130,8 @@ const updatingTasks: Activity = { verb: 'Updating', object: () => 'tasks' }
 const waiting: Activity = { verb: 'Waiting' }
 const planning: Activity = { verb: 'Planning' }
 const workflow: Activity = { verb: 'Running', object: () => 'workflow' }
-const refactoring: Activity = { verb: 'Renaming', object: i => text(i.symbol) }
+// A rename and a declaration move name the symbol; a file move, the file.
+const refactoring: Activity = { verb: 'Refactoring', object: i => text(i.symbol) ?? fileName(i.from) }
 
 const ACTIVITIES: Record<string, Activity> = {
   [FILE_READ_TOOL_NAME]: reading,

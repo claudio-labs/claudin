@@ -17,7 +17,9 @@ import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.
 
 type Probe = { advised: number; ran: number }
 
-function probeTool(probe: Probe, advice: (input: { mode: string }) => ToolAdvice | null) {
+type Advice = (input: { mode: string }) => ToolAdvice | null | Promise<ToolAdvice | null>
+
+function probeTool(probe: Probe, advice: Advice) {
   return buildTool({
     name: 'AdviceProbe',
     maxResultSizeChars: 10_000,
@@ -102,7 +104,7 @@ function contextFor(tools: unknown[], messages: unknown[] = []): ToolUseContext 
 
 async function run(
   mode: string,
-  advice: (input: { mode: string }) => ToolAdvice | null,
+  advice: Advice,
   messages: unknown[] = [],
 ) {
   const probe: Probe = { advised: 0, ran: 0 }
@@ -164,6 +166,23 @@ describe('Tool.advise in the tool loop', () => {
     const { probe, texts } = await run('ok', () => {
       throw new Error('advise broke')
     })
+    expect(probe.ran).toBe(1)
+    expect(texts).toContain('ran ok')
+    expect(texts).not.toContain('<system-reminder>')
+  })
+
+  // Refactor's move notes count importers with ripgrep before the call.
+  test('an advise that answers later is awaited, and asked for once', async () => {
+    const { probe, texts } = await run('ok', async () => {
+      await new Promise(resolve => setTimeout(resolve, 5))
+      return { message: NOTE }
+    })
+    expect(texts).toContain(`<system-reminder>\\n${NOTE}`)
+    expect(probe).toEqual({ advised: 1, ran: 1 })
+  })
+
+  test('a rejecting advise costs the call nothing', async () => {
+    const { probe, texts } = await run('ok', () => Promise.reject(new Error('advise broke')))
     expect(probe.ran).toBe(1)
     expect(texts).toContain('ran ok')
     expect(texts).not.toContain('<system-reminder>')

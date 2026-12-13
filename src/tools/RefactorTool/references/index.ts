@@ -1,0 +1,222 @@
+// Finds every reference to the files a move relocates, without reading a byte
+// into the model's context: ripgrep narrows the tree to the files that contain
+// a search term some resolver asked for, then each candidate is read once and
+// handed to the path resolver and to every name adapter that reads it. Their
+// edits are merged into one list per file; an edit that overlaps another is
+// dropped into `skipped` rather than guessed between.
+
+import { relative } from 'path'
+
+import { isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
+import { ripGrepWithStatus } from 'src/shared/fs/ripgrep.js'
+import { logError } from 'src/shared/log.js'
+import { detectOutlineLangFromPath } from 'src/tools/shared/codeOutline/scanSymbols.js'
+import { readFileForStaging } from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import type {
+  CandidateFile,
+  CreatedFile,
+  FileReferences,
+  MoveContext,
+  NameAdapter,
+  ReferenceEdit,
+  SkippedReference,
+} from 'src/tools/RefactorTool/references/types.js'
+
+/** A move rewriting more than this is a request to move a smaller part at a time. */
+export const MAX_REWRITTEN_FILES = 1_000
+export const MAX_REFERENCES = 5_000
+
+const VCS_DIRECTORIES_TO_EXCLUDE = ['.git', '.hg', '.svn']
+
+/** `scope` accepts several globs separated by whitespace or commas, like rename's. */
+const SCOPE_SEPARATOR_RE = /[\s,]+/
+
+export type PathResolver = {
+  searchTerms(ctx: MoveContext): string[]
+  references(file: CandidateFile, ctx: MoveContext): FileReferences
+}
+
+export type Resolvers = { path: PathResolver; names: readonly NameAdapter[] }
+
+export type ReferenceScan = {
+  edits: ReferenceEdit[]
+  skipped: SkippedReference[]
+  created: CreatedFile[]
+  /** The text each file with an edit was read as — for line numbers in the preview. */
+  sources: Map<string, string>
+  /** Matched files that could not be read, and ones not in UTF-8 nor read with an encoding. */
+  unreadable: string[]
+  nonUtf8: string[]
+}
+
+export type ScanParams = {
+  ctx: MoveContext
+  resolvers: Resolvers
+  /** Where a file is read from: a moved file already sits at `to` in a repair. */
+  physicalPath(identity: string): string
+  /** The identity (pre-move path) of a file ripgrep found at `physical`. */
+  identityOf(physical: string): string
+  scope?: string
+  abortSignal: AbortSignal
+  encodingOf(absPath: string): string | undefined
+}
+
+export type SearchParams = {
+  root: string
+  scope?: string
+  abortSignal: AbortSignal
+  /** Match each term as a whole word (`rg -w`), for names rather than paths. */
+  wholeWord?: boolean
+}
+
+/** The files under the root holding one of `terms` (fixed strings), relative to the root. */
+export async function filesMentioning(terms: readonly string[], params: SearchParams): Promise<string[]> {
+  if (terms.length === 0) return []
+  const args = ['--hidden', '-l', '-F']
+  if (params.wholeWord) args.push('-w')
+  for (const dir of VCS_DIRECTORIES_TO_EXCLUDE) args.push('--glob', `!${dir}`)
+  for (const pattern of (params.scope ?? '').split(SCOPE_SEPARATOR_RE).filter(Boolean)) {
+    args.push('--glob', pattern)
+  }
+  for (const term of terms) args.push('-e', term)
+  // Run IN the root: ripgrep anchors a glob holding `/` (`src/**`) at the
+  // directory it runs in, not at the path it searches.
+  const { lines } = await ripGrepWithStatus(args, params.root, params.abortSignal, { cwd: params.root })
+  return lines.filter(Boolean)
+}
+
+export type ReadOutcome =
+  | { kind: 'read'; source: string }
+  | { kind: 'unreadable' }
+  | { kind: 'nonUtf8' }
+
+/** A file's LF-normalized text, as staging reads it; never throws for a file that is gone or undecodable. */
+export function readCandidate(physical: string, encoding: string | undefined): ReadOutcome {
+  try {
+    const read = readFileForStaging(physical, encoding)
+    return read.fileExists ? { kind: 'read', source: read.content } : { kind: 'unreadable' }
+  } catch (e) {
+    if (e instanceof NonUtf8FileError) return { kind: 'nonUtf8' }
+    if (!isENOENT(e)) logError(e)
+    return { kind: 'unreadable' }
+  }
+}
+
+function byOffsetInsertionsFirst(a: ReferenceEdit, b: ReferenceEdit): number {
+  return a.offset - b.offset || a.before.length - b.before.length
+}
+
+/** Drops exact duplicates, and moves an edit overlapping a kept one into `skipped`. */
+export function mergeEdits(edits: readonly ReferenceEdit[]): { edits: ReferenceEdit[]; skipped: SkippedReference[] } {
+  const byFile = new Map<string, ReferenceEdit[]>()
+  for (const edit of edits) {
+    const list = byFile.get(edit.file) ?? []
+    list.push(edit)
+    byFile.set(edit.file, list)
+  }
+  const kept: ReferenceEdit[] = []
+  const skipped: SkippedReference[] = []
+  for (const list of byFile.values()) {
+    const seen = new Set<string>()
+    let end = -1
+    // Insertions (an added import line) sort before a replacement at the same
+    // offset, as applyEdits splices them; the sort is stable, so at one offset
+    // the resolver that ran first — the path resolver — wins.
+    for (const edit of [...list].sort(byOffsetInsertionsFirst)) {
+      const key = `${edit.offset}\u0000${edit.before}\u0000${edit.after}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      if (edit.offset < end) {
+        skipped.push({
+          file: edit.file,
+          offset: edit.offset,
+          text: edit.before,
+          reason: `another rewrite already changes this text (to ${edit.after || 'nothing'}); left as it is`,
+        })
+        continue
+      }
+      kept.push(edit)
+      end = Math.max(end, edit.offset + edit.before.length)
+    }
+  }
+  return { edits: kept, skipped }
+}
+
+/** Every reference to a moved file, read from the tree as it is before the move. */
+export async function scanReferences(params: ScanParams): Promise<ReferenceScan> {
+  const { ctx, resolvers } = params
+  const terms = [
+    ...new Set([...resolvers.path.searchTerms(ctx), ...resolvers.names.flatMap(adapter => adapter.searchTerms(ctx))]),
+  ].filter(term => term.length > 0)
+
+  // The moved files are always read: their own relative references move with them.
+  const identities = new Set(ctx.moves.map(move => move.from))
+  const search = { root: ctx.root, abortSignal: params.abortSignal, ...(params.scope !== undefined && { scope: params.scope }) }
+  for (const physical of await filesMentioning(terms, search)) {
+    identities.add(params.identityOf(physical))
+  }
+
+  const found: ReferenceEdit[] = []
+  const skipped: SkippedReference[] = []
+  const sources = new Map<string, string>()
+  const unreadable: string[] = []
+  const nonUtf8: string[] = []
+
+  for (const identity of [...identities].sort()) {
+    if (params.abortSignal.aborted) throw new Error(`${REFACTOR_TOOL_NAME}: aborted.`)
+    const physical = params.physicalPath(identity)
+    const read = readCandidate(physical, params.encodingOf(physical))
+    if (read.kind === 'nonUtf8') {
+      nonUtf8.push(relative(ctx.root, physical))
+      continue
+    }
+    if (read.kind === 'unreadable') {
+      unreadable.push(relative(ctx.root, physical))
+      continue
+    }
+    const source = read.source
+
+    const file: CandidateFile = { absPath: identity, source, lang: detectOutlineLangFromPath(identity) }
+    const results = [
+      resolvers.path.references(file, ctx),
+      ...resolvers.names.filter(adapter => adapter.appliesTo(file)).map(adapter => adapter.references(file, ctx)),
+    ]
+    for (const result of results) {
+      found.push(...result.edits)
+      skipped.push(...result.skipped)
+    }
+    if (results.some(result => result.edits.length > 0 || result.skipped.length > 0)) sources.set(identity, source)
+  }
+
+  const created: CreatedFile[] = []
+  for (const adapter of resolvers.names) {
+    const result = adapter.structural?.(ctx)
+    if (!result) continue
+    found.push(...result.edits)
+    skipped.push(...result.skipped)
+    created.push(...result.created)
+    for (const edit of result.edits) {
+      if (!sources.has(edit.file)) {
+        const text = ctx.readConfig(edit.file)
+        if (text !== null) sources.set(edit.file, text)
+      }
+    }
+  }
+
+  const merged = mergeEdits(found)
+  const files = new Set(merged.edits.map(edit => edit.file))
+  if (files.size > MAX_REWRITTEN_FILES || merged.edits.length > MAX_REFERENCES) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: the move rewrites ${merged.edits.length} references in ${files.size} files, over the limit of ${MAX_REFERENCES} in ${MAX_REWRITTEN_FILES}. Move a smaller part at a time, or narrow it with \`scope\`.`,
+    )
+  }
+  return {
+    edits: merged.edits,
+    skipped: [...skipped, ...merged.skipped],
+    created,
+    sources,
+    unreadable,
+    nonUtf8,
+  }
+}

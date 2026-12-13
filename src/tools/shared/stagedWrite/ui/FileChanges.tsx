@@ -192,6 +192,32 @@ export type FileChangesProps = {
   alreadyApplied: number
   then: ThenRun[] | undefined
   verbose: boolean
+  /**
+   * Rows drawn before the rest folds into one `… N more files` line; ctrl+o
+   * (verbose) lifts it. Unset draws every file: a patch is written by hand
+   * and short, while a Refactor move can rewrite hundreds.
+   */
+  maxInlineLines?: number
+}
+
+/** The rows one file takes: its header, its counts, its hunk lines. */
+function rowsOf(file: FileChange): number {
+  const counts = file.additions > 0 || file.deletions > 0 ? 1 : 0
+  const hunks = file.type === 'delete' ? 0 : file.structuredPatch.reduce((n, hunk) => n + hunk.lines.length, 0)
+  return 1 + counts + hunks
+}
+
+/** The files drawn inline: all of them, or as many as fit the budget (at least one). */
+function inlineFiles(files: FileChange[], budget: number | undefined, verbose: boolean): FileChange[] {
+  if (budget === undefined || verbose) return files
+  const shown: FileChange[] = []
+  let rows = 0
+  for (const file of files) {
+    if (shown.length > 0 && rows + rowsOf(file) > budget) break
+    shown.push(file)
+    rows += rowsOf(file)
+  }
+  return shown
 }
 
 /** What a batch adds around its files: changes left out, already on disk, `then` runs. */
@@ -233,16 +259,21 @@ export function FileChangesDiffMessage({
   notApplied,
   alreadyApplied,
   then,
+  verbose,
+  maxInlineLines,
 }: FileChangesProps): React.ReactNode {
   const { columns } = useTerminalSize()
+  const shown = inlineFiles(files, maxInlineLines, verbose)
+  const hidden = files.length - shown.length
   return (
     <MessageResponse>
       <Box flexDirection="column">
         <Box flexDirection="column" gap={1}>
-          {files.map(file => (
+          {shown.map(file => (
             <FileDiff key={targetPath(file)} file={file} width={columns - 12} />
           ))}
         </Box>
+        {hidden > 0 ? <Text dimColor>{`… ${hidden} more file${hidden === 1 ? '' : 's'} (ctrl+o)`}</Text> : null}
         <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />
       </Box>
     </MessageResponse>

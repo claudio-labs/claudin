@@ -472,16 +472,16 @@ function withSerialEditHint(
   return { ...block, content: block.content + renderSerialEditNudge(streak) }
 }
 
-/** A tool's advice for this call, fail-open: a throwing `advise` must not cost the call. */
-function askToolAdvice(
+/** A tool's advice for this call, fail-open: a throwing or rejecting `advise` must not cost the call. */
+async function askToolAdvice(
   tool: Tool,
   input: unknown,
   toolUseContext: ToolUseContext,
-): ToolAdvice | null {
+): Promise<ToolAdvice | null> {
   if (!tool.advise) return null
   if (isEnvTruthy(process.env.CLAUDIN_DISABLE_TOOL_REMINDERS)) return null
   try {
-    return tool.advise(input as never, toolUseContext)
+    return await tool.advise(input as never, toolUseContext)
   } catch (e) {
     logError(e)
     return null
@@ -1140,7 +1140,7 @@ async function checkPermissionsAndCallTool(
   // memo is spent whether the command then succeeds or fails. Rendered now:
   // the note reads the transcript for tools already loaded, and the call does
   // not change it.
-  const advice = askToolAdvice(tool, callInput, toolUseContext)
+  const advice = await askToolAdvice(tool, callInput, toolUseContext)
   const adviceNote = advice
     ? renderToolAdvice(advice, toolUseContext.options.tools, toolUseContext.messages ?? [])
     : null

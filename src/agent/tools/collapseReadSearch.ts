@@ -293,7 +293,8 @@ function getWriteTargets(
       if (mode === 'preview') {
         return null
       }
-      // The input carries the symbol, not the files — they arrive with the result.
+      // The input names a symbol or a path, not every file the call writes —
+      // they arrive with the result.
       return []
     }
     default:
@@ -1043,18 +1044,21 @@ function applyWriteResult(
     case REFACTOR_TOOL_NAME: {
       const out = result as {
         type?: string
-        files?: { absPath?: string; additions?: number; deletions?: number }[]
+        files?: { absPath?: string; movePath?: string; type?: string; additions?: number; deletions?: number }[]
       }
       // A preview never reaches here (it isn't collapsible), but the union also
-      // covers it — only an apply has files on disk.
-      if (out.type !== 'apply') break
+      // covers it — only an apply or a move has files on disk.
+      if (out.type !== 'apply' && out.type !== 'move' && out.type !== 'declarations') break
       for (const file of out.files ?? []) {
-        if (!file.absPath) continue
-        // 'S', not 'R': the tool renames a symbol, so every file it touches is
-        // modified in place. 'R' is for a file that changed path, which only
-        // Patch's `Move to:` produces. Both read as "renamed" in the
-        // summary; only the ⎿ rows distinguish them.
-        recordWriteFile(group, file.absPath, 'S', {
+        const path = file.movePath ?? file.absPath
+        if (!path) continue
+        // A rename modifies every file in place: 'S'. A move reads as Patch's
+        // does — 'R' for the file that changed path, 'A' for one it created,
+        // 'M' for each importer rewritten. 'S' and 'R' both read as "renamed"
+        // in the summary; only the ⎿ rows distinguish them.
+        const kind: WriteKind =
+          out.type === 'apply' ? 'S' : file.type === 'move' ? 'R' : file.type === 'add' ? 'A' : 'M'
+        recordWriteFile(group, path, kind, {
           additions: file.additions ?? 0,
           deletions: file.deletions ?? 0,
         })

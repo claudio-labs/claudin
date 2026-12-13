@@ -4,16 +4,18 @@ import { getDisplayPath } from 'src/shared/fs/file.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
 import type { RenameFileResult, RenameOutput } from 'src/tools/RefactorTool/rename/rename.js'
-import { renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
+import { type RefactorOutput, renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
+import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 
-// The block a Rename leaves in the transcript: a preview verbatim, or the
-// count line, one diff per file up to a line budget, and the caveats row.
+// The block a Refactor leaves in the transcript: a preview verbatim, or every
+// written file as Patch shows it — Rename(new) (renamed from old), Update(path)
+// with its diff — up to a row budget, then the caveats.
 
 const NBSP_RE = /\u00a0/g
 const WS_RE = /\s+/g
 
-async function render(output: RenameOutput, verbose = false): Promise<string> {
-  const node = renderToolResultMessage(output, [], { verbose })
+async function render(output: RefactorOutput, verbose = false, style?: 'condensed'): Promise<string> {
+  const node = renderToolResultMessage(output, [], { verbose, ...(style && { style }) })
   return stripAnsi(await renderToString(<AppStateProvider>{node}</AppStateProvider>, 100)).replace(NBSP_RE, ' ')
 }
 
@@ -48,7 +50,26 @@ function applied(files: RenameFileResult[], extra: Partial<Extract<RenameOutput,
   }
 }
 
-describe('Rename result', () => {
+const moved: FileChange = {
+  absPath: '/repo/src/a/foo.ts',
+  movePath: '/repo/src/b/foo.ts',
+  type: 'move',
+  additions: 0,
+  deletions: 0,
+  structuredPatch: [],
+}
+
+const importer: FileChange = {
+  absPath: '/repo/src/main.ts',
+  type: 'update',
+  additions: 1,
+  deletions: 1,
+  structuredPatch: [
+    { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-import { foo } from './a/foo.js'", "+import { foo } from './b/foo.js'"] },
+  ],
+}
+
+describe('Refactor rename result', () => {
   test('a preview renders its text verbatim', async () => {
     const out = await render({ type: 'preview', text: 'src/a.ts\n  s01 line 3', siteCount: 1, fileCount: 1 })
     expect(out).toContain('src/a.ts')
@@ -59,32 +80,27 @@ describe('Rename result', () => {
     expect(flat(await render(applied([])))).toContain('No site renamed.')
   })
 
-  test('counts sites and files, then shows each file with its counts and diff', async () => {
+  test('each file reads as an Edit result: Update(path), its counts, its diff', async () => {
     const out = flat(await render(applied([file('/repo/src/a.ts', 2, 1), file('/repo/src/b.ts', 1, 1)])))
-    expect(out).toContain('Renamed 3 sites in 2 files')
-    expect(out).toContain(getDisplayPath('/repo/src/a.ts'))
-    expect(out).toContain(getDisplayPath('/repo/src/b.ts'))
-    expect(out).toContain('+1 −1')
+    expect(out).toContain(`Update(${getDisplayPath('/repo/src/a.ts')})`)
+    expect(out).toContain(`Update(${getDisplayPath('/repo/src/b.ts')})`)
+    expect(out).toContain('Added 1 line, removed 1 line')
     expect(out).toContain('old line 0')
     expect(out).toContain('new line 0')
   })
 
-  test('one site in one file reads singular', async () => {
-    expect(flat(await render(applied([file('/repo/src/a.ts', 1, 1)])))).toContain('Renamed 1 site in 1 file')
-  })
-
-  // The budget is checked before each file: the one that crosses it still
-  // shows whole, and every file after it folds.
+  // The budget is checked before each file: the first always shows whole, and
+  // every file that would cross it folds.
   test('past the inline budget the rest of the files fold into a tail line', async () => {
     const files = [file('/repo/src/a.ts', 20, 20), file('/repo/src/b.ts', 1, 1), file('/repo/src/c.ts', 1, 1)]
     const out = flat(await render(applied(files)))
-    expect(out).toContain('… and 2 more files — run /diff to review full changes')
+    expect(out).toContain('… 2 more files (ctrl+o)')
     expect(out).not.toContain(getDisplayPath('/repo/src/b.ts'))
   })
 
   test('one folded file reads singular', async () => {
     const files = [file('/repo/src/a.ts', 20, 20), file('/repo/src/b.ts', 1, 1)]
-    expect(flat(await render(applied(files)))).toContain('… and 1 more file — run /diff')
+    expect(flat(await render(applied(files)))).toContain('… 1 more file (ctrl+o)')
   })
 
   test('verbose lifts the budget', async () => {
@@ -94,7 +110,7 @@ describe('Rename result', () => {
     expect(out).not.toContain('more file')
   })
 
-  test('the caveats row names masked, excluded, unparsed and non-UTF-8 files', async () => {
+  test('the caveats row names masked, excluded, unparsed, unreadable and non-UTF-8 files', async () => {
     const out = flat(
       await render(
         applied([file('/repo/src/a.ts', 1, 1)], {
@@ -117,10 +133,68 @@ describe('Rename result', () => {
     expect(out).toContain('1 occurrence in strings/comments left untouched')
   })
 
-  // Pre-existing gap (team memory `opencode-tools-mcp-round-2026-12`): the row
-  // returns early when nothing but an unreadable file would fill it.
-  test('an unreadable file alone does not open the caveats row', async () => {
+  // The row used to return early when an unreadable file was its only line
+  // (pinned 2026-12-12, team memory `opencode-tools-mcp-round-2026-12`).
+  test('an unreadable file alone opens the caveats row', async () => {
     const out = flat(await render(applied([file('/repo/src/a.ts', 1, 1)], { unreadable: ['gone.ts'] })))
-    expect(out).not.toContain('could not read')
+    expect(out).toContain('could not read gone.ts — left untouched')
+  })
+})
+
+describe('Refactor move result', () => {
+  const move = (extra: Partial<Extract<RefactorOutput, { type: 'move' }>> = {}): RefactorOutput => ({
+    type: 'move',
+    text: 'Moved src/a/foo.ts → src/b/foo.ts.',
+    files: [moved, importer],
+    siteCount: 1,
+    excluded: 0,
+    repair: false,
+    notRewritten: [],
+    warnings: [],
+    ...extra,
+  })
+
+  test('the moved file reads as Patch shows a move, the importer as an Update', async () => {
+    const out = flat(await render(move()))
+    expect(out).toContain(`Rename(${getDisplayPath('/repo/src/b/foo.ts')}) (renamed from ${getDisplayPath('/repo/src/a/foo.ts')})`)
+    expect(out).toContain(`Update(${getDisplayPath('/repo/src/main.ts')})`)
+    expect(out).toContain("+import { foo } from './b/foo.js'")
+  })
+
+  test('excluded sites, references not rewritten and warnings get a row each', async () => {
+    const out = flat(
+      await render(
+        move({
+          excluded: 2,
+          notRewritten: [{ at: 'src/x.ts:4', reason: 'computed specifier', text: '`./a/${name}`' }],
+          warnings: ['src/b/Foo.ts lands beside src/b/foo.ts'],
+        }),
+      ),
+    )
+    expect(out).toContain('2 excluded')
+    expect(out).toContain('1 reference not rewritten — listed in the result')
+    expect(out).toContain('src/b/Foo.ts lands beside src/b/foo.ts')
+  })
+
+  test("a sub-agent's condensed view keeps one row per change type", async () => {
+    const out = flat(await render(move(), false, 'condensed'))
+    expect(out).toContain('Update 1 file +1 −1')
+    expect(out).toContain('Rename 1 file +0 −0')
+  })
+
+  test('a declaration move reads the same way', async () => {
+    const out = flat(
+      await render({
+        type: 'declarations',
+        text: 'Moved parse: src/a.ts → src/b.ts.',
+        files: [{ ...importer, absPath: '/repo/src/a.ts' }, { ...importer, absPath: '/repo/src/b.ts', type: 'add' }],
+        siteCount: 0,
+        excluded: 0,
+        notRewritten: [],
+        warnings: [],
+      }),
+    )
+    expect(out).toContain(`Update(${getDisplayPath('/repo/src/a.ts')})`)
+    expect(out).toContain(`Write(${getDisplayPath('/repo/src/b.ts')})`)
   })
 })

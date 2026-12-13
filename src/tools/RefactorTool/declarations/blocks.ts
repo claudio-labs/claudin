@@ -1,0 +1,204 @@
+// Which lines a declaration move cuts: the outline's own symbol table
+// (scanSymbols) gives each top-level declaration's range, doc comment and
+// decorators included, so the block that moves is the one `Read(symbol=…)`
+// shows. Everything that cannot move as one block is refused here with the
+// call that would work instead.
+
+import type { OutlineLang, SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
+import { scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+
+/** Languages whose top-level declarations can move between files. */
+export const CODE_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>([
+  'typescript',
+  'javascript',
+  'python',
+  'go',
+  'java',
+  'kotlin',
+  'csharp',
+  'rust',
+  'c',
+  'php',
+  'swift',
+  'scala',
+  'bash',
+  'dart',
+  'groovy',
+  'ruby',
+  'lua',
+])
+
+/** One contiguous run of lines that moves, in the source's LF-normalized text. */
+export type DeclarationBlock = {
+  /** The names declared in this run (overloads and merged declarations share one). */
+  names: string[]
+  /** Offset of the first character of the first line. */
+  start: number
+  /** Offset just past the block's last newline (or the end of the file). */
+  end: number
+  text: string
+  entries: SymbolEntry[]
+}
+
+export type ExtractedBlocks = {
+  blocks: DeclarationBlock[]
+  /** Every top-level symbol of the source, moved or not. */
+  topLevel: SymbolEntry[]
+}
+
+const MAX_LISTED_NAMES = 20
+
+function lineStarts(source: string): number[] {
+  const starts = [0]
+  for (let i = 0; i < source.length; i++) if (source[i] === '\n') starts.push(i + 1)
+  return starts
+}
+
+function fail(message: string): { error: string } {
+  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
+}
+
+function firstLine(entry: SymbolEntry): number {
+  return entry.docLine ?? entry.startLine
+}
+
+/**
+ * A line no declaration ends on: blank, or a decorator/attribute that opens the
+ * next one. A scanner that ends a statement where the next begins (a `const`
+ * without a semicolon) reaches into them, and a moved block must not take the
+ * next declaration's `@decorator` along.
+ */
+const NOT_AN_END_RE = /^\s*(?:$|@[\w.]|#\[)/
+
+/** `entry.endLine`, less the trailing lines that belong to what follows. */
+function lastLine(entry: SymbolEntry, lines: readonly string[]): number {
+  let last = entry.endLine
+  while (last > entry.startLine && NOT_AN_END_RE.test(lines[last - 1] ?? '')) last--
+  return last
+}
+
+/** Whether the outline keeps the file's types as files: a Java class, a PHP class. */
+function isFileBoundType(lang: OutlineLang, entry: SymbolEntry): boolean {
+  if (lang === 'java') return true
+  if (lang === 'php') return ['class', 'interface', 'trait', 'enum'].includes(entry.kind)
+  return false
+}
+
+/**
+ * The blocks for `symbols` in `source`. Refused, with the call that works:
+ * a member (depth > 0), a Java or PHP class (its file is the unit), a default
+ * export, a declaration sharing lines with one that stays.
+ */
+export function extractBlocks(
+  source: string,
+  lang: OutlineLang,
+  symbols: readonly string[],
+  sourceDisplay: string,
+): ExtractedBlocks | { error: string } {
+  if (!CODE_LANGS.has(lang)) {
+    return fail(`a declaration move is for code; ${sourceDisplay} is ${lang}. Move the whole file, or cut the lines with Patch.`)
+  }
+  const entries = scanSymbols(source, lang)
+  const topLevel = entries.filter(entry => entry.depth === 0)
+  const lines = source.split('\n')
+  const endOf = (entry: SymbolEntry): number => lastLine(entry, lines)
+  const wanted = new Set(symbols)
+  const picked: SymbolEntry[] = []
+
+  for (const symbol of symbols) {
+    const own = topLevel.filter(entry => entry.name === symbol)
+    if (own.length === 0) {
+      const nested = entries.find(entry => entry.name === symbol)
+      if (nested) {
+        const parent = entries
+          .filter(entry => entry.depth < nested.depth && entry.startLine <= nested.startLine && entry.endLine >= nested.endLine)
+          .sort((a, b) => b.depth - a.depth)[0]
+        return fail(
+          `${symbol} is declared inside ${parent?.name ?? 'another declaration'} (${sourceDisplay}:${nested.startLine}); only a top-level declaration moves. Move ${parent?.name ?? 'its parent'} instead, or cut the member with Patch.`,
+        )
+      }
+      const names = topLevel.map(entry => entry.name)
+      const listed =
+        names.length === 0
+          ? 'none the outline can see'
+          : `${names.slice(0, MAX_LISTED_NAMES).join(', ')}${names.length > MAX_LISTED_NAMES ? ', …' : ''}`
+      return fail(`${sourceDisplay} declares no top-level ${symbol}. Top-level declarations there: ${listed}.`)
+    }
+    for (const entry of own) {
+      if (isFileBoundType(lang, entry)) {
+        return fail(
+          `in ${lang === 'java' ? 'Java' : 'PHP'} a ${entry.kind} is its own file; move the file instead: {"operation": "move", "from": "${sourceDisplay}", "to": <new path>}.`,
+        )
+      }
+      if (/^export\s+default\b/.test(entry.signature)) {
+        return fail(
+          `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
+        )
+      }
+    }
+    picked.push(...own)
+  }
+
+  // A declaration that shares a line with one that stays cannot be cut cleanly:
+  // `export const a = 1, b = 2`, or two statements on one line.
+  for (const entry of picked) {
+    const from = firstLine(entry)
+    const sharing = topLevel.find(
+      other => !wanted.has(other.name) && firstLine(other) <= endOf(entry) && endOf(other) >= from,
+    )
+    if (sharing) {
+      return fail(
+        `${entry.name} shares lines ${Math.max(from, firstLine(sharing))}-${Math.min(endOf(entry), endOf(sharing))} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
+      )
+    }
+  }
+
+  // Merge overlapping or adjacent ranges into runs, in file order.
+  const ordered = [...picked].sort((a, b) => firstLine(a) - firstLine(b))
+  const runs: Array<{ first: number; last: number; entries: SymbolEntry[] }> = []
+  for (const entry of ordered) {
+    const run = runs[runs.length - 1]
+    if (run && firstLine(entry) <= run.last + 1) {
+      run.last = Math.max(run.last, endOf(entry))
+      if (!run.entries.includes(entry)) run.entries.push(entry)
+    } else {
+      runs.push({ first: firstLine(entry), last: endOf(entry), entries: [entry] })
+    }
+  }
+
+  const starts = lineStarts(source)
+  const blocks = runs.map(run => {
+    const start = starts[run.first - 1] ?? source.length
+    const end = starts[run.last] ?? source.length
+    return {
+      names: [...new Set(run.entries.map(entry => entry.name))],
+      start,
+      end,
+      text: source.slice(start, end),
+      entries: run.entries,
+    }
+  })
+  return { blocks, topLevel }
+}
+
+/**
+ * The source with the blocks cut, as edits: each block goes, and so does one
+ * of the blank lines that would otherwise meet where it was.
+ */
+export function cutEdits(source: string, blocks: readonly DeclarationBlock[]): Array<{ offset: number; before: string; after: string }> {
+  return blocks.map(block => {
+    let start = block.start
+    let end = block.end
+    const blankBefore = start === 0 || source.slice(0, start).endsWith('\n\n')
+    const blankAfter = source.startsWith('\n', end)
+    if (blankAfter && (blankBefore || end >= source.length - 1)) end += 1
+    else if (!blankAfter && blankBefore && end >= source.length && start > 0) start -= 1
+    return { offset: start, before: source.slice(start, end), after: '' }
+  })
+}
+
+/** The blocks as they land in the destination: in source order, one blank line apart. */
+export function joinBlocks(blocks: readonly DeclarationBlock[]): string {
+  return blocks.map(block => (block.text.endsWith('\n') ? block.text : `${block.text}\n`)).join('\n')
+}

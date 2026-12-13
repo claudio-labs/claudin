@@ -2,34 +2,72 @@ import { z } from 'zod/v4'
 
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
+import { expandPath } from 'src/shared/fs/path.js'
+import { getCwd } from 'src/shared/fs/cwd.js'
+import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
+import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
+import {
+  foldThenPermission,
+  formatThen,
+  resolveThen,
+  runThen,
+  takeThenSkipNote,
+  thenClassifierInput,
+} from 'src/tools/shared/editThen/editThen.js'
+import { type ThenRun, thenCommands, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
 import { DESCRIPTION, LEGACY_RENAME_TOOL_NAME, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
-import { renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
+import { type RefactorOutput, renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
+import {
+  classifyRefactorInput,
+  type RefactorInput,
+  type RefactorRequest,
+} from 'src/tools/RefactorTool/input.js'
 import {
   checkRenamePermissions,
-  type RenameOutput,
   runRename,
   summarizeRename,
   validateRenameInput,
 } from 'src/tools/RefactorTool/rename/rename.js'
+import { resolveMove } from 'src/tools/RefactorTool/move/files.js'
+import { checkMoveFilesPermissions, runMoveFiles } from 'src/tools/RefactorTool/move/moveFiles.js'
+import { checkMoveDeclarationsPermissions, runMoveDeclarations } from 'src/tools/RefactorTool/move/moveDeclarations.js'
+import { DECLARATION_ADAPTERS } from 'src/tools/RefactorTool/declarations/registry.js'
+import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
+    operation: z
+      .enum(['rename', 'move'])
+      .describe(
+        'rename: an identifier, everywhere it is used. move: a file or directory (from → to), or declarations (symbol, from → to).',
+      ),
     symbol: z
       .string()
-      .describe('The identifier to rename, matched as a whole word.'),
-    replacement: z.string().describe('The new identifier.'),
+      .optional()
+      .describe(
+        'rename: the identifier. move: the top-level declarations to move (functions, classes, types), comma-separated; leave it out to move a file.',
+      ),
+    from: z
+      .string()
+      .optional()
+      .describe('move: the file or directory to move, or the file that declares `symbol`.'),
+    to: z
+      .string()
+      .describe('rename: the new identifier. move: where it goes — a path, or a directory ending in "/".'),
+    reexport: z
+      .boolean()
+      .optional()
+      .describe(
+        'move with `symbol`: the old file keeps exporting what left, so its importers need no change (a barrel split).',
+      ),
     scope: z
       .string()
       .optional()
-      .describe(
-        'ripgrep glob(s) limiting the search, e.g. "src/**/*.ts". Defaults to the whole project.',
-      ),
+      .describe('ripgrep glob(s) limiting where references are searched, e.g. "src/**/*.ts". Defaults to the whole project.'),
     mode: z
       .enum(['apply', 'preview'])
       .optional()
-      .describe(
-        'apply (default) renames every site atomically; preview writes nothing and lists the sites.',
-      ),
+      .describe('apply (default) writes everything in one atomic batch; preview writes nothing and lists each site with an id.'),
     exclude: z
       .array(z.string())
       .optional()
@@ -38,23 +76,56 @@ const inputSchema = lazySchema(() =>
       .string()
       .optional()
       .describe('The token from the preview those ids came from. Required with `exclude`.'),
+    // CLAUDIN_EDIT_THEN (editThenShape.ts): absent with the flag off.
+    ...thenSchemaFields(),
   }),
 )
 type InputSchema = ReturnType<typeof inputSchema>
 
+type RefactorToolOutput = RefactorOutput & { then?: ThenRun[]; thenNote?: string }
+
+function pathExists(path: string): boolean {
+  return getFsImplementation().existsSync(expandPath(path, getCwd()))
+}
+
+function requestOf(input: RefactorInput): RefactorRequest {
+  const request = classifyRefactorInput(input, pathExists)
+  // validateInput refused this input already; reaching here means it did not run.
+  if ('error' in request) throw new Error(request.error)
+  return request
+}
+
+function summarize(output: RefactorToolOutput): string {
+  switch (output.type) {
+    case 'preview':
+    case 'apply':
+      return summarizeRename(output)
+    case 'movePreview':
+    case 'move':
+    case 'declarationsPreview':
+    case 'declarations':
+      return output.text
+  }
+}
+
 export const RefactorTool = buildTool({
   name: REFACTOR_TOOL_NAME,
   aliases: [LEGACY_RENAME_TOOL_NAME],
-  searchHint: 'rename identifier symbol across files codemod',
+  searchHint: 'refactor move rename file directory symbol function class imports references codemod',
   maxResultSizeChars: 60_000,
-  // 4 calls in 155 sessions (2026-09-09..23): its 2.7k-char schema is cheaper
-  // behind a ToolSearch than in every request.
+  // Rare: under 0.2% of calls move or rename across files (census
+  // 2026-12-12), so its schema is cheaper behind a ToolSearch than in every
+  // request. The call forms below let a model call it without that load.
   shouldDefer: true,
+  callForm: [
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<path>", "to": "<path>"})`,
+    `${REFACTOR_TOOL_NAME}({"operation": "rename", "symbol": "<name>", "to": "<new name>"})`,
+  ],
   async description() {
-    return 'Rename an identifier across the project, whole-word and skipping strings/comments.'
+    return 'Move files, directories or declarations, or rename an identifier, rewriting every import and reference in one atomic call.'
   },
   getActivityDescription() {
-    return 'Renaming'
+    return 'Refactoring'
   },
   async prompt() {
     return DESCRIPTION
@@ -66,22 +137,69 @@ export const RefactorTool = buildTool({
   isReadOnly: () => false,
   isConcurrencySafe: () => false,
   toAutoClassifierInput(input) {
-    return `${input.symbol} -> ${input.replacement}`
+    const base =
+      input.operation === 'rename'
+        ? `${input.symbol} -> ${input.to}`
+        : `move ${input.symbol ? `${input.symbol} from ` : ''}${input.from ?? '?'} -> ${input.to}`
+    return thenClassifierInput(base, input)
+  },
+  async resolveInput(input, context) {
+    return { ok: true, input: await resolveThen(input, context) }
   },
   async validateInput(input) {
-    return validateRenameInput(input)
+    const request = classifyRefactorInput(input, pathExists)
+    if ('error' in request) return { result: false, message: request.error, errorCode: 1 }
+    switch (request.kind) {
+      case 'rename':
+        return validateRenameInput(request.rename)
+      case 'moveFiles': {
+        const resolved = resolveMove(request.from, request.to, getCwd())
+        return 'error' in resolved ? { result: false, message: resolved.error, errorCode: 1 } : { result: true }
+      }
+      case 'moveDeclarations':
+        return request.from === undefined || pathExists(request.from)
+          ? { result: true }
+          : { result: false, message: `${REFACTOR_TOOL_NAME}: ${request.from} does not exist.`, errorCode: 1 }
+    }
   },
   async checkPermissions(input, context) {
-    return checkRenamePermissions(input, context)
+    const request = requestOf(input)
+    let decision: PermissionDecision
+    if (request.kind === 'rename') {
+      decision = await checkRenamePermissions(request.rename, context)
+    } else if (request.kind === 'moveFiles') {
+      decision = await checkMoveFilesPermissions(
+        { ...request, ...pickOptions(input) },
+        context,
+        DEFAULT_RESOLVERS,
+      )
+    } else {
+      decision = await checkMoveDeclarationsPermissions(
+        { ...request, ...pickOptions(input) },
+        context,
+        DECLARATION_ADAPTERS,
+      )
+    }
+    // Each engine's verdict carries ITS input (the rename's, or none); the
+    // harness applies `updatedInput` verbatim, so the tool's own goes back.
+    const echoed: PermissionDecision = decision.behavior === 'allow' ? { ...decision, updatedInput: input } : decision
+    return foldThenPermission(input, echoed, context)
   },
   async call(input, context, _canUseTool, parentMessage) {
-    const { output, newMessages } = await runRename(
-      input,
-      context,
-      parentMessage.uuid,
-    )
+    const request = requestOf(input)
+    const { output, newMessages } =
+      request.kind === 'rename'
+        ? await runRename(request.rename, context, parentMessage.uuid)
+        : request.kind === 'moveFiles'
+          ? await runMoveFiles({ ...request, ...pickOptions(input) }, context, parentMessage.uuid, DEFAULT_RESOLVERS)
+          : await runMoveDeclarations({ ...request, ...pickOptions(input) }, context, parentMessage.uuid, DECLARATION_ADAPTERS)
+    const applied = output.type === 'apply' || output.type === 'move' || output.type === 'declarations'
+    const commands = applied ? thenCommands(input) : []
+    const then = commands.length > 0 ? await runThen(commands, context) : undefined
+    const thenNote = takeThenSkipNote(context)
+    const data: RefactorToolOutput = { ...output, ...(then && { then }), ...(thenNote && { thenNote }) }
     return {
-      data: output,
+      data,
       ...(newMessages.length > 0 && { newMessages }),
     }
   },
@@ -89,13 +207,32 @@ export const RefactorTool = buildTool({
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: summarizeRename(output),
+      content: summarize(output) + formatThen(output.then, output.thenNote),
     }
   },
   renderToolUseMessage(input) {
-    const scope = input.scope ? ` in ${input.scope}` : ''
     const mode = input.mode === 'preview' ? ' (preview)' : ''
-    return `${input.symbol ?? '?'} → ${input.replacement ?? '?'}${scope}${mode}`
+    const then = input.then?.length ? ` · then ${input.then.join(' → ')}` : ''
+    if (input.operation === 'move') {
+      const what = input.symbol ? `${input.symbol}: ` : ''
+      return `${what}${input.from ?? '?'} → ${input.to ?? '?'}${mode}${then}`
+    }
+    const scope = input.scope ? ` in ${input.scope}` : ''
+    return `${input.symbol ?? '?'} → ${input.to ?? '?'}${scope}${mode}${then}`
   },
   renderToolResultMessage,
-} satisfies ToolDef<InputSchema, RenameOutput>)
+} satisfies ToolDef<InputSchema, RefactorToolOutput>)
+
+function pickOptions(input: RefactorInput): {
+  scope?: string
+  mode?: 'apply' | 'preview'
+  exclude?: string[]
+  sitesToken?: string
+} {
+  return {
+    ...(input.scope !== undefined && { scope: input.scope }),
+    ...(input.mode !== undefined && { mode: input.mode }),
+    ...(input.exclude !== undefined && { exclude: input.exclude }),
+    ...(input.sitesToken !== undefined && { sitesToken: input.sitesToken }),
+  }
+}

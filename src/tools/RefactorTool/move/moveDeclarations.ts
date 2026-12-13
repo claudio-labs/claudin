@@ -1,0 +1,481 @@
+// A declaration move: top-level declarations leave one file for another, with
+// the imports on all three sides fixed in the same atomic batch — the moved
+// code's own imports in the destination, the source's leftovers, and every
+// other file that imported a moved name from the source (the excludable sites).
+//
+// The blocks come from the outline (declarations/blocks.ts); the imports from
+// the language's adapter (declarations/*.ts). A language without one still
+// moves its code, and the result lists the files that use a moved name.
+
+import type { UUID } from 'crypto'
+import { createHash } from 'crypto'
+import { statSync } from 'fs'
+import { relative } from 'path'
+
+import type { ToolUseContext } from 'src/tools/Tool.js'
+import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
+import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
+import { getCwd } from 'src/shared/fs/cwd.js'
+import { expandPath } from 'src/shared/fs/path.js'
+import { escapeRegExp } from 'src/shared/text/stringUtils.js'
+import { BATCH_CONFIRM_THRESHOLD, type DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
+import { detectOutlineLangFromPath, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
+import type { OutlineLang } from 'src/tools/shared/codeOutline/types.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import {
+  applyEdits,
+  approvalKey,
+  commitStaged,
+  fileChangeOf,
+  type PlannedFile,
+  recordApproval,
+  recordedEncoding,
+  stagePlan,
+  touchedPaths,
+  unapprovedFiles,
+} from 'src/tools/RefactorTool/plan.js'
+import {
+  CODE_LANGS,
+  cutEdits,
+  type DeclarationBlock,
+  extractBlocks,
+  joinBlocks,
+} from 'src/tools/RefactorTool/declarations/blocks.js'
+import type { DeclarationAdapter, DeclarationPlan } from 'src/tools/RefactorTool/declarations/types.js'
+import {
+  locate,
+  type MoveSite,
+  type NotRewritten,
+  notRewrittenOf,
+  rewriteText,
+  siteIds,
+} from 'src/tools/RefactorTool/move/report.js'
+import { filesMentioning, readCandidate } from 'src/tools/RefactorTool/references/index.js'
+import type { CandidateFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+
+export type MoveDeclarationsRequest = {
+  symbols: string[]
+  from?: string
+  to: string
+  reexport: boolean
+  scope?: string
+  mode?: 'apply' | 'preview'
+  exclude?: string[]
+  sitesToken?: string
+}
+
+export type MoveDeclarationsOutput =
+  | { type: 'declarationsPreview'; text: string; siteCount: number; sitesToken: string }
+  | {
+      type: 'declarations'
+      text: string
+      files: FileChange[]
+      siteCount: number
+      excluded: number
+      notRewritten: NotRewritten[]
+      warnings: string[]
+    }
+
+/** Files a moved name is searched in, past which the call is refused: narrow it with `scope`. */
+export const MAX_CANDIDATES = 1_000
+
+type DeclarationsPlan = {
+  root: string
+  sourcePath: string
+  destPath: string
+  destExists: boolean
+  blocks: DeclarationBlock[]
+  plan: DeclarationPlan
+  sites: MoveSite[]
+  sitesToken: string
+  notRewritten: NotRewritten[]
+  /** Text of each file an importer site sits in, for line numbers. */
+  sources: Map<string, string>
+  /** The source's text as read: the plan's edit to it is checked against this. */
+  sourceText: string
+  destText: string | null
+  /** Set when no adapter knows the language's imports. */
+  noAdapter: boolean
+}
+
+function display(path: string, root: string): string {
+  const rel = relative(root, path)
+  return rel && !rel.startsWith('..') ? rel : path
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** JavaScript is valid TypeScript, so it may land in a .ts file; nothing else crosses languages. */
+function canLand(from: OutlineLang, to: OutlineLang | null): boolean {
+  return to === from || (from === 'javascript' && to === 'typescript')
+}
+
+/** Without `from`: the one code file that declares every moved name at top level. */
+async function findDeclaringFile(
+  symbols: readonly string[],
+  root: string,
+  context: ToolUseContext,
+  scope: string | undefined,
+): Promise<string> {
+  const first = symbols[0]!
+  const found = await filesMentioning([first], {
+    root,
+    abortSignal: context.abortController.signal,
+    wholeWord: true,
+    ...(scope !== undefined && { scope }),
+  })
+  const encodingOf = recordedEncoding(context)
+  const declaring: string[] = []
+  for (const rel of found) {
+    const abs = expandPath(rel, root)
+    const lang = detectOutlineLangFromPath(abs)
+    if (lang === null || !CODE_LANGS.has(lang)) continue
+    const read = readCandidate(abs, encodingOf(abs))
+    if (read.kind !== 'read') continue
+    const topLevel = scanSymbols(read.source, lang).filter(entry => entry.depth === 0)
+    if (symbols.every(symbol => topLevel.some(entry => entry.name === symbol))) declaring.push(abs)
+  }
+  if (declaring.length === 1) return declaring[0]!
+  const names = symbols.join(', ')
+  if (declaring.length === 0) {
+    throw new Error(`${REFACTOR_TOOL_NAME}: no file declares ${names} at top level${scope ? ` in ${scope}` : ''}. Pass \`from\`.`)
+  }
+  throw new Error(
+    `${REFACTOR_TOOL_NAME}: ${declaring.length} files declare ${names} at top level: ${declaring
+      .map(path => display(path, root))
+      .join(', ')}. Pass the one to move from as \`from\`.`,
+  )
+}
+
+function tokenOf(sourcePath: string, destPath: string, edits: readonly ReferenceEdit[]): string {
+  const h = createHash('sha256')
+  h.update(`${sourcePath}\u0000${destPath}\u0000`)
+  for (const edit of edits) h.update(`${edit.file}\u0000${edit.offset}\u0000${edit.before}\u0000${edit.after}\u0000`)
+  return h.digest('hex').slice(0, 12)
+}
+
+/** Without an adapter: the code moves, and nothing else is touched. */
+function plainPlan(afterCut: string, destText: string | null, blockText: string): DeclarationPlan {
+  const destination = destText === null || destText.trim() === '' ? blockText : `${destText.replace(/\n*$/, '\n')}\n${blockText}`
+  return { source: afterCut, destination, importerEdits: [], skipped: [], warnings: [] }
+}
+
+async function planDeclarations(
+  request: MoveDeclarationsRequest,
+  context: ToolUseContext,
+  adapters: readonly DeclarationAdapter[],
+): Promise<DeclarationsPlan> {
+  const root = getCwd()
+  const sourcePath =
+    request.from !== undefined
+      ? expandPath(request.from, root)
+      : await findDeclaringFile(request.symbols, root, context, request.scope)
+  if (!isFile(sourcePath)) {
+    throw new Error(`${REFACTOR_TOOL_NAME}: ${display(sourcePath, root)} is not a file.`)
+  }
+  const lang = detectOutlineLangFromPath(sourcePath)
+  if (lang === null) {
+    throw new Error(`${REFACTOR_TOOL_NAME}: the outline does not know ${display(sourcePath, root)}'s language, so it cannot find a declaration there.`)
+  }
+  if (request.to.endsWith('/') || isDirectory(expandPath(request.to, root))) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: a declaration lands in a file; \`to\` (${request.to}) is a directory. Name the file, new or existing.`,
+    )
+  }
+  const destPath = expandPath(request.to, root)
+  if (destPath === sourcePath) throw new Error(`${REFACTOR_TOOL_NAME}: \`from\` and \`to\` are the same file.`)
+  if (!canLand(lang, detectOutlineLangFromPath(destPath))) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: ${display(sourcePath, root)} is ${lang} and ${display(destPath, root)} is not; a declaration moves between files of one language.`,
+    )
+  }
+
+  const encodingOf = recordedEncoding(context)
+  const sourceRead = readCandidate(sourcePath, encodingOf(sourcePath))
+  if (sourceRead.kind !== 'read') {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: could not read ${display(sourcePath, root)}${sourceRead.kind === 'nonUtf8' ? ' (not UTF-8: Read it with `encoding` first)' : ''}.`,
+    )
+  }
+  const sourceText = sourceRead.source
+  const destExists = isFile(destPath)
+  let destText: string | null = null
+  if (destExists) {
+    const destRead = readCandidate(destPath, encodingOf(destPath))
+    if (destRead.kind !== 'read') throw new Error(`${REFACTOR_TOOL_NAME}: could not read ${display(destPath, root)}.`)
+    destText = destRead.source
+  }
+
+  const extracted = extractBlocks(sourceText, lang, request.symbols, display(sourcePath, root))
+  if ('error' in extracted) throw new Error(extracted.error)
+  const { blocks, topLevel } = extracted
+  if (destText !== null) {
+    const destLang = detectOutlineLangFromPath(destPath) ?? lang
+    const taken = scanSymbols(destText, destLang).filter(entry => entry.depth === 0 && request.symbols.includes(entry.name))
+    if (taken.length > 0) {
+      throw new Error(
+        `${REFACTOR_TOOL_NAME}: ${display(destPath, root)} already declares ${[...new Set(taken.map(entry => entry.name))].join(', ')}.`,
+      )
+    }
+  }
+
+  const afterCut = applyEdits(sourceText, cutEdits(sourceText, blocks))
+  const blockText = joinBlocks(blocks)
+
+  // Every other file mentioning a moved name may import it from the source.
+  const mentions = await filesMentioning(request.symbols, {
+    root,
+    abortSignal: context.abortController.signal,
+    wholeWord: true,
+    ...(request.scope !== undefined && { scope: request.scope }),
+  })
+  if (mentions.length > MAX_CANDIDATES) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: ${request.symbols.join(', ')} appear in ${mentions.length} files, over the ${MAX_CANDIDATES}-file limit. Narrow it with \`scope\`.`,
+    )
+  }
+  const candidates: CandidateFile[] = []
+  const sources = new Map<string, string>()
+  for (const rel of mentions) {
+    const abs = expandPath(rel, root)
+    if (abs === sourcePath || abs === destPath) continue
+    const read = readCandidate(abs, encodingOf(abs))
+    if (read.kind !== 'read') continue
+    candidates.push({ absPath: abs, source: read.source, lang: detectOutlineLangFromPath(abs) })
+    sources.set(abs, read.source)
+  }
+
+  const adapter = adapters.find(candidate => candidate.appliesTo(lang))
+  let plan: DeclarationPlan
+  if (adapter) {
+    const planned = adapter.plan({
+      root,
+      lang,
+      source: { absPath: sourcePath, text: sourceText, afterCut },
+      dest: { absPath: destPath, text: destText },
+      blocks,
+      blockText,
+      topLevel,
+      moved: request.symbols,
+      reexport: request.reexport,
+      candidates,
+      fileExists: isFile,
+      readConfig: path => {
+        const read = readCandidate(path, encodingOf(path))
+        return read.kind === 'read' ? read.source : null
+      },
+    })
+    if ('error' in planned) throw new Error(planned.error)
+    plan = planned
+  } else {
+    plan = plainPlan(afterCut, destText, blockText)
+  }
+
+  const ordered = [...plan.importerEdits].sort((a, b) => a.file.localeCompare(b.file) || a.offset - b.offset)
+  const idOf = siteIds(ordered.length)
+  const sites = ordered.map((edit, i) => {
+    const { line, lineText } = locate(sources.get(edit.file) ?? '', edit.offset)
+    return { id: idOf(i), edit, line, lineText }
+  })
+
+  const notRewritten = notRewrittenOf(plan.skipped, sources, root)
+  if (!adapter) {
+    const usesName = (source: string, symbol: string): boolean =>
+      new RegExp(`(?<![\\w$])${escapeRegExp(symbol)}(?![\\w$])`).test(source)
+    for (const candidate of candidates) {
+      const used = request.symbols.filter(symbol => usesName(candidate.source, symbol))
+      if (used.length === 0) continue
+      notRewritten.push({
+        at: display(candidate.absPath, root),
+        reason: `no import adapter for ${lang}; check it still reaches the moved code`,
+        text: used.join(', '),
+      })
+    }
+  }
+
+  return {
+    root,
+    sourcePath,
+    destPath,
+    destExists,
+    blocks,
+    plan,
+    sites,
+    sitesToken: tokenOf(sourcePath, destPath, ordered),
+    notRewritten,
+    sources,
+    sourceText,
+    destText,
+    noAdapter: !adapter,
+  }
+}
+
+function keptSites(plan: DeclarationsPlan, request: MoveDeclarationsRequest): MoveSite[] {
+  if (!request.exclude?.length) return plan.sites
+  if (request.sitesToken !== plan.sitesToken) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${request.sitesToken} is now ${plan.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
+    )
+  }
+  const known = new Set(plan.sites.map(site => site.id))
+  const unknown = request.exclude.filter(id => !known.has(id))
+  if (unknown.length > 0) throw new Error(`${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`)
+  const drop = new Set(request.exclude)
+  return plan.sites.filter(site => !drop.has(site.id))
+}
+
+function plannedFiles(plan: DeclarationsPlan, sites: readonly MoveSite[]): PlannedFile[] {
+  const files: PlannedFile[] = [
+    { kind: 'update', absPath: plan.sourcePath, edits: [{ offset: 0, before: plan.sourceText, after: plan.plan.source }] },
+    plan.destExists
+      ? {
+          kind: 'update',
+          absPath: plan.destPath,
+          edits: [{ offset: 0, before: plan.destText ?? '', after: plan.plan.destination }],
+        }
+      : { kind: 'add', absPath: plan.destPath, content: plan.plan.destination },
+  ]
+  const byFile = new Map<string, Array<{ offset: number; before: string; after: string }>>()
+  for (const { edit } of sites) {
+    const list = byFile.get(edit.file) ?? []
+    list.push({ offset: edit.offset, before: edit.before, after: edit.after })
+    byFile.set(edit.file, list)
+  }
+  for (const [absPath, edits] of byFile) files.push({ kind: 'update', absPath, edits })
+  return files
+}
+
+function approvalKeyOf(request: MoveDeclarationsRequest, root: string): string {
+  return approvalKey(
+    ['declarations', request.symbols.join(','), request.from ?? '', request.to, request.scope ?? '', String(request.reexport), (request.exclude ?? []).join(',')],
+    root,
+  )
+}
+
+export async function checkMoveDeclarationsPermissions(
+  request: MoveDeclarationsRequest,
+  context: ToolUseContext,
+  adapters: readonly DeclarationAdapter[],
+): Promise<PermissionDecision> {
+  if (request.mode === 'preview') return { behavior: 'allow' }
+  const plan = await planDeclarations(request, context, adapters)
+  const paths = touchedPaths(plannedFiles(plan, keptSites(plan, request)))
+  const decision = checkBatchWritePermission(
+    REFACTOR_TOOL_NAME,
+    paths,
+    context.getAppState().toolPermissionContext,
+    { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
+  )
+  if (decision.behavior === 'allow') recordApproval(approvalKeyOf(request, plan.root), paths)
+  return decision
+}
+
+function headline(plan: DeclarationsPlan, request: MoveDeclarationsRequest): string {
+  const lines = plan.blocks.reduce((n, block) => n + block.text.split('\n').length - (block.text.endsWith('\n') ? 1 : 0), 0)
+  return `${request.symbols.join(', ')}: ${display(plan.sourcePath, plan.root)} → ${display(plan.destPath, plan.root)}${
+    plan.destExists ? '' : ' (new file)'
+  }, ${lines} line(s)${request.reexport ? ', re-exported from the source' : ''}`
+}
+
+function tail(plan: DeclarationsPlan): string[] {
+  const lines: string[] = []
+  if (plan.notRewritten.length > 0) {
+    lines.push('Not rewritten — review these:', ...plan.notRewritten.map(n => `  ${n.at}  ${n.reason}: ${n.text}`))
+  }
+  if (plan.plan.warnings.length > 0) lines.push('Warnings:', ...plan.plan.warnings.map(w => `  ${w}`))
+  return lines
+}
+
+export async function runMoveDeclarations(
+  request: MoveDeclarationsRequest,
+  context: ToolUseContext,
+  messageId: UUID,
+  adapters: readonly DeclarationAdapter[],
+): Promise<{ output: MoveDeclarationsOutput; newMessages: DiagnosticAttachment[] }> {
+  const plan = await planDeclarations(request, context, adapters)
+
+  if (request.mode === 'preview') {
+    const lines = [
+      `Refactor move preview: ${headline(plan, request)}. ${plan.sites.length} import(s) to rewrite in ${
+        new Set(plan.sites.map(site => site.edit.file)).size
+      } other file(s). sitesToken: ${plan.sitesToken}`,
+    ]
+    let current = ''
+    for (const site of plan.sites) {
+      if (site.edit.file !== current) {
+        current = site.edit.file
+        lines.push(display(current, plan.root))
+      }
+      lines.push(`  ${site.id}  L${site.line}  ${site.edit.kind.padEnd(11)} ${rewriteText(site.edit)}`)
+    }
+    lines.push(...tail(plan))
+    lines.push(
+      plan.sites.length > 0
+        ? `Apply with mode:"apply"; to leave sites untouched, add exclude:["${plan.sites[0]!.id}", …] and sitesToken:"${plan.sitesToken}".`
+        : 'Apply with mode:"apply".',
+    )
+    return {
+      output: { type: 'declarationsPreview', text: lines.join('\n'), siteCount: plan.sites.length, sitesToken: plan.sitesToken },
+      newMessages: [],
+    }
+  }
+
+  const sites = keptSites(plan, request)
+  const files = plannedFiles(plan, sites)
+  const unapproved = unapprovedFiles(approvalKeyOf(request, plan.root), touchedPaths(files))
+  if (unapproved === null) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
+    )
+  }
+  if (unapproved.length > 0) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started importing the moved code after this call was approved (${unapproved
+        .map(path => display(path, plan.root))
+        .join(', ')}). Nothing was written — run the tool again.`,
+    )
+  }
+
+  const staged = stagePlan(files, recordedEncoding(context))
+  const { committed, newMessages } = await commitStaged(staged, context, messageId)
+  const edits = sites.map(site => site.edit)
+  const byFile = new Map<string, number>()
+  for (const edit of edits) byFile.set(edit.file, (byFile.get(edit.file) ?? 0) + 1)
+  const lines = [`Moved ${headline(plan, request)}.`]
+  if (byFile.size > 0) {
+    lines.push(`Rewrote ${edits.length} import(s) in ${byFile.size} other file(s):`)
+    for (const [file, n] of byFile) lines.push(`  ${display(file, plan.root)}  ${n}`)
+  } else if (!plan.noAdapter) {
+    lines.push(request.reexport ? 'No importer changes: the source re-exports the moved code.' : 'No other file imported the moved code.')
+  }
+  const excluded = plan.sites.length - sites.length
+  if (excluded > 0) lines.push(`Excluded ${excluded} site(s).`)
+  lines.push(...tail(plan))
+  return {
+    output: {
+      type: 'declarations',
+      text: lines.join('\n'),
+      files: committed.map(fileChangeOf),
+      siteCount: edits.length,
+      excluded,
+      notRewritten: plan.notRewritten,
+      warnings: plan.plan.warnings,
+    },
+    newMessages,
+  }
+}

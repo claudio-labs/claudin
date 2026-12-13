@@ -4,6 +4,7 @@ import type { Tool } from 'src/tools/Tool.js'
 import { BuildTool } from 'src/tools/BuildTool/BuildTool.js'
 import { EnterPlanModeTool } from 'src/tools/EnterPlanModeTool/EnterPlanModeTool.js'
 import { ExitPlanModeV2Tool } from 'src/tools/ExitPlanModeTool/ExitPlanModeV2Tool.js'
+import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
 import { RunTestsTool } from 'src/tools/RunTestsTool/RunTestsTool.js'
 import { TaskGetTool } from 'src/tools/TaskGetTool/TaskGetTool.js'
 import { TaskListTool } from 'src/tools/TaskListTool/TaskListTool.js'
@@ -49,19 +50,30 @@ const WITH_FORMS: Tool[] = [
   TypecheckTool,
   BuildTool,
   WaitForTool,
+  RefactorTool,
 ] as unknown as Tool[]
 
+/** A form's placeholders, filled with values the schema takes. */
+function filled(json: string): string {
+  return json
+    .replaceAll('<id>', '1')
+    .replaceAll('<status>', 'completed')
+    .replace(/<seconds, max (\d+)>/, '$1')
+    .replaceAll('<path>', 'src/a.ts')
+    .replaceAll('<new name>', 'renamed')
+    .replaceAll('<name>', 'name')
+}
+
 describe('the built-in tools that carry a call form', () => {
-  test.each(WITH_FORMS.map(t => [t.name, t] as const))('%s: deferred, named, and its form validates against its own schema', (_, tool) => {
-    const form = (tool as { callForm?: string }).callForm
-    expect(form).toBeDefined()
+  test.each(WITH_FORMS.map(t => [t.name, t] as const))('%s: deferred, named, and each form validates against its own schema', (_, tool) => {
+    const callForm = (tool as { callForm?: string | readonly string[] }).callForm
+    expect(callForm).toBeDefined()
     expect(isDeferredTool(tool)).toBe(true)
-    const match = /^(\w+)\((.*)\)$/.exec(form!)
-    expect(match?.[1]).toBe(tool.name)
-    const input = JSON.parse(
-      match![2]!.replaceAll('<id>', '1').replaceAll('<status>', 'completed').replace(/<seconds, max (\d+)>/, '$1'),
-    )
-    expect(tool.inputSchema.safeParse(input).success).toBe(true)
+    for (const form of typeof callForm === 'string' ? [callForm] : callForm!) {
+      const match = /^(\w+)\((.*)\)$/.exec(form)
+      expect(match?.[1]).toBe(tool.name)
+      expect(tool.inputSchema.safeParse(JSON.parse(filled(match![2]!))).success).toBe(true)
+    }
   })
 
   test('WaitFor shows its cap, and the quoted number a schema-less call may send still passes', () => {
@@ -91,6 +103,13 @@ describe('formatDeferredToolLine', () => {
   test('on: an MCP tool never gets one, whatever it declares', () => {
     process.env.CLAUDIN_DEFERRED_CALL_FORMS = '1'
     expect(formatDeferredToolLine(fake({ name: 'mcp__x__y', isMcp: true, callForm: 'mcp__x__y({})' } as never))).toBe('mcp__x__y')
+  })
+
+  test('on: two forms are listed joined with ·', () => {
+    delete process.env.CLAUDIN_DEFERRED_CALL_FORMS
+    expect(formatDeferredToolLine(RefactorTool as unknown as Tool)).toBe(
+      'Refactor — call directly: Refactor({"operation": "move", "from": "<path>", "to": "<path>"}) · Refactor({"operation": "rename", "symbol": "<name>", "to": "<new name>"})',
+    )
   })
 })
 

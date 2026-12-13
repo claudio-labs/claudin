@@ -116,7 +116,9 @@ export function unapprovedFiles(key: string, files: Iterable<string>): string[] 
  * the whole batch is refused before anything is written.
  */
 export function applyEdits(source: string, edits: readonly FileEdit[]): string {
-  const ordered = [...edits].sort((a, b) => a.offset - b.offset)
+  // An insertion (`before: ''`, an added import line) at a replacement's offset
+  // goes first; several insertions at one offset keep their given order.
+  const ordered = [...edits].sort((a, b) => a.offset - b.offset || a.before.length - b.before.length)
   const parts: string[] = []
   let cursor = 0
   for (const edit of ordered) {

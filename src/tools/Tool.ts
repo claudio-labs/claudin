@@ -590,9 +590,10 @@ export type Tool<
    * line is enough. A parameter the line leaves out still validates, but the
    * model loads the schema to learn it. Under `CLAUDIN_DEFERRED_CALL_FORMS` it
    * is listed beside the tool's name (ToolSearchTool/prompt.ts,
-   * `formatDeferredToolLine`).
+   * `formatDeferredToolLine`). A tool with two common calls lists both, joined
+   * with ` · ` (Refactor's move and rename).
    */
-  readonly callForm?: string
+  readonly callForm?: string | readonly string[]
   /**
    * When true, this tool is never deferred — its full schema appears in the
    * initial prompt even when ToolSearch is enabled. For MCP tools, set via
@@ -685,9 +686,11 @@ export type Tool<
    * command's job better, where it used to refuse the command. Asked exactly
    * once per call, after permission and just before `call()`, so an answer that
    * spends state (a one-shot memo) is spent once; a throw is logged and reads
-   * as no advice.
+   * as no advice. It may answer with a Promise — Refactor's move notes count
+   * importers with ripgrep — and the loop awaits it before the call; a
+   * rejection reads as no advice too.
    */
-  advise?(input: z.infer<Input>, context: ToolUseContext): ToolAdvice | null
+  advise?(input: z.infer<Input>, context: ToolUseContext): ToolAdvice | null | Promise<ToolAdvice | null>
 
   /**
    * Determines if the user is asked for permission. Only called after validateInput() passes.

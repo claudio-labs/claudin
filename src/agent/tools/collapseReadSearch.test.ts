@@ -376,6 +376,25 @@ describe('write collapse', () => {
     ])
   })
 
+  test('a Refactor move collapses as Patch does: R for the moved file, A, M', () => {
+    const group = onlyGroup([
+      toolUse('m1', 'Refactor', { operation: 'move', from: 'src/a.ts', to: 'src/b.ts' }),
+      toolResult('m1', {
+        type: 'move',
+        files: [
+          { absPath: '/repo/src/a.ts', movePath: '/repo/src/b.ts', type: 'move', additions: 0, deletions: 0 },
+          { absPath: '/repo/src/mod.rs', type: 'add', additions: 1, deletions: 0 },
+          { absPath: '/repo/src/main.ts', type: 'update', additions: 1, deletions: 1 },
+        ],
+      }),
+    ])
+    expect(group.writeFileStats).toEqual([
+      { path: '/repo/src/b.ts', kind: 'R', additions: 0, deletions: 0 },
+      { path: '/repo/src/mod.rs', kind: 'A', additions: 1, deletions: 0 },
+      { path: '/repo/src/main.ts', kind: 'M', additions: 1, deletions: 1 },
+    ])
+  })
+
   test('a grouped Edit reads every file and its inline results', () => {
     const first = toolUse('g1', 'Edit', { file_path: '/repo/one.ts' })
     const second = toolUse('g2', 'Edit', { file_path: '/repo/two.ts' })

@@ -1,0 +1,349 @@
+// Refactor's `move` of a file or a directory: resolve what moves
+// (move/files.ts), find every reference to it (references/), plan one move or
+// update per file and one add per created file, and hand the plan to plan.ts.
+// The permission pass and the call plan the same way; the approval record
+// between them is what catches a file that started referring to the moved
+// one in between.
+
+import type { UUID } from 'crypto'
+import { createHash } from 'crypto'
+import { readdirSync, rmdirSync, statSync } from 'fs'
+import { relative, sep } from 'path'
+
+import type { ToolUseContext } from 'src/tools/Tool.js'
+import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
+import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
+import { isENOENT } from 'src/shared/errors.js'
+import { getCwd } from 'src/shared/fs/cwd.js'
+import { logError } from 'src/shared/log.js'
+import {
+  BATCH_CONFIRM_THRESHOLD,
+  type DiagnosticAttachment,
+  readFileForStaging,
+} from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import {
+  approvalKey,
+  commitStaged,
+  type FileEdit,
+  fileChangeOf,
+  type PlannedFile,
+  recordApproval,
+  recordedEncoding,
+  stagePlan,
+  touchedPaths,
+  unapprovedFiles,
+} from 'src/tools/RefactorTool/plan.js'
+import { type ResolvedMove, resolveMove } from 'src/tools/RefactorTool/move/files.js'
+import {
+  locate,
+  type MoveSite,
+  type NotRewritten,
+  notRewrittenOf,
+  renderMovePreview,
+  siteIds,
+  summarizeMoveApply,
+} from 'src/tools/RefactorTool/move/report.js'
+import { type ReferenceScan, type Resolvers, scanReferences } from 'src/tools/RefactorTool/references/index.js'
+import type { MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+
+export type MoveFilesRequest = {
+  from: string
+  to: string
+  scope?: string
+  mode?: 'apply' | 'preview'
+  exclude?: string[]
+  sitesToken?: string
+}
+
+export type MoveFilesOutput =
+  | { type: 'movePreview'; text: string; siteCount: number; fileCount: number; sitesToken: string }
+  | {
+      type: 'move'
+      text: string
+      /** Every file written, the moves first, as the shared batch-write renderer shows them. */
+      files: FileChange[]
+      siteCount: number
+      excluded: number
+      repair: boolean
+      notRewritten: NotRewritten[]
+      warnings: string[]
+    }
+
+type MovePlan = {
+  resolved: ResolvedMove
+  scan: ReferenceScan
+  sites: MoveSite[]
+  sitesToken: string
+  notRewritten: NotRewritten[]
+  root: string
+}
+
+function display(path: string, root: string): string {
+  const rel = relative(root, path)
+  return rel && !rel.startsWith('..') ? rel : path
+}
+
+/** The tree before the move, whichever side of it the disk is on. */
+export function moveContext(root: string, resolved: ResolvedMove, encodingOf: (absPath: string) => string | undefined): {
+  ctx: MoveContext
+  physicalPath(identity: string): string
+  identityOf(physical: string): string
+} {
+  const destinationOf = new Map(resolved.files.map(file => [file.from, file.to]))
+  const originOf = new Map(resolved.files.map(file => [file.to, file.from]))
+  const physicalPath = (identity: string): string =>
+    resolved.repair ? (destinationOf.get(identity) ?? identity) : identity
+  const identityOf = (physical: string): string => {
+    const abs = physical.startsWith(sep) ? physical : `${root}${sep}${physical}`
+    return resolved.repair ? (originOf.get(abs) ?? abs) : abs
+  }
+  const statOf = (path: string) => {
+    try {
+      return statSync(path)
+    } catch {
+      return null
+    }
+  }
+  const ctx: MoveContext = {
+    root,
+    moves: resolved.files,
+    destinationOf,
+    movedDirs: resolved.dirs,
+    fileExists: path => {
+      if (destinationOf.has(path)) return true
+      if (originOf.has(path)) return false
+      return statOf(path)?.isFile() === true
+    },
+    dirExists: path => {
+      const prefix = `${path}${sep}`
+      if (resolved.files.some(file => file.from.startsWith(prefix))) return true
+      if (resolved.repair && [...resolved.dirs.values()].includes(path)) return false
+      return statOf(path)?.isDirectory() === true
+    },
+    readConfig: path => {
+      try {
+        const read = readFileForStaging(physicalPath(path), encodingOf(physicalPath(path)))
+        return read.fileExists ? read.content : null
+      } catch (e) {
+        if (!isENOENT(e)) logError(e)
+        return null
+      }
+    },
+  }
+  return { ctx, physicalPath, identityOf }
+}
+
+function tokenOf(resolved: ResolvedMove, edits: readonly ReferenceEdit[]): string {
+  const h = createHash('sha256')
+  for (const file of resolved.files) h.update(`${file.from}\u0000${file.to}\u0000`)
+  for (const edit of edits) h.update(`${edit.file}\u0000${edit.offset}\u0000${edit.before}\u0000${edit.after}\u0000`)
+  return h.digest('hex').slice(0, 12)
+}
+
+async function planMove(
+  request: MoveFilesRequest,
+  context: ToolUseContext,
+  resolvers: Resolvers,
+): Promise<MovePlan> {
+  const root = getCwd()
+  const resolved = resolveMove(request.from, request.to, root)
+  if ('error' in resolved) throw new Error(resolved.error)
+  const { ctx, physicalPath, identityOf } = moveContext(root, resolved, recordedEncoding(context))
+  const scan = await scanReferences({
+    ctx,
+    resolvers,
+    physicalPath,
+    identityOf,
+    ...(request.scope !== undefined && { scope: request.scope }),
+    abortSignal: context.abortController.signal,
+    encodingOf: recordedEncoding(context),
+  })
+  const ordered = [...scan.edits].sort((a, b) => a.file.localeCompare(b.file) || a.offset - b.offset)
+  const idOf = siteIds(ordered.length)
+  const sites: MoveSite[] = ordered.map((edit, i) => {
+    const source = scan.sources.get(edit.file) ?? ''
+    const { line, lineText } = locate(source, edit.offset)
+    return { id: idOf(i), edit, line, lineText }
+  })
+  return {
+    resolved,
+    scan,
+    sites,
+    sitesToken: tokenOf(resolved, ordered),
+    notRewritten: notRewrittenOf(scan.skipped, scan.sources, root),
+    root,
+  }
+}
+
+function keptSites(plan: MovePlan, request: MoveFilesRequest): MoveSite[] {
+  if (!request.exclude?.length) return plan.sites
+  if (request.sitesToken !== plan.sitesToken) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${request.sitesToken} is now ${plan.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
+    )
+  }
+  const known = new Set(plan.sites.map(site => site.id))
+  const unknown = request.exclude.filter(id => !known.has(id))
+  if (unknown.length > 0) {
+    throw new Error(`${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`)
+  }
+  const drop = new Set(request.exclude)
+  return plan.sites.filter(site => !drop.has(site.id))
+}
+
+/** One planned file per path: a moved file carries its own edits along. */
+function plannedFiles(plan: MovePlan, sites: readonly MoveSite[]): PlannedFile[] {
+  const editsOf = new Map<string, FileEdit[]>()
+  for (const { edit } of sites) {
+    const list = editsOf.get(edit.file) ?? []
+    list.push({ offset: edit.offset, before: edit.before, after: edit.after })
+    editsOf.set(edit.file, list)
+  }
+  const files: PlannedFile[] = []
+  for (const moved of plan.resolved.files) {
+    const edits = editsOf.get(moved.from) ?? []
+    editsOf.delete(moved.from)
+    if (!plan.resolved.repair) {
+      files.push({ kind: 'move', absPath: moved.from, movePath: moved.to, edits })
+    } else if (edits.length > 0) {
+      files.push({ kind: 'update', absPath: moved.to, edits })
+    }
+  }
+  for (const [absPath, edits] of editsOf) files.push({ kind: 'update', absPath, edits })
+  for (const created of plan.scan.created) files.push({ kind: 'add', absPath: created.absPath, content: created.content })
+  return files
+}
+
+function approvalKeyOf(request: MoveFilesRequest, root: string): string {
+  return approvalKey(
+    ['move', request.from, request.to, request.scope ?? '', (request.exclude ?? []).join(',')],
+    root,
+  )
+}
+
+/**
+ * The permission decision for a move, over every path it would write — both
+ * ends of each moved file, each importer, each created file. A preview writes
+ * nothing and needs none.
+ */
+export async function checkMoveFilesPermissions(
+  request: MoveFilesRequest,
+  context: ToolUseContext,
+  resolvers: Resolvers,
+): Promise<PermissionDecision> {
+  if (request.mode === 'preview') return { behavior: 'allow' }
+  const plan = await planMove(request, context, resolvers)
+  const paths = touchedPaths(plannedFiles(plan, keptSites(plan, request)))
+  const decision = checkBatchWritePermission(
+    REFACTOR_TOOL_NAME,
+    paths,
+    context.getAppState().toolPermissionContext,
+    { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
+  )
+  if (decision.behavior === 'allow') recordApproval(approvalKeyOf(request, plan.root), paths)
+  return decision
+}
+
+/** After a directory move, the directories it emptied go too, as `git mv` leaves none. */
+function pruneEmptied(dirs: ReadonlyMap<string, string>): void {
+  const prune = (dir: string): boolean => {
+    let empty = true
+    try {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !prune(`${dir}${sep}${entry.name}`)) empty = false
+      }
+      if (empty) rmdirSync(dir)
+    } catch (e) {
+      if (!isENOENT(e)) logError(e)
+      return false
+    }
+    return empty
+  }
+  for (const from of dirs.keys()) prune(from)
+}
+
+export async function runMoveFiles(
+  request: MoveFilesRequest,
+  context: ToolUseContext,
+  messageId: UUID,
+  resolvers: Resolvers,
+): Promise<{ output: MoveFilesOutput; newMessages: DiagnosticAttachment[] }> {
+  const plan = await planMove(request, context, resolvers)
+  const first = plan.resolved.files[0]!
+  const move = {
+    from: plan.resolved.dirs.size > 0 ? [...plan.resolved.dirs.keys()][0]! : first.from,
+    to: plan.resolved.dirs.size > 0 ? [...plan.resolved.dirs.values()][0]! : first.to,
+    fileCount: plan.resolved.files.length,
+    repair: plan.resolved.repair,
+  }
+
+  if (request.mode === 'preview') {
+    return {
+      output: {
+        type: 'movePreview',
+        text: renderMovePreview({
+          move,
+          root: plan.root,
+          sites: plan.sites,
+          created: plan.scan.created.map(c => c.absPath),
+          notRewritten: plan.notRewritten,
+          warnings: plan.resolved.warnings,
+          sitesToken: plan.sitesToken,
+        }),
+        siteCount: plan.sites.length,
+        fileCount: new Set(plan.sites.map(site => site.edit.file)).size,
+        sitesToken: plan.sitesToken,
+      },
+      newMessages: [],
+    }
+  }
+
+  const sites = keptSites(plan, request)
+  const files = plannedFiles(plan, sites)
+  // Fail closed: no record means the permission pass did not complete
+  // normally, so there is no approved set to compare against.
+  const unapproved = unapprovedFiles(approvalKeyOf(request, plan.root), touchedPaths(files))
+  if (unapproved === null) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
+    )
+  }
+  if (unapproved.length > 0) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started referring to the moved files after this call was approved (${unapproved
+        .map(path => display(path, plan.root))
+        .join(', ')}). Nothing was written — run the tool again.`,
+    )
+  }
+
+  const staged = stagePlan(files, recordedEncoding(context))
+  const { committed, newMessages } = await commitStaged(staged, context, messageId)
+  if (!plan.resolved.repair) pruneEmptied(plan.resolved.dirs)
+
+  const edits = sites.map(site => site.edit)
+  return {
+    output: {
+      type: 'move',
+      text: summarizeMoveApply({
+        move,
+        root: plan.root,
+        edits,
+        excluded: plan.sites.length - sites.length,
+        created: plan.scan.created.map(c => c.absPath),
+        notRewritten: plan.notRewritten,
+        warnings: plan.resolved.warnings,
+        unreadable: plan.scan.unreadable,
+        nonUtf8: plan.scan.nonUtf8,
+      }),
+      files: committed.map(fileChangeOf),
+      siteCount: edits.length,
+      excluded: plan.sites.length - sites.length,
+      repair: plan.resolved.repair,
+      notRewritten: plan.notRewritten,
+      warnings: plan.resolved.warnings,
+    },
+    newMessages,
+  }
+}

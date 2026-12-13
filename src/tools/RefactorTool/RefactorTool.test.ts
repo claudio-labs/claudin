@@ -57,15 +57,19 @@ describe('RefactorTool definition', () => {
     expect(RefactorTool.name).toBe('Refactor')
     expect(RefactorTool.aliases).toEqual(['Rename'])
     expect(RefactorTool.shouldDefer).toBe(true)
-    expect(RefactorTool.searchHint).toBe('rename identifier symbol across files codemod')
+    expect(RefactorTool.searchHint).toBe('refactor move rename file directory symbol function class imports references codemod')
     expect(RefactorTool.maxResultSizeChars).toBe(60_000)
+    expect(RefactorTool.callForm).toEqual([
+      'Refactor({"operation": "move", "from": "<path>", "to": "<path>"})',
+      'Refactor({"operation": "rename", "symbol": "<name>", "to": "<new name>"})',
+    ])
   })
 
   test('describes itself in one line and prompts with the full text', async () => {
     expect(await RefactorTool.description()).toBe(
-      'Rename an identifier across the project, whole-word and skipping strings/comments.',
+      'Move files, directories or declarations, or rename an identifier, rewriting every import and reference in one atomic call.',
     )
-    expect(RefactorTool.getActivityDescription?.()).toBe('Renaming')
+    expect(RefactorTool.getActivityDescription?.()).toBe('Refactoring')
     expect(await RefactorTool.prompt()).toBe(DESCRIPTION)
   })
 
@@ -75,37 +79,52 @@ describe('RefactorTool definition', () => {
     expect(RefactorTool.isConcurrencySafe()).toBe(false)
   })
 
-  test('the schema takes the six fields and nothing else', () => {
+  test('the schema takes the two operations on one flat object, and nothing else', () => {
     const schema = RefactorTool.inputSchema
     expect(
       schema.safeParse({
+        operation: 'rename',
         symbol: 'a',
-        replacement: 'b',
+        to: 'b',
         scope: 'src/**',
         mode: 'preview',
         exclude: ['s01'],
         sitesToken: 't',
       }).success,
     ).toBe(true)
-    expect(schema.safeParse({ symbol: 'a', replacement: 'b', extra: 1 }).success).toBe(false)
-    expect(schema.safeParse({ symbol: 'a' }).success).toBe(false)
-    expect(schema.safeParse({ symbol: 'a', replacement: 'b', mode: 'dry' }).success).toBe(false)
+    expect(schema.safeParse({ operation: 'move', from: 'a.ts', to: 'b.ts' }).success).toBe(true)
+    expect(
+      schema.safeParse({ operation: 'move', symbol: 'f, g', from: 'a.ts', to: 'b.ts', reexport: true }).success,
+    ).toBe(true)
+    // `replacement` was the rename's field until the tool became Refactor.
+    expect(schema.safeParse({ operation: 'rename', symbol: 'a', replacement: 'b', to: 'b' }).success).toBe(false)
+    expect(schema.safeParse({ symbol: 'a', to: 'b' }).success).toBe(false)
+    expect(schema.safeParse({ operation: 'rename', symbol: 'a' }).success).toBe(false)
+    expect(schema.safeParse({ operation: 'rename', symbol: 'a', to: 'b', mode: 'dry' }).success).toBe(false)
   })
 
-  test('the auto-mode classifier sees the rename as old -> new', () => {
-    expect(RefactorTool.toAutoClassifierInput({ symbol: 'cfg', replacement: 'config' })).toBe('cfg -> config')
+  test('the auto-mode classifier sees old -> new, and a move as one', () => {
+    expect(RefactorTool.toAutoClassifierInput({ operation: 'rename', symbol: 'cfg', to: 'config' })).toBe('cfg -> config')
+    expect(RefactorTool.toAutoClassifierInput({ operation: 'move', from: 'a.ts', to: 'b/' })).toBe('move a.ts -> b/')
+    expect(RefactorTool.toAutoClassifierInput({ operation: 'move', symbol: 'f', from: 'a.ts', to: 'b.ts' })).toBe(
+      'move f from a.ts -> b.ts',
+    )
   })
 
-  test('validateInput refuses what is not an identifier', async () => {
-    const result = await RefactorTool.validateInput?.({ symbol: 'a.b', replacement: 'c' })
+  test('validateInput refuses what is not an identifier, and a move with nothing to move', async () => {
+    const result = await RefactorTool.validateInput?.({ operation: 'rename', symbol: 'a.b', to: 'c' })
     expect(result?.result).toBe(false)
-    expect(await RefactorTool.validateInput?.({ symbol: 'a', replacement: 'c' })).toEqual({
+    expect(await RefactorTool.validateInput?.({ operation: 'rename', symbol: 'a', to: 'c' })).toEqual({
       result: true,
     })
+    const move = await runWithCwdOverride(dir, () =>
+      RefactorTool.validateInput?.({ operation: 'move', from: 'nowhere.ts', to: 'elsewhere.ts' }),
+    )
+    expect(move?.result === false && move.message).toContain('there is nothing to move, nor a move to repair')
   })
 
   test('a preview needs no permission and keeps its input', async () => {
-    const input = { symbol: 'a', replacement: 'b', mode: 'preview' as const }
+    const input = { operation: 'rename' as const, symbol: 'a', to: 'b', mode: 'preview' as const }
     expect(await RefactorTool.checkPermissions(input, makeContext())).toEqual({
       behavior: 'allow',
       updatedInput: input,
@@ -115,7 +134,7 @@ describe('RefactorTool definition', () => {
   test('call renames on disk after the permission pass, and maps the summary', async () => {
     const file = write('src/a.ts', 'export const cfg = 1\nexport const two = cfg + 1\n')
     const ctx = makeContext('bypassPermissions')
-    const input = { symbol: 'cfg', replacement: 'config' }
+    const input = { operation: 'rename' as const, symbol: 'cfg', to: 'config' }
 
     const result = await runWithCwdOverride(dir, async () => {
       const decision = await RefactorTool.checkPermissions(input, ctx)
@@ -135,11 +154,15 @@ describe('RefactorTool definition', () => {
     })
   })
 
-  test('the tool-use line names the rename, its scope and a preview', () => {
+  test('the tool-use line names the rename or the move, its scope and a preview', () => {
     const render = RefactorTool.renderToolUseMessage as (input: Record<string, unknown>) => string
-    expect(render({ symbol: 'a', replacement: 'b' })).toBe('a → b')
-    expect(render({ symbol: 'a', replacement: 'b', scope: 'src/**', mode: 'preview' })).toBe(
+    expect(render({ operation: 'rename', symbol: 'a', to: 'b' })).toBe('a → b')
+    expect(render({ operation: 'rename', symbol: 'a', to: 'b', scope: 'src/**', mode: 'preview' })).toBe(
       'a → b in src/** (preview)',
+    )
+    expect(render({ operation: 'move', from: 'src/a.ts', to: 'src/b/' })).toBe('src/a.ts → src/b/')
+    expect(render({ operation: 'move', symbol: 'f', from: 'a.ts', to: 'b.ts', then: ['bun test'] })).toBe(
+      'f: a.ts → b.ts · then bun test',
     )
     expect(render({})).toBe('? → ?')
   })
