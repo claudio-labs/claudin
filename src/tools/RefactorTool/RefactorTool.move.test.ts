@@ -9,6 +9,7 @@ import { join } from 'path'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 
 import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
+import { getCwdState, getOriginalCwd, setCwdState, setOriginalCwd } from 'src/platform/bootstrap/state/cwd.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
@@ -146,5 +147,64 @@ describe('Refactor move, other languages', () => {
     expect(read('src/repositories/mod.rs')).not.toContain('mod client')
     expect(read('src/persistence/sqlite/mod.rs')).toContain('pub mod client;')
     expect(read('src/main.rs')).toContain('app::persistence::sqlite::client::load()')
+  })
+})
+
+// A Bash `cd` moves the shell's cwd and leaves the session root (Shell.ts's
+// cwd tracking calls setCwdState only). On the directed ferrous-dns case
+// Sonnet 5.5 had run `cd crates/infrastructure/src`, then sent a root-relative
+// move: it was refused as "nothing to move", and a scan from that directory
+// would have missed every importer outside it. Paths resolve as Patch's do
+// (the shell's cwd, then the session root), and references are searched from
+// the root.
+describe('Refactor after the shell moved into a subdirectory', () => {
+  let previousCwd: string
+  let previousOriginalCwd: string
+
+  beforeEach(() => {
+    previousCwd = getCwdState()
+    previousOriginalCwd = getOriginalCwd()
+    write('src/util/format.ts', 'export const format = (s: string) => s\n')
+    write('src/main.ts', "import { format } from './util/format.js'\nconsole.log(format('x'))\n")
+    write('tools/report.ts', "import { format } from '../src/util/format.js'\nexport const r = format('r')\n")
+    setOriginalCwd(dir)
+    setCwdState(join(dir, 'src', 'util'))
+  })
+
+  afterEach(() => {
+    setCwdState(previousCwd)
+    setOriginalCwd(previousOriginalCwd)
+  })
+
+  async function call(input: Input): Promise<string> {
+    const context = makeContext()
+    const valid = await RefactorTool.validateInput!(input)
+    if (!valid.result) throw new Error(valid.message)
+    const decision = await RefactorTool.checkPermissions(input, context)
+    if (decision.behavior !== 'allow') throw new Error(`not allowed: ${decision.behavior}`)
+    const result = await RefactorTool.call(input, context, (async () => ({ behavior: 'allow' })) as never, {
+      uuid: randomUUID(),
+    } as never)
+    return String(RefactorTool.mapToolResultToToolResultBlockParam(result.data, 'toolu_1').content)
+  }
+
+  test('a root-relative move applies, and importers outside the shell directory follow', async () => {
+    await call({ operation: 'move', from: 'src/util/format.ts', to: 'src/text/format.ts' })
+    expect(existsSync(join(dir, 'src/text/format.ts'))).toBe(true)
+    expect(read('src/main.ts')).toContain("from './text/format.js'")
+    expect(read('tools/report.ts')).toContain("from '../src/text/format.js'")
+  })
+
+  test('a path relative to the shell directory still reads from there first', async () => {
+    write('src/util/pad.ts', 'export const pad = 1\n')
+    write('src/main2.ts', "import { pad } from './util/pad.js'\n")
+    await call({ operation: 'move', from: 'pad.ts', to: 'padding.ts' })
+    expect(existsSync(join(dir, 'src/util/padding.ts'))).toBe(true)
+    expect(read('src/main2.ts')).toContain("from './util/padding.js'")
+  })
+
+  test('a rename searches the whole project, not the shell directory', async () => {
+    await call({ operation: 'rename', symbol: 'format', to: 'formatText' })
+    expect(read('tools/report.ts')).toContain('formatText')
   })
 })
