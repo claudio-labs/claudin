@@ -581,3 +581,34 @@ describe('the result shows what the model went to look at', () => {
     expect(error).toContain('src/x.ts')
   })
 })
+
+// The barrel re-exports the sibling an earlier move made, and that sibling read
+// a name a later move took through the barrel: barrel → sibling → barrel, a
+// circle the #216 split left in several siblings, which a `const` read at load
+// time turns into a ReferenceError. The sibling imports the name's new file.
+describe('a split with reexport leaves no import circle through the barrel', () => {
+  const barrel = 'export function helper() {\n  return 1\n}\n\nexport function plan() {\n  return helper()\n}\n'
+
+  test('in one batch', async () => {
+    write('src/setup.ts', barrel)
+    await refactor({
+      operation: 'move',
+      from: 'src/setup.ts',
+      moves: [
+        { symbol: 'plan', to: 'src/setup/plan.ts' },
+        { symbol: 'helper', to: 'src/setup/helper.ts' },
+      ],
+      reexport: true,
+    })
+    expect(read('src/setup/plan.ts')).toContain("from './helper.js'")
+    expect(read('src/setup/plan.ts')).not.toContain('setup.js')
+  })
+
+  test('in two calls', async () => {
+    write('src/setup.ts', barrel)
+    await refactor({ operation: 'move', symbol: 'plan', from: 'src/setup.ts', to: 'src/setup/plan.ts', reexport: true })
+    await refactor({ operation: 'move', symbol: 'helper', from: 'src/setup.ts', to: 'src/setup/helper.ts', reexport: true })
+    expect(read('src/setup/plan.ts')).toContain("from './helper.js'")
+    expect(read('src/setup/plan.ts')).not.toContain('setup.js')
+  })
+})

@@ -643,6 +643,81 @@ describe('typescriptDeclarationAdapter: importers', () => {
   })
 })
 
+// permissionSetup.ts in the #216 split: the block took the `eslint-disable`
+// above its declaration and left the `eslint-enable` after it, so the barrel
+// kept a stray enable and the sibling had the rule off to its end; and the
+// barrel got 170-column `export { … } from` lines among lists broken one name
+// per line.
+describe('typescriptDeclarationAdapter: lint directives and long lists', () => {
+  test('an eslint-disable closed right after the declaration moves with its enable', () => {
+    write(
+      'src/a.ts',
+      lines(
+        '/* eslint-disable no-console */',
+        'export function shout(s: string) { console.log(s) }',
+        '/* eslint-enable no-console */',
+        '',
+        'export const keep = 1',
+      ),
+    )
+    const result = plan(['shout'], 'src/a.ts', 'src/shout.ts')
+    expect(result.source).toBe(lines('export const keep = 1'))
+    expect(result.destination).toBe(
+      lines('/* eslint-disable no-console */', 'export function shout(s: string) { console.log(s) }', '/* eslint-enable no-console */'),
+    )
+  })
+
+  test('a disable that also covers code that stays stays, and the moved declaration takes a closed copy', () => {
+    write(
+      'src/a.ts',
+      lines(
+        '/* eslint-disable no-console */',
+        'export function shout(s: string) { console.log(s) }',
+        'export function whisper(s: string) { console.log(s.toLowerCase()) }',
+        '/* eslint-enable no-console */',
+      ),
+    )
+    const result = plan(['shout'], 'src/a.ts', 'src/shout.ts')
+    expect(result.source).toBe(
+      lines('/* eslint-disable no-console */', 'export function whisper(s: string) { console.log(s.toLowerCase()) }', '/* eslint-enable no-console */'),
+    )
+    expect(result.destination).toBe(
+      lines('/* eslint-disable no-console */', 'export function shout(s: string) { console.log(s) }', '/* eslint-enable no-console */'),
+    )
+  })
+
+  test('a new list past the print width breaks as the file breaks its lists; one name stays on its line', () => {
+    write('src/ab.ts', lines('export const alpha = 1', 'export const beta = 2'))
+    write(
+      'src/big.ts',
+      lines(
+        'import {',
+        '    alpha,',
+        '    beta',
+        "} from './ab.js'",
+        '',
+        'export function firstLongFunctionName() { return alpha }',
+        'export function secondLongFunctionName() { return beta }',
+        'export function thirdLongFunctionName() { return 3 }',
+        'export function fourthLongFunctionNameThatStaysAloneInItsList() { return 4 }',
+      ),
+    )
+    const three = plan(
+      ['firstLongFunctionName', 'secondLongFunctionName', 'thirdLongFunctionName'],
+      'src/big.ts',
+      'src/big/functionsWithALongModuleName.ts',
+      { reexport: true },
+    )
+    expect(three.source).toContain(
+      lines('export {', '    firstLongFunctionName,', '    secondLongFunctionName,', '    thirdLongFunctionName', "} from './big/functionsWithALongModuleName.js'"),
+    )
+    const one = plan(['fourthLongFunctionNameThatStaysAloneInItsList'], 'src/big.ts', 'src/big/functionsWithALongModuleName.ts', {
+      reexport: true,
+    })
+    expect(one.source).toContain("export { fourthLongFunctionNameThatStaysAloneInItsList } from './big/functionsWithALongModuleName.js'\n")
+  })
+})
+
 describe('typescriptDeclarationAdapter: refusals', () => {
   test('a CommonJS source', () => {
     write('src/a.js', lines('function keep() {}', '', 'function parse() {}', '', 'module.exports = { keep, parse }'))
