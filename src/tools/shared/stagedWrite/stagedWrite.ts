@@ -152,6 +152,21 @@ function writesNoText(change: StagedChange): boolean {
   return change.type === 'delete' || change.rename === true
 }
 
+/**
+ * Two names of one file: a case-only rename on a case-insensitive disk (APFS,
+ * NTFS) moves `Foo.ts` to `foo.ts`, and both stat as one inode.
+ */
+function isSameFile(a: string, b: string): boolean {
+  const fs = getFsImplementation()
+  try {
+    const sa = fs.statSync(a)
+    const sb = fs.statSync(b)
+    return sa.ino === sb.ino && sa.dev === sb.dev
+  } catch {
+    return false
+  }
+}
+
 // Re-exported so Patch/Rename keep importing it from here; the body moved
 // to utils/diffStat.js so the TUI collapse path can count without pulling this
 // module's LSP/MCP/team-memory graph in.
@@ -214,7 +229,8 @@ export function isUnexpectedlyModified(change: StagedChange): boolean {
   if (
     change.type === 'move' &&
     change.movePath &&
-    fs.existsSync(change.movePath)
+    fs.existsSync(change.movePath) &&
+    !isSameFile(change.absPath, change.movePath)
   ) {
     return true
   }
@@ -327,6 +343,13 @@ export function writeChange(change: StagedChange): void {
         fs.renameSync(change.absPath, change.movePath!)
         break
       }
+      // One file under two names: writing the new name and unlinking the old
+      // would delete it. Rename first, then write.
+      if (isSameFile(change.absPath, change.movePath!)) {
+        fs.renameSync(change.absPath, change.movePath!)
+        writeTextContent(change.movePath!, change.newContent, change.encoding, change.endings, change.rawOld)
+        break
+      }
       writeTextContent(
         change.movePath!,
         change.newContent,
@@ -383,6 +406,13 @@ export function rollbackChange(change: StagedChange): void {
           if (change.movePath && fs.existsSync(change.movePath)) fs.renameSync(change.movePath, change.absPath)
           break
         }
+        if (change.movePath && isSameFile(change.absPath, change.movePath)) {
+          if (change.oldContent !== null) {
+            writeTextContent(change.movePath, change.oldContent, change.encoding, change.endings, change.rawOld)
+          }
+          fs.renameSync(change.movePath, change.absPath)
+          break
+        }
         if (change.oldContent !== null) {
           writeTextContent(
             change.absPath,
@@ -399,6 +429,29 @@ export function rollbackChange(change: StagedChange): void {
     }
   } catch (e) {
     logError(e)
+  }
+}
+
+/** The ancestors of `dir` that do not exist yet, deepest first: what a write there creates. */
+function missingDirs(dir: string): string[] {
+  const fs = getFsImplementation()
+  const missing: string[] = []
+  for (let at = dir; !fs.existsSync(at); at = dirname(at)) {
+    missing.push(at)
+    if (dirname(at) === at) break
+  }
+  return missing
+}
+
+/** After a rollback: the directories the batch created, deepest first, each only if left empty. */
+function removeCreatedDirs(dirs: readonly string[]): void {
+  const fs = getFsImplementation()
+  for (const dir of [...new Set(dirs)].sort((a, b) => b.length - a.length)) {
+    try {
+      if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir)
+    } catch (e) {
+      if (!isENOENT(e)) logError(e)
+    }
   }
 }
 
@@ -456,6 +509,7 @@ export async function commitStagedChanges(
 
   assertEncodable(staged)
   const committed: StagedChange[] = []
+  const createdDirs: string[] = []
   try {
     for (const change of staged) {
       if (abortController.signal.aborted) {
@@ -486,12 +540,16 @@ export async function commitStagedChanges(
       // change (its existsSync/oldContent guards), so tracking intent first
       // makes a partial write fully reversible.
       committed.push(change)
+      if (change.type !== 'delete') {
+        createdDirs.push(...missingDirs(dirname(change.type === 'move' ? change.movePath! : change.absPath)))
+      }
       writeChange(change)
     }
   } catch (e) {
     for (let i = committed.length - 1; i >= 0; i--) {
       rollbackChange(committed[i])
     }
+    removeCreatedDirs(createdDirs)
     throw e
   }
 

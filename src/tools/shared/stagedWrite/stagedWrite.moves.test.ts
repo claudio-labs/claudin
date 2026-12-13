@@ -123,7 +123,9 @@ describe('a move between two names of one file', () => {
       setOriginalFsImplementation()
     }
     expect(calls.filter(call => call.startsWith('unlink'))).toEqual([])
-    expect(calls).toEqual(['rename Foo.ts foo.ts', 'rename foo.ts Foo.ts'])
+    // The text writes rename a temporary file into place; what matters is the
+    // file itself going to the new name and back.
+    expect(calls.filter(call => !call.includes('.tmp.'))).toEqual(['rename Foo.ts foo.ts', 'rename foo.ts Foo.ts'])
   })
 })
 
