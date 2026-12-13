@@ -612,3 +612,34 @@ describe('a split with reexport leaves no import circle through the barrel', () 
     expect(read('src/setup/plan.ts')).not.toContain('setup.js')
   })
 })
+
+// The Kotlin adapter listed the source's directory on disk for the old
+// package's other files: inside a batch, a sibling an earlier entry created is
+// only in the draft, so a later entry's code using a name moved there lost its
+// import (sequential calls, with the sibling on disk, kept it).
+describe('a Kotlin split reads the files earlier entries made', () => {
+  const UTIL = 'package com.acme.util\n\nfun trim(s: String) = s.trim()\n\nfun shout(s: String) = trim(s).uppercase()\n\nfun keep() = 1\n'
+  const KT = 'src/main/kotlin/com/acme'
+  const ENTRIES = [
+    { symbol: 'trim', to: `${KT}/util/Strings.kt` },
+    { symbol: 'shout', to: `${KT}/text/Shout.kt` },
+  ]
+
+  test('a name moved to a new sibling is imported by the entry after it, as in two calls', async () => {
+    const batchDir = dir
+    write(`${KT}/util/Util.kt`, UTIL)
+    await refactor({ operation: 'move', from: `${KT}/util/Util.kt`, moves: ENTRIES })
+    const batch = treeOf(batchDir)
+    expect(read(`${KT}/text/Shout.kt`)).toContain('import com.acme.util.trim')
+
+    dir = mkdtempSync(join(tmpdir(), 'refactor-batch-seq-'))
+    try {
+      write(`${KT}/util/Util.kt`, UTIL)
+      for (const entry of ENTRIES) await refactor({ operation: 'move', symbol: entry.symbol, from: `${KT}/util/Util.kt`, to: entry.to })
+      expect(batch).toEqual(treeOf(dir))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+      dir = batchDir
+    }
+  })
+})
