@@ -14,14 +14,15 @@ import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
+import { hasToolchain } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
 })
 
-const hasCargo = Bun.spawnSync(['cargo', '--version'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
-const hasGo = Bun.spawnSync(['go', 'version'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
-const hasPython3 = Bun.which('python3') !== null
+const hasCargo = hasToolchain('cargo')
+const hasGo = hasToolchain('go', 'version')
+const hasPython3 = hasToolchain('python3')
 
 let dir: string
 

@@ -3,13 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { type FakeMove, fakeMove, ROOT } from 'src/tools/RefactorTool/references/__testutils__/moveContext.js'
 import { pathReferences, pathSearchTerms, SKIP_REASONS } from 'src/tools/RefactorTool/references/paths.js'
 import type { FileReferences } from 'src/tools/RefactorTool/references/types.js'
+import { MOCK_MODULE } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 const TSCONFIG = '{ "compilerOptions": { "paths": { "src/*": ["./src/*"] } } }'
-
-// Fixture source, not a mock of this suite: split so the mockModuleTargets
-// invariant, which reads `mock.module('…'` in test source, does not take it
-// for one.
-const MOCK_MODULE = 'mock.module'
 
 /** Every edit names the text it replaces, and none overlaps the next. */
 function expectWellFormed(source: string, refs: FileReferences): void {

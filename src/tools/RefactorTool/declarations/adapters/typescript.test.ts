@@ -23,6 +23,7 @@ import {
 } from 'src/tools/RefactorTool/declarations/adapters/typescript.js'
 import { DISK } from 'src/tools/RefactorTool/references/index.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
+import { MOCK_MODULE } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -112,11 +113,6 @@ function importer(result: DeclarationPlan, rel: string): string {
 }
 
 const ALIAS_TSCONFIG = JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { 'src/*': ['./src/*'] } } })
-
-// Fixture source, not a mock of this suite: split so the mockModuleTargets
-// invariant, which reads `mock.module('…'` in test source, does not take it
-// for one.
-const MOCK_MODULE = 'mock.module'
 
 describe('typescriptDeclarationAdapter: the destination', () => {
   test('a function lands in a new file with its relative, aliased and package imports; the source keeps what it still uses', () => {

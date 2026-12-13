@@ -16,6 +16,7 @@ import { checkMoveDeclarationsPermissions, runMoveDeclarations } from 'src/tools
 import { goDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/go.js'
 import { DISK } from 'src/tools/RefactorTool/references/index.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
+import { hasToolchain } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -448,7 +449,7 @@ describe('goDeclarationAdapter — through the engine', () => {
   })
 })
 
-const hasGo = Bun.spawnSync(['go', 'version'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
+const hasGo = hasToolchain('go', 'version')
 
 describe.skipIf(!hasGo)('goDeclarationAdapter — go build and vet', () => {
   function goVet(): { exit: number; stderr: string } {

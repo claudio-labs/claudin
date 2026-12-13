@@ -14,11 +14,7 @@ import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
-
-// Fixture source, not a mock of this suite: split so the mockModuleTargets
-// invariant, which reads `mock.module('…'` in test source, does not take it
-// for one.
-const MOCK_MODULE = 'mock.module'
+import { MOCK_MODULE } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()

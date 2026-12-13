@@ -16,6 +16,7 @@ import { checkMoveDeclarationsPermissions, runMoveDeclarations } from 'src/tools
 import { rustDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/rust.js'
 import { DISK } from 'src/tools/RefactorTool/references/index.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
+import { hasToolchain } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -446,7 +447,7 @@ describe('rustDeclarationAdapter — through the engine', () => {
   })
 })
 
-const hasCargo = Bun.spawnSync(['cargo', '--version'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
+const hasCargo = hasToolchain('cargo')
 
 describe.skipIf(!hasCargo)('rustDeclarationAdapter — cargo check', () => {
   function cargoCheck(): { exit: number; stderr: string } {

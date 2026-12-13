@@ -13,15 +13,11 @@ import { phpShim } from 'src/tools/RefactorTool/move/shims/php.js'
 import { scssShim } from 'src/tools/RefactorTool/move/shims/scss.js'
 import { typescriptShim } from 'src/tools/RefactorTool/move/shims/typescript.js'
 import type { ShimImporter, ShimResult, ShimRow } from 'src/tools/RefactorTool/move/shims/types.js'
+import { MOCK_MODULE } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 // `reexport` on a file move: the stub a language's row writes at the old path,
 // and the one engine rule — a staying file's import is left on the stub, every
 // other rewrite (a mock, a doc mention, the moved file's own imports) is kept.
-
-// Fixture source, not a mock of this suite: split so the mockModuleTargets
-// invariant, which reads `mock.module('…'` in test source, does not take it
-// for one.
-const MOCK_MODULE = 'mock.module'
 
 const abs = (rel: string): string => join(ROOT, rel)
 

@@ -13,9 +13,7 @@ import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
-
-const has = (bin: string, ...args: string[]): boolean =>
-  Bun.spawnSync([bin, ...args], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
+import { hasToolchain } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -74,7 +72,7 @@ function run(cmd: string[], env: Record<string, string> = {}): string {
   return result.exitCode === 0 ? '' : `${result.stdout.toString()}${result.stderr.toString()}`
 }
 
-describe.skipIf(!has('python3', '--version'))('Python', () => {
+describe.skipIf(!hasToolchain('python3', '--version'))('Python', () => {
   test('a stub module imports the new one, private names and __all__ included', async () => {
     write('app/__init__.py', '')
     write('app/util/__init__.py', '')
@@ -95,13 +93,13 @@ describe.skipIf(!has('python3', '--version'))('Python', () => {
     expect(text).toContain('app/util/format.py re-exports app/text/format.py')
     expect(run(['python3', '-I', '-c', 'import sys; sys.path.insert(0, "."); import app.main'])).toBe('')
     // Strict re-exports: a name imported `as` itself is re-exported, so the importers type-check too.
-    if (has('mypy', '--version')) {
+    if (hasToolchain('mypy', '--version')) {
       expect(run(['mypy', '--no-implicit-reexport', '--cache-dir', join(dir, '.mypy_cache'), 'app'])).toBe('')
     }
   })
 })
 
-describe.skipIf(!has('go', 'version'))('Go', () => {
+describe.skipIf(!hasToolchain('go', 'version'))('Go', () => {
   const GO_MOD = 'module example.com/demo\n\ngo 1.21\n'
 
   test('a stub package at the old path aliases the moved API, and the module builds', async () => {
@@ -137,7 +135,7 @@ describe.skipIf(!has('go', 'version'))('Go', () => {
   })
 })
 
-describe.skipIf(!has('gcc', '--version'))('C', () => {
+describe.skipIf(!hasToolchain('gcc', '--version'))('C', () => {
   test('a header stub includes the new header', async () => {
     write('include/util/format.h', '#pragma once\nstatic inline int twice(int x) { return 2 * x; }\n')
     const main = '#include "../include/util/format.h"\n\nint main(void) { return twice(0); }\n'
@@ -151,7 +149,7 @@ describe.skipIf(!has('gcc', '--version'))('C', () => {
   })
 })
 
-describe.skipIf(!has('ruby', '--version'))('Ruby', () => {
+describe.skipIf(!hasToolchain('ruby', '--version'))('Ruby', () => {
   test('a stub requires the new file relative to itself', async () => {
     write('lib/app/format.rb', "module Fmt\n  def self.go\n    'ok'\n  end\nend\n")
     const main = "require_relative 'format'\nputs Fmt.go\n"
@@ -165,7 +163,7 @@ describe.skipIf(!has('ruby', '--version'))('Ruby', () => {
   })
 })
 
-describe.skipIf(!has('lua', '-v'))('Lua', () => {
+describe.skipIf(!hasToolchain('lua', '-v'))('Lua', () => {
   test('a stub returns the new module, named under the same root', async () => {
     write('app/util/format.lua', 'return { go = function() return "ok" end }\n')
     const main = 'local format = require("app.util.format")\nassert(format.go() == "ok")\n'
@@ -179,7 +177,7 @@ describe.skipIf(!has('lua', '-v'))('Lua', () => {
   })
 })
 
-describe.skipIf(!has('javac', '-version'))('Java', () => {
+describe.skipIf(!hasToolchain('javac', '-version'))('Java', () => {
   test('no alias exists: the importers are rewritten, the result says why, and it compiles', async () => {
     const J = 'src/main/java/com/acme'
     write(`${J}/util/Strings.java`, 'package com.acme.util;\n\npublic class Strings {\n  public static String trim(String s) { return s.trim(); }\n}\n')
@@ -194,7 +192,7 @@ describe.skipIf(!has('javac', '-version'))('Java', () => {
   })
 })
 
-describe.skipIf(!has('bash', '--version'))('shell', () => {
+describe.skipIf(!hasToolchain('bash', '--version'))('shell', () => {
   test('a stub sources the new file from its own directory', async () => {
     write('scripts/lib/util.sh', 'greet() { echo hi; }\n')
     const run_sh = 'source scripts/lib/util.sh\ngreet\n'
