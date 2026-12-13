@@ -408,6 +408,19 @@ describe('markup and config', () => {
       'FROM oven/bun\nCOPY src/app/server.ts package.json /app/\nCOPY --from=build /out /app/out\n',
     )
   })
+
+  // The COPY/ADD context was a lookbehind over the whole line, tried again at
+  // every token: a long RUN chain, as generated Dockerfiles have, took seconds.
+  test('a long instruction line costs linear time', () => {
+    const run = `RUN ${'echo x && '.repeat(3_000)}true\n`
+    const move = fakeMove(
+      { Dockerfile: `FROM oven/bun\n${run}COPY src/server.ts /app/\n`, 'src/server.ts': '' },
+      [['src/server.ts', 'src/app/server.ts']],
+    )
+    const started = performance.now()
+    expect(after(move, 'Dockerfile')).toBe(`FROM oven/bun\n${run}COPY src/app/server.ts /app/\n`)
+    expect(performance.now() - started).toBeLessThan(500)
+  }, 30_000)
 })
 
 describe('other languages', () => {

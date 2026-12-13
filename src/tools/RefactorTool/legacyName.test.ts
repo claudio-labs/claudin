@@ -42,3 +42,12 @@ test('a resumed transcript calls the renamed tool by its new name', () => {
   expect(toolUses.map(b => (b as { name: string }).name)).toEqual(['Refactor'])
   expect((toolUses[0] as { input: unknown }).input).toEqual(input)
 })
+
+// That input is the old Rename's whole shape, `{symbol, replacement}`: its
+// tool-use line read "cfg → ?", and the auto-mode classifier's transcript read
+// it as a move of nothing.
+test("an old rename call's input is shown and classified as the rename it was", () => {
+  const old = { symbol: 'cfg', replacement: 'config' } as never
+  expect(RefactorTool.renderToolUseMessage(old, { theme: 'dark', verbose: false } as never)).toBe('cfg → config')
+  expect(RefactorTool.toAutoClassifierInput(old)).toBe('cfg -> config')
+})

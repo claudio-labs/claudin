@@ -255,6 +255,16 @@ describe('Go: what an alias cannot keep', () => {
       'package util\n\nimport moved "example.com/demo/internal/text"\n\nconst A = moved.A\nconst B = moved.B\nvar Trim = moved.Trim\n',
     )
   })
+
+  // `type IDs []string` was read as generic: the stub was refused, every
+  // importer rewritten, and the result said the package "exports generic IDs".
+  test('a named slice or array type is aliased; a generic type still is not', () => {
+    expect(content(goStub('package util\n\ntype IDs []string\n\ntype Grid [4][4]int\n\ntype Buf [Size]byte\n\nconst Size = 8\n'))).toBe(
+      'package util\n\nimport moved "example.com/demo/internal/text"\n\ntype IDs = moved.IDs\ntype Grid = moved.Grid\ntype Buf = moved.Buf\nconst Size = moved.Size\n',
+    )
+    const generic = goStub('package util\n\ntype Pair[K comparable, V any] struct {\n\tKey K\n\tValue V\n}\n')
+    expect('cannot' in generic && generic.cannot).toContain('generic Pair')
+  })
 })
 
 describe('Rust: the old parent keeps the path, where it can', () => {

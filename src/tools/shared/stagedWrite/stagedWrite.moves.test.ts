@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
@@ -11,6 +11,7 @@ import {
   readFileForStaging,
   rollbackChange,
   stageAdd,
+  stageAsIs,
   stageMove,
   writeChange,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
@@ -75,6 +76,37 @@ describe('stageMove', () => {
 
   test('a source that is gone is refused', () => {
     expect(() => stageMove(join(dir, 'gone.ts'), join(dir, 'b.ts'))).toThrow('no longer exists')
+  })
+})
+
+// A directory move carries its gitignored files, a .git, links and empty
+// directories through stageAsIs, never read. One landing in tracked team
+// memory skipped the guards stageMove runs: a gitignored notes file with a
+// token in it went into the team directory as it was.
+describe('stageAsIs', () => {
+  test('a file holding a secret is refused in team memory, as stageMove refuses it', () => {
+    const from = join(dir, 'notes.md')
+    writeFileSync(from, `token: ${GITHUB_PAT}\n`)
+    expect(() => stageAsIs(from, join(getTeamMemPath(), 'leaked-notes.md'))).toThrow('cannot be written to team memory')
+  })
+
+  test('a directory with a secret inside is refused in team memory', () => {
+    mkdirSync(join(dir, 'notes'))
+    writeFileSync(join(dir, 'notes/a.md'), `token: ${GITHUB_PAT}\n`)
+    expect(() => stageAsIs(join(dir, 'notes'), join(getTeamMemPath(), 'notes'))).toThrow('cannot be written to team memory')
+  })
+
+  test('a link cannot be judged, so it does not land in team memory', () => {
+    writeFileSync(join(dir, 'target.md'), 'fine\n')
+    symlinkSync(join(dir, 'target.md'), join(dir, 'link.md'))
+    expect(() => stageAsIs(join(dir, 'link.md'), join(getTeamMemPath(), 'link.md'))).toThrow('team memory')
+  })
+
+  test('an empty directory, or anything landing outside team memory, is staged as it is', () => {
+    mkdirSync(join(dir, 'empty'))
+    expect(stageAsIs(join(dir, 'empty'), join(getTeamMemPath(), 'empty'))).toMatchObject({ asIs: true })
+    writeFileSync(join(dir, 'notes.md'), `token: ${GITHUB_PAT}\n`)
+    expect(stageAsIs(join(dir, 'notes.md'), join(dir, 'elsewhere.md'))).toMatchObject({ asIs: true })
   })
 })
 

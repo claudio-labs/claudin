@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -206,5 +206,73 @@ describe('resolveMoves: globs and emptied directories', () => {
     if ('error' in result) throw new Error(result.error)
     expect(result.files.map(file => file.to)).toEqual([join(dir, 'db/001_init.sql'), join(dir, 'db/002_users.sql')])
     expect(result.dirs).toEqual(new Map())
+  })
+})
+
+// The 2026-12-13 review round: a path is what it names before it is a glob
+// (Next.js and SvelteKit name route directories `[id]`), and a directory that
+// is another name of its destination, or holds a checkout of its own, is not
+// moved file by file.
+describe('resolveMoves: literal brackets, absolute globs, aliases, submodules', () => {
+  const inDir = <T>(fn: () => T): T => runWithCwdOverride(dir, fn)
+
+  test('a file under a bracketed route directory moves as named', () => {
+    write('app/[id]/page.tsx')
+    const result = inDir(() => resolveMoves([{ from: 'app/[id]/page.tsx', to: 'app/[id]/view.tsx' }], dir))
+    if ('error' in result) throw new Error(result.error)
+    expect(result.files).toEqual([{ from: join(dir, 'app/[id]/page.tsx'), to: join(dir, 'app/[id]/view.tsx') }])
+  })
+
+  test('a bracketed directory moves, and once moved the same call is a repair', () => {
+    write('app/[slug]/page.tsx')
+    const moved = inDir(() => resolveMoves([{ from: 'app/[slug]', to: 'app/posts' }], dir))
+    if ('error' in moved) throw new Error(moved.error)
+    expect(moved.dirs).toEqual(new Map([[join(dir, 'app/[slug]'), join(dir, 'app/posts')]]))
+    renameSync(join(dir, 'app/[slug]'), join(dir, 'app/posts'))
+    const repaired = inDir(() => resolveMoves([{ from: 'app/[slug]', to: 'app/posts' }], dir))
+    if ('error' in repaired) throw new Error(repaired.error)
+    expect(repaired.repair).toBe(true)
+    expect(repaired.files).toEqual([{ from: join(dir, 'app/[slug]/page.tsx'), to: join(dir, 'app/posts/page.tsx') }])
+  })
+
+  test('a glob under a bracketed directory expands', () => {
+    write('app/[id]/page.tsx')
+    write('app/[id]/layout.tsx')
+    const result = inDir(() => resolveMoves([{ from: 'app/[id]/*.tsx', to: 'app/view/' }], dir))
+    if ('error' in result) throw new Error(result.error)
+    expect(result.files.map(file => file.to)).toEqual([join(dir, 'app/view/layout.tsx'), join(dir, 'app/view/page.tsx')])
+  })
+
+  test('a glob into a subdirectory of its own parent, both absolute and `to` ending in a slash', () => {
+    write('src/a.ts')
+    write('src/b.ts')
+    write('src/core/keep.ts')
+    const result = inDir(() => resolveMoves([{ from: join(dir, 'src/*'), to: `${join(dir, 'src/core')}/` }], dir))
+    if ('error' in result) throw new Error(result.error)
+    expect(result.files).toEqual([
+      { from: join(dir, 'src/a.ts'), to: join(dir, 'src/core/a.ts') },
+      { from: join(dir, 'src/b.ts'), to: join(dir, 'src/core/b.ts') },
+    ])
+  })
+
+  // On a case-insensitive disk (macOS, Windows) `src/foo` IS `src/Foo`: read as
+  // an existing directory to move into, the move went into itself. A link
+  // stands in for that disk here.
+  test('a directory and another name of it are refused, with the two-step way', () => {
+    write('src/Foo/a.ts')
+    symlinkSync(join(dir, 'src/Foo'), join(dir, 'src/foo'))
+    const result = resolveMove('src/Foo', 'src/foo', dir)
+    expect('error' in result ? result.error : 'moved').toContain('same directory')
+  })
+
+  // A submodule's .git is a file pointing into the parent's .git/modules:
+  // moved as it is, that link breaks, and .gitmodules still names the old path.
+  test('a directory holding a submodule is refused, with git mv to move it', () => {
+    write('vendor/lib/.git', 'gitdir: ../../.git/modules/lib\n')
+    write('vendor/lib/lib.c', 'int x;\n')
+    const parent = resolveMove('vendor', 'third_party', dir)
+    expect('error' in parent ? parent.error : 'moved').toContain('git mv')
+    const itself = resolveMove('vendor/lib', 'third_party/lib', dir)
+    expect('error' in itself ? itself.error : 'moved').toContain('git mv')
   })
 })

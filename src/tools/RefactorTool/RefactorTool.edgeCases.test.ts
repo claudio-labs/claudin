@@ -187,6 +187,8 @@ describe('directory moves', () => {
     expect(existsSync(join(dir, 'lib/pkg/index.ts'))).toBe(true)
     expect(existsSync(join(dir, 'src/pkg'))).toBe(false)
     expect(text).toContain('unread')
+    // File history keeps no copy of what it never read: a rewind leaves it at lib/pkg.
+    expect(text).toContain('rewind')
   })
 })
 
