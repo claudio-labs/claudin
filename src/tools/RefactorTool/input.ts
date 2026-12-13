@@ -7,7 +7,7 @@
 // call it should have been.
 
 import { isValidIdentifier } from 'src/tools/RefactorTool/rename/findSites.js'
-import type { RenameInput } from 'src/tools/RefactorTool/rename/rename.js'
+import type { RenameInput, RenamePair } from 'src/tools/RefactorTool/rename/rename.js'
 import type { MoveEntry } from 'src/tools/RefactorTool/move/files.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 
@@ -121,6 +121,40 @@ function classifyMoves(input: RefactorInput): RefactorRequest | { error: string 
   return entries.length === 1 ? { kind: 'moveDeclarations', ...entries[0]!, reexport } : { kind: 'moveDeclarations', entries, reexport }
 }
 
+/** The options a rename carries beyond its pairs. */
+function renameOptions(input: RefactorInput): Omit<RenameInput, 'symbol' | 'replacement' | 'pairs'> {
+  return {
+    ...(input.scope !== undefined && { scope: input.scope }),
+    ...(input.mode !== undefined && { mode: input.mode }),
+    ...(input.exclude !== undefined && { exclude: input.exclude }),
+    ...(input.sitesToken !== undefined && { sitesToken: input.sitesToken }),
+  }
+}
+
+/** `renames`: identifiers renamed in one write, each entry a single rename's `symbol` and `to`. */
+function classifyRenames(input: RefactorInput): RefactorRequest | { error: string } {
+  const renames = input.renames!
+  if (renames.length === 0) return refuse('`renames` is empty: list each rename as {"symbol": <name>, "to": <new name>}.')
+  if (input.symbol !== undefined || input.to !== undefined) {
+    return refuse('`renames` lists every rename, each with its own `symbol` and `to`; leave the single `symbol`/`to` out.')
+  }
+  if (input.from !== undefined || input.reexport !== undefined) {
+    return refuse('`from` and `reexport` belong to operation "move". Each rename takes `symbol` and `to`.')
+  }
+  const pairs: RenamePair[] = []
+  for (const entry of renames) {
+    if (blank(entry.symbol) || blank(entry.to)) {
+      return refuse('each rename in `renames` takes `symbol` (the identifier) and `to` (its new name).')
+    }
+    pairs.push({ symbol: entry.symbol.trim(), replacement: entry.to.trim() })
+  }
+  const first = pairs[0]!
+  return {
+    kind: 'rename',
+    rename: { symbol: first.symbol, replacement: first.replacement, ...(pairs.length > 1 && { pairs }), ...renameOptions(input) },
+  }
+}
+
 /**
  * The request an input asks for, or the reason it cannot be one.
  *
@@ -139,6 +173,10 @@ export function classifyRefactorInput(
   if (input.moves !== undefined) {
     if (input.operation !== 'move') return refuse('`moves` belongs to operation "move"; a list of renames is `renames`.')
     return classifyMoves(input)
+  }
+  if (input.renames !== undefined) {
+    if (input.operation !== 'rename') return refuse('`renames` belongs to operation "rename"; a list of moves is `moves`.')
+    return classifyRenames(input)
   }
   if (blank(input.to)) {
     return refuse('`to` is required: the new name for a rename, the destination path for a move.')
@@ -160,14 +198,7 @@ export function classifyRefactorInput(
     }
     return {
       kind: 'rename',
-      rename: {
-        symbol,
-        replacement: to,
-        ...(input.scope !== undefined && { scope: input.scope }),
-        ...(input.mode !== undefined && { mode: input.mode }),
-        ...(input.exclude !== undefined && { exclude: input.exclude }),
-        ...(input.sitesToken !== undefined && { sitesToken: input.sitesToken }),
-      },
+      rename: { symbol, replacement: to, ...renameOptions(input) },
     }
   }
 

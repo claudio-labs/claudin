@@ -5,6 +5,7 @@
 // RefactorTool.ts.
 
 import type { UUID } from 'crypto'
+import { createHash } from 'crypto'
 
 import type { StructuredPatchHunk } from 'diff'
 
@@ -16,7 +17,14 @@ import {
   BATCH_CONFIRM_THRESHOLD,
   type DiagnosticAttachment,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
-import { findSites, isValidIdentifier, type RenameSite } from 'src/tools/RefactorTool/rename/findSites.js'
+import {
+  type FindSitesResult,
+  findSites,
+  isValidIdentifier,
+  MAX_FILES,
+  MAX_SITES,
+  type RenameSite,
+} from 'src/tools/RefactorTool/rename/findSites.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { renderPreview } from 'src/tools/RefactorTool/rename/renderPreview.js'
 import {
@@ -29,13 +37,25 @@ import {
   unapprovedFiles,
 } from 'src/tools/RefactorTool/plan.js'
 
+export type RenamePair = { symbol: string; replacement: string }
+
 export type RenameInput = {
   symbol: string
   replacement: string
+  /**
+   * Every pair of a batch (`renames`), renamed in one write; `symbol` and
+   * `replacement` are its first. Absent for a single rename.
+   */
+  pairs?: RenamePair[]
   scope?: string
   mode?: 'apply' | 'preview'
   exclude?: string[]
   sitesToken?: string
+}
+
+/** A single rename is a batch of one. */
+function pairsOf(input: RenameInput): RenamePair[] {
+  return input.pairs ?? [{ symbol: input.symbol, replacement: input.replacement }]
 }
 
 export type RenameFileResult = {
@@ -63,6 +83,8 @@ export type RenameOutput =
       type: 'apply'
       symbol: string
       replacement: string
+      /** Every pair, when the call renamed several. */
+      pairs?: RenamePair[]
       files: RenameFileResult[]
       siteCount: number
       excluded: number
@@ -82,7 +104,7 @@ export type RenameOutput =
 
 /** The approval record (plan.ts) a rename's permission pass and call share. */
 function approvalKey(input: RenameInput, cwd: string): string {
-  return planApprovalKey(['rename', input.symbol, input.replacement, input.scope ?? ''], cwd)
+  return planApprovalKey(['rename', ...pairsOf(input).flatMap(pair => [pair.symbol, pair.replacement]), input.scope ?? ''], cwd)
 }
 
 function fail(message: string, errorCode = 1): ValidationResult {
@@ -90,18 +112,39 @@ function fail(message: string, errorCode = 1): ValidationResult {
 }
 
 export function validateRenameInput(input: RenameInput): ValidationResult {
-  if (!isValidIdentifier(input.symbol)) {
-    return fail(
-      `${REFACTOR_TOOL_NAME}: "${input.symbol}" is not an identifier. This tool renames a single whole-word identifier — use Grep + Patch for anything pattern-shaped.`,
-    )
+  const pairs = pairsOf(input)
+  for (const pair of pairs) {
+    if (!isValidIdentifier(pair.symbol)) {
+      return fail(
+        `${REFACTOR_TOOL_NAME}: "${pair.symbol}" is not an identifier. This tool renames a single whole-word identifier — use Grep + Patch for anything pattern-shaped.`,
+      )
+    }
+    if (!isValidIdentifier(pair.replacement)) {
+      return fail(
+        `${REFACTOR_TOOL_NAME}: "${pair.replacement}" is not a valid identifier.`,
+      )
+    }
+    if (pair.symbol === pair.replacement) {
+      return fail(`${REFACTOR_TOOL_NAME}: symbol and replacement are identical.`)
+    }
   }
-  if (!isValidIdentifier(input.replacement)) {
-    return fail(
-      `${REFACTOR_TOOL_NAME}: "${input.replacement}" is not a valid identifier.`,
-    )
+  // The pairs of a batch are renamed at once, so none may lead into another.
+  const symbols = new Set<string>()
+  const targets = new Map<string, string>()
+  for (const pair of pairs) {
+    if (symbols.has(pair.symbol)) return fail(`${REFACTOR_TOOL_NAME}: "${pair.symbol}" is named twice in \`renames\`.`)
+    symbols.add(pair.symbol)
+    const other = targets.get(pair.replacement)
+    if (other !== undefined) {
+      return fail(`${REFACTOR_TOOL_NAME}: "${other}" and "${pair.symbol}" both become "${pair.replacement}" (the same name).`)
+    }
+    targets.set(pair.replacement, pair.symbol)
   }
-  if (input.symbol === input.replacement) {
-    return fail(`${REFACTOR_TOOL_NAME}: symbol and replacement are identical.`)
+  const chained = pairs.find(pair => symbols.has(pair.replacement))
+  if (chained) {
+    return fail(
+      `${REFACTOR_TOOL_NAME}: "${chained.symbol}" becomes "${chained.replacement}", which another entry renames — a chain or a swap. Rename them in two calls.`,
+    )
   }
   if (input.exclude?.length && !input.sitesToken) {
     return fail(
@@ -110,6 +153,74 @@ export function validateRenameInput(input: RenameInput): ValidationResult {
     )
   }
   return { result: true }
+}
+
+/** Each pair's sites, in one list numbered across the batch, and the pair each site renames. */
+type Discovery = { found: FindSitesResult; pairOf: Map<RenameSite, RenamePair> }
+
+async function discover(input: RenameInput, context: ToolUseContext, cwd: string): Promise<Discovery> {
+  const pairs = pairsOf(input)
+  const founds: FindSitesResult[] = []
+  for (const pair of pairs) {
+    founds.push(
+      await findSites({
+        symbol: pair.symbol,
+        scope: input.scope,
+        cwd,
+        abortSignal: context.abortController.signal,
+        encodingOf: recordedEncoding(context),
+      }),
+    )
+  }
+  if (founds.length === 1) return { found: founds[0]!, pairOf: new Map(founds[0]!.sites.map(site => [site, pairs[0]!])) }
+
+  const pairOf = new Map<RenameSite, RenamePair>()
+  const sites: RenameSite[] = []
+  founds.forEach((found, i) => {
+    for (const site of found.sites) {
+      const numbered = { ...site, id: '' }
+      sites.push(numbered)
+      pairOf.set(numbered, pairs[i]!)
+    }
+  })
+  const files = [...new Set(founds.flatMap(found => found.files))].sort()
+  if (files.length > MAX_FILES || sites.length > MAX_SITES) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: these renames touch ${sites.length} sites in ${files.length} files, over the limit of ${MAX_SITES} in ${MAX_FILES}. Split them into smaller calls, or narrow them with \`scope\`.`,
+    )
+  }
+  const width = Math.max(2, String(sites.length).length)
+  sites.forEach((site, i) => {
+    site.id = `s${String(i + 1).padStart(width, '0')}`
+  })
+  const token = createHash('sha256')
+  for (const found of founds) token.update(`${found.sitesToken}\u0000`)
+  return {
+    found: {
+      sites,
+      files,
+      skippedMasked: founds.reduce((n, found) => n + found.skippedMasked, 0),
+      unreadable: [...new Set(founds.flatMap(found => found.unreadable))],
+      nonUtf8: [...new Set(founds.flatMap(found => found.nonUtf8))],
+      sitesToken: token.digest('hex').slice(0, 12),
+    },
+    pairOf,
+  }
+}
+
+/** A batch's preview: one section per pair, the ids and token the whole batch's. */
+function renderBatchPreview(discovery: Discovery, pairs: readonly RenamePair[]): string {
+  const { found, pairOf } = discovery
+  if (pairs.length === 1) return renderPreview(found, pairs[0]!)
+  const sections = pairs.map(pair =>
+    renderPreview({ ...found, sites: found.sites.filter(site => pairOf.get(site) === pair) }, pair, { sitesTokenLine: false }),
+  )
+  return [
+    `Rename preview — ${pairs.length} identifiers, ${found.sites.length} site(s) across ${found.files.length} file(s), renamed in one write.`,
+    '',
+    ...sections,
+    `sitesToken: ${found.sitesToken} — pass it with \`exclude\` to drop specific sites; it is only valid while the tree is unchanged.`,
+  ].join('\n')
 }
 
 /**
@@ -126,13 +237,7 @@ export async function checkRenamePermissions(
 
   // The whole project, not the directory a Bash `cd` left the shell in.
   const cwd = refactorRoot()
-  const found = await findSites({
-    symbol: input.symbol,
-    scope: input.scope,
-    cwd,
-    abortSignal: context.abortController.signal,
-    encodingOf: recordedEncoding(context),
-  })
+  const { found } = await discover(input, context, cwd)
   const paths = filterExcluded(found.sites, input).map(s => s.absPath)
   const unique = [...new Set(paths)]
 
@@ -167,19 +272,15 @@ export async function runRename(
   messageId: UUID,
 ): Promise<{ output: RenameOutput; newMessages: DiagnosticAttachment[] }> {
   const cwd = refactorRoot()
-  const found = await findSites({
-    symbol: input.symbol,
-    scope: input.scope,
-    cwd,
-    abortSignal: context.abortController.signal,
-    encodingOf: recordedEncoding(context),
-  })
+  const pairs = pairsOf(input)
+  const discovery = await discover(input, context, cwd)
+  const { found, pairOf } = discovery
 
   if (input.mode === 'preview') {
     return {
       output: {
         type: 'preview',
-        text: renderPreview(found, input),
+        text: renderBatchPreview(discovery, pairs),
         siteCount: found.sites.length,
         fileCount: found.files.length,
       },
@@ -211,6 +312,7 @@ export async function runRename(
         type: 'apply',
         symbol: input.symbol,
         replacement: input.replacement,
+        ...(input.pairs && { pairs: input.pairs }),
         files: [],
         siteCount: 0,
         excluded,
@@ -242,7 +344,7 @@ export async function runRename(
   }
   if (unapproved.length > 0) {
     throw new Error(
-      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started matching "${input.symbol}" after this call was approved (${unapproved.join(
+      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started matching ${pairs.map(pair => `"${pair.symbol}"`).join(', ')} after this call was approved (${unapproved.join(
         ', ',
       )}). Nothing was written — run the tool again.`,
     )
@@ -253,7 +355,10 @@ export async function runRename(
   const plan: PlannedFile[] = [...byFile].map(([absPath, fileSites]) => ({
     kind: 'update',
     absPath,
-    edits: fileSites.map(site => ({ offset: site.offset, before: input.symbol, after: input.replacement })),
+    edits: fileSites.map(site => {
+      const pair = pairOf.get(site)!
+      return { offset: site.offset, before: pair.symbol, after: pair.replacement }
+    }),
   }))
   const staged = stagePlan(plan, recordedEncoding(context))
   const fileResults: RenameFileResult[] = staged.map((change, i) => {
@@ -274,6 +379,7 @@ export async function runRename(
       type: 'apply',
       symbol: input.symbol,
       replacement: input.replacement,
+      ...(input.pairs && { pairs: input.pairs }),
       files: fileResults,
       siteCount: sites.length,
       excluded,
@@ -296,7 +402,11 @@ export function summarizeRename(output: RenameOutput): string {
   }
 
   const lines = [
-    `Renamed "${output.symbol}" → "${output.replacement}" at ${output.siteCount} site(s) in ${output.files.length} file(s):`,
+    output.pairs && output.pairs.length > 1
+      ? `Renamed ${output.pairs.length} identifiers at ${output.siteCount} site(s) in ${output.files.length} file(s): ${output.pairs
+          .map(pair => `${pair.symbol} → ${pair.replacement}`)
+          .join(', ')}.`
+      : `Renamed "${output.symbol}" → "${output.replacement}" at ${output.siteCount} site(s) in ${output.files.length} file(s):`,
   ]
   for (const file of output.files) {
     lines.push(`  ${file.relPath}  ${file.sites} site(s)`)

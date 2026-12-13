@@ -379,6 +379,25 @@ describe('several renames in one call', () => {
     expect(text).toContain('6 site(s) in 2 file(s)')
   })
 
+  test('a preview numbers every pair in one list, and exclude drops one site of either', async () => {
+    const renames = [
+      { symbol: 'readForeign', to: 'readHarness' },
+      { symbol: 'setForeign', to: 'setHarness' },
+    ]
+    const preview = await refactor({ operation: 'rename', renames, mode: 'preview' })
+    expect(preview).toContain('2 identifiers, 6 site(s) across 2 file(s)')
+    expect(preview).toContain('"readForeign" → "readHarness"')
+    expect(preview).toContain('"setForeign" → "setHarness"')
+    const ids = [...preview.matchAll(/\bs\d{2}\b/g)].map(m => m[0])
+    expect(new Set(ids).size).toBe(6)
+    // The site of setForeign() in b.ts, the call on its second line.
+    const callId = /(s\d{2})\s+:2\s+setForeign\(\)/.exec(preview)![1]!
+    const sitesToken = /sitesToken: (\w+)/.exec(preview)![1]!
+    expect(preview.match(/sitesToken:/g)).toHaveLength(1)
+    await refactor({ operation: 'rename', renames, exclude: [callId], sitesToken })
+    expect(read('src/b.ts')).toBe("import { readHarness, setHarness } from './a.js'\nsetForeign()\nexport const v = readHarness()\n")
+  })
+
   test('a symbol named twice, a chain, and two names into one are refused', async () => {
     await expect(
       refactor({ operation: 'rename', renames: [{ symbol: 'readForeign', to: 'a' }, { symbol: 'readForeign', to: 'b' }] }),

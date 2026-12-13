@@ -57,6 +57,8 @@ function groupByFileAndSymbol(
 export function renderPreview(
   result: FindSitesResult,
   params: { symbol: string; replacement: string },
+  /** A batch prints one token for all its pairs, after the last section. */
+  options: { sitesTokenLine?: boolean } = {},
 ): string {
   const { sites, skippedMasked, unreadable, nonUtf8, sitesToken, files } = result
 
@@ -122,9 +124,11 @@ export function renderPreview(
       `Skipped ${path} — it is not UTF-8. Read it with \`encoding\` (e.g. windows-1252, shift_jis) to include it in this rename.`,
     )
   }
-  lines.push(
-    `sitesToken: ${sitesToken} — pass it with \`exclude\` to drop specific sites; it is only valid while the tree is unchanged.`,
-  )
+  if (options.sitesTokenLine !== false) {
+    lines.push(
+      `sitesToken: ${sitesToken} — pass it with \`exclude\` to drop specific sites; it is only valid while the tree is unchanged.`,
+    )
+  }
 
   return lines.join('\n')
 }
