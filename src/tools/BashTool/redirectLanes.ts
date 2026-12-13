@@ -69,6 +69,12 @@ import {
  *
  * One note is taken back after the call: the file-reads note on a `cat` whose
  * every file the read credit counted as read (`isReadAdviceMoot`).
+ *
+ * One lane lives outside this table: Refactor's move note, for an `mv`,
+ * `git mv` or `rm` of a file other files import. Counting those importers
+ * means a scan, so it is asynchronous and BashTool runs it beside
+ * `pickBashRedirect` (RefactorTool/advice): a note in advise mode, a refusal
+ * with errorCode 17 in refuse mode, `CLAUDIN_DISABLE_REFACTOR_REDIRECT=1` off.
  */
 
 export type BashRedirectMode = 'advise' | 'refuse' | 'off'

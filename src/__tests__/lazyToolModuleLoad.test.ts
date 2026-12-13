@@ -129,7 +129,7 @@ const CURRENT_BASELINE = [
   'PowerShellTool',
   'REPLTool',
   'ReadMcpResourceTool',
-  'RenameTool',
+  'RefactorTool',
   'ReportFindingsTool',
   'RunTestsTool',
   'ScheduleCronTool',

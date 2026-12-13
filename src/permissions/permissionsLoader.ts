@@ -20,7 +20,7 @@ import type {
   PermissionRuleValue,
 } from 'src/permissions/PermissionRule.js'
 import {
-  permissionRuleValueFromString,
+  permissionRuleValueForBehavior,
   permissionRuleValueToString,
 } from 'src/permissions/permissionRuleParser.js'
 
@@ -105,7 +105,7 @@ function settingsJsonToRules(
         rules.push({
           source,
           ruleBehavior: behavior,
-          ruleValue: permissionRuleValueFromString(ruleString),
+          ruleValue: permissionRuleValueForBehavior(ruleString, behavior),
         })
       }
     }
@@ -184,7 +184,9 @@ export function deletePermissionRuleFromSettings(
   // Normalize raw settings entries via roundtrip parse→serialize so legacy
   // names (e.g. "KillShell") match their canonical form ("TaskStop").
   const normalizeEntry = (raw: string): string =>
-    permissionRuleValueToString(permissionRuleValueFromString(raw))
+    permissionRuleValueToString(
+      permissionRuleValueForBehavior(raw, rule.ruleBehavior),
+    )
 
   if (!behaviorArray.some(raw => normalizeEntry(raw) === ruleString)) {
     return false
@@ -264,7 +266,9 @@ export function addPermissionRulesToSettings(
     // parse→serialize so legacy names match their canonical form.
     const existingRulesSet = new Set(
       existingRules.map(raw =>
-        permissionRuleValueToString(permissionRuleValueFromString(raw)),
+        permissionRuleValueToString(
+          permissionRuleValueForBehavior(raw, ruleBehavior),
+        ),
       ),
     )
     const newRules = ruleStrings.filter(rule => !existingRulesSet.has(rule))

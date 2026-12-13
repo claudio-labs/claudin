@@ -12,7 +12,7 @@ exports[`tool registry — characterization the unconditional tool list matches 
   "Edit",
   "Write",
   "Patch",
-  "Rename",
+  "Refactor",
   "NotebookEdit",
   "WebFetch",
   "TodoWrite",

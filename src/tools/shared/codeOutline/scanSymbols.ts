@@ -110,7 +110,7 @@ export function scanSymbols(source: string, lang: OutlineLang): SymbolEntry[] {
     if (lang === 'dockerfile') return scanDockerfile(source)
     if (lang === 'makefile') return scanMakefile(source)
     // Mask-only languages: string/comment analysis without a symbol scanner.
-    // Rename sites stay exact; they just carry no enclosing symbol.
+    // Refactor's rename sites stay exact; they just carry no enclosing symbol.
     if (lang === 'elixir' || lang === 'powershell') return []
     return scanCLike(source, CLIKE_SPECS[lang], INTERPOLATION[lang] ?? null)
   } catch (e) {

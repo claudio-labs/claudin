@@ -258,7 +258,7 @@ describe('BashTool wiring', () => {
   test('by default the command runs, and advise carries the pointer', async () => {
     const validated = await BashTool.validateInput?.({ command: 'bun test src/a.test.ts' } as never, context)
     expect(validated?.result).toBe(true)
-    const advice = BashTool.advise?.({ command: 'bun test src/b.test.ts' } as never, context)
+    const advice = await BashTool.advise?.({ command: 'bun test src/b.test.ts' } as never, context)
     expect(advice?.suggests).toBe('RunTests')
     expect(advice?.message).toContain('RunTests({"command":"bun test src/b.test.ts"})')
   })
@@ -267,13 +267,13 @@ describe('BashTool wiring', () => {
     process.env.CLAUDIN_BASH_REDIRECT = 'refuse'
     const validated = await BashTool.validateInput?.({ command: 'bun test src/a.test.ts' } as never, context)
     expect(validated).toMatchObject({ result: false, errorCode: 11 })
-    expect(BashTool.advise?.({ command: 'bun test src/b.test.ts' } as never, context)).toBeNull()
+    expect(await BashTool.advise?.({ command: 'bun test src/b.test.ts' } as never, context)).toBeNull()
   })
 
   test('in off mode the command runs and nothing points anywhere', async () => {
     process.env.CLAUDIN_BASH_REDIRECT = 'off'
     const validated = await BashTool.validateInput?.({ command: 'bun test src/a.test.ts' } as never, context)
     expect(validated?.result).toBe(true)
-    expect(BashTool.advise?.({ command: 'bun test src/b.test.ts' } as never, context)).toBeNull()
+    expect(await BashTool.advise?.({ command: 'bun test src/b.test.ts' } as never, context)).toBeNull()
   })
 })

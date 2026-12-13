@@ -35,6 +35,9 @@ const noServerManager = {
   changeFile: async () => {},
   saveFile: async () => {},
   closeFile: async () => {},
+  // Every batch write that moves a file sends it (stagedWrite.ts), and this
+  // mock outlives the file under `bun test`.
+  notifyDidRenameFiles: async () => {},
   ensureServerStarted: async () => undefined,
   getServerForFile: () => undefined,
   getAllServers: () => new Map(),

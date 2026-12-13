@@ -64,7 +64,7 @@ const RE_PY_PREFIX_CHAR = /[rRbBuU]/
  *
  * The outline scanner never asks for this. For finding *declarations* a literal
  * is opaque, and that opacity is a feature: a `function` inside a string cannot
- * mint a phantom symbol. Callers that resolve *references* — the Rename tool —
+ * mint a phantom symbol. Callers that resolve *references* — Refactor's rename —
  * need the opposite, because `"${cfg(x)}"` is a real call site, and masking it
  * skips the rename and leaves a half-edited file behind with no warning.
  *

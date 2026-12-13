@@ -551,7 +551,12 @@ describe('overview', () => {
     expect(o.subCalls).toBe(1)
     expect(o.byTool[0]).toEqual(['Read', { n: 2, chars: 2052, errors: 0, sub: 1 }])
     expect(o.byTool.find(([tool]) => tool === 'Bash')?.[1]).toEqual({ n: 1, chars: 11, errors: 1, sub: 0 })
-    expect(o.symbolTools).toEqual({ Rename: 1, LSP: 1 })
+    expect(o.symbolTools).toEqual({ Refactor: 1, LSP: 1 })
+  })
+
+  test('the refactor tool is counted under both of its wire names', () => {
+    const o = overview([call('Rename', { symbol: 'a' }, 'ok'), call('Refactor', { operation: 'move' }, 'ok')])
+    expect(o.symbolTools.Refactor).toBe(2)
   })
 
   test('printOverview, printWait and printSymbols render their sections', () => {
@@ -577,7 +582,7 @@ describe('overview', () => {
       '  CI polls (gh pr|run): 1 timed out=1',
       '  timeout_s asked: 60:1',
       '\n== Symbols surface ==',
-      '  Read outline (explicit)=1  Read auto-outline=0  Read symbol=1  Grep symbols (explicit)=1  Grep auto-pivot=0  Rename=1  LSP=1',
+      '  Read outline (explicit)=1  Read auto-outline=0  Read symbol=1  Grep symbols (explicit)=1  Grep auto-pivot=0  Refactor=1  LSP=1',
     ])
   })
 

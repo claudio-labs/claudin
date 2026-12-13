@@ -145,6 +145,8 @@ function isDeferredCallFormsEnabled(): boolean {
 
 /** What separates a deferred tool's name from its call form in the listing. */
 const CALL_FORM_SEPARATOR = ' — call directly: '
+/** What separates two call forms of one tool. */
+const CALL_FORMS_JOINER = ' · '
 
 /** Whether the listing shows this tool with a call form, so calling it needs no load. */
 export function hasListedCallForm(tool: Tool): boolean {
@@ -159,7 +161,9 @@ export function hasListedCallForm(tool: Tool): boolean {
  * input comes from a server, not from this repository.
  */
 export function formatDeferredToolLine(tool: Tool): string {
-  return hasListedCallForm(tool) ? `${tool.name}${CALL_FORM_SEPARATOR}${tool.callForm}` : tool.name
+  if (!hasListedCallForm(tool)) return tool.name
+  const forms = typeof tool.callForm === 'string' ? tool.callForm : tool.callForm!.join(CALL_FORMS_JOINER)
+  return `${tool.name}${CALL_FORM_SEPARATOR}${forms}`
 }
 
 const DEFERRED_HEADER =

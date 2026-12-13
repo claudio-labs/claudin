@@ -355,24 +355,91 @@ describe('write collapse', () => {
     ])
   })
 
-  test('Rename preview keeps its own block, apply collapses', () => {
+  test('Refactor preview keeps its own block, apply collapses', () => {
     const preview = collapse([
-      toolUse('n1', 'Rename', { symbol: 'a', replacement: 'b', mode: 'preview' }),
+      toolUse('n1', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'preview' }),
       toolResult('n1', { type: 'preview', siteCount: 3, fileCount: 2 }),
     ])
     expect(preview.map(m => m.type)).toEqual(['assistant', 'user'])
 
     const group = onlyGroup([
-      toolUse('n2', 'Rename', { symbol: 'a', replacement: 'b', mode: 'apply' }),
+      toolUse('n2', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
       toolResult('n2', {
         type: 'apply',
         files: [{ absPath: '/repo/x.ts', additions: 3, deletions: 3 }],
       }),
     ])
-    // 'S', not 'R': Rename rewrites a symbol inside files that keep their path,
+    // 'S', not 'R': a rename rewrites a symbol inside files that keep their path,
     // so the summary says "renamed" while the ⎿ row still reads as a modify.
     expect(group.writeFileStats).toEqual([
       { path: '/repo/x.ts', kind: 'S', additions: 3, deletions: 3 },
+    ])
+  })
+
+  test('a Refactor move collapses as Patch does: R for the moved file, A, M', () => {
+    const group = onlyGroup([
+      toolUse('m1', 'Refactor', { operation: 'move', from: 'src/a.ts', to: 'src/b.ts' }),
+      toolResult('m1', {
+        type: 'move',
+        files: [
+          { absPath: '/repo/src/a.ts', movePath: '/repo/src/b.ts', type: 'move', additions: 0, deletions: 0 },
+          { absPath: '/repo/src/mod.rs', type: 'add', additions: 1, deletions: 0 },
+          { absPath: '/repo/src/main.ts', type: 'update', additions: 1, deletions: 1 },
+        ],
+      }),
+    ])
+    expect(group.writeFileStats).toEqual([
+      { path: '/repo/src/b.ts', kind: 'R', additions: 0, deletions: 0 },
+      { path: '/repo/src/mod.rs', kind: 'A', additions: 1, deletions: 0 },
+      { path: '/repo/src/main.ts', kind: 'M', additions: 1, deletions: 1 },
+    ])
+  })
+
+  test('a running Refactor move names its paths, as a running Patch does', () => {
+    // Input only, no result yet: absolute paths name the rows before the call
+    // ends; relative ones resolve at run time, so they wait for the result.
+    const file = onlyGroup([toolUse('m2', 'Refactor', { operation: 'move', from: '/repo/src/a.ts', to: '/repo/lib/' })])
+    expect(file.writeFileStats).toEqual([{ path: '/repo/lib/a.ts', kind: 'R', additions: 0, deletions: 0 }])
+    const decl = onlyGroup([
+      toolUse('m3', 'Refactor', { operation: 'move', symbol: 'f', from: '/repo/src/a.ts', to: '/repo/src/f.ts' }),
+    ])
+    expect(decl.writeFileStats).toEqual([
+      { path: '/repo/src/a.ts', kind: 'M', additions: 0, deletions: 0 },
+      { path: '/repo/src/f.ts', kind: 'M', additions: 0, deletions: 0 },
+    ])
+    const relative = onlyGroup([toolUse('m4', 'Refactor', { operation: 'move', from: 'src/a.ts', to: 'src/b.ts' })])
+    expect(relative.writeFileStats ?? []).toEqual([])
+  })
+
+  test('a running Refactor batch names every entry, a split its source and each sibling', () => {
+    const files = onlyGroup([
+      toolUse('m5', 'Refactor', {
+        operation: 'move',
+        moves: [
+          { from: '/repo/src/a.ts', to: '/repo/lib/' },
+          { from: '/repo/src/b.ts', to: '/repo/lib/b2.ts' },
+          { from: '/repo/src/c.ts' },
+        ],
+      }),
+    ])
+    expect(files.writeFileStats).toEqual([
+      { path: '/repo/lib/a.ts', kind: 'R', additions: 0, deletions: 0 },
+      { path: '/repo/lib/b2.ts', kind: 'R', additions: 0, deletions: 0 },
+    ])
+    const split = onlyGroup([
+      toolUse('m6', 'Refactor', {
+        operation: 'move',
+        from: '/repo/src/a.ts',
+        moves: [
+          { symbol: 'f', to: '/repo/src/a/f.ts' },
+          { symbol: 'g', to: '/repo/src/a/g.ts' },
+        ],
+      }),
+    ])
+    expect(split.writeFileStats).toEqual([
+      { path: '/repo/src/a.ts', kind: 'M', additions: 0, deletions: 0 },
+      { path: '/repo/src/a/f.ts', kind: 'M', additions: 0, deletions: 0 },
+      { path: '/repo/src/a/g.ts', kind: 'M', additions: 0, deletions: 0 },
     ])
   })
 
@@ -577,9 +644,9 @@ describe('the ⎿ line follows the latest operation', () => {
   })
 
   test('a write the input cannot name gets the line from its result', () => {
-    // Rename lists its files only in the result.
+    // A rename lists its files only in the result.
     const group = onlyGroup([
-      toolUse('n1', 'Rename', { symbol: 'a', replacement: 'b', mode: 'apply' }),
+      toolUse('n1', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
       toolResult('n1', {
         type: 'apply',
         files: [
@@ -983,12 +1050,12 @@ describe('summarizeRecentActivities — write counting', () => {
   })
 
   test('a write whose files are unknowable still counts as one', () => {
-    // Rename carries the symbol, not the files — they arrive with the result,
+    // A rename carries the symbol, not the files — they arrive with the result,
     // which this side never sees. Counting zero would erase it from the line.
     expect(
       summarizeRecentActivities([
         { toolName: 'Read', input: {}, isRead: true },
-        write('Rename', { symbol: 'a', replacement: 'b', mode: 'apply' }),
+        write('Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
       ]),
     ).toBe('Editing 1 file, reading 1 file…')
   })

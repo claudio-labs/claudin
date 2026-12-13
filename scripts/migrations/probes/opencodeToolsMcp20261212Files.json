@@ -19,7 +19,7 @@
     "src/shared/fs/lineEndings.test.ts",
     "src/agent/attachments/changedFile.test.ts",
     "src/tools/FileReadTool/encoding.test.ts",
-    "src/tools/RenameTool/RenameTool.test.ts"
+    "src/tools/RefactorTool/rename/rename.test.ts"
   ],
   "source": "src/shared/fs/fileRead.ts",
   "probes": [
@@ -173,9 +173,9 @@
     {
       "name": "F4 Patch does not stage the raw text",
       "comment": "Patch's mixed-ending red goes back to the majority rewrite",
-      "source": "src/tools/ApplyPatchTool/applyPatch.ts",
-      "find": "      newContent: text,\n      encoding: current.encoding,\n      endings: current.endings,\n      rawOld: current.raw,\n",
-      "replace": "      newContent: text,\n      encoding: current.encoding,\n      endings: current.endings,\n"
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "find": "    newContent,\n    encoding: current.encoding,\n    endings: current.endings,\n    rawOld: current.raw,\n",
+      "replace": "    newContent,\n    encoding: current.encoding,\n    endings: current.endings,\n"
     },
     {
       "name": "F5 Patch always ends the file with a newline",
@@ -257,7 +257,7 @@
     {
       "name": "R7 a file that is not UTF-8 is reported as unreadable",
       "comment": "the summary and preview say Could not read, and logError fires",
-      "source": "src/tools/RenameTool/findSites.ts",
+      "source": "src/tools/RefactorTool/rename/findSites.ts",
       "find": "      if (e instanceof NonUtf8FileError) {\n",
       "replace": "      if (false) {\n"
     },

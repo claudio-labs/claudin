@@ -1,6 +1,6 @@
 import type { UUID } from 'crypto'
 import type { StructuredPatchHunk } from 'diff'
-import { isAbsolute, resolve } from 'path'
+import { basename, isAbsolute, join, resolve } from 'path'
 import { findToolByName, type Tools } from 'src/tools/Tool.js'
 import { isResubmitSentinel, parsePatch } from 'src/tools/ApplyPatchTool/patchFormat.js'
 import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
@@ -15,7 +15,7 @@ import {
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
-import { RENAME_TOOL_NAME } from 'src/tools/RenameTool/prompt.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { getReplPrimitiveTools } from 'src/tools/REPLTool/primitiveTools.js'
 import {
   type BranchAction,
@@ -77,7 +77,7 @@ export type SearchOrReadResult = {
   mcpServerName?: string
   /** A shell-lane call (see SHELL_LANES) that is NOT a search/read (under fullscreen mode) */
   isShell?: boolean
-  /** True for Write/Edit/Patch/Rename outside the memory dir */
+  /** True for Write/Edit/Patch/Refactor outside the memory dir */
   isWrite: boolean
 }
 
@@ -189,6 +189,9 @@ function isWriteCollapseEnabled(toolName: string): boolean {
 // on it — an unparsable envelope caches its empty result too.
 const APPLY_PATCH_TARGETS = new WeakMap<object, WriteTarget[]>()
 
+/** A Refactor `to` naming a directory to move into, as `mv` reads it. */
+const TRAILING_SEPARATOR_RE = /[/\\]$/
+
 /**
  * A path we can name before the result arrives. Only an absolute one: a
  * relative path is resolved against the cwd at EXECUTION time, and this runs at
@@ -263,11 +266,11 @@ function getApplyPatchTargets(toolInput: unknown): WriteTarget[] | null {
  * have arrived yet.
  *
  * Three states, and the difference matters: `null` = not a collapsible write,
- * so the message keeps its own block — that covers `Rename` in preview mode
+ * so the message keeps its own block — that covers `Refactor` in preview mode
  * (it writes nothing) and a write whose input is still streaming, which would
  * otherwise be absorbed into a group that cannot name it and so would vanish
  * from the transcript until its JSON finished parsing. An empty array =
- * collapsible, files not knowable yet (Rename apply lists them only in its
+ * collapsible, files not knowable yet (a Refactor rename lists them only in its
  * result); a non-empty one = the files, for the rows shown while it runs.
  */
 function getWriteTargets(
@@ -288,13 +291,30 @@ function getWriteTargets(
     }
     case APPLY_PATCH_TOOL_NAME:
       return getApplyPatchTargets(toolInput)
-    case RENAME_TOOL_NAME: {
-      const mode = (toolInput as { mode?: string } | undefined)?.mode
-      if (mode === 'preview') {
+    case REFACTOR_TOOL_NAME: {
+      type MoveFields = { symbol?: string; from?: string; to?: string }
+      const input = (toolInput ?? {}) as MoveFields & { mode?: string; operation?: string; moves?: unknown }
+      if (input.mode === 'preview') {
         return null
       }
-      // The input carries the symbol, not the files — they arrive with the result.
-      return []
+      // A move names where it lands, as a Patch's `Move to` does; a rename's
+      // files, and the importers either rewrites, arrive with the result.
+      if (input.operation !== 'move') return []
+      // A batch lists each entry; one still streaming has no `to` yet.
+      const entries: MoveFields[] = Array.isArray(input.moves) ? (input.moves as MoveFields[]) : [input]
+      return entries.flatMap((entry): WriteTarget[] => {
+        if (typeof entry?.to !== 'string') return []
+        const from = entry.from ?? input.from
+        if (entry.symbol !== undefined) {
+          return [from, entry.to].flatMap(raw => {
+            const path = typeof raw === 'string' ? stableAbsolutePath(raw) : null
+            return path ? [{ path, kind: 'M' as const }] : []
+          })
+        }
+        const into = TRAILING_SEPARATOR_RE.test(entry.to) && typeof from === 'string'
+        const path = stableAbsolutePath(into ? join(entry.to, basename(from!)) : entry.to)
+        return path ? [{ path, kind: 'R' }] : []
+      })
     }
     default:
       return null
@@ -958,7 +978,7 @@ function recordWriteFile(
 /**
  * Pull the per-file line counts out of a write tool's result. Each tool reports
  * them differently: Edit/Write carry a `structuredPatch`, Patch and
- * Rename already ship `additions`/`deletions` per file.
+ * Refactor already ship `additions`/`deletions` per file.
  */
 function applyWriteResult(
   group: GroupAccumulator,
@@ -1040,21 +1060,24 @@ function applyWriteResult(
       }
       break
     }
-    case RENAME_TOOL_NAME: {
+    case REFACTOR_TOOL_NAME: {
       const out = result as {
         type?: string
-        files?: { absPath?: string; additions?: number; deletions?: number }[]
+        files?: { absPath?: string; movePath?: string; type?: string; additions?: number; deletions?: number }[]
       }
       // A preview never reaches here (it isn't collapsible), but the union also
-      // covers it — only an apply has files on disk.
-      if (out.type !== 'apply') break
+      // covers it — only an apply or a move has files on disk.
+      if (out.type !== 'apply' && out.type !== 'move' && out.type !== 'declarations') break
       for (const file of out.files ?? []) {
-        if (!file.absPath) continue
-        // 'S', not 'R': the tool renames a symbol, so every file it touches is
-        // modified in place. 'R' is for a file that changed path, which only
-        // Patch's `Move to:` produces. Both read as "renamed" in the
-        // summary; only the ⎿ rows distinguish them.
-        recordWriteFile(group, file.absPath, 'S', {
+        const path = file.movePath ?? file.absPath
+        if (!path) continue
+        // A rename modifies every file in place: 'S'. A move reads as Patch's
+        // does — 'R' for the file that changed path, 'A' for one it created,
+        // 'M' for each importer rewritten. 'S' and 'R' both read as "renamed"
+        // in the summary; only the ⎿ rows distinguish them.
+        const kind: WriteKind =
+          out.type === 'apply' ? 'S' : file.type === 'move' ? 'R' : file.type === 'add' ? 'A' : 'M'
+        recordWriteFile(group, path, kind, {
           additions: file.additions ?? 0,
           deletions: file.deletions ?? 0,
         })
@@ -1142,7 +1165,7 @@ type GroupAccumulator = {
   mcpServerNames?: Set<string>
   // Shell commands that aren't search/read (tracked separately for "Ran N shell commands")
   bashCount?: number
-  // Files written by Write/Edit/Patch/Rename, in first-touch order (Map
+  // Files written by Write/Edit/Patch/Refactor, in first-touch order (Map
   // preserves insertion order, which is what the ⎿ list renders).
   writeFiles: Map<string, { kind: WriteKind; additions: number; deletions: number }>
   // Write tool_use_id → tool name, so the tool_result can be read with the
@@ -1334,8 +1357,8 @@ export function collapseReadSearchGroups(
       } else if (toolInfo.isWrite) {
         // Files come from the input so the row appears while the write runs;
         // the line counts arrive with the result. The ⎿ line follows the last
-        // file written; one the input cannot name (Rename, a relative path)
-        // is named by its result.
+        // file written; one the input cannot name (a Refactor rename, a
+        // relative path) is named by its result.
         currentGroup.latestIsWrite = true
         currentGroup.latestWritePath = undefined
         for (const target of getWriteTargetsFromMessage(msg, toolInfo.name)) {
@@ -1597,7 +1620,7 @@ export function getSearchReadSummaryText(
  * A sub-agent's progress line and the collapsed badge describe the same work, so
  * they have to agree: two Edits of one file are one file, and one Patch
  * over five files is five. A write whose files are not knowable from its input
- * (Rename lists them only in its result) counts as one, because it did touch
+ * (a Refactor rename lists them only in its result) counts as one, because it did touch
  * something and reporting zero would erase it from the line.
  *
  * Unlike the badge, this cannot drop a write whose result came back an error:

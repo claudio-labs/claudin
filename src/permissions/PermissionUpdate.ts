@@ -19,7 +19,7 @@ import type {
   PermissionUpdateDestination,
 } from 'src/permissions/PermissionUpdateSchema.js'
 import {
-  permissionRuleValueFromString,
+  permissionRuleValueForBehavior,
   permissionRuleValueToString,
 } from 'src/permissions/permissionRuleParser.js'
 import { addPermissionRulesToSettings } from 'src/permissions/permissionsLoader.js'
@@ -282,7 +282,7 @@ export function persistPermissionUpdate(update: PermissionUpdate): void {
       )
       const filteredRules = existingRules.filter(rule => {
         const normalized = permissionRuleValueToString(
-          permissionRuleValueFromString(rule),
+          permissionRuleValueForBehavior(rule, update.behavior),
         )
         return !rulesToRemove.has(normalized)
       })

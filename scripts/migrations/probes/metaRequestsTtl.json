@@ -13,7 +13,7 @@
   "probes": [
     {
       "name": "call forms: the line drops the form",
-      "find": "  return hasListedCallForm(tool) ? `${tool.name}${CALL_FORM_SEPARATOR}${tool.callForm}` : tool.name\n",
+      "find": "  return `${tool.name}${CALL_FORM_SEPARATOR}${forms}`\n",
       "replace": "  return tool.name\n"
     },
     {

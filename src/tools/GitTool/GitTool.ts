@@ -1,10 +1,13 @@
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { z } from 'zod/v4'
 import { isAbsolute } from 'path'
-import { buildTool, type ToolCallProgress, type ToolDef } from 'src/tools/Tool.js'
+import { buildTool, findToolByName, type ToolCallProgress, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
+import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { gitMoveAdvice } from 'src/tools/RefactorTool/advice/index.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { isReadOnlyGitBatch, parseGitCommand } from 'src/tools/GitTool/grammar.js'
 import { checkGitBatchPermission } from 'src/tools/GitTool/permissions.js'
 import { DESCRIPTION, GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
@@ -212,6 +215,17 @@ export const GitTool = buildTool({
   },
   async checkPermissions(input, context) {
     return checkGitBatchPermission(input, context)
+  },
+  advise(input, context) {
+    // A `git mv`/`git rm` of a file others import: the Refactor call that
+    // fixes them. Only in the session's checkout, where Refactor works; with
+    // `cwd` naming another one, the call it suggests would resolve elsewhere.
+    if (input.cwd !== undefined) return null
+    return gitMoveAdvice(input.commands, getCwd(), {
+      root: getSessionRootCwd(),
+      hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
+      abortSignal: context?.abortController?.signal,
+    })
   },
   renderToolUseMessage,
   renderToolUseErrorMessage,

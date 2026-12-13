@@ -1,5 +1,5 @@
 // Transactional multi-file write, shared by every tool that rewrites a batch of
-// files in one shot (Patch, Rename).
+// files in one shot (Patch, Refactor).
 //
 // The contract: callers stage every change in memory FIRST — so a failure to
 // build any of them writes nothing — then hand the staged list here.
@@ -11,7 +11,7 @@
 // `bun test`.
 
 import type { UUID } from 'crypto'
-import { dirname } from 'path'
+import { dirname, join } from 'path'
 import type { StructuredPatchHunk } from 'diff'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
@@ -23,12 +23,14 @@ import {
 import { forgetDiagnosticsForEditedFile } from 'src/platform/lsp/LSPDiagnosticRegistry.js'
 import { getLspServerManager } from 'src/platform/lsp/manager.js'
 import { notifyVscodeFileUpdated } from 'src/mcp/vscodeSdkMcp.js'
+import { findMemoryDir, getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
 import { checkMemoryFileFormat } from 'src/memory/memdir/memoryFormatGuard.js'
+import { isTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged, getPatchFromContents } from 'src/vcs/git/diff.js'
 import { countAddDel } from 'src/vcs/git/diffStat.js'
-import { AbortError, isENOENT } from 'src/shared/errors.js'
+import { AbortError, isENOENT, isMissingPath } from 'src/shared/errors.js'
 import {
   getFileModificationTime,
   writeFileSyncAndFlush,
@@ -62,6 +64,12 @@ export type StagedChange = {
   movePath?: string
   /** A move with no edit: the file is renamed, its bytes never read as text. */
   rename?: true
+  /**
+   * A path renamed as it is and never read: a symlink, a `.git`, an empty or
+   * gitignored directory, a gitignored file. Not text, so no read-state, file
+   * history or LSP; always with `rename`.
+   */
+  asIs?: true
   // null when the file did not exist before (an `add`).
   oldContent: string | null
   // '' for a delete.
@@ -94,6 +102,13 @@ export type CommitStagedOptions = {
    * author), so a later hand-edit is forced to Read first.
    */
   markReadStatePartial?: boolean
+  /**
+   * Give no `readFileState` entry to a file the model had none for (under its
+   * path, or under a move's source). The changed-files watcher diffs every
+   * entry whose file later changes on disk: a mechanical rewrite of files the
+   * model never read made each later change to one of them a snippet.
+   */
+  onlyFilesAlreadyRead?: boolean
 }
 
 export type FileForStaging = {
@@ -152,7 +167,37 @@ function writesNoText(change: StagedChange): boolean {
   return change.type === 'delete' || change.rename === true
 }
 
-// Re-exported so Patch/Rename keep importing it from here; the body moved
+/** Whether `path` names anything, a dangling symlink included. */
+function lexists(path: string): boolean {
+  try {
+    getFsImplementation().lstatSync(path)
+    return true
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
+    return false
+  }
+}
+
+/**
+ * Two names of one file: a case-only rename on a case-insensitive disk (APFS,
+ * NTFS) moves `Foo.ts` to `foo.ts`, and both stat as one inode. An id past
+ * 2^53 (a 64-bit NTFS file id) loses its low bits as a number, so two files
+ * could pass for one: such a pair reads as two, which refuses the move rather
+ * than overwrite.
+ */
+function isSameFile(a: string, b: string): boolean {
+  const fs = getFsImplementation()
+  try {
+    const sa = fs.statSync(a)
+    const sb = fs.statSync(b)
+    return Number.isSafeInteger(sa.ino) && sa.ino === sb.ino && sa.dev === sb.dev
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
+    return false
+  }
+}
+
+// Re-exported so Patch/Refactor keep importing it from here; the body moved
 // to utils/diffStat.js so the TUI collapse path can count without pulling this
 // module's LSP/MCP/team-memory graph in.
 export { countAddDel }
@@ -203,6 +248,7 @@ export function stageContentReplacement(
 /** True when the on-disk content no longer matches what we staged. */
 export function isUnexpectedlyModified(change: StagedChange): boolean {
   const fs = getFsImplementation()
+  if (change.asIs) return !lexists(change.absPath) || lexists(change.movePath!)
   if (change.oldContent === null) {
     // An add: the file must still not exist.
     return fs.existsSync(change.absPath)
@@ -214,7 +260,8 @@ export function isUnexpectedlyModified(change: StagedChange): boolean {
   if (
     change.type === 'move' &&
     change.movePath &&
-    fs.existsSync(change.movePath)
+    fs.existsSync(change.movePath) &&
+    !isSameFile(change.absPath, change.movePath)
   ) {
     return true
   }
@@ -224,6 +271,133 @@ export function isUnexpectedlyModified(change: StagedChange): boolean {
     ? readFileAsIs(change.absPath)
     : readFileForStaging(change.absPath, change.encoding)
   return !current.fileExists || current.content !== change.oldContent
+}
+
+/**
+ * Stages a new file. The guards Patch runs on an Add run here too: a secret
+ * bound for tracked team memory, or a memory file missing what its place
+ * requires, refuses the batch before anything is written.
+ */
+export function stageAdd(absPath: string, newContent: string): StagedChange {
+  const secretError = checkTeamMemSecrets(absPath, newContent)
+  if (secretError) throw new Error(secretError)
+  const formatError = checkMemoryFileFormat(absPath, newContent)
+  if (formatError) throw new Error(formatError)
+  const structuredPatch = getPatchFromContents({ filePath: absPath, oldContent: '', newContent })
+  return {
+    type: 'add',
+    absPath,
+    oldContent: null,
+    newContent,
+    encoding: 'utf8',
+    endings: 'LF',
+    ...countAddDel(structuredPatch),
+    structuredPatch,
+  }
+}
+
+/**
+ * Stages a move. With no `newContent` the bytes go as they are (`rename`), a
+ * binary included; with it, `base` is the read the new text was derived from,
+ * which the commit-time check compares the disk against — as in
+ * stageContentReplacement.
+ */
+export function stageMove(
+  absPath: string,
+  movePath: string,
+  edited?: { base: FileForStaging; newContent: string },
+): StagedChange {
+  const current = edited?.base ?? readFileAsIs(absPath)
+  if (!current.fileExists) {
+    throw new Error(`${absPath} no longer exists.`)
+  }
+  // Where it lands is judged like any write: a file moved into team memory
+  // with a secret in it, or into a memory dir without its frontmatter, is
+  // refused whether or not the move edits it.
+  const landing = edited?.newContent ?? current.content
+  const secretError = checkTeamMemSecrets(movePath, landing)
+  if (secretError) throw new Error(secretError)
+  const formatError = checkMemoryFileFormat(movePath, landing)
+  if (formatError) throw new Error(formatError)
+  if (!edited) {
+    return {
+      type: 'move',
+      absPath,
+      movePath,
+      rename: true,
+      oldContent: current.content,
+      newContent: current.content,
+      encoding: current.encoding,
+      endings: current.endings,
+      rawOld: current.raw,
+      additions: 0,
+      deletions: 0,
+      structuredPatch: [],
+    }
+  }
+  const structuredPatch = getPatchFromContents({
+    filePath: absPath,
+    oldContent: current.content,
+    newContent: edited.newContent,
+  })
+  return {
+    type: 'move',
+    absPath,
+    movePath,
+    oldContent: current.content,
+    newContent: edited.newContent,
+    encoding: current.encoding,
+    endings: current.endings,
+    rawOld: current.raw,
+    ...countAddDel(structuredPatch),
+    structuredPatch,
+  }
+}
+
+/**
+ * Why a path moved as it is cannot land at `movePath`, or null. Nothing is
+ * read unless it lands in a memory directory, where the guards stageMove runs
+ * judge it too: a gitignored notes file with a token, carried along by a
+ * directory move, reached tracked team memory unread. A link is refused
+ * there, since what it points at is not checked.
+ */
+function asIsLandingError(absPath: string, movePath: string): string | null {
+  if (!isTeamMemPath(movePath) && findMemoryDir(getMemoryDirs(), movePath) === null) return null
+  const fs = getFsImplementation()
+  const stat = fs.lstatSync(absPath)
+  if (stat.isSymbolicLink()) {
+    return `Cannot move the link ${absPath} into a memory directory: what it points at is not checked, and team memory is shared with every collaborator.`
+  }
+  if (stat.isDirectory()) {
+    for (const name of fs.readdirStringSync(absPath)) {
+      const error = asIsLandingError(join(absPath, name), join(movePath, name))
+      if (error) return error
+    }
+    return null
+  }
+  const { content } = readFileAsIs(absPath)
+  return checkTeamMemSecrets(movePath, content) ?? checkMemoryFileFormat(movePath, content)
+}
+
+/** Stages a path renamed as it is (StagedChange.asIs): nothing is read, unless it lands in memory (asIsLandingError). */
+export function stageAsIs(absPath: string, movePath: string): StagedChange {
+  if (!lexists(absPath)) throw new Error(`${absPath} no longer exists.`)
+  const landing = asIsLandingError(absPath, movePath)
+  if (landing) throw new Error(landing)
+  return {
+    type: 'move',
+    absPath,
+    movePath,
+    rename: true,
+    asIs: true,
+    oldContent: '',
+    newContent: '',
+    encoding: 'utf8',
+    endings: 'LF',
+    additions: 0,
+    deletions: 0,
+    structuredPatch: [],
+  }
 }
 
 export function writeChange(change: StagedChange): void {
@@ -244,6 +418,13 @@ export function writeChange(change: StagedChange): void {
       fs.mkdirSync(dirname(change.movePath!))
       if (change.rename) {
         fs.renameSync(change.absPath, change.movePath!)
+        break
+      }
+      // One file under two names: writing the new name and unlinking the old
+      // would delete it. Rename first, then write.
+      if (isSameFile(change.absPath, change.movePath!)) {
+        fs.renameSync(change.absPath, change.movePath!)
+        writeTextContent(change.movePath!, change.newContent, change.encoding, change.endings, change.rawOld)
         break
       }
       writeTextContent(
@@ -299,7 +480,14 @@ export function rollbackChange(change: StagedChange): void {
         break
       case 'move':
         if (change.rename) {
-          if (change.movePath && fs.existsSync(change.movePath)) fs.renameSync(change.movePath, change.absPath)
+          if (change.movePath && lexists(change.movePath)) fs.renameSync(change.movePath, change.absPath)
+          break
+        }
+        if (change.movePath && isSameFile(change.absPath, change.movePath)) {
+          if (change.oldContent !== null) {
+            writeTextContent(change.movePath, change.oldContent, change.encoding, change.endings, change.rawOld)
+          }
+          fs.renameSync(change.movePath, change.absPath)
           break
         }
         if (change.oldContent !== null) {
@@ -321,6 +509,29 @@ export function rollbackChange(change: StagedChange): void {
   }
 }
 
+/** The ancestors of `dir` that do not exist yet, deepest first: what a write there creates. */
+function missingDirs(dir: string): string[] {
+  const fs = getFsImplementation()
+  const missing: string[] = []
+  for (let at = dir; !fs.existsSync(at); at = dirname(at)) {
+    missing.push(at)
+    if (dirname(at) === at) break
+  }
+  return missing
+}
+
+/** After a rollback: the directories the batch created, deepest first, each only if left empty. */
+function removeCreatedDirs(dirs: readonly string[]): void {
+  const fs = getFsImplementation()
+  for (const dir of [...new Set(dirs)].sort((a, b) => b.length - a.length)) {
+    try {
+      if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir)
+    } catch (e) {
+      if (!isENOENT(e)) logError(e)
+    }
+  }
+}
+
 function notifyLsp(target: string, content: string): void {
   const lspManager = getLspServerManager()
   if (!lspManager) return
@@ -331,6 +542,29 @@ function notifyLsp(target: string, content: string): void {
   })
   lspManager.saveFile(target).catch((err: Error) => {
     logForDebugging(`LSP: saveFile failed for ${target}: ${err.message}`)
+    logError(err)
+  })
+}
+
+/** The rename pairs a committed batch sends to the language server. */
+export function lspRenamesOf(committed: readonly StagedChange[]): { oldPath: string; newPath: string }[] {
+  return committed.flatMap(change =>
+    change.type === 'move' && change.movePath && !change.asIs ? [{ oldPath: change.absPath, newPath: change.movePath }] : [],
+  )
+}
+
+/**
+ * workspace/didRenameFiles for every committed move, once per batch: the
+ * boundary every batch write crosses (Patch's `*** Move to:`, Refactor), so a
+ * language server stops answering at the old path whichever tool moved it.
+ */
+function notifyLspRenames(committed: readonly StagedChange[]): void {
+  const renames = lspRenamesOf(committed)
+  if (renames.length === 0) return
+  const lspManager = getLspServerManager()
+  if (!lspManager) return
+  lspManager.notifyDidRenameFiles(renames).catch((err: Error) => {
+    logForDebugging(`LSP: notifyDidRenameFiles failed: ${err.message}`)
     logError(err)
   })
 }
@@ -352,6 +586,7 @@ export async function commitStagedChanges(
 
   assertEncodable(staged)
   const committed: StagedChange[] = []
+  const createdDirs: string[] = []
   try {
     for (const change of staged) {
       if (abortController.signal.aborted) {
@@ -363,15 +598,13 @@ export async function commitStagedChanges(
       }
 
       const historyTargets =
-        change.type === 'move'
-          ? [change.absPath, change.movePath!]
-          : [change.absPath]
+        change.asIs ? [] : change.type === 'move' ? [change.absPath, change.movePath!] : [change.absPath]
       if (fileHistoryEnabled()) {
         for (const t of historyTargets) {
           await fileHistoryTrackEdit(updateFileHistoryState, t, messageId)
         }
       }
-      await diagnosticTracker.beforeFileEditedCompat(change.absPath)
+      if (!change.asIs) await diagnosticTracker.beforeFileEditedCompat(change.absPath)
 
       // Record the change as in-flight BEFORE touching the filesystem. A move
       // writes the destination and then unlinks the source; if that unlink
@@ -382,17 +615,23 @@ export async function commitStagedChanges(
       // change (its existsSync/oldContent guards), so tracking intent first
       // makes a partial write fully reversible.
       committed.push(change)
+      if (change.type !== 'delete') {
+        createdDirs.push(...missingDirs(dirname(change.type === 'move' ? change.movePath! : change.absPath)))
+      }
       writeChange(change)
     }
   } catch (e) {
     for (let i = committed.length - 1; i >= 0; i--) {
       rollbackChange(committed[i])
     }
+    removeCreatedDirs(createdDirs)
     throw e
   }
 
+  notifyLspRenames(committed)
   const newMessages: DiagnosticAttachment[] = []
   for (const change of committed) {
+    if (change.asIs) continue
     countLinesChanged(
       change.structuredPatch,
       change.type === 'add' ? change.newContent : undefined,
@@ -410,19 +649,22 @@ export async function commitStagedChanges(
     }
 
     const target = change.type === 'move' ? change.movePath! : change.absPath
+    const wasRead = readFileState.has(change.absPath) || readFileState.has(target)
     if (change.type === 'move') {
       readFileState.delete(change.absPath)
     }
-    readFileState.set(target, {
-      content: change.newContent,
-      timestamp: getFileModificationTime(target),
-      offset: undefined,
-      limit: undefined,
-      ...(options.markReadStatePartial ? { isPartialView: true } : {}),
-      // A file kept in its own encoding keeps it for the next edit; the two
-      // native decodes need no record.
-      ...(change.encoding !== 'utf8' && change.encoding !== 'utf16le' && { encoding: change.encoding }),
-    })
+    if (wasRead || !options.onlyFilesAlreadyRead) {
+      readFileState.set(target, {
+        content: change.newContent,
+        timestamp: getFileModificationTime(target),
+        offset: undefined,
+        limit: undefined,
+        ...(options.markReadStatePartial ? { isPartialView: true } : {}),
+        // A file kept in its own encoding keeps it for the next edit; the two
+        // native decodes need no record.
+        ...(change.encoding !== 'utf8' && change.encoding !== 'utf16le' && { encoding: change.encoding }),
+      })
+    }
     notifyLsp(target, change.newContent)
     notifyVscodeFileUpdated(target, change.oldContent ?? '', change.newContent)
     armFileForLateDiagnostics(target, agentId)

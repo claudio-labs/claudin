@@ -187,6 +187,12 @@ mock.module('src/shared/errors.js', () => ({
 }))
 ```
 
+**A fixture that calls `mock.module` must not spell it.** `src/__tests__/mockModuleTargets.test.ts`
+reads every `mock.module('…'` in test source as that suite's own mock and fails on a
+target that does not resolve — a fixture string included (a tool that rewrites mocks
+has to be tested on one). Build the call from a constant: `MOCK_MODULE` in
+`src/tools/RefactorTool/__testutils__/fixtures.ts`.
+
 ### Cross-file mock leaks (critical)
 
 `mock.restore()` resets `mock()`/`spyOn` spies but does NOT revert `mock.module()`.

@@ -1,0 +1,90 @@
+{
+  "test": [
+    "src/tools/RefactorTool/RefactorTool.test.ts",
+    "src/tools/RefactorTool/UI.test.tsx",
+    "src/tools/ApplyPatchTool/ApplyPatchTool.test.ts",
+    "src/tools/RefactorTool/advice/producers.test.ts"
+  ],
+  "source": "src/tools/RefactorTool/RefactorTool.ts",
+  "probes": [
+    {
+      "name": "Rename stays deferred",
+      "find": "  shouldDefer: true,\n",
+      "replace": "  shouldDefer: false,\n"
+    },
+    {
+      "name": "the classifier sees old -> new",
+      "find": ".map(pair => `${pair.symbol} -> ${pair.to}`)",
+      "replace": ".map(pair => `${pair.symbol}`)"
+    },
+    {
+      "name": "the result maps to the summary",
+      "find": "      content: summarize(output) + formatThen(output.then, output.thenNote),\n",
+      "replace": "      content: formatThen(output.then, output.thenNote),\n"
+    },
+    {
+      "name": "the tool-use line names a preview",
+      "find": "    const mode = input.mode === 'preview' ? ' (preview)' : ''\n",
+      "replace": "    const mode = ''\n"
+    },
+    {
+      "name": "the tool reads as writing",
+      "find": "  isReadOnly: () => false,\n",
+      "replace": "  isReadOnly: () => true,\n"
+    },
+    {
+      "name": "Refactor UI: a move preview renders verbatim",
+      "source": "src/tools/RefactorTool/UI.tsx",
+      "find": "  if (output.type === 'preview' || output.type === 'movePreview' || output.type === 'declarationsPreview') {\n",
+      "replace": "  if (output.type === 'preview') {\n"
+    },
+    {
+      "name": "Refactor UI: the shared renderer gets the row budget",
+      "source": "src/tools/RefactorTool/UI.tsx",
+      "find": "    maxInlineLines: MAX_INLINE_DIFF_LINES,\n",
+      "replace": "    maxInlineLines: undefined,\n"
+    },
+    {
+      "name": "Rename UI: unparsed files get their warning",
+      "source": "src/tools/RefactorTool/UI.tsx",
+      "find": "          )} — strings and comments there were renamed too`}\n",
+      "replace": "          )}`}\n"
+    },
+    {
+      "name": "Rename UI: an empty apply says so",
+      "source": "src/tools/RefactorTool/UI.tsx",
+      "find": "        <Text dimColor>No site renamed.</Text>\n",
+      "replace": "        <Text dimColor>Nothing.</Text>\n"
+    },
+    {
+      "name": "Patch keeps its legacy alias",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "  aliases: [LEGACY_APPLY_PATCH_TOOL_NAME],\n",
+      "replace": "  aliases: [],\n"
+    },
+    {
+      "name": "Patch clears its patch text from old turns",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "  clearableInputFields: ['patchText'],\n",
+      "replace": "  clearableInputFields: [],\n"
+    },
+    {
+      "name": "Patch maps the checks that ran",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "      content: summarizeApplyPatch(output) + formatThen(output.then, output.thenNote),\n",
+      "replace": "      content: summarizeApplyPatch(output),\n"
+    },
+    {
+      "name": "Patch advises through the memory notes",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "    const memory = applyPatchMemoryNotes(input)\n",
+      "replace": "    const memory = null\n"
+    },
+    {
+      "name": "Patch drops the memory note when it also has a move note",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "    const both: ToolAdvice = { message: `${memory.message}\\n\\n${move.message}`, suggests: REFACTOR_TOOL_NAME }\n",
+      "replace": "    const both: ToolAdvice = move\n"
+    }
+  ]
+}

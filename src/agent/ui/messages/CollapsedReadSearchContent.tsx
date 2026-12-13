@@ -126,7 +126,7 @@ function VerboseToolUse(t0: VerboseToolUseProps) {
       const rawToolResult = resultMsg?.type === "user" ? resultMsg.toolUseResult : undefined;
       const parsedOutput = tool.outputSchema?.safeParse(rawToolResult);
       // Mirrors UserToolSuccessMessage: a tool with no outputSchema (Patch,
-      // Rename) still renders its result — only a FAILED parse is dropped. Without
+      // Refactor) still renders its result — only a FAILED parse is dropped. Without
       // this, those two render nothing at all inside a collapsed group.
       const toolResult = parsedOutput ? parsedOutput.success ? parsedOutput.data : undefined : rawToolResult;
       const parsedInput = tool.inputSchema.safeParse(content.input);
@@ -452,7 +452,7 @@ export function CollapsedReadSearchContent({
   // Writes come next: like the git ops above, they're the outcome of the group,
   // not the lookups that led to it. One verb per kind, so a group that creates
   // and deletes doesn't flatten into "updated" — and the verbs are the tools'
-  // own words, so an Edit reads as "Updated" and a Rename as "Renamed". 'R' (a
+  // own words, so an Edit reads as "Updated" and a Refactor rename as "Renamed". 'R' (a
   // file that changed path) and 'S' (a symbol renamed in place) share that last
   // row: both are a rename, and the ⎿ rows are what tell them apart.
   const writeVerbs = [['A', 'create', writeCounts.A, isActiveGroup ? 'creating' : 'created'], ['M', 'update', writeCounts.M, isActiveGroup ? 'updating' : 'updated'], ['D', 'delete', writeCounts.D, isActiveGroup ? 'deleting' : 'deleted'], ['R', 'rename', writeCounts.R + writeCounts.S, isActiveGroup ? 'renaming' : 'renamed']] as const;

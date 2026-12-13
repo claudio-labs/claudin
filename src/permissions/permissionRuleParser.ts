@@ -5,7 +5,14 @@ import {
 } from 'src/tools/ApplyPatchTool/prompt.js'
 import { TASK_OUTPUT_TOOL_NAME } from 'src/tools/TaskOutputTool/constants.js'
 import { TASK_STOP_TOOL_NAME } from 'src/tools/TaskStopTool/prompt.js'
-import type { PermissionRuleValue } from 'src/permissions/PermissionRule.js'
+import {
+  LEGACY_RENAME_TOOL_NAME,
+  REFACTOR_TOOL_NAME,
+} from 'src/tools/RefactorTool/prompt.js'
+import type {
+  PermissionBehavior,
+  PermissionRuleValue,
+} from 'src/permissions/PermissionRule.js'
 
 // Maps legacy tool names to their current canonical names.
 // When a tool is renamed, add old → new here so permission rules,
@@ -16,6 +23,7 @@ const LEGACY_TOOL_NAME_ALIASES: Record<string, string> = {
   AgentOutputTool: TASK_OUTPUT_TOOL_NAME,
   BashOutputTool: TASK_OUTPUT_TOOL_NAME,
   [LEGACY_APPLY_PATCH_TOOL_NAME]: APPLY_PATCH_TOOL_NAME,
+  [LEGACY_RENAME_TOOL_NAME]: REFACTOR_TOOL_NAME,
 }
 
 export function normalizeLegacyToolName(name: string): string {
@@ -33,6 +41,35 @@ export function getLegacyToolNames(canonicalName: string): string[] {
     if (canonical === canonicalName) result.push(legacy)
   }
   return result
+}
+
+// A tool renamed to one that does more: an allow rule written for the old
+// name grants only what the old tool did, as the new tool's rule content,
+// while a deny or an ask rule for it keeps covering the whole tool.
+const LEGACY_ALLOW_SCOPES: Record<string, string> = {
+  // Rename renamed identifiers; Refactor also moves files and declarations.
+  [LEGACY_RENAME_TOOL_NAME]: 'rename',
+}
+
+/** `Tool()` and `Tool(*)`, which name the whole tool. */
+const WHOLE_TOOL_CONTENT_RE = /\(\*?\)$/
+
+/**
+ * Parses a rule from the list it is in: as permissionRuleValueFromString,
+ * except that an allow rule for the legacy name of a tool that grew
+ * (LEGACY_ALLOW_SCOPES) is scoped to what that tool did — `Rename` allows
+ * `Refactor(rename)`, not a move.
+ */
+export function permissionRuleValueForBehavior(
+  ruleString: string,
+  behavior: PermissionBehavior,
+): PermissionRuleValue {
+  const value = permissionRuleValueFromString(ruleString)
+  if (behavior !== 'allow' || value.ruleContent !== undefined) return value
+  const written = ruleString.replace(WHOLE_TOOL_CONTENT_RE, '')
+  return Object.hasOwn(LEGACY_ALLOW_SCOPES, written)
+    ? { ...value, ruleContent: LEGACY_ALLOW_SCOPES[written] }
+    : value
 }
 
 /**

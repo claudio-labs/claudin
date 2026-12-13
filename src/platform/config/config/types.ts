@@ -651,7 +651,7 @@ export type GlobalConfig = {
   // behavior. undefined → true (default on).
   repeatedFailureHintEnabled?: boolean
 
-  // Collapse edits — the edit tools (Edit, Write, Patch, Rename) whose calls
+  // Collapse edits — the edit tools (Edit, Write, Patch, Refactor) whose calls
   // fold into the same collapsed row as reads/searches ("edited 3 files
   // +42 −7"), with the diffs behind Ctrl+O. A tool left out keeps a full diff
   // block per call. undefined → all of them; [] → none. Deliberately absent

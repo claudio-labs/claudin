@@ -70,7 +70,7 @@ export type RenderOutlineOptions = {
 
 /**
  * The `start-end` line-range label an outline row carries. Exported so other
- * views of the same symbol table (the Rename preview) address a symbol exactly
+ * views of the same symbol table (Refactor's rename preview) address a symbol exactly
  * the way the outline does.
  */
 export function rangeLabel(entry: SymbolEntry): string {

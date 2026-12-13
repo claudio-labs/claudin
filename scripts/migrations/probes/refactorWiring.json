@@ -1,0 +1,62 @@
+{
+  "test": [
+    "src/tools/RefactorTool/legacyName.test.ts",
+    "src/tools/RefactorTool/RefactorTool.test.ts",
+    "src/agent/tools/collapseEditTools.test.ts",
+    "src/agent/ui/messages/toolActivityLabel.test.ts",
+    "src/tools/shared/stagedWrite/stagedWrite.commit.test.ts",
+    "src/tools/ToolSearchTool/callForms.test.ts",
+    "src/tools/RefactorTool/advice/producers.test.ts",
+    "src/agent/tools/collapseReadSearch.test.ts"
+  ],
+  "source": "src/tools/RefactorTool/RefactorTool.ts",
+  "probes": [
+    {
+      "name": "the tool forgets its old name",
+      "find": "  aliases: [LEGACY_RENAME_TOOL_NAME],\n",
+      "replace": ""
+    },
+    {
+      "name": "rules, hooks and transcripts written for Rename stop resolving",
+      "source": "src/permissions/permissionRuleParser.ts",
+      "find": "  [LEGACY_RENAME_TOOL_NAME]: REFACTOR_TOOL_NAME,\n",
+      "replace": ""
+    },
+    {
+      "name": "a stored collapse list drops Rename",
+      "source": "src/agent/tools/collapseEditTools.ts",
+      "find": "    const picked = new Set(config.collapseEditTools.map(normalizeLegacyToolName))\n",
+      "replace": "    const picked = new Set(config.collapseEditTools)\n"
+    },
+    {
+      "name": "a resumed Rename call loses its activity label",
+      "source": "src/agent/ui/messages/toolActivityLabel.ts",
+      "find": "  [LEGACY_RENAME_TOOL_NAME]: refactoring,\n",
+      "replace": ""
+    },
+    {
+      "name": "a committed move tells no language server",
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "find": "  notifyLspRenames(committed)\n",
+      "replace": ""
+    },
+    {
+      "name": "a tool with several call forms lists only the first",
+      "source": "src/tools/ToolSearchTool/prompt.ts",
+      "find": "tool.callForm!.join(CALL_FORMS_JOINER)",
+      "replace": "tool.callForm![0]!"
+    },
+    {
+      "name": "a refused shell move loses the redirect code",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "            errorCode: 17\n",
+      "replace": "            errorCode: 1\n"
+    },
+    {
+      "name": "a running Refactor move shows no path in the collapsed group",
+      "source": "src/agent/tools/collapseReadSearch.ts",
+      "find": "        return path ? [{ path, kind: 'R' }] : []\n      })\n",
+      "replace": "        return []\n      })\n"
+    }
+  ]
+}

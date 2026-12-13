@@ -16,6 +16,10 @@ import { expect, test } from 'bun:test'
 //
 // So the two tests split the job. That one asks "is this import written as an
 // alias"; this one asks "does this mock name a module that exists at all".
+//
+// It reads the text, so fixture SOURCE that calls mock.module with a quoted
+// path counts too; such a suite builds the call from a constant (`MOCK_MODULE`,
+// src/tools/RefactorTool/__testutils__/fixtures.ts).
 
 const REPO_ROOT = join(import.meta.dir, '..', '..')
 const SRC_ROOT = join(REPO_ROOT, 'src')
