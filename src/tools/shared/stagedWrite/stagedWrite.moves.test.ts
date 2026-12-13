@@ -4,12 +4,15 @@ import { join } from 'path'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 
 import { getTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
-import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
+import { getFsImplementation, setFsImplementation, setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import {
+  isUnexpectedlyModified,
   lspRenamesOf,
   readFileForStaging,
+  rollbackChange,
   stageAdd,
   stageMove,
+  writeChange,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 
 // The staging helpers Refactor builds its batches from, and the rename pairs
@@ -81,6 +84,46 @@ describe('lspRenamesOf', () => {
     const add = stageAdd(join(dir, 'c.ts'), 'c\n')
     expect(lspRenamesOf([add, move])).toEqual([{ oldPath: join(dir, 'a.ts'), newPath: join(dir, 'b.ts') }])
     expect(lspRenamesOf([add])).toEqual([])
+  })
+})
+
+// A case-only rename on a case-insensitive disk (APFS, NTFS): `Foo.ts` and
+// `foo.ts` are one file. Writing the new name and unlinking the old one, as
+// an edited move commits, would delete it; so would a rollback that writes
+// the old name and unlinks the new. Simulated here: every call the commit
+// makes is recorded, and the two names stat as one inode.
+describe('a move between two names of one file', () => {
+  test('commits and rolls back by renaming, never by unlinking', () => {
+    const from = writeAndPath('Foo.ts')
+    const to = join(dir, 'foo.ts')
+    const real = getFsImplementation()
+    const calls: string[] = []
+    // Either name answers for whichever of the two is on disk.
+    const oneFile = (path: string): string =>
+      path === from || path === to ? (real.existsSync(from) ? from : to) : path
+    setFsImplementation({
+      ...real,
+      existsSync: (path: string) => real.existsSync(oneFile(path)),
+      statSync: (path: string) => real.statSync(oneFile(path)),
+      renameSync(a: string, b: string) {
+        calls.push(`rename ${a.slice(dir.length + 1)} ${b.slice(dir.length + 1)}`)
+        real.renameSync(a, b)
+      },
+      unlinkSync(path: string) {
+        calls.push(`unlink ${path.slice(dir.length + 1)}`)
+        real.unlinkSync(path)
+      },
+    })
+    try {
+      const change = stageMove(from, to, { base: readFileForStaging(from), newContent: 'export const a = 2\n' })
+      expect(isUnexpectedlyModified(change)).toBe(false)
+      writeChange(change)
+      rollbackChange(change)
+    } finally {
+      setOriginalFsImplementation()
+    }
+    expect(calls.filter(call => call.startsWith('unlink'))).toEqual([])
+    expect(calls).toEqual(['rename Foo.ts foo.ts', 'rename foo.ts Foo.ts'])
   })
 })
 

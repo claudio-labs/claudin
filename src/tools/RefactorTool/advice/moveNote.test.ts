@@ -140,6 +140,35 @@ describe('countImporters', () => {
       rmSync(outside, { recursive: true, force: true })
     }
   })
+
+  // The scan reads its candidates in one synchronous loop, which a timer
+  // cannot interrupt: `git mv src/tools src/toolz` in this repo held the
+  // command 6.6 s against a 5 s budget, and still went on scanning after it.
+  test('a slow scan stops at the budget instead of finishing first', async () => {
+    write('src/a.ts', 'export const a = 1\n')
+    for (let i = 0; i < 20; i++) write(`src/user${i}.ts`, 'src/a.ts\n')
+    let resolved = 0
+    const slow: Resolvers = {
+      path: {
+        searchTerms: rootPaths.path.searchTerms,
+        references(file: CandidateFile, ctx: MoveContext) {
+          resolved++
+          const until = Date.now() + 100
+          while (Date.now() < until) {
+            // a resolver busy on a large file
+          }
+          return rootPaths.path.references(file, ctx)
+        },
+      },
+      names: [],
+    }
+    const params = { root: dir, resolvers: slow, abortSignal: signal, budgetMs: 250 }
+    const started = Date.now()
+    const counted = await countImporters([{ via: 'git mv', from: join(dir, 'src/a.ts'), to: join(dir, 'src/b.ts') }], params)
+    expect(counted).toBeNull()
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(resolved).toBeLessThan(10)
+  })
 })
 
 describe('the note', () => {
