@@ -1,6 +1,6 @@
 ---
 name: full-suite-in-ci-portability
-description: "CI-only red tests: triage, force the leaked state, known leaks (modelStrings, hooksConfigSnapshot)"
+description: "CI-only red: triage, forced leaks (modelStrings, hooksConfigSnapshot), timing races, CodeQL on tests"
 type: project
 ---
 
@@ -82,6 +82,21 @@ reproduce an ordering leak. This memory keeps what that section does not.
   (12-09: pwsh above + the useInput race in `.claudin/rules/ink-tui.md` §14).
 - **Timing floors on a loaded runner:** WaitFor "settle" asserts ≥2 polls. One read opens the
   stable window and the next closes it, so 2 is the floor.
+- **A fixed delay racing a threshold (12-12, #402).**
+  - `PowerShellTool.cover.test.ts`'s Ctrl+B case fired `backgroundAll` at a fixed 2.6 s. It counted on
+    the foreground task registering at the 2 s progress threshold.
+  - On the runner the task registered later, so Ctrl+B found nothing and the command ran to its end
+    (`backgroundedByUser` undefined). It was green in every local run, the full suite included.
+  - How to apply: act once the state shows the registration — poll with an unref'd interval capped at
+    the test's own timeout. Never fire at a fixed offset past a threshold.
+- **CodeQL fails the PR on test code too (12-12, #402).**
+  - The `CodeQL` check went red on two alerts in new test files:
+    - a path escaped for spaces but not for backslashes ("incomplete string escaping");
+    - a test HTTP server calling `routes[req.url]` (an "unvalidated dynamic method call": `/__proto__`
+      reaches `Object.prototype`).
+  - `/pre-pr` runs neither. After the first CI run, read
+    `gh api 'repos/claudio-labs/claudin/code-scanning/alerts?ref=refs/pull/N/head&state=open'`.
+  - Fix: escape both characters, and look the route up with `Object.hasOwn(routes, url)`.
 - **WaitFor poll cadence in CI (12-02):** a poll cycle costs ~630-800 ms on the runner (bash
   spawn plus the 0.2 s interval) and varies by runner: three polls took 1.57 s on PR #384's
   green run and up to 2.4 s on main's push run and the release run of the same SHA. On a slow
