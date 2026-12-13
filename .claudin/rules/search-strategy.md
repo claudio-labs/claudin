@@ -63,7 +63,7 @@ src/
 │   │                              itself is agent/cache/ (→ cache.md)
 │   ├── ui/ (59)                 ← ProviderManager, ModelPicker, EffortPicker, OAuth flows
 │   └── (adding a preset? use the /add-provider-preset skill)
-├── tools/ (830)                 ← built-in tools, one dir per tool; entry is <Name>Tool.ts(x)
+├── tools/ (942)                 ← built-in tools, one dir per tool; entry is <Name>Tool.ts(x)
 │   ├── Tool.ts                  ← central type system: Tool, Tools, ToolUseContext, buildTool()
 │   ├── tools.ts                 ← dynamic registry (sandbox/plan/coordinator/MCP-aware)
 │   ├── BashTool/                ← shell execution, permissions, sandbox
@@ -98,13 +98,13 @@ src/
 │   ├── constants/               ← toolLimits.ts, tools.ts (names/descriptions)
 │   └── shared/                  ← outputFilter/ (Bash noise stripping), diagnostics/ (shared
 │                                  Build+Typecheck parsers), codeOutline/ (scanSymbols), stagedWrite/
-├── platform/ (553)              ← the host: process, config, OS integration, telemetry
+├── platform/ (610)              ← the host: process, config, OS integration, telemetry
 │   ├── entrypoints/ (20)        ← cli.tsx: process entry — fast-paths --version, defers heavy imports
 │   ├── main/ (37)               ← boot sequence: bootContext, action, commands, dispatch
 │   ├── headless/ (51)           ← headless -p / print mode, ndjson, exit handling
 │   ├── config/ (22)             ← config.ts is a BARREL over config/ (types, defaults, fileStore,
 │   │                              globalConfig, projectConfig, trust, derived); claudinMigration
-│   ├── settings/ (35)           ← settings.json layers, precedence, remote-managed
+│   ├── settings/ (39)           ← settings.json layers, precedence, remote-managed
 │   ├── import/                  ← /import (user config only): one adapter per foreign agent
 │   │                              (registry.ts), its translators, and each adapter's `project` surfaces
 │   ├── foreignConfig/           ← reads those `project` surfaces in place (rules, skills, agents,
