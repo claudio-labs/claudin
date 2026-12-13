@@ -266,6 +266,20 @@ describe('paths in code strings', () => {
     expect(refs.skipped.map(s => s.reason)).toEqual([SKIP_REASONS.computed])
   })
 
+  // Dogfooding a directory move in this repo listed 23 of these: slash
+  // commands (`/${name}`), URL paths, regex fragments. A prefix of separators
+  // and dots names no part of a moved path; only the moved file's own relative
+  // literal can still break, since its base moves.
+  test('a computed literal whose prefix names no segment is not listed', () => {
+    const files = {
+      'src/a/x.ts': 'const own = await import(`./${name}.js`)\n',
+      'src/cmd.ts': 'const usage = `/${commandName} ${args}`\nconst sibling = `./${part}`\n',
+    }
+    const move = fakeMove(files, [['src/a/x.ts', 'src/b/x.ts']])
+    expect(refsOf(move, 'src/cmd.ts').skipped).toEqual([])
+    expect(refsOf(move, 'src/a/x.ts').skipped.map(s => s.reason)).toEqual([SKIP_REASONS.computed])
+  })
+
   test('a computed path whose prefix reaches a moved directory is listed', () => {
     const source = 'const f = Bun.file(`src/a/${name}.ts`)\n'
     const move = fakeMove({ 'src/a/x.ts': '', 'scripts/s.ts': source }, [['src/a/x.ts', 'src/b/x.ts']], [['src/a', 'src/b']])
