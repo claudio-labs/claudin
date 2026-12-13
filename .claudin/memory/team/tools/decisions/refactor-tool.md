@@ -52,6 +52,10 @@ schemas); a batch-of-operations schema (nested, worse for strict-schema provider
   results file). The ones worth remembering: an approval given at the permission prompt was never put on
   record, so `call()` refused the move the user had just allowed; and a directory walk read a nested
   `.git`, symlinks and gitignored build output as source.
+- Against Claude Code 2.1.346 (same model, effort and account; `refactor-cases-ab.ts --cli=claude`): on the
+  small fixture Refactor is the cheaper path (move −40%, rename −20%); on the three real cases all arms land
+  within ~15%, Sonnet writes one shell script for bulk work unless told to use the tool, and told, the
+  ten-sibling split is the cheapest arm (−13%). Results file, section "Cross-CLI A/B".
 - Dogfood: moving the declaration adapters into `declarations/adapters/` was itself a Refactor call. It
   listed 23 template literals as "computed specifier" though none named a moved path; a computed literal
   is now listed only when its static prefix does.

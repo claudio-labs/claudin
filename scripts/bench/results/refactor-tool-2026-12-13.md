@@ -110,6 +110,51 @@ Codex ranks 1/3 unasked, the same split as Sonnet 5.5: the rename through Refact
 split by hand. Told to, it calls both move forms right the first time. Its hand move was one atomic
 Patch rewriting the three importers, as cheap as a Refactor call at this size, and no move note
 fired because the patch left no importer behind. Before each first Refactor call it ran
-`ToolSearch select:Refactor`, although the listing gives the tool a call form: the gateway's own
-description wins, at one request per session. 39 requests took the free plan's 30-day window from
-31% to 32%.
+`ToolSearch select:Refactor`, although the listing gives the tool a call form. 39 requests took the
+free plan's 30-day window from 31% to 32%.
+
+That ToolSearch was not the gateway's doing. With its description reworded to say a tool shown
+with a call form needs no load, ten sessions per text on the fixture rename gave Refactor 1 of 10
+with either text, and a ToolSearch before Typecheck in 3 of 10 (old) against 4 of 10 (new). The
+rewording was reverted: a prompt change on every non-Anthropic wire that moves nothing.
+
+## Cross-CLI A/B — Claude Code 2.1.346 against claudindev
+
+`refactor-cases-ab.ts --cli=claude` against claudindev unasked and told to use Refactor
+(`--directed`). Sonnet 5.5, effort high, `--isolated` (no MCP server, no user settings), memory and
+background tasks off, both CLIs on one Max account and both writing at the 1h TTL. The fixture three
+times per arm, the real cases once. Cost is list price from each run's usage, merged per message
+from the stream and the transcript; turns are requests.
+
+| case | Claude Code | claudindev, unasked | claudindev, told |
+|---|---|---|---|
+| fixture move | $0.05 [0.05–0.10], 4 turns | **$0.03** [0.03–0.03], 2 turns, Refactor 3/3 | $0.03, 2 turns |
+| fixture rename | $0.05 [0.05–0.09], 4 turns | **$0.04** [0.04–0.04], 4 turns, Refactor 3/3 | $0.04, 3 turns |
+| fixture split | **$0.04** [0.04–0.04], 3 turns | $0.07 [0.06–0.08], 7 turns, Refactor 3/3 | $0.06, 5 turns |
+| fixture split, `reexport` in the call form | | $0.05 [0.05–0.05], 4 turns, Refactor 3/3 | $0.05 [0.04–0.05], 4 turns |
+| #396 two-name rename | $0.09, 3 turns: `git grep` + `sed` | $0.08, 5 turns: `sed` | $0.07, 5 turns, 2 Refactor |
+| #425 Rust reorganisation | $0.35, 8 turns: a script | $0.35, 11 turns: `git mv` + a script | $0.53, 16 turns, 21 Refactor; $0.60 on the fixed build |
+| #216 split into ten siblings, fixed build | $0.55, 10 turns: a script | $0.55, 11 turns: a script | **$0.48**, 19 turns, 10 Refactor |
+
+Every run was green. What it says:
+- On a small refactor Refactor is the cheaper path: the move −40% and the rename −20% against
+  Claude Code, ranges apart. The split cost +75% until the declaration call form named
+  `reexport`: six of six sessions had left it out, rewritten the importer the prompt said to keep,
+  then reverted it and written the re-export by hand. With it, four turns and $0.05.
+- On the real cases the three arms sit within about 15%, except the Rust case told to use
+  Refactor: its 21 moves go out in five messages (14–15 calls in one), and what costs more is the
+  git diff and cat turns the model spends checking them afterwards.
+- Unasked, Sonnet reached Refactor in 12 of 12 fixture sessions and 0 of 3 real ones: a two-name
+  rename, a reorganisation of twenty files and a split into ten siblings each went to one shell
+  script, as in the fine-comb.
+- Context: the first request carried 15.8k tokens on claudindev against 17.8k on Claude Code on the
+  fixture, and 19.7–24.9k against 19.8–24.2k on the real cases, where this repo's rules load.
+
+Found and fixed in the round: a crate-relative specifier that climbs out of its crate was listed
+instead of rewritten (#425's eighteen `sqlx::migrate!("../../migrations")`, patched by hand in both
+told runs; 48 references rewritten on the fixed build), `reexport` in the call form, and the case
+runner's cargo target, which grew to 19 GB on the tmpfs `/tmp` and filled it mid-run: Claude Code's
+first Rust run ($0.57) spent its session on the full disk and was run again.
+
+Spent: about $6.50 at list price for the Anthropic sessions; the Max windows went from 28% to 43%
+(5 hours, this session's own use included) and 37% to 39% (week); Codex's free window 31% to 38%.
