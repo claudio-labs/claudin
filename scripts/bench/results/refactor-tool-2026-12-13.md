@@ -1,0 +1,88 @@
+# Refactor tool — 2026-12-13, branch feat/refactor-tool
+
+What the branch measured before shipping `Rename` → `Refactor` (team decision
+`tools/decisions/refactor-tool.md`). Two kinds of evidence: replays of moves that history already
+made, with no model, and headless sessions of real refactors on Sonnet 5.5 (the plan's fine-comb).
+
+## Replays — `REFACTOR_REPLAY=1 bun test scripts/bench/tokens/refactor-replay.test.ts`
+
+A worktree of the commit's parent; the commit's renames replayed as Refactor moves (a directory
+that moved whole is one call) or a split as declaration moves; the project's compiler before and
+after.
+
+| commit | what moved | Refactor calls | failed | compiler before → after |
+|---|---|---|---|---|
+| ferrous-dns #425 (d694ea39) | 23 repositories, `database/`, `query_log_repository/`, 80 migrations (Rust) | 100 | 0 | `cargo check` 0 → **0** errors |
+| claudin #88 (d5220e1c), `src/utils/bash/` | one directory, 51 importer lines (TS) | 1 | 0 | `tsc` unchanged; 51/51 replay lines match the commit (precision 1.0) |
+| claudin #216 (a72074a2) | `permissionSetup.ts` split into ten siblings, `reexport` (TS) | 10 | 0 | `tsc` 13 → **13** errors |
+
+Bugs these found before any model ran: a private Rust module still reached by its old parent
+(E0603), a `use` group whose rewritten child was missed, an import between two declarations
+carried into the moved block.
+
+## Fine-comb on Sonnet 5.5 — `scripts/bench/ab/refactor-cases-ab.ts`
+
+Three real cases on worktrees of their parents (the ferrous-dns #425 reorganisation, the #216
+split, the #396 `readForeignAgents` → `readHarness` rename). *natural*: the prompt a user would
+write; *directed*: the same plus "Use the Refactor tool for the moves and renames." Clean = Refactor
+used, none of its calls failed, every check green. Costs are API-priced.
+
+| round | build change | case | reading | Refactor | failed | how reached | checks | cost |
+|---|---|---|---|---|---|---|---|---|
+| 1 | first build | rust-persistence | natural | 0 | — | (git mv + sed; the note timed out) | ✓ | $1.04 |
+| 1 | | ts-split | natural | 0 | — | (13 KB generator script; 40 min timeout) | ✓ | ~$3.60 |
+| 1 | | ts-rename | natural | 4 | 0 | ToolSearch | ✓ | $0.49 |
+| 2 | declaration call form; one scan per note; no note for gitignored paths | rust-persistence | natural | 0 | — | 5 notes, all passed over | ✓ | $1.08 |
+| 2 | | ts-split | natural | 0 | — | (by hand, 86 turns) | ✓ | $8.26 |
+| 2 | | ts-rename | natural | 2 | 0 | ToolSearch | ✓ | $0.68 |
+| 3 | | rust-persistence | directed | 23 | 1 | call form | ✓ | $1.74 |
+| 3 | | ts-split | directed | 13 | 0 | ToolSearch | ✓ | $8.10 |
+| 4 | a directory into its own subdirectory; memory off in the sessions | rust-persistence | directed | 102 | 2 | call form | ✓ | $2.19 |
+| 4 | | ts-split | directed | 14 | 0 | ToolSearch | ✓ | $5.51 |
+| 5 | paths read as Patch's, searches from the session root; `"<file or directory>"` in the form | rust-persistence | directed | 21 | 0 | call form | ✓ | $1.39 |
+| 6 | | rust-persistence | directed | 21 | 0 | call form | ✓ | $2.08 |
+
+Every case is clean in two rounds in a row: ts-rename (1, 2), ts-split (3, 4), rust-persistence
+(5, 6). From round 5 on, `migrations/` → `migrations/sqlite/` is one call. Spent: about $36.80
+API-priced, against the plan's $40 cap.
+
+What each failure was, and what changed:
+- round 3, `cannot move migrations into itself`: the prompt asks for every SQL file of
+  `migrations/` to go into `migrations/sqlite/`. Now one call does it.
+- round 4, `… does not exist, and nothing is at …` (twice): the model had run
+  `cd crates/infrastructure/src`, then sent root-relative paths. Paths now read as Patch reads
+  them (the shell's cwd, then the session root), and every search starts at the session root.
+- round 4, 80 calls for 80 migration files: a directed session calls Refactor from its call form
+  and never loads the description. The form now says `"from": "<file or directory>"`.
+
+Two findings about the natural reading:
+- **The move note does not convert.** In round 2, 5 notes, each with the exact call filled in,
+  arrived after `git mv`. Sonnet had planned the move and a `sed` pass before running anything,
+  and kept to that plan. This matches team memory `tool-result-nudges-benched-zero-adoption`.
+- **Where Sonnet does reach Refactor on its own:** the rename (2 of 2 rounds, through
+  ToolSearch) and the fixture's move and rename (through the call form). It does not for a
+  reorganisation it plans in bulk, nor for a split.
+
+The split's cost is mostly verification, not the split. A worktree of this repo loads the user's
+own memories, and one of them prescribes a differential build check after any split: about 50 of
+the 92 turns in the round-3 directed session. With memory off (round 4) the same session cost
+$5.51 instead of $8.10.
+
+## Review round — three read-only agents after a green suite
+
+Eleven bugs, each reproduced by a failing test before its fix:
+
+| # | what went wrong | fix |
+|---|---|---|
+| 1 | a move or rename the user approved at the permission prompt was refused in `call()`: only an automatic allow was put on record | every decision but a deny records the approved file set |
+| 2 | a call the planner refuses asked for permission first, and failed only after the user answered | a planner refusal allows the call, and `call()` reports it without writing |
+| 3 | a TS declaration moved without its decorators and doc comment | leading trivia travels with the block |
+| 4 | an `export *` barrel was missed when the split's source was re-exported by path | files that name the source by path are candidates too |
+| 5–8 | a directory move left a nested `.git` behind, failed on a symlink to a directory, lost empty subdirectories and rewrote gitignored build output | each moves as it is, unread, listed in the result |
+| 9 | a case-only rename (`Foo.ts` → `foo.ts`) on a case-insensitive disk read as a clobber, and a rollback could delete the file | one file under two names is renamed, both ways |
+| 10 | a failed batch left behind the directories it had created | the rollback removes them |
+| 11 | the move note's 5 s budget did not stop the scan | the deadline is checked per file and ripgrep is aborted |
+
+Dogfood: the adapters' move into `declarations/adapters/` was made with Refactor. It listed 23
+template literals as "computed specifier" that named no moved path; a computed literal is now listed
+only when its static prefix names one.
