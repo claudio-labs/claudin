@@ -35,6 +35,7 @@ import { join } from 'node:path'
 
 import { REPO_ROOT } from '../../repoRoot'
 import { runHeadless } from './headlessProbe'
+import { costOf } from './session-cache-ab'
 
 // ---------------------------------------------------------------------------
 // Cases
@@ -61,6 +62,7 @@ function run(cmd: string, cwd: string): { status: number; out: string } {
 
 const ERROR_RE = /\berror(?:\[E\d+\]|\s+TS\d+)?:/g
 const countErrors = (out: string): number => (out.match(ERROR_RE) ?? []).length
+const SOURCE_FILE_RE = /\.(?:[cm]?[jt]sx?)$/
 
 function worktree(repo: string, rev: string, dir: string): string {
   if (existsSync(dir)) run(`git -C ${repo} worktree remove --force ${dir}`, repo)
@@ -137,7 +139,8 @@ const REAL: Case[] = [
       const changed = run('git status --porcelain', ws)
         .out.split('\n')
         .map(line => line.slice(3).trim())
-        .filter(path => path && path !== 'node_modules' && !path.startsWith('src/permissions/permissionSetup'))
+        // An importer is source; a dead-code baseline the session refreshed is not one.
+        .filter(path => SOURCE_FILE_RE.test(path) && !path.startsWith('src/permissions/permissionSetup'))
       return [
         { name: 'tsc', pass: errors <= baseline, detail: `${errors} errors (parent ${baseline})` },
         { name: 'no importer changed', pass: changed.length === 0, detail: changed.length === 0 ? 'ok' : changed.join(', ') },
@@ -274,6 +277,44 @@ export type SessionReading = {
   errors: string[]
 }
 
+/**
+ * What a session cost, priced from its transcript: a session killed at its
+ * timeout never prints the `result` event that carries the total. The stream
+ * writes one line per content block, each with the message's usage so far, so
+ * every message counts once, at its largest output.
+ */
+export function transcriptCost(jsonl: string, model: string): number {
+  const byMessage = new Map<string, { in: number; out: number; cR: number; cW: number; cW5m: number; cW1h: number }>()
+  for (const line of jsonl.split('\n')) {
+    if (!line.startsWith('{')) continue
+    let v: Record<string, unknown>
+    try {
+      v = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (v.type !== 'assistant') continue
+    const message = (v.message ?? {}) as { id?: string; usage?: Record<string, unknown> }
+    const usage = message.usage
+    if (!message.id || !usage) continue
+    const num = (key: string): number => (typeof usage[key] === 'number' ? (usage[key] as number) : 0)
+    const split = (usage.cache_creation ?? {}) as Record<string, unknown>
+    const seen = byMessage.get(message.id)
+    const now = {
+      in: num('input_tokens'),
+      out: num('output_tokens'),
+      cR: num('cache_read_input_tokens'),
+      cW: num('cache_creation_input_tokens'),
+      cW5m: typeof split.ephemeral_5m_input_tokens === 'number' ? split.ephemeral_5m_input_tokens : 0,
+      cW1h: typeof split.ephemeral_1h_input_tokens === 'number' ? split.ephemeral_1h_input_tokens : 0,
+    }
+    if (!seen || now.out >= seen.out) byMessage.set(message.id, now)
+  }
+  let total = 0
+  for (const usage of byMessage.values()) total += costOf(model, usage)
+  return total
+}
+
 export function readSession(uses: readonly ToolUse[]): SessionReading {
   const refactor = uses.filter(use => use.name === 'Refactor' || use.name === 'Rename')
   const first = uses.findIndex(use => use.name === 'Refactor' || use.name === 'Rename')
@@ -395,11 +436,12 @@ async function main(): Promise<void> {
         env: { ...(ownConfig ? { CLAUDIN_CONFIG_DIR: ownConfig } : {}), CLAUDIN_DISABLE_BACKGROUND_TASKS: '1' },
       })
       const path = res.sessionId ? join(configDir, 'projects', ws.replace(/[^A-Za-z0-9]/g, '-'), `${res.sessionId}.jsonl`) : ''
-      const uses = path && existsSync(path) ? toolUsesOf(readFileSync(path, 'utf8')) : []
+      const transcript = path && existsSync(path) ? readFileSync(path, 'utf8') : ''
+      const uses = toolUsesOf(transcript)
       const row: Row = {
         model,
         caseId: c.id,
-        costUsd: res.totalCostUsd,
+        costUsd: res.totalCostUsd > 0 ? res.totalCostUsd : transcriptCost(transcript, modelId),
         turns: res.calls.length,
         reading: readSession(uses),
         checks: c.checks(ws),
