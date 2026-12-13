@@ -1,0 +1,198 @@
+import { describe, expect, test } from 'bun:test'
+import { join } from 'path'
+
+import { type FakeMove, fakeMove, ROOT } from 'src/tools/RefactorTool/references/__testutils__/moveContext.js'
+import { pathReferences } from 'src/tools/RefactorTool/references/paths.js'
+import { rustAdapter } from 'src/tools/RefactorTool/references/names/rust.js'
+import type { ReferenceScan } from 'src/tools/RefactorTool/references/index.js'
+import { applyShims } from 'src/tools/RefactorTool/move/shims/index.js'
+import { typescriptShim } from 'src/tools/RefactorTool/move/shims/typescript.js'
+import type { ShimImporter, ShimResult } from 'src/tools/RefactorTool/move/shims/types.js'
+
+// `reexport` on a file move: the stub a language's row writes at the old path,
+// and the one engine rule — a staying file's import is left on the stub, every
+// other rewrite (a mock, a doc mention, the moved file's own imports) is kept.
+
+// Fixture source, not a mock of this suite: split so the mockModuleTargets
+// invariant, which reads `mock.module('…'` in test source, does not take it
+// for one.
+const MOCK_MODULE = 'mock.module'
+
+const abs = (rel: string): string => join(ROOT, rel)
+
+function stubOf(from: string, to: string, text: string, importers: Array<Partial<ShimImporter>>): ShimResult {
+  return typescriptShim.shim({
+    move: { from: abs(from), to: abs(to) },
+    importers: importers.map(importer => ({ file: abs('src/main.ts'), written: '', quote: "'", ...importer })),
+    text,
+    ctx: fakeMove({}, []).ctx,
+  })
+}
+
+function content(result: ShimResult): string {
+  if ('cannot' in result) throw new Error(result.cannot)
+  return result.content
+}
+
+describe('typescriptShim', () => {
+  test('re-exports every named export, and default on its own line', () => {
+    const text = 'export const format = (s: string) => s\nexport default format\n'
+    expect(content(stubOf('src/util/format.ts', 'src/text/format.ts', text, [{ written: './util/format.js' }]))).toBe(
+      "export * from '../text/format.js'\nexport { default } from '../text/format.js'\n",
+    )
+  })
+
+  test("spells the new path in the importers' style, quotes and semicolons", () => {
+    const text = 'export function f() {}\n'
+    expect(content(stubOf('src/a.ts', 'src/b/a.ts', text, [{ written: './a' }]))).toBe("export * from './b/a'\n")
+    const semi = 'export const x = 1;\n'
+    expect(content(stubOf('src/a.ts', 'src/b/a.ts', semi, [{ written: './a.js', quote: '"' }]))).toBe(
+      'export * from "./b/a.js";\n',
+    )
+  })
+
+  test('a CommonJS module is required and handed on whole', () => {
+    const text = "const x = 1\nmodule.exports = { x }\n"
+    expect(content(stubOf('lib/a.cjs', 'lib/b/a.cjs', text, [{ written: './a.cjs' }]))).toBe(
+      "module.exports = require('./b/a.cjs')\n",
+    )
+  })
+
+  test('an `export =` module is imported and assigned', () => {
+    const text = 'class Server {}\nexport = Server;\n'
+    expect(content(stubOf('src/server.ts', 'src/http/server.ts', text, [{ written: './server' }]))).toBe(
+      "import m = require('./http/server');\nexport = m;\n",
+    )
+  })
+
+  test('a declaration file is named by its module, not its .d.ts', () => {
+    const text = 'export interface Opts { a: number }\n'
+    expect(content(stubOf('src/types.d.ts', 'src/api/types.d.ts', text, [{ written: './types.js' }]))).toBe(
+      "export * from './api/types.js'\n",
+    )
+    expect(content(stubOf('src/types.d.ts', 'src/api/types.d.ts', text, [{ written: './types' }]))).toBe(
+      "export * from './api/types'\n",
+    )
+  })
+})
+
+/** A scan as scanReferences builds it, over the path resolver alone. */
+function scanOf(move: FakeMove, rels: readonly string[], aliased: string[] = []): ReferenceScan {
+  const edits = []
+  const sources = new Map<string, string>()
+  for (const rel of rels) {
+    const candidate = move.candidate(rel)
+    edits.push(...pathReferences(candidate, move.ctx).edits)
+    sources.set(candidate.absPath, candidate.source)
+  }
+  return { edits, skipped: [], created: [], warnings: [], aliased, sources, unreadable: [], nonUtf8: [] }
+}
+
+describe('applyShims', () => {
+  const tree = {
+    'src/util/format.ts': "import { pad } from './pad.js'\nexport const format = pad\n",
+    'src/util/pad.ts': 'export const pad = (s: string) => s\n',
+    'src/main.ts': "import { format } from './util/format.js'\nexport const v = format('x')\n",
+    'src/main.test.ts': `${MOCK_MODULE}('./util/format.js', () => ({}))\n`,
+    'docs/notes.md': 'See src/util/format.ts.\n',
+  }
+  const move = fakeMove(tree, [['src/util/format.ts', 'src/text/format.ts']])
+  const scan = scanOf(move, Object.keys(tree))
+
+  test('leaves a staying import on the stub and keeps every other rewrite', () => {
+    const outcome = applyShims(scan, move.ctx)
+    const kept = (rel: string) => outcome.edits.filter(edit => edit.file === abs(rel)).map(edit => edit.after)
+    expect(kept('src/main.ts')).toEqual([])
+    expect(kept('src/main.test.ts')).toEqual(['./text/format.js'])
+    expect(kept('docs/notes.md')).toEqual(['src/text/format.ts'])
+    expect(kept('src/util/format.ts')).toEqual(['../util/pad.js'])
+    expect(outcome.stubs).toEqual([{ absPath: abs('src/util/format.ts'), content: "export * from '../text/format.js'\n" }])
+    expect(outcome.lines).toEqual([
+      'Kept the old paths importable:',
+      '  src/util/format.ts re-exports src/text/format.ts (1 importer left as they are)',
+    ])
+  })
+
+  test('writes no stub when no staying file imports the moved file', () => {
+    const outcome = applyShims(scanOf(move, ['src/util/format.ts', 'docs/notes.md']), move.ctx)
+    expect(outcome.stubs).toEqual([])
+    expect(outcome.lines).toEqual([])
+  })
+
+  test('a file no row speaks for has its importers rewritten, and the result says so', () => {
+    const data = fakeMove(
+      { 'src/data.json': '{}\n', 'src/main.ts': "import data from './data.json'\nexport default data\n" },
+      [['src/data.json', 'src/assets/data.json']],
+    )
+    const outcome = applyShims(scanOf(data, ['src/main.ts']), data.ctx)
+    expect(outcome.edits.map(edit => edit.after)).toEqual(['./assets/data.json'])
+    expect(outcome.stubs).toEqual([])
+    expect(outcome.lines).toEqual([
+      'Rewritten anyway — no alias for these in their language:',
+      '  src/data.json: nothing in its language stands in for a moved file; 1 importer rewritten',
+    ])
+  })
+
+  test('a module tree that keeps the old path leaves its importers too, with no stub', () => {
+    const outcome = applyShims(scanOf(move, ['src/main.ts'], [abs('src/util/format.ts')]), move.ctx)
+    expect(outcome.edits).toEqual([])
+    expect(outcome.stubs).toEqual([])
+    expect(outcome.lines[1]).toBe(
+      '  src/util/format.ts → src/text/format.ts: its old module path still resolves (1 importer left as they are)',
+    )
+  })
+})
+
+describe('Rust: the old parent keeps the path, where it can', () => {
+  const CARGO = '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n'
+
+  function structural(files: Record<string, string>, from: string, to: string) {
+    const fm = fakeMove(files, [[from, to]])
+    return rustAdapter.structural!({ ...fm.ctx, reexport: true })
+  }
+
+  test('a public module becomes a `pub use` of its new place, its attributes kept', () => {
+    const result = structural(
+      {
+        'Cargo.toml': CARGO,
+        'src/lib.rs': 'pub mod a;\n',
+        'src/a.rs': '#[cfg(feature = "db")]\npub mod helper;\n',
+        'src/a/helper.rs': 'pub fn help() {}\n',
+      },
+      'src/a/helper.rs',
+      'src/b/helper.rs',
+    )
+    expect(result.aliased).toEqual([abs('src/a/helper.rs')])
+    const alias = result.edits.find(edit => edit.file === abs('src/a.rs'))!
+    expect(alias).toMatchObject({ before: 'pub mod helper;', after: 'pub use crate::b::helper;', targets: [abs('src/a/helper.rs')] })
+  })
+
+  test('a private module its parent never names keeps no alias: its users are rewritten', () => {
+    const result = structural(
+      {
+        'Cargo.toml': CARGO,
+        'src/lib.rs': 'pub mod a;\n',
+        'src/a.rs': 'mod helper;\nmod other;\n',
+        'src/a/helper.rs': 'pub fn help() {}\n',
+        'src/a/other.rs': 'use super::helper::help;\n',
+      },
+      'src/a/helper.rs',
+      'src/b/helper.rs',
+    )
+    expect(result.aliased).toBeUndefined()
+    expect(result.edits.find(edit => edit.file === abs('src/a.rs'))).toMatchObject({ before: 'mod helper;\n', after: '' })
+  })
+
+  test('a module placed with #[path] keeps no alias: a `use` cannot carry the attribute', () => {
+    const result = structural(
+      {
+        'Cargo.toml': CARGO,
+        'src/lib.rs': '#[path = "a/helper.rs"]\npub mod helper;\n',
+        'src/a/helper.rs': 'pub fn help() {}\n',
+      },
+      'src/a/helper.rs',
+      'src/b/helper.rs',
+    )
+    expect(result.aliased).toBeUndefined()
+  })
+})

@@ -436,7 +436,10 @@ describe('reexport on a file move keeps the old path importable', () => {
   test('TS: a stub re-exports the new place, importers stay, mocks follow the real module', async () => {
     write('src/util/format.ts', 'export const format = (s: string) => s\nexport default format\n')
     write('src/main.ts', "import format, { format as f } from './util/format.js'\nexport const v = [format('x'), f('y')]\n")
-    write('src/main.test.ts', `${MOCK_MODULE}('./util/format.js', () => ({ format: () => '' }))\n`)
+    write(
+      'src/main.test.ts',
+      `declare const mock: { module(spec: string, factory: () => unknown): void }\n${MOCK_MODULE}('./util/format.js', () => ({ format: () => '' }))\n`,
+    )
     write('docs/notes.md', 'The formatter lives in src/util/format.ts.\n')
 
     const text = await refactor({
@@ -453,6 +456,15 @@ describe('reexport on a file move keeps the old path importable', () => {
     expect(text).toContain('src/util/format.ts')
     expect(text).toMatch(/re-exports? .*src\/text\/format\.ts/)
     expect(tscErrors()).toBe('')
+  })
+
+  test('a case-only rename cannot keep its old name, nothing written', async () => {
+    write('src/util/Format.ts', 'export const format = 1\n')
+    write('src/main.ts', "import { format } from './util/Format.js'\nexport const v = format\n")
+    await expect(
+      refactor({ operation: 'move', from: 'src/util/Format.ts', to: 'src/util/format.ts', reexport: true }),
+    ).rejects.toThrow(/only changes case/)
+    expect(read('src/util/Format.ts')).toBe('export const format = 1\n')
   })
 
   test('TS: no stub for a moved file nothing outside the move imports', async () => {

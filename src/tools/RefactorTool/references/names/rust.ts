@@ -53,6 +53,8 @@ const LEAD_USE_RE = /(?:pub(?:[ \t]*\([^)\n]*\))?\s+)?(?:use|extern[ \t]+crate)(
 const PUB_CRATE_RE = /^pub\s*\(\s*crate\s*\)$/
 const PATH_ATTR_RE = /#\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=/
 const PATH_ATTR_VALUE_RE = /#\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?path\s*=\s*"([^"]*)"/g
+/** An attribute only a module takes: on the `use` that stands in for it, it would not compile. */
+const MODULE_ONLY_ATTR_RE = /#\[\s*(?:cfg_attr\s*\([^\]]*?,\s*)?(?:path\s*=|macro_use\b)/
 // A `///` doc line, or a one-line block doc comment, directly above a `mod` line travels with it.
 const DOC_LINE_RE = /^(?:\/\/\/(?!\/)|\/\*\*.*\*\/$)/
 const TOML_SECTION_RE = /^\s*\[\s*([^\]\s]+)\s*\]/
@@ -1021,7 +1023,13 @@ function withoutOverlaps(edits: ReferenceEdit[], skipped: SkippedReference[]): F
 // structural(): `mod` lines and new parent modules
 // ---------------------------------------------------------------------------
 
-type FilePlan = { removals: ModDecl[]; renames: Array<{ offset: number; before: string; after: string }>; inserts: string[][] }
+type FilePlan = {
+  removals: ModDecl[]
+  renames: Array<{ offset: number; before: string; after: string }>
+  /** With `reexport`: a `mod x;` turned into the `use` of its new place, and the moved file it keeps reachable. */
+  aliases: Array<{ offset: number; before: string; after: string; target: string }>
+  inserts: string[][]
+}
 
 type PendingParent = { loc: Loc; blocks: string[][]; rank: number }
 
@@ -1178,15 +1186,31 @@ function namedOutsideDecls(parsed: Parsed, decls: readonly ModDecl[], name: stri
   return false
 }
 
-function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]; warnings: string[] } {
+/**
+ * With `reexport`, whether the old parent keeps the moved module reachable at
+ * its old path: it stays put itself, its `mod` lines carry no module-only
+ * attribute, and something can still reach the old path — any crate when the
+ * module was public in some measure, the parent's own code when it was not.
+ * Otherwise its users are rewritten, as without `reexport`.
+ */
+function keepsOldPath(ctx: MoveContext, mm: MovedModule, parent: Parsed): boolean {
+  if (ctx.reexport !== true || !mm.parentFile || ctx.destinationOf.has(mm.parentFile)) return false
+  if (mm.decls.some(decl => decl.pathAttr || MODULE_ONLY_ATTR_RE.test(parent.source.slice(decl.blockStart, decl.declStart)))) {
+    return false
+  }
+  return mm.decls.some(decl => visRank(decl.vis) > 0) || namedOutsideDecls(parent, mm.decls, last(mm.old.path))
+}
+
+function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]; warnings: string[]; aliased?: string[] } {
   const model = moveModel(ctx)
   const skipped: SkippedReference[] = [...model.skipped]
   const warnings: string[] = []
+  const aliased: string[] = []
   const plans = new Map<string, FilePlan>()
   const planOf = (file: string): FilePlan => {
     const known = plans.get(file)
     if (known) return known
-    const plan: FilePlan = { removals: [], renames: [], inserts: [] }
+    const plan: FilePlan = { removals: [], renames: [], aliases: [], inserts: [] }
     plans.set(file, plan)
     return plan
   }
@@ -1220,9 +1244,26 @@ function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]
       }
       continue
     }
-    planOf(mm.parentFile).removals.push(...mm.decls)
+    const alias = keepsOldPath(ctx, mm, parent) ? renderAbsolute(mm.new, mm.old.unit, false) : null
+    if (alias !== null) {
+      // The old path stays: its `mod` line becomes the `use` of the new place,
+      // attributes and docs kept, the old name kept with `as` when it changed.
+      const rename = oldName === newName ? '' : ` as ${rawIdent(oldName)}`
+      for (const decl of mm.decls) {
+        planOf(mm.parentFile).aliases.push({
+          offset: decl.declStart,
+          before: parent.source.slice(decl.declStart, decl.end),
+          after: `${decl.vis ? `${decl.vis} ` : ''}use ${alias}${rename};`,
+          target: mm.from,
+        })
+      }
+      aliased.push(mm.from)
+    } else {
+      planOf(mm.parentFile).removals.push(...mm.decls)
+    }
     // A private module its old parent still reaches into: the path now crosses
-    // into the new parent, so the module needs pub(crate) there.
+    // into the new parent, so the module needs pub(crate) there (as it does
+    // for the `use` that keeps its old path).
     const raise = mm.decls.every(decl => visRank(decl.vis) === 0) && namedOutsideDecls(parent, mm.decls, oldName)
     if (raise) {
       warnings.push(
@@ -1281,12 +1322,13 @@ function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]
       })
     }
     for (const rename of plan.renames) edits.push({ file, ...rename, kind: 'declaration' })
+    for (const { target, ...alias } of plan.aliases) edits.push({ file, ...alias, kind: 'declaration', targets: [target] })
     if (plan.inserts.length > 0) {
       const insert = insertionEdit(parsed, new Set(plan.removals), plan.inserts)
       edits.push({ file, offset: insert.offset, before: '', after: insert.after, kind: 'declaration' })
     }
   }
-  return { edits, skipped, created, warnings }
+  return { edits, skipped, created, warnings, ...(aliased.length > 0 && { aliased }) }
 }
 
 // ---------------------------------------------------------------------------

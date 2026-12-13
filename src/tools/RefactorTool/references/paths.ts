@@ -743,7 +743,10 @@ function addSkip(scan: Scan, offset: number, text: string, reason: string): void
   scan.skipped.push({ file: scan.file.absPath, offset, text, reason })
 }
 
-/** Records the rewrite of one resolved reference, if the move changes it. */
+/**
+ * Records the rewrite of one resolved reference, if the move changes it. An
+ * `aliasable` one names its moved target, so `reexport` can leave it on a shim.
+ */
 function emitResolved(
   scan: Scan,
   offset: number,
@@ -752,6 +755,7 @@ function emitResolved(
   rules: ModuleRules,
   kind: ReferenceKind,
   style: SpecStyle,
+  aliasable = true,
 ): void {
   claim(scan, offset, offset + written.length)
   const landing = targetLanding(scan.world, resolved)
@@ -763,17 +767,20 @@ function emitResolved(
   const styled = styledPath(resolved, landing ?? resolved.target, rules, style)
   const formatted = formatSpec(scan, resolved, styled, rules, style)
   if ('skip' in formatted) addSkip(scan, offset, written, formatted.skip)
-  else if (formatted.text !== written) addEdit(scan, offset, written, formatted.text, kind, landing === null ? undefined : resolved.target)
+  else if (formatted.text !== written) {
+    addEdit(scan, offset, written, formatted.text, kind, landing === null || !aliasable ? undefined : resolved.target)
+  }
 }
 
 /** A specifier in a module context. `raw` may carry a `?query`/`#hash`, which stays as is. */
-function handleModuleSpec(scan: Scan, offset: number, raw: string, rules: ModuleRules, kind: ReferenceKind): void {
+function handleModuleSpec(scan: Scan, offset: number, raw: string, context: ModuleContext): void {
+  const rules = context.module
   const cut = rules.urlSuffixes ? raw.search(QUERY_OR_HASH_RE) : -1
   const spec = cut >= 0 ? raw.slice(0, cut) : raw
   if (!spec || isClaimed(scan, offset, offset + spec.length)) return
   const style = styleOf(spec, rules)
   const resolved = resolveSpec(scan, spec, rules, style)
-  if (resolved) emitResolved(scan, offset, spec, resolved, rules, kind, style)
+  if (resolved) emitResolved(scan, offset, spec, resolved, rules, context.kind, style, context.followsMove !== true)
 }
 
 /**
@@ -1018,7 +1025,7 @@ function scanLiterals(scan: Scan, rule: PathRule | null, masked: string): void {
     const context = rule ? contextFor(rule, masked, literal, regions) : null
     const computed = rule?.interpolation ? interpolationAt(rule.interpolation, literal, content) : -1
     if (computed >= 0) handleComputed(scan, literal, content, computed, context)
-    else if (context) handleModuleSpec(scan, literal.start, content, context.module, context.kind)
+    else if (context) handleModuleSpec(scan, literal.start, content, context)
     else handleExact(scan, literal.start, content, EXACT_PATH, 'path')
   }
 }
@@ -1038,7 +1045,7 @@ function scanPattern(scan: Scan, context: Extract<ModuleContext, { at: 'pattern'
       const inCode = masked[start] === source[start]
       if (inCode !== (context.in === 'code')) continue
     }
-    handleModuleSpec(scan, start, source.slice(start, end), context.module, context.kind)
+    handleModuleSpec(scan, start, source.slice(start, end), context)
   }
 }
 

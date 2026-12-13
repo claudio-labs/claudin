@@ -67,6 +67,13 @@ type ContextBase = {
   name: string
   kind: Extract<ReferenceKind, 'import' | 'path'>
   module: ModuleRules
+  /**
+   * A shim at the old path cannot stand in for the module here: a mock
+   * replaces the module it names, an augmentation extends it, a reference
+   * path reads its declarations. The reference follows the move even with
+   * `reexport`.
+   */
+  followsMove?: true
 }
 
 export type ModuleContext = ContextBase &
@@ -271,6 +278,7 @@ const TS_CONTEXTS: readonly ModuleContext[] = [
     module: TS_MODULE,
     at: 'literal',
     lead: /(?<![.\w$])declare\s+module\s*$/,
+    followsMove: true,
   },
   { name: 'import(', kind: 'import', module: TS_MODULE, at: 'literal', lead: /(?<![.\w$])import\s*\(\s*$/ },
   {
@@ -286,6 +294,7 @@ const TS_CONTEXTS: readonly ModuleContext[] = [
     module: TS_MODULE,
     at: 'literal',
     lead: /(?<![.\w$])(?:mock\.module|jest\.(?:mock|doMock|unmock|requireActual|requireMock|createMockFromModule)|vi\.(?:mock|doMock|unmock|importActual|importMock))\s*\(\s*$/,
+    followsMove: true,
   },
   {
     name: '/// <reference path>',
@@ -294,6 +303,7 @@ const TS_CONTEXTS: readonly ModuleContext[] = [
     at: 'pattern',
     pattern: /^[ \t]*\/\/\/[ \t]*<reference[ \t]+path[ \t]*=[ \t]*(["'])(?<spec>[^"'\n]+)\1/dgm,
     in: 'comment',
+    followsMove: true,
   },
 ]
 

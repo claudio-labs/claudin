@@ -92,6 +92,8 @@ export function renderMovePreview(params: {
   notRewritten: readonly NotRewritten[]
   warnings: readonly string[]
   sitesToken: string
+  /** With `reexport`: what keeps each old path importable (move/shims/). */
+  kept?: readonly string[]
 }): string {
   const { moves, root, sites } = params
   const files = new Set(sites.map(site => site.edit.file))
@@ -114,6 +116,7 @@ export function renderMovePreview(params: {
   if (params.created.length > 0) {
     lines.push('Creates:', ...params.created.map(path => `  ${relative(root, path) || path}`))
   }
+  lines.push(...(params.kept ?? []))
   const units = unitsLine(params.units, root, 'Moves')
   if (units) lines.push(units)
   if (params.notRewritten.length > 0) {
@@ -181,6 +184,7 @@ export function summarizeMoveApply(params: {
   warnings: readonly string[]
   unreadable: readonly string[]
   nonUtf8: readonly string[]
+  kept?: readonly string[]
 }): string {
   const { moves, root, edits } = params
   const repair = moves.every(move => move.repair)
@@ -204,6 +208,7 @@ export function summarizeMoveApply(params: {
     lines.push(...rewrittenLines(byFile, root))
   }
   if (params.created.length > 0) lines.push(`Created ${params.created.map(path => relative(root, path) || path).join(', ')}.`)
+  lines.push(...(params.kept ?? []))
   const units = unitsLine(params.units, root, 'Moved')
   if (units) lines.push(units)
   if (params.excluded > 0) lines.push(`Excluded ${params.excluded} site(s).`)

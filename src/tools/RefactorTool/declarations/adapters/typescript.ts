@@ -52,6 +52,7 @@ const ITEM_RE = new RegExp(`^(?:(type)\\s+(?=${IDENT}))?(${IDENT})(?:\\s+as\\s+(
 const MEMBER_RE = new RegExp(`(?<![\\p{L}\\p{N}_$.])(${IDENT})\\s*\\??\\.\\s*(${IDENT})`, 'gu')
 const EXPORTED_RE = /^export\s/
 const EXPORT_DEFAULT_RE = /^export\s+default\b/
+const DEFAULT_EXPORT_STATEMENT_RE = /(?<![\p{L}\p{N}_$.])export\s+default(?![\p{L}\p{N}_$])/u
 const EXPORT_DEFAULT_NAME_RE = new RegExp(`(?<![\\p{L}\\p{N}_$.])export\\s+default\\s+(${IDENT})\\s*(?:;|$)`, 'gmu')
 const COMMONJS_RE = /(?<![\p{L}\p{N}_$.])(?:module\s*\.\s*exports\b|exports\s*\.\s*[\p{L}_$][\p{L}\p{N}_$]*\s*=(?!=)|export\s*=(?!=))/u
 const DIRECTIVE_LINE_RE = /^\s*(['"])use [^'"\n]*\1\s*;?\s*$/
@@ -485,8 +486,11 @@ export function moduleExports(text: string, lang: OutlineLang): { names: Set<str
     if (EXPORT_DEFAULT_RE.test(entry.signature)) names.add('default')
     else if (EXPORTED_RE.test(entry.signature)) names.add(entry.name)
   }
+  const masked = mask(text, lang)
+  // `export default x` is a statement, not a declaration the outline lists; it is valid only at the top.
+  if (DEFAULT_EXPORT_STATEMENT_RE.test(masked)) names.add('default')
   const stars = new Set<string>()
-  for (const stmt of parseStatements(text, mask(text, lang))) {
+  for (const stmt of parseStatements(text, masked)) {
     if (stmt.keyword !== 'export') continue
     if (stmt.namespace !== null) names.add(stmt.namespace)
     else if (stmt.star && stmt.spec !== null) stars.add(stmt.spec.text)

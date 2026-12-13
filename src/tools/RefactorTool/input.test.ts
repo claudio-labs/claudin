@@ -57,11 +57,25 @@ describe('classifyRefactorInput', () => {
     })
   })
 
+  // Refused until the batch round: a file move keeps its old path with a stub now (move/shims/).
+  test('reexport on a file move keeps the old path, and is carried only when set', () => {
+    expect(classifyRefactorInput({ operation: 'move', from: 'a', to: 'b', reexport: true }, none)).toEqual({
+      kind: 'moveFiles',
+      from: 'a',
+      to: 'b',
+      reexport: true,
+    })
+    expect(classifyRefactorInput({ operation: 'move', from: 'a', to: 'b', reexport: false }, none)).toEqual({
+      kind: 'moveFiles',
+      from: 'a',
+      to: 'b',
+    })
+  })
+
   test('refusals name the field that is wrong', () => {
     const cases: Array<[Parameters<typeof classifyRefactorInput>[0], string]> = [
       [{ operation: 'move', to: 'b' }, 'a move takes `from`'],
       [{ operation: 'move', from: 'a', to: 'a' }, 'the same path'],
-      [{ operation: 'move', from: 'a', to: 'b', reexport: true }, '`reexport` keeps'],
       [{ operation: 'move', symbol: 'a.b', from: 'x', to: 'y' }, '"a.b" is not an identifier'],
       [{ operation: 'move', from: 'a', to: ' ' }, '`to` is required'],
       [{ operation: 'rename', symbol: 'a', to: 'b', exclude: ['s01'] }, 'needs the `sitesToken`'],

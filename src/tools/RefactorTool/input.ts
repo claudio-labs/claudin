@@ -33,7 +33,7 @@ export type RefactorInput = {
 
 export type RefactorRequest =
   | { kind: 'rename'; rename: RenameInput }
-  | ({ kind: 'moveFiles' } & MoveTarget)
+  | ({ kind: 'moveFiles'; reexport?: true } & MoveTarget)
   | ({ kind: 'moveDeclarations'; reexport: boolean } & DeclarationTarget)
 
 /** What a file move moves: one `from` → `to`, or a batch. */
@@ -93,16 +93,13 @@ function classifyMoves(input: RefactorInput): RefactorRequest | { error: string 
     if (defaultFrom !== undefined) {
       return refuse('a top-level `from` is the source of declaration moves; for file moves give each entry its own `from`.')
     }
-    if (input.reexport !== undefined) {
-      return refuse('`reexport` keeps a moved declaration exported from its old file, so it needs `symbol`.')
-    }
     const files: MoveEntry[] = []
     for (const entry of moves) {
       if (blank(entry.from) || blank(entry.to)) return refuse('each file move in `moves` takes `from` (the file or directory) and `to`.')
       if (entry.from!.trim() === entry.to.trim()) return refuse(`\`from\` and \`to\` are the same path (${entry.from}).`)
       files.push({ from: entry.from!.trim(), to: entry.to.trim() })
     }
-    return { kind: 'moveFiles', moves: files }
+    return { kind: 'moveFiles', moves: files, ...(input.reexport === true && { reexport: true as const }) }
   }
   if (moves.length > 1 && input.exclude?.length) {
     return refuse(
@@ -213,9 +210,6 @@ export function classifyRefactorInput(
       reexport: input.reexport === true,
     }
   }
-  if (input.reexport !== undefined) {
-    return refuse('`reexport` keeps a moved declaration exported from its old file, so it needs `symbol`.')
-  }
   if (blank(input.from)) {
     return refuse(
       'a move takes `from` (the file or directory to move) and `to` (where it goes). To move declarations instead, name them in `symbol`.',
@@ -224,5 +218,5 @@ export function classifyRefactorInput(
   if (input.from!.trim() === to) {
     return refuse('`from` and `to` are the same path.')
   }
-  return { kind: 'moveFiles', from: input.from!.trim(), to }
+  return { kind: 'moveFiles', from: input.from!.trim(), to, ...(input.reexport === true && { reexport: true as const }) }
 }

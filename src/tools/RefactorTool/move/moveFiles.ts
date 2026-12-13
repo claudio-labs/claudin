@@ -51,13 +51,16 @@ import {
   summarizeMoveApply,
 } from 'src/tools/RefactorTool/move/report.js'
 import { type ReferenceScan, type Resolvers, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
-import type { MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+import type { CreatedFile, MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+import { applyShims } from 'src/tools/RefactorTool/move/shims/index.js'
 
 export type MoveFilesRequest = {
   scope?: string
   mode?: 'apply' | 'preview'
   exclude?: string[]
   sitesToken?: string
+  /** Keep each moved file importable at its old path (move/shims/), its importers left as they are. */
+  reexport?: boolean
 } & ({ from: string; to: string } | { moves: readonly MoveEntry[] })
 
 /** A single move is a batch of one. */
@@ -86,6 +89,10 @@ type MovePlan = {
   sitesToken: string
   notRewritten: NotRewritten[]
   root: string
+  /** With `reexport`: the stubs at the old paths, written after the moves. */
+  stubs: CreatedFile[]
+  /** With `reexport`: what keeps each old path importable, for the result. */
+  kept: string[]
 }
 
 function display(path: string, root: string): string {
@@ -170,7 +177,17 @@ async function planMove(
   const root = refactorRoot()
   const resolved = resolveMoves(entriesOf(request), root)
   if ('error' in resolved) throw new Error(resolved.error)
-  const { ctx, physicalPath, identityOf } = moveContext(root, resolved, recordedEncoding(context))
+  if (request.reexport) {
+    const caseOnly = resolved.files.find(file => file.from !== file.to && file.from.toLowerCase() === file.to.toLowerCase())
+    if (caseOnly) {
+      throw new Error(
+        `${REFACTOR_TOOL_NAME}: ${display(caseOnly.from, root)} → ${display(caseOnly.to, root)} only changes case, and on a case-insensitive disk a stub at the old name is the new file. Move it without \`reexport\`.`,
+      )
+    }
+  }
+  const built = moveContext(root, resolved, recordedEncoding(context))
+  const { physicalPath, identityOf } = built
+  const ctx = request.reexport ? { ...built.ctx, reexport: true } : built.ctx
   const scan = await scanReferences({
     ctx,
     resolvers,
@@ -180,7 +197,8 @@ async function planMove(
     abortSignal: context.abortController.signal,
     encodingOf: recordedEncoding(context),
   })
-  const ordered = [...scan.edits].sort((a, b) => a.file.localeCompare(b.file) || a.offset - b.offset)
+  const shims = request.reexport ? applyShims(scan, ctx) : null
+  const ordered = [...(shims?.edits ?? scan.edits)].sort((a, b) => a.file.localeCompare(b.file) || a.offset - b.offset)
   const idOf = siteIds(ordered.length)
   const sites: MoveSite[] = ordered.map((edit, i) => {
     const source = scan.sources.get(edit.file) ?? ''
@@ -194,6 +212,8 @@ async function planMove(
     sitesToken: tokenOf(resolved, ordered),
     notRewritten: notRewrittenOf(scan.skipped, scan.sources, root),
     root,
+    stubs: shims?.stubs ?? [],
+    kept: shims?.lines ?? [],
   }
 }
 
@@ -236,12 +256,20 @@ function plannedFiles(plan: MovePlan, sites: readonly MoveSite[]): PlannedFile[]
     for (const unit of plan.resolved.units) files.push({ kind: 'moveAsIs', absPath: unit.from, movePath: unit.to })
   }
   for (const created of plan.scan.created) files.push({ kind: 'add', absPath: created.absPath, content: created.content })
+  // A stub stands where a moved file was: staged after the moves, so the path is free when it is written.
+  for (const stub of plan.stubs) files.push({ kind: 'add', absPath: stub.absPath, content: stub.content })
   return files
 }
 
 function approvalKeyOf(request: MoveFilesRequest, root: string): string {
   return approvalKey(
-    ['move', ...entriesOf(request).flatMap(move => [move.from, move.to]), request.scope ?? '', (request.exclude ?? []).join(',')],
+    [
+      'move',
+      ...entriesOf(request).flatMap(move => [move.from, move.to]),
+      request.scope ?? '',
+      (request.exclude ?? []).join(','),
+      String(request.reexport === true),
+    ],
     root,
   )
 }
@@ -310,6 +338,7 @@ export async function runMoveFiles(
           notRewritten: plan.notRewritten,
           warnings: [...plan.resolved.warnings, ...plan.scan.warnings],
           sitesToken: plan.sitesToken,
+          kept: plan.kept,
         }),
         siteCount: plan.sites.length,
         fileCount: new Set(plan.sites.map(site => site.edit.file)).size,
@@ -356,6 +385,7 @@ export async function runMoveFiles(
         warnings: [...plan.resolved.warnings, ...plan.scan.warnings],
         unreadable: plan.scan.unreadable,
         nonUtf8: plan.scan.nonUtf8,
+        kept: plan.kept,
       }),
       files: committed.map(fileChangeOf),
       siteCount: edits.length,

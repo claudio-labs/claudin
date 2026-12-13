@@ -74,7 +74,7 @@ const inputSchema = lazySchema(() =>
       .boolean()
       .optional()
       .describe(
-        'move with `symbol`: the old file keeps exporting what left, so its importers need no change (a barrel split).',
+        'move: keep the old path working, so its importers need no change — with `symbol`, the old file re-exports what left (a barrel split); for a file, a stub (or a Rust `pub use`) stays at its old path.',
       ),
     scope: z
       .string()
