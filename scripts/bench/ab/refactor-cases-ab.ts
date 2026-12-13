@@ -95,7 +95,10 @@ function worktree(repo: string, rev: string, dir: string): string {
 const worktrees: Array<{ repo: string; dir: string }> = []
 
 const TSC = `ln -sfn ${join(REPO_ROOT, 'node_modules')} node_modules && nice -n 19 ./node_modules/.bin/tsc --noEmit -p . 2>&1`
-const CARGO_TARGET = join(tmpdir(), 'refactor-cases-cargo-target')
+// On disk, not under a tmpfs /tmp: a session's `cargo test` builds the test
+// binaries of every worktree it ran in, and 19 GB of them filled /tmp mid-run
+// on 2026-12-13 — claude spent the rest of its session diagnosing it.
+const CARGO_TARGET = join(homedir(), '.cache', 'refactor-cases-cargo-target')
 const CARGO = `CARGO_TARGET_DIR=${CARGO_TARGET} CARGO_BUILD_JOBS=8 nice -n 19 ionice -c 3 cargo check --workspace --all-targets --message-format short 2>&1`
 
 /** The errors the untouched parent already has, measured once per case. */
