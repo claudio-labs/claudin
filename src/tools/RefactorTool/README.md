@@ -1,0 +1,104 @@
+# src/tools/RefactorTool — move and rename code, references included
+
+One tool, `Refactor` on the wire (`Rename` until 2026-12-12, still answered to
+as an alias), three jobs:
+
+- `rename` — an identifier, by whole word, strings and comments skipped.
+- `move` of a file or a directory — every reference that resolves on disk to a
+  moved file is rewritten, in every text file of the project. When `from` is
+  gone and `to` exists, the move already happened (`git mv`, `mv`, a Patch):
+  only the references are rewritten (repair mode).
+- `move` with `symbol` — top-level declarations cut from one file into another,
+  with the imports of the source, the destination and every importer fixed;
+  `reexport` leaves the source re-exporting them instead of touching importers.
+
+The engine is lexical, on the codeOutline mask: TypeScript 7 has no compiler
+API and LSP is plugin-only. It rewrites only what resolves to a moved target;
+what it cannot resolve (a computed specifier, an alias it cannot read, a bare
+file name in prose) is listed in the result and left alone.
+
+## Layout
+
+```
+RefactorTool.ts        schema, validation, permissions, dispatch
+input.ts               which operation an input is, forgiving shapes included
+prompt.ts              names and the static description
+plan.ts                THE write path of every operation (see below)
+UI.tsx                 the result, on Patch's renderer (tools/shared/stagedWrite/ui/)
+rename/                findSites.ts matches, rename.ts plans, renderPreview.ts
+move/
+  files.ts             from/to resolution, directory expansion, repair, units
+  moveFiles.ts         a file or directory move: context, scan, plan
+  moveDeclarations.ts  a declaration move: blocks, candidates, adapter, plan
+  report.ts            the result text
+references/            what refers to a moved file
+  index.ts             candidate search (ripgrep over the resolvers' terms), caps, deadline
+  paths.ts             the path resolver, for every text file
+  rules.ts             one row per language: contexts, extensions, index files, bases
+  tsconfig.ts          tsconfig/jsconfig `paths`, `baseUrl` and `extends`
+  names/               languages that name modules: rust.ts, python.ts, jvm.ts, php.ts
+  registry.ts          the resolvers a move asks
+declarations/
+  blocks.ts            the top-level blocks, their docs and decorators, the refusals
+  adapters/            imports per language: typescript, python, rust, go, kotlin, php
+  registry.ts          the adapters a declaration move asks
+advice/                the note Bash, Git and Patch add when a move breaks importers
+```
+
+## Adding a language
+
+Each extension point is a row in a table or a registry:
+
+1. **Its references are paths** (an include, a `require`, a link): a `PathRule`
+   in `references/rules.ts` — the module contexts (a `lead` regex before a
+   string literal, or a `pattern` over the text), extensions, index files and
+   the bases a bare path is tried against (`file`, `package`, `root`, `crate`,
+   `include`, `lib`, `lua`). `paths.ts` does not change; add a fixture group to
+   `rules.test.ts`.
+2. **Its references are names derived from the path** (a dotted module, a
+   package, a namespace): a `NameAdapter` (`references/types.ts`) in
+   `references/names/`, appended to `references/registry.ts`. Its `structural`
+   hook covers what no referencing file holds, such as Rust's parent `mod`
+   lines and a parent module the move has to create.
+3. **Its declarations move with their imports**: a `DeclarationAdapter`
+   (`declarations/types.ts`) in `declarations/adapters/`, appended to
+   `declarations/registry.ts`. Without one the code still moves, and the result
+   lists the files that use a moved name.
+
+A language with none of them still has its files moved and exact full-path
+mentions of them rewritten.
+
+## What holds for every operation
+
+- One write path. An engine returns planned files; `plan.ts` stages one
+  `StagedChange` per file and commits them through `commitStagedChanges`, which
+  rolls the whole batch back on a failure and moves the read state, the file
+  history and the language server's documents (`workspace/didRenameFiles`).
+  A cap is a refusal, never a half-applied move.
+- The permission decision is recorded over the file set it was taken on;
+  `call()` plans again and refuses a file that started referring in between.
+- Refused, naming the call that works instead: a method (not top level), a
+  Java or PHP class as a declaration (move its file), a default export, a lone
+  Go file into another package, a destination that exists (except a case-only
+  rename of one file), `reexport` for a language without an adapter.
+- Inside a moved directory, a `.git`, a symlink, an empty directory and a
+  gitignored path move as they are, unread.
+
+## Switches
+
+- `CLAUDIN_DISABLE_REFACTOR_REDIRECT=1` — no move note in Bash, Git or Patch,
+  and no refusal in refuse mode.
+- `CLAUDIN_BASH_REDIRECT=refuse` — the note becomes a one-time refusal (error
+  code 17), as for every Bash lane.
+- `CLAUDIN_DISABLE_TOOL_REMINDERS=1` — no tool appends advice, this note included.
+
+## Benches and probes
+
+- `scripts/bench/tokens/refactor-replay.ts` — replays a historical commit's
+  moves with the engine, no model, and compares its reference lines and the
+  project's compiler with what the commit did.
+- `scripts/bench/ab/refactor-cases-ab.ts` — headless sessions on three real
+  refactors and a small fixture project, per model: whether the model reached
+  Refactor and how, its failed calls, and whether the project still compiles.
+- `scripts/migrations/probes/refactorTool.json`, `refactorPins.json` and
+  `refactorWiring.json` — the break-probe specs for these suites.
