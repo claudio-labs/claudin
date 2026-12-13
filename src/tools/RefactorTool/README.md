@@ -105,7 +105,10 @@ mentions of them rewritten.
   `exclude` across declaration entries. A rename list refuses a name given
   twice, a chain or swap, and two names into one.
 - Inside a moved directory, a `.git`, a symlink, an empty directory and a
-  gitignored path move as they are, unread.
+  gitignored path move as they are, unread: no file history, so a rewind
+  leaves them moved. The permission check still reads the paths inside them
+  (up to 10,000; past that, a move under an Edit deny or ask rule is refused),
+  and one landing in a memory directory is judged like any write there.
 
 ## Switches
 

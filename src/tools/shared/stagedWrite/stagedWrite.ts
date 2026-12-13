@@ -11,7 +11,7 @@
 // `bun test`.
 
 import type { UUID } from 'crypto'
-import { dirname } from 'path'
+import { dirname, join } from 'path'
 import type { StructuredPatchHunk } from 'diff'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
@@ -23,7 +23,9 @@ import {
 import { forgetDiagnosticsForEditedFile } from 'src/platform/lsp/LSPDiagnosticRegistry.js'
 import { getLspServerManager } from 'src/platform/lsp/manager.js'
 import { notifyVscodeFileUpdated } from 'src/mcp/vscodeSdkMcp.js'
+import { findMemoryDir, getMemoryDirs } from 'src/memory/memdir/memoryDirs.js'
 import { checkMemoryFileFormat } from 'src/memory/memdir/memoryFormatGuard.js'
+import { isTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
 import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged, getPatchFromContents } from 'src/vcs/git/diff.js'
@@ -340,9 +342,36 @@ export function stageMove(
   }
 }
 
-/** Stages a path renamed as it is (StagedChange.asIs): nothing is read. */
+/**
+ * Why a path moved as it is cannot land at `movePath`, or null. Nothing is
+ * read unless it lands in a memory directory, where the guards stageMove runs
+ * judge it too: a gitignored notes file with a token, carried along by a
+ * directory move, reached tracked team memory unread. A link is refused
+ * there, since what it points at is not checked.
+ */
+function asIsLandingError(absPath: string, movePath: string): string | null {
+  if (!isTeamMemPath(movePath) && findMemoryDir(getMemoryDirs(), movePath) === null) return null
+  const fs = getFsImplementation()
+  const stat = fs.lstatSync(absPath)
+  if (stat.isSymbolicLink()) {
+    return `Cannot move the link ${absPath} into a memory directory: what it points at is not checked, and team memory is shared with every collaborator.`
+  }
+  if (stat.isDirectory()) {
+    for (const name of fs.readdirStringSync(absPath)) {
+      const error = asIsLandingError(join(absPath, name), join(movePath, name))
+      if (error) return error
+    }
+    return null
+  }
+  const { content } = readFileAsIs(absPath)
+  return checkTeamMemSecrets(movePath, content) ?? checkMemoryFileFormat(movePath, content)
+}
+
+/** Stages a path renamed as it is (StagedChange.asIs): nothing is read, unless it lands in memory (asIsLandingError). */
 export function stageAsIs(absPath: string, movePath: string): StagedChange {
   if (!lexists(absPath)) throw new Error(`${absPath} no longer exists.`)
+  const landing = asIsLandingError(absPath, movePath)
+  if (landing) throw new Error(landing)
   return {
     type: 'move',
     absPath,

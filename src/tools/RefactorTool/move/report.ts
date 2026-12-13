@@ -170,7 +170,7 @@ function unitsLine(units: readonly string[], root: string, verb: string): string
   if (units.length === 0) return null
   const listed = units.slice(0, MAX_LISTED_UNITS).map(path => relative(root, path) || path)
   const more = units.length > MAX_LISTED_UNITS ? `, and ${units.length - MAX_LISTED_UNITS} more` : ''
-  return `${verb} as they are, unread (a .git, a symlink, an empty or gitignored path; references to them are not rewritten): ${listed.join(', ')}${more}.`
+  return `${verb} as they are, unread (a .git, a symlink, an empty or gitignored path; references to them are not rewritten, and a rewind does not move them back): ${listed.join(', ')}${more}.`
 }
 
 export function summarizeMoveApply(params: {

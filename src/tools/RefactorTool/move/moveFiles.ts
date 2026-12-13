@@ -7,14 +7,16 @@
 
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
-import { readdirSync, rmdirSync, statSync } from 'fs'
-import { relative, sep } from 'path'
+import { type Dirent, lstatSync, readdirSync, rmdirSync, statSync } from 'fs'
+import { join, relative, sep } from 'path'
 
-import type { ToolUseContext } from 'src/tools/Tool.js'
+import type { ToolPermissionContext, ToolUseContext } from 'src/tools/Tool.js'
 import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
+import { getRuleByContentsForToolName } from 'src/permissions/permissions/ruleLookup.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
+import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import {
   BATCH_CONFIRM_THRESHOLD,
   type DiagnosticAttachment,
@@ -51,8 +53,11 @@ import {
   summarizeMoveApply,
 } from 'src/tools/RefactorTool/move/report.js'
 import { type ReferenceScan, type Resolvers, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
-import type { CreatedFile, MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+import type { CreatedFile, MoveContext, MovedFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 import { applyShims } from 'src/tools/RefactorTool/move/shims/index.js'
+
+/** Past this many paths inside the units a move carries, they are not checked one by one. */
+const MAX_UNIT_PATHS = 10_000
 
 export type MoveFilesRequest = {
   scope?: string
@@ -275,9 +280,65 @@ function approvalKeyOf(request: MoveFilesRequest, root: string): string {
 }
 
 /**
+ * The paths inside each directory moved as one unit (ResolvedMove.units), at
+ * both ends; null past MAX_UNIT_PATHS. A link's own path is all there is.
+ */
+function unitContents(units: readonly MovedFile[]): string[] | null {
+  const out: string[] = []
+  const walk = (from: string, to: string): boolean => {
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(from, { withFileTypes: true })
+    } catch (e) {
+      if (!isENOENT(e)) logError(e)
+      return true
+    }
+    for (const entry of entries) {
+      out.push(join(from, entry.name), join(to, entry.name))
+      if (out.length > 2 * MAX_UNIT_PATHS) return false
+      if (entry.isDirectory() && !walk(join(from, entry.name), join(to, entry.name))) return false
+    }
+    return true
+  }
+  for (const unit of units) {
+    if (lstatSync(unit.from).isDirectory() && !walk(unit.from, unit.to)) return null
+  }
+  return out
+}
+
+/**
+ * The decision over what the units carry inside them. Never read, but a rule
+ * on a file in a gitignored directory still holds when the directory moves:
+ * checked on the unit's own path alone, the whole directory moved past it.
+ * Past MAX_UNIT_PATHS, refused when an Edit deny or ask rule could match there.
+ */
+function decideInsideUnits(units: readonly MovedFile[], permissionContext: ToolPermissionContext): PermissionDecision {
+  // bypassPermissions skips the per-path check (checkBatchWritePermission), so there is nothing to walk for.
+  if (units.length === 0 || permissionContext.mode === 'bypassPermissions') return { behavior: 'allow' }
+  const inside = unitContents(units)
+  if (inside !== null) return checkBatchWritePermission(REFACTOR_TOOL_NAME, inside, permissionContext)
+  const ruled = (['deny', 'ask'] as const).some(
+    behavior => getRuleByContentsForToolName(permissionContext, FILE_EDIT_TOOL_NAME, behavior).size > 0,
+  )
+  if (!ruled) return { behavior: 'allow' }
+  return {
+    behavior: 'deny',
+    message: `${REFACTOR_TOOL_NAME}: the paths this move carries unread (gitignored, a .git, a link) hold over ${MAX_UNIT_PATHS} entries, too many to check against your Edit deny and ask rules. Move them with \`git mv\` or \`mv\` first; a Refactor call naming the same move then rewrites the references.`,
+    decisionReason: { type: 'other', reason: 'unread paths past the limit' },
+  }
+}
+
+const SEVERITY = { allow: 0, ask: 1, deny: 2 } as const
+
+/** A deny over an ask over an allow. */
+function stricter(a: PermissionDecision, b: PermissionDecision): PermissionDecision {
+  return SEVERITY[b.behavior] > SEVERITY[a.behavior] ? b : a
+}
+
+/**
  * The permission decision for a move, over every path it would write — both
- * ends of each moved file, each importer, each created file. A preview writes
- * nothing and needs none.
+ * ends of each moved file, each importer, each created file, and what each
+ * unit carries inside. A preview writes nothing and needs none.
  */
 export async function checkMoveFilesPermissions(
   request: MoveFilesRequest,
@@ -287,11 +348,11 @@ export async function checkMoveFilesPermissions(
   if (request.mode === 'preview') return { behavior: 'allow' }
   const plan = await planMove(request, context, resolvers)
   const paths = touchedPaths(plannedFiles(plan, keptSites(plan, request)))
-  const decision = checkBatchWritePermission(
-    REFACTOR_TOOL_NAME,
-    paths,
-    context.getAppState().toolPermissionContext,
-    { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
+  const permissionContext = context.getAppState().toolPermissionContext
+  // The units' contents are checked apart: the prompt threshold counts what the move writes, not what it carries.
+  const decision = stricter(
+    checkBatchWritePermission(REFACTOR_TOOL_NAME, paths, permissionContext, { confirmThreshold: BATCH_CONFIRM_THRESHOLD }),
+    decideInsideUnits(plan.resolved.repair ? [] : plan.resolved.units, permissionContext),
   )
   // Recorded for an ask too: a yes at the prompt reaches call() with this set.
   if (decision.behavior !== 'deny') recordApproval(approvalKeyOf(request, plan.root), paths)
