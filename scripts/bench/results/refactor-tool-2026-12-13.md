@@ -158,3 +158,53 @@ first Rust run ($0.57) spent its session on the full disk and was run again.
 
 Spent: about $6.50 at list price for the Anthropic sessions; the Max windows went from 28% to 43%
 (5 hours, this session's own use included) and 37% to 39% (week); Codex's free window 31% to 38%.
+
+## Batches — `moves`, `renames`, `reexport` on a file move
+
+Told to use Refactor, the model sent the #216 split as eight calls in a row (the same source file
+each time) and the #425 reorganisation as five rounds of calls with `git diff` between them. Each
+form is now a list: `moves` of files (merged into one plan and one scan), a split as one `from` with
+a sibling per entry (each planned on the texts the ones before it planned, one atomic write), and
+`renames`. `reexport` on a file move keeps the old path importable through a shim, one row per
+language (`move/shims/`); where a language has no alias for what moved, its importers are rewritten
+and the result says why.
+
+Replays (no model): #216 as one call writes the tree its ten calls write, byte for byte, `tsc` 13 →
+13; #425 as one call of 100 moves checks with 0 errors, and with `reexport` too, changing 19 files
+in place instead of 52.
+
+Live, Sonnet 5.5, effort high, `--isolated`, memory off, N=3 per arm. *new* is the batch build,
+*old* the build before it (3ffb38f2), both told to use Refactor unless "unasked". Median cost
+[range], median turns, Refactor calls per session.
+
+| case | old, told | new, told | new, unasked |
+|---|---|---|---|
+| fixture move | $0.035, 3 turns | **$0.032**, 2 turns | $0.032, 2 turns, Refactor 3/3 |
+| fixture split | $0.046, 4 turns | $0.046, 4 turns | $0.047, 4 turns, Refactor 1/3 → **2/3** with the single form back |
+| #396 two-name rename | $0.074, 2 calls | $0.074, 1 call | $0.071, `sed` 3/3 |
+| #216 split into ten siblings | $0.672 [0.60–0.71], 18 turns, 10–11 calls | **$0.503** [0.40–0.81], 12 turns, 1–7 calls | $0.573, a script 3/3 |
+| #425 Rust reorganisation | $0.589 [0.55–0.63], 20 turns, 21–23 calls | $0.564 [0.55–0.78], 18 turns, 3–4 calls | $0.361, a script 3/3 |
+| #425, after the three fixes below | | **$0.41** [0.36–0.49], 14 turns, 3 calls | |
+
+All 51 sessions were green; Refactor failed twice (a split entry naming a type the source no longer
+declared, refused with the list of what it still declares; a glob, then refused).
+
+What the round changed after reading them:
+- **A glob in `from`.** Every told #425 run listed the 80 migrations one entry each (~5k output
+  tokens) or tried `migrations/*.sql`, which was refused, or read as a repair of the whole `to`
+  directory when that existed. A glob in the last part of `from` now moves each match into `to`.
+- **The directory a batch empties.** Its own references (`sqlx::migrate!("../../migrations")`) did
+  not follow, and each run `sed`-ed them; they follow now, as for a directory move.
+- **No alias for a module no other crate can reach.** With `reexport` a `pub(crate)` module kept a
+  `pub use` nobody used, and the model deleted two by hand; only a `pub` module, or one its parent
+  names, keeps one.
+- **The single declaration form came back.** With the batch split form alone, the small split
+  unasked reached Refactor in 1 of 3 sessions (two Writes instead), against 6 of 6 with the single
+  form before; with both listed, 2 of 3. Five call forms, about 50 tokens more in the cached
+  listing.
+
+With those, the told #425 run costs $0.41 against $0.59 on the old build (−30%), every run using
+the glob. Unasked, the bulk cases still go to one shell script and the rename to `sed`.
+
+Spent: $12.93 at list price (45 sessions, then 6 to verify the fixes); the Max windows went from
+0% to 23% (5 hours) and 43% to 45% (week).

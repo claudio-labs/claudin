@@ -16,8 +16,11 @@ Each comes as a batch too, a list of the single form: `moves` for files and
 directories (merged into one plan and one reference scan, as a directory move
 already is) or for a split (one top-level `from`, a sibling per entry, each
 planned on the texts the ones before it planned), and `renames`. A single call
-is a list of one. With `reexport`, a moved file stays importable at its old
-path (`move/shims/`) and the files importing it there are left alone.
+is a list of one. A glob in the last part of `from` (`migrations/*.sql`) is
+one entry per match, and a directory a batch empties into one new directory
+moves its own references, as a directory move does. With `reexport`, a moved
+file stays importable at its old path (`move/shims/`) and the files importing
+it there are left alone.
 
 The engine is lexical, on the codeOutline mask: TypeScript 7 has no compiler
 API and LSP is plugin-only. It rewrites only what resolves to a moved target;
