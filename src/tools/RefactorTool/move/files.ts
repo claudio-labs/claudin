@@ -12,8 +12,10 @@ import { basename, dirname, extname, isAbsolute, join, relative } from 'path'
 
 import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { expandPath } from 'src/shared/fs/path.js'
+import { isMissingPath } from 'src/shared/errors.js'
+import { logError } from 'src/shared/log.js'
 import { gitExe } from 'src/vcs/git/git.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { display, refuse } from 'src/tools/RefactorTool/prompt.js'
 import type { MovedFile } from 'src/tools/RefactorTool/references/types.js'
 
 /** A directory move past this many files is a request to move a smaller one. */
@@ -54,15 +56,12 @@ type ResolvedEntry = { from: string; to: string; fileCount: number; repair: bool
 /** Every entry of a batch merged into the one move it is, and each entry for the headline. */
 export type ResolvedBatch = ResolvedMove & { entries: ResolvedEntry[] }
 
-function refuse(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
-}
-
 function kindOf(path: string): 'file' | 'dir' | null {
   try {
     const stat = lstatSync(path)
     return stat.isDirectory() ? 'dir' : 'file'
-  } catch {
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
     return null
   }
 }
@@ -77,7 +76,8 @@ function sameFile(a: string, b: string): boolean {
     const sa = statSync(a, { bigint: true })
     const sb = statSync(b, { bigint: true })
     return sa.ino === sb.ino && sa.dev === sb.dev
-  } catch {
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
     return false
   }
 }
@@ -135,11 +135,6 @@ function isInside(child: string, parent: string): boolean {
   const rel = relative(parent, child)
   // Across Windows drives `relative` returns an absolute path.
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
-}
-
-function display(path: string, root: string): string {
-  const rel = relative(root, path)
-  return rel && !rel.startsWith('..') ? rel : path
 }
 
 /** A shell glob of one path segment as a regex: `*`, `?` and `[…]`, and no hidden name unless it says so. */

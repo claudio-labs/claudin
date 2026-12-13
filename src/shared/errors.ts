@@ -256,6 +256,15 @@ export function isENOENT(e: unknown): boolean {
 }
 
 /**
+ * True if the path is not there: ENOENT, or ENOTDIR when a part of it is a
+ * file. A stat probe that reads "missing" logs anything else (EACCES, ELOOP).
+ */
+export function isMissingPath(e: unknown): boolean {
+  const code = getErrnoCode(e)
+  return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+/**
  * Extract the errno path (the filesystem path that triggered the error)
  * from a caught error. Returns undefined if the error has no path.
  * Replaces the `(e as NodeJS.ErrnoException).path` cast pattern.

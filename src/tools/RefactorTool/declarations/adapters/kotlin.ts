@@ -25,7 +25,7 @@ import { basename, dirname, extname, join, relative } from 'path'
 import { escapeRegExp } from 'src/shared/text/stringUtils.js'
 import { scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import type { OutlineLang, SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { refuse } from 'src/tools/RefactorTool/prompt.js'
 import { applyEdits } from 'src/tools/RefactorTool/plan.js'
 import { cutEdits, type DeclarationBlock } from 'src/tools/RefactorTool/declarations/blocks.js'
 import type {
@@ -75,10 +75,6 @@ const OPERATOR_NAMES: ReadonlySet<string> = new Set([
 ])
 
 type FileEdit = { offset: number; before: string; after: string }
-
-function fail(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
-}
 
 function lineStarts(text: string): number[] {
   const starts = [0]
@@ -161,7 +157,7 @@ function packageOfDirectory(dir: string, p: DeclarationPlanParams): string | nul
 function destinationPackage(p: DeclarationPlanParams, oldPackage: string, dest: ParsedSource | null): string | { error: string } {
   const rel = (path: string): string => relative(p.root, path) || path
   if (dest) {
-    if (dest.packages.length > 1) return fail(`${rel(p.dest.absPath)} has more than one package clause.`)
+    if (dest.packages.length > 1) return refuse(`${rel(p.dest.absPath)} has more than one package clause.`)
     return dest.packages[0]?.name ?? ''
   }
   const sourceDir = dirname(p.source.absPath)
@@ -172,13 +168,13 @@ function destinationPackage(p: DeclarationPlanParams, oldPackage: string, dest: 
     const root = sourceDir.slice(0, sourceDir.length - packagePath.length - 1)
     if (destDir.startsWith(`${root}/`)) {
       const segments = destDir.slice(root.length + 1).split('/')
-      if (!segments.every(segment => SEGMENT_RE.test(segment))) return fail(`${rel(destDir)} is not a valid package name.`)
+      if (!segments.every(segment => SEGMENT_RE.test(segment))) return refuse(`${rel(destDir)} is not a valid package name.`)
       return segments.join('.')
     }
   }
   return (
     packageOfDirectory(destDir, p) ??
-    fail(
+    refuse(
       `cannot tell which package ${rel(p.dest.absPath)} belongs to: ${rel(destDir)} is not under ${rel(p.source.absPath)}'s source root and holds no Kotlin or Java file. Create it with its package clause first.`,
     )
   )
@@ -216,19 +212,19 @@ function siblingNames(p: DeclarationPlanParams, oldPackage: string): Set<string>
 
 function planKotlin(p: DeclarationPlanParams): DeclarationPlan | { error: string } {
   if (p.reexport) {
-    return fail('Kotlin has no re-export: code imports a declaration from where it is. Move without `reexport`, and the files that import it are rewritten.')
+    return refuse('Kotlin has no re-export: code imports a declaration from where it is. Move without `reexport`, and the files that import it are rewritten.')
   }
   const rel = (path: string): string => relative(p.root, path) || path
   const sourceDisplay = rel(p.source.absPath)
   const destDisplay = rel(p.dest.absPath)
   const source = parseSource(p.source.text, 'kotlin')
-  if (source.packages.length > 1) return fail(`${sourceDisplay} has more than one package clause.`)
+  if (source.packages.length > 1) return refuse(`${sourceDisplay} has more than one package clause.`)
   const oldPackage = source.packages[0]?.name ?? ''
   const destParsed = p.dest.text !== null && p.dest.text.trim() !== '' ? parseSource(p.dest.text, 'kotlin') : null
   const newPackage = destinationPackage(p, oldPackage, destParsed)
   if (typeof newPackage !== 'string') return newPackage
   if ((oldPackage === '') !== (newPackage === '')) {
-    return fail(`${oldPackage ? destDisplay : sourceDisplay} is in the default package, and nothing can import from there; give it a package clause first.`)
+    return refuse(`${oldPackage ? destDisplay : sourceDisplay} is in the default package, and nothing can import from there; give it a package clause first.`)
   }
   const samePackage = oldPackage === newPackage
 

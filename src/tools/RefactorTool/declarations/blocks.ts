@@ -6,7 +6,7 @@
 
 import type { OutlineLang, SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
 import { maskSourceForLang, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { refuse } from 'src/tools/RefactorTool/prompt.js'
 
 /** Languages whose top-level declarations can move between files. */
 export const CODE_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>([
@@ -53,10 +53,6 @@ function lineStarts(source: string): number[] {
   const starts = [0]
   for (let i = 0; i < source.length; i++) if (source[i] === '\n') starts.push(i + 1)
   return starts
-}
-
-function fail(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
 }
 
 /** TS and JS: the outline gives them no doc line, so their decorators and doc stay behind unless read here. */
@@ -203,7 +199,7 @@ export function extractBlocks(
   sourceDisplay: string,
 ): ExtractedBlocks | { error: string } {
   if (!CODE_LANGS.has(lang)) {
-    return fail(`a declaration move is for code; ${sourceDisplay} is ${lang}. Move the whole file, or cut the lines with Patch.`)
+    return refuse(`a declaration move is for code; ${sourceDisplay} is ${lang}. Move the whole file, or cut the lines with Patch.`)
   }
   const entries = scanSymbols(source, lang)
   const topLevel = entries.filter(entry => entry.depth === 0)
@@ -222,7 +218,7 @@ export function extractBlocks(
         const parent = entries
           .filter(entry => entry.depth < nested.depth && entry.startLine <= nested.startLine && entry.endLine >= nested.endLine)
           .sort((a, b) => b.depth - a.depth)[0]
-        return fail(
+        return refuse(
           `${symbol} is declared inside ${parent?.name ?? 'another declaration'} (${sourceDisplay}:${nested.startLine}); only a top-level declaration moves. Move ${parent?.name ?? 'its parent'} instead, or cut the member with Patch.`,
         )
       }
@@ -231,16 +227,16 @@ export function extractBlocks(
         names.length === 0
           ? 'none the outline can see'
           : `${names.slice(0, MAX_LISTED_NAMES).join(', ')}${names.length > MAX_LISTED_NAMES ? ', …' : ''}`
-      return fail(`${sourceDisplay} declares no top-level ${symbol}. Top-level declarations there: ${listed}.`)
+      return refuse(`${sourceDisplay} declares no top-level ${symbol}. Top-level declarations there: ${listed}.`)
     }
     for (const entry of own) {
       if (isFileBoundType(lang, entry)) {
-        return fail(
+        return refuse(
           `in ${lang === 'java' ? 'Java' : 'PHP'} a ${entry.kind} is its own file; move the file instead: {"operation": "move", "from": "${sourceDisplay}", "to": <new path>}.`,
         )
       }
       if (DEFAULT_EXPORT_RE.test(entry.signature)) {
-        return fail(
+        return refuse(
           `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
         )
       }
@@ -256,7 +252,7 @@ export function extractBlocks(
       other => !wanted.has(other.name) && firstOf(other) <= endOf(entry) && endOf(other) >= from,
     )
     if (sharing) {
-      return fail(
+      return refuse(
         `${entry.name} shares lines ${Math.max(from, firstOf(sharing))}-${Math.min(endOf(entry), endOf(sharing))} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
       )
     }

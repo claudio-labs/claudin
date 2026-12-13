@@ -8,7 +8,8 @@ const BLANK_RE = /^[ \t]*$/
 
 /** The offset of the first character of the line `offset` is on. */
 export function lineStartOf(text: string, offset: number): number {
-  return text.lastIndexOf('\n', offset - 1) + 1
+  // lastIndexOf reads a negative start as 0, where a text opening on a newline has one.
+  return offset <= 0 ? 0 : text.lastIndexOf('\n', offset - 1) + 1
 }
 
 /** The offset just past the newline ending the line `offset` is on, or the end of the text. */

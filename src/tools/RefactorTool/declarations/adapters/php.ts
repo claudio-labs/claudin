@@ -23,7 +23,7 @@ import { dirname, join, relative } from 'path'
 import { escapeRegExp } from 'src/shared/text/stringUtils.js'
 import { scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import type { OutlineLang, SymbolKind } from 'src/tools/shared/codeOutline/types.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { refuse } from 'src/tools/RefactorTool/prompt.js'
 import { applyEdits } from 'src/tools/RefactorTool/plan.js'
 import { cutEdits, type DeclarationBlock } from 'src/tools/RefactorTool/declarations/blocks.js'
 import type {
@@ -42,7 +42,7 @@ import {
   sourceReferences,
   type UseStatement,
 } from 'src/tools/RefactorTool/references/names/php.js'
-import { applyLineEdits } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
+import { applyLineEdits, lineStartOf } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
 import { virtualMove } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
 import type { CandidateFile, ReferenceEdit, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
@@ -82,17 +82,9 @@ type Imported = {
   item: { offset: number; end: number } | null
 }
 
-function fail(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
-}
-
 function nextLineStart(text: string, offset: number): number {
   const eol = text.indexOf('\n', offset)
   return eol < 0 ? text.length : eol + 1
-}
-
-function lineStartOf(text: string, offset: number): number {
-  return text.lastIndexOf('\n', offset - 1) + 1
 }
 
 function within(offset: number, ranges: ReadonlyArray<{ start: number; end: number }>): boolean {
@@ -211,8 +203,8 @@ function withUses(text: string, lines: readonly string[]): string {
 // ---------------------------------------------------------------------------
 
 function singleNamespace(parsed: ParsedSource, display: string): string | { error: string } {
-  if (parsed.namespaces.length > 1) return fail(`${display} declares more than one namespace; split it first.`)
-  if (parsed.namespaces[0]?.braced) return fail(`${display} uses a braced namespace block, which is not rewritten; edit it by hand.`)
+  if (parsed.namespaces.length > 1) return refuse(`${display} declares more than one namespace; split it first.`)
+  if (parsed.namespaces[0]?.braced) return refuse(`${display} uses a braced namespace block, which is not rewritten; edit it by hand.`)
   return parsed.namespaces[0]?.name ?? ''
 }
 
@@ -227,12 +219,12 @@ function destinationNamespace(p: DeclarationPlanParams, oldNamespace: string, de
   const destDir = dirname(p.dest.absPath)
   if (destDir === dirname(p.source.absPath) || oldNamespace === '') return oldNamespace
   const composer = composerFor(destDir, virtualMove(p.root, p.source.absPath, p.dest.absPath, p), rel)
-  if (composer && 'error' in composer) return fail(composer.error)
+  if (composer && 'error' in composer) return refuse(composer.error)
   const segments = composer ? namespaceOf(destDir, composer.roots) : null
   if (!segments || segments.length === 0) {
-    return fail(`no PSR-4 root of composer.json holds ${rel(destDir)}, so ${rel(p.dest.absPath)} has no namespace to take. Create it with its namespace clause first.`)
+    return refuse(`no PSR-4 root of composer.json holds ${rel(destDir)}, so ${rel(p.dest.absPath)} has no namespace to take. Create it with its namespace clause first.`)
   }
-  if (!segments.every(segment => SEGMENT_RE.test(segment))) return fail(`${rel(destDir)} is not a valid namespace.`)
+  if (!segments.every(segment => SEGMENT_RE.test(segment))) return refuse(`${rel(destDir)} is not a valid namespace.`)
   return segments.join('\\')
 }
 
@@ -270,7 +262,7 @@ function qualifiedBlocks(
 
 function planPhp(p: DeclarationPlanParams): DeclarationPlan | { error: string } {
   if (p.reexport) {
-    return fail('PHP has no re-export: a function is imported from the namespace it is declared in. Move without `reexport`, and the files that import it are rewritten.')
+    return refuse('PHP has no re-export: a function is imported from the namespace it is declared in. Move without `reexport`, and the files that import it are rewritten.')
   }
   const rel = (path: string): string => relative(p.root, path) || path
   const sourceDisplay = rel(p.source.absPath)
@@ -283,7 +275,7 @@ function planPhp(p: DeclarationPlanParams): DeclarationPlan | { error: string } 
   if (typeof newNamespace !== 'string') return newNamespace
   if ((oldNamespace === '') !== (newNamespace === '')) {
     const [from, to] = oldNamespace ? [oldNamespace, 'the global namespace'] : ['the global namespace', newNamespace]
-    return fail(`the moved functions would go from ${from} to ${to}, and every unqualified call to them would change meaning; give ${oldNamespace ? destDisplay : sourceDisplay} a namespace first.`)
+    return refuse(`the moved functions would go from ${from} to ${to}, and every unqualified call to them would change meaning; give ${oldNamespace ? destDisplay : sourceDisplay} a namespace first.`)
   }
   const sameNamespace = oldNamespace === newNamespace
 

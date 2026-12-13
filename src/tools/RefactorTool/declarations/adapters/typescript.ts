@@ -20,7 +20,8 @@ import { basename, dirname, extname, join, relative, sep } from 'path'
 
 import type { SymbolEntry, OutlineLang } from 'src/tools/shared/codeOutline/types.js'
 import { maskSourceForLang, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { display, refuse } from 'src/tools/RefactorTool/prompt.js'
+import { lineStartOf } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
 import { applyEdits, type FileEdit } from 'src/tools/RefactorTool/plan.js'
 import type {
   DeclarationAdapter,
@@ -283,10 +284,6 @@ function readSpec(source: string, at: number): Spec | null {
     if (ch === quote) return { start: at + 1, end: p, text: source.slice(at + 1, p), quote }
   }
   return null
-}
-
-function lineStartOf(text: string, offset: number): number {
-  return offset <= 0 ? 0 : text.lastIndexOf('\n', offset - 1) + 1
 }
 
 function indentOf(text: string, offset: number): string {
@@ -843,18 +840,9 @@ function probeOf(path: string): string {
   return join(dirname(path), '__refactor_probe__', basename(path))
 }
 
-function display(path: string, root: string): string {
-  const rel = relative(root, path)
-  return rel && !rel.startsWith('..') ? rel : path
-}
-
 function lineText(text: string, offset: number): string {
   const nl = text.indexOf('\n', offset)
   return text.slice(lineStartOf(text, offset), nl === -1 ? text.length : nl).trim()
-}
-
-function fail(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
 }
 
 // ---------------------------------------------------------------------------
@@ -994,7 +982,7 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
   const cut = source.afterCut
   const cutMasked = mask(cut, lang)
   if (COMMONJS_RE.test(cutMasked) || COMMONJS_RE.test(mask(blockText, lang))) {
-    return fail(
+    return refuse(
       `${sourceRel} exports through CommonJS (module.exports or export =); Refactor moves ES module declarations only. Convert it to \`export\` first, or move the code with Patch.`,
     )
   }
@@ -1012,11 +1000,11 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
   }
   for (const name of movedNames) {
     if (defaultExported.has(name)) {
-      return fail(`${name} is the default export of ${sourceRel}; move the whole file, or make it a named export first.`)
+      return refuse(`${name} is the default export of ${sourceRel}; move the whole file, or make it a named export first.`)
     }
     const as = listedExports.get(name)
     if (as !== undefined && as !== name) {
-      return fail(
+      return refuse(
         `${sourceRel} exports ${name} as ${as} (\`export { ${name} as ${as} }\`); rename the export to ${name} first, or move the whole file.`,
       )
     }

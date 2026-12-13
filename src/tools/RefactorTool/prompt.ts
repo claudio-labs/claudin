@@ -1,3 +1,5 @@
+import { relative } from 'path'
+
 export const REFACTOR_TOOL_NAME = 'Refactor'
 /**
  * The wire name until 2026-12-12, when the tool grew file and declaration
@@ -27,3 +29,14 @@ Several at once, in one call and one atomic write: \`moves\` lists file and dire
 Refused, with the call that works: a method or member out of its class (move the class, or cut it with Patch), a Java or PHP class as a declaration (move its file), a destination that already exists, a batch mixing file and declaration moves (two calls).
 
 Every call is one atomic batch: if any file fails, nothing is written. \`mode:"preview"\` writes nothing and lists each change with a site id and a \`sitesToken\`; apply with \`exclude:["s03"]\` and that token to leave sites as they are. \`scope\` (ripgrep globs, e.g. "src/**") narrows the search. A move's result lists what it did not rewrite — a specifier built at run time, an alias it cannot read — for you to check.`
+
+/** A refusal, in the shape validation and planning hand it back: `Refactor: <message>`. */
+export function refuse(message: string): { error: string } {
+  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
+}
+
+/** A path as Refactor's text names it: relative to the project root, absolute outside it. */
+export function display(path: string, root: string): string {
+  const rel = relative(root, path)
+  return rel && !rel.startsWith('..') ? rel : path
+}

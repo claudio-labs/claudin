@@ -8,7 +8,7 @@
 import { readdirSync, statSync } from 'fs'
 import { dirname, relative } from 'path'
 
-import { AbortError, isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
+import { AbortError, isENOENT, isMissingPath, NonUtf8FileError } from 'src/shared/errors.js'
 import { ripGrepWithStatus } from 'src/shared/fs/ripgrep.js'
 import { logError } from 'src/shared/log.js'
 import { detectOutlineLangFromPath } from 'src/tools/shared/codeOutline/scanSymbols.js'
@@ -142,7 +142,8 @@ function statKind(path: string): 'file' | 'dir' | null {
   try {
     const stat = statSync(path)
     return stat.isFile() ? 'file' : stat.isDirectory() ? 'dir' : null
-  } catch {
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
     return null
   }
 }
@@ -171,7 +172,8 @@ function stampOf(path: string): string {
   try {
     const stat = statSync(path)
     return `${stat.mtimeMs}:${stat.size}:${stat.ino}`
-  } catch {
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
     return '-'
   }
 }

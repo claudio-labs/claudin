@@ -30,7 +30,7 @@ import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged, getPatchFromContents } from 'src/vcs/git/diff.js'
 import { countAddDel } from 'src/vcs/git/diffStat.js'
-import { AbortError, isENOENT } from 'src/shared/errors.js'
+import { AbortError, isENOENT, isMissingPath } from 'src/shared/errors.js'
 import {
   getFileModificationTime,
   writeFileSyncAndFlush,
@@ -172,7 +172,8 @@ function lexists(path: string): boolean {
   try {
     getFsImplementation().lstatSync(path)
     return true
-  } catch {
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
     return false
   }
 }
@@ -190,7 +191,8 @@ function isSameFile(a: string, b: string): boolean {
     const sa = fs.statSync(a)
     const sb = fs.statSync(b)
     return Number.isSafeInteger(sa.ino) && sa.ino === sb.ino && sa.dev === sb.dev
-  } catch {
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
     return false
   }
 }

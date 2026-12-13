@@ -16,7 +16,7 @@ import { isPathGitignored } from 'src/vcs/git/gitignore.js'
 
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { logError } from 'src/shared/log.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { display, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { resolveMove } from 'src/tools/RefactorTool/move/files.js'
 import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
 import { type Resolvers, scanReferences } from 'src/tools/RefactorTool/references/index.js'
@@ -137,11 +137,6 @@ export async function countImporters(
     clearTimeout(timer)
     params.abortSignal.removeEventListener('abort', onAbort)
   }
-}
-
-function display(path: string, root: string): string {
-  const rel = relative(root, path)
-  return rel && !rel.startsWith('..') ? rel : path
 }
 
 function named(paths: readonly string[], root: string): string {

@@ -9,7 +9,7 @@
 import { isValidIdentifier } from 'src/tools/RefactorTool/rename/findSites.js'
 import type { RenameInput, RenamePair } from 'src/tools/RefactorTool/rename/rename.js'
 import type { MoveEntry } from 'src/tools/RefactorTool/move/files.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { refuse } from 'src/tools/RefactorTool/prompt.js'
 
 type RefactorOperation = 'rename' | 'move'
 
@@ -53,10 +53,6 @@ const PATH_LIKE_RE = /[/\\]|\.[A-Za-z0-9]+$/
 
 export function symbolList(symbol: string): string[] {
   return symbol.split(LIST_SEPARATOR_RE).filter(Boolean)
-}
-
-function refuse(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
 }
 
 function blank(value: string | undefined): boolean {

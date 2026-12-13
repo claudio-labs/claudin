@@ -2,8 +2,9 @@
 // summary of an apply. Plain text — the transcript shows the files through the
 // shared batch-write renderer; this is the tool_result the model reads.
 
-import { basename, dirname, relative } from 'path'
+import { basename, dirname } from 'path'
 
+import { display } from 'src/tools/RefactorTool/prompt.js'
 import type { CreatedFile, ReferenceEdit, ReferenceKind, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
 export type MoveSite = { id: string; edit: ReferenceEdit; line: number; lineText: string }
@@ -45,7 +46,7 @@ export function notRewrittenOf(
 ): NotRewritten[] {
   return skipped.map(s => {
     const source = sources.get(s.file)
-    const at = source === undefined ? relative(root, s.file) : `${relative(root, s.file)}:${locate(source, s.offset).line}`
+    const at = source === undefined ? display(s.file, root) : `${display(s.file, root)}:${locate(source, s.offset).line}`
     return { at, reason: s.reason, text: truncate(s.text) }
   })
 }
@@ -66,7 +67,7 @@ export type MoveHeadline = {
 
 function headline(move: MoveHeadline, root: string): string {
   const what = move.fileCount === 1 ? '' : ` (${move.fileCount} files)`
-  const arrow = `${relative(root, move.from) || move.from} → ${relative(root, move.to) || move.to}${what}`
+  const arrow = `${display(move.from, root)} → ${display(move.to, root)}${what}`
   return move.repair ? `${arrow} — already moved; only the references change` : arrow
 }
 
@@ -83,7 +84,7 @@ const MAX_GROUP_NAMES = 8
  * 30 lines of them and "…and 50 more" (#425 on the batch build, 2026-12-13).
  */
 function entryLines(moves: readonly MoveHeadline[], root: string): string[] {
-  const show = (path: string): string => relative(root, path) || path
+  const show = (path: string): string => display(path, root)
   const groups = new Map<string, MoveHeadline[]>()
   for (const move of moves) {
     const plain = move.fileCount === 1 && basename(move.from) === basename(move.to)
@@ -119,7 +120,7 @@ function createdLines(created: readonly CreatedFile[], root: string, verb: strin
   const named: string[] = []
   let budget = MAX_CREATED_LINES
   for (const file of created) {
-    const path = relative(root, file.absPath) || file.absPath
+    const path = display(file.absPath, root)
     const body = file.content.replace(TRAILING_NEWLINE_RE, '').split('\n')
     if (file.content.trim() === '' || body.length > MAX_SHOWN_CREATED_LINES || body.length > budget) {
       named.push(path)
@@ -162,7 +163,7 @@ export function renderMovePreview(params: {
   for (const site of sites) {
     if (site.edit.file !== current) {
       current = site.edit.file
-      lines.push(relative(root, current) || current)
+      lines.push(display(current, root))
     }
     lines.push(`  ${site.id}  L${site.line}  ${site.edit.kind.padEnd(11)} ${rewriteText(site.edit)}`)
   }
@@ -199,7 +200,7 @@ const MAX_SHOWN_REWRITES = 12
  * a path string), the lines a model diffed by hand after a Rust move.
  */
 function rewrittenLines(byFile: ReadonlyMap<string, readonly ReferenceEdit[]>, root: string): string[] {
-  const show = (path: string): string => relative(root, path) || path
+  const show = (path: string): string => display(path, root)
   let budget = MAX_SHOWN_REWRITES
   const fileLines = (file: string, fileEdits: readonly ReferenceEdit[]): string[] => {
     const structural = fileEdits.filter(edit => edit.kind === 'declaration' || edit.kind === 'path')
@@ -233,7 +234,7 @@ const MAX_LISTED_UNITS = 5
 /** The line naming what moved unread (ResolvedMove.units), or null when nothing did. */
 function unitsLine(units: readonly string[], root: string, verb: string): string | null {
   if (units.length === 0) return null
-  const listed = units.slice(0, MAX_LISTED_UNITS).map(path => relative(root, path) || path)
+  const listed = units.slice(0, MAX_LISTED_UNITS).map(path => display(path, root))
   const more = units.length > MAX_LISTED_UNITS ? `, and ${units.length - MAX_LISTED_UNITS} more` : ''
   return `${verb} as they are, unread (a .git, a symlink, an empty or gitignored path; references to them are not rewritten, and a rewind does not move them back): ${listed.join(', ')}${more}.`
 }

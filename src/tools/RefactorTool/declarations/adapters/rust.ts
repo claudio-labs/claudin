@@ -18,7 +18,7 @@
 // method or a field the other side used), and `macro_rules!` scoping, which
 // follows text order rather than paths — the result warns about the macros.
 
-import { join, relative } from 'path'
+import { join } from 'path'
 
 import { maskSourceForLang, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import type { SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
@@ -29,7 +29,7 @@ import type {
   DeclarationPlan,
   DeclarationPlanParams,
 } from 'src/tools/RefactorTool/declarations/types.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { display, refuse } from 'src/tools/RefactorTool/prompt.js'
 import {
   attributesStart,
   CODE_PATH_RE,
@@ -144,10 +144,6 @@ type World = {
   srcPath: readonly string[]
   destPath: readonly string[]
   moved: ReadonlySet<string>
-}
-
-function fail(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
 }
 
 function stripRaw(ident: string): string {
@@ -700,7 +696,7 @@ function isTraitish(world: World, leaf: Leaf, target: readonly string[] | null):
 
 function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: string } {
   const { root } = params
-  const show = (path: string): string => relative(root, path) || path
+  const show = (path: string): string => display(path, root)
   const sourcePath = params.source.absPath
   const destPath = params.dest.absPath
   const ctx: MoveContext = {
@@ -716,14 +712,14 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
   const srcLoc = locOf(model, sourcePath)
   const destLoc = locOf(model, destPath)
   if (!srcLoc || !destLoc) {
-    return fail(`${show(srcLoc ? destPath : sourcePath)} is in no Cargo package (no Cargo.toml with a [package] above it), so its module path is unknown.`)
+    return refuse(`${show(srcLoc ? destPath : sourcePath)} is in no Cargo package (no Cargo.toml with a [package] above it), so its module path is unknown.`)
   }
   if (!srcLoc.unit.inTree || !destLoc.unit.inTree) {
     const odd = srcLoc.unit.inTree ? destPath : sourcePath
-    return fail(`${show(odd)} is a crate root of its own (tests/, examples/, build.rs): nothing imports its items by path. Move the code with Patch.`)
+    return refuse(`${show(odd)} is a crate root of its own (tests/, examples/, build.rs): nothing imports its items by path. Move the code with Patch.`)
   }
   if (srcLoc.unit.key !== destLoc.unit.key) {
-    return fail(`${show(sourcePath)} and ${show(destPath)} belong to different crates or targets; a declaration moves within one crate's module tree.`)
+    return refuse(`${show(sourcePath)} and ${show(destPath)} belong to different crates or targets; a declaration moves within one crate's module tree.`)
   }
   const world: World = {
     root,
@@ -733,12 +729,12 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
     destPath: destLoc.path,
     moved: new Set(params.moved),
   }
-  if (samePath(world.srcPath, world.destPath)) return fail(`${show(sourcePath)} and ${show(destPath)} are the same module.`)
+  if (samePath(world.srcPath, world.destPath)) return refuse(`${show(sourcePath)} and ${show(destPath)} are the same module.`)
 
   const sourceText = params.source.text
   const topNames = new Set(params.topLevel.map(entry => entry.name))
   const srcScope = scopeOf(world, sourcePath, sourceText, topNames)
-  if (!srcScope) return fail(`could not tell code from strings and comments in ${show(sourcePath)}.`)
+  if (!srcScope) return refuse(`could not tell code from strings and comments in ${show(sourcePath)}.`)
   const masked = srcScope.parsed.masked
   const warnings: string[] = []
   const skipped: SkippedReference[] = []
@@ -921,7 +917,7 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
     if (parentFile === null || parentParsed === null) {
       const parentMod = modName(world.destPath.slice(0, -1))
       const where = join(world.unit.srcDir, ...world.destPath.slice(0, -1))
-      return fail(
+      return refuse(
         `${show(destPath)} would be module ${modName(world.destPath)}, but its parent ${parentMod} has no file (${show(`${where}.rs`)} or ${show(join(where, 'mod.rs'))}). Create the parent module first, or move into an existing module.`,
       )
     }
@@ -949,12 +945,12 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
       } else {
         const candidate = params.candidates.find(c => c.absPath === parentFile)
         if (!candidate) {
-          return fail(
+          return refuse(
             `${show(destPath)} is a new module, and ${show(parentFile)} must declare it (\`${line}\`), but that file does not mention ${params.moved.join(', ')}, so this move cannot edit it. Add \`${line}\` to ${show(parentFile)} and create ${show(destPath)} first, then move again — or move into an existing module.`,
           )
         }
         const parsedCandidate = parseSource(candidate.source)
-        if (!parsedCandidate) return fail(`could not tell code from strings and comments in ${show(parentFile)}.`)
+        if (!parsedCandidate) return refuse(`could not tell code from strings and comments in ${show(parentFile)}.`)
         const insert = insertionEdit(parsedCandidate, new Set(), [[line]])
         importerEdits.push({ file: parentFile, offset: insert.offset, before: '', after: insert.after, kind: 'declaration' })
       }
@@ -967,7 +963,7 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
     const removals = tidyRemovals(sourceText, sourceEdits.filter(edit => edit.after === ''))
     const text1 = applyEdits(sourceText, [...cutEdits(sourceText, blocks), ...removals, ...sourceEdits.filter(edit => edit.after !== '')])
     const parsed1 = parseSource(text1)
-    if (!parsed1) return fail(`could not tell code from strings and comments in ${show(sourcePath)} after the cut.`)
+    if (!parsed1) return refuse(`could not tell code from strings and comments in ${show(sourcePath)} after the cut.`)
     const destModule = modName(world.destPath)
     const lines: string[] = []
     if (params.reexport) {
@@ -996,7 +992,7 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
     }
     sourceFinal = applyEdits(text1, inserts)
   } catch (e) {
-    return fail(`could not rewrite ${show(sourcePath)}: ${(e as Error).message}`)
+    return refuse(`could not rewrite ${show(sourcePath)}: ${(e as Error).message}`)
   }
 
   // --- The destination's final text ----------------------------------------
@@ -1010,7 +1006,7 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
     const globs = new Set<string>()
     if (destText !== null) {
       const destScope = scopeOf(world, destPath, destText)
-      if (!destScope) return fail(`could not tell code from strings and comments in ${show(destPath)}.`)
+      if (!destScope) return refuse(`could not tell code from strings and comments in ${show(destPath)}.`)
       const own = rewritePaths(world, destScope, 'local')
       base = applyEdits(destText, [...tidyRemovals(destText, own.edits.filter(edit => edit.after === '')), ...own.edits.filter(edit => edit.after !== '')])
       const kept = scopeOf(world, destPath, base)
@@ -1047,7 +1043,7 @@ function planRust(params: DeclarationPlanParams): DeclarationPlan | { error: str
       destFinal = `${withUses.replace(TRAILING_NEWLINES_RE, '\n')}\n${movedText}`
     }
   } catch (e) {
-    return fail(`could not rewrite ${show(destPath)}: ${(e as Error).message}`)
+    return refuse(`could not rewrite ${show(destPath)}: ${(e as Error).message}`)
   }
 
   return { source: sourceFinal, destination: destFinal, importerEdits, skipped, warnings }

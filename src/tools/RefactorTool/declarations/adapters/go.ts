@@ -30,7 +30,8 @@ import type {
   DeclarationPlan,
   DeclarationPlanParams,
 } from 'src/tools/RefactorTool/declarations/types.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { refuse } from 'src/tools/RefactorTool/prompt.js'
+import { lineStartOf } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
 import type { CandidateFile, ReferenceEdit, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
 const PACKAGE_RE = /^package[ \t]+([A-Za-z_]\w*)/m
@@ -86,14 +87,6 @@ type GoFile = {
 }
 
 type GoModule = { dir: string; path: string }
-
-function fail(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
-}
-
-function lineStartOf(text: string, offset: number): number {
-  return text.lastIndexOf('\n', offset - 1) + 1
-}
 
 function lineEndOf(text: string, offset: number): number {
   const end = text.indexOf('\n', offset)
@@ -445,12 +438,12 @@ function destinationText(
 function planGo(params: DeclarationPlanParams): DeclarationPlan | { error: string } {
   const show = (path: string): string => relative(params.root, path) || path
   if (params.reexport) {
-    return fail('Go has no re-export: a name belongs to the package that declares it. Move without `reexport`, and the importers are rewritten.')
+    return refuse('Go has no re-export: a name belongs to the package that declares it. Move without `reexport`, and the importers are rewritten.')
   }
   const source = parseGo(params.source.text)
-  if (!source || source.pkg === null) return fail(`could not read the package clause of ${show(params.source.absPath)}.`)
+  if (!source || source.pkg === null) return refuse(`could not read the package clause of ${show(params.source.absPath)}.`)
   const destFile = params.dest.text === null ? null : parseGo(params.dest.text)
-  if (params.dest.text !== null && !destFile) return fail(`could not tell code from strings and comments in ${show(params.dest.absPath)}.`)
+  if (params.dest.text !== null && !destFile) return refuse(`could not tell code from strings and comments in ${show(params.dest.absPath)}.`)
   const sourceDir = dirname(params.source.absPath)
   const destDir = dirname(params.dest.absPath)
   const cx: Context = {
@@ -467,13 +460,13 @@ function samePackage(cx: Context, destFile: GoFile | null): DeclarationPlan | { 
   const { params, source, show } = cx
   const pkg = source.pkg!
   if (destFile?.pkg && destFile.pkg !== pkg) {
-    return fail(
+    return refuse(
       `${show(params.dest.absPath)} is package ${destFile.pkg} and ${show(params.source.absPath)} is package ${pkg}: an external test package cannot take the code. Move it into a file of package ${pkg}.`,
     )
   }
   const { copy, drop, warnings } = importsForMove(cx)
   const afterCut = parseGo(params.source.afterCut)
-  if (!afterCut) return fail(`could not tell code from strings and comments in ${show(params.source.absPath)}.`)
+  if (!afterCut) return refuse(`could not tell code from strings and comments in ${show(params.source.absPath)}.`)
   return {
     source: applyEdits(params.source.afterCut, removeSpecs(afterCut, sameSpecs(afterCut, drop))),
     destination: destinationText(cx, pkg, copy.map(spec => ({ alias: spec.alias, path: spec.path })), params.blockText, destFile, []),
@@ -492,13 +485,13 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
   const mod = cx.sourceMod
   const destMod = goModuleOf(destDir, params.readConfig)
   if (!mod || !destMod || mod.dir !== destMod.dir) {
-    return fail(`${show(params.source.absPath)} and ${show(params.dest.absPath)} are not in one Go module (go.mod), so the new package's import path is unknown.`)
+    return refuse(`${show(params.source.absPath)} and ${show(params.dest.absPath)} are not in one Go module (go.mod), so the new package's import path is unknown.`)
   }
   const oldPath = importPathOf(mod, sourceDir)
   const newPath = importPathOf(mod, destDir)
-  if (oldPath === null || newPath === null) return fail(`${show(destDir)} is outside the module at ${show(mod.dir)}.`)
+  if (oldPath === null || newPath === null) return refuse(`${show(destDir)} is outside the module at ${show(mod.dir)}.`)
   if (params.source.absPath.endsWith('_test.go') || params.dest.absPath.endsWith('_test.go')) {
-    return fail('a test file is compiled only with its own package; move test code within its directory.')
+    return refuse('a test file is compiled only with its own package; move test code within its directory.')
   }
 
   const warnings: string[] = []
@@ -507,10 +500,10 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
     newPkg = basename(destDir).toLowerCase().replace(NOT_IDENT_CHAR_RE, '').replace(LEADING_DIGITS_RE, '') || 'pkg'
     warnings.push(`named the new package ${newPkg} after its directory.`)
   }
-  if (newPkg === 'main') return fail(`${show(destDir)} is package main, which nothing can import. Move the code into a library package.`)
+  if (newPkg === 'main') return refuse(`${show(destDir)} is package main, which nothing can import. Move the code into a library package.`)
 
   const afterCut = parseGo(params.source.afterCut)
-  if (!afterCut) return fail(`could not tell code from strings and comments in ${show(params.source.absPath)}.`)
+  if (!afterCut) return refuse(`could not tell code from strings and comments in ${show(params.source.absPath)}.`)
 
   // Files of the old package other than the source: candidates in its directory.
   const isGo = (file: CandidateFile): boolean => file.lang === 'go' || file.absPath.endsWith('.go')
@@ -529,17 +522,17 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
     if (receiver === null) continue
     const movesHere = params.blocks.some(block => block.entries.includes(entry))
     if (movesHere && !moved.has(receiver)) {
-      return fail(`${entry.name} is a method of ${receiver}, which stays in package ${oldPkg}; Go declares methods in their type's package. Move ${receiver} too.`)
+      return refuse(`${entry.name} is a method of ${receiver}, which stays in package ${oldPkg}; Go declares methods in their type's package. Move ${receiver} too.`)
     }
     if (!movesHere && moved.has(receiver)) {
-      return fail(`${receiver} has methods that stay (${entry.name}, line ${entry.startLine}); Go declares methods in their type's package. Move them too: symbol: "${[...moved, entry.name].join(', ')}".`)
+      return refuse(`${receiver} has methods that stay (${entry.name}, line ${entry.startLine}); Go declares methods in their type's package. Move them too: symbol: "${[...moved, entry.name].join(', ')}".`)
     }
   }
   for (const { file, go } of siblingFiles) {
     for (const match of (go?.masked ?? '').matchAll(METHOD_DECL_RE)) {
       const receiver = receiverOf(match[0])
       if (receiver !== null && moved.has(receiver)) {
-        return fail(`${receiver} has methods in ${show(file.absPath)}; Go declares methods in their type's package. Move those too, or move ${receiver} within package ${oldPkg}.`)
+        return refuse(`${receiver} has methods in ${show(file.absPath)}; Go declares methods in their type's package. Move those too, or move ${receiver} within package ${oldPkg}.`)
       }
     }
   }
@@ -552,7 +545,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
   }
   for (const name of params.moved) {
     if (UPPER_START_RE.test(name) || !leftUses.has(name)) continue
-    return fail(
+    return refuse(
       `${name} is unexported, and ${leftUses.get(name)} (package ${oldPkg}) still uses it: from package ${newPkg} only capitalized names are visible. Rename it first ({"operation": "rename", "symbol": "${name}", "to": "${name[0]!.toUpperCase()}${name.slice(1)}"}), or move it within package ${oldPkg}.`,
     )
   }
@@ -570,7 +563,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
   for (const [start, end] of cx.blockRanges) for (const use of usesOf(source, staying, start, end)) reached.add(use.name)
   if (reached.size > 0) {
     const names = [...reached].sort()
-    return fail(
+    return refuse(
       `the moved code uses ${names.join(', ')}, which stay in package ${oldPkg}: package ${newPkg} would have to import ${oldPkg}, and ${oldPkg} imports ${newPkg} back for the moved names — an import cycle. Move them too, or move the code within package ${oldPkg}.`,
     )
   }
@@ -581,7 +574,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
     for (const file of goFilesIn(destDir, params)) {
       const go = file === params.dest.absPath ? destFile : parseGo(params.readConfig(file) ?? '')
       if (go && keepsImport(go, oldPath, moved, mod, params)) {
-        return fail(`${show(file)} (package ${newPkg}) imports ${oldPath}, and ${oldPkg} would import ${newPkg} for the moved names: an import cycle. Move the code somewhere ${oldPkg} can import.`)
+        return refuse(`${show(file)} (package ${newPkg}) imports ${oldPath}, and ${oldPkg} would import ${newPkg} for the moved names: an import cycle. Move the code somewhere ${oldPkg} can import.`)
       }
     }
   }

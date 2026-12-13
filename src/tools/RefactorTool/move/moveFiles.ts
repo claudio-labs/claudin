@@ -8,7 +8,7 @@
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
 import { type Dirent, lstatSync, readdirSync, rmdirSync } from 'fs'
-import { isAbsolute, join, relative, sep } from 'path'
+import { isAbsolute, join, sep } from 'path'
 
 import type { ToolPermissionContext, ToolUseContext } from 'src/tools/Tool.js'
 import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
@@ -19,7 +19,7 @@ import { logError } from 'src/shared/log.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import type { DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { display, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import {
   approvalKey,
   commitApproved,
@@ -101,11 +101,6 @@ type MovePlan = {
   stubs: CreatedFile[]
   /** With `reexport`: what keeps each old path importable, for the result. */
   kept: string[]
-}
-
-function display(path: string, root: string): string {
-  const rel = relative(root, path)
-  return rel && !rel.startsWith('..') ? rel : path
 }
 
 /**

@@ -9,8 +9,6 @@
 // A stub goes only where a staying file imports the moved file: nothing is
 // left behind for a file nobody reached by its old path.
 
-import { relative } from 'path'
-
 import { cShim } from 'src/tools/RefactorTool/move/shims/c.js'
 import { dartShim } from 'src/tools/RefactorTool/move/shims/dart.js'
 import { goShim } from 'src/tools/RefactorTool/move/shims/go.js'
@@ -25,6 +23,7 @@ import { typescriptShim } from 'src/tools/RefactorTool/move/shims/typescript.js'
 import type { ShimImporter, ShimRow } from 'src/tools/RefactorTool/move/shims/types.js'
 import type { ReferenceScan } from 'src/tools/RefactorTool/references/index.js'
 import type { CreatedFile, MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+import { display } from 'src/tools/RefactorTool/prompt.js'
 
 const SHIM_ROWS: readonly ShimRow[] = [
   typescriptShim,
@@ -52,11 +51,6 @@ export type ShimOutcome = {
 }
 
 const QUOTES = new Set(['"', "'", '`'])
-
-function display(path: string, root: string): string {
-  const rel = relative(root, path)
-  return rel && !rel.startsWith('..') ? rel : path
-}
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`

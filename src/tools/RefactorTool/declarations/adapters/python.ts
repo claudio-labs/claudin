@@ -21,7 +21,7 @@ import { basename, dirname, join, relative } from 'path'
 
 import { maskSourceForLang, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import type { SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { display, refuse } from 'src/tools/RefactorTool/prompt.js'
 import { applyEdits } from 'src/tools/RefactorTool/plan.js'
 import type { DeclarationBlock } from 'src/tools/RefactorTool/declarations/blocks.js'
 import type {
@@ -77,10 +77,6 @@ type NeededImport =
   | { kind: 'import'; name: string; alias: string | null }
   | { kind: 'from'; module: string; items: Array<{ name: string; alias: string | null }> }
   | { kind: 'future'; text: string }
-
-function fail(message: string): { error: string } {
-  return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
-}
 
 function isTopLevel(text: string, statement: Statement): boolean {
   return lineStartOf(text, statement.start) === statement.start
@@ -315,7 +311,7 @@ function planPython(p: DeclarationPlanParams): DeclarationPlan | { error: string
   const sourceDisplay = display(p.source.absPath)
   const destDisplay = display(p.dest.absPath)
   const masked = maskSourceForLang(p.source.text, 'python')
-  if (masked === null) return fail(`could not tell code from strings and comments in ${sourceDisplay}.`)
+  if (masked === null) return refuse(`could not tell code from strings and comments in ${sourceDisplay}.`)
 
   const index = moveIndex(virtualMove(p.root, p.source.absPath, p.dest.absPath, p))
   const sourceModule = modulePathOf(p.source.absPath)
@@ -439,7 +435,7 @@ function planPython(p: DeclarationPlanParams): DeclarationPlan | { error: string
   if (backNames.length > 0) {
     const destName = nameFrom(p.source.absPath, destModule, relativeStyle, index)
     if (destName === null) {
-      return fail(`${sourceDisplay} still uses ${backNames.join(', ')}, and ${destDisplay} cannot be named as a module from it.`)
+      return refuse(`${sourceDisplay} still uses ${backNames.join(', ')}, and ${destDisplay} cannot be named as a module from it.`)
     }
     backLines.push(`${renderFrom(destName, backNames.map(name => ({ name, alias: null })))}${p.reexport ? '  # re-exported' : ''}`)
   }
@@ -450,7 +446,7 @@ function planPython(p: DeclarationPlanParams): DeclarationPlan | { error: string
     const destRelative = p.dest.text !== null && p.dest.text.trim() !== '' ? relativeStyleOf(p.dest.text) ?? relativeStyle : relativeStyle
     const sourceName = nameFrom(p.dest.absPath, sourceModule, destRelative, index)
     if (sourceName === null) {
-      return fail(`the moved code uses ${staying.join(', ')} from ${sourceDisplay}, which ${destDisplay} cannot name as a module.`)
+      return refuse(`the moved code uses ${staying.join(', ')} from ${sourceDisplay}, which ${destDisplay} cannot name as a module.`)
     }
     needed.push({ kind: 'from', module: sourceName, items: staying.map(name => ({ name, alias: null })) })
     const destImported = [...backNames, ...sourceImportsDest]
@@ -513,7 +509,7 @@ function destinationText(
 
   const text = p.dest.text
   const masked = maskSourceForLang(text, 'python')
-  if (masked === null) return fail(`could not tell code from strings and comments in ${destDisplay}.`)
+  if (masked === null) return refuse(`could not tell code from strings and comments in ${destDisplay}.`)
   const dest = sideOf(text, masked, [])
   const edits: FileEdit[] = []
   const bound = new Map<string, string>()

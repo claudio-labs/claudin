@@ -7,6 +7,8 @@ import { existsSync, statSync } from 'fs'
 import { basename, isAbsolute, join, resolve } from 'path'
 
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
+import { isMissingPath } from 'src/shared/errors.js'
+import { logError } from 'src/shared/log.js'
 
 /** One file or directory leaving its place: moved to `to`, or deleted. */
 export type PathChange = {
@@ -62,7 +64,8 @@ function segments(command: string): string[][] {
 function isDir(path: string): boolean {
   try {
     return statSync(path).isDirectory()
-  } catch {
+  } catch (e) {
+    if (!isMissingPath(e)) logError(e)
     return false
   }
 }

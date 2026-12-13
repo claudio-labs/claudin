@@ -9,7 +9,7 @@
 
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
-import { relative, sep } from 'path'
+import { sep } from 'path'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
@@ -20,7 +20,7 @@ import type { DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWr
 import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 import { detectOutlineLangFromPath, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import type { OutlineLang } from 'src/tools/shared/codeOutline/types.js'
-import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { display, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import {
   applyEdits,
   approvalKey,
@@ -107,11 +107,6 @@ type DeclarationsPlan = {
   destText: string | null
   /** Set when no adapter knows the language's imports. */
   noAdapter: boolean
-}
-
-function display(path: string, root: string): string {
-  const rel = relative(root, path)
-  return rel && !rel.startsWith('..') ? rel : path
 }
 
 /**
@@ -301,10 +296,10 @@ async function planDeclarations(
   // What an earlier entry of the batch wrote is not on disk for ripgrep: a
   // written file naming a moved name is a candidate too.
   // Whole words as ripgrep's -w reads them, so a written file is a candidate exactly when it would be on disk.
-  const wordOf = (symbol: string): RegExp => new RegExp(`(?<!\\w)${escapeRegExp(symbol)}(?!\\w)`)
+  const words = request.symbols.map(symbol => new RegExp(`(?<!\\w)${escapeRegExp(symbol)}(?!\\w)`))
   const writtenMentions = tree.written().filter(abs => {
     const read = tree.read(abs, encodingOf(abs))
-    return read.kind === 'read' && request.symbols.some(symbol => wordOf(symbol).test(read.source))
+    return read.kind === 'read' && words.some(word => word.test(read.source))
   })
   const candidatePaths = [...new Set([...mentions.map(rel => expandPath(rel, root)), ...byPath, ...writtenMentions])]
   if (candidatePaths.length > MAX_CANDIDATES) {
@@ -365,10 +360,9 @@ async function planDeclarations(
 
   const notRewritten = notRewrittenOf(plan.skipped, sources, root)
   if (!adapter) {
-    const usesName = (source: string, symbol: string): boolean =>
-      new RegExp(`(?<![\\w$])${escapeRegExp(symbol)}(?![\\w$])`).test(source)
+    const names = request.symbols.map(symbol => ({ symbol, used: new RegExp(`(?<![\\w$])${escapeRegExp(symbol)}(?![\\w$])`) }))
     for (const candidate of candidates) {
-      const used = request.symbols.filter(symbol => usesName(candidate.source, symbol))
+      const used = names.filter(name => name.used.test(candidate.source)).map(name => name.symbol)
       if (used.length === 0) continue
       notRewritten.push({
         at: display(candidate.absPath, root),
