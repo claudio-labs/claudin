@@ -3,6 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 
+import { getTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import {
   lspRenamesOf,
@@ -35,7 +36,23 @@ describe('stageAdd', () => {
   })
 })
 
+// Fixture credential, assembled at runtime so no scanner meets a token-shaped
+// literal in source (teamMemSecretGuard.test.ts does the same).
+const GITHUB_PAT = ['ghp', 'x'.repeat(36)].join('_')
+
 describe('stageMove', () => {
+  // A move with no edit of its own skipped both guards: a Refactor move of a
+  // file holding a secret into the git-tracked team dir was staged as is,
+  // where Write, Edit, Patch's Move to and an edited move all refuse it.
+  test('a move into team memory is refused when the file holds a secret, edited or not', () => {
+    const from = join(dir, 'notes.md')
+    writeFileSync(from, `token: ${GITHUB_PAT}\n`)
+    const into = join(getTeamMemPath(), 'leaked-notes.md')
+    expect(() => stageMove(from, into)).toThrow('cannot be written to team memory')
+    const base = readFileForStaging(from, undefined)
+    expect(() => stageMove(from, into, { base, newContent: base.content })).toThrow('cannot be written to team memory')
+  })
+
   test('with no new content, the bytes move as they are', () => {
     const from = join(dir, 'a.bin')
     writeFileSync(from, Buffer.from([0, 159, 146, 150]))
