@@ -80,6 +80,26 @@ afterEach(() => {
 })
 
 describe('runMoveFiles', () => {
+  // The changed-files watcher diffs every read-state entry whose file later
+  // changes on disk. Every file a move wrote joined the read state, so a
+  // move that rewrote importers the model never read made each later change
+  // to one of them a snippet in the next request.
+  test('only the files the model had read join the read state', async () => {
+    const foo = write('src/a/foo.ts', 'export const self = 1\n')
+    const main = write('src/main.ts', "import { self } from 'src/a/foo.ts'\n")
+    const other = write('src/other.ts', "import { self } from 'src/a/foo.ts'\n")
+    const context = makeContext()
+    const seen = { timestamp: Date.now(), offset: undefined, limit: undefined }
+    context.readFileState.set(foo, { ...seen, content: 'export const self = 1\n' })
+    context.readFileState.set(main, { ...seen, content: "import { self } from 'src/a/foo.ts'\n" })
+    await move({ from: 'src/a/foo.ts', to: 'src/b/foo.ts' }, context)
+
+    expect(context.readFileState.get(main)?.isPartialView).toBe(true)
+    expect(context.readFileState.has(join(dir, 'src/b/foo.ts'))).toBe(true)
+    expect(context.readFileState.has(foo)).toBe(false)
+    expect(context.readFileState.has(other)).toBe(false)
+  })
+
   test('moves the file and rewrites the references, its own included', async () => {
     write('src/a/foo.ts', "export const self = 'src/a/foo.ts'\n")
     write('src/main.ts', "import { self } from 'src/a/foo.ts'\n")

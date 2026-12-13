@@ -109,12 +109,18 @@ describe('runRename — apply', () => {
     })
   })
 
-  test('marks rewritten files as a partial view — the model never saw them', async () => {
+  // The model never saw the rewrite: a file it had read is marked partial, so a
+  // hand edit reads it first; one it never read gets no entry, or the
+  // changed-files watcher would diff it on every later change.
+  test('a rewritten file the model had read becomes a partial view; one it never read stays out', async () => {
     const a = write('src/a.ts', 'export const cfg = 1\n')
+    const b = write('src/b.ts', 'import { cfg } from "./a.js"\n')
+    ctx.readFileState.set(a, { content: 'export const cfg = 1\n', timestamp: Date.now(), offset: undefined, limit: undefined })
 
     await rename({ symbol: 'cfg', replacement: 'config' })
 
     expect(ctx.readFileState.get(a)?.isPartialView).toBe(true)
+    expect(ctx.readFileState.has(b)).toBe(false)
   })
 
   test('reports zero sites without touching anything', async () => {
