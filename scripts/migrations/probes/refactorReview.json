@@ -1,0 +1,206 @@
+{
+  "test": [
+    "src/tools/RefactorTool",
+    "src/tools/shared/stagedWrite"
+  ],
+  "probes": [
+    {
+      "source": "src/tools/RefactorTool/move/files.ts",
+      "name": "paths: a path that exists is read as a glob",
+      "find": "    if (!GLOB_CHAR_RE.test(move.from) || kindOf(expandPath(move.from, base)) !== null) {",
+      "replace": "    if (!GLOB_CHAR_RE.test(move.from)) {"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/files.ts",
+      "name": "paths: an unmatched [...] is refused, not repaired",
+      "find": "      if (!WILDCARD_RE.test(pattern)) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/files.ts",
+      "name": "paths: a glob into to/ takes its destination too",
+      "find": "    const self = expandPath(move.to.replace(TRAILING_SEPARATOR_RE, ''), base)",
+      "replace": "    const self = expandPath(move.to, base)"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/files.ts",
+      "name": "paths: a directory under another name moves into itself",
+      "find": "  if (fromKind === 'dir' && bare(fromAbs) !== bare(toAbs) && sameFile(fromAbs, toAbs)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/files.ts",
+      "name": "paths: a submodule moves as a plain unit",
+      "find": "  const link = units.find(unit => basename(unit.from) === '.git' && kindOf(unit.from) === 'file')",
+      "replace": "  const link = undefined"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/moveFiles.ts",
+      "name": "units: a rule inside a unit is not checked",
+      "find": "  if (inside !== null) return checkBatchWritePermission(REFACTOR_TOOL_NAME, inside, permissionContext)",
+      "replace": "  if (inside !== null) return { behavior: 'allow' }"
+    },
+    {
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "name": "units: a unit lands in team memory unchecked",
+      "find": "  const landing = asIsLandingError(absPath, movePath)",
+      "replace": "  const landing = null"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/report.ts",
+      "name": "units: the result says nothing of a rewind",
+      "find": "references to them are not rewritten, and a rewind does not move them back)",
+      "replace": "references to them are not rewritten)"
+    },
+    {
+      "source": "src/permissions/permissionRuleParser.ts",
+      "name": "legacy: an allow rule for Rename covers every operation",
+      "find": "  return Object.hasOwn(LEGACY_ALLOW_SCOPES, written)",
+      "replace": "  return false"
+    },
+    {
+      "source": "src/tools/RefactorTool/RefactorTool.ts",
+      "name": "legacy: a rule naming one operation is not honoured",
+      "find": "  const allow = ruleFor('allow')",
+      "replace": "  const allow = undefined"
+    },
+    {
+      "source": "src/tools/RefactorTool/RefactorTool.ts",
+      "name": "catch: an interrupt reads as an allow",
+      "find": "      if (isAbortError(e) || context.abortController.signal.aborted) throw e instanceof AbortError ? e : new AbortError()\n",
+      "replace": ""
+    },
+    {
+      "source": "src/tools/RefactorTool/RefactorTool.ts",
+      "name": "catch: a planning refusal is not logged",
+      "find": "      logForDebugging(`${REFACTOR_TOOL_NAME}: no plan for the permission check, so call() refuses it: ${errorMessage(e)}`)\n",
+      "replace": ""
+    },
+    {
+      "source": "src/tools/RefactorTool/RefactorTool.ts",
+      "name": "legacy: the old input renders without its replacement",
+      "find": "    return `${input.symbol ?? '?'} → ${input.to ?? legacyTo(input) ?? '?'}${scope}${mode}${then}`",
+      "replace": "    return `${input.symbol ?? '?'} → ${input.to ?? '?'}${scope}${mode}${then}`"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/shims/go.ts",
+      "name": "go: a named slice reads as generic",
+      "find": "const GENERIC_RE = /^(?:type|func)[ \\t]+\\w+[ \\t]*\\[[ \\t]*[A-Za-z_]\\w*(?:[ \\t]*,|[ \\t]+[^\\]\\s])/",
+      "replace": "const GENERIC_RE = /^(?:type|func)[ \\t]+\\w+[ \\t]*\\[/"
+    },
+    {
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "name": "read state: every written file joins it",
+      "find": "    if (wasRead || !options.onlyFilesAlreadyRead) {",
+      "replace": "    if (true) {"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/report.ts",
+      "name": "result: created files are not shown",
+      "find": "  lines.push(...createdLines(params.created, root, 'Created'))",
+      "replace": "  lines.push(`Created ${params.created.map(file => display(file.absPath, root)).join(', ')}.`)"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/report.ts",
+      "name": "result: moves between two directories are listed one by one",
+      "find": "    const plain = move.fileCount === 1 && basename(move.from) === basename(move.to)",
+      "replace": "    const plain = false"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/moveDeclarations.ts",
+      "name": "split: a name an earlier entry took is refused without naming it",
+      "find": "      throw takenByEarlier(entry, steps) ?? e",
+      "replace": "      throw e"
+    },
+    {
+      "source": "src/tools/RefactorTool/declarations/adapters/typescript.ts",
+      "name": "split: an importer the source re-exports keeps importing the source",
+      "find": "    reexport ? { ...params, candidates: reexportedFrom(cutFile, cutStatements, params) } : params,",
+      "replace": "    reexport ? { ...params, candidates: [] } : params,"
+    },
+    {
+      "source": "src/tools/RefactorTool/declarations/adapters/typescript.ts",
+      "name": "split: an empty eslint pair is left behind",
+      "find": "  let out = edited.replace(EMPTY_LINT_PAIR_RE, pair => (original.includes(pair) ? pair : ''))",
+      "replace": "  let out = edited"
+    },
+    {
+      "source": "src/tools/RefactorTool/declarations/adapters/typescript.ts",
+      "name": "split: a long list stays on one line",
+      "find": "  let width = PRINT_WIDTH\n",
+      "replace": "  let width = Infinity\n"
+    },
+    {
+      "source": "src/tools/RefactorTool/declarations/blocks.ts",
+      "name": "split: a disable is taken without its enable",
+      "find": "  if (ESLINT_ENABLE_RE.exec(lines[next - 1] ?? '')?.[1] === rules) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "source": "src/tools/RefactorTool/declarations/blocks.ts",
+      "name": "split: a shared disable is taken from the code that stays",
+      "find": "  run.wrap = { open: lines[run.first - 1]!.trim(), close: `/* eslint-enable${rules ? ` ${rules}` : ''} */` }\n  run.first += 1\n",
+      "replace": ""
+    },
+    {
+      "source": "src/tools/RefactorTool/declarations/adapters/kotlin.ts",
+      "name": "view: Kotlin lists the disk, not the plan's view",
+      "find": "  const dir = dirname(p.source.absPath)\n  for (const name of p.listDir(dir)) {",
+      "replace": "  const dir = dirname(p.source.absPath)\n  for (const name of (require('fs') as typeof import('fs')).readdirSync(dir).sort()) {"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/moveDeclarations.ts",
+      "name": "exports: a single move skips the export check",
+      "find": "    if (lang === null || exportsOf === undefined) continue",
+      "replace": "    continue"
+    },
+    {
+      "source": "src/tools/RefactorTool/references/index.ts",
+      "name": "plan cache: a read file's stamp is not checked",
+      "find": "      for (const [path, stamp] of stamps) if (stampOf(path) !== stamp) return false\n",
+      "replace": ""
+    },
+    {
+      "source": "src/tools/RefactorTool/references/index.ts",
+      "name": "plan cache: an existence answer is not checked",
+      "find": "      for (const [path, kind] of kinds) if (statKind(path) !== kind) return false\n",
+      "replace": ""
+    },
+    {
+      "source": "src/tools/RefactorTool/references/index.ts",
+      "name": "plan cache: a directory listing is not checked",
+      "find": "      for (const [dir, names] of listings) if (DISK.list(dir).join('\\u0000') !== names) return false\n",
+      "replace": ""
+    },
+    {
+      "source": "src/tools/RefactorTool/references/index.ts",
+      "name": "plan cache: a search is not run again",
+      "find": "        if (foundKey(await DISK.search(terms, { ...params, abortSignal })) !== found) return false\n",
+      "replace": ""
+    },
+    {
+      "source": "src/tools/RefactorTool/move/moveFiles.ts",
+      "name": "plan cache: call() plans again",
+      "find": "  const kept = request.mode === 'preview' ? null : await keptPlans.take(key, context.abortController.signal)",
+      "replace": "  const kept = null as MovePlan | null"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/moveFiles.ts",
+      "name": "plan cache: the moves are not resolved again",
+      "find": "      return !('error' in again) && resolutionKey(again) === resolution && (await observed.holds(abortSignal))",
+      "replace": "      return !('error' in again) && (await observed.holds(abortSignal))"
+    },
+    {
+      "source": "src/tools/RefactorTool/move/shims/index.ts",
+      "name": "reexport: a mock is left on the stub",
+      "find": "    edit.kind === 'import' && edit.followsMove !== true && edit.targets !== undefined && edit.targets.length > 0 && !moved.has(edit.file)",
+      "replace": "    edit.kind === 'import' && edit.targets !== undefined && edit.targets.length > 0 && !moved.has(edit.file)"
+    },
+    {
+      "source": "src/tools/RefactorTool/advice/moveNote.ts",
+      "name": "note: past its budget the note does not say it may miss importers",
+      "find": "    .map(({ change }, i) => ({ change, importers: [...importers[i]!].sort(), ...(scan.partial && { partial: true as const }) }))",
+      "replace": "    .map(({ change }, i) => ({ change, importers: [...importers[i]!].sort() }))"
+    }
+  ]
+}
