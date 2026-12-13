@@ -3,7 +3,8 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
-import { MAX_MOVED_FILES, resolveMove } from 'src/tools/RefactorTool/move/files.js'
+import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
+import { MAX_MOVED_FILES, resolveMove, resolveMoves } from 'src/tools/RefactorTool/move/files.js'
 
 let dir: string
 
@@ -145,5 +146,65 @@ describe('resolveMove', () => {
     for (let i = 0; i <= MAX_MOVED_FILES; i++) writeFileSync(join(dir, 'big', `f${i}.txt`), '')
     const result = resolveMove('big', 'huge', dir)
     expect('error' in result && result.error).toContain(`holds ${MAX_MOVED_FILES + 1} files, over the ${MAX_MOVED_FILES}-file limit`)
+  })
+})
+
+// The directed #425 runs on the batch build (2026-12-13) moved migrations/*.sql
+// as a list of 80 entries, ~5k output tokens each time; one tried the glob and
+// was refused. And since the directory itself did not move, its own reference
+// (`sqlx::migrate!("../../migrations")`) stayed, and each run sed-ed it by hand.
+describe('resolveMoves: globs and emptied directories', () => {
+  /** resolveMoves reads relative paths as the file tools do: from the session's directory. */
+  const inDir = <T>(fn: () => T): T => runWithCwdOverride(dir, fn)
+
+  test('a glob in `from` moves each match into `to`', () => {
+    write('migrations/001_init.sql')
+    write('migrations/002_users.sql')
+    write('migrations/README.md')
+    const result = inDir(() => resolveMoves([{ from: 'migrations/*.sql', to: 'migrations/sqlite' }], dir))
+    if ('error' in result) throw new Error(result.error)
+    expect(result.files).toEqual([
+      { from: join(dir, 'migrations/001_init.sql'), to: join(dir, 'migrations/sqlite/001_init.sql') },
+      { from: join(dir, 'migrations/002_users.sql'), to: join(dir, 'migrations/sqlite/002_users.sql') },
+    ])
+    // README.md stays, so the directory is not emptied and its references stay.
+    expect(result.dirs).toEqual(new Map())
+  })
+
+  test('a glob that matches nothing, or globs above its last part, is refused', () => {
+    write('migrations/001_init.sql')
+    const none = inDir(() => resolveMoves([{ from: 'migrations/*.rs', to: 'migrations/sqlite' }], dir))
+    expect('error' in none && none.error).toContain('matches nothing')
+    const deep = inDir(() => resolveMoves([{ from: '*/001_init.sql', to: 'x' }], dir))
+    expect('error' in deep && deep.error).toContain('last part')
+  })
+
+  test('a batch that empties a directory into one new one moves the directory reference too', () => {
+    write('migrations/001_init.sql')
+    write('migrations/002_users.sql')
+    const listed = inDir(() =>
+      resolveMoves(
+        [
+          { from: 'migrations/001_init.sql', to: 'migrations/sqlite/001_init.sql' },
+          { from: 'migrations/002_users.sql', to: 'migrations/sqlite/002_users.sql' },
+        ],
+        dir,
+      ),
+    )
+    if ('error' in listed) throw new Error(listed.error)
+    expect(listed.dirs).toEqual(new Map([[join(dir, 'migrations'), join(dir, 'migrations/sqlite')]]))
+    const globbed = inDir(() => resolveMoves([{ from: 'migrations/*', to: 'migrations/sqlite/' }], dir))
+    if ('error' in globbed) throw new Error(globbed.error)
+    expect(globbed.dirs).toEqual(new Map([[join(dir, 'migrations'), join(dir, 'migrations/sqlite')]]))
+  })
+
+  test('into a directory that already exists, the directory reference stays', () => {
+    write('migrations/001_init.sql')
+    write('migrations/002_users.sql')
+    write('db/keep.sql')
+    const result = inDir(() => resolveMoves([{ from: 'migrations/*.sql', to: 'db' }], dir))
+    if ('error' in result) throw new Error(result.error)
+    expect(result.files.map(file => file.to)).toEqual([join(dir, 'db/001_init.sql'), join(dir, 'db/002_users.sql')])
+    expect(result.dirs).toEqual(new Map())
   })
 })

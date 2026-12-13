@@ -292,6 +292,23 @@ const SPLIT = [
   { symbol: 'gamma, delta', to: 'src/big/gd.ts' },
 ]
 
+describe('a glob, and a directory emptied by a batch', () => {
+  test("migrations/*.sql into migrations/sqlite: the files move, and so do the directory's own references", async () => {
+    write('migrations/001_init.sql', 'create table a (id int);\n')
+    write('migrations/002_users.sql', 'create table b (id int);\n')
+    write('Dockerfile', 'FROM scratch\nCOPY migrations /app/migrations\n')
+    write('docs/db.md', 'The schema is in [the migrations](../migrations/).\n')
+
+    const text = await refactor({ operation: 'move', from: 'migrations/*.sql', to: 'migrations/sqlite' })
+
+    expect(read('migrations/sqlite/001_init.sql')).toBe('create table a (id int);\n')
+    expect(existsSync(join(dir, 'migrations/001_init.sql'))).toBe(false)
+    expect(read('Dockerfile')).toBe('FROM scratch\nCOPY migrations/sqlite /app/migrations\n')
+    expect(read('docs/db.md')).toBe('The schema is in [the migrations](../migrations/sqlite/).\n')
+    expect(text.split('\n')[0]).toBe('Moved 2 paths (2 files):')
+  })
+})
+
 describe('a split into several files in one call', () => {
   beforeEach(() => {
     write('src/big.ts', BIG)
