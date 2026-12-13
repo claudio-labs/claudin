@@ -51,7 +51,9 @@ import {
   rewriteText,
   siteIds,
 } from 'src/tools/RefactorTool/move/report.js'
-import { filesMentioning, readCandidate } from 'src/tools/RefactorTool/references/index.js'
+import { filesMentioning, readCandidate, scanReferences } from 'src/tools/RefactorTool/references/index.js'
+import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
+import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
 import type { CandidateFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 
 export type MoveDeclarationsRequest = {
@@ -169,6 +171,32 @@ function tokenOf(sourcePath: string, destPath: string, edits: readonly Reference
   return h.digest('hex').slice(0, 12)
 }
 
+/**
+ * The files that name the source by its path (an import, a re-export), found
+ * the way a file move would find them: the source pretends to move, and
+ * every file the resolvers would rewrite for it imports it.
+ */
+async function pathImporters(
+  sourcePath: string,
+  root: string,
+  context: ToolUseContext,
+  scope: string | undefined,
+  encodingOf: (absPath: string) => string | undefined,
+): Promise<string[]> {
+  const pretended = { files: [{ from: sourcePath, to: `${sourcePath}.refactor-probe` }], dirs: new Map(), repair: false, warnings: [] }
+  const { ctx, physicalPath, identityOf } = moveContext(root, pretended, encodingOf)
+  const scan = await scanReferences({
+    ctx,
+    resolvers: DEFAULT_RESOLVERS,
+    physicalPath,
+    identityOf,
+    abortSignal: context.abortController.signal,
+    encodingOf,
+    ...(scope !== undefined && { scope }),
+  })
+  return [...new Set(scan.edits.filter(edit => edit.kind !== 'mention').map(edit => edit.file))]
+}
+
 /** Without an adapter: the code moves, and nothing else is touched. */
 function plainPlan(afterCut: string, destText: string | null, blockText: string): DeclarationPlan {
   const destination = destText === null || destText.trim() === '' ? blockText : `${destText.replace(/\n*$/, '\n')}\n${blockText}`
@@ -239,22 +267,25 @@ async function planDeclarations(
   const afterCut = applyEdits(sourceText, cutEdits(sourceText, blocks))
   const blockText = joinBlocks(blocks)
 
-  // Every other file mentioning a moved name may import it from the source.
+  // Every other file mentioning a moved name may import it from the source,
+  // and so may a file naming the source by its path: a barrel's
+  // `export * from './a.js'` never spells the name it re-exports.
   const mentions = await filesMentioning(request.symbols, {
     root,
     abortSignal: context.abortController.signal,
     wholeWord: true,
     ...(request.scope !== undefined && { scope: request.scope }),
   })
-  if (mentions.length > MAX_CANDIDATES) {
+  const byPath = await pathImporters(sourcePath, root, context, request.scope, encodingOf)
+  const candidatePaths = [...new Set([...mentions.map(rel => expandPath(rel, root)), ...byPath])]
+  if (candidatePaths.length > MAX_CANDIDATES) {
     throw new Error(
-      `${REFACTOR_TOOL_NAME}: ${request.symbols.join(', ')} appear in ${mentions.length} files, over the ${MAX_CANDIDATES}-file limit. Narrow it with \`scope\`.`,
+      `${REFACTOR_TOOL_NAME}: ${request.symbols.join(', ')} appear in ${candidatePaths.length} files, over the ${MAX_CANDIDATES}-file limit. Narrow it with \`scope\`.`,
     )
   }
   const candidates: CandidateFile[] = []
   const sources = new Map<string, string>()
-  for (const rel of mentions) {
-    const abs = expandPath(rel, root)
+  for (const abs of candidatePaths) {
     if (abs === sourcePath || abs === destPath) continue
     const read = readCandidate(abs, encodingOf(abs))
     if (read.kind !== 'read') continue

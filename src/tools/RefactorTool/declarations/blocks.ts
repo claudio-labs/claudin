@@ -59,8 +59,57 @@ function fail(message: string): { error: string } {
   return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
 }
 
-function firstLine(entry: SymbolEntry): number {
-  return entry.docLine ?? entry.startLine
+/** TS and JS: the outline gives them no doc line, so their decorators and doc stay behind unless read here. */
+const LEADING_TRIVIA_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
+const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*)/
+const DECORATOR_LINE_RE = /^\s*@[\w$.]/
+const OPEN_PAREN_RE = /\(/g
+const CLOSE_PAREN_RE = /\)/g
+/** How far up a multi-line decorator call is looked for. */
+const MAX_DECORATOR_LINES = 200
+
+function parenBalance(code: string): number {
+  return (code.match(CLOSE_PAREN_RE)?.length ?? 0) - (code.match(OPEN_PAREN_RE)?.length ?? 0)
+}
+
+/**
+ * The line a decorator call that closes on line `n` opens on — `@Component({`
+ * … `})` — or null when line `n` closes no such call.
+ */
+function decoratorOpening(masked: readonly string[], n: number): number | null {
+  let depth = parenBalance(masked[n - 1] ?? '')
+  if (depth <= 0) return null
+  for (let k = n - 1; k >= 1 && k > n - MAX_DECORATOR_LINES; k--) {
+    const code = masked[k - 1] ?? ''
+    if (code.trim() === '') return null
+    depth += parenBalance(code)
+    if (depth <= 0) return DECORATOR_LINE_RE.test(code) ? k : null
+  }
+  return null
+}
+
+/**
+ * The first line of `entry`'s block: the outline's doc line, or for TS and JS
+ * the decorators and the comment directly above it (no blank line between),
+ * which belong to the declaration and would decorate the next one if left.
+ */
+function firstLine(entry: SymbolEntry, lang: OutlineLang, lines: readonly string[], masked: readonly string[]): number {
+  let first = entry.docLine ?? entry.startLine
+  if (entry.docLine !== undefined || !LEADING_TRIVIA_LANGS.has(lang)) return first
+  for (let n = first - 1; n >= 1; n--) {
+    const text = lines[n - 1] ?? ''
+    if (text.trim() === '') break
+    const code = masked[n - 1] ?? ''
+    if ((code.trim() === '' && COMMENT_LINE_RE.test(text)) || DECORATOR_LINE_RE.test(code)) {
+      first = n
+      continue
+    }
+    const opening = decoratorOpening(masked, n)
+    if (opening === null) break
+    first = opening
+    n = opening
+  }
+  return first
 }
 
 /**
@@ -132,6 +181,7 @@ export function extractBlocks(
   const lines = source.split('\n')
   const maskedLines = (maskSourceForLang(source, lang) ?? source).split('\n')
   const endOf = (entry: SymbolEntry): number => lastLine(entry, lines, maskedLines)
+  const firstOf = (entry: SymbolEntry): number => firstLine(entry, lang, lines, maskedLines)
   const wanted = new Set(symbols)
   const picked: SymbolEntry[] = []
 
@@ -172,27 +222,27 @@ export function extractBlocks(
   // A declaration that shares a line with one that stays cannot be cut cleanly:
   // `export const a = 1, b = 2`, or two statements on one line.
   for (const entry of picked) {
-    const from = firstLine(entry)
+    const from = firstOf(entry)
     const sharing = topLevel.find(
-      other => !wanted.has(other.name) && firstLine(other) <= endOf(entry) && endOf(other) >= from,
+      other => !wanted.has(other.name) && firstOf(other) <= endOf(entry) && endOf(other) >= from,
     )
     if (sharing) {
       return fail(
-        `${entry.name} shares lines ${Math.max(from, firstLine(sharing))}-${Math.min(endOf(entry), endOf(sharing))} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
+        `${entry.name} shares lines ${Math.max(from, firstOf(sharing))}-${Math.min(endOf(entry), endOf(sharing))} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
       )
     }
   }
 
   // Merge overlapping or adjacent ranges into runs, in file order.
-  const ordered = [...picked].sort((a, b) => firstLine(a) - firstLine(b))
+  const ordered = [...picked].sort((a, b) => firstOf(a) - firstOf(b))
   const runs: Array<{ first: number; last: number; entries: SymbolEntry[] }> = []
   for (const entry of ordered) {
     const run = runs[runs.length - 1]
-    if (run && firstLine(entry) <= run.last + 1) {
+    if (run && firstOf(entry) <= run.last + 1) {
       run.last = Math.max(run.last, endOf(entry))
       if (!run.entries.includes(entry)) run.entries.push(entry)
     } else {
-      runs.push({ first: firstLine(entry), last: endOf(entry), entries: [entry] })
+      runs.push({ first: firstOf(entry), last: endOf(entry), entries: [entry] })
     }
   }
 
