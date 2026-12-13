@@ -20,12 +20,17 @@ const DISK_READER = readerOf(DISK)
 
 /** The tree as `tree` reads it (the disk by default), with `from` pretended to be moving to `to`. */
 export function virtualMove(root: string, from: string, to: string, tree: TreeReader = DISK_READER): MoveContext {
+  return pretendMoves(root, new Map([[from, to]]), tree)
+}
+
+/** The tree as `tree` reads it, with each path of `destinationOf` pretended to be moving where it maps. */
+function pretendMoves(root: string, destinationOf: ReadonlyMap<string, string>, tree: TreeReader): MoveContext {
   return {
     root,
-    moves: [{ from, to }],
-    destinationOf: new Map([[from, to]]),
+    moves: [...destinationOf].map(([from, to]) => ({ from, to })),
+    destinationOf: new Map(destinationOf),
     movedDirs: new Map(),
-    fileExists: path => path === from || tree.fileExists(path),
+    fileExists: path => destinationOf.has(path) || tree.fileExists(path),
     dirExists: path => tree.dirExists(path),
     readConfig: path => tree.readConfig(path),
   }
@@ -51,6 +56,21 @@ export function respell(
     if (adapter.appliesTo(file)) edits.push(...adapter.references(file, ctx).edits)
   }
   return edits.sort((a, b) => a.offset - b.offset)
+}
+
+/**
+ * The path resolver's edits in `file` were every one of `destinationOf`'s
+ * paths moving at once: each edit's `targets` names the file its statement
+ * resolves to, so one pass answers which of many files a file names.
+ */
+export function namedPaths(
+  file: CandidateFile,
+  destinationOf: ReadonlyMap<string, string>,
+  root: string,
+  resolvers: Resolvers,
+  tree: TreeReader = DISK_READER,
+): ReferenceEdit[] {
+  return resolvers.path.references(file, pretendMoves(root, destinationOf, tree)).edits
 }
 
 /** The edit among `edits` that falls inside [start, end), or null. */

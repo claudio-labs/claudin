@@ -686,6 +686,28 @@ describe('typescriptDeclarationAdapter: lint directives and long lists', () => {
     )
   })
 
+  // The #216 source's pair wrapped the const that moved and imports the split
+  // left unused: the barrel kept the pair around nothing.
+  test('a pair left around nothing goes; one the file had stays', () => {
+    write('src/dep.ts', lines('export const dep = 1'))
+    write(
+      'src/a.ts',
+      lines(
+        '/* eslint-disable no-console */',
+        'export function shout(s: string) { console.log(s, dep) }',
+        '',
+        "import { dep } from './dep.js'",
+        '/* eslint-enable no-console */',
+        '',
+        '/* eslint-disable no-empty */',
+        '/* eslint-enable no-empty */',
+        'export const keep = 1',
+      ),
+    )
+    const result = plan(['shout'], 'src/a.ts', 'src/shout.ts')
+    expect(result.source).toBe(lines('/* eslint-disable no-empty */', '/* eslint-enable no-empty */', 'export const keep = 1'))
+  })
+
   test('a new list past the print width breaks as the file breaks its lists; one name stays on its line', () => {
     write('src/ab.ts', lines('export const alpha = 1', 'export const beta = 2'))
     write(

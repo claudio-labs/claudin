@@ -67,6 +67,9 @@ const OPEN_PAREN_RE = /\(/g
 const CLOSE_PAREN_RE = /\)/g
 /** How far up a multi-line decorator call is looked for. */
 const MAX_DECORATOR_LINES = 200
+/** A rule turned off until its `eslint-enable`; the `-line` and `-next-line` forms cover one line, and are not this. */
+const ESLINT_DISABLE_RE = /^\s*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
+const ESLINT_ENABLE_RE = /^\s*\/\*\s*eslint-enable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 
 function parenBalance(code: string): number {
   return (code.match(CLOSE_PAREN_RE)?.length ?? 0) - (code.match(OPEN_PAREN_RE)?.length ?? 0)
@@ -163,6 +166,31 @@ function isFileBoundType(lang: OutlineLang, entry: SymbolEntry): boolean {
   return false
 }
 
+/** Lines first..last of the source that move together; `wrap` puts a copy of a lint directive pair around them. */
+type Run = { first: number; last: number; entries: SymbolEntry[]; wrap?: { open: string; close: string } }
+
+/**
+ * A run that opens on an `eslint-disable` it took from above its declaration:
+ * when the matching enable follows the run, the pair moves whole; otherwise
+ * the disable covers code that stays, so it stays too and the run lands
+ * between a copy of it and a matching enable. Split apart, the source kept a
+ * stray enable and the destination had the rule off to its end (the require
+ * block of permissionSetup.ts in the #216 split).
+ */
+function pairLintDirectives(run: Run, lines: readonly string[]): void {
+  const disable = ESLINT_DISABLE_RE.exec(lines[run.first - 1] ?? '')
+  if (!disable) return
+  const rules = disable[1]!
+  let next = run.last + 1
+  while (next <= lines.length && (lines[next - 1] ?? '').trim() === '') next++
+  if (ESLINT_ENABLE_RE.exec(lines[next - 1] ?? '')?.[1] === rules) {
+    run.last = next
+    return
+  }
+  run.wrap = { open: lines[run.first - 1]!.trim(), close: `/* eslint-enable${rules ? ` ${rules}` : ''} */` }
+  run.first += 1
+}
+
 /**
  * The blocks for `symbols` in `source`. Refused, with the call that works:
  * a member (depth > 0), a Java or PHP class (its file is the unit), a default
@@ -236,7 +264,7 @@ export function extractBlocks(
 
   // Merge overlapping or adjacent ranges into runs, in file order.
   const ordered = [...picked].sort((a, b) => firstOf(a) - firstOf(b))
-  const runs: Array<{ first: number; last: number; entries: SymbolEntry[] }> = []
+  const runs: Run[] = []
   for (const entry of ordered) {
     const run = runs[runs.length - 1]
     if (run && firstOf(entry) <= run.last + 1) {
@@ -246,16 +274,18 @@ export function extractBlocks(
       runs.push({ first: firstOf(entry), last: endOf(entry), entries: [entry] })
     }
   }
+  if (LEADING_TRIVIA_LANGS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)
 
   const starts = lineStarts(source)
   const blocks = runs.map(run => {
     const start = starts[run.first - 1] ?? source.length
     const end = starts[run.last] ?? source.length
+    const text = source.slice(start, end)
     return {
       names: [...new Set(run.entries.map(entry => entry.name))],
       start,
       end,
-      text: source.slice(start, end),
+      text: run.wrap ? `${run.wrap.open}\n${text.endsWith('\n') ? text : `${text}\n`}${run.wrap.close}\n` : text,
       entries: run.entries,
     }
   })

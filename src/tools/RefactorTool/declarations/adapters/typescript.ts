@@ -28,7 +28,7 @@ import type {
   DeclarationPlanParams,
 } from 'src/tools/RefactorTool/declarations/types.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
-import { editWithin, respell } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
+import { editWithin, namedPaths, respell } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
 import {
   type AliasConfig,
   type AliasMatch,
@@ -64,6 +64,9 @@ const LEADING_NEWLINES_RE = /^\n+/
 const BLANK_RUN_RE = /\n{3,}/
 const BLANK_RUNS_RE = /\n{3,}/g
 const TRAILING_NEWLINES_RE = /\n*$/
+/** A `/* eslint-disable x *\/` and its `eslint-enable` with nothing but blank lines between. */
+const EMPTY_LINT_PAIR_RE =
+  /^[ \t]*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/[ \t]*\n(?:[ \t]*\n)*[ \t]*\/\*\s*eslint-enable(?![-\w])\s*\1\s*\*\/[ \t]*\n/gm
 const JS_EXT_RE = /^\.[mc]?jsx?$/
 const TS_EXT_RE = /^\.[mc]?tsx?$/
 const MOCK_LEAD_RE = /(?:mock\.module|jest\.\w+|vi\.\w+)\s*\(\s*$/
@@ -559,32 +562,42 @@ function removalEdit(text: string, masked: string, start: number, end: number): 
   return { offset: lineStart, before: text.slice(lineStart, stop), after: '' }
 }
 
-function renderChange(text: string, masked: string, stmt: Statement, change: Change): FileEdit {
+function renderChange(text: string, masked: string, stmt: Statement, change: Change, wrap?: WrapStyle): FileEdit {
   const before = text.slice(stmt.start, stmt.end)
   const def = change.addDefault ?? (stmt.defaultLocal !== null && !change.dropDefault ? stmt.defaultLocal : null)
   const ns = stmt.namespace !== null && !change.dropNamespace ? stmt.namespace : null
   const named = [...(stmt.named ?? []).filter(item => !change.drop.has(item)).map(item => item.text), ...change.add]
-  const parts: string[] = []
-  if (stmt.star) {
-    parts.push(ns === null ? '*' : `* as ${ns}`)
-  } else {
-    if (def !== null) parts.push(def)
-    if (ns !== null) parts.push(`* as ${ns}`)
-    if (named.length > 0) parts.push(renderBraces(named, stmt.braceStyle))
+  const partsWith = (braces: BraceStyle | null): string[] => {
+    const parts: string[] = []
+    if (stmt.star) {
+      parts.push(ns === null ? '*' : `* as ${ns}`)
+    } else {
+      if (def !== null) parts.push(def)
+      if (ns !== null) parts.push(`* as ${ns}`)
+      if (named.length > 0) parts.push(renderBraces(named, braces))
+    }
+    return parts
   }
+  let parts = partsWith(stmt.braceStyle)
   if (parts.length === 0 || stmt.clause === null) {
     if (change.append === null) return removalEdit(text, masked, stmt.start, stmt.end)
     return { offset: stmt.start, before, after: change.append }
   }
-  let after = `${text.slice(stmt.start, stmt.clause.start)}${parts.join(', ')}${text.slice(stmt.clause.end, stmt.end)}`
+  const statement = (): string => `${text.slice(stmt.start, stmt.clause!.start)}${parts.join(', ')}${text.slice(stmt.clause!.end, stmt.end)}`
+  let after = statement()
+  // A one-line list grown past the width breaks as the file breaks its lists.
+  if (wrap && !stmt.braceStyle?.multiline && named.length > 1 && stmt.start - lineStartOf(text, stmt.start) + after.length > wrap.width) {
+    parts = partsWith(wrap.braces)
+    after = statement()
+  }
   if (change.append !== null) after += `\n${indentOf(text, stmt.start)}${change.append}`
   return { offset: stmt.start, before, after }
 }
 
-function renderChanges(text: string, masked: string, changes: ReadonlyMap<Statement, Change>): FileEdit[] {
+function renderChanges(text: string, masked: string, changes: ReadonlyMap<Statement, Change>, wrap: WrapStyle): FileEdit[] {
   const edits: FileEdit[] = []
   for (const [stmt, change] of changes) {
-    const edit = renderChange(text, masked, stmt, change)
+    const edit = renderChange(text, masked, stmt, change, wrap)
     if (edit.before !== edit.after) edits.push(edit)
   }
   return edits
@@ -595,7 +608,14 @@ function renderChanges(text: string, masked: string, changes: ReadonlyMap<Statem
 // ---------------------------------------------------------------------------
 
 type Binding = { name: string; as: string; type: boolean }
-type LineStyle = { quote: string; semi: boolean }
+/** How a list breaks over lines, and past what width. */
+type WrapStyle = { width: number; braces: BraceStyle }
+type LineStyle = { quote: string; semi: boolean } & WrapStyle
+
+/** Prettier's and Biome's default print width. */
+const PRINT_WIDTH = 80
+/** How a list breaks in a file that breaks none: the formatters' defaults. */
+const BROKEN_BRACES: BraceStyle = { multiline: true, indent: '  ', closeIndent: '', padded: true, trailingComma: true }
 
 function bindingText(binding: Binding, inTypeOnly: boolean): string {
   const name = binding.name === binding.as ? binding.name : `${binding.name} as ${binding.as}`
@@ -610,10 +630,15 @@ function statementLine(
   style: LineStyle,
 ): string {
   const typeOnly = defaultLocal === null && bindings.length > 0 && bindings.every(binding => binding.type)
-  const parts: string[] = []
-  if (defaultLocal !== null) parts.push(defaultLocal)
-  if (bindings.length > 0) parts.push(renderBraces(bindings.map(binding => bindingText(binding, typeOnly)), null))
-  return `${keyword} ${typeOnly ? 'type ' : ''}${parts.join(', ')} from ${style.quote}${spec}${style.quote}${style.semi ? ';' : ''}`
+  const render = (braces: BraceStyle | null): string => {
+    const parts: string[] = []
+    if (defaultLocal !== null) parts.push(defaultLocal)
+    if (bindings.length > 0) parts.push(renderBraces(bindings.map(binding => bindingText(binding, typeOnly)), braces))
+    return `${keyword} ${typeOnly ? 'type ' : ''}${parts.join(', ')} from ${style.quote}${spec}${style.quote}${style.semi ? ';' : ''}`
+  }
+  const line = render(null)
+  // One name stays on its line however long, as the formatters keep it.
+  return bindings.length > 1 && line.length > style.width ? render(style.braces) : line
 }
 
 /**
@@ -687,9 +712,13 @@ function insertStatements(text: string, lines: readonly string[], lang: OutlineL
   return `${text.slice(0, at)}${block}${rest === '' || rest.startsWith('\n') ? '' : '\n'}${rest}`
 }
 
-/** Blank lines the edits left at the top, or three in a row where the file had none. */
+/**
+ * Blank lines the edits left at the top, or three in a row where the file had
+ * none; and a lint disable–enable pair they left around nothing (the #216
+ * source's pair wrapped a const that moved and imports that went unused).
+ */
 function tidy(original: string, edited: string): string {
-  let out = edited
+  let out = edited.replace(EMPTY_LINT_PAIR_RE, pair => (original.includes(pair) ? pair : ''))
   if (!original.startsWith('\n')) out = out.replace(LEADING_NEWLINES_RE, '')
   if (!BLANK_RUN_RE.test(original)) out = out.replace(BLANK_RUNS_RE, '\n\n')
   return out
@@ -768,9 +797,23 @@ function specsOf(statements: readonly Statement[]): string[] {
   return statements.flatMap(stmt => (stmt.spec === null ? [] : [stmt.spec.text]))
 }
 
-function lineStyleOf(statements: readonly Statement[]): LineStyle | null {
+function lineStyleOf(statements: readonly Statement[], text: string): LineStyle | null {
   const first = statements.find(stmt => stmt.spec !== null)
-  return first?.spec ? { quote: first.spec.quote, semi: first.semicolon } : null
+  return first?.spec ? { quote: first.spec.quote, semi: first.semicolon, ...wrapStyleOf(statements, text) } : null
+}
+
+/**
+ * How a file breaks a long list, and past what width: its own broken list's
+ * style (else the formatters' defaults), past the default width unless a list
+ * of two or more it kept on one line shows a wider one.
+ */
+function wrapStyleOf(statements: readonly Statement[], text: string): WrapStyle {
+  let width = PRINT_WIDTH
+  for (const stmt of statements) {
+    if (stmt.braceStyle === null || stmt.braceStyle.multiline || (stmt.named?.length ?? 0) < 2) continue
+    width = Math.max(width, stmt.end - lineStartOf(text, stmt.start))
+  }
+  return { width, braces: statements.find(stmt => stmt.braceStyle?.multiline)?.braceStyle ?? BROKEN_BRACES }
 }
 
 function editIn(edits: readonly ReferenceEdit[], stmt: Statement): ReferenceEdit | null {
@@ -855,6 +898,7 @@ function planImporters(
     }
     const masked = mask(file.source, file.lang)
     const statements = parseStatements(file.source, masked)
+    const wrap = wrapStyleOf(statements, file.source)
     const reads = memberReads(masked)
     const handled = new Set<ReferenceEdit>()
     let reexportsDest: boolean | null = null
@@ -905,7 +949,7 @@ function planImporters(
       const style: BraceStyle = { multiline: false, indent: '', closeIndent: '', padded: stmt.braceStyle?.padded ?? true, trailingComma: false }
       const line = `${stmt.keyword} ${stmt.typeOnly ? 'type ' : ''}${renderBraces(movedItems.map(item => item.text), style)} from ${tail}`
       const change: Change = { drop: new Set(movedItems), dropDefault: false, dropNamespace: false, add: [], addDefault: null, append: line }
-      edits.push({ file: file.absPath, ...renderChange(file.source, masked, stmt, change), kind: 'import' })
+      edits.push({ file: file.absPath, ...renderChange(file.source, masked, stmt, change, wrap), kind: 'import' })
     }
     for (const edit of found) {
       if (handled.has(edit)) continue
@@ -922,6 +966,21 @@ function planImporters(
     }
   }
   return { edits, skipped }
+}
+
+/**
+ * The candidates the source re-exports from (`export … from './x.js'`). With
+ * `reexport` the importers keep the source, but one of these would import
+ * itself through the source in a circle — a split's earlier sibling reading
+ * a name a later move took — so it is pointed at the destination.
+ */
+function reexportedFrom(cutFile: CandidateFile, statements: readonly Statement[], params: DeclarationPlanParams): CandidateFile[] {
+  const exportsFrom = statements.filter(stmt => stmt.keyword === 'export' && stmt.spec !== null)
+  if (exportsFrom.length === 0 || params.candidates.length === 0) return []
+  const probes = new Map(params.candidates.map(candidate => [candidate.absPath, probeOf(candidate.absPath)]))
+  const named = namedPaths(cutFile, probes, params.root, DEFAULT_RESOLVERS, params)
+  const hit = new Set(exportsFrom.flatMap(stmt => editIn(named, stmt)?.targets ?? []))
+  return params.candidates.filter(candidate => hit.has(candidate.absPath))
 }
 
 function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { error: string } {
@@ -1044,7 +1103,12 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
   // --- The source imports back what it still uses, and re-exports what it exported.
   const sourceLines: string[] = []
   const cutSpecs = specsOf(cutStatements)
-  const sourceStyle = lineStyleOf(cutStatements) ?? { quote: "'", semi: SEMICOLON_LINE_RE.test(blockText) }
+  const sourceStyle = lineStyleOf(cutStatements, cut) ?? {
+    quote: "'",
+    semi: SEMICOLON_LINE_RE.test(blockText),
+    width: PRINT_WIDTH,
+    braces: BROKEN_BRACES,
+  }
   const aliasWorld: AliasWorld = { reader: { root, readConfig: params.readConfig }, memo: new Map(), fileExists: params.fileExists }
   const destFromSource =
     sourceDestStatement?.spec?.text ??
@@ -1109,7 +1173,7 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
     return false
   }
   const destLines: string[] = []
-  const destStyle = lineStyleOf(destStatements) ?? sourceStyle
+  const destStyle = lineStyleOf(destStatements, destText) ?? sourceStyle
   for (const take of carried) {
     const bindings = take.items
       .filter(item => takes(item.as, take.spec))
@@ -1161,11 +1225,11 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
   if (!destExisting) {
     destination = destLines.length > 0 ? `${destLines.join('\n')}\n\n${block}` : block
   } else {
-    const edited = applyEdits(destText, renderChanges(destText, destMasked, destChanges))
+    const edited = applyEdits(destText, renderChanges(destText, destMasked, destChanges, destStyle))
     const head = tidy(destText, insertStatements(edited, destLines, lang))
     destination = head.trim() === '' ? block : `${head.replace(TRAILING_NEWLINES_RE, '\n')}\n${block}`
   }
-  sourceEdits.push(...renderChanges(cut, cutMasked, sourceChanges))
+  sourceEdits.push(...renderChanges(cut, cutMasked, sourceChanges, sourceStyle))
   const finalSource = tidy(cut, insertStatements(applyEdits(cut, sourceEdits), sourceLines, lang))
 
   const sourceKeepsDestImport = cutStatements.some(
@@ -1177,7 +1241,11 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
     warnings.push(`${sourceRel} and ${destRel} now import each other (a circular import); check neither reads the other at load time`)
   }
 
-  const importers = reexport ? { edits: [], skipped: [] } : planImporters(params, moved, movedNames.filter(exportedBefore))
+  const importers = planImporters(
+    reexport ? { ...params, candidates: reexportedFrom(cutFile, cutStatements, params) } : params,
+    moved,
+    movedNames.filter(exportedBefore),
+  )
   return {
     source: finalSource,
     destination,
