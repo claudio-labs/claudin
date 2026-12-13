@@ -55,8 +55,8 @@
     {
       "name": "a running Refactor move shows no path in the collapsed group",
       "source": "src/agent/tools/collapseReadSearch.ts",
-      "find": "      return path ? [{ path, kind: 'R' }] : []\n    }\n    default:",
-      "replace": "      return []\n    }\n    default:"
+      "find": "        return path ? [{ path, kind: 'R' }] : []\n      })\n",
+      "replace": "        return []\n      })\n"
     }
   ]
 }

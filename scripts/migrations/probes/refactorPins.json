@@ -14,8 +14,8 @@
     },
     {
       "name": "the classifier sees old -> new",
-      "find": "        ? `${input.symbol} -> ${input.to}`\n",
-      "replace": "        ? `${input.symbol}`\n"
+      "find": ".map(pair => `${pair.symbol} -> ${pair.to}`)",
+      "replace": ".map(pair => `${pair.symbol}`)"
     },
     {
       "name": "the result maps to the summary",
