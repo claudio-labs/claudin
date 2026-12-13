@@ -4,15 +4,10 @@
  * A server without Anthropic's tool search only lets the model call tools
  * listed in `tools`, and adding the loaded tool there would change the start of
  * the prompt on every discovery. So the list carries this gateway instead: the
- * model passes a deferred tool's name and its arguments, and the gateway turns
+ * model passes the loaded tool's name and its arguments, and the gateway turns
  * the call into a `tool_use` of the real tool on the way in — and a `tool_use`
  * of a deferred tool back into a gateway call on the way out, so the history
  * reads the way the model wrote it.
- *
- * A tool the deferred listing shows with a call form needs no load, here as on
- * Anthropic's wire: its input is checked like any other. Until 2026-12-13 this
- * description said to load every tool first, and Codex did — a ToolSearch
- * before each first call that the listing had said to skip.
  */
 export const CALL_TOOL_NAME = 'CallTool'
 
@@ -20,16 +15,15 @@ export const CALL_TOOL_NAME = 'CallTool'
 export const CALL_TOOL = {
   name: CALL_TOOL_NAME,
   description:
-    'Call a deferred tool: one that is not in your tool list. ' +
-    'A tool the listing shows with a call form ("X — call directly: X({…})") is called here with that input, no ToolSearch needed; ' +
-    'load any other with ToolSearch first, then call it here.',
+    'Call a tool whose schema ToolSearch has loaded into this conversation. ' +
+    'Deferred tools are not in your tool list: load one with ToolSearch first, then call it here.',
   input_schema: {
     type: 'object',
     properties: {
-      name: { type: 'string', description: 'The exact name of the deferred tool.' },
+      name: { type: 'string', description: 'The exact name of the loaded tool.' },
       arguments: {
         type: 'object',
-        description: 'The arguments for that tool: its call form filled in, or matching the schema ToolSearch returned.',
+        description: 'The arguments for that tool, matching the schema ToolSearch returned.',
       },
     },
     required: ['name', 'arguments'],
