@@ -9,6 +9,7 @@
  *   bun scripts/bench/ab/refactor-cases.ts --cases=real --models=claude-sonnet-5-5
  *   bun scripts/bench/ab/refactor-cases.ts --cases=fixture --models=claude-opus-5-5,claude-haiku-5-5
  *   bun scripts/bench/ab/refactor-cases.ts --cases=ts-split --keep        # one case, workspace kept
+ *   bun scripts/bench/ab/refactor-cases.ts --cases=real --directed        # the prompt names the tool
  *   bun scripts/bench/ab/refactor-cases.ts --report=<run dir>            # recount a finished run
  *
  * `--cases=real` replays three refactors this repo and ferrous-dns made by
@@ -17,6 +18,11 @@
  * into a barrel and ten siblings (TS, `tsc`, no importer changed) and the
  * readForeignAgents → readHarness rename of #396 (TS, `tsc`, no old name
  * left). `--cases=fixture` is three small prompts on a scratch TS project.
+ *
+ * Two readings of one case. As the user would write it, a session measures
+ * whether the model reaches Refactor at all. `--directed` adds one sentence
+ * naming the tool, and measures what the fine-comb tunes: given the tool, does
+ * the model call it right, with no error, and is the project still green.
  *
  * A model other than Anthropic's needs its provider: `--models=<profile id>:<model>`
  * runs that session with `CLAUDIN_CONFIG_DIR` set to `--config-dir=<dir>`,
@@ -345,7 +351,19 @@ export function readSession(uses: readonly ToolUse[]): SessionReading {
 // Main
 // ---------------------------------------------------------------------------
 
-type Args = { cases: string; models: string[]; bin: string; out: string; keep: boolean; configDir?: string; report?: string }
+type Args = {
+  cases: string
+  models: string[]
+  bin: string
+  out: string
+  keep: boolean
+  directed: boolean
+  configDir?: string
+  report?: string
+}
+
+/** The sentence `--directed` adds: the tool by name, nothing about how to call it. */
+export const DIRECTED = 'Use the Refactor tool for the moves and renames.'
 
 function parseArgs(argv: string[]): Args {
   const a: Args = {
@@ -354,6 +372,7 @@ function parseArgs(argv: string[]): Args {
     bin: 'claudindev',
     out: join(tmpdir(), `refactor-cases-${new Date().toISOString().replace(/[:.]/g, '-')}`),
     keep: false,
+    directed: false,
   }
   for (const s of argv) {
     if (s.startsWith('--cases=')) a.cases = s.slice(8)
@@ -363,15 +382,15 @@ function parseArgs(argv: string[]): Args {
     else if (s.startsWith('--config-dir=')) a.configDir = s.slice(13)
     else if (s.startsWith('--report=')) a.report = s.slice(9)
     else if (s === '--keep') a.keep = true
+    else if (s === '--directed') a.directed = true
   }
   return a
 }
 
-function selectCases(spec: string): Case[] {
-  if (spec === 'real') return REAL
-  if (spec === 'fixture') return FIXTURE
-  if (spec === 'all') return [...REAL, ...FIXTURE]
-  const ids = new Set(spec.split(','))
+/** `real`, `fixture`, `all` and case ids, comma-separated and mixed: `real,fixture-split`. */
+export function selectCases(spec: string): Case[] {
+  const groups: Record<string, readonly Case[]> = { real: REAL, fixture: FIXTURE, all: [...REAL, ...FIXTURE] }
+  const ids = new Set(spec.split(',').flatMap(part => (groups[part] ?? [{ id: part }]).map(c => c.id)))
   return [...REAL, ...FIXTURE].filter(c => ids.has(c.id))
 }
 
@@ -431,7 +450,7 @@ async function main(): Promise<void> {
         bin: args.bin,
         model: modelId,
         cwd: ws,
-        prompt: c.prompt,
+        prompt: args.directed ? `${c.prompt}\n${DIRECTED}` : c.prompt,
         timeoutMs: c.timeoutMs,
         env: { ...(ownConfig ? { CLAUDIN_CONFIG_DIR: ownConfig } : {}), CLAUDIN_DISABLE_BACKGROUND_TASKS: '1' },
       })

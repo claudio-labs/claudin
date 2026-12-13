@@ -1,6 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 
-import { readSession, toolUsesOf, transcriptCost } from './refactor-cases'
+import { readSession, selectCases, toolUsesOf, transcriptCost } from './refactor-cases'
+
+// `--cases=real,fixture-split` ran the split alone: the selector took a
+// group name only when it stood by itself.
+describe('selectCases', () => {
+  test('groups and ids mix, in the runner order', () => {
+    expect(selectCases('real,fixture-split').map(c => c.id)).toEqual(['rust-persistence', 'ts-split', 'ts-rename', 'fixture-split'])
+    expect(selectCases('fixture').map(c => c.id)).toEqual(['fixture-move', 'fixture-rename', 'fixture-split'])
+    expect(selectCases('ts-rename').map(c => c.id)).toEqual(['ts-rename'])
+  })
+})
 
 function transcript(...entries: Array<{ use?: [string, string, Record<string, unknown>]; result?: [string, string, boolean?] }>): string {
   return entries
