@@ -82,7 +82,7 @@ export type ScanParams = {
   reexport?: boolean
 }
 
-export type SearchParams = {
+type SearchParams = {
   root: string
   scope?: string
   abortSignal: AbortSignal
@@ -91,7 +91,7 @@ export type SearchParams = {
 }
 
 /** The files under the root holding one of `terms` (fixed strings), relative to the root. */
-export async function filesMentioning(terms: readonly string[], params: SearchParams): Promise<string[]> {
+async function filesMentioning(terms: readonly string[], params: SearchParams): Promise<string[]> {
   if (terms.length === 0) return []
   const args = ['--hidden', '-l', '-F']
   if (params.wholeWord) args.push('-w')
@@ -106,13 +106,13 @@ export async function filesMentioning(terms: readonly string[], params: SearchPa
   return lines.filter(Boolean)
 }
 
-export type ReadOutcome =
+type ReadOutcome =
   | { kind: 'read'; source: string }
   | { kind: 'unreadable' }
   | { kind: 'nonUtf8' }
 
 /** A file's LF-normalized text, as staging reads it; never throws for a file that is gone or undecodable. */
-export function readCandidate(physical: string, encoding: string | undefined): ReadOutcome {
+function readCandidate(physical: string, encoding: string | undefined): ReadOutcome {
   try {
     const read = readFileForStaging(physical, encoding)
     return read.fileExists ? { kind: 'read', source: read.content } : { kind: 'unreadable' }
