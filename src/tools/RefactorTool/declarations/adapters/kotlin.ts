@@ -20,7 +20,6 @@
 // which a move renames: those calls are listed, not rewritten. Kotlin has no
 // re-export, so `reexport` is refused.
 
-import { existsSync, readdirSync } from 'fs'
 import { basename, dirname, extname, join, relative } from 'path'
 
 import { escapeRegExp } from 'src/shared/text/stringUtils.js'
@@ -141,10 +140,9 @@ function isClassLike(entry: SymbolEntry): boolean {
 // The destination's package
 // ---------------------------------------------------------------------------
 
-/** The package of the Kotlin or Java files already in `dir`, or null. */
+/** The package of the Kotlin or Java files already in `dir` (or a batch's earlier entries put there), or null. */
 function packageOfDirectory(dir: string, p: DeclarationPlanParams): string | null {
-  if (!existsSync(dir)) return null
-  for (const name of readdirSync(dir).sort()) {
+  for (const name of p.listDir(dir)) {
     const ext = extname(name)
     if (ext !== '.kt' && ext !== '.java') continue
     const text = p.readConfig(join(dir, name))
@@ -190,11 +188,15 @@ function destinationPackage(p: DeclarationPlanParams, oldPackage: string, dest: 
 // The plan
 // ---------------------------------------------------------------------------
 
-/** Top-level declarations of the old package's other files in the source's directory, by name. */
+/**
+ * Top-level declarations of the old package's other files in the source's
+ * directory, by name — through the plan's view, so a sibling an earlier entry
+ * of a batch created counts as it would on disk.
+ */
 function siblingNames(p: DeclarationPlanParams, oldPackage: string): Set<string> {
   const names = new Set<string>()
   const dir = dirname(p.source.absPath)
-  for (const name of readdirSync(dir)) {
+  for (const name of p.listDir(dir)) {
     const ext = extname(name)
     const path = join(dir, name)
     if (!SOURCE_EXTENSIONS.includes(ext as (typeof SOURCE_EXTENSIONS)[number]) || path === p.source.absPath || path === p.dest.absPath) continue

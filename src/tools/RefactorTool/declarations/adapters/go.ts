@@ -20,7 +20,6 @@
 // string/comment mask; a struct field, an interface method, a method name and
 // a composite-literal key that happen to share a moved name are left alone.
 
-import { readdirSync } from 'fs'
 import { basename, dirname, join, relative } from 'path'
 
 import { maskSourceForLang } from 'src/tools/shared/codeOutline/scanSymbols.js'
@@ -271,33 +270,33 @@ function importPathOf(mod: GoModule, dir: string): string | null {
   return rel ? `${mod.path}/${rel.split('\\').join('/')}` : mod.path
 }
 
-function goFilesIn(dir: string): string[] {
-  try {
-    return readdirSync(dir)
-      .filter(name => name.endsWith('.go'))
-      .sort((a, b) => Number(a.endsWith('_test.go')) - Number(b.endsWith('_test.go')) || a.localeCompare(b))
-      .map(name => join(dir, name))
-  } catch {
-    return []
-  }
+/** What the adapter reads of the tree: through the plan's view, so a file a batch's earlier entry made counts. */
+type GoTree = Pick<DeclarationPlanParams, 'readConfig' | 'listDir'>
+
+function goFilesIn(dir: string, tree: GoTree): string[] {
+  return tree
+    .listDir(dir)
+    .filter(name => name.endsWith('.go'))
+    .sort((a, b) => Number(a.endsWith('_test.go')) - Number(b.endsWith('_test.go')) || a.localeCompare(b))
+    .map(name => join(dir, name))
 }
 
 /** The package clause of the first .go file in `dir` (tests last), skipping `except`. */
-function packageOfDir(dir: string, readConfig: DeclarationPlanParams['readConfig'], except: string): string | null {
-  for (const file of goFilesIn(dir)) {
+function packageOfDir(dir: string, tree: GoTree, except: string): string | null {
+  for (const file of goFilesIn(dir, tree)) {
     if (file === except || file.endsWith('_test.go')) continue
-    const pkg = PACKAGE_RE.exec(maskSourceForLang(readConfig(file) ?? '', 'go') ?? '')?.[1]
+    const pkg = PACKAGE_RE.exec(maskSourceForLang(tree.readConfig(file) ?? '', 'go') ?? '')?.[1]
     if (pkg) return pkg
   }
   return null
 }
 
 /** The name an import binds without an alias: its package clause when it is this module's, else read off the path. */
-function importName(spec: Spec, mod: GoModule | null, readConfig: DeclarationPlanParams['readConfig']): string {
+function importName(spec: Spec, mod: GoModule | null, tree: GoTree): string {
   if (spec.alias !== null) return spec.alias
   if (mod && (spec.path === mod.path || spec.path.startsWith(`${mod.path}/`))) {
     const dir = join(mod.dir, spec.path.slice(mod.path.length))
-    const pkg = packageOfDir(dir, readConfig, '')
+    const pkg = packageOfDir(dir, tree, '')
     if (pkg) return pkg
   }
   const parts = spec.path.split('/')
@@ -395,7 +394,7 @@ function importsForMove(cx: Context): { copy: Spec[]; drop: Set<Spec>; warnings:
         warnings.push(`kept the dot import of "${spec.path}" in ${cx.show(params.source.absPath)}; if the moved code uses it, add it to ${cx.show(params.dest.absPath)}.`)
         continue
       }
-      const name = importName(spec, cx.sourceMod, params.readConfig)
+      const name = importName(spec, cx.sourceMod, params)
       if (!usedByMoved.has(name)) continue
       if (spec.path === 'C') {
         warnings.push(`the moved code uses cgo (C.…); copy the cgo preamble above import "C" into ${cx.show(params.dest.absPath)}.`)
@@ -503,7 +502,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
   }
 
   const warnings: string[] = []
-  let newPkg = destFile?.pkg ?? packageOfDir(destDir, params.readConfig, params.dest.absPath)
+  let newPkg = destFile?.pkg ?? packageOfDir(destDir, params, params.dest.absPath)
   if (newPkg === null) {
     newPkg = basename(destDir).toLowerCase().replace(NOT_IDENT_CHAR_RE, '').replace(LEADING_DIGITS_RE, '') || 'pkg'
     warnings.push(`named the new package ${newPkg} after its directory.`)
@@ -561,7 +560,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
   // What stays in the old package and the moved code uses would make the new package import the old.
   const staying = new Set<string>(packageNames(afterCut))
   for (const { file, go } of siblingFiles) if (go && !file.absPath.endsWith('_test.go')) for (const name of packageNames(go)) staying.add(name)
-  for (const file of goFilesIn(sourceDir)) {
+  for (const file of goFilesIn(sourceDir, params)) {
     if (file === params.source.absPath || file.endsWith('_test.go') || siblings.some(sibling => sibling.absPath === file)) continue
     const go = parseGo(params.readConfig(file) ?? '')
     if (go) for (const name of packageNames(go)) staying.add(name)
@@ -579,9 +578,9 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
   // The new package must not import the old one already.
   const oldUsers = usesOf(afterCut, moved).length > 0 || siblingFiles.some(({ go }) => go !== null && usesOf(go, moved).length > 0)
   if (oldUsers) {
-    for (const file of goFilesIn(destDir)) {
+    for (const file of goFilesIn(destDir, params)) {
       const go = file === params.dest.absPath ? destFile : parseGo(params.readConfig(file) ?? '')
-      if (go && keepsImport(go, oldPath, moved, mod, params.readConfig)) {
+      if (go && keepsImport(go, oldPath, moved, mod, params)) {
         return fail(`${show(file)} (package ${newPkg}) imports ${oldPath}, and ${oldPkg} would import ${newPkg} for the moved names: an import cycle. Move the code somewhere ${oldPkg} can import.`)
       }
     }
@@ -594,7 +593,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
   const destSpecs = copy.filter(spec => spec.path !== newPath).map(spec => ({ alias: spec.alias, path: spec.path }))
   let blockText = params.blockText
   if (selfSpec) {
-    const qualifier = importName(selfSpec, mod, params.readConfig)
+    const qualifier = importName(selfSpec, mod, params)
     blockText = joinBlocks(params.blocks.map(block => ({ ...block, text: dropQualifier(block.text, qualifier) })))
   }
 
@@ -604,7 +603,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
     go.imports.flatMap(decl => decl.specs).find(spec => spec.path === newPath && spec.alias !== '_' && spec.alias !== '.')
   const qualify = (go: GoFile): Edit[] => {
     const existing = specOfNew(go)
-    const name = existing ? importName(existing, mod, params.readConfig) : newPkg
+    const name = existing ? importName(existing, mod, params) : newPkg
     return usesOf(go, moved).map(use => ({ offset: use.at, before: use.name, after: `${name}.${use.name}` }))
   }
   const sourceUses = qualify(afterCut)
@@ -640,12 +639,12 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
         continue
       }
       if (spec.alias === '_') continue
-      const qualifier = importName(spec, mod, params.readConfig)
+      const qualifier = importName(spec, mod, params)
       const existing = specOfNew(go)
       const stillUsed = usesBesides(go, qualifier, moved)
       // The old import only served the moved names: it becomes the new one in place.
       const inPlace = !inNewPackage && !existing && spec.alias === null && !stillUsed
-      const target = inNewPackage ? '' : existing ? importName(existing, mod, params.readConfig) : newPkg
+      const target = inNewPackage ? '' : existing ? importName(existing, mod, params) : newPkg
       const re = new RegExp(String.raw`(?<![\w.])${qualifier}[ \t]*\.[ \t]*(${[...moved].join('|')})(?!\w)`, 'g')
       const uses: Edit[] = []
       for (const match of go.masked.matchAll(re)) {
@@ -698,13 +697,13 @@ function keepsImport(
   path: string,
   moved: ReadonlySet<string>,
   mod: GoModule | null,
-  readConfig: DeclarationPlanParams['readConfig'],
+  tree: GoTree,
 ): boolean {
   return go.imports.some(decl =>
     decl.specs.some(spec => {
       if (spec.path !== path) return false
       if (spec.alias === '_' || spec.alias === '.') return true
-      return usesBesides(go, importName(spec, mod, readConfig), moved)
+      return usesBesides(go, importName(spec, mod, tree), moved)
     }),
   )
 }

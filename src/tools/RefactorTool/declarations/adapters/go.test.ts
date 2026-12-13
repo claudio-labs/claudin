@@ -78,6 +78,7 @@ function plan(from: string, symbols: string[], to: string, reexport = false): Pl
     candidates,
     fileExists: path => existsSync(path) && statSync(path).isFile(),
     dirExists: DISK.dirExists,
+    listDir: DISK.list,
     readConfig: path => (existsSync(path) && statSync(path).isFile() ? readFileSync(path, 'utf8') : null),
   })
   if ('error' in planned) return planned

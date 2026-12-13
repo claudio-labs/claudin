@@ -5,8 +5,8 @@
 // edits are merged into one list per file; an edit that overlaps another is
 // dropped into `skipped` rather than guessed between.
 
-import { statSync } from 'fs'
-import { relative } from 'path'
+import { readdirSync, statSync } from 'fs'
+import { dirname, relative } from 'path'
 
 import { AbortError, isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
 import { ripGrepWithStatus } from 'src/shared/fs/ripgrep.js'
@@ -128,6 +128,8 @@ export type TreeView = {
   read(absPath: string, encoding: string | undefined): ReadOutcome
   fileExists(absPath: string): boolean
   dirExists(absPath: string): boolean
+  /** The names of the files directly in a directory, sorted; [] for one that is not there. */
+  list(dir: string): string[]
   /** The files whose text here is not the disk's: created or rewritten by an earlier entry. */
   written(): readonly string[]
 }
@@ -145,7 +147,25 @@ export const DISK: TreeView = {
   read: readCandidate,
   fileExists: path => statKind(path) === 'file',
   dirExists: path => statKind(path) === 'dir',
+  list: dir => {
+    try {
+      return readdirSync(dir, { withFileTypes: true })
+        .filter(entry => entry.isFile())
+        .map(entry => entry.name)
+        .sort()
+    } catch (e) {
+      if (!isENOENT(e)) logError(e)
+      return []
+    }
+  },
   written: () => [],
+}
+
+/** `base`'s files in `dir`, and those of `written` directly in it. */
+export function listWith(base: TreeView, written: Iterable<string>, dir: string): string[] {
+  const names = new Set(base.list(dir))
+  for (const path of written) if (dirname(path) === dir) names.add(path.slice(dir.length + 1))
+  return [...names].sort()
 }
 
 /** The resolver's questions answered from `view`, a config read as UTF-8. */

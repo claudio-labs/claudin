@@ -45,6 +45,8 @@ export type DeclarationPlanParams = {
    */
   fileExists(absPath: string): boolean
   dirExists(absPath: string): boolean
+  /** The names of the files directly in a directory, sorted. */
+  listDir(absPath: string): string[]
   readConfig(absPath: string): string | null
 }
 

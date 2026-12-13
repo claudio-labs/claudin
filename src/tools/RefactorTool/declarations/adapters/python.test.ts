@@ -63,6 +63,7 @@ function plan(from: string, to: string, symbols: string[], options: { reexport?:
     candidates: (options.candidates ?? []).map(rel => ({ absPath: join(dir, rel), source: read(rel), lang: detectOutlineLangFromPath(rel) })),
     fileExists: path => existsSync(path),
     dirExists: DISK.dirExists,
+    listDir: DISK.list,
     readConfig: path => (existsSync(path) ? readFileSync(path, 'utf8') : null),
   })
   if ('error' in result) throw new Error(result.error)

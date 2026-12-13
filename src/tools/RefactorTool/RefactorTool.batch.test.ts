@@ -643,3 +643,25 @@ describe('a Kotlin split reads the files earlier entries made', () => {
     }
   })
 })
+
+// The Go adapter listed package directories on disk the same way: a file an
+// earlier entry made in the old package was missed when a later entry checked
+// what its moved code still uses there.
+describe('a Go split reads the files earlier entries made', () => {
+  test('a later entry sees the file an earlier one made in the old package', async () => {
+    write('go.mod', 'module example.com/demo\n\ngo 1.22\n')
+    write('internal/util/util.go', 'package util\n\nfunc A() int { return 1 }\n\nfunc B() int { return A() }\n')
+    const batch = await refactor({
+      operation: 'move',
+      from: 'internal/util/util.go',
+      moves: [
+        { symbol: 'A', to: 'internal/util/a.go' },
+        { symbol: 'B', to: 'internal/text/b.go' },
+      ],
+    }).then(
+      () => 'moved',
+      (e: Error) => e.message,
+    )
+    expect(batch).toContain('which stay in package util')
+  })
+})

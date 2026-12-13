@@ -51,7 +51,7 @@ import {
   rewriteText,
   siteIds,
 } from 'src/tools/RefactorTool/move/report.js'
-import { DISK, filesMentioning, readCandidate, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
+import { DISK, filesMentioning, listWith, readCandidate, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
 import type { CandidateFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
@@ -344,6 +344,7 @@ async function planDeclarations(
       candidates,
       fileExists: tree.fileExists,
       dirExists: tree.dirExists,
+      listDir: tree.list,
       readConfig: path => {
         const read = tree.read(path, encodingOf(path))
         return read.kind === 'read' ? read.source : null
@@ -468,6 +469,7 @@ function draftOver(encodingOf: (absPath: string) => string | undefined): {
       },
       fileExists: absPath => texts.has(absPath) || DISK.fileExists(absPath),
       dirExists: absPath => DISK.dirExists(absPath) || [...texts.keys()].some(path => path.startsWith(`${absPath}${sep}`)),
+      list: dir => listWith(DISK, texts.keys(), dir),
       written: () => [...texts.keys()],
     },
     set(absPath, text) {

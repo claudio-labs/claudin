@@ -84,6 +84,7 @@ function attempt(symbols: string[], from: string, to: string, options: Options =
     })),
     fileExists: isFile,
     dirExists: DISK.dirExists,
+    listDir: DISK.list,
     readConfig: path => (isFile(path) ? readFileSync(path, 'utf8') : null),
   })
 }
