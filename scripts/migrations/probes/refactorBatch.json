@@ -6,6 +6,7 @@
     "src/tools/RefactorTool/move/moveDeclarations.test.ts",
     "src/tools/RefactorTool/move/shims",
     "src/tools/RefactorTool/advice/moveNote.test.ts",
+    "src/tools/RefactorTool/move/files.test.ts",
     "src/tools/ToolSearchTool/callForms.test.ts",
     "src/agent/tools/collapseReadSearch.test.ts",
     "src/agent/ui/messages/toolActivityLabel.test.ts"
@@ -40,6 +41,12 @@
     { "source": "src/tools/RefactorTool/move/shims/go.ts", "name": "go stub: build tags are ignored", "find": "    if (texts.some(text => BUILD_TAG_RE.test(text))) return { cannot: 'its files build per platform, so no one stub fits every build' }", "replace": "" },
     { "source": "src/tools/RefactorTool/move/shims/jvm.ts", "name": "kotlin stub: a function gets a typealias", "find": "    if (unaliasable.length > 0) {", "replace": "    if (false) {" },
     { "source": "src/tools/RefactorTool/move/shims/dart.ts", "name": "dart stub: a part file gets an export", "find": "    if (text !== null && PART_OF_RE.test(text)) return { cannot: 'a `part of` file belongs to its library, which names it by path' }", "replace": "" },
-    { "source": "src/tools/RefactorTool/advice/moveNote.ts", "name": "note: a bulk move gets a call per path", "find": "  const batch = moved.length >= 2", "replace": "  const batch = false" }
+    { "source": "src/tools/RefactorTool/advice/moveNote.ts", "name": "note: a bulk move gets a call per path", "find": "  const batch = moved.length >= 2", "replace": "  const batch = false" },
+    { "source": "src/tools/RefactorTool/move/files.ts", "name": "glob: a glob in from is read as a path", "find": "    if (!GLOB_CHAR_RE.test(move.from)) {", "replace": "    if (true) {" },
+    { "source": "src/tools/RefactorTool/move/files.ts", "name": "glob: a glob above the last part is expanded", "find": "    if (GLOB_CHAR_RE.test(parent)) {", "replace": "    if (false) {" },
+    { "source": "src/tools/RefactorTool/move/files.ts", "name": "emptied dirs: a batch that empties a directory leaves its references", "find": "  if (repaired.length === 0) for (const [from, to] of emptiedDirs([...files, ...units], dirs)) dirs.set(from, to)", "replace": "  void emptiedDirs" },
+    { "source": "src/tools/RefactorTool/move/files.ts", "name": "emptied dirs: into an existing directory the reference moves too", "find": "    if (kindOf(target) !== null) continue\n", "replace": "" },
+    { "source": "src/tools/RefactorTool/move/files.ts", "name": "emptied dirs: a directory a file stays in counts as emptied", "find": "    if ([...walked.files, ...walked.units].every(path => leaving.has(path))) out.set(dir, target)", "replace": "    out.set(dir, target)" },
+    { "source": "src/tools/RefactorTool/references/names/rust.ts", "name": "rust reexport: a pub(crate) module gets an alias nobody uses", "find": "  return mm.decls.some(decl => visRank(decl.vis) === 3) || namedOutsideDecls(parent, mm.decls, last(mm.old.path))", "replace": "  return true" }
   ]
 }
