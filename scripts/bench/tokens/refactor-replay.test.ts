@@ -140,6 +140,10 @@ describe.if(REPLAY)('replay a commit with Refactor', () => {
       const declarations: Array<{ symbols: string; from: string; to: string; reexport: boolean }> = declarationsSpec
         ? JSON.parse(readFileSync(declarationsSpec, 'utf8'))
         : []
+      // REFACTOR_REPLAY_BATCH=1: the moves as one call each kind (`moves`, a split's entries), as a
+      // model sends them from the batch forms. REFACTOR_REPLAY_REEXPORT=1: file moves keep their old paths.
+      const batch = process.env.REFACTOR_REPLAY_BATCH === '1'
+      const reexport = process.env.REFACTOR_REPLAY_REEXPORT === '1'
 
       const nameStatus = git(repo, ['diff', '--name-status', '-M', `${commit}^`, commit])
       const renames = declarationsSpec
@@ -164,16 +168,21 @@ describe.if(REPLAY)('replay a commit with Refactor', () => {
         getAppState: () => ({ toolPermissionContext }),
       } as never
       const calls: Array<{ move: Move; ok: boolean; text: string }> = []
-      for (const declaration of declarations) {
-        const move: Move = { from: `${declaration.from} [${declaration.symbols}]`, to: declaration.to, kind: 'file' }
+      const declarationCalls = batch && declarations.length > 1 ? [declarations] : declarations.map(declaration => [declaration])
+      for (const group of declarationCalls) {
+        const first = group[0]!
+        const move: Move =
+          group.length === 1
+            ? { from: `${first.from} [${first.symbols}]`, to: first.to, kind: 'file' }
+            : { from: `${group.length} declaration moves from ${first.from}`, to: '', kind: 'file' }
         try {
           const text = await runWithCwdOverride(worktree, async () => {
-            const request = {
+            const entries = group.map(declaration => ({
               symbols: declaration.symbols.split(/[\s,]+/).filter(Boolean),
               from: declaration.from,
               to: declaration.to,
-              reexport: declaration.reexport,
-            }
+            }))
+            const request = group.length === 1 ? { ...entries[0]!, reexport: first.reexport } : { entries, reexport: first.reexport }
             const decision = await checkMoveDeclarationsPermissions(request, context, DECLARATION_ADAPTERS)
             if (decision.behavior !== 'allow') throw new Error(`not allowed: ${decision.behavior}`)
             const { output } = await runMoveDeclarations(request, context, randomUUID() as never, DECLARATION_ADAPTERS)
@@ -184,10 +193,15 @@ describe.if(REPLAY)('replay a commit with Refactor', () => {
           calls.push({ move, ok: false, text: String(e) })
         }
       }
-      for (const move of moves) {
+      const moveCalls = batch && moves.length > 1 ? [moves] : moves.map(move => [move])
+      for (const group of moveCalls) {
+        const move: Move = group.length === 1 ? group[0]! : { from: `${group.length} moves`, to: '', kind: 'dir' }
         try {
           const text = await runWithCwdOverride(worktree, async () => {
-            const request = { from: move.from, to: move.to }
+            const request =
+              group.length === 1
+                ? { from: move.from, to: move.to, ...(reexport && { reexport: true }) }
+                : { moves: group.map(entry => ({ from: entry.from, to: entry.to })), ...(reexport && { reexport: true }) }
             const decision = await checkMoveFilesPermissions(request, context, DEFAULT_RESOLVERS)
             if (decision.behavior !== 'allow') throw new Error(`not allowed: ${decision.behavior}`)
             const { output } = await runMoveFiles(request, context, randomUUID() as never, DEFAULT_RESOLVERS)
@@ -226,10 +240,18 @@ describe.if(REPLAY)('replay a commit with Refactor', () => {
         repo,
         commit,
         only,
+        batch,
+        reexport,
         moves: moves.length,
         renames: renames.length,
+        calls: calls.length,
         failedCalls: calls.filter(c => !c.ok),
         check: command ? { command, errorsBefore: before!.errors, errorsAfter: after!.errors } : null,
+        // Files that stayed where they were and were rewritten: with reexport, the importers left alone.
+        modifiedInPlace: git(worktree, ['status', '--porcelain', '--untracked-files=no'])
+          .split('\n')
+          .filter(line => line.startsWith(' M') || line.startsWith('M '))
+          .map(line => line.slice(3)),
         references: {
           ...totals,
           recall: totals.changedByCommit === 0 ? 1 : totals.agreed / totals.changedByCommit,
