@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 
 import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
@@ -14,6 +14,10 @@ import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
 import { hasToolchain } from 'src/tools/RefactorTool/__testutils__/fixtures.js'
+
+// Each test compiles or runs a toolchain over a fresh fixture: a cold cache on
+// a CI runner takes past the 5 s default (go vet did, PR #404).
+setDefaultTimeout(120_000)
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -101,6 +105,8 @@ describe.skipIf(!hasToolchain('python3', '--version'))('Python', () => {
 
 describe.skipIf(!hasToolchain('go', 'version'))('Go', () => {
   const GO_MOD = 'module example.com/demo\n\ngo 1.21\n'
+  /** The shared build cache, as go.test.ts runs go: a fresh one compiles the standard library first. */
+  const GO_ENV = { GOFLAGS: '-mod=mod', GOWORK: 'off', GOTOOLCHAIN: 'local' }
 
   test('a stub package at the old path aliases the moved API, and the module builds', async () => {
     write('go.mod', GO_MOD)
@@ -118,7 +124,7 @@ describe.skipIf(!hasToolchain('go', 'version'))('Go', () => {
       'package util\n\nimport moved "example.com/demo/internal/text"\n\ntype Opts = moved.Opts\nconst Max = moved.Max\nvar Trim = moved.Trim\n',
     )
     expect(text).toContain('internal/util/util.go aliases internal/text')
-    expect(run(['go', 'build', './...'], { GOFLAGS: '-mod=mod', GOCACHE: join(dir, '.gocache') })).toBe('')
+    expect(run(['go', 'build', './...'], GO_ENV)).toBe('')
   })
 
   test('a package exporting a variable has its importers rewritten instead', async () => {
@@ -131,7 +137,7 @@ describe.skipIf(!hasToolchain('go', 'version'))('Go', () => {
     expect(read('cmd/app/main.go')).toContain('"example.com/demo/internal/text"')
     expect(existsSync(join(dir, 'internal/util'))).toBe(false)
     expect(text).toContain('it exports variables (Counter), which an alias would copy')
-    expect(run(['go', 'build', './...'], { GOFLAGS: '-mod=mod', GOCACHE: join(dir, '.gocache') })).toBe('')
+    expect(run(['go', 'build', './...'], GO_ENV)).toBe('')
   })
 })
 

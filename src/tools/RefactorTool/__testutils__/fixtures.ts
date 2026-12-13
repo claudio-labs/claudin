@@ -1,8 +1,13 @@
 // What Refactor's fixture suites share: the toolchains a fixture is compiled
 // or run with, and the one call their fixture source cannot spell.
 
-/** Whether `bin` runs here (`go version`, `lua -v`): a test needing it is skipped where it does not. */
+/**
+ * Whether `bin` runs here (`go version`, `lua -v`): a test needing it is
+ * skipped where it does not. Looked up first: Bun.spawnSync throws for an
+ * executable not on PATH, which at module load fails the whole suite.
+ */
 export function hasToolchain(bin: string, ...args: string[]): boolean {
+  if (Bun.which(bin) === null) return false
   return Bun.spawnSync([bin, ...(args.length > 0 ? args : ['--version'])], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0
 }
 

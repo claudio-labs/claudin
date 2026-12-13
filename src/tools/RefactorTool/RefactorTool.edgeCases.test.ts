@@ -493,6 +493,18 @@ describe('case-only rename on a case-insensitive disk (macOS, Windows)', () => {
   })
 })
 
+/**
+ * `go vet` over the fixture, on the shared build cache as go.test.ts runs it:
+ * a fresh cache compiles the standard library first, past 5 s on a CI runner.
+ */
+function goVet(): { exitCode: number; stderr: string } {
+  const run = Bun.spawnSync(['go', 'vet', './...'], {
+    cwd: dir,
+    env: { ...process.env, GOWORK: 'off', GOTOOLCHAIN: 'local', GOFLAGS: '-mod=mod' },
+  })
+  return { exitCode: run.exitCode, stderr: run.stderr.toString() }
+}
+
 describe('declaration moves, Go and Python, compiled', () => {
   test.skipIf(!hasGo)('Go, same package: the imports on both sides still compile', async () => {
     write('go.mod', 'module example.com/m\n\ngo 1.22\n')
@@ -501,10 +513,8 @@ describe('declaration moves, Go and Python, compiled', () => {
       'package a\n\nimport (\n\t"fmt"\n\t"strings"\n)\n\n// Upper shouts.\nfunc Upper(s string) string {\n\treturn strings.ToUpper(s)\n}\n\nfunc Show(s string) string {\n\treturn fmt.Sprint(Upper(s))\n}\n',
     )
     await refactor({ operation: 'move', symbol: 'Upper', from: 'a/a.go', to: 'a/upper.go' })
-    const build = Bun.spawnSync(['go', 'vet', './...'], { cwd: dir, env: { ...process.env, GOFLAGS: '-mod=mod', GOCACHE: join(dir, '.gocache') } })
-    expect(build.stderr.toString()).toBe('')
-    expect(build.exitCode).toBe(0)
-  })
+    expect(goVet()).toEqual({ exitCode: 0, stderr: '' })
+  }, 120_000)
 
   test.skipIf(!hasGo)('Go, another package: callers follow and it compiles', async () => {
     write('go.mod', 'module example.com/m\n\ngo 1.22\n')
@@ -512,10 +522,8 @@ describe('declaration moves, Go and Python, compiled', () => {
     write('b/b.go', 'package b\n\nfunc init() {}\n')
     write('main.go', 'package main\n\nimport "example.com/m/a"\n\nfunc main() {\n\t_ = a.Upper("x")\n\ta.Keep()\n}\n')
     await refactor({ operation: 'move', symbol: 'Upper', from: 'a/a.go', to: 'b/upper.go' })
-    const build = Bun.spawnSync(['go', 'vet', './...'], { cwd: dir, env: { ...process.env, GOFLAGS: '-mod=mod', GOCACHE: join(dir, '.gocache') } })
-    expect(build.stderr.toString()).toBe('')
-    expect(build.exitCode).toBe(0)
-  })
+    expect(goVet()).toEqual({ exitCode: 0, stderr: '' })
+  }, 120_000)
 
   test.skipIf(!hasPython3)('Python: a function used by what stays, moved to a new module, still imports', async () => {
     write('app/__init__.py', '')
