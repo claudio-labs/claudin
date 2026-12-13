@@ -1,10 +1,17 @@
 import { z } from 'zod/v4'
 
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
+import type { ToolPermissionContext } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
+import type { PermissionBehavior } from 'src/permissions/PermissionRule.js'
+import { permissionRuleValueToString } from 'src/permissions/permissionRuleParser.js'
+import {
+  getRuleByContentsForToolName,
+  permissionRuleSourceDisplayString,
+} from 'src/permissions/permissions/ruleLookup.js'
 import {
   foldThenPermission,
   formatThen,
@@ -124,6 +131,41 @@ function summarize(output: RefactorToolOutput): string {
   }
 }
 
+/**
+ * A rule for one operation, `Refactor(rename)` or `Refactor(move)`, over the
+ * engine's decision: a deny or an ask rule wins, and an allow rule answers the
+ * prompt the engine would raise, as a rule for the whole tool does. An allow
+ * rule written for the old Rename reads as `Refactor(rename)`
+ * (permissionRuleValueForBehavior).
+ */
+function withOperationRules(
+  operation: string,
+  decision: PermissionDecision,
+  permissionContext: ToolPermissionContext,
+): PermissionDecision {
+  const ruleFor = (behavior: PermissionBehavior) =>
+    getRuleByContentsForToolName(permissionContext, REFACTOR_TOOL_NAME, behavior).get(operation)
+  const deny = ruleFor('deny')
+  if (deny) {
+    return {
+      behavior: 'deny',
+      message: `Permission to use ${REFACTOR_TOOL_NAME} to ${operation} has been denied.`,
+      decisionReason: { type: 'rule', rule: deny },
+    }
+  }
+  if (decision.behavior === 'deny') return decision
+  const ask = ruleFor('ask')
+  if (ask) {
+    return {
+      behavior: 'ask',
+      message: `Permission rule '${permissionRuleValueToString(ask.ruleValue)}' from ${permissionRuleSourceDisplayString(ask.source)} requires approval for this ${REFACTOR_TOOL_NAME} call`,
+      decisionReason: { type: 'rule', rule: ask },
+    }
+  }
+  const allow = ruleFor('allow')
+  return allow && decision.behavior === 'ask' ? { behavior: 'allow', decisionReason: { type: 'rule', rule: allow } } : decision
+}
+
 export const RefactorTool = buildTool({
   name: REFACTOR_TOOL_NAME,
   aliases: [LEGACY_RENAME_TOOL_NAME],
@@ -228,8 +270,9 @@ export const RefactorTool = buildTool({
       // thrown from here, the harness read it as passthrough and asked the
       // user for a call that then failed. call() plans first and throws the
       // same refusal, and with no approved set on record it writes nothing.
-      return { behavior: 'allow', updatedInput: input }
+      decision = { behavior: 'allow' }
     }
+    decision = withOperationRules(input.operation, decision, context.getAppState().toolPermissionContext)
     // Each engine's verdict carries ITS input (the rename's, or none); the
     // harness applies `updatedInput` verbatim, so the tool's own goes back.
     const echoed: PermissionDecision = decision.behavior === 'allow' ? { ...decision, updatedInput: input } : decision

@@ -12,7 +12,10 @@ import type {
   PermissionRule,
   PermissionRuleSource,
 } from 'src/permissions/PermissionRule.js'
-import { permissionRuleValueFromString } from 'src/permissions/permissionRuleParser.js'
+import {
+  permissionRuleValueForBehavior,
+  permissionRuleValueFromString,
+} from 'src/permissions/permissionRuleParser.js'
 
 const PERMISSION_RULE_SOURCES = [
   ...SETTING_SOURCES,
@@ -34,7 +37,7 @@ export function getAllowRules(
     (context.alwaysAllowRules[source] || []).map(ruleString => ({
       source,
       ruleBehavior: 'allow',
-      ruleValue: permissionRuleValueFromString(ruleString),
+      ruleValue: permissionRuleValueForBehavior(ruleString, 'allow'),
     })),
   )
 }

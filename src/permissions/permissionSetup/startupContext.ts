@@ -37,7 +37,7 @@ import {
 } from 'src/permissions/PermissionUpdate.js'
 import {
   normalizeLegacyToolName,
-  permissionRuleValueFromString,
+  permissionRuleValueForBehavior,
   permissionRuleValueToString,
 } from 'src/permissions/permissionRuleParser.js'
 import { autoModeStateModule } from 'src/permissions/permissionSetup/autoModeStateBridge.js'
@@ -167,7 +167,10 @@ export async function initializeToolPermissionContext({
   // Normalize legacy tool names (e.g., 'Task' → 'Agent') so that in-memory
   // rule removal in stripDangerousPermissionsForAutoMode matches correctly.
   const parsedAllowedToolsCli = parseToolListFromCLI(allowedToolsCli).map(
-    rule => permissionRuleValueToString(permissionRuleValueFromString(rule)),
+    rule =>
+      permissionRuleValueToString(
+        permissionRuleValueForBehavior(rule, 'allow'),
+      ),
   )
   let parsedDisallowedToolsCli = parseToolListFromCLI(disallowedToolsCli)
 

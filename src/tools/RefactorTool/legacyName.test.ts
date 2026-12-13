@@ -1,6 +1,14 @@
 import { expect, test } from 'bun:test'
 import { createAssistantMessage, createUserMessage } from 'src/agent/messages/messages.js'
-import { getLegacyToolNames, permissionRuleValueFromString } from 'src/permissions/permissionRuleParser.js'
+import { setFlagSettingsInline } from 'src/platform/bootstrap/state/sessionFlags.js'
+import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
+import {
+  getLegacyToolNames,
+  permissionRuleValueForBehavior,
+  permissionRuleValueFromString,
+  permissionRuleValueToString,
+} from 'src/permissions/permissionRuleParser.js'
+import { getPermissionRulesForSource } from 'src/permissions/permissionsLoader.js'
 import { deserializeMessagesWithInterruptDetection } from 'src/sessions/conversationRecovery.js'
 import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
 import { toolMatchesName } from 'src/tools/Tool.js'
@@ -17,6 +25,34 @@ test('the tool is called Refactor and still answers to Rename', () => {
 test('a permission rule written against Rename applies to Refactor', () => {
   expect(permissionRuleValueFromString('Rename')).toEqual({ toolName: 'Refactor' })
   expect(permissionRuleValueFromString('Rename(src/**)')).toEqual({ toolName: 'Refactor', ruleContent: 'src/**' })
+})
+
+// Rename renamed identifiers only: an allow rule written for it never granted
+// a move. A deny or an ask rule keeps the whole tool, the safe reading.
+test('an allow rule written for Rename grants a rename only; a deny or an ask rule, the whole tool', () => {
+  for (const written of ['Rename', 'Rename()', 'Rename(*)']) {
+    expect(permissionRuleValueForBehavior(written, 'allow')).toEqual({ toolName: 'Refactor', ruleContent: 'rename' })
+  }
+  expect(permissionRuleValueForBehavior('Rename', 'deny')).toEqual({ toolName: 'Refactor' })
+  expect(permissionRuleValueForBehavior('Rename', 'ask')).toEqual({ toolName: 'Refactor' })
+  expect(permissionRuleValueForBehavior('Refactor', 'allow')).toEqual({ toolName: 'Refactor' })
+})
+
+// Settings rules reach the session as parsed and printed again: the scope has
+// to survive that, or `Rename` arrives as `Refactor`.
+test('a settings file read keeps that scope', () => {
+  setFlagSettingsInline({ permissions: { allow: ['Rename'], deny: ['Rename'] } })
+  resetSettingsCache()
+  try {
+    const rules = getPermissionRulesForSource('flagSettings')
+    expect(rules.map(rule => [rule.ruleBehavior, permissionRuleValueToString(rule.ruleValue)])).toEqual([
+      ['allow', 'Refactor(rename)'],
+      ['deny', 'Refactor'],
+    ])
+  } finally {
+    setFlagSettingsInline(null)
+    resetSettingsCache()
+  }
 })
 
 test('a hook matcher for Refactor also matches the legacy name', () => {

@@ -85,6 +85,17 @@ describe('a rule written for the old Rename', () => {
     const asked = context({ mode: 'bypassPermissions', alwaysAskRules: { userSettings: ['Rename'] } })
     expect((await decide(move, asked)).behavior).toBe('ask')
   })
+
+  test('a rule for Refactor can name one operation', async () => {
+    const noMoves = context({ mode: 'bypassPermissions', alwaysDenyRules: { userSettings: ['Refactor(move)'] } })
+    expect((await decide(move, noMoves)).behavior).toBe('deny')
+    expect((await decide(rename, noMoves)).behavior).toBe('allow')
+    const askMoves = context({ mode: 'bypassPermissions', alwaysAskRules: { userSettings: ['Refactor(move)'] } })
+    expect((await decide(move, askMoves)).behavior).toBe('ask')
+    const renames = context({ alwaysAllowRules: { userSettings: ['Refactor(rename)'] } })
+    expect((await decide(rename, renames)).behavior).toBe('allow')
+    expect((await decide(move, renames)).behavior).toBe('ask')
+  })
 })
 
 // A gitignored directory, a .git or a link moves as one unit, never read: the

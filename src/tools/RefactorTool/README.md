@@ -95,6 +95,9 @@ mentions of them rewritten.
   A cap is a refusal, never a half-applied move.
 - The permission decision is recorded over the file set it was taken on;
   `call()` plans again and refuses a file that started referring in between.
+- A rule can name one operation: `Refactor(rename)`, `Refactor(move)`. An
+  allow rule written for the old `Rename` reads as `Refactor(rename)` (it never
+  granted a move); a deny or ask rule for `Rename` covers the whole tool.
 - Refused, naming the call that works instead: a method (not top level), a
   Java or PHP class as a declaration (move its file), a default export, a lone
   Go file into another package, a destination that exists (except a case-only
