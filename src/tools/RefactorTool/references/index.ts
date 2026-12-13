@@ -33,6 +33,8 @@ const VCS_DIRECTORIES_TO_EXCLUDE = ['.git', '.hg', '.svn']
 
 /** `scope` accepts several globs separated by whitespace or commas, like rename's. */
 const SCOPE_SEPARATOR_RE = /[\s,]+/
+/** A term that starts and ends on a word character: ripgrep's `-w` reads it as `\bterm\b`. */
+const WORD_EDGED_RE = /^\w(?:.*\w)?$/
 
 export type PathResolver = {
   searchTerms(ctx: MoveContext): string[]
@@ -54,6 +56,8 @@ export type ReferenceScan = {
   /** Matched files that could not be read, and ones not in UTF-8 nor read with an encoding. */
   unreadable: string[]
   nonUtf8: string[]
+  /** ScanParams.deadline passed with candidates unread: the scan is what was read by then. */
+  partial?: true
 }
 
 export type ScanParams = {
@@ -67,16 +71,14 @@ export type ScanParams = {
   abortSignal: AbortSignal
   encodingOf(absPath: string): string | undefined
   /**
-   * Epoch ms past which the scan gives up (ScanDeadlineError). Checked per
-   * file: the loop is synchronous, so a timer could not stop it.
+   * Epoch ms past which the scan stops reading: what it found by then comes
+   * back marked `partial`. Checked per file: the loop is synchronous, so a
+   * timer could not stop it.
    */
   deadline?: number
   /** How each candidate is read; the disk when unset. Its written files are candidates too. */
   tree?: TreeView
 }
-
-/** The scan ran past ScanParams.deadline. */
-export class ScanDeadlineError extends Error {}
 
 export type SearchParams = {
   root: string
@@ -223,14 +225,21 @@ export function mergeEdits(edits: readonly ReferenceEdit[]): { edits: ReferenceE
 /** Every reference to a moved file, read from the tree as it is before the move. */
 export async function scanReferences(params: ScanParams): Promise<ReferenceScan> {
   const { ctx, resolvers } = params
-  const terms = [
-    ...new Set([...resolvers.path.searchTerms(ctx), ...resolvers.names.flatMap(adapter => adapter.searchTerms(ctx))]),
+  // A path names a file by its last segment, a word in every spelling (`./x.js`, `x/`, `a.x`): a
+  // word-edged path term is searched as a whole word, so `format` no longer pulls in every file
+  // saying `formatter` (1,246 candidates → 542 for a move of report.ts here). The rest, and the
+  // name adapters' terms, stay fixed strings.
+  const pathTerms = resolvers.path.searchTerms(ctx).filter(term => term.length > 0)
+  const words = pathTerms.filter(term => WORD_EDGED_RE.test(term))
+  const fixed = [
+    ...new Set([...pathTerms.filter(term => !WORD_EDGED_RE.test(term)), ...resolvers.names.flatMap(adapter => adapter.searchTerms(ctx))]),
   ].filter(term => term.length > 0)
 
   // The moved files are always read: their own relative references move with them.
   const identities = new Set(ctx.moves.map(move => move.from))
   const search = { root: ctx.root, abortSignal: params.abortSignal, ...(params.scope !== undefined && { scope: params.scope }) }
-  for (const physical of await filesMentioning(terms, search)) {
+  const mentioning = await Promise.all([filesMentioning(words, { ...search, wholeWord: true }), filesMentioning(fixed, search)])
+  for (const physical of mentioning.flat()) {
     identities.add(params.identityOf(physical))
   }
   const tree = params.tree ?? DISK
@@ -242,9 +251,13 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
   const unreadable: string[] = []
   const nonUtf8: string[] = []
 
+  let partial = false
   for (const identity of [...identities].sort()) {
     if (params.abortSignal.aborted) throw new AbortError()
-    if (params.deadline !== undefined && Date.now() > params.deadline) throw new ScanDeadlineError()
+    if (params.deadline !== undefined && Date.now() > params.deadline) {
+      partial = true
+      break
+    }
     const physical = params.physicalPath(identity)
     const read = tree.read(physical, params.encodingOf(physical))
     if (read.kind === 'nonUtf8') {
@@ -304,5 +317,6 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
     sources,
     unreadable,
     nonUtf8,
+    ...(partial && { partial: true as const }),
   }
 }

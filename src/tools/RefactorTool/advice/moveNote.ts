@@ -19,7 +19,7 @@ import { logError } from 'src/shared/log.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { resolveMove } from 'src/tools/RefactorTool/move/files.js'
 import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
-import { type Resolvers, ScanDeadlineError, scanReferences } from 'src/tools/RefactorTool/references/index.js'
+import { type Resolvers, scanReferences } from 'src/tools/RefactorTool/references/index.js'
 import type { PathChange } from 'src/tools/RefactorTool/advice/detect.js'
 
 /** `CLAUDIN_DISABLE_REFACTOR_REDIRECT=1` turns the notes off, and the refusal in refuse mode. */
@@ -27,12 +27,15 @@ export function isRefactorNoteEnabled(): boolean {
   return !isEnvTruthy(process.env.CLAUDIN_DISABLE_REFACTOR_REDIRECT)
 }
 
-/** Past this, the count is dropped: the note must never hold the command up for long. */
+/** Past this the scan stops, and the note says what it found by then: it must never hold the command up for long. */
 const NOTE_TIMEOUT_MS = 5_000
+/** After the budget, how long the stopped scan has to hand back what it read before the count is dropped. */
+const NOTE_GRACE_MS = 500
 const NAMED_IMPORTERS = 3
 const NAMED_CHANGES = 3
 
-export type ChangeImporters = { change: PathChange; importers: string[] }
+/** `partial`: the scan stopped at the note's budget, so there may be more importers than these. */
+export type ChangeImporters = { change: PathChange; importers: string[]; partial?: true }
 
 /** Where a delete is pretended to land, to ask the resolvers what refers to it. */
 function probeDestination(from: string): string {
@@ -85,14 +88,16 @@ async function importersOfAll(
     importers[at < 0 ? 0 : at]!.add(edit.file)
   }
   return resolvedChanges
-    .map(({ change }, i) => ({ change, importers: [...importers[i]!].sort() }))
+    .map(({ change }, i) => ({ change, importers: [...importers[i]!].sort(), ...(scan.partial && { partial: true as const }) }))
     .filter(item => item.importers.length > 0)
 }
 
 /**
- * Every change with its importers, within the time budget; null past it or on
- * failure. Past the budget the scan stops too (its deadline, and ripgrep
- * aborted), rather than run on unseen after the command.
+ * Every change with its importers, within the time budget. Past it the scan
+ * stops reading, and what it found by then comes back marked partial — a
+ * `git mv` of a large directory had no note at all (`src/agent` here: 5 s,
+ * nothing). Null on failure, or when the search itself has not answered by
+ * the budget and a short grace (ripgrep is then aborted).
  */
 export async function countImporters(
   changes: readonly PathChange[],
@@ -121,12 +126,12 @@ export async function countImporters(
     timer = setTimeout(() => {
       stop.abort()
       resolve(null)
-    }, budget)
+    }, budget + NOTE_GRACE_MS)
   })
   try {
     return await Promise.race([work, timeout])
   } catch (e) {
-    if (!(e instanceof ScanDeadlineError) && !stop.signal.aborted) logError(e)
+    if (!stop.signal.aborted) logError(e)
     return null
   } finally {
     clearTimeout(timer)
@@ -164,7 +169,7 @@ function batchCall(changes: readonly PathChange[], root: string): string {
 function sentence(item: ChangeImporters, root: string, refuse: boolean, withCall: boolean): string {
   const { change, importers } = item
   const n = importers.length
-  const files = `${n} file${n === 1 ? '' : 's'}`
+  const files = `${item.partial ? 'at least ' : ''}${n} file${n === 1 ? '' : 's'}`
   const from = display(change.from, root)
   if (change.to === undefined) {
     return `\`${change.via}\` ${refuse ? 'would delete' : 'deletes'} ${from}, which ${files} still import${n === 1 ? 's' : ''} (${named(importers, root)}). If it moved rather than went away, ${REFACTOR_TOOL_NAME} points them at its new place in one call: ${refactorCall(change, root)}`

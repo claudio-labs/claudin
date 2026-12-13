@@ -472,12 +472,15 @@ export function resolveMoves(moves: readonly MoveEntry[], root: string): Resolve
   const fromAbs = moves.map((move, i) => expandPath(move.from, bases[i]!))
   const toAbs = moves.map((move, i) => expandPath(move.to.replace(TRAILING_SEPARATOR_RE, ''), bases[i]!))
   const single = moves.length === 1
+  // Every directory some destination lies under: a file's `to` among them is a directory the batch creates.
+  const holdsDestinations = new Set<string>()
+  for (const to of toAbs) for (let at = dirname(to); !holdsDestinations.has(at) && dirname(at) !== at; at = dirname(at)) holdsDestinations.add(at)
 
   const resolved: ResolvedMove[] = []
   for (const [i, move] of moves.entries()) {
     // Only a file reads that way: a directory renamed to `to` may well take
     // another entry's file inside it.
-    const landsUnder = kindOf(fromAbs[i]!) === 'file' && toAbs.some((other, j) => j !== i && isInside(other, toAbs[i]!))
+    const landsUnder = kindOf(fromAbs[i]!) === 'file' && holdsDestinations.has(toAbs[i]!)
     const to = landsUnder && !TRAILING_SEPARATOR_RE.test(move.to) ? `${move.to}/` : move.to
     const one = resolveMove(move.from, to, root, bases[i], { packageCheck: single })
     if ('error' in one) return one
@@ -486,18 +489,30 @@ export function resolveMoves(moves: readonly MoveEntry[], root: string): Resolve
   if (single) return { ...resolved[0]!, entries: [entryOf(resolved[0]!, fromAbs[0]!)] }
 
   const show = (path: string): string => display(path, root)
+  // Entries that touch: each path's ancestors looked up among the sources, not every pair compared
+  // (2,000 entries took 6 s that way).
+  const sourceIndex = new Map<string, number>()
+  for (const [i, from] of fromAbs.entries()) {
+    if (sourceIndex.has(from)) return refuse(`${show(from)} is named twice in \`moves\`.`)
+    sourceIndex.set(from, i)
+  }
+  /** The entry other than `i` whose source is `path` or holds it (when `self`), or holds it strictly; -1 for none. */
+  const takenBy = (path: string, i: number, self: boolean): number => {
+    for (let at = self ? path : dirname(path); ; at = dirname(at)) {
+      const j = sourceIndex.get(at)
+      if (j !== undefined && j !== i) return j
+      if (dirname(at) === at) return -1
+    }
+  }
   for (let i = 0; i < moves.length; i++) {
-    for (let j = 0; j < moves.length; j++) {
-      if (i === j) continue
-      if (fromAbs[i] === fromAbs[j]) return refuse(`${show(fromAbs[i]!)} is named twice in \`moves\`.`)
-      if (isInside(fromAbs[i]!, fromAbs[j]!)) {
-        return refuse(`${show(fromAbs[i]!)} is inside ${show(fromAbs[j]!)}, which another move in this call takes along. Drop one of the two.`)
-      }
-      const chained = landingsOf(resolved[i]!).find(path => path === fromAbs[j] || isInside(path, fromAbs[j]!))
-      if (chained) {
-        return refuse(
-          `${show(chained)} lands in ${show(fromAbs[j]!)}, which another move in this call takes away — a chain. Move them in two calls.`,
-        )
+    const outer = takenBy(fromAbs[i]!, i, false)
+    if (outer >= 0) {
+      return refuse(`${show(fromAbs[i]!)} is inside ${show(fromAbs[outer]!)}, which another move in this call takes along. Drop one of the two.`)
+    }
+    for (const path of landingsOf(resolved[i]!)) {
+      const j = takenBy(path, i, true)
+      if (j >= 0) {
+        return refuse(`${show(path)} lands in ${show(fromAbs[j]!)}, which another move in this call takes away — a chain. Move them in two calls.`)
       }
     }
   }

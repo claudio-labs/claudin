@@ -409,6 +409,23 @@ describe('markup and config', () => {
     )
   })
 
+  // Past 32 targets the mentions are found in one walk over the text (a trie),
+  // not a search per target: 2,000 moved files cost 1.3 s over 200 candidates.
+  test('mentions of many moved files are found in one walk, with the same boundaries', () => {
+    const files: Record<string, string> = {}
+    const moves: Array<[string, string]> = []
+    for (let i = 0; i < 40; i++) {
+      files[`docs/old/n${i}.md`] = ''
+      moves.push([`docs/old/n${i}.md`, `docs/new/n${i}.md`])
+    }
+    // In code, a comment is read by the mention pass alone.
+    files['src/notes.ts'] = '// At docs/old/n3.md:12, (./docs/old/n12.md#L4) and docs/old/n39.md; not xdocs/old/n1.md nor docs/old/n1.mdx.\n'
+    const move = fakeMove(files, moves)
+    expect(after(move, 'src/notes.ts')).toBe(
+      '// At docs/new/n3.md:12, (./docs/new/n12.md#L4) and docs/new/n39.md; not xdocs/old/n1.md nor docs/old/n1.mdx.\n',
+    )
+  })
+
   // The COPY/ADD context was a lookbehind over the whole line, tried again at
   // every token: a long RUN chain, as generated Dockerfiles have, took seconds.
   test('a long instruction line costs linear time', () => {

@@ -93,6 +93,10 @@ const WORD_CHAR_RE = /\w/
 const PATH_CHAR_RE = /[\w\-.@~+/\\]/
 /** The same after it, `.` aside: a sentence may end right after a path. */
 const PATH_CONTINUE_RE = /[\w\-@~+/\\]/
+/** The words of a path, between its separators (`/`, `.`, `-`, `_` …): what a specifier must share with a moved name. */
+const PATH_WORD_RE = /[^/\\.\-_@~+:\s]+/g
+/** Up to this many mention targets a search per target (native indexOf) beats one walk over the text. */
+const MAX_SEARCHED_MENTIONS = 32
 
 const QUOTES = '"\'`'
 
@@ -167,6 +171,10 @@ type World = {
   /** Basenames that change with the move: a bare mention of one is stale and is listed. */
   renamedNames: ReadonlySet<string>
   mentions: readonly MentionTarget[]
+  /** The mentions' texts as a trie: every target spelled from a point, in one walk. */
+  mentionTrie: TrieNode
+  /** The words of every moved file's and directory's name (pathSearchTerms): a specifier naming one shares a word. */
+  nameWords: ReadonlySet<string>
   manifests: Map<string, string | null>
   aliases: Map<string, AliasConfig | null>
   goModules: Map<string, GoModule | null>
@@ -175,6 +183,27 @@ type World = {
 }
 
 const worlds = new WeakMap<MoveContext, World>()
+
+/** A trie over the mention texts by UTF-16 unit; `ends` holds the indexes of the targets spelled up to here. */
+type TrieNode = { next: Map<string, TrieNode>; ends: number[] }
+
+function trieOf(targets: readonly MentionTarget[]): TrieNode {
+  const root: TrieNode = { next: new Map(), ends: [] }
+  for (const [i, target] of targets.entries()) {
+    let node = root
+    for (let k = 0; k < target.text.length; k++) {
+      const ch = target.text[k]!
+      let child = node.next.get(ch)
+      if (!child) {
+        child = { next: new Map(), ends: [] }
+        node.next.set(ch, child)
+      }
+      node = child
+    }
+    node.ends.push(i)
+  }
+  return root
+}
 
 function slash(path: string): string {
   return sep === '/' ? path : path.split(sep).join('/')
@@ -223,13 +252,16 @@ function worldOf(ctx: MoveContext): World {
     const name = basename(from)
     if (name !== basename(to) && EXT_RE.test(name)) renamed.add(name)
   }
+  const mentions = mentionTargets(ctx, dirMoves)
   const world: World = {
     ctx,
     dirMoves,
     destinations: new Set(ctx.moves.map(move => move.to)),
     movedNames: new Set(ctx.moves.map(move => basename(move.from))),
     renamedNames: renamed,
-    mentions: mentionTargets(ctx, dirMoves),
+    mentions,
+    mentionTrie: trieOf(mentions),
+    nameWords: new Set(pathSearchTerms(ctx).flatMap(term => term.match(PATH_WORD_RE) ?? [])),
     manifests: new Map(),
     aliases: new Map(),
     goModules: new Map(),
@@ -779,6 +811,7 @@ function handleModuleSpec(scan: Scan, offset: number, raw: string, context: Modu
   const cut = rules.urlSuffixes ? raw.search(QUERY_OR_HASH_RE) : -1
   const spec = cut >= 0 ? raw.slice(0, cut) : raw
   if (!spec || isClaimed(scan, offset, offset + spec.length)) return
+  if (!scan.moves && !sharesMovedWord(scan.world, spec)) return
   const style = styleOf(spec, rules)
   const resolved = resolveSpec(scan, spec, rules, style)
   if (resolved) emitResolved(scan, offset, spec, resolved, rules, context.kind, style, context.followsMove !== true)
@@ -803,6 +836,17 @@ function handleExact(scan: Scan, offset: number, token: string, rules: ModuleRul
   if (!resolved || resolved.form !== 'exact') return
   const fromRoot = resolved.via.kind === 'absolute' || (resolved.via.kind === 'base' && resolved.via.base === 'root')
   emitResolved(scan, offset, token, resolved, effective, kind ?? (fromRoot ? 'mention' : 'path'), style)
+}
+
+/**
+ * Whether `text` shares a word with a moved file's or directory's name, as
+ * every spelling of one does. In a file that stays, a specifier sharing none
+ * names nothing that moves: most do not, and reading each one's context and
+ * resolving it took 2.3 s of a 4.6 s scan of 2,911 files here.
+ */
+function sharesMovedWord(world: World, text: string): boolean {
+  for (const word of text.match(PATH_WORD_RE) ?? []) if (world.nameWords.has(word)) return true
+  return false
 }
 
 // ---------------------------------------------------------------------------
@@ -1023,8 +1067,9 @@ function scanLiterals(scan: Scan, rule: PathRule | null, masked: string): void {
   for (const literal of stringLiterals(source, masked)) {
     if (isClaimed(scan, literal.start, literal.end)) continue
     const content = source.slice(literal.start, literal.end)
-    const context = rule ? contextFor(rule, masked, literal, regions) : null
     const computed = rule?.interpolation ? interpolationAt(rule.interpolation, literal, content) : -1
+    if (computed < 0 && !scan.moves && !sharesMovedWord(scan.world, content)) continue
+    const context = rule ? contextFor(rule, masked, literal, regions) : null
     if (computed >= 0) handleComputed(scan, literal, content, computed, context)
     else if (context) handleModuleSpec(scan, literal.start, content, context)
     else handleExact(scan, literal.start, content, EXACT_PATH, 'path')
@@ -1078,19 +1123,48 @@ function mentionBoundary(source: string, at: number, end: number, target: Mentio
   return beforeDot === undefined || !PATH_CHAR_RE.test(beforeDot)
 }
 
-/** The full path of a moved file or directory, wherever the earlier passes left it — in code, only inside strings and comments. */
+/**
+ * The full path of a moved file or directory, wherever the earlier passes left
+ * it — in code, only inside strings and comments. Each target is searched in
+ * turn, longest first; past MAX_SEARCHED_MENTIONS, one walk over the text
+ * finds them all instead (where a mention can start — no path character
+ * before it, or a `./` — the trie names every target spelled from there), and
+ * they are judged in the order the searches would meet them. A search per
+ * target costs a pass over the file each: 2,000 moved files took 1.3 s over
+ * 200 candidates, 0.19 s in one walk.
+ */
 function scanMentions(scan: Scan): void {
   const { source } = scan.file
   const { masked } = scan
-  for (const target of scan.world.mentions) {
-    for (let at = source.indexOf(target.text); at >= 0; at = source.indexOf(target.text, at + 1)) {
-      const end = at + target.text.length
-      if (!mentionBoundary(source, at, end, target)) continue
-      if (scan.code && masked && masked[at] === source[at]) continue
-      if (isClaimed(scan, at, end)) continue
-      claim(scan, at, end)
-      addEdit(scan, at, target.text, target.to, 'mention')
+  const { mentions, mentionTrie } = scan.world
+  const found: Array<readonly [target: number, at: number]> = []
+  if (mentions.length <= MAX_SEARCHED_MENTIONS) {
+    for (const [i, target] of mentions.entries()) {
+      for (let at = source.indexOf(target.text); at >= 0; at = source.indexOf(target.text, at + 1)) found.push([i, at])
     }
+  } else {
+    for (let at = 0; at < source.length; at++) {
+      const first = mentionTrie.next.get(source[at]!)
+      if (!first) continue
+      const free = at === 0 || !PATH_CHAR_RE.test(source[at - 1]!)
+      const dotted = !free && source.startsWith('./', at - 2) && (at < 3 || !PATH_CHAR_RE.test(source[at - 3]!))
+      if (!free && !dotted) continue
+      let node: TrieNode | undefined = first
+      for (let k = at + 1; node; k++) {
+        for (const i of node.ends) if (free || mentions[i]!.rootRelative) found.push([i, at])
+        node = k < source.length ? node.next.get(source[k]!) : undefined
+      }
+    }
+    found.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  }
+  for (const [i, at] of found) {
+    const target = mentions[i]!
+    const end = at + target.text.length
+    if (!mentionBoundary(source, at, end, target)) continue
+    if (scan.code && masked && masked[at] === source[at]) continue
+    if (isClaimed(scan, at, end)) continue
+    claim(scan, at, end)
+    addEdit(scan, at, target.text, target.to, 'mention')
   }
 }
 

@@ -43,7 +43,7 @@ move/
   report.ts            the result text
   shims/               `reexport` on a file move: one row per language (the stub at the old path)
 references/            what refers to a moved file
-  index.ts             candidate search (ripgrep over the resolvers' terms), caps, deadline
+  index.ts             candidate search (ripgrep over the resolvers' terms), caps, deadline (a partial scan)
   paths.ts             the path resolver, for every text file
   rules.ts             one row per language: contexts, extensions, index files, bases
   tsconfig.ts          tsconfig/jsconfig `paths`, `baseUrl` and `extends`

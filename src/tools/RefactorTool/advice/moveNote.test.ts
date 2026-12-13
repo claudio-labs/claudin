@@ -144,7 +144,9 @@ describe('countImporters', () => {
   // The scan reads its candidates in one synchronous loop, which a timer
   // cannot interrupt: `git mv src/tools src/toolz` in this repo held the
   // command 6.6 s against a 5 s budget, and still went on scanning after it.
-  test('a slow scan stops at the budget instead of finishing first', async () => {
+  // What it read by then still makes the note, marked partial: `git mv
+  // src/agent src/core` here had no note at all.
+  test('a slow scan stops at the budget and hands back what it read', async () => {
     write('src/a.ts', 'export const a = 1\n')
     for (let i = 0; i < 20; i++) write(`src/user${i}.ts`, 'src/a.ts\n')
     let resolved = 0
@@ -165,9 +167,13 @@ describe('countImporters', () => {
     const params = { root: dir, resolvers: slow, abortSignal: signal, budgetMs: 250 }
     const started = Date.now()
     const counted = await countImporters([{ via: 'git mv', from: join(dir, 'src/a.ts'), to: join(dir, 'src/b.ts') }], params)
-    expect(counted).toBeNull()
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(resolved).toBeLessThan(10)
+    expect(counted).toHaveLength(1)
+    expect(counted![0]!.partial).toBe(true)
+    expect(counted![0]!.importers.length).toBeGreaterThan(0)
+    expect(counted![0]!.importers.length).toBeLessThan(20)
+    expect(renderMoveAdvice(counted!, dir)).toContain('leaves at least')
   })
 })
 

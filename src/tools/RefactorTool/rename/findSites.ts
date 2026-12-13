@@ -37,10 +37,11 @@ const VCS_DIRECTORIES_TO_EXCLUDE = ['.git', '.hg', '.svn']
 /**
  * Hard caps. A rename wider than this is a request to narrow the scope, not a
  * batch to half-apply — both limits abort the call rather than truncate
- * silently.
+ * silently. The move's own (references/index.ts): a rename list rewrites as
+ * widely as a move does.
  */
-export const MAX_FILES = 300
-export const MAX_SITES = 1000
+export const MAX_FILES = 1_000
+export const MAX_SITES = 5_000
 
 /**
  * Discovery memo. An apply runs discovery twice — once to resolve the write
