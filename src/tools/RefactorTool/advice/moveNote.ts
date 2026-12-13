@@ -156,7 +156,7 @@ export function refactorCall(change: PathChange, root: string): string {
  * model that met one call per path sent them one request at a time (cross-CLI
  * A/B, 2026-12-13).
  */
-export function batchCall(changes: readonly PathChange[], root: string): string {
+function batchCall(changes: readonly PathChange[], root: string): string {
   const moves = changes.map(change => `{"from": "${display(change.from, root)}", "to": "${display(change.to!, root)}"}`)
   return `${REFACTOR_TOOL_NAME}({"operation": "move", "moves": [${moves.join(', ')}]})`
 }

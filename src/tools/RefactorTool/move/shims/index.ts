@@ -26,7 +26,7 @@ import type { ShimImporter, ShimRow } from 'src/tools/RefactorTool/move/shims/ty
 import type { ReferenceScan } from 'src/tools/RefactorTool/references/index.js'
 import type { CreatedFile, MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 
-export const SHIM_ROWS: readonly ShimRow[] = [
+const SHIM_ROWS: readonly ShimRow[] = [
   typescriptShim,
   pythonShim,
   goShim,

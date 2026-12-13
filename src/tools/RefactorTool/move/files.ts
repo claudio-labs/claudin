@@ -44,7 +44,7 @@ export type ResolvedMove = {
 export type MoveEntry = { from: string; to: string }
 
 /** One entry as it resolved, for the result's headline: absolute paths. */
-export type ResolvedEntry = { from: string; to: string; fileCount: number; repair: boolean }
+type ResolvedEntry = { from: string; to: string; fileCount: number; repair: boolean }
 
 /** Every entry of a batch merged into the one move it is, and each entry for the headline. */
 export type ResolvedBatch = ResolvedMove & { entries: ResolvedEntry[] }

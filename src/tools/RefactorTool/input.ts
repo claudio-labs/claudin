@@ -14,7 +14,7 @@ import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 type RefactorOperation = 'rename' | 'move'
 
 /** One entry of `moves`: a single move's fields. */
-export type MoveInputEntry = { from?: string; symbol?: string; to: string }
+type MoveInputEntry = { from?: string; symbol?: string; to: string }
 
 export type RefactorInput = {
   operation: RefactorOperation
@@ -37,7 +37,7 @@ export type RefactorRequest =
   | ({ kind: 'moveDeclarations'; reexport: boolean } & DeclarationTarget)
 
 /** What a file move moves: one `from` → `to`, or a batch. */
-export type MoveTarget = { from: string; to: string } | { moves: MoveEntry[] }
+type MoveTarget = { from: string; to: string } | { moves: MoveEntry[] }
 
 /** One declaration move: the names, the file they leave (found when absent), the file they land in. */
 export type DeclarationEntry = { symbols: string[]; from?: string; to: string }

@@ -19,7 +19,7 @@ export type ShimImporter = {
   quote: string
 }
 
-export type ShimRequest = {
+type ShimRequest = {
   /** The moved file (or directory), before and after. */
   move: MovedFile
   /** The staying files' imports that reach it. */
