@@ -129,6 +129,14 @@ describe('the gateway call', () => {
     })
   })
 
+  // The listing says a tool with a call form needs no ToolSearch; this
+  // description said to load every tool first, and Codex followed it: a
+  // ToolSearch before each first call of Refactor and Typecheck (2026-12-13).
+  test('CALL_TOOL tells the model a tool listed with a call form needs no ToolSearch', () => {
+    expect(CALL_TOOL.description).toContain('— call directly:')
+    expect(CALL_TOOL.description).toContain('no ToolSearch needed')
+  })
+
   test('round trip: a deferred tool_use goes out as gateway arguments and comes back', () => {
     const args = JSON.stringify(gatewayInput('mcp__a', { select: 'x' }))
     expect(args).toBe('{"name":"mcp__a","arguments":{"select":"x"}}')
