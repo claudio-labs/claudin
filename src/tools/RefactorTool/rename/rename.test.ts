@@ -16,7 +16,6 @@ import {
 import {
   checkRenamePermissions,
   type RenameInput,
-  rewriteSource,
   runRename,
   summarizeRename,
 } from 'src/tools/RefactorTool/rename/rename.js'
@@ -71,33 +70,6 @@ beforeEach(() => {
 afterEach(() => {
   setOriginalFsImplementation()
   rmSync(dir, { recursive: true, force: true })
-})
-
-describe('rewriteSource', () => {
-  test('splices every offset without shifting the later ones', () => {
-    const src = 'cfg + cfg + cfg'
-    expect(rewriteSource(src, [0, 6, 12], 'cfg', 'configuration')).toBe(
-      'configuration + configuration + configuration',
-    )
-  })
-
-  test('a shorter replacement keeps the untouched text intact', () => {
-    const src = 'aa(longName) + longName'
-    expect(rewriteSource(src, [3, 15], 'longName', 'x')).toBe('aa(x) + x')
-  })
-
-  // Discovery and the rewrite read the file separately. If it moved in
-  // between, the offsets point at the wrong bytes — splicing them would
-  // corrupt the file, so the batch has to abort instead.
-  test('throws when an offset no longer holds the symbol', () => {
-    expect(() => rewriteSource('cfg + xxx', [0, 6], 'cfg', 'x')).toThrow(
-      'no longer holds',
-    )
-  })
-
-  test('an empty offset list returns the source untouched', () => {
-    expect(rewriteSource('cfg', [], 'cfg', 'x')).toBe('cfg')
-  })
 })
 
 describe('runRename — apply', () => {

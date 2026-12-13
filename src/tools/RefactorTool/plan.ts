@@ -1,0 +1,212 @@
+// The one write path of every Refactor operation. An engine (rename, a file
+// move, a declaration move) decides WHAT changes — a list of planned files,
+// each a move, an update or an add with its edits — and this module does the
+// rest the same way for all of them:
+//
+//   - the approval record: the file set each permission decision was taken
+//     over, checked again in call() so a file that started matching in
+//     between is refused instead of written unapproved;
+//   - staging every file in memory first, so a failure writes nothing;
+//   - the atomic commit with rollback (stagedWrite), which also moves the
+//     read-state, the file history and the LSP documents.
+//
+// Free of any `ink`/UI import so it stays unit-testable under `bun test`.
+
+import type { UUID } from 'crypto'
+import { createHash } from 'crypto'
+
+import type { ToolUseContext } from 'src/tools/Tool.js'
+import {
+  commitStagedChanges,
+  type DiagnosticAttachment,
+  readFileForStaging,
+  type StagedChange,
+  stageAdd,
+  stageContentReplacement,
+  stageMove,
+} from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+
+/** One replacement in a file's LF-normalized text; `before` is re-checked before splicing. */
+export type FileEdit = { offset: number; before: string; after: string }
+
+export type PlannedFile =
+  | { kind: 'update'; absPath: string; edits: FileEdit[] }
+  /** `edits` apply to the source's text; none means the bytes move as they are. */
+  | { kind: 'move'; absPath: string; movePath: string; edits: FileEdit[] }
+  | { kind: 'add'; absPath: string; content: string }
+
+/** The path a planned file is written at — a move's destination. */
+export function writtenPath(file: PlannedFile): string {
+  return file.kind === 'move' ? file.movePath : file.absPath
+}
+
+/**
+ * Every path a plan touches, for the permission check: a move needs write
+ * access where it lands and where it leaves.
+ */
+export function touchedPaths(files: readonly PlannedFile[]): string[] {
+  const paths = new Set<string>()
+  for (const file of files) {
+    paths.add(file.absPath)
+    if (file.kind === 'move') paths.add(file.movePath)
+  }
+  return [...paths]
+}
+
+// ---------------------------------------------------------------------------
+// Approval record
+// ---------------------------------------------------------------------------
+
+/**
+ * File set each permission decision was taken over, keyed by the input it was
+ * taken for. `call()` plans again (the tree can move between the two), and a
+ * file that appeared in between was never approved — so the entry is what
+ * makes that drift detectable instead of silently written.
+ *
+ * Entries are left for the TTL to reap rather than consumed on use: the harness
+ * takes a fresh permission decision for every call, so an entry never grants
+ * anything on its own, and keeping it means two identical calls in flight are
+ * both checked instead of the second silently skipping the check.
+ */
+const approvedFiles = new Map<string, { files: Set<string>; at: number }>()
+
+const APPROVAL_TTL_MS = 5 * 60_000
+
+export function approvalKey(parts: readonly string[], cwd: string): string {
+  return createHash('sha256')
+    .update([cwd, ...parts].join('\u0000'))
+    .digest('hex')
+    .slice(0, 16)
+}
+
+function pruneApprovals(now: number): void {
+  for (const [key, entry] of approvedFiles) {
+    if (now - entry.at > APPROVAL_TTL_MS) approvedFiles.delete(key)
+  }
+}
+
+export function recordApproval(key: string, files: Iterable<string>): void {
+  const now = Date.now()
+  pruneApprovals(now)
+  approvedFiles.set(key, { files: new Set(files), at: now })
+}
+
+/**
+ * The files of `files` the approval under `key` did not cover, or null when
+ * there is no approval on record at all — the permission pass threw (the
+ * harness falls back to passthrough), or the TTL lapsed while the prompt sat
+ * open. Callers fail closed on null.
+ */
+export function unapprovedFiles(key: string, files: Iterable<string>): string[] | null {
+  const approval = approvedFiles.get(key)
+  if (!approval) return null
+  return [...files].filter(path => !approval.files.has(path))
+}
+
+// ---------------------------------------------------------------------------
+// Staging and commit
+// ---------------------------------------------------------------------------
+
+/**
+ * Applies `edits` (any order) to `source`, each re-checked against the text it
+ * replaces. Discovery and staging read the file separately, so an offset is
+ * only as good as the file standing still in between; a mismatch throws, and
+ * the whole batch is refused before anything is written.
+ */
+export function applyEdits(source: string, edits: readonly FileEdit[]): string {
+  const ordered = [...edits].sort((a, b) => a.offset - b.offset)
+  const parts: string[] = []
+  let cursor = 0
+  for (const edit of ordered) {
+    if (edit.offset < cursor) {
+      throw new Error(`two edits overlap at offset ${edit.offset}.`)
+    }
+    if (!source.startsWith(edit.before, edit.offset)) {
+      throw new Error(
+        `offset ${edit.offset} no longer holds "${edit.before}" — the file changed after it was scanned.`,
+      )
+    }
+    parts.push(source.slice(cursor, edit.offset), edit.after)
+    cursor = edit.offset + edit.before.length
+  }
+  parts.push(source.slice(cursor))
+  return parts.join('')
+}
+
+function stagePlannedFile(
+  file: PlannedFile,
+  encodingOf: (absPath: string) => string | undefined,
+): StagedChange {
+  switch (file.kind) {
+    case 'add':
+      return stageAdd(file.absPath, file.content)
+    case 'move': {
+      if (file.edits.length === 0) return stageMove(file.absPath, file.movePath)
+      const base = readFileForStaging(file.absPath, encodingOf(file.absPath))
+      if (!base.fileExists) throw new Error(`${file.absPath} no longer exists.`)
+      return stageMove(file.absPath, file.movePath, { base, newContent: applyEdits(base.content, file.edits) })
+    }
+    case 'update': {
+      // This exact read is the base: the commit-time check compares the disk
+      // against it, so an edit landing after it is caught instead of being
+      // overwritten by content derived from a stale snapshot.
+      const base = readFileForStaging(file.absPath, encodingOf(file.absPath))
+      if (!base.fileExists) throw new Error(`${file.absPath} no longer exists.`)
+      return stageContentReplacement(file.absPath, applyEdits(base.content, file.edits), base)
+    }
+  }
+}
+
+/** Stages every planned file, or throws naming each one that could not be. */
+export function stagePlan(
+  files: readonly PlannedFile[],
+  encodingOf: (absPath: string) => string | undefined,
+): StagedChange[] {
+  const staged: StagedChange[] = []
+  const errors: string[] = []
+  for (const file of files) {
+    try {
+      staged.push(stagePlannedFile(file, encodingOf))
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e))
+    }
+  }
+  if (errors.length > 0) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME} could not stage ${errors.length} of ${files.length} file(s) — nothing was written:\n` +
+        errors.map(m => `  • ${m}`).join('\n'),
+    )
+  }
+  return staged
+}
+
+/** What the transcript and the collapsed group show for a committed change. */
+export function fileChangeOf(change: StagedChange): FileChange {
+  return {
+    absPath: change.absPath,
+    type: change.type,
+    ...(change.movePath !== undefined && { movePath: change.movePath }),
+    additions: change.additions,
+    deletions: change.deletions,
+    structuredPatch: change.structuredPatch,
+  }
+}
+
+/**
+ * Commits a staged batch atomically. The model never saw these files whole, so
+ * they are marked as a partial view: a later Write has to Read first.
+ */
+export async function commitStaged(
+  staged: StagedChange[],
+  context: ToolUseContext,
+  messageId: UUID,
+): Promise<{ committed: StagedChange[]; newMessages: DiagnosticAttachment[] }> {
+  return commitStagedChanges(staged, context, messageId, { markReadStatePartial: true })
+}
+
+/** The `encoding` the model's last Read of a file named, for staging it the same way. */
+export function recordedEncoding(context: ToolUseContext): (absPath: string) => string | undefined {
+  return absPath => context.readFileState.get(absPath)?.encoding
+}

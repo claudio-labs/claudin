@@ -226,6 +226,83 @@ export function isUnexpectedlyModified(change: StagedChange): boolean {
   return !current.fileExists || current.content !== change.oldContent
 }
 
+/**
+ * Stages a new file. The guards Patch runs on an Add run here too: a secret
+ * bound for tracked team memory, or a memory file missing what its place
+ * requires, refuses the batch before anything is written.
+ */
+export function stageAdd(absPath: string, newContent: string): StagedChange {
+  const secretError = checkTeamMemSecrets(absPath, newContent)
+  if (secretError) throw new Error(secretError)
+  const formatError = checkMemoryFileFormat(absPath, newContent)
+  if (formatError) throw new Error(formatError)
+  const structuredPatch = getPatchFromContents({ filePath: absPath, oldContent: '', newContent })
+  return {
+    type: 'add',
+    absPath,
+    oldContent: null,
+    newContent,
+    encoding: 'utf8',
+    endings: 'LF',
+    ...countAddDel(structuredPatch),
+    structuredPatch,
+  }
+}
+
+/**
+ * Stages a move. With no `newContent` the bytes go as they are (`rename`), a
+ * binary included; with it, `base` is the read the new text was derived from,
+ * which the commit-time check compares the disk against — as in
+ * stageContentReplacement.
+ */
+export function stageMove(
+  absPath: string,
+  movePath: string,
+  edited?: { base: FileForStaging; newContent: string },
+): StagedChange {
+  const current = edited?.base ?? readFileAsIs(absPath)
+  if (!current.fileExists) {
+    throw new Error(`${absPath} no longer exists.`)
+  }
+  if (!edited) {
+    return {
+      type: 'move',
+      absPath,
+      movePath,
+      rename: true,
+      oldContent: current.content,
+      newContent: current.content,
+      encoding: current.encoding,
+      endings: current.endings,
+      rawOld: current.raw,
+      additions: 0,
+      deletions: 0,
+      structuredPatch: [],
+    }
+  }
+  const secretError = checkTeamMemSecrets(movePath, edited.newContent)
+  if (secretError) throw new Error(secretError)
+  const formatError = checkMemoryFileFormat(movePath, edited.newContent)
+  if (formatError) throw new Error(formatError)
+  const structuredPatch = getPatchFromContents({
+    filePath: absPath,
+    oldContent: current.content,
+    newContent: edited.newContent,
+  })
+  return {
+    type: 'move',
+    absPath,
+    movePath,
+    oldContent: current.content,
+    newContent: edited.newContent,
+    encoding: current.encoding,
+    endings: current.endings,
+    rawOld: current.raw,
+    ...countAddDel(structuredPatch),
+    structuredPatch,
+  }
+}
+
 export function writeChange(change: StagedChange): void {
   const fs = getFsImplementation()
   switch (change.type) {
@@ -335,6 +412,29 @@ function notifyLsp(target: string, content: string): void {
   })
 }
 
+/** The rename pairs a committed batch sends to the language server. */
+export function lspRenamesOf(committed: readonly StagedChange[]): { oldPath: string; newPath: string }[] {
+  return committed.flatMap(change =>
+    change.type === 'move' && change.movePath ? [{ oldPath: change.absPath, newPath: change.movePath }] : [],
+  )
+}
+
+/**
+ * workspace/didRenameFiles for every committed move, once per batch: the
+ * boundary every batch write crosses (Patch's `*** Move to:`, Refactor), so a
+ * language server stops answering at the old path whichever tool moved it.
+ */
+function notifyLspRenames(committed: readonly StagedChange[]): void {
+  const renames = lspRenamesOf(committed)
+  if (renames.length === 0) return
+  const lspManager = getLspServerManager()
+  if (!lspManager) return
+  lspManager.notifyDidRenameFiles(renames).catch((err: Error) => {
+    logForDebugging(`LSP: notifyDidRenameFiles failed: ${err.message}`)
+    logError(err)
+  })
+}
+
 /**
  * Commits a staged batch: writes in order with an atomic re-check per file and
  * best-effort rollback if a write fails part-way, then does the post-write
@@ -391,6 +491,7 @@ export async function commitStagedChanges(
     throw e
   }
 
+  notifyLspRenames(committed)
   const newMessages: DiagnosticAttachment[] = []
   for (const change of committed) {
     countLinesChanged(

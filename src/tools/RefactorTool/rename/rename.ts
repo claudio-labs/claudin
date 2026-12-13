@@ -1,10 +1,10 @@
-// Orchestration for the Rename tool: input validation, permission resolution
-// (over the file set discovery resolves), the mechanical rewrite, and the
-// atomic commit. Free of any `ink`/UI import so it stays unit-testable under
-// `bun test`; the thin Tool definition lives in RefactorTool.ts.
+// Refactor's `rename`: input validation, permission resolution (over the file
+// set discovery resolves) and the plan of edits, which plan.ts stages and
+// commits like every other operation. Free of any `ink`/UI import so it stays
+// unit-testable under `bun test`; the thin Tool definition lives in
+// RefactorTool.ts.
 
 import type { UUID } from 'crypto'
-import { createHash } from 'crypto'
 
 import type { StructuredPatchHunk } from 'diff'
 
@@ -14,15 +14,20 @@ import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import {
   BATCH_CONFIRM_THRESHOLD,
-  commitStagedChanges,
   type DiagnosticAttachment,
-  readFileForStaging,
-  type StagedChange,
-  stageContentReplacement,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import { findSites, isValidIdentifier, type RenameSite } from 'src/tools/RefactorTool/rename/findSites.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { renderPreview } from 'src/tools/RefactorTool/rename/renderPreview.js'
+import {
+  approvalKey as planApprovalKey,
+  commitStaged,
+  type PlannedFile,
+  recordApproval,
+  recordedEncoding,
+  stagePlan,
+  unapprovedFiles,
+} from 'src/tools/RefactorTool/plan.js'
 
 export type RenameInput = {
   symbol: string
@@ -75,34 +80,9 @@ export type RenameOutput =
       nonUtf8: string[]
     }
 
-/**
- * File set each permission decision was taken over, keyed by the input it was
- * taken for. `call()` re-discovers (the tree can move between the two), and a
- * file that appeared in between was never approved — so the entry is what makes
- * that drift detectable instead of silently written.
- *
- * Entries are left for the TTL to reap rather than consumed on use: the harness
- * takes a fresh permission decision for every call, so an entry never grants
- * anything on its own, and keeping it means two identical calls in flight are
- * both checked instead of the second silently skipping the check.
- */
-const approvedFiles = new Map<string, { files: Set<string>; at: number }>()
-
-const APPROVAL_TTL_MS = 5 * 60_000
-
+/** The approval record (plan.ts) a rename's permission pass and call share. */
 function approvalKey(input: RenameInput, cwd: string): string {
-  return createHash('sha256')
-    .update(
-      [cwd, input.symbol, input.replacement, input.scope ?? ''].join('\u0000'),
-    )
-    .digest('hex')
-    .slice(0, 16)
-}
-
-function pruneApprovals(now: number): void {
-  for (const [key, entry] of approvedFiles) {
-    if (now - entry.at > APPROVAL_TTL_MS) approvedFiles.delete(key)
-  }
+  return planApprovalKey(['rename', input.symbol, input.replacement, input.scope ?? ''], cwd)
 }
 
 function fail(message: string, errorCode = 1): ValidationResult {
@@ -163,12 +143,7 @@ export async function checkRenamePermissions(
   )
 
   if (decision.behavior === 'allow') {
-    const now = Date.now()
-    pruneApprovals(now)
-    approvedFiles.set(approvalKey(input, cwd), {
-      files: new Set(unique),
-      at: now,
-    })
+    recordApproval(approvalKey(input, cwd), unique)
     // checkBatchWritePermission validates a synthetic per-path input, so its
     // `allow` carries `updatedInput: {}` — the harness applies that verbatim and
     // would wipe the real input before call(). Echo ours back.
@@ -177,48 +152,10 @@ export async function checkRenamePermissions(
   return decision
 }
 
-/**
- * The `encoding` the model's last Read of a file named. Discovery and staging
- * read a file that is not UTF-8 in it, as Edit and Patch do, so the offsets
- * found are offsets into the text that is staged.
- */
-function recordedEncoding(context: ToolUseContext): (absPath: string) => string | undefined {
-  return absPath => context.readFileState.get(absPath)?.encoding
-}
-
 function filterExcluded(sites: RenameSite[], input: RenameInput): RenameSite[] {
   if (!input.exclude?.length) return sites
   const drop = new Set(input.exclude)
   return sites.filter(s => !drop.has(s.id))
-}
-
-/**
- * Rewrites `source`, replacing `symbol` at each (ascending) offset.
- *
- * Every offset is re-checked against the text it is about to splice. Discovery
- * and this rewrite read the file separately, so the offsets are only as good as
- * the file standing still in between; a mismatch means it did not, and the
- * throw aborts the whole batch before anything is written.
- */
-export function rewriteSource(
-  source: string,
-  offsets: number[],
-  symbol: string,
-  replacement: string,
-): string {
-  const parts: string[] = []
-  let cursor = 0
-  for (const at of offsets) {
-    if (!source.startsWith(symbol, at)) {
-      throw new Error(
-        `offset ${at} no longer holds "${symbol}" — the file changed under the rename.`,
-      )
-    }
-    parts.push(source.slice(cursor, at), replacement)
-    cursor = at + symbol.length
-  }
-  parts.push(source.slice(cursor))
-  return parts.join('')
 }
 
 export async function runRename(
@@ -290,17 +227,16 @@ export async function runRename(
     else byFile.set(site.absPath, [site])
   }
 
-  const approval = approvedFiles.get(approvalKey(input, cwd))
   // Fail closed. A missing entry means the permission pass did not complete
   // normally — it threw (the harness catches and falls back to passthrough),
   // or the TTL lapsed while the prompt sat open — so there is no approved file
   // set to compare against and nothing here is safe to write.
-  if (!approval) {
+  const unapproved = unapprovedFiles(approvalKey(input, cwd), byFile.keys())
+  if (unapproved === null) {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
     )
   }
-  const unapproved = [...byFile.keys()].filter(p => !approval.files.has(p))
   if (unapproved.length > 0) {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started matching "${input.symbol}" after this call was approved (${unapproved.join(
@@ -309,57 +245,26 @@ export async function runRename(
     )
   }
 
-  // Phase 1 — stage every file in memory, so a failure writes nothing.
-  const staged: StagedChange[] = []
-  const stageErrors: string[] = []
-  const fileResults: RenameFileResult[] = []
-  for (const [absPath, fileSites] of byFile) {
-    try {
-      // Discovery and staging read through the same LF-normalizing reader, so
-      // the offsets stay valid. This exact read is handed to
-      // stageContentReplacement as the base: the commit-time check compares
-      // disk against it, so an edit landing after it is caught instead of
-      // being overwritten by content derived from a stale snapshot.
-      const current = readFileForStaging(absPath, recordedEncoding(context)(absPath))
-      if (!current.fileExists) {
-        throw new Error(`${absPath} no longer exists.`)
-      }
-      const change = stageContentReplacement(
-        absPath,
-        rewriteSource(
-          current.content,
-          fileSites.map(s => s.offset),
-          input.symbol,
-          input.replacement,
-        ),
-        current,
-      )
-      staged.push(change)
-      fileResults.push({
-        relPath: fileSites[0]!.relPath,
-        sites: fileSites.length,
-        absPath,
-        structuredPatch: change.structuredPatch,
-        additions: change.additions,
-        deletions: change.deletions,
-      })
-    } catch (e) {
-      stageErrors.push(e instanceof Error ? e.message : String(e))
+  // Discovery and staging read through the same LF-normalizing reader, so the
+  // offsets stay valid; plan.ts stages every file before writing any.
+  const plan: PlannedFile[] = [...byFile].map(([absPath, fileSites]) => ({
+    kind: 'update',
+    absPath,
+    edits: fileSites.map(site => ({ offset: site.offset, before: input.symbol, after: input.replacement })),
+  }))
+  const staged = stagePlan(plan, recordedEncoding(context))
+  const fileResults: RenameFileResult[] = staged.map((change, i) => {
+    const fileSites = byFile.get(plan[i]!.absPath)!
+    return {
+      relPath: fileSites[0]!.relPath,
+      sites: fileSites.length,
+      absPath: change.absPath,
+      structuredPatch: change.structuredPatch,
+      additions: change.additions,
+      deletions: change.deletions,
     }
-  }
-  if (stageErrors.length > 0) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME} could not stage ${stageErrors.length} of ${byFile.size} file(s) — nothing was written:\n` +
-        stageErrors.map(m => `  • ${m}`).join('\n'),
-    )
-  }
-
-  // Phases 2 & 3 — atomic commit with rollback, then post-write wiring. The
-  // model never saw these files, so they are marked as a partial view: a later
-  // hand-edit has to Read first.
-  const { newMessages } = await commitStagedChanges(staged, context, messageId, {
-    markReadStatePartial: true,
   })
+  const { newMessages } = await commitStaged(staged, context, messageId)
 
   return {
     output: {
