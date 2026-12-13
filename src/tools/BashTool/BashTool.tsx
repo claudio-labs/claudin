@@ -19,6 +19,8 @@ import { getGlobalConfig } from 'src/platform/config/config.js';
 import { userFacingName as fileEditUserFacingName } from 'src/tools/FileEditTool/UI.js';
 import { trackGitOperations } from 'src/tools/shared/gitOperationTracking.js';
 import { getBashRedirectMode, pickBashRedirect } from 'src/tools/BashTool/redirectLanes.js';
+import { shellMoveAdvice, shellMoveRefusal } from 'src/tools/RefactorTool/advice/index.js';
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js';
 import {
   applyBashFilterToStdout,
   exitCodeAfterRewrite,
@@ -207,6 +209,21 @@ export const BashTool = buildTool({
           errorCode: redirect.errorCode
         };
       }
+      // A `git mv`/`mv`/`rm` of a file others import: refused once, like the lanes above.
+      if (!input.run_in_background) {
+        const refusal = await shellMoveRefusal(input.command, getCwd(), {
+          root: getCwd(),
+          hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
+          abortSignal: context?.abortController?.signal
+        });
+        if (refusal) {
+          return {
+            result: false,
+            message: refusal,
+            errorCode: 17
+          };
+        }
+      }
     }
     return {
       result: true
@@ -215,10 +232,19 @@ export const BashTool = buildTool({
   advise(input: BashToolInput, context: ToolUseContext) {
     if (getBashRedirectMode() !== 'advise') return null;
     const redirect = pickBashRedirect(input, name => findToolByName(context?.options?.tools ?? [], name) !== undefined, getCwd(), 'advise');
-    return redirect ? {
-      message: redirect.message,
-      suggests: redirect.suggests
-    } : null;
+    if (redirect) {
+      return {
+        message: redirect.message,
+        suggests: redirect.suggests
+      };
+    }
+    if (input.run_in_background) return null;
+    // A `git mv`/`mv`/`rm` of a file others import: the Refactor call that fixes them.
+    return shellMoveAdvice(input.command, getCwd(), {
+      root: getCwd(),
+      hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
+      abortSignal: context?.abortController?.signal
+    });
   },
   async checkPermissions(input, context): Promise<PermissionResult> {
     return bashToolHasPermission(input, context);

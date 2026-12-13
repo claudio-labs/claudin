@@ -1,6 +1,9 @@
 import { z } from 'zod/v4'
-import { buildTool, type ToolDef } from 'src/tools/Tool.js'
+import { buildTool, findToolByName, type ToolAdvice, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
+import { getCwd } from 'src/shared/fs/cwd.js'
+import { patchMoveAdvice } from 'src/tools/RefactorTool/advice/index.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import {
   type ApplyPatchOutput,
   applyPatchMemoryNotes,
@@ -77,9 +80,19 @@ export const ApplyPatchTool = buildTool({
   async checkPermissions(input, context) {
     return foldThenPermission(input, checkApplyPatchPermissions(input, context), context)
   },
-  advise(input) {
-    // The description and hygiene notes for the memory files it writes (memoryFormatGuard.ts)
-    return applyPatchMemoryNotes(input)
+  async advise(input, context) {
+    // The description and hygiene notes for the memory files it writes
+    // (memoryFormatGuard.ts), and the Refactor call for a file it moves or
+    // deletes that others still import (RefactorTool/advice).
+    const memory = applyPatchMemoryNotes(input)
+    const move = await patchMoveAdvice(input.patchText, getCwd(), {
+      root: getCwd(),
+      hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
+      abortSignal: context?.abortController?.signal,
+    })
+    if (!memory || !move) return memory ?? move
+    const both: ToolAdvice = { message: `${memory.message}\n\n${move.message}`, suggests: REFACTOR_TOOL_NAME }
+    return both
   },
   async call(input, context, _canUseTool, parentMessage) {
     const { output, newMessages } = await runApplyPatch(

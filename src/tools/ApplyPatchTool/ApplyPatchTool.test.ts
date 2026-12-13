@@ -100,8 +100,8 @@ describe('ApplyPatchTool definition', () => {
     expect(decision.behavior === 'allow' && decision.updatedInput).toEqual(input)
   })
 
-  test('a patch of plain source files gets no advice', () => {
-    expect(ApplyPatchTool.advise?.({ patchText: addFilePatch(join(dir, 'a.ts'), ['x']) })).toBeNull()
+  test('a patch of plain source files gets no advice', async () => {
+    expect(await ApplyPatchTool.advise?.({ patchText: addFilePatch(join(dir, 'a.ts'), ['x']) }, {} as never)).toBeNull()
   })
 
   test('call applies the patch and maps the summary', async () => {

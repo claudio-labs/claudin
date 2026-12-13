@@ -1,0 +1,149 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join, relative } from 'path'
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+
+import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
+import {
+  countImporters,
+  refactorCall,
+  renderMoveAdvice,
+  renderMoveRefusal,
+  resetNoteMemo,
+  takeNoteMemo,
+} from 'src/tools/RefactorTool/advice/moveNote.js'
+import type { Resolvers } from 'src/tools/RefactorTool/references/index.js'
+import type { CandidateFile, MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
+
+beforeAll(() => {
+  setOriginalFsImplementation()
+})
+
+let dir: string
+
+function write(rel: string, body: string): string {
+  const abs = join(dir, rel)
+  mkdirSync(join(abs, '..'), { recursive: true })
+  writeFileSync(abs, body)
+  return abs
+}
+
+/** Root-relative path strings naming a moved file, as an import; `see:` lines as a mention. */
+const rootPaths: Resolvers = {
+  path: {
+    searchTerms: (ctx: MoveContext) => ctx.moves.map(move => relative(ctx.root, move.from)),
+    references(file: CandidateFile, ctx: MoveContext) {
+      const edits: ReferenceEdit[] = []
+      for (const move of ctx.moves) {
+        const before = relative(ctx.root, move.from)
+        for (let at = file.source.indexOf(before); at >= 0; at = file.source.indexOf(before, at + 1)) {
+          const kind = file.source.slice(Math.max(0, at - 4), at) === 'see:' ? 'mention' : 'import'
+          edits.push({ file: file.absPath, offset: at, before, after: relative(ctx.root, move.to), kind })
+        }
+      }
+      return { edits, skipped: [] }
+    },
+  },
+  names: [],
+}
+
+const signal = new AbortController().signal
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'refactor-note-'))
+  resetNoteMemo()
+})
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('countImporters', () => {
+  test('counts the files that would be rewritten; mentions, the moved file and touched files do not count', async () => {
+    const from = write('src/a.ts', "'src/a.ts'\n")
+    write('src/one.ts', "import 'src/a.ts'\n")
+    write('src/two.ts', "import 'src/a.ts'\n")
+    write('docs/readme.md', 'see:src/a.ts\n')
+    const touched = write('src/touched.ts', "import 'src/a.ts'\n")
+    const counted = await countImporters([{ via: 'git mv', from, to: join(dir, 'lib/a.ts') }], {
+      root: dir,
+      resolvers: rootPaths,
+      touched: [touched],
+      abortSignal: signal,
+    })
+    expect(counted?.map(c => c.importers.map(path => relative(dir, path)))).toEqual([['src/one.ts', 'src/two.ts']])
+  })
+
+  test('a delete is counted too, and a file nobody imports is left out', async () => {
+    const gone = write('src/gone.ts', '')
+    const alone = write('src/alone.ts', '')
+    write('src/user.ts', "import 'src/gone.ts'\n")
+    const counted = await countImporters(
+      [
+        { via: 'rm', from: gone },
+        { via: 'rm', from: alone },
+      ],
+      { root: dir, resolvers: rootPaths, abortSignal: signal },
+    )
+    expect(counted?.map(c => [relative(dir, c.change.from), c.importers.length])).toEqual([['src/gone.ts', 1]])
+  })
+
+  test('a path outside the root is not counted', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'refactor-note-outside-'))
+    try {
+      writeFileSync(join(outside, 'x.ts'), '')
+      expect(
+        await countImporters([{ via: 'mv', from: join(outside, 'x.ts'), to: join(outside, 'y.ts') }], {
+          root: dir,
+          resolvers: rootPaths,
+          abortSignal: signal,
+        }),
+      ).toEqual([])
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the note', () => {
+  const root = '/repo'
+  const item = (to: string | undefined, importers: string[]) => ({
+    change: { via: 'git mv' as const, from: '/repo/src/a/foo.ts', ...(to && { to }) },
+    importers,
+  })
+
+  test('names the importers, the call filled in, and that it works after the move', () => {
+    expect(renderMoveAdvice([item('/repo/src/b/foo.ts', ['/repo/src/x.ts', '/repo/src/y.ts', '/repo/src/z.ts', '/repo/src/w.ts'])], root)).toBe(
+      [
+        '`git mv` leaves 4 files importing src/a/foo.ts by its old path (src/x.ts, src/y.ts, src/z.ts and 1 more). Refactor moves it and rewrites them in one call: Refactor({"operation": "move", "from": "src/a/foo.ts", "to": "src/b/foo.ts"})',
+        'Refactor also works after the move: it rewrites what still points at the old path.',
+      ].join('\n'),
+    )
+  })
+
+  test('a delete asks for the new path', () => {
+    expect(renderMoveAdvice([item(undefined, ['/repo/src/x.ts'])], root).split('\n')[0]).toBe(
+      '`git mv` deletes src/a/foo.ts, which 1 file still imports (src/x.ts). If it moved rather than went away, Refactor points them at its new place in one call: Refactor({"operation": "move", "from": "src/a/foo.ts", "to": "<its new path>"})',
+    )
+  })
+
+  test('the refusal of refuse mode says how to run the command anyway', () => {
+    const text = renderMoveRefusal([item('/repo/src/b/foo.ts', ['/repo/src/x.ts'])], root)
+    expect(text).toContain('`git mv` would leave 1 file importing src/a/foo.ts by its old path (src/x.ts)')
+    expect(text.endsWith('To run the command anyway, send it again unchanged.')).toBe(true)
+  })
+
+  test('the filled call validates as the tool input it names', () => {
+    expect(JSON.parse(refactorCall({ via: 'mv', from: '/repo/a.ts', to: '/repo/b/a.ts' }, root).slice('Refactor('.length, -1))).toEqual({
+      operation: 'move',
+      from: 'a.ts',
+      to: 'b/a.ts',
+    })
+  })
+
+  test('the memo gives each key one note', () => {
+    expect(takeNoteMemo('git mv a b')).toBe(true)
+    expect(takeNoteMemo('git mv a b')).toBe(false)
+    expect(takeNoteMemo('git mv a c')).toBe(true)
+  })
+})

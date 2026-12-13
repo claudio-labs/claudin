@@ -53,22 +53,22 @@ afterEach(() => {
 describe('Bash → WaitFor sleep-poll lane, advise mode (the default)', () => {
   test('the poll runs, and its result names the exact WaitFor call', async () => {
     expect((await validate(POLL))?.result).toBe(true)
-    const advice = advise(POLL)
+    const advice = await advise(POLL)
     expect(advice?.suggests).toBe('WaitFor')
     expect(advice?.message).toContain(CALL)
   })
 
-  test('CLAUDIN_DISABLE_WAITFOR_REDIRECT=1 silences it', () => {
+  test('CLAUDIN_DISABLE_WAITFOR_REDIRECT=1 silences it', async () => {
     process.env.CLAUDIN_DISABLE_WAITFOR_REDIRECT = '1'
-    expect(advise(POLL)?.message ?? '').not.toContain('WaitFor(')
+    expect((await advise(POLL))?.message ?? '').not.toContain('WaitFor(')
   })
 
-  test('WaitFor absent from the toolset: no pointer', () => {
-    expect(advise(POLL, false)?.message ?? '').not.toContain('WaitFor(')
+  test('WaitFor absent from the toolset: no pointer', async () => {
+    expect((await advise(POLL, false))?.message ?? '').not.toContain('WaitFor(')
   })
 
-  test('a backgrounded run gets no pointer', () => {
-    expect(advise(POLL, true, true)).toBeNull()
+  test('a backgrounded run gets no pointer', async () => {
+    expect(await advise(POLL, true, true)).toBeNull()
   })
 })
 
