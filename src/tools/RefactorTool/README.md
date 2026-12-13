@@ -12,6 +12,13 @@ as an alias), three jobs:
   with the imports of the source, the destination and every importer fixed;
   `reexport` leaves the source re-exporting them instead of touching importers.
 
+Each comes as a batch too, a list of the single form: `moves` for files and
+directories (merged into one plan and one reference scan, as a directory move
+already is) or for a split (one top-level `from`, a sibling per entry, each
+planned on the texts the ones before it planned), and `renames`. A single call
+is a list of one. With `reexport`, a moved file stays importable at its old
+path (`move/shims/`) and the files importing it there are left alone.
+
 The engine is lexical, on the codeOutline mask: TypeScript 7 has no compiler
 API and LSP is plugin-only. It rewrites only what resolves to a moved target;
 what it cannot resolve (a computed specifier, an alias it cannot read, a bare
@@ -31,6 +38,7 @@ move/
   moveFiles.ts         a file or directory move: context, scan, plan
   moveDeclarations.ts  a declaration move: blocks, candidates, adapter, plan
   report.ts            the result text
+  shims/               `reexport` on a file move: one row per language (the stub at the old path)
 references/            what refers to a moved file
   index.ts             candidate search (ripgrep over the resolvers' terms), caps, deadline
   paths.ts             the path resolver, for every text file
@@ -64,6 +72,13 @@ Each extension point is a row in a table or a registry:
    (`declarations/types.ts`) in `declarations/adapters/`, appended to
    `declarations/registry.ts`. Without one the code still moves, and the result
    lists the files that use a moved name.
+4. **A moved file can stay importable at its old path**: a `ShimRow`
+   (`move/shims/types.ts`) in `move/shims/`, appended to `SHIM_ROWS` in
+   `move/shims/index.ts` — the stub that hands the module on, or why its
+   language cannot alias the file (its importers are then rewritten). A
+   language whose module tree aliases in place does it in its name adapter's
+   `structural` hook instead (Rust's `pub use`). Pin the stub in
+   `shims.test.ts`, and where the toolchain exists, build it in `rows.test.ts`.
 
 A language with none of them still has its files moved and exact full-path
 mentions of them rewritten.
@@ -81,6 +96,11 @@ mentions of them rewritten.
   Java or PHP class as a declaration (move its file), a default export, a lone
   Go file into another package, a destination that exists (except a case-only
   rename of one file), `reexport` for a language without an adapter.
+- A batch refuses entries that touch one another: a source named twice or
+  inside another, a chain (one lands where another leaves), two on one
+  destination, half a repair; a batch mixing file and declaration moves; and
+  `exclude` across declaration entries. A rename list refuses a name given
+  twice, a chain or swap, and two names into one.
 - Inside a moved directory, a `.git`, a symlink, an empty directory and a
   gitignored path move as they are, unread.
 
@@ -101,4 +121,5 @@ mentions of them rewritten.
   refactors and a small fixture project, per model: whether the model reached
   Refactor and how, its failed calls, and whether the project still compiles.
 - `scripts/migrations/probes/refactorTool.json`, `refactorPins.json` and
-  `refactorWiring.json` — the break-probe specs for these suites.
+  `refactorWiring.json`, `refactorBatch.json` — the break-probe specs for these
+  suites.

@@ -22,6 +22,11 @@
  * A split of a file into siblings replays as declaration moves instead:
  * REFACTOR_REPLAY_DECLARATIONS=<spec.json>, a list of
  * `{symbols, from, to, reexport}` — one Refactor call each, on the parent.
+ *
+ * REFACTOR_REPLAY_BATCH=1 sends them as a model does from the batch forms: the
+ * file moves as one `moves` call, the declaration moves as one call of
+ * entries. REFACTOR_REPLAY_REEXPORT=1 keeps the moved files' old paths, and the
+ * report lists the files changed in place.
  */
 
 export type Move = { from: string; to: string; kind: 'file' | 'dir' }
