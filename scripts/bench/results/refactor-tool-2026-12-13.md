@@ -86,3 +86,30 @@ Eleven bugs, each reproduced by a failing test before its fix:
 Dogfood: the adapters' move into `declarations/adapters/` was made with Refactor. It listed 23
 template literals as "computed specifier" that named no moved path; a computed literal is now listed
 only when its static prefix names one.
+
+## Live adoption across models — `--cases=fixture`, tool deferred
+
+The fixture's three prompts (a move with three importers, a rename across four files, a split into
+a sibling the source re-exports), one session each, from a config dir holding only that provider's
+profile (no user settings, memory off), capped at 25 turns. Only providers with credit left on
+2026-12-13 ran.
+
+On every wire but Anthropic's, a deferred tool is not in `tools`: the client-side gateway sends
+`CallTool {name, arguments}` instead, and its description says to load a tool with ToolSearch
+first. The transcript records the unwrapped call, so a Refactor call reads as one.
+
+| model | case | reading | Refactor | failed | reached | instead | checks | turns |
+|---|---|---|---|---|---|---|---|---|
+| Codex gpt-6-luna (free plan) | move | natural | 0 | — | — | one Patch: Move to + the 3 importers | ✓ | 11 |
+| | rename | natural | 1 | 0 | ToolSearch | | ✓ | 6 |
+| | split | natural | 0 | — | — | Patch Add, then Edit to re-export | ✓ | 8 |
+| | move | directed | 1 | 0 | ToolSearch | | ✓ | 7 |
+| | split | directed | 1 (`symbol`, `reexport`) | 0 | ToolSearch | | ✓ | 7 |
+
+Codex ranks 1/3 unasked, the same split as Sonnet 5.5: the rename through Refactor, the move and the
+split by hand. Told to, it calls both move forms right the first time. Its hand move was one atomic
+Patch rewriting the three importers, as cheap as a Refactor call at this size, and no move note
+fired because the patch left no importer behind. Before each first Refactor call it ran
+`ToolSearch select:Refactor`, although the listing gives the tool a call form: the gateway's own
+description wins, at one request per session. 39 requests took the free plan's 30-day window from
+31% to 32%.
