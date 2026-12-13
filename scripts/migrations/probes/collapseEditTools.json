@@ -65,13 +65,13 @@
     },
     {
       "name": "a Patch outside the group draws each file's diff",
-      "source": "src/tools/ApplyPatchTool/UI.tsx",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
       "find": "            hunks={file.structuredPatch}\n",
       "replace": "            hunks={[]}\n"
     },
     {
       "name": "a deleted file stops at its count",
-      "source": "src/tools/ApplyPatchTool/UI.tsx",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
       "find": "{file.type !== 'delete' && file.structuredPatch.length > 0 ? (",
       "replace": "{file.structuredPatch.length > 0 ? ("
     },
@@ -83,13 +83,13 @@
     },
     {
       "name": "a moved file names where it came from",
-      "source": "src/tools/ApplyPatchTool/UI.tsx",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
       "find": "<Text dimColor>{` (renamed from ${getDisplayPath(file.absPath)})`}</Text>",
       "replace": "null"
     },
     {
       "name": "the full view drops the /diff hint",
-      "source": "src/tools/ApplyPatchTool/UI.tsx",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
       "find": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n      </Box>\n    </MessageResponse>",
       "replace": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n        <Text dimColor>run /diff to review full changes</Text>\n      </Box>\n    </MessageResponse>"
     }

@@ -36,7 +36,6 @@
 
 import type { UUID } from 'crypto'
 import { basename, extname, relative } from 'path'
-import type { StructuredPatchHunk } from 'diff'
 import type { ToolAdvice, ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
 import {
   checkMemoryFileFormat,
@@ -84,6 +83,7 @@ import {
   type StagedChange,
   type StagedChangeType,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 import {
   applySections,
   type Hunk,
@@ -96,14 +96,8 @@ export type ApplyPatchInput = { patchText: string }
 
 export type ApplyPatchChangeType = StagedChangeType
 
-export type ApplyPatchFileResult = {
-  absPath: string
-  type: ApplyPatchChangeType
-  movePath?: string
-  additions: number
-  deletions: number
-  structuredPatch: StructuredPatchHunk[]
-}
+/** The shared batch-write record (stagedWrite/fileChange.ts), under Patch's name. */
+export type ApplyPatchFileResult = FileChange
 
 /** `then` and `thenNote` only under CLAUDIN_EDIT_THEN (editThenShape.ts). */
 export type ApplyPatchOutput = {
