@@ -1189,16 +1189,18 @@ function namedOutsideDecls(parsed: Parsed, decls: readonly ModDecl[], name: stri
 /**
  * With `reexport`, whether the old parent keeps the moved module reachable at
  * its old path: it stays put itself, its `mod` lines carry no module-only
- * attribute, and something can still reach the old path — any crate when the
- * module was public in some measure, the parent's own code when it was not.
- * Otherwise its users are rewritten, as without `reexport`.
+ * attribute, and something the scan cannot rewrite still reaches the old
+ * path — another crate, when the module was `pub` — or the parent's own code
+ * names it. A `pub(crate)` or private module's other users are all in the
+ * crate, so they are rewritten as without `reexport`; an alias nobody used
+ * was an unused import (the directed #425 run deleted two by hand).
  */
 function keepsOldPath(ctx: MoveContext, mm: MovedModule, parent: Parsed): boolean {
   if (ctx.reexport !== true || !mm.parentFile || ctx.destinationOf.has(mm.parentFile)) return false
   if (mm.decls.some(decl => decl.pathAttr || MODULE_ONLY_ATTR_RE.test(parent.source.slice(decl.blockStart, decl.declStart)))) {
     return false
   }
-  return mm.decls.some(decl => visRank(decl.vis) > 0) || namedOutsideDecls(parent, mm.decls, last(mm.old.path))
+  return mm.decls.some(decl => visRank(decl.vis) === 3) || namedOutsideDecls(parent, mm.decls, last(mm.old.path))
 }
 
 function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]; warnings: string[]; aliased?: string[] } {

@@ -297,6 +297,21 @@ describe('Rust: the old parent keeps the path, where it can', () => {
     expect(result.edits.find(edit => edit.file === abs('src/a.rs'))).toMatchObject({ before: 'mod helper;\n', after: '' })
   })
 
+  test('a pub(crate) module its parent never names keeps no alias: no other crate can reach it', () => {
+    const result = structural(
+      {
+        'Cargo.toml': CARGO,
+        'src/lib.rs': 'pub mod a;\n',
+        'src/a.rs': 'pub(crate) mod helper;\npub mod other;\n',
+        'src/a/helper.rs': 'pub fn help() {}\n',
+        'src/a/other.rs': 'use super::helper::help;\n',
+      },
+      'src/a/helper.rs',
+      'src/b/helper.rs',
+    )
+    expect(result.aliased).toBeUndefined()
+  })
+
   test('a module placed with #[path] keeps no alias: a `use` cannot carry the attribute', () => {
     const result = structural(
       {
