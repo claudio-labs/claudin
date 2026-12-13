@@ -108,6 +108,8 @@ public class App {
 }
 `)
     expect(refs.edits.map(edit => edit.kind)).toEqual(['import', 'import', 'mention', 'import', 'path'])
+    // `reexport` keeps a reference pointing at a shim when every file it follows got one.
+    for (const edit of refs.edits) expect(edit.targets).toEqual([`${ROOT}/${J}/util/Strings.java`])
   })
 
   test('a class of the old package that used it bare gets an import', () => {

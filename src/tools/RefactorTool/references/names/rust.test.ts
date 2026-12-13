@@ -58,6 +58,13 @@ describe('rustAdapter — file moves within a crate', () => {
     expect(moved.structural.skipped).toEqual([])
   })
 
+  // `reexport` keeps a reference pointing at a shim when every file it follows got one.
+  test('every rewrite of a path into the moved module names that module as its target', () => {
+    const edits = [...moved.refs('src/b.rs').edits, ...moved.refs('src/a/other.rs').edits]
+    expect(edits.length).toBeGreaterThan(0)
+    for (const edit of edits) expect(edit.targets).toEqual([join(ROOT, 'src/a/helper.rs')])
+  })
+
   test('kinds: mod lines are declarations, paths are imports', () => {
     expect(moved.structural.edits.every(edit => edit.kind === 'declaration')).toBe(true)
     expect(moved.refs('src/b.rs').edits.every(edit => edit.kind === 'import')).toBe(true)

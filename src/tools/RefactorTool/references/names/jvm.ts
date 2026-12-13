@@ -226,6 +226,8 @@ export type JvmMoveTable = {
   types: ReadonlyMap<string, string>
   /** old package → new package, for a package whose directory moved whole. */
   packages: ReadonlyMap<string, string>
+  /** old FQCN or old package → the moved files that declare it (paths before the move). */
+  owners: ReadonlyMap<string, readonly string[]>
 }
 
 function placeFile(from: string, to: string, lang: JvmLang, ctx: MoveContext): PlacedFile | Refusal {
@@ -297,8 +299,16 @@ function buildTable(ctx: MoveContext): JvmMoveTable {
   const types = new Map<string, string>()
   const packages = new Map<string, string>()
   const conflicting = new Set<string>()
+  const owners = new Map<string, string[]>()
+  const own = (name: string, from: string): void => {
+    owners.set(name, [...(owners.get(name) ?? []), from])
+  }
   for (const file of placed) {
-    for (const name of file.names) types.set(`${file.oldPackage}.${name}`, `${file.newPackage}.${name}`)
+    for (const name of file.names) {
+      types.set(`${file.oldPackage}.${name}`, `${file.newPackage}.${name}`)
+      own(`${file.oldPackage}.${name}`, file.from)
+    }
+    own(file.oldPackage, file.from)
     // A package is renamed as a whole only when its directory moved: then no
     // type of it is left behind for `import a.b.*` to still mean.
     if (!isUnderMovedDir(dirname(file.from), ctx.movedDirs)) continue
@@ -308,7 +318,7 @@ function buildTable(ctx: MoveContext): JvmMoveTable {
   }
   for (const name of conflicting) packages.delete(name)
 
-  return { placed, placedByFrom: new Map(placed.map(file => [file.from, file])), refused, types, packages }
+  return { placed, placedByFrom: new Map(placed.map(file => [file.from, file])), refused, types, packages, owners }
 }
 
 const tables = new WeakMap<MoveContext, JvmMoveTable>()
@@ -362,12 +372,15 @@ export function qualifiedNameEdits(
     if (skip.has(m.index)) continue
     const hit = remap(m[0], table)
     if (!hit) continue
+    const prefix = m[0].slice(0, hit.length)
+    const owners = table.owners.get(prefix) ?? []
     edits.push({
       file: file.absPath,
       offset: m.index,
-      before: m[0].slice(0, hit.length),
+      before: prefix,
       after: hit.after,
       kind: kindOf(m.index),
+      ...(owners.length > 0 && { targets: owners }),
     })
   }
   return edits
@@ -381,11 +394,14 @@ function groupEdit(file: CandidateFile, line: ImportLine, table: JvmMoveTable): 
   if (!line.group || remap(line.name, table)) return null
   const byPackage = new Map<string, string[]>()
   let moved = false
+  const owners = new Set<string>()
   for (const selector of line.group.text.slice(2, -1).split(',')) {
     const text = selector.trim()
     if (!text) continue
-    const target = table.types.get(`${line.name}.${SELECTOR_NAME_RE.exec(text)?.[0] ?? ''}`)
+    const oldName = `${line.name}.${SELECTOR_NAME_RE.exec(text)?.[0] ?? ''}`
+    const target = table.types.get(oldName)
     if (target !== undefined) moved = true
+    for (const owner of table.owners.get(oldName) ?? []) owners.add(owner)
     const pkg = target === undefined ? line.name : target.slice(0, target.lastIndexOf('.'))
     byPackage.set(pkg, [...(byPackage.get(pkg) ?? []), text])
   }
@@ -400,10 +416,14 @@ function groupEdit(file: CandidateFile, line: ImportLine, table: JvmMoveTable): 
     before: file.source.slice(line.nameOffset, end),
     after: imports.join(`\n${line.indent}import `),
     kind: 'import',
+    ...(owners.size > 0 && { targets: [...owners] }),
   }
 }
 
-/** The import lines a file needs once the moved types leave the package it reached them through. */
+/**
+ * The import lines a file needs once the moved types leave the package it
+ * reached them through, each with the moved file that declares it.
+ */
 function neededImports(
   file: CandidateFile,
   lang: JvmLang,
@@ -411,8 +431,8 @@ function neededImports(
   ctx: MoveContext,
   table: JvmMoveTable,
   skipped: SkippedReference[],
-): Set<string> {
-  const needed = new Set<string>()
+): Map<string, string | null> {
+  const needed = new Map<string, string | null>()
   const self = table.placedByFrom.get(file.absPath)
   const ownPackage = parsed.packages[0]?.name ?? ''
   const packageAfter = self ? self.newPackage : ownPackage
@@ -440,7 +460,7 @@ function neededImports(
         notPublic(name, at, `${name} is not public, so it is not visible here once it moves to ${owner.newPackage}`)
         continue
       }
-      needed.add(`${owner.newPackage}.${name}`)
+      needed.set(`${owner.newPackage}.${name}`, owner.from)
     }
   }
 
@@ -462,7 +482,7 @@ function neededImports(
         notPublic(name, m.index, `${name} is not public, so this file cannot see it from ${self.newPackage}`)
         continue
       }
-      needed.add(`${movedSibling.newPackage}.${name}`)
+      needed.set(`${movedSibling.newPackage}.${name}`, movedSibling.from)
       continue
     }
     // Moved but refused: where it lands has no package to import from.
@@ -477,19 +497,32 @@ function neededImports(
         continue
       }
     }
-    needed.add(`${self.oldPackage}.${name}`)
+    needed.set(`${self.oldPackage}.${name}`, null)
   }
   return needed
 }
 
 /** One insertion of import lines at a line start: after the last import, else after the package clause. */
-export function importInsertion(file: CandidateFile, lang: JvmLang, parsed: ParsedSource, names: readonly string[]): ReferenceEdit {
+export function importInsertion(
+  file: CandidateFile,
+  lang: JvmLang,
+  parsed: ParsedSource,
+  names: readonly string[],
+  targets: readonly string[] = [],
+): ReferenceEdit {
   // Scala imports anywhere; only an unindented one is the file's import block.
   const anchor = parsed.imports.filter(line => line.indent === '').at(-1)
   const clause = parsed.packages[0]
   const semicolon = lang === 'java' || (anchor ?? clause)?.hasSemicolon === true ? ';' : ''
   const lines = names.map(name => `import ${name}${semicolon}`)
-  const edit = (offset: number, after: string): ReferenceEdit => ({ file: file.absPath, offset, before: '', after, kind: 'import' })
+  const edit = (offset: number, after: string): ReferenceEdit => ({
+    file: file.absPath,
+    offset,
+    before: '',
+    after,
+    kind: 'import',
+    ...(targets.length > 0 && { targets }),
+  })
   const lineEnd = anchor?.end ?? clause?.end
   if (lineEnd === undefined) return edit(0, `${lines.join('\n')}\n\n`)
   const blankLine = anchor ? '' : '\n'
@@ -523,7 +556,10 @@ export function sourceReferences(file: CandidateFile, lang: JvmLang, ctx: MoveCo
     edits.push({ file: file.absPath, offset: clause.offset, before: clause.name, after: self.newPackage, kind: 'declaration' })
   }
   const needed = neededImports(file, lang, parsed, ctx, table, skipped)
-  if (needed.size > 0) edits.push(importInsertion(file, lang, parsed, [...needed].sort()))
+  if (needed.size > 0) {
+    const owners = [...new Set([...needed.values()].filter((owner): owner is string => owner !== null))]
+    edits.push(importInsertion(file, lang, parsed, [...needed.keys()].sort(), owners))
+  }
   return { edits: edits.sort(byOffsetInsertionsFirst), skipped }
 }
 

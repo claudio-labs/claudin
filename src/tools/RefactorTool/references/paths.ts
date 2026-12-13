@@ -735,8 +735,8 @@ function claim(scan: Scan, start: number, end: number): void {
   scan.claimed.fill(1, start, end)
 }
 
-function addEdit(scan: Scan, offset: number, before: string, after: string, kind: ReferenceKind): void {
-  scan.edits.push({ file: scan.file.absPath, offset, before, after, kind })
+function addEdit(scan: Scan, offset: number, before: string, after: string, kind: ReferenceKind, target?: string): void {
+  scan.edits.push({ file: scan.file.absPath, offset, before, after, kind, ...(target !== undefined && { targets: [target] }) })
 }
 
 function addSkip(scan: Scan, offset: number, text: string, reason: string): void {
@@ -763,7 +763,7 @@ function emitResolved(
   const styled = styledPath(resolved, landing ?? resolved.target, rules, style)
   const formatted = formatSpec(scan, resolved, styled, rules, style)
   if ('skip' in formatted) addSkip(scan, offset, written, formatted.skip)
-  else if (formatted.text !== written) addEdit(scan, offset, written, formatted.text, kind)
+  else if (formatted.text !== written) addEdit(scan, offset, written, formatted.text, kind, landing === null ? undefined : resolved.target)
 }
 
 /** A specifier in a module context. `raw` may carry a `?query`/`#hash`, which stays as is. */

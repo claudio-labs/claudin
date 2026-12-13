@@ -358,6 +358,8 @@ function tableOf(p: DeclarationPlanParams, oldPackage: string, newPackage: strin
     refused: new Map(),
     types: new Map(p.moved.map(name => [`${oldPackage}.${name}`, `${newPackage}.${name}`])),
     packages: new Map(),
+    // A declaration move moves no file: nothing for `reexport` on a file move to follow.
+    owners: new Map(),
   }
 }
 

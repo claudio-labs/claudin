@@ -67,6 +67,13 @@ export type ReferenceEdit = {
   before: string
   after: string
   kind: ReferenceKind
+  /**
+   * The moved files (or moved directories) — paths BEFORE the move — this
+   * rewrite follows. Set on a reference TO what moves; absent on one a moved
+   * file makes to what stays. `reexport` keeps a reference pointing at a
+   * shim instead when every one of its targets got one.
+   */
+  targets?: readonly string[]
 }
 
 /** A reference found and deliberately left alone. */

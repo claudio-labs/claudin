@@ -310,6 +310,8 @@ export type PhpMoveTable = {
   types: ReadonlyMap<string, string>
   /** old namespace → new, for a namespace whose directory moved whole. */
   namespaces: ReadonlyMap<string, string>
+  /** old fully-qualified name or old namespace → the moved files that declare it (paths before the move). */
+  owners: ReadonlyMap<string, readonly string[]>
 }
 
 function placeFile(from: string, to: string, ctx: MoveContext): PlacedFile | Refusal {
@@ -380,8 +382,16 @@ function buildTable(ctx: MoveContext): PhpMoveTable {
   const types = new Map<string, string>()
   const namespaces = new Map<string, string>()
   const conflicting = new Set<string>()
+  const owners = new Map<string, string[]>()
+  const own = (name: string, from: string): void => {
+    owners.set(name, [...(owners.get(name) ?? []), from])
+  }
   for (const file of placed) {
-    for (const name of file.names) types.set(`${file.oldNamespace}\\${name}`, `${file.newNamespace}\\${name}`)
+    for (const name of file.names) {
+      types.set(`${file.oldNamespace}\\${name}`, `${file.newNamespace}\\${name}`)
+      own(`${file.oldNamespace}\\${name}`, file.from)
+    }
+    own(file.oldNamespace, file.from)
     // A namespace is renamed as a whole only when its directory moved.
     if (!isUnderMovedDir(dirname(file.from), ctx.movedDirs)) continue
     const known = namespaces.get(file.oldNamespace)
@@ -390,7 +400,7 @@ function buildTable(ctx: MoveContext): PhpMoveTable {
   }
   for (const name of conflicting) namespaces.delete(name)
 
-  return { placed, placedByFrom: new Map(placed.map(file => [file.from, file])), refused, types, namespaces }
+  return { placed, placedByFrom: new Map(placed.map(file => [file.from, file])), refused, types, namespaces, owners }
 }
 
 const tables = new WeakMap<MoveContext, PhpMoveTable>()
@@ -410,19 +420,27 @@ function tableFor(ctx: MoveContext): PhpMoveTable {
 
 /**
  * The longest leading run of `segments` that names a moved class or function,
- * and what it becomes; a namespace moved whole only when it is the whole name.
+ * what it becomes, and the moved files it follows; a namespace moved whole
+ * only when it is the whole name.
  */
-function remap(segments: readonly string[], table: PhpMoveTable): { count: number; after: string[] } | null {
+function remap(
+  segments: readonly string[],
+  table: PhpMoveTable,
+): { count: number; after: string[]; targets: readonly string[] } | null {
   for (let count = segments.length; count > 0; count--) {
     const key = segments.slice(0, count).join('\\')
     const type = table.types.get(key)
-    if (type !== undefined) return { count, after: type.split('\\') }
+    if (type !== undefined) return { count, after: type.split('\\'), targets: table.owners.get(key) ?? [] }
     if (count === segments.length) {
       const namespace = table.namespaces.get(key)
-      if (namespace !== undefined) return { count, after: namespace.split('\\') }
+      if (namespace !== undefined) return { count, after: namespace.split('\\'), targets: table.owners.get(key) ?? [] }
     }
   }
   return null
+}
+
+function withTargets(edit: ReferenceEdit, targets: readonly string[]): ReferenceEdit {
+  return targets.length > 0 ? { ...edit, targets } : edit
 }
 
 /** A fully-qualified name as a string or a config value spells it, with either separator. */
@@ -438,13 +456,16 @@ function fullyQualifiedEdit(
   const segments = token.slice(lead).split(separator)
   const hit = remap(segments, table)
   if (!hit) return null
-  return {
-    file: file.absPath,
-    offset: offset + lead,
-    before: segments.slice(0, hit.count).join(separator),
-    after: hit.after.join(separator),
-    kind,
-  }
+  return withTargets(
+    {
+      file: file.absPath,
+      offset: offset + lead,
+      before: segments.slice(0, hit.count).join(separator),
+      after: hit.after.join(separator),
+      kind,
+    },
+    hit.targets,
+  )
 }
 
 function startsWith(segments: readonly string[], prefix: readonly string[]): boolean {
@@ -469,14 +490,14 @@ function codeNameEdit(
   const segments = (fullyQualified ? token.slice(1) : token).split('\\')
   const first = segments[0]!.toLowerCase()
   if (!fullyQualified && first === 'namespace') return null
-  const edit = (after: string): ReferenceEdit | null =>
-    after === token ? null : { file: file.absPath, offset, before: token, after, kind }
+  const edit = (after: string, targets: readonly string[] = []): ReferenceEdit | null =>
+    after === token ? null : withTargets({ file: file.absPath, offset, before: token, after, kind }, targets)
 
   const namespace = namespaceAt(parsed, offset)
   const alias = fullyQualified ? undefined : parsed.aliases.get(first)
   if (fullyQualified || (alias === undefined && namespace === null)) {
     const hit = remap(segments, table)
-    if (hit) return edit(`${fullyQualified ? '\\' : ''}${[...hit.after, ...segments.slice(hit.count)].join('\\')}`)
+    if (hit) return edit(`${fullyQualified ? '\\' : ''}${[...hit.after, ...segments.slice(hit.count)].join('\\')}`, hit.targets)
     return null
   }
   if (alias !== undefined) {
@@ -485,7 +506,7 @@ function codeNameEdit(
     if (remap(target, table)) return null
     const resolved = [...target, ...segments.slice(1)]
     const hit = remap(resolved, table)
-    return hit ? edit(`\\${[...hit.after, ...resolved.slice(hit.count)].join('\\')}`) : null
+    return hit ? edit(`\\${[...hit.after, ...resolved.slice(hit.count)].join('\\')}`, hit.targets) : null
   }
 
   const resolved = [...namespace!.split('\\'), ...segments]
@@ -493,13 +514,13 @@ function codeNameEdit(
   // A docblock often spells a fully-qualified name without its leading `\`.
   if (!hit && kind === 'mention') {
     const literal = remap(segments, table)
-    if (literal) return edit([...literal.after, ...segments.slice(literal.count)].join('\\'))
+    if (literal) return edit([...literal.after, ...segments.slice(literal.count)].join('\\'), literal.targets)
   }
   const self = table.placedByFrom.get(file.absPath)
   if (!hit && !self) return null
   const target = hit ? [...hit.after, ...resolved.slice(hit.count)] : resolved
   const home = (self?.newNamespace ?? namespace!).split('\\')
-  return edit(startsWith(target, home) ? target.slice(home.length).join('\\') : `\\${target.join('\\')}`)
+  return edit(startsWith(target, home) ? target.slice(home.length).join('\\') : `\\${target.join('\\')}`, hit?.targets ?? [])
 }
 
 /** A `use` list, item by item: each is fully qualified. */
@@ -514,7 +535,9 @@ function useItemEdits(file: CandidateFile, use: UseStatement, table: PhpMoveTabl
     if (hit.count === segments.length && item.alias === null && use.kind === 'class' && hit.after.at(-1) !== segments.at(-1)) {
       after += ` as ${segments.at(-1)}`
     }
-    edits.push({ file: file.absPath, offset: item.nameOffset, before: segments.slice(0, hit.count).join('\\'), after, kind: 'import' })
+    edits.push(
+      withTargets({ file: file.absPath, offset: item.nameOffset, before: segments.slice(0, hit.count).join('\\'), after, kind: 'import' }, hit.targets),
+    )
   }
   return edits
 }
@@ -530,9 +553,10 @@ function groupUseEdit(file: CandidateFile, use: UseStatement, table: PhpMoveTabl
   const entries = group.entries.map(entry => {
     const full = [...group.prefix.split('\\'), ...entry.name.split('\\')]
     const hit = remap(full, table)
-    return { ...entry, full, target: hit ? [...hit.after, ...full.slice(hit.count)] : null }
+    return { ...entry, full, target: hit ? [...hit.after, ...full.slice(hit.count)] : null, owners: hit?.targets ?? [] }
   })
   if (entries.every(entry => entry.target === null)) return null
+  const owners = [...new Set(entries.flatMap(entry => entry.owners))]
 
   const relativeLength = (entry: (typeof entries)[number]): number => entry.name.split('\\').length
   const prefixes = new Set(
@@ -543,7 +567,9 @@ function groupUseEdit(file: CandidateFile, use: UseStatement, table: PhpMoveTabl
     }),
   )
   const uniform = prefixes.size === 1 ? [...prefixes][0] : null
-  if (uniform) return { file: file.absPath, offset: group.prefixOffset, before: group.prefix, after: uniform, kind: 'import' }
+  if (uniform) {
+    return withTargets({ file: file.absPath, offset: group.prefixOffset, before: group.prefix, after: uniform, kind: 'import' }, owners)
+  }
 
   const keyword = use.kind === 'class' ? '' : `${use.kind} `
   const entryText = (entry: GroupEntry, name: string): string =>
@@ -557,18 +583,21 @@ function groupUseEdit(file: CandidateFile, use: UseStatement, table: PhpMoveTabl
   for (const entry of entries) {
     if (entry.target !== null) lines.push(`use ${keyword}${entryText(entry, entry.target.join('\\'))};`)
   }
-  return {
-    file: file.absPath,
-    offset: use.useOffset,
-    before: file.source.slice(use.useOffset, use.useEnd),
-    after: lines.join(`\n${use.indent}`),
-    kind: 'import',
-  }
+  return withTargets(
+    {
+      file: file.absPath,
+      offset: use.useOffset,
+      before: file.source.slice(use.useOffset, use.useEnd),
+      after: lines.join(`\n${use.indent}`),
+      kind: 'import',
+    },
+    owners,
+  )
 }
 
-/** The `use` lines a file needs once moved classes leave the namespace it reached them through. */
-function neededUses(file: CandidateFile, parsed: ParsedSource, ctx: MoveContext, table: PhpMoveTable): Set<string> {
-  const needed = new Set<string>()
+/** The `use` lines a file needs once moved classes leave the namespace it reached them through, each with its moved file. */
+function neededUses(file: CandidateFile, parsed: ParsedSource, ctx: MoveContext, table: PhpMoveTable): Map<string, string | null> {
+  const needed = new Map<string, string | null>()
   if (parsed.namespaces.length !== 1) return needed
   const ownNamespace = parsed.namespaces[0]!.name
   const self = table.placedByFrom.get(file.absPath)
@@ -584,7 +613,7 @@ function neededUses(file: CandidateFile, parsed: ParsedSource, ctx: MoveContext,
   for (const owner of table.placed) {
     if (owner.from === file.absPath || owner.oldNamespace !== ownNamespace || owner.newNamespace === namespaceAfter) continue
     for (const name of owner.classes) {
-      if (!visible(name) && firstUse(parsed, name) >= 0) needed.add(`${owner.newNamespace}\\${name}`)
+      if (!visible(name) && firstUse(parsed, name) >= 0) needed.set(`${owner.newNamespace}\\${name}`, owner.from)
     }
   }
 
@@ -602,7 +631,7 @@ function neededUses(file: CandidateFile, parsed: ParsedSource, ctx: MoveContext,
     const movedSibling = table.placedByFrom.get(sibling)
     if (movedSibling) {
       if (movedSibling.newNamespace !== self.newNamespace && movedSibling.classes.includes(name)) {
-        needed.add(`${movedSibling.newNamespace}\\${name}`)
+        needed.set(`${movedSibling.newNamespace}\\${name}`, movedSibling.from)
       }
       continue
     }
@@ -615,17 +644,18 @@ function neededUses(file: CandidateFile, parsed: ParsedSource, ctx: MoveContext,
     ) {
       continue
     }
-    needed.add(`${self.oldNamespace}\\${name}`)
+    needed.set(`${self.oldNamespace}\\${name}`, null)
   }
   return needed
 }
 
 /** One insertion of `use` lines at a line start: after the last import, else after the namespace clause. */
-function useInsertion(file: CandidateFile, parsed: ParsedSource, names: readonly string[]): ReferenceEdit {
+function useInsertion(file: CandidateFile, parsed: ParsedSource, names: readonly string[], targets: readonly string[]): ReferenceEdit {
   const anchor = parsed.uses.filter(use => use.topLevel).at(-1)
   const lineEnd = anchor?.end ?? parsed.namespaces[0]!.end
   const lines = names.map(name => `use ${name};`)
-  const edit = (offset: number, after: string): ReferenceEdit => ({ file: file.absPath, offset, before: '', after, kind: 'import' })
+  const edit = (offset: number, after: string): ReferenceEdit =>
+    withTargets({ file: file.absPath, offset, before: '', after, kind: 'import' }, targets)
   const blankLine = anchor ? '' : '\n'
   if (lineEnd >= file.source.length) return edit(file.source.length, `\n${blankLine}${lines.join('\n')}`)
   return edit(lineEnd + 1, `${blankLine}${lines.map(line => `${line}\n`).join('')}`)
@@ -672,7 +702,10 @@ export function sourceReferences(file: CandidateFile, ctx: MoveContext, table: P
     edits.push({ file: file.absPath, offset: clause.offset, before: clause.name, after: self.newNamespace, kind: 'declaration' })
   }
   const needed = neededUses(file, parsed, ctx, table)
-  if (needed.size > 0) edits.push(useInsertion(file, parsed, [...needed].sort()))
+  if (needed.size > 0) {
+    const owners = [...new Set([...needed.values()].filter((owner): owner is string => owner !== null))]
+    edits.push(useInsertion(file, parsed, [...needed.keys()].sort(), owners))
+  }
   return { edits: edits.sort(byOffsetInsertionsFirst), skipped }
 }
 

@@ -108,6 +108,13 @@ return ['bar' => App\Foo\Bar::class];
     expect(phpAdapter.searchTerms(move.ctx)).toEqual(['Bar'])
   })
 
+  // `reexport` keeps a reference pointing at a shim when every file it follows got one.
+  test('every rewrite that follows the moved class names its file', () => {
+    const { refs } = run(move, 'src/Http/Plain.php')
+    expect(refs.edits.length).toBeGreaterThan(0)
+    for (const edit of refs.edits) expect(edit.targets).toEqual([`${ROOT}/src/Foo/Bar.php`])
+  })
+
   test('the moved file gets its PSR-4 namespace and a use for the old sibling it used bare', () => {
     const { refs, text } = run(move, 'src/Foo/Bar.php')
     expect(text).toBe(String.raw`<?php

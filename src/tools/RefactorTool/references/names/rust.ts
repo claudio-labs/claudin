@@ -441,13 +441,19 @@ function placeModule(model: Model, move: MovedFile): void {
   model.modules.push({ from: move.from, to: move.to, old, new: neu, parentFile, decls })
 }
 
-/** The moved module's new place for `loc`, by its longest moved prefix; `loc` itself when none moved. */
-function mapLoc(model: Model, loc: Loc): Loc {
+/** The moved module `loc` is or sits in, by its longest moved prefix. */
+function movedModuleOf(model: Model, loc: Loc): MovedModule | undefined {
   for (let n = loc.path.length; n > 0; n--) {
     const mm = model.byOldKey.get(locKey({ unit: loc.unit, path: loc.path.slice(0, n) }))
-    if (mm) return { unit: mm.new.unit, path: [...mm.new.path, ...loc.path.slice(n)] }
+    if (mm) return mm
   }
-  return loc
+  return undefined
+}
+
+/** The moved module's new place for `loc`, by its longest moved prefix; `loc` itself when none moved. */
+function mapLoc(model: Model, loc: Loc): Loc {
+  const mm = movedModuleOf(model, loc)
+  return mm ? { unit: mm.new.unit, path: [...mm.new.path, ...loc.path.slice(mm.old.path.length)] } : loc
 }
 
 function movedPrefixLength(model: Model, loc: Loc): number {
@@ -758,15 +764,23 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
    * then `mapper::f()`): after the move the glob no longer brings it in.
    */
   const globBound = new Map<string, MovedModule>()
+  /** The moved module each renamed binding names, for the rewrites of its uses. */
+  const boundModules = new Map<string, MovedModule>()
   const useRanges: Array<[number, number]> = []
 
-  const importEdit = (start: number, end: number, after: string): ReferenceEdit => ({
+  const importEdit = (start: number, end: number, after: string, targets: readonly string[]): ReferenceEdit => ({
     file,
     offset: start,
     before: source.slice(start, end),
     after,
     kind: 'import',
+    ...(targets.length > 0 && { targets }),
   })
+
+  const targetsOf = (loc: Loc): string[] => {
+    const mm = movedModuleOf(model, loc)
+    return mm ? [mm.from] : []
+  }
 
   const unnameable = (offset: number, text: string, target: Loc): void => {
     skipped.push({
@@ -815,10 +829,14 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
   }
 
   const recordBinding = (fullOld: Loc, target: Loc): void => {
-    if (!model.byOldKey.has(locKey(fullOld))) return
+    const mm = model.byOldKey.get(locKey(fullOld))
+    if (!mm) return
     const before = last(fullOld.path)
     const after = last(target.path)
-    if (before !== after) bindings.set(before, after)
+    if (before !== after) {
+      bindings.set(before, after)
+      boundModules.set(before, mm)
+    }
   }
 
   /** `use <moduleOld>::*`, which reads `moduleNew` after the move. */
@@ -856,6 +874,7 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
     parentNew: Loc,
     local: ReferenceEdit[],
     splits: string[],
+    targets: Set<string>,
   ): 'kept' | 'emptied' => {
     const children = node.children ?? []
     const removed = children.map(() => false)
@@ -863,7 +882,7 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
       const first = child.segs[0]
       if (!first) {
         if (child.glob) recordGlob(parentOld, parentNew)
-        if (child.children && rewriteGroup(child, parentOld, parentNew, local, splits) === 'emptied') removed[i] = true
+        if (child.children && rewriteGroup(child, parentOld, parentNew, local, splits, targets) === 'emptied') removed[i] = true
         return
       }
       if (first.name === 'self' || first.name === 'super' || first.name === 'crate') return
@@ -872,7 +891,7 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
       const target = mapLoc(model, fullOld)
       if (child.glob) recordGlob(fullOld, target)
       if (sameLoc(target, { unit: parentNew.unit, path: [...parentNew.path, ...names] })) {
-        if (child.children && rewriteGroup(child, fullOld, target, local, splits) === 'emptied') removed[i] = true
+        if (child.children && rewriteGroup(child, fullOld, target, local, splits, targets) === 'emptied') removed[i] = true
         return
       }
       const text = splitText(child, parentOld, fullOld)
@@ -881,6 +900,7 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
         return
       }
       splits.push(text)
+      for (const moved of targetsOf(fullOld)) targets.add(moved)
       removed[i] = true
       if (bindsModule(child)) recordBinding(fullOld, target)
     })
@@ -896,10 +916,10 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
       if (!child || !keptBefore || !lastChild) continue
       if (i > lastKept) {
         // The tail: from the last kept item's end, so its separator goes too.
-        local.push(importEdit(keptBefore.end, lastChild.end, ''))
+        local.push(importEdit(keptBefore.end, lastChild.end, '', [...targets]))
         break
       }
-      if (next) local.push(importEdit(child.start, next.start, ''))
+      if (next) local.push(importEdit(child.start, next.start, '', [...targets]))
     }
     return 'kept'
   }
@@ -914,10 +934,11 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
     }
     const local: ReferenceEdit[] = []
     const splits: string[] = []
-    if (fix.span) local.push(importEdit(fix.span.start, fix.span.end, fix.span.text))
+    const targets = new Set<string>(fix.span ? targetsOf(fix.fullOld) : [])
+    if (fix.span) local.push(importEdit(fix.span.start, fix.span.end, fix.span.text, [...targets]))
     if (bindsModule(root)) recordBinding(fix.fullOld, fix.target)
     if (root.glob) recordGlob(fix.fullOld, fix.target)
-    const emptied = root.children !== null && rewriteGroup(root, fix.fullOld, fix.target, local, splits) === 'emptied'
+    const emptied = root.children !== null && rewriteGroup(root, fix.fullOld, fix.target, local, splits, targets) === 'emptied'
     const attrStart = attributesStart(masked, stmtStart)
     const lineStart = lineStartOf(source, attrStart)
     const indent = BLANK_RE.test(source.slice(lineStart, attrStart)) ? source.slice(lineStart, attrStart) : ''
@@ -926,7 +947,7 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
     if (emptied) {
       // Every item left the group: the statement becomes the split-out statements.
       const after = splits.map((text, i) => `${i ? `\n${indent}${attrs}` : ''}${vis}use ${text};`).join('')
-      edits.push(importEdit(stmtStart, semi + 1, after))
+      edits.push(importEdit(stmtStart, semi + 1, after, [...targets]))
       return
     }
     edits.push(...local)
@@ -937,6 +958,7 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
         before: '',
         after: splits.map(text => `\n${indent}${attrs}${vis}use ${text};`).join(''),
         kind: 'import',
+        ...(targets.size > 0 && { targets: [...targets] }),
       })
     }
   }
@@ -960,7 +982,7 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
       continue
     }
     if (fix?.span) {
-      edits.push(importEdit(fix.span.start, fix.span.end, fix.span.text))
+      edits.push(importEdit(fix.span.start, fix.span.end, fix.span.text, targetsOf(fix.fullOld)))
       continue
     }
     const first = segs[0]
@@ -968,12 +990,13 @@ function rewriteFile(model: Model, file: string, parsed: Parsed, oldLoc: Loc, ne
     // The import renamed the module it binds; its uses in this file follow.
     const renamed = bindings.get(first.name)
     if (renamed) {
-      edits.push(importEdit(first.start, first.end, rawIdent(renamed)))
+      const bound = boundModules.get(first.name)
+      edits.push(importEdit(first.start, first.end, rawIdent(renamed), bound ? [bound.from] : []))
       continue
     }
     const globbed = globBound.get(first.name)
     const absolute = globbed ? renderAbsolute(globbed.new, newLoc.unit, false) : null
-    if (absolute) edits.push(importEdit(first.start, first.end, absolute))
+    if (absolute) edits.push(importEdit(first.start, first.end, absolute, [globbed!.from]))
   }
 
   return withoutOverlaps(edits, skipped)

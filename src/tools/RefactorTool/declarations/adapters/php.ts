@@ -437,6 +437,8 @@ function tableOf(p: DeclarationPlanParams, oldNamespace: string, newNamespace: s
     refused: new Map(),
     types: new Map(p.moved.map(name => [`${oldNamespace}\\${name}`, `${newNamespace}\\${name}`])),
     namespaces: new Map(),
+    // A declaration move moves no file: nothing for `reexport` on a file move to follow.
+    owners: new Map(),
   }
 }
 

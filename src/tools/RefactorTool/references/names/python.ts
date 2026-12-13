@@ -253,6 +253,17 @@ function movedModulePath(modulePath: string, index: MoveIndex): string | null {
   return null
 }
 
+/** The moved file — or moved package directory — `modulePath` names before the move, or null. */
+function movedTargetOf(modulePath: string, index: MoveIndex): string | null {
+  const { destinationOf, movedDirs } = index.ctx
+  for (const ext of MODULE_EXTS) if (destinationOf.has(modulePath + ext)) return modulePath + ext
+  for (const init of INIT_FILES) if (destinationOf.has(join(modulePath, init))) return join(modulePath, init)
+  for (const from of index.packages) {
+    if (movedDirs.has(from) && isWithin(from, modulePath)) return from
+  }
+  return null
+}
+
 /** The dotted name of `modulePath` under the first of `roots` that can name it. */
 export function dottedName(modulePath: string, roots: readonly string[]): string | null {
   for (const root of roots) {
@@ -537,16 +548,24 @@ type FileScan = {
 }
 
 /** A plain `import a.b.c` binds `a`, so code then spells the module out: `a.b.c.f()`. */
-type DottedUse = { old: string[]; after: string }
+type DottedUse = { old: string[]; after: string; target: string | null }
 
 /** `length` counts the segments of the name that named the moved module or package. */
 type DottedMapping =
-  | { length: number; before: string; after: string }
+  | { length: number; before: string; after: string; target: string | null }
   | { length: number; reason: string }
 
-function addEdit(scan: FileScan, offset: number, before: string, after: string, kind: ReferenceKind): void {
+function addEdit(
+  scan: FileScan,
+  offset: number,
+  before: string,
+  after: string,
+  kind: ReferenceKind,
+  targets: ReadonlyArray<string | null> = [],
+): void {
   if (before === after) return
-  scan.refs.edits.push({ file: scan.file.absPath, offset, before, after, kind })
+  const known = [...new Set(targets.filter((target): target is string => target !== null))]
+  scan.refs.edits.push({ file: scan.file.absPath, offset, before, after, kind, ...(known.length > 0 && { targets: known }) })
 }
 
 function addSkip(scan: FileScan, offset: number, text: string, reason: string): void {
@@ -572,7 +591,8 @@ function mapDotted(dotted: string, scan: FileScan): DottedMapping | null {
   const root = topLevelRoot(segments[0]!, scan.roots, scan.index)
   if (root === null) return null
   for (let length = 1; length <= segments.length; length++) {
-    const moved = movedModulePath(join(root, ...segments.slice(0, length)), scan.index)
+    const oldPath = join(root, ...segments.slice(0, length))
+    const moved = movedModulePath(oldPath, scan.index)
     if (moved === null) continue
     const before = segments.slice(0, length).join('.')
     const after = dottedName(moved, [root, ...scan.roots])
@@ -582,7 +602,7 @@ function mapDotted(dotted: string, scan: FileScan): DottedMapping | null {
         reason: `${before} moves to ${displayPath(scan, moved)}, which no import root can name as a module`,
       }
     }
-    return { length, before, after }
+    return { length, before, after, target: movedTargetOf(oldPath, scan.index) }
   }
   return null
 }
@@ -596,9 +616,9 @@ function importStatementEdits(statement: ImportStatement, scan: FileScan, uses: 
       continue
     }
     const rest = item.name.split('.').slice(mapping.length)
-    addEdit(scan, item.offset, item.name, [mapping.after, ...rest].join('.'), 'import')
+    addEdit(scan, item.offset, item.name, [mapping.after, ...rest].join('.'), 'import', [mapping.target])
     if (item.alias === null && mapping.after !== mapping.before) {
-      uses.push({ old: mapping.before.split('.'), after: mapping.after })
+      uses.push({ old: mapping.before.split('.'), after: mapping.after, target: mapping.target })
     }
   }
 }
@@ -633,6 +653,8 @@ function fromStatementEdits(statement: FromStatement, scan: FileScan): void {
 
   const movedModule = movedModulePath(modulePath, index)
   const target = movedModule ?? modulePath
+  /** The moved files this statement follows: the module itself, or the submodules it names. */
+  const followed: Array<string | null> = movedModule === null ? [] : [movedTargetOf(modulePath, index)]
   // A moved file's relative imports start from a new package even when what they name stays.
   let changed = movedModule !== null || (scan.moved && statement.level > 0)
   const groups = new Map<string, NameGroup>()
@@ -651,6 +673,7 @@ function fromStatementEdits(statement: FromStatement, scan: FileScan): void {
         continue
       }
       changed = true
+      followed.push(movedTargetOf(join(modulePath, item.name), index))
       addToGroup(dirname(child), { item, stem: basename(child) })
     }
   }
@@ -685,7 +708,7 @@ function fromStatementEdits(statement: FromStatement, scan: FileScan): void {
     const split = [...groups]
       .map(([parent, group]) => `from ${names.get(parent)} import ${group.map(renderImported).join(', ')}`)
       .join(joiner)
-    addEdit(scan, statement.start, statementText, split, 'import')
+    addEdit(scan, statement.start, statementText, split, 'import', followed)
     return
   }
 
@@ -698,7 +721,7 @@ function fromStatementEdits(statement: FromStatement, scan: FileScan): void {
     }
     const next = file.source[statement.moduleOffset + statement.moduleText.length] ?? ' '
     if (isIdentChar(after.at(-1)) && !WHITESPACE_RE.test(next)) after = `${after} `
-    addEdit(scan, statement.moduleOffset, statement.moduleText, after, 'import')
+    addEdit(scan, statement.moduleOffset, statement.moduleText, after, 'import', followed)
   }
   for (const entry of group) {
     if (entry.stem === entry.item.name) continue
@@ -708,6 +731,7 @@ function fromStatementEdits(statement: FromStatement, scan: FileScan): void {
       entry.item.name,
       entry.item.alias === null ? `${entry.stem} as ${entry.item.name}` : entry.stem,
       'import',
+      followed,
     )
   }
 }
@@ -724,7 +748,7 @@ function dottedUseEdits(masked: string, statements: readonly Statement[], uses: 
         candidate.old.length <= segments.length &&
         candidate.old.every((segment, i) => segments[i] === segment),
     )
-    if (use) addEdit(scan, offset, use.old.join('.'), use.after, 'import')
+    if (use) addEdit(scan, offset, use.old.join('.'), use.after, 'import', [use.target])
   }
 }
 

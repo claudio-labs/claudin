@@ -51,6 +51,8 @@ describe('absolute imports', () => {
       'from app.core.text import slug\nimport app.core.text\nimport os\n\nprint(app.core.text.slug("x"), slug("y"))\n',
     )
     expect(new Set(move.refs('app/views.py').edits.map(edit => edit.kind))).toEqual(new Set(['import']))
+    // `reexport` keeps a reference pointing at a shim when every file it follows got one.
+    for (const edit of move.refs('app/views.py').edits) expect(edit.targets).toEqual([`${ROOT}/app/util/text.py`])
   })
 
   test('`import a.b.c as x` rewrites the name and leaves uses of the alias alone', () => {

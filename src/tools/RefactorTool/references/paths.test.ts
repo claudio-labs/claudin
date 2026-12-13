@@ -41,6 +41,8 @@ describe('TS/JS specifiers', () => {
     )
     expect(after(move, 'src/main.ts')).toBe("import { x } from './b/x.js'\n")
     expect(refsOf(move, 'src/main.ts').edits.map(e => e.kind)).toEqual(['import'])
+    // `reexport` keeps a reference pointing at a shim when every file it follows got one.
+    expect(refsOf(move, 'src/main.ts').edits.map(e => e.targets)).toEqual([[`${ROOT}/src/a/x.ts`]])
   })
 
   test("a moved file's own relative imports are re-based from where it lands", () => {
@@ -55,6 +57,8 @@ describe('TS/JS specifiers', () => {
     expect(after(move, 'src/a/x.ts')).toBe(
       "import { y } from '../../shared/y.js'\nimport { z } from '../z.js'\nimport { w } from 'react'\n",
     )
+    // A moved file re-basing a path to what stays follows nothing that moved.
+    expect(refsOf(move, 'src/a/x.ts').edits.every(e => e.targets === undefined)).toBe(true)
   })
 
   test('two files moving together keep the relative import between them', () => {
