@@ -12,12 +12,11 @@ import { createHash } from 'crypto'
 import { relative, sep } from 'path'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
-import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import { pathBase, refactorRoot } from 'src/tools/RefactorTool/move/files.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { escapeRegExp } from 'src/shared/text/stringUtils.js'
-import { BATCH_CONFIRM_THRESHOLD, type DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import type { DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 import { detectOutlineLangFromPath, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import type { OutlineLang } from 'src/tools/shared/codeOutline/types.js'
@@ -25,14 +24,14 @@ import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import {
   applyEdits,
   approvalKey,
-  commitStaged,
+  commitApproved,
+  decideWrite,
   fileChangeOf,
+  KeptPlans,
   type PlannedFile,
-  recordApproval,
   recordedEncoding,
-  stagePlan,
+  selectSites,
   touchedPaths,
-  unapprovedFiles,
 } from 'src/tools/RefactorTool/plan.js'
 import {
   CODE_LANGS,
@@ -50,7 +49,7 @@ import {
   rewriteText,
   siteIds,
 } from 'src/tools/RefactorTool/move/report.js'
-import { DISK, filesMentioning, listWith, readCandidate, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
+import { DISK, listWith, observedDisk, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
 import type { CandidateFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
@@ -144,9 +143,10 @@ async function findDeclaringFile(
   root: string,
   context: ToolUseContext,
   scope: string | undefined,
+  tree: TreeView,
 ): Promise<string> {
   const first = symbols[0]!
-  const found = await filesMentioning([first], {
+  const found = await tree.search([first], {
     root,
     abortSignal: context.abortController.signal,
     wholeWord: true,
@@ -158,7 +158,7 @@ async function findDeclaringFile(
     const abs = expandPath(rel, root)
     const lang = detectOutlineLangFromPath(abs)
     if (lang === null || !CODE_LANGS.has(lang)) continue
-    const read = readCandidate(abs, encodingOf(abs))
+    const read = tree.read(abs, encodingOf(abs))
     if (read.kind !== 'read') continue
     const topLevel = scanSymbols(read.source, lang).filter(entry => entry.depth === 0)
     if (symbols.every(symbol => topLevel.some(entry => entry.name === symbol))) declaring.push(abs)
@@ -202,7 +202,7 @@ async function pathImporters(
     repair: false,
     warnings: [],
   }
-  const { ctx, physicalPath, identityOf } = moveContext(root, pretended, encodingOf, tree === DISK ? undefined : tree)
+  const { ctx, physicalPath, identityOf } = moveContext(root, pretended, encodingOf, tree)
   const scan = await scanReferences({
     ctx,
     resolvers: DEFAULT_RESOLVERS,
@@ -235,7 +235,7 @@ async function planDeclarations(
   const sourcePath =
     request.from !== undefined
       ? expandPath(request.from, base)
-      : await findDeclaringFile(request.symbols, root, context, request.scope)
+      : await findDeclaringFile(request.symbols, root, context, request.scope, tree)
   if (!tree.fileExists(sourcePath)) {
     throw new Error(`${REFACTOR_TOOL_NAME}: ${display(sourcePath, root)} is not a file.`)
   }
@@ -291,7 +291,7 @@ async function planDeclarations(
   // Every other file mentioning a moved name may import it from the source,
   // and so may a file naming the source by its path: a barrel's
   // `export * from './a.js'` never spells the name it re-exports.
-  const mentions = await filesMentioning(request.symbols, {
+  const mentions = await tree.search(request.symbols, {
     root,
     abortSignal: context.abortController.signal,
     wholeWord: true,
@@ -454,8 +454,11 @@ function confirmExports(
   return checks
 }
 
-/** The disk under the texts a batch's earlier steps planned. */
-function draftOver(encodingOf: (absPath: string) => string | undefined): {
+/** `base` (the disk) under the texts a batch's earlier steps planned. */
+function draftOver(
+  encodingOf: (absPath: string) => string | undefined,
+  base: TreeView = DISK,
+): {
   view: TreeView
   set(absPath: string, text: string): void
   files(): PlannedFile[]
@@ -467,16 +470,17 @@ function draftOver(encodingOf: (absPath: string) => string | undefined): {
     view: {
       read: (absPath, encoding) => {
         const text = texts.get(absPath)
-        return text !== undefined ? { kind: 'read', source: text } : DISK.read(absPath, encoding)
+        return text !== undefined ? { kind: 'read', source: text } : base.read(absPath, encoding)
       },
-      fileExists: absPath => texts.has(absPath) || DISK.fileExists(absPath),
-      dirExists: absPath => DISK.dirExists(absPath) || [...texts.keys()].some(path => path.startsWith(`${absPath}${sep}`)),
-      list: dir => listWith(DISK, texts.keys(), dir),
+      fileExists: absPath => texts.has(absPath) || base.fileExists(absPath),
+      dirExists: absPath => base.dirExists(absPath) || [...texts.keys()].some(path => path.startsWith(`${absPath}${sep}`)),
+      list: dir => listWith(base, texts.keys(), dir),
       written: () => [...texts.keys()],
+      search: (terms, params) => base.search(terms, params),
     },
     set(absPath, text) {
       if (!originals.has(absPath)) {
-        const read = DISK.read(absPath, encodingOf(absPath))
+        const read = base.read(absPath, encodingOf(absPath))
         originals.set(absPath, read.kind === 'read' ? read.source : null)
       }
       texts.set(absPath, text)
@@ -508,9 +512,10 @@ async function planBatch(
   request: MoveDeclarationsRequest,
   context: ToolUseContext,
   adapters: readonly DeclarationAdapter[],
+  base: TreeView = DISK,
 ): Promise<BatchPlan> {
   const entries = entriesOf(request)
-  const draft = draftOver(recordedEncoding(context))
+  const draft = draftOver(recordedEncoding(context), base)
   const steps: DeclarationsPlan[] = []
   for (const entry of entries) {
     let step: DeclarationsPlan
@@ -544,20 +549,6 @@ async function planBatch(
   }
 }
 
-function keptSites(batch: BatchPlan, request: MoveDeclarationsRequest): MoveSite[] {
-  if (!request.exclude?.length) return batch.sites
-  if (request.sitesToken !== batch.sitesToken) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${request.sitesToken} is now ${batch.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
-    )
-  }
-  const known = new Set(batch.sites.map(site => site.id))
-  const unknown = request.exclude.filter(id => !known.has(id))
-  if (unknown.length > 0) throw new Error(`${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`)
-  const drop = new Set(request.exclude)
-  return batch.sites.filter(site => !drop.has(site.id))
-}
-
 /**
  * What the call writes, one write per file: every step folded over the disk
  * again with only the kept sites — `exclude` names a single move's
@@ -583,22 +574,21 @@ function approvalKeyOf(request: MoveDeclarationsRequest, root: string): string {
   )
 }
 
+const keptPlans = new KeptPlans<BatchPlan>()
+
+/** The decision over every path the moves write; the plan is kept for call(), with what it read of the tree. */
 export async function checkMoveDeclarationsPermissions(
   request: MoveDeclarationsRequest,
   context: ToolUseContext,
   adapters: readonly DeclarationAdapter[],
 ): Promise<PermissionDecision> {
   if (request.mode === 'preview') return { behavior: 'allow' }
-  const batch = await planBatch(request, context, adapters)
-  const paths = touchedPaths(batchFiles(batch, keptSites(batch, request), recordedEncoding(context)))
-  const decision = checkBatchWritePermission(
-    REFACTOR_TOOL_NAME,
-    paths,
-    context.getAppState().toolPermissionContext,
-    { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
-  )
-  // Recorded for an ask too: a yes at the prompt reaches call() with this set.
-  if (decision.behavior !== 'deny') recordApproval(approvalKeyOf(request, batch.root), paths)
+  const observed = observedDisk()
+  const batch = await planBatch(request, context, adapters, observed.view)
+  const key = approvalKeyOf(request, batch.root)
+  const paths = touchedPaths(batchFiles(batch, selectSites(batch.sites, batch.sitesToken, request), recordedEncoding(context)))
+  const decision = decideWrite(key, paths, context)
+  if (decision.behavior !== 'deny') keptPlans.keep(key, batch, observed.holds)
   return decision
 }
 
@@ -641,7 +631,9 @@ export async function runMoveDeclarations(
   messageId: UUID,
   adapters: readonly DeclarationAdapter[],
 ): Promise<{ output: MoveDeclarationsOutput; newMessages: DiagnosticAttachment[] }> {
-  const batch = await planBatch(request, context, adapters)
+  const key = approvalKeyOf(request, refactorRoot())
+  const kept = request.mode === 'preview' ? null : await keptPlans.take(key, context.abortController.signal)
+  const batch = kept ?? (await planBatch(request, context, adapters))
   const single = batch.steps.length === 1
 
   if (request.mode === 'preview') {
@@ -668,24 +660,16 @@ export async function runMoveDeclarations(
     }
   }
 
-  const sites = keptSites(batch, request)
+  const sites = selectSites(batch.sites, batch.sitesToken, request)
   const files = batchFiles(batch, sites, recordedEncoding(context))
-  const unapproved = unapprovedFiles(approvalKeyOf(request, batch.root), touchedPaths(files))
-  if (unapproved === null) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
-    )
-  }
-  if (unapproved.length > 0) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started importing the moved code after this call was approved (${unapproved
-        .map(path => display(path, batch.root))
-        .join(', ')}). Nothing was written — run the tool again.`,
-    )
-  }
-
-  const staged = stagePlan(files, recordedEncoding(context))
-  const { committed, newMessages } = await commitStaged(staged, context, messageId)
+  const { committed, newMessages } = await commitApproved(
+    key,
+    files,
+    context,
+    messageId,
+    'started importing the moved code',
+    path => display(path, batch.root),
+  )
   const edits = sites.map(site => site.edit)
   // A batch's own files are not "other" files: a sibling one step created is rewritten by the next.
   const own = new Set(batch.steps.flatMap(step => [step.sourcePath, step.destPath]))

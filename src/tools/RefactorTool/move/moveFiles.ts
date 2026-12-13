@@ -7,7 +7,7 @@
 
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
-import { type Dirent, lstatSync, readdirSync, rmdirSync, statSync } from 'fs'
+import { type Dirent, lstatSync, readdirSync, rmdirSync } from 'fs'
 import { isAbsolute, join, relative, sep } from 'path'
 
 import type { ToolPermissionContext, ToolUseContext } from 'src/tools/Tool.js'
@@ -17,24 +17,20 @@ import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
-import {
-  BATCH_CONFIRM_THRESHOLD,
-  type DiagnosticAttachment,
-  readFileForStaging,
-} from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import type { DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import {
   approvalKey,
-  commitStaged,
+  commitApproved,
+  decideWrite,
   type FileEdit,
   fileChangeOf,
+  KeptPlans,
   type PlannedFile,
-  recordApproval,
   recordedEncoding,
-  stagePlan,
+  selectSites,
   touchedPaths,
-  unapprovedFiles,
 } from 'src/tools/RefactorTool/plan.js'
 import {
   type MoveEntry,
@@ -52,7 +48,14 @@ import {
   siteIds,
   summarizeMoveApply,
 } from 'src/tools/RefactorTool/move/report.js'
-import { type ReferenceScan, type Resolvers, scanReferences, type TreeView } from 'src/tools/RefactorTool/references/index.js'
+import {
+  DISK,
+  observedDisk,
+  type ReferenceScan,
+  type Resolvers,
+  scanReferences,
+  type TreeView,
+} from 'src/tools/RefactorTool/references/index.js'
 import type { CreatedFile, MoveContext, MovedFile, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 import { applyShims } from 'src/tools/RefactorTool/move/shims/index.js'
 
@@ -106,14 +109,14 @@ function display(path: string, root: string): string {
 }
 
 /**
- * The tree before the move, whichever side of it the disk is on — read
- * through `tree` when one is given (a batch's view), from the disk otherwise.
+ * The tree before the move, whichever side of it the disk is on, read
+ * through `tree`: the disk, or a batch's view of it.
  */
 export function moveContext(
   root: string,
   resolved: ResolvedMove,
   encodingOf: (absPath: string) => string | undefined,
-  tree?: TreeView,
+  tree: TreeView = DISK,
 ): {
   ctx: MoveContext
   physicalPath(identity: string): string
@@ -127,13 +130,6 @@ export function moveContext(
     const abs = isAbsolute(physical) ? physical : `${root}${sep}${physical}`
     return resolved.repair ? (originOf.get(abs) ?? abs) : abs
   }
-  const statOf = (path: string) => {
-    try {
-      return statSync(path)
-    } catch {
-      return null
-    }
-  }
   const ctx: MoveContext = {
     root,
     moves: resolved.files,
@@ -142,26 +138,17 @@ export function moveContext(
     fileExists: path => {
       if (destinationOf.has(path)) return true
       if (originOf.has(path)) return false
-      return tree ? tree.fileExists(path) : statOf(path)?.isFile() === true
+      return tree.fileExists(path)
     },
     dirExists: path => {
       const prefix = `${path}${sep}`
       if (resolved.files.some(file => file.from.startsWith(prefix))) return true
       if (resolved.repair && [...resolved.dirs.values()].includes(path)) return false
-      return tree ? tree.dirExists(path) : statOf(path)?.isDirectory() === true
+      return tree.dirExists(path)
     },
     readConfig: path => {
-      if (tree) {
-        const read = tree.read(physicalPath(path), encodingOf(physicalPath(path)))
-        return read.kind === 'read' ? read.source : null
-      }
-      try {
-        const read = readFileForStaging(physicalPath(path), encodingOf(physicalPath(path)))
-        return read.fileExists ? read.content : null
-      } catch (e) {
-        if (!isENOENT(e)) logError(e)
-        return null
-      }
+      const read = tree.read(physicalPath(path), encodingOf(physicalPath(path)))
+      return read.kind === 'read' ? read.source : null
     },
   }
   return { ctx, physicalPath, identityOf }
@@ -178,6 +165,7 @@ async function planMove(
   request: MoveFilesRequest,
   context: ToolUseContext,
   resolvers: Resolvers,
+  tree: TreeView = DISK,
 ): Promise<MovePlan> {
   const root = refactorRoot()
   const resolved = resolveMoves(entriesOf(request), root)
@@ -190,7 +178,7 @@ async function planMove(
       )
     }
   }
-  const built = moveContext(root, resolved, recordedEncoding(context))
+  const built = moveContext(root, resolved, recordedEncoding(context), tree)
   const { physicalPath, identityOf } = built
   const ctx = request.reexport ? { ...built.ctx, reexport: true } : built.ctx
   const scan = await scanReferences({
@@ -201,6 +189,7 @@ async function planMove(
     ...(request.scope !== undefined && { scope: request.scope }),
     abortSignal: context.abortController.signal,
     encodingOf: recordedEncoding(context),
+    tree,
   })
   const shims = request.reexport ? applyShims(scan, ctx) : null
   const ordered = [...(shims?.edits ?? scan.edits)].sort((a, b) => a.file.localeCompare(b.file) || a.offset - b.offset)
@@ -220,22 +209,6 @@ async function planMove(
     stubs: shims?.stubs ?? [],
     kept: shims?.lines ?? [],
   }
-}
-
-function keptSites(plan: MovePlan, request: MoveFilesRequest): MoveSite[] {
-  if (!request.exclude?.length) return plan.sites
-  if (request.sitesToken !== plan.sitesToken) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${request.sitesToken} is now ${plan.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
-    )
-  }
-  const known = new Set(plan.sites.map(site => site.id))
-  const unknown = request.exclude.filter(id => !known.has(id))
-  if (unknown.length > 0) {
-    throw new Error(`${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`)
-  }
-  const drop = new Set(request.exclude)
-  return plan.sites.filter(site => !drop.has(site.id))
 }
 
 /** One planned file per path: a moved file carries its own edits along. */
@@ -328,17 +301,18 @@ function decideInsideUnits(units: readonly MovedFile[], permissionContext: ToolP
   }
 }
 
-const SEVERITY = { allow: 0, ask: 1, deny: 2 } as const
-
-/** A deny over an ask over an allow. */
-function stricter(a: PermissionDecision, b: PermissionDecision): PermissionDecision {
-  return SEVERITY[b.behavior] > SEVERITY[a.behavior] ? b : a
+/** The files a resolution moves, and how: equal for two resolutions that move the same. */
+function resolutionKey(resolved: ResolvedBatch): string {
+  return JSON.stringify([resolved.files, resolved.units, [...resolved.dirs], resolved.repair, resolved.warnings, resolved.entries])
 }
+
+const keptPlans = new KeptPlans<MovePlan>()
 
 /**
  * The permission decision for a move, over every path it would write — both
  * ends of each moved file, each importer, each created file, and what each
- * unit carries inside. A preview writes nothing and needs none.
+ * unit carries inside. A preview writes nothing and needs none. The plan is
+ * kept for call(), with what it read of the tree and how the moves resolved.
  */
 export async function checkMoveFilesPermissions(
   request: MoveFilesRequest,
@@ -346,16 +320,20 @@ export async function checkMoveFilesPermissions(
   resolvers: Resolvers,
 ): Promise<PermissionDecision> {
   if (request.mode === 'preview') return { behavior: 'allow' }
-  const plan = await planMove(request, context, resolvers)
-  const paths = touchedPaths(plannedFiles(plan, keptSites(plan, request)))
-  const permissionContext = context.getAppState().toolPermissionContext
+  const observed = observedDisk()
+  const plan = await planMove(request, context, resolvers, observed.view)
+  const key = approvalKeyOf(request, plan.root)
+  const paths = touchedPaths(plannedFiles(plan, selectSites(plan.sites, plan.sitesToken, request)))
   // The units' contents are checked apart: the prompt threshold counts what the move writes, not what it carries.
-  const decision = stricter(
-    checkBatchWritePermission(REFACTOR_TOOL_NAME, paths, permissionContext, { confirmThreshold: BATCH_CONFIRM_THRESHOLD }),
-    decideInsideUnits(plan.resolved.repair ? [] : plan.resolved.units, permissionContext),
-  )
-  // Recorded for an ask too: a yes at the prompt reaches call() with this set.
-  if (decision.behavior !== 'deny') recordApproval(approvalKeyOf(request, plan.root), paths)
+  const inside = decideInsideUnits(plan.resolved.repair ? [] : plan.resolved.units, context.getAppState().toolPermissionContext)
+  const decision = decideWrite(key, paths, context, inside)
+  if (decision.behavior !== 'deny') {
+    const resolution = resolutionKey(plan.resolved)
+    keptPlans.keep(key, plan, async abortSignal => {
+      const again = resolveMoves(entriesOf(request), plan.root)
+      return !('error' in again) && resolutionKey(again) === resolution && (await observed.holds(abortSignal))
+    })
+  }
   return decision
 }
 
@@ -383,7 +361,9 @@ export async function runMoveFiles(
   messageId: UUID,
   resolvers: Resolvers,
 ): Promise<{ output: MoveFilesOutput; newMessages: DiagnosticAttachment[] }> {
-  const plan = await planMove(request, context, resolvers)
+  const key = approvalKeyOf(request, refactorRoot())
+  const kept = request.mode === 'preview' ? null : await keptPlans.take(key, context.abortController.signal)
+  const plan = kept ?? (await planMove(request, context, resolvers))
   const moves = plan.resolved.entries
 
   if (request.mode === 'preview') {
@@ -409,26 +389,16 @@ export async function runMoveFiles(
     }
   }
 
-  const sites = keptSites(plan, request)
+  const sites = selectSites(plan.sites, plan.sitesToken, request)
   const files = plannedFiles(plan, sites)
-  // Fail closed: no record means the permission pass did not complete
-  // normally, so there is no approved set to compare against.
-  const unapproved = unapprovedFiles(approvalKeyOf(request, plan.root), touchedPaths(files))
-  if (unapproved === null) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
-    )
-  }
-  if (unapproved.length > 0) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started referring to the moved files after this call was approved (${unapproved
-        .map(path => display(path, plan.root))
-        .join(', ')}). Nothing was written — run the tool again.`,
-    )
-  }
-
-  const staged = stagePlan(files, recordedEncoding(context))
-  const { committed, newMessages } = await commitStaged(staged, context, messageId)
+  const { committed, newMessages } = await commitApproved(
+    key,
+    files,
+    context,
+    messageId,
+    'started referring to the moved files',
+    path => display(path, plan.root),
+  )
   if (!plan.resolved.repair) pruneEmptied(plan.resolved.dirs)
 
   const edits = sites.map(site => site.edit)

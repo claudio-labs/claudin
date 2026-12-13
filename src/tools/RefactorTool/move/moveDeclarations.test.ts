@@ -194,3 +194,31 @@ describe('runMoveDeclarations', () => {
     expect(output.text).toContain('Warnings:\n  re-exported')
   })
 })
+
+describe('the permission pass plans once', () => {
+  async function checkThenCall(between: () => void): Promise<number> {
+    let plans = 0
+    const counting: DeclarationAdapter = { ...fakeAdapter, plan: params => (plans++, fakeAdapter.plan(params)) }
+    const context = makeContext()
+    const request: MoveDeclarationsRequest = { symbols: ['parse'], from: 'src/a.ts', to: 'src/b.ts', reexport: false }
+    await runWithCwdOverride(dir, async () => {
+      await checkMoveDeclarationsPermissions(request, context, [counting])
+      between()
+      await runMoveDeclarations(request, context, randomUUID(), [counting])
+    })
+    return plans
+  }
+
+  test('call() takes the plan while the tree holds, and plans again on an importer edited since', async () => {
+    write('src/a.ts', SOURCE)
+    write('src/use.ts', "import { parse } from './a.js'\n")
+    expect(await checkThenCall(() => {})).toBe(1)
+    expect(read('src/use.ts')).toBe("import { parse } from './b.js'\n")
+
+    rmSync(join(dir, 'src/b.ts'))
+    write('src/a.ts', SOURCE)
+    write('src/use.ts', "import { parse } from './a.js'\n")
+    expect(await checkThenCall(() => writeFileSync(join(dir, 'src/use.ts'), "// edited\nimport { parse } from './a.js'\n"))).toBe(2)
+    expect(read('src/use.ts')).toBe("// edited\nimport { parse } from './b.js'\n")
+  })
+})

@@ -223,3 +223,65 @@ describe('runMoveFiles', () => {
     expect(output.type).toBe('move')
   })
 })
+
+// checkPermissions and call() plan the same input; call() takes the
+// permission pass's plan while the tree answers every question it asked the
+// same way, and plans again the moment one answer differs.
+describe('the permission pass plans once', () => {
+  /** rootPaths, prefixing each rewrite with `prefix.txt` (a config every importer depends on), counting the files resolved. */
+  function prefixed(resolved: string[]): Resolvers {
+    return {
+      path: {
+        searchTerms: rootPaths.path.searchTerms,
+        references(file, ctx) {
+          resolved.push(relative(dir, file.absPath))
+          const prefix = ctx.readConfig(join(ctx.root, 'prefix.txt'))?.trim() ?? ''
+          const { edits, skipped } = rootPaths.path.references(file, ctx)
+          return { edits: edits.map(edit => ({ ...edit, after: `${prefix}${edit.after}` })), skipped }
+        },
+      },
+      names: [],
+    }
+  }
+
+  async function checkThenCall(between: () => void, resolved: string[]) {
+    const context = makeContext()
+    const request = { from: 'src/a/foo.ts', to: 'src/b/foo.ts' }
+    await runWithCwdOverride(dir, () => checkMoveFilesPermissions(request, context, prefixed(resolved)))
+    between()
+    return runWithCwdOverride(dir, () => runMoveFiles(request, context, randomUUID(), prefixed(resolved)))
+  }
+
+  test('an unchanged tree: call() writes the plan already made, resolving nothing again', async () => {
+    write('src/a/foo.ts', 'x\n')
+    write('src/main.ts', "'src/a/foo.ts'\n")
+    write('prefix.txt', './\n')
+    const resolved: string[] = []
+    await checkThenCall(() => {}, resolved)
+    expect(read('src/main.ts')).toBe("'./src/b/foo.ts'\n")
+    expect(resolved.sort()).toEqual(['src/a/foo.ts', 'src/main.ts'])
+  })
+
+  test('a config the plan read changed since: call() plans again', async () => {
+    write('src/a/foo.ts', 'x\n')
+    write('src/main.ts', "'src/a/foo.ts'\n")
+    write('prefix.txt', './\n')
+    const resolved: string[] = []
+    await checkThenCall(() => writeFileSync(join(dir, 'prefix.txt'), '@/\n'), resolved)
+    expect(read('src/main.ts')).toBe("'@/src/b/foo.ts'\n")
+    expect(resolved.length).toBe(4)
+  })
+
+  test('a file added to a moved directory since: refused as unapproved, not left behind', async () => {
+    write('src/a/foo.ts', 'x\n')
+    write('src/main.ts', "'src/a/foo.ts'\n")
+    const context = makeContext()
+    const request = { from: 'src/a', to: 'src/b' }
+    await runWithCwdOverride(dir, () => checkMoveFilesPermissions(request, context, rootPaths))
+    write('src/a/late.ts', 'y\n')
+    await expect(runWithCwdOverride(dir, () => runMoveFiles(request, context, randomUUID(), rootPaths))).rejects.toThrow(
+      'after this call was approved (src/a/late.ts, src/b/late.ts)',
+    )
+    expect(read('src/a/foo.ts')).toBe('x\n')
+  })
+})

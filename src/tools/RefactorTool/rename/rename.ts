@@ -11,12 +11,8 @@ import type { StructuredPatchHunk } from 'diff'
 
 import type { ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
 import { refactorRoot } from 'src/tools/RefactorTool/move/files.js'
-import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
-import {
-  BATCH_CONFIRM_THRESHOLD,
-  type DiagnosticAttachment,
-} from 'src/tools/shared/stagedWrite/stagedWrite.js'
+import type { DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import {
   type FindSitesResult,
   findSites,
@@ -29,12 +25,11 @@ import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { renderPreview } from 'src/tools/RefactorTool/rename/renderPreview.js'
 import {
   approvalKey as planApprovalKey,
-  commitStaged,
+  commitApproved,
+  decideWrite,
   type PlannedFile,
-  recordApproval,
   recordedEncoding,
-  stagePlan,
-  unapprovedFiles,
+  selectSites,
 } from 'src/tools/RefactorTool/plan.js'
 
 export type RenamePair = { symbol: string; replacement: string }
@@ -238,19 +233,8 @@ export async function checkRenamePermissions(
   // The whole project, not the directory a Bash `cd` left the shell in.
   const cwd = refactorRoot()
   const { found } = await discover(input, context, cwd)
-  const paths = filterExcluded(found.sites, input).map(s => s.absPath)
-  const unique = [...new Set(paths)]
-
-  const decision = checkBatchWritePermission(
-    REFACTOR_TOOL_NAME,
-    unique,
-    context.getAppState().toolPermissionContext,
-    { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
-  )
-
-  // Recorded for an ask too: a yes at the prompt reaches call() with this very
-  // set, and a no never does (the TTL reaps it).
-  if (decision.behavior !== 'deny') recordApproval(approvalKey(input, cwd), unique)
+  const paths = [...new Set(selectSites(found.sites, found.sitesToken, input).map(s => s.absPath))]
+  const decision = decideWrite(approvalKey(input, cwd), paths, context)
   if (decision.behavior === 'allow') {
     // checkBatchWritePermission validates a synthetic per-path input, so its
     // `allow` carries `updatedInput: {}` — the harness applies that verbatim and
@@ -258,12 +242,6 @@ export async function checkRenamePermissions(
     return { ...decision, updatedInput: input }
   }
   return decision
-}
-
-function filterExcluded(sites: RenameSite[], input: RenameInput): RenameSite[] {
-  if (!input.exclude?.length) return sites
-  const drop = new Set(input.exclude)
-  return sites.filter(s => !drop.has(s.id))
 }
 
 export async function runRename(
@@ -288,22 +266,7 @@ export async function runRename(
     }
   }
 
-  if (input.exclude?.length) {
-    if (input.sitesToken !== found.sitesToken) {
-      throw new Error(
-        `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${input.sitesToken} is now ${found.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
-      )
-    }
-    const known = new Set(found.sites.map(s => s.id))
-    const unknown = input.exclude.filter(id => !known.has(id))
-    if (unknown.length > 0) {
-      throw new Error(
-        `${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`,
-      )
-    }
-  }
-
-  const sites = filterExcluded(found.sites, input)
+  const sites = selectSites(found.sites, found.sitesToken, input)
   const excluded = found.sites.length - sites.length
 
   if (sites.length === 0) {
@@ -332,24 +295,6 @@ export async function runRename(
     else byFile.set(site.absPath, [site])
   }
 
-  // Fail closed. A missing entry means the permission pass did not complete
-  // normally — it threw (the harness catches and falls back to passthrough),
-  // or the TTL lapsed while the prompt sat open — so there is no approved file
-  // set to compare against and nothing here is safe to write.
-  const unapproved = unapprovedFiles(approvalKey(input, cwd), byFile.keys())
-  if (unapproved === null) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
-    )
-  }
-  if (unapproved.length > 0) {
-    throw new Error(
-      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started matching ${pairs.map(pair => `"${pair.symbol}"`).join(', ')} after this call was approved (${unapproved.join(
-        ', ',
-      )}). Nothing was written — run the tool again.`,
-    )
-  }
-
   // Discovery and staging read through the same LF-normalizing reader, so the
   // offsets stay valid; plan.ts stages every file before writing any.
   const plan: PlannedFile[] = [...byFile].map(([absPath, fileSites]) => ({
@@ -360,8 +305,15 @@ export async function runRename(
       return { offset: site.offset, before: pair.symbol, after: pair.replacement }
     }),
   }))
-  const staged = stagePlan(plan, recordedEncoding(context))
-  const fileResults: RenameFileResult[] = staged.map((change, i) => {
+  const { committed, newMessages } = await commitApproved(
+    approvalKey(input, cwd),
+    plan,
+    context,
+    messageId,
+    `started matching ${pairs.map(pair => `"${pair.symbol}"`).join(', ')}`,
+    path => path,
+  )
+  const fileResults: RenameFileResult[] = committed.map((change, i) => {
     const fileSites = byFile.get(plan[i]!.absPath)!
     return {
       relPath: fileSites[0]!.relPath,
@@ -372,7 +324,6 @@ export async function runRename(
       deletions: change.deletions,
     }
   })
-  const { newMessages } = await commitStaged(staged, context, messageId)
 
   return {
     output: {

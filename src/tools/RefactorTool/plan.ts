@@ -1,13 +1,18 @@
 // The one write path of every Refactor operation. An engine (rename, a file
 // move, a declaration move) decides WHAT changes — a list of planned files,
 // each a move, an update or an add with its edits — and this module does the
-// rest the same way for all of them:
+// rest the same way for all of them, in the order a call runs:
 //
-//   - the approval record: the file set each permission decision was taken
-//     over, checked again in call() so a file that started matching in
-//     between is refused instead of written unapproved;
-//   - staging every file in memory first, so a failure writes nothing;
-//   - the atomic commit with rollback (stagedWrite), which also moves the
+//   - selectSites: the sites a call writes, `exclude` and its sitesToken
+//     checked against the plan;
+//   - decideWrite: the permission decision over every path the plan touches,
+//     and the approval record of that set;
+//   - KeptPlans: the permission pass's plan, which call() takes while the
+//     tree still answers as it did, instead of planning again;
+//   - commitApproved: the approval record checked again, so a file that
+//     started matching in between is refused instead of written unapproved;
+//     then every file staged in memory first, so a failure writes nothing, and
+//     the atomic commit with rollback (stagedWrite), which also moves the
 //     read-state, the file history and the LSP documents.
 //
 // Free of any `ink`/UI import so it stays unit-testable under `bun test`.
@@ -16,7 +21,10 @@ import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
+import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
+import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import {
+  BATCH_CONFIRM_THRESHOLD,
   commitStagedChanges,
   type DiagnosticAttachment,
   readFileForStaging,
@@ -106,6 +114,113 @@ export function unapprovedFiles(key: string, files: Iterable<string>): string[] 
   const approval = approvedFiles.get(key)
   if (!approval) return null
   return [...files].filter(path => !approval.files.has(path))
+}
+
+// ---------------------------------------------------------------------------
+// A call's lifecycle: the sites, the decision, the plan kept, the commit
+// ---------------------------------------------------------------------------
+
+/**
+ * The sites a call writes: every one, or all but `exclude` — ids a preview
+ * numbered, which hold only while the plan gives the same sites (`token`).
+ */
+export function selectSites<S extends { id: string }>(
+  sites: readonly S[],
+  token: string,
+  request: { exclude?: readonly string[]; sitesToken?: string },
+): S[] {
+  if (!request.exclude?.length) return [...sites]
+  if (request.sitesToken !== token) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${request.sitesToken} is now ${token}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
+    )
+  }
+  const known = new Set(sites.map(site => site.id))
+  const unknown = request.exclude.filter(id => !known.has(id))
+  if (unknown.length > 0) throw new Error(`${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`)
+  const drop = new Set(request.exclude)
+  return sites.filter(site => !drop.has(site.id))
+}
+
+const SEVERITY = { allow: 0, ask: 1, deny: 2 } as const
+
+/**
+ * The decision for writing `paths` — one prompt for the whole batch — or the
+ * engine's own one (`also`) when stricter. Unless a deny, the set is recorded
+ * under `key`, for an ask too: a yes at the prompt reaches call() with it.
+ */
+export function decideWrite(
+  key: string,
+  paths: readonly string[],
+  context: ToolUseContext,
+  also?: PermissionDecision,
+): PermissionDecision {
+  const batch = checkBatchWritePermission(REFACTOR_TOOL_NAME, paths, context.getAppState().toolPermissionContext, {
+    confirmThreshold: BATCH_CONFIRM_THRESHOLD,
+  })
+  const decision = also !== undefined && SEVERITY[also.behavior] > SEVERITY[batch.behavior] ? also : batch
+  if (decision.behavior !== 'deny') recordApproval(key, paths)
+  return decision
+}
+
+/**
+ * Plans the permission pass made, for call() to take instead of planning the
+ * same input again: planning is a call's whole cost (moving one file here
+ * reads and resolves 2,911 candidates, 2.7 s). A plan is taken once, within
+ * the approval TTL, and only while `holds` says the tree still answers every
+ * question the plan asked of it the same way.
+ */
+export class KeptPlans<P> {
+  private readonly plans = new Map<string, { plan: P; holds: (abortSignal: AbortSignal) => Promise<boolean>; at: number }>()
+
+  /** Each kept plan holds the texts it read; a few are enough for the calls in flight. */
+  private static readonly MAX = 4
+
+  keep(key: string, plan: P, holds: (abortSignal: AbortSignal) => Promise<boolean>): void {
+    this.plans.delete(key)
+    this.plans.set(key, { plan, holds, at: Date.now() })
+    for (const oldest of this.plans.keys()) {
+      if (this.plans.size <= KeptPlans.MAX) break
+      this.plans.delete(oldest)
+    }
+  }
+
+  async take(key: string, abortSignal: AbortSignal): Promise<P | null> {
+    const kept = this.plans.get(key)
+    this.plans.delete(key)
+    if (!kept || Date.now() - kept.at > APPROVAL_TTL_MS) return null
+    return (await kept.holds(abortSignal)) ? kept.plan : null
+  }
+}
+
+/**
+ * Writes `files` when every path they touch was approved under `key`, staged
+ * whole first and committed atomically. `drifted` says what a file outside
+ * the approved set started doing ("started matching …"), `show` names it.
+ */
+export async function commitApproved(
+  key: string,
+  files: readonly PlannedFile[],
+  context: ToolUseContext,
+  messageId: UUID,
+  drifted: string,
+  show: (path: string) => string,
+): Promise<{ committed: StagedChange[]; newMessages: DiagnosticAttachment[] }> {
+  // Fail closed: no record means the permission pass did not complete
+  // normally — it threw, or the TTL lapsed while the prompt sat open — so
+  // there is no approved set to compare against.
+  const unapproved = unapprovedFiles(key, touchedPaths(files))
+  if (unapproved === null) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
+    )
+  }
+  if (unapproved.length > 0) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) ${drifted} after this call was approved (${unapproved.map(show).join(', ')}). Nothing was written — run the tool again.`,
+    )
+  }
+  return commitStaged(stagePlan(files, recordedEncoding(context)), context, messageId)
 }
 
 // ---------------------------------------------------------------------------

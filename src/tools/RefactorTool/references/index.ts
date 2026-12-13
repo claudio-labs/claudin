@@ -134,6 +134,8 @@ export type TreeView = {
   list(dir: string): string[]
   /** The files whose text here is not the disk's: created or rewritten by an earlier entry. */
   written(): readonly string[]
+  /** The files on disk holding a term, as filesMentioning finds them; `written()` is apart. */
+  search(terms: readonly string[], params: SearchParams): Promise<string[]>
 }
 
 function statKind(path: string): 'file' | 'dir' | null {
@@ -161,6 +163,66 @@ export const DISK: TreeView = {
     }
   },
   written: () => [],
+  search: filesMentioning,
+}
+
+/** A file's `mtime:size:inode`, taken before it is read; `-` when it is not there. */
+function stampOf(path: string): string {
+  try {
+    const stat = statSync(path)
+    return `${stat.mtimeMs}:${stat.size}:${stat.ino}`
+  } catch {
+    return '-'
+  }
+}
+
+/**
+ * The disk, with every answer it gives recorded, and whether it still gives
+ * them all — what lets call() take the permission pass's plan (plan.ts)
+ * instead of reading and resolving the same files again. A read is stamped
+ * before it is taken, so a write landing while the plan runs reads as a change.
+ */
+export function observedDisk(): { view: TreeView; holds(abortSignal: AbortSignal): Promise<boolean> } {
+  const stamps = new Map<string, string>()
+  const kinds = new Map<string, 'file' | 'dir' | null>()
+  const listings = new Map<string, string>()
+  const searches: Array<{ terms: readonly string[]; params: SearchParams; found: string }> = []
+  const kindOf = (path: string): 'file' | 'dir' | null => {
+    const kind = statKind(path)
+    if (!kinds.has(path)) kinds.set(path, kind)
+    return kind
+  }
+  const foundKey = (found: readonly string[]): string => [...found].sort().join('\u0000')
+  return {
+    view: {
+      read: (absPath, encoding) => {
+        if (!stamps.has(absPath)) stamps.set(absPath, stampOf(absPath))
+        return DISK.read(absPath, encoding)
+      },
+      fileExists: path => kindOf(path) === 'file',
+      dirExists: path => kindOf(path) === 'dir',
+      list: dir => {
+        const names = DISK.list(dir)
+        if (!listings.has(dir)) listings.set(dir, names.join('\u0000'))
+        return names
+      },
+      written: () => [],
+      search: async (terms, params) => {
+        const found = await DISK.search(terms, params)
+        searches.push({ terms, params, found: foundKey(found) })
+        return found
+      },
+    },
+    async holds(abortSignal) {
+      for (const [path, stamp] of stamps) if (stampOf(path) !== stamp) return false
+      for (const [path, kind] of kinds) if (statKind(path) !== kind) return false
+      for (const [dir, names] of listings) if (DISK.list(dir).join('\u0000') !== names) return false
+      for (const { terms, params, found } of searches) {
+        if (foundKey(await DISK.search(terms, { ...params, abortSignal })) !== found) return false
+      }
+      return true
+    },
+  }
 }
 
 /** `base`'s files in `dir`, and those of `written` directly in it. */
@@ -237,12 +299,12 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
 
   // The moved files are always read: their own relative references move with them.
   const identities = new Set(ctx.moves.map(move => move.from))
+  const tree = params.tree ?? DISK
   const search = { root: ctx.root, abortSignal: params.abortSignal, ...(params.scope !== undefined && { scope: params.scope }) }
-  const mentioning = await Promise.all([filesMentioning(words, { ...search, wholeWord: true }), filesMentioning(fixed, search)])
+  const mentioning = await Promise.all([tree.search(words, { ...search, wholeWord: true }), tree.search(fixed, search)])
   for (const physical of mentioning.flat()) {
     identities.add(params.identityOf(physical))
   }
-  const tree = params.tree ?? DISK
   for (const written of tree.written()) identities.add(written)
 
   const found: ReferenceEdit[] = []

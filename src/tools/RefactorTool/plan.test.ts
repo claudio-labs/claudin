@@ -12,8 +12,10 @@ import {
   approvalKey,
   commitStaged,
   fileChangeOf,
+  KeptPlans,
   type PlannedFile,
   recordApproval,
+  selectSites,
   stagePlan,
   touchedPaths,
   unapprovedFiles,
@@ -119,6 +121,43 @@ describe('approval record', () => {
   test('the key separates inputs and working directories', () => {
     expect(approvalKey(['a', 'b'], '/one')).not.toBe(approvalKey(['a', 'b'], '/two'))
     expect(approvalKey(['ab', ''], '/one')).not.toBe(approvalKey(['a', 'b'], '/one'))
+  })
+})
+
+describe('a kept plan', () => {
+  const holds = (answer: boolean) => async () => answer
+  const signal = new AbortController().signal
+
+  test('is taken once, under its key, while the tree holds', async () => {
+    const kept = new KeptPlans<string>()
+    kept.keep('k', 'plan', holds(true))
+    expect(await kept.take('other', signal)).toBeNull()
+    expect(await kept.take('k', signal)).toBe('plan')
+    expect(await kept.take('k', signal)).toBeNull()
+  })
+
+  test('is dropped when the tree no longer answers as it did', async () => {
+    const kept = new KeptPlans<string>()
+    kept.keep('k', 'plan', holds(false))
+    expect(await kept.take('k', signal)).toBeNull()
+  })
+
+  test('only the last few are kept', async () => {
+    const kept = new KeptPlans<number>()
+    for (let i = 0; i < 6; i++) kept.keep(`k${i}`, i, holds(true))
+    expect(await kept.take('k0', signal)).toBeNull()
+    expect(await kept.take('k5', signal)).toBe(5)
+  })
+})
+
+describe('selectSites', () => {
+  const sites = [{ id: 's01' }, { id: 's02' }]
+
+  test('every site, or all but the excluded ones of the same plan', () => {
+    expect(selectSites(sites, 't', {})).toEqual(sites)
+    expect(selectSites(sites, 't', { exclude: ['s01'], sitesToken: 't' })).toEqual([{ id: 's02' }])
+    expect(() => selectSites(sites, 't', { exclude: ['s01'], sitesToken: 'old' })).toThrow('sitesToken old is now t')
+    expect(() => selectSites(sites, 't', { exclude: ['s09'], sitesToken: 't' })).toThrow('no such site id: s09')
   })
 })
 

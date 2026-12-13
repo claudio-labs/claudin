@@ -7,6 +7,7 @@ import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import {
   MAX_REFERENCES,
   mergeEdits,
+  observedDisk,
   type PathResolver,
   scanReferences,
 } from 'src/tools/RefactorTool/references/index.js'
@@ -145,5 +146,53 @@ describe('mergeEdits', () => {
     const { edits, skipped } = mergeEdits([edit(4, 'old', 'new'), edit(4, '', 'import a\n'), edit(4, '', 'import b\n')])
     expect(edits.map(e => e.after)).toEqual(['import a\n', 'import b\n', 'new'])
     expect(skipped).toEqual([])
+  })
+})
+
+// What lets call() take the permission pass's plan: every answer the disk
+// gave it, asked again.
+describe('observedDisk', () => {
+  const signal = new AbortController().signal
+
+  test('holds while nothing it was asked about changed, whatever else did', async () => {
+    const a = write('a.ts', 'OLD\n')
+    const observed = observedDisk()
+    observed.view.read(a, undefined)
+    observed.view.fileExists(join(dir, 'b.ts'))
+    observed.view.list(dir)
+    await observed.view.search(['OLD'], { root: dir, abortSignal: signal })
+    mkdirSync(join(dir, 'unrelated'))
+    expect(await observed.holds(signal)).toBe(true)
+  })
+
+  test('a file it read, rewritten', async () => {
+    const a = write('a.ts', 'OLD\n')
+    const observed = observedDisk()
+    observed.view.read(a, undefined)
+    writeFileSync(a, 'OLD, edited\n')
+    expect(await observed.holds(signal)).toBe(false)
+  })
+
+  test('a file it found missing, created', async () => {
+    const observed = observedDisk()
+    observed.view.fileExists(join(dir, 'b.ts'))
+    write('b.ts', '')
+    expect(await observed.holds(signal)).toBe(false)
+  })
+
+  test('a directory it listed, with a new file', async () => {
+    write('a.ts', '')
+    const observed = observedDisk()
+    observed.view.list(dir)
+    write('b.ts', '')
+    expect(await observed.holds(signal)).toBe(false)
+  })
+
+  test('a search that finds one more file', async () => {
+    write('a.ts', 'OLD\n')
+    const observed = observedDisk()
+    await observed.view.search(['OLD'], { root: dir, abortSignal: signal })
+    write('b.md', 'see OLD\n')
+    expect(await observed.holds(signal)).toBe(false)
   })
 })
