@@ -34,7 +34,7 @@ import { LSP_TOOL_NAME } from 'src/tools/LSPTool/prompt.js'
 import { MONITOR_TOOL_NAME } from 'src/tools/MonitorTool/toolName.js'
 import { NOTEBOOK_EDIT_TOOL_NAME } from 'src/tools/NotebookEditTool/constants.js'
 import { POWERSHELL_TOOL_NAME } from 'src/tools/PowerShellTool/toolName.js'
-import { RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { LEGACY_RENAME_TOOL_NAME, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { RUN_TESTS_TOOL_NAME } from 'src/tools/RunTestsTool/prompt.js'
 import { SEND_MESSAGE_TOOL_NAME } from 'src/tools/SendMessageTool/constants.js'
 import { SKILL_TOOL_NAME } from 'src/tools/SkillTool/constants.js'
@@ -130,6 +130,7 @@ const updatingTasks: Activity = { verb: 'Updating', object: () => 'tasks' }
 const waiting: Activity = { verb: 'Waiting' }
 const planning: Activity = { verb: 'Planning' }
 const workflow: Activity = { verb: 'Running', object: () => 'workflow' }
+const refactoring: Activity = { verb: 'Renaming', object: i => text(i.symbol) }
 
 const ACTIVITIES: Record<string, Activity> = {
   [FILE_READ_TOOL_NAME]: reading,
@@ -171,7 +172,8 @@ const ACTIVITIES: Record<string, Activity> = {
   [ENTER_PLAN_MODE_TOOL_NAME]: planning,
   [EXIT_PLAN_MODE_TOOL_NAME]: planning,
   [LSP_TOOL_NAME]: { verb: 'Querying', object: () => 'LSP' },
-  [RENAME_TOOL_NAME]: { verb: 'Renaming', object: i => text(i.symbol) },
+  [REFACTOR_TOOL_NAME]: refactoring,
+  [LEGACY_RENAME_TOOL_NAME]: refactoring,
   [TOOL_SEARCH_TOOL_NAME]: { verb: 'Loading', object: () => 'tools' },
   [WORKFLOW_RUN_TOOL_NAME]: workflow,
   [LIST_WORKFLOWS_TOOL_NAME]: workflow,

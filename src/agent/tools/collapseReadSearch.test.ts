@@ -355,21 +355,21 @@ describe('write collapse', () => {
     ])
   })
 
-  test('Rename preview keeps its own block, apply collapses', () => {
+  test('Refactor preview keeps its own block, apply collapses', () => {
     const preview = collapse([
-      toolUse('n1', 'Rename', { symbol: 'a', replacement: 'b', mode: 'preview' }),
+      toolUse('n1', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'preview' }),
       toolResult('n1', { type: 'preview', siteCount: 3, fileCount: 2 }),
     ])
     expect(preview.map(m => m.type)).toEqual(['assistant', 'user'])
 
     const group = onlyGroup([
-      toolUse('n2', 'Rename', { symbol: 'a', replacement: 'b', mode: 'apply' }),
+      toolUse('n2', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
       toolResult('n2', {
         type: 'apply',
         files: [{ absPath: '/repo/x.ts', additions: 3, deletions: 3 }],
       }),
     ])
-    // 'S', not 'R': Rename rewrites a symbol inside files that keep their path,
+    // 'S', not 'R': a rename rewrites a symbol inside files that keep their path,
     // so the summary says "renamed" while the ⎿ row still reads as a modify.
     expect(group.writeFileStats).toEqual([
       { path: '/repo/x.ts', kind: 'S', additions: 3, deletions: 3 },
@@ -577,9 +577,9 @@ describe('the ⎿ line follows the latest operation', () => {
   })
 
   test('a write the input cannot name gets the line from its result', () => {
-    // Rename lists its files only in the result.
+    // A rename lists its files only in the result.
     const group = onlyGroup([
-      toolUse('n1', 'Rename', { symbol: 'a', replacement: 'b', mode: 'apply' }),
+      toolUse('n1', 'Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
       toolResult('n1', {
         type: 'apply',
         files: [
@@ -983,12 +983,12 @@ describe('summarizeRecentActivities — write counting', () => {
   })
 
   test('a write whose files are unknowable still counts as one', () => {
-    // Rename carries the symbol, not the files — they arrive with the result,
+    // A rename carries the symbol, not the files — they arrive with the result,
     // which this side never sees. Counting zero would erase it from the line.
     expect(
       summarizeRecentActivities([
         { toolName: 'Read', input: {}, isRead: true },
-        write('Rename', { symbol: 'a', replacement: 'b', mode: 'apply' }),
+        write('Refactor', { symbol: 'a', replacement: 'b', mode: 'apply' }),
       ]),
     ).toBe('Editing 1 file, reading 1 file…')
   })

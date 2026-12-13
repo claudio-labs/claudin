@@ -44,20 +44,20 @@ async function mount(initialTools: string[]) {
 }
 
 test('checks the tools that collapse today, one row per edit tool', async () => {
-  const picker = await mount(['Edit', 'Rename'])
+  const picker = await mount(['Edit', 'Refactor'])
   try {
     const frame = picker.frame()
     expect(frame).toContain('[✔] Edit')
     expect(frame).toContain('[ ] Write')
     expect(frame).toContain('[ ] Patch')
-    expect(frame).toContain('[✔] Rename')
+    expect(frame).toContain('[✔] Refactor')
   } finally {
     await picker.cleanup()
   }
 })
 
 test('Space toggles the focused tool and Enter saves in list order', async () => {
-  const picker = await mount(['Rename'])
+  const picker = await mount(['Refactor'])
   try {
     await picker.press(SPACE) // Edit on
     await picker.press(DOWN)
@@ -65,7 +65,7 @@ test('Space toggles the focused tool and Enter saves in list order', async () =>
     await picker.press(SPACE) // Patch on
     expect(picker.frame()).toContain('[✔] Patch')
     await picker.press(ENTER)
-    expect(picker.completed).toEqual([['Edit', 'Patch', 'Rename']])
+    expect(picker.completed).toEqual([['Edit', 'Patch', 'Refactor']])
   } finally {
     await picker.cleanup()
   }

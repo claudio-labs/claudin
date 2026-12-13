@@ -1024,7 +1024,8 @@ export function overview(calls: Call[]) {
     subCalls: calls.filter(c => c.sub).length,
     byTool: [...byTool.entries()].sort((a, b) => b[1].chars - a[1].chars),
     symbolTools: {
-      Rename: byTool.get('Rename')?.n ?? 0,
+      // `Rename` until 2026-12-12, `Refactor` after: count both.
+      Refactor: (byTool.get('Refactor')?.n ?? 0) + (byTool.get('Rename')?.n ?? 0),
       LSP: byTool.get('LSP')?.n ?? 0,
     },
   }
@@ -1298,7 +1299,7 @@ export function printSymbols(o: ReturnType<typeof overview>, g: ReturnType<typeo
   const readSymbol = r.byShape.find(s => s.shape === 'symbol')?.n ?? 0
   const readOutline = r.byShape.find(s => s.shape === 'outline')?.n ?? 0
   console.log(
-    `  Read outline (explicit)=${readOutline}  Read auto-outline=${r.autoPivots}  Read symbol=${readSymbol}  Grep symbols (explicit)=${g.explicitSymbols}  Grep auto-pivot=${g.autoPivot}  Rename=${o.symbolTools.Rename}  LSP=${o.symbolTools.LSP}`,
+    `  Read outline (explicit)=${readOutline}  Read auto-outline=${r.autoPivots}  Read symbol=${readSymbol}  Grep symbols (explicit)=${g.explicitSymbols}  Grep auto-pivot=${g.autoPivot}  Refactor=${o.symbolTools.Refactor}  LSP=${o.symbolTools.LSP}`,
   )
 }
 

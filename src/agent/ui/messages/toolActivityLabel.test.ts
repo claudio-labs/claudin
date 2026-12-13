@@ -91,6 +91,7 @@ describe('describeToolCall — what one call is doing, in three words at most', 
     expect(call('ExitPlanMode')).toBe('Planning')
     expect(call('LSP')).toBe('Querying LSP')
     expect(call('Rename', { symbol: 'getTaskIcon' })).toBe('Renaming getTaskIcon')
+    expect(call('Refactor', { symbol: 'getTaskIcon' })).toBe('Renaming getTaskIcon')
     expect(call('ToolSearch')).toBe('Loading tools')
     for (const name of ['Workflow', 'ListWorkflows', 'WorkflowStatus']) expect(call(name)).toBe('Running workflow')
   })

@@ -9,7 +9,7 @@ import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { DESCRIPTION } from 'src/tools/RefactorTool/prompt.js'
-import { RefactorTool as RenameTool } from 'src/tools/RefactorTool/RefactorTool.js'
+import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
 import { type RenameOutput, summarizeRename } from 'src/tools/RefactorTool/rename/rename.js'
 
 // The tool definition around rename.ts: what the harness reads off it (name,
@@ -52,30 +52,31 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-describe('RenameTool definition', () => {
-  test('is the deferred Rename tool with a search hint', () => {
-    expect(RenameTool.name).toBe('Rename')
-    expect(RenameTool.shouldDefer).toBe(true)
-    expect(RenameTool.searchHint).toBe('rename identifier symbol across files codemod')
-    expect(RenameTool.maxResultSizeChars).toBe(60_000)
+describe('RefactorTool definition', () => {
+  test('is the deferred Refactor tool, still answering to Rename', () => {
+    expect(RefactorTool.name).toBe('Refactor')
+    expect(RefactorTool.aliases).toEqual(['Rename'])
+    expect(RefactorTool.shouldDefer).toBe(true)
+    expect(RefactorTool.searchHint).toBe('rename identifier symbol across files codemod')
+    expect(RefactorTool.maxResultSizeChars).toBe(60_000)
   })
 
   test('describes itself in one line and prompts with the full text', async () => {
-    expect(await RenameTool.description()).toBe(
+    expect(await RefactorTool.description()).toBe(
       'Rename an identifier across the project, whole-word and skipping strings/comments.',
     )
-    expect(RenameTool.getActivityDescription?.()).toBe('Renaming')
-    expect(await RenameTool.prompt()).toBe(DESCRIPTION)
+    expect(RefactorTool.getActivityDescription?.()).toBe('Renaming')
+    expect(await RefactorTool.prompt()).toBe(DESCRIPTION)
   })
 
   test('writes, one call at a time', () => {
-    expect(RenameTool.isEnabled()).toBe(true)
-    expect(RenameTool.isReadOnly()).toBe(false)
-    expect(RenameTool.isConcurrencySafe()).toBe(false)
+    expect(RefactorTool.isEnabled()).toBe(true)
+    expect(RefactorTool.isReadOnly()).toBe(false)
+    expect(RefactorTool.isConcurrencySafe()).toBe(false)
   })
 
   test('the schema takes the six fields and nothing else', () => {
-    const schema = RenameTool.inputSchema
+    const schema = RefactorTool.inputSchema
     expect(
       schema.safeParse({
         symbol: 'a',
@@ -92,20 +93,20 @@ describe('RenameTool definition', () => {
   })
 
   test('the auto-mode classifier sees the rename as old -> new', () => {
-    expect(RenameTool.toAutoClassifierInput({ symbol: 'cfg', replacement: 'config' })).toBe('cfg -> config')
+    expect(RefactorTool.toAutoClassifierInput({ symbol: 'cfg', replacement: 'config' })).toBe('cfg -> config')
   })
 
   test('validateInput refuses what is not an identifier', async () => {
-    const result = await RenameTool.validateInput?.({ symbol: 'a.b', replacement: 'c' })
+    const result = await RefactorTool.validateInput?.({ symbol: 'a.b', replacement: 'c' })
     expect(result?.result).toBe(false)
-    expect(await RenameTool.validateInput?.({ symbol: 'a', replacement: 'c' })).toEqual({
+    expect(await RefactorTool.validateInput?.({ symbol: 'a', replacement: 'c' })).toEqual({
       result: true,
     })
   })
 
   test('a preview needs no permission and keeps its input', async () => {
     const input = { symbol: 'a', replacement: 'b', mode: 'preview' as const }
-    expect(await RenameTool.checkPermissions(input, makeContext())).toEqual({
+    expect(await RefactorTool.checkPermissions(input, makeContext())).toEqual({
       behavior: 'allow',
       updatedInput: input,
     })
@@ -117,17 +118,17 @@ describe('RenameTool definition', () => {
     const input = { symbol: 'cfg', replacement: 'config' }
 
     const result = await runWithCwdOverride(dir, async () => {
-      const decision = await RenameTool.checkPermissions(input, ctx)
+      const decision = await RefactorTool.checkPermissions(input, ctx)
       expect(decision.behavior).toBe('allow')
       expect(decision.behavior === 'allow' && decision.updatedInput).toEqual(input)
-      return RenameTool.call(input, ctx, (() => {}) as never, { uuid: randomUUID() } as never)
+      return RefactorTool.call(input, ctx, (() => {}) as never, { uuid: randomUUID() } as never)
     })
 
     expect(readFileSync(file, 'utf8')).toBe('export const config = 1\nexport const two = config + 1\n')
     const output = result.data as RenameOutput
     expect(output.type).toBe('apply')
     expect(output.type === 'apply' && output.siteCount).toBe(2)
-    expect(RenameTool.mapToolResultToToolResultBlockParam(output, 'tool-1')).toEqual({
+    expect(RefactorTool.mapToolResultToToolResultBlockParam(output, 'tool-1')).toEqual({
       tool_use_id: 'tool-1',
       type: 'tool_result',
       content: summarizeRename(output),
@@ -135,7 +136,7 @@ describe('RenameTool definition', () => {
   })
 
   test('the tool-use line names the rename, its scope and a preview', () => {
-    const render = RenameTool.renderToolUseMessage as (input: Record<string, unknown>) => string
+    const render = RefactorTool.renderToolUseMessage as (input: Record<string, unknown>) => string
     expect(render({ symbol: 'a', replacement: 'b' })).toBe('a → b')
     expect(render({ symbol: 'a', replacement: 'b', scope: 'src/**', mode: 'preview' })).toBe(
       'a → b in src/** (preview)',

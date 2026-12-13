@@ -1577,7 +1577,7 @@ type Metrics = {
 
 /** `apply_patch` is the patch tool's wire name before 2026-09-24; replays span both. */
 const PATCH_TOOLS = new Set(['apply_patch', 'Patch'])
-const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', ...PATCH_TOOLS, 'NotebookEdit', 'Rename'])
+const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', ...PATCH_TOOLS, 'NotebookEdit', 'Rename', 'Refactor'])
 /** A read-gate refusal that carried the lines it refused over (servedRegion.ts). */
 const SERVED_REFUSAL_RE = /now count as read/
 /** The patch tool's reference to the patch refused one call earlier (patchFormat.ts). */

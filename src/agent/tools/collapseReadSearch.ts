@@ -15,7 +15,7 @@ import {
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
-import { RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { getReplPrimitiveTools } from 'src/tools/REPLTool/primitiveTools.js'
 import {
   type BranchAction,
@@ -288,7 +288,7 @@ function getWriteTargets(
     }
     case APPLY_PATCH_TOOL_NAME:
       return getApplyPatchTargets(toolInput)
-    case RENAME_TOOL_NAME: {
+    case REFACTOR_TOOL_NAME: {
       const mode = (toolInput as { mode?: string } | undefined)?.mode
       if (mode === 'preview') {
         return null
@@ -1040,7 +1040,7 @@ function applyWriteResult(
       }
       break
     }
-    case RENAME_TOOL_NAME: {
+    case REFACTOR_TOOL_NAME: {
       const out = result as {
         type?: string
         files?: { absPath?: string; additions?: number; deletions?: number }[]

@@ -5,6 +5,10 @@ import {
 } from 'src/tools/ApplyPatchTool/prompt.js'
 import { TASK_OUTPUT_TOOL_NAME } from 'src/tools/TaskOutputTool/constants.js'
 import { TASK_STOP_TOOL_NAME } from 'src/tools/TaskStopTool/prompt.js'
+import {
+  LEGACY_RENAME_TOOL_NAME,
+  REFACTOR_TOOL_NAME,
+} from 'src/tools/RefactorTool/prompt.js'
 import type { PermissionRuleValue } from 'src/permissions/PermissionRule.js'
 
 // Maps legacy tool names to their current canonical names.
@@ -16,6 +20,7 @@ const LEGACY_TOOL_NAME_ALIASES: Record<string, string> = {
   AgentOutputTool: TASK_OUTPUT_TOOL_NAME,
   BashOutputTool: TASK_OUTPUT_TOOL_NAME,
   [LEGACY_APPLY_PATCH_TOOL_NAME]: APPLY_PATCH_TOOL_NAME,
+  [LEGACY_RENAME_TOOL_NAME]: REFACTOR_TOOL_NAME,
 }
 
 export function normalizeLegacyToolName(name: string): string {

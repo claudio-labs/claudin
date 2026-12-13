@@ -12,7 +12,7 @@ test.each([
   ['Workflow', WorkflowTool],
   ['WorkflowStatus', WorkflowStatusTool],
   ['ListWorkflows', ListWorkflowsTool],
-  ['Rename', RefactorTool],
+  ['Refactor', RefactorTool],
 ] as const)('%s is deferred and findable', (_name, tool) => {
   expect(isDeferredTool(tool)).toBe(true)
   expect(tool.searchHint?.length ?? 0).toBeGreaterThan(0)

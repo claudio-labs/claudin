@@ -2,7 +2,7 @@ import { z } from 'zod/v4'
 
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { DESCRIPTION, RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { DESCRIPTION, LEGACY_RENAME_TOOL_NAME, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
 import {
   checkRenamePermissions,
@@ -43,7 +43,8 @@ const inputSchema = lazySchema(() =>
 type InputSchema = ReturnType<typeof inputSchema>
 
 export const RefactorTool = buildTool({
-  name: RENAME_TOOL_NAME,
+  name: REFACTOR_TOOL_NAME,
+  aliases: [LEGACY_RENAME_TOOL_NAME],
   searchHint: 'rename identifier symbol across files codemod',
   maxResultSizeChars: 60_000,
   // 4 calls in 155 sessions (2026-09-09..23): its 2.7k-char schema is cheaper

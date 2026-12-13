@@ -9,11 +9,11 @@ const names = (tools: ReadonlySet<string>): string[] => [...tools]
 
 describe('collapsedEditTools', () => {
   test('lists the four edit tools in display order', () => {
-    expect(COLLAPSIBLE_EDIT_TOOLS).toEqual(['Edit', 'Write', 'Patch', 'Rename'])
+    expect(COLLAPSIBLE_EDIT_TOOLS).toEqual(['Edit', 'Write', 'Patch', 'Refactor'])
   })
 
   test('nothing stored collapses every edit tool', () => {
-    expect(names(collapsedEditTools({}))).toEqual(['Edit', 'Write', 'Patch', 'Rename'])
+    expect(names(collapsedEditTools({}))).toEqual(['Edit', 'Write', 'Patch', 'Refactor'])
   })
 
   test('a stored list collapses only the tools it names', () => {
@@ -27,6 +27,11 @@ describe('collapsedEditTools', () => {
     expect(
       names(collapsedEditTools({ collapseEditTools: ['Edit', 'NotebookEdit', 'Bash'] })),
     ).toEqual(['Edit'])
+  })
+
+  // Saved before the tool became Refactor (2026-12-12).
+  test('a list that names Rename keeps Refactor checked', () => {
+    expect(names(collapsedEditTools({ collapseEditTools: ['Rename', 'Edit'] }))).toEqual(['Edit', 'Refactor'])
   })
 
   test('an empty list collapses none', () => {
@@ -63,8 +68,8 @@ describe('formatCollapsedEditTools', () => {
   })
 
   test('a subset is named in display order', () => {
-    expect(formatCollapsedEditTools(new Set(['Rename', 'Edit', 'Write']))).toBe(
-      'Edit, Write, Rename',
+    expect(formatCollapsedEditTools(new Set(['Refactor', 'Edit', 'Write']))).toBe(
+      'Edit, Write, Refactor',
     )
   })
 

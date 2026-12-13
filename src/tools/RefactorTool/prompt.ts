@@ -1,4 +1,11 @@
-export const RENAME_TOOL_NAME = 'Rename'
+export const REFACTOR_TOOL_NAME = 'Refactor'
+/**
+ * The wire name until 2026-12-12, when the tool grew file and declaration
+ * moves. Kept as the tool's alias and in LEGACY_TOOL_NAME_ALIASES, so
+ * permission rules, hook matchers and the tool_use blocks of an older
+ * transcript still resolve to this tool.
+ */
+export const LEGACY_RENAME_TOOL_NAME = 'Rename'
 
 export const DESCRIPTION = `Renames an identifier across the whole project in one call, without reading the files into context.
 

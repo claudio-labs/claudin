@@ -288,7 +288,7 @@ export async function findSites(params: {
   const files = await candidateFiles(symbol, scope, cwd, abortSignal)
   if (files.length > MAX_FILES) {
     throw new Error(
-      `Rename: "${symbol}" appears in ${files.length} files, over the ${MAX_FILES}-file limit. Narrow it with \`scope\`.`,
+      `Refactor: "${symbol}" appears in ${files.length} files, over the ${MAX_FILES}-file limit. Narrow it with \`scope\`.`,
     )
   }
 
@@ -361,7 +361,7 @@ export async function findSites(params: {
 
   if (sites.length > MAX_SITES) {
     throw new Error(
-      `Rename: "${symbol}" has ${sites.length} sites, over the ${MAX_SITES}-site limit. Narrow it with \`scope\`.`,
+      `Refactor: "${symbol}" has ${sites.length} sites, over the ${MAX_SITES}-site limit. Narrow it with \`scope\`.`,
     )
   }
 

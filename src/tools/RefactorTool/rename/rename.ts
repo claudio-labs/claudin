@@ -21,7 +21,7 @@ import {
   stageContentReplacement,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import { findSites, isValidIdentifier, type RenameSite } from 'src/tools/RefactorTool/rename/findSites.js'
-import { RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { renderPreview } from 'src/tools/RefactorTool/rename/renderPreview.js'
 
 export type RenameInput = {
@@ -112,20 +112,20 @@ function fail(message: string, errorCode = 1): ValidationResult {
 export function validateRenameInput(input: RenameInput): ValidationResult {
   if (!isValidIdentifier(input.symbol)) {
     return fail(
-      `${RENAME_TOOL_NAME}: "${input.symbol}" is not an identifier. This tool renames a single whole-word identifier — use Grep + Patch for anything pattern-shaped.`,
+      `${REFACTOR_TOOL_NAME}: "${input.symbol}" is not an identifier. This tool renames a single whole-word identifier — use Grep + Patch for anything pattern-shaped.`,
     )
   }
   if (!isValidIdentifier(input.replacement)) {
     return fail(
-      `${RENAME_TOOL_NAME}: "${input.replacement}" is not a valid identifier.`,
+      `${REFACTOR_TOOL_NAME}: "${input.replacement}" is not a valid identifier.`,
     )
   }
   if (input.symbol === input.replacement) {
-    return fail(`${RENAME_TOOL_NAME}: symbol and replacement are identical.`)
+    return fail(`${REFACTOR_TOOL_NAME}: symbol and replacement are identical.`)
   }
   if (input.exclude?.length && !input.sitesToken) {
     return fail(
-      `${RENAME_TOOL_NAME}: \`exclude\` needs the \`sitesToken\` from the preview that produced those ids — site ids are only stable within one preview.`,
+      `${REFACTOR_TOOL_NAME}: \`exclude\` needs the \`sitesToken\` from the preview that produced those ids — site ids are only stable within one preview.`,
       2,
     )
   }
@@ -156,7 +156,7 @@ export async function checkRenamePermissions(
   const unique = [...new Set(paths)]
 
   const decision = checkBatchWritePermission(
-    RENAME_TOOL_NAME,
+    REFACTOR_TOOL_NAME,
     unique,
     context.getAppState().toolPermissionContext,
     { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
@@ -250,14 +250,14 @@ export async function runRename(
   if (input.exclude?.length) {
     if (input.sitesToken !== found.sitesToken) {
       throw new Error(
-        `${RENAME_TOOL_NAME}: the tree changed since that preview (sitesToken ${input.sitesToken} is now ${found.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
+        `${REFACTOR_TOOL_NAME}: the tree changed since that preview (sitesToken ${input.sitesToken} is now ${found.sitesToken}), so those site ids no longer point at the same places. Re-run mode:"preview" and pick again.`,
       )
     }
     const known = new Set(found.sites.map(s => s.id))
     const unknown = input.exclude.filter(id => !known.has(id))
     if (unknown.length > 0) {
       throw new Error(
-        `${RENAME_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`,
+        `${REFACTOR_TOOL_NAME}: no such site id: ${unknown.join(', ')}.`,
       )
     }
   }
@@ -297,13 +297,13 @@ export async function runRename(
   // set to compare against and nothing here is safe to write.
   if (!approval) {
     throw new Error(
-      `${RENAME_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
+      `${REFACTOR_TOOL_NAME}: the approved file set for this call is no longer on record, so the write cannot be checked against it. Nothing was written — run the tool again.`,
     )
   }
   const unapproved = [...byFile.keys()].filter(p => !approval.files.has(p))
   if (unapproved.length > 0) {
     throw new Error(
-      `${RENAME_TOOL_NAME}: ${unapproved.length} file(s) started matching "${input.symbol}" after this call was approved (${unapproved.join(
+      `${REFACTOR_TOOL_NAME}: ${unapproved.length} file(s) started matching "${input.symbol}" after this call was approved (${unapproved.join(
         ', ',
       )}). Nothing was written — run the tool again.`,
     )
@@ -349,7 +349,7 @@ export async function runRename(
   }
   if (stageErrors.length > 0) {
     throw new Error(
-      `${RENAME_TOOL_NAME} could not stage ${stageErrors.length} of ${byFile.size} file(s) — nothing was written:\n` +
+      `${REFACTOR_TOOL_NAME} could not stage ${stageErrors.length} of ${byFile.size} file(s) — nothing was written:\n` +
         stageErrors.map(m => `  • ${m}`).join('\n'),
     )
   }
