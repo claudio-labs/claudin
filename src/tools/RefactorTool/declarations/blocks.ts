@@ -184,12 +184,19 @@ export function extractBlocks(
 
 /**
  * The source with the blocks cut, as edits: each block goes, and so does one
- * of the blank lines that would otherwise meet where it was.
+ * of the blank lines that would otherwise meet where it was. Blocks with only
+ * blank lines between them go as one span, so two neighbours never both claim
+ * the blank line they share.
  */
 export function cutEdits(source: string, blocks: readonly DeclarationBlock[]): Array<{ offset: number; before: string; after: string }> {
-  return blocks.map(block => {
-    let start = block.start
-    let end = block.end
+  const spans: Array<{ start: number; end: number }> = []
+  for (const block of [...blocks].sort((a, b) => a.start - b.start)) {
+    const last = spans[spans.length - 1]
+    if (last && source.slice(last.end, block.start).trim() === '') last.end = block.end
+    else spans.push({ start: block.start, end: block.end })
+  }
+  return spans.map(span => {
+    let { start, end } = span
     const blankBefore = start === 0 || source.slice(0, start).endsWith('\n\n')
     const blankAfter = source.startsWith('\n', end)
     if (blankAfter && (blankBefore || end >= source.length - 1)) end += 1

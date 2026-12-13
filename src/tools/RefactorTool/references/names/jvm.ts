@@ -31,7 +31,7 @@ import type {
   SkippedReference,
 } from 'src/tools/RefactorTool/references/types.js'
 
-type JvmLang = 'java' | 'kotlin' | 'scala' | 'groovy'
+export type JvmLang = 'java' | 'kotlin' | 'scala' | 'groovy'
 
 const JVM_LANGS: ReadonlySet<string> = new Set<JvmLang>(['java', 'kotlin', 'scala', 'groovy'])
 
@@ -97,7 +97,7 @@ type Range = { start: number; end: number }
 
 type PackageClause = Range & { name: string; offset: number; hasSemicolon: boolean }
 
-type ImportLine = Range & {
+export type ImportLine = Range & {
   indent: string
   isStatic: boolean
   /** The qualified name, without a trailing `.*`, `._` or selector group. */
@@ -110,7 +110,7 @@ type ImportLine = Range & {
   hasSemicolon: boolean
 }
 
-type ParsedSource = {
+export type ParsedSource = {
   masked: string
   regions: Uint8Array
   packages: PackageClause[]
@@ -119,7 +119,7 @@ type ParsedSource = {
   statements: Range[]
 }
 
-function parseSource(source: string, lang: JvmLang): ParsedSource {
+export function parseSource(source: string, lang: JvmLang): ParsedSource {
   const masked = maskSourceForLang(source, lang) ?? source
   const packages: PackageClause[] = []
   for (const m of masked.matchAll(PACKAGE_CLAUSE_RE)) {
@@ -203,7 +203,7 @@ function isJvmLang(lang: OutlineLang | null): lang is JvmLang {
 // The move, once per context
 // ---------------------------------------------------------------------------
 
-type PlacedFile = {
+export type PlacedFile = {
   from: string
   to: string
   oldPackage: string
@@ -218,7 +218,7 @@ type PlacedFile = {
 
 type Refusal = { offset: number; text: string; reason: string }
 
-type JvmMoveTable = {
+export type JvmMoveTable = {
   placed: readonly PlacedFile[]
   placedByFrom: ReadonlyMap<string, PlacedFile>
   refused: ReadonlyMap<string, Refusal>
@@ -351,7 +351,7 @@ function kindAt(regions: Uint8Array, offset: number): ReferenceKind {
   return region === STRING ? 'path' : region === COMMENT ? 'mention' : 'import'
 }
 
-function qualifiedNameEdits(
+export function qualifiedNameEdits(
   file: CandidateFile,
   table: JvmMoveTable,
   kindOf: (offset: number) => ReferenceKind,
@@ -483,7 +483,7 @@ function neededImports(
 }
 
 /** One insertion of import lines at a line start: after the last import, else after the package clause. */
-function importInsertion(file: CandidateFile, lang: JvmLang, parsed: ParsedSource, names: readonly string[]): ReferenceEdit {
+export function importInsertion(file: CandidateFile, lang: JvmLang, parsed: ParsedSource, names: readonly string[]): ReferenceEdit {
   // Scala imports anywhere; only an unindented one is the file's import block.
   const anchor = parsed.imports.filter(line => line.indent === '').at(-1)
   const clause = parsed.packages[0]
@@ -501,7 +501,7 @@ function byOffsetInsertionsFirst(a: ReferenceEdit, b: ReferenceEdit): number {
   return a.offset - b.offset || a.before.length - b.before.length
 }
 
-function sourceReferences(file: CandidateFile, lang: JvmLang, ctx: MoveContext, table: JvmMoveTable): FileReferences {
+export function sourceReferences(file: CandidateFile, lang: JvmLang, ctx: MoveContext, table: JvmMoveTable): FileReferences {
   const parsed = parseSource(file.source, lang)
   const edits: ReferenceEdit[] = []
   const skipped: SkippedReference[] = []

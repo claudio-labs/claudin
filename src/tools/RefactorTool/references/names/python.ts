@@ -56,7 +56,7 @@ const MAX_SKIPPED_TEXT = 200
 // ---------------------------------------------------------------------------
 
 /** What every candidate of one move shares; built on the first call and kept per context. */
-type MoveIndex = {
+export type MoveIndex = {
   ctx: MoveContext
   /** The moves of `.py`/`.pyi` files. */
   moves: MovedFile[]
@@ -74,7 +74,7 @@ type MoveIndex = {
 
 const indexes = new WeakMap<MoveContext, MoveIndex>()
 
-function moveIndex(ctx: MoveContext): MoveIndex {
+export function moveIndex(ctx: MoveContext): MoveIndex {
   const known = indexes.get(ctx)
   if (known) return known
   const moves = ctx.moves.filter(move => PY_FILE_RE.test(move.from))
@@ -189,7 +189,7 @@ function projectRootsAbove(dir: string, index: MoveIndex): string[] {
  * own projects' roots (a src layout's `src/` before the project dir), the
  * moved files' projects, then the project root's `src/` and the root itself.
  */
-function rootsFor(absPath: string, index: MoveIndex): string[] {
+export function rootsFor(absPath: string, index: MoveIndex): string[] {
   const dir = dirname(absPath)
   const known = index.rootsOf.get(dir)
   if (known) return known
@@ -210,7 +210,7 @@ function rootsFor(absPath: string, index: MoveIndex): string[] {
  * first root holding a regular package or a module of that name wins, and a
  * bare directory (a namespace package) only when no root holds either.
  */
-function topLevelRoot(name: string, roots: readonly string[], index: MoveIndex): string | null {
+export function topLevelRoot(name: string, roots: readonly string[], index: MoveIndex): string | null {
   for (const root of roots) {
     const path = join(root, name)
     if (
@@ -227,7 +227,7 @@ function topLevelRoot(name: string, roots: readonly string[], index: MoveIndex):
 }
 
 /** A module's path without its extension; a package's `__init__.py` stands for its directory. */
-function modulePathOf(file: string): string {
+export function modulePathOf(file: string): string {
   return INIT_FILE_RE.test(basename(file)) ? dirname(file) : file.replace(PY_FILE_RE, '')
 }
 
@@ -254,7 +254,7 @@ function movedModulePath(modulePath: string, index: MoveIndex): string | null {
 }
 
 /** The dotted name of `modulePath` under the first of `roots` that can name it. */
-function dottedName(modulePath: string, roots: readonly string[]): string | null {
+export function dottedName(modulePath: string, roots: readonly string[]): string | null {
   for (const root of roots) {
     const segments = segmentsBelow(root, modulePath)
     if (segments && segments.length > 0 && segments.every(isIdentifier)) {
@@ -269,7 +269,7 @@ function dottedName(modulePath: string, roots: readonly string[]): string | null
  * relative import cannot reach it: it would have to climb above the top-level
  * package under `packageRoot`.
  */
-function relativeName(importerDir: string, target: string, packageRoot: string | null): string | null {
+export function relativeName(importerDir: string, target: string, packageRoot: string | null): string | null {
   if (packageRoot === null) return null
   const dirSegments = segmentsBelow(packageRoot, importerDir)
   const targetSegments = segmentsBelow(packageRoot, target)
@@ -293,7 +293,7 @@ function relativeName(importerDir: string, target: string, packageRoot: string |
  * root under which its directory is a dotted package name; failing that, the
  * directory above its chain of regular packages.
  */
-function packageRootOf(dir: string, roots: readonly string[], index: MoveIndex): string | null {
+export function packageRootOf(dir: string, roots: readonly string[], index: MoveIndex): string | null {
   for (const root of roots) {
     const segments = segmentsBelow(root, dir)
     if (segments && segments.every(isIdentifier)) return root
@@ -307,9 +307,9 @@ function packageRootOf(dir: string, roots: readonly string[], index: MoveIndex):
 // Statements, read off the mask
 // ---------------------------------------------------------------------------
 
-type ImportedName = { name: string; offset: number; alias: string | null }
+export type ImportedName = { name: string; offset: number; alias: string | null }
 
-type FromStatement = {
+export type FromStatement = {
   kind: 'from'
   start: number
   end: number
@@ -322,9 +322,9 @@ type FromStatement = {
   names: ImportedName[] | '*'
 }
 
-type ImportStatement = { kind: 'import'; start: number; end: number; items: ImportedName[] }
+export type ImportStatement = { kind: 'import'; start: number; end: number; items: ImportedName[] }
 
-type Statement = FromStatement | ImportStatement
+export type Statement = FromStatement | ImportStatement
 
 function isIdentChar(ch: string | undefined): boolean {
   return ch !== undefined && IDENT_CHAR_RE.test(ch)
@@ -443,7 +443,7 @@ function parseImport(text: string, start: number): ImportStatement | null {
 }
 
 /** Every `import` and `from … import` statement of the masked text, in order. */
-function parseStatements(masked: string): Statement[] {
+export function parseStatements(masked: string): Statement[] {
   const statements: Statement[] = []
   let covered = 0
   for (const match of masked.matchAll(STATEMENT_RE)) {

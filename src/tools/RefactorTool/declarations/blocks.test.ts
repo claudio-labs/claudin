@@ -124,4 +124,11 @@ describe('cutEdits', () => {
       'export const a = 1\n\nexport const d = 4\n',
     )
   })
+
+  // Each block used to claim its blank lines on its own: at the end of the
+  // file the last one took the newline the one before had taken, and the
+  // edits overlapped (found by the TS adapter's suite).
+  test('two blocks at the end of the file, one blank line apart', () => {
+    expect(cut('export const a = 1\n\nexport const b = 2\n\nexport const c = 3\n', ['b', 'c'])).toBe('export const a = 1\n')
+  })
 })

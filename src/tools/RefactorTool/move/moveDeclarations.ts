@@ -261,6 +261,11 @@ async function planDeclarations(
   }
 
   const adapter = adapters.find(candidate => candidate.appliesTo(lang))
+  if (request.reexport && !adapter) {
+    throw new Error(
+      `${REFACTOR_TOOL_NAME}: \`reexport\` needs a language whose imports Refactor rewrites; ${lang} is not one. Move without it, and the result lists the files that use the moved code.`,
+    )
+  }
   let plan: DeclarationPlan
   if (adapter) {
     const planned = adapter.plan({

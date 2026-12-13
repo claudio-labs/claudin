@@ -93,7 +93,7 @@ type UseItem = { name: string; nameOffset: number; alias: string | null }
 
 type GroupEntry = { keyword: string | null; name: string; alias: string | null }
 
-type UseStatement = Range & {
+export type UseStatement = Range & {
   indent: string
   /** Where `use` starts, and just past its `;`. */
   useOffset: number
@@ -106,7 +106,7 @@ type UseStatement = Range & {
   group: { prefix: string; prefixOffset: number; leadingSlash: boolean; entries: GroupEntry[] } | null
 }
 
-type ParsedSource = {
+export type ParsedSource = {
   masked: string
   regions: Uint8Array
   namespaces: NamespaceClause[]
@@ -130,7 +130,7 @@ function parseGroup(body: string, bodyOffset: number): UseStatement['group'] {
   return { prefix, prefixOffset: bodyOffset + lead + (leadingSlash ? 1 : 0), leadingSlash, entries }
 }
 
-function parseSource(source: string): ParsedSource {
+export function parseSource(source: string): ParsedSource {
   const masked = maskSourceForLang(source, 'php') ?? source
   const namespaces: NamespaceClause[] = []
   for (const m of masked.matchAll(NAMESPACE_CLAUSE_RE)) {
@@ -264,7 +264,7 @@ function parseComposer(text: string, dir: string, rel: (path: string) => string)
 }
 
 /** The nearest composer.json at or above `dir`, up to the project root. */
-function composerFor(dir: string, ctx: MoveContext, rel: (path: string) => string): Composer | null {
+export function composerFor(dir: string, ctx: MoveContext, rel: (path: string) => string): Composer | null {
   for (let current = dir; ; ) {
     const text = ctx.readConfig(join(current, 'composer.json'))
     if (text !== null) return parseComposer(text, current, rel)
@@ -275,7 +275,7 @@ function composerFor(dir: string, ctx: MoveContext, rel: (path: string) => strin
 }
 
 /** The namespace PSR-4 gives a directory: the most specific root holding it, plus the directories under it. */
-function namespaceOf(dir: string, roots: readonly Psr4Root[]): string[] | null {
+export function namespaceOf(dir: string, roots: readonly Psr4Root[]): string[] | null {
   let best: Psr4Root | null = null
   for (const root of roots) {
     if (dir !== root.dir && !dir.startsWith(`${root.dir}/`)) continue
@@ -289,7 +289,7 @@ function namespaceOf(dir: string, roots: readonly Psr4Root[]): string[] | null {
 // The move, once per context
 // ---------------------------------------------------------------------------
 
-type PlacedFile = {
+export type PlacedFile = {
   from: string
   to: string
   oldNamespace: string
@@ -302,7 +302,7 @@ type PlacedFile = {
 
 type Refusal = { offset: number; text: string; reason: string }
 
-type PhpMoveTable = {
+export type PhpMoveTable = {
   placed: readonly PlacedFile[]
   placedByFrom: ReadonlyMap<string, PlacedFile>
   refused: ReadonlyMap<string, Refusal>
@@ -639,7 +639,7 @@ function kindAt(regions: Uint8Array, offset: number): ReferenceKind {
   return regions[offset] === COMMENT ? 'mention' : 'import'
 }
 
-function sourceReferences(file: CandidateFile, ctx: MoveContext, table: PhpMoveTable): FileReferences {
+export function sourceReferences(file: CandidateFile, ctx: MoveContext, table: PhpMoveTable): FileReferences {
   const parsed = parseSource(file.source)
   const edits: ReferenceEdit[] = []
   const skipped: SkippedReference[] = []
@@ -677,7 +677,7 @@ function sourceReferences(file: CandidateFile, ctx: MoveContext, table: PhpMoveT
 }
 
 /** YAML and XML: a class name there is a value, always fully qualified. */
-function configReferences(file: CandidateFile, table: PhpMoveTable): FileReferences {
+export function configReferences(file: CandidateFile, table: PhpMoveTable): FileReferences {
   const edits: ReferenceEdit[] = []
   for (const [re, separator] of [
     [NAME_RE, '\\'],
