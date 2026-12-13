@@ -481,9 +481,11 @@ describe('the write paths consult the guard', () => {
     expect(edit).toContain('const verdict = memoryFormatVerdict(fullFilePath, edited)')
     expect(edit).toContain('notesToAdvice(memoryWriteNotes(path, { content, isNew: creates && onDisk === null }))')
 
+    // Patch stages through the shared helpers, which run the guard (stagedWrite, below).
     const patch = source('../../tools/ApplyPatchTool/applyPatch.ts')
-    expect(patch).toContain('const formatError = checkMemoryFileFormat(absPath, newContent)')
-    expect(patch).toContain('const formatError = checkMemoryFileFormat(movePath ?? absPath, text)')
+    expect(patch).toContain('stageAdd(absPath, addContent(first))')
+    expect(patch).toContain('stageContentReplacement(absPath, text, current)')
+    expect(patch).toContain('stageMove(absPath, movePath, pureMove ? undefined : { base: current, newContent: text })')
     // Patch's advise joins these notes with Refactor's move note (RefactorTool/advice).
     expect(source('../../tools/ApplyPatchTool/ApplyPatchTool.ts')).toContain(
       'const memory = applyPatchMemoryNotes(input)',
