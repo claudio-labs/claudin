@@ -102,8 +102,8 @@ function approvalKey(input: RenameInput, cwd: string): string {
   return planApprovalKey(['rename', ...pairsOf(input).flatMap(pair => [pair.symbol, pair.replacement]), input.scope ?? ''], cwd)
 }
 
-function fail(message: string, errorCode = 1): ValidationResult {
-  return { result: false, message, errorCode }
+function fail(message: string): ValidationResult {
+  return { result: false, message, errorCode: 1 }
 }
 
 export function validateRenameInput(input: RenameInput): ValidationResult {
@@ -139,12 +139,6 @@ export function validateRenameInput(input: RenameInput): ValidationResult {
   if (chained) {
     return fail(
       `${REFACTOR_TOOL_NAME}: "${chained.symbol}" becomes "${chained.replacement}", which another entry renames — a chain or a swap. Rename them in two calls.`,
-    )
-  }
-  if (input.exclude?.length && !input.sitesToken) {
-    return fail(
-      `${REFACTOR_TOOL_NAME}: \`exclude\` needs the \`sitesToken\` from the preview that produced those ids — site ids are only stable within one preview.`,
-      2,
     )
   }
   return { result: true }

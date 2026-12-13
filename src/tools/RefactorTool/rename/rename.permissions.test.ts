@@ -61,17 +61,6 @@ describe('validateRenameInput', () => {
     ).toBe(false)
   })
 
-  test('rejects exclude without the token that makes the ids meaningful', () => {
-    const r = validateRenameInput({
-      symbol: 'cfg',
-      replacement: 'config',
-      exclude: ['s01'],
-    })
-
-    expect(r.result).toBe(false)
-    expect(r.result === false && r.message).toMatch(/sitesToken/)
-  })
-
   test('accepts a well-formed rename', () => {
     expect(
       validateRenameInput({ symbol: 'cfg', replacement: 'config' }).result,
