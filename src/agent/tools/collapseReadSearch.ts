@@ -77,7 +77,7 @@ export type SearchOrReadResult = {
   mcpServerName?: string
   /** A shell-lane call (see SHELL_LANES) that is NOT a search/read (under fullscreen mode) */
   isShell?: boolean
-  /** True for Write/Edit/Patch/Rename outside the memory dir */
+  /** True for Write/Edit/Patch/Refactor outside the memory dir */
   isWrite: boolean
 }
 
@@ -978,7 +978,7 @@ function recordWriteFile(
 /**
  * Pull the per-file line counts out of a write tool's result. Each tool reports
  * them differently: Edit/Write carry a `structuredPatch`, Patch and
- * Rename already ship `additions`/`deletions` per file.
+ * Refactor already ship `additions`/`deletions` per file.
  */
 function applyWriteResult(
   group: GroupAccumulator,
@@ -1165,7 +1165,7 @@ type GroupAccumulator = {
   mcpServerNames?: Set<string>
   // Shell commands that aren't search/read (tracked separately for "Ran N shell commands")
   bashCount?: number
-  // Files written by Write/Edit/Patch/Rename, in first-touch order (Map
+  // Files written by Write/Edit/Patch/Refactor, in first-touch order (Map
   // preserves insertion order, which is what the ⎿ list renders).
   writeFiles: Map<string, { kind: WriteKind; additions: number; deletions: number }>
   // Write tool_use_id → tool name, so the tool_result can be read with the
@@ -1357,8 +1357,8 @@ export function collapseReadSearchGroups(
       } else if (toolInfo.isWrite) {
         // Files come from the input so the row appears while the write runs;
         // the line counts arrive with the result. The ⎿ line follows the last
-        // file written; one the input cannot name (Rename, a relative path)
-        // is named by its result.
+        // file written; one the input cannot name (a Refactor rename, a
+        // relative path) is named by its result.
         currentGroup.latestIsWrite = true
         currentGroup.latestWritePath = undefined
         for (const target of getWriteTargetsFromMessage(msg, toolInfo.name)) {
@@ -1620,7 +1620,7 @@ export function getSearchReadSummaryText(
  * A sub-agent's progress line and the collapsed badge describe the same work, so
  * they have to agree: two Edits of one file are one file, and one Patch
  * over five files is five. A write whose files are not knowable from its input
- * (Rename lists them only in its result) counts as one, because it did touch
+ * (a Refactor rename lists them only in its result) counts as one, because it did touch
  * something and reporting zero would erase it from the line.
  *
  * Unlike the badge, this cannot drop a write whose result came back an error:

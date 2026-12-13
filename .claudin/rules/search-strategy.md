@@ -75,11 +75,13 @@ src/
 │   ├── BuildTool/ RunTestsTool/ TypecheckTool/  ← build, test and typecheck runners
 │   ├── ContainerTool/ (14)      ← docker/compose ops; the domain logic is src/containers/
 │   ├── RefactorTool/            ← move files/dirs/declarations and rename identifiers, every reference
-│   │                              rewritten (wire name Refactor, alias Rename): rename/ (findSites.ts
-│   │                              is the matcher), move/ (files, declarations), references/ (paths.ts
-│   │                              for every text file, names/ per language), declarations/ (blocks.ts,
-│   │                              adapters/ per language), plan.ts (the one write path), advice/
-│   │                              (Bash/Git/Patch notes); README.md says where a language plugs in
+│   │                              rewritten, one at a time or in batches (wire name Refactor, alias
+│   │                              Rename): rename/ (findSites.ts is the matcher), move/ (files,
+│   │                              declarations, shims/ — the `reexport` stub per language), references/
+│   │                              (paths.ts for every text file, names/ per language), declarations/
+│   │                              (blocks.ts, adapters/ per language), plan.ts (the one write path and
+│   │                              a call's lifecycle), advice/ (Bash/Git/Patch notes); README.md says
+│   │                              where a language plugs in
 │   ├── PowerShellTool/ (21)     ← the Windows shell, with its own permission and safety gates;
 │   │                              pathValidation.ts is a BARREL over pathValidation/
 │   │                              (cmdletPathConfig, paramMatching, pathAllowlist,
