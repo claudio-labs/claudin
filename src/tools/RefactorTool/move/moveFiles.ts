@@ -241,7 +241,8 @@ export async function checkMoveFilesPermissions(
     context.getAppState().toolPermissionContext,
     { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
   )
-  if (decision.behavior === 'allow') recordApproval(approvalKeyOf(request, plan.root), paths)
+  // Recorded for an ask too: a yes at the prompt reaches call() with this set.
+  if (decision.behavior !== 'deny') recordApproval(approvalKeyOf(request, plan.root), paths)
   return decision
 }
 

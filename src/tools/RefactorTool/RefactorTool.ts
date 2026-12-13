@@ -169,20 +169,28 @@ export const RefactorTool = buildTool({
   async checkPermissions(input, context) {
     const request = requestOf(input)
     let decision: PermissionDecision
-    if (request.kind === 'rename') {
-      decision = await checkRenamePermissions(request.rename, context)
-    } else if (request.kind === 'moveFiles') {
-      decision = await checkMoveFilesPermissions(
-        { ...request, ...pickOptions(input) },
-        context,
-        DEFAULT_RESOLVERS,
-      )
-    } else {
-      decision = await checkMoveDeclarationsPermissions(
-        { ...request, ...pickOptions(input) },
-        context,
-        DECLARATION_ADAPTERS,
-      )
+    try {
+      if (request.kind === 'rename') {
+        decision = await checkRenamePermissions(request.rename, context)
+      } else if (request.kind === 'moveFiles') {
+        decision = await checkMoveFilesPermissions(
+          { ...request, ...pickOptions(input) },
+          context,
+          DEFAULT_RESOLVERS,
+        )
+      } else {
+        decision = await checkMoveDeclarationsPermissions(
+          { ...request, ...pickOptions(input) },
+          context,
+          DECLARATION_ADAPTERS,
+        )
+      }
+    } catch {
+      // A refusal only the plan can see (a default export, a member, a cap):
+      // thrown from here, the harness read it as passthrough and asked the
+      // user for a call that then failed. call() plans first and throws the
+      // same refusal, and with no approved set on record it writes nothing.
+      return { behavior: 'allow', updatedInput: input }
     }
     // Each engine's verdict carries ITS input (the rename's, or none); the
     // harness applies `updatedInput` verbatim, so the tool's own goes back.

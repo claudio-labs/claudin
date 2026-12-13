@@ -143,8 +143,10 @@ export async function checkRenamePermissions(
     { confirmThreshold: BATCH_CONFIRM_THRESHOLD },
   )
 
+  // Recorded for an ask too: a yes at the prompt reaches call() with this very
+  // set, and a no never does (the TTL reaps it).
+  if (decision.behavior !== 'deny') recordApproval(approvalKey(input, cwd), unique)
   if (decision.behavior === 'allow') {
-    recordApproval(approvalKey(input, cwd), unique)
     // checkBatchWritePermission validates a synthetic per-path input, so its
     // `allow` carries `updatedInput: {}` — the harness applies that verbatim and
     // would wipe the real input before call(). Echo ours back.
