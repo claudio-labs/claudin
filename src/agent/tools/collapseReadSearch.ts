@@ -15,7 +15,7 @@ import {
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
-import { RENAME_TOOL_NAME } from 'src/tools/RenameTool/prompt.js'
+import { RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { getReplPrimitiveTools } from 'src/tools/REPLTool/primitiveTools.js'
 import {
   type BranchAction,

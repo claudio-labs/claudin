@@ -1,10 +1,10 @@
 {
   "test": [
-    "src/tools/RenameTool/RenameTool.tool.test.ts",
-    "src/tools/RenameTool/UI.test.tsx",
+    "src/tools/RefactorTool/RefactorTool.test.ts",
+    "src/tools/RefactorTool/UI.test.tsx",
     "src/tools/ApplyPatchTool/ApplyPatchTool.test.ts"
   ],
-  "source": "src/tools/RenameTool/RenameTool.ts",
+  "source": "src/tools/RefactorTool/RefactorTool.ts",
   "probes": [
     {
       "name": "Rename stays deferred",
@@ -33,25 +33,25 @@
     },
     {
       "name": "Rename UI: the count line pluralizes sites",
-      "source": "src/tools/RenameTool/UI.tsx",
+      "source": "src/tools/RefactorTool/UI.tsx",
       "find": "          {` site${output.siteCount === 1 ? '' : 's'} in `}\n",
       "replace": "          {' sites in '}\n"
     },
     {
       "name": "Rename UI: the budget folds the rest",
-      "source": "src/tools/RenameTool/UI.tsx",
+      "source": "src/tools/RefactorTool/UI.tsx",
       "find": "      if (!verbose && lines >= MAX_INLINE_DIFF_LINES) break\n",
       "replace": ""
     },
     {
       "name": "Rename UI: unparsed files get their warning",
-      "source": "src/tools/RenameTool/UI.tsx",
+      "source": "src/tools/RefactorTool/UI.tsx",
       "find": "          )} — strings and comments there were renamed too`}\n",
       "replace": "          )}`}\n"
     },
     {
       "name": "Rename UI: an empty apply says so",
-      "source": "src/tools/RenameTool/UI.tsx",
+      "source": "src/tools/RefactorTool/UI.tsx",
       "find": "        <Text dimColor>No site renamed.</Text>\n",
       "replace": "        <Text dimColor>Nothing.</Text>\n"
     },

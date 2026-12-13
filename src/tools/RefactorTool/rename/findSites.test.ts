@@ -7,7 +7,7 @@ import {
   findSites,
   isValidIdentifier,
   scanFileForSites,
-} from 'src/tools/RenameTool/findSites.js'
+} from 'src/tools/RefactorTool/rename/findSites.js'
 
 describe('isValidIdentifier', () => {
   test('accepts identifiers, rejects anything regex-ish or pathy', () => {

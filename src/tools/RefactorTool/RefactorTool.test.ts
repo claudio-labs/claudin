@@ -8,9 +8,9 @@ import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/To
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
-import { DESCRIPTION } from 'src/tools/RenameTool/prompt.js'
-import { RenameTool } from 'src/tools/RenameTool/RenameTool.js'
-import { type RenameOutput, summarizeRename } from 'src/tools/RenameTool/rename.js'
+import { DESCRIPTION } from 'src/tools/RefactorTool/prompt.js'
+import { RefactorTool as RenameTool } from 'src/tools/RefactorTool/RefactorTool.js'
+import { type RenameOutput, summarizeRename } from 'src/tools/RefactorTool/rename/rename.js'
 
 // The tool definition around rename.ts: what the harness reads off it (name,
 // deferral, schema, flags) and the four calls it makes in order — validate,
@@ -61,17 +61,17 @@ describe('RenameTool definition', () => {
   })
 
   test('describes itself in one line and prompts with the full text', async () => {
-    expect(await RenameTool.description({} as never, {} as never)).toBe(
+    expect(await RenameTool.description()).toBe(
       'Rename an identifier across the project, whole-word and skipping strings/comments.',
     )
-    expect(RenameTool.getActivityDescription?.({} as never)).toBe('Renaming')
-    expect(await RenameTool.prompt({} as never)).toBe(DESCRIPTION)
+    expect(RenameTool.getActivityDescription?.()).toBe('Renaming')
+    expect(await RenameTool.prompt()).toBe(DESCRIPTION)
   })
 
   test('writes, one call at a time', () => {
     expect(RenameTool.isEnabled()).toBe(true)
-    expect(RenameTool.isReadOnly({} as never)).toBe(false)
-    expect(RenameTool.isConcurrencySafe({} as never)).toBe(false)
+    expect(RenameTool.isReadOnly()).toBe(false)
+    expect(RenameTool.isConcurrencySafe()).toBe(false)
   })
 
   test('the schema takes the six fields and nothing else', () => {
@@ -96,9 +96,9 @@ describe('RenameTool definition', () => {
   })
 
   test('validateInput refuses what is not an identifier', async () => {
-    const result = await RenameTool.validateInput?.({ symbol: 'a.b', replacement: 'c' }, makeContext())
+    const result = await RenameTool.validateInput?.({ symbol: 'a.b', replacement: 'c' })
     expect(result?.result).toBe(false)
-    expect(await RenameTool.validateInput?.({ symbol: 'a', replacement: 'c' }, makeContext())).toEqual({
+    expect(await RenameTool.validateInput?.({ symbol: 'a', replacement: 'c' })).toEqual({
       result: true,
     })
   })

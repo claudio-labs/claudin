@@ -19,7 +19,7 @@
     "src/shared/fs/lineEndings.test.ts",
     "src/agent/attachments/changedFile.test.ts",
     "src/tools/FileReadTool/encoding.test.ts",
-    "src/tools/RenameTool/RenameTool.test.ts"
+    "src/tools/RefactorTool/rename/rename.test.ts"
   ],
   "source": "src/shared/fs/fileRead.ts",
   "probes": [
@@ -257,7 +257,7 @@
     {
       "name": "R7 a file that is not UTF-8 is reported as unreadable",
       "comment": "the summary and preview say Could not read, and logError fires",
-      "source": "src/tools/RenameTool/findSites.ts",
+      "source": "src/tools/RefactorTool/rename/findSites.ts",
       "find": "      if (e instanceof NonUtf8FileError) {\n",
       "replace": "      if (false) {\n"
     },

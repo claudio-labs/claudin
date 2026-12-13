@@ -2,15 +2,15 @@ import { z } from 'zod/v4'
 
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { DESCRIPTION, RENAME_TOOL_NAME } from 'src/tools/RenameTool/prompt.js'
-import { renderToolResultMessage } from 'src/tools/RenameTool/UI.js'
+import { DESCRIPTION, RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
 import {
   checkRenamePermissions,
   type RenameOutput,
   runRename,
   summarizeRename,
   validateRenameInput,
-} from 'src/tools/RenameTool/rename.js'
+} from 'src/tools/RefactorTool/rename/rename.js'
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
@@ -42,7 +42,7 @@ const inputSchema = lazySchema(() =>
 )
 type InputSchema = ReturnType<typeof inputSchema>
 
-export const RenameTool = buildTool({
+export const RefactorTool = buildTool({
   name: RENAME_TOOL_NAME,
   searchHint: 'rename identifier symbol across files codemod',
   maxResultSizeChars: 60_000,

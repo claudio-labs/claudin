@@ -19,7 +19,7 @@ import {
   rewriteSource,
   runRename,
   summarizeRename,
-} from 'src/tools/RenameTool/rename.js'
+} from 'src/tools/RefactorTool/rename/rename.js'
 
 beforeAll(() => {
   // Defend against an fs mock leaked from another test file in the shard.
@@ -64,7 +64,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'rename-'))
   // An apply only reaches `call()` after the permission pass allowed it, so
   // these tests model an allowed call. Prompting behavior itself is covered in
-  // RenameTool.permissions.test.ts.
+  // rename.permissions.test.ts.
   ctx = makeContext('bypassPermissions')
 })
 

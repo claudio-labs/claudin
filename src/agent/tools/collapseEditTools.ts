@@ -1,7 +1,7 @@
 import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
-import { RENAME_TOOL_NAME } from 'src/tools/RenameTool/prompt.js'
+import { RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import type { GlobalConfig } from 'src/platform/config/config.js'
 
 /**

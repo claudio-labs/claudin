@@ -11,7 +11,7 @@ import {
   checkRenamePermissions,
   type RenameInput,
   validateRenameInput,
-} from 'src/tools/RenameTool/rename.js'
+} from 'src/tools/RefactorTool/rename/rename.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()

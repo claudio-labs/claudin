@@ -53,24 +53,24 @@ describe('ApplyPatchTool definition', () => {
   test('is Patch, answers to apply_patch, and clears its patch text from old turns', () => {
     expect(ApplyPatchTool.name).toBe('Patch')
     expect(ApplyPatchTool.aliases).toEqual(['apply_patch'])
-    expect(ApplyPatchTool.userFacingName?.({} as never)).toBe('Patch')
+    expect(ApplyPatchTool.userFacingName?.()).toBe('Patch')
     expect(ApplyPatchTool.searchHint).toBe('multi-file patch add update delete rename atomic')
     expect(ApplyPatchTool.maxResultSizeChars).toBe(100_000)
     expect(ApplyPatchTool.clearableInputFields).toEqual(['patchText'])
   })
 
   test('describes itself in one line and prompts with the full text', async () => {
-    expect(await ApplyPatchTool.description({} as never, {} as never)).toBe(
+    expect(await ApplyPatchTool.description()).toBe(
       'Apply a multi-file patch (Codex apply_patch envelope).',
     )
-    expect(ApplyPatchTool.getActivityDescription?.({} as never)).toBe('Applying patch')
-    expect(await ApplyPatchTool.prompt({} as never)).toBe(DESCRIPTION)
+    expect(ApplyPatchTool.getActivityDescription?.()).toBe('Applying patch')
+    expect(await ApplyPatchTool.prompt()).toBe(DESCRIPTION)
   })
 
   test('writes, one call at a time', () => {
     expect(ApplyPatchTool.isEnabled()).toBe(true)
-    expect(ApplyPatchTool.isReadOnly({} as never)).toBe(false)
-    expect(ApplyPatchTool.isConcurrencySafe({} as never)).toBe(false)
+    expect(ApplyPatchTool.isReadOnly()).toBe(false)
+    expect(ApplyPatchTool.isConcurrencySafe()).toBe(false)
   })
 
   test('the schema takes the patch text, strictly', () => {
@@ -101,7 +101,7 @@ describe('ApplyPatchTool definition', () => {
   })
 
   test('a patch of plain source files gets no advice', () => {
-    expect(ApplyPatchTool.advise?.({ patchText: addFilePatch(join(dir, 'a.ts'), ['x']) }, makeContext())).toBeNull()
+    expect(ApplyPatchTool.advise?.({ patchText: addFilePatch(join(dir, 'a.ts'), ['x']) })).toBeNull()
   })
 
   test('call applies the patch and maps the summary', async () => {

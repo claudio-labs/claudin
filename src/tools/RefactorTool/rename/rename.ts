@@ -1,7 +1,7 @@
 // Orchestration for the Rename tool: input validation, permission resolution
 // (over the file set discovery resolves), the mechanical rewrite, and the
 // atomic commit. Free of any `ink`/UI import so it stays unit-testable under
-// `bun test`; the thin Tool definition lives in RenameTool.ts.
+// `bun test`; the thin Tool definition lives in RefactorTool.ts.
 
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
@@ -20,9 +20,9 @@ import {
   type StagedChange,
   stageContentReplacement,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
-import { findSites, isValidIdentifier, type RenameSite } from 'src/tools/RenameTool/findSites.js'
-import { RENAME_TOOL_NAME } from 'src/tools/RenameTool/prompt.js'
-import { renderPreview } from 'src/tools/RenameTool/renderPreview.js'
+import { findSites, isValidIdentifier, type RenameSite } from 'src/tools/RefactorTool/rename/findSites.js'
+import { RENAME_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { renderPreview } from 'src/tools/RefactorTool/rename/renderPreview.js'
 
 export type RenameInput = {
   symbol: string

@@ -3,8 +3,8 @@ import stripAnsi from 'strip-ansi'
 import { getDisplayPath } from 'src/shared/fs/file.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
-import type { RenameFileResult, RenameOutput } from 'src/tools/RenameTool/rename.js'
-import { renderToolResultMessage } from 'src/tools/RenameTool/UI.js'
+import type { RenameFileResult, RenameOutput } from 'src/tools/RefactorTool/rename/rename.js'
+import { renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
 
 // The block a Rename leaves in the transcript: a preview verbatim, or the
 // count line, one diff per file up to a line budget, and the caveats row.

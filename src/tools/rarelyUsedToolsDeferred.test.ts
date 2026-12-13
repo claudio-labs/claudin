@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { ListWorkflowsTool } from 'src/tools/AgentWorkflow/ListWorkflowsTool/ListWorkflowsTool.js'
 import { WorkflowStatusTool } from 'src/tools/AgentWorkflow/WorkflowStatusTool/WorkflowStatusTool.js'
 import { WorkflowTool } from 'src/tools/AgentWorkflow/WorkflowTool/WorkflowTool.js'
-import { RenameTool } from 'src/tools/RenameTool/RenameTool.js'
+import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
 import { isDeferredTool } from 'src/tools/ToolSearchTool/prompt.js'
 
 // Every request carries the eager tools' schemas; these four were called 4
@@ -12,7 +12,7 @@ test.each([
   ['Workflow', WorkflowTool],
   ['WorkflowStatus', WorkflowStatusTool],
   ['ListWorkflows', ListWorkflowsTool],
-  ['Rename', RenameTool],
+  ['Rename', RefactorTool],
 ] as const)('%s is deferred and findable', (_name, tool) => {
   expect(isDeferredTool(tool)).toBe(true)
   expect(tool.searchHint?.length ?? 0).toBeGreaterThan(0)

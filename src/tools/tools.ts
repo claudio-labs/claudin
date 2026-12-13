@@ -44,8 +44,8 @@ const getContainerTool = () =>
   require('src/tools/ContainerTool/ContainerTool.js').ContainerTool as typeof import('src/tools/ContainerTool/ContainerTool.js').ContainerTool
 const getWaitForTool = () =>
   require('src/tools/WaitForTool/WaitForTool.js').WaitForTool as typeof import('src/tools/WaitForTool/WaitForTool.js').WaitForTool
-const getRenameTool = () =>
-  require('src/tools/RenameTool/RenameTool.js').RenameTool as typeof import('src/tools/RenameTool/RenameTool.js').RenameTool
+const getRefactorTool = () =>
+  require('src/tools/RefactorTool/RefactorTool.js').RefactorTool as typeof import('src/tools/RefactorTool/RefactorTool.js').RefactorTool
 const getCronTools = () => [
   require('src/tools/ScheduleCronTool/CronCreateTool.js').CronCreateTool,
   require('src/tools/ScheduleCronTool/CronDeleteTool.js').CronDeleteTool,
@@ -205,7 +205,7 @@ export function getAllBaseTools(): Tools {
     getFileEditTool(),
     getFileWriteTool(),
     getApplyPatchTool(),
-    getRenameTool(),
+    getRefactorTool(),
     getNotebookEditTool(),
     getWebFetchTool(),
     getTodoWriteTool(),
