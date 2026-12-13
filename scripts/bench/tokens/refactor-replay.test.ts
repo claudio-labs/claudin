@@ -14,7 +14,7 @@ import {
   referenceLineStats,
   referenceTokens,
   styleFree,
-} from './replay-moves'
+} from './refactor-replay'
 
 describe('parseRenames', () => {
   test('keeps the R lines of git diff --name-status', () => {
@@ -99,7 +99,7 @@ test('countErrors reads rustc and tsc', () => {
 })
 
 // ---------------------------------------------------------------------------
-// The replay itself: REFACTOR_REPLAY=1, see replay-moves.ts.
+// The replay itself: REFACTOR_REPLAY=1, see refactor-replay.ts.
 // ---------------------------------------------------------------------------
 
 const REPLAY = process.env.REFACTOR_REPLAY === '1'

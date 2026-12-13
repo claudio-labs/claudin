@@ -1,5 +1,5 @@
 {
-  "test": ["src/tools/RefactorTool", "src/tools/shared/stagedWrite", "src/tools/ToolSearchTool/callForms.test.ts", "scripts/bench/refactor/replay-moves.test.ts", "scripts/bench/ab/refactor-cases.test.ts"],
+  "test": ["src/tools/RefactorTool", "src/tools/shared/stagedWrite", "src/tools/ToolSearchTool/callForms.test.ts", "scripts/bench/tokens/refactor-replay.test.ts", "scripts/bench/ab/refactor-cases-ab.test.ts"],
   "source": "src/tools/RefactorTool/move/files.ts",
   "probes": [
     { "name": "files: a destination directory takes the file in", "find": "  const into = TRAILING_SEPARATOR_RE.test(to) || kindOf(toAbs) === 'dir'", "replace": "  const into = false" },
@@ -21,7 +21,7 @@
     { "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx", "name": "UI: past the row budget the rest folds", "find": "    if (shown.length > 0 && rows + rowsOf(file) > budget) break", "replace": "    if (false) break" },
     { "source": "src/tools/RefactorTool/references/names/rust.ts", "name": "rust: a private module its old parent reaches into becomes pub(crate)", "find": "    const raise = mm.decls.every(decl => visRank(decl.vis) === 0) && namedOutsideDecls(parent, mm.decls, oldName)", "replace": "    const raise = false" },
     { "source": "src/tools/RefactorTool/references/names/rust.ts", "name": "rust: a removed first mod line takes the blank line after it", "find": "        decl.removeStart === 0 && parsed.source.startsWith('\\n', decl.removeEnd) ? decl.removeEnd + 1 : decl.removeEnd", "replace": "        decl.removeEnd" },
-    { "source": "scripts/bench/refactor/replay-moves.ts", "name": "replay: a directory cannot move into itself in one call", "find": "    if (to.startsWith(`${dir}/`)) continue", "replace": "    void 0" },
+    { "source": "scripts/bench/tokens/refactor-replay.ts", "name": "replay: a directory cannot move into itself in one call", "find": "    if (to.startsWith(`${dir}/`)) continue", "replace": "    void 0" },
     { "source": "src/tools/RefactorTool/move/files.ts", "name": "files: a directory moves down into its own subdirectory", "find": "  if (fromKind === 'dir' && isInside(toAbs, fromAbs)) return intoOwnSubdirectory(fromAbs, toAbs, root)", "replace": "" },
     { "source": "src/tools/RefactorTool/move/files.ts", "name": "files: an existing subdirectory keeps the directory reference where it is", "find": "  const dirs = toExisted ? new Map<string, string>() : new Map([[fromAbs, toAbs]])", "replace": "  const dirs = new Map([[fromAbs, toAbs]])" },
     { "source": "src/tools/RefactorTool/move/files.ts", "name": "files: the session root is the second base for a relative path", "find": "  for (const base of [shell, root]) if (there(path, base)) return base\n", "replace": "" },
@@ -44,7 +44,7 @@
     { "source": "src/tools/RefactorTool/RefactorTool.ts", "name": "permissions: a refusal only the plan sees asks nothing", "find": "      return { behavior: 'allow', updatedInput: input }\n    }", "replace": "      throw new Error('planner refused')\n    }" },
     { "source": "src/tools/shared/stagedWrite/stagedWrite.ts", "name": "stagedWrite: a move into team memory is scanned for secrets", "find": "  const secretError = checkTeamMemSecrets(movePath, landing)\n  if (secretError) throw new Error(secretError)\n", "replace": "" },
     { "source": "src/tools/RefactorTool/move/files.ts", "name": "files: a directory walk is in name order", "find": ".sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))", "replace": ".sort((a, b) => (a.name < b.name ? 1 : -1))" },
-    { "source": "scripts/bench/refactor/replay-moves.ts", "name": "replay: a deleted file moves along with its directory", "find": "      if (rewritten.deleted.has(file)) continue", "replace": "      void 0" },
+    { "source": "scripts/bench/tokens/refactor-replay.ts", "name": "replay: a deleted file moves along with its directory", "find": "      if (rewritten.deleted.has(file)) continue", "replace": "      void 0" },
 
     { "source": "src/tools/RefactorTool/declarations/adapters/typescript.ts", "name": "ts: merge into the destination's own import of the module", "find": "if (target !== null && target.keyword === 'import' && target.namespace === null && !target.star) {", "replace": "if (false && target !== null && target.keyword === 'import' && target.namespace === null && !target.star) {" },
     { "source": "src/tools/RefactorTool/declarations/adapters/typescript.ts", "name": "ts: drop an import only the moved code used", "find": "for (const item of items) if (!restUses.has(item.as)) change.drop.add(item)", "replace": "for (const item of items) if (false) change.drop.add(item)" },

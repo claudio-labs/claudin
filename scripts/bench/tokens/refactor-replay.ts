@@ -12,12 +12,12 @@
  * This module is the pure half: parsing `git diff --name-status`, folding
  * renames into directory moves, and counting reference lines. The run needs
  * the Refactor engine, which loads only under `bun test` (its preload stubs
- * the sandbox runtime), so it lives in replay-moves.test.ts behind
+ * the sandbox runtime), so it lives in refactor-replay.test.ts behind
  * REFACTOR_REPLAY=1:
  *
  *   REFACTOR_REPLAY=1 REFACTOR_REPLAY_REPO=/path/to/repo REFACTOR_REPLAY_COMMIT=<sha> \
  *     REFACTOR_REPLAY_CHECK='cargo check --workspace' [REFACTOR_REPLAY_ONLY=crates/x/src/] \
- *     bun test scripts/bench/refactor/replay-moves.test.ts
+ *     bun test scripts/bench/tokens/refactor-replay.test.ts
  *
  * A split of a file into siblings replays as declaration moves instead:
  * REFACTOR_REPLAY_DECLARATIONS=<spec.json>, a list of

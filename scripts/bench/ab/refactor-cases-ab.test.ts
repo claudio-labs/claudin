@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { readSession, selectCases, toolUsesOf, transcriptCost } from './refactor-cases'
+import { readSession, selectCases, toolUsesOf, transcriptCost } from './refactor-cases-ab'
 
 // `--cases=real,fixture-split` ran the split alone: the selector took a
 // group name only when it stood by itself.

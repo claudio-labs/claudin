@@ -6,11 +6,11 @@
  * what it did instead (`git mv`, `mv`, a Patch that moves or deletes), and
  * whether the project still compiles after it.
  *
- *   bun scripts/bench/ab/refactor-cases.ts --cases=real --models=claude-sonnet-5-5
- *   bun scripts/bench/ab/refactor-cases.ts --cases=fixture --models=claude-opus-5-5,claude-haiku-5-5
- *   bun scripts/bench/ab/refactor-cases.ts --cases=ts-split --keep        # one case, workspace kept
- *   bun scripts/bench/ab/refactor-cases.ts --cases=real --directed        # the prompt names the tool
- *   bun scripts/bench/ab/refactor-cases.ts --report=<run dir>            # recount a finished run
+ *   bun scripts/bench/ab/refactor-cases-ab.ts --cases=real --models=claude-sonnet-5-5
+ *   bun scripts/bench/ab/refactor-cases-ab.ts --cases=fixture --models=claude-opus-5-5,claude-haiku-5-5
+ *   bun scripts/bench/ab/refactor-cases-ab.ts --cases=ts-split --keep        # one case, workspace kept
+ *   bun scripts/bench/ab/refactor-cases-ab.ts --cases=real --directed        # the prompt names the tool
+ *   bun scripts/bench/ab/refactor-cases-ab.ts --report=<run dir>            # recount a finished run
  *
  * `--cases=real` replays three refactors this repo and ferrous-dns made by
  * hand, on a worktree of their parent commit: the #425 move of the SQLite
