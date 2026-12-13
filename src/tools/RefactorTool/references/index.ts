@@ -43,6 +43,8 @@ export type ReferenceScan = {
   edits: ReferenceEdit[]
   skipped: SkippedReference[]
   created: CreatedFile[]
+  /** Said in the result: what a structural change did beyond the move (a visibility raised). */
+  warnings: string[]
   /** The text each file with an edit was read as — for line numbers in the preview. */
   sources: Map<string, string>
   /** Matched files that could not be read, and ones not in UTF-8 nor read with an encoding. */
@@ -190,12 +192,14 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
   }
 
   const created: CreatedFile[] = []
+  const warnings: string[] = []
   for (const adapter of resolvers.names) {
     const result = adapter.structural?.(ctx)
     if (!result) continue
     found.push(...result.edits)
     skipped.push(...result.skipped)
     created.push(...result.created)
+    warnings.push(...(result.warnings ?? []))
     for (const edit of result.edits) {
       if (!sources.has(edit.file)) {
         const text = ctx.readConfig(edit.file)
@@ -215,6 +219,7 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
     edits: merged.edits,
     skipped: [...skipped, ...merged.skipped],
     created,
+    warnings,
     sources,
     unreadable,
     nonUtf8,

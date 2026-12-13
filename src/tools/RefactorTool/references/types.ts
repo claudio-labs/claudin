@@ -103,5 +103,5 @@ export interface NameAdapter {
   /** The references in one file, including a moved file's own (`super::`, `package`). */
   references(file: CandidateFile, ctx: MoveContext): FileReferences
   /** Changes outside any one referencing file: Rust parent `mod` lines, a new parent module. */
-  structural?(ctx: MoveContext): FileReferences & { created: CreatedFile[] }
+  structural?(ctx: MoveContext): FileReferences & { created: CreatedFile[]; warnings?: string[] }
 }

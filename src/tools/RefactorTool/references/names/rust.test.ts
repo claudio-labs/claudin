@@ -268,7 +268,7 @@ describe('rustAdapter — inside the moved file', () => {
   })
 
   test('parents: removed from the old, declared at the top of the new', () => {
-    expect(moved.after('src/jobs/mod.rs')).toBe('\npub struct Job;\npub fn schedule() {}\n')
+    expect(moved.after('src/jobs/mod.rs')).toBe('pub struct Job;\npub fn schedule() {}\n')
     expect(moved.after('src/queue/mod.rs')).toBe('pub mod runner;\n\npub fn push() {}\n')
   })
 })
@@ -305,6 +305,44 @@ describe('rustAdapter — the old parent', () => {
       ].join('\n'),
     )
     expect(moved.after('src/geometry.rs')).toBe('pub mod circle;\n\npub fn x() {}\n')
+  })
+
+  // ferrous-dns #425: auth/mod.rs held `mod sqlite_mfa_repository;` and
+  // `pub use sqlite_mfa_repository::…`. After the move that path crosses into
+  // persistence::sqlite, where a private `mod` is out of reach (E0603 in the
+  // replay of the commit).
+  test('a private module its old parent still reaches into becomes pub(crate) there, with a warning', () => {
+    const moved = run(
+      {
+        'Cargo.toml': CARGO,
+        'src/lib.rs': 'pub mod auth;\npub mod persistence;\n',
+        'src/auth/mod.rs': 'mod sqlite_mfa;\n\npub use sqlite_mfa::MfaRepo;\n',
+        'src/auth/sqlite_mfa.rs': 'pub struct MfaRepo;\n',
+        'src/persistence/mod.rs': 'pub mod other;\n',
+        'src/persistence/other.rs': '',
+      },
+      [['src/auth/sqlite_mfa.rs', 'src/persistence/mfa.rs']],
+    )
+    expect(moved.after('src/auth/mod.rs')).toBe('pub use crate::persistence::mfa::MfaRepo;\n')
+    expect(moved.after('src/persistence/mod.rs')).toBe('pub mod other;\npub(crate) mod mfa;\n')
+    expect(moved.structural.warnings).toEqual([
+      'src/persistence/mfa.rs: `mod mfa;` is now pub(crate), because src/auth/mod.rs still uses it from outside its new parent',
+    ])
+  })
+
+  test('a private module nobody outside reaches into keeps its visibility', () => {
+    const moved = run(
+      {
+        'Cargo.toml': CARGO,
+        'src/lib.rs': 'pub mod a;\npub mod b;\n',
+        'src/a.rs': 'mod inner;\n',
+        'src/a/inner.rs': 'pub fn f() {}\n',
+        'src/b.rs': '',
+      },
+      [['src/a/inner.rs', 'src/b/inner.rs']],
+    )
+    expect(moved.after('src/b.rs')).toBe('mod inner;\n')
+    expect(moved.structural.warnings).toEqual([])
   })
 })
 
@@ -554,7 +592,7 @@ describe('rustAdapter — what it leaves alone', () => {
     const fm = fakeMove({ 'Cargo.toml': CARGO, 'src/lib.rs': 'pub mod a;\n', 'docs/a.md': '' }, [['docs/a.md', 'docs/b.md']])
     expect(rustAdapter.searchTerms(fm.ctx)).toEqual([])
     expect(rustAdapter.references(fm.candidate('src/lib.rs'), fm.ctx)).toEqual({ edits: [], skipped: [] })
-    expect(rustAdapter.structural?.(fm.ctx)).toEqual({ edits: [], skipped: [], created: [] })
+    expect(rustAdapter.structural?.(fm.ctx)).toEqual({ edits: [], skipped: [], created: [], warnings: [] })
   })
 
   test('appliesTo reads .rs files only', () => {

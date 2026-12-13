@@ -39,11 +39,11 @@ const LEADING_WS_RE = /^[ \t]*/
 const IDENT_SRC = String.raw`(?:r#)?[A-Za-z_][A-Za-z0-9_]*`
 const IDENT_STICKY_RE = new RegExp(String.raw`\$crate|${IDENT_SRC}`, 'y')
 const AS_STICKY_RE = new RegExp(String.raw`as\s+${IDENT_SRC}`, 'y')
-const SEG_RE = new RegExp(String.raw`\$crate|${IDENT_SRC}`, 'g')
+export const SEG_RE = new RegExp(String.raw`\$crate|${IDENT_SRC}`, 'g')
 /** `a::b::c` in code, not the tail of a longer path (`<T>::a`) nor a macro metavariable (`$m::x`). */
-const CODE_PATH_RE = new RegExp(String.raw`(?<![\w$:#])(?:\$crate|${IDENT_SRC})(?:::${IDENT_SRC})+`, 'g')
+export const CODE_PATH_RE = new RegExp(String.raw`(?<![\w$:#])(?:\$crate|${IDENT_SRC})(?:::${IDENT_SRC})+`, 'g')
 /** `use` opening a statement, with its visibility; `use<'a>` bounds are not statements. */
-const USE_RE = /(?<![\w$:#])(pub(?:[ \t]*\([^)\n]*\))?\s+)?use(?=[\s{:])/g
+export const USE_RE = /(?<![\w$:#])(pub(?:[ \t]*\([^)\n]*\))?\s+)?use(?=[\s{:])/g
 const MOD_DECL_RE = new RegExp(
   String.raw`(?<![\w$:#])(pub(?:[ \t]*\([^)\n]*\))?[ \t]+)?mod[ \t]+(${IDENT_SRC})[ \t]*;`,
   'g',
@@ -80,7 +80,7 @@ type CrateInfo = {
 }
 
 /** One module tree: a library, a binary, or a test/example/build script read as its own root. */
-type Unit = {
+export type Unit = {
   key: string
   /** Where the root's `mod x;` looks for x.rs or x/mod.rs. */
   srcDir: string
@@ -93,7 +93,7 @@ type Unit = {
   edition2015: boolean
 }
 
-type Loc = { unit: Unit; path: readonly string[] }
+export type Loc = { unit: Unit; path: readonly string[] }
 
 function locKey(loc: Loc): string {
   return `${loc.unit.key}\u0000${loc.path.join('::')}`
@@ -115,7 +115,7 @@ function stripRaw(ident: string): string {
   return ident.startsWith('r#') ? ident.slice(2) : ident
 }
 
-function rawIdent(name: string): string {
+export function rawIdent(name: string): string {
   return RUST_KEYWORDS.has(name) ? `r#${name}` : name
 }
 
@@ -179,7 +179,7 @@ type ModDecl = {
 
 type InlineMod = { name: string; open: number; close: number }
 
-type Parsed = { source: string; masked: string; inline: InlineMod[]; decls: ModDecl[] }
+export type Parsed = { source: string; masked: string; inline: InlineMod[]; decls: ModDecl[] }
 
 /** A moved .rs file that has a place in a crate's module tree, before and after. */
 type MovedModule = {
@@ -193,7 +193,7 @@ type MovedModule = {
   decls: ModDecl[]
 }
 
-type Model = {
+export type Model = {
   ctx: MoveContext
   modules: MovedModule[]
   byOldKey: Map<string, MovedModule>
@@ -214,7 +214,7 @@ type Model = {
 
 const models = new WeakMap<MoveContext, Model>()
 
-function moveModel(ctx: MoveContext): Model {
+export function moveModel(ctx: MoveContext): Model {
   const known = models.get(ctx)
   if (known) return known
   const model: Model = {
@@ -287,7 +287,7 @@ function unitOf(
 }
 
 /** Where a .rs file sits in its crate's module tree, read off its path. */
-function locOf(model: Model, file: string): Loc | null {
+export function locOf(model: Model, file: string): Loc | null {
   if (!RS_FILE_RE.test(file)) return null
   const crate = crateOf(model, file)
   if (!crate) return null
@@ -349,7 +349,7 @@ function parsedOf(model: Model, file: string): Parsed | null {
 }
 
 /** The pre-move file of a module: x.rs or x/mod.rs, or the crate root. */
-function moduleFileBefore(model: Model, loc: Loc): string | null {
+export function moduleFileBefore(model: Model, loc: Loc): string | null {
   if (loc.path.length === 0) return loc.unit.rootFiles.find(file => model.ctx.fileExists(file)) ?? null
   const base = join(loc.unit.srcDir, ...loc.path)
   return [`${base}.rs`, join(base, 'mod.rs')].find(file => model.ctx.fileExists(file)) ?? null
@@ -375,7 +375,7 @@ function moduleFileAfter(model: Model, loc: Loc): string | null {
   return null
 }
 
-function parentFileBefore(model: Model, loc: Loc): string | null {
+export function parentFileBefore(model: Model, loc: Loc): string | null {
   if (loc.path.length > 1) return moduleFileBefore(model, parentLoc(loc))
   const name = last(loc.path)
   const roots = loc.unit.rootFiles.filter(file => model.ctx.fileExists(file))
@@ -472,11 +472,11 @@ function isWs(ch: string | undefined): boolean {
   return ch !== undefined && WS_CHAR_RE.test(ch)
 }
 
-function lineStartOf(source: string, offset: number): number {
+export function lineStartOf(source: string, offset: number): number {
   return source.lastIndexOf('\n', offset - 1) + 1
 }
 
-function lineEndOf(source: string, offset: number): number {
+export function lineEndOf(source: string, offset: number): number {
   const end = source.indexOf('\n', offset)
   return end < 0 ? source.length : end
 }
@@ -501,7 +501,7 @@ function openingOf(masked: string, close: number): number {
 }
 
 /** Where the outer attributes directly above `at` start (blank lines and comments between included). */
-function attributesStart(masked: string, at: number): number {
+export function attributesStart(masked: string, at: number): number {
   let start = at
   for (;;) {
     let t = start - 1
@@ -539,7 +539,7 @@ function insideInline(inline: readonly InlineMod[], offset: number): boolean {
 }
 
 /** The inline modules around `offset`, outermost first. */
-function inlinePathAt(inline: readonly InlineMod[], offset: number): string[] {
+export function inlinePathAt(inline: readonly InlineMod[], offset: number): string[] {
   return inline.filter(mod => mod.open < offset && offset < mod.close).map(mod => mod.name)
 }
 
@@ -576,7 +576,7 @@ function modDecls(source: string, masked: string, inline: readonly InlineMod[]):
   return out
 }
 
-function parseSource(source: string): Parsed | null {
+export function parseSource(source: string): Parsed | null {
   const masked = maskSourceForLang(source, 'rust')
   if (masked === null || masked.length !== source.length) return null
   const inline = inlineModules(masked)
@@ -587,9 +587,9 @@ function parseSource(source: string): Parsed | null {
 // `use` trees
 // ---------------------------------------------------------------------------
 
-type Seg = { name: string; text: string; start: number; end: number }
+export type Seg = { name: string; text: string; start: number; end: number }
 
-type UseNode = {
+export type UseNode = {
   segs: Seg[]
   /** The first token (the leading `::` when there is one). */
   start: number
@@ -601,12 +601,12 @@ type UseNode = {
   leadingColons: boolean
 }
 
-function segOf(text: string, start: number): Seg {
+export function segOf(text: string, start: number): Seg {
   return { name: text === '$crate' ? 'crate' : stripRaw(text), text, start, end: start + text.length }
 }
 
 /** Parses the tree of a `use` from `from` up to its `;`, on the mask; null when it is not one. */
-function parseUseTree(masked: string, from: number): { node: UseNode; semi: number } | null {
+export function parseUseTree(masked: string, from: number): { node: UseNode; semi: number } | null {
   let i = from
   const skipWs = (): void => {
     while (isWs(masked[i])) i++
@@ -1015,10 +1015,17 @@ function visOfRank(rank: number): string {
   return rank > 0 ? 'pub(crate) ' : ''
 }
 
-/** The `mod` line with its attributes and docs, renamed, as dedented lines. */
-function declLines(parsed: Parsed, decl: ModDecl, name: string): string[] {
+/**
+ * The `mod` line with its attributes and docs, renamed, as dedented lines;
+ * `pub(crate)` put before a private one when `raise`.
+ */
+function declLines(parsed: Parsed, decl: ModDecl, name: string, raise = false): string[] {
   const { source } = parsed
-  const text = source.slice(decl.textStart, decl.nameStart) + rawIdent(name) + source.slice(decl.nameEnd, decl.end)
+  const head =
+    raise && decl.vis === ''
+      ? `${source.slice(decl.textStart, decl.declStart)}pub(crate) ${source.slice(decl.declStart, decl.nameStart)}`
+      : source.slice(decl.textStart, decl.nameStart)
+  const text = head + rawIdent(name) + source.slice(decl.nameEnd, decl.end)
   const lines = text.split('\n')
   const indents = lines.filter(line => line.trim()).map(line => LEADING_WS_RE.exec(line)?.[0].length ?? 0)
   const indent = Math.min(...indents, Number.MAX_SAFE_INTEGER)
@@ -1026,7 +1033,7 @@ function declLines(parsed: Parsed, decl: ModDecl, name: string): string[] {
 }
 
 /** The `use`/`extern crate` block at the top, and where the first item starts. */
-function leadingRegion(masked: string): { lastUseEnd: number; firstItem: number } {
+export function leadingRegion(masked: string): { lastUseEnd: number; firstItem: number } {
   let p = 0
   let lastUseEnd = -1
   let pendingAttr = -1
@@ -1066,7 +1073,7 @@ function leadingRegion(masked: string): { lastUseEnd: number; firstItem: number 
  * the first removed one was, else after the leading `use` block, else before
  * the first item.
  */
-function insertionEdit(parsed: Parsed, removed: ReadonlySet<ModDecl>, blocks: readonly string[][]): { offset: number; after: string } {
+export function insertionEdit(parsed: Parsed, removed: ReadonlySet<ModDecl>, blocks: readonly string[][]): { offset: number; after: string } {
   const { source } = parsed
   const lines = blocks.flat()
   const kept = parsed.decls.filter(decl => !removed.has(decl))
@@ -1135,9 +1142,23 @@ function orphanedChildren(model: Model, mm: MovedModule): SkippedReference[] {
   return out
 }
 
-function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[] } {
+/**
+ * Whether the old parent still names the module in a path past its own `mod`
+ * line — `pub use x::Item;`, `x::f()` — so the path crosses into another
+ * module after the move, where a private `mod x;` is out of reach (E0603).
+ */
+function namedOutsideDecls(parsed: Parsed, decls: readonly ModDecl[], name: string): boolean {
+  const pathUse = new RegExp(String.raw`(?<![\w$])(?:r#)?${name}\s*::`, 'g')
+  for (const match of parsed.masked.matchAll(pathUse)) {
+    if (!decls.some(decl => match.index >= decl.blockStart && match.index < decl.end)) return true
+  }
+  return false
+}
+
+function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]; warnings: string[] } {
   const model = moveModel(ctx)
   const skipped: SkippedReference[] = [...model.skipped]
+  const warnings: string[] = []
   const plans = new Map<string, FilePlan>()
   const planOf = (file: string): FilePlan => {
     const known = plans.get(file)
@@ -1177,10 +1198,18 @@ function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]
       continue
     }
     planOf(mm.parentFile).removals.push(...mm.decls)
+    // A private module its old parent still reaches into: the path now crosses
+    // into the new parent, so the module needs pub(crate) there.
+    const raise = mm.decls.every(decl => visRank(decl.vis) === 0) && namedOutsideDecls(parent, mm.decls, oldName)
+    if (raise) {
+      warnings.push(
+        `${relative(ctx.root, mm.to)}: \`mod ${newName};\` is now pub(crate), because ${relative(ctx.root, mm.parentFile)} still uses it from outside its new parent`,
+      )
+    }
     addPending(
       newParent,
-      mm.decls.map(decl => declLines(parent, decl, newName)),
-      Math.max(...mm.decls.map(decl => visRank(decl.vis))),
+      mm.decls.map(decl => declLines(parent, decl, newName, raise)),
+      Math.max(...mm.decls.map(decl => visRank(decl.vis)), raise ? 2 : 0),
     )
   }
 
@@ -1216,10 +1245,14 @@ function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]
       continue
     }
     for (const decl of plan.removals) {
+      // A removed line that opened the file takes the blank line after it,
+      // so the file does not start with one.
+      const removeEnd =
+        decl.removeStart === 0 && parsed.source.startsWith('\n', decl.removeEnd) ? decl.removeEnd + 1 : decl.removeEnd
       edits.push({
         file,
         offset: decl.removeStart,
-        before: parsed.source.slice(decl.removeStart, decl.removeEnd),
+        before: parsed.source.slice(decl.removeStart, removeEnd),
         after: '',
         kind: 'declaration',
       })
@@ -1230,7 +1263,7 @@ function structural(ctx: MoveContext): FileReferences & { created: CreatedFile[]
       edits.push({ file, offset: insert.offset, before: '', after: insert.after, kind: 'declaration' })
     }
   }
-  return { edits, skipped, created }
+  return { edits, skipped, created, warnings }
 }
 
 // ---------------------------------------------------------------------------
