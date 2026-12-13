@@ -62,7 +62,15 @@ export type ScanParams = {
   scope?: string
   abortSignal: AbortSignal
   encodingOf(absPath: string): string | undefined
+  /**
+   * Epoch ms past which the scan gives up (ScanDeadlineError). Checked per
+   * file: the loop is synchronous, so a timer could not stop it.
+   */
+  deadline?: number
 }
+
+/** The scan ran past ScanParams.deadline. */
+export class ScanDeadlineError extends Error {}
 
 export type SearchParams = {
   root: string
@@ -167,6 +175,7 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
 
   for (const identity of [...identities].sort()) {
     if (params.abortSignal.aborted) throw new Error(`${REFACTOR_TOOL_NAME}: aborted.`)
+    if (params.deadline !== undefined && Date.now() > params.deadline) throw new ScanDeadlineError()
     const physical = params.physicalPath(identity)
     const read = readCandidate(physical, params.encodingOf(physical))
     if (read.kind === 'nonUtf8') {

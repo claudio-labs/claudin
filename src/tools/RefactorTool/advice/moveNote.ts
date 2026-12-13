@@ -16,7 +16,7 @@ import { logError } from 'src/shared/log.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { resolveMove } from 'src/tools/RefactorTool/move/files.js'
 import { moveContext } from 'src/tools/RefactorTool/move/moveFiles.js'
-import { type Resolvers, scanReferences } from 'src/tools/RefactorTool/references/index.js'
+import { type Resolvers, ScanDeadlineError, scanReferences } from 'src/tools/RefactorTool/references/index.js'
 import type { PathChange } from 'src/tools/RefactorTool/advice/detect.js'
 
 /** `CLAUDIN_DISABLE_REFACTOR_REDIRECT=1` turns the notes off, and the refusal in refuse mode. */
@@ -25,7 +25,7 @@ export function isRefactorNoteEnabled(): boolean {
 }
 
 /** Past this, the count is dropped: the note must never hold the command up for long. */
-export const NOTE_TIMEOUT_MS = 5_000
+const NOTE_TIMEOUT_MS = 5_000
 const NAMED_IMPORTERS = 3
 const NAMED_CHANGES = 3
 
@@ -56,6 +56,7 @@ async function importersOfAll(
   resolvers: Resolvers,
   touched: ReadonlySet<string>,
   abortSignal: AbortSignal,
+  deadline: number,
 ): Promise<ChangeImporters[]> {
   const resolvedChanges: Array<{ change: PathChange; files: Array<{ from: string; to: string }> }> = []
   const files: Array<{ from: string; to: string }> = []
@@ -72,7 +73,7 @@ async function importersOfAll(
   }
   if (files.length === 0) return []
   const { ctx, physicalPath, identityOf } = moveContext(root, { files, units: [], dirs, repair: false, warnings: [] }, () => undefined)
-  const scan = await scanReferences({ ctx, resolvers, physicalPath, identityOf, abortSignal, encodingOf: () => undefined })
+  const scan = await scanReferences({ ctx, resolvers, physicalPath, identityOf, abortSignal, encodingOf: () => undefined, deadline })
   const importers = resolvedChanges.map(() => new Set<string>())
   const tokens = resolvedChanges.map(({ change, files: own }) => tokensOf(change, own))
   for (const edit of scan.edits) {
@@ -85,10 +86,14 @@ async function importersOfAll(
     .filter(item => item.importers.length > 0)
 }
 
-/** Every change with its importers, within the time budget; null past it or on failure. */
+/**
+ * Every change with its importers, within the time budget; null past it or on
+ * failure. Past the budget the scan stops too (its deadline, and ripgrep
+ * aborted), rather than run on unseen after the command.
+ */
 export async function countImporters(
   changes: readonly PathChange[],
-  params: { root: string; resolvers: Resolvers; touched?: Iterable<string>; abortSignal: AbortSignal },
+  params: { root: string; resolvers: Resolvers; touched?: Iterable<string>; abortSignal: AbortSignal; budgetMs?: number },
 ): Promise<ChangeImporters[] | null> {
   const inTree = changes.filter(change => {
     const rel = relative(params.root, change.from)
@@ -96,24 +101,33 @@ export async function countImporters(
   })
   if (inTree.length === 0) return []
   const touched = new Set(params.touched ?? [])
+  const budget = params.budgetMs ?? NOTE_TIMEOUT_MS
+  const deadline = Date.now() + budget
+  const stop = new AbortController()
+  const onAbort = (): void => stop.abort()
+  params.abortSignal.addEventListener('abort', onAbort, { once: true })
   // Build output (`rm -rf dist`, `target/`) is regenerated, not moved: a script
   // that runs dist/cli.mjs is no importer to repoint (fine-comb round 1).
   const work = (async () => {
     const ignored = await Promise.all(inTree.map(change => isPathGitignored(change.from, params.root)))
     const kept = inTree.filter((_, i) => !ignored[i])
-    return kept.length === 0 ? [] : importersOfAll(kept, params.root, params.resolvers, touched, params.abortSignal)
+    return kept.length === 0 ? [] : importersOfAll(kept, params.root, params.resolvers, touched, stop.signal, deadline)
   })()
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<null>(resolve => {
-    timer = setTimeout(() => resolve(null), NOTE_TIMEOUT_MS)
+    timer = setTimeout(() => {
+      stop.abort()
+      resolve(null)
+    }, budget)
   })
   try {
     return await Promise.race([work, timeout])
   } catch (e) {
-    logError(e)
+    if (!(e instanceof ScanDeadlineError) && !stop.signal.aborted) logError(e)
     return null
   } finally {
     clearTimeout(timer)
+    params.abortSignal.removeEventListener('abort', onAbort)
   }
 }
 
