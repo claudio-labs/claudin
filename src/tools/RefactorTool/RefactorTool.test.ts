@@ -60,7 +60,7 @@ describe('RefactorTool definition', () => {
     expect(RefactorTool.searchHint).toBe('refactor move rename file directory symbol function class imports references codemod')
     expect(RefactorTool.maxResultSizeChars).toBe(60_000)
     expect(RefactorTool.callForm).toEqual([
-      'Refactor({"operation": "move", "from": "<file or directory>", "to": "<path>"})',
+      'Refactor({"operation": "move", "from": "<file, directory or glob>", "to": "<path>"})',
       'Refactor({"operation": "move", "moves": [{"from": "<path>", "to": "<path>"}, {"from": "<path>", "to": "<path>"}], "reexport": <true to keep the old paths importable>})',
       'Refactor({"operation": "move", "from": "<file>", "moves": [{"symbol": "<names, comma-separated>", "to": "<file>"}, {"symbol": "<names>", "to": "<file>"}], "reexport": <true to keep the old file exporting them>})',
       'Refactor({"operation": "rename", "renames": [{"symbol": "<name>", "to": "<new name>"}]})',

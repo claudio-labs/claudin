@@ -23,6 +23,9 @@ export const MAX_MOVED_FILES = 2_000
 const VCS_ENTRIES = new Set(['.git', '.hg', '.svn'])
 
 const TRAILING_SEPARATOR_RE = /[/\\]$/
+/** A shell glob's characters; only the last part of a path may carry them. */
+const GLOB_CHAR_RE = /[*?[]/
+const REGEX_SPECIAL_RE = /[.+^${}()|\\]/g
 
 export type ResolvedMove = {
   /** Every file the move relocates and reads, a directory's included. */
@@ -130,6 +133,69 @@ function isInside(child: string, parent: string): boolean {
 function display(path: string, root: string): string {
   const rel = relative(root, path)
   return rel && !rel.startsWith('..') ? rel : path
+}
+
+/** A shell glob of one path segment as a regex: `*`, `?` and `[…]`, and no hidden name unless it says so. */
+function segmentGlobRe(pattern: string): RegExp {
+  const body = pattern.replace(REGEX_SPECIAL_RE, '\\$&').replaceAll('*', '[^/]*').replaceAll('?', '[^/]')
+  return new RegExp(`^${pattern.startsWith('.') ? '' : '(?!\\.)'}${body}$`)
+}
+
+/**
+ * A `from` with a glob in its last part (`migrations/*.sql`), as one entry per
+ * match into `to` — read as a directory, as `mv` reads it after a glob. The
+ * directed #425 runs listed 80 entries by hand, ~5k output tokens each, and
+ * one that tried the glob was read as a repair of the whole `to` directory.
+ */
+function expandGlobs(moves: readonly MoveEntry[], root: string): MoveEntry[] | { error: string } {
+  const out: MoveEntry[] = []
+  for (const move of moves) {
+    if (!GLOB_CHAR_RE.test(move.from)) {
+      out.push(move)
+      continue
+    }
+    const parent = dirname(move.from)
+    if (GLOB_CHAR_RE.test(parent)) {
+      return refuse(`${move.from}: a glob is read in the last part of the path only; name the directory, or list the moves.`)
+    }
+    const dirAbs = expandPath(parent, pathBase(parent))
+    let names: string[]
+    try {
+      names = readdirSync(dirAbs).sort()
+    } catch {
+      names = []
+    }
+    const re = segmentGlobRe(basename(move.from))
+    const matches = names.filter(name => re.test(name) && join(dirAbs, name) !== expandPath(move.to, pathBase(parent)))
+    if (matches.length === 0) return refuse(`${move.from} matches nothing in ${display(dirAbs, root)}.`)
+    const into = move.to.replace(TRAILING_SEPARATOR_RE, '')
+    for (const name of matches) out.push({ from: join(parent, name), to: `${into}/${name}` })
+  }
+  return out
+}
+
+/**
+ * Directories a batch empties into one new directory: every file of one (a
+ * flat directory) moves under one new path, keeping its name — `git mv
+ * migrations/*.sql migrations/sqlite/` file by file. A reference to the
+ * directory itself (`sqlx::migrate!("../../migrations")`, a COPY, a link)
+ * then follows, as it does for a directory move; only into a directory that
+ * is new, as for a move into a directory's own subdirectory.
+ */
+function emptiedDirs(moved: readonly MovedFile[], known: ReadonlyMap<string, string>): Map<string, string> {
+  const byDir = new Map<string, MovedFile[]>()
+  for (const file of moved) byDir.set(dirname(file.from), [...(byDir.get(dirname(file.from)) ?? []), file])
+  const out = new Map<string, string>()
+  for (const [dir, files] of byDir) {
+    if (files.length < 2 || known.has(dir)) continue
+    const target = dirname(files[0]!.to)
+    if (kindOf(target) !== null) continue
+    if (!files.every(file => dirname(file.to) === target && basename(file.to) === basename(file.from))) continue
+    const walked = walkTree(dir)
+    const leaving = new Set(files.map(file => file.from))
+    if ([...walked.files, ...walked.units].every(path => leaving.has(path))) out.set(dir, target)
+  }
+  return out
 }
 
 /**
@@ -355,6 +421,9 @@ function entryOf(resolved: ResolvedMove, fromAbs: string): ResolvedEntry {
  */
 export function resolveMoves(moves: readonly MoveEntry[], root: string): ResolvedBatch | { error: string } {
   if (moves.length === 0) return refuse('`moves` is empty: list each move as {"from": <path>, "to": <path>}.')
+  const globbed = expandGlobs(moves, root)
+  if ('error' in globbed) return globbed
+  moves = globbed
   const bases = moves.map(move => pathBase(move.from, move.to))
   const fromAbs = moves.map((move, i) => expandPath(move.from, bases[i]!))
   const toAbs = moves.map((move, i) => expandPath(move.to.replace(TRAILING_SEPARATOR_RE, ''), bases[i]!))
@@ -414,10 +483,13 @@ export function resolveMoves(moves: readonly MoveEntry[], root: string): Resolve
   }
   const split = goPackageSplit(files, root)
   if (split) return refuse(split)
+  const dirs = new Map(resolved.flatMap(one => [...one.dirs]))
+  const units = resolved.flatMap(one => one.units)
+  if (repaired.length === 0) for (const [from, to] of emptiedDirs([...files, ...units], dirs)) dirs.set(from, to)
   return {
     files,
-    units: resolved.flatMap(one => one.units),
-    dirs: new Map(resolved.flatMap(one => [...one.dirs])),
+    units,
+    dirs,
     repair: repaired.length === moves.length,
     warnings: [...new Set(resolved.flatMap(one => one.warnings))],
     entries: resolved.map((one, i) => entryOf(one, fromAbs[i]!)),

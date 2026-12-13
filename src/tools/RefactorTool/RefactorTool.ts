@@ -136,7 +136,7 @@ export const RefactorTool = buildTool({
   callForm: [
     // "file or directory": fine-comb round 4 moved 80 migration files one call
     // each, where one directory move (into its own subdirectory) does it.
-    `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<file or directory>", "to": "<path>"})`,
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<file, directory or glob>", "to": "<path>"})`,
     // Batches: a model told to use Refactor sent the #216 split as eight calls
     // in a row and the #425 reorganisation as five rounds of moves (cross-CLI
     // A/B, 2026-12-13); each form below is a list, and a list of one is a
