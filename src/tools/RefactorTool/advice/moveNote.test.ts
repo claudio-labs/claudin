@@ -207,6 +207,24 @@ describe('the note', () => {
     })
   })
 
+  // In the cross-CLI A/B a model sent moves one request at a time; a bulk
+  // `git mv` now gets the one call that takes them all.
+  test('two or more moves share one batch call, which validates as the tool input it names', () => {
+    const moved = (from: string, to: string) => ({ change: { via: 'git mv' as const, from, to }, importers: ['/repo/src/x.ts'] })
+    const text = renderMoveAdvice([moved('/repo/src/a.ts', '/repo/lib/a.ts'), moved('/repo/src/b.ts', '/repo/lib/b.ts')], root)
+    const lines = text.split('\n')
+    expect(lines[0]).toBe('`git mv` leaves 1 file importing src/a.ts by its old path (src/x.ts).')
+    expect(lines[2]!.startsWith('Refactor moves them and rewrites every importer in one call: ')).toBe(true)
+    const call = lines[2]!.slice(lines[2]!.indexOf('Refactor({'))
+    expect(JSON.parse(call.slice('Refactor('.length, -1))).toEqual({
+      operation: 'move',
+      moves: [
+        { from: 'src/a.ts', to: 'lib/a.ts' },
+        { from: 'src/b.ts', to: 'lib/b.ts' },
+      ],
+    })
+  })
+
   test('the memo gives each key one note', () => {
     expect(takeNoteMemo('git mv a b')).toBe(true)
     expect(takeNoteMemo('git mv a b')).toBe(false)

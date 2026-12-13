@@ -137,13 +137,19 @@ export const RefactorTool = buildTool({
     // "file or directory": fine-comb round 4 moved 80 migration files one call
     // each, where one directory move (into its own subdirectory) does it.
     `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<file or directory>", "to": "<path>"})`,
+    // Batches: a model told to use Refactor sent the #216 split as eight calls
+    // in a row and the #425 reorganisation as five rounds of moves (cross-CLI
+    // A/B, 2026-12-13); each form below is a list, and a list of one is a
+    // single call. `reexport` is in the files form only, where a
+    // reorganisation asks to keep old paths working.
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "moves": [{"from": "<path>", "to": "<path>"}, {"from": "<path>", "to": "<path>"}], "reexport": <true to keep the old paths importable>})`,
     // A split into barrel + siblings never reached Refactor on Sonnet 5.5
-    // (fine-comb round 1): the two forms above say nothing of declarations.
+    // (fine-comb round 1): the forms above say nothing of declarations.
     // `reexport` is in it because a call made from the form never sees the
     // description: 6 of 6 fixture splits (cross-CLI A/B, 2026-12-13) left it
     // out, rewrote the importer the prompt said to keep, then put it back by hand.
-    `${REFACTOR_TOOL_NAME}({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>", "reexport": <true to keep the old file exporting them>})`,
-    `${REFACTOR_TOOL_NAME}({"operation": "rename", "symbol": "<name>", "to": "<new name>"})`,
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<file>", "moves": [{"symbol": "<names, comma-separated>", "to": "<file>"}, {"symbol": "<names>", "to": "<file>"}], "reexport": <true to keep the old file exporting them>})`,
+    `${REFACTOR_TOOL_NAME}({"operation": "rename", "renames": [{"symbol": "<name>", "to": "<new name>"}]})`,
   ],
   async description() {
     return 'Move files, directories or declarations, or rename an identifier, rewriting every import and reference in one atomic call.'

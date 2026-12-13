@@ -151,7 +151,17 @@ export function refactorCall(change: PathChange, root: string): string {
   return `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "${display(change.from, root)}", "to": "${to}"})`
 }
 
-function sentence(item: ChangeImporters, root: string, refuse: boolean): string {
+/**
+ * One call for every moved path with importers, as the tool takes a batch: a
+ * model that met one call per path sent them one request at a time (cross-CLI
+ * A/B, 2026-12-13).
+ */
+export function batchCall(changes: readonly PathChange[], root: string): string {
+  const moves = changes.map(change => `{"from": "${display(change.from, root)}", "to": "${display(change.to!, root)}"}`)
+  return `${REFACTOR_TOOL_NAME}({"operation": "move", "moves": [${moves.join(', ')}]})`
+}
+
+function sentence(item: ChangeImporters, root: string, refuse: boolean, withCall: boolean): string {
   const { change, importers } = item
   const n = importers.length
   const files = `${n} file${n === 1 ? '' : 's'}`
@@ -159,20 +169,32 @@ function sentence(item: ChangeImporters, root: string, refuse: boolean): string 
   if (change.to === undefined) {
     return `\`${change.via}\` ${refuse ? 'would delete' : 'deletes'} ${from}, which ${files} still import${n === 1 ? 's' : ''} (${named(importers, root)}). If it moved rather than went away, ${REFACTOR_TOOL_NAME} points them at its new place in one call: ${refactorCall(change, root)}`
   }
-  return `\`${change.via}\` ${refuse ? 'would leave' : 'leaves'} ${files} importing ${from} by its old path (${named(importers, root)}). ${REFACTOR_TOOL_NAME} moves it and rewrites them in one call: ${refactorCall(change, root)}`
+  const call = withCall ? ` ${REFACTOR_TOOL_NAME} moves it and rewrites them in one call: ${refactorCall(change, root)}` : ''
+  return `\`${change.via}\` ${refuse ? 'would leave' : 'leaves'} ${files} importing ${from} by its old path (${named(importers, root)}).${call}`
+}
+
+/** A sentence per change, the first few; two or more moves share one batch call, a delete keeps its own. */
+function noteLines(items: readonly ChangeImporters[], root: string, refuse: boolean): string[] {
+  const moved = items.filter(item => item.change.to !== undefined)
+  const batch = moved.length >= 2
+  const lines = items.slice(0, NAMED_CHANGES).map(item => sentence(item, root, refuse, !batch || item.change.to === undefined))
+  if (items.length > NAMED_CHANGES) lines.push(`…and ${items.length - NAMED_CHANGES} more moved path(s) with importers.`)
+  if (batch) {
+    lines.push(`${REFACTOR_TOOL_NAME} moves them and rewrites every importer in one call: ${batchCall(moved.map(item => item.change), root)}`)
+  }
+  return lines
 }
 
 /** The note for an advise: what still imports the old paths, and the call per change. */
 export function renderMoveAdvice(items: readonly ChangeImporters[], root: string): string {
-  const lines = items.slice(0, NAMED_CHANGES).map(item => sentence(item, root, false))
-  if (items.length > NAMED_CHANGES) lines.push(`…and ${items.length - NAMED_CHANGES} more moved path(s) with importers.`)
+  const lines = noteLines(items, root, false)
   lines.push(`${REFACTOR_TOOL_NAME} also works after the move: it rewrites what still points at the old path.`)
   return lines.join('\n')
 }
 
 /** The refusal in refuse mode (`CLAUDIN_BASH_REDIRECT=refuse`): once, and the same command again runs. */
 export function renderMoveRefusal(items: readonly ChangeImporters[], root: string): string {
-  const lines = items.slice(0, NAMED_CHANGES).map(item => sentence(item, root, true))
+  const lines = noteLines(items, root, true)
   lines.push('To run the command anyway, send it again unchanged.')
   return lines.join('\n')
 }
