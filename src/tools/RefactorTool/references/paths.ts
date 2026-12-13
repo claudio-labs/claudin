@@ -971,22 +971,28 @@ function pointsAtMoved(world: World, prefix: string): boolean {
   return world.dirMoves.some(([from]) => from.startsWith(prefix) || underDir(prefix, from))
 }
 
+/** `/`, `./`, `../../`: a prefix that names no segment reaches every path, so it says nothing of a moved one. */
+const NAMELESS_PREFIX_RE = /^[./\\]*$/
+
 /**
  * A literal with interpolation is never rewritten — the code computing it
  * would have to be read. It is listed when its static prefix could reach a
- * moved path, or when it is relative and the file holding it moves.
+ * moved path through a segment it names, or when it is relative and the file
+ * holding it moves.
  */
 function handleComputed(scan: Scan, literal: Literal, content: string, at: number, context: ModuleContext | null): void {
   let prefix = content.slice(0, at)
   const cut = prefix.search(QUERY_OR_HASH_RE)
   if (cut >= 0) prefix = prefix.slice(0, cut)
   if (!context && !prefix.includes('/')) return
+  const ownBaseMoves = scan.moves && isDotRelative(prefix)
+  if (!ownBaseMoves && NAMELESS_PREFIX_RE.test(prefix)) return
   const rules = context?.module ?? EXACT_PATH
   // A whole specifier before the computed part (`./x.js?t=${…}`) resolves like
   // any other, `.js`-names-`.ts` included; a partial one can only be compared.
   const whole = prefix ? resolveSpec(scan, prefix, rules, styleOf(prefix, rules)) : null
   const reaches =
-    (scan.moves && isDotRelative(prefix)) ||
+    ownBaseMoves ||
     (whole !== null && targetLanding(scan.world, whole) !== null) ||
     prefixTargets(scan, prefix, rules).some(target => pointsAtMoved(scan.world, target))
   if (!reaches) return
