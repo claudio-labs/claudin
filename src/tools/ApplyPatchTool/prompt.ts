@@ -1,5 +1,6 @@
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { isLeanPatchPromptEnabled, isSoftBatchEnabled } from 'src/agent/prompts/steeringToggles.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 
 export const APPLY_PATCH_TOOL_NAME = 'Patch'
 /**
@@ -60,7 +61,7 @@ Each file section starts with exactly one header:
 
 *** Add File: <path>     Create a new file. Every following line is a "+" line holding the initial contents. Fails if the file already exists.
 *** Delete File: <path>  Remove an existing file. Nothing follows the header.
-*** Update File: <path>  Patch an existing file in place. May be followed by an optional "*** Move to: <new path>" line to rename the file as part of the update.
+*** Update File: <path>  Patch an existing file in place. May be followed by an optional "*** Move to: <new path>" line to rename the file as part of the update. A Move to changes nothing that imports the file: to move a file together with its imports, use ${REFACTOR_TOOL_NAME}.
 
 Inside an Update section, changes are grouped into hunks. Each hunk begins with a "@@" line, followed by the change lines:
   - a leading space (" ") marks an unchanged context line, present to anchor the hunk

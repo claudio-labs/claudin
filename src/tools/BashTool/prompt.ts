@@ -26,6 +26,7 @@ import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
 import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
 import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { RUN_TESTS_TOOL_NAME } from 'src/tools/RunTestsTool/prompt.js'
 import { TYPECHECK_TOOL_NAME } from 'src/tools/TypecheckTool/prompt.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
@@ -306,6 +307,7 @@ export function getSimplePrompt(leanOverride?: boolean): string {
     `Read files: Use ${FILE_READ_TOOL_NAME} (NOT cat/head/tail)`,
     `Edit files: Use ${FILE_EDIT_TOOL_NAME} (NOT sed/awk)`,
     `Write files: Use ${FILE_WRITE_TOOL_NAME} (NOT echo >/cat <<EOF)`,
+    `Move or rename files and code: Use ${REFACTOR_TOOL_NAME} (NOT mv/git mv + fixing imports)`,
     `Run tests: Use ${RUN_TESTS_TOOL_NAME} (NOT npm test/pytest/go test)`,
     `Build the project: Use ${BUILD_TOOL_NAME} (NOT make/cargo build/gradle)`,
     `Type-check: Use ${TYPECHECK_TOOL_NAME} (NOT tsc --noEmit/cargo check/mypy)`,
@@ -415,7 +417,7 @@ export function getSimplePrompt(leanOverride?: boolean): string {
 function getCompactPrompt(): string {
   const backgroundNote = getBackgroundUsageNote()
   const items = [
-    `Use the dedicated tools instead of their shell forms: ${GLOB_TOOL_NAME} (not find/ls), ${GREP_TOOL_NAME} (not grep/rg), ${FILE_READ_TOOL_NAME} (not cat/head/tail), ${FILE_EDIT_TOOL_NAME} (not sed/awk), ${FILE_WRITE_TOOL_NAME} (not echo >/heredocs), ${RUN_TESTS_TOOL_NAME} (not npm test/pytest/go test), ${BUILD_TOOL_NAME} (not make/cargo build/gradle), ${TYPECHECK_TOOL_NAME} (not tsc --noEmit/mypy), and ${GIT_TOOL_NAME} for git and gh, several commands per call. Write text directly rather than through echo.`,
+    `Use the dedicated tools instead of their shell forms: ${GLOB_TOOL_NAME} (not find/ls), ${GREP_TOOL_NAME} (not grep/rg), ${FILE_READ_TOOL_NAME} (not cat/head/tail), ${FILE_EDIT_TOOL_NAME} (not sed/awk), ${FILE_WRITE_TOOL_NAME} (not echo >/heredocs), ${REFACTOR_TOOL_NAME} (not mv/git mv and then fixing imports), ${RUN_TESTS_TOOL_NAME} (not npm test/pytest/go test), ${BUILD_TOOL_NAME} (not make/cargo build/gradle), ${TYPECHECK_TOOL_NAME} (not tsc --noEmit/mypy), and ${GIT_TOOL_NAME} for git and gh, several commands per call. Write text directly rather than through echo.`,
     'Keep the working directory: use absolute paths instead of `cd` — a `cd` elsewhere is checked as its own subcommand and can turn a compound command into a permission prompt. Use `cd` when the user asks.',
     `timeout is in milliseconds, up to ${getMaxTimeoutMs()} (${getMaxTimeoutMs() / 60000} minutes); the default is ${getDefaultTimeoutMs()} (${getDefaultTimeoutMs() / 60000} minutes).`,
     ...(backgroundNote !== null ? [backgroundNote] : []),
