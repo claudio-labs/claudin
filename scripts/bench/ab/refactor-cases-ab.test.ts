@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { readSession, selectCases, toolUsesOf, transcriptCost } from './refactor-cases-ab'
+import { messageUsages, readSession, selectCases, sessionUsage, toolUsesOf, transcriptCost } from './refactor-cases-ab'
 
 // `--cases=real,fixture-split` ran the split alone: the selector took a
 // group name only when it stood by itself.
@@ -50,6 +50,43 @@ describe('transcriptCost', () => {
     // Sonnet 5.5: $0.20 per MTok read, $10 per MTok out, $2 per MTok in.
     const cost = transcriptCost([line('m1', 5), line('m1', 100_000), line('m2', 0)].join('\n'), 'claude-sonnet-5-5')
     expect(cost).toBeCloseTo(0.2 * 2 + 10 * 0.1 + (2 * 20) / 1e6, 6)
+  })
+})
+
+// claude's stream flushes a message's usage before its output is final, and
+// its transcript holds the rest; a session cut at its timeout may miss the
+// transcript's last line. Each message counts once, at the largest of each field.
+describe('messageUsages and sessionUsage', () => {
+  const line = (id: string, usage: Record<string, unknown>) => JSON.stringify({ type: 'assistant', message: { id, usage } })
+
+  test('the transcript and the stream merge per message, at the largest value of each field', () => {
+    const transcript = [
+      line('m1', { input_tokens: 3, output_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 30_000, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 30_000 } }),
+      line('m1', { input_tokens: 3, output_tokens: 1_200, cache_read_input_tokens: 0, cache_creation_input_tokens: 30_000, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 30_000 } }),
+    ].join('\n')
+    const stream = [
+      { id: 'm1', usage: { input_tokens: 3, output_tokens: 40, cache_read_input_tokens: 0, cache_creation_input_tokens: 30_000 } },
+      { id: 'm2', usage: { input_tokens: 5, output_tokens: 300, cache_read_input_tokens: 30_000, cache_creation_input_tokens: 2_000 } },
+    ]
+    const messages = messageUsages(transcript, stream)
+    expect(messages).toEqual([
+      { in: 3, out: 1_200, cR: 0, cW: 30_000, cW5m: 0, cW1h: 30_000 },
+      { in: 5, out: 300, cR: 30_000, cW: 2_000, cW5m: 0, cW1h: 0 },
+    ])
+    expect(sessionUsage(messages)).toEqual({
+      input: 8,
+      output: 1_500,
+      cacheRead: 30_000,
+      cacheWrite: 32_000,
+      cacheWrite1h: 30_000,
+      firstContext: 30_003,
+      peakContext: 32_005,
+      requests: 2,
+    })
+  })
+
+  test('no messages: zeros', () => {
+    expect(sessionUsage(messageUsages(''))).toMatchObject({ requests: 0, firstContext: 0, peakContext: 0, output: 0 })
   })
 })
 

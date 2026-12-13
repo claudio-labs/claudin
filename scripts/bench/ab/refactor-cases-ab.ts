@@ -30,6 +30,17 @@
  * team memory `token-bench-measurement-traps`): this script never copies
  * credentials.
  *
+ * `--cli=claude` runs the same case through Claude Code instead, the arm with
+ * no Refactor: its transcript is read from `~/.claude` (or CLAUDE_CONFIG_DIR),
+ * its memory and background tasks are off as claudindev's are, and
+ * `--directed` is refused. `--isolated` leaves both products their built-in
+ * tools (no MCP server, no user settings) and `--effort=<level>` pins the
+ * effort, so a cross-CLI row prices the refactor work, not each user's
+ * plugins. Every row carries its usage merged from the stream and the
+ * transcript (max per field per message: claude's stream flushes usage early)
+ * and a list-price cost from it, the same for both CLIs.
+ * `--report=<dir>,<dir>` merges finished runs into one table.
+ *
  * Every session runs in its own worktree or scratch dir, never `-c`, and
  * `bypassPermissions`, as every headless probe here does.
  */
@@ -40,7 +51,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { REPO_ROOT } from '../../repoRoot'
-import { runHeadless } from './headlessProbe'
+import { type Call, median, runHeadless } from './headlessProbe'
 import { costOf } from './session-cache-ab'
 
 // ---------------------------------------------------------------------------
@@ -57,6 +68,8 @@ type Case = {
   /** What must hold after the session. */
   checks(ws: string): Check[]
   timeoutMs: number
+  /** Added to the session's environment. */
+  env?: Record<string, string>
 }
 
 const FERROUS = join(homedir(), 'projects', 'ferrous-dns')
@@ -130,6 +143,9 @@ const REAL: Case[] = [
       ]
     },
     timeoutMs: 40 * 60_000,
+    // The session's own `cargo check`s share the runner's target directory
+    // (one cold build per run, not per session) and half the cores.
+    env: { CARGO_TARGET_DIR: CARGO_TARGET, CARGO_BUILD_JOBS: '8' },
   },
   {
     id: 'ts-split',
@@ -283,14 +299,31 @@ export type SessionReading = {
   errors: string[]
 }
 
+type MessageUsage = { in: number; out: number; cR: number; cW: number; cW5m: number; cW1h: number }
+
 /**
- * What a session cost, priced from its transcript: a session killed at its
- * timeout never prints the `result` event that carries the total. The stream
- * writes one line per content block, each with the message's usage so far, so
- * every message counts once, at its largest output.
+ * Each assistant message once, in order, its usage merged across the
+ * transcript and the stream at the largest value of each field. Both write one
+ * line per content block with the message's usage so far, and claude's stream
+ * flushes it before the output is final (team memory
+ * `token-bench-measurement-traps`).
  */
-export function transcriptCost(jsonl: string, model: string): number {
-  const byMessage = new Map<string, { in: number; out: number; cR: number; cW: number; cW5m: number; cW1h: number }>()
+export function messageUsages(jsonl: string, stream: readonly Pick<Call, 'id' | 'usage'>[] = []): MessageUsage[] {
+  const byMessage = new Map<string, MessageUsage>()
+  const fold = (id: string, usage: Record<string, unknown>): void => {
+    const num = (key: string): number => (typeof usage[key] === 'number' ? (usage[key] as number) : 0)
+    const split = (usage.cache_creation ?? {}) as Record<string, unknown>
+    const now: MessageUsage = {
+      in: num('input_tokens'),
+      out: num('output_tokens'),
+      cR: num('cache_read_input_tokens'),
+      cW: num('cache_creation_input_tokens'),
+      cW5m: typeof split.ephemeral_5m_input_tokens === 'number' ? split.ephemeral_5m_input_tokens : 0,
+      cW1h: typeof split.ephemeral_1h_input_tokens === 'number' ? split.ephemeral_1h_input_tokens : 0,
+    }
+    const seen = byMessage.get(id)
+    byMessage.set(id, seen ? { in: Math.max(seen.in, now.in), out: Math.max(seen.out, now.out), cR: Math.max(seen.cR, now.cR), cW: Math.max(seen.cW, now.cW), cW5m: Math.max(seen.cW5m, now.cW5m), cW1h: Math.max(seen.cW1h, now.cW1h) } : now)
+  }
   for (const line of jsonl.split('\n')) {
     if (!line.startsWith('{')) continue
     let v: Record<string, unknown>
@@ -301,24 +334,51 @@ export function transcriptCost(jsonl: string, model: string): number {
     }
     if (v.type !== 'assistant') continue
     const message = (v.message ?? {}) as { id?: string; usage?: Record<string, unknown> }
-    const usage = message.usage
-    if (!message.id || !usage) continue
-    const num = (key: string): number => (typeof usage[key] === 'number' ? (usage[key] as number) : 0)
-    const split = (usage.cache_creation ?? {}) as Record<string, unknown>
-    const seen = byMessage.get(message.id)
-    const now = {
-      in: num('input_tokens'),
-      out: num('output_tokens'),
-      cR: num('cache_read_input_tokens'),
-      cW: num('cache_creation_input_tokens'),
-      cW5m: typeof split.ephemeral_5m_input_tokens === 'number' ? split.ephemeral_5m_input_tokens : 0,
-      cW1h: typeof split.ephemeral_1h_input_tokens === 'number' ? split.ephemeral_1h_input_tokens : 0,
-    }
-    if (!seen || now.out >= seen.out) byMessage.set(message.id, now)
+    if (message.id && message.usage) fold(message.id, message.usage)
   }
-  let total = 0
-  for (const usage of byMessage.values()) total += costOf(model, usage)
-  return total
+  for (const call of stream) if (call.id) fold(call.id, call.usage as unknown as Record<string, unknown>)
+  return [...byMessage.values()]
+}
+
+export type SessionUsage = {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  /** The part of `cacheWrite` written at the 1h TTL. */
+  cacheWrite1h: number
+  /** The prompt of the first request: system, tools and the first message. */
+  firstContext: number
+  peakContext: number
+  requests: number
+}
+
+export function sessionUsage(messages: readonly MessageUsage[]): SessionUsage {
+  const context = (u: MessageUsage): number => u.in + u.cR + u.cW
+  const sum = (key: keyof MessageUsage): number => messages.reduce((total, u) => total + u[key], 0)
+  return {
+    input: sum('in'),
+    output: sum('out'),
+    cacheRead: sum('cR'),
+    cacheWrite: sum('cW'),
+    cacheWrite1h: sum('cW1h'),
+    firstContext: messages[0] ? context(messages[0]) : 0,
+    peakContext: messages.reduce((peak, u) => Math.max(peak, context(u)), 0),
+    requests: messages.length,
+  }
+}
+
+/**
+ * What a session cost at list price, from its messages: a session killed at
+ * its timeout never prints the `result` event that carries the total, and
+ * claude's total is priced by claude.
+ */
+export function messagesCost(messages: readonly MessageUsage[], model: string): number {
+  return messages.reduce((total, usage) => total + costOf(model, usage), 0)
+}
+
+export function transcriptCost(jsonl: string, model: string): number {
+  return messagesCost(messageUsages(jsonl), model)
 }
 
 export function readSession(uses: readonly ToolUse[]): SessionReading {
@@ -358,6 +418,9 @@ type Args = {
   out: string
   keep: boolean
   directed: boolean
+  cli: 'claudin' | 'claude'
+  isolated: boolean
+  effort?: string
   configDir?: string
   report?: string
 }
@@ -369,10 +432,12 @@ function parseArgs(argv: string[]): Args {
   const a: Args = {
     cases: 'fixture',
     models: ['claude-sonnet-5-5'],
-    bin: 'claudindev',
+    bin: '',
     out: join(tmpdir(), `refactor-cases-${new Date().toISOString().replace(/[:.]/g, '-')}`),
     keep: false,
     directed: false,
+    cli: 'claudin',
+    isolated: false,
   }
   for (const s of argv) {
     if (s.startsWith('--cases=')) a.cases = s.slice(8)
@@ -381,9 +446,13 @@ function parseArgs(argv: string[]): Args {
     else if (s.startsWith('--out=')) a.out = s.slice(6)
     else if (s.startsWith('--config-dir=')) a.configDir = s.slice(13)
     else if (s.startsWith('--report=')) a.report = s.slice(9)
+    else if (s.startsWith('--effort=')) a.effort = s.slice(9)
+    else if (s === '--cli=claude') a.cli = 'claude'
     else if (s === '--keep') a.keep = true
     else if (s === '--directed') a.directed = true
+    else if (s === '--isolated') a.isolated = true
   }
+  a.bin ||= a.cli === 'claude' ? 'claude' : 'claudindev'
   return a
 }
 
@@ -394,14 +463,33 @@ export function selectCases(spec: string): Case[] {
   return [...REAL, ...FIXTURE].filter(c => ids.has(c.id))
 }
 
-type Row = { model: string; caseId: string; costUsd: number; turns: number; reading: SessionReading; checks: Check[]; sessionId: string }
+type Row = {
+  model: string
+  caseId: string
+  costUsd: number
+  turns: number
+  reading: SessionReading
+  checks: Check[]
+  sessionId: string
+  // From the cross-CLI A/B on (2026-12-13); absent in earlier rows.json.
+  /** `claudin`, `claudin+directed` or `claude`. */
+  arm?: string
+  usage?: SessionUsage
+  /** List price from `usage`, the same table for every CLI. */
+  apiCostUsd?: number
+  wallSeconds?: number
+  toolMix?: Record<string, number>
+}
+
+const thousands = (n: number | undefined): string => (n === undefined ? '' : `${(n / 1000).toFixed(1)}k`)
 
 function printRows(rows: readonly Row[]): void {
-  const header = ['model', 'case', 'refactor', 'errors', 'reached', 'shell mv', 'patch mv', 'notes', 'checks', 'turns', 'cost']
+  const header = ['arm', 'model', 'case', 'refactor', 'errors', 'reached', 'shell mv', 'patch mv', 'notes', 'checks', 'turns', 'tools', 'cache R', 'cache W', 'input', 'output', 'first ctx', 'peak ctx', 'wall', 'cost', 'cli cost']
   console.log(header.join('\t'))
   for (const r of rows) {
     console.log(
       [
+        r.arm ?? 'claudin',
         r.model,
         r.caseId,
         `${r.reading.refactorCalls} (${r.reading.operations.join(' ')})`,
@@ -412,12 +500,25 @@ function printRows(rows: readonly Row[]): void {
         r.reading.notes,
         r.checks.map(c => `${c.pass ? '✓' : '✗'} ${c.name}${c.detail ? ` (${c.detail})` : ''}`).join('; '),
         r.turns,
+        r.toolMix ? Object.values(r.toolMix).reduce((n, k) => n + k, 0) : '',
+        thousands(r.usage?.cacheRead),
+        thousands(r.usage?.cacheWrite),
+        thousands(r.usage?.input),
+        thousands(r.usage?.output),
+        thousands(r.usage?.firstContext),
+        thousands(r.usage?.peakContext),
+        r.wallSeconds === undefined ? '' : `${r.wallSeconds}s`,
+        `$${(r.apiCostUsd ?? r.costUsd).toFixed(2)}`,
         `$${r.costUsd.toFixed(2)}`,
       ].join('\t'),
     )
   }
+  printByCase(rows)
   const byModel = new Map<string, Row[]>()
-  for (const r of rows) byModel.set(r.model, [...(byModel.get(r.model) ?? []), r])
+  for (const r of rows) {
+    const key = `${r.arm ?? 'claudin'} ${r.model}`
+    byModel.set(key, [...(byModel.get(key) ?? []), r])
+  }
   console.log('\nRanking — tasks done through Refactor, with every check green:')
   for (const [model, list] of [...byModel].sort((a, b) => score(b[1]) - score(a[1]))) {
     console.log(`  ${model}: ${score(list)}/${list.length}`)
@@ -428,12 +529,54 @@ function score(rows: readonly Row[]): number {
   return rows.filter(r => r.reading.refactorCalls > 0 && r.reading.refactorErrors === 0 && r.checks.every(c => c.pass)).length
 }
 
+/**
+ * Per case, each arm's median and range over its runs: the cost claim of a
+ * cross-CLI A/B stands only where the ranges do not overlap.
+ */
+function printByCase(rows: readonly Row[]): void {
+  const groups = new Map<string, Row[]>()
+  for (const r of rows) {
+    const key = `${r.caseId}\t${r.arm ?? 'claudin'}`
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  if ([...groups.values()].every(list => list.length < 2) && new Set(rows.map(r => r.arm)).size < 2) return
+  console.log('\nBy case — median [min–max] over the runs of each arm:')
+  console.log(['case', 'arm', 'runs', 'green', 'refactor', 'turns', 'cache R', 'cache W', 'output', 'wall', 'cost'].join('\t'))
+  const spread = (values: number[], show: (n: number) => string): string =>
+    values.length < 2 ? show(values[0] ?? 0) : `${show(median(values))} [${show(Math.min(...values))}–${show(Math.max(...values))}]`
+  for (const [key, list] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+    const usage = list.map(r => r.usage)
+    const has = usage.every(u => u !== undefined)
+    console.log(
+      [
+        key,
+        list.length,
+        list.filter(r => r.checks.every(c => c.pass)).length,
+        list.filter(r => r.reading.refactorCalls > 0).length,
+        spread(list.map(r => r.turns), String),
+        has ? spread(usage.map(u => u!.cacheRead), thousands) : '',
+        has ? spread(usage.map(u => u!.cacheWrite), thousands) : '',
+        has ? spread(usage.map(u => u!.output), thousands) : '',
+        spread(list.map(r => r.wallSeconds ?? 0), n => `${n}s`),
+        spread(list.map(r => r.apiCostUsd ?? r.costUsd), n => `$${n.toFixed(2)}`),
+      ].join('\t'),
+    )
+  }
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   if (args.report) {
-    printRows(JSON.parse(readFileSync(join(args.report, 'rows.json'), 'utf8')))
+    printRows(args.report.split(',').flatMap(dir => JSON.parse(readFileSync(join(dir, 'rows.json'), 'utf8')) as Row[]))
     return
   }
+  const claude = args.cli === 'claude'
+  if (claude && args.directed) throw new Error('--directed names the Refactor tool, which claude does not have')
+  const arm = claude ? 'claude' : args.directed ? 'claudin+directed' : 'claudin'
+  const extraArgs = [
+    ...(args.effort ? ['--effort', args.effort] : []),
+    ...(args.isolated ? ['--strict-mcp-config', '--setting-sources', 'project,local'] : []),
+  ]
   mkdirSync(args.out, { recursive: true })
   const rows: Row[] = []
   for (const model of args.models) {
@@ -445,7 +588,9 @@ async function main(): Promise<void> {
       // Set only for another provider's prepared config: setting it, even to
       // the default path, changes where the app looks for its credentials.
       const ownConfig = profile && args.configDir ? args.configDir : null
-      const configDir = ownConfig ?? process.env.CLAUDIN_CONFIG_DIR ?? join(homedir(), '.claudin')
+      const configDir = claude
+        ? (process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'))
+        : (ownConfig ?? process.env.CLAUDIN_CONFIG_DIR ?? join(homedir(), '.claudin'))
       const res = await runHeadless({
         bin: args.bin,
         model: modelId,
@@ -456,27 +601,41 @@ async function main(): Promise<void> {
         // one of them prescribes a differential build check after any split —
         // 50 of the directed #216 session's 92 turns and most of its $8.10.
         // No memory names Refactor, so leaving them out tilts nothing.
-        env: {
-          ...(ownConfig ? { CLAUDIN_CONFIG_DIR: ownConfig } : {}),
-          CLAUDIN_DISABLE_BACKGROUND_TASKS: '1',
-          CLAUDIN_DISABLE_AUTO_MEMORY: '1',
-        },
+        env: claude
+          ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ...c.env }
+          : {
+              ...(ownConfig ? { CLAUDIN_CONFIG_DIR: ownConfig } : {}),
+              CLAUDIN_DISABLE_BACKGROUND_TASKS: '1',
+              CLAUDIN_DISABLE_AUTO_MEMORY: '1',
+              ...c.env,
+            },
+        extraArgs,
       })
+      // The session alone: the checks below run the project's compiler.
+      const wallSeconds = Math.round((Date.now() - started) / 1000)
       const path = res.sessionId ? join(configDir, 'projects', ws.replace(/[^A-Za-z0-9]/g, '-'), `${res.sessionId}.jsonl`) : ''
       const transcript = path && existsSync(path) ? readFileSync(path, 'utf8') : ''
       const uses = toolUsesOf(transcript)
+      const messages = messageUsages(transcript, res.calls)
+      const toolMix: Record<string, number> = {}
+      for (const use of uses) toolMix[use.name] = (toolMix[use.name] ?? 0) + 1
       const row: Row = {
         model,
         caseId: c.id,
         costUsd: res.totalCostUsd > 0 ? res.totalCostUsd : transcriptCost(transcript, modelId),
-        turns: res.calls.length,
+        turns: Math.max(res.calls.length, messages.length),
         reading: readSession(uses),
         checks: c.checks(ws),
         sessionId: res.sessionId,
+        arm,
+        usage: sessionUsage(messages),
+        apiCostUsd: messagesCost(messages, modelId),
+        wallSeconds,
+        toolMix,
       }
       rows.push(row)
       writeFileSync(join(args.out, 'rows.json'), JSON.stringify(rows, null, 2))
-      console.error(`${model} ${c.id}: ${row.reading.refactorCalls} Refactor, ${row.checks.filter(k => k.pass).length}/${row.checks.length} checks, $${row.costUsd.toFixed(2)}, ${Math.round((Date.now() - started) / 1000)}s`)
+      console.error(`${arm} ${model} ${c.id}: ${row.reading.refactorCalls} Refactor, ${row.checks.filter(k => k.pass).length}/${row.checks.length} checks, $${row.apiCostUsd!.toFixed(2)} at list price ($${row.costUsd.toFixed(2)} as the CLI counts it), ${wallSeconds}s`)
       if (!args.keep && c.id.startsWith('fixture')) rmSync(ws, { recursive: true, force: true })
     }
   }
