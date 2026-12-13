@@ -9,6 +9,8 @@
 
 import { basename, relative } from 'path'
 
+import { isPathGitignored } from 'src/vcs/git/gitignore.js'
+
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { logError } from 'src/shared/log.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
@@ -88,13 +90,19 @@ export async function countImporters(
   changes: readonly PathChange[],
   params: { root: string; resolvers: Resolvers; touched?: Iterable<string>; abortSignal: AbortSignal },
 ): Promise<ChangeImporters[] | null> {
-  const inRoot = changes.filter(change => {
+  const inTree = changes.filter(change => {
     const rel = relative(params.root, change.from)
     return rel !== '' && !rel.startsWith('..')
   })
-  if (inRoot.length === 0) return []
+  if (inTree.length === 0) return []
   const touched = new Set(params.touched ?? [])
-  const work = importersOfAll(inRoot, params.root, params.resolvers, touched, params.abortSignal)
+  // Build output (`rm -rf dist`, `target/`) is regenerated, not moved: a script
+  // that runs dist/cli.mjs is no importer to repoint (fine-comb round 1).
+  const work = (async () => {
+    const ignored = await Promise.all(inTree.map(change => isPathGitignored(change.from, params.root)))
+    const kept = inTree.filter((_, i) => !ignored[i])
+    return kept.length === 0 ? [] : importersOfAll(kept, params.root, params.resolvers, touched, params.abortSignal)
+  })()
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<null>(resolve => {
     timer = setTimeout(() => resolve(null), NOTE_TIMEOUT_MS)

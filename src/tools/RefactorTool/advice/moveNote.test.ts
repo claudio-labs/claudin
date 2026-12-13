@@ -109,6 +109,22 @@ describe('countImporters', () => {
     ])
   })
 
+  // `rm -rf dist` drew a note on the real #216 case: eight bench scripts run
+  // dist/cli.mjs. A gitignored path is build output, regenerated, never moved.
+  test('a gitignored path is not counted', async () => {
+    Bun.spawnSync(['git', 'init', '-q'], { cwd: dir })
+    write('.gitignore', 'dist/\n')
+    const built = write('dist/cli.mjs', '')
+    write('scripts/run.ts', "import 'dist/cli.mjs'\n")
+    expect(
+      await countImporters([{ via: 'rm', from: join(dir, 'dist') }], { root: dir, resolvers: rootPaths, abortSignal: signal }),
+    ).toEqual([])
+    // The same layout tracked, not ignored, still gets its count.
+    write('.gitignore', '')
+    const counted = await countImporters([{ via: 'rm', from: built }], { root: dir, resolvers: rootPaths, abortSignal: signal })
+    expect(counted?.map(c => c.importers.map(path => relative(dir, path)))).toEqual([['scripts/run.ts']])
+  })
+
   test('a path outside the root is not counted', async () => {
     const outside = mkdtempSync(join(tmpdir(), 'refactor-note-outside-'))
     try {
