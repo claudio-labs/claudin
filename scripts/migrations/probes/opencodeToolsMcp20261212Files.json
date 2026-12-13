@@ -173,9 +173,9 @@
     {
       "name": "F4 Patch does not stage the raw text",
       "comment": "Patch's mixed-ending red goes back to the majority rewrite",
-      "source": "src/tools/ApplyPatchTool/applyPatch.ts",
-      "find": "      newContent: text,\n      encoding: current.encoding,\n      endings: current.endings,\n      rawOld: current.raw,\n",
-      "replace": "      newContent: text,\n      encoding: current.encoding,\n      endings: current.endings,\n"
+      "source": "src/tools/shared/stagedWrite/stagedWrite.ts",
+      "find": "    newContent,\n    encoding: current.encoding,\n    endings: current.endings,\n    rawOld: current.raw,\n",
+      "replace": "    newContent,\n    encoding: current.encoding,\n    endings: current.endings,\n"
     },
     {
       "name": "F5 Patch always ends the file with a newline",

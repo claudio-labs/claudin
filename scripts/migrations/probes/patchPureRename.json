@@ -16,8 +16,8 @@
     {
       "name": "a pure rename is written through text",
       "source": "src/tools/ApplyPatchTool/applyPatch.ts",
-      "find": "      ...(pureMove && movePath && { rename: true as const }),\n",
-      "replace": ""
+      "find": "stageMove(absPath, movePath, pureMove ? undefined : { base: current, newContent: text })",
+      "replace": "stageMove(absPath, movePath, { base: current, newContent: text })"
     },
     {
       "name": "a rename is not a rename on disk",

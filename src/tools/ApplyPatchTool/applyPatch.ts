@@ -43,7 +43,6 @@ import {
   memoryWriteNotes,
   notesToAdvice,
 } from 'src/memory/memdir/memoryFormatGuard.js'
-import { checkTeamMemSecrets } from 'src/memory/memdir/teamMemSecretGuard.js'
 import { isSessionMemoryIndex, memoryScopeOf } from 'src/memory/memdir/memoryDirs.js'
 import {
   type ElisionPlaceholder,
@@ -81,6 +80,9 @@ import {
   readFileAsIs,
   readFileForStaging,
   type StagedChange,
+  stageAdd,
+  stageContentReplacement,
+  stageMove,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 import {
@@ -600,7 +602,11 @@ function applyToText(
 /** What staging one file produced: its change, if any, and the reports of its hunks. */
 type StagedFile = { change: StagedChange | null; failed: string[]; already: string[] }
 
-/** Reads the file's current content and computes what the plan's sections make of it. */
+/**
+ * Reads the file's current content and computes what the plan's sections make
+ * of it, staged through the shared helpers — the team-memory and memory-format
+ * guards every batch write runs live there.
+ */
 function stageFile(group: FileGroup): StagedFile {
   const first = group.hunks[0]!
   // The plan's resolution, not a second one: the path planned is the path written.
@@ -608,31 +614,7 @@ function stageFile(group: FileGroup): StagedFile {
   const movePath = resolveMovePath(first, absPath, group.fromRoot)
 
   if (first.type === 'add') {
-    const newContent = addContent(first)
-    const secretError = checkTeamMemSecrets(absPath, newContent)
-    if (secretError) throw new Error(secretError)
-    // A memory file missing what its place requires (memoryFormatGuard.ts)
-    const formatError = checkMemoryFileFormat(absPath, newContent)
-    if (formatError) throw new Error(formatError)
-    const structuredPatch = getPatchFromContents({
-      filePath: absPath,
-      oldContent: '',
-      newContent,
-    })
-    return {
-      change: {
-        type: 'add',
-        absPath,
-        oldContent: null,
-        newContent,
-        encoding: 'utf8',
-        endings: 'LF',
-        ...countAddDel(structuredPatch),
-        structuredPatch,
-      },
-      failed: [],
-      already: [],
-    }
+    return { change: stageAdd(absPath, addContent(first)), failed: [], already: [] }
   }
 
   // A delete or a pure rename writes no text: the file is read as it is. Every
@@ -683,32 +665,10 @@ function stageFile(group: FileGroup): StagedFile {
     return { change: null, failed: [...failed, `${group.rel} was not moved to ${displayPath(movePath)}: a hunk of it did not apply.`], already }
   }
   if (applied === 0 && !movePath) return { change: null, failed, already }
-  const secretError = checkTeamMemSecrets(movePath ?? absPath, text)
-  if (secretError) throw new Error(secretError)
-  const formatError = checkMemoryFileFormat(movePath ?? absPath, text)
-  if (formatError) throw new Error(formatError)
-  const structuredPatch = getPatchFromContents({
-    filePath: absPath,
-    oldContent: current.content,
-    newContent: text,
-  })
-  return {
-    change: {
-      type: movePath ? 'move' : 'update',
-      absPath,
-      movePath,
-      ...(pureMove && movePath && { rename: true as const }),
-      oldContent: current.content,
-      newContent: text,
-      encoding: current.encoding,
-      endings: current.endings,
-      rawOld: current.raw,
-      ...countAddDel(structuredPatch),
-      structuredPatch,
-    },
-    failed,
-    already,
-  }
+  const change = !movePath
+    ? stageContentReplacement(absPath, text, current)
+    : stageMove(absPath, movePath, pureMove ? undefined : { base: current, newContent: text })
+  return { change, failed, already }
 }
 
 /**
