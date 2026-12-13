@@ -59,6 +59,7 @@ function filled(json: string): string {
     .replaceAll('<id>', '1')
     .replaceAll('<status>', 'completed')
     .replace(/<seconds, max (\d+)>/, '$1')
+    .replace(/<true [^>]*>/, 'true')
     .replaceAll('<path>', 'src/a.ts')
     .replaceAll('<new name>', 'renamed')
     .replaceAll('<name>', 'name')
@@ -108,7 +109,7 @@ describe('formatDeferredToolLine', () => {
   test('on: several forms are listed joined with ·', () => {
     delete process.env.CLAUDIN_DEFERRED_CALL_FORMS
     expect(formatDeferredToolLine(RefactorTool as unknown as Tool)).toBe(
-      'Refactor — call directly: Refactor({"operation": "move", "from": "<file or directory>", "to": "<path>"}) · Refactor({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>"}) · Refactor({"operation": "rename", "symbol": "<name>", "to": "<new name>"})',
+      'Refactor — call directly: Refactor({"operation": "move", "from": "<file or directory>", "to": "<path>"}) · Refactor({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>", "reexport": <true to keep the old file exporting them>}) · Refactor({"operation": "rename", "symbol": "<name>", "to": "<new name>"})',
     )
   })
 })

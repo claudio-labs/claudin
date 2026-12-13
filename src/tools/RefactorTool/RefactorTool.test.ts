@@ -61,7 +61,7 @@ describe('RefactorTool definition', () => {
     expect(RefactorTool.maxResultSizeChars).toBe(60_000)
     expect(RefactorTool.callForm).toEqual([
       'Refactor({"operation": "move", "from": "<file or directory>", "to": "<path>"})',
-      'Refactor({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>"})',
+      'Refactor({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>", "reexport": <true to keep the old file exporting them>})',
       'Refactor({"operation": "rename", "symbol": "<name>", "to": "<new name>"})',
     ])
   })

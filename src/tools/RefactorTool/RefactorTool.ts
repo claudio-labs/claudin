@@ -122,7 +122,10 @@ export const RefactorTool = buildTool({
     `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<file or directory>", "to": "<path>"})`,
     // A split into barrel + siblings never reached Refactor on Sonnet 5.5
     // (fine-comb round 1): the two forms above say nothing of declarations.
-    `${REFACTOR_TOOL_NAME}({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>"})`,
+    // `reexport` is in it because a call made from the form never sees the
+    // description: 6 of 6 fixture splits (cross-CLI A/B, 2026-12-13) left it
+    // out, rewrote the importer the prompt said to keep, then put it back by hand.
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>", "reexport": <true to keep the old file exporting them>})`,
     `${REFACTOR_TOOL_NAME}({"operation": "rename", "symbol": "<name>", "to": "<new name>"})`,
   ],
   async description() {
