@@ -590,8 +590,8 @@ export type Tool<
    * line is enough. A parameter the line leaves out still validates, but the
    * model loads the schema to learn it. Under `CLAUDIN_DEFERRED_CALL_FORMS` it
    * is listed beside the tool's name (ToolSearchTool/prompt.ts,
-   * `formatDeferredToolLine`). A tool with two common calls lists both, joined
-   * with ` · ` (Refactor's move and rename).
+   * `formatDeferredToolLine`). A tool with several common calls lists each,
+   * joined with ` · ` (Refactor's file move, declaration move and rename).
    */
   readonly callForm?: string | readonly string[]
   /**

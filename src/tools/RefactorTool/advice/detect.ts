@@ -19,6 +19,8 @@ export type PathChange = {
 /** A token shell-quote could not read as a literal: a variable, a glob, a substitution. */
 const UNKNOWN = '\u0000'
 const NOT_LITERAL_RE = /[\u0000*?[\]{}~`$]/
+/** `VAR=value cmd`: the assignment before the program. */
+const ENV_ASSIGNMENT_RE = /^\w+=/
 const SEPARATORS = new Set(['&&', '||', ';', '|', '&', ';;', '|&'])
 
 type Token = string | { op: string }
@@ -121,7 +123,7 @@ function rmChanges(args: readonly string[], cwd: string, via: 'rm' | 'git rm'): 
 const GIT_VALUED = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace'])
 
 /** The changes one `git …` argument list makes, run from `cwd`. */
-export function gitChanges(args: readonly string[], cwd: string): PathChange[] {
+function gitChanges(args: readonly string[], cwd: string): PathChange[] {
   let dir = cwd
   let i = 0
   while (i < args.length && args[i]!.startsWith('-')) {
@@ -148,7 +150,7 @@ export function detectShellChanges(command: string, cwd: string): PathChange[] {
     if (segment.some(word => NOT_LITERAL_RE.test(word))) continue
     // `VAR=value cmd`, `sudo cmd`, `command cmd`: the program is the first other word.
     let start = 0
-    while (start < segment.length && (/^\w+=/.test(segment[start]!) || segment[start] === 'command')) start++
+    while (start < segment.length && (ENV_ASSIGNMENT_RE.test(segment[start]!) || segment[start] === 'command')) start++
     const [program, ...args] = segment.slice(start)
     if (program === undefined) continue
     if (program === 'cd') {

@@ -80,7 +80,9 @@ export type MoveDeclarationsOutput =
     }
 
 /** Files a moved name is searched in, past which the call is refused: narrow it with `scope`. */
-export const MAX_CANDIDATES = 1_000
+const MAX_CANDIDATES = 1_000
+
+const TRAILING_NEWLINES_RE = /\n*$/
 
 type DeclarationsPlan = {
   root: string
@@ -205,7 +207,8 @@ async function pathImporters(
 
 /** Without an adapter: the code moves, and nothing else is touched. */
 function plainPlan(afterCut: string, destText: string | null, blockText: string): DeclarationPlan {
-  const destination = destText === null || destText.trim() === '' ? blockText : `${destText.replace(/\n*$/, '\n')}\n${blockText}`
+  const destination =
+    destText === null || destText.trim() === '' ? blockText : `${destText.replace(TRAILING_NEWLINES_RE, '\n')}\n${blockText}`
   return { source: afterCut, destination, importerEdits: [], skipped: [], warnings: [] }
 }
 

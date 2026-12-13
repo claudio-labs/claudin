@@ -65,6 +65,7 @@ const METHOD_CALL_RE = /(?:\.|::)\s*(?:r#)?[a-z_][A-Za-z0-9_]*\s*(?:::\s*<[^>]*>
 const VIS_RE = /^pub(?:\s*\([^)]*\))?(?![\w])/
 const ALIAS_RE = /\bas\s+((?:r#)?[A-Za-z_][A-Za-z0-9_]*)\s*$/
 const PUB_CRATE_RE = /^pub\s*\(\s*crate\s*\)$/
+const WHITESPACE_RE = /\s/
 const PUB_SUPER_RE = /^pub\s*\(\s*super\s*\)$/
 const PUB_IN_CRATE_RE = /^pub\s*\(\s*in\s+crate((?:\s*::\s*(?:r#)?[A-Za-z_][A-Za-z0-9_]*)*)\s*\)$/
 const PATH_SEP_RE = /\s*::\s*/
@@ -622,7 +623,7 @@ function raiseEdit(text: string, lineStarts: readonly number[], entry: SymbolEnt
   if (lineStart === undefined) return null
   const at = lineStart + (INDENT_RE.exec(text.slice(lineStart, lineEndOf(text, lineStart)))?.[0].length ?? 0)
   const vis = visOf(entry)
-  const firstWord = entry.signature.split(/\s/, 1)[0] ?? ''
+  const firstWord = entry.signature.split(WHITESPACE_RE, 1)[0] ?? ''
   if (!text.startsWith(vis || firstWord, at)) return null
   return vis ? { offset: at, before: vis, after: 'pub(crate)' } : { offset: at, before: '', after: 'pub(crate) ' }
 }

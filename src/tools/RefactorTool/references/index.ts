@@ -24,7 +24,7 @@ import type {
 } from 'src/tools/RefactorTool/references/types.js'
 
 /** A move rewriting more than this is a request to move a smaller part at a time. */
-export const MAX_REWRITTEN_FILES = 1_000
+const MAX_REWRITTEN_FILES = 1_000
 export const MAX_REFERENCES = 5_000
 
 const VCS_DIRECTORIES_TO_EXCLUDE = ['.git', '.hg', '.svn']

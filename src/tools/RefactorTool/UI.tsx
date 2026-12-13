@@ -17,7 +17,7 @@ export type RefactorOutput = RenameOutput | MoveFilesOutput | MoveDeclarationsOu
  * rename's hunks are near-identical and a move can rewrite hundreds of
  * importers, so the budget is in rows, not files; ctrl+o lifts it.
  */
-export const MAX_INLINE_DIFF_LINES = 32
+const MAX_INLINE_DIFF_LINES = 32
 
 // The caveats are the point of this row: a `~` file had its strings and
 // comments rewritten too, and an unreadable candidate was skipped entirely.

@@ -81,7 +81,6 @@ import {
   readFileAsIs,
   readFileForStaging,
   type StagedChange,
-  type StagedChangeType,
 } from 'src/tools/shared/stagedWrite/stagedWrite.js'
 import type { FileChange } from 'src/tools/shared/stagedWrite/fileChange.js'
 import {
@@ -93,8 +92,6 @@ import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
 import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
 
 export type ApplyPatchInput = { patchText: string }
-
-export type ApplyPatchChangeType = StagedChangeType
 
 /** The shared batch-write record (stagedWrite/fileChange.ts), under Patch's name. */
 export type ApplyPatchFileResult = FileChange

@@ -127,6 +127,7 @@ const NOT_AN_END_RE = /^\s*(?:$|@[\w.]|#\[)/
  */
 const IMPORT_LINE_RE = /^(?:import\b|export\s+(?:type\s+)?[{*]|from\s+[\w.]+\s+import\b|use\s)/
 const STARTS_AT_COLUMN_0_RE = /^\S/
+const DEFAULT_EXPORT_RE = /^export\s+default\b/
 
 /**
  * `entry.endLine`, less the trailing lines that belong to what follows. Read
@@ -210,7 +211,7 @@ export function extractBlocks(
           `in ${lang === 'java' ? 'Java' : 'PHP'} a ${entry.kind} is its own file; move the file instead: {"operation": "move", "from": "${sourceDisplay}", "to": <new path>}.`,
         )
       }
-      if (/^export\s+default\b/.test(entry.signature)) {
+      if (DEFAULT_EXPORT_RE.test(entry.signature)) {
         return fail(
           `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
         )

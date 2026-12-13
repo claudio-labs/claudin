@@ -218,11 +218,11 @@ export const GitTool = buildTool({
   },
   advise(input, context) {
     // A `git mv`/`git rm` of a file others import: the Refactor call that
-    // fixes them. Only in the session's checkout, where Refactor works.
+    // fixes them. Only in the session's checkout, where Refactor works; with
+    // `cwd` naming another one, the call it suggests would resolve elsewhere.
     if (input.cwd !== undefined) return null
-    // `cwd` names another checkout: its tree is the one the commands change.
-    return gitMoveAdvice(input.commands, input.cwd ?? getCwd(), {
-      root: input.cwd ?? getSessionRootCwd(),
+    return gitMoveAdvice(input.commands, getCwd(), {
+      root: getSessionRootCwd(),
       hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
       abortSignal: context?.abortController?.signal,
     })

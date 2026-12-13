@@ -42,6 +42,8 @@ const GO_MODULE_RE = /^\s*module\s+"?([^\s"]+)"?/m
 const BUILD_LINE_RE = /^\/\/(?:go:build |\s*\+build )/
 /** A qualifier: `fmt` in `fmt.Println`, not the `b` of `a.b.c`. */
 const QUALIFIER_RE = /(?<![\w.])([A-Za-z_]\w*)[ \t]*\./g
+/** `pkg.Name`: the qualifier and the name it qualifies. */
+const QUALIFIED_USE_RE = /(?<![\w.])([A-Za-z_]\w*)[ \t]*\.[ \t]*([A-Za-z_]\w*)/g
 const IDENT_RE = /(?<![\w.])[A-Za-z_]\w*/g
 const METHOD_PREFIX_RE = /^func[ \t]*\([^)]*\)[ \t]*$/
 const RECEIVER_RE = /^func\s*\(\s*(?:[A-Za-z_]\w*\s+)?\*?\s*([A-Za-z_]\w*)/
@@ -136,6 +138,14 @@ function parseGo(text: string): GoFile | null {
     imports,
     importRanges: imports.map(decl => [decl.start, decl.end]),
   }
+}
+
+/** Whether code in `go` (not its imports) still uses `qualifier.X` for an X that is not moving. */
+function usesBesides(go: GoFile, qualifier: string, moved: ReadonlySet<string>): boolean {
+  for (const match of go.masked.matchAll(QUALIFIED_USE_RE)) {
+    if (match[1] === qualifier && !inRanges(go.importRanges, match.index) && !moved.has(match[2]!)) return true
+  }
+  return false
 }
 
 function inRanges(ranges: ReadonlyArray<readonly [number, number]>, offset: number): boolean {
@@ -632,9 +642,7 @@ function otherPackage(cx: Context, destFile: GoFile | null): DeclarationPlan | {
       if (spec.alias === '_') continue
       const qualifier = importName(spec, mod, params.readConfig)
       const existing = specOfNew(go)
-      const stillUsed = [...go.masked.matchAll(new RegExp(String.raw`(?<![\w.])${qualifier}[ \t]*\.[ \t]*([A-Za-z_]\w*)`, 'g'))].some(
-        match => !inRanges(go.importRanges, match.index) && !moved.has(match[1]!),
-      )
+      const stillUsed = usesBesides(go, qualifier, moved)
       // The old import only served the moved names: it becomes the new one in place.
       const inPlace = !inNewPackage && !existing && spec.alias === null && !stillUsed
       const target = inNewPackage ? '' : existing ? importName(existing, mod, params.readConfig) : newPkg
@@ -696,10 +704,7 @@ function keepsImport(
     decl.specs.some(spec => {
       if (spec.path !== path) return false
       if (spec.alias === '_' || spec.alias === '.') return true
-      const qualifier = importName(spec, mod, readConfig)
-      return [...go.masked.matchAll(new RegExp(String.raw`(?<![\w.])${qualifier}[ \t]*\.[ \t]*([A-Za-z_]\w*)`, 'g'))].some(
-        match => !inRanges(go.importRanges, match.index) && !moved.has(match[1]!),
-      )
+      return usesBesides(go, importName(spec, mod, readConfig), moved)
     }),
   )
 }

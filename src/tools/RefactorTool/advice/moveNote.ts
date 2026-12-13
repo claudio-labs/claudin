@@ -6,6 +6,9 @@
 // The importers are counted the way a Refactor move would find them: the same
 // resolvers over the tree as it is before the command runs, prose mentions
 // left out. A note fires only when there is one to rewrite, once per command.
+//
+// CLAUDIN_BASH_REDIRECT=refuse turns the note into a one-time refusal, as for
+// every Bash lane; CLAUDIN_DISABLE_REFACTOR_REDIRECT=1 turns both off.
 
 import { basename, relative } from 'path'
 

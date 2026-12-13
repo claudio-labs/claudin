@@ -9,7 +9,7 @@ import { isValidIdentifier } from 'src/tools/RefactorTool/rename/findSites.js'
 import type { RenameInput } from 'src/tools/RefactorTool/rename/rename.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 
-export type RefactorOperation = 'rename' | 'move'
+type RefactorOperation = 'rename' | 'move'
 
 export type RefactorInput = {
   operation: RefactorOperation
