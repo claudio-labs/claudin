@@ -115,7 +115,9 @@ describe('runMoveFiles', () => {
         'Moved src/a/foo.ts → src/b/foo.ts.',
         'Rewrote 2 reference(s) in 2 file(s):',
         '  src/a/foo.ts  1 path',
+        '    src/a/foo.ts → src/b/foo.ts',
         '  src/main.ts  1 path',
+        '    src/a/foo.ts → src/b/foo.ts',
       ].join('\n'),
     )
     expect(output.files.map(file => [file.type, relative(dir, file.absPath), file.movePath && relative(dir, file.movePath)])).toEqual([

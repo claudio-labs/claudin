@@ -542,3 +542,42 @@ describe('reexport on a file move keeps the old path importable', () => {
     })
   })
 })
+
+// What the model checked by hand after a move (cross-CLI A/B, 2026-12-13): it
+// read the created mod.rs with `cat`, diffed lib.rs and mod.rs, and scrolled an
+// 80-line headline for one glob. The result now says each of those.
+describe('the result shows what the model went to look at', () => {
+  test('a created module file is shown whole, and each declaration line rewritten', async () => {
+    write('Cargo.toml', '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n')
+    write('src/lib.rs', 'pub mod net;\npub mod util;\n')
+    write('src/net/mod.rs', 'pub fn connect() {}\n')
+    write('src/util.rs', 'pub fn trim() {}\n')
+    const text = await refactor({ operation: 'move', from: 'src/util.rs', to: 'src/infra/tools/util.rs' })
+    expect(text).toContain('Created src/infra/tools/mod.rs:\n  pub mod util;\nCreated src/infra/mod.rs:\n  pub mod tools;')
+    expect(text).toContain('  src/lib.rs  2 declaration\n    + pub mod infra;\n    − pub mod util;')
+  })
+
+  test('files moved between the same two directories under their own names read as one line', async () => {
+    for (const n of [1, 2, 3, 4, 5]) write(`db/00${n}.sql`, '')
+    const text = await refactor({ operation: 'move', from: 'db/*.sql', to: 'db/sqlite/' })
+    expect(text).toContain('  5 files from db/ → db/sqlite/: 001.sql, 002.sql, 003.sql, 004.sql, 005.sql')
+    expect(text).not.toContain('db/001.sql → db/sqlite/001.sql')
+  })
+
+  test('a declaration two entries name is refused, naming the entry that moves it', async () => {
+    write('src/m.ts', 'export const a = 1\nexport const b = 2\n')
+    const error = await refactor({
+      operation: 'move',
+      from: 'src/m.ts',
+      moves: [
+        { symbol: 'a', to: 'src/x.ts' },
+        { symbol: 'a, b', to: 'src/y.ts' },
+      ],
+    }).then(
+      () => 'moved',
+      (e: Error) => e.message,
+    )
+    expect(error).toContain('entry 1')
+    expect(error).toContain('src/x.ts')
+  })
+})
