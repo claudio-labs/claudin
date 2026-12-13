@@ -82,6 +82,10 @@
     { "source": "src/tools/RefactorTool/references/names/jvm.ts", "name": "jvm: a package renames whole only when its directory moved", "find": "    if (!isUnderMovedDir(dirname(file.from), ctx.movedDirs)) continue\n", "replace": "" },
     { "source": "src/tools/RefactorTool/references/names/php.ts", "name": "php: the most specific PSR-4 root names the namespace", "find": "    if (!best || root.dir.length > best.dir.length) best = root\n", "replace": "    if (!best) best = root\n" },
     { "source": "src/tools/RefactorTool/references/names/php.ts", "name": "php: a namespace PSR-4 does not give is refused", "find": "  if (expected.join('\\\\') !== clause.name) {", "replace": "  if (false) {" },
-    { "source": "src/tools/RefactorTool/references/names/php.ts", "name": "php: the moved file's namespace clause follows it", "find": "  if (self && clause) {\n", "replace": "  if (false) {\n" }
+    { "source": "src/tools/RefactorTool/references/names/php.ts", "name": "php: the moved file's namespace clause follows it", "find": "  if (self && clause) {\n", "replace": "  if (false) {\n" },
+    { "source": "src/tools/RefactorTool/references/paths.ts", "name": "paths: a ./ or ../ specifier may climb out of its base", "find": "      if (rel === null || (escapes(rel) && via.base !== 'file' && via.lead !== './')) {", "replace": "      if (rel === null || (escapes(rel) && via.base !== 'file')) {" },
+    { "source": "src/tools/RefactorTool/references/paths.ts", "name": "paths: a bare load-path name out of its base is listed", "find": "          return { skip: SKIP_REASONS.outsideBase }\n", "replace": "          void 0\n" },
+    { "source": "src/tools/RefactorTool/RefactorTool.ts", "name": "call form: the declaration move names reexport", "find": ", \"reexport\": <true to keep the old file exporting them>})`,", "replace": "})`," },
+    { "source": "scripts/bench/ab/refactor-cases-ab.ts", "name": "bench: a message's usage merges at the largest output", "find": "out: Math.max(seen.out, now.out)", "replace": "out: now.out" }
   ]
 }
