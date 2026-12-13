@@ -4,7 +4,7 @@
 // other file that imported a moved name from the source (the excludable sites).
 //
 // The blocks come from the outline (declarations/blocks.ts); the imports from
-// the language's adapter (declarations/*.ts). A language without one still
+// the language's adapter (declarations/adapters/*.ts). A language without one still
 // moves its code, and the result lists the files that use a moved name.
 
 import type { UUID } from 'crypto'

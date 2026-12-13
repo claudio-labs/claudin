@@ -45,8 +45,8 @@ import {
   qualifiedNameEdits,
   sourceReferences,
 } from 'src/tools/RefactorTool/references/names/jvm.js'
-import { applyLineEdits } from 'src/tools/RefactorTool/references/symbols/lineEdits.js'
-import { virtualMove } from 'src/tools/RefactorTool/references/symbols/spelling.js'
+import { applyLineEdits } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
+import { virtualMove } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
 import type { CandidateFile, ReferenceEdit, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
 const JVM_SOURCE_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['java', 'kotlin', 'scala', 'groovy'])

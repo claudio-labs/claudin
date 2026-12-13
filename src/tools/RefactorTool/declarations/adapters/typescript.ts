@@ -28,7 +28,7 @@ import type {
   DeclarationPlanParams,
 } from 'src/tools/RefactorTool/declarations/types.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
-import { editWithin, respell } from 'src/tools/RefactorTool/references/symbols/spelling.js'
+import { editWithin, respell } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
 import {
   type AliasConfig,
   type AliasMatch,
@@ -1154,7 +1154,7 @@ function planTypeScript(params: DeclarationPlanParams): DeclarationPlan | { erro
   }
 }
 
-export const typescriptAdapter: DeclarationAdapter = {
+export const typescriptDeclarationAdapter: DeclarationAdapter = {
   id: 'typescript',
   appliesTo: lang => TS_LANGS.has(lang),
   plan: planTypeScript,

@@ -42,8 +42,8 @@ import {
   sourceReferences,
   type UseStatement,
 } from 'src/tools/RefactorTool/references/names/php.js'
-import { applyLineEdits } from 'src/tools/RefactorTool/references/symbols/lineEdits.js'
-import { virtualMove } from 'src/tools/RefactorTool/references/symbols/spelling.js'
+import { applyLineEdits } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
+import { virtualMove } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
 import type { CandidateFile, ReferenceEdit, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
 /** Files that name functions by their fully-qualified name without being PHP: service definitions. */

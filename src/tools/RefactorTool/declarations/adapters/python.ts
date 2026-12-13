@@ -45,8 +45,8 @@ import {
   type Statement,
   topLevelRoot,
 } from 'src/tools/RefactorTool/references/names/python.js'
-import { applyLineEdits, lineStartOf, nextLineStart } from 'src/tools/RefactorTool/references/symbols/lineEdits.js'
-import { respell, virtualMove } from 'src/tools/RefactorTool/references/symbols/spelling.js'
+import { applyLineEdits, lineStartOf, nextLineStart } from 'src/tools/RefactorTool/declarations/adapters/lineEdits.js'
+import { respell, virtualMove } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
 import type { CandidateFile, ReferenceEdit, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
 const IDENTIFIER_RE = /[\p{L}_][\p{L}\p{N}_]*/gu

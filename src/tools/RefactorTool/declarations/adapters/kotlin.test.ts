@@ -16,7 +16,7 @@ import {
   type MoveDeclarationsRequest,
   runMoveDeclarations,
 } from 'src/tools/RefactorTool/move/moveDeclarations.js'
-import { kotlinDeclarationAdapter } from 'src/tools/RefactorTool/references/symbols/kotlin.js'
+import { kotlinDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/kotlin.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()

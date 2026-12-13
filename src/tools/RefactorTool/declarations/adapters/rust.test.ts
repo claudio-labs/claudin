@@ -13,7 +13,7 @@ import { applyEdits } from 'src/tools/RefactorTool/plan.js'
 import { cutEdits, extractBlocks, joinBlocks } from 'src/tools/RefactorTool/declarations/blocks.js'
 import type { DeclarationPlan } from 'src/tools/RefactorTool/declarations/types.js'
 import { checkMoveDeclarationsPermissions, runMoveDeclarations } from 'src/tools/RefactorTool/move/moveDeclarations.js'
-import { rustDeclarationAdapter } from 'src/tools/RefactorTool/references/symbols/rust.js'
+import { rustDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/rust.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()

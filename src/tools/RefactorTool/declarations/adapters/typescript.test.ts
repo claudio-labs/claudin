@@ -19,8 +19,8 @@ import {
 import {
   extensionStyleOf,
   relativeSpecifier,
-  typescriptAdapter,
-} from 'src/tools/RefactorTool/references/symbols/typescript.js'
+  typescriptDeclarationAdapter,
+} from 'src/tools/RefactorTool/declarations/adapters/typescript.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -66,7 +66,7 @@ function attempt(symbols: string[], from: string, to: string, options: Options =
   if (lang === null) throw new Error(`no language for ${from}`)
   const extracted = extractBlocks(text, lang, symbols, from)
   if ('error' in extracted) throw new Error(extracted.error)
-  return typescriptAdapter.plan({
+  return typescriptDeclarationAdapter.plan({
     root: dir,
     lang,
     source: { absPath: sourcePath, text, afterCut: applyEdits(text, cutEdits(text, extracted.blocks)) },
@@ -113,7 +113,7 @@ const ALIAS_TSCONFIG = JSON.stringify({ compilerOptions: { baseUrl: '.', paths: 
 // for one.
 const MOCK_MODULE = 'mock.module'
 
-describe('typescriptAdapter: the destination', () => {
+describe('typescriptDeclarationAdapter: the destination', () => {
   test('a function lands in a new file with its relative, aliased and package imports; the source keeps what it still uses', () => {
     write('tsconfig.json', ALIAS_TSCONFIG)
     write('src/pad.ts', 'export function pad(s: string): string {\n  return s\n}\n')
@@ -324,7 +324,7 @@ describe('typescriptAdapter: the destination', () => {
   })
 })
 
-describe('typescriptAdapter: the source', () => {
+describe('typescriptDeclarationAdapter: the source', () => {
   test('a moved name the source still calls is imported back, exported where it lands, and the cycle is reported', () => {
     write(
       'src/a.ts',
@@ -488,7 +488,7 @@ describe('typescriptAdapter: the source', () => {
   })
 })
 
-describe('typescriptAdapter: a new import names the other file the way the file names its modules', () => {
+describe('typescriptDeclarationAdapter: a new import names the other file the way the file names its modules', () => {
   const SOURCE = (...imports: string[]): string =>
     lines(
       ...imports,
@@ -555,7 +555,7 @@ describe('typescriptAdapter: a new import names the other file the way the file 
   })
 })
 
-describe('typescriptAdapter: importers', () => {
+describe('typescriptDeclarationAdapter: importers', () => {
   test('a statement mixing moved and staying names is split, in its own quotes and semicolons', () => {
     write('src/a.ts', lines('export function keep(): void {}', '', 'export function parse(): void {}'))
     write('src/use.ts', lines('import { keep, parse as p } from "./a";', '', 'keep(); p();'))
@@ -641,7 +641,7 @@ describe('typescriptAdapter: importers', () => {
   })
 })
 
-describe('typescriptAdapter: refusals', () => {
+describe('typescriptDeclarationAdapter: refusals', () => {
   test('a CommonJS source', () => {
     write('src/a.js', lines('function keep() {}', '', 'function parse() {}', '', 'module.exports = { keep, parse }'))
     expect(refusal(['parse'], 'src/a.js', 'src/b.js')).toBe(
@@ -683,7 +683,7 @@ describe('relativeSpecifier', () => {
   })
 })
 
-describe('typescriptAdapter through runMoveDeclarations', () => {
+describe('typescriptDeclarationAdapter through runMoveDeclarations', () => {
   function makeContext(): ToolUseContext {
     const toolPermissionContext = { ...getEmptyToolPermissionContext(), mode: 'bypassPermissions' as const }
     return {
@@ -716,9 +716,9 @@ describe('typescriptAdapter through runMoveDeclarations', () => {
     const context = makeContext()
 
     const { output } = await runWithCwdOverride(dir, async () => {
-      const decision = await checkMoveDeclarationsPermissions(request, context, [typescriptAdapter])
+      const decision = await checkMoveDeclarationsPermissions(request, context, [typescriptDeclarationAdapter])
       if (decision.behavior !== 'allow') throw new Error(`not allowed: ${decision.behavior}`)
-      return runMoveDeclarations(request, context, randomUUID(), [typescriptAdapter])
+      return runMoveDeclarations(request, context, randomUUID(), [typescriptDeclarationAdapter])
     })
 
     expect(read('src/a.ts')).toBe(lines('export function keep(): string {', "  return 'k'", '}'))

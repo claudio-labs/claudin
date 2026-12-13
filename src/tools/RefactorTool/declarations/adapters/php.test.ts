@@ -16,7 +16,7 @@ import {
   type MoveDeclarationsRequest,
   runMoveDeclarations,
 } from 'src/tools/RefactorTool/move/moveDeclarations.js'
-import { phpDeclarationAdapter } from 'src/tools/RefactorTool/references/symbols/php.js'
+import { phpDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/php.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()

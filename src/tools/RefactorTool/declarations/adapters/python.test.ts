@@ -17,7 +17,7 @@ import {
   type MoveDeclarationsRequest,
   runMoveDeclarations,
 } from 'src/tools/RefactorTool/move/moveDeclarations.js'
-import { pythonDeclarationAdapter } from 'src/tools/RefactorTool/references/symbols/python.js'
+import { pythonDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/python.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()

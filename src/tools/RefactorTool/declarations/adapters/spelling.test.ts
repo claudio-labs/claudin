@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
-import { editWithin, respell } from 'src/tools/RefactorTool/references/symbols/spelling.js'
+import { editWithin, respell } from 'src/tools/RefactorTool/declarations/adapters/spelling.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
