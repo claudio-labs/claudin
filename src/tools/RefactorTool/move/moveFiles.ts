@@ -34,7 +34,13 @@ import {
   touchedPaths,
   unapprovedFiles,
 } from 'src/tools/RefactorTool/plan.js'
-import { pathBase, refactorRoot, type ResolvedMove, resolveMove } from 'src/tools/RefactorTool/move/files.js'
+import {
+  type MoveEntry,
+  refactorRoot,
+  type ResolvedBatch,
+  type ResolvedMove,
+  resolveMoves,
+} from 'src/tools/RefactorTool/move/files.js'
 import {
   locate,
   type MoveSite,
@@ -48,12 +54,15 @@ import { type ReferenceScan, type Resolvers, scanReferences, type TreeView } fro
 import type { MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 
 export type MoveFilesRequest = {
-  from: string
-  to: string
   scope?: string
   mode?: 'apply' | 'preview'
   exclude?: string[]
   sitesToken?: string
+} & ({ from: string; to: string } | { moves: readonly MoveEntry[] })
+
+/** A single move is a batch of one. */
+function entriesOf(request: MoveFilesRequest): readonly MoveEntry[] {
+  return 'moves' in request ? request.moves : [{ from: request.from, to: request.to }]
 }
 
 export type MoveFilesOutput =
@@ -71,7 +80,7 @@ export type MoveFilesOutput =
     }
 
 type MovePlan = {
-  resolved: ResolvedMove
+  resolved: ResolvedBatch
   scan: ReferenceScan
   sites: MoveSite[]
   sitesToken: string
@@ -159,7 +168,7 @@ async function planMove(
   resolvers: Resolvers,
 ): Promise<MovePlan> {
   const root = refactorRoot()
-  const resolved = resolveMove(request.from, request.to, root, pathBase(request.from, request.to))
+  const resolved = resolveMoves(entriesOf(request), root)
   if ('error' in resolved) throw new Error(resolved.error)
   const { ctx, physicalPath, identityOf } = moveContext(root, resolved, recordedEncoding(context))
   const scan = await scanReferences({
@@ -232,7 +241,7 @@ function plannedFiles(plan: MovePlan, sites: readonly MoveSite[]): PlannedFile[]
 
 function approvalKeyOf(request: MoveFilesRequest, root: string): string {
   return approvalKey(
-    ['move', request.from, request.to, request.scope ?? '', (request.exclude ?? []).join(',')],
+    ['move', ...entriesOf(request).flatMap(move => [move.from, move.to]), request.scope ?? '', (request.exclude ?? []).join(',')],
     root,
   )
 }
@@ -286,21 +295,14 @@ export async function runMoveFiles(
   resolvers: Resolvers,
 ): Promise<{ output: MoveFilesOutput; newMessages: DiagnosticAttachment[] }> {
   const plan = await planMove(request, context, resolvers)
-  // A symlink moves as a unit alone: it is the move's only path.
-  const first = plan.resolved.files[0] ?? plan.resolved.units[0]!
-  const move = {
-    from: plan.resolved.dirs.size > 0 ? [...plan.resolved.dirs.keys()][0]! : first.from,
-    to: plan.resolved.dirs.size > 0 ? [...plan.resolved.dirs.values()][0]! : first.to,
-    fileCount: plan.resolved.files.length + plan.resolved.units.length,
-    repair: plan.resolved.repair,
-  }
+  const moves = plan.resolved.entries
 
   if (request.mode === 'preview') {
     return {
       output: {
         type: 'movePreview',
         text: renderMovePreview({
-          move,
+          moves,
           root: plan.root,
           sites: plan.sites,
           created: plan.scan.created.map(c => c.absPath),
@@ -344,7 +346,7 @@ export async function runMoveFiles(
     output: {
       type: 'move',
       text: summarizeMoveApply({
-        move,
+        moves,
         root: plan.root,
         edits,
         excluded: plan.sites.length - sites.length,

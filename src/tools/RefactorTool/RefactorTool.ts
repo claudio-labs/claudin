@@ -27,7 +27,7 @@ import {
   summarizeRename,
   validateRenameInput,
 } from 'src/tools/RefactorTool/rename/rename.js'
-import { pathBase, refactorRoot, resolveMove } from 'src/tools/RefactorTool/move/files.js'
+import { pathBase, refactorRoot, resolveMoves } from 'src/tools/RefactorTool/move/files.js'
 import { checkMoveFilesPermissions, runMoveFiles } from 'src/tools/RefactorTool/move/moveFiles.js'
 import { checkMoveDeclarationsPermissions, runMoveDeclarations } from 'src/tools/RefactorTool/move/moveDeclarations.js'
 import { DECLARATION_ADAPTERS } from 'src/tools/RefactorTool/declarations/registry.js'
@@ -49,10 +49,27 @@ const inputSchema = lazySchema(() =>
     from: z
       .string()
       .optional()
-      .describe('move: the file or directory to move, or the file that declares `symbol`.'),
+      .describe('move: the file or directory to move, or the file that declares `symbol` (with `moves`: the source of entries that name none).'),
     to: z
       .string()
-      .describe('rename: the new identifier. move: where it goes — a path, or a directory ending in "/".'),
+      .optional()
+      .describe('rename: the new identifier. move: where it goes — a path, or a directory ending in "/". Each entry of `moves`/`renames` carries its own.'),
+    moves: z
+      .array(
+        z.strictObject({
+          from: z.string().optional(),
+          symbol: z.string().optional(),
+          to: z.string(),
+        }),
+      )
+      .optional()
+      .describe(
+        'move: several moves in one atomic call, each with a single move\'s fields — {"from", "to"} for files and directories, {"symbol", "from", "to"} for declarations (a split: one source, several destinations).',
+      ),
+    renames: z
+      .array(z.strictObject({ symbol: z.string(), to: z.string() }))
+      .optional()
+      .describe('rename: several identifiers in one atomic call, each {"symbol", "to"}.'),
     reexport: z
       .boolean()
       .optional()
@@ -144,10 +161,13 @@ export const RefactorTool = buildTool({
   isReadOnly: () => false,
   isConcurrencySafe: () => false,
   toAutoClassifierInput(input) {
+    // Every path and name of a batch: the classifier judges the whole call.
     const base =
       input.operation === 'rename'
-        ? `${input.symbol} -> ${input.to}`
-        : `move ${input.symbol ? `${input.symbol} from ` : ''}${input.from ?? '?'} -> ${input.to}`
+        ? (input.renames ?? [{ symbol: input.symbol ?? '?', to: input.to ?? '?' }]).map(pair => `${pair.symbol} -> ${pair.to}`).join('; ')
+        : (input.moves ?? [input])
+            .map(entry => `move ${entry.symbol ? `${entry.symbol} from ` : ''}${entry.from ?? input.from ?? '?'} -> ${entry.to ?? '?'}`)
+            .join('; ')
     return thenClassifierInput(base, input)
   },
   async resolveInput(input, context) {
@@ -160,7 +180,8 @@ export const RefactorTool = buildTool({
       case 'rename':
         return validateRenameInput(request.rename)
       case 'moveFiles': {
-        const resolved = resolveMove(request.from, request.to, refactorRoot(), pathBase(request.from, request.to))
+        const moves = 'moves' in request ? request.moves : [{ from: request.from, to: request.to }]
+        const resolved = resolveMoves(moves, refactorRoot())
         return 'error' in resolved ? { result: false, message: resolved.error, errorCode: 1 } : { result: true }
       }
       case 'moveDeclarations':
@@ -228,11 +249,21 @@ export const RefactorTool = buildTool({
   renderToolUseMessage(input) {
     const mode = input.mode === 'preview' ? ' (preview)' : ''
     const then = input.then?.length ? ` · then ${input.then.join(' → ')}` : ''
+    const more = (n: number): string => (n > 1 ? ` (+${n - 1} more)` : '')
     if (input.operation === 'move') {
+      if (input.moves?.length) {
+        const first = input.moves[0]!
+        const what = first.symbol ? `${first.symbol}: ` : ''
+        return `${what}${first.from ?? input.from ?? '?'} → ${first.to}${more(input.moves.length)}${mode}${then}`
+      }
       const what = input.symbol ? `${input.symbol}: ` : ''
       return `${what}${input.from ?? '?'} → ${input.to ?? '?'}${mode}${then}`
     }
     const scope = input.scope ? ` in ${input.scope}` : ''
+    if (input.renames?.length) {
+      const first = input.renames[0]!
+      return `${first.symbol} → ${first.to}${more(input.renames.length)}${scope}${mode}${then}`
+    }
     return `${input.symbol ?? '?'} → ${input.to ?? '?'}${scope}${mode}${then}`
   },
   renderToolResultMessage,

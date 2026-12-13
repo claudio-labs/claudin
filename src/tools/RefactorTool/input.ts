@@ -1,21 +1,28 @@
-// What a Refactor call asks for. Two verbs on one flat schema — `rename` an
-// identifier, `move` a file, a directory or declarations — so every provider's
-// strict-schema shim takes it, and the call reads like the request it serves.
-// The schema lives in RefactorTool.ts; this module classifies a parsed input
-// into the request each engine runs, and refuses one that names the wrong
-// fields with the call it should have been.
+// What a Refactor call asks for. Two verbs on one schema — `rename` an
+// identifier, `move` a file, a directory or declarations — and a batch of
+// either is a list of the single form (`moves`, `renames`), so a single call
+// is a list of one and each engine keeps one path. The schema lives in
+// RefactorTool.ts; this module classifies a parsed input into the request
+// each engine runs, and refuses one that names the wrong fields with the
+// call it should have been.
 
 import { isValidIdentifier } from 'src/tools/RefactorTool/rename/findSites.js'
 import type { RenameInput } from 'src/tools/RefactorTool/rename/rename.js'
+import type { MoveEntry } from 'src/tools/RefactorTool/move/files.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 
 type RefactorOperation = 'rename' | 'move'
+
+/** One entry of `moves`: a single move's fields. */
+export type MoveInputEntry = { from?: string; symbol?: string; to: string }
 
 export type RefactorInput = {
   operation: RefactorOperation
   symbol?: string
   from?: string
-  to: string
+  to?: string
+  moves?: readonly MoveInputEntry[]
+  renames?: ReadonlyArray<{ symbol: string; to: string }>
   reexport?: boolean
   scope?: string
   mode?: 'apply' | 'preview'
@@ -26,8 +33,11 @@ export type RefactorInput = {
 
 export type RefactorRequest =
   | { kind: 'rename'; rename: RenameInput }
-  | { kind: 'moveFiles'; from: string; to: string }
+  | ({ kind: 'moveFiles' } & MoveTarget)
   | { kind: 'moveDeclarations'; symbols: string[]; from?: string; to: string; reexport: boolean }
+
+/** What a file move moves: one `from` → `to`, or a batch. */
+export type MoveTarget = { from: string; to: string } | { moves: MoveEntry[] }
 
 /** `symbol` lists several declarations the way `scope` lists globs. */
 const LIST_SEPARATOR_RE = /[\s,]+/
@@ -47,6 +57,44 @@ function blank(value: string | undefined): boolean {
   return value === undefined || value.trim() === ''
 }
 
+/** `moves`, each entry classified as a file move or a declaration move. */
+function classifyMoves(input: RefactorInput): RefactorRequest | { error: string } {
+  const moves = input.moves!
+  if (moves.length === 0) return refuse('`moves` is empty: list each move as {"from": <path>, "to": <path>}.')
+  if (input.symbol !== undefined || input.to !== undefined) {
+    return refuse('`moves` lists every move, each with its own `to` (and `symbol` for declarations); leave the single `symbol`/`to` out.')
+  }
+  const declarations = moves.filter(entry => !blank(entry.symbol))
+  if (declarations.length > 0 && declarations.length < moves.length) {
+    return refuse(
+      'one call moves files and declarations, not both: send the file moves ({"from", "to"}) in one call and the declaration moves ({"symbol", "from", "to"}) in another.',
+    )
+  }
+  const defaultFrom = blank(input.from) ? undefined : input.from!.trim()
+  if (declarations.length === 0) {
+    if (defaultFrom !== undefined) {
+      return refuse('a top-level `from` is the source of declaration moves; for file moves give each entry its own `from`.')
+    }
+    if (input.reexport !== undefined) {
+      return refuse('`reexport` keeps a moved declaration exported from its old file, so it needs `symbol`.')
+    }
+    const files: MoveEntry[] = []
+    for (const entry of moves) {
+      if (blank(entry.from) || blank(entry.to)) return refuse('each file move in `moves` takes `from` (the file or directory) and `to`.')
+      if (entry.from!.trim() === entry.to.trim()) return refuse(`\`from\` and \`to\` are the same path (${entry.from}).`)
+      files.push({ from: entry.from!.trim(), to: entry.to.trim() })
+    }
+    return { kind: 'moveFiles', moves: files }
+  }
+  if (moves.length > 1) return refuse('a split into several files is one declaration move per call for now.')
+  const entry = moves[0]!
+  const { moves: _list, ...single } = input
+  return classifyRefactorInput(
+    { ...single, symbol: entry.symbol, to: entry.to, ...(!blank(entry.from) ? { from: entry.from } : {}) },
+    () => false,
+  )
+}
+
 /**
  * The request an input asks for, or the reason it cannot be one.
  *
@@ -62,9 +110,14 @@ export function classifyRefactorInput(
       '`exclude` needs the `sitesToken` from the preview that produced those ids — site ids are only stable within one preview.',
     )
   }
+  if (input.moves !== undefined) {
+    if (input.operation !== 'move') return refuse('`moves` belongs to operation "move"; a list of renames is `renames`.')
+    return classifyMoves(input)
+  }
   if (blank(input.to)) {
     return refuse('`to` is required: the new name for a rename, the destination path for a move.')
   }
+  const to = input.to!.trim()
 
   if (input.operation === 'rename') {
     if (blank(input.symbol)) {
@@ -72,7 +125,7 @@ export function classifyRefactorInput(
     }
     const symbol = input.symbol!.trim()
     if (!isValidIdentifier(symbol) && PATH_LIKE_RE.test(symbol) && pathExists(symbol)) {
-      return { kind: 'moveFiles', from: symbol, to: input.to.trim() }
+      return { kind: 'moveFiles', from: symbol, to }
     }
     if (input.from !== undefined || input.reexport !== undefined) {
       return refuse(
@@ -83,7 +136,7 @@ export function classifyRefactorInput(
       kind: 'rename',
       rename: {
         symbol,
-        replacement: input.to.trim(),
+        replacement: to,
         ...(input.scope !== undefined && { scope: input.scope }),
         ...(input.mode !== undefined && { mode: input.mode }),
         ...(input.exclude !== undefined && { exclude: input.exclude }),
@@ -104,7 +157,7 @@ export function classifyRefactorInput(
       kind: 'moveDeclarations',
       symbols,
       ...(!blank(input.from) && { from: input.from!.trim() }),
-      to: input.to.trim(),
+      to,
       reexport: input.reexport === true,
     }
   }
@@ -116,8 +169,8 @@ export function classifyRefactorInput(
       'a move takes `from` (the file or directory to move) and `to` (where it goes). To move declarations instead, name them in `symbol`.',
     )
   }
-  if (input.from!.trim() === input.to.trim()) {
+  if (input.from!.trim() === to) {
     return refuse('`from` and `to` are the same path.')
   }
-  return { kind: 'moveFiles', from: input.from!.trim(), to: input.to.trim() }
+  return { kind: 'moveFiles', from: input.from!.trim(), to }
 }

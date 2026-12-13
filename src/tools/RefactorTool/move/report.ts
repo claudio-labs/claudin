@@ -2,7 +2,7 @@
 // summary of an apply. Plain text — the transcript shows the files through the
 // shared batch-write renderer; this is the tool_result the model reads.
 
-import { relative } from 'path'
+import { dirname, relative } from 'path'
 
 import type { ReferenceEdit, ReferenceKind, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
@@ -69,8 +69,22 @@ function headline(move: MoveHeadline, root: string): string {
   return move.repair ? `${arrow} — already moved; only the references change` : arrow
 }
 
+/** Entries named one per line before the rest are counted. */
+const MAX_LISTED_MOVES = 30
+
+/** A batch's entries, one per line under its headline. */
+function entryLines(moves: readonly MoveHeadline[], root: string): string[] {
+  const lines = moves.slice(0, MAX_LISTED_MOVES).map(move => `  ${headline({ ...move, repair: false }, root)}`)
+  if (moves.length > MAX_LISTED_MOVES) lines.push(`  …and ${moves.length - MAX_LISTED_MOVES} more`)
+  return lines
+}
+
+function totalFiles(moves: readonly MoveHeadline[]): number {
+  return moves.reduce((n, move) => n + move.fileCount, 0)
+}
+
 export function renderMovePreview(params: {
-  move: MoveHeadline
+  moves: readonly MoveHeadline[]
   root: string
   sites: readonly MoveSite[]
   created: readonly string[]
@@ -79,11 +93,16 @@ export function renderMovePreview(params: {
   warnings: readonly string[]
   sitesToken: string
 }): string {
-  const { move, root, sites } = params
+  const { moves, root, sites } = params
   const files = new Set(sites.map(site => site.edit.file))
+  const what =
+    moves.length === 1
+      ? headline(moves[0]!, root)
+      : `${moves.length} ${moves.every(move => move.repair) ? 'moves already made' : 'paths'} (${totalFiles(moves)} files)`
   const lines = [
-    `Refactor move preview: ${headline(move, root)}. ${sites.length} reference(s) to rewrite in ${files.size} file(s). sitesToken: ${params.sitesToken}`,
+    `Refactor move preview: ${what}. ${sites.length} reference(s) to rewrite in ${files.size} file(s). sitesToken: ${params.sitesToken}`,
   ]
+  if (moves.length > 1) lines.push(...entryLines(moves, root))
   let current = ''
   for (const site of sites) {
     if (site.edit.file !== current) {
@@ -115,6 +134,32 @@ function kindCounts(edits: readonly ReferenceEdit[]): string {
   return [...counts].map(([kind, n]) => `${n} ${kind}`).join(', ')
 }
 
+/** Past this many rewritten files, the list names directories. */
+const MAX_LISTED_FILES = 20
+
+/** One line per rewritten file — or, past MAX_LISTED_FILES, per directory holding several. */
+function rewrittenLines(byFile: ReadonlyMap<string, readonly ReferenceEdit[]>, root: string): string[] {
+  const show = (path: string): string => relative(root, path) || path
+  if (byFile.size <= MAX_LISTED_FILES) {
+    return [...byFile].map(([file, fileEdits]) => `  ${show(file)}  ${kindCounts(fileEdits)}`)
+  }
+  const byDir = new Map<string, Array<[string, readonly ReferenceEdit[]]>>()
+  for (const entry of byFile) {
+    const dir = dirname(entry[0])
+    byDir.set(dir, [...(byDir.get(dir) ?? []), entry])
+  }
+  const lines: string[] = []
+  for (const [dir, entries] of byDir) {
+    if (entries.length === 1) {
+      const [file, fileEdits] = entries[0]!
+      lines.push(`  ${show(file)}  ${kindCounts(fileEdits)}`)
+    } else {
+      lines.push(`  ${show(dir)}/  ${entries.length} files: ${kindCounts(entries.flatMap(([, fileEdits]) => fileEdits))}`)
+    }
+  }
+  return lines
+}
+
 const MAX_LISTED_UNITS = 5
 
 /** The line naming what moved unread (ResolvedMove.units), or null when nothing did. */
@@ -126,7 +171,7 @@ function unitsLine(units: readonly string[], root: string, verb: string): string
 }
 
 export function summarizeMoveApply(params: {
-  move: MoveHeadline
+  moves: readonly MoveHeadline[]
   root: string
   edits: readonly ReferenceEdit[]
   excluded: number
@@ -137,8 +182,15 @@ export function summarizeMoveApply(params: {
   unreadable: readonly string[]
   nonUtf8: readonly string[]
 }): string {
-  const { move, root, edits } = params
-  const lines = [move.repair ? `Repaired the move ${headline({ ...move, repair: false }, root)}.` : `Moved ${headline(move, root)}.`]
+  const { moves, root, edits } = params
+  const repair = moves.every(move => move.repair)
+  const lines =
+    moves.length === 1
+      ? [repair ? `Repaired the move ${headline({ ...moves[0]!, repair: false }, root)}.` : `Moved ${headline(moves[0]!, root)}.`]
+      : [
+          `${repair ? `Repaired ${moves.length} moves` : `Moved ${moves.length} paths`} (${totalFiles(moves)} files):`,
+          ...entryLines(moves, root),
+        ]
   const byFile = new Map<string, ReferenceEdit[]>()
   for (const edit of edits) {
     const list = byFile.get(edit.file) ?? []
@@ -149,9 +201,7 @@ export function summarizeMoveApply(params: {
     lines.push('No reference to rewrite.')
   } else {
     lines.push(`Rewrote ${edits.length} reference(s) in ${byFile.size} file(s):`)
-    for (const [file, fileEdits] of byFile) {
-      lines.push(`  ${relative(root, file) || file}  ${kindCounts(fileEdits)}`)
-    }
+    lines.push(...rewrittenLines(byFile, root))
   }
   if (params.created.length > 0) lines.push(`Created ${params.created.map(path => relative(root, path) || path).join(', ')}.`)
   const units = unitsLine(params.units, root, 'Moved')

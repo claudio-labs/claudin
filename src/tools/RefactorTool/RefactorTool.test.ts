@@ -80,7 +80,7 @@ describe('RefactorTool definition', () => {
     expect(RefactorTool.isConcurrencySafe()).toBe(false)
   })
 
-  test('the schema takes the two operations on one flat object, and nothing else', () => {
+  test('the schema takes the two operations on one object, and nothing else', async () => {
     const schema = RefactorTool.inputSchema
     expect(
       schema.safeParse({
@@ -100,8 +100,12 @@ describe('RefactorTool definition', () => {
     // `replacement` was the rename's field until the tool became Refactor.
     expect(schema.safeParse({ operation: 'rename', symbol: 'a', replacement: 'b', to: 'b' }).success).toBe(false)
     expect(schema.safeParse({ symbol: 'a', to: 'b' }).success).toBe(false)
-    expect(schema.safeParse({ operation: 'rename', symbol: 'a' }).success).toBe(false)
     expect(schema.safeParse({ operation: 'rename', symbol: 'a', to: 'b', mode: 'dry' }).success).toBe(false)
+    // `to` is optional in the schema, since a batch's entries carry it; a
+    // single call without one is refused by the tool, not the schema.
+    expect(schema.safeParse({ operation: 'rename', symbol: 'a' }).success).toBe(true)
+    const refused = await RefactorTool.validateInput!({ operation: 'rename', symbol: 'a' } as never, makeContext())
+    expect(refused).toMatchObject({ result: false, message: expect.stringContaining('`to` is required') })
   })
 
   test('the auto-mode classifier sees old -> new, and a move as one', () => {

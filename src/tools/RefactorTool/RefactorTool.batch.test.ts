@@ -156,7 +156,7 @@ describe('many file moves in one call', () => {
     expect(read('src/main.ts')).toBe(
       "import { format } from './text/format.js'\nimport { now } from './time/clock.js'\nimport { old } from './archive/legacy/old.js'\nexport const v = [format('x'), now(), old]\n",
     )
-    expect(text.split('\n')[0]).toBe('Moved 3 paths (4 files):')
+    expect(text.split('\n')[0]).toBe('Moved 3 paths (3 files):')
     expect(text).toContain('  src/util/format.ts → src/text/format.ts')
     expect(text).toContain('  src/legacy → src/archive/legacy')
   })
@@ -170,6 +170,20 @@ describe('many file moves in one call', () => {
       ],
     })
     expect(read('src/archive/clock.ts')).toBe('export const now = () => 0\n')
+    expect(read('src/main.ts')).toContain("from './archive/clock.js'")
+  })
+
+  test('a directory renamed to a new name keeps that meaning when another file lands inside it', async () => {
+    await refactor({
+      operation: 'move',
+      moves: [
+        { from: 'src/legacy', to: 'src/archive' },
+        { from: 'src/util/clock.ts', to: 'src/archive/clock.ts' },
+      ],
+    })
+    expect(read('src/archive/old.ts')).toBe('export const old = 1\n')
+    expect(read('src/archive/clock.ts')).toBe('export const now = () => 0\n')
+    expect(read('src/main.ts')).toContain("from './archive/old.js'")
     expect(read('src/main.ts')).toContain("from './archive/clock.js'")
   })
 

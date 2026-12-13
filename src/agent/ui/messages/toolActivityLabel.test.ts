@@ -93,6 +93,16 @@ describe('describeToolCall — what one call is doing, in three words at most', 
     expect(call('Rename', { symbol: 'getTaskIcon' })).toBe('Refactoring getTaskIcon')
     expect(call('Refactor', { symbol: 'getTaskIcon' })).toBe('Refactoring getTaskIcon')
     expect(call('Refactor', { operation: 'move', from: 'src/a/foo.ts', to: 'src/b/' })).toBe('Refactoring foo.ts')
+    // A batch names its first entry; a split takes its source from the shared `from`.
+    expect(call('Refactor', { operation: 'move', moves: [{ from: 'src/a/foo.ts', to: 'lib/' }, { from: 'src/b.ts', to: 'lib/' }] })).toBe(
+      'Refactoring foo.ts',
+    )
+    expect(call('Refactor', { operation: 'move', from: 'src/big.ts', moves: [{ symbol: 'alpha', to: 'src/big/alpha.ts' }] })).toBe(
+      'Refactoring alpha',
+    )
+    expect(call('Refactor', { operation: 'rename', renames: [{ symbol: 'readForeign', to: 'readHarness' }] })).toBe(
+      'Refactoring readForeign',
+    )
     expect(call('ToolSearch')).toBe('Loading tools')
     for (const name of ['Workflow', 'ListWorkflows', 'WorkflowStatus']) expect(call(name)).toBe('Running workflow')
   })

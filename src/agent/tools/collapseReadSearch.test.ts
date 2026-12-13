@@ -411,6 +411,38 @@ describe('write collapse', () => {
     expect(relative.writeFileStats ?? []).toEqual([])
   })
 
+  test('a running Refactor batch names every entry, a split its source and each sibling', () => {
+    const files = onlyGroup([
+      toolUse('m5', 'Refactor', {
+        operation: 'move',
+        moves: [
+          { from: '/repo/src/a.ts', to: '/repo/lib/' },
+          { from: '/repo/src/b.ts', to: '/repo/lib/b2.ts' },
+          { from: '/repo/src/c.ts' },
+        ],
+      }),
+    ])
+    expect(files.writeFileStats).toEqual([
+      { path: '/repo/lib/a.ts', kind: 'R', additions: 0, deletions: 0 },
+      { path: '/repo/lib/b2.ts', kind: 'R', additions: 0, deletions: 0 },
+    ])
+    const split = onlyGroup([
+      toolUse('m6', 'Refactor', {
+        operation: 'move',
+        from: '/repo/src/a.ts',
+        moves: [
+          { symbol: 'f', to: '/repo/src/a/f.ts' },
+          { symbol: 'g', to: '/repo/src/a/g.ts' },
+        ],
+      }),
+    ])
+    expect(split.writeFileStats).toEqual([
+      { path: '/repo/src/a.ts', kind: 'M', additions: 0, deletions: 0 },
+      { path: '/repo/src/a/f.ts', kind: 'M', additions: 0, deletions: 0 },
+      { path: '/repo/src/a/g.ts', kind: 'M', additions: 0, deletions: 0 },
+    ])
+  })
+
   test('a grouped Edit reads every file and its inline results', () => {
     const first = toolUse('g1', 'Edit', { file_path: '/repo/one.ts' })
     const second = toolUse('g2', 'Edit', { file_path: '/repo/two.ts' })

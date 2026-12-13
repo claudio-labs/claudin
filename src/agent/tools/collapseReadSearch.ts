@@ -292,22 +292,29 @@ function getWriteTargets(
     case APPLY_PATCH_TOOL_NAME:
       return getApplyPatchTargets(toolInput)
     case REFACTOR_TOOL_NAME: {
-      const input = (toolInput ?? {}) as { mode?: string; operation?: string; symbol?: string; from?: string; to?: string }
+      type MoveFields = { symbol?: string; from?: string; to?: string }
+      const input = (toolInput ?? {}) as MoveFields & { mode?: string; operation?: string; moves?: unknown }
       if (input.mode === 'preview') {
         return null
       }
       // A move names where it lands, as a Patch's `Move to` does; a rename's
       // files, and the importers either rewrites, arrive with the result.
-      if (input.operation !== 'move' || typeof input.to !== 'string') return []
-      if (input.symbol !== undefined) {
-        return [input.from, input.to].flatMap(raw => {
-          const path = typeof raw === 'string' ? stableAbsolutePath(raw) : null
-          return path ? [{ path, kind: 'M' as const }] : []
-        })
-      }
-      const into = TRAILING_SEPARATOR_RE.test(input.to) && typeof input.from === 'string'
-      const path = stableAbsolutePath(into ? join(input.to, basename(input.from!)) : input.to)
-      return path ? [{ path, kind: 'R' }] : []
+      if (input.operation !== 'move') return []
+      // A batch lists each entry; one still streaming has no `to` yet.
+      const entries: MoveFields[] = Array.isArray(input.moves) ? (input.moves as MoveFields[]) : [input]
+      return entries.flatMap((entry): WriteTarget[] => {
+        if (typeof entry?.to !== 'string') return []
+        const from = entry.from ?? input.from
+        if (entry.symbol !== undefined) {
+          return [from, entry.to].flatMap(raw => {
+            const path = typeof raw === 'string' ? stableAbsolutePath(raw) : null
+            return path ? [{ path, kind: 'M' as const }] : []
+          })
+        }
+        const into = TRAILING_SEPARATOR_RE.test(entry.to) && typeof from === 'string'
+        const path = stableAbsolutePath(into ? join(entry.to, basename(from!)) : entry.to)
+        return path ? [{ path, kind: 'R' }] : []
+      })
     }
     default:
       return null

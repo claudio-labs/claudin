@@ -40,6 +40,15 @@ export type ResolvedMove = {
   warnings: string[]
 }
 
+/** One `from` → `to` of a batch, as given. */
+export type MoveEntry = { from: string; to: string }
+
+/** One entry as it resolved, for the result's headline: absolute paths. */
+export type ResolvedEntry = { from: string; to: string; fileCount: number; repair: boolean }
+
+/** Every entry of a batch merged into the one move it is, and each entry for the headline. */
+export type ResolvedBatch = ResolvedMove & { entries: ResolvedEntry[] }
+
 function refuse(message: string): { error: string } {
   return { error: `${REFACTOR_TOOL_NAME}: ${message}` }
 }
@@ -244,7 +253,13 @@ function intoOwnSubdirectory(fromAbs: string, toAbs: string, root: string): Reso
  * separator, moves `from` into it, as `mv` does. Relative paths expand against
  * `base`; messages name paths relative to `root`.
  */
-export function resolveMove(from: string, to: string, root: string, base: string = root): ResolvedMove | { error: string } {
+export function resolveMove(
+  from: string,
+  to: string,
+  root: string,
+  base: string = root,
+  options: { packageCheck?: boolean } = {},
+): ResolvedMove | { error: string } {
   const fromAbs = expandPath(from, base)
   const toAbs = expandPath(to, base)
   const into = TRAILING_SEPARATOR_RE.test(to) || kindOf(toAbs) === 'dir'
@@ -306,8 +321,105 @@ export function resolveMove(from: string, to: string, root: string, base: string
     dirs.set(fromAbs, dest)
   }
 
-  const split = goPackageSplit(files, root)
+  // A batch checks the package of what all its entries move, not each one's share.
+  const split = options.packageCheck === false ? null : goPackageSplit(files, root)
   if (split) return refuse(split)
 
   return { files, units, dirs, repair: false, warnings: caseCollisions(files, root) }
+}
+
+/** Where an entry's files land: its directory when it moved one, else each file. */
+function landingsOf(resolved: ResolvedMove): string[] {
+  return resolved.dirs.size > 0 ? [...resolved.dirs.values()] : [...resolved.files, ...resolved.units].map(file => file.to)
+}
+
+function entryOf(resolved: ResolvedMove, fromAbs: string): ResolvedEntry {
+  const first = resolved.files[0] ?? resolved.units[0]
+  const dir = [...resolved.dirs][0]
+  return {
+    from: dir ? dir[0] : (first?.from ?? fromAbs),
+    to: dir ? dir[1] : (first?.to ?? fromAbs),
+    fileCount: resolved.files.length + resolved.units.length,
+    repair: resolved.repair,
+  }
+}
+
+/**
+ * Several moves as the one move they make together: each entry resolved the
+ * way a single call reads it, then merged, so one reference scan serves them
+ * all (a directory move is already many files). Entries must not touch one
+ * another — the same source twice, a source inside another, a destination in
+ * what another moves away, two landing on one path — and they all either
+ * still have to move or all already moved (a repair). A file's `to` that
+ * another entry lands under is read as a directory, which the batch creates.
+ */
+export function resolveMoves(moves: readonly MoveEntry[], root: string): ResolvedBatch | { error: string } {
+  if (moves.length === 0) return refuse('`moves` is empty: list each move as {"from": <path>, "to": <path>}.')
+  const bases = moves.map(move => pathBase(move.from, move.to))
+  const fromAbs = moves.map((move, i) => expandPath(move.from, bases[i]!))
+  const toAbs = moves.map((move, i) => expandPath(move.to.replace(TRAILING_SEPARATOR_RE, ''), bases[i]!))
+  const single = moves.length === 1
+
+  const resolved: ResolvedMove[] = []
+  for (const [i, move] of moves.entries()) {
+    // Only a file reads that way: a directory renamed to `to` may well take
+    // another entry's file inside it.
+    const landsUnder = kindOf(fromAbs[i]!) === 'file' && toAbs.some((other, j) => j !== i && isInside(other, toAbs[i]!))
+    const to = landsUnder && !TRAILING_SEPARATOR_RE.test(move.to) ? `${move.to}/` : move.to
+    const one = resolveMove(move.from, to, root, bases[i], { packageCheck: single })
+    if ('error' in one) return one
+    resolved.push(one)
+  }
+  if (single) return { ...resolved[0]!, entries: [entryOf(resolved[0]!, fromAbs[0]!)] }
+
+  const show = (path: string): string => display(path, root)
+  for (let i = 0; i < moves.length; i++) {
+    for (let j = 0; j < moves.length; j++) {
+      if (i === j) continue
+      if (fromAbs[i] === fromAbs[j]) return refuse(`${show(fromAbs[i]!)} is named twice in \`moves\`.`)
+      if (isInside(fromAbs[i]!, fromAbs[j]!)) {
+        return refuse(`${show(fromAbs[i]!)} is inside ${show(fromAbs[j]!)}, which another move in this call takes along. Drop one of the two.`)
+      }
+      const chained = landingsOf(resolved[i]!).find(path => path === fromAbs[j] || isInside(path, fromAbs[j]!))
+      if (chained) {
+        return refuse(
+          `${show(chained)} lands in ${show(fromAbs[j]!)}, which another move in this call takes away — a chain. Move them in two calls.`,
+        )
+      }
+    }
+  }
+  const landedBy = new Map<string, string>()
+  for (const [i, one] of resolved.entries()) {
+    for (const file of [...one.files, ...one.units]) {
+      const other = landedBy.get(file.to)
+      if (other !== undefined && other !== fromAbs[i]) {
+        return refuse(`${show(other)} and ${show(fromAbs[i]!)} both land on ${show(file.to)} (the same destination).`)
+      }
+      landedBy.set(file.to, fromAbs[i]!)
+    }
+  }
+  const repaired = moves.filter((_, i) => resolved[i]!.repair)
+  if (repaired.length > 0 && repaired.length < moves.length) {
+    const pending = moves.filter((_, i) => !resolved[i]!.repair)
+    return refuse(
+      `some of these moves already happened and some did not — already moved: ${repaired.map(move => move.from).join(', ')}; not yet: ${pending
+        .map(move => move.from)
+        .join(', ')}. Repair the first in one call and move the rest in another.`,
+    )
+  }
+
+  const files = resolved.flatMap(one => one.files)
+  if (files.length > MAX_MOVED_FILES) {
+    return refuse(`these moves take ${files.length} files, over the ${MAX_MOVED_FILES}-file limit for one call. Split them into smaller calls.`)
+  }
+  const split = goPackageSplit(files, root)
+  if (split) return refuse(split)
+  return {
+    files,
+    units: resolved.flatMap(one => one.units),
+    dirs: new Map(resolved.flatMap(one => [...one.dirs])),
+    repair: repaired.length === moves.length,
+    warnings: [...new Set(resolved.flatMap(one => one.warnings))],
+    entries: resolved.map((one, i) => entryOf(one, fromAbs[i]!)),
+  }
 }
