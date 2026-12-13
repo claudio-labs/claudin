@@ -25,6 +25,8 @@ const VCS_ENTRIES = new Set(['.git', '.hg', '.svn'])
 const TRAILING_SEPARATOR_RE = /[/\\]$/
 /** A shell glob's characters; only the last part of a path may carry them. */
 const GLOB_CHAR_RE = /[*?[]/
+/** `*` and `?` always glob; a `[…]` only where it matches, as bash reads one — `app/[id]` is a Next.js route. */
+const WILDCARD_RE = /[*?]/
 const REGEX_SPECIAL_RE = /[.+^${}()|\\]/g
 
 export type ResolvedMove = {
@@ -146,28 +148,40 @@ function segmentGlobRe(pattern: string): RegExp {
  * match into `to` — read as a directory, as `mv` reads it after a glob. The
  * directed #425 runs listed 80 entries by hand, ~5k output tokens each, and
  * one that tried the glob was read as a repair of the whole `to` directory.
+ * A path that exists is what it names first: Next.js and SvelteKit name route
+ * directories `[id]` and `[slug]`.
  */
 function expandGlobs(moves: readonly MoveEntry[], root: string): MoveEntry[] | { error: string } {
   const out: MoveEntry[] = []
   for (const move of moves) {
-    if (!GLOB_CHAR_RE.test(move.from)) {
+    const parent = dirname(move.from)
+    const base = pathBase(parent)
+    if (!GLOB_CHAR_RE.test(move.from) || kindOf(expandPath(move.from, base)) !== null) {
       out.push(move)
       continue
     }
-    const parent = dirname(move.from)
-    if (GLOB_CHAR_RE.test(parent)) {
+    const dirAbs = expandPath(parent, base)
+    if (WILDCARD_RE.test(parent) && kindOf(dirAbs) !== 'dir') {
       return refuse(`${move.from}: a glob is read in the last part of the path only; name the directory, or list the moves.`)
     }
-    const dirAbs = expandPath(parent, pathBase(parent))
     let names: string[]
     try {
       names = readdirSync(dirAbs).sort()
     } catch {
       names = []
     }
-    const re = segmentGlobRe(basename(move.from))
-    const matches = names.filter(name => re.test(name) && join(dirAbs, name) !== expandPath(move.to, pathBase(parent)))
-    if (matches.length === 0) return refuse(`${move.from} matches nothing in ${display(dirAbs, root)}.`)
+    const pattern = basename(move.from)
+    const re = segmentGlobRe(pattern)
+    const self = expandPath(move.to.replace(TRAILING_SEPARATOR_RE, ''), base)
+    const matches = names.filter(name => re.test(name) && join(dirAbs, name) !== self)
+    if (matches.length === 0) {
+      // An unmatched `[…]` stays as written, as bash passes it on: a route directory already moved is a repair.
+      if (!WILDCARD_RE.test(pattern)) {
+        out.push(move)
+        continue
+      }
+      return refuse(`${move.from} matches nothing in ${display(dirAbs, root)}.`)
+    }
     const into = move.to.replace(TRAILING_SEPARATOR_RE, '')
     for (const name of matches) out.push({ from: join(parent, name), to: `${into}/${name}` })
   }
@@ -256,6 +270,19 @@ function goPackageSplit(files: readonly MovedFile[], root: string): string | nul
 }
 
 /**
+ * A submodule or a linked worktree inside a moved directory: its `.git` is a
+ * file pointing into another `.git` (by a relative path, for a submodule), and
+ * `.gitmodules` names where it is. Moved as it is, both break; `git mv` moves
+ * a submodule and rewrites them.
+ */
+function checkoutLink(units: readonly MovedFile[], root: string): string | null {
+  const link = units.find(unit => basename(unit.from) === '.git' && kindOf(unit.from) === 'file')
+  if (!link) return null
+  const checkout = display(dirname(link.from), root)
+  return `${checkout} is a git submodule or worktree: its .git is a file pointing into another .git, and moving it as it is breaks that link. Move it with \`git mv ${checkout} <path>\` (\`git worktree move\` for a worktree); a Refactor call naming the same move afterwards rewrites the references to it.`
+}
+
+/**
  * Where Refactor searches for references: the session root, which a Bash `cd`
  * does not move. From the shell's directory a scan misses every importer
  * outside it (the directed ferrous-dns case had run `cd crates/infrastructure/src`).
@@ -301,6 +328,8 @@ function intoOwnSubdirectory(fromAbs: string, toAbs: string, root: string): Reso
   if (files.length === 0 && units.length === 0) {
     return refuse(`${display(fromAbs, root)} holds nothing outside ${display(toAbs, root)} to move into it.`)
   }
+  const link = checkoutLink(units, root)
+  if (link) return refuse(link)
   if (files.length > MAX_MOVED_FILES) {
     return refuse(`${display(fromAbs, root)} holds ${files.length} files, over the ${MAX_MOVED_FILES}-file limit for one move. Move its subdirectories one at a time.`)
   }
@@ -328,8 +357,16 @@ export function resolveMove(
 ): ResolvedMove | { error: string } {
   const fromAbs = expandPath(from, base)
   const toAbs = expandPath(to, base)
-  const into = TRAILING_SEPARATOR_RE.test(to) || kindOf(toAbs) === 'dir'
   const fromKind = kindOf(fromAbs)
+  // On a case-insensitive disk `src/foo` IS `src/Foo`: read as a directory to
+  // move into, the move went into itself.
+  const bare = (path: string): string => path.replace(TRAILING_SEPARATOR_RE, '')
+  if (fromKind === 'dir' && bare(fromAbs) !== bare(toAbs) && sameFile(fromAbs, toAbs)) {
+    return refuse(
+      `${display(bare(toAbs), root)} is the same directory as ${display(bare(fromAbs), root)} (a case-only rename on a case-insensitive disk, or a link to it). Move it to a temporary name first, then to ${display(bare(toAbs), root)}: two calls.`,
+    )
+  }
+  const into = TRAILING_SEPARATOR_RE.test(to) || kindOf(toAbs) === 'dir'
 
   if (fromKind === null) {
     // Repair: the move already happened. `to` is either where `from` landed or
@@ -381,6 +418,8 @@ export function resolveMove(
     if (files.length === 0 && units.length === 0) {
       return refuse(`${display(fromAbs, root)} is an empty directory — nothing refers to its files, so \`mv\` it.`)
     }
+    const link = checkoutLink(units, root)
+    if (link) return refuse(link)
     if (files.length > MAX_MOVED_FILES) {
       return refuse(`${display(fromAbs, root)} holds ${files.length} files, over the ${MAX_MOVED_FILES}-file limit for one move. Move its subdirectories one at a time.`)
     }
