@@ -158,6 +158,13 @@ describe('runMoveDeclarations', () => {
     ])
   })
 
+  test('reexport is refused where no adapter rewrites the imports', async () => {
+    write('lib/a.rb', 'def keep\nend\n\ndef parse\n  1\nend\n')
+    await expect(move({ symbols: ['parse'], from: 'lib/a.rb', to: 'lib/b.rb', reexport: true })).rejects.toThrow(
+      '`reexport` needs a language whose imports Refactor rewrites; ruby is not one.',
+    )
+  })
+
   test("the adapter's warnings reach the result", async () => {
     write('src/a.ts', SOURCE)
     const { output } = await move({ symbols: ['parse'], from: 'src/a.ts', to: 'src/b.ts', reexport: true })

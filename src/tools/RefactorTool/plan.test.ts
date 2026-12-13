@@ -91,6 +91,17 @@ describe('applyEdits', () => {
   test('no edits return the source untouched', () => {
     expect(applyEdits('cfg', [])).toBe('cfg')
   })
+
+  // An added import line and the specifier rewrite that follows it can share
+  // an offset: the insertion goes first, and several keep their given order.
+  test('insertions at a replacement offset go before it, in the order given', () => {
+    const edits = [
+      { offset: 4, before: 'old', after: 'new' },
+      { offset: 4, before: '', after: 'one ' },
+      { offset: 4, before: '', after: 'two ' },
+    ]
+    expect(applyEdits('use old;', edits)).toBe('use one two new;')
+  })
 })
 
 describe('approval record', () => {
