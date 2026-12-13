@@ -177,26 +177,39 @@ const PATCH_MOVE_RE = /^\*\*\* Move to: (.+?)\s*$/
  * with the basename of one it deletes is a move by recreation — the shape
  * the corpus showed for every "write the new file, delete the old" — and
  * reads as one.
+ *
+ * Paths read as Patch reads them (resolveHunkPath, applyPatch.ts): a Delete or
+ * Update at the shell's cwd, or at the session root when only the root has
+ * it; a Move to follows its source; an Add lands at the cwd.
  */
-export function detectPatchChanges(patchText: string, cwd: string): { changes: PathChange[]; touched: string[] } {
+export function detectPatchChanges(
+  patchText: string,
+  cwd: string,
+  root: string = cwd,
+): { changes: PathChange[]; touched: string[] } {
   const touched: string[] = []
   const added: string[] = []
   const deleted: string[] = []
   const moved: PathChange[] = []
   let updating: string | null = null
+  let updatingBase = cwd
   for (const line of patchText.split('\n')) {
     const header = PATCH_HEADER_RE.exec(line)
     if (header) {
-      const path = resolve(cwd, header[2]!)
+      const written = header[2]!
+      const base =
+        header[1] !== 'Add' && !existsSync(resolve(cwd, written)) && existsSync(resolve(root, written)) ? root : cwd
+      const path = resolve(base, written)
       touched.push(path)
       updating = header[1] === 'Update' ? path : null
+      updatingBase = base
       if (header[1] === 'Add') added.push(path)
       if (header[1] === 'Delete') deleted.push(path)
       continue
     }
     const move = PATCH_MOVE_RE.exec(line)
     if (move && updating !== null) {
-      const to = resolve(cwd, move[1]!)
+      const to = resolve(updatingBase, move[1]!)
       touched.push(to)
       if (to !== updating) moved.push({ via: 'Patch', from: updating, to })
     }

@@ -5,7 +5,7 @@ import type { SetToolJSXFn, ToolCallProgress, ToolUseContext, ValidationResult }
 import { buildTool, findToolByName, type ToolDef } from 'src/tools/Tool.js';
 import type { AssistantMessage } from 'src/shared/types/message.js';
 import { extractClaudeCodeHints } from 'src/platform/claudeCodeHints.js';
-import { getCwd } from 'src/shared/fs/cwd.js';
+import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js';
 import { detectCodeIndexingFromCommand } from 'src/shared/fs/codeIndexing.js';
 import { isEnvTruthy } from 'src/shared/envUtils.js';
 import { ShellError } from 'src/shared/errors.js';
@@ -212,7 +212,7 @@ export const BashTool = buildTool({
       // A `git mv`/`mv`/`rm` of a file others import: refused once, like the lanes above.
       if (!input.run_in_background) {
         const refusal = await shellMoveRefusal(input.command, getCwd(), {
-          root: getCwd(),
+          root: getSessionRootCwd(),
           hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
           abortSignal: context?.abortController?.signal
         });
@@ -241,7 +241,7 @@ export const BashTool = buildTool({
     if (input.run_in_background) return null;
     // A `git mv`/`mv`/`rm` of a file others import: the Refactor call that fixes them.
     return shellMoveAdvice(input.command, getCwd(), {
-      root: getCwd(),
+      root: getSessionRootCwd(),
       hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
       abortSignal: context?.abortController?.signal
     });

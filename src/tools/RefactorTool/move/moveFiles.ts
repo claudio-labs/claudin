@@ -14,7 +14,6 @@ import type { ToolUseContext } from 'src/tools/Tool.js'
 import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import { isENOENT } from 'src/shared/errors.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
 import { logError } from 'src/shared/log.js'
 import {
   BATCH_CONFIRM_THRESHOLD,
@@ -35,7 +34,7 @@ import {
   touchedPaths,
   unapprovedFiles,
 } from 'src/tools/RefactorTool/plan.js'
-import { type ResolvedMove, resolveMove } from 'src/tools/RefactorTool/move/files.js'
+import { pathBase, refactorRoot, type ResolvedMove, resolveMove } from 'src/tools/RefactorTool/move/files.js'
 import {
   locate,
   type MoveSite,
@@ -147,8 +146,8 @@ async function planMove(
   context: ToolUseContext,
   resolvers: Resolvers,
 ): Promise<MovePlan> {
-  const root = getCwd()
-  const resolved = resolveMove(request.from, request.to, root)
+  const root = refactorRoot()
+  const resolved = resolveMove(request.from, request.to, root, pathBase(request.from, request.to))
   if ('error' in resolved) throw new Error(resolved.error)
   const { ctx, physicalPath, identityOf } = moveContext(root, resolved, recordedEncoding(context))
   const scan = await scanReferences({

@@ -9,7 +9,7 @@ import type { UUID } from 'crypto'
 import type { StructuredPatchHunk } from 'diff'
 
 import type { ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
+import { refactorRoot } from 'src/tools/RefactorTool/move/files.js'
 import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import {
@@ -124,7 +124,8 @@ export async function checkRenamePermissions(
     return { behavior: 'allow', updatedInput: input }
   }
 
-  const cwd = getCwd()
+  // The whole project, not the directory a Bash `cd` left the shell in.
+  const cwd = refactorRoot()
   const found = await findSites({
     symbol: input.symbol,
     scope: input.scope,
@@ -163,7 +164,7 @@ export async function runRename(
   context: ToolUseContext,
   messageId: UUID,
 ): Promise<{ output: RenameOutput; newMessages: DiagnosticAttachment[] }> {
-  const cwd = getCwd()
+  const cwd = refactorRoot()
   const found = await findSites({
     symbol: input.symbol,
     scope: input.scope,

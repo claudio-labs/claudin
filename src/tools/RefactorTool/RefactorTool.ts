@@ -3,7 +3,6 @@ import { z } from 'zod/v4'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { expandPath } from 'src/shared/fs/path.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import {
@@ -28,7 +27,7 @@ import {
   summarizeRename,
   validateRenameInput,
 } from 'src/tools/RefactorTool/rename/rename.js'
-import { resolveMove } from 'src/tools/RefactorTool/move/files.js'
+import { pathBase, refactorRoot, resolveMove } from 'src/tools/RefactorTool/move/files.js'
 import { checkMoveFilesPermissions, runMoveFiles } from 'src/tools/RefactorTool/move/moveFiles.js'
 import { checkMoveDeclarationsPermissions, runMoveDeclarations } from 'src/tools/RefactorTool/move/moveDeclarations.js'
 import { DECLARATION_ADAPTERS } from 'src/tools/RefactorTool/declarations/registry.js'
@@ -85,7 +84,7 @@ type InputSchema = ReturnType<typeof inputSchema>
 type RefactorToolOutput = RefactorOutput & { then?: ThenRun[]; thenNote?: string }
 
 function pathExists(path: string): boolean {
-  return getFsImplementation().existsSync(expandPath(path, getCwd()))
+  return getFsImplementation().existsSync(expandPath(path, pathBase(path)))
 }
 
 function requestOf(input: RefactorInput): RefactorRequest {
@@ -156,7 +155,7 @@ export const RefactorTool = buildTool({
       case 'rename':
         return validateRenameInput(request.rename)
       case 'moveFiles': {
-        const resolved = resolveMove(request.from, request.to, getCwd())
+        const resolved = resolveMove(request.from, request.to, refactorRoot(), pathBase(request.from, request.to))
         return 'error' in resolved ? { result: false, message: resolved.error, errorCode: 1 } : { result: true }
       }
       case 'moveDeclarations':

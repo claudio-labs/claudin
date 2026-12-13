@@ -105,6 +105,24 @@ test('detectGitToolChanges keeps the git moves of each command', () => {
 })
 
 describe('detectPatchChanges', () => {
+  // After a Bash `cd`, Patch applies a root-relative Delete or Update at the
+  // session root (resolveHunkPath); the note reads the paths the same way.
+  test('a root-relative Delete after the shell moved reads at the root, a Move to follows its source', () => {
+    write('src/gone.ts')
+    write('src/a.ts')
+    mkdirSync(join(dir, 'web'), { recursive: true })
+    const shell = join(dir, 'web')
+    const { changes } = detectPatchChanges(
+      ['*** Begin Patch', '*** Delete File: src/gone.ts', '*** Update File: src/a.ts', '*** Move to: lib/a.ts', '@@', '-x', '+y', '*** End Patch'].join('\n'),
+      shell,
+      dir,
+    )
+    expect(rel(changes)).toEqual([
+      { via: 'Patch', from: 'src/a.ts', to: 'lib/a.ts' },
+      { via: 'Patch', from: 'src/gone.ts' },
+    ])
+  })
+
   test('a Move to and a Delete; every header path is touched', () => {
     write('src/a.ts')
     write('src/gone.ts')

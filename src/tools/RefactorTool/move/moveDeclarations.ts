@@ -15,7 +15,7 @@ import { relative } from 'path'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
+import { pathBase, refactorRoot } from 'src/tools/RefactorTool/move/files.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { escapeRegExp } from 'src/shared/text/stringUtils.js'
 import { BATCH_CONFIRM_THRESHOLD, type DiagnosticAttachment } from 'src/tools/shared/stagedWrite/stagedWrite.js'
@@ -180,10 +180,12 @@ async function planDeclarations(
   context: ToolUseContext,
   adapters: readonly DeclarationAdapter[],
 ): Promise<DeclarationsPlan> {
-  const root = getCwd()
+  const root = refactorRoot()
+  // `to` is read against the same base as `from`: a model writing one from the root wrote both.
+  const base = request.from !== undefined ? pathBase(request.from) : root
   const sourcePath =
     request.from !== undefined
-      ? expandPath(request.from, root)
+      ? expandPath(request.from, base)
       : await findDeclaringFile(request.symbols, root, context, request.scope)
   if (!isFile(sourcePath)) {
     throw new Error(`${REFACTOR_TOOL_NAME}: ${display(sourcePath, root)} is not a file.`)
@@ -192,12 +194,12 @@ async function planDeclarations(
   if (lang === null) {
     throw new Error(`${REFACTOR_TOOL_NAME}: the outline does not know ${display(sourcePath, root)}'s language, so it cannot find a declaration there.`)
   }
-  if (request.to.endsWith('/') || isDirectory(expandPath(request.to, root))) {
+  if (request.to.endsWith('/') || isDirectory(expandPath(request.to, base))) {
     throw new Error(
       `${REFACTOR_TOOL_NAME}: a declaration lands in a file; \`to\` (${request.to}) is a directory. Name the file, new or existing.`,
     )
   }
-  const destPath = expandPath(request.to, root)
+  const destPath = expandPath(request.to, base)
   if (destPath === sourcePath) throw new Error(`${REFACTOR_TOOL_NAME}: \`from\` and \`to\` are the same file.`)
   if (!canLand(lang, detectOutlineLangFromPath(destPath))) {
     throw new Error(

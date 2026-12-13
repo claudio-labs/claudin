@@ -3,7 +3,7 @@ import { z } from 'zod/v4'
 import { isAbsolute } from 'path'
 import { buildTool, findToolByName, type ToolCallProgress, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
+import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { getProjectRoot } from 'src/platform/bootstrap/state.js'
 import { gitMoveAdvice } from 'src/tools/RefactorTool/advice/index.js'
@@ -220,8 +220,9 @@ export const GitTool = buildTool({
     // A `git mv`/`git rm` of a file others import: the Refactor call that
     // fixes them. Only in the session's checkout, where Refactor works.
     if (input.cwd !== undefined) return null
-    return gitMoveAdvice(input.commands, getCwd(), {
-      root: getCwd(),
+    // `cwd` names another checkout: its tree is the one the commands change.
+    return gitMoveAdvice(input.commands, input.cwd ?? getCwd(), {
+      root: input.cwd ?? getSessionRootCwd(),
       hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
       abortSignal: context?.abortController?.signal,
     })

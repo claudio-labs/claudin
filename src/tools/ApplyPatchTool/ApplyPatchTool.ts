@@ -1,7 +1,7 @@
 import { z } from 'zod/v4'
 import { buildTool, findToolByName, type ToolAdvice, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
+import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { patchMoveAdvice } from 'src/tools/RefactorTool/advice/index.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import {
@@ -86,7 +86,7 @@ export const ApplyPatchTool = buildTool({
     // deletes that others still import (RefactorTool/advice).
     const memory = applyPatchMemoryNotes(input)
     const move = await patchMoveAdvice(input.patchText, getCwd(), {
-      root: getCwd(),
+      root: getSessionRootCwd(),
       hasRefactor: findToolByName(context?.options?.tools ?? [], REFACTOR_TOOL_NAME) !== undefined,
       abortSignal: context?.abortController?.signal,
     })

@@ -9,6 +9,7 @@
 import { lstatSync, readdirSync, statSync } from 'fs'
 import { basename, dirname, extname, join, relative, sep } from 'path'
 
+import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import type { MovedFile } from 'src/tools/RefactorTool/references/types.js'
@@ -139,6 +140,32 @@ function goPackageSplit(files: readonly MovedFile[], root: string): string | nul
 }
 
 /**
+ * Where Refactor searches for references: the session root, which a Bash `cd`
+ * does not move. From the shell's directory a scan misses every importer
+ * outside it (the directed ferrous-dns case had run `cd crates/infrastructure/src`).
+ */
+export function refactorRoot(): string {
+  return getSessionRootCwd()
+}
+
+/**
+ * What a relative path is read against: the shell's cwd, as every file tool
+ * reads one; the session root when nothing is at the cwd reading and something
+ * is at the root's (Patch reads a hunk's path the same way, resolveHunkPath in
+ * applyPatch.ts). `alsoAt` is a second path judged with the same base — a
+ * repair's destination.
+ */
+export function pathBase(path: string, alsoAt?: string): string {
+  const shell = getCwd()
+  const root = refactorRoot()
+  if (shell === root) return shell
+  const there = (p: string, base: string): boolean => kindOf(expandPath(p.replace(TRAILING_SEPARATOR_RE, ''), base)) !== null
+  for (const base of [shell, root]) if (there(path, base)) return base
+  if (alsoAt !== undefined) for (const base of [shell, root]) if (there(alsoAt, base)) return base
+  return shell
+}
+
+/**
  * `migrations` → `migrations/sqlite`: a directory's files move down into one
  * of its own subdirectories, which `mv` cannot do in one step (the directed
  * Rust case on Sonnet 5.5 asked for exactly this and was refused). A file
@@ -172,11 +199,12 @@ function intoOwnSubdirectory(fromAbs: string, toAbs: string, root: string): Reso
 
 /**
  * The files a move relocates. `to` naming an existing directory, or ending in a
- * separator, moves `from` into it, as `mv` does.
+ * separator, moves `from` into it, as `mv` does. Relative paths expand against
+ * `base`; messages name paths relative to `root`.
  */
-export function resolveMove(from: string, to: string, root: string): ResolvedMove | { error: string } {
-  const fromAbs = expandPath(from, root)
-  const toAbs = expandPath(to, root)
+export function resolveMove(from: string, to: string, root: string, base: string = root): ResolvedMove | { error: string } {
+  const fromAbs = expandPath(from, base)
+  const toAbs = expandPath(to, base)
   const into = TRAILING_SEPARATOR_RE.test(to) || kindOf(toAbs) === 'dir'
   const fromKind = kindOf(fromAbs)
 

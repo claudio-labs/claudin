@@ -13,7 +13,7 @@ import {
 } from 'src/tools/RefactorTool/advice/detect.js'
 
 type NoteParams = {
-  /** The project root, where the importers are searched (the session's cwd). */
+  /** The project root, where the importers are searched: the session root, which a Bash `cd` does not move. */
   root: string
   /** Whether this agent's toolset holds Refactor: a note must name a tool the model can call. */
   hasRefactor: boolean
@@ -65,6 +65,6 @@ export async function gitMoveAdvice(commands: readonly string[], cwd: string, pa
 
 /** A Patch that deletes or moves a file; the importers it rewrites itself do not count. */
 export async function patchMoveAdvice(patchText: string, cwd: string, params: NoteParams): Promise<ToolAdvice | null> {
-  const { changes, touched } = detectPatchChanges(patchText, cwd)
+  const { changes, touched } = detectPatchChanges(patchText, cwd, params.root)
   return advice(await noteFor(patchText, changes, touched, params, 'advise'))
 }
