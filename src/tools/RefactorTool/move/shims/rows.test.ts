@@ -179,6 +179,21 @@ describe.skipIf(!has('lua', '-v'))('Lua', () => {
   })
 })
 
+describe.skipIf(!has('javac', '-version'))('Java', () => {
+  test('no alias exists: the importers are rewritten, the result says why, and it compiles', async () => {
+    const J = 'src/main/java/com/acme'
+    write(`${J}/util/Strings.java`, 'package com.acme.util;\n\npublic class Strings {\n  public static String trim(String s) { return s.trim(); }\n}\n')
+    write(`${J}/app/App.java`, 'package com.acme.app;\n\nimport com.acme.util.Strings;\n\npublic class App {\n  String v = Strings.trim(" x ");\n}\n')
+
+    const text = await moveWithReexport(`${J}/util/Strings.java`, `${J}/text/Strings.java`)
+
+    expect(read(`${J}/app/App.java`)).toContain('import com.acme.text.Strings;')
+    expect(existsSync(join(dir, `${J}/util/Strings.java`))).toBe(false)
+    expect(text).toContain('Java and Groovy have no alias for a class in another package; 1 importer rewritten')
+    expect(run(['javac', '-d', join(dir, 'out'), `${J}/app/App.java`, `${J}/text/Strings.java`])).toBe('')
+  })
+})
+
 describe.skipIf(!has('bash', '--version'))('shell', () => {
   test('a stub sources the new file from its own directory', async () => {
     write('scripts/lib/util.sh', 'greet() { echo hi; }\n')

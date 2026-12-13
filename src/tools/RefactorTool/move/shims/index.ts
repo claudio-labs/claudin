@@ -12,17 +12,35 @@
 import { relative } from 'path'
 
 import { cShim } from 'src/tools/RefactorTool/move/shims/c.js'
+import { dartShim } from 'src/tools/RefactorTool/move/shims/dart.js'
 import { goShim } from 'src/tools/RefactorTool/move/shims/go.js'
+import { javaShim, kotlinShim, scalaShim } from 'src/tools/RefactorTool/move/shims/jvm.js'
 import { luaShim } from 'src/tools/RefactorTool/move/shims/lua.js'
+import { phpShim } from 'src/tools/RefactorTool/move/shims/php.js'
 import { pythonShim } from 'src/tools/RefactorTool/move/shims/python.js'
 import { rubyShim } from 'src/tools/RefactorTool/move/shims/ruby.js'
+import { scssShim } from 'src/tools/RefactorTool/move/shims/scss.js'
 import { shellShim } from 'src/tools/RefactorTool/move/shims/shell.js'
 import { typescriptShim } from 'src/tools/RefactorTool/move/shims/typescript.js'
 import type { ShimImporter, ShimRow } from 'src/tools/RefactorTool/move/shims/types.js'
 import type { ReferenceScan } from 'src/tools/RefactorTool/references/index.js'
 import type { CreatedFile, MoveContext, ReferenceEdit } from 'src/tools/RefactorTool/references/types.js'
 
-export const SHIM_ROWS: readonly ShimRow[] = [typescriptShim, pythonShim, goShim, cShim, rubyShim, luaShim, shellShim]
+export const SHIM_ROWS: readonly ShimRow[] = [
+  typescriptShim,
+  pythonShim,
+  goShim,
+  cShim,
+  rubyShim,
+  luaShim,
+  shellShim,
+  dartShim,
+  scssShim,
+  phpShim,
+  kotlinShim,
+  scalaShim,
+  javaShim,
+]
 
 export type ShimOutcome = {
   /** The scan's edits, less the import rewrites a shim makes unnecessary. */

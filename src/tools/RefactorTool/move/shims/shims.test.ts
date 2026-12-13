@@ -5,9 +5,13 @@ import { type FakeMove, fakeMove, ROOT } from 'src/tools/RefactorTool/references
 import { pathReferences } from 'src/tools/RefactorTool/references/paths.js'
 import { rustAdapter } from 'src/tools/RefactorTool/references/names/rust.js'
 import type { ReferenceScan } from 'src/tools/RefactorTool/references/index.js'
+import { dartShim } from 'src/tools/RefactorTool/move/shims/dart.js'
 import { applyShims } from 'src/tools/RefactorTool/move/shims/index.js'
+import { kotlinShim, scalaShim } from 'src/tools/RefactorTool/move/shims/jvm.js'
+import { phpShim } from 'src/tools/RefactorTool/move/shims/php.js'
+import { scssShim } from 'src/tools/RefactorTool/move/shims/scss.js'
 import { typescriptShim } from 'src/tools/RefactorTool/move/shims/typescript.js'
-import type { ShimImporter, ShimResult } from 'src/tools/RefactorTool/move/shims/types.js'
+import type { ShimImporter, ShimResult, ShimRow } from 'src/tools/RefactorTool/move/shims/types.js'
 
 // `reexport` on a file move: the stub a language's row writes at the old path,
 // and the one engine rule — a staying file's import is left on the stub, every
@@ -139,6 +143,66 @@ describe('applyShims', () => {
     expect(outcome.stubs).toEqual([])
     expect(outcome.lines[1]).toBe(
       '  src/util/format.ts → src/text/format.ts: its old module path still resolves (1 importer left as they are)',
+    )
+  })
+})
+
+/** A row's stub, from a fake tree where `files` holds the moved file's text and any config. */
+function rowStub(row: ShimRow, files: Record<string, string>, from: string, to: string, written: string[] = [], quote = "'"): ShimResult {
+  const fm = fakeMove(files, [[from, to]])
+  return row.shim({
+    move: { from: abs(from), to: abs(to) },
+    importers: written.map(spec => ({ file: abs('main'), written: spec, quote })),
+    text: files[from] ?? null,
+    ctx: fm.ctx,
+  })
+}
+
+// No toolchain for these on the test hosts: the stub's text is the pin.
+describe('rows without a toolchain here', () => {
+  test('Dart exports the new library, and leaves a part file to its library', () => {
+    expect(content(rowStub(dartShim, { 'lib/a/fmt.dart': 'String f() => "";\n' }, 'lib/a/fmt.dart', 'lib/b/fmt.dart'))).toBe(
+      "export '../b/fmt.dart';\n",
+    )
+    const part = rowStub(dartShim, { 'lib/a/fmt.dart': "part of '../app.dart';\n" }, 'lib/a/fmt.dart', 'lib/b/fmt.dart')
+    expect('cannot' in part && part.cannot).toContain('part of')
+  })
+
+  test('Sass forwards the module by its name, CSS imports the file', () => {
+    expect(content(rowStub(scssShim, {}, 'styles/_vars.scss', 'styles/theme/_vars.scss'))).toBe("@forward 'theme/vars';\n")
+    expect(content(rowStub(scssShim, {}, 'styles/_vars.sass', 'styles/theme/_vars.sass'))).toBe("@forward 'theme/vars'\n")
+    expect(content(rowStub(scssShim, {}, 'css/base.css', 'css/core/base.css', ['base.css'], '"'))).toBe('@import "core/base.css";\n')
+  })
+
+  test('PHP aliases a PSR-4 class, includes a file included by path, and cannot alias functions', () => {
+    const composer = JSON.stringify({ autoload: { 'psr-4': { 'App\\': 'src/' } } })
+    const cls = '<?php\n\nnamespace App\\Foo;\n\nfinal class Bar {}\n'
+    expect(content(rowStub(phpShim, { 'composer.json': composer, 'src/Foo/Bar.php': cls }, 'src/Foo/Bar.php', 'src/Baz/Bar.php'))).toBe(
+      "<?php\n\nclass_alias(\\App\\Baz\\Bar::class, 'App\\Foo\\Bar');\n",
+    )
+    const lib = '<?php\n\nfunction helper() {}\n'
+    expect(content(rowStub(phpShim, { 'lib/helpers.php': lib }, 'lib/helpers.php', 'lib/support/helpers.php', ['lib/helpers.php']))).toBe(
+      "<?php\n\nreturn require_once __DIR__ . '/support/helpers.php';\n",
+    )
+    const fns = rowStub(phpShim, { 'composer.json': composer, 'src/Foo/fns.php': lib }, 'src/Foo/fns.php', 'src/Baz/fns.php', ['App\\Foo\\helper'])
+    expect('cannot' in fns && fns.cannot).toContain('cannot alias a function')
+  })
+
+  test('Kotlin aliases its classes under the old package, and cannot alias a function', () => {
+    const kt = 'package com.acme.util\n\ndata class Point(val x: Int)\n\ninterface Shape\n'
+    const rel = 'src/main/kotlin/com/acme/util/Point.kt'
+    expect(content(rowStub(kotlinShim, { [rel]: kt }, rel, 'src/main/kotlin/com/acme/geo/Point.kt'))).toBe(
+      'package com.acme.util\n\ntypealias Point = com.acme.geo.Point\ntypealias Shape = com.acme.geo.Shape\n',
+    )
+    const fun = rowStub(kotlinShim, { [rel]: 'package com.acme.util\n\nfun helper() = 1\n' }, rel, 'src/main/kotlin/com/acme/geo/Point.kt')
+    expect('cannot' in fun && fun.cannot).toContain('helper')
+  })
+
+  test('Scala aliases types and companions in a package object', () => {
+    const scala = 'package com.acme.util\n\ncase class Point(x: Int)\n\ntrait Shape\n\nobject Registry\n'
+    const rel = 'src/main/scala/com/acme/util/Point.scala'
+    expect(content(rowStub(scalaShim, { [rel]: scala }, rel, 'src/main/scala/com/acme/geo/Point.scala'))).toBe(
+      'package com.acme\n\npackage object util {\n  type Point = com.acme.geo.Point\n  type Shape = com.acme.geo.Shape\n  val Point = com.acme.geo.Point\n  val Registry = com.acme.geo.Registry\n}\n',
     )
   })
 })
