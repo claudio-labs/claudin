@@ -105,10 +105,10 @@ describe('formatDeferredToolLine', () => {
     expect(formatDeferredToolLine(fake({ name: 'mcp__x__y', isMcp: true, callForm: 'mcp__x__y({})' } as never))).toBe('mcp__x__y')
   })
 
-  test('on: two forms are listed joined with ·', () => {
+  test('on: several forms are listed joined with ·', () => {
     delete process.env.CLAUDIN_DEFERRED_CALL_FORMS
     expect(formatDeferredToolLine(RefactorTool as unknown as Tool)).toBe(
-      'Refactor — call directly: Refactor({"operation": "move", "from": "<path>", "to": "<path>"}) · Refactor({"operation": "rename", "symbol": "<name>", "to": "<new name>"})',
+      'Refactor — call directly: Refactor({"operation": "move", "from": "<path>", "to": "<path>"}) · Refactor({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>"}) · Refactor({"operation": "rename", "symbol": "<name>", "to": "<new name>"})',
     )
   })
 })

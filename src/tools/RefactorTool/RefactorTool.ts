@@ -119,6 +119,9 @@ export const RefactorTool = buildTool({
   shouldDefer: true,
   callForm: [
     `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<path>", "to": "<path>"})`,
+    // A split into barrel + siblings never reached Refactor on Sonnet 5.5
+    // (fine-comb round 1): the two forms above say nothing of declarations.
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>"})`,
     `${REFACTOR_TOOL_NAME}({"operation": "rename", "symbol": "<name>", "to": "<new name>"})`,
   ],
   async description() {
