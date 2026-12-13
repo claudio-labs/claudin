@@ -17,7 +17,12 @@ const TEST_FILE_RE = /_test\.go$/
 const PACKAGE_RE = /^[ \t]*package[ \t]+([A-Za-z_]\w*)/m
 const BUILD_TAG_RE = /^\/\/(?:go:build|[ \t]*\+build)\b/m
 const EXPORTED_RE = /^[A-Z]/
-const GENERIC_RE = /^(?:type|func)[ \t]+\w+[ \t]*\[/
+/**
+ * A type parameter list after the name: `[T any]`, `[K, V any]`. Not an
+ * array or slice type, whose bracket holds nothing, a length or a constant
+ * (`type IDs []string`, `type Buf [Size]byte`).
+ */
+const GENERIC_RE = /^(?:type|func)[ \t]+\w+[ \t]*\[[ \t]*[A-Za-z_]\w*(?:[ \t]*,|[ \t]+[^\]\s])/
 const RECEIVER_RE = /^func[ \t]*\(/
 /** A top-level `const`/`var`: one spec, or the `(` of a group. */
 const VALUE_DECL_RE = /^(const|var)[ \t]+(\()?/gm

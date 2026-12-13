@@ -3,6 +3,8 @@ import { z } from 'zod/v4'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
+import { logForDebugging } from 'src/shared/debug.js'
+import { AbortError, errorMessage, isAbortError } from 'src/shared/errors.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
@@ -118,6 +120,12 @@ function requestOf(input: RefactorInput): RefactorRequest {
   return request
 }
 
+/** `replacement`: the old Rename's word for `to`, in transcripts written before 2026-12-12. */
+function legacyTo(input: object): string | undefined {
+  const replacement = (input as { replacement?: unknown }).replacement
+  return typeof replacement === 'string' ? replacement : undefined
+}
+
 function summarize(output: RefactorToolOutput): string {
   switch (output.type) {
     case 'preview':
@@ -213,10 +221,13 @@ export const RefactorTool = buildTool({
   isReadOnly: () => false,
   isConcurrencySafe: () => false,
   toAutoClassifierInput(input) {
-    // Every path and name of a batch: the classifier judges the whole call.
+    // Every path and name of a batch: the classifier judges the whole call. A
+    // call with no operation is the old Rename's, from a resumed transcript.
     const base =
-      input.operation === 'rename'
-        ? (input.renames ?? [{ symbol: input.symbol ?? '?', to: input.to ?? '?' }]).map(pair => `${pair.symbol} -> ${pair.to}`).join('; ')
+      input.operation !== 'move'
+        ? (input.renames ?? [{ symbol: input.symbol ?? '?', to: input.to ?? legacyTo(input) ?? '?' }])
+            .map(pair => `${pair.symbol} -> ${pair.to}`)
+            .join('; ')
         : (input.moves ?? [input])
             .map(entry => `move ${entry.symbol ? `${entry.symbol} from ` : ''}${entry.from ?? input.from ?? '?'} -> ${entry.to ?? '?'}`)
             .join('; ')
@@ -265,11 +276,14 @@ export const RefactorTool = buildTool({
           DECLARATION_ADAPTERS,
         )
       }
-    } catch {
+    } catch (e) {
+      // An interrupt is no decision: the harness rethrows an AbortError and stops.
+      if (isAbortError(e) || context.abortController.signal.aborted) throw e instanceof AbortError ? e : new AbortError()
       // A refusal only the plan can see (a default export, a member, a cap):
       // thrown from here, the harness read it as passthrough and asked the
       // user for a call that then failed. call() plans first and throws the
       // same refusal, and with no approved set on record it writes nothing.
+      logForDebugging(`${REFACTOR_TOOL_NAME}: no plan for the permission check, so call() refuses it: ${errorMessage(e)}`)
       decision = { behavior: 'allow' }
     }
     decision = withOperationRules(input.operation, decision, context.getAppState().toolPermissionContext)
@@ -321,7 +335,7 @@ export const RefactorTool = buildTool({
       const first = input.renames[0]!
       return `${first.symbol} → ${first.to}${more(input.renames.length)}${scope}${mode}${then}`
     }
-    return `${input.symbol ?? '?'} → ${input.to ?? '?'}${scope}${mode}${then}`
+    return `${input.symbol ?? '?'} → ${input.to ?? legacyTo(input) ?? '?'}${scope}${mode}${then}`
   },
   renderToolResultMessage,
 } satisfies ToolDef<InputSchema, RefactorToolOutput>)

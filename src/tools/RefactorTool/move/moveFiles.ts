@@ -8,7 +8,7 @@
 import type { UUID } from 'crypto'
 import { createHash } from 'crypto'
 import { type Dirent, lstatSync, readdirSync, rmdirSync, statSync } from 'fs'
-import { join, relative, sep } from 'path'
+import { isAbsolute, join, relative, sep } from 'path'
 
 import type { ToolPermissionContext, ToolUseContext } from 'src/tools/Tool.js'
 import { checkBatchWritePermission } from 'src/permissions/filePermissions.js'
@@ -124,7 +124,7 @@ export function moveContext(
   const physicalPath = (identity: string): string =>
     resolved.repair ? (destinationOf.get(identity) ?? identity) : identity
   const identityOf = (physical: string): string => {
-    const abs = physical.startsWith(sep) ? physical : `${root}${sep}${physical}`
+    const abs = isAbsolute(physical) ? physical : `${root}${sep}${physical}`
     return resolved.repair ? (originOf.get(abs) ?? abs) : abs
   }
   const statOf = (path: string) => {

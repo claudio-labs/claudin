@@ -8,7 +8,7 @@
 
 import { spawnSync } from 'child_process'
 import { lstatSync, readdirSync, statSync } from 'fs'
-import { basename, dirname, extname, join, relative, sep } from 'path'
+import { basename, dirname, extname, isAbsolute, join, relative } from 'path'
 
 import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { expandPath } from 'src/shared/fs/path.js'
@@ -67,11 +67,15 @@ function kindOf(path: string): 'file' | 'dir' | null {
   }
 }
 
-/** The same file under two names: a case-only rename on a case-insensitive disk. */
+/**
+ * The same file under two names: a case-only rename on a case-insensitive
+ * disk. In bigint: a 64-bit NTFS file id loses its low bits as a number, and
+ * two files could then pass for one.
+ */
 function sameFile(a: string, b: string): boolean {
   try {
-    const sa = statSync(a)
-    const sb = statSync(b)
+    const sa = statSync(a, { bigint: true })
+    const sb = statSync(b, { bigint: true })
     return sa.ino === sb.ino && sa.dev === sb.dev
   } catch {
     return false
@@ -129,7 +133,8 @@ function walkTree(dir: string, skip?: string): Walked {
 
 function isInside(child: string, parent: string): boolean {
   const rel = relative(parent, child)
-  return rel !== '' && !rel.startsWith('..') && !rel.startsWith(sep)
+  // Across Windows drives `relative` returns an absolute path.
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
 }
 
 function display(path: string, root: string): string {

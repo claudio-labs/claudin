@@ -33,6 +33,7 @@ import {
   type ModuleContext,
   type ModuleRules,
   type PathRule,
+  patternSpecs,
   ruleForLang,
   TEXT_LANGS,
 } from 'src/tools/RefactorTool/references/rules.js'
@@ -1037,10 +1038,7 @@ function scanLiterals(scan: Scan, rule: PathRule | null, masked: string): void {
 function scanPattern(scan: Scan, context: Extract<ModuleContext, { at: 'pattern' }>): void {
   const { source } = scan.file
   const { masked } = scan
-  for (const match of source.matchAll(context.pattern)) {
-    const span = match.indices?.groups?.spec
-    if (!span) continue
-    const [start, end] = span
+  for (const [start, end] of patternSpecs(context, source)) {
     if (masked && context.in !== 'any') {
       const inCode = masked[start] === source[start]
       if (inCode !== (context.in === 'code')) continue

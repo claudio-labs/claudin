@@ -92,13 +92,32 @@ export type ModuleContext = ContextBase &
         /**
          * An unquoted or commented specifier: the `spec` group of `pattern`
          * (global, `d` flag) over the source, starting in code, in a comment, or
-         * anywhere (a language with no mask).
+         * anywhere (a language with no mask). With `within` (global), over each
+         * of its matches alone: a lookbehind reaching back to a line's start,
+         * tried at every token of a long line, is quadratic.
          */
         at: 'pattern'
         pattern: RegExp
+        within?: RegExp
         in: 'code' | 'comment' | 'any'
       }
   )
+
+/** Each `spec` span a `pattern` context finds in `source`, read inside each match of its `within` when it has one. */
+export function* patternSpecs(
+  context: Extract<ModuleContext, { at: 'pattern' }>,
+  source: string,
+): Generator<[start: number, end: number]> {
+  const regions: Array<[number, string]> = context.within
+    ? [...source.matchAll(context.within)].map(match => [match.index, match[0]])
+    : [[0, source]]
+  for (const [offset, text] of regions) {
+    for (const match of text.matchAll(context.pattern)) {
+      const span = match.indices?.groups?.spec
+      if (span) yield [offset + span[0], offset + span[1]]
+    }
+  }
+}
 
 /** Where a literal stops being static text. */
 export type Interpolation = {
@@ -499,8 +518,10 @@ export const PATH_RULES: readonly PathRule[] = [
         kind: 'path',
         module: DOCKER_SOURCE,
         at: 'pattern',
-        // Every argument but the last (the destination); `--from=…` flags never resolve.
-        pattern: /(?<=^[ \t]*(?:COPY|ADD)(?:[ \t]+\S+)*[ \t]+)(?<spec>[^\s\\]+)(?=[ \t]+\S)/dgim,
+        // A COPY or ADD line's arguments, then every one but the last (the
+        // destination); `--from=…` flags never resolve.
+        within: /(?<=^[ \t]*(?:COPY|ADD))[ \t][^\n]*/gim,
+        pattern: /(?<=[ \t])(?<spec>[^\s\\]+)(?=[ \t]+\S)/dg,
         in: 'any',
       },
     ],

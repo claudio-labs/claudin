@@ -5,6 +5,7 @@ import {
   PATH_RULES,
   type PathRule,
   ruleForLang,
+  patternSpecs,
   TEXT_LANGS,
 } from 'src/tools/RefactorTool/references/rules.js'
 
@@ -25,10 +26,7 @@ function leads(ruleId: string, name: string, lead: string): boolean {
 function specs(ruleId: string, name: string, text: string): string[] {
   const context = contextNamed(ruleId, name)
   if (context.at !== 'pattern') throw new Error(`${name} is not a pattern context`)
-  return [...text.matchAll(context.pattern)].map(match => {
-    const span = match.indices?.groups?.spec
-    return span ? text.slice(span[0], span[1]) : '<no spec>'
-  })
+  return [...patternSpecs(context, text)].map(([start, end]) => text.slice(start, end))
 }
 
 describe('the table', () => {
@@ -44,6 +42,7 @@ describe('the table', () => {
         expect(context.pattern.flags).toContain('g')
         expect(context.pattern.flags).toContain('d')
         expect(context.pattern.source).toContain('(?<spec>')
+        if (context.within) expect(context.within.flags).toContain('g')
       }
       if (context.at === 'region') expect(context.region.flags).toContain('g')
       if (context.at === 'literal') expect(context.lead.flags).not.toContain('g')

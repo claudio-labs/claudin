@@ -8,7 +8,7 @@
 import { statSync } from 'fs'
 import { relative } from 'path'
 
-import { isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
+import { AbortError, isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
 import { ripGrepWithStatus } from 'src/shared/fs/ripgrep.js'
 import { logError } from 'src/shared/log.js'
 import { detectOutlineLangFromPath } from 'src/tools/shared/codeOutline/scanSymbols.js'
@@ -223,7 +223,7 @@ export async function scanReferences(params: ScanParams): Promise<ReferenceScan>
   const nonUtf8: string[] = []
 
   for (const identity of [...identities].sort()) {
-    if (params.abortSignal.aborted) throw new Error(`${REFACTOR_TOOL_NAME}: aborted.`)
+    if (params.abortSignal.aborted) throw new AbortError()
     if (params.deadline !== undefined && Date.now() > params.deadline) throw new ScanDeadlineError()
     const physical = params.physicalPath(identity)
     const read = tree.read(physical, params.encodingOf(physical))

@@ -84,6 +84,6 @@ test('a resumed transcript calls the renamed tool by its new name', () => {
 // it as a move of nothing.
 test("an old rename call's input is shown and classified as the rename it was", () => {
   const old = { symbol: 'cfg', replacement: 'config' } as never
-  expect(RefactorTool.renderToolUseMessage(old, { theme: 'dark', verbose: false } as never)).toBe('cfg → config')
+  expect(RefactorTool.renderToolUseMessage(old)).toBe('cfg → config')
   expect(RefactorTool.toAutoClassifierInput(old)).toBe('cfg -> config')
 })

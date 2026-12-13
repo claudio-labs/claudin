@@ -172,14 +172,17 @@ function lexists(path: string): boolean {
 
 /**
  * Two names of one file: a case-only rename on a case-insensitive disk (APFS,
- * NTFS) moves `Foo.ts` to `foo.ts`, and both stat as one inode.
+ * NTFS) moves `Foo.ts` to `foo.ts`, and both stat as one inode. An id past
+ * 2^53 (a 64-bit NTFS file id) loses its low bits as a number, so two files
+ * could pass for one: such a pair reads as two, which refuses the move rather
+ * than overwrite.
  */
 function isSameFile(a: string, b: string): boolean {
   const fs = getFsImplementation()
   try {
     const sa = fs.statSync(a)
     const sb = fs.statSync(b)
-    return sa.ino === sb.ino && sa.dev === sb.dev
+    return Number.isSafeInteger(sa.ino) && sa.ino === sb.ino && sa.dev === sb.dev
   } catch {
     return false
   }
