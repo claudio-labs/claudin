@@ -1,6 +1,6 @@
 import type { UUID } from 'crypto'
 import type { StructuredPatchHunk } from 'diff'
-import { isAbsolute, resolve } from 'path'
+import { basename, isAbsolute, join, resolve } from 'path'
 import { findToolByName, type Tools } from 'src/tools/Tool.js'
 import { isResubmitSentinel, parsePatch } from 'src/tools/ApplyPatchTool/patchFormat.js'
 import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
@@ -189,6 +189,9 @@ function isWriteCollapseEnabled(toolName: string): boolean {
 // on it — an unparsable envelope caches its empty result too.
 const APPLY_PATCH_TARGETS = new WeakMap<object, WriteTarget[]>()
 
+/** A Refactor `to` naming a directory to move into, as `mv` reads it. */
+const TRAILING_SEPARATOR_RE = /[/\\]$/
+
 /**
  * A path we can name before the result arrives. Only an absolute one: a
  * relative path is resolved against the cwd at EXECUTION time, and this runs at
@@ -263,11 +266,11 @@ function getApplyPatchTargets(toolInput: unknown): WriteTarget[] | null {
  * have arrived yet.
  *
  * Three states, and the difference matters: `null` = not a collapsible write,
- * so the message keeps its own block — that covers `Rename` in preview mode
+ * so the message keeps its own block — that covers `Refactor` in preview mode
  * (it writes nothing) and a write whose input is still streaming, which would
  * otherwise be absorbed into a group that cannot name it and so would vanish
  * from the transcript until its JSON finished parsing. An empty array =
- * collapsible, files not knowable yet (Rename apply lists them only in its
+ * collapsible, files not knowable yet (a Refactor rename lists them only in its
  * result); a non-empty one = the files, for the rows shown while it runs.
  */
 function getWriteTargets(
@@ -289,13 +292,22 @@ function getWriteTargets(
     case APPLY_PATCH_TOOL_NAME:
       return getApplyPatchTargets(toolInput)
     case REFACTOR_TOOL_NAME: {
-      const mode = (toolInput as { mode?: string } | undefined)?.mode
-      if (mode === 'preview') {
+      const input = (toolInput ?? {}) as { mode?: string; operation?: string; symbol?: string; from?: string; to?: string }
+      if (input.mode === 'preview') {
         return null
       }
-      // The input names a symbol or a path, not every file the call writes —
-      // they arrive with the result.
-      return []
+      // A move names where it lands, as a Patch's `Move to` does; a rename's
+      // files, and the importers either rewrites, arrive with the result.
+      if (input.operation !== 'move' || typeof input.to !== 'string') return []
+      if (input.symbol !== undefined) {
+        return [input.from, input.to].flatMap(raw => {
+          const path = typeof raw === 'string' ? stableAbsolutePath(raw) : null
+          return path ? [{ path, kind: 'M' as const }] : []
+        })
+      }
+      const into = TRAILING_SEPARATOR_RE.test(input.to) && typeof input.from === 'string'
+      const path = stableAbsolutePath(into ? join(input.to, basename(input.from!)) : input.to)
+      return path ? [{ path, kind: 'R' }] : []
     }
     default:
       return null
