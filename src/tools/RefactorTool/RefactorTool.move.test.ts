@@ -14,6 +14,11 @@ import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
 
+// Fixture source, not a mock of this suite: split so the mockModuleTargets
+// invariant, which reads `mock.module('…'` in test source, does not take it
+// for one.
+const MOCK_MODULE = 'mock.module'
+
 beforeAll(() => {
   setOriginalFsImplementation()
 })
@@ -74,7 +79,7 @@ describe('Refactor move, TypeScript', () => {
     write('src/deep/user.ts', "import { format } from 'src/util/format.js'\nexport const y = format('y')\n")
     write(
       'src/main.test.ts',
-      "import { mock } from 'bun:test'\nmock.module('./util/format.js', () => ({ format: () => '' }))\n",
+      `import { mock } from 'bun:test'\n${MOCK_MODULE}('./util/format.js', () => ({ format: () => '' }))\n`,
     )
     write('docs/notes.md', 'The formatter lives in src/util/format.ts.\n')
   })
@@ -86,7 +91,7 @@ describe('Refactor move, TypeScript', () => {
     expect(read('src/text/format.ts')).toBe("import { pad } from '../util/pad.js'\nexport const format = (s: string) => pad(s)\n")
     expect(read('src/main.ts')).toBe("import { format } from './text/format.js'\nconsole.log(format('x'))\n")
     expect(read('src/deep/user.ts')).toBe("import { format } from 'src/text/format.js'\nexport const y = format('y')\n")
-    expect(read('src/main.test.ts')).toContain("mock.module('./text/format.js'")
+    expect(read('src/main.test.ts')).toContain(`${MOCK_MODULE}('./text/format.js'`)
     expect(read('docs/notes.md')).toBe('The formatter lives in src/text/format.ts.\n')
     expect(text.split('\n')[0]).toBe('Moved src/util/format.ts → src/text/format.ts.')
   })

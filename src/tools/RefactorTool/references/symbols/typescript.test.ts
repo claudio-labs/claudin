@@ -108,6 +108,11 @@ function importer(result: DeclarationPlan, rel: string): string {
 
 const ALIAS_TSCONFIG = JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { 'src/*': ['./src/*'] } } })
 
+// Fixture source, not a mock of this suite: split so the mockModuleTargets
+// invariant, which reads `mock.module('…'` in test source, does not take it
+// for one.
+const MOCK_MODULE = 'mock.module'
+
 describe('typescriptAdapter: the destination', () => {
   test('a function lands in a new file with its relative, aliased and package imports; the source keeps what it still uses', () => {
     write('tsconfig.json', ALIAS_TSCONFIG)
@@ -607,7 +612,7 @@ describe('typescriptAdapter: importers', () => {
       lines(
         "import { mock } from 'bun:test'",
         '',
-        "mock.module('./a.js', () => ({ parse: () => 1 }))",
+        `${MOCK_MODULE}('./a.js', () => ({ parse: () => 1 }))`,
         "const late = await import('./a.js')",
         'late.parse()',
       ),
@@ -624,7 +629,7 @@ describe('typescriptAdapter: importers', () => {
       },
       {
         file: 'src/a.test.ts',
-        text: "mock.module('./a.js', () => ({ parse: () => 1 }))",
+        text: `${MOCK_MODULE}('./a.js', () => ({ parse: () => 1 }))`,
         reason: 'mocks the source module; the moved names now live in src/b.ts',
       },
       {
