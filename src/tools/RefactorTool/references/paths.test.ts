@@ -93,6 +93,25 @@ describe('TS/JS specifiers', () => {
     expect(refsOf(move, 'src/tools/t.ts').edits).toEqual([])
   })
 
+  test('an alias that can no longer spell the target becomes relative from where the importer lands', () => {
+    const move = fakeMove(
+      { 'tsconfig.json': TSCONFIG, 'src/shared/y.ts': '', 'src/tools/t.ts': "import { y } from 'src/shared/y.js'\n" },
+      [
+        ['src/tools/t.ts', 'lib/tools/t.ts'],
+        ['src/shared/y.ts', 'lib/shared/y.ts'],
+      ],
+    )
+    expect(after(move, 'src/tools/t.ts')).toBe("import { y } from '../shared/y.js'\n")
+  })
+
+  test('a bare specifier names a package, never a file at the root', () => {
+    const move = fakeMove(
+      { 'events.ts': 'export {}\n', 'src/a.ts': "import { EventEmitter } from 'events'\n" },
+      [['events.ts', 'lib/events.ts']],
+    )
+    expect(refsOf(move, 'src/a.ts').edits).toEqual([])
+  })
+
   test('a directory move keeps .js, extensionless and index imports in their style', () => {
     const move = fakeMove(
       {

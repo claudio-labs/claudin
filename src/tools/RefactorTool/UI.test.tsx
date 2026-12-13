@@ -197,4 +197,22 @@ describe('Refactor move result', () => {
     expect(out).toContain(`Update(${getDisplayPath('/repo/src/a.ts')})`)
     expect(out).toContain(`Write(${getDisplayPath('/repo/src/b.ts')})`)
   })
+
+  test('a move or declaration preview renders its text verbatim', async () => {
+    const moving = await render({
+      type: 'movePreview',
+      text: 'src/a/foo.ts → src/b/foo.ts\n  s01 src/main.ts:1',
+      siteCount: 1,
+      fileCount: 1,
+      sitesToken: 'tok',
+    })
+    expect(moving).toContain('s01 src/main.ts:1')
+    const declaring = await render({
+      type: 'declarationsPreview',
+      text: 'parse: src/a.ts → src/b.ts\n  s01 src/main.ts:2',
+      siteCount: 1,
+      sitesToken: 'tok',
+    })
+    expect(declaring).toContain('s01 src/main.ts:2')
+  })
 })

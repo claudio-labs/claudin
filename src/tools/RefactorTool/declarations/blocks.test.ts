@@ -58,6 +58,13 @@ describe('extractBlocks', () => {
     expect(blocksOf(TS, ['limit']).map(block => block.text)).toEqual(['export const limit = 3\n'])
   })
 
+  // The outline gives a decorated class no doc line: the comment above the
+  // decorator is read here, or it stays behind to document what comes next.
+  test('a doc comment above the decorators moves with them', () => {
+    const source = ["import { dec } from './dec.js'", '', '/** Foo. */', '@dec()', 'export class Foo {}', '', 'export const keep = 1', ''].join('\n')
+    expect(blocksOf(source, ['Foo']).map(block => block.text)).toEqual(['/** Foo. */\n@dec()\nexport class Foo {}\n'])
+  })
+
   // permissionSetup.ts before #216: an import after a top-level const that
   // has no semicolon. The outline ends the const at the next declaration, and
   // the import went with it, out of the file that still used it.

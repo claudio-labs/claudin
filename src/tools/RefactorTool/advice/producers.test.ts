@@ -5,11 +5,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
+import * as applyPatchModule from 'src/tools/ApplyPatchTool/applyPatch.js'
 import { ApplyPatchTool } from 'src/tools/ApplyPatchTool/ApplyPatchTool.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { GitTool } from 'src/tools/GitTool/GitTool.js'
@@ -149,5 +150,27 @@ describe('Patch', () => {
         ].join('\n'),
       ),
     ).toBeNull()
+  })
+
+  test('with a memory note as well, both arrive as one advice', async () => {
+    const spy = spyOn(applyPatchModule, 'applyPatchMemoryNotes').mockReturnValue({ message: 'memory note' })
+    try {
+      const advice = await advise(
+        [
+          '*** Begin Patch',
+          '*** Update File: src/util/format.ts',
+          '*** Move to: src/text/format.ts',
+          '@@',
+          '-export const format = 1',
+          '+export const format = 2',
+          '*** End Patch',
+        ].join('\n'),
+      )
+      expect(advice?.message).toStartWith('memory note\n\n')
+      expect(advice?.message).toContain('`Patch` leaves 2 files importing src/util/format.ts by its old path')
+      expect(advice?.suggests).toBe('Refactor')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

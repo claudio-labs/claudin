@@ -2,7 +2,8 @@
   "test": [
     "src/tools/RefactorTool/RefactorTool.test.ts",
     "src/tools/RefactorTool/UI.test.tsx",
-    "src/tools/ApplyPatchTool/ApplyPatchTool.test.ts"
+    "src/tools/ApplyPatchTool/ApplyPatchTool.test.ts",
+    "src/tools/RefactorTool/advice/producers.test.ts"
   ],
   "source": "src/tools/RefactorTool/RefactorTool.ts",
   "probes": [
@@ -78,6 +79,12 @@
       "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
       "find": "    const memory = applyPatchMemoryNotes(input)\n",
       "replace": "    const memory = null\n"
+    },
+    {
+      "name": "Patch drops the memory note when it also has a move note",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "    const both: ToolAdvice = { message: `${memory.message}\\n\\n${move.message}`, suggests: REFACTOR_TOOL_NAME }\n",
+      "replace": "    const both: ToolAdvice = move\n"
     }
   ]
 }

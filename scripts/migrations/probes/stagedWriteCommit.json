@@ -9,8 +9,8 @@
     },
     {
       "name": "a move backs up both ends",
-      "find": "          ? [change.absPath, change.movePath!]\n",
-      "replace": "          ? [change.absPath]\n"
+      "find": "change.type === 'move' ? [change.absPath, change.movePath!] : [change.absPath]\n",
+      "replace": "change.type === 'move' ? [change.absPath] : [change.absPath]\n"
     },
     {
       "name": "markReadStatePartial reaches the read state",

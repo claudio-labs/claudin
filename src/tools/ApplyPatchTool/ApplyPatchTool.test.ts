@@ -2,12 +2,13 @@ import { randomUUID } from 'crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
+import * as applyPatchModule from 'src/tools/ApplyPatchTool/applyPatch.js'
 import { type ApplyPatchOutput, summarizeApplyPatch } from 'src/tools/ApplyPatchTool/applyPatch.js'
 import { ApplyPatchTool } from 'src/tools/ApplyPatchTool/ApplyPatchTool.js'
 import { DESCRIPTION } from 'src/tools/ApplyPatchTool/prompt.js'
@@ -102,6 +103,17 @@ describe('ApplyPatchTool definition', () => {
 
   test('a patch of plain source files gets no advice', async () => {
     expect(await ApplyPatchTool.advise?.({ patchText: addFilePatch(join(dir, 'a.ts'), ['x']) }, {} as never)).toBeNull()
+  })
+
+  // What the notes say is memoryWriteNotes.test.ts's; here, that they reach the advice.
+  test('the memory notes for what it writes come back as its advice', async () => {
+    const note = { message: 'memory note' }
+    const spy = spyOn(applyPatchModule, 'applyPatchMemoryNotes').mockReturnValue(note)
+    try {
+      expect(await ApplyPatchTool.advise?.({ patchText: addFilePatch(join(dir, 'a.md'), ['x']) }, {} as never)).toEqual(note)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   test('call applies the patch and maps the summary', async () => {

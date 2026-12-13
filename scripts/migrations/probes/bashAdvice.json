@@ -22,6 +22,11 @@
       "replace": "  return await tool.advise(input as never, toolUseContext)\n"
     },
     {
+      "name": "a rejecting advise escapes the catch unawaited",
+      "find": "    return await tool.advise(input as never, toolUseContext)\n",
+      "replace": "    return tool.advise(input as never, toolUseContext)\n"
+    },
+    {
       "name": "the tool-reminder killswitch is ignored",
       "find": "  if (!tool.advise) return null\n  if (isEnvTruthy(process.env.CLAUDIN_DISABLE_TOOL_REMINDERS)) return null\n",
       "replace": "  if (!tool.advise) return null\n"

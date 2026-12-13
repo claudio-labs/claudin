@@ -289,6 +289,19 @@ describe('phpAdapter: refusals', () => {
   })
 })
 
+describe('phpAdapter: overlapping PSR-4 roots', () => {
+  test('the most specific root names the namespace, where the file was and where it lands', () => {
+    const composer = String.raw`{ "autoload": { "psr-4": { "App\\": "src/", "Admin\\": "src/Admin/" } } }`
+    const move = fakeMove(
+      { 'composer.json': composer, 'src/Admin/Users/Panel.php': '<?php\n\nnamespace Admin\\Users;\n\nfinal class Panel {}\n' },
+      [['src/Admin/Users/Panel.php', 'src/Admin/Panels/Panel.php']],
+    )
+    const { refs } = run(move, 'src/Admin/Users/Panel.php')
+    expect(refs.skipped).toEqual([])
+    expect(refs.edits.find(edit => edit.kind === 'declaration')).toMatchObject({ before: 'Admin\\Users', after: 'Admin\\Panels' })
+  })
+})
+
 describe('phpAdapter: nothing to do', () => {
   test('no PHP file moved: no search terms, no edits', () => {
     const move = fakeMove(

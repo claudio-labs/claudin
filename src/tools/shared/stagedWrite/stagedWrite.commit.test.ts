@@ -1,4 +1,4 @@
-// commitStagedChanges — the write half Patch and Rename share — against real
+// commitStagedChanges — the write half Patch and Refactor share — against real
 // files: the order it writes in, the read state it leaves behind, the
 // file-history backups it takes before each write, and the rollback when a
 // change fails part-way.
@@ -6,8 +6,9 @@ import { randomUUID } from 'crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { getIsInteractive, getOriginalCwd, setIsInteractive, setOriginalCwd } from 'src/platform/bootstrap/state.js'
+import * as lspManagerModule from 'src/platform/lsp/manager.js'
 import type { FileHistoryState } from 'src/shared/fs/fileHistory.js'
 import { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
@@ -175,6 +176,32 @@ describe('commitStagedChanges', () => {
     expect(lastWrites['to.txt']).toMatch(/^[0-9a-f]{64}$/)
     expect(lastWrites['gone.txt']).toBeNull()
     expect(lastWrites['from.txt']).toBeNull()
+  })
+
+  test('tells the language server of the committed moves, once per batch', async () => {
+    const renamed: unknown[] = []
+    const manager = {
+      changeFile: async () => {},
+      saveFile: async () => {},
+      notifyDidRenameFiles: async (renames: unknown) => {
+        renamed.push(renames)
+      },
+      getServerForFile: () => undefined,
+    }
+    const lspSpy = spyOn(lspManagerModule, 'getLspServerManager').mockReturnValue(manager as never)
+    try {
+      const a = file('a.txt', 'one\n')
+      const from = file('from.txt', 'body\n')
+      const to = join(dir, 'to.txt')
+      await commitStagedChanges(
+        [stageContentReplacement(a, 'two\n'), change('move', from, 'body\n', 'body\n', to)],
+        ctx,
+        randomUUID(),
+      )
+      expect(renamed).toEqual([[{ oldPath: from, newPath: to }]])
+    } finally {
+      lspSpy.mockRestore()
+    }
   })
 
   test('takes no backup with file history off', async () => {
