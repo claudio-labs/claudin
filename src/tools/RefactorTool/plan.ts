@@ -210,7 +210,7 @@ export async function commitStaged(
   context: ToolUseContext,
   messageId: UUID,
 ): Promise<{ committed: StagedChange[]; newMessages: DiagnosticAttachment[] }> {
-  return commitStagedChanges(staged, context, messageId, { markReadStatePartial: true })
+  return commitStagedChanges(staged, context, messageId, { markReadStatePartial: true, onlyFilesAlreadyRead: true })
 }
 
 /** The `encoding` the model's last Read of a file named, for staging it the same way. */

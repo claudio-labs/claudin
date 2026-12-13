@@ -102,6 +102,13 @@ export type CommitStagedOptions = {
    * author), so a later hand-edit is forced to Read first.
    */
   markReadStatePartial?: boolean
+  /**
+   * Give no `readFileState` entry to a file the model had none for (under its
+   * path, or under a move's source). The changed-files watcher diffs every
+   * entry whose file later changes on disk: a mechanical rewrite of files the
+   * model never read made each later change to one of them a snippet.
+   */
+  onlyFilesAlreadyRead?: boolean
 }
 
 export type FileForStaging = {
@@ -640,19 +647,22 @@ export async function commitStagedChanges(
     }
 
     const target = change.type === 'move' ? change.movePath! : change.absPath
+    const wasRead = readFileState.has(change.absPath) || readFileState.has(target)
     if (change.type === 'move') {
       readFileState.delete(change.absPath)
     }
-    readFileState.set(target, {
-      content: change.newContent,
-      timestamp: getFileModificationTime(target),
-      offset: undefined,
-      limit: undefined,
-      ...(options.markReadStatePartial ? { isPartialView: true } : {}),
-      // A file kept in its own encoding keeps it for the next edit; the two
-      // native decodes need no record.
-      ...(change.encoding !== 'utf8' && change.encoding !== 'utf16le' && { encoding: change.encoding }),
-    })
+    if (wasRead || !options.onlyFilesAlreadyRead) {
+      readFileState.set(target, {
+        content: change.newContent,
+        timestamp: getFileModificationTime(target),
+        offset: undefined,
+        limit: undefined,
+        ...(options.markReadStatePartial ? { isPartialView: true } : {}),
+        // A file kept in its own encoding keeps it for the next edit; the two
+        // native decodes need no record.
+        ...(change.encoding !== 'utf8' && change.encoding !== 'utf16le' && { encoding: change.encoding }),
+      })
+    }
     notifyLsp(target, change.newContent)
     notifyVscodeFileUpdated(target, change.oldContent ?? '', change.newContent)
     armFileForLateDiagnostics(target, agentId)
