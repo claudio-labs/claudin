@@ -92,13 +92,18 @@ mentions of them rewritten.
 
 ## What holds for every operation
 
-- One write path. An engine returns planned files; `plan.ts` stages one
-  `StagedChange` per file and commits them through `commitStagedChanges`, which
-  rolls the whole batch back on a failure and moves the read state, the file
-  history and the language server's documents (`workspace/didRenameFiles`).
-  A cap is a refusal, never a half-applied move.
-- The permission decision is recorded over the file set it was taken on;
-  `call()` plans again and refuses a file that started referring in between.
+- One write path. An engine returns planned files; `plan.ts` runs the rest
+  of a call the same way for all three (`selectSites`, `decideWrite`,
+  `commitApproved`): it stages one `StagedChange` per file and commits them
+  through `commitStagedChanges`, which rolls the whole batch back on a failure
+  and moves the file history and the language server's documents
+  (`workspace/didRenameFiles`). The read state takes only the files the model
+  had read. A cap is a refusal, never a half-applied move.
+- The permission decision is recorded over the file set it was taken on. The
+  permission pass plans through `observedDisk`, which records every answer the
+  disk gave it; `call()` takes that plan while the disk answers the same (and a
+  file move still resolves the same), and otherwise plans again and refuses a
+  file that started referring in between.
 - A rule can name one operation: `Refactor(rename)`, `Refactor(move)`. An
   allow rule written for the old `Rename` reads as `Refactor(rename)` (it never
   granted a move); a deny or ask rule for `Rename` covers the whole tool.

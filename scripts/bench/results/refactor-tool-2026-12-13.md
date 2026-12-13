@@ -208,3 +208,60 @@ the glob. Unasked, the bulk cases still go to one shell script and the rename to
 
 Spent: $12.93 at list price (45 sessions, then 6 to verify the fixes); the Max windows went from
 0% to 23% (5 hours) and 43% to 45% (week).
+
+## Second review round — five lenses, then the fixes
+
+Five read-only agents (bugs and regressions, elegance, the repo's standards, the solution as a whole,
+performance) read the branch after a green suite; every fix below was reproduced by a failing test
+first, then committed by area.
+
+| found | fix |
+|---|---|
+| a path with `[` (`app/[id]/page.tsx`, a Next.js route) was read as a glob and refused | a path that exists is literal first; an unmatched `[…]` stays as written, so a route already moved is a repair |
+| a glob with an absolute `to/` moved its own destination into itself | the destination is matched without its trailing slash |
+| a directory moved to another name of itself (case-only on a case-insensitive disk) went into itself; a submodule lost its `.git` link | both refused, with the two calls or the `git mv` that work |
+| a deny rule on a file inside a gitignored directory did not stop the directory moving, and such a file reached team memory unread | the paths inside a unit are checked (10,000 at most, refused past that under an Edit deny or ask rule); `stageAsIs` runs the memory guards where a unit lands in memory |
+| an allow rule written for the old `Rename` let the model move files unprompted | it reads as `Refactor(rename)`; deny and ask rules for `Rename` keep covering the whole tool |
+| an interrupt during the permission pass read as an allow | it stops the decision (AbortError); a refusal only the plan sees is logged |
+| the Dockerfile `COPY`/`ADD` context was quadratic: 6 s on one long `RUN` line, 128 s on a 213 KB file | the tokens are read inside each instruction line |
+| a Go `type IDs []string` read as a generic type, so its package got no stub | a generic needs a type parameter list |
+| every file a move wrote joined the read state, so a later `cargo fmt` sent 28–53 changed-file diffs into the next request ($0.04–0.08 a session) | only files the model had read join it |
+| the #216 split left sibling ↔ barrel import circles, a stray `eslint-enable` and export lines far past the print width, each fixed by hand in the told runs | an importer the source re-exports from imports the new file; a disable moves with its enable; a long list breaks as the file breaks its lists |
+| a Kotlin or Go split entry did not see the file an earlier entry of the batch created | the adapters list directories through the plan's view |
+| the result made the model `cat` a created `mod.rs`, diff `lib.rs` and scroll an 80-line headline for one glob | short created files are shown whole, each structural rewrite as `before → after`, files moved between the same two directories as one line |
+
+Runtime, on this repo (same edits before and after):
+
+| | before | after |
+|---|---|---|
+| `resolveMoves`, 2,000 entries | 6.2 s | 51 ms |
+| path mentions of 2,000 moved files over 200 candidates | 1.3 s | 0.19 s |
+| scan for moving `report.ts` / `path.ts` / `src/shared/text` | 2.2 / 4.2 / 4.9 s | 0.8 / 2.7 / 2.3 s |
+| `call()` after the permission pass (it planned again; it now takes the kept plan while the tree holds) | 0.7 / 2.3 / 2.2 s | 21 / 33 / 43 ms |
+| move note for `git mv src/shared/fs …` | none at its 5 s budget | 490 importers in 3.0 s |
+
+Design: one call lifecycle in `plan.ts` (`selectSites`, `decideWrite`, `commitApproved`) for the
+three engines; a single declaration move is a batch of one; the export check is an adapter hook;
+Patch stages through the shared `stageAdd`/`stageMove`; `targets` and `followsMove` say what an edit
+reaches; one `refuse`, `display` and `lineStartOf`.
+
+Replays on the final code: #216 as one call and as ten write the same tree, `tsc` 13 → 13, no
+sibling importing the barrel, no stray directive, no line past 92 columns; #425 as one batch and with
+`reexport`, `cargo check` 0 → 0; #88's `src/utils/bash/` move, 51 of 51 replay lines agreeing with
+the commit. Break-probe: the 33 guards of the round and the 139 earlier ones all go red.
+
+**Call forms, tried and not kept.** The batch forms took a file, directory or glob per entry, ended
+their lists in `…` and showed `"then": ["<check command>"]`. Sonnet 5.5, effort high, isolated,
+N=3, with the round's fixes:
+
+| case | before the round | trial forms |
+|---|---|---|
+| #425 told | $0.41 [0.36–0.49], 3 calls | $0.41 [0.36–0.44], 2–3 calls |
+| #216 told | $0.50 [0.40–0.81], 1–7 calls | $0.44 [0.44–0.54], 1–2 calls |
+| small split unasked | Refactor 2/3 | 0/3 (1/3 with the old forms on the same build) |
+
+`then` went into none of the 11 Refactor calls, and every Rust run still sent its glob as a call of
+its own; the #216 gain reads as the split fixes' (no circles or directives left to fix by hand), not
+measured apart from the forms. The unasked split dropped, so the forms stayed as they were.
+
+Spent: $2.93 at list price (12 sessions).
