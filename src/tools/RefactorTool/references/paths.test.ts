@@ -485,6 +485,24 @@ describe('other languages', () => {
     )
   })
 
+  // ferrous-dns #425: the workspace's migrations/ went into migrations/sqlite/,
+  // and eighteen `sqlx::migrate!("../../migrations")` were listed as outside
+  // their crate instead of rewritten — the model then patched them by hand.
+  // A specifier that climbed out of its base keeps climbing.
+  test('Rust: sqlx::migrate! climbing out of its crate follows a workspace migrations directory', () => {
+    const move = fakeMove(
+      {
+        'Cargo.toml': '[workspace]\nmembers = ["crates/*"]\n',
+        'migrations/001_init.sql': '',
+        'crates/api/Cargo.toml': '[package]\nname = "api"\n',
+        'crates/api/tests/helpers/app.rs': 'sqlx::migrate!("../../migrations").run(&pool).await.unwrap();\n',
+      },
+      [['migrations/001_init.sql', 'migrations/sqlite/001_init.sql']],
+      [['migrations', 'migrations/sqlite']],
+    )
+    expect(after(move, 'crates/api/tests/helpers/app.rs')).toBe('sqlx::migrate!("../../migrations/sqlite").run(&pool).await.unwrap();\n')
+  })
+
   test('Ruby: require_relative and a load-path require', () => {
     const move = fakeMove(
       { 'lib/app/cli.rb': "require_relative 'util'\nrequire 'app/util'\nrequire 'json'\n", 'lib/app/util.rb': '' },
