@@ -79,6 +79,8 @@ describe('classifyRefactorInput', () => {
       [{ operation: 'move', symbol: 'a.b', from: 'x', to: 'y' }, '"a.b" is not an identifier'],
       [{ operation: 'move', from: 'a', to: ' ' }, '`to` is required'],
       [{ operation: 'rename', symbol: 'a', to: 'b', exclude: ['s01'] }, 'needs the `sitesToken`'],
+      [{ operation: 'move', renames: [{ symbol: 'a', to: 'b' }] }, '`renames` belongs to operation "rename"'],
+      [{ operation: 'rename', moves: [{ from: 'a', to: 'b' }] }, '`moves` belongs to operation "move"'],
     ]
     for (const [input, message] of cases) {
       const result = classifyRefactorInput(input, none)

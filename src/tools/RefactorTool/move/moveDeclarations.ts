@@ -502,9 +502,7 @@ async function planBatch(
       exports: [],
     }
   }
-  if (request.exclude?.length) {
-    throw new Error(`${REFACTOR_TOOL_NAME}: \`exclude\` takes site ids from a preview of one move; preview and exclude one declaration move at a time.`)
-  }
+  // `exclude` across entries is refused before here (input.ts): each entry is planned on the ones before.
   const draft = draftOver(recordedEncoding(context))
   const steps: DeclarationsPlan[] = []
   for (const entry of entries) {

@@ -6,6 +6,7 @@ import { pathReferences } from 'src/tools/RefactorTool/references/paths.js'
 import { rustAdapter } from 'src/tools/RefactorTool/references/names/rust.js'
 import type { ReferenceScan } from 'src/tools/RefactorTool/references/index.js'
 import { dartShim } from 'src/tools/RefactorTool/move/shims/dart.js'
+import { goShim } from 'src/tools/RefactorTool/move/shims/go.js'
 import { applyShims } from 'src/tools/RefactorTool/move/shims/index.js'
 import { kotlinShim, scalaShim } from 'src/tools/RefactorTool/move/shims/jvm.js'
 import { phpShim } from 'src/tools/RefactorTool/move/shims/php.js'
@@ -117,6 +118,23 @@ describe('applyShims', () => {
     ])
   })
 
+  test("a moved file's import of another moved file follows the move, stub or not", () => {
+    const pair = fakeMove(
+      {
+        'src/a.ts': "import { b } from './b.js'\nexport const a = b\n",
+        'src/b.ts': 'export const b = 1\n',
+        'src/main.ts': "import { b } from './b.js'\nexport const v = b\n",
+      },
+      [
+        ['src/a.ts', 'src/x/a.ts'],
+        ['src/b.ts', 'src/y/b.ts'],
+      ],
+    )
+    const outcome = applyShims(scanOf(pair, ['src/a.ts', 'src/main.ts']), pair.ctx)
+    expect(outcome.stubs.map(stub => stub.absPath)).toEqual([abs('src/b.ts')])
+    expect(outcome.edits.map(edit => [edit.file, edit.after])).toEqual([[abs('src/a.ts'), '../y/b.js']])
+  })
+
   test('writes no stub when no staying file imports the moved file', () => {
     const outcome = applyShims(scanOf(move, ['src/util/format.ts', 'docs/notes.md']), move.ctx)
     expect(outcome.stubs).toEqual([])
@@ -203,6 +221,38 @@ describe('rows without a toolchain here', () => {
     const rel = 'src/main/scala/com/acme/util/Point.scala'
     expect(content(rowStub(scalaShim, { [rel]: scala }, rel, 'src/main/scala/com/acme/geo/Point.scala'))).toBe(
       'package com.acme\n\npackage object util {\n  type Point = com.acme.geo.Point\n  type Shape = com.acme.geo.Shape\n  val Point = com.acme.geo.Point\n  val Registry = com.acme.geo.Registry\n}\n',
+    )
+  })
+})
+
+describe('Go: what an alias cannot keep', () => {
+  function goStub(source: string): ShimResult {
+    const fm = fakeMove(
+      { 'go.mod': 'module example.com/demo\n', 'internal/util/util.go': source },
+      [['internal/util/util.go', 'internal/text/util.go']],
+      [['internal/util', 'internal/text']],
+    )
+    return goShim.shim({
+      move: { from: abs('internal/util'), to: abs('internal/text') },
+      importers: [{ file: abs('cmd/main.go'), written: 'example.com/demo/internal/util', quote: '"' }],
+      text: null,
+      ctx: fm.ctx,
+    })
+  }
+
+  test('a generic function or type needs instantiating, so the importers are rewritten', () => {
+    const result = goStub('package util\n\nfunc Map[T any](xs []T) []T { return xs }\n')
+    expect('cannot' in result && result.cannot).toContain('generic Map')
+  })
+
+  test('files built per platform have no one stub', () => {
+    const result = goStub('//go:build linux\n\npackage util\n\nfunc Trim() {}\n')
+    expect('cannot' in result && result.cannot).toContain('per platform')
+  })
+
+  test('a grouped const and a func make the stub', () => {
+    expect(content(goStub('package util\n\nconst (\n\tA = 1\n\tB = "b"\n)\n\nfunc Trim(s string) string { return s }\n'))).toBe(
+      'package util\n\nimport moved "example.com/demo/internal/text"\n\nconst A = moved.A\nconst B = moved.B\nvar Trim = moved.Trim\n',
     )
   })
 })
