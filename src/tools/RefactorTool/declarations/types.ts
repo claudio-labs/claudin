@@ -15,6 +15,7 @@
 
 import type { OutlineLang, SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
 import type { DeclarationBlock } from 'src/tools/RefactorTool/declarations/blocks.js'
+import type { Resolvers } from 'src/tools/RefactorTool/references/index.js'
 import type {
   CandidateFile,
   ReferenceEdit,
@@ -39,6 +40,8 @@ export type DeclarationPlanParams = {
   reexport: boolean
   /** Other files that mention a moved name as a whole word (source and destination excluded). */
   candidates: readonly CandidateFile[]
+  /** How a file names another: asked when a specifier is re-spelled (spelling.ts). */
+  resolvers: Resolvers
   /**
    * The tree as the move sees it — the disk, or inside a batch the disk under
    * what the earlier entries planned. Anything an adapter reads goes through these.
@@ -66,4 +69,10 @@ export interface DeclarationAdapter {
   readonly id: string
   appliesTo(lang: OutlineLang): boolean
   plan(params: DeclarationPlanParams): DeclarationPlan | { error: string }
+  /**
+   * The names a module exports and the modules it hands on whole (`export *`),
+   * for the check that a split source still exports what it did; absent where
+   * a language has no such list to keep.
+   */
+  exportsOf?(text: string, lang: OutlineLang): { names: ReadonlySet<string>; stars: ReadonlySet<string> }
 }

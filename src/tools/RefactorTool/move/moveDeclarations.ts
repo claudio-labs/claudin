@@ -42,7 +42,6 @@ import {
   joinBlocks,
 } from 'src/tools/RefactorTool/declarations/blocks.js'
 import type { DeclarationAdapter, DeclarationPlan } from 'src/tools/RefactorTool/declarations/types.js'
-import { moduleExports } from 'src/tools/RefactorTool/declarations/adapters/typescript.js'
 import {
   locate,
   type MoveSite,
@@ -228,7 +227,7 @@ async function planDeclarations(
   request: StepRequest,
   context: ToolUseContext,
   adapters: readonly DeclarationAdapter[],
-  tree: TreeView = DISK,
+  tree: TreeView,
 ): Promise<DeclarationsPlan> {
   const root = refactorRoot()
   // `to` is read against the same base as `from`: a model writing one from the root wrote both.
@@ -342,6 +341,7 @@ async function planDeclarations(
       moved: request.symbols,
       reexport: request.reexport,
       candidates,
+      resolvers: DEFAULT_RESOLVERS,
       fileExists: tree.fileExists,
       dirExists: tree.dirExists,
       listDir: tree.list,
@@ -400,7 +400,8 @@ async function planDeclarations(
  * What a call plans: a step per entry, each planned against the texts the
  * steps before it planned (a draft over the disk), so a split into several
  * siblings writes in one call what the same moves made one call at a time
- * write — and nothing is written until every step is planned.
+ * write — and nothing is written until every step is planned. A single move
+ * is a batch of one.
  */
 type BatchPlan = {
   root: string
@@ -408,35 +409,36 @@ type BatchPlan = {
   /** Every step's importer sites, numbered across the batch. */
   sites: MoveSite[]
   sitesToken: string
-  /** The batch's writes, one per file; null for a single step, whose own plan writes. */
-  draftFiles: PlannedFile[] | null
-  /** Each TS/JS source's export set, confirmed after the last step. */
+  /** Each source's export set, confirmed after the last step where its adapter reads one. */
   exports: ExportCheck[]
 }
 
 type ExportCheck = { source: string; names: number; fromSiblings: number }
 
 /**
- * A TS/JS source keeps every name it exported, bar the moved ones when
- * nothing re-exports them (their importers now import the new files). A batch
- * is judged once, after its last step, against the source as it was before
- * the first: each step planned on the ones before it, so a name one step
- * dropped and no later step restored is a refusal, not a write.
+ * A source keeps every name it exported, bar the moved ones when nothing
+ * re-exports them (their importers now import the new files) — where its
+ * adapter reads an export list (`exportsOf`). A batch is judged once, after its
+ * last step, against the source as it was before the first: each step planned
+ * on the ones before it, so a name one step dropped and no later step
+ * restored is a refusal, not a write.
  */
 function confirmExports(
   steps: readonly DeclarationsPlan[],
   finalText: (source: string) => string,
   reexport: boolean,
   root: string,
+  adapters: readonly DeclarationAdapter[],
 ): ExportCheck[] {
   const checks: ExportCheck[] = []
   const firstOf = new Map<string, DeclarationsPlan>()
   for (const step of steps) if (!firstOf.has(step.sourcePath)) firstOf.set(step.sourcePath, step)
   for (const [source, first] of firstOf) {
     const lang = detectOutlineLangFromPath(source)
-    if (lang !== 'typescript' && lang !== 'javascript') continue
-    const before = moduleExports(first.sourceText, lang)
-    const after = moduleExports(finalText(source), lang)
+    const exportsOf = lang === null ? undefined : adapters.find(adapter => adapter.appliesTo(lang))?.exportsOf
+    if (lang === null || exportsOf === undefined) continue
+    const before = exportsOf(first.sourceText, lang)
+    const after = exportsOf(finalText(source), lang)
     const moved = new Set(steps.filter(step => step.sourcePath === source).flatMap(step => step.symbols))
     const lost = [
       ...[...before.names].filter(name => !after.names.has(name) && (reexport || !moved.has(name))),
@@ -491,12 +493,12 @@ function draftOver(encodingOf: (absPath: string) => string | undefined): {
   }
 }
 
-/** A step's writes, laid over the draft for the steps after it. */
-function foldStep(step: DeclarationsPlan, draft: ReturnType<typeof draftOver>): void {
+/** A step's writes, laid over the draft for the steps after it: its source, its destination, and `sites` of its importers. */
+function foldStep(step: DeclarationsPlan, draft: ReturnType<typeof draftOver>, sites: readonly MoveSite[] = step.sites): void {
   draft.set(step.sourcePath, step.plan.source)
   draft.set(step.destPath, step.plan.destination)
   const byFile = new Map<string, Array<{ offset: number; before: string; after: string }>>()
-  for (const { edit } of step.sites) {
+  for (const { edit } of sites) {
     byFile.set(edit.file, [...(byFile.get(edit.file) ?? []), { offset: edit.offset, before: edit.before, after: edit.after }])
   }
   for (const [file, edits] of byFile) draft.set(file, applyEdits(step.sources.get(file) ?? '', edits))
@@ -508,27 +510,17 @@ async function planBatch(
   adapters: readonly DeclarationAdapter[],
 ): Promise<BatchPlan> {
   const entries = entriesOf(request)
-  const plan = (entry: DeclarationEntry, tree?: TreeView): Promise<DeclarationsPlan> =>
-    planDeclarations({ ...entry, reexport: request.reexport, ...(request.scope !== undefined && { scope: request.scope }) }, context, adapters, tree)
-  if (entries.length === 1) {
-    const only = await plan(entries[0]!)
-    return {
-      root: only.root,
-      steps: [only],
-      sites: only.sites,
-      sitesToken: only.sitesToken,
-      draftFiles: null,
-      // A single move is its adapter's word; a batch is checked because it plans on its own steps.
-      exports: [],
-    }
-  }
-  // `exclude` across entries is refused before here (input.ts): each entry is planned on the ones before.
   const draft = draftOver(recordedEncoding(context))
   const steps: DeclarationsPlan[] = []
   for (const entry of entries) {
     let step: DeclarationsPlan
     try {
-      step = await plan(entry, draft.view)
+      step = await planDeclarations(
+        { ...entry, reexport: request.reexport, ...(request.scope !== undefined && { scope: request.scope }) },
+        context,
+        adapters,
+        draft.view,
+      )
     } catch (e) {
       throw takenByEarlier(entry, steps) ?? e
     }
@@ -548,8 +540,7 @@ async function planBatch(
     steps,
     sites: all.map((site, i) => ({ ...site, id: idOf(i) })),
     sitesToken: token.digest('hex').slice(0, 12),
-    draftFiles: draft.files(),
-    exports: confirmExports(steps, finalText, request.reexport, steps[0]!.root),
+    exports: confirmExports(steps, finalText, request.reexport, steps[0]!.root, adapters),
   }
 }
 
@@ -567,30 +558,16 @@ function keptSites(batch: BatchPlan, request: MoveDeclarationsRequest): MoveSite
   return batch.sites.filter(site => !drop.has(site.id))
 }
 
-function plannedFiles(plan: DeclarationsPlan, sites: readonly MoveSite[]): PlannedFile[] {
-  const files: PlannedFile[] = [
-    { kind: 'update', absPath: plan.sourcePath, edits: [{ offset: 0, before: plan.sourceText, after: plan.plan.source }] },
-    plan.destExists
-      ? {
-          kind: 'update',
-          absPath: plan.destPath,
-          edits: [{ offset: 0, before: plan.destText ?? '', after: plan.plan.destination }],
-        }
-      : { kind: 'add', absPath: plan.destPath, content: plan.plan.destination },
-  ]
-  const byFile = new Map<string, Array<{ offset: number; before: string; after: string }>>()
-  for (const { edit } of sites) {
-    const list = byFile.get(edit.file) ?? []
-    list.push({ offset: edit.offset, before: edit.before, after: edit.after })
-    byFile.set(edit.file, list)
-  }
-  for (const [absPath, edits] of byFile) files.push({ kind: 'update', absPath, edits })
-  return files
-}
-
-/** What the call writes: a single step's own plan, or the batch's one write per file. */
-function batchFiles(batch: BatchPlan, sites: readonly MoveSite[]): PlannedFile[] {
-  return batch.draftFiles ?? plannedFiles(batch.steps[0]!, sites)
+/**
+ * What the call writes, one write per file: every step folded over the disk
+ * again with only the kept sites — `exclude` names a single move's
+ * (input.ts refuses it across entries, each planned on the ones before).
+ */
+function batchFiles(batch: BatchPlan, sites: readonly MoveSite[], encodingOf: (absPath: string) => string | undefined): PlannedFile[] {
+  const kept = new Set(sites.map(site => site.edit))
+  const draft = draftOver(encodingOf)
+  for (const step of batch.steps) foldStep(step, draft, step.sites.filter(site => kept.has(site.edit)))
+  return draft.files()
 }
 
 function approvalKeyOf(request: MoveDeclarationsRequest, root: string): string {
@@ -613,7 +590,7 @@ export async function checkMoveDeclarationsPermissions(
 ): Promise<PermissionDecision> {
   if (request.mode === 'preview') return { behavior: 'allow' }
   const batch = await planBatch(request, context, adapters)
-  const paths = touchedPaths(batchFiles(batch, keptSites(batch, request)))
+  const paths = touchedPaths(batchFiles(batch, keptSites(batch, request), recordedEncoding(context)))
   const decision = checkBatchWritePermission(
     REFACTOR_TOOL_NAME,
     paths,
@@ -692,7 +669,7 @@ export async function runMoveDeclarations(
   }
 
   const sites = keptSites(batch, request)
-  const files = batchFiles(batch, sites)
+  const files = batchFiles(batch, sites, recordedEncoding(context))
   const unapproved = unapprovedFiles(approvalKeyOf(request, batch.root), touchedPaths(files))
   if (unapproved === null) {
     throw new Error(

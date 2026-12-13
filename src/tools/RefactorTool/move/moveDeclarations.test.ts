@@ -14,6 +14,7 @@ import {
   runMoveDeclarations,
 } from 'src/tools/RefactorTool/move/moveDeclarations.js'
 import type { DeclarationAdapter } from 'src/tools/RefactorTool/declarations/types.js'
+import { moduleExports } from 'src/tools/RefactorTool/declarations/adapters/typescript.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -170,13 +171,17 @@ describe('runMoveDeclarations', () => {
   test('a TS batch that would drop a name the source exported is refused, nothing written', async () => {
     write('src/a.ts', SOURCE)
     await expect(
-      move({
-        entries: [
-          { symbols: ['parse'], from: 'src/a.ts', to: 'src/b.ts' },
-          { symbols: ['keep'], from: 'src/a.ts', to: 'src/c.ts' },
-        ],
-        reexport: true,
-      }),
+      move(
+        {
+          entries: [
+            { symbols: ['parse'], from: 'src/a.ts', to: 'src/b.ts' },
+            { symbols: ['keep'], from: 'src/a.ts', to: 'src/c.ts' },
+          ],
+          reexport: true,
+        },
+        // The check reads the export list through the adapter's own reader.
+        [{ ...fakeAdapter, exportsOf: moduleExports }],
+      ),
     ).rejects.toThrow("after these moves src/a.ts would no longer export keep, parse")
     expect(read('src/a.ts')).toBe(SOURCE)
     expect(existsSync(join(dir, 'src/b.ts'))).toBe(false)

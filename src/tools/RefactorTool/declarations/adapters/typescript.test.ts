@@ -22,6 +22,7 @@ import {
   typescriptDeclarationAdapter,
 } from 'src/tools/RefactorTool/declarations/adapters/typescript.js'
 import { DISK } from 'src/tools/RefactorTool/references/index.js'
+import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -85,6 +86,7 @@ function attempt(symbols: string[], from: string, to: string, options: Options =
     fileExists: isFile,
     dirExists: DISK.dirExists,
     listDir: DISK.list,
+    resolvers: DEFAULT_RESOLVERS,
     readConfig: path => (isFile(path) ? readFileSync(path, 'utf8') : null),
   })
 }

@@ -74,7 +74,11 @@ Each extension point is a row in a table or a registry:
 3. **Its declarations move with their imports**: a `DeclarationAdapter`
    (`declarations/types.ts`) in `declarations/adapters/`, appended to
    `declarations/registry.ts`. Without one the code still moves, and the result
-   lists the files that use a moved name.
+   lists the files that use a moved name. It reads the tree only through its
+   params (`fileExists`, `dirExists`, `listDir`, `readConfig`, `resolvers`):
+   inside a batch they are the disk under what the earlier entries planned.
+   Its optional `exportsOf` lets a split be checked to keep the source's
+   exports.
 4. **A moved file can stay importable at its old path**: a `ShimRow`
    (`move/shims/types.ts`) in `move/shims/`, appended to `SHIM_ROWS` in
    `move/shims/index.ts` — the stub that hands the module on, or why its

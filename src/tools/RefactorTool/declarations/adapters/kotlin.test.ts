@@ -18,6 +18,7 @@ import {
 } from 'src/tools/RefactorTool/move/moveDeclarations.js'
 import { kotlinDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/kotlin.js'
 import { DISK } from 'src/tools/RefactorTool/references/index.js'
+import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -62,6 +63,7 @@ function planOf(from: string, to: string, symbols: string[], options: { reexport
     fileExists: path => existsSync(path),
     dirExists: DISK.dirExists,
     listDir: DISK.list,
+    resolvers: DEFAULT_RESOLVERS,
     readConfig: path => (existsSync(path) ? readFileSync(path, 'utf8') : null),
   })
 }

@@ -15,6 +15,7 @@ import type { DeclarationPlan } from 'src/tools/RefactorTool/declarations/types.
 import { checkMoveDeclarationsPermissions, runMoveDeclarations } from 'src/tools/RefactorTool/move/moveDeclarations.js'
 import { goDeclarationAdapter } from 'src/tools/RefactorTool/declarations/adapters/go.js'
 import { DISK } from 'src/tools/RefactorTool/references/index.js'
+import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 
 beforeAll(() => {
   setOriginalFsImplementation()
@@ -79,6 +80,7 @@ function plan(from: string, symbols: string[], to: string, reexport = false): Pl
     fileExists: path => existsSync(path) && statSync(path).isFile(),
     dirExists: DISK.dirExists,
     listDir: DISK.list,
+    resolvers: DEFAULT_RESOLVERS,
     readConfig: path => (existsSync(path) && statSync(path).isFile() ? readFileSync(path, 'utf8') : null),
   })
   if ('error' in planned) return planned

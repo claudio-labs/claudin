@@ -29,7 +29,6 @@ import type {
   DeclarationPlan,
   DeclarationPlanParams,
 } from 'src/tools/RefactorTool/declarations/types.js'
-import { DEFAULT_RESOLVERS } from 'src/tools/RefactorTool/references/registry.js'
 import {
   dottedName,
   type FromStatement,
@@ -344,7 +343,7 @@ function planPython(p: DeclarationPlanParams): DeclarationPlan | { error: string
     p.source.absPath,
     p.dest.absPath,
     p.root,
-    DEFAULT_RESOLVERS,
+    p.resolvers,
     p,
   )
   const needed: NeededImport[] = []
@@ -572,7 +571,7 @@ function importerReferences(
     skipped.push({ file: file.absPath, offset, text, reason })
   }
   let spelled: ReferenceEdit[] | null = null
-  const respelled = (): ReferenceEdit[] => (spelled ??= respell(file, p.source.absPath, p.dest.absPath, p.root, DEFAULT_RESOLVERS, p))
+  const respelled = (): ReferenceEdit[] => (spelled ??= respell(file, p.source.absPath, p.dest.absPath, p.root, p.resolvers, p))
   const isPyproject = basename(file.absPath) === 'pyproject.toml'
   if (file.lang !== 'python' && !isPyproject) return { edits, skipped }
 
