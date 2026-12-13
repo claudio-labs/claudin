@@ -264,6 +264,14 @@ export function stageMove(
   if (!current.fileExists) {
     throw new Error(`${absPath} no longer exists.`)
   }
+  // Where it lands is judged like any write: a file moved into team memory
+  // with a secret in it, or into a memory dir without its frontmatter, is
+  // refused whether or not the move edits it.
+  const landing = edited?.newContent ?? current.content
+  const secretError = checkTeamMemSecrets(movePath, landing)
+  if (secretError) throw new Error(secretError)
+  const formatError = checkMemoryFileFormat(movePath, landing)
+  if (formatError) throw new Error(formatError)
   if (!edited) {
     return {
       type: 'move',
@@ -280,10 +288,6 @@ export function stageMove(
       structuredPatch: [],
     }
   }
-  const secretError = checkTeamMemSecrets(movePath, edited.newContent)
-  if (secretError) throw new Error(secretError)
-  const formatError = checkMemoryFileFormat(movePath, edited.newContent)
-  if (formatError) throw new Error(formatError)
   const structuredPatch = getPatchFromContents({
     filePath: absPath,
     oldContent: current.content,

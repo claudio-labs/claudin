@@ -484,12 +484,14 @@ describe('the write paths consult the guard', () => {
     const patch = source('../../tools/ApplyPatchTool/applyPatch.ts')
     expect(patch).toContain('const formatError = checkMemoryFileFormat(absPath, newContent)')
     expect(patch).toContain('const formatError = checkMemoryFileFormat(movePath ?? absPath, text)')
+    // Patch's advise joins these notes with Refactor's move note (RefactorTool/advice).
     expect(source('../../tools/ApplyPatchTool/ApplyPatchTool.ts')).toContain(
-      'return applyPatchMemoryNotes(input)',
+      'const memory = applyPatchMemoryNotes(input)',
     )
 
-    expect(source('../../tools/shared/stagedWrite/stagedWrite.ts')).toContain(
-      'const formatError = checkMemoryFileFormat(absPath, newContent)',
-    )
+    const staged = source('../../tools/shared/stagedWrite/stagedWrite.ts')
+    expect(staged).toContain('const formatError = checkMemoryFileFormat(absPath, newContent)')
+    // A Refactor move, edited or not, is judged where it lands.
+    expect(staged).toContain('const formatError = checkMemoryFileFormat(movePath, landing)')
   })
 })
