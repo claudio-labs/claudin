@@ -42,6 +42,7 @@ import {
   joinBlocks,
 } from 'src/tools/RefactorTool/declarations/blocks.js'
 import type { DeclarationAdapter, DeclarationPlan } from 'src/tools/RefactorTool/declarations/types.js'
+import { moduleExports } from 'src/tools/RefactorTool/declarations/adapters/typescript.js'
 import {
   locate,
   type MoveSite,
@@ -390,6 +391,46 @@ type BatchPlan = {
   sitesToken: string
   /** The batch's writes, one per file; null for a single step, whose own plan writes. */
   draftFiles: PlannedFile[] | null
+  /** Each TS/JS source's export set, confirmed after the last step. */
+  exports: ExportCheck[]
+}
+
+type ExportCheck = { source: string; names: number; fromSiblings: number }
+
+/**
+ * A TS/JS source keeps every name it exported, bar the moved ones when
+ * nothing re-exports them (their importers now import the new files). A batch
+ * is judged once, after its last step, against the source as it was before
+ * the first: each step planned on the ones before it, so a name one step
+ * dropped and no later step restored is a refusal, not a write.
+ */
+function confirmExports(
+  steps: readonly DeclarationsPlan[],
+  finalText: (source: string) => string,
+  reexport: boolean,
+  root: string,
+): ExportCheck[] {
+  const checks: ExportCheck[] = []
+  const firstOf = new Map<string, DeclarationsPlan>()
+  for (const step of steps) if (!firstOf.has(step.sourcePath)) firstOf.set(step.sourcePath, step)
+  for (const [source, first] of firstOf) {
+    const lang = detectOutlineLangFromPath(source)
+    if (lang !== 'typescript' && lang !== 'javascript') continue
+    const before = moduleExports(first.sourceText, lang)
+    const after = moduleExports(finalText(source), lang)
+    const moved = new Set(steps.filter(step => step.sourcePath === source).flatMap(step => step.symbols))
+    const lost = [
+      ...[...before.names].filter(name => !after.names.has(name) && (reexport || !moved.has(name))),
+      ...[...before.stars].filter(spec => !after.stars.has(spec)).map(spec => `* from '${spec}'`),
+    ]
+    if (lost.length > 0) {
+      throw new Error(
+        `${REFACTOR_TOOL_NAME}: after these moves ${display(source, root)} would no longer export ${lost.join(', ')}, which the move should have kept; nothing was written. Move these declarations one call at a time.`,
+      )
+    }
+    checks.push({ source, names: before.names.size, fromSiblings: [...moved].filter(name => before.names.has(name)).length })
+  }
+  return checks
 }
 
 /** The disk under the texts a batch's earlier steps planned. */
@@ -451,7 +492,15 @@ async function planBatch(
     planDeclarations({ ...entry, reexport: request.reexport, ...(request.scope !== undefined && { scope: request.scope }) }, context, adapters, tree)
   if (entries.length === 1) {
     const only = await plan(entries[0]!)
-    return { root: only.root, steps: [only], sites: only.sites, sitesToken: only.sitesToken, draftFiles: null }
+    return {
+      root: only.root,
+      steps: [only],
+      sites: only.sites,
+      sitesToken: only.sitesToken,
+      draftFiles: null,
+      // A single move is its adapter's word; a batch is checked because it plans on its own steps.
+      exports: [],
+    }
   }
   if (request.exclude?.length) {
     throw new Error(`${REFACTOR_TOOL_NAME}: \`exclude\` takes site ids from a preview of one move; preview and exclude one declaration move at a time.`)
@@ -467,12 +516,17 @@ async function planBatch(
   const idOf = siteIds(all.length)
   const token = createHash('sha256')
   for (const step of steps) token.update(`${step.sitesToken}\u0000`)
+  const finalText = (source: string): string => {
+    const read = draft.view.read(source, recordedEncoding(context)(source))
+    return read.kind === 'read' ? read.source : ''
+  }
   return {
     root: steps[0]!.root,
     steps,
     sites: all.map((site, i) => ({ ...site, id: idOf(i) })),
     sitesToken: token.digest('hex').slice(0, 12),
     draftFiles: draft.files(),
+    exports: confirmExports(steps, finalText, request.reexport, steps[0]!.root),
   }
 }
 
@@ -639,6 +693,13 @@ export async function runMoveDeclarations(
   for (const edit of edits) if (single || !own.has(edit.file)) byFile.set(edit.file, (byFile.get(edit.file) ?? 0) + 1)
   const heads = batchHeadline(batch, request.reexport, 'apply')
   const lines = single ? [`${heads[0]}.`] : heads
+  if (!single && request.reexport) {
+    for (const check of batch.exports) {
+      lines.push(
+        `${display(check.source, batch.root)} still exports the same ${check.names} names (${check.fromSiblings} from its new siblings).`,
+      )
+    }
+  }
   const imports = [...byFile.values()].reduce((a, b) => a + b, 0)
   if (byFile.size > 0) {
     lines.push(`Rewrote ${imports} import(s) in ${byFile.size} other file(s):`)

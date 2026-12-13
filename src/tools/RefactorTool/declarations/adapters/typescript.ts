@@ -473,6 +473,28 @@ function parseStatements(source: string, masked: string): Statement[] {
   return statements
 }
 
+/**
+ * What a TS/JS module exports by name — its `export` declarations, the names
+ * of its `export { … }` (local or from another module), an `export * as ns` —
+ * and the modules a bare `export * from` hands on whole, whose names only
+ * they know.
+ */
+export function moduleExports(text: string, lang: OutlineLang): { names: Set<string>; stars: Set<string> } {
+  const names = new Set<string>()
+  for (const entry of topLevelOf(text, lang)) {
+    if (EXPORT_DEFAULT_RE.test(entry.signature)) names.add('default')
+    else if (EXPORTED_RE.test(entry.signature)) names.add(entry.name)
+  }
+  const stars = new Set<string>()
+  for (const stmt of parseStatements(text, mask(text, lang))) {
+    if (stmt.keyword !== 'export') continue
+    if (stmt.namespace !== null) names.add(stmt.namespace)
+    else if (stmt.star && stmt.spec !== null) stars.add(stmt.spec.text)
+    for (const item of stmt.named ?? []) names.add(item.as)
+  }
+  return { names, stars }
+}
+
 // ---------------------------------------------------------------------------
 // Rewriting statements
 // ---------------------------------------------------------------------------

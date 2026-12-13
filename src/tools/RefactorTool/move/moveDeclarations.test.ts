@@ -165,6 +165,23 @@ describe('runMoveDeclarations', () => {
     )
   })
 
+  // The fake adapter cuts the blocks and writes no re-export, so the source
+  // would stop exporting what `reexport` promised to keep.
+  test('a TS batch that would drop a name the source exported is refused, nothing written', async () => {
+    write('src/a.ts', SOURCE)
+    await expect(
+      move({
+        entries: [
+          { symbols: ['parse'], from: 'src/a.ts', to: 'src/b.ts' },
+          { symbols: ['keep'], from: 'src/a.ts', to: 'src/c.ts' },
+        ],
+        reexport: true,
+      }),
+    ).rejects.toThrow("after these moves src/a.ts would no longer export keep, parse")
+    expect(read('src/a.ts')).toBe(SOURCE)
+    expect(existsSync(join(dir, 'src/b.ts'))).toBe(false)
+  })
+
   test("the adapter's warnings reach the result", async () => {
     write('src/a.ts', SOURCE)
     const { output } = await move({ symbols: ['parse'], from: 'src/a.ts', to: 'src/b.ts', reexport: true })
