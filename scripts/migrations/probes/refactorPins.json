@@ -13,13 +13,13 @@
     },
     {
       "name": "the classifier sees old -> new",
-      "find": "    return `${input.symbol} -> ${input.replacement}`\n",
-      "replace": "    return `${input.symbol}`\n"
+      "find": "        ? `${input.symbol} -> ${input.to}`\n",
+      "replace": "        ? `${input.symbol}`\n"
     },
     {
       "name": "the result maps to the summary",
-      "find": "      content: summarizeRename(output),\n",
-      "replace": "      content: '',\n"
+      "find": "      content: summarize(output) + formatThen(output.then, output.thenNote),\n",
+      "replace": "      content: formatThen(output.then, output.thenNote),\n"
     },
     {
       "name": "the tool-use line names a preview",
@@ -32,16 +32,16 @@
       "replace": "  isReadOnly: () => true,\n"
     },
     {
-      "name": "Rename UI: the count line pluralizes sites",
+      "name": "Refactor UI: a move preview renders verbatim",
       "source": "src/tools/RefactorTool/UI.tsx",
-      "find": "          {` site${output.siteCount === 1 ? '' : 's'} in `}\n",
-      "replace": "          {' sites in '}\n"
+      "find": "  if (output.type === 'preview' || output.type === 'movePreview' || output.type === 'declarationsPreview') {\n",
+      "replace": "  if (output.type === 'preview') {\n"
     },
     {
-      "name": "Rename UI: the budget folds the rest",
+      "name": "Refactor UI: the shared renderer gets the row budget",
       "source": "src/tools/RefactorTool/UI.tsx",
-      "find": "      if (!verbose && lines >= MAX_INLINE_DIFF_LINES) break\n",
-      "replace": ""
+      "find": "    maxInlineLines: MAX_INLINE_DIFF_LINES,\n",
+      "replace": "    maxInlineLines: undefined,\n"
     },
     {
       "name": "Rename UI: unparsed files get their warning",
@@ -76,8 +76,8 @@
     {
       "name": "Patch advises through the memory notes",
       "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
-      "find": "    return applyPatchMemoryNotes(input)\n",
-      "replace": "    return { message: 'x' } as never\n"
+      "find": "    const memory = applyPatchMemoryNotes(input)\n",
+      "replace": "    const memory = null\n"
     }
   ]
 }
