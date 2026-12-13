@@ -58,6 +58,35 @@ describe('extractBlocks', () => {
     expect(blocksOf(TS, ['limit']).map(block => block.text)).toEqual(['export const limit = 3\n'])
   })
 
+  // permissionSetup.ts before #216: an import after a top-level const that
+  // has no semicolon. The outline ends the const at the next declaration, and
+  // the import went with it, out of the file that still used it.
+  test('an import between two declarations stays in the source', () => {
+    const source = [
+      "const bridge = flag('X')",
+      "  ? require('./x.js')",
+      '  : null',
+      '',
+      "import { resolve } from 'path'",
+      'import {',
+      '  a,',
+      "} from './a.js'",
+      '',
+      'export function keep() {',
+      '  return resolve(a)',
+      '}',
+      '',
+    ].join('\n')
+    expect(blocksOf(source, ['bridge']).map(block => block.text)).toEqual([
+      "const bridge = flag('X')\n  ? require('./x.js')\n  : null\n",
+    ])
+  })
+
+  test('a template literal that ends the block, holding an import line, stays whole', () => {
+    const source = 'export const tpl = `\nimport x from "y"\n`\n\nexport function keep() {}\n'
+    expect(blocksOf(source, ['tpl']).map(block => block.text)).toEqual(['export const tpl = `\nimport x from "y"\n`\n'])
+  })
+
   test('two declarations apart are two blocks, joined one blank line apart', () => {
     const blocks = blocksOf(TS, ['parse', 'limit'])
     expect(blocks.map(block => block.names)).toEqual([['parse'], ['limit']])

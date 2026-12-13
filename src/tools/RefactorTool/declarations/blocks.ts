@@ -5,7 +5,7 @@
 // call that would work instead.
 
 import type { OutlineLang, SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
-import { scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
+import { maskSourceForLang, scanSymbols } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 
 /** Languages whose top-level declarations can move between files. */
@@ -70,12 +70,40 @@ function firstLine(entry: SymbolEntry): number {
  * next declaration's `@decorator` along.
  */
 const NOT_AN_END_RE = /^\s*(?:$|@[\w.]|#\[)/
+/**
+ * A line at column 0 that opens an import — TS/JS `import`, `export {…} from`,
+ * Python's `from x import`, Rust's `use`: never the end of a declaration, but
+ * a scanner ending a `const` where the next declaration begins reaches over it
+ * when imports and code interleave (permissionSetup.ts before its split).
+ */
+const IMPORT_LINE_RE = /^(?:import\b|export\s+(?:type\s+)?[{*]|from\s+[\w.]+\s+import\b|use\s)/
+const STARTS_AT_COLUMN_0_RE = /^\S/
 
-/** `entry.endLine`, less the trailing lines that belong to what follows. */
-function lastLine(entry: SymbolEntry, lines: readonly string[]): number {
+/**
+ * `entry.endLine`, less the trailing lines that belong to what follows. Read
+ * the import lines off the string/comment mask, so a template literal's line
+ * that reads like an import never counts as one; blank lines and decorators
+ * off the text itself, where a string's closing line is not blank.
+ */
+function lastLine(entry: SymbolEntry, lines: readonly string[], masked: readonly string[]): number {
   let last = entry.endLine
-  while (last > entry.startLine && NOT_AN_END_RE.test(lines[last - 1] ?? '')) last--
+  while (last > entry.startLine && isNotAnEnd(lines, masked, last, entry.startLine)) last--
   return last
+}
+
+/**
+ * Whether line `n` cannot end the declaration: blank, a decorator, or part of
+ * an import statement that opens at column 0 below the declaration's start.
+ */
+function isNotAnEnd(lines: readonly string[], masked: readonly string[], n: number, start: number): boolean {
+  if (NOT_AN_END_RE.test(lines[n - 1] ?? '')) return true
+  // The import's first line, or a continuation of one that opened below the start.
+  for (let k = n; k > start; k--) {
+    const text = masked[k - 1] ?? ''
+    if (IMPORT_LINE_RE.test(text)) return true
+    if (k !== n && STARTS_AT_COLUMN_0_RE.test(text)) return false
+  }
+  return false
 }
 
 /** Whether the outline keeps the file's types as files: a Java class, a PHP class. */
@@ -102,7 +130,8 @@ export function extractBlocks(
   const entries = scanSymbols(source, lang)
   const topLevel = entries.filter(entry => entry.depth === 0)
   const lines = source.split('\n')
-  const endOf = (entry: SymbolEntry): number => lastLine(entry, lines)
+  const maskedLines = (maskSourceForLang(source, lang) ?? source).split('\n')
+  const endOf = (entry: SymbolEntry): number => lastLine(entry, lines, maskedLines)
   const wanted = new Set(symbols)
   const picked: SymbolEntry[] = []
 
