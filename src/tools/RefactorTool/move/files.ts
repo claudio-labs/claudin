@@ -55,8 +55,13 @@ function sameFile(a: string, b: string): boolean {
   }
 }
 
+/**
+ * Every file under `dir`, in name order: the order feeds the preview's site
+ * ids and its sitesToken, and readdir promises none.
+ */
 function walkFiles(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+  for (const entry of entries) {
     if (entry.isDirectory()) {
       if (!SKIPPED_DIRS.has(entry.name)) walkFiles(join(dir, entry.name), out)
     } else {
@@ -134,6 +139,38 @@ function goPackageSplit(files: readonly MovedFile[], root: string): string | nul
 }
 
 /**
+ * `migrations` → `migrations/sqlite`: a directory's files move down into one
+ * of its own subdirectories, which `mv` cannot do in one step (the directed
+ * Rust case on Sonnet 5.5 asked for exactly this and was refused). A file
+ * already under `to` stays. The directory's own references follow it only when
+ * `to` is new: a path already under an existing `to` must not gain its prefix
+ * twice.
+ */
+function intoOwnSubdirectory(fromAbs: string, toAbs: string, root: string): ResolvedMove | { error: string } {
+  const toExisted = kindOf(toAbs) !== null
+  if (toExisted && kindOf(toAbs) !== 'dir') {
+    return refuse(`${display(toAbs, root)} already exists and is not a directory.`)
+  }
+  const files = walkFiles(fromAbs)
+    .filter(file => !isInside(file, toAbs))
+    .map(file => ({ from: file, to: join(toAbs, relative(fromAbs, file)) }))
+  if (files.length === 0) {
+    return refuse(`${display(fromAbs, root)} holds nothing outside ${display(toAbs, root)} to move into it.`)
+  }
+  if (files.length > MAX_MOVED_FILES) {
+    return refuse(`${display(fromAbs, root)} holds ${files.length} files, over the ${MAX_MOVED_FILES}-file limit for one move. Move its subdirectories one at a time.`)
+  }
+  const taken = files.find(file => kindOf(file.to) !== null)
+  if (taken) {
+    return refuse(`${display(taken.to, root)} already exists. Move it out of the way first, or pick another destination.`)
+  }
+  const split = goPackageSplit(files, root)
+  if (split) return refuse(split)
+  const dirs = toExisted ? new Map<string, string>() : new Map([[fromAbs, toAbs]])
+  return { files, dirs, repair: false, warnings: caseCollisions(files, root) }
+}
+
+/**
  * The files a move relocates. `to` naming an existing directory, or ending in a
  * separator, moves `from` into it, as `mv` does.
  */
@@ -164,12 +201,12 @@ export function resolveMove(from: string, to: string, root: string): ResolvedMov
     return { files, dirs: new Map([[fromAbs, landed]]), repair: true, warnings: [] }
   }
 
+  if (fromKind === 'dir' && isInside(toAbs, fromAbs)) return intoOwnSubdirectory(fromAbs, toAbs, root)
+
   const dest = into ? join(toAbs, basename(fromAbs)) : toAbs
-  if (dest === fromAbs) {
+  // `from: "a", to: "a/"` reads as `a` into itself.
+  if (dest === fromAbs || (fromKind === 'dir' && isInside(dest, fromAbs))) {
     return refuse('`from` and `to` are the same path.')
-  }
-  if (fromKind === 'dir' && isInside(dest, fromAbs)) {
-    return refuse(`cannot move ${display(fromAbs, root)} into itself.`)
   }
   if (kindOf(dest) !== null && !sameFile(fromAbs, dest)) {
     return refuse(`${display(dest, root)} already exists. Move it out of the way first, or pick another destination.`)

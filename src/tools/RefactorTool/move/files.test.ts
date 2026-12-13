@@ -79,7 +79,7 @@ describe('resolveMove', () => {
     mkdirSync(join(dir, 'empty'))
     const cases: Array<[string, string, string]> = [
       ['src/a/foo.ts', 'src/b/foo.ts', 'src/b/foo.ts already exists'],
-      ['src/a', 'src/a/inner', 'cannot move src/a into itself'],
+      ['src/a', 'src/a/', '`from` and `to` are the same path'],
       ['empty', 'full', 'is an empty directory'],
       ['src/nothing.ts', 'src/also-nothing.ts', 'there is nothing to move, nor a move to repair'],
     ]
@@ -87,6 +87,35 @@ describe('resolveMove', () => {
       const result = resolveMove(from, to, dir)
       expect('error' in result && result.error).toContain(message)
     }
+  })
+
+  // The directed Rust case asked for every SQL file in migrations/ to go into
+  // migrations/sqlite/, and Sonnet 5.5 sent exactly that call: it was refused
+  // as a move into itself, and the model went through a temporary directory.
+  test('a directory moves its files down into a new subdirectory of its own', () => {
+    write('migrations/001_init.sql')
+    write('migrations/002_users.sql')
+    const result = resolveMove('migrations', 'migrations/sqlite', dir)
+    if ('error' in result) throw new Error(result.error)
+    expect(result.files).toEqual([
+      { from: join(dir, 'migrations/001_init.sql'), to: join(dir, 'migrations/sqlite/001_init.sql') },
+      { from: join(dir, 'migrations/002_users.sql'), to: join(dir, 'migrations/sqlite/002_users.sql') },
+    ])
+    // A reference to the directory itself (`sqlx::migrate!("../migrations")`) follows it.
+    expect(result.dirs).toEqual(new Map([[join(dir, 'migrations'), join(dir, 'migrations/sqlite')]]))
+  })
+
+  test('into a subdirectory that already holds files: those stay, and the directory reference does not move', () => {
+    write('migrations/001_init.sql')
+    write('migrations/sqlite/000_base.sql')
+    const result = resolveMove('migrations', 'migrations/sqlite/', dir)
+    if ('error' in result) throw new Error(result.error)
+    expect(result.files).toEqual([{ from: join(dir, 'migrations/001_init.sql'), to: join(dir, 'migrations/sqlite/001_init.sql') }])
+    expect(result.dirs).toEqual(new Map())
+    write('migrations/sqlite/001_init.sql')
+    expect((resolveMove('migrations', 'migrations/sqlite', dir) as { error: string }).error).toContain(
+      'migrations/sqlite/001_init.sql already exists',
+    )
   })
 
   test('a name that differs only in case from a sibling is a warning', () => {
