@@ -148,6 +148,10 @@ export const RefactorTool = buildTool({
     // `reexport` is in it because a call made from the form never sees the
     // description: 6 of 6 fixture splits (cross-CLI A/B, 2026-12-13) left it
     // out, rewrote the importer the prompt said to keep, then put it back by hand.
+    // The single form stays beside the batch one: with the batch form alone a
+    // split into one new file, unasked, reached Refactor in 1 of 3 sessions,
+    // against 6 of 6 with this one (batch round, 2026-12-13).
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>", "reexport": <true to keep the old file exporting them>})`,
     `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<file>", "moves": [{"symbol": "<names, comma-separated>", "to": "<file>"}, {"symbol": "<names>", "to": "<file>"}], "reexport": <true to keep the old file exporting them>})`,
     `${REFACTOR_TOOL_NAME}({"operation": "rename", "renames": [{"symbol": "<name>", "to": "<new name>"}]})`,
   ],
