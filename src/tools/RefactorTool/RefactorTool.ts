@@ -117,7 +117,9 @@ export const RefactorTool = buildTool({
   // request. The call forms below let a model call it without that load.
   shouldDefer: true,
   callForm: [
-    `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<path>", "to": "<path>"})`,
+    // "file or directory": fine-comb round 4 moved 80 migration files one call
+    // each, where one directory move (into its own subdirectory) does it.
+    `${REFACTOR_TOOL_NAME}({"operation": "move", "from": "<file or directory>", "to": "<path>"})`,
     // A split into barrel + siblings never reached Refactor on Sonnet 5.5
     // (fine-comb round 1): the two forms above say nothing of declarations.
     `${REFACTOR_TOOL_NAME}({"operation": "move", "symbol": "<names, comma-separated>", "from": "<file>", "to": "<file>"})`,
