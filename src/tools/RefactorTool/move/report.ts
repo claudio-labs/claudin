@@ -2,9 +2,9 @@
 // summary of an apply. Plain text — the transcript shows the files through the
 // shared batch-write renderer; this is the tool_result the model reads.
 
-import { dirname, relative } from 'path'
+import { basename, dirname, relative } from 'path'
 
-import type { ReferenceEdit, ReferenceKind, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
+import type { CreatedFile, ReferenceEdit, ReferenceKind, SkippedReference } from 'src/tools/RefactorTool/references/types.js'
 
 export type MoveSite = { id: string; edit: ReferenceEdit; line: number; lineText: string }
 
@@ -12,6 +12,7 @@ export type NotRewritten = { at: string; reason: string; text: string }
 
 const MAX_TEXT = 100
 const WHITESPACE_RE = /\s+/g
+const TRAILING_NEWLINE_RE = /\n$/
 
 function truncate(text: string): string {
   const flat = text.replace(WHITESPACE_RE, ' ').trim()
@@ -71,11 +72,63 @@ function headline(move: MoveHeadline, root: string): string {
 
 /** Entries named one per line before the rest are counted. */
 const MAX_LISTED_MOVES = 30
+/** Single files moved between the same two directories under their own names, from this many on, read as one line. */
+const MIN_GROUPED_MOVES = 3
+/** Names on a grouped line before the rest are elided. */
+const MAX_GROUP_NAMES = 8
 
-/** A batch's entries, one per line under its headline. */
+/**
+ * A batch's entries, one per line under its headline. Files a glob moved
+ * between two directories read as one line: a glob of 80 migrations listed
+ * 30 lines of them and "…and 50 more" (#425 on the batch build, 2026-12-13).
+ */
 function entryLines(moves: readonly MoveHeadline[], root: string): string[] {
-  const lines = moves.slice(0, MAX_LISTED_MOVES).map(move => `  ${headline({ ...move, repair: false }, root)}`)
-  if (moves.length > MAX_LISTED_MOVES) lines.push(`  …and ${moves.length - MAX_LISTED_MOVES} more`)
+  const show = (path: string): string => relative(root, path) || path
+  const groups = new Map<string, MoveHeadline[]>()
+  for (const move of moves) {
+    const plain = move.fileCount === 1 && basename(move.from) === basename(move.to)
+    const key = plain ? `${dirname(move.from)}\0${dirname(move.to)}` : move.from
+    groups.set(key, [...(groups.get(key) ?? []), move])
+  }
+  const lines: string[] = []
+  for (const group of groups.values()) {
+    if (group.length < MIN_GROUPED_MOVES) {
+      lines.push(...group.map(move => `  ${headline({ ...move, repair: false }, root)}`))
+      continue
+    }
+    const names = group.map(move => basename(move.from))
+    const listed = names.length > MAX_GROUP_NAMES ? [...names.slice(0, MAX_GROUP_NAMES), '…'] : names
+    lines.push(`  ${group.length} files from ${show(dirname(group[0]!.from))}/ → ${show(dirname(group[0]!.to))}/: ${listed.join(', ')}`)
+  }
+  if (lines.length <= MAX_LISTED_MOVES) return lines
+  return [...lines.slice(0, MAX_LISTED_MOVES), `  …and ${lines.length - MAX_LISTED_MOVES} more`]
+}
+
+/** A created file shown whole up to this many lines; a longer one is named only. */
+const MAX_SHOWN_CREATED_LINES = 12
+/** Lines of created files one result shows, all files together. */
+const MAX_CREATED_LINES = 40
+
+/**
+ * The files a move creates (a Rust `mod.rs`, a Python `__init__.py`): a short
+ * one whole, under its path, so the model need not read it back — it did,
+ * with `cat`, after every Rust move in the cross-CLI A/B (2026-12-13).
+ */
+function createdLines(created: readonly CreatedFile[], root: string, verb: string): string[] {
+  const lines: string[] = []
+  const named: string[] = []
+  let budget = MAX_CREATED_LINES
+  for (const file of created) {
+    const path = relative(root, file.absPath) || file.absPath
+    const body = file.content.replace(TRAILING_NEWLINE_RE, '').split('\n')
+    if (file.content.trim() === '' || body.length > MAX_SHOWN_CREATED_LINES || body.length > budget) {
+      named.push(path)
+      continue
+    }
+    budget -= body.length
+    lines.push(`${verb} ${path}:`, ...body.map(line => `  ${line}`))
+  }
+  if (named.length > 0) lines.push(`${verb} ${named.join(', ')}.`)
   return lines
 }
 
@@ -87,7 +140,7 @@ export function renderMovePreview(params: {
   moves: readonly MoveHeadline[]
   root: string
   sites: readonly MoveSite[]
-  created: readonly string[]
+  created: readonly CreatedFile[]
   units: readonly string[]
   notRewritten: readonly NotRewritten[]
   warnings: readonly string[]
@@ -113,9 +166,7 @@ export function renderMovePreview(params: {
     }
     lines.push(`  ${site.id}  L${site.line}  ${site.edit.kind.padEnd(11)} ${rewriteText(site.edit)}`)
   }
-  if (params.created.length > 0) {
-    lines.push('Creates:', ...params.created.map(path => `  ${relative(root, path) || path}`))
-  }
+  lines.push(...createdLines(params.created, root, 'Creates'))
   lines.push(...(params.kept ?? []))
   const units = unitsLine(params.units, root, 'Moves')
   if (units) lines.push(units)
@@ -139,12 +190,26 @@ function kindCounts(edits: readonly ReferenceEdit[]): string {
 
 /** Past this many rewritten files, the list names directories. */
 const MAX_LISTED_FILES = 20
+/** Declaration and path rewrites shown one per line, all files together; past it, counted. */
+const MAX_SHOWN_REWRITES = 12
 
-/** One line per rewritten file — or, past MAX_LISTED_FILES, per directory holding several. */
+/**
+ * One line per rewritten file — or, past MAX_LISTED_FILES, per directory
+ * holding several — with its declaration and path rewrites under it (`mod x;`,
+ * a path string), the lines a model diffed by hand after a Rust move.
+ */
 function rewrittenLines(byFile: ReadonlyMap<string, readonly ReferenceEdit[]>, root: string): string[] {
   const show = (path: string): string => relative(root, path) || path
+  let budget = MAX_SHOWN_REWRITES
+  const fileLines = (file: string, fileEdits: readonly ReferenceEdit[]): string[] => {
+    const structural = fileEdits.filter(edit => edit.kind === 'declaration' || edit.kind === 'path')
+    const shown = structural.slice(0, Math.max(0, budget)).map(edit => `    ${rewriteText(edit)}`)
+    budget -= structural.length
+    if (structural.length > shown.length) shown.push(`    …and ${structural.length - shown.length} more`)
+    return [`  ${show(file)}  ${kindCounts(fileEdits)}`, ...shown]
+  }
   if (byFile.size <= MAX_LISTED_FILES) {
-    return [...byFile].map(([file, fileEdits]) => `  ${show(file)}  ${kindCounts(fileEdits)}`)
+    return [...byFile].flatMap(([file, fileEdits]) => fileLines(file, fileEdits))
   }
   const byDir = new Map<string, Array<[string, readonly ReferenceEdit[]]>>()
   for (const entry of byFile) {
@@ -155,7 +220,7 @@ function rewrittenLines(byFile: ReadonlyMap<string, readonly ReferenceEdit[]>, r
   for (const [dir, entries] of byDir) {
     if (entries.length === 1) {
       const [file, fileEdits] = entries[0]!
-      lines.push(`  ${show(file)}  ${kindCounts(fileEdits)}`)
+      lines.push(...fileLines(file, fileEdits))
     } else {
       lines.push(`  ${show(dir)}/  ${entries.length} files: ${kindCounts(entries.flatMap(([, fileEdits]) => fileEdits))}`)
     }
@@ -178,7 +243,7 @@ export function summarizeMoveApply(params: {
   root: string
   edits: readonly ReferenceEdit[]
   excluded: number
-  created: readonly string[]
+  created: readonly CreatedFile[]
   units: readonly string[]
   notRewritten: readonly NotRewritten[]
   warnings: readonly string[]
@@ -207,7 +272,7 @@ export function summarizeMoveApply(params: {
     lines.push(`Rewrote ${edits.length} reference(s) in ${byFile.size} file(s):`)
     lines.push(...rewrittenLines(byFile, root))
   }
-  if (params.created.length > 0) lines.push(`Created ${params.created.map(path => relative(root, path) || path).join(', ')}.`)
+  lines.push(...createdLines(params.created, root, 'Created'))
   lines.push(...(params.kept ?? []))
   const units = unitsLine(params.units, root, 'Moved')
   if (units) lines.push(units)

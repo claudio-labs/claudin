@@ -116,6 +116,24 @@ function display(path: string, root: string): string {
   return rel && !rel.startsWith('..') ? rel : path
 }
 
+/**
+ * Why a batch entry could not be planned, when an earlier entry already took
+ * one of its declarations from the same source: planned on the source as that
+ * entry left it, it read "declares no top-level a".
+ */
+function takenByEarlier(entry: DeclarationEntry, steps: readonly DeclarationsPlan[]): Error | null {
+  const source = entry.from !== undefined ? expandPath(entry.from, pathBase(entry.from)) : null
+  for (const [i, step] of steps.entries()) {
+    if (source !== null && source !== step.sourcePath) continue
+    const taken = entry.symbols.filter(symbol => step.blocks.some(block => block.names.includes(symbol)))
+    if (taken.length === 0) continue
+    return new Error(
+      `${REFACTOR_TOOL_NAME}: ${taken.join(', ')} already left ${display(step.sourcePath, step.root)} with entry ${i + 1} of \`moves\` (to ${display(step.destPath, step.root)}); name each declaration in one entry.`,
+    )
+  }
+  return null
+}
+
 /** JavaScript is valid TypeScript, so it may land in a .ts file; nothing else crosses languages. */
 function canLand(from: OutlineLang, to: OutlineLang | null): boolean {
   return to === from || (from === 'javascript' && to === 'typescript')
@@ -506,7 +524,12 @@ async function planBatch(
   const draft = draftOver(recordedEncoding(context))
   const steps: DeclarationsPlan[] = []
   for (const entry of entries) {
-    const step = await plan(entry, draft.view)
+    let step: DeclarationsPlan
+    try {
+      step = await plan(entry, draft.view)
+    } catch (e) {
+      throw takenByEarlier(entry, steps) ?? e
+    }
     foldStep(step, draft)
     steps.push(step)
   }
