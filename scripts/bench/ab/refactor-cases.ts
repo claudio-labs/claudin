@@ -452,7 +452,15 @@ async function main(): Promise<void> {
         cwd: ws,
         prompt: args.directed ? `${c.prompt}\n${DIRECTED}` : c.prompt,
         timeoutMs: c.timeoutMs,
-        env: { ...(ownConfig ? { CLAUDIN_CONFIG_DIR: ownConfig } : {}), CLAUDIN_DISABLE_BACKGROUND_TASKS: '1' },
+        // Memory off: a worktree of this repo loads the user's own memories, and
+        // one of them prescribes a differential build check after any split —
+        // 50 of the directed #216 session's 92 turns and most of its $8.10.
+        // No memory names Refactor, so leaving them out tilts nothing.
+        env: {
+          ...(ownConfig ? { CLAUDIN_CONFIG_DIR: ownConfig } : {}),
+          CLAUDIN_DISABLE_BACKGROUND_TASKS: '1',
+          CLAUDIN_DISABLE_AUTO_MEMORY: '1',
+        },
       })
       const path = res.sessionId ? join(configDir, 'projects', ws.replace(/[^A-Za-z0-9]/g, '-'), `${res.sessionId}.jsonl`) : ''
       const transcript = path && existsSync(path) ? readFileSync(path, 'utf8') : ''
