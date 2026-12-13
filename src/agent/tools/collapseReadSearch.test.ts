@@ -395,6 +395,22 @@ describe('write collapse', () => {
     ])
   })
 
+  test('a running Refactor move names its paths, as a running Patch does', () => {
+    // Input only, no result yet: absolute paths name the rows before the call
+    // ends; relative ones resolve at run time, so they wait for the result.
+    const file = onlyGroup([toolUse('m2', 'Refactor', { operation: 'move', from: '/repo/src/a.ts', to: '/repo/lib/' })])
+    expect(file.writeFileStats).toEqual([{ path: '/repo/lib/a.ts', kind: 'R', additions: 0, deletions: 0 }])
+    const decl = onlyGroup([
+      toolUse('m3', 'Refactor', { operation: 'move', symbol: 'f', from: '/repo/src/a.ts', to: '/repo/src/f.ts' }),
+    ])
+    expect(decl.writeFileStats).toEqual([
+      { path: '/repo/src/a.ts', kind: 'M', additions: 0, deletions: 0 },
+      { path: '/repo/src/f.ts', kind: 'M', additions: 0, deletions: 0 },
+    ])
+    const relative = onlyGroup([toolUse('m4', 'Refactor', { operation: 'move', from: 'src/a.ts', to: 'src/b.ts' })])
+    expect(relative.writeFileStats ?? []).toEqual([])
+  })
+
   test('a grouped Edit reads every file and its inline results', () => {
     const first = toolUse('g1', 'Edit', { file_path: '/repo/one.ts' })
     const second = toolUse('g2', 'Edit', { file_path: '/repo/two.ts' })
