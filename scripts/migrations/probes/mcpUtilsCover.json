@@ -246,6 +246,21 @@
       "replace": ""
     },
     {
+      "name": "the userinfo username is kept",
+      "find": "    url.username = ''\n",
+      "replace": ""
+    },
+    {
+      "name": "the userinfo password is kept",
+      "find": "    url.password = ''\n",
+      "replace": ""
+    },
+    {
+      "name": "the fragment is kept",
+      "find": "    url.hash = ''\n",
+      "replace": ""
+    },
+    {
       "name": "the trailing slash is kept",
       "find": "    return url.toString().replace(/\\/$/, '')",
       "replace": "    return url.toString()"
