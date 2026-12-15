@@ -131,7 +131,7 @@
     },
     {
       "name": "advice: a tool with a call form gets the load line",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolHints.ts",
       "find": "    target && isUnloadedDeferredTool(target, tools, messages) && !hasListedCallForm(target)\n",
       "replace": "    target && isUnloadedDeferredTool(target, tools, messages)\n"
     },

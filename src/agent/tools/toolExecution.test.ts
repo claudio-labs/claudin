@@ -250,18 +250,20 @@ describe('repeated-failure hint wiring', () => {
       new URL('./toolExecution.ts', import.meta.url),
       'utf8',
     )
+    const prepSrc = readFileSync(new URL('./toolCallPrep.ts', import.meta.url), 'utf8')
+    const errorPathSrc = readFileSync(new URL('./toolErrorPath.ts', import.meta.url), 'utf8')
     // Schema-validation site.
-    expect(src).toMatch(
+    expect(prepSrc).toMatch(
       /content: withRepeatedFailureHint\(\s*`<tool_use_error>InputValidationError[^`]*`,\s*tool\.name,\s*input,\s*toolUseContext,/,
     )
     // validateInput rejection site — the one that carries FileEditTool's
     // "String to replace not found" and "File has not been read yet", i.e.
     // the repetition loop the hint most needs to interrupt.
-    expect(src).toMatch(
+    expect(prepSrc).toMatch(
       /content: withRepeatedFailureHint\(\s*`<tool_use_error>\$\{isValidCall\.message\}[^`]*`,\s*tool\.name,\s*input,\s*toolUseContext,/,
     )
     // Caught-exception site, with the interrupt flag threaded through.
-    expect(src).toMatch(
+    expect(errorPathSrc).toMatch(
       /content: withRepeatedFailureHint\(\s*content,\s*tool\.name,\s*input,\s*toolUseContext,\s*isInterrupt,/,
     )
     // Unknown-tool site — a hallucinated tool name retried with the same

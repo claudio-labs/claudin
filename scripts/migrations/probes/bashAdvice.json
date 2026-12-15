@@ -4,37 +4,42 @@
     "src/tools/BashTool/redirectLanes.test.ts",
     "src/tools/BashTool/waitForRedirect.test.ts"
   ],
-  "source": "src/agent/tools/toolExecution.ts",
   "probes": [
     {
       "name": "a successful result drops the note",
       "find": "  if (!note) return block\n",
-      "replace": "  return block\n"
+      "replace": "  return block\n",
+      "source": "src/agent/tools/toolHints.ts"
     },
     {
       "name": "a failing call drops the note",
-      "find": "                (isInterrupt || !adviceNote ? '' : adviceNote),\n",
-      "replace": "                '',\n"
+      "find": "              (isInterrupt || !adviceNote ? '' : adviceNote),\n",
+      "replace": "              '',\n",
+      "source": "src/agent/tools/toolErrorPath.ts"
     },
     {
       "name": "a throwing advise takes the call down with it",
       "find": "  try {\n    return await tool.advise(input as never, toolUseContext)\n  } catch (e) {\n    logError(e)\n    return null\n  }\n",
-      "replace": "  return await tool.advise(input as never, toolUseContext)\n"
+      "replace": "  return await tool.advise(input as never, toolUseContext)\n",
+      "source": "src/agent/tools/toolHints.ts"
     },
     {
       "name": "a rejecting advise escapes the catch unawaited",
       "find": "    return await tool.advise(input as never, toolUseContext)\n",
-      "replace": "    return tool.advise(input as never, toolUseContext)\n"
+      "replace": "    return tool.advise(input as never, toolUseContext)\n",
+      "source": "src/agent/tools/toolHints.ts"
     },
     {
       "name": "the tool-reminder killswitch is ignored",
       "find": "  if (!tool.advise) return null\n  if (isEnvTruthy(process.env.CLAUDIN_DISABLE_TOOL_REMINDERS)) return null\n",
-      "replace": "  if (!tool.advise) return null\n"
+      "replace": "  if (!tool.advise) return null\n",
+      "source": "src/agent/tools/toolHints.ts"
     },
     {
       "name": "a deferred tool's load line is never added",
       "find": "    target && isUnloadedDeferredTool(target, tools, messages) && !hasListedCallForm(target)\n",
-      "replace": "    target && (false as boolean)\n"
+      "replace": "    target && (false as boolean)\n",
+      "source": "src/agent/tools/toolHints.ts"
     },
     {
       "name": "refuse mode cannot be reached",

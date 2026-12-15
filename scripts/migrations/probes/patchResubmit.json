@@ -7,19 +7,19 @@
   "probes": [
     {
       "name": "the tool loop never calls resolveInput",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolCallPrep.ts",
       "find": "  const resolution = tool.resolveInput\n    ? await tool.resolveInput(parsedInput.data, toolUseContext)\n    : ({ ok: true, input: parsedInput.data } as const)",
       "replace": "  const resolution = { ok: true, input: parsedInput.data } as const"
     },
     {
       "name": "the tool loop ignores a refused resolution",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolCallPrep.ts",
       "find": "  if (!resolution.ok) {\n    logForDebugging(",
       "replace": "  if (false as boolean && !resolution.ok) {\n    logForDebugging("
     },
     {
       "name": "validation gets the model's input, not the resolved one",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolCallPrep.ts",
       "find": "  const isValidCall = await tool.validateInput?.(\n    resolvedInput,",
       "replace": "  const isValidCall = await tool.validateInput?.(\n    parsedInput.data,"
     },

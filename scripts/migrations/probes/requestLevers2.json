@@ -729,7 +729,7 @@
     },
     {
       "name": "resolveInput: the tool loop does not await it",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolCallPrep.ts",
       "find": "    ? await tool.resolveInput(parsedInput.data, toolUseContext)\n",
       "replace": "    ? tool.resolveInput(parsedInput.data, toolUseContext)\n"
     },

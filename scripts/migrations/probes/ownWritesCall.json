@@ -12,8 +12,9 @@
     },
     {
       "name": "own-writes loop: a call that throws never settles",
-      "find": "    // followed by a failing test run still claims the edit.\n    const ownWrites = await settleOwnWrites(tool, callInput, toolUseContext.readFileState, startTime, callCwd)\n",
-      "replace": "    // followed by a failing test run still claims the edit.\n    const ownWrites = { changed: [] as readonly string[], note: null as string | null }\n"
+      "find": "  // followed by a failing test run still claims the edit.\n  const ownWrites = await settleOwnWrites(tool, callInput, toolUseContext.readFileState, startTime, callCwd)\n",
+      "replace": "  // followed by a failing test run still claims the edit.\n  const ownWrites = { changed: [] as readonly string[], note: null as string | null }\n",
+      "source": "src/agent/tools/toolErrorPath.ts"
     },
     {
       "name": "own-writes loop: a returned result says nothing",
@@ -22,8 +23,9 @@
     },
     {
       "name": "own-writes loop: a failed result says nothing",
-      "find": "                (ownWrites.note === null ? '' : `\\n\\n${ownWrites.note}`) +\n",
-      "replace": ""
+      "find": "              (ownWrites.note === null ? '' : `\\n\\n${ownWrites.note}`) +\n",
+      "replace": "",
+      "source": "src/agent/tools/toolErrorPath.ts"
     },
     {
       "name": "own-writes loop: a returned call's message names no paths",
@@ -32,8 +34,9 @@
     },
     {
       "name": "own-writes loop: a failed call's message names no paths",
-      "find": "          refreshedFiles: ownWrites.changed.length > 0 ? [...ownWrites.changed] : undefined,\n        }),\n      },\n      ...hookMessages,",
-      "replace": "        }),\n      },\n      ...hookMessages,"
+      "find": "        refreshedFiles: ownWrites.changed.length > 0 ? [...ownWrites.changed] : undefined,\n      }),\n    },\n    ...hookMessages,",
+      "replace": "      }),\n    },\n    ...hookMessages,",
+      "source": "src/agent/tools/toolErrorPath.ts"
     },
     {
       "name": "own-writes loop: Agent is taken for a call that cannot write",

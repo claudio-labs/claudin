@@ -63,7 +63,7 @@
     },
     {
       "name": "B2: the refusal carries no owner hint",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolCallPrep.ts",
       "find": "    if (ownerHint) {\n      errorContent += `\\n${ownerHint}`\n    }\n",
       "replace": "\n"
     },
