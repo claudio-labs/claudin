@@ -55,15 +55,20 @@ export function MonitorPermissionRequest({
         // WaitFor `setup && command`, and the exact command where no prefix is
         // safe. The first two words alone left the other parts asking again,
         // and widened `python3 -m http.server 8000` to any `python3 -m`.
-        const suggested = 'suggestions' in toolUseConfirm.permissionResult
-          ? toolUseConfirm.permissionResult.suggestions
-          : undefined
-        if (suggested?.length) {
-          toolUseConfirm.onAllow(toolUseConfirm.input, suggested)
+        // Rules only: for a command that writes a file the check suggests
+        // acceptEdits mode and the directory instead, which this row never
+        // promised.
+        const suggestedRules = ('suggestions' in toolUseConfirm.permissionResult
+          ? toolUseConfirm.permissionResult.suggestions ?? []
+          : []
+        ).filter(update => update.type === 'addRules')
+        if (suggestedRules.length) {
+          toolUseConfirm.onAllow(toolUseConfirm.input, suggestedRules)
           onDone()
           break
         }
-        // No suggestion (an ask rule decided it): save the rule under 'Bash'
+        // No suggested rule (an ask rule decided it, or the command writes a
+        // file): save the rule under 'Bash'
         // toolName because checkPermissions
         // delegates to bashToolHasPermission which matches rules against
         // BashTool. Using 'Monitor' here would create a rule that's never

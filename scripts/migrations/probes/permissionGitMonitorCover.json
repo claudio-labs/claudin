@@ -150,8 +150,14 @@
     {
       "name": "monitor/wait: don't ask again ignores the rules the Bash check suggested",
       "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
-      "find": "        if (suggested?.length) {\n",
+      "find": "        if (suggestedRules.length) {\n",
       "replace": "        if (false) {\n"
+    },
+    {
+      "name": "monitor/wait: don't ask again applies every suggestion, mode switches included",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        ).filter(update => update.type === 'addRules')\n",
+      "replace": "        )\n"
     }
   ]
 }
