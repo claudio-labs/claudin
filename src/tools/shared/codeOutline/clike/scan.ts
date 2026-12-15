@@ -172,6 +172,7 @@ export function scanCLike(
       depthAfter,
       masked,
       groupsBalanced && c.kind === 'function',
+      c.name,
     )
     // A body-requiring candidate without one is a property/false match.
     if (c.requiresBody && !opened) continue
@@ -345,6 +346,7 @@ function resolveCLikeBounds(
   depthAfter: number[],
   masked: string[],
   parenAware: boolean,
+  name: string,
 ): { endLine: number; opened: boolean } {
   let opened = false
   let end = start
@@ -362,12 +364,19 @@ function resolveCLikeBounds(
   // method ranges was a fix. Only when the file's brackets balance, the
   // fail-open contract of the paren filter in pass 1.
   let paren = 0
+  // A generic's type parameters come between the name and that group, and
+  // their braces and parentheses are the constraint's: `pick<T extends {
+  // id: string }>(` ended at its first line, and 11 functions of this repo
+  // with it. Only a `<` right after the declared name, before a type
+  // parameter's name, opens them, and the `>` of a constraint's `=>` does not
+  // close them.
+  let angle = 0
   let paramsClosed = !parenAware
   // The lookahead for a body counts from where the parameter list closed: a
   // destructured one can run past it alone (runAgent's is 107 lines).
   let lookFrom = start
   for (let i = start; i < lineCount; i++) {
-    const inParams = paren > 0
+    const inParams = paren > 0 || angle > 0
     if (!opened && !inParams && i >= nextCandidate) {
       // Reached the next declaration without a body of our own — a brace on
       // the next candidate's line belongs to IT, not to this no-body decl
@@ -380,7 +389,11 @@ function resolveCLikeBounds(
       const ml = masked[i]!
       for (let k = 0; k < ml.length && !opened && !terminated; k++) {
         const ch = ml[k]
-        if (!paramsClosed && ch === '(') paren++
+        if (angle > 0) {
+          if (ch === '<') angle++
+          else if (ch === '>' && ml[k - 1] !== '=') angle--
+        } else if (!paramsClosed && paren === 0 && ch === '<' && opensTypeParams(ml, k, name)) angle = 1
+        else if (!paramsClosed && ch === '(') paren++
         else if (!paramsClosed && ch === ')') {
           paren--
           if (paren <= 0) {
@@ -401,7 +414,7 @@ function resolveCLikeBounds(
       continue
     }
     // Body not open yet — either a multi-line signature or a no-body decl.
-    if (inParams || paren > 0 ? terminated : terminated || masked[i]!.includes(';')) {
+    if (inParams || paren > 0 || angle > 0 ? terminated : terminated || masked[i]!.includes(';')) {
       // `;` at this depth terminates a no-body declaration
       // (`type X = ...;`, `const x = 1;`).
       return { endLine: i, opened: false }
@@ -431,7 +444,15 @@ function resolveCLikeBounds(
   return { endLine: end, opened }
 }
 
+/** Whether the `<` at `at` opens the type parameters of the declaration `name`. */
+function opensTypeParams(line: string, at: number, name: string): boolean {
+  if (!line.slice(0, at).trimEnd().endsWith(name)) return false
+  const after = line.slice(at + 1).trimStart()
+  return after === '' || RE_IDENT_START.test(after)
+}
+
 const RE_DOC_LINE = /^(\/\/|\/\*|\*|\*\/)/
+const RE_IDENT_START = /^[A-Za-z_$]/
 
 export function findDocLineCLike(
   lines: string[],

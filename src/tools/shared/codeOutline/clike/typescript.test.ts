@@ -553,6 +553,18 @@ describe('scanSymbols — TypeScript', () => {
       '  return f(1).n',
       '}',
       '',
+      'export function tagged<',
+      '  T extends Array<string> & { tag: string },',
+      '>(items: T): string {',
+      '  return items.tag',
+      '}',
+      '',
+      'export function semi<T extends { a: string; b: number },',
+      '  U = T,',
+      '>(x: T, y: U): void {',
+      '  use(x, y)',
+      '}',
+      '',
       'export function after(): void {}',
     ].join('\n')
     const syms = scanSymbols(src, 'typescript')
@@ -562,7 +574,9 @@ describe('scanSymbols — TypeScript', () => {
       ['pickMany', 7, 12],
       ['call', 14, 16],
       ['mapped', 18, 22],
-      ['after', 24, 24],
+      ['tagged', 24, 28],
+      ['semi', 30, 34],
+      ['after', 36, 36],
     ])
   })
 })
