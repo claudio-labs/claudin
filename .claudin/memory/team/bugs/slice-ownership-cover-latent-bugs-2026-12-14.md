@@ -1,6 +1,6 @@
 ---
 name: slice-ownership-cover-latent-bugs-2026-12-14
-description: "Slice-ownership round bugs, test traps and gaps left for a follow-up PR — 19 items (2026-12-15)"
+description: "Slice-ownership round bugs, test traps and gaps left for a follow-up PR — 20 items (2026-12-15)"
 type: project
 paths:
   - "src/mcp/mcpStringUtils.ts"
@@ -65,6 +65,7 @@ paths:
 32. Notifications: the queue drops an add whose key is already on screen. `useSettingsErrors` keeps "Found 2 settings issues" after one is fixed, `usePluginInstallationStatus` keeps "1 plugin failed to install" as the count grows, and `useDeprecationWarningNotification` drops a second deprecated model's warning while the first is up yet records it as said, so it never shows. Pinned in the `*.cover.test.tsx` beside each hook.
 33. `StatusLine.tsx`: the status-line command never receives `permission_mode` (`createBaseHookInput()` is called with no arguments), although the component reruns the command when the mode changes. Pinned by the exact-JSON test in `StatusLine.cover.test.tsx`.
 34. The outline ends a const whose initializer closes with a lone `)` line one line early, so a Refactor symbol move leaves the `)` behind: [[refactor-cuts-functions-with-brace-in-params]].
+35. `/config`: Esc on the settings list (tabs visible, not searching) closes through Settings' own `confirm:no` ("Status dialog dismissed"), so Config's `handleEscape` never runs and a toggled row stays changed; only Esc from the search box reaches the revert. Same on `main` (live check, 2026-12-15). Config claims Esc only while searching (`ownsEsc = isSearchMode && !headerFocused`, `Config.tsx`), and the Config cover suites mount `<Config>` without `<Settings>`, so they never see it. Reported, not pinned.
 
 **Repro:** each pinning suite named above runs the case.
 

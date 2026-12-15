@@ -306,6 +306,11 @@ fix the right one.
   unit-test twin: `createRoot` defaults to `exitOnCtrlC: true`, so Ink eats `\x03`
   before any component sees it. Together they produced a false "Ctrl+C does not
   close /resume" bug report on 2026-12-08.
+- `send` presses Enter, and Enter on a slash command that does not exist runs
+  the first fuzzy suggestion. Checking that the deleted `/session` was gone ran
+  the bundled `/refresh-rules` skill instead (2026-12-15). To check a command,
+  type it without Enter (`tmux -L claudin-probe send-keys -t <name> -l
+  '/session'`) and read the suggestion list.
 
 ## 14. usehooks-ts' "layout" effects are `useEffect` in a terminal
 
