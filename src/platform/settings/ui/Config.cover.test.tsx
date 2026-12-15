@@ -910,6 +910,25 @@ describe('Enter saves and closes', () => {
 })
 
 describe('Esc reverts and closes', () => {
+  // Settings closes the dialog on Esc from its tab row; Config's Esc reverts
+  // first. In the list both listened and Settings answered, so a toggled row
+  // stayed changed (live check, 2026-12-15; main did the same).
+  test('inside the Settings dialog, Esc from the list reverts too', async () => {
+    const atMount = env.globalConfig()
+    const ui = await mountConfig({ inSettings: true })
+    try {
+      await ui.press(KEY.down)
+      await ui.focusRow('auto-compact')
+      await ui.press(KEY.space)
+      expect(env.globalConfig()).not.toBe(atMount)
+      await ui.pressEscape()
+      expect(ui.closes).toEqual([{ result: 'Config dialog dismissed', display: 'system' }])
+      expect(env.globalConfig()).toBe(atMount)
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
   test('with nothing changed it closes without writing anything', async () => {
     const ui = await mountConfig()
     try {

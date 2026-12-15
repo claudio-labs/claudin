@@ -40,6 +40,8 @@ import type { GlobalConfig } from 'src/platform/config/config.js'
 import * as ide from 'src/platform/ide/ide.js'
 import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
 import { Config } from 'src/platform/settings/ui/Config.js'
+import { Settings } from 'src/platform/settings/ui/Settings.js'
+import * as status from 'src/platform/settings/ui/Status.js'
 import * as fastMode from 'src/providers/fastMode.js'
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 import { lastFrame, mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
@@ -238,6 +240,9 @@ export function useConfigScreenEnv(): ConfigScreenEnv {
     )
     track(spyOn(fastMode, 'isFastModeEnabled').mockImplementation(() => gates.fastMode))
     track(spyOn(fastMode, 'isFastModeAvailable').mockImplementation(() => gates.fastMode))
+    // Settings builds the Status tab's install diagnostics on mount, whatever
+    // tab is open; a suite that mounts it inSettings must not run them.
+    track(spyOn(status, 'buildDiagnostics').mockImplementation(async () => []))
     track(spyOn(terminalFont, 'hasNerdFontGlyphs').mockImplementation(() => gates.nerdFontGlyphs))
     track(
       spyOn(teammateModeSnapshot, 'getCliTeammateModeOverride').mockImplementation(
@@ -312,6 +317,11 @@ export type MountOptions = {
   contentHeight?: number
   /** Mount inside a Tabs row, the way Settings.tsx does, so ↑ can focus it. */
   inTabs?: boolean
+  /**
+   * Mount the real Settings dialog on its Config tab, so Settings' own Esc
+   * (close the dialog) competes with Config's (revert, then close).
+   */
+  inSettings?: boolean
 }
 
 export type MountedConfig = {
@@ -349,13 +359,16 @@ export async function mountConfig(options: MountOptions = {}): Promise<MountedCo
     messages: options.messages ?? [],
   } as unknown as LocalJSXCommandContext
 
-  const config = (
+  const onClose = (result?: string, opts?: { display?: CommandResultDisplay }) => {
+    closes.push({ result, display: opts?.display })
+  }
+  const config = options.inSettings ? (
+    <Settings context={context} onClose={onClose} defaultTab="Config" />
+  ) : (
     <Suspense fallback={null}>
       <Config
         context={context}
-        onClose={(result, opts) => {
-          closes.push({ result, display: opts?.display })
-        }}
+        onClose={onClose}
         setTabsHidden={hidden => {
           tabsHidden.push(hidden)
         }}
