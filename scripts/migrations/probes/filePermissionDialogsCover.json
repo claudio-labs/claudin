@@ -1,0 +1,291 @@
+{
+  "test": [
+    "src/permissions/ui/FilePermissionDialog/FilePermissionDialog.cover.test.tsx",
+    "src/permissions/ui/FilePermissionDialog/usePermissionHandler.cover.test.ts",
+    "src/permissions/ui/FileEditPermissionRequest/FileEditPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/FilesystemPermissionRequest/FilesystemPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/FileWritePermissionRequest/FileWritePermissionRequest.cover.test.tsx",
+    "src/permissions/ui/NotebookEditPermissionRequest/NotebookEditPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/SedEditPermissionRequest/SedEditPermissionRequest.cover.test.tsx"
+  ],
+  "source": "src/permissions/ui/FilePermissionDialog/FilePermissionDialog.tsx",
+  "probes": [
+    {
+      "name": "No stops forwarding its trimmed feedback",
+      "find": "onChange(selected.option, trimmedFeedback || undefined);",
+      "replace": "onChange(selected.option, undefined);"
+    },
+    {
+      "name": "Yes stops forwarding its trimmed feedback",
+      "find": "onChange(selected.option, trimmedFeedback_0 || undefined);",
+      "replace": "onChange(selected.option);"
+    },
+    {
+      "name": "Escape accepts instead of rejecting",
+      "find": "onCancel={() => onChange({\n          type: 'reject'\n        })}",
+      "replace": "onCancel={() => onChange({\n          type: 'accept-once'\n        })}"
+    },
+    {
+      "name": "the footer drops the Tab to amend hint",
+      "find": "&& ' · Tab to amend'}",
+      "replace": "&& ''}"
+    },
+    {
+      "name": "a symlink out of the cwd is no longer called out",
+      "find": "const isSymlinkOutsideCwd = symlinkTarget != null && relative(getCwd(), symlinkTarget).startsWith('..');",
+      "replace": "const isSymlinkOutsideCwd = false;"
+    },
+    {
+      "name": "a read through a symlink gets the symlink warning",
+      "find": "if (!path || operationType === 'read') {",
+      "replace": "if (!path) {"
+    },
+    {
+      "name": "a connected IDE no longer gets the IDE prompt",
+      "find": "if (showingDiffInIDE && ideDiffConfig && path) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "an edit saved in the IDE skips applyChanges",
+      "find": "const transformedInput = ideDiffSupport!.applyChanges(parsedInput, input.edits);",
+      "replace": "const transformedInput = parsedInput;"
+    },
+    {
+      "name": "a terminal choice leaves the IDE tab open",
+      "find": "closeTabInIDE?.();",
+      "replace": "void 0;"
+    },
+    {
+      "name": "a choice hands the raw input instead of the parsed one",
+      "find": "fileDialogResult.onChange(option_0, parsedInput, feedback?.trim());",
+      "replace": "fileDialogResult.onChange(option_0, toolUseConfirm.input as T, feedback?.trim());"
+    },
+    {
+      "name": "the default question changes",
+      "find": "question = 'Do you want to proceed?',",
+      "replace": "question = 'Proceed?',"
+    },
+    {
+      "name": "onAllow gets the raw input instead of the one the dialog parsed",
+      "find": "originalOnAllow(input, permissionUpdates, feedback)",
+      "replace": "originalOnAllow(_input as T, permissionUpdates, feedback)",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "the .claudin scope is dropped on the session accept",
+      "find": "scope: option.type === 'accept-session' ? option.scope : undefined,",
+      "replace": "scope: undefined,",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "shift+tab picks the reject option",
+      "find": "const sessionOption = options.find(o => o.option.type === 'accept-session')",
+      "replace": "const sessionOption = options.find(o => o.option.type === 'reject')",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "moving off an empty Yes input leaves it open",
+      "find": "if (value !== 'yes' && yesInputMode && !acceptFeedback.trim()) {",
+      "replace": "if (false) {",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "moving off a Yes input with text collapses it",
+      "find": "if (value !== 'yes' && yesInputMode && !acceptFeedback.trim()) {",
+      "replace": "if (value !== 'yes' && yesInputMode) {",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "moving off an empty No input leaves it open",
+      "find": "if (value !== 'no' && noInputMode && !rejectFeedback.trim()) {",
+      "replace": "if (false) {",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "a second Tab on Yes keeps the input open",
+      "find": "        if (yesInputMode) {\n          setYesInputMode(false)\n",
+      "replace": "        if (yesInputMode) {\n          setYesInputMode(true)\n",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "a second Tab on No keeps the input open",
+      "find": "        if (noInputMode) {\n          setNoInputMode(false)\n",
+      "replace": "        if (noInputMode) {\n          setNoInputMode(true)\n",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "accept-once drops the feedback",
+      "find": "toolUseConfirm.onAllow(toolUseConfirm.input, [], options?.feedback)",
+      "replace": "toolUseConfirm.onAllow(toolUseConfirm.input, [])",
+      "source": "src/permissions/ui/FilePermissionDialog/usePermissionHandler.ts"
+    },
+    {
+      "name": "the two .claudin patterns swap",
+      "find": "        ? GLOBAL_CLAUDE_FOLDER_PERMISSION_PATTERN\n        : CLAUDE_FOLDER_PERMISSION_PATTERN",
+      "replace": "        ? CLAUDE_FOLDER_PERMISSION_PATTERN\n        : GLOBAL_CLAUDE_FOLDER_PERMISSION_PATTERN",
+      "source": "src/permissions/ui/FilePermissionDialog/usePermissionHandler.ts"
+    },
+    {
+      "name": "the .claudin rule is persisted instead of session-only",
+      "find": "destination: 'session',",
+      "replace": "destination: 'localSettings',",
+      "source": "src/permissions/ui/FilePermissionDialog/usePermissionHandler.ts"
+    },
+    {
+      "name": "the session accept stops generating rule suggestions",
+      "find": "? generateSuggestions(path, operationType, toolPermissionContext)",
+      "replace": "? []",
+      "source": "src/permissions/ui/FilePermissionDialog/usePermissionHandler.ts"
+    },
+    {
+      "name": "reject skips the onReject prop",
+      "find": "  onDone()\n  onReject()\n",
+      "replace": "  onDone()\n",
+      "source": "src/permissions/ui/FilePermissionDialog/usePermissionHandler.ts"
+    },
+    {
+      "name": "reject drops the feedback",
+      "find": "toolUseConfirm.onReject(options?.feedback)",
+      "replace": "toolUseConfirm.onReject()",
+      "source": "src/permissions/ui/FilePermissionDialog/usePermissionHandler.ts"
+    },
+    {
+      "name": "a re-render of the same tool use counts another prompt",
+      "find": "if (loggedToolUseID.current === toolUseConfirm.toolUseID) {",
+      "replace": "if (false) {",
+      "source": "src/permissions/ui/hooks.ts"
+    },
+    {
+      "name": "the prompt count stops growing",
+      "find": "permissionPromptCount: prev.attribution.permissionPromptCount + 1,",
+      "replace": "permissionPromptCount: prev.attribution.permissionPromptCount + 0,",
+      "source": "src/permissions/ui/hooks.ts"
+    },
+    {
+      "name": "the Edit question changes",
+      "find": "t2 = \"Do you want to make this edit to\";",
+      "replace": "t2 = \"Make this edit to\";",
+      "source": "src/permissions/ui/FileEditPermissionRequest/FileEditPermissionRequest.tsx"
+    },
+    {
+      "name": "the Edit subtitle shows the absolute path",
+      "find": "t10 = relative(getCwd(), file_path);",
+      "replace": "t10 = file_path;",
+      "source": "src/permissions/ui/FileEditPermissionRequest/FileEditPermissionRequest.tsx"
+    },
+    {
+      "name": "an IDE-saved edit keeps the old old_string",
+      "find": "old_string: firstEdit.old_string,",
+      "replace": "old_string: input.old_string,",
+      "source": "src/permissions/ui/FileEditPermissionRequest/FileEditPermissionRequest.tsx"
+    },
+    {
+      "name": "a read-only tool is titled Edit file",
+      "find": "const userFacingReadOrEdit = isReadOnly ? \"Read\" : \"Edit\";",
+      "replace": "const userFacingReadOrEdit = isReadOnly ? \"Edit\" : \"Read\";",
+      "source": "src/permissions/ui/FilesystemPermissionRequest/FilesystemPermissionRequest.tsx"
+    },
+    {
+      "name": "a read-only tool is treated as a write",
+      "find": "const t5 = isReadOnly ? \"read\" : \"write\";",
+      "replace": "const t5 = isReadOnly ? \"write\" : \"read\";",
+      "source": "src/permissions/ui/FilesystemPermissionRequest/FilesystemPermissionRequest.tsx"
+    },
+    {
+      "name": "a tool without a path gets the file dialog",
+      "find": "if (!path) {",
+      "replace": "if (false) {",
+      "source": "src/permissions/ui/FilesystemPermissionRequest/FilesystemPermissionRequest.tsx"
+    },
+    {
+      "name": "a getPath that throws yields a path",
+      "find": "    } catch {\n      return null;\n    }",
+      "replace": "    } catch {\n      return '/thrown/path';\n    }",
+      "source": "src/permissions/ui/FilesystemPermissionRequest/FilesystemPermissionRequest.tsx"
+    },
+    {
+      "name": "the content drops the tool name",
+      "find": "<Text>{userFacingName}({t3})</Text>",
+      "replace": "<Text>{t3}</Text>",
+      "source": "src/permissions/ui/FilesystemPermissionRequest/FilesystemPermissionRequest.tsx"
+    },
+    {
+      "name": "create and overwrite swap in the question",
+      "find": "const actionText = fileExists ? \"overwrite\" : \"create\";",
+      "replace": "const actionText = fileExists ? \"create\" : \"overwrite\";",
+      "source": "src/permissions/ui/FileWritePermissionRequest/FileWritePermissionRequest.tsx"
+    },
+    {
+      "name": "create and overwrite swap in the title",
+      "find": "const t7 = fileExists ? \"Overwrite file\" : \"Create file\";",
+      "replace": "const t7 = fileExists ? \"Create file\" : \"Overwrite file\";",
+      "source": "src/permissions/ui/FileWritePermissionRequest/FileWritePermissionRequest.tsx"
+    },
+    {
+      "name": "IDE-saved content is dropped",
+      "find": "content: firstEdit.new_string",
+      "replace": "content: input.content",
+      "source": "src/permissions/ui/FileWritePermissionRequest/FileWritePermissionRequest.tsx"
+    },
+    {
+      "name": "an insert reads as an edit",
+      "find": "\"insert this cell into\"",
+      "replace": "\"make this edit to\"",
+      "source": "src/permissions/ui/NotebookEditPermissionRequest/NotebookEditPermissionRequest.tsx"
+    },
+    {
+      "name": "a delete reads as an edit",
+      "find": "\"delete this cell from\"",
+      "replace": "\"make this edit to\"",
+      "source": "src/permissions/ui/NotebookEditPermissionRequest/NotebookEditPermissionRequest.tsx"
+    },
+    {
+      "name": "verbose no longer reaches the diff",
+      "find": "verbose={props.verbose}",
+      "replace": "verbose={false}",
+      "source": "src/permissions/ui/NotebookEditPermissionRequest/NotebookEditPermissionRequest.tsx"
+    },
+    {
+      "name": "the schema-rejected fallback changes",
+      "find": " cell_id: \"\"\n",
+      "replace": " cell_id: \"fallback\"\n",
+      "source": "src/permissions/ui/NotebookEditPermissionRequest/NotebookEditPermissionRequest.tsx"
+    },
+    {
+      "name": "the notebook title changes",
+      "find": "t10 = \"Edit notebook\";",
+      "replace": "t10 = \"Edit file\";",
+      "source": "src/permissions/ui/NotebookEditPermissionRequest/NotebookEditPermissionRequest.tsx"
+    },
+    {
+      "name": "CRLF is no longer read as LF",
+      "find": "oldContent: raw.replaceAll(\"\\r\\n\", \"\\n\"),",
+      "replace": "oldContent: raw,",
+      "source": "src/permissions/ui/SedEditPermissionRequest/SedEditPermissionRequest.tsx"
+    },
+    {
+      "name": "the no-match message changes",
+      "find": "t3 = \"Pattern did not match any content\";",
+      "replace": "t3 = \"Pattern matched nothing\";",
+      "source": "src/permissions/ui/SedEditPermissionRequest/SedEditPermissionRequest.tsx"
+    },
+    {
+      "name": "a missing file reads as existing",
+      "find": "    oldContent: \"\",\n    fileExists: false\n",
+      "replace": "    oldContent: \"\",\n    fileExists: true\n",
+      "source": "src/permissions/ui/SedEditPermissionRequest/SedEditPermissionRequest.tsx"
+    },
+    {
+      "name": "an unchanged file still gets a diff",
+      "find": "if (oldContent === newContent) {",
+      "replace": "if (false) {",
+      "source": "src/permissions/ui/SedEditPermissionRequest/SedEditPermissionRequest.tsx"
+    },
+    {
+      "name": "the simulated edit carries the old content",
+      "find": "_simulatedSedEdit: {\n          filePath,\n          newContent\n        }",
+      "replace": "_simulatedSedEdit: {\n          filePath,\n          newContent: oldContent\n        }",
+      "source": "src/permissions/ui/SedEditPermissionRequest/SedEditPermissionRequest.tsx"
+    }
+  ]
+}
