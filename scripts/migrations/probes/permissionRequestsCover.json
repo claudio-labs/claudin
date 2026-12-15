@@ -1,0 +1,465 @@
+{
+  "test": [
+    "src/permissions/ui/BashPermissionRequest/BashPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/FallbackPermissionRequest.cover.test.tsx"
+  ],
+  "source": "src/permissions/ui/BashPermissionRequest/BashPermissionRequest.tsx",
+  "probes": [
+    {
+      "name": "bash: a sed -i command no longer routes to the file-edit dialog",
+      "find": "  if (sedInfo) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "bash: the sed route stops reusing its memoized element on an equal-props re-render",
+      "find": "      t1 = $[11];\n",
+      "replace": "      t1 = $[10];\n"
+    },
+    {
+      "name": "bash: the dialog stops reusing its memoized element on an equal-props re-render",
+      "find": "    t1 = $[20];\n",
+      "replace": "    t1 = $[19];\n"
+    },
+    {
+      "name": "bash: a compound command stops seeding the backend rule",
+      "find": "    if (isCompound) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "bash: a compound command with two rules seeds the first one",
+      "find": "return backendBashRules.length === 1 ? backendBashRules[0]!.ruleContent : undefined;",
+      "replace": "return backendBashRules[0]?.ruleContent;"
+    },
+    {
+      "name": "bash: the static prefix refinement is dropped",
+      "find": "        setEditablePrefix(`${prefixes[0]}:*`);\n",
+      "replace": ""
+    },
+    {
+      "name": "bash: the options stop reading the suggestions",
+      "find": "    suggestions: toolUseConfirm.permissionResult.behavior === 'ask' ? toolUseConfirm.permissionResult.suggestions : undefined,",
+      "replace": "    suggestions: undefined,"
+    },
+    {
+      "name": "bash: ctrl+d no longer toggles the debug view",
+      "find": "    setShowPermissionDebug(prev => !prev);",
+      "replace": "    setShowPermissionDebug(prev => prev);"
+    },
+    {
+      "name": "bash: an edited prefix is saved untrimmed",
+      "find": "      const trimmedPrefix = (editablePrefix ?? '').trim();",
+      "replace": "      const trimmedPrefix = editablePrefix ?? '';"
+    },
+    {
+      "name": "bash: an emptied prefix saves an empty rule",
+      "find": "      if (!trimmedPrefix) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "bash: the prefix rule goes to session settings",
+      "find": "            ruleContent: trimmedPrefix\n          }],\n          behavior: 'allow',\n          destination: 'localSettings'",
+      "replace": "            ruleContent: trimmedPrefix\n          }],\n          behavior: 'allow',\n          destination: 'session'"
+    },
+    {
+      "name": "bash: Yes drops its feedback",
+      "find": "toolUseConfirm.onAllow(toolUseConfirm.input, [], trimmedFeedback_0 || undefined);",
+      "replace": "toolUseConfirm.onAllow(toolUseConfirm.input, []);"
+    },
+    {
+      "name": "bash: the suggestions option applies nothing",
+      "find": "const permissionUpdates_0 = 'suggestions' in toolUseConfirm.permissionResult ? toolUseConfirm.permissionResult.suggestions || [] : [];",
+      "replace": "const permissionUpdates_0: PermissionUpdate[] = [];"
+    },
+    {
+      "name": "bash: No drops its feedback",
+      "find": "handleReject(trimmedFeedback || undefined);",
+      "replace": "handleReject(undefined);"
+    },
+    {
+      "name": "bash: the unsandboxed title is never shown",
+      "find": "title={sandboxingEnabled_0 && !isSandboxed_0 ? 'Bash command (unsandboxed)' : 'Bash command'}",
+      "replace": "title={'Bash command'}"
+    },
+    {
+      "name": "bash: the command is shown truncated",
+      "find": "          verbose: true\n        } // always show the full command",
+      "replace": "          verbose: false\n        } // always show the full command"
+    },
+    {
+      "name": "bash: the explanation keeps the description on screen",
+      "find": "        {!explainerState.visible && <Text dimColor>{toolUseConfirm.description}</Text>}",
+      "replace": "        {<Text dimColor>{toolUseConfirm.description}</Text>}"
+    },
+    {
+      "name": "bash: the debug view loses its hide hint",
+      "find": "          {toolUseContext.options.debug && <Box justifyContent=\"flex-end\" marginTop={1}>",
+      "replace": "          {false && <Box justifyContent=\"flex-end\" marginTop={1}>"
+    },
+    {
+      "name": "bash: Esc stops rejecting",
+      "find": "onCancel={() => handleReject()}",
+      "replace": "onCancel={() => {}}"
+    },
+    {
+      "name": "bash: the Tab hint shows on every row",
+      "find": "{(focusedOption === 'yes' && !yesInputMode || focusedOption === 'no' && !noInputMode) && ' · Tab to amend'}",
+      "replace": "{' · Tab to amend'}"
+    },
+    {
+      "name": "bash: the footer shows the debug hint without --debug",
+      "find": "            {toolUseContext.options.debug && <Text dimColor>Ctrl+d to show debug info</Text>}",
+      "replace": "            {<Text dimColor>Ctrl+d to show debug info</Text>}"
+    },
+    {
+      "name": "powershell: the raw command no longer seeds the prefix",
+      "find": "useState<string | undefined>(command.includes('\\n') ? undefined : command)",
+      "replace": "useState<string | undefined>(undefined)",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the refinement stops skipping read-only subcommands",
+      "find": "getCompoundCommandPrefixesStatic(command, element => isAllowlistedCommand(element, element.text))",
+      "replace": "getCompoundCommandPrefixesStatic(command)",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: an empty refinement overwrites the prefix",
+      "find": "      if (prefixes.length > 0) {\n",
+      "replace": "      if (true) {\n",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the static prefix refinement is dropped",
+      "find": "        setEditablePrefix(`${prefixes[0]}:*`);\n",
+      "replace": "",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the options stop reading the suggestions",
+      "find": "    suggestions: toolUseConfirm.permissionResult.behavior === 'ask' ? toolUseConfirm.permissionResult.suggestions : undefined,",
+      "replace": "    suggestions: undefined,",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: ctrl+d no longer toggles the debug view",
+      "find": "    setShowPermissionDebug(prev => !prev);",
+      "replace": "    setShowPermissionDebug(prev => prev);",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: an edited prefix is saved untrimmed",
+      "find": "      const trimmedPrefix = (editablePrefix ?? '').trim();",
+      "replace": "      const trimmedPrefix = editablePrefix ?? '';",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: an emptied prefix saves an empty rule",
+      "find": "      if (!trimmedPrefix) {\n",
+      "replace": "      if (false) {\n",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the prefix rule names another tool",
+      "find": "            toolName: PowerShellTool.name,",
+      "replace": "            toolName: 'Bash',",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the prefix rule goes to session settings",
+      "find": "          destination: 'localSettings'",
+      "replace": "          destination: 'session'",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: Yes drops its feedback",
+      "find": "toolUseConfirm.onAllow(toolUseConfirm.input, [], trimmedFeedback || undefined);",
+      "replace": "toolUseConfirm.onAllow(toolUseConfirm.input, []);",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the suggestions option applies nothing",
+      "find": "const permissionUpdates = 'suggestions' in toolUseConfirm.permissionResult ? toolUseConfirm.permissionResult.suggestions || [] : [];",
+      "replace": "const permissionUpdates: PermissionUpdate[] = [];",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: No drops its feedback",
+      "find": "handleReject(trimmedFeedback || undefined);",
+      "replace": "handleReject(undefined);",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the title changes",
+      "find": "title=\"PowerShell command\"",
+      "replace": "title=\"Shell command\"",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the explanation keeps the description on screen",
+      "find": "        {!explainerState.visible && <Text dimColor>{toolUseConfirm.description}</Text>}",
+      "replace": "        {<Text dimColor>{toolUseConfirm.description}</Text>}",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the debug view loses its hide hint",
+      "find": "          {toolUseContext.options.debug && <Box justifyContent=\"flex-end\" marginTop={1}>",
+      "replace": "          {false && <Box justifyContent=\"flex-end\" marginTop={1}>",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: Esc stops rejecting",
+      "find": "onCancel={() => handleReject()}",
+      "replace": "onCancel={() => {}}",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the Tab hint shows on every row",
+      "find": "{(focusedOption === 'yes' && !yesInputMode || focusedOption === 'no' && !noInputMode) && ' · Tab to amend'}",
+      "replace": "{' · Tab to amend'}",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "powershell: the footer shows the debug hint without --debug",
+      "find": "            {toolUseContext.options.debug && <Text dimColor>Ctrl+d to show debug info</Text>}",
+      "replace": "            {<Text dimColor>Ctrl+d to show debug info</Text>}",
+      "source": "src/permissions/ui/PowerShellPermissionRequest/PowerShellPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: the options stop following the skill on re-render",
+      "find": "  if ($[6] !== skill) {\n",
+      "replace": "  if ($[6] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: managed-only rules no longer hide the always-allow options",
+      "find": "    if (showAlwaysAllowOptions) {\n",
+      "replace": "    if (true) {\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: a skill with arguments loses its prefix option",
+      "find": "      if (spaceIndex > 0) {\n",
+      "replace": "      if (spaceIndex > 99) {\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: Yes drops its feedback",
+      "find": "toolUseConfirm.onAllow(toolUseConfirm.input, [], feedback);",
+      "replace": "toolUseConfirm.onAllow(toolUseConfirm.input, []);",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: the exact rule saves another string",
+      "find": "                ruleContent: skill\n",
+      "replace": "                ruleContent: \"skill\"\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: the prefix rule saves the whole skill",
+      "find": "ruleContent: `${commandPrefix_0}:*`",
+      "replace": "ruleContent: `${skill}:*`",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: No drops its feedback",
+      "find": "toolUseConfirm.onReject(feedback);",
+      "replace": "toolUseConfirm.onReject();",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: No stops calling the onReject prop",
+      "find": "toolUseConfirm.onReject(feedback);\n            onReject();\n",
+      "replace": "toolUseConfirm.onReject(feedback);\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: Esc stops rejecting",
+      "find": "    t11 = () => {\n      toolUseConfirm.onReject();\n",
+      "replace": "    t11 = () => {\n      void 0;\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: the title loses the skill name",
+      "find": "const t12 = `Use skill \"${skill}\"?`;",
+      "replace": "const t12 = `Use skill?`;",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: the skill description is not shown",
+      "find": "const t14 = commandObj?.description;",
+      "replace": "const t14 = undefined;",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: a rejected input gets a made-up name",
+      "find": "    return \"\";\n",
+      "replace": "    return \"skill\";\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "skill: the dialog stops reusing its memoized element on an equal-props re-render",
+      "find": "    t19 = $[50];\n",
+      "replace": "    t19 = $[49];\n",
+      "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: the per-domain rule names the wrong kind",
+      "find": "return `domain:${hostname}`;",
+      "replace": "return `host:${hostname}`;",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: a rejected input gets another rule shape",
+      "find": "    if (!parsedInput.success) {\n      return `input:${input.toString()}`;",
+      "replace": "    if (!parsedInput.success) {\n      return `raw:${input.toString()}`;",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: the options stop following the URL on re-render",
+      "find": "  if ($[5] !== hostname) {\n",
+      "replace": "  if ($[5] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: managed-only rules no longer hide the per-domain option",
+      "find": "    if (showAlwaysAllowOptions) {\n",
+      "replace": "    if (true) {\n",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: Yes stops calling onDone",
+      "find": "toolUseConfirm.onAllow(toolUseConfirm.input, []);\n            onDone();\n",
+      "replace": "toolUseConfirm.onAllow(toolUseConfirm.input, []);\n",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: the rule names another tool",
+      "find": "              toolName: toolUseConfirm.tool.name,",
+      "replace": "              toolName: \"Fetch\",",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: the rule goes to session settings",
+      "find": "destination: \"localSettings\"",
+      "replace": "destination: \"session\"",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: No stops calling the onReject prop",
+      "find": "toolUseConfirm.onReject();\n            onReject();\n",
+      "replace": "toolUseConfirm.onReject();\n",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: Esc stops answering No",
+      "find": "t12 = () => onChange(\"no\");",
+      "replace": "t12 = () => {};",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: verbose no longer reaches the tool use line",
+      "find": "      theme,\n      verbose\n    });",
+      "replace": "      theme,\n      verbose: false\n    });",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: the title changes",
+      "find": "title=\"Fetch\"",
+      "replace": "title=\"Web\"",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "webfetch: the dialog stops reusing its memoized element on an equal-props re-render",
+      "find": "    t15 = $[40];\n",
+      "replace": "    t15 = $[39];\n",
+      "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: an MCP name keeps its suffix",
+      "find": "t1 = originalUserFacingName.endsWith(\" (MCP)\") ? originalUserFacingName.slice(0, -6) : originalUserFacingName;",
+      "replace": "t1 = originalUserFacingName;",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: the (MCP) marker is not shown",
+      "find": "t12 = originalUserFacingName.endsWith(\" (MCP)\") ? <Text dimColor={true}> (MCP)</Text> : \"\";",
+      "replace": "t12 = \"\";",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: the options stop following the tool on re-render",
+      "find": "  if ($[16] !== userFacingName) {\n",
+      "replace": "  if ($[16] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: managed-only rules no longer hide the always-allow option",
+      "find": "    if (showAlwaysAllowOptions) {\n",
+      "replace": "    if (true) {\n",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: Yes drops its feedback",
+      "find": "toolUseConfirm.onAllow(toolUseConfirm.input, [], feedback);",
+      "replace": "toolUseConfirm.onAllow(toolUseConfirm.input, []);",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: the always-allow rule names the display name",
+      "find": "                toolName: toolUseConfirm.tool.name\n",
+      "replace": "                toolName: originalUserFacingName\n",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: No drops its feedback",
+      "find": "toolUseConfirm.onReject(feedback);",
+      "replace": "toolUseConfirm.onReject();",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: Esc stops rejecting",
+      "find": "    t4 = () => {\n      toolUseConfirm.onReject();\n",
+      "replace": "    t4 = () => {\n      void 0;\n",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: the description keeps five lines",
+      "find": "t14 = truncateToLines(toolUseConfirm.description, 3);",
+      "replace": "t14 = truncateToLines(toolUseConfirm.description, 5);",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: the tool use line loses the call",
+      "find": "t13 = <Text>{userFacingName}({t11}){t12}</Text>;",
+      "replace": "t13 = <Text>{userFacingName}{t12}</Text>;",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: the title changes",
+      "find": "title=\"Tool use\"",
+      "replace": "title=\"Tool\"",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "fallback: the dialog stops reusing its memoized element on an equal-props re-render",
+      "find": "    t20 = $[57];\n",
+      "replace": "    t20 = $[56];\n",
+      "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
+    },
+    {
+      "name": "hooks: the prompt count is no longer bumped",
+      "find": "permissionPromptCount: prev.attribution.permissionPromptCount + 1,",
+      "replace": "permissionPromptCount: prev.attribution.permissionPromptCount,",
+      "source": "src/permissions/ui/hooks.ts"
+    },
+    {
+      "name": "hooks: a re-render for the same tool use bumps the count again",
+      "find": "    if (loggedToolUseID.current === toolUseConfirm.toolUseID) {\n",
+      "replace": "    if (false) {\n",
+      "source": "src/permissions/ui/hooks.ts"
+    }
+  ]
+}

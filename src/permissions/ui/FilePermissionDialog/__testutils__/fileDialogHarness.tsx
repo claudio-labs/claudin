@@ -1,6 +1,7 @@
 // Mounting the file permission dialogs (FilePermissionDialog and the five
 // request components built on it) on a real Ink root, and driving them with
-// keystrokes.
+// keystrokes. The shell, Skill, WebFetch and fallback request dialogs mount
+// through the same helpers.
 //
 // What a dialog decides is only observable through `toolUseConfirm.onAllow` /
 // `onReject` and the `onDone` / `onReject` props, so the fake below records
@@ -12,6 +13,7 @@
 
 import * as React from 'react'
 
+import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js'
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js'
 import {
@@ -32,6 +34,9 @@ export const KEY = {
   down: '\x1B[B',
   tab: '\t',
   shiftTab: '\x1B[Z',
+  backspace: '\x7F',
+  ctrlD: '\x04',
+  ctrlE: '\x05',
 } as const
 
 export type AllowCall = {
@@ -50,22 +55,26 @@ export type FakeConfirm = {
  * A ToolUseConfirm whose callbacks record what the dialog decided.
  * `tool` defaults to an object with no methods — FilePermissionDialog itself
  * never calls one; the request components that do pass a real tool.
+ * `permissionResult` defaults to a bare ask; the shell dialogs read its
+ * suggestions and decision reason, so their suites hand in the real one.
  */
 export function fakeToolUseConfirm(opts: {
   input: unknown
   tool?: unknown
   toolUseID?: string
+  permissionResult?: PermissionDecision
+  description?: string
 }): FakeConfirm {
   const allowed: AllowCall[] = []
   const rejected: Array<string | undefined> = []
   const toolUseConfirm = {
     assistantMessage: { message: { id: 'msg_file_dialog' } },
     tool: opts.tool ?? {},
-    description: '',
+    description: opts.description ?? '',
     input: opts.input,
     toolUseContext: makeToolUseContext(),
     toolUseID: opts.toolUseID ?? 'toolu_file_dialog',
-    permissionResult: { behavior: 'ask', message: 'Allow?' },
+    permissionResult: opts.permissionResult ?? { behavior: 'ask', message: 'Allow?' },
     permissionPromptStartTimeMs: 0,
     onUserInteraction() {},
     onAbort() {},
@@ -81,10 +90,11 @@ export function fakeToolUseConfirm(opts: {
 }
 
 /** The slice of ToolUseContext the dialogs read: the MCP clients (IDE diff
- *  detection) and the abort signal (the IDE diff's cleanup listener). */
-export function makeToolUseContext(mcpClients: unknown[] = []): ToolUseContext {
+ *  detection), the abort signal (the IDE diff's cleanup listener), and the
+ *  `--debug` flag the shell dialogs show their debug hints under. */
+export function makeToolUseContext(mcpClients: unknown[] = [], extra: { debug?: boolean } = {}): ToolUseContext {
   return {
-    options: { mcpClients },
+    options: { mcpClients, ...(extra.debug === undefined ? {} : { debug: extra.debug }) },
     abortController: new AbortController(),
   } as unknown as ToolUseContext
 }
