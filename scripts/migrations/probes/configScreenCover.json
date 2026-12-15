@@ -69,9 +69,21 @@
       "replace": "      const nextIndex = currentIndex % setting_0.options.length;"
     },
     {
+      "name": "an unknown stored cache-stats value steps to compact",
+      "comment": "Without it the step from index -1 lands on options[0] = off.",
+      "find": "      const step = stored === 'off' || stored === 'compact' || stored === 'full' ? mode : 'compact';",
+      "replace": "      const step = mode;"
+    },
+    {
       "name": "the thinking warning waits for an assistant message",
       "find": "        } else if (context.messages.some(m_0 => m_0.type === 'assistant')) {",
       "replace": "        } else if (true) {"
+    },
+    {
+      "name": "the thinking warning shares the value's line",
+      "comment": "As a sibling column the warning wraps, the row grows to two lines and the value is cut to \"fals\".",
+      "find": "                              <Text color={isSelected ? 'suggestion' : undefined} wrap=\"truncate-end\">\n                                {setting_2.value.toString()}\n                                {showThinkingWarning && setting_2.id === 'thinkingEnabled' && <Text color=\"warning\">\n                                      {' '}\n                                      Changing thinking mode mid-conversation\n                                      will increase latency and may reduce\n                                      quality.\n                                    </Text>}\n                              </Text> : setting_2.id === 'theme' ?",
+      "replace": "                              <Box>\n                                <Text color={isSelected ? 'suggestion' : undefined} wrap=\"truncate-end\">{setting_2.value.toString()}</Text>\n                                {showThinkingWarning && setting_2.id === 'thinkingEnabled' && <Text color=\"warning\">\n                                      {' '}\n                                      Changing thinking mode mid-conversation\n                                      will increase latency and may reduce\n                                      quality.\n                                    </Text>}\n                              </Box> : setting_2.id === 'theme' ?"
     },
     {
       "name": "CLAUDIN_DISABLE_FILE_CHECKPOINTING hides the rewind row",
@@ -144,6 +156,12 @@
       "replace": "    if (false) {"
     },
     {
+      "name": "a theme pick refreshes the config copy the summary reads",
+      "comment": "setTheme saves through the theme provider only, so a theme-only change closes as dismissed.",
+      "find": "        setTheme(setting_1);\n        // setTheme saves through the theme provider, not through this copy,\n        // which the Enter summary compares against the mount-time config.\n        setGlobalConfig({\n          ...getGlobalConfig(),\n          theme: setting_1\n        });\n",
+      "replace": "        setTheme(setting_1);\n"
+    },
+    {
       "name": "on the stable channel the row switches straight to latest",
       "find": "      if (currentChannel === 'latest') {",
       "replace": "      if (true) {"
@@ -193,6 +211,11 @@
       "name": "the revert deletes a default mode the user never had",
       "find": "        defaultMode: iu.permissions.defaultMode",
       "replace": "        allow: iu.permissions.allow"
+    },
+    {
+      "name": "the revert restores the inbound-message policy",
+      "find": "      crossSessionInbound: iu?.crossSessionInbound,\n",
+      "replace": ""
     },
     {
       "name": "the revert restores the user-message opt-in",

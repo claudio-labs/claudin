@@ -314,7 +314,11 @@ export function Config({
     options: ['off', 'compact', 'full'],
     type: 'enum' as const,
     onChange(mode: string) {
-      const showCacheStats = (mode === 'off' || mode === 'compact' || mode === 'full' ? mode : 'compact') as 'off' | 'compact' | 'full';
+      // toggleSetting steps a stored value it cannot find in the options to
+      // options[0] ('off'); an unknown stored value lands on compact instead.
+      const stored: string = globalConfig.showCacheStats;
+      const step = stored === 'off' || stored === 'compact' || stored === 'full' ? mode : 'compact';
+      const showCacheStats = (step === 'off' || step === 'compact' || step === 'full' ? step : 'compact') as 'off' | 'compact' | 'full';
       saveGlobalConfig(current_cs => ({
         ...current_cs,
         showCacheStats
@@ -1317,6 +1321,7 @@ export function Config({
       autoUpdatesChannel: iu?.autoUpdatesChannel,
       minimumVersion: iu?.minimumVersion,
       language: iu?.language,
+      crossSessionInbound: iu?.crossSessionInbound,
       ...(feature('TRANSCRIPT_CLASSIFIER') ? {
         useAutoModeDuringPlan: (iu as {
           useAutoModeDuringPlan?: boolean;
@@ -1591,6 +1596,12 @@ export function Config({
           <ThemePicker onThemeSelect={setting_1 => {
         isDirty.current = true;
         setTheme(setting_1);
+        // setTheme saves through the theme provider, not through this copy,
+        // which the Enter summary compares against the mount-time config.
+        setGlobalConfig({
+          ...getGlobalConfig(),
+          theme: setting_1
+        });
         setShowSubmenu(null);
         setTabsHidden(false);
       }} onCancel={() => {
@@ -1831,17 +1842,19 @@ export function Config({
                             </Text>
                           </Box>
                           <Box key={isSelected ? 'selected' : 'unselected'}>
-                            {setting_2.type === 'boolean' ? <>
-                                <Text color={isSelected ? 'suggestion' : undefined} wrap="truncate-end">
-                                  {setting_2.value.toString()}
-                                </Text>
+                            {setting_2.type === 'boolean' ?
+                              // The warning nests in the value's <Text>: as a
+                              // sibling it is its own column, wraps inside it
+                              // and makes this row two lines (ink-tui.md §10).
+                              <Text color={isSelected ? 'suggestion' : undefined} wrap="truncate-end">
+                                {setting_2.value.toString()}
                                 {showThinkingWarning && setting_2.id === 'thinkingEnabled' && <Text color="warning">
                                       {' '}
                                       Changing thinking mode mid-conversation
                                       will increase latency and may reduce
                                       quality.
                                     </Text>}
-                              </> : setting_2.id === 'theme' ? <Text color={isSelected ? 'suggestion' : undefined} wrap="truncate-end">
+                              </Text> : setting_2.id === 'theme' ? <Text color={isSelected ? 'suggestion' : undefined} wrap="truncate-end">
                                 {THEME_LABELS[setting_2.value.toString()] ?? setting_2.value.toString()}
                               </Text> : setting_2.id === 'notifChannel' ? <Text color={isSelected ? 'suggestion' : undefined} wrap="truncate-end">
                                 <NotifChannelLabel value={setting_2.value.toString()} />
