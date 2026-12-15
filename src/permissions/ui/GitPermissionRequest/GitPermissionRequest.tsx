@@ -49,10 +49,7 @@ export function GitPermissionRequest({
   const { commands } = toolUseConfirm.input as { commands?: string[] }
   const list = commands ?? []
 
-  usePermissionRequestLogging(toolUseConfirm, {
-    completion_type: 'tool_use_single',
-    language_name: 'none',
-  })
+  usePermissionRequestLogging(toolUseConfirm)
 
   const prefixes = [...new Set(list.map(rulePrefix).filter(Boolean))]
 

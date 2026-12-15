@@ -6,7 +6,6 @@ import {
 } from 'src/tools/FileEditTool/constants.js'
 import { generateSuggestions } from 'src/permissions/filePermissions.js'
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js'
-import type { CompletionType } from 'src/providers/transport/unaryLogging.js'
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js'
 import type {
   FileOperationType,
@@ -20,8 +19,6 @@ export type PermissionHandlerParams = {
   toolPermissionContext: ToolPermissionContext
   onDone: () => void
   onReject: () => void
-  completionType: CompletionType
-  languageName: string | Promise<string>
   operationType: FileOperationType
 }
 

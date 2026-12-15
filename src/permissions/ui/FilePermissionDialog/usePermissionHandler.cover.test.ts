@@ -58,9 +58,7 @@ function setup(over: Partial<Pick<PermissionHandlerParams, 'path' | 'operationTy
       rejected.push(feedback)
     },
   } as unknown as ToolUseConfirm
-  // Typed without the field the refactor deletes; the cast stays valid once
-  // it is gone, since then the two types are the same.
-  const params: Omit<PermissionHandlerParams, 'completionType'> = {
+  const params: PermissionHandlerParams = {
     messageId: 'msg_1',
     path: INPUT.file_path,
     toolUseConfirm,
@@ -71,11 +69,10 @@ function setup(over: Partial<Pick<PermissionHandlerParams, 'path' | 'operationTy
     onReject: () => {
       events.push('onReject')
     },
-    languageName: 'TypeScript',
     operationType: 'write',
     ...over,
   }
-  return { events, allowed, rejected, params: params as PermissionHandlerParams }
+  return { events, allowed, rejected, params }
 }
 
 describe('accept-once', () => {

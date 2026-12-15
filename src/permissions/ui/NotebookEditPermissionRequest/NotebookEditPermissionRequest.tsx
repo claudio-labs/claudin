@@ -10,12 +10,11 @@ import type { PermissionRequestProps } from 'src/permissions/ui/PermissionReques
 import { NotebookEditToolDiff } from 'src/permissions/ui/NotebookEditPermissionRequest/NotebookEditToolDiff.js';
 type NotebookEditInput = z.infer<typeof NotebookEditTool.inputSchema>;
 export function NotebookEditPermissionRequest(props: PermissionRequestProps) {
-  const $ = _c(52);
+  const $ = _c(50);
   const parseInput = _temp;
   let T0;
   let T1;
   let T2;
-  let language;
   let notebook_path;
   let parsed;
   let t0;
@@ -33,11 +32,9 @@ export function NotebookEditPermissionRequest(props: PermissionRequestProps) {
     parsed = parseInput(props.toolUseConfirm.input);
     const {
       notebook_path: t11,
-      edit_mode,
-      cell_type
+      edit_mode
     } = parsed;
     notebook_path = t11;
-    language = cell_type === "markdown" ? "markdown" : "python";
     const editTypeText = edit_mode === "insert" ? "insert this cell into" : edit_mode === "delete" ? "delete this cell from" : "make this edit to";
     T2 = FilePermissionDialog;
     t5 = props.toolUseConfirm;
@@ -61,93 +58,90 @@ export function NotebookEditPermissionRequest(props: PermissionRequestProps) {
     $[5] = T0;
     $[6] = T1;
     $[7] = T2;
-    $[8] = language;
-    $[9] = notebook_path;
-    $[10] = parsed;
-    $[11] = t0;
-    $[12] = t1;
-    $[13] = t10;
-    $[14] = t2;
-    $[15] = t3;
-    $[16] = t4;
-    $[17] = t5;
-    $[18] = t6;
-    $[19] = t7;
-    $[20] = t8;
-    $[21] = t9;
+    $[8] = notebook_path;
+    $[9] = parsed;
+    $[10] = t0;
+    $[11] = t1;
+    $[12] = t10;
+    $[13] = t2;
+    $[14] = t3;
+    $[15] = t4;
+    $[16] = t5;
+    $[17] = t6;
+    $[18] = t7;
+    $[19] = t8;
+    $[20] = t9;
   } else {
     T0 = $[5];
     T1 = $[6];
     T2 = $[7];
-    language = $[8];
-    notebook_path = $[9];
-    parsed = $[10];
-    t0 = $[11];
-    t1 = $[12];
-    t10 = $[13];
-    t2 = $[14];
-    t3 = $[15];
-    t4 = $[16];
-    t5 = $[17];
-    t6 = $[18];
-    t7 = $[19];
-    t8 = $[20];
-    t9 = $[21];
+    notebook_path = $[8];
+    parsed = $[9];
+    t0 = $[10];
+    t1 = $[11];
+    t10 = $[12];
+    t2 = $[13];
+    t3 = $[14];
+    t4 = $[15];
+    t5 = $[16];
+    t6 = $[17];
+    t7 = $[18];
+    t8 = $[19];
+    t9 = $[20];
   }
   let t11;
-  if ($[22] !== T0 || $[23] !== t0 || $[24] !== t1) {
+  if ($[21] !== T0 || $[22] !== t0 || $[23] !== t1) {
     t11 = <T0 bold={t0}>{t1}</T0>;
-    $[22] = T0;
-    $[23] = t0;
-    $[24] = t1;
-    $[25] = t11;
+    $[21] = T0;
+    $[22] = t0;
+    $[23] = t1;
+    $[24] = t11;
   } else {
-    t11 = $[25];
+    t11 = $[24];
   }
   let t12;
-  if ($[26] !== T1 || $[27] !== t11 || $[28] !== t2 || $[29] !== t3 || $[30] !== t4) {
+  if ($[25] !== T1 || $[26] !== t11 || $[27] !== t2 || $[28] !== t3 || $[29] !== t4) {
     t12 = <T1>{t2}{t3}{t4}{t11}?</T1>;
-    $[26] = T1;
-    $[27] = t11;
-    $[28] = t2;
-    $[29] = t3;
-    $[30] = t4;
-    $[31] = t12;
+    $[25] = T1;
+    $[26] = t11;
+    $[27] = t2;
+    $[28] = t3;
+    $[29] = t4;
+    $[30] = t12;
   } else {
-    t12 = $[31];
+    t12 = $[30];
   }
   const t13 = props.verbose ? 120 : 80;
   let t14;
-  if ($[32] !== parsed.cell_id || $[33] !== parsed.cell_type || $[34] !== parsed.edit_mode || $[35] !== parsed.new_source || $[36] !== parsed.notebook_path || $[37] !== props.verbose || $[38] !== t13) {
+  if ($[31] !== parsed.cell_id || $[32] !== parsed.cell_type || $[33] !== parsed.edit_mode || $[34] !== parsed.new_source || $[35] !== parsed.notebook_path || $[36] !== props.verbose || $[37] !== t13) {
     t14 = <NotebookEditToolDiff notebook_path={parsed.notebook_path} cell_id={parsed.cell_id} new_source={parsed.new_source} cell_type={parsed.cell_type} edit_mode={parsed.edit_mode} verbose={props.verbose} width={t13} />;
-    $[32] = parsed.cell_id;
-    $[33] = parsed.cell_type;
-    $[34] = parsed.edit_mode;
-    $[35] = parsed.new_source;
-    $[36] = parsed.notebook_path;
-    $[37] = props.verbose;
-    $[38] = t13;
-    $[39] = t14;
+    $[31] = parsed.cell_id;
+    $[32] = parsed.cell_type;
+    $[33] = parsed.edit_mode;
+    $[34] = parsed.new_source;
+    $[35] = parsed.notebook_path;
+    $[36] = props.verbose;
+    $[37] = t13;
+    $[38] = t14;
   } else {
-    t14 = $[39];
+    t14 = $[38];
   }
   let t15;
-  if ($[40] !== T2 || $[41] !== language || $[42] !== notebook_path || $[43] !== t10 || $[44] !== t12 || $[45] !== t14 || $[46] !== t5 || $[47] !== t6 || $[48] !== t7 || $[49] !== t8 || $[50] !== t9) {
-    t15 = <T2 toolUseConfirm={t5} toolUseContext={t6} onDone={t7} onReject={t8} workerBadge={t9} title={t10} question={t12} content={t14} path={notebook_path} completionType="tool_use_single" languageName={language} parseInput={parseInput} />;
-    $[40] = T2;
-    $[41] = language;
-    $[42] = notebook_path;
-    $[43] = t10;
-    $[44] = t12;
-    $[45] = t14;
-    $[46] = t5;
-    $[47] = t6;
-    $[48] = t7;
-    $[49] = t8;
-    $[50] = t9;
-    $[51] = t15;
+  if ($[39] !== T2 || $[40] !== notebook_path || $[41] !== t10 || $[42] !== t12 || $[43] !== t14 || $[44] !== t5 || $[45] !== t6 || $[46] !== t7 || $[47] !== t8 || $[48] !== t9) {
+    t15 = <T2 toolUseConfirm={t5} toolUseContext={t6} onDone={t7} onReject={t8} workerBadge={t9} title={t10} question={t12} content={t14} path={notebook_path} parseInput={parseInput} />;
+    $[39] = T2;
+    $[40] = notebook_path;
+    $[41] = t10;
+    $[42] = t12;
+    $[43] = t14;
+    $[44] = t5;
+    $[45] = t6;
+    $[46] = t7;
+    $[47] = t8;
+    $[48] = t9;
+    $[49] = t15;
   } else {
-    t15 = $[51];
+    t15 = $[49];
   }
   return t15;
 }

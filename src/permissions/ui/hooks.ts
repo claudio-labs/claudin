@@ -1,94 +1,13 @@
-import { feature } from 'bun:bundle'
 import { useEffect, useRef } from 'react'
-import type {
-  PermissionDecisionReason,
-  PermissionResult,
-} from 'src/permissions/PermissionResult.js'
-import { extractRules } from 'src/permissions/PermissionUpdate.js'
-import { permissionRuleValueToString } from 'src/permissions/permissionRuleParser.js'
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js'
 import { useSetAppState } from 'src/terminal/state/AppState.js'
-import { jsonStringify } from 'src/platform/slowOperations.js'
-import type { CompletionType } from 'src/providers/transport/unaryLogging.js'
-
-export type UnaryEvent = {
-  completion_type: CompletionType
-  language_name: string | Promise<string>
-}
-
-function permissionResultToLog(permissionResult: PermissionResult): string {
-  switch (permissionResult.behavior) {
-    case 'allow':
-      return 'allow'
-    case 'ask': {
-      const rules = extractRules(permissionResult.suggestions)
-      const suggestions =
-        rules.length > 0
-          ? rules.map(r => permissionRuleValueToString(r)).join(', ')
-          : 'none'
-      return `ask: ${permissionResult.message}, 
-suggestions: ${suggestions}
-reason: ${decisionReasonToString(permissionResult.decisionReason)}`
-    }
-    case 'deny':
-      return `deny: ${permissionResult.message},
-reason: ${decisionReasonToString(permissionResult.decisionReason)}`
-    case 'passthrough': {
-      const rules = extractRules(permissionResult.suggestions)
-      const suggestions =
-        rules.length > 0
-          ? rules.map(r => permissionRuleValueToString(r)).join(', ')
-          : 'none'
-      return `passthrough: ${permissionResult.message},
-suggestions: ${suggestions}
-reason: ${decisionReasonToString(permissionResult.decisionReason)}`
-    }
-  }
-}
-
-function decisionReasonToString(
-  decisionReason: PermissionDecisionReason | undefined,
-): string {
-  if (!decisionReason) {
-    return 'No decision reason'
-  }
-  if (
-    (feature('BASH_CLASSIFIER') || feature('TRANSCRIPT_CLASSIFIER')) &&
-    decisionReason.type === 'classifier'
-  ) {
-    return `Classifier: ${decisionReason.classifier}, Reason: ${decisionReason.reason}`
-  }
-  switch (decisionReason.type) {
-    case 'rule':
-      return `Rule: ${permissionRuleValueToString(decisionReason.rule.ruleValue)}`
-    case 'mode':
-      return `Mode: ${decisionReason.mode}`
-    case 'subcommandResults':
-      return `Subcommand Results: ${Array.from(decisionReason.reasons.entries())
-        .map(([key, value]) => `${key}: ${permissionResultToLog(value)}`)
-        .join(', \n')}`
-    case 'permissionPromptTool':
-      return `Permission Tool: ${decisionReason.permissionPromptToolName}, Result: ${jsonStringify(decisionReason.toolResult)}`
-    case 'hook':
-      return `Hook: ${decisionReason.hookName}${decisionReason.reason ? `, Reason: ${decisionReason.reason}` : ''}`
-    case 'workingDir':
-      return `Working Directory: ${decisionReason.reason}`
-    case 'safetyCheck':
-      return `Safety check: ${decisionReason.reason}`
-    case 'other':
-      return `Other: ${decisionReason.reason}`
-    default:
-      return jsonStringify(decisionReason, null, 2)
-  }
-}
 
 /**
- * Logs permission request events using analytics and unary logging.
- * Handles both the analytics event and the unary event logging.
+ * Counts the dialog in the session's permission prompts (commit attribution),
+ * once per tool use.
  */
 export function usePermissionRequestLogging(
   toolUseConfirm: ToolUseConfirm,
-  unaryEvent: UnaryEvent,
 ): void {
   const setAppState = useSetAppState()
   // Guard against effect re-firing if toolUseConfirm's object reference
@@ -115,5 +34,5 @@ export function usePermissionRequestLogging(
         permissionPromptCount: prev.attribution.permissionPromptCount + 1,
       },
     }))
-  }, [toolUseConfirm, unaryEvent, setAppState])
+  }, [toolUseConfirm, setAppState])
 }

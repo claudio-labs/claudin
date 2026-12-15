@@ -6,7 +6,7 @@ import { isAllowlistedCommand } from 'src/tools/PowerShellTool/readOnlyValidatio
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js';
 import { getCompoundCommandPrefixesStatic } from 'src/platform/shell/powershell/staticPrefix.js';
 import { Select } from 'src/terminal/custom-select/select.js';
-import { type UnaryEvent, usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
+import { usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
 import { PermissionDecisionDebugInfo } from 'src/permissions/ui/PermissionDecisionDebugInfo.js';
 import { PermissionDialog } from 'src/permissions/ui/PermissionDialog.js';
 import { PermissionExplainerContent, usePermissionExplainerUI } from 'src/permissions/ui/PermissionExplanation.js';
@@ -84,11 +84,7 @@ export function PowerShellPermissionRequest(props: PermissionRequestProps): Reac
     hasUserEditedPrefix.current = true;
     setEditablePrefix(value);
   }, []);
-  const unaryEvent = useMemo<UnaryEvent>(() => ({
-    completion_type: 'tool_use_single',
-    language_name: 'none'
-  }), []);
-  usePermissionRequestLogging(toolUseConfirm, unaryEvent);
+  usePermissionRequestLogging(toolUseConfirm);
   const options = useMemo(() => powershellToolUseOptions({
     suggestions: toolUseConfirm.permissionResult.behavior === 'ask' ? toolUseConfirm.permissionResult.suggestions : undefined,
     onRejectFeedbackChange: setRejectFeedback,

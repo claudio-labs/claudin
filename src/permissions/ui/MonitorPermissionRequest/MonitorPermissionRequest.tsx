@@ -30,10 +30,7 @@ export function MonitorPermissionRequest({
   // label comes from the tool rather than a literal.
   const label = toolUseConfirm.tool.userFacingName(toolUseConfirm.input)
 
-  usePermissionRequestLogging(toolUseConfirm, {
-    completion_type: 'tool_use_single',
-    language_name: 'none',
-  })
+  usePermissionRequestLogging(toolUseConfirm)
 
   const handleSelect = (
     value: OptionValue,

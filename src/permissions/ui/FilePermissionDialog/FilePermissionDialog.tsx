@@ -3,11 +3,9 @@ import React, { useMemo } from 'react';
 import { useDiffInIDE } from 'src/vcs/diff/hooks/useDiffInIDE.js';
 import { Box, Text } from 'src/terminal/ink.js';
 import type { ToolUseContext } from 'src/tools/Tool.js';
-import { getLanguageName } from 'src/shared/text/cliHighlight.js';
 import { getCwd } from 'src/shared/fs/cwd.js';
 import { getFsImplementation, safeResolvePath } from 'src/shared/fs/fsOperations.js';
 import { expandPath } from 'src/shared/fs/path.js';
-import type { CompletionType } from 'src/providers/transport/unaryLogging.js';
 import { Select } from 'src/terminal/custom-select/index.js';
 import { ShowInIDEPrompt } from 'src/platform/ide/ShowInIDEPrompt.js';
 import { usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
@@ -30,10 +28,6 @@ export type FilePermissionDialogProps<T extends ToolInput = ToolInput> = {
   question?: string | React.ReactNode;
   content?: React.ReactNode; // Can be general content or diff component
 
-  // Logging
-  completionType?: CompletionType;
-  languageName?: string; // override — derived from path when omitted
-
   // File/directory operations
   path: string | null;
   parseInput: (input: unknown) => T;
@@ -54,24 +48,13 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
   subtitle,
   question = 'Do you want to proceed?',
   content,
-  completionType = 'tool_use_single',
   path,
   parseInput,
   operationType = 'write',
   ideDiffSupport,
-  workerBadge,
-  languageName: languageNameOverride
+  workerBadge
 }: FilePermissionDialogProps<T>): React.ReactNode {
-  // Derive from path unless caller provided an explicit override (NotebookEdit
-  // passes 'python'/'markdown' from cell_type). getLanguageName is async;
-  // downstream UnaryEvent.language_name and logPermissionEvent already accept
-  // Promise<string>. useMemo keeps the promise stable across renders.
-  const languageName = useMemo(() => languageNameOverride ?? (path ? getLanguageName(path) : 'none'), [languageNameOverride, path]);
-  const unaryEvent = useMemo(() => ({
-    completion_type: completionType,
-    language_name: languageName
-  }), [completionType, languageName]);
-  usePermissionRequestLogging(toolUseConfirm, unaryEvent);
+  usePermissionRequestLogging(toolUseConfirm);
   const symlinkTarget = useMemo(() => {
     if (!path || operationType === 'read') {
       return null;
@@ -89,8 +72,6 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
   }, [path, operationType]);
   const fileDialogResult = useFilePermissionDialog({
     filePath: path || '',
-    completionType,
-    languageName,
     toolUseConfirm,
     onDone,
     onReject,

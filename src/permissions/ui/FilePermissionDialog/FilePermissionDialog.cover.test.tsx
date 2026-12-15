@@ -653,17 +653,14 @@ describe('useFilePermissionDialog — onChange called more than once', () => {
     const fake = fakeToolUseConfirm({ input: { file_path: file } })
     let hook: UseFilePermissionDialogResult<Parsed> | undefined
     function Probe({ onDone, onReject }: { onDone: () => void; onReject: () => void }): React.ReactNode {
-      // Built without completionType, which the slice-ownership refactor
-      // deletes; the cast stays valid once it is gone.
-      const props: Omit<UseFilePermissionDialogProps<Parsed>, 'completionType'> = {
+      const props: UseFilePermissionDialogProps<Parsed> = {
         filePath: file,
-        languageName: 'none',
         toolUseConfirm: fake.toolUseConfirm,
         onDone,
         onReject,
         parseInput,
       }
-      hook = useFilePermissionDialog(props as UseFilePermissionDialogProps<Parsed>)
+      hook = useFilePermissionDialog(props)
       return <Text>hook mounted</Text>
     }
     const dialog = await mountDialog(({ onDone, onReject }) => <Probe onDone={onDone} onReject={onReject} />, {

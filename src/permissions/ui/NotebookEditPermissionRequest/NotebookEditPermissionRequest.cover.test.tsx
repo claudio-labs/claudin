@@ -8,9 +8,8 @@
 // input the schema rejects, which renders against an empty notebook.
 //
 // Mounted on a real Ink root (FilePermissionDialog/__testutils__/fileDialogHarness).
-// Not observed: the `languageName` it derives from cell_type, which only feeds
-// the logging event the refactor removes; and the logError on a rejected input,
-// whose in-memory record depends on the ambient provider and privacy level.
+// Not observed: the logError on a rejected input, whose in-memory record
+// depends on the ambient provider and privacy level.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'

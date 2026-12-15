@@ -4,7 +4,7 @@ import { Box, Text, useTheme } from 'src/terminal/ink.js';
 import { WebFetchTool } from 'src/tools/WebFetchTool/WebFetchTool.js';
 import { shouldShowAlwaysAllowOptions } from 'src/permissions/permissionsLoader.js';
 import { type OptionWithDescription, Select } from 'src/terminal/custom-select/select.js';
-import { type UnaryEvent, usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
+import { usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
 import { PermissionDialog } from 'src/permissions/ui/PermissionDialog.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
 import { PermissionRuleExplanation } from 'src/permissions/ui/PermissionRuleExplanation.js';
@@ -27,7 +27,7 @@ function inputToPermissionRuleContent(input: {
   }
 }
 export function WebFetchPermissionRequest(t0: PermissionRequestProps) {
-  const $ = _c(41);
+  const $ = _c(40);
   const {
     toolUseConfirm,
     onDone,
@@ -50,73 +50,62 @@ export function WebFetchPermissionRequest(t0: PermissionRequestProps) {
     t1 = $[1];
   }
   const hostname = t1.hostname;
-  let t2;
-  if ($[2] === Symbol.for("react.memo_cache_sentinel")) {
-    t2 = {
-      completion_type: "tool_use_single",
-      language_name: "none"
-    };
-    $[2] = t2;
-  } else {
-    t2 = $[2];
-  }
-  const unaryEvent = t2;
-  usePermissionRequestLogging(toolUseConfirm, unaryEvent);
+  usePermissionRequestLogging(toolUseConfirm);
   let t3;
-  if ($[3] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[2] === Symbol.for("react.memo_cache_sentinel")) {
     t3 = shouldShowAlwaysAllowOptions();
-    $[3] = t3;
+    $[2] = t3;
   } else {
-    t3 = $[3];
+    t3 = $[2];
   }
   const showAlwaysAllowOptions = t3;
   let t4;
-  if ($[4] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[3] === Symbol.for("react.memo_cache_sentinel")) {
     t4 = {
       label: "Yes",
       value: "yes"
     };
-    $[4] = t4;
+    $[3] = t4;
   } else {
-    t4 = $[4];
+    t4 = $[3];
   }
   let result: OptionWithDescription<WebFetchOptionValue>[];
-  if ($[5] !== hostname) {
+  if ($[4] !== hostname) {
     result = [t4];
     if (showAlwaysAllowOptions) {
       const t5 = <Text bold={true}>{hostname}</Text>;
       let t6;
-      if ($[7] !== t5) {
+      if ($[6] !== t5) {
         t6 = {
           label: <Text>Yes, and don't ask again for {t5}</Text>,
           value: "yes-dont-ask-again-domain"
         };
-        $[7] = t5;
-        $[8] = t6;
+        $[6] = t5;
+        $[7] = t6;
       } else {
-        t6 = $[8];
+        t6 = $[7];
       }
       result.push(t6);
     }
     let t5;
-    if ($[9] === Symbol.for("react.memo_cache_sentinel")) {
+    if ($[8] === Symbol.for("react.memo_cache_sentinel")) {
       t5 = {
         label: <Text>No, and tell Claude what to do differently <Text bold={true}>(esc)</Text></Text>,
         value: "no"
       };
-      $[9] = t5;
+      $[8] = t5;
     } else {
-      t5 = $[9];
+      t5 = $[8];
     }
     result.push(t5);
-    $[5] = hostname;
-    $[6] = result;
+    $[4] = hostname;
+    $[5] = result;
   } else {
-    result = $[6];
+    result = $[5];
   }
   const options = result;
   let t5;
-  if ($[10] !== onDone || $[11] !== onReject || $[12] !== toolUseConfirm) {
+  if ($[9] !== onDone || $[10] !== onReject || $[11] !== toolUseConfirm) {
     t5 = function onChange(newValue: WebFetchOptionValue) {
       bb8: switch (newValue) {
         case "yes":
@@ -149,16 +138,16 @@ export function WebFetchPermissionRequest(t0: PermissionRequestProps) {
           }
       }
     };
-    $[10] = onDone;
-    $[11] = onReject;
-    $[12] = toolUseConfirm;
-    $[13] = t5;
+    $[9] = onDone;
+    $[10] = onReject;
+    $[11] = toolUseConfirm;
+    $[12] = t5;
   } else {
-    t5 = $[13];
+    t5 = $[12];
   }
   const onChange = t5;
   let t6;
-  if ($[14] !== theme || $[15] !== toolUseConfirm.input || $[16] !== verbose) {
+  if ($[13] !== theme || $[14] !== toolUseConfirm.input || $[15] !== verbose) {
     t6 = WebFetchTool.renderToolUseMessage(toolUseConfirm.input as {
       url: string;
       prompt: string;
@@ -166,89 +155,89 @@ export function WebFetchPermissionRequest(t0: PermissionRequestProps) {
       theme,
       verbose
     });
-    $[14] = theme;
-    $[15] = toolUseConfirm.input;
-    $[16] = verbose;
-    $[17] = t6;
+    $[13] = theme;
+    $[14] = toolUseConfirm.input;
+    $[15] = verbose;
+    $[16] = t6;
   } else {
-    t6 = $[17];
+    t6 = $[16];
   }
   let t7;
-  if ($[18] !== t6) {
+  if ($[17] !== t6) {
     t7 = <Text>{t6}</Text>;
-    $[18] = t6;
-    $[19] = t7;
+    $[17] = t6;
+    $[18] = t7;
   } else {
-    t7 = $[19];
+    t7 = $[18];
   }
   let t8;
-  if ($[20] !== toolUseConfirm.description) {
+  if ($[19] !== toolUseConfirm.description) {
     t8 = <Text dimColor={true}>{toolUseConfirm.description}</Text>;
-    $[20] = toolUseConfirm.description;
-    $[21] = t8;
+    $[19] = toolUseConfirm.description;
+    $[20] = t8;
   } else {
-    t8 = $[21];
+    t8 = $[20];
   }
   let t9;
-  if ($[22] !== t7 || $[23] !== t8) {
+  if ($[21] !== t7 || $[22] !== t8) {
     t9 = <Box flexDirection="column" paddingX={2} paddingY={1}>{t7}{t8}</Box>;
-    $[22] = t7;
-    $[23] = t8;
-    $[24] = t9;
+    $[21] = t7;
+    $[22] = t8;
+    $[23] = t9;
   } else {
-    t9 = $[24];
+    t9 = $[23];
   }
   let t10;
-  if ($[25] !== toolUseConfirm.permissionResult) {
+  if ($[24] !== toolUseConfirm.permissionResult) {
     t10 = <PermissionRuleExplanation permissionResult={toolUseConfirm.permissionResult} toolType="tool" />;
-    $[25] = toolUseConfirm.permissionResult;
-    $[26] = t10;
+    $[24] = toolUseConfirm.permissionResult;
+    $[25] = t10;
   } else {
-    t10 = $[26];
+    t10 = $[25];
   }
   let t11;
-  if ($[27] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[26] === Symbol.for("react.memo_cache_sentinel")) {
     t11 = <Text>Do you want to allow Claude to fetch this content?</Text>;
-    $[27] = t11;
+    $[26] = t11;
   } else {
-    t11 = $[27];
+    t11 = $[26];
   }
   let t12;
-  if ($[28] !== onChange) {
+  if ($[27] !== onChange) {
     t12 = () => onChange("no");
-    $[28] = onChange;
-    $[29] = t12;
+    $[27] = onChange;
+    $[28] = t12;
   } else {
-    t12 = $[29];
+    t12 = $[28];
   }
   let t13;
-  if ($[30] !== onChange || $[31] !== options || $[32] !== t12) {
+  if ($[29] !== onChange || $[30] !== options || $[31] !== t12) {
     t13 = <Select options={options} onChange={onChange} onCancel={t12} />;
-    $[30] = onChange;
-    $[31] = options;
-    $[32] = t12;
-    $[33] = t13;
+    $[29] = onChange;
+    $[30] = options;
+    $[31] = t12;
+    $[32] = t13;
   } else {
-    t13 = $[33];
+    t13 = $[32];
   }
   let t14;
-  if ($[34] !== t10 || $[35] !== t13) {
+  if ($[33] !== t10 || $[34] !== t13) {
     t14 = <Box flexDirection="column">{t10}{t11}{t13}</Box>;
-    $[34] = t10;
-    $[35] = t13;
-    $[36] = t14;
+    $[33] = t10;
+    $[34] = t13;
+    $[35] = t14;
   } else {
-    t14 = $[36];
+    t14 = $[35];
   }
   let t15;
-  if ($[37] !== t14 || $[38] !== t9 || $[39] !== workerBadge) {
+  if ($[36] !== t14 || $[37] !== t9 || $[38] !== workerBadge) {
     t15 = <PermissionDialog title="Fetch" workerBadge={workerBadge}>{t9}{t14}</PermissionDialog>;
-    $[37] = t14;
-    $[38] = t9;
-    $[39] = workerBadge;
-    $[40] = t15;
+    $[36] = t14;
+    $[37] = t9;
+    $[38] = workerBadge;
+    $[39] = t15;
   } else {
-    t15 = $[40];
+    t15 = $[39];
   }
   return t15;
 }

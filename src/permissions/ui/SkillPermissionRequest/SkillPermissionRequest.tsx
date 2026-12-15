@@ -6,14 +6,14 @@ import { Box, Text } from 'src/terminal/ink.js';
 import { SKILL_TOOL_NAME } from 'src/tools/SkillTool/constants.js';
 import { SkillTool } from 'src/tools/SkillTool/SkillTool.js';
 import { shouldShowAlwaysAllowOptions } from 'src/permissions/permissionsLoader.js';
-import { type UnaryEvent, usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
+import { usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
 import { PermissionDialog } from 'src/permissions/ui/PermissionDialog.js';
 import { PermissionPrompt, type PermissionPromptOption, type ToolAnalyticsContext } from 'src/permissions/ui/PermissionPrompt.js';
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js';
 import { PermissionRuleExplanation } from 'src/permissions/ui/PermissionRuleExplanation.js';
 type SkillOptionValue = 'yes' | 'yes-exact' | 'yes-prefix' | 'no';
 export function SkillPermissionRequest(props: PermissionRequestProps) {
-  const $ = _c(51);
+  const $ = _c(50);
   const {
     toolUseConfirm,
     onDone,
@@ -31,36 +31,25 @@ export function SkillPermissionRequest(props: PermissionRequestProps) {
   }
   const skill = t0;
   const commandObj = toolUseConfirm.permissionResult.behavior === "ask" && toolUseConfirm.permissionResult.metadata && "command" in toolUseConfirm.permissionResult.metadata ? toolUseConfirm.permissionResult.metadata.command : undefined;
-  let t1;
-  if ($[2] === Symbol.for("react.memo_cache_sentinel")) {
-    t1 = {
-      completion_type: "tool_use_single",
-      language_name: "none"
-    };
-    $[2] = t1;
-  } else {
-    t1 = $[2];
-  }
-  const unaryEvent = t1;
-  usePermissionRequestLogging(toolUseConfirm, unaryEvent);
+  usePermissionRequestLogging(toolUseConfirm);
   let t2;
-  if ($[3] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[2] === Symbol.for("react.memo_cache_sentinel")) {
     t2 = getOriginalCwd();
-    $[3] = t2;
+    $[2] = t2;
   } else {
-    t2 = $[3];
+    t2 = $[2];
   }
   const originalCwd = t2;
   let t3;
-  if ($[4] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[3] === Symbol.for("react.memo_cache_sentinel")) {
     t3 = shouldShowAlwaysAllowOptions();
-    $[4] = t3;
+    $[3] = t3;
   } else {
-    t3 = $[4];
+    t3 = $[3];
   }
   const showAlwaysAllowOptions = t3;
   let t4;
-  if ($[5] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[4] === Symbol.for("react.memo_cache_sentinel")) {
     t4 = [{
       label: "Yes",
       value: "yes",
@@ -68,33 +57,33 @@ export function SkillPermissionRequest(props: PermissionRequestProps) {
         type: "accept"
       }
     }];
-    $[5] = t4;
+    $[4] = t4;
   } else {
-    t4 = $[5];
+    t4 = $[4];
   }
   const baseOptions = t4;
   let alwaysAllowOptions;
-  if ($[6] !== skill) {
+  if ($[5] !== skill) {
     alwaysAllowOptions = [] as PermissionPromptOption<SkillOptionValue>[];
     if (showAlwaysAllowOptions) {
       const t5 = <Text bold={true}>{skill}</Text>;
       let t6;
-      if ($[8] === Symbol.for("react.memo_cache_sentinel")) {
+      if ($[7] === Symbol.for("react.memo_cache_sentinel")) {
         t6 = <Text bold={true}>{originalCwd}</Text>;
-        $[8] = t6;
+        $[7] = t6;
       } else {
-        t6 = $[8];
+        t6 = $[7];
       }
       let t7;
-      if ($[9] !== t5) {
+      if ($[8] !== t5) {
         t7 = {
           label: <Text>Yes, and don't ask again for {t5} in{" "}{t6}</Text>,
           value: "yes-exact"
         };
-        $[9] = t5;
-        $[10] = t7;
+        $[8] = t5;
+        $[9] = t7;
       } else {
-        t7 = $[10];
+        t7 = $[9];
       }
       alwaysAllowOptions.push(t7);
       const spaceIndex = skill.indexOf(" ");
@@ -102,41 +91,41 @@ export function SkillPermissionRequest(props: PermissionRequestProps) {
         const commandPrefix = skill.substring(0, spaceIndex);
         const t8 = commandPrefix + ":*";
         let t9;
-        if ($[11] !== t8) {
+        if ($[10] !== t8) {
           t9 = <Text bold={true}>{t8}</Text>;
-          $[11] = t8;
-          $[12] = t9;
+          $[10] = t8;
+          $[11] = t9;
         } else {
-          t9 = $[12];
+          t9 = $[11];
         }
         let t10;
-        if ($[13] === Symbol.for("react.memo_cache_sentinel")) {
+        if ($[12] === Symbol.for("react.memo_cache_sentinel")) {
           t10 = <Text bold={true}>{originalCwd}</Text>;
-          $[13] = t10;
+          $[12] = t10;
         } else {
-          t10 = $[13];
+          t10 = $[12];
         }
         let t11;
-        if ($[14] !== t9) {
+        if ($[13] !== t9) {
           t11 = {
             label: <Text>Yes, and don't ask again for{" "}{t9} commands in{" "}{t10}</Text>,
             value: "yes-prefix"
           };
-          $[14] = t9;
-          $[15] = t11;
+          $[13] = t9;
+          $[14] = t11;
         } else {
-          t11 = $[15];
+          t11 = $[14];
         }
         alwaysAllowOptions.push(t11);
       }
     }
-    $[6] = skill;
-    $[7] = alwaysAllowOptions;
+    $[5] = skill;
+    $[6] = alwaysAllowOptions;
   } else {
-    alwaysAllowOptions = $[7];
+    alwaysAllowOptions = $[6];
   }
   let t5;
-  if ($[16] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[15] === Symbol.for("react.memo_cache_sentinel")) {
     t5 = {
       label: "No",
       value: "no",
@@ -144,44 +133,44 @@ export function SkillPermissionRequest(props: PermissionRequestProps) {
         type: "reject"
       }
     };
-    $[16] = t5;
+    $[15] = t5;
   } else {
-    t5 = $[16];
+    t5 = $[15];
   }
   const noOption = t5;
   let t6;
-  if ($[17] !== alwaysAllowOptions) {
+  if ($[16] !== alwaysAllowOptions) {
     t6 = [...baseOptions, ...alwaysAllowOptions, noOption];
-    $[17] = alwaysAllowOptions;
-    $[18] = t6;
+    $[16] = alwaysAllowOptions;
+    $[17] = t6;
   } else {
-    t6 = $[18];
+    t6 = $[17];
   }
   const options = t6;
   let t7;
-  if ($[19] !== toolUseConfirm.tool.name) {
+  if ($[18] !== toolUseConfirm.tool.name) {
     t7 = toolUseConfirm.tool.name;
-    $[19] = toolUseConfirm.tool.name;
-    $[20] = t7;
+    $[18] = toolUseConfirm.tool.name;
+    $[19] = t7;
   } else {
-    t7 = $[20];
+    t7 = $[19];
   }
   const t8 = toolUseConfirm.tool.isMcp ?? false;
   let t9;
-  if ($[21] !== t7 || $[22] !== t8) {
+  if ($[20] !== t7 || $[21] !== t8) {
     t9 = {
       toolName: t7,
       isMcp: t8
     };
-    $[21] = t7;
-    $[22] = t8;
-    $[23] = t9;
+    $[20] = t7;
+    $[21] = t8;
+    $[22] = t9;
   } else {
-    t9 = $[23];
+    t9 = $[22];
   }
   const toolAnalyticsContext = t9;
   let t10;
-  if ($[24] !== onDone || $[25] !== onReject || $[26] !== skill || $[27] !== toolUseConfirm) {
+  if ($[23] !== onDone || $[24] !== onReject || $[25] !== skill || $[26] !== toolUseConfirm) {
     t10 = (value: SkillOptionValue, feedback?: string) => {
       bb33: switch (value) {
         case "yes":
@@ -228,85 +217,85 @@ export function SkillPermissionRequest(props: PermissionRequestProps) {
           }
       }
     };
-    $[24] = onDone;
-    $[25] = onReject;
-    $[26] = skill;
-    $[27] = toolUseConfirm;
-    $[28] = t10;
+    $[23] = onDone;
+    $[24] = onReject;
+    $[25] = skill;
+    $[26] = toolUseConfirm;
+    $[27] = t10;
   } else {
-    t10 = $[28];
+    t10 = $[27];
   }
   const handleSelect = t10;
   let t11;
-  if ($[29] !== onDone || $[30] !== onReject || $[31] !== toolUseConfirm) {
+  if ($[28] !== onDone || $[29] !== onReject || $[30] !== toolUseConfirm) {
     t11 = () => {
       toolUseConfirm.onReject();
       onReject();
       onDone();
     };
-    $[29] = onDone;
-    $[30] = onReject;
-    $[31] = toolUseConfirm;
-    $[32] = t11;
+    $[28] = onDone;
+    $[29] = onReject;
+    $[30] = toolUseConfirm;
+    $[31] = t11;
   } else {
-    t11 = $[32];
+    t11 = $[31];
   }
   const handleCancel = t11;
   const t12 = `Use skill "${skill}"?`;
   let t13;
-  if ($[33] === Symbol.for("react.memo_cache_sentinel")) {
+  if ($[32] === Symbol.for("react.memo_cache_sentinel")) {
     t13 = <Text>Claude may use instructions, code, or files from this Skill.</Text>;
-    $[33] = t13;
+    $[32] = t13;
   } else {
-    t13 = $[33];
+    t13 = $[32];
   }
   const t14 = commandObj?.description;
   let t15;
-  if ($[34] !== t14) {
+  if ($[33] !== t14) {
     t15 = <Box flexDirection="column" paddingX={2} paddingY={1}><Text dimColor={true}>{t14}</Text></Box>;
-    $[34] = t14;
-    $[35] = t15;
+    $[33] = t14;
+    $[34] = t15;
   } else {
-    t15 = $[35];
+    t15 = $[34];
   }
   let t16;
-  if ($[36] !== toolUseConfirm.permissionResult) {
+  if ($[35] !== toolUseConfirm.permissionResult) {
     t16 = <PermissionRuleExplanation permissionResult={toolUseConfirm.permissionResult} toolType="tool" />;
-    $[36] = toolUseConfirm.permissionResult;
-    $[37] = t16;
+    $[35] = toolUseConfirm.permissionResult;
+    $[36] = t16;
   } else {
-    t16 = $[37];
+    t16 = $[36];
   }
   let t17;
-  if ($[38] !== handleCancel || $[39] !== handleSelect || $[40] !== options || $[41] !== toolAnalyticsContext) {
+  if ($[37] !== handleCancel || $[38] !== handleSelect || $[39] !== options || $[40] !== toolAnalyticsContext) {
     t17 = <PermissionPrompt options={options} onSelect={handleSelect} onCancel={handleCancel} toolAnalyticsContext={toolAnalyticsContext} />;
-    $[38] = handleCancel;
-    $[39] = handleSelect;
-    $[40] = options;
-    $[41] = toolAnalyticsContext;
-    $[42] = t17;
+    $[37] = handleCancel;
+    $[38] = handleSelect;
+    $[39] = options;
+    $[40] = toolAnalyticsContext;
+    $[41] = t17;
   } else {
-    t17 = $[42];
+    t17 = $[41];
   }
   let t18;
-  if ($[43] !== t16 || $[44] !== t17) {
+  if ($[42] !== t16 || $[43] !== t17) {
     t18 = <Box flexDirection="column">{t16}{t17}</Box>;
-    $[43] = t16;
-    $[44] = t17;
-    $[45] = t18;
+    $[42] = t16;
+    $[43] = t17;
+    $[44] = t18;
   } else {
-    t18 = $[45];
+    t18 = $[44];
   }
   let t19;
-  if ($[46] !== t12 || $[47] !== t15 || $[48] !== t18 || $[49] !== workerBadge) {
+  if ($[45] !== t12 || $[46] !== t15 || $[47] !== t18 || $[48] !== workerBadge) {
     t19 = <PermissionDialog title={t12} workerBadge={workerBadge}>{t13}{t15}{t18}</PermissionDialog>;
-    $[46] = t12;
-    $[47] = t15;
-    $[48] = t18;
-    $[49] = workerBadge;
-    $[50] = t19;
+    $[45] = t12;
+    $[46] = t15;
+    $[47] = t18;
+    $[48] = workerBadge;
+    $[49] = t19;
   } else {
-    t19 = $[50];
+    t19 = $[49];
   }
   return t19;
 }

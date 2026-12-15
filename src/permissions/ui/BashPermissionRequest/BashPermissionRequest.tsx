@@ -17,7 +17,7 @@ import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js';
 import { Select } from 'src/terminal/custom-select/select.js';
 import { ShimmerChar } from 'src/terminal/spinner/ShimmerChar.js';
 import { useShimmerAnimation } from 'src/terminal/spinner/useShimmerAnimation.js';
-import { type UnaryEvent, usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
+import { usePermissionRequestLogging } from 'src/permissions/ui/hooks.js';
 import { PermissionDecisionDebugInfo } from 'src/permissions/ui/PermissionDecisionDebugInfo.js';
 import { PermissionDialog } from 'src/permissions/ui/PermissionDialog.js';
 import { PermissionExplainerContent, usePermissionExplainerUI } from 'src/permissions/ui/PermissionExplanation.js';
@@ -270,11 +270,7 @@ function BashPermissionRequestInner({
       isSandboxed
     };
   }, [toolUseConfirm.input]);
-  const unaryEvent = useMemo<UnaryEvent>(() => ({
-    completion_type: 'tool_use_single',
-    language_name: 'none'
-  }), []);
-  usePermissionRequestLogging(toolUseConfirm, unaryEvent);
+  usePermissionRequestLogging(toolUseConfirm);
   const existingAllowDescriptions = useMemo(() => getBashPromptAllowDescriptions(toolPermissionContext), [toolPermissionContext]);
   const options = useMemo(() => bashToolUseOptions({
     suggestions: toolUseConfirm.permissionResult.behavior === 'ask' ? toolUseConfirm.permissionResult.suggestions : undefined,

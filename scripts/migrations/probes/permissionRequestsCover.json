@@ -229,8 +229,8 @@
     },
     {
       "name": "skill: the options stop following the skill on re-render",
-      "find": "  if ($[6] !== skill) {\n",
-      "replace": "  if ($[6] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
+      "find": "  if ($[5] !== skill) {\n",
+      "replace": "  if ($[5] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
       "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
     },
     {
@@ -301,8 +301,8 @@
     },
     {
       "name": "skill: the dialog stops reusing its memoized element on an equal-props re-render",
-      "find": "    t19 = $[50];\n",
-      "replace": "    t19 = $[49];\n",
+      "find": "    t19 = $[49];\n",
+      "replace": "    t19 = $[48];\n",
       "source": "src/permissions/ui/SkillPermissionRequest/SkillPermissionRequest.tsx"
     },
     {
@@ -319,8 +319,8 @@
     },
     {
       "name": "webfetch: the options stop following the URL on re-render",
-      "find": "  if ($[5] !== hostname) {\n",
-      "replace": "  if ($[5] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
+      "find": "  if ($[4] !== hostname) {\n",
+      "replace": "  if ($[4] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
       "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
     },
     {
@@ -373,8 +373,8 @@
     },
     {
       "name": "webfetch: the dialog stops reusing its memoized element on an equal-props re-render",
-      "find": "    t15 = $[40];\n",
-      "replace": "    t15 = $[39];\n",
+      "find": "    t15 = $[39];\n",
+      "replace": "    t15 = $[38];\n",
       "source": "src/permissions/ui/WebFetchPermissionRequest/WebFetchPermissionRequest.tsx"
     },
     {
@@ -391,8 +391,8 @@
     },
     {
       "name": "fallback: the options stop following the tool on re-render",
-      "find": "  if ($[16] !== userFacingName) {\n",
-      "replace": "  if ($[16] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
+      "find": "  if ($[15] !== userFacingName) {\n",
+      "replace": "  if ($[15] === Symbol.for(\"react.memo_cache_sentinel\")) {\n",
       "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
     },
     {
@@ -445,8 +445,8 @@
     },
     {
       "name": "fallback: the dialog stops reusing its memoized element on an equal-props re-render",
-      "find": "    t20 = $[57];\n",
-      "replace": "    t20 = $[56];\n",
+      "find": "    t20 = $[56];\n",
+      "replace": "    t20 = $[55];\n",
       "source": "src/permissions/ui/FallbackPermissionRequest.tsx"
     },
     {

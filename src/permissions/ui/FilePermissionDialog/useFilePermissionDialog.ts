@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { type AppState, useAppState } from 'src/terminal/state/AppState.js'
 import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js'
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js'
-import type { CompletionType } from 'src/providers/transport/unaryLogging.js'
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js'
 import {
   type FileOperationType,
@@ -27,8 +26,6 @@ const wrappedOnAllow = new WeakMap<OnAllow, OnAllow>()
 
 export type UseFilePermissionDialogProps<T extends ToolInput> = {
   filePath: string
-  completionType: CompletionType
-  languageName: string | Promise<string>
   toolUseConfirm: ToolUseConfirm
   onDone: () => void
   onReject: () => void
@@ -53,8 +50,6 @@ export type UseFilePermissionDialogResult<T> = {
  */
 export function useFilePermissionDialog<T extends ToolInput>({
   filePath,
-  completionType,
-  languageName,
   toolUseConfirm,
   onDone,
   onReject,
@@ -98,8 +93,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
         toolPermissionContext,
         onDone,
         onReject,
-        completionType,
-        languageName,
         operationType,
       }
 
@@ -129,8 +122,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
     },
     [
       filePath,
-      completionType,
-      languageName,
       toolUseConfirm,
       toolPermissionContext,
       onDone,
