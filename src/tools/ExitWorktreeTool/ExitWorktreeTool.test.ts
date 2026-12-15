@@ -11,7 +11,7 @@ import {
   setProjectRoot,
 } from 'src/platform/bootstrap/state.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import { useIsolatedHooksConfig } from 'src/platform/lifecycleHooks/__testutils__/isolatedHooksConfig.js'
 import { getWorktreeEnteredAt, restoreWorktreeSession, type WorktreeSession } from 'src/vcs/git/worktree.js'
 import { ExitWorktreeTool } from 'src/tools/ExitWorktreeTool/ExitWorktreeTool.js'

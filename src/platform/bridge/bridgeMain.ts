@@ -1870,7 +1870,7 @@ export async function bridgeMain(args: string[]): Promise<void> {
 
   // Initialize the error reporting sink. The bridge bypasses the setup() init
   // flow, so we call initSinks() directly to attach the sink here.
-  const { initSinks } = await import('src/shared/sinks.js')
+  const { initSinks } = await import('src/platform/sinks.js')
   initSinks()
 
   // --spawn / --capacity / --create-session-in-dir select the multi-session

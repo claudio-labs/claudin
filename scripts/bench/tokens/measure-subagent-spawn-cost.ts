@@ -49,7 +49,7 @@ if (typeof (globalThis as { MACRO?: unknown }).MACRO === 'undefined') {
 import {
   getBytesPerTokenForModel,
   roughTokenCountEstimation,
-} from '../../../src/shared/tokenEstimation.js'
+} from '../../../src/agent/context/tokenEstimation.js'
 import { enableConfigs } from '../../../src/platform/config/config.js'
 import { getEmptyToolPermissionContext } from '../../../src/tools/Tool.js'
 import { toolToAPISchema } from '../../../src/providers/transport/api.js'

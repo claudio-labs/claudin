@@ -47,7 +47,7 @@ import { createSystemMessage } from 'src/agent/messages/messages.js'
 import { parseUserSpecifiedModel } from 'src/providers/model/model.js'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
 import { invalidateAll as invalidateToolResultCache } from 'src/agent/tools/toolResultCache.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import {
   adoptResumedSessionFile,
   resetSessionFilePointer,

@@ -43,7 +43,7 @@ import { isENOENT } from 'src/shared/errors.js'
 import { parseFrontmatter } from 'src/shared/frontmatterParser.js'
 import { formatTokens } from 'src/shared/text/format.js'
 import { plural } from 'src/shared/text/stringUtils.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 
 type HarnessCounts = {
   rules: number

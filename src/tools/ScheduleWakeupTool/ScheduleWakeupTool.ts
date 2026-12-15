@@ -8,7 +8,7 @@ import {
 import type { ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { semanticBoolean } from 'src/shared/data/semanticBoolean.js'
+import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js'
 import { getTeammateContext } from 'src/agent/coordinator/teammateContext.js'
 import { isKairosCronEnabled } from 'src/tools/ScheduleCronTool/prompt.js'
 import {

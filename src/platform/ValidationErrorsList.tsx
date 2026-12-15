@@ -3,7 +3,7 @@ import setWith from 'lodash-es/setWith.js';
 import * as React from 'react';
 import { Box, Text, useTheme } from 'src/terminal/ink.js';
 import type { ValidationError } from 'src/platform/settings/validation.js';
-import { type TreeNode, treeify } from 'src/shared/text/treeify.js';
+import { type TreeNode, treeify } from 'src/terminal/design-system/treeify.js';
 type Props = {
   errors: ValidationError[];
 };

@@ -824,7 +824,7 @@ function measureSizes(): Sizes {
   const script = `
     globalThis.MACRO ??= new Proxy({}, { get: (_t, p) => '<' + String(p) + '>' })
     const p = await import('./src/agent/prompts/prompts.ts')
-    const t = await import('./src/shared/tokenEstimation.ts')
+    const t = await import('./src/agent/context/tokenEstimation.ts')
     const on = p.buildWorkContractSections(true)
     const joined = on.join('\\n\\n')
     console.log(JSON.stringify({

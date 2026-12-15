@@ -8,7 +8,7 @@ import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { pathInAllowedWorkingPath } from 'src/permissions/filePermissions.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import { shouldMaintainProjectWorkingDir } from 'src/shared/envUtils.js'
 import {
   ImageResizeError,

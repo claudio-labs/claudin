@@ -19,7 +19,7 @@ import { extractLogErrors } from 'src/containers/diagnostics/extractLogErrors.js
 import type { ContainerInfo } from 'src/containers/types.js'
 import type { ContainerRow } from 'src/tools/ContainerTool/types.js'
 import type { ExecResult, ShellCommand } from 'src/shared/proc/ShellCommand.js'
-import type { ExecOptions } from 'src/shared/proc/Shell.js'
+import type { ExecOptions } from 'src/platform/shell/Shell.js'
 import { AbortError } from 'src/shared/errors.js'
 
 function container(over: Partial<ContainerInfo> = {}): ContainerInfo {

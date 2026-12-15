@@ -15,7 +15,7 @@ import {
   getCommandQueue,
   resetCommandQueue,
 } from 'src/agent/messageQueueManager.js'
-import { hasQueuedCommands, processQueueIfReady } from 'src/shared/queueProcessor.js'
+import { hasQueuedCommands, processQueueIfReady } from 'src/agent/queueProcessor.js'
 import { asAgentId } from 'src/shared/types/ids.js'
 import type { QueuedCommand } from 'src/shared/types/textInputTypes.js'
 

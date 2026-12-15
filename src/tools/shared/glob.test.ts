@@ -9,7 +9,7 @@ import {
   extractGlobBaseDirectory,
   glob,
   type GlobOptions,
-} from 'src/shared/fs/glob.js'
+} from 'src/tools/shared/glob.js'
 
 const permissionContext = {
   mode: 'default',

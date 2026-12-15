@@ -40,13 +40,13 @@ import { buildTool, type ToolDef, type ValidationResult } from 'src/tools/Tool.j
 import { subscribeToCommandQueue } from 'src/agent/messageQueueManager.js'
 import { drainThreadOf, hasMidTurnNotice } from 'src/agent/query/midTurnDrain.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { exec } from 'src/shared/proc/Shell.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import {
   bashToolHasPermission,
   commandHasAnyCd,
 } from 'src/tools/BashTool/bashPermissions.js'
 import { checkReadOnlyConstraints } from 'src/tools/BashTool/readOnlyValidation.js'
-import { semanticNumber } from 'src/shared/data/semanticNumber.js'
+import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
 import { maxTimeoutS, STATED_MAX_TIMEOUT_S } from 'src/tools/WaitForTool/limits.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
 import { compileUntil, untilMatches } from 'src/tools/WaitForTool/untilPattern.js'

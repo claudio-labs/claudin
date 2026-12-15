@@ -1,7 +1,7 @@
 import { z } from 'zod/v4'
 import { PDF_MAX_PAGES_PER_READ } from 'src/shared/constants/apiLimits.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { semanticNumber } from 'src/shared/data/semanticNumber.js'
+import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
 import {
   MAX_BATCH_FILES,
   MAX_BATCH_SYMBOLS,

@@ -12,7 +12,7 @@ import type { SetToolJSXFn, ToolCallProgress, ToolUseContext, ValidationResult }
 import { backgroundExistingForegroundTask, markTaskNotified, registerForeground, spawnShellTask, unregisterForeground } from 'src/agent/tasks/LocalShellTask/LocalShellTask.js';
 import { adoptLeftoversNote } from 'src/agent/tasks/LocalShellTask/leftovers.js';
 import type { AgentId } from 'src/shared/types/ids.js';
-import { exec } from 'src/shared/proc/Shell.js';
+import { exec } from 'src/platform/shell/Shell.js';
 import type { ExecResult } from 'src/shared/proc/ShellCommand.js';
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js';
 import {

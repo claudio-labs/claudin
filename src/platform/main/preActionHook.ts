@@ -50,7 +50,7 @@ export function registerPreActionHook(program: CommanderCommand<any, any, any>):
     // a sink attaches. setup() attaches sinks for the default command, but
     // subcommands (doctor, mcp, plugin, auth) never call setup() and would
     // silently drop events on process.exit(). Both inits are idempotent.
-    const { initSinks } = await import('src/shared/sinks.js');
+    const { initSinks } = await import('src/platform/sinks.js');
     initSinks();
     profileCheckpoint('preAction_after_sinks');
 

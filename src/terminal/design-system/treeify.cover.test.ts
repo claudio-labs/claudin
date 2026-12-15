@@ -16,7 +16,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import chalk from 'chalk'
 import { color } from 'src/terminal/design-system/color.js'
-import { type TreeNode, treeify } from 'src/shared/text/treeify.js'
+import { type TreeNode, treeify } from 'src/terminal/design-system/treeify.js'
 
 const ESC_RE = /\x1b\[/
 

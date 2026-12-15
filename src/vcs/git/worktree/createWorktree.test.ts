@@ -26,7 +26,7 @@ import * as configModule from 'src/platform/config/config.js'
 import * as hooksModule from 'src/platform/lifecycleHooks/hooks.js'
 import * as settingsModule from 'src/platform/settings/settings.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import * as gitModule from 'src/vcs/git/git.js'
 import {
   createAgentWorktree,

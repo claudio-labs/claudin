@@ -7,7 +7,7 @@ import { getCwd } from 'src/shared/fs/cwd.js'
 import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { getPlanSlug, getPlansDirectory } from 'src/agent/plans/plans.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import { updateSessionCwd } from 'src/sessions/concurrentSessions.js'
 import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
 import {

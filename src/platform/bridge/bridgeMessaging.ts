@@ -19,7 +19,7 @@ import type {
 import type { SDKResultSuccess } from 'src/platform/entrypoints/sdk/coreTypes.js'
 import { EMPTY_USAGE } from 'src/providers/usage/emptyUsage.js'
 import type { Message } from 'src/shared/types/message.js'
-import { normalizeControlMessageKeys } from 'src/shared/controlMessageCompat.js'
+import { normalizeControlMessageKeys } from 'src/platform/headless/controlMessageCompat.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { stripDisplayTagsAllowEmpty } from 'src/shared/text/displayTags.js'
 import { errorMessage } from 'src/shared/errors.js'

@@ -1,7 +1,7 @@
 import { execa } from 'execa';
 import React, { useCallback, useState } from 'react';
 import { WorkflowMultiselectDialog } from 'src/agent/ui/WorkflowMultiselectDialog.js';
-import { GITHUB_ACTION_SETUP_DOCS_URL } from 'src/shared/constants/github-app.js';
+import { GITHUB_ACTION_SETUP_DOCS_URL } from 'src/commands/install-github-app/constants.js';
 import { useExitOnCtrlCDWithKeybindings } from 'src/terminal/hooks/useExitOnCtrlCDWithKeybindings.js';
 import type { KeyboardEvent } from 'src/terminal/ink/events/keyboard-event.js';
 import { Box } from 'src/terminal/ink.js';

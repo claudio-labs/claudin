@@ -32,7 +32,7 @@ const ideOnboardingDialog =
 
 import { createAbortController } from 'src/shared/abortController.js'
 import { logForDebugging } from 'src/shared/debug.js'
-import { envDynamic } from 'src/shared/envDynamic.js'
+import { envDynamic } from 'src/platform/envDynamic.js'
 import { errorMessage, isFsInaccessible } from 'src/shared/errors.js'
 /* eslint-enable @typescript-eslint/no-require-imports */
 import {

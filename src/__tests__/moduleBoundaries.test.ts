@@ -115,10 +115,10 @@ test('a cross-slice import that CAN be aliased is aliased', () => {
 // `src/shared/` is for primitives with no owner. An import from there INTO a
 // slice inverts that — the primitive starts depending on the subsystem, and
 // every later reader has to guess which way the dependency was meant to run.
-// The tree has 131 of them, so a hard zero would fail on arrival; several are
-// genuine misplacements waiting for a move (`tokenEstimation.ts` reaches into
-// `providers/model/bedrock`, `proc/Shell.ts` into `platform/shell/`), and the
-// four cheapest were moved out when this ratchet was added.
+// The tree had 131 of them when this ratchet was added, so a hard zero would
+// have failed on arrival. The slice-ownership round moved seventeen misfiled
+// subsystems to their owners — `tokenEstimation.ts` to `agent/context/` and
+// `proc/Shell.ts` to `platform/shell/` were the two biggest — taking it to 97.
 //
 // So this is a ceiling, not a target: the number only goes down. If you are
 // here because it failed, the file you just added to `src/shared/` belongs in
@@ -128,7 +128,7 @@ test('a cross-slice import that CAN be aliased is aliased', () => {
 
 const SHARED_ROOT = join(SRC_ROOT, 'shared')
 const SLICE_IMPORT = /from\s*['"]src\/([^/'"]+)\//g
-const MAX_UPWARD_IMPORTS_FROM_SHARED = 131
+const MAX_UPWARD_IMPORTS_FROM_SHARED = 97
 
 test('src/shared does not grow new imports into the slices', () => {
   let upward = 0

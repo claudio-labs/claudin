@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isInvokedFromSourceTree } from 'src/shared/fs/sourceTreeDetect.js'
+import { isInvokedFromSourceTree } from 'src/platform/doctor/sourceTreeDetect.js'
 
 const PACKAGE_NAME = '@claudiolabs/claudin'
 

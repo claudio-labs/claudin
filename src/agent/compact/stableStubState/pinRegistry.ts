@@ -1,5 +1,5 @@
 import { setPinReleaseHandler } from 'src/shared/fs/fileStateCache.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import { estimateToolResultTokens } from 'src/agent/compact/stableStubState/types.js'
 import {
   EMPTY_SET,

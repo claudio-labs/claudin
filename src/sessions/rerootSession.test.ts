@@ -35,7 +35,7 @@ import {
   rerootSession,
 } from 'src/sessions/rerootSession.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import { getBranch } from 'src/vcs/git/git.js'
 import { resetGitFileWatcher } from 'src/vcs/git/gitFilesystem.js'
 

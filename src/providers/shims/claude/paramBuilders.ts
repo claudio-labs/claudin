@@ -33,7 +33,7 @@ import {
   usesNativeAnthropicWire,
 } from "src/providers/model/providers.js";
 import type { SystemPrompt } from "src/agent/systemPromptType.js";
-import { roughTokenCountEstimationForMessage } from "src/shared/tokenEstimation.js";
+import { roughTokenCountEstimationForMessage } from "src/agent/context/tokenEstimation.js";
 import type { AgentId } from "src/shared/types/ids.js";
 import type { AssistantMessage, UserMessage } from "src/shared/types/message.js";
 import { recordMarkerAdvance } from "src/providers/cache/promptCacheBreakDetection.js";

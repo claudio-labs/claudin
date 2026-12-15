@@ -6,7 +6,7 @@ import { join } from 'path'
 
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { getPlatform } from 'src/shared/proc/platform.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import * as worktreeModule from 'src/vcs/git/worktree.js'
 import type { WorktreeSession } from 'src/vcs/git/worktree.js'
 import {

@@ -18,7 +18,7 @@ import {
   readCapped,
   readEditContext,
   scanForContext,
-} from 'src/shared/fs/readEditContext.js'
+} from 'src/tools/shared/readEditContext.js'
 
 let dir: string
 

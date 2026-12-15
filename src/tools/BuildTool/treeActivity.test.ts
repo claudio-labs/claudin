@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { exec } from 'src/shared/proc/Shell.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import {
   descendantsOf,
   hasActivity,

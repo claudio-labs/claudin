@@ -16,7 +16,7 @@ import {
   roughTokenCountEstimationForFileType,
   roughTokenCountEstimationForMessage,
   roughTokenCountEstimationForMessages,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 
 type Content = Parameters<typeof roughTokenCountEstimationForContent>[0]
 

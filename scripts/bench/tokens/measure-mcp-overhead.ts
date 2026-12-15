@@ -46,7 +46,7 @@ import { convertTools } from '../../../src/providers/shims/openaiShim.js'
 import {
   getBytesPerTokenForModel,
   roughTokenCountEstimation,
-} from '../../../src/shared/tokenEstimation.js'
+} from '../../../src/agent/context/tokenEstimation.js'
 import { enableConfigs } from '../../../src/platform/config/config.js'
 
 type Engine = 'anthropic' | 'openai' | 'codex'

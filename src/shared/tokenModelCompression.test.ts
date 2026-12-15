@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   getTokenizerConfig,
   getBytesPerTokenForModel,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 
 describe('Model Tokenizers', () => {
   describe('getTokenizerConfig', () => {

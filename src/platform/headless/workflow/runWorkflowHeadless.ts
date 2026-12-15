@@ -36,7 +36,7 @@ import { logError } from 'src/shared/log.js'
 import { ensureModelStringsInitialized } from 'src/providers/model/modelStrings.js'
 import { getMainLoopModel } from 'src/providers/model/model.js'
 import { hasPermissionsToUseTool } from 'src/permissions/permissions.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import {
   createAgentWorktree,
   removeAgentWorktree,

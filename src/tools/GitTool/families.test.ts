@@ -114,7 +114,7 @@ type Ran = {
  * Drive the real executor with `pwd()` pointing at `cwd`.
  *
  * `exec()` resolves the working directory from `pwd()`
- * (`src/shared/proc/Shell.ts:221`), never from an argument, so this override is the
+ * (`src/platform/shell/Shell.ts:221`), never from an argument, so this override is the
  * ONLY supported way to aim the tool at a fixture — and it is the same
  * mechanism a worktree-isolated sub-agent uses.
  */

@@ -32,7 +32,7 @@
  * breaks the dedup path.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import { appendSystemContext, prependUserContext } from 'src/providers/transport/api.js'
 import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 import { getGitStatusDelta } from 'src/vcs/git/gitStatusDelta.js'

@@ -1,6 +1,6 @@
 import { z } from 'zod/v4'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { semanticBoolean } from 'src/shared/data/semanticBoolean.js'
+import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js'
 import { thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
 
 // The input schema with optional replace_all

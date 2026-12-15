@@ -80,7 +80,7 @@ const TWELVE_FILES = [
   'src/shared/log.ts',
   'src/shared/fs/path.ts',
   'src/shared/envUtils.ts',
-  'src/shared/proc/Shell.ts',
+  'src/platform/shell/Shell.ts',
   'src/platform/bootstrap/state/cost.ts',
   // small (constants / tiny utils)
   'src/agent/prompts/messages.ts',

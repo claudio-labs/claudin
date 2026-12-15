@@ -94,9 +94,10 @@ In this order, before the first edit:
   slice fits, the answer is a new slice.
 - **`src/shared/` may not grow new imports into a slice.** A primitive that
   reaches up into `providers/` or `platform/` is a misfiled subsystem, and
-  `moduleBoundaries.test.ts` pins the count at 131 as a ceiling that only goes
-  down. `tokenEstimation.ts` (13) and `proc/Shell.ts` (12) are the two worth
-  moving next; their importer counts (44 and 41) are why they were left.
+  `moduleBoundaries.test.ts` pins the count at 97 as a ceiling that only goes
+  down. It was 131 until the 2026-12 slice-ownership round moved seventeen
+  such files to their owners, `tokenEstimation.ts` (now `agent/context/`) and
+  `proc/Shell.ts` (now `platform/shell/`) among them.
 - **Prefer relocation over rewrite when splitting.** Move code unchanged and leave
   the existing test file untouched — an untouched suite passing is the only cheap
   proof that a 3900-line move was behavior-preserving.

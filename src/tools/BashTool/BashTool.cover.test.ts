@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js'
 import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js'
-import * as Shell from 'src/shared/proc/Shell.js'
+import * as Shell from 'src/platform/shell/Shell.js'
 import type { ExecResult, ShellCommand } from 'src/shared/proc/ShellCommand.js'
 import type { AppState } from 'src/terminal/state/AppStateStore.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'

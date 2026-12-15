@@ -5,7 +5,7 @@ import {
   subscribeToCommandQueue,
 } from 'src/agent/messageQueueManager.js'
 import type { QueryGuard } from 'src/agent/QueryGuard.js'
-import { processQueueIfReady } from 'src/shared/queueProcessor.js'
+import { processQueueIfReady } from 'src/agent/queueProcessor.js'
 
 type UseQueueProcessorParams = {
   executeQueuedInput: (commands: QueuedCommand[]) => Promise<void>

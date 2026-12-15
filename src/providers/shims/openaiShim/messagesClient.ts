@@ -38,7 +38,7 @@ import { stableStringify } from 'src/shared/data/stableStringify.js'
 import {
   roughTokenCountEstimation,
   roughTokenCountEstimationForContent,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 import {
   applyStableInputStubs,
   applyStableStubs,

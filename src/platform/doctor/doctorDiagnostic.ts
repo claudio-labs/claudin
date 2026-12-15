@@ -2,7 +2,7 @@ import { execa } from 'execa'
 import { readFile, realpath } from 'fs/promises'
 import { homedir } from 'os'
 import { delimiter, join, posix, win32 } from 'path'
-import { isInvokedFromSourceTree as isInvokedFromSourceTreeImpl } from 'src/shared/fs/sourceTreeDetect.js'
+import { isInvokedFromSourceTree as isInvokedFromSourceTreeImpl } from 'src/platform/doctor/sourceTreeDetect.js'
 import {
   checkGlobalInstallPermissions,
   getBunGlobalPackageDir,
@@ -49,7 +49,7 @@ import {
   findClaudeAlias,
   findValidClaudeAlias,
   getShellConfigPaths,
-} from 'src/shared/proc/shellConfig.js'
+} from 'src/platform/install/shellConfig.js'
 import { jsonParse } from 'src/platform/slowOperations.js'
 import { which } from 'src/shared/proc/which.js'
 

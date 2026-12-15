@@ -45,7 +45,7 @@ const TEN_FILES = [
   'src/shared/log.ts',
   'src/shared/fs/path.ts',
   'src/shared/envUtils.ts',
-  'src/shared/proc/Shell.ts',
+  'src/platform/shell/Shell.ts',
   'src/platform/config/config/globalConfig.ts',
   'src/platform/bootstrap/state/cost.ts',
   'src/tools/Tool.ts',

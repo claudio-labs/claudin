@@ -5,7 +5,7 @@ import { dirname, join } from 'path'
 
 import * as ripgrep from 'src/shared/fs/ripgrep.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
-import { glob, type GlobOptions, rebaseAnchoredPattern } from 'src/shared/fs/glob.js'
+import { glob, type GlobOptions, rebaseAnchoredPattern } from 'src/tools/shared/glob.js'
 
 // How far ripgrep walks for an anchored pattern. The cases are the three
 // Globs that timed out after 20 s in ferrous-dns sub-agents (2026-11-08/09):

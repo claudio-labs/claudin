@@ -21,7 +21,7 @@ import {
   getTerminalWithJetBrainsDetection,
   getTerminalWithJetBrainsDetectionAsync,
   initJetBrainsDetection,
-} from 'src/shared/envDynamic.js'
+} from 'src/platform/envDynamic.js'
 import * as execFile from 'src/shared/proc/execFileNoThrow.js'
 import * as processUtils from 'src/shared/proc/genericProcessUtils.js'
 

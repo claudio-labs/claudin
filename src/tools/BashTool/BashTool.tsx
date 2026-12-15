@@ -11,7 +11,7 @@ import { isEnvTruthy } from 'src/shared/envUtils.js';
 import { ShellError } from 'src/shared/errors.js';
 import { truncate } from 'src/shared/text/format.js';
 import type { PermissionResult } from 'src/permissions/PermissionResult.js';
-import { exec } from 'src/shared/proc/Shell.js';
+import { exec } from 'src/platform/shell/Shell.js';
 import type { ExecResult } from 'src/shared/proc/ShellCommand.js';
 import { EndTruncatingAccumulator } from 'src/shared/text/stringUtils.js';
 import { isOutputLineTruncated } from 'src/terminal/terminal.js';

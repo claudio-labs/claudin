@@ -22,7 +22,7 @@
 
 import { getAllBaseTools } from '../../../src/tools/tools.js'
 import { toolToAPISchema } from '../../../src/providers/transport/api.js'
-import { roughTokenCountEstimation } from '../../../src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from '../../../src/agent/context/tokenEstimation.js'
 import { getEmptyToolPermissionContext } from '../../../src/tools/Tool.js'
 import type { Tool } from '../../../src/tools/Tool.js'
 import { enableConfigs } from '../../../src/platform/config/config.js'

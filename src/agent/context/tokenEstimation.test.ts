@@ -9,7 +9,7 @@ import {
   roughTokenCountEstimation,
   roughTokenCountEstimationForCountRequest,
   roughTokenCountEstimationForFileType,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 import { invalidateClientCache } from 'src/providers/transport/clientCache.js'
 
 const realModel = { ...(await import('src/providers/model/model.js')) }

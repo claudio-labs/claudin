@@ -6,7 +6,7 @@
 //
 // Pure function — every line is reachable.
 import { describe, expect, test } from 'bun:test'
-import { normalizeControlMessageKeys } from 'src/shared/controlMessageCompat.js'
+import { normalizeControlMessageKeys } from 'src/platform/headless/controlMessageCompat.js'
 
 /** The shim mutates its argument; a loose type lets the test state the new shape. */
 type Message = Record<string, unknown>

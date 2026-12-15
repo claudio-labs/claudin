@@ -1,5 +1,5 @@
 import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import { roughTokenCountEstimationForMessages } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimationForMessages } from 'src/agent/context/tokenEstimation.js'
 import type { AssistantMessage, Message } from 'src/shared/types/message.js'
 import {
   getMessagesAfterCompactBoundary,

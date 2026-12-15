@@ -8,7 +8,7 @@
  * judge that evidence may have been omitted.
  */
 import { withoutRenderedSnapshot } from 'src/agent/attachments/renderedSnapshot.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import type { Message } from 'src/shared/types/message.js'
 import { getContextWindowForModel } from 'src/agent/context/context.js'
 import { logError } from 'src/shared/log.js'

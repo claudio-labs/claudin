@@ -16,7 +16,7 @@
  */
 
 import { isEnvTruthy } from 'src/shared/envUtils.js'
-import { sanitizeSchemaForOpenAICompat } from 'src/shared/data/schemaSanitizer.js'
+import { sanitizeSchemaForOpenAICompat } from 'src/providers/shims/openaiShim/schemaSanitizer.js'
 import { isGeminiMode } from 'src/providers/shims/openaiShim/providerModes.js'
 import type { OpenAITool } from 'src/providers/shims/openaiShim/types.js'
 

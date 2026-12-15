@@ -20,7 +20,7 @@ import {
   getShellConfigPaths,
   readFileLines,
   writeFileLines,
-} from 'src/shared/proc/shellConfig.js'
+} from 'src/platform/install/shellConfig.js'
 
 let configDir: string
 let priorConfigDir: string | undefined

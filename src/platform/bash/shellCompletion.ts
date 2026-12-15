@@ -6,7 +6,7 @@ import {
 } from 'src/platform/bash/shellQuote.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { getShellType } from 'src/platform/install/localInstaller.js'
-import * as Shell from 'src/shared/proc/Shell.js'
+import * as Shell from 'src/platform/shell/Shell.js'
 
 // Constants
 const MAX_SHELL_COMPLETIONS = 15

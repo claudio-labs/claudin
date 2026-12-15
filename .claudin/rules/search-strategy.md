@@ -23,7 +23,7 @@ src/
 │   │                              this name: agent/context.ts (prompt blocks), agent/context/
 │   │                              (accounting), terminal/contexts/ (React providers)
 │   ├── prompts/ (36)            ← prompts.ts (the system prompt), familyAddendums/, steeringToggles
-│   ├── repl/ (47)               ← REPL.tsx (main loop), controllers/, ui/ (8), replLauncher
+│   ├── repl/ (52)               ← REPL.tsx (main loop), controllers/, ui/ (8), replLauncher
 │   ├── ui/ (183)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
 │   ├── tools/ (42)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
 │   │                              is a BARREL over toolResultSummarizer/ — one module per strategy
@@ -82,7 +82,7 @@ src/
 │   │                              (blocks.ts, adapters/ per language), plan.ts (the one write path and
 │   │                              a call's lifecycle), advice/ (Bash/Git/Patch notes); README.md says
 │   │                              where a language plugs in
-│   ├── PowerShellTool/ (21)     ← the Windows shell, with its own permission and safety gates;
+│   ├── PowerShellTool/ (26)     ← the Windows shell, with its own permission and safety gates;
 │   │                              pathValidation.ts is a BARREL over pathValidation/
 │   │                              (cmdletPathConfig, paramMatching, pathAllowlist,
 │   │                              dangerousRemoval, extractPaths, statementConstraints)
@@ -204,9 +204,9 @@ src/
 │                                  skillsLint + skillUsageCensus feed /skill-doctor
 ├── shared/ (179)                ← cross-cutting primitives ONLY — a subsystem here is a bug.
 │   │                              moduleBoundaries.test.ts pins how many imports reach UP from
-│   │                              here into a slice (131) — a ceiling that only goes down
+│   │                              here into a slice (97) — a ceiling that only goes down
 │   ├── fs/ (41)                 ← path.ts, glob.ts, ripgrep.ts, textEncoding.ts, file IO
-│   ├── data/ proc/ text/        ← pure data helpers, Shell.ts/execFileNoThrow, string/format
+│   ├── data/ proc/ text/        ← pure data helpers, ShellCommand/execFileNoThrow, string/format
 │   ├── constants/ types/        ← the genuinely shared ones; feature constants live in their slice
 │   ├── schemas/                 ← shared zod schemas
 │   └── errors.ts log.ts env*.ts ← ClaudeError/isAbortError/isSdk* guards, logError, env helpers

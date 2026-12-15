@@ -15,7 +15,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import * as debug from 'src/shared/debug.js'
 import * as platform from 'src/shared/proc/platform.js'
-import { initializeWarningHandler, MAX_WARNING_KEYS } from 'src/shared/warningHandler.js'
+import { initializeWarningHandler, MAX_WARNING_KEYS } from 'src/platform/main/warningHandler.js'
 
 type WarningListener = (warning: Error) => void
 

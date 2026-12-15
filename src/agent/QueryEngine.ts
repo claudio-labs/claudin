@@ -77,7 +77,7 @@ import {
   processUserInput,
 } from 'src/agent/input/processUserInput.js'
 import { fetchSystemPromptParts } from 'src/agent/queryContext.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import {
   flushSessionStorage,
   recordTranscript,

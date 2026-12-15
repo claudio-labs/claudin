@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod/v4'
-import { semanticNumber } from 'src/shared/data/semanticNumber.js'
+import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
 
 describe('semanticNumber', () => {
   const schema = semanticNumber(z.number().int().nonnegative().optional())

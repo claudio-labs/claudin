@@ -6,7 +6,7 @@
     "src/agent/repl/controllers/useOnQuery.wiring.test.ts",
     "src/agent/cache/loopPrefix.invariant.test.ts",
     "src/sessions/resume/chain.test.ts",
-    "src/shared/fs/glob.walk.test.ts",
+    "src/tools/shared/glob.walk.test.ts",
     "src/tools/GitTool/batch.test.ts",
     "src/tools/GitTool/grammar.test.ts",
     "src/tools/GitTool/permissions.test.ts",
@@ -68,25 +68,25 @@
     },
     {
       "name": "glob: an anchored pattern walks from the root again",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "  if (!isAbsolute(filePattern)) {\n    const rebased",
       "replace": "  if (false) {\n    const rebased"
     },
     {
       "name": "glob: the depth bound only under respectGitignore",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "    type === 'file' && anchored && !UNBOUNDED_DEPTH_RE.test(searchPattern)\n",
       "replace": "    matchHere && anchored && !UNBOUNDED_DEPTH_RE.test(searchPattern)\n"
     },
     {
       "name": "glob: maxDepth keeps counting from the base it no longer starts at",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "maxDepth === undefined ? undefined : maxDepth - baseSegments.length",
       "replace": "maxDepth === undefined ? undefined : maxDepth"
     },
     {
       "name": "glob: an exclude written from the root is not re-anchored",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "    if (e.startsWith(prefix)) rebasedExclude.push(e.slice(prefix.length))\n",
       "replace": "    if (e.startsWith(prefix)) rebasedExclude.push(e)\n"
     },

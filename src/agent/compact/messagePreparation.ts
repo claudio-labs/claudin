@@ -1,7 +1,7 @@
 import type { AssistantMessage, Message } from 'src/shared/types/message.js'
 import { createUserMessage } from 'src/agent/messages/messages.js'
 import { getPromptTooLongTokenGap } from 'src/providers/transport/errors.js'
-import { roughTokenCountEstimationForMessages } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimationForMessages } from 'src/agent/context/tokenEstimation.js'
 import { groupMessagesByApiRound } from 'src/agent/compact/grouping.js'
 
 /**

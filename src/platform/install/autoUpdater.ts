@@ -19,7 +19,7 @@ import {
   getShellConfigPaths,
   readFileLines,
   writeFileLines,
-} from 'src/shared/proc/shellConfig.js'
+} from 'src/platform/install/shellConfig.js'
 import { jsonParse } from 'src/platform/slowOperations.js'
 
 class AutoUpdaterError extends ClaudeError {}

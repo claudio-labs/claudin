@@ -8,14 +8,14 @@
 // Constants only — there is no logic here to reach.
 import { describe, expect, test } from 'bun:test'
 import { createHash } from 'crypto'
-import * as githubApp from 'src/shared/constants/github-app.js'
+import * as githubApp from 'src/commands/install-github-app/constants.js'
 import {
   CODE_REVIEW_PLUGIN_WORKFLOW_CONTENT,
   GITHUB_ACTION_SETUP_DOCS_URL,
   PR_BODY,
   PR_TITLE,
   WORKFLOW_CONTENT,
-} from 'src/shared/constants/github-app.js'
+} from 'src/commands/install-github-app/constants.js'
 import { parse as parseYaml } from 'yaml'
 
 const API_KEY_LINE_RE = /anthropic_api_key: \$\{\{ secrets\.ANTHROPIC_API_KEY \}\}/g

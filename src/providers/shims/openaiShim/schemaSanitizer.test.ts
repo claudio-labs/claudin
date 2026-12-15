@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { sanitizeSchemaForOpenAICompat } from 'src/shared/data/schemaSanitizer.js'
+import { sanitizeSchemaForOpenAICompat } from 'src/providers/shims/openaiShim/schemaSanitizer.js'
 
 describe('sanitizeSchemaForOpenAICompat', () => {
   test('preserves Grep-like properties.pattern while keeping it required', () => {

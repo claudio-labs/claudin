@@ -14,7 +14,7 @@ import {
   getClippedIds,
   getClippedInputFields,
 } from 'src/agent/compact/stableStubState/clippedIdRegistry.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import {
   agePinsForCurrent,
   pinShieldsBlock,

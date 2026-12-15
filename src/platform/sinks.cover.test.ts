@@ -8,7 +8,7 @@
 // stubbed; what this pins is that initSinks delegates to it, once per call.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import * as errorLogSink from 'src/shared/errorLogSink.js'
-import { initSinks } from 'src/shared/sinks.js'
+import { initSinks } from 'src/platform/sinks.js'
 
 const spies: Array<{ mockRestore: () => void }> = []
 

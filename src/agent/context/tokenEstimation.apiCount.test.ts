@@ -48,7 +48,7 @@ import {
   countMessagesTokensWithAPI,
   countTokensViaHaikuFallback,
   countTokensWithAPI,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 
 const clientModule = await import('src/providers/transport/client.js')
 const betasModule = await import('src/providers/transport/betas.js')

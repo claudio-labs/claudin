@@ -21,7 +21,7 @@ import {
   createCompactBoundaryMessage,
   createUserMessage,
 } from 'src/agent/messages/messages.js'
-import { roughTokenCountEstimationForMessages } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimationForMessages } from 'src/agent/context/tokenEstimation.js'
 import type { AssistantMessage, Message } from 'src/shared/types/message.js'
 
 // Every walker here answers "what did the LAST real API response say", and
