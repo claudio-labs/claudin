@@ -19,6 +19,12 @@ export interface ToolInput {
   [key: string]: unknown
 }
 
+type OnAllow = ToolUseConfirm['onAllow']
+
+// Each onAllow wrapper onChange installs, mapped to the onAllow it replaced,
+// so a later call wraps that original again instead of stacking on top.
+const wrappedOnAllow = new WeakMap<OnAllow, OnAllow>()
+
 export type UseFilePermissionDialogProps<T extends ToolInput> = {
   filePath: string
   completionType: CompletionType
@@ -98,14 +104,17 @@ export function useFilePermissionDialog<T extends ToolInput>({
       }
 
       // Override the input in toolUseConfirm to pass the parsed input
-      const originalOnAllow = toolUseConfirm.onAllow
-      toolUseConfirm.onAllow = (
+      const originalOnAllow =
+        wrappedOnAllow.get(toolUseConfirm.onAllow) ?? toolUseConfirm.onAllow
+      const onAllowWithInput: OnAllow = (
         _input: unknown,
         permissionUpdates: PermissionUpdate[],
         feedback?: string,
       ) => {
         originalOnAllow(input, permissionUpdates, feedback)
       }
+      wrappedOnAllow.set(onAllowWithInput, originalOnAllow)
+      toolUseConfirm.onAllow = onAllowWithInput
 
       const handler = PERMISSION_HANDLERS[option.type]
       handler(params, {

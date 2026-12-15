@@ -51,6 +51,18 @@
       "replace": "const transformedInput = parsedInput;"
     },
     {
+      "name": "an IDE save loses the final newline it saved",
+      "find": "    if (newContent.endsWith('\\n')) wholeFile.new_string += '\\n'\n",
+      "replace": "",
+      "source": "src/vcs/diff/hooks/useDiffInIDE.ts"
+    },
+    {
+      "name": "an IDE save drops the file's final newline from old_string",
+      "find": "    if (oldContent.endsWith('\\n')) wholeFile.old_string += '\\n'\n",
+      "replace": "",
+      "source": "src/vcs/diff/hooks/useDiffInIDE.ts"
+    },
+    {
       "name": "a terminal choice leaves the IDE tab open",
       "find": "closeTabInIDE?.();",
       "replace": "void 0;"
@@ -69,6 +81,18 @@
       "name": "onAllow gets the raw input instead of the one the dialog parsed",
       "find": "originalOnAllow(input, permissionUpdates, feedback)",
       "replace": "originalOnAllow(_input as T, permissionUpdates, feedback)",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "a second onChange wraps the previous wrapper",
+      "find": "wrappedOnAllow.get(toolUseConfirm.onAllow) ?? toolUseConfirm.onAllow",
+      "replace": "toolUseConfirm.onAllow",
+      "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
+    },
+    {
+      "name": "the wrapper is not remembered, so the next onChange stacks on it",
+      "find": "      wrappedOnAllow.set(onAllowWithInput, originalOnAllow)\n",
+      "replace": "",
       "source": "src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.ts"
     },
     {
