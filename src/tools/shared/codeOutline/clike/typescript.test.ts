@@ -525,6 +525,46 @@ describe('scanSymbols — TypeScript', () => {
 
     expect(syms.map(s => [s.name, s.startLine, s.endLine])).toEqual([['shaped', 1, 5]])
   })
+
+  test('an object type in a type parameter constraint is not the body', () => {
+    // `similarMemories<T extends { … }>(`: the brace comes before the
+    // parameter list, so the outline ended the function on its first line.
+    const src = [
+      'export function pick<T extends { id: string; tags: string[] }>(',
+      '  items: T[],',
+      '): T | undefined {',
+      '  return items[0]',
+      '}',
+      '',
+      'export function pickMany<',
+      '  T extends { id: string },',
+      '  K extends keyof T = keyof T,',
+      '>(items: T[], key: K): T[K][] {',
+      '  return items.map(i => i[key])',
+      '}',
+      '',
+      'export function call<F extends (x: { n: number }) => void>(f: F): void {',
+      '  f({ n: 1 })',
+      '}',
+      '',
+      'export function mapped<',
+      '  F extends (x: number) => { n: number },',
+      '>(f: F): number {',
+      '  return f(1).n',
+      '}',
+      '',
+      'export function after(): void {}',
+    ].join('\n')
+    const syms = scanSymbols(src, 'typescript')
+
+    expect(syms.map(s => [s.name, s.startLine, s.endLine])).toEqual([
+      ['pick', 1, 5],
+      ['pickMany', 7, 12],
+      ['call', 14, 16],
+      ['mapped', 18, 22],
+      ['after', 24, 24],
+    ])
+  })
 })
 
 describe('scanSymbols — masking edge cases', () => {

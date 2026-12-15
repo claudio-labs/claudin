@@ -79,6 +79,26 @@ describe('extractBlocks', () => {
     ])
   })
 
+  test('a function whose type parameter has an object constraint moves whole', () => {
+    // The brace of `<T extends { id: string }>` sits before the parameter
+    // list, so the block ended on the declaration line; eleven functions of
+    // this repo had that shape (similarMemories, filterDeniedAgents …).
+    const source = [
+      'export function pick<T extends { id: string }>(',
+      '  items: T[],',
+      '  id: string,',
+      '): T | undefined {',
+      '  return items.find(i => i.id === id)',
+      '}',
+      '',
+      'export const after = 1',
+      '',
+    ].join('\n')
+    expect(blocksOf(source, ['pick']).map(block => block.text)).toEqual([
+      source.split('\n').slice(0, 6).join('\n') + '\n',
+    ])
+  })
+
   // The outline gives a decorated class no doc line: the comment above the
   // decorator is read here, or it stays behind to document what comes next.
   test('a doc comment above the decorators moves with them', () => {
