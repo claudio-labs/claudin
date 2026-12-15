@@ -195,6 +195,43 @@ describe('MonitorPermissionRequest — a Monitor command', () => {
     })
   })
 
+  test("don't ask again on a compound command saves a rule for each part, so the same command stops asking", async () => {
+    const input: MonitorInput = { command: 'docker compose up && npm run dev', description: 'stack logs' }
+    const fake = await confirmFor(input)
+    await withMonitor(fake, async dialog => {
+      await dialog.press(KEY.down, KEY.enter)
+      const call = await waitForAllow(fake, dialog)
+      expect(call.updates).toEqual([
+        {
+          type: 'addRules',
+          rules: [
+            { toolName: 'Bash', ruleContent: 'docker compose:*' },
+            { toolName: 'Bash', ruleContent: 'npm run:*' },
+          ],
+          behavior: 'allow',
+          destination: 'localSettings',
+        },
+      ])
+      const again = await hasPermissionsToUseTool(
+        MonitorTool,
+        input,
+        makeCheckContext(makePermissionContext({ allow: ['Bash(docker compose:*)', 'Bash(npm run:*)'] })),
+        ASSISTANT,
+        'toolu_monitor_decide',
+      )
+      expect(again.behavior).toBe('allow')
+    })
+  })
+
+  test("don't ask again on a command with no safe prefix saves that command, not its first two words", async () => {
+    const fake = await confirmFor({ command: 'python3 -m http.server 8000', description: 'static server' })
+    await withMonitor(fake, async dialog => {
+      await dialog.press(KEY.down, KEY.enter)
+      const call = await waitForAllow(fake, dialog)
+      expect(call.updates).toEqual(bashRule('python3 -m http.server 8000'))
+    })
+  })
+
   test('the saved prefix ignores leading and repeated whitespace; the line shows the command as given', async () => {
     const fake = await confirmFor({ command: '  npm   run dev -- --port 3000', description: 'dev server errors' })
     await withMonitor(fake, async dialog => {
