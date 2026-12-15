@@ -7,7 +7,7 @@
 // shape so a byte-level regression (parentUuid rewrite, tombstone reapply,
 // sidechain isolation, persisted-output stripping) is caught before merge.
 //
-// Setup matches characterization.test.ts — see that file for the bootstrap +
+// Setup matches sessionStorage.characterization.test.ts — see that file for the bootstrap +
 // persistence opt-in dance.
 
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test'
@@ -86,7 +86,7 @@ beforeEach(async () => {
   // getProjectDir is a module-level lodash memoize keyed off cwd; without
   // a manual cache.clear() it returns stale paths derived from a prior
   // suite's CLAUDIN_CONFIG_DIR (e.g. toolResultStorage.test.ts spill dir),
-  // causing EEXIST on append. Mirrors the guard in pure.test.ts.
+  // causing EEXIST on append. Mirrors the guard in sessionStorage.pure.test.ts.
   ;(
     getProjectDir as unknown as { cache: { clear: () => void } }
   ).cache.clear()
@@ -124,7 +124,7 @@ afterAll(() => {
   resetGlobalConfigForTests()
 })
 
-// --- helpers (inline to avoid coupling with pure.test.ts) ---
+// --- helpers (inline to avoid coupling with sessionStorage.pure.test.ts) ---
 
 const TS = '2026-04-02T00:00:00.000Z'
 

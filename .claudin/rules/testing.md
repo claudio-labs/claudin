@@ -459,10 +459,11 @@ only one of eleven startup migrations never wired into `lifecycle.ts`. Treat a
 knip file finding as a question, not a verdict — "nothing imports this" and
 "this should not exist" are different claims.
 
-The production gate needs four `ignore` entries it would otherwise drown in:
-`**/__testutils__/**`, `**/__fixtures__/**`, `**/__test-helpers__/**` and
-`src/stubs/test-preload.ts` are test infrastructure with no production
-importer, and 22 of the run's 24 findings were exactly those. The fifth,
+The production gate needs three `ignore` entries it would otherwise drown in:
+`**/__testutils__/**`, `**/__fixtures__/**` and `src/stubs/test-preload.ts`
+are test infrastructure with no production importer, and 22 of the run's 24
+findings were exactly those (a second harness name, `__test-helpers__`, had
+its own entry until the 2026-12 round renamed both to `__testutils__`). The fourth,
 `src/shared/types/typeAssertions.ts`, is a **permanent** false positive —
 `Equal`/`Expect` exist only for the `*.types.test.ts` files (see above), so it
 is ignored by name rather than re-litigated each round. With those, the gate

@@ -5,7 +5,7 @@
 // missing name breaks builds; an unintended new name leaks internals.
 //
 // To update intentionally: `bun test --update-snapshots
-// src/sessions/__tests__/barrelExports.test.ts`, then explain
+// src/sessions/barrelExports.test.ts`, then explain
 // the diff in the PR.
 
 import { describe, expect, test } from 'bun:test'

@@ -3,7 +3,7 @@
     "src/tools/WaitForTool/WaitForTool.test.ts",
     "src/tools/MonitorTool/MonitorTool.test.ts",
     "src/tools/RunTestsTool/RunTestsTool.test.ts",
-    "src/sessions/__tests__/pure.test.ts",
+    "src/sessions/sessionStorage.pure.test.ts",
     "src/tools/devToolsDeferred.test.ts"
   ],
   "source": "src/tools/WaitForTool/WaitForTool.ts",

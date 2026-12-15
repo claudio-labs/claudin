@@ -6,7 +6,7 @@
     "src/agent/cache/imageFrontier.invariant.test.ts",
     "src/providers/cache/promptCacheBreakDetection.test.ts",
     "src/providers/cache/cacheMetrics.test.ts",
-    "src/providers/shims/claude/__tests__/heldMarker.test.ts",
+    "src/providers/shims/claude/heldMarker.test.ts",
     "src/agent/repl/resumeSession.test.ts",
     "src/sessions/resumePrefixDeterminism.test.ts",
     "src/sessions/sessionRestore.clipState.test.ts"

@@ -30,7 +30,7 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..', '..')
 // Empty stand-in config dir for the spawned bundle (see dump() below).
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'claudin-snapshot-'))
 afterAll(() => rmSync(DATA_DIR, { recursive: true, force: true }))

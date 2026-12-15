@@ -17,7 +17,7 @@ import {
 import {
   assistantWithClearing,
   userWithToolResult,
-} from 'src/tools/FileReadTool/__test-helpers__/contextManagementFixtures.js'
+} from 'src/tools/FileReadTool/__testutils__/contextManagementFixtures.js'
 import {
   FileReadTool,
   STAND_DOWN_STRIKES,

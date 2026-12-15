@@ -8,7 +8,7 @@ import type { Message } from 'src/shared/types/message.js'
 // recorded slice by uuid — reference equality misses, because query.ts
 // yields a backfilled CLONE of each assistant message while tombstoning the
 // original object. (The disk half of the tombstone is covered by
-// sessionStorage/__tests__/project.test.ts "wins over a pending queued
+// src/sessions/sessionStorage.project.test.ts "wins over a pending queued
 // insert".)
 
 function msg(uuid: string): Message {

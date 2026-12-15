@@ -2,7 +2,7 @@
   "test": [
     "src/providers/shims/claude/streaming.cover.test.ts",
     "src/providers/shims/claude/streaming.failures.cover.test.ts",
-    "src/providers/shims/claude/__tests__/applyMessageDelta.test.ts"
+    "src/providers/shims/claude/applyMessageDelta.test.ts"
   ],
   "source": "src/providers/shims/claude/streaming.ts",
   "probes": [

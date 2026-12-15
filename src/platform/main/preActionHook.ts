@@ -3,7 +3,7 @@
 // Runs initialization only when executing a command, not when displaying help.
 // All profileCheckpoint(...) calls remain in this module because they fire
 // inside the hook callback, which is the original logical callsite. The
-// snapshot test in src/platform/main/__tests__/bootSnapshot.test.ts scans this file.
+// snapshot test in src/platform/main/bootSnapshot.test.ts scans this file.
 
 import type { Command as CommanderCommand } from '@commander-js/extra-typings';
 

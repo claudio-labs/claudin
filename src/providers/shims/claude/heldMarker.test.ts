@@ -53,7 +53,7 @@ describe('heldMarker', () => {
   // streaming.ts builds the request inside queryModel, which no unit test
   // drives; the two facts it hands the detector are pinned on its source.
   test('streaming.ts reports the held marker and the input the response billed', () => {
-    const source = readFileSync(`${import.meta.dir}/../streaming.ts`, 'utf8')
+    const source = readFileSync(`${import.meta.dir}/streaming.ts`, 'utf8')
     expect(source).toContain('markerCap: heldMarker(renderedMessages, clipFrontier)')
     expect(source).toContain('usage.input_tokens,')
   })

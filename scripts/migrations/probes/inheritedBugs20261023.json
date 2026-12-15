@@ -22,7 +22,7 @@
     "src/mcp/client/fetchCapabilities.pagination.test.ts",
     "src/mcp/serverLookup.test.ts",
     "src/plugins/marketplaceHelpers.test.ts",
-    "src/sessions/__tests__/hydrateRemoteSession.test.ts"
+    "src/sessions/persistence/hydrateRemoteSession.test.ts"
   ],
   "source": "src/providers/transport/client.ts",
   "probes": [

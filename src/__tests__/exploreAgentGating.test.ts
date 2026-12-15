@@ -1,10 +1,6 @@
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'fs'
 import { join, relative } from 'path'
-import { getBuiltInAgents } from 'src/tools/AgentTool/builtInAgents.js'
-import { EXPLORE_AGENT_TYPE } from 'src/tools/AgentTool/built-in/exploreAgent.js'
-import { formatAgentLine, getPrompt } from 'src/tools/AgentTool/prompt.js'
-import { getEnterPlanModeToolPrompt } from 'src/tools/EnterPlanModeTool/prompt.js'
 
 // The built-in `Explore` sub-agent was removed on 2026-08-18 and came back on
 // 2026-09-25, on by default (CLAUDIN_EXPLORE_AGENT=0 turns it off). The
@@ -17,7 +13,8 @@ import { getEnterPlanModeToolPrompt } from 'src/tools/EnterPlanModeTool/prompt.j
 //  - every source file that names the agent type is on the list below, so a
 //    new mention has to be read for its gate before it is added here;
 //  - the prompts that do name it render without it when the gate is off and
-//    with it when the gate is on.
+//    with it when the gate is on (src/tools/AgentTool/exploreAgentGate.test.ts,
+//    beside the code that renders them).
 //
 // The gate is a runtime env, not `feature()`, which is what lets this assert on
 // rendered text: `feature()` reads false outside a build.
@@ -83,32 +80,4 @@ test('Explore does not ride a build flag', () => {
   expect(build).not.toContain('BUILTIN_EXPLORE_PLAN_AGENTS')
   expect(build).not.toMatch(/BUILTIN_EXPLORE/)
   expect(build).toContain('BUILTIN_PLAN_AGENT: true')
-})
-
-describe('what the model is told, with the gate in each state', () => {
-  const saved = process.env.CLAUDIN_EXPLORE_AGENT
-  beforeEach(() => {
-    delete process.env.CLAUDIN_EXPLORE_AGENT
-  })
-  afterAll(() => {
-    if (saved === undefined) delete process.env.CLAUDIN_EXPLORE_AGENT
-    else process.env.CLAUDIN_EXPLORE_AGENT = saved
-  })
-
-  test('gate off (=0): not registered, not listed, not named', async () => {
-    process.env.CLAUDIN_EXPLORE_AGENT = '0'
-    const agents = getBuiltInAgents()
-    expect(agents.map(a => a.agentType)).not.toContain(EXPLORE_AGENT_TYPE)
-    expect(agents.map(formatAgentLine).join('\n')).not.toContain('Explore')
-    expect(await getPrompt(agents)).not.toContain('Explore')
-    expect(getEnterPlanModeToolPrompt()).not.toContain('Explore')
-  })
-
-  test('gate on (the default): registered, listed, and named where a search is delegated', async () => {
-    const agents = getBuiltInAgents()
-    expect(agents.map(a => a.agentType)).toContain(EXPLORE_AGENT_TYPE)
-    expect(agents.map(formatAgentLine).join('\n')).toContain(`- ${EXPLORE_AGENT_TYPE}: `)
-    expect(await getPrompt(agents)).toContain('To search this codebase, use `Explore`')
-    expect(getEnterPlanModeToolPrompt()).toContain('with the `Explore` agent')
-  })
 })

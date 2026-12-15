@@ -5,7 +5,7 @@
 // supports: record session A → switch to B → record B → load A from disk →
 // continue recording A → verify A's JSONL is intact.
 //
-// Setup mirrors project.test.ts so the persistence boot-state is identical.
+// Setup mirrors sessionStorage.project.test.ts so the persistence boot-state is identical.
 
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -59,7 +59,7 @@ beforeEach(async () => {
   resetStateForTests()
   resetProjectForTesting()
   resetProjectFlushStateForTesting()
-  // See pure.test.ts: clear the lodash memoize on getProjectDir so a prior
+  // See sessionStorage.pure.test.ts: clear the lodash memoize on getProjectDir so a prior
   // suite's CLAUDIN_CONFIG_DIR doesn't leak into this run via the cwd key.
   ;(
     getProjectDir as unknown as { cache: { clear: () => void } }
@@ -235,7 +235,7 @@ test.skip('resume round-trip: switch A→B→A preserves JSONL integrity and cha
   expect(msgUuids).toEqual([a1, a2, a3])
 
   // === Stable-stub invariant: no <persisted-output> blobs should be rehydrated as raw toolUseResult ===
-  // (Covered byte-perfect by Wave 0 project.test.ts block #16 + pure.test.ts block #7 —
+  // (Covered byte-perfect by Wave 0 sessionStorage.project.test.ts block #16 + sessionStorage.pure.test.ts block #7 —
   // this assert is the cross-session smoke confirmation that the resume path does not
   // re-allocate a stripped blob into the message map.)
   for (const m of loaded.messages.values()) {

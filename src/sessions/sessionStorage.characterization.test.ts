@@ -57,7 +57,7 @@ beforeEach(async () => {
   resetStateForTests()
   resetProjectForTesting()
   resetProjectFlushStateForTesting()
-  // See pure.test.ts: clear the lodash memoize on getProjectDir so a prior
+  // See sessionStorage.pure.test.ts: clear the lodash memoize on getProjectDir so a prior
   // suite's CLAUDIN_CONFIG_DIR doesn't leak into this run via the cwd key.
   ;(
     getProjectDir as unknown as { cache: { clear: () => void } }

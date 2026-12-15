@@ -17,7 +17,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 const COMMANDS_SOURCE = join(REPO_ROOT, 'src', 'commands', 'commands.ts')
 const BUILD_SOURCE = join(REPO_ROOT, 'scripts', 'build', 'build.ts')
 

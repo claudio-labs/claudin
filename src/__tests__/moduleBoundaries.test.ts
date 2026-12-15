@@ -167,3 +167,48 @@ test('no slice root holds a bucket file', () => {
   }
   expect(buckets).toEqual([])
 })
+
+// A tool lives in `src/tools/<Name>/` beside the file that builds it
+// (`<Name>Tool.ts(x)`; search-strategy.md, "Adding a new tool"). A directory
+// there with no tool reads as one to anyone browsing the slice and is not:
+// `REPLTool/` held a lookup table for the collapsed read/search view, and
+// `SleepTool/` the name of a tool this fork never registered. The three below
+// hold no tool on purpose.
+const TOOLS_ROOT = join(SRC_ROOT, 'tools')
+const NOT_A_TOOL = new Set([
+  'shared', // what several tools share (outputFilter, codeOutline, …)
+  'constants', // tool names and limits read across the tree
+  'AgentWorkflow', // the workflow engine; its three tools sit in subdirectories
+])
+const TOOL_FILE = /^\w+Tool\.tsx?$/
+
+test('every directory under src/tools/ holds a tool', () => {
+  const notTools = readdirSync(TOOLS_ROOT, { withFileTypes: true })
+    .filter(e => e.isDirectory() && !e.name.startsWith('__') && !NOT_A_TOOL.has(e.name))
+    .filter(e => !readdirSync(join(TOOLS_ROOT, e.name)).some(f => TOOL_FILE.test(f)))
+    .map(e => `src/tools/${e.name}`)
+  expect(notTools).toEqual([])
+})
+
+/** Every directory under `dir` named `name`, repo-relative. */
+function dirsNamed(name: string, dir: string = SRC_ROOT, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const full = join(dir, entry.name)
+    if (entry.name === name) out.push(relative(REPO_ROOT, full))
+    dirsNamed(name, full, out)
+  }
+  return out
+}
+
+// A test sits beside the module it pins and its harness in the slice's
+// `__testutils__/` (AGENTS.md). `src/__tests__/` is the one directory for
+// invariants that span the tree: a `__tests__/` inside a slice parts a module
+// from its spec, and seven had appeared, with a second harness name,
+// `__test-helpers__`, beside the documented one.
+test('tests are colocated and harnesses live in __testutils__', () => {
+  expect({
+    nestedTestDirs: dirsNamed('__tests__').filter(d => d !== join('src', '__tests__')),
+    testHelperDirs: dirsNamed('__test-helpers__'),
+  }).toEqual({ nestedTestDirs: [], testHelperDirs: [] })
+})

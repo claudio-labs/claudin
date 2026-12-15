@@ -6,7 +6,7 @@
  * (which cannot see sub-agents). Without it, `-p --resume` reported only the
  * resumed process's spend as `total_cost_usd`.
  *
- * Setup mirrors src/sessions/__tests__/project.test.ts: persistence opted
+ * Setup mirrors src/sessions/sessionStorage.project.test.ts: persistence opted
  * in, CLAUDIN_CONFIG_DIR and the session's project dir on a temp dir, and
  * every process-global this touches put back in afterAll.
  */

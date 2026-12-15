@@ -23,7 +23,7 @@ import { join } from 'node:path'
 import { zodToJsonSchema } from 'src/shared/data/zodToJsonSchema.js'
 import { getAllBaseTools } from 'src/tools/tools.js'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 const TOOLS_SOURCE = join(REPO_ROOT, 'src', 'tools', 'tools.ts')
 
 /**

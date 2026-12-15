@@ -1,7 +1,7 @@
 {
   "test": [
     "src/agent/prompts/promptIdentity.test.ts",
-    "src/agent/prompts/__tests__/promptFeatureCoverage.test.ts",
+    "src/agent/prompts/promptFeatureCoverage.test.ts",
     "src/providers/transport/api.test.ts",
     "src/tools/BashTool/prompt.test.ts"
   ],

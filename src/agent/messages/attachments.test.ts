@@ -10,7 +10,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { normalizeAttachmentForAPI } from 'src/agent/messages/messages.js'
 import { resetGlobalConfigForTests } from 'src/platform/config/config.js'
-import { normalizeForSnapshot } from 'src/agent/messages/__test-helpers__/snapshot.js'
+import { normalizeForSnapshot } from 'src/agent/messages/__testutils__/snapshot.js'
 import { TEAM_MEMORY_TRUST_NOTE } from 'src/memory/instructions/claudemd/memoryBlock.js'
 
 afterAll(() => {

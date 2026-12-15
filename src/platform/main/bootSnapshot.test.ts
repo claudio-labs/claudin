@@ -14,11 +14,13 @@ import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DISPATCH_TABLE, type SubcommandSpec } from 'src/platform/main/__tests__/dispatchTable.js'
+import { DISPATCH_TABLE, type SubcommandSpec } from 'src/platform/main/__testutils__/dispatchTable.js'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..', '..')
 const BIN = join(REPO_ROOT, 'bin', 'claudin')
 const SNAPSHOT_DIR = join(__dirname, '__snapshots__')
+// Os testes moram ao lado do código desde que saíram de __tests__/.
+const TEST_FILE_RE = /\.test\.tsx?$/
 
 function runHelp(args: readonly string[]): string {
   const res = spawnSync(BIN, [...args, '--help'], {
@@ -93,12 +95,12 @@ describe('main.tsx — boot characterization (Fase 0)', () => {
     // sem atualizar o snapshot.
     //
     // O scanner varre TODOS os .ts/.tsx em src/platform/main/** + src/platform/main.tsx
-    // (exceto __tests__/), evitando o regresso do "scanner hardcoded
-    // perde arquivo novo".
+    // (exceto os testes, __testutils__/ e __snapshots__/), evitando o
+    // regresso do "scanner hardcoded perde arquivo novo".
     const files: string[] = [join(REPO_ROOT, 'src/platform/main.tsx')]
     const glob = new Glob('src/platform/main/**/*.{ts,tsx}')
     for (const rel of glob.scanSync({ cwd: REPO_ROOT })) {
-      if (rel.includes('__tests__') || rel.includes('__snapshots__')) continue
+      if (TEST_FILE_RE.test(rel) || rel.includes('__testutils__') || rel.includes('__snapshots__')) continue
       files.push(join(REPO_ROOT, rel))
     }
     const re = /profileCheckpoint\('([^']+)'\)/g

@@ -29,7 +29,7 @@ import { coveredSegments } from 'src/tools/shared/readBeforeEditMessages.js'
 function shows(entry: FileState, text: string): boolean {
   return coveredSegments(entry).some(segment => segment.lines.join('\n').includes(text))
 }
-import { userWithToolResult } from 'src/tools/FileReadTool/__test-helpers__/contextManagementFixtures.js'
+import { userWithToolResult } from 'src/tools/FileReadTool/__testutils__/contextManagementFixtures.js'
 import {
   fixtureDir,
   makeContext,

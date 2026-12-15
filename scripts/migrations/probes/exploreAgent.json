@@ -12,7 +12,8 @@
     "src/providers/model/agent.test.ts",
     "src/agent/query/turnModel.test.ts",
     "src/tools/AgentTool/built-in/webResearcherAgent.test.ts",
-    "src/__tests__/exploreAgentGating.test.ts"
+    "src/__tests__/exploreAgentGating.test.ts",
+    "src/tools/AgentTool/exploreAgentGate.test.ts"
   ],
   "source": "src/tools/AgentTool/builtInAgents.ts",
   "probes": [

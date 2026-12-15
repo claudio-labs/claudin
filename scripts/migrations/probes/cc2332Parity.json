@@ -5,7 +5,7 @@
     "src/shared/text/displayTags.test.ts",
     "src/agent/handlePromptSubmit.test.ts",
     "src/agent/prompts/prompts.test.ts",
-    "src/tools/__tests__/registry.characterization.test.ts",
+    "src/tools/tools.characterization.test.ts",
     "src/tools/TaskOutputTool/TaskOutputTool.test.ts",
     "src/tools/ToolSearchTool/ToolSearchTool.test.ts",
     "src/agent/tasks/cronTasks.test.ts",

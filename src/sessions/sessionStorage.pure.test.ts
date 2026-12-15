@@ -5,8 +5,8 @@
 // submodules. No production code is modified by this file.
 //
 // Scope is intentionally narrow — Project-backed tests (record*, flush,
-// session metadata) live in characterization.test.ts and the upcoming
-// project.test.ts. Everything here is callable without bootstrap state
+// session metadata) live in sessionStorage.characterization.test.ts and the upcoming
+// sessionStorage.project.test.ts. Everything here is callable without bootstrap state
 // except #2 (paths), which uses switchSession() to materialize a sessionId.
 
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test'

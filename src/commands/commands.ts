@@ -80,7 +80,7 @@ const agentWorkflowsCmd = feature('AGENT_WORKFLOWS')
 // conditional spread injected a bare arrow function where a Command object
 // belongs and the command list grew an entry named `noop`. /fork and /subtask
 // now exist here and gate themselves in isEnabled (isForkCommandEnabled).
-// `src/commands/__tests__/registry.characterization.test.ts` fails if the
+// `src/commands/commands.characterization.test.ts` fails if the
 // shape comes back, here or anywhere else in this table.
 const buddy = isBuddyEnabled()
   ? (

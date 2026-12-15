@@ -320,7 +320,7 @@ describe('prompt feature coverage — v2 tools and reminders', () => {
     for (const family of ['default', 'openai-reasoning', 'gemini', 'kimi', 'glm', 'codex'] as const) {
       expect(isV2PromptFamily(family)).toBe(false)
     }
-    const src = readFileSync(new URL('../toolPromptTier.ts', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('./toolPromptTier.ts', import.meta.url), 'utf8')
     for (const fn of ['isCompactToolPromptsEnabled', 'isLeanRemindersEnabled']) {
       const start = src.indexOf(`export function ${fn}(`)
       const body = src.slice(start, src.indexOf('\n}\n', start))
@@ -334,7 +334,7 @@ describe('prompt feature coverage — v2 tools and reminders', () => {
   // built for, not the main loop's; the rendered text is the characterization
   // test's two snapshots.
   test('getSystemPrompt sends the v2 text to the v2 family only', () => {
-    const src = readFileSync(new URL('../prompts.ts', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
     const start = src.indexOf('export async function getSystemPrompt(')
     const body = src.slice(start, src.indexOf('\n}\n', start))
     expect(body).toContain('const lean = isV2PromptFamily(getFamilyForLogging(model))')

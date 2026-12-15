@@ -9,7 +9,7 @@
     "src/commands/harness/harness.test.tsx",
     "src/platform/settings/applySettingsChange.test.ts",
     "src/skills/skillChangeDetector.test.ts",
-    "src/platform/main/__tests__/harnessQuestionWiring.test.ts"
+    "src/platform/main/harnessQuestionWiring.test.ts"
   ],
   "source": "src/platform/foreignConfig/harnesses.ts",
   "probes": [

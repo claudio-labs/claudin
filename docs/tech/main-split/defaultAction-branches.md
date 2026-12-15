@@ -112,8 +112,8 @@ Cada commit:
 bun run typecheck
 bun run build
 bun run smoke
-./bin/claudin --help | diff - src/platform/main/__tests__/__snapshots__/help.txt
-bun test src/platform/main/__tests__/bootSnapshot.test.ts
+./bin/claudin --help | diff - src/platform/main/__snapshots__/help.txt
+bun test src/platform/main/bootSnapshot.test.ts
 ```
 
 ---

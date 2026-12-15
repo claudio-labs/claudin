@@ -3,7 +3,7 @@
     "src/agent/prompts/prompts.test.ts",
     "src/agent/prompts/steeringToggles.test.ts",
     "src/memory/memdir/memoryPrompt.test.ts",
-    "src/agent/prompts/__tests__/promptFeatureCoverage.test.ts"
+    "src/agent/prompts/promptFeatureCoverage.test.ts"
   ],
   "source": "src/agent/prompts/prompts.ts",
   "probes": [

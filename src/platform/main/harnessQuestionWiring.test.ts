@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-const REPO_ROOT = join(import.meta.dir, '..', '..', '..', '..')
+const REPO_ROOT = join(import.meta.dir, '..', '..', '..')
 const read = (relative: string): string => readFileSync(join(REPO_ROOT, relative), 'utf-8')
 const BRANCH = /\bif\s*\(|\s\?\s|&&|\|\|/
 

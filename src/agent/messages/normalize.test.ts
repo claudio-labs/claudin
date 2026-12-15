@@ -26,7 +26,7 @@ import {
   stripSignatureBlocks,
 } from 'src/agent/messages/messages.js'
 import { resetGlobalConfigForTests } from 'src/platform/config/config.js'
-import { normalizeForSnapshot } from 'src/agent/messages/__test-helpers__/snapshot.js'
+import { normalizeForSnapshot } from 'src/agent/messages/__testutils__/snapshot.js'
 
 afterAll(() => {
   resetGlobalConfigForTests()

@@ -97,7 +97,7 @@ do hit the `() => null` stub at runtime. That is not harmless — `FORK_SUBAGENT
 shipped `true` against a `src/commands/fork/` this fork had not received yet (it
 was written here later, with /fork and /subtask). Because the stub's
 `default` is a truthy arrow function, a phantom command named `noop` appeared in
-the slash-command list. `src/commands/__tests__/registry.characterization.test.ts`
+the slash-command list. `src/commands/commands.characterization.test.ts`
 fails if that shape comes back.
 
 The pre-scan in #4 is what keeps the build green over them, and it fires on
