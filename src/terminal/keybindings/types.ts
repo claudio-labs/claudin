@@ -59,6 +59,7 @@ export type KeybindingContextName =
   | 'Footer'
   | 'MessageSelector'
   | 'DiffDialog'
+  | 'Explorer'
   | 'ModelPicker'
   | 'Select'
   | 'Plugin'
@@ -172,6 +173,9 @@ export type KnownKeybindingAction =
   | 'diff:focusSectionUp'
   | 'diff:focusSectionDown'
   | 'diff:revertHunk'
+  // /explorer: move between the file tree and the editor
+  | 'explorer:focusEditor'
+  | 'explorer:focusTree'
   // Model picker actions (internal-only)
   | 'modelPicker:decreaseEffort'
   | 'modelPicker:increaseEffort'

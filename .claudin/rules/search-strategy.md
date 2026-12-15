@@ -132,7 +132,7 @@ src/
 │   ├── theme/ (17)              ← theme.ts keeps getTheme and themeColorToAnsi over themes/,
 │   │                              one module per palette plus types.ts (Theme, THEME_NAMES)
 │   ├── design-system/ (17)      ← shared primitives; logo/ spinner/ image/ theme/ markdown/
-│   ├── keybindings/ (11)        ← keybinding parser, defaultBindings, loadUserBindings, match
+│   ├── keybindings/ (15)        ← keybinding parser, defaultBindings, loadUserBindings, match
 │   ├── contexts/ (9) state/ (8) ← React context providers + AppState store (getState/selectors).
 │   │                              TUI state only — system-prompt context is agent/context.ts
 │   ├── render/ (15)             ← fullscreen, render cadence, fpsTracker, streamJsonStdoutGuard

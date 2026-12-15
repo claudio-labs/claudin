@@ -4,7 +4,6 @@ import {
 } from 'src/commands/terminalSetup/terminalSetup.js'
 import type { Key } from 'src/terminal/ink.js'
 import { getGlobalConfig } from 'src/platform/config/config.js'
-import { env } from 'src/shared/env.js'
 /**
  * Helper function to check if vim mode is currently enabled
  * @returns boolean indicating if vim mode is active
@@ -15,10 +14,9 @@ export function isVimModeEnabled(): boolean {
 }
 
 export function getNewlineInstructions(): string {
-  // Apple Terminal on macOS uses native modifier key detection for Shift+Enter
-  if (env.terminal === 'Apple_Terminal' && process.platform === 'darwin') {
-    return 'shift + ⏎ for newline'
-  }
+  // No Shift+Enter line for Apple Terminal: telling Shift+Enter from Enter
+  // there takes the native modifier addon, which this build does not ship
+  // (input/modifiers.ts), so Shift+Enter submits.
 
   // For iTerm2 and VSCode, show Shift+Enter instructions if installed
   if (isShiftEnterKeyBindingInstalled()) {

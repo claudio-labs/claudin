@@ -15,6 +15,7 @@ import { type TurnDiff, useTurnDiffs } from 'src/vcs/diff/hooks/useTurnDiffs.js'
 import { useWorkspaceDiff } from 'src/vcs/diff/hooks/useWorkspaceDiff.js'
 import { Box, type DOMElement, Text, useInput, useTheme } from 'src/terminal/ink.js'
 import { useKeybinding, useKeybindings } from 'src/terminal/keybindings/useKeybinding.js'
+import { focusKeyHint } from 'src/terminal/keybindings/focusKeyHint.js'
 import { type AppState, useAppState } from 'src/terminal/state/AppState.js'
 import {
   getAheadBehind,
@@ -1132,7 +1133,7 @@ export function DiffDialog({
       'diff:revertHunk': () => {
         if (activeTab !== 'local') return false
         if (focus !== 'content') {
-          setRevertNotice('x reverts a hunk in the diff: ctrl+↓ to move into it')
+          setRevertNotice(`x reverts a hunk in the diff: ${focusKeyHint('↓')} to move into it`)
           return
         }
         if (visualAnchor !== null) {
@@ -1252,7 +1253,7 @@ export function DiffDialog({
   // closing key is appended last so it never gets dropped.
   const hintParts: string[] =
     !hasFocus
-      ? ['ctrl+→ panel', 'type to chat']
+      ? [`${focusKeyHint('→')} panel`, 'type to chat']
       : visualAnchor !== null
         ? ['↑/↓ extend', 'Enter send to prompt', 'v/Esc cancel']
         : activeTab === 'log'
@@ -1276,8 +1277,8 @@ export function DiffDialog({
                 ...(canSelectLines ? ['v select'] : []),
                 ...(currentSource.type === 'working' ? ['x revert hunk'] : []),
                 ...(canSelectLines ? ['drag to attach'] : []),
-                'ctrl+↑ files',
-                ...(sidePanel ? ['ctrl+← chat'] : []),
+                `${focusKeyHint('↑')} files`,
+                ...(sidePanel ? [`${focusKeyHint('←')} chat`] : []),
                 'Enter expand gap',
                 'u/d page',
                 'a expand all',
@@ -1285,9 +1286,9 @@ export function DiffDialog({
             : [
                 'Tab tabs',
                 '↑/↓ move',
-                'ctrl+↓ diff',
+                `${focusKeyHint('↓')} diff`,
                 ...(canSelectLines ? ['drag to attach'] : []),
-                ...(sidePanel ? ['ctrl+← chat'] : []),
+                ...(sidePanel ? [`${focusKeyHint('←')} chat`] : []),
                 '[ ] source',
                 '←/→ folder',
                 'u/d page',

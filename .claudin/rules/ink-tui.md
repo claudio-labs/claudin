@@ -10,6 +10,9 @@ paths:
   - "src/**/ui/**"
   - "src/terminal/design-system/**"
   - "src/terminal/prompt-input/**"
+  # §15: key bindings and the dialogs that own chords.
+  - "src/terminal/keybindings/**"
+  - "src/terminal/explorer/**"
   # §12: what a command hands onDone renders as markdown.
   - "src/commands/**"
 ---
@@ -325,3 +328,22 @@ fix the right one.
   `useLayoutEffect`, as `use-input.ts` now does. To pin it, send the event from a
   later sibling's layout effect, which runs inside the gap
   (`use-input.test.tsx`). A stress run alone does not prove the fix.
+
+## 15. A binding has to reach a Mac, and a chord has to reach its dialog
+
+- macOS takes ctrl+←/→/↑/↓ for Spaces and Mission Control by default, so the
+  terminal never sees them. Option types a character (π for option+p) unless the
+  terminal sends it as Meta.
+  - A focus key bound to a ctrl+arrow needs a `ctrl+x <arrow>` chord beside it
+    (`defaultBindings.ts`).
+  - Its hint goes through `focusKeyHint`, which names the chord on macOS.
+  - A hint that shows a binding goes through `getBindingDisplayText`, which
+    calls the alt/meta modifier `option` on macOS.
+- A dialog's raw `useInput` never sees ctrl+x.
+  - `useCancelRequest` keeps `Chat` handlers registered under every dialog, so
+    the `ChordInterceptor` takes ctrl+x as the start of a Chat chord. The second
+    key then resolves against the Chat bindings: → became `chat:focusPanel` in
+    /explorer.
+  - A chord that a dialog owns has to be a registry action. Its context block
+    must come after Chat, because the later block wins a tie
+    (`explorer:focusEditor`, 2026-12-15).

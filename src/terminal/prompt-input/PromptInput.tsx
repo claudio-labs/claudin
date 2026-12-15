@@ -20,7 +20,7 @@ import { companionReservedColumns } from 'src/terminal/buddy/CompanionSprite.js'
 import { isBuddyEnabled } from 'src/terminal/buddy/feature.js';
 import { findBuddyTriggerPositions, useBuddyNotification } from 'src/terminal/buddy/useBuddyNotification.js';
 import { FastModePicker } from 'src/commands/fast/fast.js';
-import { getNativeCSIuTerminalDisplayName } from 'src/commands/terminalSetup/terminalSetup.js';
+import { optionAsMetaHint } from 'src/commands/terminalSetup/terminalSetup.js';
 import { type Command, hasCommand } from 'src/commands/commands.js';
 import { useIsModalOverlayActive } from 'src/terminal/contexts/overlayContext.js';
 import { useSidePanel } from 'src/terminal/contexts/sidePanelContext.js';
@@ -2032,14 +2032,9 @@ function PromptInput({
     // Detect failed Alt shortcuts on macOS (Option key produces special characters)
     if (getPlatform() === 'macos' && isMacosOptionChar(char)) {
       const shortcut = MACOS_OPTION_SPECIAL_CHARS[char];
-      const terminalName = getNativeCSIuTerminalDisplayName();
-      const jsx = terminalName ? <Text dimColor>
-          To enable {shortcut}, set <Text bold>Option as Meta</Text> in{' '}
-          {terminalName} preferences (⌘,)
-        </Text> : <Text dimColor>To enable {shortcut}, run /terminal-setup</Text>;
       addNotification({
         key: 'option-meta-hint',
-        jsx,
+        jsx: <Text dimColor>To enable {shortcut}, {optionAsMetaHint()}</Text>,
         priority: 'immediate',
         timeoutMs: 5000
       });

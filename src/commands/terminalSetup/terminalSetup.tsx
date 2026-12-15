@@ -18,6 +18,7 @@ import { execFileNoThrow } from 'src/shared/proc/execFileNoThrow.js';
 import { addItemToJSONCArray, safeParseJSONC } from 'src/shared/data/json.js';
 import { logError } from 'src/shared/log.js';
 import { getPlatform } from 'src/shared/proc/platform.js';
+import { supportsExtendedKeys } from 'src/terminal/ink/terminal.js';
 import { jsonParse, jsonStringify } from 'src/platform/slowOperations.js';
 const EOL = '\n';
 
@@ -43,11 +44,34 @@ function isVSCodeRemoteSSH(): boolean {
   // is active, and PATH is a fallback. Omit path separator for Windows compatibility.
   return askpassMain.includes('.vscode-server') || askpassMain.includes('.cursor-server') || askpassMain.includes('.windsurf-server') || path.includes('.vscode-server') || path.includes('.cursor-server') || path.includes('.windsurf-server');
 }
-export function getNativeCSIuTerminalDisplayName(): string | null {
+function getNativeCSIuTerminalDisplayName(): string | null {
   if (!env.terminal || !(env.terminal in NATIVE_CSIU_TERMINALS)) {
     return null;
   }
   return NATIVE_CSIU_TERMINALS[env.terminal] ?? null;
+}
+
+/**
+ * How to make Option send Meta in the current terminal, for a macOS user
+ * whose Option shortcut typed a character instead (π for option+p).
+ */
+export function optionAsMetaHint(): string {
+  switch (env.terminal) {
+    case 'ghostty':
+      return 'add macos-option-as-alt = true to the Ghostty config';
+    case 'kitty':
+      return 'add macos_option_as_alt yes to kitty.conf';
+    case 'iTerm.app':
+      return 'set Left Option key to Esc+ in iTerm2 › Settings › Profiles › Keys';
+    case 'vscode':
+    case 'cursor':
+    case 'windsurf':
+      return 'set "terminal.integrated.macOptionIsMeta": true in settings';
+    case 'Apple_Terminal':
+      return 'run /terminal-setup';
+  }
+  const terminalName = getNativeCSIuTerminalDisplayName();
+  return terminalName ? `set Option as Meta in ${terminalName} settings` : "set your terminal's Option key to send Esc+ (Meta)";
 }
 
 /**
@@ -136,10 +160,14 @@ export function markBackslashReturnUsed(): void {
 }
 export async function call(onDone: LocalJSXCommandOnDone, context: ToolUseContext & LocalJSXCommandContext, _args: string): Promise<null> {
   if (env.terminal && env.terminal in NATIVE_CSIU_TERMINALS) {
-    const message = `Shift+Enter is natively supported in ${NATIVE_CSIU_TERMINALS[env.terminal]}.
+    const terminalName = NATIVE_CSIU_TERMINALS[env.terminal];
+    // These terminals can report Shift+Enter, but only with extended key
+    // reporting, which Claudin leaves off unless asked (supportsExtendedKeys).
+    const newline = supportsExtendedKeys() ? `Shift+Enter is natively supported in ${terminalName}.
 
-No configuration needed. Just use Shift+Enter to add newlines.`;
-    onDone(message);
+No configuration needed. Just use Shift+Enter to add newlines.` : `Shift+Enter in ${terminalName} needs extended key reporting, which Claudin leaves off by default: some terminals stop delivering typed text once it is on. Set CLAUDIN_ENABLE_EXTENDED_KEYS=1 in your shell profile to turn it on. Until then, use backslash (\\) + return for a newline.`;
+    const option = getPlatform() === 'macos' ? `\n\nOption shortcuts (option+p, option+t, option+o): ${optionAsMetaHint()}.` : '';
+    onDone(newline + option);
     return null;
   }
 
@@ -170,7 +198,7 @@ ${platformTerminals}   • IDE: VSCode, Cursor, Windsurf, Zed
    • Other: Alacritty
 3. Return to tmux/screen - settings will persist
 
-${chalk.dim('Note: iTerm2, WezTerm, Ghostty, Kitty, and Warp support Shift+Enter natively.')}`;
+${chalk.dim('Note: iTerm2, WezTerm, Ghostty, Kitty, and Warp support Shift+Enter natively once CLAUDIN_ENABLE_EXTENDED_KEYS=1 is set.')}`;
     onDone(message);
     return null;
   }

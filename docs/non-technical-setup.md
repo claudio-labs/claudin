@@ -25,7 +25,7 @@ Pick whichever you have access to. For most first-time users, Anthropic or OpenA
 
 You need:
 
-1. Node.js 20 or newer installed
+1. Node.js 22.19 or newer installed
 2. A terminal window
 3. An API key or login from your provider, unless you are using a local model like Ollama
 
