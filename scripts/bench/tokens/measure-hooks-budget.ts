@@ -43,7 +43,7 @@ if (typeof (globalThis as { MACRO?: unknown }).MACRO === 'undefined') {
 import {
   getBytesPerTokenForModel,
   roughTokenCountEstimation,
-} from '../../../src/shared/tokenEstimation.js'
+} from '../../../src/agent/context/tokenEstimation.js'
 import { enableConfigs } from '../../../src/platform/config/config.js'
 import { wrapInSystemReminder } from '../../../src/agent/messages/messages.js'
 

@@ -27,12 +27,14 @@
     {
       "name": "validateInput: a rejection is ignored",
       "find": "  if (isValidCall?.result === false) {\n",
-      "replace": "  if (false) {\n"
+      "replace": "  if (false) {\n",
+      "source": "src/agent/tools/toolCallPrep.ts"
     },
     {
       "name": "schema hint: the hint is not appended to the validation error",
       "find": "    if (schemaHint) {\n",
-      "replace": "    if (false) {\n"
+      "replace": "    if (false) {\n",
+      "source": "src/agent/tools/toolCallPrep.ts"
     },
     {
       "name": "outer catch: an abort counts toward the repeated-failure streak",
@@ -57,7 +59,8 @@
     {
       "name": "hook units: a failure reuses the units of the input before the hooks",
       "find": "  const failedUnits = hookUnits && (tool.hookUnits?.(callInput) ?? hookUnits)\n",
-      "replace": "  const failedUnits = hookUnits\n"
+      "replace": "  const failedUnits = hookUnits\n",
+      "source": "src/agent/tools/toolErrorPath.ts"
     },
     {
       "name": "PermissionRequest: every hook verdict is recorded as an allow",
@@ -87,7 +90,8 @@
     {
       "name": "advice: a block-content result loses its note",
       "find": "    return { ...block, content: [...block.content, { type: 'text', text: note.trimStart() }] }\n",
-      "replace": "    return block\n"
+      "replace": "    return block\n",
+      "source": "src/agent/tools/toolHints.ts"
     },
     {
       "name": "mcp: the result after the PostToolUse hooks is never added",
@@ -96,8 +100,9 @@
     },
     {
       "name": "mcp auth: a server that is not connected is marked too",
-      "find": "        if (!existingClient || existingClient.type !== 'connected') {\n",
-      "replace": "        if (!existingClient) {\n"
+      "find": "      if (!existingClient || existingClient.type !== 'connected') {\n",
+      "replace": "      if (!existingClient) {\n",
+      "source": "src/agent/tools/toolErrorPath.ts"
     }
   ]
 }

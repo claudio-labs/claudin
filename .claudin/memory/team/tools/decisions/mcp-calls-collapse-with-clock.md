@@ -6,6 +6,7 @@ scope: agent/tools (collapsed read/search group), tools/MCPTool
 impact: functional
 paths:
   - "src/agent/tools/collapseReadSearch.ts"
+  - "src/agent/tools/collapseReadSearch/**"
   - "src/tools/MCPTool/McpElapsedTime.tsx"
   - "src/tools/MCPTool/callLabel.ts"
 ---

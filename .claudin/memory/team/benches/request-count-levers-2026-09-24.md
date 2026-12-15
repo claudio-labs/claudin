@@ -2,7 +2,7 @@
 name: request-count-levers-2026-09-24
 description: "Fewer-requests A/B, four rounds: read-only globs, Patch/Edit `then`, path cap promoted; rest parked"
 type: project
-expires: 2026-11-24
+verified: 2026-12-14
 paths:
   - "src/agent/tools/StreamingToolExecutor.ts"
   - "src/agent/tools/toolOrchestration.ts"
@@ -18,7 +18,7 @@ paths:
 The 2026-09-24/25 work on branches perf/request-count-levers and perf/request-count-round-4 ended with read-only path globs PROMOTED (#249), round 4's Patch/Edit `then` and path-keeping cap PROMOTED 2026-09-25 (#250), and chains, one Patch, one-call commit (N=10, no), Read globs and Grep bodies PARKED off.
 
 **Why:** Context. Once the batch Read tied Claude Code on API calls (17 each, run
-`-231111`, [[cat-read-and-batch-read-ab-2026-09-24]]), the user asked for more
+`-231111`, [[batch-read-default-on]]), the user asked for more
 levers of that kind. One request = one model response, and calls in one response
 already share it, so only merging *sequential* turns saves anything. The session plan
 was local and is since deleted.

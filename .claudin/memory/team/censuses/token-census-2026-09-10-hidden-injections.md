@@ -2,7 +2,6 @@
 name: token-census-2026-09-10-hidden-injections
 description: Transcript census misses rule/CLAUDE.md attachments (~19% of context); fresh agents 43% orientation
 type: project
-expires: 2026-11-09
 ---
 
 Census of Tue 2026-09-09 → Wed 2026-09-10 (`session-census.ts --since=2026-09-09`):
@@ -18,7 +17,7 @@ component after the fixed prefix and the only one that scales with fan-out.
 **How to apply:** for any context attribution, run the residual method (or add it
 to `session-census.ts`) before ranking levers. Reproduce: the scripts were
 throwaway (`/tmp/deep-census.ts`, `/tmp/hidden-all.ts`) — the method is above.
-Related: [[weekly-token-census-2026-09-08]], [[fork-vs-fresh-ab-2026-09-09]].
+Related: [[fork-vs-fresh-ab-2026-09-09]].
 
 **The transcript census under-attributes ~19% of context.** `claude_md_delta` and
 `nested_memory` (AGENTS.md + always-on rules + both MEMORY.md indexes; the

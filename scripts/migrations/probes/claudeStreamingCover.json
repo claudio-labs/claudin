@@ -1,0 +1,403 @@
+{
+  "test": [
+    "src/providers/shims/claude/streaming.cover.test.ts",
+    "src/providers/shims/claude/streaming.failures.cover.test.ts",
+    "src/providers/shims/claude/applyMessageDelta.test.ts"
+  ],
+  "source": "src/providers/shims/claude/streaming.ts",
+  "probes": [
+    {
+      "name": "a non-LSP check stops treating isLsp tools as LSP",
+      "find": "if (!(\"isLsp\" in tool) || !tool.isLsp) {",
+      "replace": "if (true) {",
+      "source": "src/providers/shims/claude/lspDefer.ts"
+    },
+    {
+      "name": "the LSP defer latch is no longer sticky",
+      "find": "if (isLspDeferLatched(tool.name)) {",
+      "replace": "if (false) {",
+      "source": "src/providers/shims/claude/lspDefer.ts"
+    },
+    {
+      "name": "a pending LSP no longer defers",
+      "find": "const defer = status.status === \"pending\" || status.status === \"not-started\";",
+      "replace": "const defer = status.status === \"not-started\";",
+      "source": "src/providers/shims/claude/lspDefer.ts"
+    },
+    {
+      "name": "a deferred LSP tool is never latched",
+      "find": "    latchLspDefer(tool.name);",
+      "replace": "    void tool;",
+      "source": "src/providers/shims/claude/lspDefer.ts"
+    },
+    {
+      "name": "tool search stays on with nothing to defer",
+      "find": "!options.hasPendingMcpServers",
+      "replace": "false"
+    },
+    {
+      "name": "ToolSearch is sent when tool search is off",
+      "find": "(t) => !toolMatchesName(t, TOOL_SEARCH_TOOL_NAME),",
+      "replace": "(t) => true,"
+    },
+    {
+      "name": "discovered-only sends undiscovered deferred tools",
+      "find": "return discoveredToolNames.has(tool.name);",
+      "replace": "return true;"
+    },
+    {
+      "name": "the deferred-tools prepend is never sent",
+      "find": "if (useToolSearch && !isDeferredToolsDeltaActive()) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "an MCP tool is no longer deferred",
+      "find": "useToolSearch && (deferredToolNames.has(t.name) || shouldDeferLspTool(t));",
+      "replace": "useToolSearch && shouldDeferLspTool(t);"
+    },
+    {
+      "name": "the tool-search beta is never added",
+      "find": "if (toolSearchHeader && getAPIProvider() !== \"bedrock\") {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "Bedrock loses the tool-search beta in the body",
+      "find": "...(toolSearchHeader ? [toolSearchHeader] : []),",
+      "replace": "...([]),",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "extra tool schemas are dropped",
+      "find": "let allTools = [...toolSchemas, ...extraToolSchemas];",
+      "replace": "let allTools = [...toolSchemas];"
+    },
+    {
+      "name": "temperature goes out with thinking on",
+      "find": "!hasThinking && !modelRequiresAdaptiveThinking(options.model)",
+      "replace": "!modelRequiresAdaptiveThinking(options.model)",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "the temperature override is ignored",
+      "find": "? (options.temperatureOverride ?? 1)",
+      "replace": "? 1",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "the thinking budget is no longer kept below max_tokens",
+      "find": "thinkingBudget = Math.min(maxOutputTokens - 1, thinkingBudget);",
+      "replace": "thinkingBudget = Math.min(maxOutputTokens, thinkingBudget);",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "an explicit thinking budget no longer wins over /effort",
+      "find": "thinkingConfig.budgetTokens !== undefined",
+      "replace": "false",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "CLAUDIN_DISABLE_THINKING is ignored",
+      "find": "!isEnvTruthy(process.env.CLAUDIN_DISABLE_THINKING);",
+      "replace": "true;",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "maxOutputTokensOverride is ignored",
+      "find": "options.maxOutputTokensOverride ||",
+      "replace": "",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "outputFormat never reaches output_config",
+      "find": "outputConfig.format = options.outputFormat as BetaJSONOutputFormat;",
+      "replace": "void outputConfig;",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "fast mode never sends speed=fast",
+      "find": "speed = \"fast\";",
+      "replace": "speed = undefined;",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "the latched fast-mode header is dropped",
+      "find": "if (fastModeHeaderLatched && !betasParams.includes(FAST_MODE_BETA_HEADER)) {",
+      "replace": "if (false) {",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "a non-agentic query latches thinking-clear",
+      "find": "if (!thinkingClearLatched && isAgenticQuery) {",
+      "replace": "if (!thinkingClearLatched) {"
+    },
+    {
+      "name": "cache-diagnosis goes out on side queries",
+      "find": "useBetas && isAgenticQuery && isAdoptedBetaEnabled(\"cacheDiagnosis\")",
+      "replace": "useBetas && isAdoptedBetaEnabled(\"cacheDiagnosis\")",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "the extended-TTL beta goes out on the 5m tier",
+      "find": "should1hCacheTTL(options.querySource) &&",
+      "replace": "true &&",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "the updates display goes out without its beta",
+      "find": "thinkingDisplay === \"updates\" &&",
+      "replace": "thinkingDisplay === \"never\" &&",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "the Sonnet 1M experiment no longer adds its beta",
+      "find": "if (!betasParams.includes(CONTEXT_1M_BETA_HEADER) && sonnet1mExpLatched) {",
+      "replace": "if (false) {",
+      "source": "src/providers/shims/claude/streamParams.ts"
+    },
+    {
+      "name": "enablePromptCaching=false is ignored",
+      "find": "options.enablePromptCaching ?? getPromptCachingEnabled(options.model);",
+      "replace": "getPromptCachingEnabled(options.model);"
+    },
+    {
+      "name": "effortValue reaches the native wire",
+      "find": "...(includeShimEffortValue && { effortValue: options.effortValue }),",
+      "replace": "...({ effortValue: options.effortValue }),"
+    },
+    {
+      "name": "toolChoice is dropped",
+      "find": "tool_choice: options.toolChoice,",
+      "replace": "tool_choice: undefined,"
+    },
+    {
+      "name": "the cache-annotation dump never runs",
+      "find": "if (process.env.CLAUDIN_DUMP_CACHE_ANNOTATIONS === '1') {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a proxy base URL gets an x-client-request-id",
+      "find": "getAPIProvider() === \"firstParty\" && isFirstPartyAnthropicBaseUrl()",
+      "replace": "getAPIProvider() === \"firstParty\""
+    },
+    {
+      "name": "side queries arm the keep-alive",
+      "find": "if (isCacheKeepAliveEnabled() && isAgenticQuery) {",
+      "replace": "if (isCacheKeepAliveEnabled()) {"
+    },
+    {
+      "name": "an aborted request arms the keep-alive",
+      "find": "if (keepAliveCandidate && !signal.aborted) {",
+      "replace": "if (keepAliveCandidate) {"
+    },
+    {
+      "name": "an agent context records the main request id",
+      "find": "!getAgentContext() &&",
+      "replace": "true &&"
+    },
+    {
+      "name": "the sdk source no longer records the main request id",
+      "find": "options.querySource === \"sdk\")\n  ) {\n    setLastMainRequestId",
+      "replace": "options.querySource === \"never\")\n  ) {\n    setLastMainRequestId"
+    },
+    {
+      "name": "withRetry notices are swallowed",
+      "find": "        yield e.value;",
+      "replace": "        void e.value;"
+    },
+    {
+      "name": "ttftMs is attached to every event",
+      "find": "...(part.type === \"message_start\" ? { ttftMs } : undefined),",
+      "replace": "...({ ttftMs }),"
+    },
+    {
+      "name": "text deltas overwrite instead of appending",
+      "find": "contentBlock.text += delta.text;",
+      "replace": "contentBlock.text = delta.text;"
+    },
+    {
+      "name": "thinking deltas overwrite instead of appending",
+      "find": "contentBlock.thinking += delta.thinking;",
+      "replace": "contentBlock.thinking = delta.thinking;"
+    },
+    {
+      "name": "input_json deltas overwrite instead of appending",
+      "find": "contentBlock.input += delta.partial_json;",
+      "replace": "contentBlock.input = delta.partial_json;"
+    },
+    {
+      "name": "the signature delta is dropped",
+      "find": "contentBlock.signature = delta.signature;",
+      "replace": "contentBlock.signature = \"\";"
+    },
+    {
+      "name": "the text start is no longer blanked",
+      "find": "                  text: \"\",",
+      "replace": "                  text: \"start:\","
+    },
+    {
+      "name": "a thinking block without signature_delta has no signature",
+      "find": "                  signature: \"\",",
+      "replace": "                  signature: undefined as never,"
+    },
+    {
+      "name": "a text_delta on a non-text block is accepted",
+      "find": "if (contentBlock.type !== \"text\") {\n                    throw new Error(\"Content block is not a text block\");",
+      "replace": "if (false) {\n                    throw new Error(\"Content block is not a text block\");"
+    },
+    {
+      "name": "message_delta writes back onto the first message",
+      "find": "newMessages.at(-1),",
+      "replace": "newMessages.at(0),"
+    },
+    {
+      "name": "message_delta usage is not billed",
+      "find": "const costUSDForPart = calculateUSDCost(resolvedModel, usageForSdk);",
+      "replace": "const costUSDForPart = 0;"
+    },
+    {
+      "name": "a refusal yields nothing",
+      "find": "if (refusalMessage) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "max_tokens yields nothing",
+      "find": "if (stopReason === \"max_tokens\") {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a context-window stop yields nothing",
+      "find": "if (stopReason === \"model_context_window_exceeded\") {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "an incomplete stream is accepted",
+      "find": "if (streamEnd.kind === \"incomplete\") {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the watchdog abort is not reported as such",
+      "find": "      if (streamIdleAborted) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "CLAUDIN_ENABLE_STREAM_WATCHDOG=0 is ignored",
+      "find": "const streamWatchdogEnabled = !isEnvDefinedFalsy(",
+      "replace": "const streamWatchdogEnabled = true || !isEnvDefinedFalsy("
+    },
+    {
+      "name": "the idle warning is never logged",
+      "find": "logForDiagnosticsNoPII(\"warn\", \"cli_streaming_idle_warning\");",
+      "replace": "void 0;"
+    },
+    {
+      "name": "the error exit after the watchdog is not recorded",
+      "find": "if (streamIdleAborted && streamWatchdogFiredAt !== null) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a user abort in the stream is reported as a timeout",
+      "find": "        if (signal.aborted) {\n          // This is a real user abort",
+      "replace": "        if (false) {\n          // This is a real user abort"
+    },
+    {
+      "name": "CLAUDIN_DISABLE_NONSTREAMING_FALLBACK is ignored",
+      "find": "if (disableFallback) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the streaming retry runs twice",
+      "find": "midStreamRetryCount < 1 &&",
+      "replace": "midStreamRetryCount < 2 &&"
+    },
+    {
+      "name": "CLAUDIN_STREAMING_RETRY=0 is ignored",
+      "find": "!isEnvDefinedFalsy(process.env.CLAUDIN_STREAMING_RETRY)",
+      "replace": "true"
+    },
+    {
+      "name": "a mid-stream 529 no longer counts toward the budget",
+      "find": "initialConsecutive529Errors: is529Error(streamingError) ? 1 : 0,",
+      "replace": "initialConsecutive529Errors: 0,"
+    },
+    {
+      "name": "the model-fallback signal is swallowed",
+      "find": "if (errorFromRetry instanceof FallbackTriggeredError) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the model-fallback signal from the 404 fallback is swallowed",
+      "find": "if (fallbackError instanceof FallbackTriggeredError) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a 404 at stream creation no longer falls back",
+      "find": "errorFromRetry.originalError.status === 404",
+      "replace": "errorFromRetry.originalError.status === 405"
+    },
+    {
+      "name": "model_not_found falls back too",
+      "find": "!==\n        \"model_not_found\";",
+      "replace": "!==\n        \"never\";"
+    },
+    {
+      "name": "a user abort of the 404 fallback is reported",
+      "find": "        if (isUserAbort(error, signal)) {",
+      "replace": "        if (false) {"
+    },
+    {
+      "name": "a user abort is reported as an error",
+      "find": "\n      if (isUserAbort(error, signal)) {",
+      "replace": "\n      if (false) {"
+    },
+    {
+      "name": "the non-streaming fallback is not billed",
+      "find": "    if (fallbackMessage) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "cleanupStream no longer aborts",
+      "find": "if (!stream.controller.signal.aborted) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a zero input_tokens delta overwrites message_start",
+      "find": "partUsage.input_tokens !== null && partUsage.input_tokens > 0",
+      "replace": "partUsage.input_tokens !== null",
+      "source": "src/providers/shims/claude/streamUsage.ts"
+    },
+    {
+      "name": "updateUsage takes the part's service tier",
+      "find": "    service_tier: usage.service_tier,",
+      "replace": "    service_tier: (partUsage as BetaUsage).service_tier ?? usage.service_tier,",
+      "source": "src/providers/shims/claude/streamUsage.ts"
+    },
+    {
+      "name": "accumulateUsage keeps the oldest service tier",
+      "find": "service_tier: messageUsage.service_tier, // Use the most recent service tier",
+      "replace": "service_tier: totalUsage.service_tier,",
+      "source": "src/providers/shims/claude/streamUsage.ts"
+    },
+    {
+      "name": "accumulateUsage stops summing output tokens",
+      "find": "output_tokens: totalUsage.output_tokens + messageUsage.output_tokens,",
+      "replace": "output_tokens: messageUsage.output_tokens,",
+      "source": "src/providers/shims/claude/streamUsage.ts"
+    },
+    {
+      "name": "a request that never streamed stops a session activity",
+      "find": "if (sessionActivityStarted) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "a user abort mid-stream starts the non-streaming fallback",
+      "find": "        throw new APIUserAbortError();\n",
+      "replace": ""
+    },
+    {
+      "name": "a provider switch keeps the per-model beta lists",
+      "source": "src/providers/transport/betas.ts",
+      "find": "  onGlobalConfigChange(() => {\n    clearBetasCaches()\n  })",
+      "replace": "  onGlobalConfigChange(() => {})"
+    }
+  ]
+}

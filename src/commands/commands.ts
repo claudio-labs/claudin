@@ -48,7 +48,6 @@ import releaseNotes from 'src/commands/release-notes/index.js'
 import rename from 'src/commands/rename/index.js'
 import resume from 'src/commands/resume/index.js'
 import review from 'src/commands/review.js'
-import session from 'src/commands/session/index.js'
 import skills from 'src/commands/skills/index.js'
 import status from 'src/commands/status/index.js'
 import statusline from 'src/commands/statusline.js'
@@ -80,7 +79,7 @@ const agentWorkflowsCmd = feature('AGENT_WORKFLOWS')
 // conditional spread injected a bare arrow function where a Command object
 // belongs and the command list grew an entry named `noop`. /fork and /subtask
 // now exist here and gate themselves in isEnabled (isForkCommandEnabled).
-// `src/commands/__tests__/registry.characterization.test.ts` fails if the
+// `src/commands/commands.characterization.test.ts` fails if the
 // shape comes back, here or anywhere else in this table.
 const buddy = isBuddyEnabled()
   ? (
@@ -230,7 +229,6 @@ const COMMANDS = memoize((): Command[] => [
   reloadPlugins,
   rename,
   resume,
-  session,
   skills,
   stats,
   status,
@@ -500,31 +498,6 @@ export const getSlashCommandToolSkills = memoize(
     }
   },
 )
-
-/**
- * Commands that are safe to use in remote mode (--remote).
- * These only affect local TUI state and don't depend on local filesystem,
- * git, shell, IDE, MCP, or other local execution context.
- *
- * Used to preserve local-only commands in REPL's handleRemoteInit after CCR
- * filters.
- */
-export const REMOTE_SAFE_COMMANDS: Set<Command> = new Set([
-  session, // Shows QR code / URL for remote session
-  exit, // Exit the TUI
-  clear, // Clear screen
-  help, // Show help
-  theme, // Change terminal theme
-  color, // Change agent color
-  vim, // Toggle vim mode
-  cost, // Show session cost (local cost tracking)
-  usage, // Show usage info
-  copy, // Copy last message
-  btw, // Quick note
-  feedback, // Send feedback
-  plan, // Plan mode toggle
-  stickers, // Stickers
-])
 
 /**
  * Builtin commands of type 'local' that ARE safe to execute when received

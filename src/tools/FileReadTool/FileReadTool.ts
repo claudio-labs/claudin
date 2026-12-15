@@ -40,7 +40,7 @@ import {
   getFileModificationTimeAsync,
 } from 'src/shared/fs/file.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
-import { extractGlobBaseDirectory, glob } from 'src/shared/fs/glob.js'
+import { extractGlobBaseDirectory, glob } from 'src/tools/shared/glob.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { isPDFExtension, parsePDFPageRange } from 'src/shared/fs/pdfUtils.js'
 import { assertKnownEncoding } from 'src/shared/fs/textEncoding.js'

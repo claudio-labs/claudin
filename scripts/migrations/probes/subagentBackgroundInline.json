@@ -13,19 +13,19 @@
     },
     {
       "name": "the spawn asks about the main thread instead of the caller",
-      "source": "src/tools/AgentTool/AgentTool.tsx",
+      "source": "src/tools/AgentTool/agentRunPrep.ts",
       "find": "const ownsBackground = ownsBackgroundAgents(toolUseContext.agentId);",
       "replace": "const ownsBackground = ownsBackgroundAgents(undefined);"
     },
     {
       "name": "an explicit run_in_background goes async inside a sub-agent",
-      "source": "src/tools/AgentTool/AgentTool.tsx",
+      "source": "src/tools/AgentTool/agentRunPrep.ts",
       "find": "const shouldRunAsync = ownsBackground && (",
       "replace": "const shouldRunAsync = ("
     },
     {
       "name": "the implicit toggle and the 120s timer go async inside a sub-agent",
-      "source": "src/tools/AgentTool/AgentTool.tsx",
+      "source": "src/tools/AgentTool/agentRunPrep.ts",
       "find": "const implicitBackgroundAllowed = ownsBackground && allowsImplicitAutoBackground(",
       "replace": "const implicitBackgroundAllowed = allowsImplicitAutoBackground("
     },

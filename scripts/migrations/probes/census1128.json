@@ -61,13 +61,13 @@
     },
     {
       "name": "scratchpad: a fresh sub-agent gets no session element",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/assemble.ts",
       "find": "    ...(scratchpad ? [SYSTEM_PROMPT_SESSION_MARKER, scratchpad] : []),\n",
       "replace": ""
     },
     {
       "name": "scratchpad: the element has no marker, so it would be cached",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/assemble.ts",
       "find": "[SYSTEM_PROMPT_SESSION_MARKER, scratchpad]",
       "replace": "[scratchpad]"
     },
@@ -140,8 +140,8 @@
     {
       "name": "query: the loop drains everything queued",
       "source": "src/agent/query.ts",
-      "find": "    ).filter(cmd => drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }))\n",
-      "replace": "    ).filter(() => true)\n"
+      "find": "    const queuedCommandsSnapshot = getCommandsByMaxPriority('next').filter(cmd =>\n      drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }),\n    )\n",
+      "replace": "    const queuedCommandsSnapshot = getCommandsByMaxPriority('next').filter(() => true)\n"
     },
     {
       "name": "census: a notified wait is unparsed",

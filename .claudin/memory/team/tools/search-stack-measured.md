@@ -60,3 +60,9 @@ indistinguishable from "no symbols"): nested declarations dropped **by design**
 here — `RE_CONST` handles it, pinned by the `arrow const at top level` test in
 `codeOutline/clike/typescript.test.ts` (it was `scanSymbols.test.ts` until that
 3322-line file became 15 siblings on 2026-09-19).
+
+**Grep's auto-pivot has a hole (feature-usage census, 2026-09-14..16).** `head_limit: 0`
+(unlimited) sat on 19.5% of Grep calls and carried 27% of Grep's result chars, and any given
+`head_limit`, 0 included, turns the content → outline auto-pivot off (`headLimitGiven` in
+`GrepTool/autoPivot.ts`, still so on 2026-12-14): 72 of the 73 content results over 6 KB had one.
+In that window Grep's `symbols` mode got 1 call in 1,623, and Read `symbol=` about 0.4% of Reads.

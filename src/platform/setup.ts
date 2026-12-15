@@ -3,8 +3,8 @@
 import chalk from 'chalk'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { checkForReleaseNotes } from 'src/platform/install/releaseNotes.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
-import { initSinks } from 'src/shared/sinks.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
+import { initSinks } from 'src/platform/sinks.js'
 import {
   getIsNonInteractiveSession,
   getProjectRoot,

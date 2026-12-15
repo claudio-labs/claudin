@@ -1,5 +1,5 @@
 {
-  "test": "src/agent/prompts/__tests__/promptFeatureCoverage.test.ts",
+  "test": "src/agent/prompts/promptFeatureCoverage.test.ts",
   "_note": "Removing a parameter's sentence from a compact description (Agent readOnly/isolation/SendMessage, Build directory, Typecheck baseline, RunTests framework, Grep's symbols mode) leaves the test green by design: the schema still names and describes the parameter, and schema text counts as something the model reads. Only behaviors the schema does not state are probed here.",
   "source": "src/tools/FileReadTool/prompt.ts",
   "probes": [

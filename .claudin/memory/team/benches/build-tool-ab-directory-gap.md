@@ -2,7 +2,6 @@
 name: build-tool-ab-directory-gap
 description: "Build tool A/B: −7.7% cost, median of 3, but only after adding `directory`; without it +27%, ignored"
 type: project
-expires: 2026-10-03
 ---
 
 `scripts/bench/ab/build-tool-ab.ts` — two arms on one build (`CLAUDIN_DISABLE_BUILD_TOOL=1`

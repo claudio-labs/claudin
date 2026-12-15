@@ -1,8 +1,8 @@
 import { z } from 'zod/v4';
 import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js';
 import { lazySchema } from 'src/shared/data/lazySchema.js';
-import { semanticBoolean } from 'src/shared/data/semanticBoolean.js';
-import { semanticNumber } from 'src/shared/data/semanticNumber.js';
+import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js';
+import { semanticNumber } from 'src/tools/shared/semanticNumber.js';
 import { isEnvTruthy } from 'src/shared/envUtils.js';
 import { getMaxTimeoutMs } from 'src/tools/BashTool/prompt.js';
 

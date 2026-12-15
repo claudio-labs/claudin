@@ -4,6 +4,7 @@ description: "Built-in Explore agent: removed 2026-08-18, on by default again 20
 type: project
 scope: tools/AgentTool
 impact: functional
+verified: 2026-12-14
 ---
 
 ## Back, on by default (2026-09-25)
@@ -41,8 +42,13 @@ as the main).
   adding the file to `ALLOWED_SITES` in `src/__tests__/exploreAgentGating.test.ts`.
   That test replaced the removal guard.
   `scripts/migrations/probes/exploreAgent.json` proves every guard goes red.
-- **Every sub-agent's model changed** with this work, because the model this
-  needed never applied: [[subagents-ran-on-parent-model]].
+- **Every sub-agent's model changed** with this work (2026-09-25), because the model this
+  needed never applied: until then every sub-agent ran on the parent's model whatever its
+  definition said. `selectTurnModel` (`src/agent/query/turnModel.ts`) fixed it for contexts
+  runAgent spawns; the internal forks (compaction, extraction, suggestions) keep the
+  app-state model, so their cache sharing did not move. Sub-agent cost moves on that date.
+  The per-call `model` (`inherit` included), /agents overrides and plugin agents' `model:`
+  frontmatter apply since then.
 
 **Rejected:**
 - **Read credit for the parent's gate:** format only, user pick. The Bash credit
@@ -73,7 +79,7 @@ The bench's pre-registered gates all passed for explore and for the placebo.
 - **Scope:** the questions only ask for answers, so edit-time re-reads went
   unmeasured. In the E2E the parent read just the quoted range before an Edit.
 - **Cost:** cite the CLI column. The bench's own cost row priced Explore children
-  as Opus (fixed since, see [[delegation-steer-ab-2026-09-23]]).
+  as Opus (fixed since 2026-09-25: each child is priced by its own model).
 
 - **Run dir:** above.
 - **E2E, models:** no `model` → `claude-sonnet-5`, `haiku` →

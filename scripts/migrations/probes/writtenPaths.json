@@ -66,13 +66,13 @@
     },
     {
       "name": "the badge reads a memory write through the helper, Patch included",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/memoryScope.ts",
       "find": "    paths = writtenPaths(toolInput, getCwd())\n",
       "replace": "    paths = 'patchText' in toolInput ? [] : writtenPaths(toolInput, getCwd())\n"
     },
     {
       "name": "a Patch is a memory write only when every path it writes is a memory file",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/memoryScope.ts",
       "find": "  return paths.length > 0 && paths.every(isAutoManagedMemoryFile) ? paths : null\n",
       "replace": "  return paths.length > 0 && paths.some(isAutoManagedMemoryFile) ? paths : null\n"
     }

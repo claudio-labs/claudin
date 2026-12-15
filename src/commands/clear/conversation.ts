@@ -30,7 +30,7 @@ import {
 import { logError } from 'src/shared/log.js'
 import { resetLoopSentinelState } from 'src/agent/loopSentinels.js'
 import { clearAllPlanSlugs } from 'src/agent/plans/plans.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import { processSessionStartHooks } from 'src/sessions/sessionStart.js'
 import {
   clearSessionMetadata,

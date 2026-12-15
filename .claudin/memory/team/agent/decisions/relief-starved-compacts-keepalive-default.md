@@ -6,7 +6,8 @@ scope: src/agent/compact/microCompact.ts, src/agent/compact/reliefPolicy.ts, src
 impact: functional
 ---
 
-**Decision:** (user, 2026-10-09) four changes from [[weekly-token-census-2026-10-09]].
+**Decision:** (user, 2026-10-09) four changes from the 10-02..09 census ($2,783: 19 relief
+clips rewrote ~800k each for $142, and 400 sub-agent 5m-TTL expiries cost $592).
 - **Keep-alive on by default.** Only the 5m tier is pinged, so in practice it covers sub-agents;
   the 1h main thread is untouched. `CLAUDIN_CACHE_KEEPALIVE=0` turns it off. The user accepted
   that nobody knows yet how the subscription quota weighs a ping.

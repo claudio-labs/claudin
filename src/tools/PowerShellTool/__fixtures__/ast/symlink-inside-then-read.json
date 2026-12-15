@@ -1,0 +1,86 @@
+{
+  "command": "New-Item -ItemType SymbolicLink -Path ./l -Value ./src; Get-Content ./l/x",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "New-Item -ItemType SymbolicLink -Path ./l -Value ./src; Get-Content ./l/x",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "New-Item",
+                "type": "StringConstantExpressionAst",
+                "value": "New-Item"
+              },
+              {
+                "text": "-ItemType",
+                "type": "CommandParameterAst"
+              },
+              {
+                "text": "SymbolicLink",
+                "type": "StringConstantExpressionAst",
+                "value": "SymbolicLink"
+              },
+              {
+                "text": "-Path",
+                "type": "CommandParameterAst"
+              },
+              {
+                "text": "./l",
+                "type": "StringConstantExpressionAst",
+                "value": "./l"
+              },
+              {
+                "text": "-Value",
+                "type": "CommandParameterAst"
+              },
+              {
+                "text": "./src",
+                "type": "StringConstantExpressionAst",
+                "value": "./src"
+              }
+            ],
+            "redirections": [],
+            "text": "New-Item -ItemType SymbolicLink -Path ./l -Value ./src",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "New-Item -ItemType SymbolicLink -Path ./l -Value ./src",
+        "type": "PipelineAst"
+      },
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Get-Content",
+                "type": "StringConstantExpressionAst",
+                "value": "Get-Content"
+              },
+              {
+                "text": "./l/x",
+                "type": "StringConstantExpressionAst",
+                "value": "./l/x"
+              }
+            ],
+            "redirections": [],
+            "text": "Get-Content ./l/x",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Get-Content ./l/x",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": true,
+    "variables": []
+  }
+}

@@ -1,5 +1,5 @@
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import type {
   AnyContentBlock,
   AnyMessage,

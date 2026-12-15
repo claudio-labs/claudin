@@ -16,8 +16,8 @@ import {
 import { ensureConnectedClient } from 'src/mcp/client.js'
 import { defaultEventWatchTimers } from 'src/mcp/client/events.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { semanticNumber } from 'src/shared/data/semanticNumber.js'
-import { exec } from 'src/shared/proc/Shell.js'
+import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import type { ShellCommand } from 'src/shared/proc/ShellCommand.js'
 import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
 import {

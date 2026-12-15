@@ -824,7 +824,7 @@ function measureSizes(): Sizes {
   const script = `
     globalThis.MACRO ??= new Proxy({}, { get: (_t, p) => '<' + String(p) + '>' })
     const p = await import('./src/agent/prompts/prompts.ts')
-    const t = await import('./src/shared/tokenEstimation.ts')
+    const t = await import('./src/agent/context/tokenEstimation.ts')
     const on = p.buildWorkContractSections(true)
     const joined = on.join('\\n\\n')
     console.log(JSON.stringify({
@@ -907,7 +907,7 @@ function assertBundleHonorsKillswitch(): { generation: string; chunk: string } {
     throw new Error(
       `dist/ carries the env resolver but not the folded call site \`${FOLDED_CALL_SITE}\` — the\n` +
         'gate compiled to a constant, so the killswitch is inert and both arms are identical.\n' +
-        'Check src/agent/prompts/prompts.ts, then run `bun run build`.',
+        'Check src/agent/prompts/sections/assemble.ts, then run `bun run build`.',
     )
   }
   return { generation, chunk: callSite[0] }

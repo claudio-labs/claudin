@@ -5,7 +5,7 @@
     "src/shared/text/displayTags.test.ts",
     "src/agent/handlePromptSubmit.test.ts",
     "src/agent/prompts/prompts.test.ts",
-    "src/tools/__tests__/registry.characterization.test.ts",
+    "src/tools/tools.characterization.test.ts",
     "src/tools/TaskOutputTool/TaskOutputTool.test.ts",
     "src/tools/ToolSearchTool/ToolSearchTool.test.ts",
     "src/agent/tasks/cronTasks.test.ts",
@@ -87,13 +87,13 @@
     },
     {
       "name": "the privacy rule is not sent",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/assemble.ts",
       "find": "    getActionsSection(),\n    PRIVACY_SECTION,\n",
       "replace": "    getActionsSection(),\n"
     },
     {
       "name": "the env loses the downloads line",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/env.ts",
       "find": "    UNTRUSTED_DOWNLOADS_ENV_ITEM,\n",
       "replace": ""
     },

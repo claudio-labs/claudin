@@ -8,7 +8,7 @@ import type { FileEdit } from 'src/tools/FileEditTool/types.js';
 import { findActualString, preserveQuoteStyle } from 'src/tools/FileEditTool/utils.js';
 import { adjustHunkLineNumbers, CONTEXT_LINES, getPatchForDisplay } from 'src/vcs/git/diff.js';
 import { logError } from 'src/shared/log.js';
-import { CHUNK_SIZE, openForScan, readCapped, scanForContext } from 'src/shared/fs/readEditContext.js';
+import { CHUNK_SIZE, openForScan, readCapped, scanForContext } from 'src/tools/shared/readEditContext.js';
 import { firstLineOf } from 'src/shared/text/stringUtils.js';
 import { StructuredDiffList } from 'src/vcs/diff/structured/StructuredDiffList.js';
 type Props = {

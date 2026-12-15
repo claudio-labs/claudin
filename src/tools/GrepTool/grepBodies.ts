@@ -22,7 +22,7 @@
  * `symbols`. A retry should make the bodies answer the mode they use.
  */
 import { z } from 'zod/v4'
-import { semanticBoolean } from 'src/shared/data/semanticBoolean.js'
+import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 
 export const GREP_BODIES_ENV = 'CLAUDIN_GREP_BODIES'

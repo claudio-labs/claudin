@@ -12,7 +12,7 @@
 // Kept as a single `installLifecycleHandlers()` so main.tsx remains a
 // linear boot sequence: install → checkpoint → continue.
 
-import { initializeWarningHandler } from 'src/shared/warningHandler.js';
+import { initializeWarningHandler } from 'src/platform/main/warningHandler.js';
 import { resetCursor } from 'src/platform/main/helpers.js';
 
 export function installLifecycleHandlers(): void {

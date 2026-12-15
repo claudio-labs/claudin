@@ -1,0 +1,19 @@
+{
+  "test": [
+    "src/agent/tools/toolExecution.test.ts"
+  ],
+  "probes": [
+    {
+      "name": "the serial-edit nudge is added to the catch path",
+      "source": "src/agent/tools/toolErrorPath.ts",
+      "find": "// The caught-error path of a tool call (PostToolUseFailure hooks, the errored tool_result), moved out of toolExecution.ts.\n",
+      "replace": "// The caught-error path of a tool call (PostToolUseFailure hooks, the errored tool_result), moved out of toolExecution.ts.\nconst nudgeProbe = { withSerialEditHint: (s: string) => s }.withSerialEditHint('')\n"
+    },
+    {
+      "name": "the serial-edit nudge is added to the rejection paths",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "// Input preparation of a tool call (schema parse, clip-stub echo, resolveInput, validateInput), moved out of toolExecution.ts.\n",
+      "replace": "// Input preparation of a tool call (schema parse, clip-stub echo, resolveInput, validateInput), moved out of toolExecution.ts.\nconst nudgeProbe = { withSerialEditHint: (s: string) => s }.withSerialEditHint('')\n"
+    }
+  ]
+}

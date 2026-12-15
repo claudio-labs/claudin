@@ -4,7 +4,7 @@ description: Bash answers any command with a bare "Exit code 1" when /tmp is ful
 type: project
 paths:
   - "src/platform/shell/bashProvider.ts"
-  - "src/shared/proc/Shell.ts"
+  - "src/platform/shell/Shell.ts"
 ---
 
 **Symptom:** every Bash call, `true` included, comes back as `Exit code 1` with no other output,

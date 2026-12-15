@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { assistantWithAppliedEdits as assistantWithEdits } from 'src/tools/FileReadTool/__test-helpers__/contextManagementFixtures.js'
+import { assistantWithAppliedEdits as assistantWithEdits } from 'src/tools/FileReadTool/__testutils__/contextManagementFixtures.js'
 import { hasServerClearedToolUses } from 'src/tools/FileReadTool/serverClearingDetection.js'
 
 describe('hasServerClearedToolUses', () => {

@@ -447,10 +447,9 @@ export async function getQueuedCommandAttachments(
     return []
   }
   // Include both 'prompt' and 'task-notification' commands as attachments.
-  // During proactive agentic loops, task-notification commands would otherwise
-  // stay in the queue permanently (useQueueProcessor can't run while a query
-  // is active), causing hasCommandsInQueue() to return true and Sleep to
-  // wake immediately with 0ms duration in an infinite loop.
+  // During long agentic loops, task-notification commands would otherwise
+  // stay in the queue permanently: useQueueProcessor can't run while a query
+  // is active.
   const filtered = queuedCommands.filter(_ =>
     isInlineNotificationMode(_.mode),
   )

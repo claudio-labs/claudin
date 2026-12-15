@@ -1,11 +1,7 @@
 import type {
   BetaContentBlock,
   BetaContextManagementResponse,
-  BetaJSONOutputFormat,
   BetaMessage,
-  BetaMessageDeltaUsage,
-  BetaMessageStreamParams,
-  BetaOutputConfig,
   BetaRawMessageStreamEvent,
   BetaStopReason,
   BetaUsage,
@@ -34,11 +30,10 @@ import type {
 } from "src/shared/types/message.js";
 import { logAPIPrefix, toolToAPISchema } from "src/providers/transport/api.js";
 import {
-  getBedrockExtraBodyParamsBetas,
   getMergedBetas,
 } from "src/providers/transport/betas.js";
 import { getSonnet1mExpTreatmentEnabled } from "src/agent/context/context.js";
-import { getThinkingBudgetForEffort, resolveAppliedEffort } from "src/providers/effort/effort.js";
+import { resolveAppliedEffort } from "src/providers/effort/effort.js";
 import { isEnvDefinedFalsy, isEnvTruthy } from "src/shared/envUtils.js";
 import {
   errorMessage,
@@ -64,10 +59,6 @@ import {
   extractQuotaStatusFromError,
   extractQuotaStatusFromHeaders,
 } from "src/providers/claudeAiLimits.js";
-import {
-  clearableToolNamesFromPool,
-  getAPIContextManagement,
-} from "src/agent/cache/anthropic/apiMicrocompact.js";
 import { isClipFrontierEnabled } from "src/agent/compact/stableStubState.js";
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -78,54 +69,32 @@ const autoModeStateModule = feature("TRANSCRIPT_CLASSIFIER")
 import { feature } from "bun:bundle";
 import {
   APIConnectionTimeoutError,
+  APIUserAbortError,
   type APIError,
 } from "@anthropic-ai/sdk/error";
 import {
   getAfkModeHeaderLatched,
   getFastModeHeaderLatched,
-  getIsNonInteractiveSession,
   getLastApiCompletionTimestamp,
   getThinkingClearLatched,
-  isLspDeferLatched,
-  latchLspDefer,
   setAfkModeHeaderLatched,
   setFastModeHeaderLatched,
   setLastMainRequestId,
   setThinkingClearLatched,
 } from "src/platform/bootstrap/state.js";
 import {
-  AFK_MODE_BETA_HEADER,
-  CACHE_DIAGNOSIS_BETA_HEADER,
-  CONTEXT_1M_BETA_HEADER,
   CONTEXT_MANAGEMENT_BETA_HEADER,
-  EXTENDED_CACHE_TTL_BETA_HEADER,
-  FAST_MODE_BETA_HEADER,
   PROMPT_CACHING_SCOPE_BETA_HEADER,
-  REDACT_THINKING_BETA_HEADER,
-  STRUCTURED_OUTPUTS_BETA_HEADER,
-  THINKING_BINDING_CONTROLS_BETA_HEADER,
-  THINKING_DISPLAY_UPDATES_BETA_HEADER,
 } from "src/shared/constants/betas.js";
 import { addToTotalSessionCost } from "src/agent/cost-tracker.js";
 import { getAgentContext } from "src/agent/coordinator/agentContext.js";
 import { createCombinedAbortSignal } from "src/shared/combinedAbortSignal.js";
 import {
   getToolSearchBetaHeader,
-  modelSupportsStructuredOutputs,
   shouldIncludeFirstPartyOnlyBetas,
   shouldUseGlobalCacheScope,
 } from "src/providers/transport/betas.js";
-import {
-  isAdoptedBetaEnabled,
-  isAdoptedBetaRejected,
-  isRealFirstPartyEndpoint,
-  withoutRejectedBetas,
-} from "src/providers/transport/adoptedBetas.js";
-import {
-  modelDefaultsToOmittedThinking,
-  selectThinkingDisplay,
-} from "src/providers/shims/claude/thinkingDisplay.js";
-import { getInitialSettings } from "src/platform/settings/settings.js";
+import { isAdoptedBetaEnabled } from "src/providers/transport/adoptedBetas.js";
 import { logForDebugging } from "src/shared/debug.js";
 import { logForDiagnosticsNoPII } from "src/shared/diagLogs.js";
 import {
@@ -137,13 +106,7 @@ import {
 import { headlessProfilerCheckpoint } from "src/platform/headlessProfiler.js";
 import { calculateUSDCost } from "src/providers/usage/modelCost.js";
 import { endQueryProfile, queryCheckpoint } from "src/agent/queryProfiler.js";
-import {
-  isAdaptiveThinkingEnabled,
-  modelRequiresAdaptiveThinking,
-  modelSupportsAdaptiveThinking,
-  modelSupportsThinking,
-  type ThinkingConfig,
-} from "src/agent/context/thinking.js";
+import type { ThinkingConfig } from "src/agent/context/thinking.js";
 import {
   extractDiscoveredToolNames,
   isDeferredToolsDeltaActive,
@@ -165,7 +128,6 @@ import {
   stopSessionActivity,
 } from "src/sessions/sessionActivity.js";
 /* eslint-enable @typescript-eslint/no-require-imports */
-import { getInitializationStatus } from "src/platform/lsp/manager.js";
 import { withStreamingVCR } from "src/providers/vcr.js";
 import { CLIENT_REQUEST_ID_HEADER, getAnthropicClient } from "src/providers/transport/client.js";
 import { getCachedAnthropicClient, invalidateClientCache } from "src/providers/transport/clientCache.js";
@@ -211,10 +173,7 @@ import {
 import {
   addCacheBreakpoints,
   buildSystemPromptBlocks,
-  configureEffortParams,
-  configureTaskBudgetParams,
   getExtraBodyParams,
-  getMaxOutputTokensForModel,
   getPromptCachingEnabled,
 } from "src/providers/shims/claude/paramBuilders.js";
 import { getAPIMetadata } from "src/providers/shims/claude/metadata.js";
@@ -233,7 +192,19 @@ import {
   classifyStreamEnd,
   endsWithStructuredOutputCall,
 } from "src/providers/shims/claude/streamEnd.js";
-import type { Options, TaskBudgetParam } from "src/providers/shims/claude/types.js";
+import type { Options } from "src/providers/shims/claude/types.js";
+import { shouldDeferLspTool } from "src/providers/shims/claude/lspDefer.js";
+import { buildAttemptParams } from "src/providers/shims/claude/streamParams.js";
+import {
+  applyMessageDeltaToLastMessage,
+  updateUsage,
+} from "src/providers/shims/claude/streamUsage.js";
+
+export {
+  accumulateUsage,
+  applyMessageDeltaToLastMessage,
+  updateUsage,
+} from "src/providers/shims/claude/streamUsage.js";
 
 export async function* queryModelWithStreaming({
   messages,
@@ -263,35 +234,6 @@ export async function* queryModelWithStreaming({
       options,
     );
   });
-}
-
-/**
- * Determines if an LSP tool should be deferred (tool appears with defer_loading: true)
- * because LSP initialization is not yet complete.
- *
- * Sticky per session (same pattern as the beta-header latches below): once a
- * tool has been SENT deferred, it keeps being sent deferred even after the
- * LSP becomes ready — flipping defer_loading true→false mid-session adds the
- * schema to the effective tools array (the API strips deferred schemas from
- * the prompt) and busts the entire cached prefix. The tool stays reachable
- * via ToolSearch. The latch clears with clearBetaHeaderLatches() on /clear
- * and /compact (cache-cold moments); an LSP that initializes before the
- * first request never latches.
- */
-function shouldDeferLspTool(tool: Tool): boolean {
-  if (!("isLsp" in tool) || !tool.isLsp) {
-    return false;
-  }
-  if (isLspDeferLatched(tool.name)) {
-    return true;
-  }
-  const status = getInitializationStatus();
-  // Defer when pending or not started
-  const defer = status.status === "pending" || status.status === "not-started";
-  if (defer) {
-    latchLspDefer(tool.name);
-  }
-  return defer;
 }
 
 export async function* queryModel(
@@ -667,225 +609,32 @@ export async function* queryModel(
   let lastRequestBetas: string[] | undefined;
 
   const paramsFromContext = (retryContext: RetryContext) => {
-    // Minus any adopted beta the API rejected earlier in this process
-    // (adoptedBetas.ts) — `betas` was built before a retry could learn that.
-    const betasParams = withoutRejectedBetas(betas);
-
-    // Append 1M beta from the latched experiment state (computed once before
-    // the closure to avoid mid-retry GB flips changing the cache key).
-    if (!betasParams.includes(CONTEXT_1M_BETA_HEADER) && sonnet1mExpLatched) {
-      betasParams.push(CONTEXT_1M_BETA_HEADER);
-    }
-
-    // When the request emits cache_control ttl:'1h' (large-prompt path, see
-    // getCacheControl), the API only honors it with this beta header — without
-    // it the TTL silently downgrades to 5m and the ~47K cached prefix gets
-    // re-written on any pause >5m. The decision rides the session-stable
-    // large-prompt latch, so the header stays put across retries/turns.
-    // Bedrock carries its 1h opt-in via extraBodyParams, not the betas array.
-    if (
-      should1hCacheTTL(options.querySource) &&
-      getAPIProvider() !== "bedrock" &&
-      !betasParams.includes(EXTENDED_CACHE_TTL_BETA_HEADER)
-    ) {
-      betasParams.push(EXTENDED_CACHE_TTL_BETA_HEADER);
-    }
-
-    // For Bedrock, include both model-based betas and dynamically-added tool search header
-    const bedrockBetas =
-      getAPIProvider() === "bedrock"
-        ? [
-            ...getBedrockExtraBodyParamsBetas(retryContext.model),
-            ...(toolSearchHeader ? [toolSearchHeader] : []),
-          ]
-        : [];
-    const extraBodyParams = getExtraBodyParams(bedrockBetas);
-
-    const outputConfig: BetaOutputConfig = {
-      ...((extraBodyParams.output_config as BetaOutputConfig) ?? {}),
-    };
-
-    configureEffortParams(
-      effort,
-      outputConfig,
+    const {
+      betasParams,
       extraBodyParams,
-      betasParams,
-      options.model,
-    );
-
-    configureTaskBudgetParams(
-      options.taskBudget,
-      outputConfig as BetaOutputConfig & { task_budget?: TaskBudgetParam },
-      betasParams,
-    );
-
-    // Merge outputFormat into extraBodyParams.output_config alongside effort
-    // Requires structured-outputs beta header per SDK (see parse() in messages.mjs)
-    if (options.outputFormat && !("format" in outputConfig)) {
-      outputConfig.format = options.outputFormat as BetaJSONOutputFormat;
-      // Add beta header if not already present and provider supports it
-      if (
-        modelSupportsStructuredOutputs(options.model) &&
-        !betasParams.includes(STRUCTURED_OUTPUTS_BETA_HEADER)
-      ) {
-        betasParams.push(STRUCTURED_OUTPUTS_BETA_HEADER);
-      }
-    }
-
-    // Retry context gets preference because it tries to course correct if we exceed the context window limit
-    const maxOutputTokens =
-      retryContext?.maxTokensOverride ||
-      options.maxOutputTokensOverride ||
-      getMaxOutputTokensForModel(options.model);
-
-    const hasThinking =
-      thinkingConfig.type !== "disabled" &&
-      !isEnvTruthy(process.env.CLAUDIN_DISABLE_THINKING);
-    let thinking: BetaMessageStreamParams["thinking"] | undefined = undefined;
-
-    // On the real endpoint the display is chosen explicitly (thinkingDisplay.ts
-    // has the rules). Off it, the legacy redact-thinking path still resolves
-    // to "omitted" — set explicitly so the thinking-token-count beta keeps its
-    // precondition and the live counter moves during a redacted phase.
-    const thinkingDisplay =
-      selectThinkingDisplay({
-        realFirstParty: isRealFirstPartyEndpoint(),
-        defaultsToOmitted: modelDefaultsToOmittedThinking(options.model),
-        interactive: !getIsNonInteractiveSession(),
-        showThinkingSummaries:
-          getInitialSettings().showThinkingSummaries === true,
-        override: process.env.CLAUDIN_THINKING_DISPLAY,
-        updatesAvailable: isAdoptedBetaEnabled("thinkingDisplayUpdates"),
-      }) ??
-      (betasParams.includes(REDACT_THINKING_BETA_HEADER) ? "omitted" : undefined);
-
-    // IMPORTANT: Do not change the adaptive-vs-budget thinking selection below
-    // without notifying the model launch DRI and research. This is a sensitive
-    // setting that can greatly affect model quality and bashing.
-    if (hasThinking && modelSupportsThinking(options.model)) {
-      if (
-        // Fable-class models reject budget-mode thinking (400) — adaptive is
-        // the only accepted configuration, so it wins over the opt-out too.
-        modelRequiresAdaptiveThinking(options.model) ||
-        // Adaptive is the default for models that support it; opt out with
-        // CLAUDIN_ENABLE_ADAPTIVE_THINKING=0 to use /effort budget mode.
-        (isAdaptiveThinkingEnabled() &&
-          modelSupportsAdaptiveThinking(options.model))
-      ) {
-        // For models that support adaptive thinking, always use adaptive
-        // thinking without a budget.
-        thinking = {
-          type: "adaptive",
-          // Preserved thinking (Opus 5.5): tell the API to DROP a thinking
-          // block whose signature no longer matches the prefix instead of
-          // failing the request. Claudin rewrites its own prefix by design —
-          // applyStableStubs restubs already-sent tool_results above, and
-          // stripOldThinkingBlocks removes thinking from the middle of the
-          // history — so the default (400) would end a long session on an
-          // error the user cannot act on. Only emitted when the paired beta
-          // header is going out, since the field is unknown without it.
-          ...(betasParams.includes(THINKING_BINDING_CONTROLS_BETA_HEADER)
-            ? { block_binding: { prefix_mismatch_behavior: "drop_block" } }
-            : {}),
-          ...(thinkingDisplay ? { display: thinkingDisplay } : {}),
-        } satisfies BetaMessageStreamParams["thinking"];
-      } else {
-        // Derive the thinking budget from /effort so the user has direct
-        // control over first-token latency. Explicit budgetTokens (set via
-        // settings or MAX_THINKING_TOKENS) still wins.
-        let thinkingBudget = getThinkingBudgetForEffort(options.effortValue);
-        if (
-          thinkingConfig.type === "enabled" &&
-          thinkingConfig.budgetTokens !== undefined
-        ) {
-          thinkingBudget = thinkingConfig.budgetTokens;
-        }
-        thinkingBudget = Math.min(maxOutputTokens - 1, thinkingBudget);
-        thinking = {
-          budget_tokens: thinkingBudget,
-          type: "enabled",
-          ...(thinkingDisplay ? { display: thinkingDisplay } : {}),
-        } satisfies BetaMessageStreamParams["thinking"];
-      }
-    }
-    // "updates" is a 400 without its beta; the two go out together or not at all.
-    if (
-      thinking &&
-      thinkingDisplay === "updates" &&
-      !betasParams.includes(THINKING_DISPLAY_UPDATES_BETA_HEADER)
-    ) {
-      betasParams.push(THINKING_DISPLAY_UPDATES_BETA_HEADER);
-    }
-
-    // Get API context management strategies if enabled
-    const contextManagement = getAPIContextManagement({
-      hasThinking,
-      isRedactThinkingActive: betasParams.includes(REDACT_THINKING_BETA_HEADER),
-      clearAllThinking: thinkingClearLatched,
-      // `clear_tool_inputs` derived from the pool: tools opt in with
-      // `clearableResult: true` (Tool.ts) instead of a hand-kept constant.
-      clearableToolNames: clearableToolNamesFromPool(tools),
-      // Claudin's own server-side edits stay behind the experimental switch;
-      // the adopted beta alone sends only `keep: "all"`.
-      serverEdits: shouldIncludeFirstPartyOnlyBetas(),
+      outputConfig,
+      maxOutputTokens,
+      thinking,
+      contextManagement,
+      enablePromptCaching,
+      diagnostics,
+      speed,
+      temperature,
+    } = buildAttemptParams(retryContext, {
+      betas,
+      sonnet1mExpLatched,
+      options,
+      toolSearchHeader,
+      effort,
+      thinkingConfig,
+      thinkingClearLatched,
+      tools,
+      fastModeHeaderLatched,
+      afkHeaderLatched,
+      isAgenticQuery,
+      useBetas,
+      previousMessageId,
     });
-
-    const enablePromptCaching =
-      options.enablePromptCaching ??
-      getPromptCachingEnabled(retryContext.model);
-
-    // Fast mode: header is latched session-stable (cache-safe), but
-    // `speed='fast'` stays dynamic so cooldown still suppresses the actual
-    // fast-mode request without changing the cache key.
-    let speed: BetaMessageStreamParams["speed"];
-    const isFastModeForRetry =
-      isFastModeEnabled() &&
-      isFastModeAvailable() &&
-      !isFastModeCooldown() &&
-      isFastModeSupportedByModel(options.model) &&
-      !!retryContext.fastMode;
-    if (isFastModeForRetry) {
-      speed = "fast";
-    }
-    if (fastModeHeaderLatched && !betasParams.includes(FAST_MODE_BETA_HEADER)) {
-      betasParams.push(FAST_MODE_BETA_HEADER);
-    }
-
-    // AFK mode beta: latched once auto mode is first activated. Still gated
-    // by isAgenticQuery per-call so classifiers/compaction don't get it.
-    if (feature("TRANSCRIPT_CLASSIFIER")) {
-      if (
-        afkHeaderLatched &&
-        // Pushed after withoutRejectedBetas, so it checks the latch itself.
-        !isAdoptedBetaRejected("afkMode") &&
-        (shouldIncludeFirstPartyOnlyBetas() || isAdoptedBetaEnabled("afkMode")) &&
-        isAgenticQuery &&
-        !betasParams.includes(AFK_MODE_BETA_HEADER)
-      ) {
-        betasParams.push(AFK_MODE_BETA_HEADER);
-      }
-    }
-
-    // Cache diagnosis: name the previous response so the server can say why
-    // this request missed the cache (read back from message_start and
-    // message_delta). Agentic queries only, as Claude Code sends it — a side
-    // query has no previous response of its own to name.
-    const diagnostics =
-      useBetas && isAgenticQuery && isAdoptedBetaEnabled("cacheDiagnosis")
-        ? { previous_message_id: previousMessageId ?? null }
-        : undefined;
-    if (diagnostics && !betasParams.includes(CACHE_DIAGNOSIS_BETA_HEADER)) {
-      betasParams.push(CACHE_DIAGNOSIS_BETA_HEADER);
-    }
-
-    // Only send temperature when thinking is disabled — the API requires
-    // temperature: 1 when thinking is enabled, which is already the default.
-    // Fable-class models reject the temperature param outright (400), even
-    // with thinking off — never send it there.
-    const temperature =
-      !hasThinking && !modelRequiresAdaptiveThinking(options.model)
-        ? (options.temperatureOverride ?? 1)
-        : undefined;
 
     lastRequestBetas = betasParams;
 
@@ -1012,6 +761,9 @@ export async function* queryModel(
   let thinkingDropPaths: string[] = [];
   let didFallBackToNonStreaming = false;
   let fallbackMessage: AssistantMessage | undefined;
+  // Set once the stream exists and its session activity has started: the
+  // finally block stops only that, never a concurrent request's.
+  let sessionActivityStarted = false;
   let maxOutputTokens = 0;
   let responseHeaders: globalThis.Headers | undefined = undefined;
   let isFastModeRequest = isFastMode; // Keep separate state as it may change if falling back
@@ -1207,6 +959,7 @@ export async function* queryModel(
     resetStreamIdleTimer();
 
     startSessionActivity("api_call");
+    sessionActivityStarted = true;
     try {
       // stream in and accumulate state
       let isFirstChunk = true;
@@ -1595,6 +1348,16 @@ export async function* queryModel(
         }
       }
 
+      // A user abort can also end the body cleanly (read as an incomplete
+      // stream) or break it with another error. It is still the user's: no
+      // streaming retry, no non-streaming fallback, no error message.
+      if (signal.aborted) {
+        logForDebugging(
+          `Streaming aborted by user: ${errorMessage(streamingError)}`,
+        );
+        throw new APIUserAbortError();
+      }
+
       // When the env is set, skip the non-streaming fallback and let the
       // error propagate to withRetry.
       const disableFallback = isEnvTruthy(
@@ -1893,7 +1656,9 @@ export async function* queryModel(
       return;
     }
   } finally {
-    stopSessionActivity("api_call");
+    if (sessionActivityStarted) {
+      stopSessionActivity("api_call");
+    }
     // Arm the keep-alive for the body that just ran, unless the caller
     // aborted it — an aborted request's prefix may never have been written.
     if (keepAliveCandidate && !signal.aborted) {
@@ -2023,144 +1788,4 @@ export function cleanupStream(
   } catch {
     // Ignore - stream may already be closed
   }
-}
-
-/**
- * Writes message_delta fields back onto the last yielded assistant message.
- * Messages are created at content_block_stop from partialMessage, which was
- * set at message_start before any tokens were generated (output_tokens: 0,
- * stop_reason: null). message_delta arrives after content_block_stop with
- * the real values.
- *
- * context_management (server-side applied edits, e.g. clear_tool_uses under
- * the retain cache profile) is only delivered on message_delta — without
- * this copy the evidence never reaches message history, and Read's dedup
- * cannot tell that an earlier tool_result was cleared server-side (see
- * FileReadTool/serverClearingDetection.ts).
- *
- * IMPORTANT: Use direct property mutation, not object replacement.
- * The transcript write queue holds a reference to message.message
- * and serializes it lazily (100ms flush interval). Object
- * replacement ({ ...lastMsg.message, usage }) would disconnect
- * the queued reference; direct mutation ensures the transcript
- * captures the final values.
- */
-export function applyMessageDeltaToLastMessage(
-  lastMsg: AssistantMessage | undefined,
-  usage: BetaUsage,
-  stopReason: BetaStopReason | null,
-  contextManagement: BetaContextManagementResponse | null | undefined,
-): void {
-  if (!lastMsg) return;
-  lastMsg.message.usage = usage;
-  lastMsg.message.stop_reason = stopReason;
-  if (contextManagement) {
-    lastMsg.message.context_management = contextManagement;
-  }
-}
-
-/**
- * Updates usage statistics with new values from streaming API events.
- * Note: Anthropic's streaming API provides cumulative usage totals, not incremental deltas.
- * Each event contains the complete usage up to that point in the stream.
- *
- * Input-related tokens (input_tokens, cache_creation_input_tokens, cache_read_input_tokens)
- * are typically set in message_start and remain constant. message_delta events may send
- * explicit 0 values for these fields, which should not overwrite the values from message_start.
- * We only update these fields if they have a non-null, non-zero value.
- */
-export function updateUsage(
-  usage: Readonly<NonNullableUsage>,
-  partUsage: BetaMessageDeltaUsage | undefined,
-): NonNullableUsage {
-  if (!partUsage) {
-    return { ...usage };
-  }
-  return {
-    input_tokens:
-      partUsage.input_tokens !== null && partUsage.input_tokens > 0
-        ? partUsage.input_tokens
-        : usage.input_tokens,
-    cache_creation_input_tokens:
-      partUsage.cache_creation_input_tokens !== null &&
-      partUsage.cache_creation_input_tokens > 0
-        ? partUsage.cache_creation_input_tokens
-        : usage.cache_creation_input_tokens,
-    cache_read_input_tokens:
-      partUsage.cache_read_input_tokens !== null &&
-      partUsage.cache_read_input_tokens > 0
-        ? partUsage.cache_read_input_tokens
-        : usage.cache_read_input_tokens,
-    output_tokens: partUsage.output_tokens ?? usage.output_tokens,
-    output_tokens_details: {
-      thinking_tokens:
-        partUsage.output_tokens_details?.thinking_tokens ??
-        usage.output_tokens_details.thinking_tokens,
-    },
-    server_tool_use: {
-      web_search_requests:
-        partUsage.server_tool_use?.web_search_requests ??
-        usage.server_tool_use.web_search_requests,
-      web_fetch_requests:
-        partUsage.server_tool_use?.web_fetch_requests ??
-        usage.server_tool_use.web_fetch_requests,
-    },
-    service_tier: usage.service_tier,
-    cache_creation: {
-      // SDK type BetaMessageDeltaUsage is missing cache_creation, but it's real!
-      ephemeral_1h_input_tokens:
-        (partUsage as BetaUsage).cache_creation?.ephemeral_1h_input_tokens ??
-        usage.cache_creation.ephemeral_1h_input_tokens,
-      ephemeral_5m_input_tokens:
-        (partUsage as BetaUsage).cache_creation?.ephemeral_5m_input_tokens ??
-        usage.cache_creation.ephemeral_5m_input_tokens,
-    },
-    inference_geo: usage.inference_geo,
-    iterations: partUsage.iterations ?? usage.iterations,
-    speed: (partUsage as BetaUsage).speed ?? usage.speed,
-  };
-}
-
-/**
- * Accumulates usage from one message into a total usage object.
- * Used to track cumulative usage across multiple assistant turns.
- */
-export function accumulateUsage(
-  totalUsage: Readonly<NonNullableUsage>,
-  messageUsage: Readonly<NonNullableUsage>,
-): NonNullableUsage {
-  return {
-    input_tokens: totalUsage.input_tokens + messageUsage.input_tokens,
-    cache_creation_input_tokens:
-      totalUsage.cache_creation_input_tokens +
-      messageUsage.cache_creation_input_tokens,
-    cache_read_input_tokens:
-      totalUsage.cache_read_input_tokens + messageUsage.cache_read_input_tokens,
-    output_tokens: totalUsage.output_tokens + messageUsage.output_tokens,
-    output_tokens_details: {
-      thinking_tokens:
-        totalUsage.output_tokens_details.thinking_tokens +
-        messageUsage.output_tokens_details.thinking_tokens,
-    },
-    server_tool_use: {
-      web_search_requests:
-        totalUsage.server_tool_use.web_search_requests +
-        messageUsage.server_tool_use.web_search_requests,
-      web_fetch_requests:
-        totalUsage.server_tool_use.web_fetch_requests +
-        messageUsage.server_tool_use.web_fetch_requests,
-    },
-    service_tier: messageUsage.service_tier, // Use the most recent service tier
-    cache_creation: {
-      ephemeral_1h_input_tokens:
-        totalUsage.cache_creation.ephemeral_1h_input_tokens +
-        messageUsage.cache_creation.ephemeral_1h_input_tokens,
-      ephemeral_5m_input_tokens:
-        totalUsage.cache_creation.ephemeral_5m_input_tokens +
-        messageUsage.cache_creation.ephemeral_5m_input_tokens,
-    },
-    inference_geo: messageUsage.inference_geo, // Use the most recent
-    iterations: messageUsage.iterations, // Use the most recent
-    speed: messageUsage.speed, // Use the most recent
-  };
 }

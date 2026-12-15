@@ -1,7 +1,7 @@
 {
   "test": [
     "src/providers/shims/bedrockConverse/converse.cassette.test.ts",
-    "src/shared/tokenEstimation.apiCount.test.ts",
+    "src/agent/context/tokenEstimation.apiCount.test.ts",
     "src/agent/cache/cacheProfile.test.ts"
   ],
   "source": "src/providers/shims/bedrockConverse/request.ts",
@@ -38,7 +38,7 @@
     },
     {
       "name": "count_tokens is asked for a Converse model",
-      "source": "src/shared/tokenEstimation.ts",
+      "source": "src/agent/context/tokenEstimation.ts",
       "find": "  if (usesConverse(model)) return null\n",
       "replace": ""
     },

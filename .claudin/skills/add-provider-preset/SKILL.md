@@ -30,7 +30,7 @@ The common case. `provider: 'openai'`, `requiresApiKey: true`. Recurring touch-s
    (Zhipu) or DeepSeek family model: add its host to `GLM_API_HOSTS` /
    `DEEPSEEK_API_HOSTS` (~line 22/30), or that family's tool-calling/format addendum
    silently won't apply. Then add a case to
-   `src/providers/shims/openaiShim/__tests__/regression.test.ts` (opencode-zen 4a4e619).
+   `src/providers/shims/openaiShim/regression.test.ts` (opencode-zen 4a4e619).
 6. **`src/platform/StartupScreen.ts`** — ONLY if the default model name collides
    with a vendor regex in the pill name-detection (see gotcha below).
 

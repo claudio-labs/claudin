@@ -1,0 +1,68 @@
+{
+  "command": "Set-Location .; Stop-Process -Name x",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "Set-Location .; Stop-Process -Name x",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Set-Location",
+                "type": "StringConstantExpressionAst",
+                "value": "Set-Location"
+              },
+              {
+                "text": ".",
+                "type": "StringConstantExpressionAst",
+                "value": "."
+              }
+            ],
+            "redirections": [],
+            "text": "Set-Location .",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Set-Location .",
+        "type": "PipelineAst"
+      },
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Stop-Process",
+                "type": "StringConstantExpressionAst",
+                "value": "Stop-Process"
+              },
+              {
+                "text": "-Name",
+                "type": "CommandParameterAst"
+              },
+              {
+                "text": "x",
+                "type": "StringConstantExpressionAst",
+                "value": "x"
+              }
+            ],
+            "redirections": [],
+            "text": "Stop-Process -Name x",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Stop-Process -Name x",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": true,
+    "variables": []
+  }
+}

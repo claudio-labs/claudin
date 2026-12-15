@@ -1,0 +1,173 @@
+{
+  "test": [
+    "src/platform/teleport/api.cover.test.ts",
+    "src/agent/messages/mappers.cover.test.ts"
+  ],
+  "source": "src/platform/teleport/api.ts",
+  "probes": [
+    {
+      "name": "a non-axios error counts as transient",
+      "find": "if (!axios.isAxiosError(error)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a 500 is no longer transient",
+      "find": "if (error.response.status >= 500) {",
+      "replace": "if (error.response.status > 500) {"
+    },
+    {
+      "name": "a client error is retried",
+      "find": "if (!isTransientNetworkError(error)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the retry loop runs one attempt past the last delay",
+      "find": "if (attempt >= MAX_TELEPORT_RETRIES) {",
+      "replace": "if (attempt > MAX_TELEPORT_RETRIES) {"
+    },
+    {
+      "name": "the backoff is not awaited",
+      "find": "await sleep(delay)",
+      "replace": "void delay"
+    },
+    {
+      "name": "a missing claude.ai token is not refused",
+      "find": "if (accessToken === undefined) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "an empty organization UUID passes the preflight",
+      "find": "if (!orgUUID) {",
+      "replace": "if (orgUUID === null) {"
+    },
+    {
+      "name": "a CodeSession repo may no longer be null",
+      "find": ".nullable(),",
+      "replace": ".optional(),"
+    },
+    {
+      "name": "any source counts as the git source",
+      "find": "source.type === 'git_repository'",
+      "replace": "true"
+    },
+    {
+      "name": "an empty title is kept instead of Untitled",
+      "find": "title: session.title || 'Untitled',",
+      "replace": "title: session.title ?? 'Untitled',"
+    },
+    {
+      "name": "an empty or null revision becomes the default branch",
+      "find": "default_branch: gitSource.revision || undefined,",
+      "replace": "default_branch: gitSource.revision ?? undefined,"
+    },
+    {
+      "name": "a failed sessions fetch is not logged",
+      "find": "    logError(err)",
+      "replace": "    void err"
+    },
+    {
+      "name": "fetchSession treats a 4xx as a thrown error",
+      "find": "    validateStatus: status => status < 500,\n  })",
+      "replace": "    validateStatus: status => status < 400,\n  })"
+    },
+    {
+      "name": "a 404 no longer says Session not found",
+      "find": "if (response.status === 404) {",
+      "replace": "if (response.status === 405) {"
+    },
+    {
+      "name": "the API's own error message is ignored",
+      "find": "apiMessage ||",
+      "replace": "false ||"
+    },
+    {
+      "name": "an outcome of another type is taken as the git outcome",
+      "find": "outcome.type === 'git_repository'",
+      "replace": "true"
+    },
+    {
+      "name": "a user message's isSynthetic no longer becomes isMeta",
+      "find": "isMeta: message.isSynthetic,",
+      "replace": "isMeta: undefined,",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "an SDK user message's own uuid is replaced",
+      "find": "uuid: message.uuid ?? randomUUID(),",
+      "replace": "uuid: randomUUID(),",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "an inbound compact boundary is dropped",
+      "find": "if (message.subtype === 'compact_boundary') {",
+      "replace": "if (false) {",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "the inbound preserved segment anchor reads the head uuid",
+      "find": "anchorUuid: seg.anchor_uuid as UUID,",
+      "replace": "anchorUuid: seg.head_uuid as UUID,",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "the outbound preserved segment tail reads the head uuid",
+      "find": "tail_uuid: seg.tailUuid,",
+      "replace": "tail_uuid: seg.headUuid,",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "a compact boundary with no metadata is converted anyway",
+      "find": "message.subtype === 'compact_boundary' && message.compactMetadata",
+      "replace": "message.subtype === 'compact_boundary'",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "a transcript-only user message is not synthetic",
+      "find": "isSynthetic: message.isMeta || message.isVisibleInTranscriptOnly,",
+      "replace": "isSynthetic: message.isMeta,",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "a falsy tool_use_result is dropped",
+      "find": "...(message.toolUseResult !== undefined",
+      "replace": "...(message.toolUseResult",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "output tags on any system subtype are converted",
+      "find": "message.subtype === 'local_command' &&",
+      "replace": "true &&",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "stderr-only command output is dropped",
+      "find": "message.content.includes(`<${LOCAL_COMMAND_STDERR_TAG}>`))",
+      "replace": "false)",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "ANSI is not stripped from command output",
+      "find": "const cleanContent = stripAnsi(rawContent)",
+      "replace": "const cleanContent = (rawContent)",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "a set-but-zero utilization is dropped",
+      "find": "...(limits.utilization !== undefined && {",
+      "replace": "...(limits.utilization && {",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "every tool_use reads the plan",
+      "find": "if (block.name === EXIT_PLAN_MODE_V2_TOOL_NAME) {",
+      "replace": "if (true) {",
+      "source": "src/agent/messages/mappers.ts"
+    },
+    {
+      "name": "a non-array assistant content is mapped as an array",
+      "find": "if (!Array.isArray(content)) {",
+      "replace": "if (false) {",
+      "source": "src/agent/messages/mappers.ts"
+    }
+  ]
+}

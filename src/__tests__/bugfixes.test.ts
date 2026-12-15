@@ -13,6 +13,8 @@ import { resolve } from 'path'
 
 const SRC = resolve(import.meta.dir, '..')
 const file = (relative: string) => Bun.file(resolve(SRC, relative))
+// The shim's suites sit beside its modules; their text is not the source.
+const TEST_FILE_RE = /\.test\.tsx?$/
 
 /**
  * The openaiShim module was split into a barrel + directory in refactor 11k.
@@ -32,7 +34,7 @@ async function openaiShimSource(): Promise<string> {
   const glob = new Bun.Glob('**/*.ts')
   const parts: string[] = [barrel]
   for await (const rel of glob.scan({ cwd: dir, onlyFiles: true })) {
-    if (rel.includes('__tests__')) continue
+    if (TEST_FILE_RE.test(rel) || rel.includes('__testutils__')) continue
     parts.push(await Bun.file(resolve(dir, rel)).text())
   }
   return parts.join('\n')
@@ -284,7 +286,7 @@ describe('SendMessageTool race condition fix', () => {
 // ---------------------------------------------------------------------------
 describe('AgentTool cleanup fix', () => {
   test('backgrounded agent always cleans up dump state', async () => {
-    const content = await file('tools/AgentTool/AgentTool.tsx').text()
+    const content = await file('tools/AgentTool/syncAgentCall.tsx').text()
 
     // The backgrounded agent's finally block should clean up regardless
     // of whether the agent crashed or completed normally

@@ -1,0 +1,41 @@
+{
+  "command": "Remove-Item ./build/out.txt",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "Remove-Item ./build/out.txt",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Remove-Item",
+                "type": "StringConstantExpressionAst",
+                "value": "Remove-Item"
+              },
+              {
+                "text": "./build/out.txt",
+                "type": "StringConstantExpressionAst",
+                "value": "./build/out.txt"
+              }
+            ],
+            "redirections": [],
+            "text": "Remove-Item ./build/out.txt",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Remove-Item ./build/out.txt",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": true,
+    "variables": []
+  }
+}

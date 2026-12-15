@@ -124,4 +124,4 @@ for `git stash` to learn what is new.
 **How to apply:** do not cite a context-savings figure for this tool. Rebuild
 the fixture with overlapping errors before any further A/B. Bench runs die if
 the parent turn is interrupted — launch with `setsid nohup … & disown`. See
-[[clip-pin-cache-ab-2026-07-25]] for the other bench-design traps.
+[[token-bench-measurement-traps]] for the other bench-design traps.

@@ -1,1 +1,1 @@
-export { sanitizeSchemaForOpenAICompat } from 'src/shared/data/schemaSanitizer.js'
+export { sanitizeSchemaForOpenAICompat } from 'src/providers/shims/openaiShim/schemaSanitizer.js'

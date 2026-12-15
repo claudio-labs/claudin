@@ -585,7 +585,7 @@ const CALL_PROBE = `
 const src = path => ${JSON.stringify(join(REPO_ROOT, 'src'))} + '/' + path
 const { readFileSync } = await import('fs')
 const { setOriginalCwd } = await import(src('platform/bootstrap/state.js'))
-const { setCwd } = await import(src('shared/proc/Shell.js'))
+const { setCwd } = await import(src('platform/shell/Shell.js'))
 const { getDefaultAppState } = await import(src('terminal/state/AppStateStore.js'))
 const { createFileStateCacheWithSizeLimit, READ_FILE_STATE_CACHE_SIZE } = await import(src('shared/fs/fileStateCache.js'))
 const { getFileModificationTime } = await import(src('shared/fs/file.js'))

@@ -1,6 +1,6 @@
 ---
 name: full-suite-in-ci-portability
-description: "CI-only red: triage, forced leaks (modelStrings, hooksConfigSnapshot), timing races, CodeQL on tests"
+description: "CI-only red: triage, leaks (modelStrings, hooks, debug), REPL cwd pin, timing, CodeQL, toolchains"
 type: project
 ---
 
@@ -15,6 +15,11 @@ reproduce an ordering leak. This memory keeps what that section does not.
 1. Compare the failure names with main's latest run (`gh run list --branch main`). The same
    names mean the failures are pre-existing (09-02: main and the PR had the same 16). If main is
    green on the same base, the PR owns them (11-08: 12 red in CI, 0 locally).
+   Locally the same holds: a branch owns only the failure NAMES missing from main's own full run
+   (a detached worktree of main, or the branch stashed), diffed as `grep '^(fail)'` name sets.
+   On 2026-11-30 clean main itself failed 82 that passed alone, gone the next day with the cause
+   never found; the one extra name on the branch was a stale `@aws-sdk` install, so run
+   `bun install` after a dependency merge before trusting a full run.
 2. Set the leaked global by hand instead of recreating the order.
    `CLAUDIN_SIMPLE=1 bun test <victim>` reproduced kimi's 11 and ProviderManager's 3 by name
    (09-02).
@@ -68,11 +73,30 @@ reproduce an ordering leak. This memory keeps what that section does not.
   empty clipboard, and only the full run showed it. It is fixed in `78f38d9c` with a plain-snapshot
   restore. To find such a leaker, `bun test <suspect> <victim>` with the two files paired reproduced
   all 7 failures at once.
+- **Three suites left the debug module (`src/shared/debug.ts`) stubbed (12-15, #407).**
+  `taskActions.test.ts` mocked it at load and never restored it, and `openaiShim.diagnostics.test.ts`
+  "reset" it after each test with `() => ({})`: an empty plain object replaces nothing, so the last
+  test's `debugSpy` stayed. A later `spyOn(debug, 'logForDebugging')` then reports every call that
+  mock took since: `warningHandler.cover.test.ts:190` (`not.toHaveBeenCalled()`) saw 239 in CI and
+  stayed green locally. `codexCredentials.test.ts` left a plain recording function, which `spyOn`
+  wraps afresh, so it broke no assertion. Fixed in `b1538f22`: each re-mocks a plain snapshot of the
+  real module. Repro: copies of the victim in a `zzprobe/` dir beside each suspect, run as a pair, so
+  the suspect runs first. A victim asserting `String(debug.logForDebugging)` contains
+  `getDebugWriter` also catches a stand-in that is not a `mock()`.
 - **The shared persistent shell is process-wide.** An earlier test left its cwd outside the
   repo and `git log` exited 128; `runShellCommand.test.ts` now `cd`s first.
 - **TTY and snapshots:** `process.stdout.isTTY = true` throws on a pipe, so use
   `Object.defineProperty`. `<REPL>` snapshots pin STATE cwd and `process.cwd()` plus
   `CLAUDIN_NERD_FONT=1` (`replTestHarness.ts`).
+- **The REPL harness's pinned cwd is missing on the runner (12-15, #407).** `replTestHarness.ts`
+  pins the original and STATE cwd to `join(homedir(), 'projects', 'claudin')` so the banner reads
+  `~/projects/claudin` everywhere; here that is the checkout, on the runner it does not exist. A
+  REPL test that reaches `setCwd(getOriginalCwd())` (`clearConversation`, from `/clear` or a
+  `clearContext` initial message) throws `Path "/home/runner/projects/claudin" does not exist`
+  (`Shell.ts:472`) in CI only, as `REPL.cover.test.tsx`'s clearContext case did. Repro:
+  `HOME=<tmp> bun test src/agent/repl/REPL.cover.test.tsx -t clearContext`. Fixed in `7c4ccb40`:
+  that test points the original cwd at a `mkdtemp` dir and restores both cwds in its `finally`.
+  The pin stays, so the next REPL test that clears needs the same; the harness comment says so.
 - **The runner has `pwsh`; this machine does not.** A test that branches on finding PowerShell
   spawns it for real only in CI. Cold start took 3.9 s in PR Checks and >5 s in the release
   `validate` job of the same SHA (45f3ed94, 12-09), past bun's 5 s default
@@ -97,6 +121,13 @@ reproduce an ordering leak. This memory keeps what that section does not.
   - `/pre-pr` runs neither. After the first CI run, read
     `gh api 'repos/claudio-labs/claudin/code-scanning/alerts?ref=refs/pull/N/head&state=open'`.
   - Fix: escape both characters, and look the route up with `Object.hasOwn(routes, url)`.
+- **Toolchain fixtures: a missing binary and a cold cache (12-13, #404).** Green locally, where
+  every toolchain is installed and warm; red on the runner's first run.
+  - `Bun.spawnSync` throws for an executable not on PATH instead of returning an exit code. A
+    `describe.skipIf(!has('lua'))` probe failed its whole file at load; the runner has no lua. Look
+    the binary up with `Bun.which` first (`hasToolchain`, `src/tools/RefactorTool/__testutils__/fixtures.ts`).
+  - `go vet` on a fresh `GOCACHE` compiles the standard library first, past the 5 s default on the
+    runner. Use the shared cache and give a test that runs a toolchain 120 s.
 - **WaitFor poll cadence in CI (12-02):** a poll cycle costs ~630-800 ms on the runner (bash
   spawn plus the 0.2 s interval) and varies by runner: three polls took 1.57 s on PR #384's
   green run and up to 2.4 s on main's push run and the release run of the same SHA. On a slow

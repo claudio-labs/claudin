@@ -16,7 +16,6 @@
     "src/shared/types/typeAssertions.ts",
     "**/__testutils__/**",
     "**/__fixtures__/**",
-    "**/__test-helpers__/**",
     "src/stubs/test-preload.ts"
   ],
   "ignoreDependencies": [

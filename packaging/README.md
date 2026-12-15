@@ -24,7 +24,7 @@ regenerates it inside an Arch container on every push.
 
 The compiled binary resolves its two sidecars — the vendored `rg` and the
 vendored `sharp` — against `dirname(realpath(process.execPath))`
-(`src/shared/fs/ripgrep.ts`, `src/tools/FileReadTool/imageProcessor.ts`). So the
+(`src/shared/fs/ripgrep.ts`, `src/terminal/image/imageProcessor.ts`). So the
 payload is installed whole under `/usr/lib/claudin/` and `/usr/bin/claudin` is a
 wrapper that `exec`s it. Put the binary directly in `/usr/bin` and both lookups
 miss: `Grep` silently falls back to the system `rg`, and reading or pasting an

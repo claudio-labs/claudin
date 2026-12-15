@@ -1,0 +1,81 @@
+{
+  "test": ["src/agent/query/pendingToolUseSummary.cover.test.ts"],
+  "source": "src/agent/query/pendingToolUseSummary.ts",
+  "probes": [
+    {
+      "name": "gate: the CLAUDIN_EMIT_TOOL_USE_SUMMARIES switch is ignored",
+      "find": "    config.gates.emitToolUseSummaries &&\n",
+      "replace": "    true &&\n"
+    },
+    {
+      "name": "gate: a batch with no tool_use still starts a summary",
+      "find": "    toolUseBlocks.length > 0 &&\n",
+      "replace": "    toolUseBlocks.length >= 0 &&\n"
+    },
+    {
+      "name": "gate: an aborted turn still starts a summary",
+      "find": "    !toolUseContext.abortController.signal.aborted &&\n",
+      "replace": "    true &&\n"
+    },
+    {
+      "name": "gate: a subagent starts a summary",
+      "find": "    !toolUseContext.agentId // subagents",
+      "replace": "    true // subagents"
+    },
+    {
+      "name": "context: the first assistant message is read instead of the last",
+      "find": "    const lastAssistantMessage = assistantMessages.at(-1)\n",
+      "replace": "    const lastAssistantMessage = assistantMessages.at(0)\n"
+    },
+    {
+      "name": "context: the first text block is read instead of the last",
+      "find": "        const lastTextBlock = textBlocks.at(-1)\n",
+      "replace": "        const lastTextBlock = textBlocks.at(0)\n"
+    },
+    {
+      "name": "context: lastAssistantText is not passed to the model",
+      "find": "      lastAssistantText,\n",
+      "replace": "      lastAssistantText: undefined,\n"
+    },
+    {
+      "name": "request: a plain-text user message is searched for tool_result blocks",
+      "find": "          Array.isArray(result.message.content) &&\n",
+      "replace": "          true &&\n"
+    },
+    {
+      "name": "request: the first message holding any tool_result is taken as the result",
+      "find": "              content.tool_use_id === block.id,\n",
+      "replace": "              true,\n"
+    },
+    {
+      "name": "request: the first tool_result block of the message is taken, whatever its id",
+      "find": "                c.type === 'tool_result' && c.tool_use_id === block.id,\n",
+      "replace": "                c.type === 'tool_result',\n"
+    },
+    {
+      "name": "request: a missing result reports an empty output instead of null",
+      "find": "            : null,\n",
+      "replace": "            : '',\n"
+    },
+    {
+      "name": "request: the model call gets a signal the turn's abort does not reach",
+      "find": "      signal: toolUseContext.abortController.signal,\n",
+      "replace": "      signal: new AbortController().signal,\n"
+    },
+    {
+      "name": "result: the summary message names no tool_use ids",
+      "find": "    const toolUseIds = toolUseBlocks.map(block => block.id)\n",
+      "replace": "    const toolUseIds: string[] = []\n"
+    },
+    {
+      "name": "result: an empty label becomes a summary message",
+      "find": "        if (summary) {\n",
+      "replace": "        if (summary !== null) {\n"
+    },
+    {
+      "name": "result: a failed model call rejects the pending summary",
+      "find": "      .catch(() => null)\n",
+      "replace": "\n"
+    }
+  ]
+}

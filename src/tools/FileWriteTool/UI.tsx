@@ -21,7 +21,7 @@ import { getPatchForDisplay } from 'src/vcs/git/diff.js';
 import { getDisplayPath } from 'src/shared/fs/file.js';
 import { logError } from 'src/shared/log.js';
 import { getPlansDirectory } from 'src/agent/plans/plans.js';
-import { openForScan, readCapped } from 'src/shared/fs/readEditContext.js';
+import { openForScan, readCapped } from 'src/tools/shared/readEditContext.js';
 import type { Output } from 'src/tools/FileWriteTool/FileWriteTool.js';
 const MAX_LINES_TO_RENDER = 10;
 // Model output uses \n regardless of platform, so always split on \n.

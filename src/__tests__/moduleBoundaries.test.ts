@@ -115,10 +115,10 @@ test('a cross-slice import that CAN be aliased is aliased', () => {
 // `src/shared/` is for primitives with no owner. An import from there INTO a
 // slice inverts that — the primitive starts depending on the subsystem, and
 // every later reader has to guess which way the dependency was meant to run.
-// The tree has 131 of them, so a hard zero would fail on arrival; several are
-// genuine misplacements waiting for a move (`tokenEstimation.ts` reaches into
-// `providers/model/bedrock`, `proc/Shell.ts` into `platform/shell/`), and the
-// four cheapest were moved out when this ratchet was added.
+// The tree had 131 of them when this ratchet was added, so a hard zero would
+// have failed on arrival. The slice-ownership round moved seventeen misfiled
+// subsystems to their owners — `tokenEstimation.ts` to `agent/context/` and
+// `proc/Shell.ts` to `platform/shell/` were the two biggest — taking it to 97.
 //
 // So this is a ceiling, not a target: the number only goes down. If you are
 // here because it failed, the file you just added to `src/shared/` belongs in
@@ -128,7 +128,7 @@ test('a cross-slice import that CAN be aliased is aliased', () => {
 
 const SHARED_ROOT = join(SRC_ROOT, 'shared')
 const SLICE_IMPORT = /from\s*['"]src\/([^/'"]+)\//g
-const MAX_UPWARD_IMPORTS_FROM_SHARED = 131
+const MAX_UPWARD_IMPORTS_FROM_SHARED = 97
 
 test('src/shared does not grow new imports into the slices', () => {
   let upward = 0
@@ -148,4 +148,67 @@ test('src/shared does not grow new imports into the slices', () => {
     upwardImportsFromShared: upward,
     atOrUnderCeiling: upward <= MAX_UPWARD_IMPORTS_FROM_SHARED,
   }).toEqual({ upwardImportsFromShared: upward, atOrUnderCeiling: true })
+})
+
+// A bucket file at the root of a slice is the retired catch-all one level
+// down: `src/mcp/utils.ts` had collected six unrelated responsibilities — and
+// an import cycle with `config.ts` — before it was split, and `src/tools/utils.ts`
+// held two helpers of one tool. Below a slice's root the name is a judgment
+// call (code-design.md §3); at the root it is not.
+const BUCKET_FILE = /^(?:utils|helpers|common|misc)\.tsx?$/
+
+test('no slice root holds a bucket file', () => {
+  const buckets: string[] = []
+  for (const slice of readdirSync(SRC_ROOT, { withFileTypes: true })) {
+    if (!slice.isDirectory()) continue
+    for (const entry of readdirSync(join(SRC_ROOT, slice.name))) {
+      if (BUCKET_FILE.test(entry)) buckets.push(`src/${slice.name}/${entry}`)
+    }
+  }
+  expect(buckets).toEqual([])
+})
+
+// A tool lives in `src/tools/<Name>/` beside the file that builds it
+// (`<Name>Tool.ts(x)`; search-strategy.md, "Adding a new tool"). A directory
+// there with no tool reads as one to anyone browsing the slice and is not:
+// `REPLTool/` held a lookup table for the collapsed read/search view, and
+// `SleepTool/` the name of a tool this fork never registered. The three below
+// hold no tool on purpose.
+const TOOLS_ROOT = join(SRC_ROOT, 'tools')
+const NOT_A_TOOL = new Set([
+  'shared', // what several tools share (outputFilter, codeOutline, …)
+  'constants', // tool names and limits read across the tree
+  'AgentWorkflow', // the workflow engine; its three tools sit in subdirectories
+])
+const TOOL_FILE = /^\w+Tool\.tsx?$/
+
+test('every directory under src/tools/ holds a tool', () => {
+  const notTools = readdirSync(TOOLS_ROOT, { withFileTypes: true })
+    .filter(e => e.isDirectory() && !e.name.startsWith('__') && !NOT_A_TOOL.has(e.name))
+    .filter(e => !readdirSync(join(TOOLS_ROOT, e.name)).some(f => TOOL_FILE.test(f)))
+    .map(e => `src/tools/${e.name}`)
+  expect(notTools).toEqual([])
+})
+
+/** Every directory under `dir` named `name`, repo-relative. */
+function dirsNamed(name: string, dir: string = SRC_ROOT, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const full = join(dir, entry.name)
+    if (entry.name === name) out.push(relative(REPO_ROOT, full))
+    dirsNamed(name, full, out)
+  }
+  return out
+}
+
+// A test sits beside the module it pins and its harness in the slice's
+// `__testutils__/` (AGENTS.md). `src/__tests__/` is the one directory for
+// invariants that span the tree: a `__tests__/` inside a slice parts a module
+// from its spec, and seven had appeared, with a second harness name,
+// `__test-helpers__`, beside the documented one.
+test('tests are colocated and harnesses live in __testutils__', () => {
+  expect({
+    nestedTestDirs: dirsNamed('__tests__').filter(d => d !== join('src', '__tests__')),
+    testHelperDirs: dirsNamed('__test-helpers__'),
+  }).toEqual({ nestedTestDirs: [], testHelperDirs: [] })
 })

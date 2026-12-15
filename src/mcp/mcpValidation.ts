@@ -6,7 +6,7 @@ import type {
 import {
   countMessagesTokensWithAPI,
   roughTokenCountEstimation,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 import { compressImageBlock } from 'src/terminal/image/imageResizer.js'
 import { logError } from 'src/shared/log.js'
 

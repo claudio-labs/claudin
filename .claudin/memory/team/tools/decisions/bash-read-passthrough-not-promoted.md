@@ -63,8 +63,8 @@ with no prior Read: 0 of 10 runs); the review fixes that tightened the credit
 
 In the 5-arm A/B the model stopped re-Reading: 1 Read median against 19, zero
 Reads of a credited file, the credit engaged in 4/5 runs. The pre-registered
-turn and tool-result-chars gates still missed —
-[[cat-read-and-batch-read-ab-2026-09-24]]. Whether to flip the defaults is the
+turn and tool-result-chars gates still missed (turns before the first edit 4 vs
+4, tool-result chars +6%; run `20260924-212723`). Whether to flip the defaults is the
 user's call; until then both flags stay off.
 
 **Round 3 — still off (2026-09-24, d444c515).** A leading `cd` and
@@ -78,6 +78,6 @@ not dropped: the user plans to come back to it (2026-09-24).
 with a pre-registered gate and a placebo arm: +13% cost and +14% calls against
 claudindev, placebo +17%/+29%, all overlapping; the credit counted 0 files in
 4 of 5 runs. The refusal it was meant to remove came from files seen in a Grep
-`content` result, which it does not cover ([[read-files-ab-2026-09-29]]).
+`content` result, which it does not cover (run `/tmp/read-files-ab/20260929-180544`).
 
 **Superseded in part (2026-10-09):** the pass-through became the read lane, on by default and wider (mixed reads, bounded slices) — `CLAUDIN_BASH_FILE_READ_PASSTHROUGH` is gone, `CLAUDIN_BASH_READ_LANE=0` is its killswitch ([[bash-read-lane]]). The read credit stays off.

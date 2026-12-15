@@ -45,7 +45,7 @@ import type {
 } from 'src/shared/types/message.js'
 import type { HookAttachment } from 'src/agent/attachments/attachments.js'
 import { isAdvisorBlock } from 'src/platform/doctor/advisor.js'
-import { normalizeToolInput, normalizeToolInputForAPI } from 'src/providers/transport/api.js'
+import { normalizeToolInput, normalizeToolInputForAPI } from 'src/agent/messages/normalizeToolInput.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { sanitizeImagesForAPI } from 'src/terminal/image/imageValidation.js'
 import { safeParseJSON } from 'src/shared/data/json.js'

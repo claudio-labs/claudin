@@ -191,7 +191,18 @@ export function computeEditsFromContents(
   }
 
   // Re-compute the edits to match the patch
-  return getEditsForPatch(patch)
+  const newEdits = getEditsForPatch(patch)
+
+  // The single hunk spans the whole file, and joining its lines drops the
+  // newline that ends the last one on each side. Put back the one each side
+  // really has: a Write takes new_string as the whole file, and an Edit must
+  // carry a final newline the user added or removed in the IDE.
+  const [wholeFile] = newEdits
+  if (singleHunk && newEdits.length === 1 && wholeFile) {
+    if (oldContent.endsWith('\n')) wholeFile.old_string += '\n'
+    if (newContent.endsWith('\n')) wholeFile.new_string += '\n'
+  }
+  return newEdits
 }
 
 /**

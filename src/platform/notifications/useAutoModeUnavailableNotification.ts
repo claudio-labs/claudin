@@ -1,7 +1,6 @@
 import { feature } from 'bun:bundle'
 import { useEffect, useRef } from 'react'
 import { useNotifications } from 'src/terminal/contexts/notifications.js'
-import { getIsRemoteMode } from 'src/platform/bootstrap/state.js'
 import { useAppState } from 'src/terminal/state/AppState.js'
 import type { PermissionMode } from 'src/permissions/PermissionMode.js'
 import {
@@ -30,7 +29,6 @@ export function useAutoModeUnavailableNotification(): void {
     prevModeRef.current = mode
 
     if (!feature('TRANSCRIPT_CLASSIFIER')) return
-    if (getIsRemoteMode()) return
     if (shownRef.current) return
 
     const wrappedPastAutoSlot =

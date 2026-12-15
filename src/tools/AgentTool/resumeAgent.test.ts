@@ -52,7 +52,7 @@ describe('resumedAgentDefinition — a resume runs as the agent that was launche
 describe('readOnly reaches the metadata a resume reads', () => {
   // runAgent needs a live model to reach its metadata write; pin the wiring.
   test('the spawn passes it, runAgent writes it, and a resume passes it on', () => {
-    const agentTool = readFileSync(new URL('./AgentTool.tsx', import.meta.url), 'utf8')
+    const agentTool = readFileSync(new URL('./agentRunPrep.ts', import.meta.url), 'utf8')
     const runAgent = readFileSync(new URL('./runAgent.ts', import.meta.url), 'utf8')
     const resume = readFileSync(new URL('./resumeAgent.ts', import.meta.url), 'utf8')
     expect(agentTool).toContain('readOnly: readOnly === true && !isForkPath,')
@@ -61,7 +61,9 @@ describe('readOnly reaches the metadata a resume reads', () => {
   })
 
   test('so does the effort the spawn asked for, and the call applies it to the agent', () => {
-    const agentTool = readFileSync(new URL('./AgentTool.tsx', import.meta.url), 'utf8')
+    const agentTool =
+      readFileSync(new URL('./agentSelection.ts', import.meta.url), 'utf8') +
+      readFileSync(new URL('./agentRunPrep.ts', import.meta.url), 'utf8')
     const runAgent = readFileSync(new URL('./runAgent.ts', import.meta.url), 'utf8')
     const resume = readFileSync(new URL('./resumeAgent.ts', import.meta.url), 'utf8')
     expect(agentTool).toContain('selectedAgent = withRequestedEffort(selectedAgent, requestedEffort, isForkPath);')
@@ -102,7 +104,7 @@ describe('the tool filter reaches the metadata a resume reads', () => {
   test('a foreground run sent to the background mid-task keeps its filter too', () => {
     // The continuation re-enters runAgent with isAsync: true; without this it
     // lost LSP or Container mid-task, and recorded the background filter.
-    const agentTool = readFileSync(new URL('./AgentTool.tsx', import.meta.url), 'utf8')
+    const agentTool = readFileSync(new URL('./syncAgentCall.tsx', import.meta.url), 'utf8')
     expect(agentTool).toMatch(/isAsync: true,\n\s*\/\/ Agent is now running in background\n\s*toolFilter: 'sync',/)
   })
 })

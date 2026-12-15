@@ -5,6 +5,8 @@
  */
 
 import { normalizeNameForMCP } from 'src/mcp/normalization.js'
+import type { Tool } from 'src/tools/Tool.js'
+import type { McpServerConfig } from 'src/mcp/types.js'
 
 /*
  * Extracts MCP server information from a tool name string
@@ -103,4 +105,39 @@ export function extractMcpToolDisplayName(userFacingName: string): string {
 
   // If no dash found, return the string without (MCP)
   return withoutSuffix
+}
+
+/**
+ * Checks if a tool belongs to any MCP server
+ * @param tool The tool to check
+ * @returns True if the tool is from an MCP server
+ */
+export function isMcpTool(tool: Tool): boolean {
+  return tool.name?.startsWith('mcp__') || tool.isMcp === true
+}
+
+/**
+ * Extracts the MCP server base URL (without query string) for analytics logging.
+ * Query strings, userinfo and fragments are stripped because each can carry
+ * credentials or access tokens.
+ * Trailing slashes are also removed for normalization.
+ * Returns undefined for stdio/sdk servers or if URL parsing fails.
+ */
+export function getLoggingSafeMcpBaseUrl(
+  config: McpServerConfig,
+): string | undefined {
+  if (!('url' in config) || typeof config.url !== 'string') {
+    return undefined
+  }
+
+  try {
+    const url = new URL(config.url)
+    url.search = ''
+    url.username = ''
+    url.password = ''
+    url.hash = ''
+    return url.toString().replace(/\/$/, '')
+  } catch {
+    return undefined
+  }
 }

@@ -20,7 +20,7 @@ import {
 } from 'src/mcp/client/toolResult.js'
 import * as outputStorage from 'src/mcp/mcpOutputStorage.js'
 import { getProjectDir } from 'src/sessions/pure/paths.js'
-import * as tokenEstimation from 'src/shared/tokenEstimation.js'
+import * as tokenEstimation from 'src/agent/context/tokenEstimation.js'
 import { solid, useRealImageProcessor } from 'src/terminal/image/__testutils__/imageFixtures.js'
 
 useRealImageProcessor()

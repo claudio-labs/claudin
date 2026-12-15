@@ -1,9 +1,7 @@
 // biome-ignore-all assist/source/organizeImports: internal-only import markers must not be reordered
 import type {
-  ToolResultBlockParam,
   ToolUseBlock,
 } from '@anthropic-ai/sdk/resources/index.mjs'
-import type { CanUseToolFn } from 'src/permissions/useCanUseTool.js'
 import {
   type FallbackReason,
   FallbackTriggeredError,
@@ -16,13 +14,12 @@ import {
 import {
   calculateTokenWarningState,
   isAutoCompactEnabled,
-  type AutoCompactTrackingState,
 } from 'src/agent/compact/autoCompact.js'
 import { buildPostCompactMessages } from 'src/agent/compact/compact.js'
 import { ImageSizeError } from 'src/terminal/image/imageValidation.js'
 import { ImageResizeError } from 'src/terminal/image/imageResizer.js'
-import { findToolByName, type ToolUseContext } from 'src/tools/Tool.js'
-import { asSystemPrompt, type SystemPrompt } from 'src/agent/systemPromptType.js'
+import { findToolByName } from 'src/tools/Tool.js'
+import { asSystemPrompt } from 'src/agent/systemPromptType.js'
 import type {
   AssistantMessage,
   AttachmentMessage,
@@ -47,9 +44,7 @@ import {
   createSystemMessage,
   createAssistantAPIErrorMessage,
   getMessagesAfterCompactBoundary,
-  createToolUseSummaryMessage,
 } from 'src/agent/messages/messages.js'
-import { generateToolUseSummary } from 'src/agent/toolUseSummary/toolUseSummaryGenerator.js'
 import { prependUserContext, appendSystemContext } from 'src/providers/transport/api.js'
 import {
   createAttachmentMessage,
@@ -78,18 +73,22 @@ import {
   finalContextTokensFromLastResponse,
   tokenCountWithEstimation,
 } from 'src/agent/context/tokens.js'
-import { SLEEP_TOOL_NAME } from 'src/tools/SleepTool/prompt.js'
 import { executeStopFailureHooks } from 'src/platform/lifecycleHooks/hooks.js'
-import type { QuerySource } from 'src/agent/prompts/querySource.js'
 import { queryCheckpoint } from 'src/agent/queryProfiler.js'
 import { runTools } from 'src/agent/tools/toolOrchestration.js'
 import { handleStopHooks } from 'src/agent/query/stopHooks.js'
 import { buildQueryConfig } from 'src/agent/query/config.js'
-import { productionDeps, type QueryDeps } from 'src/agent/query/deps.js'
+import { productionDeps } from 'src/agent/query/deps.js'
 import { selectTurnModel } from 'src/agent/query/turnModel.js'
 import { toolMessagesForNextRequest } from 'src/agent/query/toolResultMessages.js'
 import { drainsMidTurn, isInlineNotificationMode } from 'src/agent/query/midTurnDrain.js'
-import type { Terminal, Continue } from './query/transitions.js'
+import type { Terminal } from './query/transitions.js'
+import type { QueryParams, State } from 'src/agent/query/types.js'
+import {
+  isWithheldMaxOutputTokens,
+  yieldMissingToolResultBlocks,
+} from 'src/agent/query/yieldMissingToolResultBlocks.js'
+import { startPendingToolUseSummary } from 'src/agent/query/pendingToolUseSummary.js'
 import { feature } from 'bun:bundle'
 import {
   getCurrentTurnTokenBudget,
@@ -100,34 +99,6 @@ import {
 import { resumePausedGoalOnQueuedReply } from 'src/agent/goal/goal.js'
 import { createBudgetTracker, checkTokenBudget } from 'src/agent/query/tokenBudget.js'
 import { count } from 'src/shared/data/array.js'
-
-function* yieldMissingToolResultBlocks(
-  assistantMessages: AssistantMessage[],
-  errorMessage: string,
-) {
-  for (const assistantMessage of assistantMessages) {
-    // Extract all tool use blocks from this assistant message
-    const toolUseBlocks = assistantMessage.message.content.filter(
-      content => content.type === 'tool_use',
-    ) as ToolUseBlock[]
-
-    // Emit an interruption message for each tool use
-    for (const toolUse of toolUseBlocks) {
-      yield createUserMessage({
-        content: [
-          {
-            type: 'tool_result',
-            content: errorMessage,
-            is_error: true,
-            tool_use_id: toolUse.id,
-          },
-        ],
-        toolUseResult: errorMessage,
-        sourceToolAssistantUUID: assistantMessage.uuid,
-      })
-    }
-  }
-}
 
 /**
  * The rules of thinking are lengthy and fortuitous. They require plenty of thinking
@@ -153,63 +124,7 @@ const FALLBACK_REASON_TEXT: Record<FallbackReason, string> = {
   rate_limited: 'hit a rate limit',
 }
 
-/**
- * Is this a max_output_tokens error message? If so, the streaming loop should
- * withhold it from SDK callers until we know whether the recovery loop can
- * continue. Yielding early leaks an intermediate error to SDK callers (e.g.
- * cowork/desktop) that terminate the session on any `error` field — the
- * recovery loop keeps running but nobody is listening.
- */
-function isWithheldMaxOutputTokens(
-  msg: Message | StreamEvent | undefined,
-): msg is AssistantMessage {
-  return msg?.type === 'assistant' && msg.error === 'max_output_tokens'
-}
-
-export type QueryParams = {
-  messages: Message[]
-  systemPrompt: SystemPrompt
-  userContext: { [k: string]: string }
-  systemContext: { [k: string]: string }
-  canUseTool: CanUseToolFn
-  toolUseContext: ToolUseContext
-  fallbackModel?: string
-  querySource: QuerySource
-  maxOutputTokensOverride?: number
-  maxTurns?: number
-  skipCacheWrite?: boolean
-  // API task_budget (output_config.task_budget, beta task-budgets-2026-03-13).
-  // Distinct from the tokenBudget +500k auto-continue feature. `total` is the
-  // budget for the whole agentic turn; `remaining` is computed per iteration
-  // from cumulative API usage. See configureTaskBudgetParams in claude.ts.
-  taskBudget?: { total: number }
-  deps?: QueryDeps
-}
-
-// -- query loop state
-
-// Mutable state carried between loop iterations
-type State = {
-  messages: Message[]
-  toolUseContext: ToolUseContext
-  autoCompactTracking: AutoCompactTrackingState | undefined
-  maxOutputTokensRecoveryCount: number
-  maxOutputTokensOverride: number | undefined
-  pendingToolUseSummary: Promise<ToolUseSummaryMessage | null> | undefined
-  stopHookActive: boolean | undefined
-  turnCount: number
-  // Count of consecutive continuation nudges within the current turn.
-  // Capped at MAX_CONTINUATION_NUDGES to prevent infinite nudge loops
-  // when the model keeps matching continuation signals without tool calls.
-  continuationNudgeCount: number
-  // True once the turn re-entered via late LSP diagnostics injection.
-  // Cap=1: a second tail-wait in the same turn could re-engage on the model's
-  // own fix-attempt diagnostics and loop.
-  lateDiagnosticsReentry?: boolean
-  // Why the previous iteration continued. Undefined on first iteration.
-  // Lets tests assert recovery paths fired without inspecting message contents.
-  transition: Continue | undefined
-}
+export type { QueryParams } from 'src/agent/query/types.js'
 
 export async function* query(
   params: QueryParams,
@@ -1007,76 +922,13 @@ async function* queryLoop(
     queryCheckpoint('query_tool_execution_end')
 
     // Generate tool use summary after tool batch completes — passed to next recursive call
-    let nextPendingToolUseSummary:
-      | Promise<ToolUseSummaryMessage | null>
-      | undefined
-    if (
-      config.gates.emitToolUseSummaries &&
-      toolUseBlocks.length > 0 &&
-      !toolUseContext.abortController.signal.aborted &&
-      !toolUseContext.agentId // subagents don't surface in mobile UI — skip the Haiku call
-    ) {
-      // Extract the last assistant text block for context
-      const lastAssistantMessage = assistantMessages.at(-1)
-      let lastAssistantText: string | undefined
-      if (lastAssistantMessage) {
-        const textBlocks = lastAssistantMessage.message.content.filter(
-          block => block.type === 'text',
-        )
-        if (textBlocks.length > 0) {
-          const lastTextBlock = textBlocks.at(-1)
-          if (lastTextBlock && 'text' in lastTextBlock) {
-            lastAssistantText = lastTextBlock.text
-          }
-        }
-      }
-
-      // Collect tool info for summary generation
-      const toolUseIds = toolUseBlocks.map(block => block.id)
-      const toolInfoForSummary = toolUseBlocks.map(block => {
-        // Find the corresponding tool result
-        const toolResult = toolResults.find(
-          result =>
-            result.type === 'user' &&
-            Array.isArray(result.message.content) &&
-            result.message.content.some(
-              content =>
-                content.type === 'tool_result' &&
-                content.tool_use_id === block.id,
-            ),
-        )
-        const resultContent =
-          toolResult?.type === 'user' &&
-          Array.isArray(toolResult.message.content)
-            ? toolResult.message.content.find(
-                (c): c is ToolResultBlockParam =>
-                  c.type === 'tool_result' && c.tool_use_id === block.id,
-              )
-            : undefined
-        return {
-          name: block.name,
-          input: block.input,
-          output:
-            resultContent && 'content' in resultContent
-              ? resultContent.content
-              : null,
-        }
-      })
-
-      // Fire off summary generation without blocking the next API call
-      nextPendingToolUseSummary = generateToolUseSummary({
-        tools: toolInfoForSummary,
-        signal: toolUseContext.abortController.signal,
-        lastAssistantText,
-      })
-        .then(summary => {
-          if (summary) {
-            return createToolUseSummaryMessage(summary, toolUseIds)
-          }
-          return null
-        })
-        .catch(() => null)
-    }
+    const nextPendingToolUseSummary = startPendingToolUseSummary({
+      config,
+      toolUseBlocks,
+      assistantMessages,
+      toolResults,
+      toolUseContext,
+    })
 
     // We were aborted during tool calls
     if (toolUseContext.abortController.signal.aborted) {
@@ -1112,10 +964,9 @@ async function* queryLoop(
     // These will be sent as attachments so Claude can respond to them in the current turn.
     //
     // Drain pending notifications. LocalShellTask (when MONITOR_TOOL is on)
-    // and LocalAgentTask completions are 'next' and drain without Sleep. Other
-    // task types (workflow/framework/remote) still default to 'later' — the
-    // Sleep flush covers those, though this build has no Sleep tool, so in
-    // practice they wait for the turn to end, as peer notices mean to
+    // and LocalAgentTask completions are 'next' and drain mid-turn. Other
+    // task types (workflow/framework/remote) still default to 'later' and
+    // wait for the turn to end, as peer notices mean to
     // (sessions/peers/delivery.ts). If all task types move to 'next', this
     // branch could go.
     //
@@ -1130,14 +981,12 @@ async function* queryLoop(
     // addressed to it — main thread drains agentId===undefined, subagents
     // drain their own agentId. User prompts (mode:'prompt') still go to main
     // only; subagents never see the prompt stream.
-    // eslint-disable-next-line custom-rules/require-tool-match-name -- ToolUseBlock.name has no aliases
-    const sleepRan = toolUseBlocks.some(b => b.name === SLEEP_TOOL_NAME)
     const isMainThread =
       querySource.startsWith('repl_main_thread') || querySource === 'sdk'
     const currentAgentId = toolUseContext.agentId
-    const queuedCommandsSnapshot = getCommandsByMaxPriority(
-      sleepRan ? 'later' : 'next',
-    ).filter(cmd => drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }))
+    const queuedCommandsSnapshot = getCommandsByMaxPriority('next').filter(cmd =>
+      drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }),
+    )
 
     for await (const attachment of getAttachmentMessages(
       null,

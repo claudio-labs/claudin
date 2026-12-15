@@ -1,0 +1,407 @@
+{
+  "test": [
+    "src/terminal/image/imageProcessor.cover.test.ts",
+    "src/platform/teleport/DesktopHandoff.cover.test.tsx",
+    "src/platform/teleport/RemoteCallout.cover.test.tsx",
+    "src/platform/teleport/RemoteEnvironmentDialog.cover.test.tsx"
+  ],
+  "source": "src/terminal/image/imageProcessor.ts",
+  "probes": [
+    {
+      "name": "imageProcessor: getImageProcessor ignores its memo",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "  if (imageProcessorModule) {\n    return imageProcessorModule.default\n  }",
+      "replace": "  if (false) {\n    return imageProcessorModule.default\n  }"
+    },
+    {
+      "name": "imageProcessor: the native module is tried outside a bundle instead of inside",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "  if (isInBundledMode()) {",
+      "replace": "  if (!isInBundledMode()) {"
+    },
+    {
+      "name": "imageProcessor: a stubbed native module is used as if real",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "if ((imageProcessor as { __stub?: boolean }).__stub) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "imageProcessor: the native module's sharp export is skipped",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "const sharp = imageProcessor.sharp || imageProcessor.default",
+      "replace": "const sharp = imageProcessor.default"
+    },
+    {
+      "name": "imageProcessor: the native module's default export is never the fallback",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "const sharp = imageProcessor.sharp || imageProcessor.default",
+      "replace": "const sharp = imageProcessor.sharp"
+    },
+    {
+      "name": "imageProcessor: the native module is not memoized",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "      imageProcessorModule = { default: sharp }\n      return sharp",
+      "replace": "      return sharp"
+    },
+    {
+      "name": "imageProcessor: getImageProcessor takes the sharp stub for sharp",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": ")) as unknown as MaybeDefault<SharpFunction> & { __stub?: boolean }\n    if (imported && (imported as { __stub?: boolean }).__stub) {",
+      "replace": ")) as unknown as MaybeDefault<SharpFunction> & { __stub?: boolean }\n    if (false) {"
+    },
+    {
+      "name": "imageProcessor: the imported sharp is not memoized",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    imageProcessorModule = { default: sharp }\n    return sharp\n",
+      "replace": "    return sharp\n"
+    },
+    {
+      "name": "imageProcessor: getImageProcessor never looks for the vendored sharp",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    const vendored = resolveVendoredSharp()\n",
+      "replace": "    const vendored = null\n"
+    },
+    {
+      "name": "imageProcessor: the vendored sharp is not memoized by getImageProcessor",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "      imageProcessorModule = { default: vendored }\n",
+      "replace": ""
+    },
+    {
+      "name": "imageProcessor: getImageProcessor returns nothing when sharp fails to load",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    if (e instanceof ImageProcessorUnavailableError) throw e\n    throw new ImageProcessorUnavailableError()\n  }\n}\n\n/**",
+      "replace": "    if (e instanceof ImageProcessorUnavailableError) throw e\n  }\n}\n\n/**"
+    },
+    {
+      "name": "imageProcessor: the vendored probe re-runs every time",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "  if (vendoredSharp !== undefined) return vendoredSharp",
+      "replace": "  if (false) return vendoredSharp"
+    },
+    {
+      "name": "imageProcessor: the binary path is not realpath-resolved",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "execDir = dirname(realpathSync(process.execPath))",
+      "replace": "execDir = dirname(process.execPath)"
+    },
+    {
+      "name": "imageProcessor: an unresolvable binary path loses its directory",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    } catch {\n      execDir = dirname(process.execPath)\n    }",
+      "replace": "    } catch {\n      execDir = '/nonexistent'\n    }"
+    },
+    {
+      "name": "imageProcessor: the vendored sharp is looked for in the wrong place",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "join(execDir, 'vendor', 'sharp', 'node_modules', 'sharp')",
+      "replace": "join(execDir, 'vendor', 'sharp')"
+    },
+    {
+      "name": "imageProcessor: a missing vendored package.json is read anyway",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    if (!existsSync(sharpPkgJson)) {\n      vendoredSharp = null\n      return null\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "imageProcessor: a package.json without main loads the wrong file",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": ".main || 'index.js'",
+      "replace": ".main || 'main.js'"
+    },
+    {
+      "name": "imageProcessor: the vendored module's default export is not unwrapped",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    vendoredSharp = unwrapDefault(imported)\n",
+      "replace": "    vendoredSharp = imported as SharpFunction\n"
+    },
+    {
+      "name": "imageProcessor: a broken vendored sharp is not logged",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    logError(e as Error)\n",
+      "replace": ""
+    },
+    {
+      "name": "imageProcessor: a broken vendored sharp is probed again",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    logError(e as Error)\n    vendoredSharp = null\n",
+      "replace": "    logError(e as Error)\n"
+    },
+    {
+      "name": "imageProcessor: getImageCreator takes the sharp stub for sharp",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": ")) as unknown as MaybeDefault<SharpCreator> & { __stub?: boolean }\n    if (imported && (imported as { __stub?: boolean }).__stub) {",
+      "replace": ")) as unknown as MaybeDefault<SharpCreator> & { __stub?: boolean }\n    if (false) {"
+    },
+    {
+      "name": "imageProcessor: getImageCreator returns the module instead of its function",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    const sharp = unwrapDefault(imported)\n    imageCreatorModule = { default: sharp }",
+      "replace": "    const sharp = imported as unknown as SharpCreator\n    imageCreatorModule = { default: sharp }"
+    },
+    {
+      "name": "imageProcessor: getImageCreator never looks for the vendored sharp",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "const vendored = resolveVendoredSharp() as unknown as SharpCreator | null",
+      "replace": "const vendored = null as SharpCreator | null"
+    },
+    {
+      "name": "imageProcessor: getImageCreator returns nothing when sharp fails to load",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "    if (e instanceof ImageProcessorUnavailableError) throw e\n    throw new ImageProcessorUnavailableError()\n  }\n}\n\n// Dynamic import",
+      "replace": "    if (e instanceof ImageProcessorUnavailableError) throw e\n  }\n}\n\n// Dynamic import"
+    },
+    {
+      "name": "imageProcessor: a CommonJS function export is read as an object",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "return typeof mod === 'function' ? mod : mod.default",
+      "replace": "return mod.default"
+    },
+    {
+      "name": "imageProcessor: the unavailable error loses its name",
+      "source": "src/terminal/image/imageProcessor.ts",
+      "find": "this.name = 'ImageProcessorUnavailableError'",
+      "replace": "this.name = 'Error'"
+    },
+    {
+      "name": "DesktopHandoff: Windows gets the dmg",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "    case 'win32':",
+      "replace": "    case 'win64':"
+    },
+    {
+      "name": "DesktopHandoff: a key in the error state reports nothing",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "      if (state === \"error\") {\n        onDone(error ?? \"Unknown error\"",
+      "replace": "      if (false) {\n        onDone(error ?? \"Unknown error\""
+    },
+    {
+      "name": "DesktopHandoff: the download prompt ignores keys",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "      if (state === \"prompt-download\") {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "DesktopHandoff: upper-case Y does not download",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "if (input === \"y\" || input === \"Y\") {",
+      "replace": "if (input === \"y\") {"
+    },
+    {
+      "name": "DesktopHandoff: a failed browser launch is not swallowed",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "openBrowser(getDownloadUrl()).catch(_temp);",
+      "replace": "openBrowser(getDownloadUrl());"
+    },
+    {
+      "name": "DesktopHandoff: upper-case N does not decline",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "if (input === \"n\" || input === \"N\") {",
+      "replace": "if (input === \"n\") {"
+    },
+    {
+      "name": "DesktopHandoff: a missing install goes straight to the handoff",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "if (installStatus.status === \"not-installed\") {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "DesktopHandoff: an old install goes straight to the handoff",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "if (installStatus.status === \"version-too-old\") {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "DesktopHandoff: the update message drops the v before the found version",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "(found v${installStatus.version}, need v1.1.2396+)",
+      "replace": "(found ${installStatus.version}, need v1.1.2396+)"
+    },
+    {
+      "name": "DesktopHandoff: the session is not flushed before the handoff",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "        await flushSessionStorage();\n",
+      "replace": ""
+    },
+    {
+      "name": "DesktopHandoff: a failed deep link counts as success",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "if (!result.success) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "DesktopHandoff: a failure without a message shows nothing",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "setError(result.error ?? \"Failed to open Claude Desktop\");",
+      "replace": "setError(result.error ?? \"\");"
+    },
+    {
+      "name": "DesktopHandoff: success never reports or shuts down",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "setTimeout(_temp2, 500, onDone);",
+      "replace": ""
+    },
+    {
+      "name": "DesktopHandoff: success shuts down with a failure code",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "  await gracefulShutdown(0, \"other\");",
+      "replace": "  await gracefulShutdown(1, \"other\");"
+    },
+    {
+      "name": "DesktopHandoff: a thrown error loses its message",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "setError(errorMessage(err));",
+      "replace": "setError(\"\");"
+    },
+    {
+      "name": "DesktopHandoff: the flushing state says something else",
+      "source": "src/platform/teleport/DesktopHandoff.tsx",
+      "find": "flushing: \"Saving session\\u2026\",",
+      "replace": "flushing: \"Saving\\u2026\","
+    },
+    {
+      "name": "RemoteCallout: a seen callout shows again",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "  if (config.remoteDialogSeen) return false;\n",
+      "replace": ""
+    },
+    {
+      "name": "RemoteCallout: the bridge gate is skipped",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "  if (!isBridgeEnabled()) return false;\n",
+      "replace": ""
+    },
+    {
+      "name": "RemoteCallout: a token without an access token is enough",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "  if (!tokens?.accessToken) return false;",
+      "replace": "  if (!tokens) return false;"
+    },
+    {
+      "name": "RemoteCallout: an already-seen callout is written again",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "      if (current.remoteDialogSeen) return current;\n",
+      "replace": ""
+    },
+    {
+      "name": "RemoteCallout: mounting does not mark it seen",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "        remoteDialogSeen: true",
+      "replace": "        remoteDialogSeen: false"
+    },
+    {
+      "name": "RemoteCallout: a re-render keeps calling the first onDone",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "  onDoneRef.current = onDone;\n",
+      "replace": ""
+    },
+    {
+      "name": "RemoteCallout: Esc enables",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "    onDoneRef.current('dismiss');",
+      "replace": "    onDoneRef.current('enable');"
+    },
+    {
+      "name": "RemoteCallout: every choice enables",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "    onDoneRef.current(value);",
+      "replace": "    onDoneRef.current('enable');"
+    },
+    {
+      "name": "RemoteCallout: the dismiss row is renamed",
+      "source": "src/platform/teleport/RemoteCallout.tsx",
+      "find": "label: 'Never mind',",
+      "replace": "label: 'Cancel',"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: a fetch error is not logged",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "          logError(fetchError);\n",
+      "replace": ""
+    },
+    {
+      "name": "RemoteEnvironmentDialog: a fetch error is not shown",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "          setError(fetchError.message);",
+      "replace": "          setError(\"\");"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: cancel is taken for an environment id",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "if (value === \"cancel\") {",
+      "replace": "if (value === \"__never__\") {"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: the default goes to user settings",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "updateSettingsForSource(\"localSettings\", {",
+      "replace": "updateSettingsForSource(\"userSettings\", {"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: the default is written as the name",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "defaultEnvironmentId: selectedEnv.environment_id",
+      "replace": "defaultEnvironmentId: selectedEnv.name"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: no updating state after a pick",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "      setLoadingState(\"updating\");\n",
+      "replace": ""
+    },
+    {
+      "name": "RemoteEnvironmentDialog: no loading state",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "  if (loadingState === \"loading\") {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: one environment gets the picker",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "  if (environments.length === 1) {",
+      "replace": "  if (environments.length === 0) {"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: a local-settings default is named as a source",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "selectedEnvironmentSource && selectedEnvironmentSource !== \"localSettings\" ?",
+      "replace": "selectedEnvironmentSource ?"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: the source of the default is dropped",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "          setSelectedEnvironmentSource(result.selectedEnvironmentSource);\n",
+      "replace": ""
+    },
+    {
+      "name": "RemoteEnvironmentDialog: Enter on a single environment does nothing",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "useKeybinding(\"confirm:yes\", onDone, t1);",
+      "replace": "useKeybinding(\"confirm:yes\", () => {}, t1);"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: the picker stays up while updating",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "t5 = loadingState === \"updating\" ? <LoadingState",
+      "replace": "t5 = false ? <LoadingState"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: the setup hint changes",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "const SETUP_HINT = `Configure environments at: https://claude.ai/code`;",
+      "replace": "const SETUP_HINT = `Configure environments at claude.ai`;"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: picker rows lose the environment id",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": "label: <Text>{env.name} <Text dimColor={true}>({env.environment_id})</Text></Text>,",
+      "replace": "label: <Text>{env.name}</Text>,"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: the picker opens on the first row, not on the default",
+      "source": "src/platform/teleport/RemoteEnvironmentDialog.tsx",
+      "find": " defaultFocusValue={selectedEnvironment.environment_id}",
+      "replace": ""
+    }
+  ]
+}

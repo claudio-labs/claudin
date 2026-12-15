@@ -50,7 +50,7 @@ diff alone:
 - **3, auto-mode text — not adopted.** CC's whole auto-mode text is one Bash-first paragraph:
   read with cat/head/sed, edit with sed or heredocs instead of Read/Edit/Write. That is the
   opposite of Claudin's Bash description, and cat-as-read already lost (+6%,
-  [[cat-read-and-batch-read-ab-2026-09-24]]). The user closed it.
+  [[bash-read-passthrough-not-promoted]]). The user closed it.
 - **4, AskUserQuestion eager — rejected.** CC sent 24 tools (no Glob, Grep or Task*) with
   AskUserQuestion eager; Claudin sent 43. `deferred-load-census.ts` over 144 interactive sessions
   (19,876 requests) found 26 round trips made only to load it (72 with Enter/ExitPlanMode).

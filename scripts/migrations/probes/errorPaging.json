@@ -13,9 +13,9 @@
     },
     {
       "name": "error: the tool loop ships an error past its line unpaged",
-      "source": "src/agent/tools/toolExecution.ts",
-      "find": "    const content = await pageErrorText(formatError(error), getPersistenceThreshold(tool.maxResultSizeChars))\n",
-      "replace": "    const content = formatError(error)\n"
+      "source": "src/agent/tools/toolErrorPath.ts",
+      "find": "  const content = await pageErrorText(formatError(error), getPersistenceThreshold(tool.maxResultSizeChars))\n",
+      "replace": "  const content = formatError(error)\n"
     },
     {
       "name": "error: an error under its line is paged anyway",

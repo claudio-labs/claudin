@@ -34,7 +34,7 @@ import type { FileState } from 'src/shared/fs/fileStateCache.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { isPDFExtension } from 'src/shared/fs/pdfUtils.js'
 import { logError } from 'src/shared/log.js'
-import { roughTokenCountEstimationForFileType } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimationForFileType } from 'src/agent/context/tokenEstimation.js'
 import type {
   HookUnitResult,
   HookUnits,

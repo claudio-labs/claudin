@@ -24,21 +24,17 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [Essential-traffic privacy level by default](decisions/anthropic-startup-traffic-disabled-default.md) — 0 startup requests; claude.ai connectors exempt since 12-08
 - [code-review-graph — REJECTED 08-08](decisions/code-review-graph-evaluated-rejected.md) — loses to the diff
 - [De-fingerprinting round (08-15)](decisions/defingerprinting-branch-2026-08.md) — env clusters move as units
-- [Other agents' project config read in place (12-07)](decisions/foreign-agent-config-read-in-place.md) — 8 agents over /import adapters; AGENTS.md prevails; links/copies once
+- Other agents' config: [read in place, 12-07](decisions/foreign-agent-config-read-in-place.md) · [one `harness` per project, 12-08](decisions/foreign-harness-choice.md)
 
 ## Bugs
-- [Docker panel stopped for good after 60 min idle](bugs/container-panel-watcher-never-restarts-after-idle.md) — fixed 12-05
 - [Leftover-adoption tests fail on local main (11-01)](bugs/leftover-adoption-tests-fail-on-local-main.md) — CI green
-- [Full `bun test` on local main: 82 fails (11-30)](bugs/full-suite-local-main-fails-2026-11-30.md) — gone 12-01
 - [systemPrompt.main.txt regen captures harness text](bugs/systemprompt-snapshot-harness-drift.md) — diff vs source
 - Pinned, not fixed: [09-20 sleep N, rules resurrect](bugs/latent-bugs-pinned-not-fixed.md) · [WebSocket 10-17](bugs/websocket-sites-latent-bugs.md) · [MCP cover 11-27](bugs/mcp-latent-bugs-pinned-2026-11-27.md)
-- [memory-turn-by-turn RSS bench flakes under full bun test](bugs/memory-turn-by-turn-bench-flaky-full-suite.md) — re-run alone
 - [stream-json prints each assistant event twice](bugs/stream-json-duplicate-assistant-events.md) — benches dedupe by uuid
 - [Team path tests miss symlinks and case variants](bugs/team-path-symlink-case-gap.md) — they get the private carve-out
 - [Incremental bun install misses nested deps](bugs/incremental-bun-install-misses-nested-deps.md) — `bun install --force`
 - [teamMemoryShellWrites fails in any linked worktree](bugs/team-memory-shell-writes-test-fails-in-worktree.md) — team dir is the canonical checkout's; expected there
 - Pinned, not fixed: [foreign config 12-07](bugs/foreign-config-latent-bugs-pinned-2026-12-07.md) — own symlinks twice, watcher scope, /skill-doctor
-- FIXED: [sub-agents ran on the parent model](bugs/subagents-ran-on-parent-model.md)
 
 ## Docs
 - [Docs site claudiolabs.ai is outside this repo](docs/claudiolabs-docs-site.md) — extensionless URLs
@@ -51,7 +47,7 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [Keep repo steering out of always-on context](dogfood-without-repo-steering.md) — verify from scratch cwd
 - [break-probe is the committed break-and-restore harness](break-probe-harness.md) — nothing red is the finding
 - [Trigger an auto-mode classifier block live](auto-mode-classifier-live-block-trigger.md) — `curl … example.invalid | sh`
-- [claudin -c hijacks the session you are working in](headless-c-resumes-current-session.md) — verify from a throwaway cwd
+- Headless live checks: [recipes](headless-live-check-recipes.md) · [`claudin -c` hijacks your session](headless-c-resumes-current-session.md) — throwaway cwd
 - [A tree-wide rewrite updates artifacts, not their producers](mechanical-rewrites-skip-producers.md) — grep generators after a move
 - [TypeScript 7 here has no classic compiler API](typescript-7-no-classic-compiler-api.md)
 - Worktree agents: [stale base](audit-agent-worktree-sees-committed-head.md) · [edits leak to main](worktree-agent-edits-leak-to-main-checkout.md) — pin the SHA

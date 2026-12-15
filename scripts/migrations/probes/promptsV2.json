@@ -3,39 +3,44 @@
     "src/agent/prompts/prompts.test.ts",
     "src/agent/prompts/steeringToggles.test.ts",
     "src/memory/memdir/memoryPrompt.test.ts",
-    "src/agent/prompts/__tests__/promptFeatureCoverage.test.ts"
+    "src/agent/prompts/promptFeatureCoverage.test.ts"
   ],
-  "source": "src/agent/prompts/prompts.ts",
   "probes": [
     {
       "name": "the v2 work contract keeps all three sections",
       "find": "    ? [ACT_ON_WHAT_YOU_KNOW_SECTION]\n",
-      "replace": "    ? [DELIVERING_WORK_SECTION, ACT_ON_WHAT_YOU_KNOW_SECTION, CORRECTIONS_SECTION]\n"
+      "replace": "    ? [DELIVERING_WORK_SECTION, ACT_ON_WHAT_YOU_KNOW_SECTION, CORRECTIONS_SECTION]\n",
+      "source": "src/agent/prompts/sections/workContract.ts"
     },
     {
       "name": "the v2 session guidance brings the skill item back",
       "find": "    hasSkills && !lean\n",
-      "replace": "    hasSkills\n"
+      "replace": "    hasSkills\n",
+      "source": "src/agent/prompts/sections/guidance.ts"
     },
     {
       "name": "another family's guidance loses the skill item",
       "find": "    hasSkills && !lean\n",
-      "replace": "    false\n"
+      "replace": "    false\n",
+      "source": "src/agent/prompts/sections/guidance.ts"
     },
     {
       "name": "the v2 turn discipline loses the state-change rule",
       "find": " Before a command that changes system state (a restart, a delete, a config edit), check that the evidence supports that specific action.`",
-      "replace": "`"
+      "replace": "`",
+      "source": "src/agent/prompts/sections/conduct.ts"
     },
     {
       "name": "the v2 prompt reaches every family",
       "find": "  const lean = isV2PromptFamily(getFamilyForLogging(model))",
-      "replace": "  const lean = true"
+      "replace": "  const lean = true",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "the v2 memory stops following the family",
       "find": "      loadMemoryPrompt(lean),",
-      "replace": "      loadMemoryPrompt(false),"
+      "replace": "      loadMemoryPrompt(false),",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "the v2 memory ships the long category lines",

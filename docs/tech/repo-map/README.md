@@ -97,7 +97,7 @@ Verified, not assumed. Every row was read on 2026-08-16.
 | `maskSourceForLang(source, lang, opts?)` → string with strings/comments blanked in place, same length, offsets preserved | `src/tools/shared/codeOutline/scanSymbols.ts:150` | **Reuse as-is.** Already public — proposal v1's Phase 0 change to `scanSymbols.ts` is unnecessary. |
 | `detectOutlineLangFromPath(path)` → `OutlineLang \| null`, 32 languages | `src/tools/shared/codeOutline/detectLang.ts:101` | Reuse for enumeration. Worth 0.4% of this corpus (§5.1). |
 | `renderOutline` signature rendering with elision | `src/tools/shared/codeOutline/renderOutline.ts` | Reuse the format, not the entry point. |
-| `roughTokenCountEstimation(content, bytesPerToken?)` — calibrated to the active model | `src/shared/tokenEstimation.ts:261` | Reuse for the budget. |
+| `roughTokenCountEstimation(content, bytesPerToken?)` — calibrated to the active model | `src/agent/context/tokenEstimation.ts:261` | Reuse for the budget. |
 | `execFileNoThrowWithCwd(file, args, {cwd, env, maxBuffer, timeout})` | `src/shared/proc/execFileNoThrow.ts:155` | Reuse for `git ls-files`. |
 | `createTwoTierCache` (TTL + coalescing) | `src/tools/shared/twoTierCache.ts:102` | In-process layer only; disk layer is new. |
 | `getClaudinConfigHomeDir()` | `src/shared/envUtils.ts` | Cache root. |

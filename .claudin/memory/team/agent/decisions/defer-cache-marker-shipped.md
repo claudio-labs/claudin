@@ -33,6 +33,6 @@ found structurally unreliable ([[cache-ab-bench-unreliable]]: cumulative rows,
 - `lookback-miss-probe.ts` pins `CLAUDIN_DEFER_CACHE_MARKER=2048` in both arms — the lookback miss only exists under deferral ([[single-marker-lookback-full-rewrites]]).
 - With deferral opted in, the `Math.max(i, 0)` head anchor is still load-bearing: a fallback to length-1 regressed the old bench to r:w 0.78.
 
-**Rejected:** a TTL-aware default (0 for 1h requests, 2048 for 5m) — the 5m gate showed 0 winning there too. **Not measured:** one-shot 1h forks without `skipCacheWrite` (memory extraction, auto-dream) now write their short tail at 2× instead of sending it as 1× input; interactive sessions with long pauses.
+**Rejected:** a TTL-aware default (0 for 1h requests, 2048 for 5m) — the 5m gate showed 0 winning there too. A second, permanent marker on `messages[0]` (branch `feat/cache-head-anchor`, 2026-06-08) never merged: its one A/B moved r:w 1.06→3.39, but identical reruns of `cache-ab-bench.ts` spread 0.73–3.68. **Not measured:** one-shot 1h forks without `skipCacheWrite` (memory extraction, auto-dream) now write their short tail at 2× instead of sending it as 1× input; interactive sessions with long pauses.
 
 **Evidence:** runs `/tmp/session-cache-ab/20260923-043629` (Opus), `-053140` (Sonnet), `-054328` (5m); [[session-cache-ab-bench-2026-09-23]].

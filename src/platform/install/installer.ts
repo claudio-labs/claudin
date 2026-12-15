@@ -36,7 +36,7 @@ import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js
 import { logForDebugging } from 'src/shared/debug.js'
 import { getCurrentInstallationType } from 'src/platform/doctor/doctorDiagnostic.js'
 import { env } from 'src/shared/env.js'
-import { envDynamic } from 'src/shared/envDynamic.js'
+import { envDynamic } from 'src/platform/envDynamic.js'
 import { getClaudinConfigHomeDir, isEnvTruthy } from 'src/shared/envUtils.js'
 import { errorMessage, getErrnoCode, isENOENT, toError } from 'src/shared/errors.js'
 import { execFileNoThrowWithCwd } from 'src/shared/proc/execFileNoThrow.js'
@@ -49,7 +49,7 @@ import {
   getShellConfigPaths,
   readFileLines,
   writeFileLines,
-} from 'src/shared/proc/shellConfig.js'
+} from 'src/platform/install/shellConfig.js'
 import { sleep } from 'src/shared/sleep.js'
 import {
   getUserBinDir,

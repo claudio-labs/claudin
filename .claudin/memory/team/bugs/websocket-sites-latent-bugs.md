@@ -1,25 +1,22 @@
 ---
 name: websocket-sites-latent-bugs
-description: Latent bugs the 2026-10-17 coverage suites pinned in five WebSocket sites, left open (#308)
+description: Latent bugs the 2026-10-17 coverage suites pinned in five WebSocket sites, left open (#308); two sites deleted 12-15
 type: project
 paths:
-  - "src/platform/remote/SessionsWebSocket.ts"
   - "src/platform/upstreamproxy/relay.ts"
   - "src/platform/headless/transports/WebSocketTransport.ts"
   - "src/mcp/mcpWebSocketTransport.ts"
   - "src/mcp/client/transport.ts"
-  - "src/platform/server/directConnectManager.ts"
 ---
 
 **Symptom:** Found while covering each file to ≥70% before moving its socket to `openWebSocket`
 (#308, merged 2026-10-17). The suites pin today's behavior, so
 fixing one means changing its test on purpose, in its own `fix(…)` commit.
 
-- **SessionsWebSocket**: the retry limits (4001 ×3, others ×5) never apply to a real
-  server — a close only arrives after an open, and the open resets both counters, so an
-  accept-then-drop server is redialed every 2 s forever. `reconnect()` races: `close()`
-  does not detach the old socket, and a late close from it nulls the new one. A throwing
-  constructor leaves the state `connecting` and every later `connect()` is ignored.
+- **SessionsWebSocket and direct connect: deleted 2026-12-15**, with the `--remote` and
+  `claude connect` clients no launcher ever started (slice-ownership round), and their open
+  bugs with them. The fake-timer finding below came from the SessionsWebSocket suite and
+  still holds for any Bun suite.
 - **FIXED 2026-10-22 (#314): the CI-only `close and reconnect` timeouts.** Four tests hit the
   5 s timeout in CI's full suite on some runs from 10-19 on (#309, #310, 10-21, #314 ×4).
   - **Cause: Bun 1.3.11.** Its fake timers stall the event loop once a test advances fake time
@@ -33,7 +30,7 @@ fixing one means changing its test on purpose, in its own `fix(…)` commit.
     takes 100 ms; further past it, the test hangs.
   - **Fix.** The test file advances only as far as each assertion needs (`PAST_RECONNECT_MS`,
     `PAST_PING_MS`). Its `advance()` helper fails a test that goes past `FAKE_TIME_BUDGET_MS`
-    (60 s). Probes are in `sessionsWebSocketFakeTime.json`. Upgrading Bun is the root fix.
+    (60 s). Upgrading Bun is the root fix.
   - **Ruled out on the way:** CI's file order (replayed locally), the Bun version (1.3.11 in both
     places), the runner image, and parallel local load.
   - **Gotcha.** Bun's fake timers also move `Date`, `performance.now`, `process.hrtime` and
@@ -48,9 +45,6 @@ fixing one means changing its test on purpose, in its own `fix(…)` commit.
 - **MCP WebSocketTransport — FIXED 2026-11-26** ([[opencode-mcp-ports]]): `onclose` fired
   twice on Bun when `close()` closed an open socket; the `sse` transport spread
   `init.headers` (a `Headers`) and lost the SDK's `mcp-protocol-version`.
-- **direct connect**: `{"type":"control_request"}` with no `request` throws inside the
-  handler and the rest of that frame's lines are lost; a second `connect()` leaks the
-  first socket.
 - **Codex models** (gpt-5.6-terra) sometimes call `Agent` with neither `description` nor
   `prompt` (InputValidationError) — over HTTP as often as over the socket; not transport.
 

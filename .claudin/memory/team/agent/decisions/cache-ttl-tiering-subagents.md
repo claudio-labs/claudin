@@ -28,7 +28,7 @@ impact: functional
   keep-alive request (`max_tokens:1` against the same prefix ≈ ctx×$0.5/M,
   ~$0.15 at 300k vs a $2 rewrite) fired at ~4.5 min into a running tool, or
   the Bash tool refusing timeout >5 min inside a sub-agent in favour of
-  `run_in_background` + `WaitFor`. See [[weekly-token-census-2026-09-20]].
+  `run_in_background` + `WaitFor`. From the 09-14..20 census.
 - compact-inside-subagent stamps 1h on the subagent's 5m prefix (~2k-token tail, once per compaction — small).
 - SHORT_LIVED set is untyped string literals, so nothing enforces membership. **The stated cause is out of date (re-checked 2026-09-21):** the type now exists at `src/agent/prompts/querySource.ts`, which exports `QuerySource` as a union of three template-literal families — so a `Set<QuerySource>` is expressible today and the set can be typed.
 - Deeper fix candidate: thread runAgent's resolvedUserContext/systemContext into the attachment producers (injections.ts reads globals) so the boolean flags become unnecessary; new global-reading producers currently bypass the gate silently.

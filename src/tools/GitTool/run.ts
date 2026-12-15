@@ -4,7 +4,7 @@ import {
   planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 import { stripOutputMarkers } from 'src/tools/shared/outputFilter/Bash/markers.js'
-import { exec } from 'src/shared/proc/Shell.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import { sleep } from 'src/shared/sleep.js'
 import { quote } from 'src/platform/bash/shellQuote.js'
 import { formatDuration } from 'src/shared/text/format.js'

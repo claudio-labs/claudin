@@ -79,7 +79,7 @@ describe('auto-background is opt-in', () => {
   })
 
   test('AgentTool treats an unset flag as off', () => {
-    const src = readFileSync(join(import.meta.dir, 'AgentTool.tsx'), 'utf8')
+    const src = readFileSync(join(import.meta.dir, 'agentRunPrep.ts'), 'utf8')
     expect(src).toContain(
       'getGlobalConfig().autoBackgroundAgentsEnabled === true',
     )
@@ -97,7 +97,9 @@ describe('auto-background is opt-in', () => {
 describe('AgentTool wiring', () => {
   // The predicate is only worth anything if the spawn path calls it; the async
   // decision itself lives inside a ~1k-line call() that can't be unit-driven.
-  const src = () => readFileSync(join(import.meta.dir, 'AgentTool.tsx'), 'utf8')
+  const src = () =>
+    readFileSync(join(import.meta.dir, 'agentRunPrep.ts'), 'utf8') +
+    readFileSync(join(import.meta.dir, 'syncAgentCall.tsx'), 'utf8')
 
   test('autoBackgroundImplicit is gated on allowsImplicitAutoBackground', () => {
     expect(src()).toContain(

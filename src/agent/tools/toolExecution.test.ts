@@ -250,18 +250,20 @@ describe('repeated-failure hint wiring', () => {
       new URL('./toolExecution.ts', import.meta.url),
       'utf8',
     )
+    const prepSrc = readFileSync(new URL('./toolCallPrep.ts', import.meta.url), 'utf8')
+    const errorPathSrc = readFileSync(new URL('./toolErrorPath.ts', import.meta.url), 'utf8')
     // Schema-validation site.
-    expect(src).toMatch(
+    expect(prepSrc).toMatch(
       /content: withRepeatedFailureHint\(\s*`<tool_use_error>InputValidationError[^`]*`,\s*tool\.name,\s*input,\s*toolUseContext,/,
     )
     // validateInput rejection site — the one that carries FileEditTool's
     // "String to replace not found" and "File has not been read yet", i.e.
     // the repetition loop the hint most needs to interrupt.
-    expect(src).toMatch(
+    expect(prepSrc).toMatch(
       /content: withRepeatedFailureHint\(\s*`<tool_use_error>\$\{isValidCall\.message\}[^`]*`,\s*tool\.name,\s*input,\s*toolUseContext,/,
     )
     // Caught-exception site, with the interrupt flag threaded through.
-    expect(src).toMatch(
+    expect(errorPathSrc).toMatch(
       /content: withRepeatedFailureHint\(\s*content,\s*tool\.name,\s*input,\s*toolUseContext,\s*isInterrupt,/,
     )
     // Unknown-tool site — a hallucinated tool name retried with the same
@@ -336,6 +338,11 @@ describe('serial-edit nudge wiring', () => {
     // on one failed result buries both) pushes this to 3.
     const occurrences = src.split('withSerialEditHint(').length - 1
     expect(occurrences).toBe(2) // 1 declaration + 1 call site
+    // The rejection and catch paths left for these two siblings in the split.
+    for (const sibling of ['./toolCallPrep.ts', './toolErrorPath.ts']) {
+      const text = readFileSync(new URL(sibling, import.meta.url), 'utf8')
+      expect({ sibling, occurrences: text.split('withSerialEditHint(').length - 1 }).toEqual({ sibling, occurrences: 0 })
+    }
   })
 
   test('the current call is threaded in, not just the frozen transcript', () => {

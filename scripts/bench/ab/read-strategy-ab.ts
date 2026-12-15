@@ -63,7 +63,7 @@ const QUESTIONS: readonly { file: string; ask: string }[] = [
     ask: 'o que o loop principal faz quando uma tool call e abortada no meio',
   },
   {
-    file: 'src/tools/Tool.ts',
+    file: 'src/tools/toolContract.ts',
     ask: 'quais campos um Tool precisa declarar e quais sao opcionais',
   },
   {

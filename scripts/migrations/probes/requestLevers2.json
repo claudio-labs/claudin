@@ -7,7 +7,7 @@
     "src/agent/tools/toolOrchestration.test.ts",
     "src/agent/prompts/steeringToggles.test.ts",
     "src/tools/FileReadTool/",
-    "src/shared/fs/glob.test.ts",
+    "src/tools/shared/glob.test.ts",
     "src/agent/queryHelpers.extractReadFiles.test.ts",
     "src/agent/compact/postCompactAttachments.test.ts",
     "src/agent/planDossier.test.ts",
@@ -717,19 +717,19 @@
     },
     {
       "name": "glob: respectGitignore is on by default",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "    respectGitignore = false,\n",
       "replace": "    respectGitignore = true,\n"
     },
     {
       "name": "glob: respectGitignore is ignored",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "    !respectGitignore && isEnvTruthy(process.env.CLAUDIN_GLOB_NO_IGNORE || 'true')\n",
       "replace": "    isEnvTruthy(process.env.CLAUDIN_GLOB_NO_IGNORE || 'true')\n"
     },
     {
       "name": "resolveInput: the tool loop does not await it",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolCallPrep.ts",
       "find": "    ? await tool.resolveInput(parsedInput.data, toolUseContext)\n",
       "replace": "    ? tool.resolveInput(parsedInput.data, toolUseContext)\n"
     },
@@ -741,61 +741,61 @@
     },
     {
       "name": "respectGitignore: the caller's glob goes back to ripgrep (ignored files return)",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "  const matchHere = respectGitignore && type === 'file'\n",
       "replace": "  const matchHere = false as boolean\n"
     },
     {
       "name": "respectGitignore: a rooted pattern is not anchored",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "  const anchored = rootAnchored || searchPattern.includes('/')\n",
       "replace": "  const anchored = searchPattern.includes('/')\n"
     },
     {
       "name": "respectGitignore: a pattern with a slash is not anchored",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "  const anchored = rootAnchored || searchPattern.includes('/')\n",
       "replace": "  const anchored = rootAnchored\n"
     },
     {
       "name": "respectGitignore: `**` does not lift the depth bound",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "const UNBOUNDED_DEPTH_RE = /\\*\\*|\\{/",
       "replace": "const UNBOUNDED_DEPTH_RE = /\\{/"
     },
     {
       "name": "respectGitignore: the depth bound is one short",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "      ? searchPattern.split('/').length\n",
       "replace": "      ? searchPattern.split('/').length - 1\n"
     },
     {
       "name": "respectGitignore: nothing is filtered after the walk",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "  const listedPaths = matchHere\n",
       "replace": "  const listedPaths = false\n"
     },
     {
       "name": "respectGitignore: an unanchored pattern matches the whole path, not the name",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "    return isMatch(anchored ? path : basename(path))\n",
       "replace": "    return isMatch(path)\n"
     },
     {
       "name": "respectGitignore: the leading ./ stays on the listed path",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "      : listed.replace(LEADING_DOT_SLASH_RE, '')\n",
       "replace": "      : listed\n"
     },
     {
       "name": "respectGitignore: case-insensitive matching is dropped",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "): (listed: string) => boolean {\n  const isMatch = picomatch(pattern, { dot: true, nocase: caseInsensitive })\n",
       "replace": "): (listed: string) => boolean {\n  const isMatch = picomatch(pattern, { dot: true })\n"
     },
     {
       "name": "respectGitignore: dotfiles stop matching",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "): (listed: string) => boolean {\n  const isMatch = picomatch(pattern, { dot: true, nocase: caseInsensitive })\n",
       "replace": "): (listed: string) => boolean {\n  const isMatch = picomatch(pattern, { nocase: caseInsensitive })\n"
     }

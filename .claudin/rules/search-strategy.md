@@ -14,22 +14,29 @@ point to the rule that owns that subsystem.
 
 ```
 src/
-├── agent/ (679)                 ← the agent loop and everything that renders it
+├── agent/ (751)                 ← the agent loop and everything that renders it
 │   ├── QueryEngine.ts           ← model drive, tool dispatch, streaming, compaction
-│   ├── query.ts + query/ (12)   ← query helpers, SDKMessage types; config.ts, deps.ts, tokenBudget.ts
+│   ├── query.ts + query/ (18)   ← query helpers, SDKMessage types; config.ts, deps.ts, tokenBudget.ts,
+│   │                              types.ts (QueryParams, the loop's State), pendingToolUseSummary.ts
 │   ├── context.ts               ← getSystemContext/getUserContext: the memoized system-prompt
 │   │                              context blocks (git status, dir structure)
-│   ├── context/ (16)            ← token accounting + context-window math. Three things carry
+│   ├── context/ (21)            ← token accounting + context-window math. Three things carry
 │   │                              this name: agent/context.ts (prompt blocks), agent/context/
 │   │                              (accounting), terminal/contexts/ (React providers)
-│   ├── prompts/ (36)            ← prompts.ts (the system prompt), familyAddendums/, steeringToggles
-│   ├── repl/ (47)               ← REPL.tsx (main loop), controllers/, ui/ (8), replLauncher
+│   ├── prompts/ (47)            ← prompts.ts is a BARREL over sections/ (the system prompt, one
+│   │                              module per section; assemble.ts builds it), familyAddendums/,
+│   │                              steeringToggles
+│   ├── repl/ (62)               ← REPL.tsx (main loop) over controllers/ and hooks/ (each called
+│   │                              where its block stood, so the hook order holds), ui/ (8), replLauncher
 │   ├── ui/ (183)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
-│   ├── tools/ (42)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
+│   ├── tools/ (55)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
 │   │                              is a BARREL over toolResultSummarizer/ — one module per strategy
 │   │                              (bash, grep, webFetch, glob, headTail, structural) plus types,
 │   │                              thresholds, markers, contentShape, and decisionRecord, which is
-│   │                              the sole owner of the lastDecision mutable
+│   │                              the sole owner of the lastDecision mutable. collapseReadSearch.ts
+│   │                              is a BARREL over collapseReadSearch/ (the collapsed read/search
+│   │                              view); toolExecution.ts keeps runToolUse over toolCallPrep,
+│   │                              toolHints, toolMcpRoute and toolErrorPath
 │   ├── tasks/ (63)              ← task runtime backends: LocalAgentTask, MonitorMcpTask, DreamTask …
 │   ├── coordinator/ (40)        ← multi-agent coordinator + swarm backends (COORDINATOR_MODE)
 │   ├── compact/ (34)            ← compaction: autoCompact, microCompact; stableStubState.ts is a
@@ -50,7 +57,8 @@ src/
 │   │                              Completions renderer is openaiShim/ (~4.9k lines), which also
 │   │                              holds the ten end-to-end suites that drive the barrel with a
 │   │                              stubbed fetch over __testutils__/shimHarness.ts. Also
-│   │                              codexShim.ts (ChatGPT OAuth), claude/ (native renderer → cache.md)
+│   │                              codexShim.ts (ChatGPT OAuth), claude/ (native renderer → cache.md;
+│   │                              streaming.ts keeps queryModel over streamParams, streamUsage, lspDefer)
 │   ├── transport/ (55)          ← client.ts (SDK builder), withRetry.ts, errors.ts, proxy, h2Fallback
 │   ├── oauth/ (55)              ← per-provider OAuth + credential stores (codex, kimi, xai, gemini …)
 │   ├── model/ (63)              ← model.ts (getMainLoopModel, getSmallFastModel),
@@ -64,13 +72,15 @@ src/
 │   ├── ui/ (59)                 ← ProviderManager, ModelPicker, EffortPicker, OAuth flows
 │   └── (adding a preset? use the /add-provider-preset skill)
 ├── tools/ (942)                 ← built-in tools, one dir per tool; entry is <Name>Tool.ts(x)
-│   ├── Tool.ts                  ← central type system: Tool, Tools, ToolUseContext, buildTool()
+│   ├── Tool.ts                  ← central type system, a BARREL over toolUseContext.ts, toolResult.ts,
+│   │                              toolContract.ts (the Tool type) and toolDef.ts (buildTool())
 │   ├── tools.ts                 ← dynamic registry (sandbox/plan/coordinator/MCP-aware)
 │   ├── BashTool/                ← shell execution, permissions, sandbox
 │   ├── FileReadTool/ FileEditTool/ FileWriteTool/ NotebookEditTool/  ← file IO
 │   ├── GrepTool/ GlobTool/      ← ripgrep + glob wrappers
 │   ├── GitTool/                 ← git + gh, batched; permissions delegate to BashTool's
-│   ├── AgentTool/               ← sub-agent spawning (built-in agents in built-in/)
+│   ├── AgentTool/               ← sub-agent spawning (built-in agents in built-in/); call() runs
+│   │                              agentSelection, agentRunPrep, then syncAgentCall or asyncAgentCall
 │   ├── TaskCreateTool/ …        ← task tool surface (runtime backends are src/agent/tasks/)
 │   ├── BuildTool/ RunTestsTool/ TypecheckTool/  ← build, test and typecheck runners
 │   ├── ContainerTool/ (14)      ← docker/compose ops; the domain logic is src/containers/
@@ -82,7 +92,7 @@ src/
 │   │                              (blocks.ts, adapters/ per language), plan.ts (the one write path and
 │   │                              a call's lifecycle), advice/ (Bash/Git/Patch notes); README.md says
 │   │                              where a language plugs in
-│   ├── PowerShellTool/ (21)     ← the Windows shell, with its own permission and safety gates;
+│   ├── PowerShellTool/ (26)     ← the Windows shell, with its own permission and safety gates;
 │   │                              pathValidation.ts is a BARREL over pathValidation/
 │   │                              (cmdletPathConfig, paramMatching, pathAllowlist,
 │   │                              dangerousRemoval, extractPaths, statementConstraints)
@@ -97,14 +107,16 @@ src/
 │   ├── EnterWorktreeTool/ ExitWorktreeTool/  ← worktree
 │   ├── constants/               ← toolLimits.ts, tools.ts (names/descriptions)
 │   └── shared/                  ← outputFilter/ (Bash noise stripping), diagnostics/ (shared
-│                                  Build+Typecheck parsers), codeOutline/ (scanSymbols), stagedWrite/
+│                                  Build+Typecheck parsers), codeOutline/ (scanSymbols), stagedWrite/,
+│                                  glob, readEditContext, semanticBoolean/semanticNumber, timeouts
 ├── platform/ (610)              ← the host: process, config, OS integration, telemetry
 │   ├── entrypoints/ (20)        ← cli.tsx: process entry — fast-paths --version, defers heavy imports
-│   ├── main/ (37)               ← boot sequence: bootContext, action, commands, dispatch
-│   ├── headless/ (51)           ← headless -p / print mode, ndjson, exit handling
+│   ├── main/ (42)               ← boot sequence: bootContext, action, commands, dispatch
+│   ├── headless/ (58)           ← headless -p / print mode, ndjson, exit handling
 │   ├── config/ (22)             ← config.ts is a BARREL over config/ (types, defaults, fileStore,
 │   │                              globalConfig, projectConfig, trust, derived); claudinMigration
-│   ├── settings/ (39)           ← settings.json layers, precedence, remote-managed
+│   ├── settings/ (46)           ← settings.json layers, precedence, remote-managed; ui/Config.tsx
+│   │                              (/config) over configSettingsItems (its rows), configCloseActions
 │   ├── import/                  ← /import (user config only): one adapter per foreign agent
 │   │                              (registry.ts), its translators, and each adapter's `project` surfaces
 │   ├── foreignConfig/           ← reads those `project` surfaces in place (rules, skills, agents,
@@ -120,9 +132,9 @@ src/
 │   ├── lsp/ ide/ install/ shell/ notifications/ secureStorage/
 │   ├── migrations/ (13)         ← one-time settings/model migrations (migrateFennecToOpus …)
 │   ├── bridge/ (40)             ← bridge mode (BRIDGE_MODE flag; largely gated/stubbed)
-│   ├── teleport/ (11)           ← remote environments. `server/` is down to
-│   │                              directConnectManager.ts: DIRECT_CONNECT was folded
-│   │                              false, so its entry points and stubs are deleted
+│   ├── teleport/ (18)           ← remote environments, and their dialogs (/desktop, /remote-env,
+│   │                              the /bridge callout). The --remote, `claude connect` and
+│   │                              `claude ssh` clients are gone: no launcher ever set them
 │   └── teams/ policyLimits/ wiki/ github/  ← misc host services
 ├── terminal/ (394)              ← the TUI shell: renderer, input, chrome (→ ink-tui.md)
 │   ├── ink/ (115)               ← the forked Ink renderer: screen.ts, log-update, stringWidth, ScrollBox
@@ -143,7 +155,7 @@ src/
 │                                  plugin/ (19) and install-github-app/ (17) are the big ones;
 │                                  insights.ts is a BARREL over insights/ and must keep re-exporting
 │                                  `default` — commands.ts reaches it through a dynamic import
-├── permissions/ (169)           ← rules, classifiers, always-allow, and every permission dialog
+├── permissions/ (186)           ← rules, classifiers, always-allow, and every permission dialog
 │   ├── permissions.ts           ← hasPermissionsToUseTool, the decision core, over a
 │   │                              permissions/ dir (ruleLookup, ruleMutation, requestMessage,
 │   │                              denial). Re-exports but is NOT a pure barrel
@@ -168,6 +180,8 @@ src/
 │                                  wireFilter runs wireRules + cursorCycleGuard on the wire,
 │                                  taskCall + taskPoll run task-augmented calls, events,
 │                                  subscriptions, listTtl), serverUpdate (applyServerUpdate),
+│                                  serverLookup, configScope (`mcp add` scope, transport, headers),
+│                                  projectServerApproval (.mcp.json server approval status),
 │                                  listTtlRefresh, mcpSkills, resourceChanges + resourceWatch,
 │                                  promptCompletions, mcpServerApproval trust dialog, ui/. auth.ts
 │                                  is a BARREL over auth/ (serverKey, oauthErrors, authFetch,
@@ -202,11 +216,11 @@ src/
 │                                  ruleMapScheduler sees the git index move (/map is its command)
 ├── skills/ (38)                 ← user-invocable skills (/<name>); bundled/ + /create authoring;
 │                                  skillsLint + skillUsageCensus feed /skill-doctor
-├── shared/ (179)                ← cross-cutting primitives ONLY — a subsystem here is a bug.
+├── shared/ (155)                ← cross-cutting primitives ONLY — a subsystem here is a bug.
 │   │                              moduleBoundaries.test.ts pins how many imports reach UP from
-│   │                              here into a slice (131) — a ceiling that only goes down
-│   ├── fs/ (41)                 ← path.ts, glob.ts, ripgrep.ts, textEncoding.ts, file IO
-│   ├── data/ proc/ text/        ← pure data helpers, Shell.ts/execFileNoThrow, string/format
+│   │                              here into a slice (97) — a ceiling that only goes down
+│   ├── fs/ (36)                 ← path.ts, ripgrep.ts, textEncoding.ts, file IO
+│   ├── data/ proc/ text/        ← pure data helpers, ShellCommand/execFileNoThrow, string/format
 │   ├── constants/ types/        ← the genuinely shared ones; feature constants live in their slice
 │   ├── schemas/                 ← shared zod schemas
 │   └── errors.ts log.ts env*.ts ← ClaudeError/isAbortError/isSdk* guards, logError, env helpers
@@ -247,7 +261,7 @@ analytics to grep for — `logEvent` and the modules behind it were removed.
 
 ### Adding a new tool
 
-1. Check `src/tools/Tool.ts` for `buildTool` signature
+1. Check `src/tools/toolDef.ts` for the `buildTool` signature (`Tool.ts` re-exports it)
 2. Copy structure from a similar tool (e.g. `src/tools/GrepTool/GrepTool.ts` for search tools); the entry file is `<Name>Tool.ts(x)`, not `index.ts`
 3. Register in the dynamic registry `src/tools/tools.ts` (built per-context: sandbox/plan/coordinator/MCP)
 4. Add zod schema, `execute`, and a colocated `.test.ts`

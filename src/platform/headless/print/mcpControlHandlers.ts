@@ -34,7 +34,7 @@ import {
 } from 'src/mcp/auth.js'
 import { getMcpPrefix } from 'src/mcp/mcpStringUtils.js'
 import { dropEraVerdict, getEraCacheKey } from 'src/mcp/client/eraCache.js'
-import { commandBelongsToServer } from 'src/mcp/utils.js'
+import { commandBelongsToServer } from 'src/mcp/serverLookup.js'
 import type {
   HeadlessStreamingContext,
   ControlRequestWith,

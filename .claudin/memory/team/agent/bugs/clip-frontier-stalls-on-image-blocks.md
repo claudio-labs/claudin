@@ -2,6 +2,7 @@
 name: clip-frontier-stalls-on-image-blocks
 description: "Fixed 2026-10-15: media blocks held the cache marker back; the \"mutated at 14\" breaks stay open"
 type: project
+verified: 2026-12-14
 paths:
   - "src/agent/compact/stableStubState/clipFrontier.ts"
   - "src/agent/compact/stableStubState/clipStubText.ts"

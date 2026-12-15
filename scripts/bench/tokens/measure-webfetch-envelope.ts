@@ -52,7 +52,7 @@ if (typeof (globalThis as { MACRO?: unknown }).MACRO === 'undefined') {
 import {
   getBytesPerTokenForModel,
   roughTokenCountEstimation,
-} from '../../../src/shared/tokenEstimation.js'
+} from '../../../src/agent/context/tokenEstimation.js'
 import { enableConfigs } from '../../../src/platform/config/config.js'
 import { MAX_MARKDOWN_LENGTH } from '../../../src/tools/WebFetchTool/utils.js'
 

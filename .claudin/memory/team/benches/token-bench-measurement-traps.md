@@ -123,6 +123,38 @@ active profile was Codex in one project and Anthropic globally. The setup that c
 - `--a=<wrapper-main> --b=<wrapper-branch> --raw`, then diff `/tmp/wire-A.json` and
   `/tmp/wire-B.json` after `jq -S` with the UUIDs replaced.
 
+**Fixture-shaped traps (the `READ_CLIP_PIN` A/B, 2026-07-25).** Each made the feature unmeasurable:
+- A file of ≥250 lines and ≥10k chars was auto-outlined, which marks the entry a partial view and
+  disqualifies dedup, so the stand-down could never fire. Pick re-read fixtures under 250 lines.
+- `--revisits` adds ONE extra pass; a clip → re-read loop needs the same range read a third time
+  (`--passes`).
+- The Read tool-result cache (`TTL_MS.Read = 60_000`, `toolResultCache.ts`) answers a same-input
+  re-read within 60 s without running `call()`. Set `CLAUDIN_DISABLE_TOOL_RESULT_CACHE=1` on both
+  arms or space revisits past 60 s, or the early passes measure the cache.
+- The released binary against the working tree prices everything since the release (there, a
+  2.0k larger system+tools block). To cost one branch, A/B the same binary against its killswitch.
+- A headless `-p` reading run may never clip at all: check that a clip fired before reading the
+  result. That A/B ended inconclusive for exactly these reasons.
+
+**Grade every run before believing its tokens** (`cli-search-edit-ab.ts`, 2026-08-12, and its
+three-arm sibling `three-cli-ab.ts`, 2026-09-22). The cheapest way to finish an edit task is to do
+less of it. Those benches use the bundler as the oracle (named ESM imports, one reached through an
+alias, so a missed call site fails `bun build`), plus decoys that a blind `s///g` trips, and
+`--dry-run` proves every gate for zero tokens. On 08-12 Claude Code cost +86% with a 70.5k first
+turn; on 09-22 (Sonnet 5, N=3, 9/9 PASS) its first turn was 32.4k, level with Claudin's, and cost
+tied ($0.150 / $0.147 / $0.146). Shape still separated: Claudin landed the five edits in one Patch
+after Grep ruled out five candidates, Claude Code read all ten and sent five Edits. When two arms
+are the same product, report separation pairwise.
+
+**Harness traps reported on `delegation-steer-ab.ts` (2026-09-23, not re-checked since).**
+`--replay=a.json,b.json` merges by rep NUMBER, so two runs that each start at r1 collapse into one
+rep: renumber the second first. The replay also rewrites `report.md` in the first file's run dir.
+In the shared modules, `forkBench.priceFor` matched `/opus-5/` first and priced Opus 5.5 as Opus 5,
+`runHeadless` hands the child the host's whole env, and `transcriptPath`/`loadSession` sanitize
+only `/` in the cwd, so a workspace path with `.` or `_` finds no transcript. Until 2026-09-25
+`scanTranscript` skipped `isSidechain` records and priced every child at the parent's model: for
+an older run, cite the CLI's `total_cost_usd`.
+
 **Why:** every number this bench produced before the last fix was wrong, and not
 conservatively so — 2.01× and 2.35× both looked defensible and both died to a
 direct check. The errors did not push in a consistent direction, so "it is
@@ -131,5 +163,4 @@ roughly this" was never available; only the separated metrics were.
 **How to apply:** when writing or reading any headless token/cost bench in this
 repo, check these five before trusting a delta; treat a run where any arm used a
 tool outside its gate as discarded. See [[auto-outline-pivot-false-cap-claim]]
-for the bench these came from and [[clip-pin-cache-ab-2026-07-25]] for the
-earlier, fixture-shaped set of bench traps.
+for the bench these came from; the fixture-shaped traps are above.

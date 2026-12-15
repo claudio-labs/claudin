@@ -1,7 +1,7 @@
 // Reconstructed from its use sites — the original module was not carried into
 // this fork. The `*ServerInfo` shapes come from the four literals built in
 // `commands/plugin/ManagePlugins.tsx`, `AgentMcpServerInfo` from the pushes in
-// `services/mcp/utils.ts::extractAgentMcpServers`, and `MCPViewState` from the
+// `mcp/ui/agentMcpServers.ts::extractAgentMcpServers`, and `MCPViewState` from the
 // `setViewState` calls in `MCPSettings.tsx`.
 import type {
   ConfigScope,

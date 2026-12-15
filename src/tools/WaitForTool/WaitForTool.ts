@@ -40,14 +40,15 @@ import { buildTool, type ToolDef, type ValidationResult } from 'src/tools/Tool.j
 import { subscribeToCommandQueue } from 'src/agent/messageQueueManager.js'
 import { drainThreadOf, hasMidTurnNotice } from 'src/agent/query/midTurnDrain.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { exec } from 'src/shared/proc/Shell.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import {
   bashToolHasPermission,
   commandHasAnyCd,
 } from 'src/tools/BashTool/bashPermissions.js'
 import { checkReadOnlyConstraints } from 'src/tools/BashTool/readOnlyValidation.js'
-import { semanticNumber } from 'src/shared/data/semanticNumber.js'
+import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
 import { maxTimeoutS, STATED_MAX_TIMEOUT_S } from 'src/tools/WaitForTool/limits.js'
+import { shellCommandOf } from 'src/tools/WaitForTool/shellCommand.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
 import { compileUntil, untilMatches } from 'src/tools/WaitForTool/untilPattern.js'
 
@@ -180,15 +181,6 @@ function formatStatus(output: Output): string {
   const secs = (output.elapsedMs / 1000).toFixed(1)
   const exited = output.exitCode ? `, last poll exited ${output.exitCode}` : ''
   return `[${WAITFOR_TOOL_NAME}: ${output.reason} after ${secs}s, ${output.polls} poll${output.polls === 1 ? '' : 's'}${exited}]`
-}
-
-/**
- * Everything the call will run, as one shell command: the setup and the poll
- * are judged together by every gate that reads a command — permissions, the
- * auto-mode classifier and the read-only check.
- */
-function shellCommandOf(input: { command: string; setup?: string }): string {
-  return input.setup ? `${input.setup} && ${input.command}` : input.command
 }
 
 /**

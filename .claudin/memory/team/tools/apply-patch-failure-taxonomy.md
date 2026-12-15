@@ -57,7 +57,7 @@ real hunks failing with "none of the N line(s) below appear at or after line K",
 Strictly, the retry for that file was the SAME hunks only reordered in 38 of 83
 sections: 36 of 81 failed calls were pure reorders, and their retries cost 123k
 output tokens (~3.4k per event, almost all Opus). Verified on the bench's three
-cases ([[build-project-ab-bench-2026-09-29]]): bare-`@@` hunks sent at lines
+cases (`build-project-ab.ts`, 2026-09-29): bare-`@@` hunks sent at lines
 79→11 and 51→20. Sorted, they apply byte-identical to the model's own retry.
 Cause: `computeReplacements` searches each body from a cursor that only
 advances, while the applier already sorts and guards overlaps. The body

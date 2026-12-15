@@ -26,7 +26,7 @@
 //
 // External consumers (32 importers) keep importing from this path; the
 // barrel re-exports preserve every public name unchanged. The barrel
-// snapshot test at __tests__/barrelExports.test.ts pins the public surface.
+// snapshot test at barrelExports.test.ts pins the public surface.
 //
 // On-disk format compatibility is byte-sensitive: see
 // pure/jsonlStripping.ts header for the <persisted-output> contract that

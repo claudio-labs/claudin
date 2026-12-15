@@ -20,7 +20,7 @@ import { enableConfigs, recordFirstStartTime } from 'src/platform/config/config.
 import { logForDebugging } from 'src/shared/debug.js'
 import { detectCurrentRepository } from 'src/vcs/git/detectRepository.js'
 import { logForDiagnosticsNoPII } from 'src/shared/diagLogs.js'
-import { initJetBrainsDetection } from 'src/shared/envDynamic.js'
+import { initJetBrainsDetection } from 'src/platform/envDynamic.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { ConfigParseError } from 'src/shared/errors.js'
 // showInvalidConfigDialog is dynamically imported in the error path to avoid loading React at init

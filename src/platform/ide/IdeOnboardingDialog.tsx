@@ -1,6 +1,6 @@
 import { c as _c } from "react-compiler-runtime";
 import React from 'react';
-import { envDynamic } from 'src/shared/envDynamic.js';
+import { envDynamic } from 'src/platform/envDynamic.js';
 import { Box, Text } from 'src/terminal/ink.js';
 import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js';
 import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js';

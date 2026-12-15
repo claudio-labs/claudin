@@ -15,7 +15,7 @@
 import { spawnShellTask } from 'src/agent/tasks/LocalShellTask/LocalShellTask.js'
 import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
 import { getIsNonInteractiveSession } from 'src/platform/bootstrap/state.js'
-import { exec } from 'src/shared/proc/Shell.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import { logError } from 'src/shared/log.js'
 import { runDocker } from 'src/containers/docker/dockerCli.js'
 import { snapshotProjectContainers } from 'src/containers/docker/eventsWatcher.js'

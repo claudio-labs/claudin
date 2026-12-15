@@ -74,7 +74,9 @@ let nerdFontEnvWasSet = false
 // snapshots (`~/projects/claudin`), which then mismatches any other checkout
 // location — e.g. CI runners at `~/work/claudin/claudin`. Pin it to a stable
 // home-relative path so the rendered `~/projects/claudin` is identical on
-// every machine regardless of where the repo actually lives.
+// every machine regardless of where the repo actually lives. The path need not
+// exist, and on CI it does not: a test whose code resolves it on disk, as the
+// clear's setCwd does, points the cwd at a real directory first.
 const REPL_SNAPSHOT_CWD = join(homedir(), 'projects', 'claudin')
 let savedOriginalCwd: string | undefined
 let savedCwdState: string | undefined
@@ -97,6 +99,55 @@ const realUseApiKeyVerification = {
 // and the table is whatever some earlier test file cached. Pin them the same
 // way this harness already pins the effort level, the cwd and MACRO.
 const realProviders = { ...(await import('src/providers/model/providers.js')) }
+// Every other module setupReplMocks stubs, snapshotted the same way. A stub
+// left behind replaces the real module for every file the run reaches after a
+// REPL suite: the notification hooks' own cover suites mounted these no-op
+// hooks and timed out waiting for a re-render. replTestHarness.test.ts fails
+// when a stub has no restore in teardownReplMocks.
+const real = {
+  preventSleep: { ...(await import('src/platform/preventSleep.js')) },
+  useReplBridge: { ...(await import('src/platform/bridge/useReplBridge.js')) },
+  useMailboxBridge: { ...(await import('src/platform/bridge/useMailboxBridge.js')) },
+  useSwarmInitialization: { ...(await import('src/agent/coordinator/hooks/useSwarmInitialization.js')) },
+  useScheduledTasks: { ...(await import('src/agent/hooks/useScheduledTasks.js')) },
+  useIDEIntegration: { ...(await import('src/platform/ide/useIDEIntegration.js')) },
+  useFileHistorySnapshotInit: { ...(await import('src/sessions/hooks/useFileHistorySnapshotInit.js')) },
+  backgroundHousekeeping: { ...(await import('src/platform/backgroundHousekeeping.js')) },
+  sessionStart: { ...(await import('src/sessions/sessionStart.js')) },
+  performStartupChecks: { ...(await import('src/plugins/performStartupChecks.js')) },
+  useInstallMessages: { ...(await import('src/platform/notifications/useInstallMessages.js')) },
+  useAwaySummary: { ...(await import('src/agent/hooks/useAwaySummary.js')) },
+  useOfficialMarketplaceNotification: {
+    ...(await import('src/plugins/hooks/useOfficialMarketplaceNotification.js')),
+  },
+  useSettingsErrors: { ...(await import('src/platform/notifications/useSettingsErrors.js')) },
+  useMcpConnectivityStatus: { ...(await import('src/platform/notifications/useMcpConnectivityStatus.js')) },
+  useAutoModeUnavailableNotification: {
+    ...(await import('src/platform/notifications/useAutoModeUnavailableNotification.js')),
+  },
+  useLspInitializationNotification: {
+    ...(await import('src/platform/notifications/useLspInitializationNotification.js')),
+  },
+  usePluginInstallationStatus: { ...(await import('src/platform/notifications/usePluginInstallationStatus.js')) },
+  usePluginAutoupdateNotification: {
+    ...(await import('src/platform/notifications/usePluginAutoupdateNotification.js')),
+  },
+  useDeprecationWarningNotification: {
+    ...(await import('src/platform/notifications/useDeprecationWarningNotification.js')),
+  },
+  useNpmDeprecationNotification: {
+    ...(await import('src/platform/notifications/useNpmDeprecationNotification.js')),
+  },
+  useIDEStatusIndicator: { ...(await import('src/platform/notifications/useIDEStatusIndicator.js')) },
+  useModelMigrationNotifications: {
+    ...(await import('src/platform/notifications/useModelMigrationNotifications.js')),
+  },
+  useTeammateShutdownNotification: {
+    ...(await import('src/platform/notifications/useTeammateShutdownNotification.js')),
+  },
+  useFastModeNotification: { ...(await import('src/platform/notifications/useFastModeNotification.js')) },
+  StatusNotices: { ...(await import('src/platform/status/StatusNotices.js')) },
+}
 
 export function setupReplMocks(): void {
   // Two footer widgets render session-wide counters that live in process-global
@@ -185,21 +236,6 @@ export function setupReplMocks(): void {
   // Mailbox bridge — polls the on-disk mailbox for cross-session messages.
   mock.module('src/platform/bridge/useMailboxBridge.js', () => ({
     useMailboxBridge: noop,
-  }))
-
-  // Remote session — opens a CCR session when --remote is set.
-  mock.module('src/sessions/hooks/useRemoteSession.js', () => ({
-    useRemoteSession: () => ({ state: 'idle', error: null }),
-  }))
-
-  // Direct connect — connects to a claudin server.
-  mock.module('src/providers/hooks/useDirectConnect.js', () => ({
-    useDirectConnect: () => ({ state: 'idle', error: null }),
-  }))
-
-  // SSH session.
-  mock.module('src/sessions/hooks/useSSHSession.js', () => ({
-    useSSHSession: () => ({ state: 'idle', error: null }),
   }))
 
   // Swarm initialization — spawns worker processes and creates files.
@@ -350,6 +386,56 @@ export function teardownReplMocks(): void {
   mock.module('src/agent/hooks/useMainLoopModel.js', () => realUseMainLoopModel)
   mock.module('src/providers/hooks/useApiKeyVerification.js', () => realUseApiKeyVerification)
   mock.module('src/providers/model/providers.js', () => realProviders)
+  mock.module('src/platform/preventSleep.js', () => real.preventSleep)
+  mock.module('src/platform/bridge/useReplBridge.js', () => real.useReplBridge)
+  mock.module('src/platform/bridge/useMailboxBridge.js', () => real.useMailboxBridge)
+  mock.module('src/agent/coordinator/hooks/useSwarmInitialization.js', () => real.useSwarmInitialization)
+  mock.module('src/agent/hooks/useScheduledTasks.js', () => real.useScheduledTasks)
+  mock.module('src/platform/ide/useIDEIntegration.js', () => real.useIDEIntegration)
+  mock.module('src/sessions/hooks/useFileHistorySnapshotInit.js', () => real.useFileHistorySnapshotInit)
+  mock.module('src/platform/backgroundHousekeeping.js', () => real.backgroundHousekeeping)
+  mock.module('src/sessions/sessionStart.js', () => real.sessionStart)
+  mock.module('src/plugins/performStartupChecks.js', () => real.performStartupChecks)
+  mock.module('src/platform/notifications/useInstallMessages.js', () => real.useInstallMessages)
+  mock.module('src/agent/hooks/useAwaySummary.js', () => real.useAwaySummary)
+  mock.module(
+    'src/plugins/hooks/useOfficialMarketplaceNotification.js',
+    () => real.useOfficialMarketplaceNotification,
+  )
+  mock.module('src/platform/notifications/useSettingsErrors.js', () => real.useSettingsErrors)
+  mock.module('src/platform/notifications/useMcpConnectivityStatus.js', () => real.useMcpConnectivityStatus)
+  mock.module(
+    'src/platform/notifications/useAutoModeUnavailableNotification.js',
+    () => real.useAutoModeUnavailableNotification,
+  )
+  mock.module(
+    'src/platform/notifications/useLspInitializationNotification.js',
+    () => real.useLspInitializationNotification,
+  )
+  mock.module('src/platform/notifications/usePluginInstallationStatus.js', () => real.usePluginInstallationStatus)
+  mock.module(
+    'src/platform/notifications/usePluginAutoupdateNotification.js',
+    () => real.usePluginAutoupdateNotification,
+  )
+  mock.module(
+    'src/platform/notifications/useDeprecationWarningNotification.js',
+    () => real.useDeprecationWarningNotification,
+  )
+  mock.module(
+    'src/platform/notifications/useNpmDeprecationNotification.js',
+    () => real.useNpmDeprecationNotification,
+  )
+  mock.module('src/platform/notifications/useIDEStatusIndicator.js', () => real.useIDEStatusIndicator)
+  mock.module(
+    'src/platform/notifications/useModelMigrationNotifications.js',
+    () => real.useModelMigrationNotifications,
+  )
+  mock.module(
+    'src/platform/notifications/useTeammateShutdownNotification.js',
+    () => real.useTeammateShutdownNotification,
+  )
+  mock.module('src/platform/notifications/useFastModeNotification.js', () => real.useFastModeNotification)
+  mock.module('src/platform/status/StatusNotices.js', () => real.StatusNotices)
   // The table cached under the pinned tag must not outlive the pin.
   resetModelStringsForTestingOnly()
   if (effortEnvWasSet) {

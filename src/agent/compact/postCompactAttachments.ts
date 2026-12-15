@@ -31,7 +31,7 @@ import { getProjectInstructionFilePaths } from 'src/memory/instructions/projectI
 import { foreignInstructionFiles } from 'src/platform/foreignConfig/inPlace.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import { buildGoalStatusAttachment } from 'src/agent/goal/goal.js'
 
 export const POST_COMPACT_MAX_FILES_TO_RESTORE = 5

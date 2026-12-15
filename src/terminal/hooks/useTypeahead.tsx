@@ -21,7 +21,7 @@ import { generateProgressiveArgumentHint, parseArguments } from 'src/commands/ar
 import { getShellCompletions, type ShellCompletionType } from 'src/platform/bash/shellCompletion.js';
 import { formatLogMetadata } from 'src/shared/text/format.js';
 import { getSessionIdFromLog, searchSessionsByCustomTitle } from 'src/sessions/sessionStorage.js';
-import { applyCommandSuggestion, findMidInputSlashCommand, generateCommandSuggestions, getBestCommandMatch, isCommandInput } from 'src/terminal/suggestions/commandSuggestions.js';
+import { applyCommandSuggestion, findMidInputSlashCommand, generateCommandSuggestions, getBestCommandMatch, isCommandInput, namesCommand } from 'src/terminal/suggestions/commandSuggestions.js';
 import { getDirectoryCompletions, getPathCompletions, isPathLikeToken } from 'src/terminal/suggestions/directoryCompletion.js';
 import { getShellHistoryCompletion } from 'src/terminal/suggestions/shellHistoryCompletion.js';
 import { getSlackChannelSuggestions, hasSlackMcpServer } from 'src/terminal/suggestions/slackChannelSuggestions.js';
@@ -858,7 +858,9 @@ export function useTypeahead({
       setSuggestionsState(() => ({
         commandArgumentHint,
         suggestions: commandItems,
-        selectedSuggestion: commandItems.length > 0 ? 0 : -1
+        // Preselect only a command the typed name points at; a match on the
+        // description alone stays listed for ↓, and Enter submits the input.
+        selectedSuggestion: commandItems.length > 0 && namesCommand(value, commandItems[0]!) ? 0 : -1
       }));
       setSuggestionType(commandItems.length > 0 ? 'command' : 'none');
 
@@ -1266,6 +1268,15 @@ export function useTypeahead({
 
   // Handle enter key press - apply and execute suggestions
   const handleEnter = useCallback(() => {
+    // Nothing preselected: no command name matches what was typed, so Enter
+    // submits it as typed (an unknown name gets "Unknown skill") instead of
+    // running a command matched on its description.
+    if (selectedSuggestion < 0 && suggestionType === 'command' && suggestions.length > 0) {
+      onSubmit(input, /* isSubmittingSlashCommand */true);
+      debouncedFetchFileSuggestions.cancel();
+      clearSuggestions();
+      return;
+    }
     if (selectedSuggestion < 0 || suggestions.length === 0) return;
     const suggestion = suggestions[selectedSuggestion];
     if (suggestionType === 'command' && selectedSuggestion < suggestions.length) {

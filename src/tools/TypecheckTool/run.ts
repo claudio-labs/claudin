@@ -1,7 +1,7 @@
 import { existsSync } from 'fs'
 import { isAbsolute, join, resolve } from 'path'
 import { logError } from 'src/shared/log.js'
-import { exec } from 'src/shared/proc/Shell.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import { readFullShellOutput } from 'src/platform/shell/fullOutput.js'
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js'
 import { detectLauncherFailure } from 'src/tools/shared/diagnostics/launcherFailure.js'

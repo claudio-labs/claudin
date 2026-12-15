@@ -9,7 +9,7 @@ import { dirname, join } from 'path'
 import { AbortError, isAbortError } from 'src/shared/errors.js'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { getFsImplementation, setFsImplementation } from 'src/shared/fs/fsOperations.js'
-import { extractGlobBaseDirectory } from 'src/shared/fs/glob.js'
+import { extractGlobBaseDirectory } from 'src/tools/shared/glob.js'
 import { getInMemoryErrors } from 'src/shared/log.js'
 import {
   getEmptyToolPermissionContext,

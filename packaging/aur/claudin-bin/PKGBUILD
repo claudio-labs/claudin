@@ -42,7 +42,7 @@ package() {
   # The release tarball is flat: `claudin` and `vendor/` land in $srcdir.
   #
   # Both sidecar lookups resolve against dirname(realpath(process.execPath)) --
-  # src/shared/fs/ripgrep.ts and src/tools/FileReadTool/imageProcessor.ts -- so
+  # src/shared/fs/ripgrep.ts and src/terminal/image/imageProcessor.ts -- so
   # vendor/ has to sit beside the real binary, not beside the /usr/bin entry
   # point. Without it Grep silently falls back to the system rg and pasting an
   # image stops working.

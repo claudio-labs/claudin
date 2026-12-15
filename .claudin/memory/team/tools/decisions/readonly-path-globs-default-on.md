@@ -4,6 +4,7 @@ description: Since 2026-09-25 `cat src/*.ts`-style path globs keep Bash's read-o
 type: project
 scope: src/tools/BashTool/readOnlyValidation.ts (readsPathGlobs, PATH_GLOB_READERS)
 impact: functional
+verified: 2026-12-14
 paths:
   - "src/tools/BashTool/readOnlyValidation.ts"
   - "src/tools/BashTool/readOnlyGlobs.test.ts"

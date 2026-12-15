@@ -22,7 +22,7 @@ fix/cache-image-frontier branch, `lookback-miss-census.ts` prints an
   was one sub-agent drop in all three projects (cf3ad806/sub on 10-09, before
   the PR 280 binary).
 - **Relief clips on 1M, 16 events, 9.6M.** 8 are pre-280 (f46c4a97 and 85a6c4ac
-  on 10-09/10, already in [[ttl-expiry-check-2026-10-12]]). The 9 after it
+  on 10-09/10, already counted by the 10-12 TTL check). The 9 after it
   (e646e084 ×4, b985a729 ×3, 58d2de59, and 3e9f7e6e at 10-15 17:01, whose line
   was not written yet) each freed one band (133-159k), rewrote 560-690k, and
   cost ~$54 in total. That is by design. Three of e646e084's clips landed in

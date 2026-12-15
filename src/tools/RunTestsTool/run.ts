@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
 import * as path from 'path'
-import { exec } from 'src/shared/proc/Shell.js'
+import { exec } from 'src/platform/shell/Shell.js'
 import { logError } from 'src/shared/log.js'
 import { readFullShellOutput } from 'src/platform/shell/fullOutput.js'
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js'

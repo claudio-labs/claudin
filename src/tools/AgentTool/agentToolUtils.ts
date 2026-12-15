@@ -1,5 +1,4 @@
 import { feature } from 'bun:bundle'
-import { z } from 'zod/v4'
 import { clearInvokedSkillsForAgent } from 'src/platform/bootstrap/state.js'
 import {
   ALL_AGENT_DISALLOWED_TOOLS,
@@ -37,7 +36,6 @@ import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.j
 import { logForDebugging } from 'src/shared/debug.js'
 import { AbortError, errorMessage } from 'src/shared/errors.js'
 import type { CacheSafeParams } from 'src/agent/coordinator/forkedAgent.js'
-import { lazySchema } from 'src/shared/data/lazySchema.js'
 import {
   extractTextContent,
   getLastAssistantMessage,
@@ -54,6 +52,7 @@ import { getTokenCountFromUsage } from 'src/agent/context/usageTokens.js'
 import { EXIT_PLAN_MODE_V2_TOOL_NAME } from 'src/tools/ExitPlanModeTool/constants.js'
 import { AGENT_TOOL_NAME, LEGACY_AGENT_TOOL_NAME } from 'src/tools/AgentTool/constants.js'
 import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js'
+import type { AgentToolResult } from 'src/tools/AgentTool/agentToolResult.js'
 export type ResolvedAgentTools = {
   hasWildcard: boolean
   validTools: string[]
@@ -253,41 +252,6 @@ export function scopeChildAgentDefinitions<
     ? { ...parentAgentDefinitions, allowedAgentTypes: declaredAllowedAgentTypes }
     : parentAgentDefinitions
 }
-
-export const agentToolResultSchema = lazySchema(() =>
-  z.object({
-    agentId: z.string(),
-    // Optional: older persisted sessions won't have this (resume replays
-    // results verbatim without re-validation). Used to gate the sync
-    // result trailer — one-shot built-ins skip the SendMessage hint.
-    agentType: z.string().optional(),
-    content: z.array(z.object({ type: z.literal('text'), text: z.string() })),
-    totalToolUseCount: z.number(),
-    totalDurationMs: z.number(),
-    totalTokens: z.number(),
-    usage: z.object({
-      input_tokens: z.number(),
-      output_tokens: z.number(),
-      cache_creation_input_tokens: z.number().nullable(),
-      cache_read_input_tokens: z.number().nullable(),
-      server_tool_use: z
-        .object({
-          web_search_requests: z.number(),
-          web_fetch_requests: z.number(),
-        })
-        .nullable(),
-      service_tier: z.enum(['standard', 'priority', 'batch']).nullable(),
-      cache_creation: z
-        .object({
-          ephemeral_1h_input_tokens: z.number(),
-          ephemeral_5m_input_tokens: z.number(),
-        })
-        .nullable(),
-    }),
-  }),
-)
-
-export type AgentToolResult = z.input<ReturnType<typeof agentToolResultSchema>>
 
 export function countToolUses(messages: MessageType[]): number {
   let count = 0

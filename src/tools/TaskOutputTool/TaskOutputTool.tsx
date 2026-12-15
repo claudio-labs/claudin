@@ -16,7 +16,7 @@ import type { TaskState } from 'src/agent/tasks/types.js';
 import { AbortError } from 'src/shared/errors.js';
 import { lazySchema } from 'src/shared/data/lazySchema.js';
 import { extractTextContent } from 'src/agent/messages/messages.js';
-import { semanticBoolean } from 'src/shared/data/semanticBoolean.js';
+import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js';
 import { sleep } from 'src/shared/sleep.js';
 import { jsonParse } from 'src/platform/slowOperations.js';
 import { countCharInString } from 'src/shared/text/stringUtils.js';

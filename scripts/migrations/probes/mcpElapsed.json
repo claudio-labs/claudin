@@ -9,7 +9,8 @@
     {
       "name": "every MCP call is collapsible",
       "find": "      tool.isMcp === true ||\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/agent/tools/collapseReadSearch/toolInfo.ts"
     },
     {
       "name": "an errored MCP call breaks out of the group",
@@ -85,12 +86,14 @@
     {
       "name": "the running hint shows the MCP call",
       "find": "setHint(currentGroup, capHint(mcpCallText(mcpInfo, toolInfo.input)))",
-      "replace": "currentGroup.latestDisplayHint = undefined"
+      "replace": "currentGroup.latestDisplayHint = undefined",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
     },
     {
       "name": "the MCP hint is capped",
       "find": "capHint(mcpCallText(mcpInfo, toolInfo.input))",
-      "replace": "mcpCallText(mcpInfo, toolInfo.input)"
+      "replace": "mcpCallText(mcpInfo, toolInfo.input)",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
     },
     {
       "name": "the detail view shows the arguments as compact JSON",

@@ -59,6 +59,12 @@ reached 41 GB until systemd-oomd killed the terminal tab three times, leaving `i
 source each time. break-probe now kills a suite past 8 GB RSS and counts it red (`killed: …`); after
 any OOM, `git diff` the probed source before running anything else.
 
+**Fixture traps that make a shell test guard nothing (2026-09-24, RunTests' wrapper).** A bash
+syntax error quotes the command line back, so a sentinel written literally in the command
+"survives" the very failure the test is about — build it with `printf '%s'`. And the persistent
+shell records its cwd (`pwd -P >| file`, joined with `&&`) only after a command that exits 0, so a
+`preventCwdChanges` test must run a succeeding command.
+
 **Stale specs on main (2026-11-24).** Re-running the 11 specs that read the Codex catalog,
 effort and context files found 5 probes refused, all already stale on `main`:
 - `codexReasoningReplay` "KEEP: the render rebuilds a call without its backend id" (`normalize.ts`)
@@ -94,3 +100,31 @@ the main thread runs the specs one at a time after every agent has finished.
 pages) changes what is counted, and the VCR layer records a `token-count-*.json` for each new
 body: one probe run left nine. Delete the untracked ones after the run and confirm the real
 suites need none of them with `CI=1 bun test …`, which throws "Fixture missing" otherwise.
+
+**Parallel runs in throwaway copies (2026-12-14).** The one-at-a-time rule above is about the live
+tree. Each spec can get its own copy instead:
+`rsync -a --exclude node_modules --exclude .git --exclude dist --exclude coverage <repo>/ <scratch>/probes/<name>/`
+(about 70 MB), then `ln -s <repo>/node_modules` into it, and run break-probe from the copy's root
+inside `systemd-run --user --scope -p MemoryMax=10G -p MemorySwapMax=0`. Seven specs started at once
+while two cover agents were still testing the live tree; mcp/utils, shared and claude streaming came
+back all red (59, 71, 71). The red-baseline refusal is what makes a copy safe: a test that breaks
+only in the copy stops the run instead of certifying it. That happened once. A FilePermissionDialog
+test asserted a symlink target under the checkout, and the longer scratchpad path wrapped inside the
+Ink frame. The fix compares whitespace-stripped text, which also covers long CI checkout paths. The
+copy has no `.git`, so a suite that needs git refuses at baseline too.
+
+**A green probe can be hidden by a callee's fallback (2026-12-14).** In `agentToolCallCover.json`, "the
+main thread drops its plan's slug" (`AgentTool.tsx` `? getPlanSlug()` → `? undefined`) turned nothing
+red. The suite was not missing a case: `runAgent` re-resolves the main thread's plan itself when nothing
+is inherited, so for an ordinary child the mutation changed no observable value. A fork skips that
+fallback, and a fork test from the main thread with an active plan went red under the probe. Before
+writing off a green probe as unreachable, or adding a second test on the same path, look downstream for
+code that recomputes the value, and test the path that bypasses it.
+
+**Copies built from a commit, not from the live tree (2026-12-15).** Once agents are editing the
+tree, an rsync copy also picks up whatever they have half-written. So build the copy with
+`git archive <commit>` and lay only the change under test on top of it. Then make it a git repo,
+because suites call `git ls-files`: run `git init` and add `node_modules` to `.git/info/exclude`
+before `git add -A`. A tracked `node_modules` link made `upstreamCodename.test.ts` read a directory
+and fail with EISDIR. A copy without `dist/` fails ten suites by design: the "bundle exists" checks,
+the `--help` snapshots and the shipped system prompt. Compare failure names, not counts.

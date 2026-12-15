@@ -137,21 +137,6 @@ describe('BriefIdleStatus', () => {
   test('one running background bash task reads "1 in background"', async () => {
     const out = await renderWith(<BriefIdleStatus />, appState({ tasks: { b1: shellTask('b1') } }))
     expect(out).toContain('1 in background')
-    expect(out).not.toContain('Reconnecting')
-    expect(out).not.toContain('Disconnected')
-  })
-
-  test('remoteBackgroundTaskCount is added to the local count', async () => {
-    const out = await renderWith(
-      <BriefIdleStatus />,
-      appState({ tasks: { b1: shellTask('b1') }, remoteBackgroundTaskCount: 2 }),
-    )
-    expect(out).toContain('3 in background')
-  })
-
-  test('remote tasks alone are counted', async () => {
-    const out = await renderWith(<BriefIdleStatus />, appState({ remoteBackgroundTaskCount: 2 }))
-    expect(out).toContain('2 in background')
   })
 
   test('a foreground bash task and a finished one are not counted', async () => {
@@ -167,34 +152,18 @@ describe('BriefIdleStatus', () => {
     expect(out.trim()).toBe('')
   })
 
-  test('reconnecting shows "Reconnecting…"', async () => {
-    const out = await renderWith(<BriefIdleStatus />, appState({ remoteConnectionStatus: 'reconnecting' }))
-    expect(out).toContain('Reconnecting\u2026')
-    expect(out).not.toContain('in background')
-  })
-
-  test('disconnected shows "Disconnected"', async () => {
-    const out = await renderWith(<BriefIdleStatus />, appState({ remoteConnectionStatus: 'disconnected' }))
-    expect(out).toContain('Disconnected')
-    expect(out).not.toContain('Reconnecting')
-  })
-
   test('nothing to say renders an empty block', async () => {
-    const out = await renderWith(<BriefIdleStatus />, appState({ remoteConnectionStatus: 'connected' }))
+    const out = await renderWith(<BriefIdleStatus />, appState({}))
     expect(out.trim()).toBe('')
   })
 
-  test('the connection warning and the count share one line, the count pushed right', async () => {
+  test('the count is pushed to the right edge', async () => {
     const columns = 60
-    const out = await renderWith(
-      <BriefIdleStatus />,
-      appState({ remoteConnectionStatus: 'reconnecting', tasks: { b1: shellTask('b1') } }),
-      columns,
-    )
-    const line = out.split('\n').find(l => l.includes('Reconnecting'))!
-    // paddingLeft 2, then the pad fills columns - 2 - width(left) - width(right)
-    const pad = columns - 2 - 'Reconnecting…'.length - '1 in background'.length
-    expect(line.trimEnd()).toBe(`  Reconnecting\u2026${' '.repeat(pad)}1 in background`)
+    const out = await renderWith(<BriefIdleStatus />, appState({ tasks: { b1: shellTask('b1') } }), columns)
+    const line = out.split('\n').find(l => l.includes('in background'))!
+    // paddingLeft 2, then the pad fills columns - 2 - width(count)
+    const pad = columns - 2 - '1 in background'.length
+    expect(line.trimEnd()).toBe(`  ${' '.repeat(pad)}1 in background`)
   })
 })
 

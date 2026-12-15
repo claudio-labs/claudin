@@ -1,11 +1,11 @@
 {
   "test": "src/agent/prompts/prompts.test.ts",
-  "source": "src/agent/prompts/prompts.ts",
   "probes": [
     {
       "name": "a narration bullet comes back to the harness",
       "find": "    ...(toolBatching ? [TOOL_BATCHING_HARNESS_BULLET] : []),",
-      "replace": "    ...(toolBatching ? [TOOL_BATCHING_HARNESS_BULLET] : []),\n    `Chain tool calls silently until a real stopping point.`,"
+      "replace": "    ...(toolBatching ? [TOOL_BATCHING_HARNESS_BULLET] : []),\n    `Chain tool calls silently until a real stopping point.`,",
+      "source": "src/agent/prompts/sections/harness.ts"
     },
     {
       "name": "the checkpoints come back to the anthropic addendum",

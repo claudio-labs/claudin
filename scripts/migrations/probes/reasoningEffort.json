@@ -9,22 +9,22 @@
   "probes": [
     {
       "name": "the wire write itself",
-      "source": "src/providers/shims/openaiShim/messagesClient.ts",
-      "find": "          body.reasoning_effort = clamped",
-      "replace": "          body.reasoning_effort = undefined",
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts",
+      "find": "        body.reasoning_effort = clamped",
+      "replace": "        body.reasoning_effort = undefined",
       "//": "the defect this whole change exists to fix — a picker that offers a level the body never carries"
     },
     {
       "name": "OpenRouter's nested reasoning.effort shape",
-      "source": "src/providers/shims/openaiShim/messagesClient.ts",
-      "find": "          body.reasoning = { effort: clamped }",
-      "replace": "          body.reasoning_effort = clamped"
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts",
+      "find": "        body.reasoning = { effort: clamped }",
+      "replace": "        body.reasoning_effort = clamped"
     },
     {
       "name": "the clamp onto levels the model accepts",
-      "source": "src/providers/shims/openaiShim/messagesClient.ts",
-      "find": "      const clamped = effort ? clampEffortToValues(effort, shimEffortValues) : undefined",
-      "replace": "      const clamped = effort"
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts",
+      "find": "    const clamped = effort ? clampEffortToValues(effort, shimEffortValues) : undefined",
+      "replace": "    const clamped = effort"
     },
     {
       "name": "DeepSeek and Moonshot stay out of the generic lane",

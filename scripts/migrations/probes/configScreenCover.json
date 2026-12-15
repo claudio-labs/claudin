@@ -1,0 +1,263 @@
+{
+  "test": [
+    "src/platform/settings/ui/Config.cover.test.tsx",
+    "src/platform/settings/ui/Config.submenus.cover.test.tsx"
+  ],
+  "source": "src/platform/settings/ui/Config.tsx",
+  "probes": [
+    {
+      "name": "search matches the setting id",
+      "comment": "A query that only names the id (notifchannel) must still find the Notifications row.",
+      "find": "      if (setting.id.toLowerCase().includes(lowerQuery)) return true;",
+      "replace": "      if (false) return true;"
+    },
+    {
+      "name": "search reads the hidden search text before the label",
+      "comment": "'flick' is only in the renderer row's searchText.",
+      "find": "      const searchableText = 'searchText' in setting ? setting.searchText : setting.label;",
+      "replace": "      const searchableText = 'searchText' in setting ? String(setting.label) : setting.label;"
+    },
+    {
+      "name": "a query shows a flat list without section headers",
+      "find": "    grouped: searchQuery === ''",
+      "replace": "    grouped: true"
+    },
+    {
+      "name": "Esc is Config's in search mode and the list, not on the tab row",
+      "find": "  const ownsEsc = !headerFocused;\n",
+      "replace": "  const ownsEsc = true;\n"
+    },
+    {
+      "name": "key handling stops while the tab row is focused",
+      "comment": "With the guard gone, the ↓ that returns from the tab row also leaves search mode.",
+      "find": "    if (headerFocused) return;",
+      "replace": "    if (false) return;"
+    },
+    {
+      "name": "↑ on the first setting goes back to search",
+      "find": "      if (firstIdx < 0 || selectedIndex <= firstIdx) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "Enter from search lands on the first match",
+      "find": "        setSelectedIndex(Math.max(0, firstSelectableIndex(displayRows)));",
+      "replace": "        setSelectedIndex(Math.max(0, lastSelectableIndex(displayRows)));"
+    },
+    {
+      "name": "left, right and tab change the selected setting",
+      "find": "    if (e.key === 'left' || e.key === 'right' || e.key === 'tab') {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "[ jumps back and ] jumps forward",
+      "find": "      const target = sectionJumpIndex(displayRows, selectedIndex, e.key === '[' ? -1 : 1);",
+      "replace": "      const target = sectionJumpIndex(displayRows, selectedIndex, e.key === '[' ? 1 : -1);"
+    },
+    {
+      "name": "j, k and / never start a search",
+      "find": "    if (e.key === 'j' || e.key === 'k' || e.key === '/') return;",
+      "replace": "    if (e.key === '/') return;"
+    },
+    {
+      "name": "space flips a boolean",
+      "find": "      setting_0.onChange(!setting_0.value);",
+      "replace": "      setting_0.onChange(setting_0.value);"
+    },
+    {
+      "name": "an enum steps to the next option",
+      "find": "      const nextIndex = (currentIndex + 1) % setting_0.options.length;",
+      "replace": "      const nextIndex = currentIndex % setting_0.options.length;"
+    },
+    {
+      "name": "an unknown stored cache-stats value steps to compact",
+      "comment": "Without it the step from index -1 lands on options[0] = off.",
+      "find": "      const step = stored === 'off' || stored === 'compact' || stored === 'full' ? mode : 'compact';",
+      "replace": "      const step = mode;",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "the thinking warning waits for an assistant message",
+      "find": "        } else if (context.messages.some(m_0 => m_0.type === 'assistant')) {",
+      "replace": "        } else if (true) {"
+    },
+    {
+      "name": "the thinking warning shares the value's line",
+      "comment": "As a sibling column the warning wraps, the row grows to two lines and the value is cut to \"fals\".",
+      "find": "                              <Text color={isSelected ? 'suggestion' : undefined} wrap=\"truncate-end\">\n                                {setting_2.value.toString()}\n                                {showThinkingWarning && setting_2.id === 'thinkingEnabled' && <Text color=\"warning\">\n                                      {' '}\n                                      Changing thinking mode mid-conversation\n                                      will increase latency and may reduce\n                                      quality.\n                                    </Text>}\n                              </Text> : setting_2.id === 'theme' ?",
+      "replace": "                              <Box>\n                                <Text color={isSelected ? 'suggestion' : undefined} wrap=\"truncate-end\">{setting_2.value.toString()}</Text>\n                                {showThinkingWarning && setting_2.id === 'thinkingEnabled' && <Text color=\"warning\">\n                                      {' '}\n                                      Changing thinking mode mid-conversation\n                                      will increase latency and may reduce\n                                      quality.\n                                    </Text>}\n                              </Box> : setting_2.id === 'theme' ?"
+    },
+    {
+      "name": "CLAUDIN_DISABLE_FILE_CHECKPOINTING hides the rewind row",
+      "find": "  const isFileCheckpointingAvailable = !isEnvTruthy(process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING);",
+      "replace": "  const isFileCheckpointingAvailable = true;"
+    },
+    {
+      "name": "the inbound-message 'default' option clears the key",
+      "find": "      const crossSessionInbound = value === 'accept' || value === 'hold' || value === 'refuse' ? value : undefined;",
+      "replace": "      const crossSessionInbound = value === 'accept' || value === 'hold' || value === 'refuse' ? value : 'default';",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "a refused inbound-message write leaves the row alone",
+      "find": "        crossSessionInbound\n      });\n      if (result.error) {",
+      "replace": "        crossSessionInbound\n      });\n      if (false) {",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "the picked permission mode is what gets saved",
+      "find": "          defaultMode: validatedMode as ExternalPermissionMode",
+      "replace": "          defaultMode: 'plan' as ExternalPermissionMode",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "thinking mode stores only the off state",
+      "find": "        alwaysThinkingEnabled: enabled ? undefined : false",
+      "replace": "        alwaysThinkingEnabled: enabled",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "a second verbose flip drops it from the changes",
+      "find": "      if ('verbose' in prev_2) {",
+      "replace": "      if (false) {",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "fast mode on switches the main model",
+      "find": "          mainLoopModel: getFastModeModel(),",
+      "replace": "          mainLoopModel: prev_7.mainLoopModel,",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "copy on select follows the renderer at mount, not the live one",
+      "find": "  ...(fullscreenAtMount ? [{",
+      "replace": "  ...(isFullscreenEnvEnabled() ? [{",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "an IDE terminal gets auto-install, not auto-connect",
+      "find": "  }] : []), ...(isSupportedTerminal() ? [{",
+      "replace": "  }] : []), ...(!isSupportedTerminal() ? [{",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "a teammate-mode change clears the CLI override",
+      "find": "        clearCliTeammateModeOverride(mode_0);",
+      "replace": "",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "Enter on the default teammate model while unset changes nothing",
+      "find": "        if (globalConfig.teammateDefaultModel === undefined && model_1 === null) {",
+      "replace": "        if (false) {"
+    },
+    {
+      "name": "a null teammate model means the leader's model",
+      "find": "  if (value === null) return \"Default (leader's model)\";",
+      "replace": "  if (value === null) return modelDisplayString(value);",
+      "source": "src/platform/settings/ui/configLabels.ts"
+    },
+    {
+      "name": "turning the API key on approves it",
+      "find": "              approved: [...(updated.customApiKeyResponses.approved ?? []).filter(k => k !== truncatedKey), truncatedKey],",
+      "replace": "              approved: [...(updated.customApiKeyResponses.approved ?? []).filter(k => k !== truncatedKey)],",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
+    },
+    {
+      "name": "the summary reports a custom API key change",
+      "find": "  if (initialUsingCustomKey !== currentUsingCustomKey) {",
+      "replace": "  if (false) {",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
+    },
+    {
+      "name": "a theme pick refreshes the config copy the summary reads",
+      "comment": "setTheme saves through the theme provider only, so a theme-only change closes as dismissed.",
+      "find": "        setTheme(setting_1);\n        // setTheme saves through the theme provider, not through this copy,\n        // which the Enter summary compares against the mount-time config.\n        setGlobalConfig({\n          ...getGlobalConfig(),\n          theme: setting_1\n        });\n",
+      "replace": "        setTheme(setting_1);\n"
+    },
+    {
+      "name": "on the stable channel the row switches straight to latest",
+      "find": "      if (currentChannel === 'latest') {",
+      "replace": "      if (true) {"
+    },
+    {
+      "name": "only a config-disabled updater offers the enable dialog",
+      "find": "          {autoUpdaterDisabledReason?.type !== 'config' ? <>",
+      "replace": "          {true ? <>"
+    },
+    {
+      "name": "the collapse-edits pick drops the legacy flag",
+      "find": "          collapseFileWritesEnabled: undefined\n        }));",
+      "replace": "          collapseFileWritesEnabled: current_cet.collapseFileWritesEnabled\n        }));"
+    },
+    {
+      "name": "the output style is saved to local settings",
+      "find": "        updateSettingsForSource('localSettings', {\n          outputStyle: style\n        });",
+      "replace": "        updateSettingsForSource('userSettings', {\n          outputStyle: style\n        });"
+    },
+    {
+      "name": "the summary lists each tracked change",
+      "find": "    return `Set ${key} to ${chalk.bold(value_2)}`;",
+      "replace": "    return `Set ${key} = ${chalk.bold(value_2)}`;",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
+    },
+    {
+      "name": "the summary reports auto-compact",
+      "find": "    formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`);",
+      "replace": "    formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Disabled' : 'Enabled'} auto-compact`);",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
+    },
+    {
+      "name": "no change closes as dismissed",
+      "find": "    if (formattedChanges.length > 0) {",
+      "replace": "    if (true) {"
+    },
+    {
+      "name": "Esc reverts only after a change",
+      "comment": "An untouched dialog must not write the settings files back.",
+      "find": "    if (isDirty.current) {\n      revertChanges();",
+      "replace": "    if (true) {\n      revertChanges();"
+    },
+    {
+      "name": "the revert writes the mount-time global config back",
+      "find": "  saveGlobalConfig(() => initialConfig.current);",
+      "replace": "",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
+    },
+    {
+      "name": "the revert deletes a default mode the user never had",
+      "find": "      defaultMode: iu.permissions.defaultMode",
+      "replace": "      allow: iu.permissions.allow",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
+    },
+    {
+      "name": "the revert restores the inbound-message policy",
+      "find": "    crossSessionInbound: iu?.crossSessionInbound,\n",
+      "replace": "",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
+    },
+    {
+      "name": "the revert restores the user-message opt-in",
+      "find": "    setUserMsgOptIn(initialUserMsgOptIn);",
+      "replace": "",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
+    },
+    {
+      "name": "theme ids get friendly labels",
+      "find": "  light: 'Light mode',",
+      "replace": "  light: 'Light',",
+      "source": "src/platform/settings/ui/configLabels.ts"
+    },
+    {
+      "name": "the kitty channel names its escape",
+      "find": "          t1 = <Text>Kitty <Text dimColor={true}>(OSC 99)</Text></Text>;",
+      "replace": "          t1 = <Text>Kitty <Text dimColor={true}>(OSC 9)</Text></Text>;",
+      "source": "src/platform/settings/ui/NotifChannelLabel.tsx"
+    },
+    {
+      "name": "esc: Config cedes Esc to Settings only in search mode again",
+      "source": "src/platform/settings/ui/Config.tsx",
+      "find": "  const ownsEsc = !headerFocused;\n",
+      "replace": "  const ownsEsc = isSearchMode && !headerFocused;\n"
+    }
+  ]
+}

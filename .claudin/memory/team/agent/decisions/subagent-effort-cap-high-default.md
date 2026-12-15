@@ -21,7 +21,7 @@ rule, so a `max` parent keeps its sub-agents at `xhigh` instead of `high`.
 
 **Why:** a sub-agent's thinking is billed as output and then re-read by every later call —
 output tokens are ~46% of a fresh Code agent's final context. The real-unit A/B
-([[subagent-unit-ab-2026-09-29]]) with the parent at xhigh and the sub-agent at high:
+(`subagent-unit-ab.ts`, 2026-09-29) with the parent at xhigh and the sub-agent at high:
 $9.58 [7.79–10.68] vs base $12.65 [11.95–15.36] and placebo $15.33 [13.33–15.36], thinking
 −48%, 3/3 deliverables of equal depth, 35% faster, and below Claude Code's own sub-agent
 ($12.39). Only the xhigh→high step was measured; max→xhigh and high→medium are the same
@@ -33,7 +33,9 @@ defaults to `medium`, [[opus-5-5-default-effort-medium]]). One task type was mea
 characterization unit); a regression on deep-reasoning delegations would show here first.
 
 **Rejected:** `CLAUDIN_SUBAGENT_RELIEF_TRIGGER=250000`, measured in the same run (+7%,
-overlapping ranges) — it stays an off-by-default experiment.
+overlapping ranges) — it stays an off-by-default experiment. Its clip over-shot: tool results
+ran 1.70 chars/token against the 3.5 the estimate assumed, so an ask for ~57k freed ~187k and
+the agent re-read what it lost; the relief clip counts real units since that branch.
 
 **Evidence:** `scripts/bench/ab/subagent-unit-ab.ts`; runs
 `/tmp/subagent-unit-ab/2026-09-29T00-39-30-184Z` (rep 1) and `…T01-35-59-749Z` (reps 2–3);

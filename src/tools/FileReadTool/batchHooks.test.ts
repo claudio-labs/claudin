@@ -28,7 +28,7 @@ import {
   type ToolPermissionContext,
   type ToolUseContext,
 } from 'src/tools/Tool.js'
-import { userWithToolResult } from 'src/tools/FileReadTool/__test-helpers__/contextManagementFixtures.js'
+import { userWithToolResult } from 'src/tools/FileReadTool/__testutils__/contextManagementFixtures.js'
 import {
   fixtureDir,
   makeContext,

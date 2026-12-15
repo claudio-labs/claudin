@@ -1,0 +1,163 @@
+{
+  "test": [
+    "src/permissions/ui/GitPermissionRequest/GitPermissionRequest.cover.test.tsx",
+    "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.cover.test.tsx"
+  ],
+  "source": "src/permissions/ui/GitPermissionRequest/GitPermissionRequest.tsx",
+  "probes": [
+    {
+      "name": "git: the rule prefix keeps only the first word",
+      "find": "  return command.trim().split(WHITESPACE_RE).slice(0, 2).join(' ')",
+      "replace": "  return command.trim().split(WHITESPACE_RE).slice(0, 1).join(' ')"
+    },
+    {
+      "name": "git: the rule prefix stops trimming the command",
+      "find": "  return command.trim().split(WHITESPACE_RE).slice(0, 2).join(' ')",
+      "replace": "  return command.split(WHITESPACE_RE).slice(0, 2).join(' ')"
+    },
+    {
+      "name": "git: a prefix shared by two commands is offered and saved twice",
+      "find": "  const prefixes = [...new Set(list.map(rulePrefix).filter(Boolean))]",
+      "replace": "  const prefixes = list.map(rulePrefix).filter(Boolean)"
+    },
+    {
+      "name": "git: a blank command yields an empty prefix",
+      "find": "  const prefixes = [...new Set(list.map(rulePrefix).filter(Boolean))]",
+      "replace": "  const prefixes = [...new Set(list.map(rulePrefix))]"
+    },
+    {
+      "name": "git: the saved rule is Git-shaped instead of Bash-shaped",
+      "find": "                    toolName: 'Bash',",
+      "replace": "                    toolName: 'Git',"
+    },
+    {
+      "name": "git: the saved rule is an exact match instead of a prefix",
+      "find": "                    ruleContent: `${prefix}:*`,",
+      "replace": "                    ruleContent: prefix,"
+    },
+    {
+      "name": "git: Yes drops the Tab feedback",
+      "find": "        toolUseConfirm.onAllow(toolUseConfirm.input, [], feedback)",
+      "replace": "        toolUseConfirm.onAllow(toolUseConfirm.input, [])"
+    },
+    {
+      "name": "git: No drops the Tab feedback",
+      "find": "        toolUseConfirm.onReject(feedback)",
+      "replace": "        toolUseConfirm.onReject()"
+    },
+    {
+      "name": "git: Esc no longer calls onDone",
+      "find": "  const handleCancel = () => {\n    toolUseConfirm.onReject()\n    onReject()\n    onDone()\n",
+      "replace": "  const handleCancel = () => {\n    toolUseConfirm.onReject()\n    onReject()\n"
+    },
+    {
+      "name": "git: managed-only rules still offer the always-allow row",
+      "find": "  if (shouldShowAlwaysAllowOptions() && prefixes.length > 0) {",
+      "replace": "  if (prefixes.length > 0) {"
+    },
+    {
+      "name": "git: the always-allow row is offered with no prefix to save",
+      "find": "  if (shouldShowAlwaysAllowOptions() && prefixes.length > 0) {",
+      "replace": "  if (shouldShowAlwaysAllowOptions()) {"
+    },
+    {
+      "name": "git: the always-allow row names only the first prefix",
+      "find": "<Text bold>{prefixes.join(', ')}</Text>",
+      "replace": "<Text bold>{prefixes[0]}</Text>"
+    },
+    {
+      "name": "git: only the first command of the batch is shown",
+      "find": "        {list.map(command => (",
+      "replace": "        {list.slice(0, 1).map(command => ("
+    },
+    {
+      "name": "git: the dialog is titled Bash",
+      "find": "<PermissionDialog title=\"Git\" workerBadge={workerBadge}>",
+      "replace": "<PermissionDialog title=\"Bash\" workerBadge={workerBadge}>"
+    },
+    {
+      "name": "monitor: a WebSocket source is offered the always-allow row",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "  const showAlwaysAllow = !ws && !mcp_event && shouldShowAlwaysAllowOptions()",
+      "replace": "  const showAlwaysAllow = !mcp_event && shouldShowAlwaysAllowOptions()"
+    },
+    {
+      "name": "monitor: an MCP event source is offered the always-allow row",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "  const showAlwaysAllow = !ws && !mcp_event && shouldShowAlwaysAllowOptions()",
+      "replace": "  const showAlwaysAllow = !ws && shouldShowAlwaysAllowOptions()"
+    },
+    {
+      "name": "monitor: managed-only rules still offer the always-allow row",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "  const showAlwaysAllow = !ws && !mcp_event && shouldShowAlwaysAllowOptions()",
+      "replace": "  const showAlwaysAllow = !ws && !mcp_event"
+    },
+    {
+      "name": "monitor: the rule prefix keeps only the first word",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        const prefix = cmdForRule.split(/\\s+/).slice(0, 2).join(' ')",
+      "replace": "        const prefix = cmdForRule.split(/\\s+/).slice(0, 1).join(' ')"
+    },
+    {
+      "name": "monitor: the rule prefix stops trimming the command",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        const cmdForRule = command?.trim() || ''",
+      "replace": "        const cmdForRule = command || ''"
+    },
+    {
+      "name": "monitor: a blank command saves a rule anyway",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "toolUseConfirm.onAllow(toolUseConfirm.input, prefix ? [",
+      "replace": "toolUseConfirm.onAllow(toolUseConfirm.input, true ? ["
+    },
+    {
+      "name": "monitor: the saved rule is Monitor-shaped instead of Bash-shaped",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "            rules: [{ toolName: 'Bash', ruleContent: `${prefix}:*` }],",
+      "replace": "            rules: [{ toolName: 'Monitor', ruleContent: `${prefix}:*` }],"
+    },
+    {
+      "name": "monitor: the label is the wire name instead of the user-facing one",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "  const label = toolUseConfirm.tool.userFacingName(toolUseConfirm.input)",
+      "replace": "  const label = toolUseConfirm.tool.name"
+    },
+    {
+      "name": "monitor: the source line shows only the command",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "    : monitorSource({ command, ws, mcp_event })\n",
+      "replace": "    : (command ?? '')\n"
+    },
+    {
+      "name": "monitor: the description is never shown",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        {description ? (",
+      "replace": "        {false ? ("
+    },
+    {
+      "name": "monitor: Yes drops the Tab feedback",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        toolUseConfirm.onAllow(toolUseConfirm.input, [], feedback)",
+      "replace": "        toolUseConfirm.onAllow(toolUseConfirm.input, [])"
+    },
+    {
+      "name": "wait: the setup is left out of the source line again",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "    ? shellCommandOf({ command: command ?? '', setup })\n",
+      "replace": "    ? (command ?? '')\n"
+    },
+    {
+      "name": "monitor/wait: don't ask again ignores the rules the Bash check suggested",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        if (suggestedRules.length) {\n",
+      "replace": "        if (false) {\n"
+    },
+    {
+      "name": "monitor/wait: don't ask again applies every suggestion, mode switches included",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        ).filter(update => update.type === 'addRules')\n",
+      "replace": "        )\n"
+    }
+  ]
+}

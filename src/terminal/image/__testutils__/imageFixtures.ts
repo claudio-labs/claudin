@@ -18,8 +18,8 @@
 import { afterEach, beforeEach, spyOn } from 'bun:test'
 import sharp from 'sharp'
 
-import * as imageProcessor from 'src/tools/FileReadTool/imageProcessor.js'
-import type { SharpFunction } from 'src/tools/FileReadTool/imageProcessor.js'
+import * as imageProcessor from 'src/terminal/image/imageProcessor.js'
+import type { SharpFunction } from 'src/terminal/image/imageProcessor.js'
 
 export { sharp }
 

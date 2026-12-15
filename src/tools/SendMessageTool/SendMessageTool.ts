@@ -56,7 +56,7 @@ import {
   takeAgentSend,
   takeCrossSessionSend,
 } from 'src/sessions/peers/sendBudget.js'
-import { semanticBoolean } from 'src/shared/data/semanticBoolean.js'
+import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js'
 import { CROSS_SESSION_MESSAGE_TAG } from 'src/shared/constants/xml.js'
 import { parseXmlEnvelope } from 'src/shared/data/xml.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'

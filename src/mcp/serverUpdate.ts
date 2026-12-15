@@ -6,11 +6,22 @@
 import omit from 'lodash-es/omit.js'
 import reject from 'lodash-es/reject.js'
 import type { Command } from 'src/commands/commands.js'
-import type { MCPServerConnection, ServerResource } from 'src/mcp/types.js'
+import type {
+  MCPServerConnection,
+  ServerResource,
+  ScopedMcpServerConfig,
+} from 'src/mcp/types.js'
 import { getMcpPrefix } from 'src/mcp/mcpStringUtils.js'
-import { commandBelongsToServer } from 'src/mcp/utils.js'
+import {
+  commandBelongsToServer,
+  excludeCommandsByServer,
+  excludeResourcesByServer,
+  excludeToolsByServer,
+} from 'src/mcp/serverLookup.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
 import type { Tool } from 'src/tools/Tool.js'
+import { createHash } from 'crypto'
+import { jsonStringify } from 'src/platform/slowOperations.js'
 
 /**
  * Resolve the new mcp.tools array for one server update, keeping the pool
@@ -163,5 +174,80 @@ export function applyServerUpdate(
     tools: updatedTools,
     commands: updatedCommands,
     resources: updatedResources,
+  }
+}
+
+/**
+ * Stable hash of an MCP server config for change detection on /reload-plugins.
+ * Excludes `scope` (provenance, not content — moving a server from .mcp.json
+ * to settings.json shouldn't reconnect it). Keys sorted so `{a:1,b:2}` and
+ * `{b:2,a:1}` hash the same.
+ */
+export function hashMcpConfig(config: ScopedMcpServerConfig): string {
+  const { scope: _scope, ...rest } = config
+  const stable = jsonStringify(rest, (_k, v: unknown) => {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const obj = v as Record<string, unknown>
+      const sorted: Record<string, unknown> = {}
+      for (const k of Object.keys(obj).sort()) sorted[k] = obj[k]
+      return sorted
+    }
+    return v
+  })
+  return createHash('sha256').update(stable).digest('hex').slice(0, 16)
+}
+
+/**
+ * Remove stale MCP clients and their tools/commands/resources. A client is
+ * stale if:
+ *   - scope 'dynamic' and name no longer in configs (plugin disabled), or
+ *   - config hash changed (args/url/env edited in .mcp.json) — any scope
+ *
+ * The removal case is scoped to 'dynamic' so /reload-plugins can't
+ * accidentally disconnect a user-configured server that's just temporarily
+ * absent from the in-memory config (e.g. during a partial reload). The
+ * config-changed case applies to all scopes — if the config actually changed
+ * on disk, reconnecting is what you want.
+ *
+ * Returns the stale clients so the caller can disconnect them (clearServerCache).
+ */
+export function excludeStalePluginClients(
+  mcp: {
+    clients: MCPServerConnection[]
+    tools: Tool[]
+    commands: Command[]
+    resources: Record<string, ServerResource[]>
+  },
+  configs: Record<string, ScopedMcpServerConfig>,
+): {
+  clients: MCPServerConnection[]
+  tools: Tool[]
+  commands: Command[]
+  resources: Record<string, ServerResource[]>
+  stale: MCPServerConnection[]
+} {
+  const stale = mcp.clients.filter(c => {
+    const fresh = configs[c.name]
+    if (!fresh) return c.config.scope === 'dynamic'
+    return hashMcpConfig(c.config) !== hashMcpConfig(fresh)
+  })
+  if (stale.length === 0) {
+    return { ...mcp, stale: [] }
+  }
+
+  let { tools, commands, resources } = mcp
+  for (const s of stale) {
+    tools = excludeToolsByServer(tools, s.name)
+    commands = excludeCommandsByServer(commands, s.name)
+    resources = excludeResourcesByServer(resources, s.name)
+  }
+  const staleNames = new Set(stale.map(c => c.name))
+
+  return {
+    clients: mcp.clients.filter(c => !staleNames.has(c.name)),
+    tools,
+    commands,
+    resources,
+    stale,
   }
 }

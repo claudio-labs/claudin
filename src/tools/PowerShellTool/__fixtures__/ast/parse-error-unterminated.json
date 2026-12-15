@@ -1,0 +1,46 @@
+{
+  "command": "Get-Process 'abc",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [
+      {
+        "errorId": "TerminatorExpectedAtEndOfString",
+        "message": "The string is missing the terminator: '."
+      }
+    ],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "Get-Process 'abc",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Get-Process",
+                "type": "StringConstantExpressionAst",
+                "value": "Get-Process"
+              },
+              {
+                "text": "'abc",
+                "type": "StringConstantExpressionAst",
+                "value": "abc"
+              }
+            ],
+            "redirections": [],
+            "text": "Get-Process 'abc",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Get-Process 'abc",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": false,
+    "variables": []
+  }
+}

@@ -14,7 +14,7 @@ import {
   getProjectRoot,
   getSessionId,
 } from 'src/platform/bootstrap/state.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import type { Command, PromptCommand } from 'src/shared/types/command.js'
 import {
   parseArgumentNames,

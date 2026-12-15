@@ -11,7 +11,7 @@
     "src/shared/proc/ShellCommand.test.ts",
     "src/tools/BashTool/runShellCommand.test.ts",
     "src/platform/lifecycleHooks/windowsBashCommand.test.ts",
-    "src/tools/FileEditTool/twoFileDiffSnippet.test.ts",
+    "src/vcs/diff/twoFileSnippet.test.ts",
     "src/shared/frontmatterParser.test.ts",
     "src/agent/context/tokens.test.ts",
     "src/platform/status/lastAssistantMessageId.test.ts",
@@ -22,7 +22,7 @@
     "src/mcp/client/fetchCapabilities.pagination.test.ts",
     "src/mcp/serverLookup.test.ts",
     "src/plugins/marketplaceHelpers.test.ts",
-    "src/sessions/__tests__/hydrateRemoteSession.test.ts"
+    "src/sessions/persistence/hydrateRemoteSession.test.ts"
   ],
   "source": "src/providers/transport/client.ts",
   "probes": [
@@ -51,7 +51,7 @@
     },
     {
       "name": "P3: store is sent for Anthropic models again",
-      "source": "src/providers/shims/openaiShim/messagesClient.ts",
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts",
       "find": " || ANTHROPIC_MODEL_RE.test(request.resolvedModel)) {",
       "replace": ") {"
     },
@@ -105,7 +105,7 @@
     },
     {
       "name": "A6: snippets are numbered from oldStart again",
-      "source": "src/tools/FileEditTool/utils.ts",
+      "source": "src/vcs/diff/twoFileSnippet.ts",
       "find": "startLine: _.newStart + firstLine - 1",
       "replace": "startLine: _.oldStart + firstLine - 1"
     },

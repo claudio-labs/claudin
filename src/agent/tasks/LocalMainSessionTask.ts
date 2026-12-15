@@ -21,7 +21,7 @@ import {
   TOOL_USE_ID_TAG,
 } from 'src/shared/constants/xml.js'
 import type { TurnSink } from 'src/agent/repl/controllers/turnHandoff.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 import type { SetAppState } from 'src/agent/Task.js'
 import { createTaskStateBase } from 'src/agent/Task.js'
 import type {

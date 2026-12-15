@@ -25,7 +25,7 @@ import { logForDebugging } from 'src/shared/debug.js';
 import { logError } from 'src/shared/log.js';
 import { type ProcessedResume, processResumedConversation } from 'src/sessions/sessionRestore.js';
 import { getSessionIdFromLog, searchSessionsByCustomTitle } from 'src/sessions/sessionStorage.js';
-import { setCwd } from 'src/shared/proc/Shell.js';
+import { setCwd } from 'src/platform/shell/Shell.js';
 import { fetchSession } from 'src/platform/teleport/api.js';
 import { checkOutTeleportedSessionBranch, processMessagesForTeleportResume, teleportToRemoteWithErrorHandling, validateGitState, validateSessionRepository } from 'src/platform/teleport/teleport.js';
 import { validateUuid } from 'src/shared/data/uuid.js';

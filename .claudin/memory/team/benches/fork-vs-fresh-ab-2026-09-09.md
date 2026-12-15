@@ -2,7 +2,6 @@
 name: fork-vs-fresh-ab-2026-09-09
 description: Fresh Code agent −44% vs a fork at equal answers (Sonnet 5, N=3); parallel forks keep the cache
 type: project
-expires: 2026-11-08
 ---
 
 Two benches landed 2026-09-09 in `scripts/bench/ab/` (shared parsing in `forkBench.ts`, unit-tested):

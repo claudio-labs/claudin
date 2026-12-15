@@ -2,8 +2,8 @@
   "test": [
     "src/commands/statusline.test.ts",
     "src/commands/commands.test.ts",
-    "src/commands/__tests__/registry.characterization.test.ts",
-    "src/commands/__tests__/argumentHints.test.ts",
+    "src/commands/commands.characterization.test.ts",
+    "src/commands/argumentHints.test.ts",
     "src/tools/AgentTool/built-in/statuslineSetupAgent.test.ts",
     "src/tools/AgentTool/builtInAgents.test.ts",
     "src/tools/AgentTool/autoBackground.test.ts"

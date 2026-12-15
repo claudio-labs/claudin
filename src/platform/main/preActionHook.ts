@@ -3,7 +3,7 @@
 // Runs initialization only when executing a command, not when displaying help.
 // All profileCheckpoint(...) calls remain in this module because they fire
 // inside the hook callback, which is the original logical callsite. The
-// snapshot test in src/platform/main/__tests__/bootSnapshot.test.ts scans this file.
+// snapshot test in src/platform/main/bootSnapshot.test.ts scans this file.
 
 import type { Command as CommanderCommand } from '@commander-js/extra-typings';
 
@@ -50,7 +50,7 @@ export function registerPreActionHook(program: CommanderCommand<any, any, any>):
     // a sink attaches. setup() attaches sinks for the default command, but
     // subcommands (doctor, mcp, plugin, auth) never call setup() and would
     // silently drop events on process.exit(). Both inits are idempotent.
-    const { initSinks } = await import('src/shared/sinks.js');
+    const { initSinks } = await import('src/platform/sinks.js');
     initSinks();
     profileCheckpoint('preAction_after_sinks');
 

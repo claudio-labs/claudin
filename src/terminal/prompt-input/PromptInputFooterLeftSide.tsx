@@ -5,10 +5,9 @@ import { feature } from 'bun:bundle';
 /* eslint-disable @typescript-eslint/no-require-imports */
 const coordinatorModule = feature('COORDINATOR_MODE') ? require('src/agent/coordinator/coordinatorMode.js') as typeof import('src/agent/coordinator/coordinatorMode.js') : undefined;
 /* eslint-enable @typescript-eslint/no-require-imports */
-import { Box, Text, Link } from 'src/terminal/ink.js';
+import { Box, Text } from 'src/terminal/ink.js';
 import * as React from 'react';
-import figures from 'figures';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import type { VimMode, PromptInputMode } from 'src/shared/types/textInputTypes.js';
 import type { ToolPermissionContext } from 'src/tools/Tool.js';
 import { isVimModeEnabled } from 'src/terminal/prompt-input/utils.js';
@@ -25,13 +24,12 @@ import { footerRowAction } from 'src/agent/ui/tasks/footerRowAction.js';
 import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.js';
 import { TeamStatus } from 'src/platform/teams/TeamStatus.js';
 import { isInProcessEnabled } from 'src/agent/coordinator/swarm/backends/registry.js';
-import { type AppState, useAppState, useAppStateStore } from 'src/terminal/state/AppState.js';
+import { type AppState, useAppState } from 'src/terminal/state/AppState.js';
 
 /** One entry of AppState.teamContext.teammates. */
 type Teammate = NonNullable<AppState['teamContext']>['teammates'][string];
 /** One entry of AppState.tasks. */
 type AppTask = AppState['tasks'][string];
-import { getIsRemoteMode } from 'src/platform/bootstrap/state.js';
 import HistorySearchInput from 'src/terminal/prompt-input/HistorySearchInput.js';
 import { usePrStatus } from 'src/vcs/hooks/usePrStatus.js';
 import { KeyboardShortcutHint } from 'src/terminal/design-system/KeyboardShortcutHint.js';
@@ -194,10 +192,6 @@ function ModeIndicator({
   const modeCycleShortcut = useShortcutDisplay('chat:cycleMode', 'Chat', 'shift+tab');
   const tasks = useAppState((s: AppState) => s.tasks);
   const teamContext = useAppState((s_0: AppState) => s_0.teamContext);
-  // Set once in initialState (main.tsx --remote mode) and never mutated — lazy
-  // init captures the immutable value without a subscription.
-  const store = useAppStateStore();
-  const [remoteSessionUrl] = useState(() => store.getState().remoteSessionUrl);
   const viewSelectionMode = useAppState((s_1: AppState) => s_1.viewSelectionMode);
   const viewingAgentTaskId = useAppState((s_2: AppState) => s_2.viewingAgentTaskId);
   const expandedView = useAppState((s_3: AppState) => s_3.expandedView);
@@ -282,11 +276,9 @@ function ModeIndicator({
   const hasInProcessTeammates = !showSpinnerTree && hasBackgroundTasks && Object.values<AppTask>(tasks).some(t_1 => t_1.type === 'in_process_teammate');
   const hasTeammatePills = hasInProcessTeammates || !showSpinnerTree && isViewingTeammate;
 
-  // In remote mode (`claude assistant`, --teleport) the agent runs elsewhere;
-  // the local permission mode shown here doesn't reflect the agent's state.
   // Rendered before the tasks pill so a long pill label
   // doesn't push the mode indicator off-screen.
-  const modePart = currentMode && hasActiveMode && !getIsRemoteMode() ? <Text color={getModeColor(currentMode)} key="mode">
+  const modePart = currentMode && hasActiveMode ? <Text color={getModeColor(currentMode)} key="mode">
         {permissionModeSymbol(currentMode)}{' '}
         {permissionModeTitle(currentMode).toLowerCase()} on
         {shouldShowModeHint && <Text dimColor>
@@ -298,10 +290,6 @@ function ModeIndicator({
   // Build parts array - exclude BackgroundTaskStatus when we have teammate pills
   // (teammate pills get their own row)
   const parts = [
-  // Remote session indicator
-  ...(remoteSessionUrl ? [<Link url={remoteSessionUrl} key="remote">
-            <Text color="ide">{figures.circleDouble} remote</Text>
-          </Link>] : []),
   // BackgroundTaskStatus is NOT in parts — it renders as a Box sibling so
   // its click-target Box isn't nested inside the <Text wrap="truncate">
   // wrapper (reconciler throws on Box-in-Text).

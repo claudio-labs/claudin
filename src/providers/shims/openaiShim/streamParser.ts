@@ -39,7 +39,7 @@ import {
 } from 'src/providers/shims/toolArgumentNormalization.js'
 import {
   getBytesPerTokenForModel,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { makeMessageId } from 'src/providers/shims/openaiShim/helpers.js'
 import { extractReasoningDelta } from 'src/providers/shims/openaiShim/reasoningNormalizer.js'

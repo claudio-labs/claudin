@@ -7,7 +7,7 @@
 // through runShellCommand, where the resolver is applied.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { isLocalShellTask } from 'src/agent/tasks/LocalShellTask/guards.js'
-import * as Shell from 'src/shared/proc/Shell.js'
+import * as Shell from 'src/platform/shell/Shell.js'
 import type { ExecResult } from 'src/shared/proc/ShellCommand.js'
 import type { AppState } from 'src/terminal/state/AppStateStore.js'
 import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'

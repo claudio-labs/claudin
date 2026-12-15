@@ -18,7 +18,7 @@ import { jsonStringify } from 'src/platform/slowOperations.js'
 import {
   getDefaultBashTimeoutMs,
   getMaxBashTimeoutMs,
-} from 'src/shared/timeouts.js'
+} from 'src/tools/shared/timeouts.js'
 import { BUILD_TOOL_NAME } from 'src/tools/BuildTool/prompt.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_READ_TOOL_NAME } from 'src/tools/FileReadTool/prompt.js'

@@ -8,27 +8,32 @@
     {
       "name": "withoutSystemPromptMarkers drops the session marker",
       "find": "p !== SYSTEM_PROMPT_DYNAMIC_BOUNDARY && p !== SYSTEM_PROMPT_SESSION_MARKER,",
-      "replace": "p !== SYSTEM_PROMPT_DYNAMIC_BOUNDARY,"
+      "replace": "p !== SYSTEM_PROMPT_DYNAMIC_BOUNDARY,",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "language section ignores the setting",
       "find": "  if (!languagePreference) return null\n",
-      "replace": "  return null\n"
+      "replace": "  return null\n",
+      "source": "src/agent/prompts/sections/intro.ts"
     },
     {
       "name": "output style section never renders",
       "find": "  if (outputStyleConfig === null) return null\n\n  return `# Output Style:",
-      "replace": "  return null\n\n  return `# Output Style:"
+      "replace": "  return null\n\n  return `# Output Style:",
+      "source": "src/agent/prompts/sections/intro.ts"
     },
     {
       "name": "coding line ignores keepCodingInstructions",
       "find": "outputStyleConfig.keepCodingInstructions === true",
-      "replace": "outputStyleConfig.keepCodingInstructions === false"
+      "replace": "outputStyleConfig.keepCodingInstructions === false",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "v2 keeps the full turn discipline",
       "find": "lean ? LEAN_TURN_DISCIPLINE_SECTION : getTurnDisciplineSection(),",
-      "replace": "getTurnDisciplineSection(),"
+      "replace": "getTurnDisciplineSection(),",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "v2 harness ignores the response-chains flag",
@@ -38,97 +43,116 @@
     {
       "name": "session guidance key drops the prompt shape",
       "find": "`session_guidance${leanKey}`",
-      "replace": "`session_guidance`"
+      "replace": "`session_guidance`",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "memory key drops the prompt shape",
       "find": "`memory${leanKey}`",
-      "replace": "`memory`"
+      "replace": "`memory`",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "memory loads without the lean flag",
       "find": "loadMemoryPrompt(lean)",
-      "replace": "loadMemoryPrompt(false)"
+      "replace": "loadMemoryPrompt(false)",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "v2 scratchpad renders the full instructions",
       "find": "lean ? getScratchpadEnvItem() : getScratchpadInstructions()",
-      "replace": "getScratchpadInstructions()"
+      "replace": "getScratchpadInstructions()",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "session marker dropped before the scratchpad",
       "find": "? [SYSTEM_PROMPT_SESSION_MARKER, scratchpadSection]",
-      "replace": "? [scratchpadSection]"
+      "replace": "? [scratchpadSection]",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "boundary ignores the global cache scope",
       "find": "...(shouldUseGlobalCacheScope() ? [SYSTEM_PROMPT_DYNAMIC_BOUNDARY] : []),",
-      "replace": "...[SYSTEM_PROMPT_DYNAMIC_BOUNDARY],"
+      "replace": "...[SYSTEM_PROMPT_DYNAMIC_BOUNDARY],",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "simple mode ignored",
       "find": "if (isEnvTruthy(process.env.CLAUDIN_SIMPLE)) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "sub-agent env always says git",
       "find": "Is directory a git repo: ${isGit ? 'Yes' : 'No'}",
-      "replace": "Is directory a git repo: Yes"
+      "replace": "Is directory a git repo: Yes",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "sub-agent env drops the cutoff",
       "find": "    ? `\\n\\nAssistant knowledge cutoff is ${cutoff}.`\n",
-      "replace": "    ? ''\n"
+      "replace": "    ? ''\n",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "sub-agent env drops the marketing name",
       "find": "const modelDescription = marketingName",
-      "replace": "const modelDescription = false"
+      "replace": "const modelDescription = false",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "Windows shell line loses the Unix-syntax hint",
       "find": "  if (env.platform === 'win32') {\n    return `Shell:",
-      "replace": "  if (false) {\n    return `Shell:"
+      "replace": "  if (false) {\n    return `Shell:",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "getUnameSR uses uname on Windows",
       "find": "    return `${osVersion()} ${osRelease()}`",
-      "replace": "    return `${osType()} ${osRelease()}`"
+      "replace": "    return `${osType()} ${osRelease()}`",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "worktree drops the stash warning",
       "find": "isWorktree ? WORKTREE_STASH_WARNING : null,",
-      "replace": "null,"
+      "replace": "null,",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "fast mode ships headless",
       "find": "getAPIProvider() === 'firstParty' && !getIsNonInteractiveSession()",
-      "replace": "getAPIProvider() === 'firstParty'"
+      "replace": "getAPIProvider() === 'firstParty'",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "opus 5.5 cutoff falls through to opus 5",
       "find": "  } else if (canonical.includes('claude-opus-5-5')) {\n    // Before the Opus 5 branch, same containment trap.\n    return 'June 2026'",
-      "replace": "  } else if (canonical.includes('claude-opus-5-5')) {\n    // Before the Opus 5 branch, same containment trap.\n    return 'May 2026'"
+      "replace": "  } else if (canonical.includes('claude-opus-5-5')) {\n    // Before the Opus 5 branch, same containment trap.\n    return 'May 2026'",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "haiku 4 cutoff moves",
       "find": "return 'February 2025'",
-      "replace": "return 'January 2025'"
+      "replace": "return 'January 2025'",
+      "source": "src/agent/prompts/sections/env.ts"
     },
     {
       "name": "sub-agent notes ignore the killswitch",
       "find": "    isSubagentNotesEnabled(),\n    getSubagentBatchingNote(enabledToolNames),",
-      "replace": "    true,\n    getSubagentBatchingNote(enabledToolNames),"
+      "replace": "    true,\n    getSubagentBatchingNote(enabledToolNames),",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "scratchpad instructions ignore the killswitch",
       "find": "  if (!isScratchpadEnabled()) {\n    return null\n  }",
-      "replace": "  if (false) {\n    return null\n  }"
+      "replace": "  if (false) {\n    return null\n  }",
+      "source": "src/agent/prompts/sections/assemble.ts"
     },
     {
       "name": "fork-off multi-hop drops the fresh-agent clause",
       "find": "` — it starts fresh, so give it a self-contained task description`",
-      "replace": "``"
+      "replace": "``",
+      "source": "src/agent/prompts/sections/guidance.ts"
     }
   ]
 }

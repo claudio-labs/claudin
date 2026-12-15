@@ -315,7 +315,7 @@ export function getFastModeState(
 
 // Disabled reason returned by the API. The API is the canonical source for why
 // fast mode is disabled (free account, admin preference, extra usage not enabled).
-export type FastModeDisabledReason =
+type FastModeDisabledReason =
   | 'free'
   | 'preference'
   | 'extra_usage_disabled'

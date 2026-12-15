@@ -62,8 +62,8 @@ break-probe `scripts/migrations/probes/geminiAddendum.json` 14/14 red, 1 control
 cache/neutrality invariant suites green on the build; `dump-system-prompt` from the bundle under a
 Gemini profile: on = off + the two bullets; under an Anthropic profile: on ≡ off; under an
 OpenRouter+gemini profile: the bullet reaches it. Full suite vs a main run in the same directory
-(2026-11-30): 83 vs 82 names, the 82 pre-existing
-([[full-suite-local-main-fails-2026-11-30]]), the 83rd the stale-SDK converse test, green after
+(2026-11-30): 83 vs 82 names, the 82 pre-existing on main that day
+([[full-suite-in-ci-portability]]), the 83rd the stale-SDK converse test, green after
 `bun install`. One trap hit on the way: the census test called `test.afterAll` (not a Bun export),
 bun dropped the whole `describe` silently and the focused run read "21 pass, 0 fail" with exit 1 —
 the testing rule's "exit 1 with 0 fail is a real failure", verbatim; fixed, 504 green, exit 0.

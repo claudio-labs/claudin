@@ -210,6 +210,14 @@ when A executes first, regardless of `--max-concurrency=1`.
   `afterAll`/`afterEach` re-mock every module you mocked, both the relative form the
   file uses AND the `src/...` alias. Mocking a dep of a singleton (bootstrap/state)
   re-evaluates it → duplicate instances, so restore fully.
+- **A new suite for a module some harness stubs fails only in the full run.**
+  `replTestHarness` put back 3 of the 29 modules it stubs, so after any REPL suite
+  the notification hooks were no-ops; their first cover suites (2026-12-15)
+  passed alone and in their directory, then timed out in the full run waiting for
+  a re-render. `matching.characterization` did the same to the hooks config, and
+  no settings hook ran after it. Before covering a module, grep
+  `mock.module('<its path>'` and check the stubbing file puts it back;
+  `replTestHarness.test.ts` now enforces that for the REPL harness.
 - **`src/providers/model/model.js` leaks too.** A dozen suites mock it, and under
   the full run something leaves `getMainLoopModel()` ignoring
   `setMainLoopModelOverride` — a test that set `'gpt-5'` passed alone and failed
@@ -459,10 +467,11 @@ only one of eleven startup migrations never wired into `lifecycle.ts`. Treat a
 knip file finding as a question, not a verdict — "nothing imports this" and
 "this should not exist" are different claims.
 
-The production gate needs four `ignore` entries it would otherwise drown in:
-`**/__testutils__/**`, `**/__fixtures__/**`, `**/__test-helpers__/**` and
-`src/stubs/test-preload.ts` are test infrastructure with no production
-importer, and 22 of the run's 24 findings were exactly those. The fifth,
+The production gate needs three `ignore` entries it would otherwise drown in:
+`**/__testutils__/**`, `**/__fixtures__/**` and `src/stubs/test-preload.ts`
+are test infrastructure with no production importer, and 22 of the run's 24
+findings were exactly those (a second harness name, `__test-helpers__`, had
+its own entry until the 2026-12 round renamed both to `__testutils__`). The fourth,
 `src/shared/types/typeAssertions.ts`, is a **permanent** false positive —
 `Equal`/`Expect` exist only for the `*.types.test.ts` files (see above), so it
 is ignored by name rather than re-litigated each round. With those, the gate
@@ -682,7 +691,12 @@ green both ways). Copy the victim to a path that sorts after the leaker
 for an unchanged file set — two #362 runs over the same 1214 files ordered
 them differently — so a leak that predates a PR can go red on it. The console
 prints only files with output; `--reporter=junit --reporter-outfile=<f>` shows
-the order bun actually used.
+the order bun actually used. The order also follows the filesystem: a copy of
+the tree under `/tmp` ran a pair the other way round from the checkout on
+btrfs, so a leak a new suite brought (the streaming cover harness left the
+legacy OpenAI options cache set, 2026-12-15) failed in the checkout only and
+passed in the copy. A copy that passes does not make the failure the
+machine's until the two junit orders agree.
 
 That comparison has to be **in the same directory**, and it has to be the full
 suite, because a third class of failure hides between the two: a test that reads

@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { type AppState, useAppState } from 'src/terminal/state/AppState.js'
 import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js'
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js'
-import type { CompletionType } from 'src/providers/transport/unaryLogging.js'
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js'
 import {
   type FileOperationType,
@@ -19,10 +18,14 @@ export interface ToolInput {
   [key: string]: unknown
 }
 
+type OnAllow = ToolUseConfirm['onAllow']
+
+// Each onAllow wrapper onChange installs, mapped to the onAllow it replaced,
+// so a later call wraps that original again instead of stacking on top.
+const wrappedOnAllow = new WeakMap<OnAllow, OnAllow>()
+
 export type UseFilePermissionDialogProps<T extends ToolInput> = {
   filePath: string
-  completionType: CompletionType
-  languageName: string | Promise<string>
   toolUseConfirm: ToolUseConfirm
   onDone: () => void
   onReject: () => void
@@ -47,8 +50,6 @@ export type UseFilePermissionDialogResult<T> = {
  */
 export function useFilePermissionDialog<T extends ToolInput>({
   filePath,
-  completionType,
-  languageName,
   toolUseConfirm,
   onDone,
   onReject,
@@ -92,20 +93,21 @@ export function useFilePermissionDialog<T extends ToolInput>({
         toolPermissionContext,
         onDone,
         onReject,
-        completionType,
-        languageName,
         operationType,
       }
 
       // Override the input in toolUseConfirm to pass the parsed input
-      const originalOnAllow = toolUseConfirm.onAllow
-      toolUseConfirm.onAllow = (
+      const originalOnAllow =
+        wrappedOnAllow.get(toolUseConfirm.onAllow) ?? toolUseConfirm.onAllow
+      const onAllowWithInput: OnAllow = (
         _input: unknown,
         permissionUpdates: PermissionUpdate[],
         feedback?: string,
       ) => {
         originalOnAllow(input, permissionUpdates, feedback)
       }
+      wrappedOnAllow.set(onAllowWithInput, originalOnAllow)
+      toolUseConfirm.onAllow = onAllowWithInput
 
       const handler = PERMISSION_HANDLERS[option.type]
       handler(params, {
@@ -120,8 +122,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
     },
     [
       filePath,
-      completionType,
-      languageName,
       toolUseConfirm,
       toolPermissionContext,
       onDone,

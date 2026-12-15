@@ -45,7 +45,7 @@ import {
 import type { AppState } from 'src/terminal/state/AppState.js'
 import { getAgentTranscriptPath } from 'src/sessions/sessionStorage.js'
 import { asAgentId } from 'src/shared/types/ids.js'
-import type { AgentToolResult } from 'src/tools/AgentTool/agentToolUtils.js'
+import type { AgentToolResult } from 'src/tools/AgentTool/agentToolResult.js'
 import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js'
 import { SYNTHETIC_OUTPUT_TOOL_NAME } from 'src/tools/SyntheticOutputTool/SyntheticOutputTool.js'
 import type { Tool, Tools } from 'src/tools/Tool.js'

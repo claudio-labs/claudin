@@ -7,12 +7,14 @@ impact: functional
 paths:
   - "src/tools/AgentTool/autoBackground.ts"
   - "src/tools/AgentTool/AgentTool.tsx"
+  - "src/tools/AgentTool/agentRunPrep.ts"
+  - "src/tools/AgentTool/syncAgentCall.tsx"
   - "src/agent/tasks/LocalAgentTask/**"
 ---
 
 **Decision:** `ownsBackgroundAgents(callerAgentId)` (`AgentTool/autoBackground.ts`), true only for
 main, gates every path that makes an agent async: AgentTool's `shouldRunAsync` and
-`implicitBackgroundAllowed` (auto-background and the 120 s timer), and `backgroundAgentTask`
+`implicitBackgroundAllowed` (`agentRunPrep.ts`: auto-background and the 120 s timer), and `backgroundAgentTask`
 (Ctrl+B, keyed on the task's `parentAgentId`). Inside a sub-agent the spawn runs inline and
 returns its report in the call — silently, as `-p` ignores the field.
 

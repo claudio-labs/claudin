@@ -6,7 +6,8 @@ scope: src/providers/shims/gemini/antigravity, src/agent/prompts
 impact: functional
 paths:
   - "src/providers/shims/gemini/antigravity/**"
-  - "src/agent/prompts/prompts.ts"
+  - "src/agent/prompts/sections/intro.ts"
+  - "src/agent/prompts/sections/harness.ts"
 ---
 
 **Symptom:** With a real login (free tier, 98 % weekly quota left), every main-turn request to
@@ -37,7 +38,7 @@ and fails fast on it.
   this repository.`), the cyber-risk paragraph (same refusals in other words, plus agy 1.5.20's
   two rules verbatim: never bypass an access control, never solve a CAPTCHA — claudin had
   neither), the system-reminder bullet and the pasted-content bullet. Swapped in place by
-  `prompts.ts` (`getSimpleIntroSection`, `buildHarnessItems`) only while the active profile's
+  `getSimpleIntroSection` and `buildHarnessItems` (`prompts/sections/intro.ts`, `harness.ts`) only while the active profile's
   base URL is Antigravity's; every other provider, the Gemini API and Vertex included, keeps the
   upstream sentences byte for byte (snapshots and `systemPromptStability` unchanged). Killswitch
   `CLAUDIN_ANTIGRAVITY_PROMPT=0`, default ON — without it the profile cannot finish a turn.

@@ -2,7 +2,6 @@
 name: request-prefix-size-2026-09-23
 description: "First request: 32.1k tokens vs Claude Code's 21.2k, eager tools the bulk (17.3k after #242/#244)"
 type: project
-expires: 2026-11-28
 ---
 
 Measured 2026-09-23 from mock captures (`scripts/bench/ab/resume-wire-probe.ts`)
@@ -43,8 +42,8 @@ ToolSearch 1,469 · Workflow 1,127 · Write 916 · Monitor 773 · WorkflowStatus
 
 Usage 2026-09-09..09-23 (155 sessions, 132 in this repo), share of sessions:
 Read/Grep/Bash 86/83/77% · Git 61% · RunTests/Typecheck 45% · Agent 42% (forks
-1.3%) · Build 32% · WaitFor 30% (274 calls, broken —
-[[waitfor-drops-optional-params]]) · Skill 15.5% · Monitor 2.6% · Rename 1.3% ·
+1.3%) · Build 32% · WaitFor 30% (274 calls, broken until 2026-09-24: each ran with
+only its `command`) · Skill 15.5% · Monitor 2.6% · Rename 1.3% ·
 Workflow/WorkflowStatus/ListWorkflows 0.
 
 Candidates, ≈ tokens saved per request:
@@ -56,7 +55,9 @@ Candidates, ≈ tokens saved per request:
   background off) the description and the system prompt stop teaching it and
   `name` — unflagged, 10.0k → 7.5k chars, first turn measured 30.4k → 29.4k;
   the dedup with the system prompt is `CLAUDIN_LEAN_AGENT_PROMPT`, gated by
-  `delegation-steer-ab.ts`;
+  `delegation-steer-ab.ts` and on by default since it held every gate there (2026-09-23,
+  N=5: 2 of 5 multi-hop questions delegated in both arms, 34/35 vs 35/35 correct, cost −7%
+  inside the overlap);
 - git instructions reminder, 3.9k chars: a lean body with every rule kept
   (2.3k, ~580 tokens less) is the DEFAULT since round 2, and agents that never
   commit (read-only brief, Plan, WebResearcher*) get none;

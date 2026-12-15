@@ -161,7 +161,7 @@
     },
     {
       "name": "the tool loop does not pass the clearable fields",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolCallPrep.ts",
       "find": "  const echoedStub = clipStubEchoRefusal(parsedInput.data, tool.clearableInputFields)",
       "replace": "  const echoedStub = clipStubEchoRefusal(parsedInput.data, undefined)"
     },

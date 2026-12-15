@@ -76,7 +76,7 @@ import {
 import { notifyCompaction } from 'src/providers/cache/promptCacheBreakDetection.js'
 import {
   roughTokenCountEstimationForMessages,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 import {
   getCompactPrompt,
   getCompactUserSummaryMessage,

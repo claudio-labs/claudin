@@ -4,7 +4,7 @@ import {
   buildClipStub,
   buildClipStubWithHead,
 } from 'src/agent/compact/stableStubState.js'
-import { userWithToolResult } from 'src/tools/FileReadTool/__test-helpers__/contextManagementFixtures.js'
+import { userWithToolResult } from 'src/tools/FileReadTool/__testutils__/contextManagementFixtures.js'
 import { isPriorReadClippedOrMissing } from 'src/tools/FileReadTool/clientClippingDetection.js'
 
 const ID = 'toolu_read_1'

@@ -38,7 +38,7 @@ import { registerHookEventHandler } from 'src/platform/lifecycleHooks/hookEvents
 import { gracefulShutdownSync } from 'src/shared/proc/gracefulShutdown.js'
 import type { SDKStatus, SDKMessage } from 'src/platform/entrypoints/agentSdkTypes.js'
 import type { StdoutMessage } from 'src/platform/entrypoints/sdk/controlTypes.js'
-import { getIsRemoteMode, getSessionId } from 'src/platform/bootstrap/state.js'
+import { getSessionId } from 'src/platform/bootstrap/state.js'
 import { ensureModelStringsInitialized } from 'src/providers/model/modelStrings.js'
 import {
   processSessionStartHooks,

@@ -384,14 +384,14 @@
       "comment": "utils.cover: snippet past 8 KB",
       "find": "if (full.length <= DIFF_SNIPPET_MAX_BYTES) {",
       "replace": "if (true) {",
-      "source": "src/tools/FileEditTool/utils.ts"
+      "source": "src/vcs/diff/twoFileSnippet.ts"
     },
     {
       "name": "a single huge line is not cut at the cap",
       "comment": "utils.cover: single huge line",
       "find": "cutoff > 0 ? full.slice(0, cutoff) : full.slice(0, DIFF_SNIPPET_MAX_BYTES)",
       "replace": "full.slice(0, cutoff)",
-      "source": "src/tools/FileEditTool/utils.ts"
+      "source": "src/vcs/diff/twoFileSnippet.ts"
     },
     {
       "name": "added lines are dropped from getEditsForPatch",

@@ -1,169 +1,32 @@
 import { feature } from 'bun:bundle';
-import * as React from 'react';
-import { buildTool, type ToolDef, toolMatchesName } from 'src/tools/Tool.js';
-import type { Message as MessageType, NormalizedUserMessage } from 'src/shared/types/message.js';
-import { getQuerySourceForAgent } from 'src/agent/promptCategory.js';
-import { getAgentPlanSlug } from 'src/agent/planDossier.js';
-import { getPlan, getPlanSlug, getPlansDirectory } from 'src/agent/plans/plans.js';
-import { z } from 'zod/v4';
-import { clearInvokedSkillsForAgent, getSdkAgentProgressSummariesEnabled, getIsNonInteractiveSession } from 'src/platform/bootstrap/state.js';
-import { enhanceSystemPromptWithEnvDetails, getSystemPrompt } from 'src/agent/prompts/prompts.js';
+import { buildTool, type ToolDef } from 'src/tools/Tool.js';
 import { isCoordinatorMode } from 'src/agent/coordinator/coordinatorMode.js';
-import { startAgentSummarization, summarizeAgentResult } from 'src/agent/summary/agentSummary.js';
-import { getGlobalConfig } from 'src/platform/config/config.js';
-import { clearDumpState } from 'src/providers/transport/dumpPrompts.js';
-import { completeAgentTask as completeAsyncAgent, createActivityDescriptionResolver, createProgressTracker, enqueueAgentNotification, failAgentTask as failAsyncAgent, getProgressUpdate, getTokenCountFromTracker, isLocalAgentTask, killAsyncAgent, registerAgentForeground, registerAsyncAgent, unregisterAgentForeground, updateAgentProgress as updateAsyncAgentProgress, updateProgressFromMessage } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js';
 import { checkRemoteAgentEligibility, formatPreconditionError, getRemoteTaskSessionUrl, registerRemoteAgentTask } from 'src/agent/tasks/RemoteAgentTask/RemoteAgentTask.js';
-import { assembleToolPool } from 'src/tools/tools.js';
-import { asAgentId } from 'src/shared/types/ids.js';
-import { runWithAgentContext } from 'src/agent/coordinator/agentContext.js';
 import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.js';
-import { getCwd, runWithCwdOverride } from 'src/shared/fs/cwd.js';
-import { logForDebugging } from 'src/shared/debug.js';
 import { isEnvTruthy } from 'src/shared/envUtils.js';
-import { AbortError, errorMessage, toError } from 'src/shared/errors.js';
-import type { CacheSafeParams } from 'src/agent/coordinator/forkedAgent.js';
-import { lazySchema } from 'src/shared/data/lazySchema.js';
-import { createUserMessage, extractTextContent, isSyntheticMessage, normalizeMessages } from 'src/agent/messages/messages.js';
 import { getAgentModel } from 'src/providers/model/agent.js';
-import { permissionModeSchema } from 'src/permissions/PermissionMode.js';
 import type { PermissionResult } from 'src/permissions/PermissionResult.js';
-import { filterDeniedAgents, getDenyRuleForAgent } from 'src/permissions/permissions.js';
-import { enqueueSdkEvent } from 'src/agent/sdkEventQueue.js';
-import { writeAgentMetadata } from 'src/sessions/sessionStorage.js';
-import { sleep } from 'src/shared/sleep.js';
-import { buildEffectiveSystemPrompt } from 'src/agent/systemPrompt.js';
-import { asSystemPrompt } from 'src/agent/systemPromptType.js';
-import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js';
-import { getParentSessionId, isTeammate } from 'src/agent/coordinator/teammate.js';
+import { filterDeniedAgents } from 'src/permissions/permissions.js';
+import { isTeammate } from 'src/agent/coordinator/teammate.js';
 import { isInProcessTeammate } from 'src/agent/coordinator/teammateContext.js';
 import { teleportToRemote } from 'src/platform/teleport/teleport.js';
-import { getAssistantMessageContentLength, tokenCountWithEstimation } from 'src/agent/context/tokens.js';
-import { createAgentId } from 'src/shared/data/uuid.js';
-import { createAgentWorktree, hasWorktreeChanges, removeAgentWorktree } from 'src/vcs/git/worktree.js';
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js';
-import { BackgroundHint } from 'src/tools/BashTool/UI.js';
 import { FILE_READ_TOOL_NAME } from 'src/tools/FileReadTool/prompt.js';
 import { spawnTeammate } from 'src/tools/AgentTool/spawnMultiAgent.js';
 import { setAgentColor } from 'src/tools/AgentTool/agentColorManager.js';
-import { agentToolResultSchema, classifyHandoffIfNeeded, emitTaskProgress, extractPartialResult, finalizeAgentTool, getLastToolUseName, runAsyncAgentLifecycle } from 'src/tools/AgentTool/agentToolUtils.js';
-import { GENERAL_PURPOSE_AGENT } from 'src/tools/AgentTool/built-in/generalPurposeAgent.js';
 import { AGENT_TOOL_NAME, LEGACY_AGENT_TOOL_NAME, ONE_SHOT_BUILTIN_AGENT_TYPES } from 'src/tools/AgentTool/constants.js';
-import { allowsImplicitAutoBackground, ownsBackgroundAgents } from 'src/tools/AgentTool/autoBackground.js';
 import { agentNameProblem } from 'src/tools/AgentTool/agentName.js';
-import { registerAgentName } from 'src/tools/AgentTool/agentName.js';
-import { buildAgentWorktreeNotice, buildForkedMessages, buildWorktreeNotice, FORK_AGENT, isForkSubagentEnabled, isInForkChild } from 'src/tools/AgentTool/forkSubagent.js';
-import { forkGateVerdict } from 'src/tools/AgentTool/forkGate.js';
-import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js';
-import { filterAgentsByMcpRequirements, hasRequiredMcpServers, isBuiltInAgent } from 'src/tools/AgentTool/loadAgentsDir.js';
+import { filterAgentsByMcpRequirements } from 'src/tools/AgentTool/loadAgentsDir.js';
 import { getPrompt, isRunInBackgroundHidden } from 'src/tools/AgentTool/prompt.js';
-import { applyReadOnly, READ_ONLY_INPUT_DESCRIPTION } from 'src/tools/AgentTool/readOnlyAgent.js';
-import { withRequestedEffort } from 'src/tools/AgentTool/subagentThinking.js';
-import { EFFORT_LEVELS } from 'src/providers/effort/effort.js';
-import { runAgent } from 'src/tools/AgentTool/runAgent.js';
 import { renderGroupedAgentToolUse, renderToolResultMessage, renderToolUseErrorMessage, renderToolUseMessage, renderToolUseProgressMessage, renderToolUseRejectedMessage, renderToolUseTag, userFacingName, userFacingNameBackgroundColor } from 'src/tools/AgentTool/UI.js';
+import { inputSchema, outputSchema, type AgentToolInput, type InputSchema, type Output, type OutputSchema } from 'src/tools/AgentTool/agentInputSchema.js';
+import { selectAgentForCall } from 'src/tools/AgentTool/agentSelection.js';
+import { buildAgentCallPrompt } from 'src/tools/AgentTool/agentCallPrompt.js';
+import { prepareAgentRun, resolveAgentRunMode } from 'src/tools/AgentTool/agentRunPrep.js';
+import { launchAsyncAgentCall } from 'src/tools/AgentTool/asyncAgentCall.js';
+import { runSyncAgentCall } from 'src/tools/AgentTool/syncAgentCall.js';
+export { inputSchema, outputSchema };
 
-// Progress display constants (for showing background hint)
-const PROGRESS_THRESHOLD_MS = 2000; // Show background hint after 2 seconds
-
-// Check if background tasks are disabled at module load time
-const isBackgroundTasksDisabled =
-// eslint-disable-next-line custom-rules/no-process-env-top-level -- Intentional: schema must be defined at module load
-isEnvTruthy(process.env.CLAUDIN_DISABLE_BACKGROUND_TASKS);
-
-// Auto-background agent tasks after this many ms (0 = disabled)
-// Enabled by env var
-function getAutoBackgroundMs(): number {
-  if (isEnvTruthy(process.env.CLAUDIN_AUTO_BACKGROUND_TASKS)) {
-    return 120_000;
-  }
-  return 0;
-}
-
-// When on, every spawned agent launches directly in the background instead of
-// running inline. Read per-invocation so the /config toggle takes effect
-// immediately. Opt-in: unset → off (a backgrounded report only reaches the
-// parent in a later turn, so the parent has to be written for it); env var
-// forces on.
-function isAutoBackgroundAgentsEnabled(): boolean {
-  // In-process teammates can't own background agents — their lifecycle is tied
-  // to the leader's process (see the guard near line 289). Auto-background must
-  // not route their subagents async, or they'd orphan the agent.
-  if (isInProcessTeammate()) return false;
-  if (isEnvTruthy(process.env.CLAUDIN_AUTO_BACKGROUND_TASKS)) return true;
-  return getGlobalConfig().autoBackgroundAgentsEnabled === true;
-}
-
-// Multi-agent type constants are defined inline inside gated blocks to enable dead code elimination
-
-// Base input schema without multi-agent parameters
-const baseInputSchema = lazySchema(() => z.object({
-  description: z.string().describe('A short (3-5 word) description of the task'),
-  prompt: z.string().describe('The task for the agent to perform'),
-  subagent_type: z.string().optional().describe('The type of specialized agent to use for this task'),
-  model: z.enum(['sonnet', 'opus', 'haiku', 'inherit']).optional().describe("Optional model for this agent: haiku (cheaper), sonnet, opus (stronger), or inherit (the same model as you). If omitted, uses the agent type's default model, or inherits yours."),
-  run_in_background: z.boolean().optional().describe('Set to true to run this agent in the background. You will be notified when it completes.'),
-  readOnly: z.boolean().optional().describe(READ_ONLY_INPUT_DESCRIPTION),
-  effort: z.enum(EFFORT_LEVELS).optional().describe("Reasoning effort for this agent. Set it ONLY when the user, or instructions such as AGENTS.md or a skill, ask for a level for this agent or for delegated work — never on your own judgment; otherwise omit it and the agent runs at its usual effort. A fork ignores it and runs at yours.")
-}));
-
-// Full schema combining base + multi-agent params + isolation
-const fullInputSchema = lazySchema(() => {
-  // Multi-agent parameters
-  const multiAgentInputSchema = z.object({
-    name: z.string().optional().describe('Name for the spawned agent. SendMessage({to: name}) reaches it, running or finished, and TaskStop stops it by name while it runs.'),
-    team_name: z.string().optional().describe('Team name for spawning. Uses current team context if omitted.'),
-    mode: permissionModeSchema().optional().describe('Permission mode for spawned teammate (e.g., "plan" to require plan approval).')
-  });
-  return baseInputSchema().extend(multiAgentInputSchema.shape).extend({
-    isolation: z.enum(['worktree']).optional().describe('Isolation mode. "worktree" creates a temporary git worktree so the agent works on an isolated copy of the repo.'),
-    cwd: z.string().optional().describe('Absolute path to run the agent in. Overrides the working directory for all filesystem and shell operations within this agent. Mutually exclusive with isolation: "worktree".')
-  });
-});
-
-// The zod schema is the same in every session. The fields a session cannot use
-// — `run_in_background` and `name` under isRunInBackgroundHidden(), the team
-// fields outside an agent team — are removed from the wire schema per request
-// by toolToAPISchema (providers/transport/api.ts), and call() ignores a
-// `run_in_background` that arrives anyway. Deciding here would be wrong:
-// buildTool's spread reads this getter while AgentTool.tsx loads, before main()
-// has marked the session interactive, so every interactive session got the -p
-// schema and "background" agents ran inline.
-export const inputSchema = lazySchema(() => fullInputSchema().omit({
-  cwd: true
-}));
-type InputSchema = ReturnType<typeof inputSchema>;
-
-// Explicit type widens the schema inference to always include all optional
-// fields even when .omit() strips them for gating (cwd).
-// subagent_type is optional; call() defaults it to code when the
-// fork gate is off, or routes to the fork path when the gate is on.
-type AgentToolInput = z.infer<ReturnType<typeof baseInputSchema>> & {
-  name?: string;
-  team_name?: string;
-  mode?: z.infer<ReturnType<typeof permissionModeSchema>>;
-  isolation?: 'worktree' | 'remote';
-  cwd?: string;
-};
-
-// Output schema - multi-agent spawned schema added dynamically at runtime when enabled
-export const outputSchema = lazySchema(() => {
-  const syncOutputSchema = agentToolResultSchema().extend({
-    status: z.literal('completed'),
-    prompt: z.string()
-  });
-  const asyncOutputSchema = z.object({
-    status: z.literal('async_launched'),
-    agentId: z.string().describe('The ID of the async agent'),
-    description: z.string().describe('The description of the task'),
-    prompt: z.string().describe('The prompt for the agent'),
-    outputFile: z.string().describe('Path to the output file for checking agent progress'),
-    canReadOutputFile: z.boolean().optional().describe('Whether the calling agent has Read/Bash tools to check progress')
-  });
-  return z.union([syncOutputSchema, asyncOutputSchema]);
-});
-type OutputSchema = ReturnType<typeof outputSchema>;
-type Output = z.input<OutputSchema>;
 
 // Private type for teammate spawn results - excluded from exported schema for dead code elimination
 // The 'teammate_spawned' status string is only included when ENABLE_AGENT_SWARMS is true
@@ -351,116 +214,19 @@ export const AgentTool = buildTool({
       };
     }
 
-    // Fork subagent experiment routing:
-    // - subagent_type set: use it (explicit wins)
-    // - subagent_type omitted, gate on: fork path (undefined)
-    // - subagent_type omitted, gate off: default code
-    // Fork requires the parent's assistantMessage to clone tool_use blocks
-    // (see buildForkedMessages). Programmatic callers (SDK) may omit it; in
-    // that case FORK_AGENT.getSystemPrompt returns "" and the child would
-    // run with an empty system prompt. Demote to general-purpose so the
-    // child boots with a real prompt instead of a silent no-op.
-    const forkGateOn = isForkSubagentEnabled() && assistantMessage !== undefined;
-    const effectiveType = subagent_type ?? (forkGateOn ? undefined : GENERAL_PURPOSE_AGENT.agentType);
-    const isForkPath = effectiveType === undefined;
-    let selectedAgent: AgentDefinition;
-    if (isForkPath) {
-      // Recursive fork guard: fork children keep the Agent tool in their
-      // pool for cache-identical tool defs, so reject fork attempts at call
-      // time. Primary check is querySource (compaction-resistant — set on
-      // context.options at spawn time, survives autocompact's message
-      // rewrite). Message-scan fallback catches any path where querySource
-      // wasn't threaded.
-      if (toolUseContext.options.querySource === `agent:builtin:${FORK_AGENT.agentType}` || isInForkChild(toolUseContext.messages)) {
-        throw new Error('Fork is not available inside a forked worker. Complete your task directly using your tools.');
-      }
-      // Size gate: a fork at a large parent context re-reads it on every
-      // call. Refused once with the fresh-agent alternative; the identical
-      // re-send forks (see forkGate.ts).
-      const forkRefusal = forkGateVerdict(tokenCountWithEstimation(toolUseContext.messages), prompt);
-      if (forkRefusal !== null) {
-        throw new Error(forkRefusal);
-      }
-      selectedAgent = FORK_AGENT;
-    } else {
-      // Filter agents to exclude those denied via Agent(AgentName) syntax
-      const allAgents = toolUseContext.options.agentDefinitions.activeAgents;
-      const {
-        allowedAgentTypes
-      } = toolUseContext.options.agentDefinitions;
-      const agents = filterDeniedAgents(
-      // When allowedAgentTypes is set (from Agent(x,y) tool spec), restrict to those types
-      allowedAgentTypes ? allAgents.filter(a => allowedAgentTypes.includes(a.agentType)) : allAgents, appState.toolPermissionContext, AGENT_TOOL_NAME);
-      const found = agents.find(agent => agent.agentType === effectiveType);
-      if (!found) {
-        // Check if the agent exists but is denied by permission rules
-        const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType);
-        if (agentExistsButDenied) {
-          const denyRule = getDenyRuleForAgent(appState.toolPermissionContext, AGENT_TOOL_NAME, effectiveType);
-          throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${effectiveType})' from ${denyRule?.source ?? 'settings'}.`);
-        }
-        throw new Error(`Agent type '${effectiveType}' not found. Available agents: ${agents.map(a => a.agentType).join(', ')}`);
-      }
-      selectedAgent = found;
-    }
-    // A read-only brief: Plan's omissions and denylist on top of whatever
-    // agent was picked. No-op for a fork (see readOnlyAgent.ts).
-    selectedAgent = applyReadOnly(selectedAgent, readOnly, isForkPath);
-    selectedAgent = withRequestedEffort(selectedAgent, requestedEffort, isForkPath);
-
-    // Same lifecycle constraint as the run_in_background guard above, but for
-    // agent definitions that force background via `background: true`. Checked
-    // here because selectedAgent is only now resolved.
-    if (isInProcessTeammate() && teamName && selectedAgent.background === true) {
-      throw new Error(`In-process teammates cannot spawn background agents. Agent '${selectedAgent.agentType}' has background: true in its definition.`);
-    }
-
-    // Capture for type narrowing — `let selectedAgent` prevents TS from
-    // narrowing property types across the if-else assignment above.
-    const requiredMcpServers = selectedAgent.requiredMcpServers;
-
-    // Check if required MCP servers have tools available
-    // A server that's connected but not authenticated won't have any tools
-    if (requiredMcpServers?.length) {
-      // If any required servers are still pending (connecting), wait for them
-      // before checking tool availability. This avoids a race condition where
-      // the agent is invoked before MCP servers finish connecting.
-      const hasPendingRequiredServers = appState.mcp.clients.some(c => c.type === 'pending' && requiredMcpServers.some(pattern => c.name.toLowerCase().includes(pattern.toLowerCase())));
-      let currentAppState = appState;
-      if (hasPendingRequiredServers) {
-        const MAX_WAIT_MS = 30_000;
-        const POLL_INTERVAL_MS = 500;
-        const deadline = Date.now() + MAX_WAIT_MS;
-        while (Date.now() < deadline) {
-          await sleep(POLL_INTERVAL_MS);
-          currentAppState = toolUseContext.getAppState();
-
-          // Early exit: if any required server has already failed, no point
-          // waiting for other pending servers — the check will fail regardless.
-          const hasFailedRequiredServer = currentAppState.mcp.clients.some(c => c.type === 'failed' && requiredMcpServers.some(pattern => c.name.toLowerCase().includes(pattern.toLowerCase())));
-          if (hasFailedRequiredServer) break;
-          const stillPending = currentAppState.mcp.clients.some(c => c.type === 'pending' && requiredMcpServers.some(pattern => c.name.toLowerCase().includes(pattern.toLowerCase())));
-          if (!stillPending) break;
-        }
-      }
-
-      // Get servers that actually have tools (meaning they're connected AND authenticated)
-      const serversWithTools: string[] = [];
-      for (const tool of currentAppState.mcp.tools) {
-        if (tool.name?.startsWith('mcp__')) {
-          // Extract server name from tool name (format: mcp__serverName__toolName)
-          const parts = tool.name.split('__');
-          const serverName = parts[1];
-          if (serverName && !serversWithTools.includes(serverName)) {
-            serversWithTools.push(serverName);
-          }
-        }
-      }
-      if (!hasRequiredMcpServers(selectedAgent, serversWithTools)) {
-        const missing = requiredMcpServers.filter(pattern => !serversWithTools.some(server => server.toLowerCase().includes(pattern.toLowerCase())));
-        throw new Error(`Agent '${selectedAgent.agentType}' requires MCP servers matching: ${missing.join(', ')}. ` + `MCP servers with tools: ${serversWithTools.length > 0 ? serversWithTools.join(', ') : 'none'}. ` + `Use /mcp to configure and authenticate the required MCP servers.`);
-      }
-    }
+    const {
+      selectedAgent,
+      isForkPath
+    } = await selectAgentForCall({
+      subagent_type,
+      prompt,
+      readOnly,
+      requestedEffort,
+      teamName,
+      toolUseContext,
+      assistantMessage,
+      appState
+    });
 
     // Initialize the color for this agent if it has a predefined one
     if (selectedAgent.color) {
@@ -474,828 +240,90 @@ export const AgentTool = buildTool({
     const effectiveIsolation = isolation ?? selectedAgent.isolation;
 
     void effectiveIsolation;
-    // System prompt + prompt messages: branch on fork path.
-    //
-    // Fork path: child inherits the PARENT's system prompt (not FORK_AGENT's)
-    // for cache-identical API request prefixes. Prompt messages are built via
-    // buildForkedMessages() which clones the parent's full assistant message
-    // (all tool_use blocks) + placeholder tool_results + per-child directive.
-    //
-    // Normal path: build the selected agent's own system prompt with env
-    // details, and use a simple user message for the prompt.
-    let enhancedSystemPrompt: string[] | undefined;
-    let forkParentSystemPrompt: ReturnType<typeof buildEffectiveSystemPrompt> | undefined;
-    let promptMessages: MessageType[];
-    // Fork requires the parent's assistant message to clone its tool_use blocks.
-    // Programmatic callers may omit it; fall back to the normal isolated path
-    // rather than dereferencing undefined in buildForkedMessages.
-    const canFork = isForkPath && assistantMessage !== undefined;
-    if (canFork) {
-      if (toolUseContext.renderedSystemPrompt) {
-        forkParentSystemPrompt = toolUseContext.renderedSystemPrompt;
-      } else {
-        // Fallback: recompute. May diverge from parent's cached bytes if
-        // GrowthBook state changed between parent turn-start and fork spawn.
-        const mainThreadAgentDefinition = appState.agent ? appState.agentDefinitions.activeAgents.find(a => a.agentType === appState.agent) : undefined;
-        const additionalWorkingDirectories = Array.from(appState.toolPermissionContext.additionalWorkingDirectories.keys());
-        const defaultSystemPrompt = await getSystemPrompt(toolUseContext.options.tools, toolUseContext.options.mainLoopModel, additionalWorkingDirectories, toolUseContext.options.mcpClients);
-        forkParentSystemPrompt = buildEffectiveSystemPrompt({
-          mainThreadAgentDefinition,
-          toolUseContext,
-          customSystemPrompt: toolUseContext.options.customSystemPrompt,
-          defaultSystemPrompt,
-          appendSystemPrompt: toolUseContext.options.appendSystemPrompt
-        });
-      }
-      promptMessages = buildForkedMessages(prompt, assistantMessage);
-    } else {
-      try {
-        const additionalWorkingDirectories = Array.from(appState.toolPermissionContext.additionalWorkingDirectories.keys());
-
-        // All agents have getSystemPrompt - pass toolUseContext to all
-        const agentPrompt = selectedAgent.getSystemPrompt({
-          toolUseContext
-        });
-
-
-        // Apply environment details enhancement
-        enhancedSystemPrompt = await enhanceSystemPromptWithEnvDetails([agentPrompt], resolvedAgentModel, additionalWorkingDirectories);
-      } catch (error) {
-        logForDebugging(`Failed to get system prompt for agent ${selectedAgent.agentType}: ${errorMessage(error)}`);
-      }
-      promptMessages = [createUserMessage({
-        content: prompt
-      })];
-    }
-    const metadata = {
+    const {
+      enhancedSystemPrompt,
+      forkParentSystemPrompt,
+      promptMessages
+    } = await buildAgentCallPrompt({
+      prompt,
+      isForkPath,
+      assistantMessage,
+      toolUseContext,
+      appState,
+      selectedAgent,
+      resolvedAgentModel
+    });
+    const {
+      metadata,
+      isCoordinator,
+      implicitBackgroundAllowed,
+      shouldRunAsync
+    } = resolveAgentRunMode({
       prompt,
       resolvedAgentModel,
-      isBuiltInAgent: isBuiltInAgent(selectedAgent),
+      selectedAgent,
       startTime,
-      agentType: selectedAgent.agentType,
-      // Provisional; overwritten with the authoritative shouldRunAsync below
-      // (which also covers coordinator/fork/auto-background) so telemetry can't
-      // diverge from how the agent actually ran.
-      isAsync: (run_in_background === true || selectedAgent.background === true) && !isBackgroundTasksDisabled
-    };
-
-    // Use inline env check instead of coordinatorModule to avoid circular
-    // dependency issues during test module loading.
-    const isCoordinator = feature('COORDINATOR_MODE') ? isEnvTruthy(process.env.CLAUDIN_COORDINATOR_MODE) : false;
-
-    // Fork subagents inherit the parent's context/cache but are NOT forced
-    // async — execution mode (inline vs background) is governed independently by
-    // run_in_background / the auto-background toggle below.
-    //
-    // Headless (-p) has no TUI loop to drain <task-notification> re-entry, so
-    // *implicit* auto-background would orphan the agent (and a forked agent that
-    // never drains also loses its shared-cache payoff). Suppress only the
-    // implicit toggle in non-interactive sessions → forks run inline there,
-    // matching the "inherit context+cache, drain in-process" contract. Explicit
-    // opt-ins (run_in_background, agent.background) and coordinator/proactive
-    // re-entry stay honored — those have their own drain paths.
-    //
-    // allowsImplicitAutoBackground keeps two spawns inline regardless of the
-    // toggle: an explicit `run_in_background: false`, and the one-shot
-    // built-ins whose whole contract is handing a report back mid-turn.
-    //
-    // Inside a sub-agent every spawn runs inline (ownsBackgroundAgents): no
-    // term below may make it async, the 120s timer included.
-    const ownsBackground = ownsBackgroundAgents(toolUseContext.agentId);
-    const implicitBackgroundAllowed = ownsBackground && allowsImplicitAutoBackground(run_in_background, selectedAgent.agentType);
-    const autoBackgroundImplicit =
-      implicitBackgroundAllowed &&
-      isAutoBackgroundAgentsEnabled() &&
-      !getIsNonInteractiveSession();
-    const shouldRunAsync = ownsBackground && (run_in_background === true || selectedAgent.background === true || isCoordinator || autoBackgroundImplicit) && !isBackgroundTasksDisabled;
-    // Keep telemetry's isAsync truthful to how the agent actually ran.
-    metadata.isAsync = shouldRunAsync;
-    // Assemble the worker's tool pool independently of the parent's.
-    // Workers always get their tools from assembleToolPool with their own
-    // permission mode, so they aren't affected by the parent's tool
-    // restrictions. This is computed here so that runAgent doesn't need to
-    // import from tools.ts (which would create a circular dependency).
-    const workerPermissionContext = {
-      ...appState.toolPermissionContext,
-      mode: selectedAgent.permissionMode ?? 'acceptEdits'
-    };
-    const workerTools = assembleToolPool(workerPermissionContext, appState.mcp.tools);
-
-    // Create a stable agent ID early so it can be used for worktree slug
-    const earlyAgentId = createAgentId();
-
-    // Set up worktree isolation if requested
-    let worktreeInfo: {
-      worktreePath: string;
-      worktreeBranch?: string;
-      headCommit?: string;
-      gitRoot?: string;
-      hookBased?: boolean;
-    } | null = null;
-    if (effectiveIsolation === 'worktree') {
-      const slug = `agent-${earlyAgentId.slice(0, 8)}`;
-      try {
-        worktreeInfo = await createAgentWorktree(slug);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (message.includes('Cannot create agent worktree: not in a git repository')) {
-          if (isolation === 'worktree') {
-            throw error;
-          }
-          logForDebugging('Agent worktree isolation unavailable outside a git repository; falling back to the current working directory.');
-        } else {
-          throw error;
-        }
-      }
-    }
-
-    // Fork + worktree: inject a notice telling the child to translate paths
-    // and re-read potentially stale files. Appended after the fork directive
-    // so it appears as the most recent guidance the child sees. A NAMED agent
-    // in a worktree gets the shorter notice — it has no inherited context to
-    // translate, but it does need the isolation scope and the shared-stash
-    // warning, which no other part of its prompt carries.
-    if (worktreeInfo) {
-      promptMessages.push(createUserMessage({
-        content: isForkPath
-          ? buildWorktreeNotice(getCwd(), worktreeInfo.worktreePath)
-          : buildAgentWorktreeNotice(worktreeInfo.worktreePath)
-      }));
-    }
-    // Propagate the parent's plan slug so nested AgentTool calls (A → B → C)
-    // can inject the original dossier without each level re-resolving via
-    // getPlan()/getPlanSlug() against its own session id. When this caller
-    // is itself running inside a sub-agent, the slug was registered by
-    // runAgent on toolUseContext.agentId; otherwise we read the main thread's
-    // active plan directly.
-    const parentPlanSlug = toolUseContext.agentId
-      ? getAgentPlanSlug(toolUseContext.agentId)
-      : getPlan() !== null
-        ? getPlanSlug()
-        : undefined;
-    const runAgentParams: Parameters<typeof runAgent>[0] = {
-      agentDefinition: selectedAgent,
+      run_in_background,
+      toolUseContext
+    });
+    const {
+      earlyAgentId,
+      runAgentParams,
+      wrapWithCwd,
+      cleanupWorktreeIfNeeded
+    } = await prepareAgentRun({
+      appState,
+      selectedAgent,
+      effectiveIsolation,
+      isolation,
       promptMessages,
+      isForkPath,
       toolUseContext,
       canUseTool,
-      isAsync: shouldRunAsync,
-      querySource: toolUseContext.options.querySource ?? getQuerySourceForAgent(selectedAgent.agentType, isBuiltInAgent(selectedAgent)),
-      model: isForkPath ? undefined : model,
-      inheritedPlanSlug: parentPlanSlug,
-      // Fork path: pass parent's system prompt AND parent's exact tool
-      // array (cache-identical prefix). workerTools is rebuilt under
-      // permissionMode 'bubble' which differs from the parent's mode, so
-      // its tool-def serialization diverges and breaks cache at the first
-      // differing tool. useExactTools also inherits the parent's
-      // thinkingConfig and isNonInteractiveSession (see runAgent.ts).
-      //
-      // Normal path: when a cwd override is in effect (worktree isolation
-      // or explicit cwd), skip the pre-built system prompt so runAgent's
-      // buildAgentSystemPrompt() runs inside wrapWithCwd where getCwd()
-      // returns the override path.
-      override: isForkPath ? {
-        systemPrompt: forkParentSystemPrompt
-      } : enhancedSystemPrompt && !worktreeInfo && !cwd ? {
-        systemPrompt: asSystemPrompt(enhancedSystemPrompt)
-      } : undefined,
-      availableTools: isForkPath ? toolUseContext.options.tools : workerTools,
-      // Pass parent conversation when the fork-subagent path needs full
-      // context. useExactTools inherits thinkingConfig (runAgent.ts:624).
-      forkContextMessages: isForkPath ? toolUseContext.messages : undefined,
-      ...(isForkPath && {
-        useExactTools: true
-      }),
-      worktreePath: worktreeInfo?.worktreePath,
+      shouldRunAsync,
+      model,
+      forkParentSystemPrompt,
+      enhancedSystemPrompt,
+      cwd,
       description,
-      // A fork ignores readOnly, so there is nothing to re-apply on its resume.
-      readOnly: readOnly === true && !isForkPath,
-      // Nor effort: a fork runs at the parent's.
-      effort: isForkPath ? undefined : requestedEffort,
-      agentName: name,
-    };
-
-    // Helper to wrap execution with a cwd override: explicit cwd arg (KAIROS)
-    // takes precedence over worktree isolation path.
-    const cwdOverridePath = cwd ?? worktreeInfo?.worktreePath;
-    const wrapWithCwd = <T,>(fn: () => T): T => cwdOverridePath ? runWithCwdOverride(cwdOverridePath, fn) : fn();
-
-    // Helper to clean up worktree after agent completes
-    const cleanupWorktreeIfNeeded = async (): Promise<{
-      worktreePath?: string;
-      worktreeBranch?: string;
-    }> => {
-      if (!worktreeInfo) return {};
-      const {
-        worktreePath,
-        worktreeBranch,
-        headCommit,
-        gitRoot,
-        hookBased
-      } = worktreeInfo;
-      // Null out to make idempotent — guards against double-call if code
-      // between cleanup and end of try throws into catch
-      worktreeInfo = null;
-      if (hookBased) {
-        // Hook-based worktrees are always kept since we can't detect VCS changes
-        logForDebugging(`Hook-based agent worktree kept at: ${worktreePath}`);
-        return {
-          worktreePath
-        };
-      }
-      if (headCommit) {
-        const changed = await hasWorktreeChanges(worktreePath, headCommit);
-        if (!changed) {
-          await removeAgentWorktree(worktreePath, worktreeBranch, gitRoot);
-          // Drop any getPlansDirectory() cache entry keyed on this worktree's
-          // path — it's now deleted, so a later subagent run that reuses the
-          // same deterministic worktree path (same slug) must not be served
-          // a stale plans-dir path for a directory that no longer exists.
-          getPlansDirectory.cache.clear?.();
-          // Clear worktreePath from metadata so resume doesn't try to use
-          // a deleted directory. Fire-and-forget to match runAgent's
-          // writeAgentMetadata handling.
-          void writeAgentMetadata(asAgentId(earlyAgentId), {
-            agentType: selectedAgent.agentType,
-            description
-          }).catch(_err => logForDebugging(`Failed to clear worktree metadata: ${_err}`));
-          return {};
-        }
-      }
-      logForDebugging(`Agent worktree has changes, keeping: ${worktreePath}`);
-      return {
-        worktreePath,
-        worktreeBranch
-      };
-    };
+      readOnly,
+      requestedEffort,
+      name
+    });
     if (shouldRunAsync) {
-      const asyncAgentId = earlyAgentId;
-      const agentBackgroundTask = registerAsyncAgent({
-        agentId: asyncAgentId,
+      return launchAsyncAgentCall({
+        earlyAgentId,
         description,
         prompt,
         selectedAgent,
-        setAppState: rootSetAppState,
-        // Don't link to parent's abort controller -- background agents should
-        // survive when the user presses ESC to cancel the main thread.
-        // They are killed explicitly via chat:killAgents.
-        toolUseId: toolUseContext.toolUseId,
-        // Footer-panel nesting: undefined on the main thread, the spawning
-        // agent's id when an agent spawns another agent.
-        parentAgentId: toolUseContext.agentId
-      });
-
-      // Post-registerAsyncAgent so a failed spawn leaves no stale entry.
-      if (name) registerAgentName(rootSetAppState, name, asyncAgentId);
-
-      // Wrap async agent execution in agent context for analytics attribution
-      const asyncAgentContext = {
-        agentId: asyncAgentId,
-        // For subagents from teammates: use team lead's session
-        // For subagents from main REPL: undefined (no parent session)
-        parentSessionId: getParentSessionId(),
-        agentType: 'subagent' as const,
-        subagentName: selectedAgent.agentType,
-        isBuiltIn: isBuiltInAgent(selectedAgent)
-      };
-
-      void runWithAgentContext(asyncAgentContext, () => wrapWithCwd(() => runAsyncAgentLifecycle({
-        taskId: agentBackgroundTask.agentId,
-        abortController: agentBackgroundTask.abortController!,
-        makeStream: onCacheSafeParams => runAgent({
-          ...runAgentParams,
-          override: {
-            ...runAgentParams.override,
-            agentId: asAgentId(agentBackgroundTask.agentId),
-            abortController: agentBackgroundTask.abortController!
-          },
-          onCacheSafeParams
-        }),
-        metadata,
-        description,
-        toolUseContext,
         rootSetAppState,
-        agentIdForCleanup: asyncAgentId,
-        enableSummarization: isCoordinator || isForkSubagentEnabled() || getSdkAgentProgressSummariesEnabled(),
-        getWorktreeResult: cleanupWorktreeIfNeeded
-      })));
-      const canReadOutputFile = toolUseContext.options.tools.some(t => toolMatchesName(t, FILE_READ_TOOL_NAME) || toolMatchesName(t, BASH_TOOL_NAME));
-      return {
-        data: {
-          isAsync: true as const,
-          status: 'async_launched' as const,
-          agentId: agentBackgroundTask.agentId,
-          description: description,
-          prompt: prompt,
-          outputFile: getTaskOutputPath(agentBackgroundTask.agentId),
-          canReadOutputFile
-        }
-      };
+        toolUseContext,
+        name,
+        wrapWithCwd,
+        runAgentParams,
+        metadata,
+        isCoordinator,
+        cleanupWorktreeIfNeeded
+      });
     } else {
-      // Create an explicit agentId for sync agents
-      const syncAgentId = asAgentId(earlyAgentId);
-
-      // Set up agent context for sync execution (for analytics attribution)
-      const syncAgentContext = {
-        agentId: syncAgentId,
-        // For subagents from teammates: use team lead's session
-        // For subagents from main REPL: undefined (no parent session)
-        parentSessionId: getParentSessionId(),
-        agentType: 'subagent' as const,
-        subagentName: selectedAgent.agentType,
-        isBuiltIn: isBuiltInAgent(selectedAgent)
-      };
-
-      // Wrap entire sync agent execution in context for analytics attribution
-      // and optionally in a worktree cwd override for filesystem isolation
-      return runWithAgentContext(syncAgentContext, () => wrapWithCwd(async () => {
-        const agentMessages: MessageType[] = [];
-        const agentStartTime = Date.now();
-        const syncTracker = createProgressTracker();
-        const syncResolveActivity = createActivityDescriptionResolver(toolUseContext.options.tools);
-
-        // Yield initial progress message to carry metadata (prompt)
-        if (promptMessages.length > 0) {
-          const normalizedPromptMessages = normalizeMessages(promptMessages);
-          const normalizedFirstMessage = normalizedPromptMessages.find((m): m is NormalizedUserMessage => m.type === 'user');
-          if (normalizedFirstMessage && normalizedFirstMessage.type === 'user' && onProgress) {
-            onProgress({
-              toolUseID: `agent_${assistantMessage.message.id}`,
-              data: {
-                message: normalizedFirstMessage,
-                type: 'agent_progress',
-                prompt,
-                agentId: syncAgentId
-              }
-            });
-          }
-        }
-
-        // Register as foreground task immediately so it can be backgrounded at any time
-        // Skip registration if background tasks are disabled
-        let foregroundTaskId: string | undefined;
-        // Create the background race promise once outside the loop — otherwise
-        // each iteration adds a new .then() reaction to the same pending
-        // promise, accumulating callbacks for the lifetime of the agent.
-        let backgroundPromise: Promise<{
-          type: 'background';
-        }> | undefined;
-        let cancelAutoBackground: (() => void) | undefined;
-        if (!isBackgroundTasksDisabled) {
-          const registration = registerAgentForeground({
-            agentId: syncAgentId,
-            description,
-            prompt,
-            selectedAgent,
-            setAppState: rootSetAppState,
-            toolUseId: toolUseContext.toolUseId,
-            // Footer-panel nesting: undefined on the main thread, the spawning
-            // agent's id when an agent spawns another agent.
-            parentAgentId: toolUseContext.agentId,
-            // Same carve-out as autoBackgroundImplicit: getAutoBackgroundMs()
-            // is an independent gate (env), so without this an
-            // inline-only spawn still flipped to async once the 120s timer
-            // fired — see LocalAgentTask's registerAgentForeground.
-            autoBackgroundMs: implicitBackgroundAllowed ? getAutoBackgroundMs() || undefined : undefined
-          });
-          foregroundTaskId = registration.taskId;
-          // An inline agent is reachable too — not from the parent, which is
-          // blocked on it, but from a background sibling.
-          if (name) registerAgentName(rootSetAppState, name, syncAgentId);
-          backgroundPromise = registration.backgroundSignal.then(() => ({
-            type: 'background' as const
-          }));
-          cancelAutoBackground = registration.cancelAutoBackground;
-        }
-
-        // Track if we've shown the background hint UI
-        let backgroundHintShown = false;
-        // Track if the agent was backgrounded (cleanup handled by backgrounded finally)
-        let wasBackgrounded = false;
-        // Per-scope stop function — NOT shared with the backgrounded closure.
-        // idempotent: startAgentSummarization's stop() checks `stopped` flag.
-        let stopForegroundSummarization: (() => void) | undefined;
-        // const capture for sound type narrowing inside the callback below
-        const summaryTaskId = foregroundTaskId;
-        // Opt-in: summarize this foreground subagent's final result before
-        // returning it to the parent, to shrink the tokens it occupies in the
-        // parent's context. Skip one-shot built-ins (Plan, WebResearcher) — their
-        // output is already condensed prose by design. Lossy; fallback to raw.
-        const wantsResultSummary = getGlobalConfig().summarizeSubagentResult === true && !ONE_SHOT_BUILTIN_AGENT_TYPES.has(selectedAgent.agentType);
-        // Cache-safe params captured for the result-summary fork (shares the
-        // subagent's prompt cache). Set on the first onCacheSafeParams call.
-        let resultSummaryCacheSafeParams: CacheSafeParams | undefined;
-        const wantsProgressSummary = Boolean(summaryTaskId && getSdkAgentProgressSummariesEnabled());
-
-        // Get async iterator for the agent
-        const agentIterator = runAgent({
-          ...runAgentParams,
-          override: {
-            ...runAgentParams.override,
-            agentId: syncAgentId
-          },
-          onCacheSafeParams: wantsProgressSummary || wantsResultSummary ? (params: CacheSafeParams) => {
-            if (wantsResultSummary && !resultSummaryCacheSafeParams) {
-              resultSummaryCacheSafeParams = params;
-            }
-            if (summaryTaskId && wantsProgressSummary) {
-              const {
-                stop
-              } = startAgentSummarization(summaryTaskId, syncAgentId, params, rootSetAppState);
-              stopForegroundSummarization = stop;
-            }
-          } : undefined
-        })[Symbol.asyncIterator]();
-
-        // Track if an error occurred during iteration
-        let syncAgentError: Error | undefined;
-        let wasAborted = false;
-        let worktreeResult: {
-          worktreePath?: string;
-          worktreeBranch?: string;
-        } = {};
-        try {
-          while (true) {
-            const elapsed = Date.now() - agentStartTime;
-
-            // Show background hint after threshold (but task is already registered)
-            // Skip if background tasks are disabled
-            if (!isBackgroundTasksDisabled && !backgroundHintShown && elapsed >= PROGRESS_THRESHOLD_MS && toolUseContext.setToolJSX) {
-              backgroundHintShown = true;
-              toolUseContext.setToolJSX({
-                jsx: <BackgroundHint />,
-                shouldHidePromptInput: false,
-                shouldContinueAnimation: true,
-                showSpinner: true
-              });
-            }
-
-            // Race between next message and background signal
-            // If background tasks are disabled, just await the next message directly
-            const nextMessagePromise = agentIterator.next();
-            const raceResult = backgroundPromise ? await Promise.race([nextMessagePromise.then(r => ({
-              type: 'message' as const,
-              result: r
-            })), backgroundPromise]) : {
-              type: 'message' as const,
-              result: await nextMessagePromise
-            };
-
-            // Check if we were backgrounded via backgroundAll()
-            // foregroundTaskId is guaranteed to be defined if raceResult.type is 'background'
-            // because backgroundPromise is only defined when foregroundTaskId is defined
-            if (raceResult.type === 'background' && foregroundTaskId) {
-              const appState = toolUseContext.getAppState();
-              const task = appState.tasks[foregroundTaskId];
-              if (isLocalAgentTask(task) && task.isBackgrounded) {
-                // Capture the taskId for use in the async callback
-                const backgroundedTaskId = foregroundTaskId;
-                wasBackgrounded = true;
-                // Stop foreground summarization; the backgrounded closure
-                // below owns its own independent stop function.
-                stopForegroundSummarization?.();
-
-                // Continue agent in background and return async result
-                void runWithAgentContext(syncAgentContext, async () => {
-                  let stopBackgroundedSummarization: (() => void) | undefined;
-                  try {
-                    // Clean up the foreground iterator so its finally block runs
-                    // (releases MCP connections, session hooks, prompt cache tracking, etc.)
-                    // Timeout prevents blocking if MCP server cleanup hangs.
-                    // .catch() prevents unhandled rejection if timeout wins the race.
-                    await Promise.race([agentIterator.return(undefined).catch(() => {}), sleep(1000)]);
-                    // Initialize progress tracking from existing messages
-                    const tracker = createProgressTracker();
-                    const resolveActivity2 = createActivityDescriptionResolver(toolUseContext.options.tools);
-                    for (const existingMsg of agentMessages) {
-                      updateProgressFromMessage(tracker, existingMsg, resolveActivity2, toolUseContext.options.tools);
-                    }
-                    for await (const msg of runAgent({
-                      ...runAgentParams,
-                      isAsync: true,
-                      // Agent is now running in background
-                      toolFilter: 'sync', // …with the tools it started with (toolFilter.ts)
-                      override: {
-                        ...runAgentParams.override,
-                        agentId: asAgentId(backgroundedTaskId),
-                        abortController: task.abortController
-                      },
-                      onCacheSafeParams: getSdkAgentProgressSummariesEnabled() ? (params: CacheSafeParams) => {
-                        const {
-                          stop
-                        } = startAgentSummarization(backgroundedTaskId, asAgentId(backgroundedTaskId), params, rootSetAppState);
-                        stopBackgroundedSummarization = stop;
-                      } : undefined
-                    })) {
-                      agentMessages.push(msg);
-
-                      // Track progress for backgrounded agents
-                      updateProgressFromMessage(tracker, msg, resolveActivity2, toolUseContext.options.tools);
-                      updateAsyncAgentProgress(backgroundedTaskId, getProgressUpdate(tracker), rootSetAppState);
-                      const lastToolName = getLastToolUseName(msg);
-                      if (lastToolName) {
-                        emitTaskProgress(tracker, backgroundedTaskId, toolUseContext.toolUseId, description, startTime, lastToolName);
-                      }
-                    }
-                    const agentResult = finalizeAgentTool(agentMessages, backgroundedTaskId, metadata);
-
-                    // Mark task completed FIRST so TaskOutput(block=true)
-                    // unblocks immediately. classifyHandoffIfNeeded and
-                    // cleanupWorktreeIfNeeded can hang — they must not gate
-                    // the status transition (gh-20236).
-                    completeAsyncAgent(agentResult, rootSetAppState);
-
-                    // Extract text from agent result content for the notification
-                    let finalMessage = extractTextContent(agentResult.content, '\n');
-                    if (feature('TRANSCRIPT_CLASSIFIER')) {
-                      const backgroundedAppState = toolUseContext.getAppState();
-                      const handoffWarning = await classifyHandoffIfNeeded({
-                        agentMessages,
-                        tools: toolUseContext.options.tools,
-                        toolPermissionContext: backgroundedAppState.toolPermissionContext,
-                        abortSignal: task.abortController!.signal,
-                        subagentType: selectedAgent.agentType,
-                        totalToolUseCount: agentResult.totalToolUseCount
-                      });
-                      if (handoffWarning) {
-                        finalMessage = `${handoffWarning}\n\n${finalMessage}`;
-                      }
-                    }
-
-                    // Clean up worktree before notification so we can include it
-                    const worktreeResult = await cleanupWorktreeIfNeeded();
-                    enqueueAgentNotification({
-                      taskId: backgroundedTaskId,
-                      description,
-                      status: 'completed',
-                      setAppState: rootSetAppState,
-                      finalMessage,
-                      usage: {
-                        totalTokens: getTokenCountFromTracker(tracker),
-                        toolUses: agentResult.totalToolUseCount,
-                        durationMs: agentResult.totalDurationMs
-                      },
-                      toolUseId: toolUseContext.toolUseId,
-                      ...worktreeResult
-                    });
-                  } catch (error) {
-                    if (error instanceof AbortError) {
-                      // Transition status BEFORE worktree cleanup so
-                      // TaskOutput unblocks even if git hangs (gh-20236).
-                      killAsyncAgent(backgroundedTaskId, rootSetAppState);
-                      const worktreeResult = await cleanupWorktreeIfNeeded();
-                      const partialResult = extractPartialResult(agentMessages);
-                      enqueueAgentNotification({
-                        taskId: backgroundedTaskId,
-                        description,
-                        status: 'killed',
-                        setAppState: rootSetAppState,
-                        toolUseId: toolUseContext.toolUseId,
-                        finalMessage: partialResult,
-                        ...worktreeResult
-                      });
-                      return;
-                    }
-                    const errMsg = errorMessage(error);
-                    failAsyncAgent(backgroundedTaskId, errMsg, rootSetAppState);
-                    const worktreeResult = await cleanupWorktreeIfNeeded();
-                    enqueueAgentNotification({
-                      taskId: backgroundedTaskId,
-                      description,
-                      status: 'failed',
-                      error: errMsg,
-                      setAppState: rootSetAppState,
-                      toolUseId: toolUseContext.toolUseId,
-                      ...worktreeResult
-                    });
-                  } finally {
-                    stopBackgroundedSummarization?.();
-                    // Defensive cleanup: wrap each call so one failure doesn't
-                    // prevent the other from running. Without this, if
-                    // clearInvokedSkillsForAgent throws, clearDumpState is
-                    // skipped and dump state leaks.
-                    try { clearInvokedSkillsForAgent(syncAgentId); } catch { /* cleanup best-effort */ }
-                    try { clearDumpState(syncAgentId); } catch { /* cleanup best-effort */ }
-                  }
-                });
-
-                // Return async_launched result immediately
-                const canReadOutputFile = toolUseContext.options.tools.some(t => toolMatchesName(t, FILE_READ_TOOL_NAME) || toolMatchesName(t, BASH_TOOL_NAME));
-                return {
-                  data: {
-                    isAsync: true as const,
-                    status: 'async_launched' as const,
-                    agentId: backgroundedTaskId,
-                    description: description,
-                    prompt: prompt,
-                    outputFile: getTaskOutputPath(backgroundedTaskId),
-                    canReadOutputFile
-                  }
-                };
-              }
-            }
-
-            // Process the message from the race result
-            if (raceResult.type !== 'message') {
-              // This shouldn't happen - background case handled above
-              continue;
-            }
-            const {
-              result
-            } = raceResult;
-            if (result.done) break;
-            const message = result.value;
-            agentMessages.push(message);
-
-            // Emit task_progress for the VS Code subagent panel
-            updateProgressFromMessage(syncTracker, message, syncResolveActivity, toolUseContext.options.tools);
-            if (foregroundTaskId) {
-              // Keep AppState task.progress in sync on every message so the
-              // footer "Agents (N)" panel renders live token counts and live
-              // activity (not "Starting…") from the very first assistant
-              // message — not just on tool_use messages. Mirrors the
-              // unconditional write in agentToolUtils.ts:registerAsyncAgent.
-              updateAsyncAgentProgress(foregroundTaskId, getProgressUpdate(syncTracker), rootSetAppState);
-              const lastToolName = getLastToolUseName(message);
-              if (lastToolName) {
-                emitTaskProgress(syncTracker, foregroundTaskId, toolUseContext.toolUseId, description, agentStartTime, lastToolName);
-              }
-            }
-
-            // Forward bash_progress events from sub-agent to parent so the SDK
-            // receives tool_progress events just as it does for the main agent.
-            if (message.type === 'progress' && (message.data.type === 'bash_progress' || message.data.type === 'powershell_progress') && onProgress) {
-              onProgress({
-                toolUseID: message.toolUseID,
-                data: message.data
-              });
-            }
-            if (message.type !== 'assistant' && message.type !== 'user') {
-              continue;
-            }
-
-            // Increment token count in spinner for assistant messages
-            // Subagent streaming events are filtered out in runAgent.ts, so we
-            // need to count tokens from completed messages here
-            if (message.type === 'assistant') {
-              const contentLength = getAssistantMessageContentLength(message);
-              if (contentLength > 0) {
-                toolUseContext.setResponseLength(len => len + contentLength);
-              }
-            }
-            const normalizedNew = normalizeMessages([message]);
-            for (const m of normalizedNew) {
-              for (const content of m.message.content) {
-                if (content.type !== 'tool_use' && content.type !== 'tool_result') {
-                  continue;
-                }
-
-                // Forward progress updates
-                if (onProgress) {
-                  onProgress({
-                    toolUseID: `agent_${assistantMessage.message.id}`,
-                    data: {
-                      message: m,
-                      type: 'agent_progress',
-                      // prompt only needed on first progress message (UI.tsx:624
-                      // reads progressMessages[0]). Omit here to avoid duplication.
-                      prompt: '',
-                      agentId: syncAgentId
-                    }
-                  });
-                }
-              }
-            }
-          }
-        } catch (error) {
-          // Handle errors from the sync agent loop
-          // AbortError should be re-thrown for proper interruption handling
-          if (error instanceof AbortError) {
-            wasAborted = true;
-            throw error;
-          }
-
-          // Log the error for debugging
-          logForDebugging(`Sync agent error: ${errorMessage(error)}`, {
-            level: 'error'
-          });
-
-          // Store the error to handle after cleanup
-          syncAgentError = toError(error);
-        } finally {
-          // Clear the background hint UI
-          if (toolUseContext.setToolJSX) {
-            toolUseContext.setToolJSX(null);
-          }
-
-          // Stop foreground summarization. Idempotent — if already stopped at
-          // the backgrounding transition, this is a no-op. The backgrounded
-          // closure owns a separate stop function (stopBackgroundedSummarization).
-          stopForegroundSummarization?.();
-
-          // Unregister foreground task if agent completed without being backgrounded
-          if (foregroundTaskId) {
-            unregisterAgentForeground(foregroundTaskId, rootSetAppState);
-            // Notify SDK consumers (e.g. VS Code subagent panel) that this
-            // foreground agent is done. Goes through drainSdkEvents() — does
-            // NOT trigger the print.ts XML task_notification parser or the LLM loop.
-            if (!wasBackgrounded) {
-              const progress = getProgressUpdate(syncTracker);
-              enqueueSdkEvent({
-                type: 'system',
-                subtype: 'task_notification',
-                task_id: foregroundTaskId,
-                tool_use_id: toolUseContext.toolUseId,
-                status: syncAgentError ? 'failed' : wasAborted ? 'stopped' : 'completed',
-                output_file: '',
-                summary: description,
-                usage: {
-                  total_tokens: progress.tokenCount,
-                  tool_uses: progress.toolUseCount,
-                  duration_ms: Date.now() - agentStartTime
-                }
-              });
-            }
-          }
-
-          // Clean up scoped skills so they don't accumulate in the global map
-          clearInvokedSkillsForAgent(syncAgentId);
-
-          // Clean up dumpState entry for this agent to prevent unbounded growth
-          // Skip if backgrounded — the backgrounded agent's finally handles cleanup
-          if (!wasBackgrounded) {
-            clearDumpState(syncAgentId);
-          }
-
-          // Cancel auto-background timer if agent completed before it fired
-          cancelAutoBackground?.();
-
-          // Clean up worktree if applicable (in finally to handle abort/error paths)
-          // Skip if backgrounded — the background continuation is still running in it
-          if (!wasBackgrounded) {
-            worktreeResult = await cleanupWorktreeIfNeeded();
-          }
-        }
-
-        // Re-throw abort errors
-        // TODO: Find a cleaner way to express this
-        const lastMessage = agentMessages.findLast(_ => _.type !== 'system' && _.type !== 'progress');
-        if (lastMessage && isSyntheticMessage(lastMessage)) {
-          throw new AbortError();
-        }
-
-        // If an error occurred during iteration, try to return a result with
-        // whatever messages we have. If we have no assistant messages,
-        // re-throw the error so it's properly handled by the tool framework.
-        if (syncAgentError) {
-          // Check if we have any assistant messages to return
-          const hasAssistantMessages = agentMessages.some(msg => msg.type === 'assistant');
-          if (!hasAssistantMessages) {
-            // No messages collected, re-throw the error
-            throw syncAgentError;
-          }
-
-          // We have some messages, try to finalize and return them
-          // This allows the parent agent to see partial progress even after an error
-          logForDebugging(`Sync agent recovering from error with ${agentMessages.length} messages`);
-        }
-        const agentResult = finalizeAgentTool(agentMessages, syncAgentId, metadata);
-        // Opt-in result summarization (see wantsResultSummary above). Lossy —
-        // any failure/abort/empty result falls back to the raw content.
-        if (wantsResultSummary && resultSummaryCacheSafeParams && agentResult.content.length > 0 && !toolUseContext.abortController.signal.aborted) {
-          const summary = await summarizeAgentResult(resultSummaryCacheSafeParams, agentMessages, toolUseContext.abortController.signal);
-          if (summary) {
-            agentResult.content = [{
-              type: 'text' as const,
-              text: summary
-            }];
-          }
-        }
-        if (feature('TRANSCRIPT_CLASSIFIER')) {
-          const currentAppState = toolUseContext.getAppState();
-          const handoffWarning = await classifyHandoffIfNeeded({
-            agentMessages,
-            tools: toolUseContext.options.tools,
-            toolPermissionContext: currentAppState.toolPermissionContext,
-            abortSignal: toolUseContext.abortController.signal,
-            subagentType: selectedAgent.agentType,
-            totalToolUseCount: agentResult.totalToolUseCount
-          });
-          if (handoffWarning) {
-            agentResult.content = [{
-              type: 'text' as const,
-              text: handoffWarning
-            }, ...agentResult.content];
-          }
-        }
-        return {
-          data: {
-            status: 'completed' as const,
-            prompt,
-            ...agentResult,
-            ...worktreeResult
-          }
-        };
-      }));
+      return runSyncAgentCall({
+        earlyAgentId,
+        assistantMessage,
+        selectedAgent,
+        onProgress,
+        promptMessages,
+        prompt,
+        toolUseContext,
+        description,
+        rootSetAppState,
+        implicitBackgroundAllowed,
+        name,
+        runAgentParams,
+        metadata,
+        startTime,
+        cleanupWorktreeIfNeeded,
+        wrapWithCwd
+      });
     }
   },
   isReadOnly() {

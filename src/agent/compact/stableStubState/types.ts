@@ -1,5 +1,5 @@
 import { estimateImageTokens } from 'src/agent/context/imageTokenEstimator.js'
-import { roughTokenCountEstimation } from 'src/shared/tokenEstimation.js'
+import { roughTokenCountEstimation } from 'src/agent/context/tokenEstimation.js'
 
 const DOCUMENT_TOKEN_FALLBACK = 2000
 

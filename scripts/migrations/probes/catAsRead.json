@@ -729,13 +729,13 @@
     },
     {
       "name": "advice: adviceNoteAfterCall keeps the note on a fully credited cat",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolHints.ts",
       "find": "  return isReadAdviceMoot(command, getCwd(), paths, ranges) ? null : note",
       "replace": "  return note"
     },
     {
       "name": "advice: adviceNoteAfterCall drops notes of tools other than Bash",
-      "source": "src/agent/tools/toolExecution.ts",
+      "source": "src/agent/tools/toolHints.ts",
       "find": "  if (note === null || tool.name !== BASH_TOOL_NAME) return note",
       "replace": "  if (note === null) return note"
     },

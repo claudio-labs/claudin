@@ -12,25 +12,20 @@ import type { CanUseToolFn } from 'src/permissions/useCanUseTool.js'
 import {
   findToolByName,
   type Tool,
-  type ToolAdvice,
   type ToolProgress,
   type ToolProgressData,
   type ToolUseContext,
 } from 'src/tools/Tool.js'
 import type { BashToolInput } from 'src/tools/BashTool/bashSchemas.js'
 import { startSpeculativeClassifierCheck } from 'src/tools/BashTool/bashPermissions.js'
-import { isReadAdviceMoot } from 'src/tools/BashTool/redirectLanes.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { SKILL_TOOL_NAME } from 'src/tools/SkillTool/constants.js'
 import { invalidateCacheForWrite } from 'src/agent/tools/cacheInvalidation.js'
 import { settleOwnWrites } from 'src/agent/attachments/ownWrites.js'
-import { hasListedCallForm, TOOL_SEARCH_TOOL_NAME } from 'src/tools/ToolSearchTool/prompt.js'
 import { getAllBaseTools } from 'src/tools/tools.js'
 import type { HookProgress } from 'src/shared/types/hooks.js'
 import type {
   AssistantMessage,
-  AttachmentMessage,
   Message,
   ProgressMessage,
   StopHookInfo,
@@ -40,16 +35,12 @@ import { count } from 'src/shared/data/array.js'
 import { createAttachmentMessage } from 'src/agent/attachments/attachments.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import {
-  AbortError,
-  errorMessage,
   getErrnoCode,
   isAbortError,
-  ShellError,
   TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
 } from 'src/shared/errors.js'
 import { executePermissionDeniedHooks } from 'src/platform/lifecycleHooks/hooks.js'
 import { logError } from 'src/shared/log.js'
-import { getGlobalConfig } from 'src/platform/config/config.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import {
   detectSerialEditStreak,
@@ -57,10 +48,6 @@ import {
   renderSerialEditNudge,
   SERIAL_EDIT_THRESHOLD,
 } from 'src/tools/shared/serialEditNudge.js'
-import {
-  countIdenticalFailures,
-  REPEATED_ERROR_THRESHOLD,
-} from 'src/memory/extract/loopDetector.js'
 import {
   CANCEL_MESSAGE,
   createProgressMessage,
@@ -78,40 +65,45 @@ import {
 } from 'src/sessions/sessionActivity.js'
 import { Stream } from 'src/shared/stream.js'
 import { stripPlaceholderOptionalFields } from 'src/agent/tools/toolInputPlaceholders.js'
-import { clipStubEchoRefusal } from 'src/agent/tools/clipStubEcho.js'
 import { transportSendsStrictToolSchemas } from 'src/providers/presets/providerConfig.js'
 import {
-  formatError,
-  formatZodValidationError,
-  strayParameterHint,
-} from 'src/agent/tools/toolErrors.js'
-import {
-  getPersistenceThreshold,
-  pageErrorText,
   processPreMappedToolResultBlock,
   processToolResultBlock,
 } from 'src/agent/tools/toolResultStorage.js'
-import { isClientGatewayTool, isUnloadedDeferredTool } from 'src/agent/tools/toolSearch.js'
-import {
-  McpAuthError,
-  McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-} from 'src/mcp/client.js'
-import { mcpInfoFromString } from 'src/mcp/mcpStringUtils.js'
-import { normalizeNameForMCP } from 'src/mcp/normalization.js'
-import type { MCPServerConnection } from 'src/mcp/types.js'
+import { isClientGatewayTool } from 'src/agent/tools/toolSearch.js'
 import {
   getLoggingSafeMcpBaseUrl,
   isMcpTool,
-} from 'src/mcp/utils.js'
+} from 'src/mcp/mcpStringUtils.js'
 import {
   resolveHookPermissionDecision,
-  runPostToolUseFailureHooks,
-  runPostToolUseFailureHooksForUnits,
   runPostToolUseHooks,
   runPostToolUseHooksForUnits,
   runPreToolUseHooks,
   runPreToolUseHooksForUnits,
 } from 'src/agent/tools/toolHooks.js'
+import {
+  adviceNoteAfterCall,
+  askToolAdvice,
+  renderToolAdvice,
+  withRepeatedFailureHint,
+  withToolAdvice,
+} from 'src/agent/tools/toolHints.js'
+import { prepareToolCall } from 'src/agent/tools/toolCallPrep.js'
+import { handleToolCallError } from 'src/agent/tools/toolErrorPath.js'
+import {
+  getMcpServerBaseUrlFromToolName,
+  getMcpServerType,
+  type McpServerType,
+} from 'src/agent/tools/toolMcpRoute.js'
+
+export type { McpServerType } from 'src/agent/tools/toolMcpRoute.js'
+export { adviceNoteAfterCall, withRepeatedFailureHint } from 'src/agent/tools/toolHints.js'
+export {
+  buildSchemaNotSentHint,
+  getSchemaValidationErrorOverride,
+  getSchemaValidationToolUseResult,
+} from 'src/agent/tools/toolCallPrep.js'
 
 /** Minimum total hook duration (ms) to show inline timing summary */
 export const HOOK_TIMING_DISPLAY_THRESHOLD_MS = 500
@@ -171,71 +163,6 @@ export type MessageUpdateLazy<M extends Message = Message> = {
     toolUseID: string
     modifyContext: (context: ToolUseContext) => ToolUseContext
   }
-}
-
-export type McpServerType =
-  | 'stdio'
-  | 'sse'
-  | 'http'
-  | 'ws'
-  | 'sdk'
-  | 'sse-ide'
-  | 'ws-ide'
-  | 'claudeai-proxy'
-  | undefined
-
-function findMcpServerConnection(
-  toolName: string,
-  mcpClients: MCPServerConnection[],
-): MCPServerConnection | undefined {
-  if (!toolName.startsWith('mcp__')) {
-    return undefined
-  }
-
-  const mcpInfo = mcpInfoFromString(toolName)
-  if (!mcpInfo) {
-    return undefined
-  }
-
-  // mcpInfo.serverName is normalized (e.g., "claude_ai_Slack"), but client.name
-  // is the original name (e.g., "claude.ai Slack"). Normalize both for comparison.
-  return mcpClients.find(
-    client => normalizeNameForMCP(client.name) === mcpInfo.serverName,
-  )
-}
-
-/**
- * Extracts the MCP server transport type from a tool name.
- * Returns the server type (stdio, sse, http, ws, sdk, etc.) for MCP tools,
- * or undefined for built-in tools.
- */
-function getMcpServerType(
-  toolName: string,
-  mcpClients: MCPServerConnection[],
-): McpServerType {
-  const serverConnection = findMcpServerConnection(toolName, mcpClients)
-
-  if (serverConnection?.type === 'connected') {
-    // Handle stdio configs where type field is optional (defaults to 'stdio')
-    return serverConnection.config.type ?? 'stdio'
-  }
-
-  return undefined
-}
-
-/**
- * Extracts the MCP server base URL for a tool by looking up its server connection.
- * Returns undefined for stdio servers, built-in tools, or if the server is not connected.
- */
-function getMcpServerBaseUrlFromToolName(
-  toolName: string,
-  mcpClients: MCPServerConnection[],
-): string | undefined {
-  const serverConnection = findMcpServerConnection(toolName, mcpClients)
-  if (serverConnection?.type !== 'connected') {
-    return undefined
-  }
-  return getLoggingSafeMcpBaseUrl(serverConnection.config)
 }
 
 export async function* runToolUse(
@@ -382,58 +309,6 @@ export async function* runToolUse(
 }
 
 /**
- * Just-in-time nudge for a model that keeps re-issuing a call which keeps
- * failing. Appended to the errored tool_result itself once the same (tool,
- * canonical input) has failed REPEATED_ERROR_THRESHOLD times in the active
- * task.
- */
-function renderRepeatedFailureHint(
-  toolName: string,
-  failures: number,
-): string {
-  return `\n\n<system-reminder>\nThis exact ${toolName} call has now failed ${failures} times in a row with the same input — repeating it will fail the same way. Do not re-issue it unchanged: correct the input, verify your assumption with a different tool, or change approach.\n</system-reminder>`
-}
-
-/**
- * Appends the repeated-failure hint when this errored result completes a
- * streak of identical failures. Interrupts/cancels/denials never qualify —
- * they are user actions, not a failing approach (loopDetector's
- * USER_CONTROL_SENTINELS enforces the same rule on the counting side).
- */
-export function withRepeatedFailureHint(
-  content: string,
-  toolName: string,
-  input: unknown,
-  toolUseContext: ToolUseContext,
-  isInterrupt = false,
-): string {
-  if (isInterrupt) return content
-  // Default on, like the bash output filter. It has a toggle because it
-  // changes model-facing bytes for EVERY tool, not just the one whose branch
-  // shipped it — a user who never touches the Read clip-pin should still be
-  // able to turn this off. Surfaced to users as /config → "Repeated-failure
-  // hint"; `repeatedFailureHintEnabled: false` in the global config is the same
-  // switch. Not listed in AGENTS.md — that file describes the repo, and every
-  // other harness that reads it has no such behavior to honor.
-  if (getGlobalConfig().repeatedFailureHintEnabled === false) return content
-  const messages = toolUseContext.messages
-  if (!Array.isArray(messages)) return content
-  // countIdenticalFailures only sees results already in the transcript; the
-  // one being built right now is the next in the streak.
-  //
-  // The scan walks up to MAX_SCAN_MESSAGES and canonicalizes every tool_use
-  // input in the window — including whole file bodies from Write/Edit — so a
-  // batch of N failing tools in one turn would do N full walks synchronously
-  // on the render thread. The threshold check is cheap and almost always
-  // false, so the walk is memoized on the transcript itself — array identity
-  // plus length, since it is appended in place (collectFailureStatsMemoized
-  // in loopDetector) — and all N failing tools in a turn share one walk.
-  const failures = countIdenticalFailures(messages, toolName, input) + 1
-  if (failures < REPEATED_ERROR_THRESHOLD) return content
-  return content + renderRepeatedFailureHint(toolName, failures)
-}
-
-/**
  * Just-in-time nudge for a model landing one file per edit turn instead of
  * batching the change into a single atomic patch. Appended to the SUCCESSFUL
  * tool_result: the errored paths already carry withRepeatedFailureHint, and
@@ -470,81 +345,6 @@ function withSerialEditHint(
   })
   if (streak < SERIAL_EDIT_THRESHOLD) return block
   return { ...block, content: block.content + renderSerialEditNudge(streak) }
-}
-
-/** A tool's advice for this call, fail-open: a throwing or rejecting `advise` must not cost the call. */
-async function askToolAdvice(
-  tool: Tool,
-  input: unknown,
-  toolUseContext: ToolUseContext,
-): Promise<ToolAdvice | null> {
-  if (!tool.advise) return null
-  if (isEnvTruthy(process.env.CLAUDIN_DISABLE_TOOL_REMINDERS)) return null
-  try {
-    return await tool.advise(input as never, toolUseContext)
-  } catch (e) {
-    logError(e)
-    return null
-  }
-}
-
-/**
- * The advice as the reminder appended to a result. When the tool it points at
- * is deferred and not loaded in this conversation, the note also names the
- * ToolSearch call that loads it — without that line a model that decides to
- * switch would call a tool it has no schema for. A tool the listing gives a
- * call form needs no load, so it gets no such line.
- */
-export function renderToolAdvice(
-  advice: ToolAdvice,
-  tools: readonly Tool[],
-  messages: Message[],
-): string {
-  const target = advice.suggests ? findToolByName(tools, advice.suggests) : undefined
-  const load =
-    target && isUnloadedDeferredTool(target, tools, messages) && !hasListedCallForm(target)
-      ? ` ${target.name} is deferred: load it first with ${TOOL_SEARCH_TOOL_NAME} "select:${target.name}".`
-      : ''
-  return `\n\n<system-reminder>\n${advice.message}${load}\n</system-reminder>`
-}
-
-function withToolAdvice(block: ToolResultBlockParam, note: string | null): ToolResultBlockParam {
-  if (!note) return block
-  if (typeof block.content === 'string') return { ...block, content: block.content + note }
-  if (Array.isArray(block.content)) {
-    return { ...block, content: [...block.content, { type: 'text', text: note.trimStart() }] }
-  }
-  return { ...block, content: note.trimStart() }
-}
-
-/**
- * The advice note a successful result carries. A Bash `cat` whose every file
- * the read credit counted (`creditedFiles`, BashTool/creditShownFiles.ts)
- * keeps no note sending the model to Read them: it would only read again what
- * it holds (redirectLanes.ts, `isReadAdviceMoot`). The same for a `sed -n`
- * slice it counted (`creditedRanges`).
- */
-export function adviceNoteAfterCall(
-  tool: Pick<Tool, 'name'>,
-  input: unknown,
-  output: unknown,
-  note: string | null,
-): string | null {
-  if (note === null || tool.name !== BASH_TOOL_NAME) return note
-  const command = (input as { command?: unknown } | null)?.command
-  const out = output as { creditedFiles?: unknown; creditedRanges?: unknown } | null
-  const credited = out?.creditedFiles
-  const sliced = out?.creditedRanges
-  if (typeof command !== 'string' || (!Array.isArray(credited) && !Array.isArray(sliced))) return note
-  const paths = Array.isArray(credited) ? credited.filter((path): path is string => typeof path === 'string') : []
-  const ranges = Array.isArray(sliced) ? sliced.filter(isCreditedRange) : []
-  return isReadAdviceMoot(command, getCwd(), paths, ranges) ? null : note
-}
-
-function isCreditedRange(value: unknown): value is { path: string; offset: number; limit: number } {
-  if (typeof value !== 'object' || value === null) return false
-  const range = value as Record<string, unknown>
-  return typeof range.path === 'string' && Number.isInteger(range.offset) && Number.isInteger(range.limit)
 }
 
 function streamedCheckPermissionsAndCallTool(
@@ -600,50 +400,6 @@ function streamedCheckPermissionsAndCallTool(
   return stream
 }
 
-/**
- * Appended to Zod errors when a deferred tool wasn't in the discovered-tool
- * set — re-runs the claude.ts schema-filter scan dispatch-time to detect the
- * mismatch. The raw Zod error ("expected array, got string") doesn't tell the
- * model to re-load the tool; this hint does. Null if the schema was sent.
- */
-export function buildSchemaNotSentHint(
-  tool: Tool,
-  messages: Message[],
-  tools: readonly { name: string }[],
-): string | null {
-  if (!isUnloadedDeferredTool(tool, tools, messages)) return null
-  return (
-    `\n\nThis tool's schema was not sent to the API — it was not in the discovered-tool set derived from message history. ` +
-    `Without the schema in your prompt, typed parameters (arrays, numbers, booleans) get emitted as strings and the client-side parser rejects them. ` +
-    `Load the tool first: call ${TOOL_SEARCH_TOOL_NAME} with query "select:${tool.name}", then retry this call.`
-  )
-}
-
-export function getSchemaValidationErrorOverride(
-  tool: Tool,
-  input: unknown,
-): string | null {
-  if (tool.name !== SKILL_TOOL_NAME || !input || typeof input !== 'object') {
-    return null
-  }
-
-  const skill = (input as { skill?: unknown }).skill
-  if (skill === undefined || skill === null) {
-    return 'Missing skill name. Pass the slash command name as the skill parameter (e.g., skill: "commit" for /commit, skill: "review-pr" for /review-pr).'
-  }
-
-  return null
-}
-
-export function getSchemaValidationToolUseResult(
-  tool: Tool,
-  input: unknown,
-  fallbackMessage?: string,
-): string {
-  const override = getSchemaValidationErrorOverride(tool, input)
-  return `InputValidationError: ${override ?? fallbackMessage ?? ''}`
-}
-
 async function checkPermissionsAndCallTool(
   tool: Tool,
   toolUseID: string,
@@ -659,148 +415,15 @@ async function checkPermissionsAndCallTool(
     progress: ToolProgress<ToolProgressData> | ProgressMessage<HookProgress>,
   ) => void,
 ): Promise<MessageUpdateLazy[]> {
-  // Validate input types with zod (surprisingly, the model is not great at generating valid input)
-  const parsedInput = tool.inputSchema.safeParse(input)
-  if (!parsedInput.success) {
-    const fallbackErrorContent = formatZodValidationError(tool.name, parsedInput.error)
-    let errorContent =
-      getSchemaValidationErrorOverride(tool, input) ?? fallbackErrorContent
-    const ownerHint = strayParameterHint(
-      tool,
-      parsedInput.error,
-      toolUseContext.options.tools,
-    )
-    if (ownerHint) {
-      errorContent += `\n${ownerHint}`
-    }
-
-    const schemaHint = buildSchemaNotSentHint(
-      tool,
-      toolUseContext.messages,
-      toolUseContext.options.tools,
-    )
-    if (schemaHint) {
-      errorContent += schemaHint
-    }
-
-    logForDebugging(
-      `${tool.name} tool input error: ${errorContent.slice(0, 200)}`,
-    )
-    return [
-      {
-        message: createUserMessage({
-          content: [
-            {
-              type: 'tool_result',
-              content: withRepeatedFailureHint(
-                `<tool_use_error>InputValidationError: ${errorContent}</tool_use_error>`,
-                tool.name,
-                input,
-                toolUseContext,
-              ),
-              is_error: true,
-              tool_use_id: toolUseID,
-            },
-          ],
-          toolUseResult: getSchemaValidationToolUseResult(
-            tool,
-            input,
-            parsedInput.error.message,
-          ),
-          sourceToolAssistantUUID: assistantMessage.uuid,
-        }),
-      },
-    ]
-  }
-
-  // A field holding the wire placeholder of an earlier call's input
-  // (clipStubEcho.ts) would write the placeholder, not the content.
-  const echoedStub = clipStubEchoRefusal(parsedInput.data, tool.clearableInputFields)
-  if (echoedStub !== null) {
-    logForDebugging(`${tool.name} input echoes a clip stub`)
-    return [
-      {
-        message: createUserMessage({
-          content: [
-            {
-              type: 'tool_result',
-              content: `<tool_use_error>${echoedStub}</tool_use_error>`,
-              is_error: true,
-              tool_use_id: toolUseID,
-            },
-          ],
-          toolUseResult: `Error: ${echoedStub}`,
-          sourceToolAssistantUUID: assistantMessage.uuid,
-        }),
-      },
-    ]
-  }
-
-  // A tool may resolve a reference in its input to what will actually run
-  // (Tool.resolveInput). Everything below sees the resolved form; the
-  // transcript keeps what the model sent.
-  const resolution = tool.resolveInput
-    ? await tool.resolveInput(parsedInput.data, toolUseContext)
-    : ({ ok: true, input: parsedInput.data } as const)
-  if (!resolution.ok) {
-    logForDebugging(
-      `${tool.name} tool input resolution error: ${resolution.message.slice(0, 200)}`,
-    )
-    return [
-      {
-        message: createUserMessage({
-          content: [
-            {
-              type: 'tool_result',
-              content: withRepeatedFailureHint(
-                `<tool_use_error>${resolution.message}</tool_use_error>`,
-                tool.name,
-                input,
-                toolUseContext,
-              ),
-              is_error: true,
-              tool_use_id: toolUseID,
-            },
-          ],
-          toolUseResult: `Error: ${resolution.message}`,
-          sourceToolAssistantUUID: assistantMessage.uuid,
-        }),
-      },
-    ]
-  }
-  const resolvedInput = resolution.input
-
-  // Validate input values. Each tool has its own validation logic
-  const isValidCall = await tool.validateInput?.(
-    resolvedInput,
+  const prep = await prepareToolCall(
+    tool,
+    toolUseID,
+    input,
     toolUseContext,
+    assistantMessage,
   )
-  if (isValidCall?.result === false) {
-    logForDebugging(
-      `${tool.name} tool validation error: ${isValidCall.message?.slice(0, 200)}`,
-    )
-    return [
-      {
-        message: createUserMessage({
-          content: [
-            {
-              type: 'tool_result',
-              content: withRepeatedFailureHint(
-                `<tool_use_error>${isValidCall.message}</tool_use_error>`,
-                tool.name,
-                input,
-                toolUseContext,
-              ),
-              is_error: true,
-              tool_use_id: toolUseID,
-            },
-          ],
-          toolUseResult: `Error: ${isValidCall.message}`,
-          sourceToolAssistantUUID: assistantMessage.uuid,
-        }),
-      },
-    ]
-  }
+  if (Array.isArray(prep)) return prep
+  const { resolvedInput } = prep
   // Speculatively start the bash allow classifier check early so it runs in
   // parallel with pre-tool hooks, deny/ask classifiers, and permission dialog
   // setup. The UI indicator (setClassifierChecking) is NOT set here — it's
@@ -1392,126 +1015,24 @@ async function checkPermissionsAndCallTool(
     }
     return resultingMessages
   } catch (error) {
-    const durationMs = Date.now() - startTime
-    addToToolDuration(durationMs)
-    // A failed or interrupted call changed what it changed: a python edit
-    // followed by a failing test run still claims the edit.
-    const ownWrites = await settleOwnWrites(tool, callInput, toolUseContext.readFileState, startTime, callCwd, toolUseContext.agentId !== undefined)
-
-    // Handle MCP auth errors by updating the client status to 'needs-auth'
-    // This updates the /mcp display to show the server needs re-authorization
-    if (error instanceof McpAuthError) {
-      toolUseContext.setAppState(prevState => {
-        const serverName = error.serverName
-        const existingClientIndex = prevState.mcp.clients.findIndex(
-          c => c.name === serverName,
-        )
-        if (existingClientIndex === -1) {
-          return prevState
-        }
-        const existingClient = prevState.mcp.clients[existingClientIndex]
-        // Only update if client was connected (don't overwrite other states)
-        if (!existingClient || existingClient.type !== 'connected') {
-          return prevState
-        }
-        const updatedClients = [...prevState.mcp.clients]
-        updatedClients[existingClientIndex] = {
-          name: serverName,
-          type: 'needs-auth' as const,
-          config: existingClient.config,
-        }
-        return {
-          ...prevState,
-          mcp: {
-            ...prevState.mcp,
-            clients: updatedClients,
-          },
-        }
-      })
-    }
-
-    if (!(error instanceof AbortError)) {
-      const errorMsg = errorMessage(error)
-      logForDebugging(
-        `${tool.name} tool error (${durationMs}ms): ${errorMsg.slice(0, 200)}`,
-      )
-      if (!(error instanceof ShellError)) {
-        logError(error)
-      }
-    }
-    const content = await pageErrorText(formatError(error), getPersistenceThreshold(tool.maxResultSizeChars))
-
-    // Determine if this was a user interrupt
-    const isInterrupt = error instanceof AbortError
-
-    // Run PostToolUseFailure hooks
-    const hookMessages: MessageUpdateLazy<
-      AttachmentMessage | ProgressMessage<HookProgress>
-    >[] = []
-    // The units of the input that ran — a PreToolUse hook may have rewritten one.
-    const failedUnits = hookUnits && (tool.hookUnits?.(callInput) ?? hookUnits)
-    const failureHooks = failedUnits
-      ? runPostToolUseFailureHooksForUnits(
-          toolUseContext,
-          tool,
-          toolUseID,
-          messageId,
-          failedUnits,
-          content,
-          isInterrupt,
-          requestId,
-          mcpServerType,
-          mcpServerBaseUrl,
-        )
-      : runPostToolUseFailureHooks(
-          toolUseContext,
-          tool,
-          toolUseID,
-          messageId,
-          processedInput,
-          content,
-          isInterrupt,
-          requestId,
-          mcpServerType,
-          mcpServerBaseUrl,
-        )
-    for await (const hookResult of failureHooks) {
-      hookMessages.push(hookResult)
-    }
-
-    return [
-      {
-        message: createUserMessage({
-          content: [
-            {
-              type: 'tool_result',
-              content: withRepeatedFailureHint(
-                content,
-                tool.name,
-                input,
-                toolUseContext,
-                isInterrupt,
-              ) +
-                (ownWrites.note === null ? '' : `\n\n${ownWrites.note}`) +
-                (isInterrupt || !adviceNote ? '' : adviceNote),
-              is_error: true,
-              tool_use_id: toolUseID,
-            },
-          ],
-          toolUseResult: `Error: ${content}`,
-          mcpMeta: toolUseContext.agentId
-            ? undefined
-            : error instanceof
-                McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
-              ? error.mcpMeta
-              : undefined,
-          sourceToolAssistantUUID: assistantMessage.uuid,
-          permissionDecision: permissionRecord,
-          refreshedFiles: ownWrites.changed.length > 0 ? [...ownWrites.changed] : undefined,
-        }),
-      },
-      ...hookMessages,
-    ]
+    return await handleToolCallError(error, {
+      tool,
+      toolUseID,
+      input,
+      toolUseContext,
+      assistantMessage,
+      messageId,
+      requestId,
+      mcpServerType,
+      mcpServerBaseUrl,
+      processedInput,
+      callInput,
+      hookUnits,
+      startTime,
+      callCwd,
+      adviceNote,
+      permissionRecord,
+    })
   } finally {
     stopSessionActivity('tool_exec')
     // Clean up this tool call's decision entry

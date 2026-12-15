@@ -106,11 +106,11 @@ const CANDIDATES: Candidate[] = [
     current: [],
     goal: ['src/tools/tools.ts'],
   },
-  // AgentTool: only one cross-importer beyond tools.ts — REPLTool's
-  // primitiveTools (REPL VM exposes Agent for inline calls).
+  // AgentTool: only one cross-importer beyond tools.ts — primitiveTools, the
+  // list the collapsed read/search view classifies against.
   {
     modulePath: 'src/tools/AgentTool/AgentTool',
-    current: ['src/tools/REPLTool/primitiveTools.ts'],
+    current: ['src/agent/tools/primitiveTools.ts'],
     goal: ['src/tools/tools.ts'],
   },
   // Permission-request candidates: PermissionRequest.tsx uses identity-
@@ -130,9 +130,10 @@ const CANDIDATES: Candidate[] = [
   {
     modulePath: 'src/tools/NotebookEditTool/NotebookEditTool',
     current: [
+      'src/agent/tools/primitiveTools.ts',
       'src/agent/ui/agents/ToolSelector.tsx',
       'src/permissions/ui/NotebookEditPermissionRequest/NotebookEditPermissionRequest.tsx',
-      'src/permissions/ui/PermissionRequest.tsx',      'src/tools/REPLTool/primitiveTools.ts',
+      'src/permissions/ui/PermissionRequest.tsx',
     ],
     goal: ['src/tools/tools.ts'],
   },

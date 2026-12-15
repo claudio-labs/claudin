@@ -10,7 +10,7 @@ import {
   nextCronRunMs,
 } from 'src/agent/tasks/cronTasks.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { semanticBoolean } from 'src/shared/data/semanticBoolean.js'
+import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js'
 import { getTeammateContext } from 'src/agent/coordinator/teammateContext.js'
 import {
   buildCronCreatePrompt,

@@ -21,7 +21,7 @@ import {
   getActiveModelBytesPerToken,
   getToolOutputBytesPerToken,
   roughTokenCountEstimation,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 import { getTokenUsage, tokenCountWithEstimation } from 'src/agent/context/tokens.js'
 import { getAutoCompactThreshold, getEffectiveContextWindowSize, isAutoCompactEnabled } from 'src/agent/compact/autoCompact.js'
 import {

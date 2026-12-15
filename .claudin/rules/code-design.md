@@ -23,8 +23,13 @@ In this order, before the first edit:
    `src/agent/compact/stableStubState/`, `src/permissions/filePermissions/`,
    `src/permissions/yoloClassifier/`, `src/permissions/permissionSetup/`,
    `src/tools/PowerShellTool/pathValidation/`, `src/mcp/auth/` and
-   `src/vcs/git/worktree/`, `src/agent/tools/toolResultSummarizer/`). Editing the
-   barrel is almost always wrong.
+   `src/vcs/git/worktree/`, `src/agent/tools/toolResultSummarizer/`,
+   `src/agent/tools/collapseReadSearch/`). Editing the barrel is almost always
+   wrong. Two barrels sit over siblings with other names: `src/tools/Tool.ts`
+   over `toolUseContext.ts`, `toolResult.ts`, `toolContract.ts` and `toolDef.ts`
+   beside it (a directory named Tool there would read as a tool to
+   `moduleBoundaries.test.ts`), and `src/agent/prompts/prompts.ts` over
+   `sections/`.
 
    Four are deliberately NOT pure barrels, and each keeps what it keeps for a
    stated reason — do not "finish" them. `src/permissions/permissions.ts` keeps
@@ -85,7 +90,9 @@ In this order, before the first edit:
   makes a test possible without mocks, and it is how every recent split was done.
 - **No bucket names.** `utils/`, `helpers/`, `services/`, `components/` were
   retired; `src/__tests__/moduleBoundaries.test.ts` fails if one returns at the
-  TOP level of `src/`. Below that the test says nothing, so the judgment is
+  TOP level of `src/`, and if a `utils`/`helpers`/`common`/`misc` FILE sits at a
+  slice's root (the mcp slice's, split in 2026-12, had collected six
+  responsibilities and an import cycle). Deeper than that the test says nothing, so the judgment is
   yours and it is about catch-all *semantics*, not the word: `<slice>/ui/` and
   `<slice>/hooks/` are the documented convention, while an `agent/repl/utils/`
   holding `math.ts` next to `getFocusedInputDialog.ts` was two unrelated things
@@ -94,9 +101,11 @@ In this order, before the first edit:
   slice fits, the answer is a new slice.
 - **`src/shared/` may not grow new imports into a slice.** A primitive that
   reaches up into `providers/` or `platform/` is a misfiled subsystem, and
-  `moduleBoundaries.test.ts` pins the count at 131 as a ceiling that only goes
-  down. `tokenEstimation.ts` (13) and `proc/Shell.ts` (12) are the two worth
-  moving next; their importer counts (44 and 41) are why they were left.
+  `moduleBoundaries.test.ts` pins the count at 97 as a ceiling that only goes
+  down. It was 131 until the 2026-12 slice-ownership round moved seventeen
+  subsystems out of `shared/` to their owners; six of them reached up, 33
+  imports in all, `tokenEstimation.ts` (now `agent/context/`) and
+  `proc/Shell.ts` (now `platform/shell/`) the largest.
 - **Prefer relocation over rewrite when splitting.** Move code unchanged and leave
   the existing test file untouched — an untouched suite passing is the only cheap
   proof that a 3900-line move was behavior-preserving.

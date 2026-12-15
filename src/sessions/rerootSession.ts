@@ -15,7 +15,7 @@ import {
 import { updateHooksConfigSnapshot } from 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
 import { getProjectDir } from 'src/sessions/sessionStoragePortable.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { setCwd } from 'src/shared/proc/Shell.js'
+import { setCwd } from 'src/platform/shell/Shell.js'
 import { getIsGit } from 'src/vcs/git/git.js'
 import { resetGitFileWatcher } from 'src/vcs/git/gitFilesystem.js'
 

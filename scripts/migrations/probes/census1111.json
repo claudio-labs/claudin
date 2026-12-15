@@ -7,7 +7,7 @@
     "src/tools/FileReadTool/batchResult.test.ts",
     "src/tools/GrepTool/GrepTool.test.ts",
     "src/vcs/git/gitStatusDelta.test.ts",
-    "src/shared/fs/glob.walk.test.ts",
+    "src/tools/shared/glob.walk.test.ts",
     "src/sessions/rerootSession.test.ts",
     "src/agent/attachments/attachments.orchestrator.test.ts",
     "src/agent/attachments/injections.test.ts"
@@ -74,13 +74,13 @@
     },
     {
       "name": "glob: .git is listed again",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "    args.push('--glob', '!.git')\n",
       "replace": "\n"
     },
     {
       "name": "glob: a pattern that names .git is pruned anyway",
-      "source": "src/shared/fs/glob.ts",
+      "source": "src/tools/shared/glob.ts",
       "find": "  if (!DOT_GIT_SEGMENT_RE.test(filePattern)) {\n",
       "replace": "  if (true) {\n"
     },

@@ -8,7 +8,6 @@ import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
 import { LIST_MCP_RESOURCES_TOOL_NAME } from 'src/tools/ListMcpResourcesTool/prompt.js'
 import { LIST_AGENTS_TOOL_NAME } from 'src/tools/ListAgentsTool/constants.js'
 import { SEND_MESSAGE_TOOL_NAME } from 'src/tools/SendMessageTool/constants.js'
-import { SLEEP_TOOL_NAME } from 'src/tools/SleepTool/prompt.js'
 import { TASK_CREATE_TOOL_NAME } from 'src/tools/TaskCreateTool/constants.js'
 import { TASK_GET_TOOL_NAME } from 'src/tools/TaskGetTool/constants.js'
 import { TASK_LIST_TOOL_NAME } from 'src/tools/TaskListTool/constants.js'
@@ -56,8 +55,6 @@ const SAFE_YOLO_ALLOWLISTED_TOOLS = new Set([
   TEAM_DELETE_TOOL_NAME,
   SEND_MESSAGE_TOOL_NAME,
   LIST_AGENTS_TOOL_NAME,
-  // Misc safe
-  SLEEP_TOOL_NAME,
   // Internal classifier tool
   YOLO_CLASSIFIER_TOOL_NAME,
 ])

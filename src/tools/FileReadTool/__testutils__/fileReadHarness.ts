@@ -34,7 +34,7 @@ import {
   _resetAllClippedIdsForTesting,
   buildClipStub,
 } from 'src/agent/compact/stableStubState.js'
-import { userWithToolResult } from 'src/tools/FileReadTool/__test-helpers__/contextManagementFixtures.js'
+import { userWithToolResult } from 'src/tools/FileReadTool/__testutils__/contextManagementFixtures.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 
 /** The per-file fixture directory. Each suite gets its own — fixtures are

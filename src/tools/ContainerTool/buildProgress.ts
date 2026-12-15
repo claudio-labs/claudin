@@ -11,7 +11,7 @@
 
 import { TaskOutput } from 'src/agent/tasks/TaskOutput.js'
 import { readFullShellOutput } from 'src/platform/shell/fullOutput.js'
-import { exec, type ExecOptions } from 'src/shared/proc/Shell.js'
+import { exec, type ExecOptions } from 'src/platform/shell/Shell.js'
 import type { ExecResult, ShellCommand } from 'src/shared/proc/ShellCommand.js'
 import { logError } from 'src/shared/log.js'
 import { isAbortError } from 'src/shared/errors.js'

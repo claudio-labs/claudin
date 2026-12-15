@@ -1,0 +1,470 @@
+{
+  "test": [
+    "src/tools/PowerShellTool/readOnlyValidation.cover.test.ts",
+    "src/tools/PowerShellTool/powershellPermissions.cover.test.ts"
+  ],
+  "source": "src/tools/PowerShellTool/readOnlyValidation.ts",
+  "probes": [
+    {
+      "name": "argLeaksValue stops flagging a variable argument",
+      "find": "    if (argTypes[i] !== 'StringConstant' && argTypes[i] !== 'Parameter') {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "argLeaksValue stops reading a colon-bound value's type",
+      "find": "        if (paramChildren.some(c => c.type !== 'StringConstant')) {\n          return true\n",
+      "replace": "        if (false) {\n          return true\n"
+    },
+    {
+      "name": "ipconfig accepts a positional subcommand",
+      "find": "          a => !a.startsWith('/') && !a.startsWith('-'),\n",
+      "replace": "          a => false,\n"
+    },
+    {
+      "name": "hostname accepts a new host name",
+      "find": "        return (element?.args ?? []).some(a => !a.startsWith('-'))\n",
+      "replace": "        return false\n"
+    },
+    {
+      "name": "route accepts any verb",
+      "find": "        return verb?.toLowerCase() !== 'print'\n",
+      "replace": "        return false\n"
+    },
+    {
+      "name": "PATHEXT is no longer stripped",
+      "find": "    lower = lower.replace(WINDOWS_PATHEXT, '')\n",
+      "replace": "    lower = lower\n"
+    },
+    {
+      "name": "PATHEXT is stripped from a path too",
+      "find": "  if (!lower.includes('\\\\') && !lower.includes('/')) {\n",
+      "replace": "  if (true) {\n"
+    },
+    {
+      "name": "New-PSDrive no longer changes the namespace",
+      "find": "    canonical === 'new-psdrive' ||\n",
+      "replace": "    false ||\n"
+    },
+    {
+      "name": "ndr and mount count off Windows",
+      "find": "    (getPlatform() === 'windows' &&\n",
+      "replace": "    (getPlatform() !== 'windows' &&\n"
+    },
+    {
+      "name": "isAllowlistedPipelineTail accepts any allowlisted command",
+      "find": "  if (!PIPELINE_TAIL_CMDLETS.has(canonical)) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "an empty statement becomes provably safe",
+      "find": "  if (stmt.commands.length === 0) return false\n",
+      "replace": "  if (false) return false\n"
+    },
+    {
+      "name": "hasSyncSecurityConcerns misses splatting",
+      "find": "  if (/(?:^|[^\\w.])@\\w+/.test(trimmed)) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "isReadOnlyCommand ignores the stop-parsing token",
+      "find": "    security.hasStopParsing\n  ) {\n",
+      "replace": "    false\n  ) {\n"
+    },
+    {
+      "name": "a cd compound becomes read-only",
+      "find": "    if (hasCd) {\n      return false\n",
+      "replace": "    if (false) {\n      return false\n"
+    },
+    {
+      "name": "a redirection to $null counts as a file write",
+      "find": "        r => !r.isMerging && !isNullRedirectionTarget(r.target),\n",
+      "replace": "        r => !r.isMerging,\n"
+    },
+    {
+      "name": "a path-like pipeline tail passes as safe output",
+      "find": "      if (!cmd || cmd.nameType === 'application') {\n",
+      "replace": "      if (!cmd) {\n"
+    },
+    {
+      "name": "a safe-output tail with arguments skips arg validation",
+      "find": "      if (isSafeOutputCommand(cmd.name) && cmd.args.length === 0) {\n",
+      "replace": "      if (isSafeOutputCommand(cmd.name)) {\n"
+    },
+    {
+      "name": "where.exe loses its bypass",
+      "find": "    if (!SAFE_EXTERNAL_EXES.has(rawFirstToken)) {\n",
+      "replace": "    if (true) {\n"
+    },
+    {
+      "name": "a hashtable argument passes the element-type whitelist",
+      "find": "        if (!/[$(@{[]/.test(cmd.args[i - 1] ?? '')) {\n",
+      "replace": "        if (true) {\n"
+    },
+    {
+      "name": "external commands skip their validators",
+      "find": "    return isExternalCommandSafe(canonical, cmd.args)\n",
+      "replace": "    return true\n"
+    },
+    {
+      "name": "allowAllFlags stops skipping the flag check",
+      "find": "  if (config.allowAllFlags) {\n    return true\n",
+      "replace": "  if (false) {\n    return true\n"
+    },
+    {
+      "name": "common parameters are checked against safeFlags",
+      "find": "      if (isCmdlet && COMMON_PARAMETERS.has(paramLower)) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "an unknown cmdlet flag passes",
+      "find": "      if (!isSafe) {\n        return false\n",
+      "replace": "      if (false) {\n        return false\n"
+    },
+    {
+      "name": "an en-dash parameter is compared raw",
+      "find": "      let paramName = isCmdlet ? '-' + arg.slice(1) : arg\n",
+      "replace": "      let paramName = arg\n"
+    },
+    {
+      "name": "attached -c / -C git flags pass",
+      "find": "        (shortFlag === '-C' || arg[shortFlag.length] !== '-')\n",
+      "replace": "        false\n"
+    },
+    {
+      "name": "dangerous git global flags pass",
+      "find": "    if (DANGEROUS_GIT_GLOBAL_FLAGS.has(flagName)) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "a value-taking git global flag no longer skips its value",
+      "find": "      idx += 2\n",
+      "replace": "      idx += 1\n"
+    },
+    {
+      "name": "git ls-remote accepts a URL",
+      "find": "  if (first === 'ls-remote') {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "git skips its per-subcommand callback",
+      "find": "    config.additionalCommandIsDangerousCallback('', flagArgs)\n  ) {\n    return false\n  }\n  return validateFlags(flagArgs, 0, config, { commandName: 'git' })\n",
+      "replace": "    false\n  ) {\n    return false\n  }\n  return validateFlags(flagArgs, 0, config, { commandName: 'git' })\n"
+    },
+    {
+      "name": "an unknown gh subcommand passes",
+      "find": "  if (!config) {\n    return false\n  }\n\n  const flagArgs = args.slice(subcommandTokens)\n",
+      "replace": "  if (!config) {\n    return true\n  }\n\n  const flagArgs = args.slice(subcommandTokens)\n"
+    },
+    {
+      "name": "docker accepts a $ argument",
+      "find": "  // applicable here: this function receives string[] (post-stringify), not\n  // ParsedCommandElement; the isAllowlistedCommand caller applies the\n  // elementTypes gate one layer up.\n  for (const arg of args) {\n    if (arg.includes('$')) {\n",
+      "replace": "  // applicable here: this function receives string[] (post-stringify), not\n  // ParsedCommandElement; the isAllowlistedCommand caller applies the\n  // elementTypes gate one layer up.\n  for (const arg of args) {\n    if (false) {\n"
+    },
+    {
+      "name": "an unknown docker subcommand passes",
+      "find": "    DOCKER_READ_ONLY_COMMANDS[oneWordKey]\n  if (!config) {\n    return false\n",
+      "replace": "    DOCKER_READ_ONLY_COMMANDS[oneWordKey]\n  if (!config) {\n    return true\n"
+    },
+    {
+      "name": "dotnet accepts any argument",
+      "find": "    if (!DOTNET_READ_ONLY_FLAGS.has(arg.toLowerCase())) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "a glob command is offered as an exact rule",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (command.includes('\\n') || command.includes('*')) {\n",
+      "replace": "  if (command.includes('\\n')) {\n"
+    },
+    {
+      "name": "an allow rule's module prefix is stripped",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    if (behavior === 'allow') {\n      return name\n",
+      "replace": "    if (false) {\n      return name\n"
+    },
+    {
+      "name": "a tab separator is no longer normalized",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  const rest = command.slice(rawCmdName.length).replace(/^\\s+/, ' ')\n",
+      "replace": "  const rest = command.slice(rawCmdName.length)\n"
+    },
+    {
+      "name": "a prefix rule matches without a word boundary",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "                return strStartsWith(cmd, rule.prefix + ' ')\n",
+      "replace": "                return strStartsWith(cmd, rule.prefix)\n"
+    },
+    {
+      "name": "a wildcard rule matches in exact mode",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "            if (matchMode === 'exact') {\n              return false\n            }\n",
+      "replace": "            if (false) {\n              return false\n            }\n"
+    },
+    {
+      "name": "an exact rule written with an alias no longer matches the cmdlet",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "          if (strEquals(ruleRest, inputRest)) {\n",
+      "replace": "          if (false) {\n"
+    },
+    {
+      "name": "a prefix rule written with an alias no longer matches in exact mode",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "            if (strEquals(canonicalPrefix, canonicalCommand)) {\n",
+      "replace": "            if (false) {\n"
+    },
+    {
+      "name": "a prefix rule written with an alias no longer matches longer commands",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "              strStartsWith(canonicalCommand, canonicalPrefix + ' ')\n",
+      "replace": "              false\n"
+    },
+    {
+      "name": "a wildcard rule written with an alias no longer matches the cmdlet",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "          if (matchWildcardPattern(canonicalPattern, canonicalCommand, true)) {\n",
+      "replace": "          if (false) {\n"
+    },
+    {
+      "name": "an exact allow no longer beats a prefix allow",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (exactMatchResult.behavior === 'allow') {\n    return exactMatchResult\n  }\n",
+      "replace": "  if (false) {\n    return exactMatchResult\n  }\n"
+    },
+    {
+      "name": "an empty command is parsed instead of allowed",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (!command) {\n    return {\n      behavior: 'allow',\n",
+      "replace": "  if (false) {\n    return {\n      behavior: 'allow',\n"
+    },
+    {
+      "name": "a prefix ask rule is dropped before the parse",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (matchingAskRules[0] !== undefined) {\n    preParseAskDecision = {\n",
+      "replace": "  if (false) {\n    preParseAskDecision = {\n"
+    },
+    {
+      "name": "a raw UNC path no longer asks first",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (preParseAskDecision === null && containsVulnerableUncPath(command)) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "a path-like name keeps its exact allow on a failed parse",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    classifyCommandName(command.split(/\\s+/)[0] ?? '') !== 'application'\n",
+      "replace": "    true\n"
+    },
+    {
+      "name": "backticks survive in the parse-failed fragments",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    .replace(/`[\\r\\n]+\\s*/g, '')\n      .replace(/`/g, '')\n",
+      "replace": "    .replace(/`[\\r\\n]+\\s*/g, '')\n"
+    },
+    {
+      "name": "assignment prefixes are no longer stripped from fragments",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    while ((m = normalized.match(PS_ASSIGN_PREFIX_RE))) {\n",
+      "replace": "    while ((m = null)) {\n"
+    },
+    {
+      "name": "the dot-source operator is no longer stripped from fragments",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      normalized = normalized.replace(/^[&.]\\s+/, '') // & cmd, . cmd (dot-source)\n",
+      "replace": "\n"
+    },
+    {
+      "name": "quotes are no longer stripped from a fragment's first token",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      const firstTok = rawFirst.replace(/^['\"]|['\"]$/g, '')\n",
+      "replace": "      const firstTok = rawFirst\n"
+    },
+    {
+      "name": "removing / is no longer denied on a failed parse",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "          if (isDangerousRemovalRawPath(arg)) {\n",
+      "replace": "          if (false) {\n"
+    },
+    {
+      "name": "fragment deny rules are ignored",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      if (fragDenyRules[0] !== undefined) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "the security check no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (safetyResult.behavior !== 'passthrough') {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "a using statement no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (parsed.hasUsingStatements) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "a #Requires directive no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (parsed.hasScriptRequirements) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "env: is no longer a provider path",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    /^(?:[\\w.]+\\\\)?(env|hklm|hkcu|function|alias|variable|cert|wsman|registry)::?/i\n",
+      "replace": "    /^(?:[\\w.]+\\\\)?(hklm|hkcu|function|alias|variable|cert|wsman|registry)::?/i\n"
+    },
+    {
+      "name": "a colon-bound provider path is read whole",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "        s = s.substring(colonIdx + 1)\n",
+      "replace": "        s = s\n"
+    },
+    {
+      "name": "nested commands skip the provider scan",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    if (statement.nestedCommands) {\n      for (const cmd of statement.nestedCommands) {\n        for (const arg of cmd.args) {\n",
+      "replace": "    if (false) {\n      for (const cmd of statement.nestedCommands) {\n        for (const arg of cmd.args) {\n"
+    },
+    {
+      "name": "a sub-command's canonical form is not checked against rules",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    if (matchedDenyRule === undefined && canonicalSubCmd !== null) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "cd with git no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (hasCdSubCommand && hasGitSubCommand) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "git in a bare-repo-looking cwd no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (hasGitSubCommand && isCurrentDirectoryBareGitRepo()) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "New-Item is no longer a git-internal writer",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "const GIT_SAFETY_WRITE_CMDLETS = new Set([\n  'new-item',\n",
+      "replace": "const GIT_SAFETY_WRITE_CMDLETS = new Set([\n  'new-item-x',\n"
+    },
+    {
+      "name": "an ArrayLiteral path list is not split",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "            .flatMap(a => a.split(','))\n            .some(a => isGitInternalPathPS(a))\n",
+      "replace": "            .some(a => isGitInternalPathPS(a))\n"
+    },
+    {
+      "name": "a piped git-internal path is not checked",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "            if (isGitInternalPathPS(c.text)) return true\n",
+      "replace": "            if (false) return true\n"
+    },
+    {
+      "name": "a write cmdlet without a git-internal target counts as one",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "            if (isGitInternalPathPS(c.text)) return true\n          }\n        }\n        return false\n",
+      "replace": "            if (isGitInternalPathPS(c.text)) return true\n          }\n        }\n        return true\n"
+    },
+    {
+      "name": "an archive extraction before git no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    if (hasArchiveExtractor) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "a .git/ write no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    if (found) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "path constraints are ignored",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (pathResult.behavior !== 'passthrough') {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "an exact allow covers a path-like sub-command",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "        sc.element.nameType !== 'application' &&\n",
+      "replace": "        true &&\n"
+    },
+    {
+      "name": "an exact allow covers a leaking argument",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "        !argLeaksValue(sc.text, sc.element),\n",
+      "replace": "        true,\n"
+    },
+    {
+      "name": "the read-only allowlist no longer allows",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (isReadOnlyCommand(command, parsed)) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "a file redirection no longer asks",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (fileRedirections.length > 0) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "acceptEdits no longer allows the whole command",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "  if (modeResult.behavior !== 'passthrough') {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "a zero-arg Out-Null needs approval",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    if (isSafeOutput) {\n      return false\n    }\n",
+      "replace": "    if (false) {\n      return false\n    }\n"
+    },
+    {
+      "name": "dropping the cwd shortcut changes no decision",
+      "comment": "Control since the -UseTransaction fix: the shortcut now takes only what the read-only allowlist accepts, and a lone such Set-Location is allowed earlier as read-only while a compound with one asks on the cd, so no suite can see it. It was red only through the bug.",
+      "expect": "green",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      if (target && resolve(getCwd(), target) === getCwd()) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "the cwd shortcut ignores the read-only allowlist",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      element.args.length > 0 &&\n      isAllowlistedCommand(element, element.text)\n",
+      "replace": "      element.args.length > 0\n"
+    },
+    {
+      "name": "an allow rule covers a leaking argument",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      if (argLeaksValue(subCmd, element)) {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "an allow rule applies inside a symlink compound",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      element.nameType !== 'application' &&\n      !hasSymlinkCreate\n",
+      "replace": "      element.nameType !== 'application' &&\n      true\n"
+    },
+    {
+      "name": "allowlisted sub-commands need approval",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      isAllowlistedCommand(element, subCmd)\n",
+      "replace": "      false\n"
+    },
+    {
+      "name": "acceptEdits no longer allows single sub-commands",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      if (subModeResult.behavior === 'allow') {\n",
+      "replace": "      if (false) {\n"
+    },
+    {
+      "name": "a statement with nothing left to approve is not offered",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "    if (!isProvablySafeStatement(stmt) && !statementsSeenInLoop.has(stmt)) {\n",
+      "replace": "    if (false) {\n"
+    }
+  ]
+}

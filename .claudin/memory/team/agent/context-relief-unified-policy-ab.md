@@ -21,8 +21,7 @@ tool choice, not information loss.
 lookup tool inside the phase (the bench's `edit-turn lookups`), not one tool.
 On a native 1M window 30 turns never reach a trigger — pass `--window` or the
 two arms are indistinguishable. Full measurements and the cost model:
-`docs/tech/cache/context-relief-policy.md`. Related: [[clip-pin-cache-ab-2026-07-25]],
-[[token-bench-measurement-traps]].
+`docs/tech/cache/context-relief-policy.md`. Related: [[token-bench-measurement-traps]].
 
 A/B (`scripts/bench/ab/context-relief-ab.ts`, Sonnet 5, 30 turns = 10 Grep →
 10 full Reads → 10 Edits in those files, `--window=140000`, 3 reps, betas off
@@ -45,8 +44,8 @@ single-result. The four multi-result clips (93/168/156/16 results) were the
 session's four full-prefix rewrites (2.53M of 3.80M cache-write tokens).
 `applyStubs.ts` touches `tool_result` only; server-side `clear_tool_inputs`
 is inert because `CLAUDIN_DISABLE_EXPERIMENTAL_BETAS` defaults to true. The
-band formula (B* ≈ 60k) was derived for 200k windows. Numbers and levers in
-[[weekly-token-census-2026-09-20]].
+band formula (B* ≈ 60k) was derived for 200k windows. The 09-14..20 census priced
+cache reads above 300k at $355 a week (above 200k: $580), 96% of it in 8 sessions.
 
 A recurring question from the user: "does 60k mean everything is cut to
 60k?" No — `reliefBandTokens` (60k, clamped to 30% of the trigger) is how far

@@ -54,7 +54,7 @@ import {
   markSessionDisconnected,
 } from 'src/mcp/sessionDisconnects.js'
 import { applyServerUpdate, type McpServerUpdate } from 'src/mcp/serverUpdate.js'
-import { excludeStalePluginClients } from 'src/mcp/utils.js'
+import { excludeStalePluginClients } from 'src/mcp/serverUpdate.js'
 
 // Constants for reconnection with exponential backoff
 const MAX_RECONNECT_ATTEMPTS = 5

@@ -12,9 +12,10 @@
  *  - `createOpenAIShimClient` — factory; the only export consumed
  *    outside this module (see `client.ts:189` dynamic import).
  *
- * `_doOpenAIRequest` is intentionally kept as a single ~570-line block:
- * future decomposition into `bodyBuilder` + `requestRunner` is tracked
- * as a follow-up PR (see plan §"Decomposição interna").
+ * `_doOpenAIRequest` builds the body in `chatRequestBody.ts` and the
+ * endpoint in `chatUrl.ts`; the auth headers and the send/retry loop stay
+ * here, because the loop closes over a dozen per-request `let`s. A
+ * non-streaming reply is converted by `nonStreamingConvert.ts`.
  */
 
 import { APIError } from '@anthropic-ai/sdk'
@@ -28,7 +29,6 @@ import { resolveGeminiCredential } from 'src/providers/oauth/geminiAuth.js'
 import { hydrateGithubModelsTokenFromSecureStorage } from 'src/providers/oauth/githubModelsCredentials.js'
 import { getAPIProvider } from 'src/providers/model/providers.js'
 import {
-  modelUsesKimiEffort,
   resolveAppliedEffort,
   type EffortValue,
 } from 'src/providers/effort/effort.js'
@@ -38,13 +38,8 @@ import { stableStringify } from 'src/shared/data/stableStringify.js'
 import {
   roughTokenCountEstimation,
   roughTokenCountEstimationForContent,
-} from 'src/shared/tokenEstimation.js'
-import {
-  applyStableInputStubs,
-  applyStableStubs,
-} from 'src/agent/compact/stableStubState.js'
+} from 'src/agent/context/tokenEstimation.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
-import { buildAnthropicUsageFromRawUsage } from 'src/providers/cache/cacheMetrics.js'
 import {
   codexStreamToAnthropic,
   collectCodexCompletedResponse,
@@ -81,7 +76,6 @@ import {
 import {
   getGithubEndpointType,
   getLocalProviderRetryBaseUrls,
-  isLocalProviderUrl,
   isXaiOAuthBaseUrl,
   resolveProviderRequest,
   resolveRuntimeCodexCredentials,
@@ -90,15 +84,12 @@ import {
 } from 'src/providers/presets/providerConfig.js'
 import {
   clampEffortToValues,
-  reasoningEffortWireFor,
   resolveShimEffortValues,
 } from 'src/providers/model/reasoningCatalog.js'
 import {
   dropHeadersInPlace,
   resolveOAuthProviderAuth,
 } from 'src/providers/shims/openaiShim/oauthProviderAuth.js'
-import { stripThinkTags } from 'src/providers/shims/thinkTagSanitizer.js'
-import { normalizeToolArguments } from 'src/providers/shims/toolArgumentNormalization.js'
 import { getClaudinUserAgent } from 'src/providers/transport/userAgent.js'
 import { buildCopilotDynamicHeaders } from 'src/providers/oauth/copilotHeaders.js'
 import {
@@ -109,20 +100,14 @@ import {
 } from 'src/providers/shims/openaiShim/constants.js'
 import { filterAnthropicHeaders, formatRetryAfterHint } from 'src/providers/shims/openaiShim/headers.js'
 import { makeMessageId, sleepMs } from 'src/providers/shims/openaiShim/helpers.js'
-import { convertMessages, convertSystemPrompt } from 'src/providers/shims/openaiShim/messageConverter.js'
+import { convertSystemPrompt } from 'src/providers/shims/openaiShim/messageConverter.js'
 import {
   isAzureOpenAIUrl,
-  isDeepSeekBaseUrl,
   isGeminiMode,
   isGithubModelsMode,
-  isGlmCompatibleBaseUrl,
-  isMistralMode,
-  isMoonshotCompatibleBaseUrl,
   isOfficialOpenAIUrl,
   isOpencodeZenBaseUrl,
-  normalizeDeepSeekReasoningEffort,
 } from 'src/providers/shims/openaiShim/providerModes.js'
-import { extractReasoningMessage } from 'src/providers/shims/openaiShim/reasoningNormalizer.js'
 import { openaiStreamToAnthropic, OpenAIShimStream } from 'src/providers/shims/openaiShim/streamParser.js'
 import {
   localModelServerDispatcher,
@@ -135,16 +120,11 @@ import {
   refreshOllamaLoadedContext,
 } from 'src/providers/model/ollamaModelInfo.js'
 import { getSessionId } from 'src/platform/bootstrap/state.js'
-
-// An Anthropic model by name, however a gateway spells it: `claude-…`,
-// `anthropic/…`, a Bedrock region prefix (`us.anthropic.claude-…`) or a bare
-// family alias (`sonnet-4-6`).
-const ANTHROPIC_MODEL_RE = /(?:^|[/.:])(?:claude|anthropic)\b|(?:^|[/.:])(?:sonnet|opus|haiku)-\d/i
-
-import { convertTools } from 'src/providers/shims/openaiShim/toolConverter.js'
-import { isHy3Model, recoverXmlToolCallsFromText } from 'src/providers/shims/openaiShim/xmlToolCallParser.js'
 import type { SecretValueSource } from 'src/providers/shims/openaiShim/types.js'
 import { redactUrlForDiagnostics } from 'src/providers/shims/openaiShim/urlRedaction.js'
+import { buildChatRequestBody } from 'src/providers/shims/openaiShim/chatRequestBody.js'
+import { buildChatCompletionsUrl } from 'src/providers/shims/openaiShim/chatUrl.js'
+import { convertNonStreamingResponse } from 'src/providers/shims/openaiShim/nonStreamingConvert.js'
 
 // The rough token count of each request body the shim sent, keyed by its
 // response: the fallback usage for a server that reports none counts what
@@ -302,14 +282,14 @@ class OpenAIShimMessages {
               request.resolvedModel,
             )
           }
-          return self._convertNonStreamingResponse(parsed, request.resolvedModel, toolNames, { kvCache: isOllama })
+          return convertNonStreamingResponse(parsed, request.resolvedModel, toolNames, { kvCache: isOllama })
         }
       }
 
       const contentType = response.headers.get('content-type') ?? ''
       if (contentType.includes('application/json')) {
         const data = await response.json()
-        return self._convertNonStreamingResponse(data, request.resolvedModel, toolNames, { kvCache: isOllama })
+        return convertNonStreamingResponse(data, request.resolvedModel, toolNames, { kvCache: isOllama })
       }
 
       const textBody = await response.text().catch(() => '')
@@ -492,205 +472,7 @@ class OpenAIShimMessages {
     params: ShimCreateParams,
     options?: { signal?: AbortSignal; headers?: Record<string, string> },
   ): Promise<Response> {
-    // applyStableStubs runs at the API boundary so the stable bytes are
-    // what goes on the wire. No ensureToolResultPairing analogue exists
-    // here — convertMessages handles orphan tool_results downstream.
-    const compressedMessages = applyStableInputStubs(
-      applyStableStubs(
-        params.messages as Array<{
-          role: string
-          message?: { role?: string; content?: unknown }
-          content?: unknown
-        }>,
-      ),
-    )
-    const openaiMessages = convertMessages(compressedMessages, params.system, {
-      // Moonshot/Kimi Code requires every assistant tool-call message to carry
-      // reasoning_content when its thinking feature is active. DeepSeek does
-      // the same for tool-call turns in thinking mode. Echo it back from the
-      // thinking block we captured on the inbound response.
-      preserveReasoningContent:
-        isMoonshotCompatibleBaseUrl(request.baseUrl) ||
-        isDeepSeekBaseUrl(request.baseUrl) ||
-        isGlmCompatibleBaseUrl(request.baseUrl),
-    })
-
-    const body: Record<string, unknown> = {
-      model: request.resolvedModel,
-      messages: openaiMessages,
-      stream: params.stream ?? false,
-      store: false,
-      // Official OpenAI only: a session-stable prompt_cache_key improves
-      // cache routing (~8.5% hit-rate per OpenAI's own benchmarks) and 24h
-      // retention keeps the prefix warm across pauses — caching has no
-      // write surcharge and cached input is up to 90% off, so warmer is
-      // strictly cheaper. Third-party OpenAI-compatible backends (Azure,
-      // routers, local) may reject unknown params, so gate hard.
-      ...(isOfficialOpenAIUrl(request.baseUrl) && {
-        prompt_cache_key: getSessionId(),
-        prompt_cache_retention: '24h',
-      }),
-    }
-    // Convert max_tokens to max_completion_tokens for OpenAI API compatibility.
-    // Azure OpenAI requires max_completion_tokens and does not accept max_tokens.
-    // Ensure max_tokens is a valid positive number before using it.
-    const maxTokensValue = typeof params.max_tokens === 'number' && params.max_tokens > 0
-      ? params.max_tokens
-      : undefined
-    const maxCompletionTokensValue = typeof (params as Record<string, unknown>).max_completion_tokens === 'number'
-      ? (params as Record<string, unknown>).max_completion_tokens as number
-      : undefined
-
-    if (maxTokensValue !== undefined) {
-      body.max_completion_tokens = maxTokensValue
-    } else if (maxCompletionTokensValue !== undefined) {
-      body.max_completion_tokens = maxCompletionTokensValue
-    }
-
-    // Ollama is local but reports usage — with its KV cache in cached_tokens —
-    // so it is asked; other local servers keep #13's strict-parser caution.
-    const isOllama = isOllamaBaseUrl(request.baseUrl)
-    const ollamaInfo = isOllama ? getCachedOllamaModelInfo(request.resolvedModel) : undefined
-    if (params.stream && (!isLocalProviderUrl(request.baseUrl) || isOllama)) {
-      body.stream_options = { include_usage: true }
-    }
-
-    const isGithub = isGithubModelsMode()
-    const isMistral = isMistralMode()
-    const isLocal = isLocalProviderUrl(request.baseUrl)
-
-    const githubEndpointType = getGithubEndpointType(request.baseUrl)
-    const isGithubCopilot = isGithub && githubEndpointType === 'copilot'
-    const isGithubModels = isGithub && (githubEndpointType === 'models' || githubEndpointType === 'custom')
-
-    const isMoonshot = isMoonshotCompatibleBaseUrl(request.baseUrl)
-    const isDeepSeek = isDeepSeekBaseUrl(request.baseUrl)
-
-    const isGlm = isGlmCompatibleBaseUrl(request.baseUrl)
-
-    if ((isGithub || isMistral || isLocal || isMoonshot || isDeepSeek || isGlm) && body.max_completion_tokens !== undefined) {
-      body.max_tokens = body.max_completion_tokens
-      delete body.max_completion_tokens
-    }
-
-    // mistral and gemini don't recognize body.store — Gemini returns 400
-    // "Invalid JSON payload received. Unknown name 'store': Cannot find field."
-    // Moonshot direct API, Kimi Code's OpenAI-compatible coding endpoint,
-    // and DeepSeek have not published support for the parameter either;
-    // strip it preemptively to avoid the same class of error on strict-parse
-    // providers. An Anthropic model rejects it on any route: a LiteLLM-style
-    // gateway forwards it and the upstream answers 400.
-    if (isMistral || isGeminiMode() || isMoonshot || isDeepSeek || isGlm || ANTHROPIC_MODEL_RE.test(request.resolvedModel)) {
-      delete body.store
-    }
-
-    if (params.temperature !== undefined) body.temperature = params.temperature
-    if (params.top_p !== undefined) body.top_p = params.top_p
-    // Ollama's /v1 replaces a missing temperature/top_p with 1.0, over the
-    // Modelfile. Send the Modelfile's; Claudin's own default of 1 yields too.
-    if (ollamaInfo?.temperature !== undefined && (params.temperature === undefined || params.temperature === 1)) {
-      body.temperature = ollamaInfo.temperature
-    }
-    if (ollamaInfo?.topP !== undefined && params.top_p === undefined) {
-      body.top_p = ollamaInfo.topP
-    }
-
-    if (isDeepSeek) {
-      const requestedThinkingType = (params.thinking as { type?: string } | undefined)?.type
-      const deepSeekThinkingType =
-        requestedThinkingType === 'disabled'
-          ? 'disabled'
-          : requestedThinkingType === 'enabled' || requestedThinkingType === 'adaptive'
-            ? 'enabled'
-            : undefined
-
-      if (deepSeekThinkingType) {
-        body.thinking = { type: deepSeekThinkingType }
-      }
-
-      if (deepSeekThinkingType === 'enabled') {
-        const effort = request.reasoning?.effort
-        if (effort) {
-          body.reasoning_effort = normalizeDeepSeekReasoningEffort(effort)
-        }
-      }
-    }
-
-    if (isMoonshot) {
-      // Kimi Code K3 uses OpenAI Chat Completions but its own thinking-effort
-      // field instead of reasoning_effort. Captured from the official CLI.
-      const effort = request.reasoning?.effort
-      if (effort && modelUsesKimiEffort(request.resolvedModel)) {
-        body.thinking = {
-          type: 'enabled',
-          effort,
-          keep: 'all',
-        }
-      }
-    }
-
-    // Every other OpenAI-compatible endpoint. The levels come from the same
-    // resolver `modelSupportsEffort` asks, so the picker cannot offer a level
-    // this request would drop — the defect that let a gateway model advertise
-    // "Xhigh effort" while the body carried no effort field at all. An endpoint
-    // the catalog does not know returns undefined here and nothing is written;
-    // DeepSeek and Moonshot are excluded by the resolver itself, so their
-    // branches above stay the only writers for those hosts.
-    const shimEffortValues = resolveShimEffortValues(
-      request.baseUrl,
-      request.resolvedModel,
-    )
-    if (shimEffortValues) {
-      const effort = request.reasoning?.effort
-      // Clamped, not passed through: a session effort carried over from another
-      // model can be a level this one rejects (`medium` on a glm-5.3-flash,
-      // which takes low/high/max and 400s on anything else).
-      const clamped = effort ? clampEffortToValues(effort, shimEffortValues) : undefined
-      if (clamped) {
-        if (reasoningEffortWireFor(request.baseUrl) === 'reasoning.effort') {
-          body.reasoning = { effort: clamped }
-        } else {
-          body.reasoning_effort = clamped
-        }
-      }
-    }
-
-    // Thinking off — the /config toggle, or a side query (title, summary)
-    // that asks for none — reaches an Ollama thinking model as "none", which
-    // Ollama maps to think=false. With thinking on, the server's default
-    // (thinking) or the level above stands.
-    if (ollamaInfo?.thinking && (params.thinking as { type?: string } | undefined)?.type === 'disabled') {
-      body.reasoning_effort = 'none'
-    }
-
-    if (params.tools && params.tools.length > 0) {
-      const converted = convertTools(
-        params.tools as Array<{
-          name: string
-          description?: string
-          input_schema?: Record<string, unknown>
-          type?: string
-        }>,
-      )
-      if (converted.length > 0) {
-        body.tools = converted
-        if (params.tool_choice) {
-          const tc = params.tool_choice as { type?: string; name?: string }
-          if (tc.type === 'auto') {
-            body.tool_choice = 'auto'
-          } else if (tc.type === 'tool' && tc.name) {
-            body.tool_choice = {
-              type: 'function',
-              function: { name: tc.name },
-            }
-          } else if (tc.type === 'any') {
-            body.tool_choice = 'required'
-          } else if (tc.type === 'none') {
-            body.tool_choice = 'none'
-          }
-        }
-      }
-    }
+    const { body, isGithub, isLocal, isGithubCopilot, isGithubModels } = buildChatRequestBody(request, params)
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -807,36 +589,12 @@ class OpenAIShimMessages {
       headers['x-opencode-session'] = getSessionId()
     }
 
-    const buildChatCompletionsUrl = (baseUrl: string): string => {
-      // Azure Cognitive Services / Azure OpenAI require a deployment-specific
-      // path and an api-version query parameter.
-      if (isAzure) {
-        const apiVersion = process.env.AZURE_OPENAI_API_VERSION ?? '2024-12-01-preview'
-        const deployment = request.resolvedModel ?? profileForKey?.model ?? 'gpt-4o'
-
-        // If base URL already contains /deployments/, use it as-is with api-version.
-        if (/\/deployments\//i.test(baseUrl)) {
-          const normalizedBase = baseUrl.replace(/\/+$/, '')
-          return `${normalizedBase}/chat/completions?api-version=${apiVersion}`
-        }
-
-        // Strip trailing /v1 or /openai/v1 if present, then build Azure path.
-        const normalizedBase = baseUrl
-          .replace(/\/(openai\/)?v1\/?$/, '')
-          .replace(/\/+$/, '')
-
-        return `${normalizedBase}/openai/deployments/${deployment}/chat/completions?api-version=${apiVersion}`
-      }
-
-      return `${baseUrl}/chat/completions`
-    }
-
     const localRetryBaseUrls = isLocal
       ? getLocalProviderRetryBaseUrls(request.baseUrl)
       : []
 
     let activeBaseUrl = isGemini ? geminiCompatBaseUrl(request.baseUrl) : request.baseUrl
-    let chatCompletionsUrl = buildChatCompletionsUrl(activeBaseUrl)
+    let chatCompletionsUrl = buildChatCompletionsUrl(activeBaseUrl, { isAzure, request, profileForKey })
     const attemptedLocalBaseUrls = new Set<string>([activeBaseUrl])
     let didRetryWithoutTools = false
 
@@ -851,7 +609,7 @@ class OpenAIShimMessages {
         const previousUrl = chatCompletionsUrl
         attemptedLocalBaseUrls.add(candidateBaseUrl)
         activeBaseUrl = candidateBaseUrl
-        chatCompletionsUrl = buildChatCompletionsUrl(activeBaseUrl)
+        chatCompletionsUrl = buildChatCompletionsUrl(activeBaseUrl, { isAzure, request, profileForKey })
 
         logForDebugging(
           `[OpenAIShim] self-heal retry reason=${reason} method=POST from=${redactUrlForDiagnostics(previousUrl)} to=${redactUrlForDiagnostics(chatCompletionsUrl)} model=${request.resolvedModel}`,
@@ -1214,162 +972,6 @@ class OpenAIShimMessages {
       500, undefined, 'OpenAI shim: request loop exited unexpectedly',
       new Headers(),
     )
-  }
-
-  private _convertNonStreamingResponse(
-    data: {
-      id?: string
-      model?: string
-      choices?: Array<{
-        message?: {
-          role?: string
-          content?:
-            | string
-            | null
-            | Array<{ type?: string; text?: string }>
-          reasoning_content?: string | null
-          // Aliases used by other OpenAI-compat providers (OpenRouter, etc.).
-          reasoning?: string | null
-          reasoning_text?: string | null
-          tool_calls?: Array<{
-            id: string
-            function: { name: string; arguments: string }
-            extra_content?: Record<string, unknown>
-          }>
-        }
-        finish_reason?: string
-      }>
-      usage?: {
-        prompt_tokens?: number
-        completion_tokens?: number
-        prompt_tokens_details?: {
-          cached_tokens?: number
-        }
-      }
-    },
-    model: string,
-    toolNames?: Set<string>,
-    opts: { kvCache?: boolean } = {},
-  ) {
-    const choice = data.choices?.[0]
-    const content: Array<Record<string, unknown>> = []
-    // Set when XML-embedded tool calls are recovered from the message text, so
-    // the stop reason is rewritten to tool_use below.
-    let recoveredXmlToolUse = false
-
-    // Some reasoning models (e.g. GLM-5) put their chain-of-thought in a
-    // reasoning field while content stays null. Different providers use
-    // different aliases (`reasoning_content`, `reasoning`, `reasoning_text`,
-    // `thinking`) — normalize via extractReasoningMessage. Preserve it as a
-    // thinking block; do not surface it as visible assistant text.
-    const reasoningText = extractReasoningMessage(
-      (choice?.message ?? {}) as Record<string, unknown>,
-    )
-    if (reasoningText) {
-      content.push({ type: 'thinking', thinking: reasoningText })
-    }
-    const rawContent =
-      choice?.message?.content !== '' && choice?.message?.content != null
-        ? choice?.message?.content
-        : null
-    if (typeof rawContent === 'string' && rawContent) {
-      // Recover XML-embedded tool calls (GLM/Qwen/Hermes/HY3 emit `<tool_call>…`
-      // as text instead of structured tool_calls). Gated by the request tool set
-      // and the kill-switch; unknown names / no parse fall through to plain text.
-      const xmlEnabled =
-        !!toolNames &&
-        toolNames.size > 0 &&
-        !isEnvTruthy(process.env.CLAUDIN_DISABLE_XML_TOOL_CALLS)
-      const recovered = xmlEnabled
-        ? recoverXmlToolCallsFromText(rawContent, {
-          allowHy3: isHy3Model(model),
-          toolNames,
-        })
-        : null
-      if (recovered) {
-        if (recovered.visibleText) {
-          content.push({ type: 'text', text: recovered.visibleText })
-        }
-        for (const tc of recovered.calls) {
-          content.push({
-            type: 'tool_use',
-            id: tc.id,
-            name: tc.name,
-            input: normalizeToolArguments(tc.name, JSON.stringify(tc.arguments)),
-          })
-        }
-        recoveredXmlToolUse = true
-      } else {
-        content.push({
-          type: 'text',
-          text: stripThinkTags(rawContent),
-        })
-      }
-    } else if (Array.isArray(rawContent) && rawContent.length > 0) {
-      const parts: string[] = []
-      for (const part of rawContent) {
-        if (
-          part &&
-          typeof part === 'object' &&
-          part.type === 'text' &&
-          typeof part.text === 'string'
-        ) {
-          parts.push(part.text)
-        }
-      }
-      const joined = parts.join('\n')
-      if (joined) {
-        content.push({
-          type: 'text',
-          text: stripThinkTags(joined),
-        })
-      }
-    }
-
-    if (choice?.message?.tool_calls) {
-      for (const tc of choice.message.tool_calls) {
-        const input = normalizeToolArguments(tc.function.name, tc.function.arguments)
-        content.push({
-          type: 'tool_use',
-          id: tc.id,
-          name: tc.function.name,
-          input,
-          ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
-          // Extract Gemini signature from extra_content
-          ...((tc.extra_content?.google as any)?.thought_signature
-            ? { signature: (tc.extra_content?.google as any).thought_signature }
-            : {}),
-        })
-      }
-    }
-
-    const stopReason =
-      recoveredXmlToolUse || choice?.finish_reason === 'tool_calls'
-        ? 'tool_use'
-        : choice?.finish_reason === 'length'
-          ? 'max_tokens'
-          : 'end_turn'
-
-    if (choice?.finish_reason === 'content_filter' || choice?.finish_reason === 'safety') {
-      content.push({
-        type: 'text',
-        text: '\n\n[Content blocked by provider safety filter]',
-      })
-    }
-
-    return {
-      id: data.id ?? makeMessageId(),
-      type: 'message',
-      role: 'assistant',
-      content,
-      model: data.model ?? model,
-      stop_reason: stopReason,
-      stop_sequence: null,
-      usage: buildAnthropicUsageFromRawUsage(
-        data.usage as unknown as Record<string, unknown> | undefined,
-        { kvCache: opts.kvCache },
-      ),
-    }
   }
 }
 

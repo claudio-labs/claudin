@@ -4,7 +4,7 @@
     "src/providers/model/haiku55.test.ts",
     "src/providers/model/modelOptions.dualcontext.test.ts",
     "src/providers/cache/promptCacheBreakDetection.test.ts",
-    "src/shared/tokenEstimation.test.ts"
+    "src/agent/context/tokenEstimation.test.ts"
   ],
   "source": "src/providers/model/model.ts",
   "probes": [
@@ -111,7 +111,7 @@
       "replace": "  'claude-haiku-4',\n  'haiku',\n]"
     },
     {
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/env.ts",
       "name": "cutoff: haiku 5.5 branch removed",
       "find": "  } else if (canonical.includes('claude-haiku-5-5')) {\n    return 'June 2026'\n",
       "replace": ""
@@ -147,7 +147,7 @@
       "replace": "  return model.includes('haiku')\n"
     },
     {
-      "source": "src/shared/tokenEstimation.ts",
+      "source": "src/agent/context/tokenEstimation.ts",
       "name": "count_tokens: budget thinking for every model",
       "find": "  return modelRequiresAdaptiveThinking(model)\n    ? { type: 'adaptive' }\n",
       "replace": "  return false\n    ? { type: 'adaptive' }\n"

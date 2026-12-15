@@ -1,10 +1,10 @@
 {
   "test": [
-    "src/shared/fs/glob.test.ts",
+    "src/tools/shared/glob.test.ts",
     "src/tools/GlobTool/GlobTool.test.ts",
     "src/tools/GrepTool/GrepTool.test.ts"
   ],
-  "source": "src/shared/fs/glob.ts",
+  "source": "src/tools/shared/glob.ts",
   "probes": [
     {
       "name": "ripgrep runs from the process cwd again",

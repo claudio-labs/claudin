@@ -139,7 +139,7 @@ from 2026-06-07 to 2026-09-23.
   from r:w 10.48 → 0.78. The comment in `paramBuilders.ts` records it.
 - `skipCacheWrite` bypasses the defer logic (preserved). Tests memoize the
   threshold: call `_resetDeferCacheMarkerForTesting()` after flipping the env
-  (`src/providers/shims/claude/__tests__/addCacheBreakpoints.test.ts`).
+  (`src/providers/shims/claude/addCacheBreakpoints.test.ts`).
 - **The message marker is not alone: a LAGGING marker rides with it**
   (`src/providers/shims/claude/lagCacheMarker.ts`, on by default,
   `CLAUDIN_DISABLE_LAG_CACHE_MARKER=1` off). The API resolves a breakpoint by

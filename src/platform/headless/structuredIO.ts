@@ -39,7 +39,7 @@ import { writeToStdout } from 'src/shared/proc/process.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 import { z } from 'zod/v4'
 import { notifyCommandLifecycle } from 'src/commands/commandLifecycle.js'
-import { normalizeControlMessageKeys } from 'src/shared/controlMessageCompat.js'
+import { normalizeControlMessageKeys } from 'src/platform/headless/controlMessageCompat.js'
 import { executePermissionRequestHooks } from 'src/platform/lifecycleHooks/hooks.js'
 import {
   applyPermissionUpdates,

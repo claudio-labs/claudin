@@ -1,0 +1,463 @@
+{
+  "test": [
+    "src/platform/notifications/useIDEStatusIndicator.cover.test.tsx",
+    "src/platform/notifications/useLspInitializationNotification.cover.test.tsx",
+    "src/platform/notifications/useMcpConnectivityStatus.cover.test.tsx",
+    "src/platform/notifications/usePluginAutoupdateNotification.cover.test.tsx",
+    "src/platform/notifications/usePluginInstallationStatus.cover.test.tsx"
+  ],
+  "source": "src/platform/notifications/useIDEStatusIndicator.tsx",
+  "probes": [
+    {
+      "name": "mcp: a failed sse-ide connection counts as a failed server",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client.type === \"failed\" && client.config.type !== \"sse-ide\" && client.config.type !== \"ws-ide\" && client.config.type !== \"claudeai-proxy\";",
+      "replace": "  return client.type === \"failed\" && client.config.type !== \"ws-ide\" && client.config.type !== \"claudeai-proxy\";"
+    },
+    {
+      "name": "mcp: a failed ws-ide connection counts as a failed server",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client.type === \"failed\" && client.config.type !== \"sse-ide\" && client.config.type !== \"ws-ide\" && client.config.type !== \"claudeai-proxy\";",
+      "replace": "  return client.type === \"failed\" && client.config.type !== \"sse-ide\" && client.config.type !== \"claudeai-proxy\";"
+    },
+    {
+      "name": "mcp: a failed claude.ai connector counts as a local server",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client.type === \"failed\" && client.config.type !== \"sse-ide\" && client.config.type !== \"ws-ide\" && client.config.type !== \"claudeai-proxy\";",
+      "replace": "  return client.type === \"failed\" && client.config.type !== \"sse-ide\" && client.config.type !== \"ws-ide\";"
+    },
+    {
+      "name": "mcp: a failed connector that never connected is reported",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client_0.type === \"failed\" && client_0.config.type === \"claudeai-proxy\" && hasClaudeAiMcpEverConnected(client_0.name);",
+      "replace": "  return client_0.type === \"failed\" && client_0.config.type === \"claudeai-proxy\";"
+    },
+    {
+      "name": "mcp: any failed server with a known connector name counts as a connector",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client_0.type === \"failed\" && client_0.config.type === \"claudeai-proxy\" && hasClaudeAiMcpEverConnected(client_0.name);",
+      "replace": "  return client_0.type === \"failed\" && hasClaudeAiMcpEverConnected(client_0.name);"
+    },
+    {
+      "name": "mcp: a connector that needs auth counts as a local server",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client_1.type === \"needs-auth\" && client_1.config.type !== \"claudeai-proxy\";",
+      "replace": "  return client_1.type === \"needs-auth\";"
+    },
+    {
+      "name": "mcp: a connector that never connected is reported as needing auth",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client_2.type === \"needs-auth\" && client_2.config.type === \"claudeai-proxy\" && hasClaudeAiMcpEverConnected(client_2.name);",
+      "replace": "  return client_2.type === \"needs-auth\" && client_2.config.type === \"claudeai-proxy\";"
+    },
+    {
+      "name": "mcp: any server needing auth with a known connector name counts as a connector",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "  return client_2.type === \"needs-auth\" && client_2.config.type === \"claudeai-proxy\" && hasClaudeAiMcpEverConnected(client_2.name);",
+      "replace": "  return client_2.type === \"needs-auth\" && hasClaudeAiMcpEverConnected(client_2.name);"
+    },
+    {
+      "name": "mcp: failed server singular/plural swapped",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "failedLocalClients.length === 1 ? \"server\" : \"servers\"",
+      "replace": "failedLocalClients.length === 1 ? \"servers\" : \"server\""
+    },
+    {
+      "name": "mcp: failed connector singular/plural swapped",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "failedClaudeAiClients.length === 1 ? \"connector\" : \"connectors\"",
+      "replace": "failedClaudeAiClients.length === 1 ? \"connectors\" : \"connector\""
+    },
+    {
+      "name": "mcp: needs-auth server singular/plural swapped",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "needsAuthLocalServers.length === 1 ? \"server needs\" : \"servers need\"",
+      "replace": "needsAuthLocalServers.length === 1 ? \"servers need\" : \"server needs\""
+    },
+    {
+      "name": "mcp: needs-auth connector singular/plural swapped",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "needsAuthClaudeAiServers.length === 1 ? \"connector needs\" : \"connectors need\"",
+      "replace": "needsAuthClaudeAiServers.length === 1 ? \"connectors need\" : \"connector needs\""
+    },
+    {
+      "name": "mcp: the failed-server toast changes key",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "key: \"mcp-failed\",",
+      "replace": "key: \"mcp-failure\","
+    },
+    {
+      "name": "mcp: an unreadable client is thrown out of the effect",
+      "source": "src/platform/notifications/useMcpConnectivityStatus.tsx",
+      "find": "        logError(error);",
+      "replace": "        throw error;"
+    },
+    {
+      "name": "install: failed marketplaces are not counted",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "  return m.status === \"failed\";",
+      "replace": "  return false;"
+    },
+    {
+      "name": "install: failed plugins are not counted",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "  return p.status === \"failed\";",
+      "replace": "  return false;"
+    },
+    {
+      "name": "install: only plugins add up",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "    const t3 = failedMarketplaces.length + failedPlugins.length;",
+      "replace": "    const t3 = failedPlugins.length;"
+    },
+    {
+      "name": "install: both zero guards lifted (either alone is redundant)",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "      if (totalFailed === 0) {\n        return;\n      }\n      logForDebugging(`Plugin installation status: ${failedMarketplacesCount} failed marketplaces, ${failedPluginsCount} failed plugins`);\n      if (totalFailed === 0) {\n        return;\n      }\n",
+      "replace": "      logForDebugging(`Plugin installation status: ${failedMarketplacesCount} failed marketplaces, ${failedPluginsCount} failed plugins`);\n"
+    },
+    {
+      "name": "install: the noun is always plural",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "{plural(totalFailed, \"plugin\")}",
+      "replace": "plugins"
+    },
+    {
+      "name": "install: the toast changes key",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "key: \"plugin-install-failed\",",
+      "replace": "key: \"plugin-install-failure\","
+    },
+    {
+      "name": "install: the toast is low priority",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "priority: \"medium\"",
+      "replace": "priority: \"low\""
+    },
+    {
+      "name": "install: a later failure does not re-run the effect",
+      "source": "src/platform/notifications/usePluginInstallationStatus.tsx",
+      "find": "    t2 = [addNotification, totalFailed, failedMarketplacesCount, failedPluginsCount];",
+      "replace": "    t2 = [addNotification];"
+    },
+    {
+      "name": "autoupdate: the delivered update is dropped",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "        setUpdatedPlugins(plugins);",
+      "replace": "        void plugins;"
+    },
+    {
+      "name": "autoupdate: no unsubscribe on unmount",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "      return unsubscribe;",
+      "replace": "      return undefined;"
+    },
+    {
+      "name": "autoupdate: an empty update toasts",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "      if (updatedPlugins.length === 0) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "autoupdate: an id starting with @ is cut to nothing",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "  return atIndex > 0 ? id.substring(0, atIndex) : id;",
+      "replace": "  return atIndex >= 0 ? id.substring(0, atIndex) : id;"
+    },
+    {
+      "name": "autoupdate: the marketplace is kept in the name",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "  return atIndex > 0 ? id.substring(0, atIndex) : id;",
+      "replace": "  return id;"
+    },
+    {
+      "name": "autoupdate: two names collapse to a count",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "pluginNames.length <= 2 ?",
+      "replace": "pluginNames.length < 2 ?"
+    },
+    {
+      "name": "autoupdate: names joined with a comma",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "pluginNames.join(\" and \")",
+      "replace": "pluginNames.join(\", \")"
+    },
+    {
+      "name": "autoupdate: Plugin/Plugins swapped",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "{pluginNames.length === 1 ? \"Plugin\" : \"Plugins\"}",
+      "replace": "{pluginNames.length === 1 ? \"Plugins\" : \"Plugin\"}"
+    },
+    {
+      "name": "autoupdate: the toast lasts 8 s",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "timeoutMs: 10000",
+      "replace": "timeoutMs: 8000"
+    },
+    {
+      "name": "autoupdate: the toast is medium priority",
+      "source": "src/platform/notifications/usePluginAutoupdateNotification.tsx",
+      "find": "priority: \"low\",",
+      "replace": "priority: \"medium\","
+    },
+    {
+      "name": "lsp: an error is reported again on every tick",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "      if (notifiedErrorsRef.current.has(errorKey)) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "lsp: /doctor gets a duplicate of a listed error",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "        if (existingKeys.has(stateErrorKey)) {",
+      "replace": "        if (false) {"
+    },
+    {
+      "name": "lsp: listed generic errors are keyed without their message",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "    return `generic-error:${e.source}:${e.error}`;",
+      "replace": "    return `generic-error:${e.source}`;"
+    },
+    {
+      "name": "lsp: the new error is keyed without its message",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "        const stateErrorKey = `generic-error:${source}:${errorMessage}`;",
+      "replace": "        const stateErrorKey = `generic-error:${source}`;"
+    },
+    {
+      "name": "lsp: a plugin source is shown whole",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "source.startsWith(\"plugin:\") ? source.split(\":\")[1] ?? source : source",
+      "replace": "source"
+    },
+    {
+      "name": "lsp: a failed manager keeps polling",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "        setShouldPoll(false);",
+      "replace": "        void setShouldPoll;"
+    },
+    {
+      "name": "lsp: the manager failure is reported under another source",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "        addError(\"lsp-manager\", status.error.message);",
+      "replace": "        addError(\"lsp\", status.error.message);"
+    },
+    {
+      "name": "lsp: a pending manager is not skipped",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "      if (status.status === \"pending\" || status.status === \"not-started\") {",
+      "replace": "      if (status.status === \"not-started\") {"
+    },
+    {
+      "name": "lsp: a manager never started is not skipped",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "      if (status.status === \"pending\" || status.status === \"not-started\") {",
+      "replace": "      if (status.status === \"pending\") {"
+    },
+    {
+      "name": "lsp: a server in error without a last error is read",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "          if (server.state === \"error\" && server.lastError) {",
+      "replace": "          if (server.state === \"error\") {"
+    },
+    {
+      "name": "lsp: a running server with a past error is reported",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "          if (server.state === \"error\" && server.lastError) {",
+      "replace": "          if (server.lastError) {"
+    },
+    {
+      "name": "lsp: polls while the screen scrolls",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "      if (getIsScrollDraining()) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "lsp: no polling interval",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "  useInterval(poll, shouldPoll ? LSP_POLL_INTERVAL_MS : null);",
+      "replace": "  useInterval(poll, null);"
+    },
+    {
+      "name": "lsp: polls every 50 s",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "const LSP_POLL_INTERVAL_MS = 5000;",
+      "replace": "const LSP_POLL_INTERVAL_MS = 50000;"
+    },
+    {
+      "name": "lsp: the mount effect polls again after polling stopped",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "!shouldPoll) {",
+      "replace": "false) {"
+    },
+    {
+      "name": "lsp: no poll on mount",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "      poll();",
+      "replace": "      void poll;"
+    },
+    {
+      "name": "lsp: the toast lasts 5 s",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "        timeoutMs: 8000",
+      "replace": "        timeoutMs: 5000"
+    },
+    {
+      "name": "lsp: the toast is low priority",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "        priority: \"medium\",",
+      "replace": "        priority: \"low\","
+    },
+    {
+      "name": "lsp: every source shares one toast key",
+      "source": "src/platform/notifications/useLspInitializationNotification.tsx",
+      "find": "        key: `lsp-error-${source}`,",
+      "replace": "        key: \"lsp-error\","
+    },
+    {
+      "name": "ide: the hint limit is six",
+      "find": "const MAX_IDE_HINT_SHOW_COUNT = 5;",
+      "replace": "const MAX_IDE_HINT_SHOW_COUNT = 6;"
+    },
+    {
+      "name": "ide: the hint limit is off by one",
+      "find": "(getGlobalConfig().ideHintShownCount ?? 0) >= MAX_IDE_HINT_SHOW_COUNT",
+      "replace": "(getGlobalConfig().ideHintShownCount ?? 0) > MAX_IDE_HINT_SHOW_COUNT"
+    },
+    {
+      "name": "ide: the hint waits 1 s",
+      "find": "setTimeout(_temp2, 3000,",
+      "replace": "setTimeout(_temp2, 1000,"
+    },
+    {
+      "name": "ide: a pending hint is not cancelled by the cleanup",
+      "find": "      return () => clearTimeout(timeoutId);",
+      "replace": "      return undefined;"
+    },
+    {
+      "name": "ide: the hint is armed in an IDE's own terminal",
+      "find": "      if (isSupportedTerminal() || ideStatus !== null || showJetBrainsInfo) {",
+      "replace": "      if (ideStatus !== null || showJetBrainsInfo) {"
+    },
+    {
+      "name": "ide: the hint is armed with an IDE connected",
+      "find": "      if (isSupportedTerminal() || ideStatus !== null || showJetBrainsInfo) {",
+      "replace": "      if (isSupportedTerminal() || showJetBrainsInfo) {"
+    },
+    {
+      "name": "ide: the hint is armed beside the JetBrains info",
+      "find": "      if (isSupportedTerminal() || ideStatus !== null || showJetBrainsInfo) {",
+      "replace": "      if (isSupportedTerminal() || ideStatus !== null) {"
+    },
+    {
+      "name": "ide: the hint is re-armed after it was shown",
+      "find": "      if (hasShownHintRef.current || (getGlobalConfig().ideHintShownCount ?? 0) >= MAX_IDE_HINT_SHOW_COUNT) {",
+      "replace": "      if ((getGlobalConfig().ideHintShownCount ?? 0) >= MAX_IDE_HINT_SHOW_COUNT) {"
+    },
+    {
+      "name": "ide: detection skips lockfiles for other workspaces",
+      "find": "  detectIDEs(true).then(",
+      "replace": "  detectIDEs(false).then("
+    },
+    {
+      "name": "ide: a second detection shows and counts again",
+      "find": "    if (ideName_0 && !hasShownHintRef_0.current) {",
+      "replace": "    if (ideName_0) {"
+    },
+    {
+      "name": "ide: the hint is not counted",
+      "find": "    ideHintShownCount: (current.ideHintShownCount ?? 0) + 1",
+      "replace": "    ideHintShownCount: (current.ideHintShownCount ?? 0) + 0"
+    },
+    {
+      "name": "ide: the hint is medium priority",
+      "find": "        priority: \"low\"",
+      "replace": "        priority: \"medium\""
+    },
+    {
+      "name": "ide: a shown hint is not removed by a connection",
+      "find": "        removeNotification(\"ide-status-hint\");",
+      "replace": "        void removeNotification;"
+    },
+    {
+      "name": "ide: a nameless dropped IDE toasts",
+      "find": "ideStatus !== \"disconnected\" || !ideName) {",
+      "replace": "ideStatus !== \"disconnected\") {"
+    },
+    {
+      "name": "ide: an install error does not replace the disconnected toast",
+      "find": "      if (showIDEInstallError || showJetBrainsInfo || ideStatus !== \"disconnected\"",
+      "replace": "      if (showJetBrainsInfo || ideStatus !== \"disconnected\""
+    },
+    {
+      "name": "ide: the JetBrains info does not replace the disconnected toast",
+      "find": "      if (showIDEInstallError || showJetBrainsInfo || ideStatus !== \"disconnected\"",
+      "replace": "      if (showIDEInstallError || ideStatus !== \"disconnected\""
+    },
+    {
+      "name": "ide: the disconnected toast is not removed on reconnect",
+      "find": "        removeNotification(\"ide-status-disconnected\");",
+      "replace": "        void removeNotification;"
+    },
+    {
+      "name": "ide: the disconnected toast loses the IDE name",
+      "find": "        text: `${ideName} disconnected`,",
+      "replace": "        text: \"IDE disconnected\","
+    },
+    {
+      "name": "ide: the disconnected toast is a warning",
+      "find": "        text: `${ideName} disconnected`,\n        color: \"error\",",
+      "replace": "        text: `${ideName} disconnected`,\n        color: \"warning\","
+    },
+    {
+      "name": "ide: JetBrains is never detected",
+      "find": "    t1 = ideInstallationStatus ? isJetBrainsIde(ideInstallationStatus?.ideType) : false;",
+      "replace": "    t1 = false;"
+    },
+    {
+      "name": "ide: the JetBrains info stays while connected",
+      "find": "const showJetBrainsInfo = showIDEInstallErrorOrJetBrainsInfo && isJetBrains && !shouldShowConnected && !shouldShowIdeSelection;",
+      "replace": "const showJetBrainsInfo = showIDEInstallErrorOrJetBrainsInfo && isJetBrains && !shouldShowIdeSelection;"
+    },
+    {
+      "name": "ide: the install error stays while connected with a selection",
+      "find": "const showIDEInstallError = showIDEInstallErrorOrJetBrainsInfo && !isJetBrains && !shouldShowConnected && !shouldShowIdeSelection;",
+      "replace": "const showIDEInstallError = showIDEInstallErrorOrJetBrainsInfo && !isJetBrains && !shouldShowConnected;"
+    },
+    {
+      "name": "ide: a JetBrains IDE also gets the install error",
+      "find": "const showIDEInstallError = showIDEInstallErrorOrJetBrainsInfo && !isJetBrains && !shouldShowConnected && !shouldShowIdeSelection;",
+      "replace": "const showIDEInstallError = showIDEInstallErrorOrJetBrainsInfo && !shouldShowConnected && !shouldShowIdeSelection;"
+    },
+    {
+      "name": "ide: the JetBrains info is not removed on connect",
+      "find": "        removeNotification(\"ide-status-jetbrains-disconnected\");",
+      "replace": "        void removeNotification;"
+    },
+    {
+      "name": "ide: the JetBrains info is coloured",
+      "find": "        text: \"IDE plugin not connected \\xB7 /status for info\",",
+      "replace": "        text: \"IDE plugin not connected \\xB7 /status for info\",\n        color: \"error\","
+    },
+    {
+      "name": "ide: the JetBrains info text changes",
+      "find": "        text: \"IDE plugin not connected \\xB7 /status for info\",",
+      "replace": "        text: \"IDE plugin not connected\","
+    },
+    {
+      "name": "ide: the install error is not removed on connect",
+      "find": "        removeNotification(\"ide-status-install-error\");",
+      "replace": "        void removeNotification;"
+    },
+    {
+      "name": "ide: the install error text changes",
+      "find": "        text: \"IDE extension install failed (see /status for info)\",",
+      "replace": "        text: \"IDE extension install failed\","
+    },
+    {
+      "name": "ide: the install error is a warning",
+      "find": "        text: \"IDE extension install failed (see /status for info)\",\n        color: \"error\",",
+      "replace": "        text: \"IDE extension install failed (see /status for info)\",\n        color: \"warning\","
+    }
+  ]
+}

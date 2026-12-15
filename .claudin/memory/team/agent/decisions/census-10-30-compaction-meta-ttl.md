@@ -35,8 +35,12 @@ impact: functional
 - A new deferred tool whose common call fits on a line gets a `callForm`; `callForms.test.ts`
   checks every declared form against its own schema. The four dev tools got one later the same
   day ([[tool-repeat-calls]]).
-- The "-p seeds tasks with TaskUpdate absent" bug filed on 10-30 never existed
-  ([[tasklist-unordered-exitplan-seeds-without-ids]]).
+- The "-p seeds tasks with TaskUpdate absent" bug filed on 10-30 never existed:
+  `seedTasksFromPlan` returns early without Task tools (pinned in
+  `ExitPlanModeV2Tool.call.test.ts`, "a session without Task tools").
+- A plan approval cannot load TaskUpdate with a `tool_reference`: text beside one inside a
+  tool_result is a server error. The call form is the way in; the approval's task ids are in
+  [[census-10-30-tool-levers]].
 
 **Rejected:** Not promoted — compacting early (a 1M thread, measured on Opus): −33% cost but 9× the edit-turn lookups. No code changed; `large-window-compaction` has the run.
 

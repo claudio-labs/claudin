@@ -5,9 +5,11 @@
 import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test'
 
 const realSecureStorage = { ...(await import('src/platform/secureStorage/index.js')) }
+const realDebug = { ...(await import('src/shared/debug.js')) }
 
 afterAll(() => {
   mock.module('src/platform/secureStorage/index.js', () => realSecureStorage)
+  mock.module('src/shared/debug.js', () => realDebug)
 })
 
 function makeJwt(payload: Record<string, unknown>): string {

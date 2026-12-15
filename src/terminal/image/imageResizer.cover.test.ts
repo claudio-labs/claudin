@@ -36,7 +36,7 @@ import {
 import {
   ImageProcessorUnavailableError,
   type SharpFunction,
-} from 'src/tools/FileReadTool/imageProcessor.js'
+} from 'src/terminal/image/imageProcessor.js'
 import {
   pngHeaderPaddedTo,
   processorSeam,

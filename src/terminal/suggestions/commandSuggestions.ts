@@ -519,6 +519,34 @@ export function generateCommandSuggestions(
   return ensureUniqueSuggestionIds(fuseSuggestions)
 }
 
+const NAME_FUSE_OPTIONS = {
+  threshold: 0.3,
+  location: 0,
+  distance: 100,
+  keys: ['commandName', 'partKey', 'aliasKey'],
+}
+
+/**
+ * Whether the typed name points at a suggestion's command: through its name,
+ * a part of it or an alias, a typo included (the index's own threshold), as
+ * opposed to a match on its description alone. Enter runs the first
+ * suggestion only when it does — a description match is a guess, and a
+ * deleted `/session` ran `/refresh-rules` for "session history".
+ */
+export function namesCommand(input: string, item: SuggestionItem): boolean {
+  if (!isCommandMetadata(item.metadata)) return false
+  const query = input.slice(1).toLowerCase().trim()
+  if (query === '') return true
+  const commandName = getCommandName(item.metadata)
+  const parts = commandName.split(SEPARATORS).filter(Boolean)
+  const record = {
+    commandName,
+    partKey: parts.length > 1 ? parts : undefined,
+    aliasKey: item.metadata.aliases,
+  }
+  return new Fuse([record], NAME_FUSE_OPTIONS).search(query).length > 0
+}
+
 /**
  * Apply selected command to input
  */

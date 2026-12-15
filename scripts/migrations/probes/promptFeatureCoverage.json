@@ -1,6 +1,6 @@
 {
-  "test": "src/agent/prompts/__tests__/promptFeatureCoverage.test.ts",
-  "source": "src/agent/prompts/__tests__/__snapshots__/systemPrompt.main.txt",
+  "test": "src/agent/prompts/promptFeatureCoverage.test.ts",
+  "source": "src/agent/prompts/__snapshots__/systemPrompt.main.txt",
   "probes": [
     {
       "name": "the one-patch rule leaves the system prompt",

@@ -18,7 +18,7 @@ import {
   countTokensViaHaikuFallback,
   roughTokenCountEstimation,
   roughTokenCountEstimationForCountRequest,
-} from 'src/shared/tokenEstimation.js'
+} from 'src/agent/context/tokenEstimation.js'
 import { estimateSkillFrontmatterTokens } from 'src/skills/loadSkillsDir.js'
 import {
   findToolByName,
