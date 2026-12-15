@@ -396,6 +396,12 @@
       "source": "src/platform/remote/RemoteEnvironmentDialog.tsx",
       "find": "label: <Text>{env.name} <Text dimColor={true}>({env.environment_id})</Text></Text>,",
       "replace": "label: <Text>{env.name}</Text>,"
+    },
+    {
+      "name": "RemoteEnvironmentDialog: the picker opens on the first row, not on the default",
+      "source": "src/platform/remote/RemoteEnvironmentDialog.tsx",
+      "find": " defaultFocusValue={selectedEnvironment.environment_id}",
+      "replace": ""
     }
   ]
 }
