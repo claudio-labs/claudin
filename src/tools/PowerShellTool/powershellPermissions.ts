@@ -1389,7 +1389,15 @@ export async function powershellToolHasPermission(
       return true
     }
     const canonical = resolveToCanonical(element.name)
-    if (canonical === 'set-location' && element.args.length > 0) {
+    // SECURITY: only a form the read-only allowlist accepts. Path validation
+    // knows switches the allowlist does not (-UseTransaction), so
+    // `Set-Location . -UseTransaction` cleared every earlier check, was dropped
+    // here and auto-allowed with a flag nothing had approved.
+    if (
+      canonical === 'set-location' &&
+      element.args.length > 0 &&
+      isAllowlistedCommand(element, element.text)
+    ) {
       // SECURITY: use PS_TOKENIZER_DASH_CHARS, not ASCII-only startsWith('-').
       // `Set-Location –Path .` (en-dash) would otherwise treat `–Path` as the
       // target, resolve it against cwd (mismatch), and keep the command in the

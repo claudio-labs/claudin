@@ -423,10 +423,18 @@
       "replace": "    if (false) {\n      return false\n    }\n"
     },
     {
-      "name": "Set-Location to the cwd needs approval",
+      "name": "dropping the cwd shortcut changes no decision",
+      "comment": "Control since the -UseTransaction fix: the shortcut now takes only what the read-only allowlist accepts, and a lone such Set-Location is allowed earlier as read-only while a compound with one asks on the cd, so no suite can see it. It was red only through the bug.",
+      "expect": "green",
       "source": "src/tools/PowerShellTool/powershellPermissions.ts",
       "find": "      if (target && resolve(getCwd(), target) === getCwd()) {\n",
       "replace": "      if (false) {\n"
+    },
+    {
+      "name": "the cwd shortcut ignores the read-only allowlist",
+      "source": "src/tools/PowerShellTool/powershellPermissions.ts",
+      "find": "      element.args.length > 0 &&\n      isAllowlistedCommand(element, element.text)\n",
+      "replace": "      element.args.length > 0\n"
     },
     {
       "name": "an allow rule covers a leaking argument",
