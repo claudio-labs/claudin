@@ -3,32 +3,36 @@
     "src/agent/tools/collapseReadSearch.test.ts",
     "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx"
   ],
-  "source": "src/agent/tools/collapseReadSearch.ts",
   "probes": [
     {
       "name": "every recorded write moves the latest path",
       "find": "  group.latestWritePath = path\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/agent/tools/collapseReadSearch/groupResults.ts"
     },
     {
       "name": "a write takes the ⎿ line",
       "find": "        currentGroup.latestIsWrite = true\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
     },
     {
       "name": "a write names no file until its input or result does",
       "find": "        currentGroup.latestWritePath = undefined\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
     },
     {
       "name": "a hint hands the line back from the write",
       "find": "  group.latestIsWrite = false\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/agent/tools/collapseReadSearch/groupAccumulator.ts"
     },
     {
       "name": "the group names the write only while it is the latest operation",
       "find": "if (group.latestIsWrite && group.latestWritePath !== undefined) {",
-      "replace": "if (group.latestWritePath !== undefined) {"
+      "replace": "if (group.latestWritePath !== undefined) {",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
     },
     {
       "name": "the renderer puts the latest write on the ⎿ line",

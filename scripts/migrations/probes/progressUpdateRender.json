@@ -59,13 +59,13 @@
     },
     {
       "name": "a progress update waits behind the collapsed group",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
       "find": "(content?.type === 'thinking' && !isProgressUpdateBlock(content)) ||",
       "replace": "content?.type === 'thinking' ||"
     },
     {
       "name": "reasoning breaks the collapsed group",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
       "find": "(content?.type === 'thinking' && !isProgressUpdateBlock(content)) ||",
       "replace": "false ||"
     }

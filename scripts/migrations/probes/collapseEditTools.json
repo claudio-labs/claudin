@@ -35,7 +35,7 @@
     },
     {
       "name": "the collapse asks about this tool, not about any tool",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/writeTargets.ts",
       "find": "  return collapsedEditTools(getGlobalConfig()).has(toolName)\n",
       "replace": "  return collapsedEditTools(getGlobalConfig()).size > 0\n"
     },

@@ -205,13 +205,13 @@
     },
     {
       "name": "collapse: batch paths dropped",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
       "find": "    if (content?.type === 'tool_use') {\n      paths.push(...readPathsOf(recordedReadTargets(content.input)))",
       "replace": "    if (content?.type === 'tool_use') {\n      paths.push(...readPathsOf(recordedReadTargets(content.input)).slice(0, 1))"
     },
     {
       "name": "collapse: progress counts uses",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/summary.ts",
       "find": "      readFiles += Math.max(",
       "replace": "      readFiles += 1 || Math.max("
     },
@@ -543,7 +543,7 @@
     },
     {
       "name": "collapse: a grouped batch keeps its first path",
-      "source": "src/agent/tools/collapseReadSearch.ts",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
       "find": "      if (content?.type === 'tool_use') {\n        paths.push(...readPathsOf(recordedReadTargets(content.input)))",
       "replace": "      if (content?.type === 'tool_use') {\n        paths.push(...readPathsOf(recordedReadTargets(content.input)).slice(0, 1))"
     },
@@ -645,9 +645,9 @@
     },
     {
       "name": "B11 isolation: a failed batch runs PostToolUseFailure on the batch input",
-      "source": "src/agent/tools/toolExecution.ts",
-      "find": "    const failedUnits = hookUnits && (tool.hookUnits?.(callInput) ?? hookUnits)",
-      "replace": "    const failedUnits = undefined"
+      "source": "src/agent/tools/toolErrorPath.ts",
+      "find": "  const failedUnits = hookUnits && (tool.hookUnits?.(callInput) ?? hookUnits)",
+      "replace": "  const failedUnits = undefined"
     },
     {
       "name": "B11 isolation: PermissionRequest hooks see the batch input",
