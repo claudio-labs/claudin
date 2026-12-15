@@ -58,6 +58,27 @@ describe('extractBlocks', () => {
     expect(blocksOf(TS, ['limit']).map(block => block.text)).toEqual(['export const limit = 3\n'])
   })
 
+  test('a function whose parameter has an object type moves whole', () => {
+    // The block used to end where the parameter's type closed, so a split of
+    // src/mcp/utils.ts wrote four lines to the destination and left the rest
+    // of the body, headless, in the source.
+    const source = [
+      'export function stale(',
+      '  mcp: {',
+      '    clients: string[]',
+      '  },',
+      '): string[] {',
+      '  return mcp.clients',
+      '}',
+      '',
+      'export const after = 1',
+      '',
+    ].join('\n')
+    expect(blocksOf(source, ['stale']).map(block => block.text)).toEqual([
+      source.split('\n').slice(0, 7).join('\n') + '\n',
+    ])
+  })
+
   // The outline gives a decorated class no doc line: the comment above the
   // decorator is read here, or it stays behind to document what comes next.
   test('a doc comment above the decorators moves with them', () => {
