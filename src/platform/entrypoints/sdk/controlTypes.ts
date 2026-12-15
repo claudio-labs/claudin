@@ -1,9 +1,9 @@
 /**
  * SDK Control Types - TypeScript types for the control protocol.
  *
- * Reconstructed module: the original was not carried into this fork, but ~44
- * type-only imports across `src/platform/bridge/`, `src/platform/headless/`, `src/platform/remote/` and
- * `src/platform/server/` reference it. Every export here is derived with `z.infer` from
+ * Reconstructed module: the original was not carried into this fork, but the
+ * type-only imports across `src/platform/bridge/` and `src/platform/headless/`
+ * reference it. Every export here is derived with `z.infer` from
  * the matching schema in `controlSchemas.ts` (and `coreSchemas.ts` for the one
  * message type that lives there), so the types cannot drift from the runtime
  * validation the way a hand-written parallel shape would. The schemas are
