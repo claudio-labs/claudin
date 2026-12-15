@@ -10,10 +10,6 @@
  * history, the shell-history cache, speculation and the fullscreen gates are
  * spied (restored after each test); everything REPL would pass is a recording
  * fake.
- *
- * Not reached on purpose: the remote branches (`activeRemote.isRemoteMode`)
- * are scheduled for deletion with the remote-session client, so every case
- * passes an inert remote and none asserts on it.
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import * as React from 'react'
@@ -51,8 +47,6 @@ type Harness = {
   notifications: Array<{ key: string; text?: string }>
   guard: QueryGuard
 }
-
-const INERT_REMOTE = { isRemoteMode: false } as unknown as UseOnSubmitDeps['activeRemote']
 
 function makeHarness(overrides: Partial<UseOnSubmitDeps> = {}, inputValue = ''): Harness {
   const calls: Call[] = []
@@ -95,8 +89,6 @@ function makeHarness(overrides: Partial<UseOnSubmitDeps> = {}, inputValue = ''):
     isLoading: false,
     isExternalLoading: false,
     abortController: null,
-    activeRemote: INERT_REMOTE,
-    remoteSession: INERT_REMOTE as UseOnSubmitDeps['remoteSession'],
     inputMode: 'prompt',
     pastedContents: {},
     stashedPrompt: undefined,

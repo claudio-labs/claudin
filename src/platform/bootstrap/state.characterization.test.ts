@@ -130,8 +130,11 @@ describe('the module export surface', () => {
   //
   // 201 with `getFallbackModelOverride` and `setFallbackModelOverride`: the
   // `--fallback-model` flag reaches the interactive loop (fallbackModel.ts).
-  test('still exports 201 runtime symbols', () => {
-    expect(Object.keys(stateModule)).toHaveLength(201)
+  //
+  // 199 until `getDirectConnectServerUrl` and `setDirectConnectServerUrl` went
+  // with the `claude connect` client: nothing ever set the URL.
+  test('still exports 199 runtime symbols', () => {
+    expect(Object.keys(stateModule)).toHaveLength(199)
   })
 
   test('exports at least one symbol from every planned cluster', () => {

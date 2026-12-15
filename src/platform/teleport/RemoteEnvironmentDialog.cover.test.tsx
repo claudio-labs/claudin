@@ -19,7 +19,7 @@ import stripAnsi from 'strip-ansi'
 
 import type { SettingSource } from 'src/platform/settings/constants.js'
 import * as settings from 'src/platform/settings/settings.js'
-import { RemoteEnvironmentDialog } from 'src/platform/remote/RemoteEnvironmentDialog.js'
+import { RemoteEnvironmentDialog } from 'src/platform/teleport/RemoteEnvironmentDialog.js'
 import * as environmentSelection from 'src/platform/teleport/environmentSelection.js'
 import type { EnvironmentResource } from 'src/platform/teleport/environments.js'
 import {

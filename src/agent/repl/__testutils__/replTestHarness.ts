@@ -187,21 +187,6 @@ export function setupReplMocks(): void {
     useMailboxBridge: noop,
   }))
 
-  // Remote session — opens a CCR session when --remote is set.
-  mock.module('src/sessions/hooks/useRemoteSession.js', () => ({
-    useRemoteSession: () => ({ state: 'idle', error: null }),
-  }))
-
-  // Direct connect — connects to a claudin server.
-  mock.module('src/providers/hooks/useDirectConnect.js', () => ({
-    useDirectConnect: () => ({ state: 'idle', error: null }),
-  }))
-
-  // SSH session.
-  mock.module('src/sessions/hooks/useSSHSession.js', () => ({
-    useSSHSession: () => ({ state: 'idle', error: null }),
-  }))
-
   // Swarm initialization — spawns worker processes and creates files.
   mock.module('src/agent/coordinator/hooks/useSwarmInitialization.js', () => ({
     useSwarmInitialization: noop,

@@ -7,7 +7,7 @@ import { getBridgeDisabledReason } from 'src/platform/bridge/bridgeEnabled.js';
 import { BRIDGE_LOGIN_INSTRUCTION, REMOTE_CONTROL_DISCONNECTED_MSG } from 'src/platform/bridge/types.js';
 import { Dialog } from 'src/terminal/design-system/Dialog.js';
 import { ListItem } from 'src/terminal/design-system/ListItem.js';
-import { shouldShowRemoteCallout } from 'src/platform/remote/RemoteCallout.js';
+import { shouldShowRemoteCallout } from 'src/platform/teleport/RemoteCallout.js';
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js';
 import { Box, Text } from 'src/terminal/ink.js';
 import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js';

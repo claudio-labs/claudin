@@ -120,9 +120,9 @@ src/
 │   ├── lsp/ ide/ install/ shell/ notifications/ secureStorage/
 │   ├── migrations/ (13)         ← one-time settings/model migrations (migrateFennecToOpus …)
 │   ├── bridge/ (40)             ← bridge mode (BRIDGE_MODE flag; largely gated/stubbed)
-│   ├── teleport/ (11)           ← remote environments. `server/` is down to
-│   │                              directConnectManager.ts: DIRECT_CONNECT was folded
-│   │                              false, so its entry points and stubs are deleted
+│   ├── teleport/ (14)           ← remote environments, and their dialogs (/desktop, /remote-env,
+│   │                              the /bridge callout). The --remote, `claude connect` and
+│   │                              `claude ssh` clients are gone: no launcher ever set them
 │   └── teams/ policyLimits/ wiki/ github/  ← misc host services
 ├── terminal/ (394)              ← the TUI shell: renderer, input, chrome (→ ink-tui.md)
 │   ├── ink/ (115)               ← the forked Ink renderer: screen.ts, log-update, stringWidth, ScrollBox

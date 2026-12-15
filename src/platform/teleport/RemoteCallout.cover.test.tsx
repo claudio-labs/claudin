@@ -21,7 +21,7 @@ import {
   onGlobalConfigChange,
   saveGlobalConfig,
 } from 'src/platform/config/config.js'
-import { RemoteCallout, shouldShowRemoteCallout } from 'src/platform/remote/RemoteCallout.js'
+import { RemoteCallout, shouldShowRemoteCallout } from 'src/platform/teleport/RemoteCallout.js'
 import * as auth from 'src/providers/auth/auth.js'
 import type { OAuthTokens } from 'src/providers/oauth/types.js'
 import {

@@ -285,7 +285,7 @@
     "exports src/platform/projectOnboardingState.ts#incrementProjectOnboardingSeenCount",
     "exports src/platform/projectOnboardingState.ts#isProjectOnboardingComplete",
     "exports src/platform/projectOnboardingState.ts#shouldShowProjectOnboarding",
-    "exports src/platform/remote/DesktopHandoff.tsx#getDownloadUrl",
+    "exports src/platform/teleport/DesktopHandoff.tsx#getDownloadUrl",
     "exports src/platform/remoteManagedSettings/index.ts#computeChecksumFromSettings",
     "exports src/platform/remoteManagedSettings/index.ts#startBackgroundPolling",
     "exports src/platform/remoteManagedSettings/index.ts#stopBackgroundPolling",

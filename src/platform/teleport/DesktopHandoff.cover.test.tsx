@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import * as React from 'react'
 
 import type { CommandResultDisplay } from 'src/commands/commands.js'
-import { DesktopHandoff, getDownloadUrl } from 'src/platform/remote/DesktopHandoff.js'
+import { DesktopHandoff, getDownloadUrl } from 'src/platform/teleport/DesktopHandoff.js'
 import * as desktopDeepLink from 'src/platform/ide/desktopDeepLink.js'
 import {
   lastFrame,
