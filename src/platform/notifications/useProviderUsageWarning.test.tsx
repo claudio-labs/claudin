@@ -180,7 +180,7 @@ describe('useProviderUsageWarning across a /provider switch', () => {
 })
 
 test('the REPL runs the warning hook, and the footer reads the same live limits', () => {
-  const repl = readFileSync('src/agent/repl/REPL.tsx', 'utf8')
+  const repl = readFileSync('src/agent/repl/hooks/useReplNotifications.ts', 'utf8')
   const footer = readFileSync('src/terminal/prompt-input/Notifications.tsx', 'utf8')
   expect(repl).toContain('useProviderUsageWarning();')
   expect(footer).toContain('useLiveLimits()')

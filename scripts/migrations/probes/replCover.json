@@ -16,22 +16,26 @@
     {
       "name": "Esc keeps text already streamed as an assistant message",
       "find": "    if (partialStreamingText?.trim()) {",
-      "replace": "    if (false) {"
+      "replace": "    if (false) {",
+      "source": "src/agent/repl/controllers/useOnCancel.ts"
     },
     {
       "name": "Esc aborts the running request",
       "find": "      abortController?.abort('user-cancel');\n    }\n\n    // Clear the controller so subsequent Escape presses don't see a stale",
-      "replace": "      void 0;\n    }\n\n    // Clear the controller so subsequent Escape presses don't see a stale"
+      "replace": "      void 0;\n    }\n\n    // Clear the controller so subsequent Escape presses don't see a stale",
+      "source": "src/agent/repl/controllers/useOnCancel.ts"
     },
     {
       "name": "a cancel while a permission dialog is focused aborts the tool use",
       "find": "      toolUseConfirmQueue[0]?.onAbort();",
-      "replace": "      void 0;"
+      "replace": "      void 0;",
+      "source": "src/agent/repl/controllers/useOnCancel.ts"
     },
     {
       "name": "a cancel while an elicitation is focused does nothing",
       "find": "    if (focusedInputDialog === 'elicitation') {",
-      "replace": "    if (false) {"
+      "replace": "    if (false) {",
+      "source": "src/agent/repl/controllers/useOnCancel.ts"
     },
     {
       "name": "a session stop cancels a turn that is running",
@@ -51,42 +55,50 @@
     {
       "name": "a plan initial message bypasses onSubmit",
       "find": "      if (typeof content === 'string' && !initialMsgMessage.planContent) {",
-      "replace": "      if (typeof content === 'string') {"
+      "replace": "      if (typeof content === 'string') {",
+      "source": "src/agent/repl/controllers/useInitialMessage.ts"
     },
     {
       "name": "an initial message applies its permission mode",
       "find": "        let updatedToolPermissionContext = initialMsg.mode ? applyPermissionUpdates(",
-      "replace": "        let updatedToolPermissionContext = false ? applyPermissionUpdates("
+      "replace": "        let updatedToolPermissionContext = false ? applyPermissionUpdates(",
+      "source": "src/agent/repl/controllers/useInitialMessage.ts"
     },
     {
       "name": "clearContext clears the conversation before the initial message",
       "find": "      if (initialMsg.clearContext) {",
-      "replace": "      if (false) {"
+      "replace": "      if (false) {",
+      "source": "src/agent/repl/controllers/useInitialMessage.ts"
     },
     {
       "name": "clearContext carries the plan slug into the new session",
       "find": "        if (oldPlanSlug) {",
-      "replace": "        if (false) {"
+      "replace": "        if (false) {",
+      "source": "src/agent/repl/controllers/useInitialMessage.ts"
     },
     {
       "name": "input at a running agent is queued; at a finished one it resumes the agent",
       "find": "      if (task.status === 'running') {",
-      "replace": "      if (task.status !== 'running') {"
+      "replace": "      if (task.status !== 'running') {",
+      "source": "src/agent/repl/controllers/useOnAgentSubmit.tsx"
     },
     {
       "name": "input at a teammate is injected",
       "find": "      injectUserMessageToTeammate(task.id, input, setAppState);",
-      "replace": "      void 0;"
+      "replace": "      void 0;",
+      "source": "src/agent/repl/controllers/useOnAgentSubmit.tsx"
     },
     {
       "name": "an incoming prompt is refused while a turn runs",
       "find": "    if (queryGuard.isActive) return false;",
-      "replace": "    void 0;"
+      "replace": "    void 0;",
+      "source": "src/agent/repl/controllers/useIncomingPrompt.ts"
     },
     {
       "name": "an incoming prompt waits behind a queued user prompt",
       "find": "    if (getCommandQueue().some(cmd => cmd.mode === 'prompt' || cmd.mode === 'bash')) {",
-      "replace": "    if (false) {"
+      "replace": "    if (false) {",
+      "source": "src/agent/repl/controllers/useIncomingPrompt.ts"
     },
     {
       "name": "a 'now' command interrupts the running turn",
@@ -146,7 +158,8 @@
     {
       "name": "a resumed conversation is not re-titled",
       "find": "  const haikuTitleAttemptedRef = useRef((initialMessages?.length ?? 0) > 0);",
-      "replace": "  const haikuTitleAttemptedRef = useRef(false);"
+      "replace": "  const haikuTitleAttemptedRef = useRef(false);",
+      "source": "src/agent/repl/hooks/useReplTerminalTitle.ts"
     },
     {
       "name": "a regular tool element takes its fullscreen lease",
@@ -156,27 +169,32 @@
     {
       "name": "a second panel mention corrects the first in place",
       "find": "    panelMentionRef.current = edit.tracked;",
-      "replace": "    void edit.tracked;"
+      "replace": "    void edit.tracked;",
+      "source": "src/agent/repl/hooks/useReplSidePanel.tsx"
     },
     {
       "name": "the end of a turn refreshes the side panel",
       "find": "      changeNonce: prev.changeNonce + 1",
-      "replace": "      changeNonce: prev.changeNonce"
+      "replace": "      changeNonce: prev.changeNonce",
+      "source": "src/agent/repl/hooks/useReplSidePanel.tsx"
     },
     {
       "name": "n and N step through transcript matches",
       "find": "&& searchCount > 0) {",
-      "replace": "&& searchCount > 999) {"
+      "replace": "&& searchCount > 999) {",
+      "source": "src/agent/repl/hooks/useTranscriptInput.ts"
     },
     {
       "name": "a resize drops the transcript search",
       "find": "      if (searchQuery || searchOpen) {",
-      "replace": "      if (false) {"
+      "replace": "      if (false) {",
+      "source": "src/agent/repl/hooks/useTranscriptInput.ts"
     },
     {
       "name": "v reports where it wrote the transcript when no editor opens it",
       "find": "no $VISUAL/$EDITOR set",
-      "replace": "no editor"
+      "replace": "no editor",
+      "source": "src/agent/repl/hooks/useTranscriptInput.ts"
     },
     {
       "source": "src/agent/repl/controllers/useOnSubmit.ts",

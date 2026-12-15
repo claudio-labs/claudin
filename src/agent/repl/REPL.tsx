@@ -1,19 +1,9 @@
 import { c as _c } from "react-compiler-runtime";
 // biome-ignore-all assist/source/organizeImports: internal-only import markers must not be reordered
 import { feature } from 'bun:bundle';
-import { snapshotOutputTokensForTurn } from 'src/platform/bootstrap/state.js';
 import { count } from 'src/shared/data/array.js';
-import { dirname, join } from 'path';
-import { tmpdir } from 'os';
-// eslint-disable-next-line custom-rules/prefer-use-keybindings -- / n N Esc [ v are bare letters in transcript modal context, same class as g/G/j/k in ScrollKeybindingHandler
-import { useInput } from 'src/terminal/ink.js';
-import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
-import { SidePanelContext, type SidePanelCtx } from 'src/terminal/contexts/sidePanelContext.js';
-import { canSplit } from 'src/terminal/sidePanelLayout.js';
-import { closeSidePanel, getSidePanelSnapshot, subscribeSidePanel } from 'src/terminal/sidePanelStore.js';
-import { applyMention, type TrackedMention } from 'src/terminal/promptMention.js';
-import { useSearchHighlight } from 'src/terminal/ink/hooks/use-search-highlight.js';
-import type { JumpHandle } from 'src/terminal/VirtualMessageList.js';
+import { dirname } from 'path';
+import { SidePanelContext } from 'src/terminal/contexts/sidePanelContext.js';
 import { median } from 'src/agent/repl/math.js';
 import { TranscriptModeFooter } from 'src/agent/repl/ui/TranscriptModeFooter.js';
 import { TranscriptSearchBar } from 'src/agent/repl/ui/TranscriptSearchBar.js';
@@ -25,15 +15,22 @@ import { renderREPLDialogs } from 'src/agent/repl/ui/REPLDialogs.js';
 import { getFocusedInputDialog } from 'src/agent/repl/getFocusedInputDialog.js';
 import { useReplExit } from 'src/agent/repl/hooks/useReplExit.js';
 import { useReplLifecycle } from 'src/agent/repl/hooks/useReplLifecycle.js';
+import { useReplNotifications } from 'src/agent/repl/hooks/useReplNotifications.js';
+import { useReplTerminalTitle } from 'src/agent/repl/hooks/useReplTerminalTitle.js';
+import { RECENT_SCROLL_REPIN_WINDOW_MS, useReplScroll } from 'src/agent/repl/hooks/useReplScroll.js';
+import { useReplSidePanel } from 'src/agent/repl/hooks/useReplSidePanel.js';
+import { useTranscriptInput } from 'src/agent/repl/hooks/useTranscriptInput.js';
 import { resumeSession } from 'src/agent/repl/resumeSession.js';
 import { useSandboxAsk } from 'src/agent/repl/controllers/useSandboxAsk.js';
 import { useMessageActionsController } from 'src/agent/repl/controllers/useMessageActionsController.js';
 import { useToolUseContext } from 'src/agent/repl/controllers/useToolUseContext.js';
 import { useOnQuery } from 'src/agent/repl/controllers/useOnQuery.js';
 import { useOnSubmit } from 'src/agent/repl/controllers/useOnSubmit.js';
-import { renderMessagesToPlainText } from 'src/platform/exportRenderer.js';
-import { openFileInExternalEditor } from 'src/shared/editor.js';
-import { writeFile } from 'fs/promises';
+import { useOnCancel } from 'src/agent/repl/controllers/useOnCancel.js';
+import { useInitialMessage } from 'src/agent/repl/controllers/useInitialMessage.js';
+import { useOnAgentSubmit } from 'src/agent/repl/controllers/useOnAgentSubmit.js';
+import { useExecuteQueuedInput } from 'src/agent/repl/controllers/useExecuteQueuedInput.js';
+import { useIncomingPrompt } from 'src/agent/repl/controllers/useIncomingPrompt.js';
 import { Box, Text, useStdin, useTheme } from 'src/terminal/ink.js';
 import { CostThresholdDialog } from 'src/permissions/ui/CostThresholdDialog.js';
 import * as React from 'react';
@@ -44,7 +41,7 @@ import { useTerminalNotification } from 'src/terminal/ink/useTerminalNotificatio
 import { hasCursorUpViewportYankBug } from 'src/terminal/ink/terminal.js';
 import instances from 'src/terminal/ink/instances.js';
 import { createFileStateCacheWithSizeLimit, mergeReplacingLiveCache, READ_FILE_STATE_CACHE_SIZE } from 'src/shared/fs/fileStateCache.js';
-import { updateLastInteractionTime, getLastInteractionTime, getOriginalCwd, getProjectRoot, getSessionId, switchSession, setCostStateForRestore, markTurnEnd, isTurnActive, getTurnHookDurationMs, getTurnHookCount, getTurnToolDurationMs, getTurnToolCount, getTurnClassifierDurationMs, getTurnClassifierCount } from 'src/platform/bootstrap/state.js';
+import { updateLastInteractionTime, getLastInteractionTime, getOriginalCwd, getProjectRoot, switchSession, setCostStateForRestore, isTurnActive, getTurnHookDurationMs, getTurnHookCount, getTurnToolDurationMs, getTurnToolCount, getTurnClassifierDurationMs, getTurnClassifierCount } from 'src/platform/bootstrap/state.js';
 import { asSessionId, asAgentId } from 'src/shared/types/ids.js';
 import { logForDebugging } from 'src/shared/debug.js';
 import { QueryGuard } from 'src/agent/QueryGuard.js';
@@ -53,15 +50,15 @@ import { truncateToWidth } from 'src/shared/text/format.js';
 import { consumeEarlyInput } from 'src/terminal/input/earlyInput.js';
 import { sendSandboxPermissionResponseViaMailbox } from 'src/agent/coordinator/swarm/permissionSync.js';
 import { WorkerPendingPermission } from 'src/permissions/ui/WorkerPendingPermission.js';
-import { injectUserMessageToTeammate, getAllInProcessTeammateTasks } from 'src/agent/tasks/InProcessTeammateTask/InProcessTeammateTask.js';
-import { isLocalAgentTask, queuePendingMessage, appendMessageToLocalAgent, killAsyncAgent, markAgentsNotified, type LocalAgentTaskState } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js';
+import { getAllInProcessTeammateTasks } from 'src/agent/tasks/InProcessTeammateTask/InProcessTeammateTask.js';
+import { isLocalAgentTask, killAsyncAgent, markAgentsNotified } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js';
 import { runningSessionAgentIds } from 'src/sessions/sessionPresence.js';
 import { registerLeaderToolUseConfirmQueue, unregisterLeaderToolUseConfirmQueue } from 'src/agent/coordinator/swarm/leaderPermissionBridge.js';
 import { useLogMessages } from 'src/agent/hooks/useLogMessages.js';
 import { useReplBridge } from 'src/platform/bridge/useReplBridge.js';
 import { type Command, type ResumeEntrypoint } from 'src/commands/commands.js';
 import type { ResumeOptions } from 'src/shared/types/command.js';
-import type { PromptInputMode, QueuedCommand, VimMode } from 'src/shared/types/textInputTypes.js';
+import type { PromptInputMode, VimMode } from 'src/shared/types/textInputTypes.js';
 import { MessageSelector } from 'src/agent/ui/MessageSelector.js';
 import { useIdeLogging } from 'src/platform/ide/useIdeLogging.js';
 import { PermissionRequest, type ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js';
@@ -104,11 +101,6 @@ import { isHumanTurn } from 'src/agent/messages/messagePredicates.js';
 import { logError } from 'src/shared/log.js';
 // Dead code elimination: conditional imports
 /* eslint-disable custom-rules/no-process-env-top-level, @typescript-eslint/no-require-imports */
-// The real module behind this import was never carried into this fork (see the
-// .d.ts stub comments in its directory); `typeof import(...)` can't type it
-// since the stub exports a placeholder name, not the real one, so the shape is
-// written out by hand instead, matching the always-used dummy fallback below.
-const useAntOrgWarningNotification: () => void = () => { };
 // Dead code elimination: conditional import for coordinator mode
 const getCoordinatorUserContext: (mcpClients: ReadonlyArray<{
   name: string;
@@ -118,25 +110,21 @@ const getCoordinatorUserContext: (mcpClients: ReadonlyArray<{
 /* eslint-enable custom-rules/no-process-env-top-level, @typescript-eslint/no-require-imports */
 import useCanUseTool from 'src/permissions/useCanUseTool.js';
 import type { Tool } from 'src/tools/Tool.js';
-import { applyPermissionUpdate, applyPermissionUpdates, persistPermissionUpdate } from 'src/permissions/PermissionUpdate.js';
-import { buildPermissionUpdates } from 'src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.js';
-import { stripDangerousPermissionsForAutoMode } from 'src/permissions/permissionSetup.js';
+import { applyPermissionUpdate, persistPermissionUpdate } from 'src/permissions/PermissionUpdate.js';
 import { WEB_FETCH_TOOL_NAME } from 'src/tools/WebFetchTool/prompt.js';
 import { clearSpeculativeChecks } from 'src/tools/BashTool/bashPermissions.js';
 import { getGlobalConfig, saveGlobalConfig, getGlobalConfigWriteCount } from 'src/platform/config/config.js';
 import { hasConsoleBillingAccess } from 'src/providers/usage/billing.js';
-import { textForResubmit, handleMessageFromStream, type StreamingToolUse, type StreamingThinking, getMessagesAfterCompactBoundary, createUserMessage, createAssistantMessage, createTurnDurationMessage, createAgentsKilledMessage, createApiMetricsMessage, createSystemMessage, createCommandInputMessage, formatCommandInputTags } from 'src/agent/messages/messages.js';
+import { textForResubmit, handleMessageFromStream, type StreamingToolUse, type StreamingThinking, getMessagesAfterCompactBoundary, createTurnDurationMessage, createAgentsKilledMessage, createApiMetricsMessage, createSystemMessage, createCommandInputMessage, formatCommandInputTags } from 'src/agent/messages/messages.js';
 import { LOCAL_COMMAND_STDOUT_TAG } from 'src/shared/constants/xml.js';
 import { escapeXml } from 'src/shared/data/xml.js';
 import type { ThinkingConfig } from 'src/agent/context/thinking.js';
 import { gracefulShutdownSync, isShuttingDown } from 'src/shared/proc/gracefulShutdown.js';
-import { handlePromptSubmit, type PromptInputHelpers } from 'src/agent/handlePromptSubmit.js';
 import { useQueueProcessor } from 'src/agent/hooks/useQueueProcessor.js';
 import { useMailboxBridge } from 'src/platform/bridge/useMailboxBridge.js';
 import type { Message as MessageType, UserMessage, ProgressMessage, HookResultMessage, PartialCompactDirection } from 'src/shared/types/message.js';
 import { query } from 'src/agent/query.js';
 import { useMergedClients } from 'src/mcp/hooks/useMergedClients.js';
-import { getQuerySourceForREPL } from 'src/agent/promptCategory.js';
 import { useMergedTools } from 'src/agent/hooks/useMergedTools.js';
 import { useMergedCommands } from 'src/agent/hooks/useMergedCommands.js';
 import { useSkillsChange } from 'src/platform/useSkillsChange.js';
@@ -154,25 +142,24 @@ import { type IDESelection, useIdeSelection } from 'src/platform/ide/useIdeSelec
 import { getTools } from 'src/tools/tools.js';
 import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js';
 import { resolveAgentTools } from 'src/tools/AgentTool/agentToolUtils.js';
-import { resumeAgentBackground } from 'src/tools/AgentTool/resumeAgent.js';
 import { useMainLoopModel } from 'src/agent/hooks/useMainLoopModel.js';
 import { useAppState, useSetAppState, useAppStateStore } from 'src/terminal/state/AppState.js';
 import { useContainerStatus } from 'src/containers/hooks/useContainerStatus.js';
 import { useMcpPanelStatus } from 'src/mcp/hooks/useMcpPanelStatus.js';
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs';
 import type { PastedContent } from 'src/platform/config/config.js';
-import { copyPlanForFork, copyPlanForResume, getPlanSlug, setPlanSlug } from 'src/agent/plans/plans.js';
-import { clearSessionMetadata, resetSessionFilePointer, adoptResumedSessionFile, restoreSessionMetadata, getCurrentSessionTitle, isLoggableMessage, saveWorktreeState, getAgentTranscript } from 'src/sessions/sessionStorage.js';
+import { copyPlanForFork, copyPlanForResume } from 'src/agent/plans/plans.js';
+import { clearSessionMetadata, resetSessionFilePointer, adoptResumedSessionFile, restoreSessionMetadata, isLoggableMessage, saveWorktreeState, getAgentTranscript } from 'src/sessions/sessionStorage.js';
 import { deserializeMessages } from 'src/sessions/conversationRecovery.js';
 import { extractReadFilesFromMessages, extractBashToolsFromMessages, extractNestedMemoryPathsFromMessages } from 'src/agent/queryHelpers.js';
 import { runPostCompactCleanup } from 'src/agent/compact/postCompactCleanup.js';
 import { partialCompactConversation } from 'src/agent/compact/compact.js';
 import type { LogOption } from 'src/shared/types/logs.js';
 import type { AgentColorName } from 'src/tools/AgentTool/agentColorManager.js';
-import { fileHistoryMakeSnapshot, type FileHistoryState, fileHistoryRewind, type FileHistorySnapshot, copyFileHistoryForResume, fileHistoryEnabled } from 'src/shared/fs/fileHistory.js';
+import { type FileHistoryState, fileHistoryRewind, type FileHistorySnapshot, copyFileHistoryForResume } from 'src/shared/fs/fileHistory.js';
 import { computeStandaloneAgentContext, restoreAgentFromSession, restoreSessionStateFromLog, restoreWorktreeForResume, exitRestoredWorktree } from 'src/sessions/sessionRestore.js';
 import { updateSessionName } from 'src/sessions/concurrentSessions.js';
-import { isInProcessTeammateTask, type InProcessTeammateTaskState } from 'src/agent/tasks/InProcessTeammateTask/types.js';
+import { isInProcessTeammateTask } from 'src/agent/tasks/InProcessTeammateTask/types.js';
 import { restoreRemoteAgentTasks } from 'src/agent/tasks/RemoteAgentTask/RemoteAgentTask.js';
 import { useInboxPoller } from 'src/agent/coordinator/useInboxPoller.js';
 import { usePeerInbox } from 'src/sessions/peers/hooks/usePeerInbox.js';
@@ -188,7 +175,7 @@ import type { NetworkHostPattern } from 'src/platform/sandbox/sandbox-adapter.js
 import { type IDEExtensionInstallationStatus, type IdeType } from 'src/platform/ide/ide.js';
 import { useIDEIntegration } from 'src/platform/ide/useIDEIntegration.js';
 import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js';
-import { popAllEditable, getCommandQueue, getCommandQueueLength, clearCommandQueue } from 'src/agent/messageQueueManager.js';
+import { popAllEditable, getCommandQueueLength, clearCommandQueue } from 'src/agent/messageQueueManager.js';
 import { bindToolJSXStore, dispatchToolJSX, getCurrentLocalJSXGeneration } from 'src/terminal/toolJSXStore.js';
 import { useCommandQueue } from 'src/agent/hooks/useCommandQueue.js';
 import { SessionBackgroundHint } from 'src/sessions/ui/SessionBackgroundHint.js';
@@ -203,9 +190,7 @@ const AntModelSwitchCallout = null;
 const shouldShowAntModelSwitch = (): boolean => false;
 import { createAbortController } from 'src/shared/abortController.js';
 import { MCPConnectionManager } from 'src/mcp/MCPConnectionManager.js';
-import { useInstallMessages } from 'src/platform/notifications/useInstallMessages.js';
 import { useAwaySummary } from 'src/agent/hooks/useAwaySummary.js';
-import { useOfficialMarketplaceNotification } from 'src/plugins/hooks/useOfficialMarketplaceNotification.js';
 import { getTipToShowOnSpinner, recordShownTip } from 'src/terminal/tips/tipScheduler.js';
 import type { Theme } from 'src/terminal/theme/theme.js';
 import { isPromptTypingSuppressionActive } from 'src/agent/repl/replInputSuppression.js';
@@ -215,40 +200,22 @@ import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js';
 import { useFileHistorySnapshotInit } from 'src/sessions/hooks/useFileHistorySnapshotInit.js';
 import { SandboxPermissionRequest } from 'src/permissions/ui/SandboxPermissionRequest.js';
 import { SandboxViolationExpandedView } from 'src/permissions/ui/SandboxViolationExpandedView.js';
-import { useSettingsErrors } from 'src/platform/notifications/useSettingsErrors.js';
-import { useMcpConnectivityStatus } from 'src/platform/notifications/useMcpConnectivityStatus.js';
-import { useAutoModeUnavailableNotification } from 'src/platform/notifications/useAutoModeUnavailableNotification.js';
 import { AUTO_MODE_DESCRIPTION } from 'src/permissions/ui/AutoModeOptInDialog.js';
-import { useLspInitializationNotification } from 'src/platform/notifications/useLspInitializationNotification.js';
-import { usePluginInstallationStatus } from 'src/platform/notifications/usePluginInstallationStatus.js';
-import { usePluginAutoupdateNotification } from 'src/platform/notifications/usePluginAutoupdateNotification.js';
 import { performStartupChecks } from 'src/plugins/performStartupChecks.js';
 import { UserTextMessage } from 'src/agent/ui/messages/UserTextMessage.js';
 import { AwsAuthStatusBox } from 'src/providers/ui/AwsAuthStatusBox.js';
-import { useProviderUsageWarning } from 'src/platform/notifications/useProviderUsageWarning.js';
-import { useDeprecationWarningNotification } from 'src/platform/notifications/useDeprecationWarningNotification.js';
-import { useNpmDeprecationNotification } from 'src/platform/notifications/useNpmDeprecationNotification.js';
-import { useIDEStatusIndicator } from 'src/platform/notifications/useIDEStatusIndicator.js';
-import { useModelMigrationNotifications } from 'src/platform/notifications/useModelMigrationNotifications.js';
-import { useTeammateLifecycleNotification } from 'src/platform/notifications/useTeammateShutdownNotification.js';
-import { useFastModeNotification } from 'src/platform/notifications/useFastModeNotification.js';
 import type { HookProgress } from 'src/shared/types/hooks.js';
 import { CompanionSprite, CompanionFloatingBubble, MIN_COLS_FOR_FULL_SPRITE } from 'src/terminal/buddy/CompanionSprite.js';
 import { isBuddyEnabled } from 'src/terminal/buddy/feature.js';
 import { FullscreenLayout, useUnseenDivider, computeUnseenDivider } from 'src/terminal/FullscreenLayout.js';
 import { StartupBanner } from 'src/platform/StartupBanner.js';
-import { isFullscreenEnvEnabled, isTemporaryFullscreen, maybeGetTmuxMouseHint, isMouseTrackingEnabled, subscribeFullscreenLease } from 'src/terminal/render/fullscreen.js';
+import { isFullscreenEnvEnabled, isTemporaryFullscreen, maybeGetTmuxMouseHint, isMouseTrackingEnabled } from 'src/terminal/render/fullscreen.js';
 import { AlternateScreen } from 'src/terminal/ink/components/AlternateScreen.js';
 import { ScrollKeybindingHandler } from 'src/terminal/ScrollKeybindingHandler.js';
 import { useMessageActions, MessageActionsKeybindings, MessageActionsBar, type MessageActionsState, type MessageActionsNav } from 'src/agent/ui/messageActions.js';
 import type { ScrollBoxHandle } from 'src/terminal/ink/components/ScrollBox.js';
 import { applyDisplayWindow } from 'src/agent/repl/displayWindow.js';
 
-// Window after a user-initiated scroll during which type-into-empty does NOT
-// repin to bottom. Josh Rosen's workflow: Claude emits long output → scroll
-// up to read the start → start typing → before this fix, snapped to bottom.
-// https://anthropic.slack.com/archives/C07VBSHV7EV/p1773545449871739
-const RECENT_SCROLL_REPIN_WINDOW_MS = 3000;
 
 // Use LRU cache to prevent unbounded memory growth
 // (READ_FILE_STATE_CACHE_SIZE files, under a byte cap) when working across
@@ -264,20 +231,33 @@ const RECENT_SCROLL_REPIN_WINDOW_MS = 3000;
 //
 // The controllers ROADMAP 11e deferred ("REPL.tsx mantém controllers
 // (`onSubmit`/`onQuery*`) e composição") now live in
-// src/agent/repl/controllers/. Each is a custom hook invoked from exactly the
+// src/agent/repl/controllers/, and the self-contained effect groups in
+// src/agent/repl/hooks/. Each is a custom hook invoked from exactly the
 // position its original declaration occupied, so the component's hook-call
 // sequence is unchanged (verified: 301 hook calls, identical order, before and
-// after). See:
+// after; and again for the 2026-12 split, 1,186 calls over two mounts). See:
 //   src/agent/repl/controllers/useSandboxAsk.ts
 //   src/agent/repl/controllers/useToolUseContext.ts
 //   src/agent/repl/controllers/useOnQuery.ts
 //   src/agent/repl/controllers/useOnSubmit.ts
 //   src/agent/repl/controllers/useMessageActionsController.ts
+//   src/agent/repl/controllers/useOnCancel.ts
+//   src/agent/repl/controllers/useInitialMessage.ts
+//   src/agent/repl/controllers/useOnAgentSubmit.tsx
+//   src/agent/repl/controllers/useExecuteQueuedInput.ts
+//   src/agent/repl/controllers/useIncomingPrompt.ts
+//   src/agent/repl/hooks/useReplNotifications.ts
+//   src/agent/repl/hooks/useReplTerminalTitle.ts
+//   src/agent/repl/hooks/useReplScroll.ts
+//   src/agent/repl/hooks/useReplSidePanel.tsx
+//   src/agent/repl/hooks/useTranscriptInput.ts
 //
-// What deliberately stayed here: the JSX composition (`mainReturn`), the
-// initial-message effect (it sits BETWEEN useOnQuery and useOnSubmit and closes
-// over both), `onCancel`/`cancelRequestProps`, `executeQueuedInput` (28 lines,
-// pure passthrough to handlePromptSubmit) and `onAgentSubmit`.
+// The initial-message effect sits BETWEEN useOnQuery and useOnSubmit, so its
+// hook gets `onSubmit` wrapped in a closure: REPL declares it after the call.
+// What deliberately stays here: the JSX composition (`mainReturn`),
+// `cancelRequestProps` and `stopForegroundWorkRef`, which wire the controllers
+// together (REPL.stopForegroundWork.test.ts reads the latter as text), and the
+// scroll state the away-summary and message-action hooks sit between.
 
 export type Props = {
   commands: Command[];
@@ -497,29 +477,12 @@ export function REPL({
   const [showModelSwitchCallout, setShowModelSwitchCallout] = useState(() => false);
   const [showEffortCallout, setShowEffortCallout] = useState(() => shouldShowEffortCallout(mainLoopModel));
   const showRemoteCallout = useAppState(s => s.showRemoteCallout);
-  // notifications
-  useModelMigrationNotifications();
-  useIDEStatusIndicator({
+  useReplNotifications({
     ideSelection,
     mcpClients,
-    ideInstallationStatus
+    ideInstallationStatus,
+    mainLoopModel
   });
-  useMcpConnectivityStatus({
-    mcpClients
-  });
-  useAutoModeUnavailableNotification();
-  usePluginInstallationStatus();
-  usePluginAutoupdateNotification();
-  useSettingsErrors();
-  useProviderUsageWarning();
-  useFastModeNotification();
-  useDeprecationWarningNotification(mainLoopModel);
-  useNpmDeprecationNotification();
-  useAntOrgWarningNotification();
-  useInstallMessages();
-  useOfficialMarketplaceNotification();
-  useLspInitializationNotification();
-  useTeammateLifecycleNotification();
 
   // Memoize the combined initial tools array to prevent reference changes
   const combinedInitialTools = useMemo(() => {
@@ -836,19 +799,16 @@ export function REPL({
   // responds first. Keyed by host to support concurrent same-host requests.
   const sandboxBridgeCleanupRef = useRef<Map<string, Array<() => void>>>(new Map());
 
-  // -- Terminal title management
-  // Session title (set via /rename or restored on resume) wins over
-  // the agent name, which wins over the Haiku-extracted topic;
-  // all fall back to the product name.
-  const terminalTitleFromRename = useAppState(s => s.settings.terminalTitleFromRename) !== false;
-  const sessionTitle = terminalTitleFromRename ? getCurrentSessionTitle(getSessionId()) : undefined;
-  const [haikuTitle, setHaikuTitle] = useState<string>();
-  // Gates the one-shot Haiku call that generates the tab title. Seeded true
-  // on resume (initialMessages present) so we don't re-title a resumed
-  // session from mid-conversation context.
-  const haikuTitleAttemptedRef = useRef((initialMessages?.length ?? 0) > 0);
-  const agentTitle = mainThreadAgentDefinition?.agentType;
-  const terminalTitle = sessionTitle ?? agentTitle ?? haikuTitle ?? 'Claudin';
+  const {
+    sessionTitle,
+    setHaikuTitle,
+    haikuTitleAttemptedRef,
+    agentTitle,
+    terminalTitle
+  } = useReplTerminalTitle({
+    initialMessages,
+    mainThreadAgentDefinition
+  });
   const isWaitingForApproval = toolUseConfirmQueue.length > 0 || promptQueue.length > 0 || pendingWorkerRequest !== null || pendingSandboxRequest !== null;
   // Local-jsx commands (like /plugin, /config) show user-facing dialogs that
   // wait for input. Require jsx != null — if the flag is stuck true but jsx
@@ -947,45 +907,18 @@ export function REPL({
   const unseenDivider = useMemo(() => computeUnseenDivider(messages, dividerIndex),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- length change covers appends; useUnseenDivider's count-drop guard clears dividerIndex on replace/rewind
     [dividerIndex, messages.length]);
-  // Re-pin scroll to bottom and clear the unseen-messages baseline. Called
-  // on any user-driven return-to-live action (submit, type-into-empty,
-  // overlay appear/dismiss).
-  const repinScroll = useCallback(() => {
-    scrollRef.current?.scrollToBottom();
-    onRepin();
-    setCursor(null);
-  }, [onRepin, setCursor]);
-  // Backstop for the submit-handler repin at onSubmit. If a buffered stdin
-  // event (wheel/drag) races between handler-fire and state-commit, the
-  // handler's scrollToBottom can be undone. This effect fires on the render
-  // where the user's message actually lands — tied to React's commit cycle,
-  // so it can't race with stdin. Keyed on lastMsg identity (not messages.length)
-  // so a prepend doesn't spuriously repin.
-  const lastMsg = messages.at(-1);
-  const lastMsgIsHuman = lastMsg != null && isHumanTurn(lastMsg);
-  useEffect(() => {
-    if (lastMsgIsHuman) {
-      repinScroll();
-    }
-  }, [lastMsgIsHuman, lastMsg, repinScroll]);
-  // Compose useUnseenDivider's callbacks with the scroll-away handling.
-  const composedOnScroll = useCallback((sticky: boolean, handle: ScrollBoxHandle) => {
-    lastUserScrollTsRef.current = Date.now();
-    if (sticky) {
-      onRepin();
-    } else {
-      onScrollAway(handle);
-      // Dismiss the companion bubble on scroll — it's absolute-positioned
-      // at bottom-right and covers transcript content. Scrolling = user is
-      // trying to read something under it.
-      if (isBuddyEnabled()) {
-        setAppState(prev => prev.companionReaction === undefined ? prev : {
-          ...prev,
-          companionReaction: undefined
-        });
-      }
-    }
-  }, [onRepin, onScrollAway, setAppState]);
+  const {
+    repinScroll,
+    composedOnScroll
+  } = useReplScroll({
+    scrollRef,
+    lastUserScrollTsRef,
+    onRepin,
+    onScrollAway,
+    setCursor,
+    setAppState,
+    messages
+  });
   // Deferred SessionStart hook messages — REPL renders immediately and
   // hook messages are injected when they resolve. awaitPendingHooks()
   // must be called before the first API call so the model sees hook context.
@@ -1017,100 +950,18 @@ export function REPL({
     cursorOffset: number;
   } | null>(null);
 
-  // ── side panel (a long-lived reviewer beside the chat, today only /diff) ──
-  // It lives in its own store, NOT in the toolJSX slot it used to share: the
-  // chat keeps running beside it, so the turn needs that slot back (a `!` bash
-  // render, a dialog opened over the panel). See src/terminal/sidePanelStore.ts.
-  // Nothing here reserves the query guard, which is what makes the reviewer a
-  // view rather than a command that freezes the loop.
-  const sidePanelState = React.useSyncExternalStore(subscribeSidePanel, getSidePanelSnapshot);
-  // A view holding a fullscreen lease (the /diff panel, /explorer) turns an
-  // inline session into the fullscreen layout for as long as it is up. Every
-  // isFullscreenEnvEnabled() read in this tree sees the lease; subscribing
-  // here is what re-renders them when it flips.
-  React.useSyncExternalStore(subscribeFullscreenLease, isFullscreenEnvEnabled);
-  // An inline session gets here under the lease openDiffPanel takes; where no
-  // lease is to be had, the reviewer is still a local-jsx dialog rendered in
-  // the scrollable region and this stays false.
-  const panelOpen = sidePanelState !== null && isFullscreenEnvEnabled();
-  // The panel and the prompt are both on screen, so exactly one of them owns
-  // the keyboard. This state is the arbiter; see sidePanelContext.tsx. It sits
-  // here because REPL also owns insertTextRef (the panel's way into the prompt
-  // buffer) and gates ScrollKeybindingHandler on the same flag.
-  const [sidePanelFocus, setSidePanelFocus] = useState<'panel' | 'prompt'>('prompt');
-  // Every open starts on the PROMPT: the reviewer is opened to look at, and the
-  // next thing you do with what you see is type about it. ctrl+→ steps in when
-  // you want to navigate files. (Below the split threshold there is no prompt on
-  // screen, so sidePanelCtx is null there and the panel keeps the keyboard.)
-  const prevPanelOpenRef = useRef(false);
-  if (prevPanelOpenRef.current !== panelOpen) {
-    prevPanelOpenRef.current = panelOpen;
-    if (panelOpen && sidePanelFocus !== 'prompt') setSidePanelFocus('prompt');
-  }
-  const sidePanelColumns = useTerminalSize().columns;
-  // What the panel's last mention insert left behind, so the next one can
-  // correct it in place instead of stacking a second mention (applyMention
-  // decides; it only rewrites while the prompt is still untouched).
-  const panelMentionRef = useRef<TrackedMention | null>(null);
-  // insertTextRef is wired unconditionally (it used to ride the VOICE_MODE
-  // flag, which left it null in builds without voice and silently swallowed
-  // every insert).
-  const sidePanelInsert = useCallback((mention: string) => {
-    const handle = insertTextRef.current;
-    if (!handle) return;
-    const edit = applyMention(inputValueRef.current, handle.cursorOffset, mention, panelMentionRef.current);
-    panelMentionRef.current = edit.tracked;
-    handle.setInputWithCursor(edit.input, edit.cursor);
-  }, []);
-  // null below the split threshold too: in takeover mode no prompt is visible,
-  // so there is nothing to hand focus to and the panel keeps the keyboard.
-  const sidePanelCtx = useMemo<SidePanelCtx | null>(() => panelOpen && canSplit(sidePanelColumns) ? {
-    open: true,
-    focus: sidePanelFocus,
-    setFocus: setSidePanelFocus,
-    insertText: sidePanelInsert
-  } : null, [panelOpen, sidePanelColumns, sidePanelFocus, sidePanelInsert]);
-  // The panel follows the conversation without re-rendering on every streamed
-  // chunk: `messages` is re-snapshotted at each turn boundary, and the same
-  // edge bumps `changeNonce` so the reviewer re-reads git there. Both feed a
-  // MEMOIZED element, so React bails out of the subtree in between — a
-  // 1.3k-line dialog re-laying out per token is what that avoids.
-  const [panelSnapshot, setPanelSnapshot] = useState<{
-    messages: MessageType[];
-    changeNonce: number;
-  }>(() => ({
-    messages: [],
-    changeNonce: 0
-  }));
-  // Seed the snapshot when the panel opens; from then on the turn edge drives it.
-  useEffect(() => {
-    if (!panelOpen) return;
-    setPanelSnapshot(prev => ({
-      messages: messagesRef.current,
-      changeNonce: prev.changeNonce
-    }));
-  }, [panelOpen]);
-  const panelWasLoadingRef = useRef(false);
-  useEffect(() => {
-    if (panelWasLoadingRef.current === isLoading) return;
-    panelWasLoadingRef.current = isLoading;
-    // Only the falling edge: a turn that just finished is when the working tree
-    // has settled and that turn's own numbers are final.
-    if (isLoading) return;
-    setPanelSnapshot(prev => ({
-      messages: messagesRef.current,
-      changeNonce: prev.changeNonce + 1
-    }));
-  }, [isLoading]);
-  const closePanel = useCallback(() => closeSidePanel(), []);
-  const panelNode = useMemo(() => {
-    if (!panelOpen || sidePanelState === null) return null;
-    const Panel = sidePanelState.Component;
-    return <Panel messages={panelSnapshot.messages} changeNonce={panelSnapshot.changeNonce} onDone={closePanel} />;
-  }, [panelOpen, sidePanelState, panelSnapshot, closePanel]);
-  // Under the takeover the panel owns every row, so the prompt is hidden — the
-  // same shape the command path used to get from `shouldHidePromptInput`.
-  const panelTakeover = panelOpen && !canSplit(sidePanelColumns);
+  const {
+    panelOpen,
+    sidePanelFocus,
+    sidePanelCtx,
+    panelNode,
+    panelTakeover
+  } = useReplSidePanel({
+    insertTextRef,
+    inputValueRef,
+    messagesRef,
+    isLoading
+  });
 
   // Wrap setInputValue to co-locate suppression state updates.
   // Both setState calls happen in the same synchronous context so React
@@ -1578,61 +1429,21 @@ export function REPL({
       prevDialogPresenceRef.current = next;
     }
   }, [focusedInputDialog, hasSuppressedDialogs]);
-  function onCancel() {
-    if (focusedInputDialog === 'elicitation') {
-      // Elicitation dialog handles its own Escape, and closing it shouldn't affect any loading state.
-      return;
-    }
-    logForDebugging(`[onCancel] focusedInputDialog=${focusedInputDialog} streamMode=${streamMode}`);
-    queryGuard.forceEnd();
-    // Cancel path: forceEnd() bumps the generation so the stale finally's
-    // end() returns false and won't accumulate — fold the partial active time
-    // in here instead (idempotent if the turn already ended).
-    markTurnEnd();
-
-    // Preserve partially-streamed text so the user can read what was
-    // generated before pressing Esc. Pushed before resetLoadingState clears
-    // the store, and before query.ts yields the async interrupt marker,
-    // giving final order [user, partial-assistant, [Request interrupted by user]].
-    // store.read() is synchronous, so this captures every delta received up
-    // to the keypress (the old state read lagged by up to one render frame).
-    const partialStreamingText = streamingTextStore.read();
-    if (partialStreamingText?.trim()) {
-      setMessages(prev => [...prev, createAssistantMessage({
-        content: partialStreamingText
-      })]);
-    }
-    resetLoadingState();
-
-    // Clear any active token budget so the backstop doesn't fire on
-    // a stale budget if the query generator hasn't exited yet.
-    if (feature('TOKEN_BUDGET')) {
-      snapshotOutputTokensForTurn(null);
-    }
-    if (focusedInputDialog === 'tool-permission') {
-      // Tool use confirm handles the abort signal itself
-      toolUseConfirmQueue[0]?.onAbort();
-      setToolUseConfirmQueue([]);
-    } else if (focusedInputDialog === 'prompt') {
-      // Reject all pending prompts and clear the queue
-      for (const item of promptQueue) {
-        item.reject(new Error('Prompt cancelled by user'));
-      }
-      setPromptQueue([]);
-      abortController?.abort('user-cancel');
-    } else {
-      abortController?.abort('user-cancel');
-    }
-
-    // Clear the controller so subsequent Escape presses don't see a stale
-    // aborted signal. Without this, canCancelRunningTask is false (signal
-    // defined but .aborted === true), so isActive becomes false if no other
-    // activating conditions hold — leaving the Escape keybinding inactive.
-    setAbortController(null);
-
-    // forceEnd() skips the finally path — fire directly (aborted=true).
-    void mrOnTurnComplete(messagesRef.current, true);
-  }
+  const onCancel = useOnCancel({
+    focusedInputDialog,
+    streamMode,
+    queryGuard,
+    setMessages,
+    resetLoadingState,
+    toolUseConfirmQueue,
+    setToolUseConfirmQueue,
+    promptQueue,
+    setPromptQueue,
+    abortController,
+    setAbortController,
+    mrOnTurnComplete,
+    messagesRef
+  });
 
   // A session switch first stops what the session being left still runs —
   // its turn (the Esc path), its background agents and its queued prompts —
@@ -1843,117 +1654,26 @@ export function REPL({
     resetTimingRefs,
   });
 
-  // Handle initial message (from CLI args or plan mode exit with context clear)
-  // This effect runs when isLoading becomes false and there's a pending message
-  const initialMessageRef = useRef(false);
-  useEffect(() => {
-    const pending = initialMessage;
-    if (!pending || isLoading || initialMessageRef.current) return;
-
-    // Mark as processing to prevent re-entry
-    initialMessageRef.current = true;
-    async function processInitialMessage(initialMsg: NonNullable<typeof pending>) {
-      // `initialMsg.message` is typed as plain UserMessage in AppStateStore,
-      // but ExitPlanModePermissionRequest bolts on `planContent` when exiting
-      // plan mode — same intersection Message.tsx uses for the same reason.
-      const initialMsgMessage = initialMsg.message as UserMessage & { planContent?: string };
-      // Clear context if requested (plan mode exit)
-      if (initialMsg.clearContext) {
-        // Preserve the plan slug before clearing context, so the new session
-        // can access the same plan file after regenerateSessionId()
-        const oldPlanSlug = initialMsgMessage.planContent ? getPlanSlug() : undefined;
-        const {
-          clearConversation
-        } = await import('src/commands/clear/conversation.js');
-        await clearConversation({
-          setMessages,
-          readFileState: readFileState.current,
-          loadedNestedMemoryPaths: loadedNestedMemoryPathsRef.current,
-          getAppState: () => store.getState(),
-          setAppState,
-          setConversationId
-        });
-        haikuTitleAttemptedRef.current = false;
-        setHaikuTitle(undefined);
-        bashTools.current.clear();
-        bashToolsProcessedIdx.current = 0;
-
-        // Restore the plan slug for the new session so getPlan() finds the file
-        if (oldPlanSlug) {
-          setPlanSlug(getSessionId(), oldPlanSlug);
-        }
-      }
-
-      // Atomically: clear initial message and set permission mode and rules
-      setAppState(prev => {
-        // Build and apply permission updates (mode + allowedPrompts rules)
-        let updatedToolPermissionContext = initialMsg.mode ? applyPermissionUpdates(prev.toolPermissionContext, buildPermissionUpdates(initialMsg.mode, initialMsg.allowedPrompts)) : prev.toolPermissionContext;
-        // For auto, override the mode (buildPermissionUpdates maps
-        // it to 'default' via toExternalPermissionMode) and strip dangerous rules
-        if (feature('TRANSCRIPT_CLASSIFIER') && initialMsg.mode === 'auto') {
-          updatedToolPermissionContext = stripDangerousPermissionsForAutoMode({
-            ...updatedToolPermissionContext,
-            mode: 'auto',
-            prePlanMode: undefined
-          });
-        }
-        return {
-          ...prev,
-          initialMessage: null,
-          toolPermissionContext: updatedToolPermissionContext
-        };
-      });
-
-      // Create file history snapshot for code rewind
-      if (fileHistoryEnabled()) {
-        void fileHistoryMakeSnapshot((updater: (prev: FileHistoryState) => FileHistoryState) => {
-          setAppState(prev => ({
-            ...prev,
-            fileHistory: updater(prev.fileHistory)
-          }));
-        }, initialMsg.message.uuid);
-      }
-
-      // Ensure SessionStart hook context is available before the first API
-      // call. onSubmit calls this internally but the onQuery path below
-      // bypasses onSubmit — hoist here so both paths see hook messages.
-      await awaitPendingHooks();
-
-      // Route all initial prompts through onSubmit to ensure UserPromptSubmit hooks fire
-      // TODO: Simplify by always routing through onSubmit once it supports
-      // ContentBlockParam arrays (images) as input
-      const content = initialMsg.message.message.content;
-
-      // Route all string content through onSubmit to ensure hooks fire
-      // For complex content (images, etc.), fall back to direct onQuery
-      // Plan messages bypass onSubmit to preserve planContent metadata for rendering
-      if (typeof content === 'string' && !initialMsgMessage.planContent) {
-        // Route through onSubmit for proper processing including UserPromptSubmit hooks
-        void onSubmit(content, {
-          setCursorOffset: () => { },
-          clearBuffer: () => { },
-          resetHistory: () => { }
-        });
-      } else {
-        // Plan messages or complex content (images, etc.) - send directly to model
-        // Plan messages use onQuery to preserve planContent metadata for rendering
-        // TODO: Once onSubmit supports ContentBlockParam arrays, remove this branch
-        const newAbortController = createAbortController();
-        setAbortController(newAbortController);
-        void onQuery([initialMsg.message], newAbortController, true,
-          // shouldQuery
-          [],
-          // additionalAllowedTools
-          mainLoopModel);
-      }
-
-      // Reset ref after a delay to allow new initial messages
-      setTimeout(ref => {
-        ref.current = false;
-      }, 100, initialMessageRef);
-    }
-    void processInitialMessage(pending);
-  }, [initialMessage, isLoading, setMessages, setAppState, onQuery, mainLoopModel, tools]);
+  useInitialMessage({
+    initialMessage,
+    isLoading,
+    setMessages,
+    readFileState,
+    loadedNestedMemoryPathsRef,
+    store,
+    setAppState,
+    setConversationId,
+    haikuTitleAttemptedRef,
+    setHaikuTitle,
+    bashTools,
+    bashToolsProcessedIdx,
+    awaitPendingHooks,
+    onSubmit: (...args) => onSubmit(...args),
+    setAbortController,
+    onQuery,
+    mainLoopModel,
+    tools
+  });
   const onSubmit = useOnSubmit({
     onQuery,
     getToolUseContext,
@@ -1992,38 +1712,15 @@ export function REPL({
     resetTimingRefs,
   });
 
-  // Callback for when user submits input while viewing a teammate's transcript
-  const onAgentSubmit = useCallback(async (input: string, task: InProcessTeammateTaskState | LocalAgentTaskState, helpers: PromptInputHelpers) => {
-    if (isLocalAgentTask(task)) {
-      appendMessageToLocalAgent(task.id, createUserMessage({
-        content: input
-      }), setAppState);
-      if (task.status === 'running') {
-        queuePendingMessage(task.id, input, setAppState);
-      } else {
-        void resumeAgentBackground({
-          agentId: task.id,
-          prompt: input,
-          toolUseContext: getToolUseContext(messagesRef.current, [], new AbortController(), mainLoopModel),
-          canUseTool
-        }).catch(err => {
-          logForDebugging(`resumeAgentBackground failed: ${errorMessage(err)}`);
-          addNotification({
-            key: `resume-agent-failed-${task.id}`,
-            jsx: <Text color="error">
-              Failed to resume agent: {errorMessage(err)}
-            </Text>,
-            priority: 'low'
-          });
-        });
-      }
-    } else {
-      injectUserMessageToTeammate(task.id, input, setAppState);
-    }
-    setInputValue('');
-    helpers.setCursorOffset(0);
-    helpers.clearBuffer();
-  }, [setAppState, setInputValue, getToolUseContext, canUseTool, mainLoopModel, addNotification]);
+  const onAgentSubmit = useOnAgentSubmit({
+    setAppState,
+    setInputValue,
+    getToolUseContext,
+    canUseTool,
+    mainLoopModel,
+    addNotification,
+    messagesRef
+  });
   // Exit state machine + failsafe live in useReplExit (called above, near the
   // other early `useState`s). The previous inline 60-line implementation was
   // moved verbatim — see src/agent/repl/hooks/useReplExit.tsx for the
@@ -2135,34 +1832,23 @@ export function REPL({
 
   // Process queued commands when query completes and queue has items
 
-  const executeQueuedInput = useCallback(async (queuedCommands: QueuedCommand[]) => {
-    await handlePromptSubmit({
-      helpers: {
-        setCursorOffset: () => { },
-        clearBuffer: () => { },
-        resetHistory: () => { }
-      },
-      queryGuard,
-      commands,
-      onInputChange: () => { },
-      setPastedContents: () => { },
-      setToolJSX,
-      getToolUseContext,
-      messages,
-      mainLoopModel,
-      ideSelection,
-      setUserInputOnProcessing,
-      setAbortController,
-      onQuery,
-      setAppState,
-      querySource: getQuerySourceForREPL(),
-      onBeforeQuery,
-      canUseTool,
-      addNotification,
-      setMessages,
-      queuedCommands
-    });
-  }, [queryGuard, commands, setToolJSX, getToolUseContext, messages, mainLoopModel, ideSelection, setUserInputOnProcessing, canUseTool, setAbortController, onQuery, addNotification, setAppState, onBeforeQuery]);
+  const executeQueuedInput = useExecuteQueuedInput({
+    queryGuard,
+    commands,
+    setToolJSX,
+    getToolUseContext,
+    messages,
+    mainLoopModel,
+    ideSelection,
+    setUserInputOnProcessing,
+    setAbortController,
+    onQuery,
+    setAppState,
+    onBeforeQuery,
+    canUseTool,
+    addNotification,
+    setMessages
+  });
   useQueueProcessor({
     executeQueuedInput,
     hasActiveLocalJsxUI: isShowingLocalJSXCommand,
@@ -2216,32 +1902,13 @@ export function REPL({
     return () => clearTimeout(timer);
   }, [isLoading, toolJSX, submitCount, lastQueryCompletionTime, terminal]);
 
-  // Submits incoming prompts from teammate messages or tasks mode as new turns
-  // Returns true if submission succeeded, false if a query is already running
-  const handleIncomingPrompt = useCallback((content: string, options?: {
-    isMeta?: boolean;
-  }): boolean => {
-    if (queryGuard.isActive) return false;
-
-    // Defer to user-queued commands — user input always takes priority
-    // over system messages (teammate messages, task list items, etc.)
-    // Read from the module-level store at call time (not the render-time
-    // snapshot) to avoid a stale closure — this callback's deps don't
-    // include the queue.
-    if (getCommandQueue().some(cmd => cmd.mode === 'prompt' || cmd.mode === 'bash')) {
-      return false;
-    }
-    const newAbortController = createAbortController();
-    setAbortController(newAbortController);
-
-    // Create a user message with the formatted content (includes XML wrapper)
-    const userMessage = createUserMessage({
-      content,
-      isMeta: options?.isMeta ? true : undefined
-    });
-    void onQuery([userMessage], newAbortController, true, [], mainLoopModel);
-    return true;
-  }, [onQuery, mainLoopModel, store]);
+  const handleIncomingPrompt = useIncomingPrompt({
+    queryGuard,
+    setAbortController,
+    onQuery,
+    mainLoopModel,
+    store
+  });
 
   useInboxPoller({
     enabled: isAgentSwarmsEnabled(),
@@ -2379,169 +2046,35 @@ export function REPL({
   // Props for GlobalKeybindingHandlers component (rendered inside KeybindingSetup)
   const virtualScrollActive = isFullscreenEnvEnabled() && !disableVirtualScroll;
 
-  // Transcript search state. Hooks must be unconditional so they live here
-  // (not inside the `if (screen === 'transcript')` branch below); isActive
-  // gates the useInput. Query persists across bar open/close so n/N keep
-  // working after Enter dismisses the bar (less semantics).
-  const jumpRef = useRef<JumpHandle | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchCount, setSearchCount] = useState(0);
-  const [searchCurrent, setSearchCurrent] = useState(0);
-  const onSearchMatchesChange = useCallback((count: number, current: number) => {
-    setSearchCount(count);
-    setSearchCurrent(current);
-  }, []);
-  useInput((input, key, event) => {
-    if (key.ctrl || key.meta) return;
-    // No Esc handling here — less has no navigating mode. Search state
-    // (highlights, n/N) is just state. Esc/q/ctrl+c → transcript:exit
-    // (ungated). Highlights clear on exit via the screen-change effect.
-    if (input === '/') {
-      // Capture scrollTop NOW — typing is a preview, 0-matches snaps
-      // back here. Synchronous ref write, fires before the bar's
-      // mount-effect calls setSearchQuery.
-      jumpRef.current?.setAnchor();
-      setSearchOpen(true);
-      event.stopImmediatePropagation();
-      return;
-    }
-    // Held-key batching: tokenizer coalesces to 'nnn'. Same uniform-batch
-    // pattern as modalPagerAction in ScrollKeybindingHandler.tsx. Each
-    // repeat is a step (n isn't idempotent like g).
-    const c = input[0];
-    if ((c === 'n' || c === 'N') && input === c.repeat(input.length) && searchCount > 0) {
-      const fn = c === 'n' ? jumpRef.current?.nextMatch : jumpRef.current?.prevMatch;
-      if (fn) for (let i = 0; i < input.length; i++) fn();
-      event.stopImmediatePropagation();
-    }
-  },
-    // Search needs virtual scroll (jumpRef drives VirtualMessageList). [
-    // kills it, so !dumpMode — after [ there's nothing to jump in.
-    {
-      isActive: screen === 'transcript' && virtualScrollActive && !searchOpen && !dumpMode
-    });
   const {
-    setQuery: setHighlight,
+    jumpRef,
+    searchOpen,
+    setSearchOpen,
+    searchQuery,
+    setSearchQuery,
+    searchCount,
+    setSearchCount,
+    searchCurrent,
+    setSearchCurrent,
+    onSearchMatchesChange,
+    setHighlight,
     scanElement,
-    setPositions
-  } = useSearchHighlight();
-
-  // Resize → abort search. Positions are (msg, query, WIDTH)-keyed —
-  // cached positions are stale after a width change (new layout, new
-  // wrapping). Clearing searchQuery triggers VML's setSearchQuery('')
-  // which clears positionsCache + setPositions(null). Bar closes.
-  // User hits / again → fresh everything.
-  const transcriptCols = useTerminalSize().columns;
-  const prevColsRef = React.useRef(transcriptCols);
-  React.useEffect(() => {
-    if (prevColsRef.current !== transcriptCols) {
-      prevColsRef.current = transcriptCols;
-      if (searchQuery || searchOpen) {
-        setSearchOpen(false);
-        setSearchQuery('');
-        setSearchCount(0);
-        setSearchCurrent(0);
-        jumpRef.current?.disarmSearch();
-        setHighlight('');
-      }
-    }
-  }, [transcriptCols, searchQuery, searchOpen, setHighlight]);
-
-  // Transcript escape hatches. Bare letters in modal context (no prompt
-  // competing for input) — same class as g/G/j/k in ScrollKeybindingHandler.
-  useInput((input, key, event) => {
-    if (key.ctrl || key.meta) return;
-    if (input === 'q') {
-      // less: q quits the pager. ctrl+o toggles; q is the lineage exit.
-      handleExitTranscript();
-      event.stopImmediatePropagation();
-      return;
-    }
-    if (input === '[' && !dumpMode) {
-      // Force dump-to-scrollback. Also expand + uncap — no point dumping
-      // a subset. Terminal/tmux cmd-F can now find anything. Guard here
-      // (not in isActive) so v still works post-[ — dump-mode footer at
-      // ~4898 wires editorStatus, confirming v is meant to stay live.
-      setDumpMode(true);
-      setShowAllInTranscript(true);
-      event.stopImmediatePropagation();
-    } else if (input === 'v') {
-      // less-style: v opens the file in $VISUAL/$EDITOR. Render the full
-      // transcript (same path /export uses), write to tmp, hand off.
-      // openFileInExternalEditor handles alt-screen suspend/resume for
-      // terminal editors; GUI editors spawn detached.
-      event.stopImmediatePropagation();
-      // Drop double-taps: the render is async and a second press before it
-      // completes would run a second parallel render (double memory, two
-      // tempfiles, two editor spawns). editorGenRef only guards
-      // transcript-exit staleness, not same-session concurrency.
-      if (editorRenderingRef.current) return;
-      editorRenderingRef.current = true;
-      // Capture generation + make a staleness-aware setter. Each write
-      // checks gen (transcript exit bumps it → late writes from the
-      // async render go silent).
-      const gen = editorGenRef.current;
-      const setStatus = (s: string): void => {
-        if (gen !== editorGenRef.current) return;
-        clearTimeout(editorTimerRef.current);
-        setEditorStatus(s);
-      };
-      setStatus(`rendering ${deferredMessages.length} messages…`);
-      void (async () => {
-        try {
-          // Width = terminal minus vim's line-number gutter (4 digits +
-          // space + slack). Floor at 80. PassThrough has no .columns so
-          // without this Ink defaults to 80. Trailing-space strip: right-
-          // aligned timestamps still leave a flexbox spacer run at EOL.
-          // eslint-disable-next-line custom-rules/prefer-use-terminal-size -- one-shot at keypress time, not a reactive render dep
-          const w = Math.max(80, (process.stdout.columns ?? 80) - 6);
-          const raw = await renderMessagesToPlainText(deferredMessages, tools, w);
-          const text = raw.replace(/[ \t]+$/gm, '');
-          const path = join(tmpdir(), `cc-transcript-${Date.now()}.txt`);
-          await writeFile(path, text);
-          const opened = openFileInExternalEditor(path);
-          setStatus(opened ? `opening ${path}` : `wrote ${path} · no $VISUAL/$EDITOR set`);
-        } catch (e) {
-          setStatus(`render failed: ${e instanceof Error ? e.message : String(e)}`);
-        }
-        editorRenderingRef.current = false;
-        if (gen !== editorGenRef.current) return;
-        editorTimerRef.current = setTimeout(s => s(''), 4000, setEditorStatus);
-      })();
-    }
-  },
-    // !searchOpen: typing 'v' or '[' in the search bar is search input, not
-    // a command. No !dumpMode here — v should work after [ (the [ handler
-    // guards itself inline).
-    {
-      isActive: screen === 'transcript' && virtualScrollActive && !searchOpen
-    });
-
-  // Fresh `less` per transcript entry. Prevents stale highlights matching
-  // unrelated normal-mode text (overlay is alt-screen-global) and avoids
-  // surprise n/N on re-entry. Same exit resets [ dump mode — each ctrl+o
-  // entry is a fresh instance.
-  const inTranscript = screen === 'transcript' && virtualScrollActive;
-  useEffect(() => {
-    if (!inTranscript) {
-      setSearchQuery('');
-      setSearchCount(0);
-      setSearchCurrent(0);
-      setSearchOpen(false);
-      editorGenRef.current++;
-      clearTimeout(editorTimerRef.current);
-      setDumpMode(false);
-      setEditorStatus('');
-    }
-  }, [inTranscript]);
-  useEffect(() => {
-    setHighlight(inTranscript ? searchQuery : '');
-    // Clear the position-based CURRENT (yellow) overlay too. setHighlight
-    // only clears the scan-based inverse. Without this, the yellow box
-    // persists at its last screen coords after ctrl-c exits transcript.
-    if (!inTranscript) setPositions(null);
-  }, [inTranscript, searchQuery, setHighlight, setPositions]);
+    setPositions,
+    transcriptCols
+  } = useTranscriptInput({
+    screen,
+    virtualScrollActive,
+    dumpMode,
+    setDumpMode,
+    setShowAllInTranscript,
+    handleExitTranscript,
+    editorRenderingRef,
+    editorGenRef,
+    editorTimerRef,
+    setEditorStatus,
+    deferredMessages,
+    tools
+  });
   const globalKeybindingProps = {
     screen,
     setScreen,
