@@ -683,7 +683,12 @@ green both ways). Copy the victim to a path that sorts after the leaker
 for an unchanged file set — two #362 runs over the same 1214 files ordered
 them differently — so a leak that predates a PR can go red on it. The console
 prints only files with output; `--reporter=junit --reporter-outfile=<f>` shows
-the order bun actually used.
+the order bun actually used. The order also follows the filesystem: a copy of
+the tree under `/tmp` ran a pair the other way round from the checkout on
+btrfs, so a leak a new suite brought (the streaming cover harness left the
+legacy OpenAI options cache set, 2026-12-15) failed in the checkout only and
+passed in the copy. A copy that passes does not make the failure the
+machine's until the two junit orders agree.
 
 That comparison has to be **in the same directory**, and it has to be the full
 suite, because a third class of failure hides between the two: a test that reads
