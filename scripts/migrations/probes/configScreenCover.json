@@ -23,9 +23,9 @@
       "replace": "    grouped: true"
     },
     {
-      "name": "Esc is Config's only while search mode owns the keyboard, not the tab row",
-      "find": "  const ownsEsc = isSearchMode && !headerFocused;",
-      "replace": "  const ownsEsc = isSearchMode;"
+      "name": "Esc is Config's in search mode and the list, not on the tab row",
+      "find": "  const ownsEsc = !headerFocused;\n",
+      "replace": "  const ownsEsc = true;\n"
     },
     {
       "name": "key handling stops while the tab row is focused",
@@ -252,6 +252,12 @@
       "find": "          t1 = <Text>Kitty <Text dimColor={true}>(OSC 99)</Text></Text>;",
       "replace": "          t1 = <Text>Kitty <Text dimColor={true}>(OSC 9)</Text></Text>;",
       "source": "src/platform/settings/ui/NotifChannelLabel.tsx"
+    },
+    {
+      "name": "esc: Config cedes Esc to Settings only in search mode again",
+      "source": "src/platform/settings/ui/Config.tsx",
+      "find": "  const ownsEsc = !headerFocused;\n",
+      "replace": "  const ownsEsc = isSearchMode && !headerFocused;\n"
     }
   ]
 }

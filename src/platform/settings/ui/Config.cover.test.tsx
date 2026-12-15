@@ -178,7 +178,9 @@ describe('moving through the list', () => {
       await ui.press(KEY.down)
       expect(selectedLabel(ui.frame())).toBe('Model')
       expect(ui.frame()).toContain(LIST_FOOTER)
-      expect(ui.searchModeChanges).toEqual([true, false])
+      // Config keeps Esc in the list too (revert, then close): Settings is told
+      // to cede only when the tab header takes the focus.
+      expect(ui.searchModeChanges).toEqual([true])
     } finally {
       await ui.cleanup()
     }
@@ -219,7 +221,7 @@ describe('moving through the list', () => {
       await ui.press(KEY.up)
       expect(selectedLabel(ui.frame())).toBeUndefined()
       expect(ui.frame()).toContain(SEARCH_FOOTER)
-      expect(ui.searchModeChanges).toEqual([true, false, true])
+      expect(ui.searchModeChanges).toEqual([true])
     } finally {
       await ui.cleanup()
     }

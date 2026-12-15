@@ -158,10 +158,12 @@ export function Config({
     passthroughCtrlKeys: ['c', 'd']
   });
 
-  // Tell the parent when Config's own Esc handler is active so Settings cedes
-  // confirm:no. Only true when search mode owns the keyboard — not when the
-  // tab header is focused (then Settings must handle Esc-to-close).
-  const ownsEsc = isSearchMode && !headerFocused;
+  // Tell the parent when Config answers Esc itself so Settings cedes
+  // confirm:no: in search mode (clear, then leave the search) and in the list
+  // (revert, then close). Only the focused tab header leaves Esc to Settings'
+  // close, which reverts nothing; in the list both used to listen and Settings
+  // answered, so a toggled row stayed changed.
+  const ownsEsc = !headerFocused;
   React.useEffect(() => {
     onIsSearchModeChange?.(ownsEsc);
   }, [ownsEsc, onIsSearchModeChange]);
