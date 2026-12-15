@@ -5,6 +5,7 @@ import { join } from 'path'
 
 const originalEnv = { ...process.env }
 const originalMacro = (globalThis as Record<string, unknown>).MACRO
+const realEnvModule = { ...(await import('src/shared/env.js')) }
 const realEnvUtils = { ...(await import('src/shared/envUtils.js')) }
 const realExecFileNoThrowInstall = { ...(await import('src/shared/proc/execFileNoThrow.js')) }
 // Plain snapshot of the real fs/promises taken BEFORE any mock.module runs.
@@ -93,6 +94,9 @@ test('cleanupNpmInstallations removes both claudin and legacy claude local insta
 })
 
 afterAll(() => {
+  // The two install-path tests swap `env` for a bare `{ platform }`; left
+  // installed, every later file reads an env without isSSH() and friends.
+  mock.module('src/shared/env.js', () => realEnvModule)
   mock.module('src/shared/envUtils.js', () => realEnvUtils)
   mock.module('src/shared/envUtils.js', () => realEnvUtils)
   mock.module('src/shared/proc/execFileNoThrow.js', () => realExecFileNoThrowInstall)
