@@ -59,6 +59,7 @@ import * as effectiveSystemPrompt from 'src/agent/systemPrompt.js'
 import { backgroundAgentTask, isLocalAgentTask } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js'
 import * as localAgentTask from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js'
 import { cleanupTaskOutput, getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
+import { evictTerminalTask, PANEL_GRACE_MS } from 'src/agent/tasks/framework.js'
 import {
   getSessionId,
   setIsInteractive,
@@ -260,6 +261,18 @@ describe('an inline agent', () => {
     expect(textOf(progress[0]!.data.message as Message)).toContain('do the thing')
   })
 
+  test('a programmatic caller with no parent turn still gets its progress, keyed by the agent', async () => {
+    const { progress, data } = await callAgent({}, {
+      assistant: null,
+      script: [{ tools: [{ name: PROBE, input: {} }] }, { text: 'after the probe' }],
+    })
+    expect(data.status).toBe('completed')
+    // The prompt tick, then the child's tool_use and tool_result.
+    const ticks = progress.filter(p => p.data.type === 'agent_progress')
+    expect(ticks).toHaveLength(3)
+    for (const tick of ticks) expect(tick.toolUseID).toBe(`agent_${data.agentId}`)
+  })
+
   test('is a foreground task while it runs, under its spawner, and gone after', async () => {
     const parentAgent = 'a0000000000000001'
     let during: TaskView | undefined
@@ -392,10 +405,28 @@ describe('an inline agent', () => {
     expect(sdkEvents('task_notification')[0]?.status).toBe('stopped')
   })
 
-  test('a child whose last message is a synthetic marker is treated as interrupted', async () => {
-    await expect(callAgent({}, { script: [{ text: NO_RESPONSE_REQUESTED }] })).rejects.toBeInstanceOf(AbortError)
-    // Nothing failed or aborted inside the loop, so SDK consumers hear completed.
+  test('a child whose last message is a synthetic marker completed, with nothing to report', async () => {
+    const { data } = await callAgent({}, { script: [{ text: NO_RESPONSE_REQUESTED }] })
+    expect(data.status).toBe('completed')
+    expect(data.content).toEqual([])
+    // What SDK consumers were told.
     expect(sdkEvents('task_notification')[0]?.status).toBe('completed')
+  })
+
+  test('a marker the run ends on under an abort is still an abort', async () => {
+    // The parent aborts while an ordinary error ends the loop, so it is the
+    // marker, not an AbortError, that says the run was cut short.
+    let counted = 0
+    const parent: ParentContext = parentWith({
+      overrides: {
+        setResponseLength: () => {
+          if (++counted < 2) return
+          parent.abortController.abort()
+          throw new Error('parent bookkeeping broke')
+        },
+      } as never,
+    })
+    await expect(callAgent({}, { parent, script: [{ text: NO_RESPONSE_REQUESTED }] })).rejects.toBeInstanceOf(AbortError)
   })
 
   test('progress summaries start with the run and stop when it ends', async () => {
@@ -670,6 +701,47 @@ describe('an inline agent backgrounded while it runs', () => {
     expect(notification).toContain('Agent "look around" was stopped')
     expect(taskOf(parent, data.agentId as string)?.status).toBe('killed')
   })
+
+  test('a background signal for a task the parent no longer holds neither spins nor drops a message', async () => {
+    // chat:killAgents kills the inline agent's task while its run goes on (it
+    // shares the parent's abort), the footer panel evicts the task once the
+    // grace period is over, and then the auto-background timer fires: it
+    // resolves the signal with no task left to mark. Compressed here — the
+    // 120 s timer at 1 ms, the kill and the eviction right at registration.
+    process.env.CLAUDIN_AUTO_BACKGROUND_TASKS = '1'
+    const realNow = Date.now.bind(Date)
+    let offset = 0
+    track(spyOn(Date, 'now').mockImplementation(() => realNow() + offset))
+    const register = localAgentTask.registerAgentForeground
+    track(spyOn(localAgentTask, 'registerAgentForeground').mockImplementation(args => {
+      expect(args.autoBackgroundMs).toBe(120_000)
+      const registration = register({ ...args, autoBackgroundMs: 1 })
+      localAgentTask.killAsyncAgent(registration.taskId, args.setAppState)
+      localAgentTask.markAgentsNotified(registration.taskId, args.setAppState)
+      offset = PANEL_GRACE_MS + 1
+      evictTerminalTask(registration.taskId, args.setAppState)
+      offset = 0
+      return registration
+    }))
+    const SLOW = 'mcp__probe__slow'
+    const parent = parentWith({ mcpTools: [plainProbe(), stubTool({ name: SLOW, result: 'slow result', delayMs: 50 })] })
+    // A loop spinning on microtasks never lets a timer run, test timeouts
+    // included: count the parent's state reads and stop it from inside.
+    const SPIN_LIMIT = 10_000
+    const read = parent.getAppState
+    let reads = 0
+    parent.getAppState = () => {
+      if (++reads === SPIN_LIMIT) throw new Error('the wait loop spun')
+      return read()
+    }
+    const { data } = await callAgent({}, { parent, script: [{ tools: [{ name: SLOW, input: {} }] }, { text: 'CHILD DONE' }] })
+    expect(reads).toBeLessThan(SPIN_LIMIT)
+    expect(taskOf(parent, data.agentId as string)).toBeUndefined()
+    expect(data.status).toBe('completed')
+    expect(data.content).toEqual([{ type: 'text', text: 'CHILD DONE' }])
+    // The tool round sent before the signal fired is still in the report.
+    expect(data.totalToolUseCount).toBe(1)
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -701,10 +773,23 @@ describe('which agent runs', () => {
     await expect(callAgent({ subagent_type: 'Nope' }, { parent })).rejects.toThrow(
       "Agent type 'Nope' not found. Available agents: Code, helper",
     )
-    // An existing type outside the list is reported as denied by a rule that
-    // does not exist — `Agent(Explore)` from the 'settings' fallback.
+    // An existing type outside the list is refused for that reason, not as
+    // denied by a rule no settings hold.
     await expect(callAgent({ subagent_type: 'Explore' }, { parent })).rejects.toThrow(
-      "Agent type 'Explore' has been denied by permission rule 'Agent(Explore)' from settings.",
+      "Agent type 'Explore' is not in this agent's allowed agent types (Agent(Code, helper)). Available agents: Code, helper",
+    )
+  })
+
+  test('a deny rule still names itself when allowedAgentTypes lists the type', async () => {
+    const base = getDefaultAppState()
+    const parent = parentWith({
+      appState: {
+        toolPermissionContext: { ...base.toolPermissionContext, alwaysDenyRules: { userSettings: ['Agent(helper)'] } },
+      } as never,
+    })
+    parent.options.agentDefinitions.allowedAgentTypes = ['Code', 'helper']
+    await expect(callAgent({ subagent_type: 'helper' }, { parent })).rejects.toThrow(
+      "Agent type 'helper' has been denied by permission rule 'Agent(helper)' from userSettings.",
     )
   })
 
