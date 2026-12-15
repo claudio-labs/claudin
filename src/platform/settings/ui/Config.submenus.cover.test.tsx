@@ -68,7 +68,7 @@ describe('theme', () => {
     }
   })
 
-  test('a picked theme shows on the row and is saved through the theme provider', async () => {
+  test('a picked theme shows on the row, is saved through the theme provider and summarised on its own', async () => {
     const ui = await mountConfig()
     try {
       await ui.press(KEY.down)
@@ -79,10 +79,10 @@ describe('theme', () => {
       expect(ui.tabsHidden).toEqual([true, false])
       expect(rowValue(ui.frame(), 'Theme')).toBe('Light mode')
       expect(env.globalConfig().theme).toBe('light')
-      // The summary compares the component's copy of the config, which only a
-      // later row change refreshes — a theme pick alone reads as no change.
       await ui.press(KEY.enter)
-      expect(ui.closes).toEqual([DISMISSED])
+      expect(ui.closes).toHaveLength(1)
+      expect(ui.closes[0]!.display).toBeUndefined()
+      expect(plainSummary(ui.closes[0]!.result)).toEqual(['Set theme to light'])
     } finally {
       await ui.cleanup()
     }

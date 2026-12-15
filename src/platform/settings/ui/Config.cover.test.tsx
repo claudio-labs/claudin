@@ -33,10 +33,9 @@ const env = useConfigScreenEnv()
 const SEARCH_FOOTER = 'Type to filter · Enter/↓ to select · ↑ to tabs · Esc to clear'
 const LIST_FOOTER = 'Space to change · Enter to save · / to search · Esc to cancel'
 const HEADER_FOOTER = '←/→ tab to switch · ↓ to return · Esc to close'
-// The warning wraps to a second line in the value column; only its first line
-// sits on the row itself (see the cover report: the second line can carry a
-// stale label from the previous frame).
-const THINKING_WARNING = 'Changing thinking mode mid-conversation will increase latency'
+// The warning shares the thinking-mode row's single line and is cut at the
+// pane's edge; this is the part that fits the harness's 110 columns.
+const THINKING_WARNING = 'Changing thinking mode mid-conversation'
 
 const SECTIONS = [
   'Model & thinking',
@@ -520,8 +519,11 @@ describe('changing a setting', () => {
       await ui.press(KEY.down)
       await ui.focusRow('cache stats')
       await ui.press(KEY.space)
-      // indexOf('bogus') is -1, so the step lands on options[0] = 'off'.
-      expect(env.globalConfig().showCacheStats).toBe('off')
+      expect(env.globalConfig().showCacheStats).toBe('compact')
+      expect(rowValue(ui.frame(), 'Cache stats display')).toBe('compact')
+      // From there it steps through the options as usual.
+      await ui.press(KEY.space)
+      expect(env.globalConfig().showCacheStats).toBe('full')
     } finally {
       await ui.cleanup()
     }
@@ -700,6 +702,29 @@ describe('changing a setting', () => {
       expect(ui.flat()).toContain(THINKING_WARNING)
       await ui.press(KEY.down)
       expect(ui.flat()).not.toContain(THINKING_WARNING)
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('the warning keeps the thinking-mode row on one line, both times it shows', async () => {
+    const ui = await mountConfig({ messages: [{ type: 'assistant' }] })
+    try {
+      await ui.press(KEY.down)
+      await ui.press(KEY.down)
+      const height = ui.frame().split('\n').length
+      for (let shown = 0; shown < 2; shown++) {
+        await ui.press(KEY.space)
+        const lines = ui.frame().split('\n')
+        const row = lines.findIndex(line => line.startsWith('❯ Thinking mode'))
+        // The value is whole and the warning follows it on the same line.
+        expect(rowValue(lines[row]!, 'Thinking mode') ?? '').toStartWith(`false ${THINKING_WARNING}`)
+        // The next line is the next setting: no wrapped tail, no leftover label.
+        expect(rowValue(lines[row + 1]!, 'Output style')).toBe('default')
+        expect(lines.filter(line => line.includes('Output style'))).toHaveLength(1)
+        expect(lines).toHaveLength(height)
+        await ui.press(KEY.space)
+      }
     } finally {
       await ui.cleanup()
     }
@@ -927,16 +952,31 @@ describe('Esc reverts and closes', () => {
     }
   }, 15_000)
 
-  test('the inbound-message policy is not part of the revert', async () => {
-    const ui = await mountConfig()
+  test('the inbound-message policy is put back, and cleared again when it started unset', async () => {
+    env.writeUserSettings(JSON.stringify({ crossSessionInbound: 'hold' }))
+    const held = await mountConfig()
     try {
-      await ui.press(KEY.down)
-      await ui.focusRow('other sessions')
-      await ui.press(KEY.space)
-      await ui.pressEscape()
-      expect(env.userSettings()?.crossSessionInbound).toBe('accept')
+      await held.press(KEY.down)
+      await held.focusRow('other sessions')
+      await held.press(KEY.space)
+      expect(env.userSettings()?.crossSessionInbound).toBe('refuse')
+      await held.pressEscape()
+      expect(held.closes).toEqual([{ result: 'Config dialog dismissed', display: 'system' }])
+      expect(env.userSettings()?.crossSessionInbound).toBe('hold')
     } finally {
-      await ui.cleanup()
+      await held.cleanup()
+    }
+    env.writeUserSettings(JSON.stringify({}))
+    const unset = await mountConfig()
+    try {
+      await unset.press(KEY.down)
+      await unset.focusRow('other sessions')
+      await unset.press(KEY.space)
+      expect(env.userSettings()?.crossSessionInbound).toBe('accept')
+      await unset.pressEscape()
+      expect(env.userSettings()).not.toHaveProperty('crossSessionInbound')
+    } finally {
+      await unset.cleanup()
     }
   })
 

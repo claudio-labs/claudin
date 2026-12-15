@@ -316,18 +316,18 @@ describe('RemoteEnvironmentDialog — several environments', () => {
     }
   })
 
-  test('the current default is ticked, but the cursor opens on the first row', async () => {
+  test('the cursor opens on the current default, so Enter right away keeps it', async () => {
     infoSpy.mockResolvedValue(info([ALPHA, BETA], BETA, 'userSettings'))
     const d = await mount('Currently using:')
     try {
-      expect(d.frame()).toContain('❯ 1. Alpha Cloud (env_alpha)')
-      expect(d.frame()).toContain('2. Beta Cloud (env_beta) ✔')
+      expect(d.frame()).toContain('❯ 2. Beta Cloud (env_beta) ✔')
+      expect(d.frame()).not.toContain('❯ 1. Alpha Cloud (env_alpha)')
       await d.press(ENTER)
       expect(saveSpy.mock.calls).toEqual([
-        ['localSettings', { remote: { defaultEnvironmentId: 'env_alpha' } }],
+        ['localSettings', { remote: { defaultEnvironmentId: 'env_beta' } }],
       ])
       expect(stripAnsi(d.done[0]?.message ?? '')).toBe(
-        'Set default remote environment to Alpha Cloud (env_alpha)',
+        'Set default remote environment to Beta Cloud (env_beta)',
       )
     } finally {
       await d.cleanup()
