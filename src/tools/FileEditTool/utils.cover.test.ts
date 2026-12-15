@@ -24,13 +24,13 @@ import {
   getEditsForPatch,
   getPatchForEdit,
   getPatchForEdits,
-  getSnippetForTwoFileDiff,
   normalizeFileEditInput,
   normalizeQuotes,
   preserveQuoteStyle,
   resolveFuzzyEdit,
   stripTrailingWhitespace,
 } from 'src/tools/FileEditTool/utils.js'
+import { getSnippetForTwoFileDiff } from 'src/vcs/diff/twoFileSnippet.js'
 
 let dir: string
 beforeAll(() => {

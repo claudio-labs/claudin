@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { getSnippetForTwoFileDiff } from 'src/tools/FileEditTool/utils.js'
+import { getSnippetForTwoFileDiff } from 'src/vcs/diff/twoFileSnippet.js'
 
 const LINE_NUMBER_RE = /^\s*(\d+)/
 

@@ -140,8 +140,8 @@
     {
       "name": "query: the loop drains everything queued",
       "source": "src/agent/query.ts",
-      "find": "    ).filter(cmd => drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }))\n",
-      "replace": "    ).filter(() => true)\n"
+      "find": "    const queuedCommandsSnapshot = getCommandsByMaxPriority('next').filter(cmd =>\n      drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }),\n    )\n",
+      "replace": "    const queuedCommandsSnapshot = getCommandsByMaxPriority('next').filter(() => true)\n"
     },
     {
       "name": "census: a notified wait is unparsed",

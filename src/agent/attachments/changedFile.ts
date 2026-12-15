@@ -35,7 +35,7 @@
 // the file's last lines as the change: 53 such notes in 16 of 30 claudin
 // sessions of the 2026-09-23 session A/B.
 import type { Attachment } from 'src/agent/attachments/types.js'
-import { getSnippetForTwoFileDiff } from 'src/tools/FileEditTool/utils.js'
+import { getSnippetForTwoFileDiff } from 'src/vcs/diff/twoFileSnippet.js'
 import {
   FileReadTool,
   readImageWithTokenBudget,
