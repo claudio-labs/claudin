@@ -236,14 +236,33 @@ describe('FileEditPermissionRequest — the IDE diff', () => {
     const dialog = await mountEdit(fake, { ide, readyText: 'Opened changes in' })
     try {
       const call = await waitForAllow(fake, dialog)
+      // The IDE hands back the whole buffer and the Edit carries one pair, so
+      // the pair is the whole file — final newline included on both sides.
       expect(call.input).toEqual({
         file_path: file,
-        old_string: 'a = 1\nb = 2',
-        new_string: 'a = 1\nb = 3',
+        old_string: 'a = 1\nb = 2\n',
+        new_string: 'a = 1\nb = 3\n',
         replace_all: false,
       })
       expect(call.updates).toEqual([])
       expect(dialog.doneCount()).toBe(1)
+    } finally {
+      await dialog.cleanup()
+      ide.release()
+    }
+  })
+
+  test('a final newline added in the IDE reaches the edit', async () => {
+    const file = editFile('ide-newline.ts', 'a = 1')
+    const ide = fakeIdeClient({ saved: 'a = 2\n' })
+    const fake = fakeToolUseConfirm({
+      tool: FileEditTool,
+      input: { file_path: file, old_string: 'a = 1', new_string: 'a = 2' },
+    })
+    const dialog = await mountEdit(fake, { ide, readyText: 'Opened changes in' })
+    try {
+      const call = await waitForAllow(fake, dialog)
+      expect(call.input).toEqual({ file_path: file, old_string: 'a = 1', new_string: 'a = 2\n', replace_all: false })
     } finally {
       await dialog.cleanup()
       ide.release()

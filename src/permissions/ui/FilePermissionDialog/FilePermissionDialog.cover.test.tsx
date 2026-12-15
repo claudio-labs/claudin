@@ -26,7 +26,12 @@ import {
   FilePermissionDialog,
 } from 'src/permissions/ui/FilePermissionDialog/FilePermissionDialog.js'
 import type { IDEDiffSupport } from 'src/permissions/ui/FilePermissionDialog/ideDiffConfig.js'
-import type { ToolInput } from 'src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.js'
+import {
+  type ToolInput,
+  useFilePermissionDialog,
+  type UseFilePermissionDialogProps,
+  type UseFilePermissionDialogResult,
+} from 'src/permissions/ui/FilePermissionDialog/useFilePermissionDialog.js'
 import {
   type FakeConfirm,
   fakeToolUseConfirm,
@@ -638,6 +643,50 @@ describe('FilePermissionDialog — the permission prompt count (hooks.ts)', () =
   })
 })
 
+describe('useFilePermissionDialog — onChange called more than once', () => {
+  // A dialog can answer again before it unmounts (shift+tab, a terminal
+  // choice, a late IDE answer). Each answer points toolUseConfirm.onAllow at
+  // its own input; wrapping the previous answer's wrapper instead would hand
+  // the original onAllow the FIRST answer's input, behind one layer per call.
+  test('each call forwards its own input, through one wrapper over the original onAllow', async () => {
+    const file = join(workDir, 'answered-again.ts')
+    const fake = fakeToolUseConfirm({ input: { file_path: file } })
+    let hook: UseFilePermissionDialogResult<Parsed> | undefined
+    function Probe({ onDone, onReject }: { onDone: () => void; onReject: () => void }): React.ReactNode {
+      // Built without completionType, which the slice-ownership refactor
+      // deletes; the cast stays valid once it is gone.
+      const props: Omit<UseFilePermissionDialogProps<Parsed>, 'completionType'> = {
+        filePath: file,
+        languageName: 'none',
+        toolUseConfirm: fake.toolUseConfirm,
+        onDone,
+        onReject,
+        parseInput,
+      }
+      hook = useFilePermissionDialog(props as UseFilePermissionDialogProps<Parsed>)
+      return <Text>hook mounted</Text>
+    }
+    const dialog = await mountDialog(({ onDone, onReject }) => <Probe onDone={onDone} onReject={onReject} />, {
+      readyText: 'hook mounted',
+      toolPermissionContext: permissionContext({ workingDirs: [workDir] }),
+    })
+    try {
+      for (const answer of [1, 2, 3]) {
+        hook!.onChange({ type: 'accept-once' }, { ...parseInput({ file_path: file }), answer })
+      }
+      expect(fake.allowed.map(call => call.input)).toEqual([1, 2, 3].map(answer => ({ file_path: file, parsed: true, answer })))
+
+      // What is left installed reaches the original once, with the last input.
+      fake.toolUseConfirm.onAllow({ raw: true }, [], 'late')
+      expect(fake.allowed.slice(3)).toEqual([
+        { input: { file_path: file, parsed: true, answer: 3 }, updates: [], feedback: 'late' },
+      ])
+    } finally {
+      await dialog.cleanup()
+    }
+  })
+})
+
 describe('FilePermissionDialog — the IDE diff', () => {
   let ide: FakeIde | undefined
 
@@ -705,7 +754,7 @@ describe('FilePermissionDialog — the IDE diff', () => {
     const dialog = await mountWithIde(fake, file, client)
     try {
       const call = await waitForAllow(fake, dialog)
-      expect(call.input).toEqual({ file_path: file, parsed: true, applied: 'saved-by-ide' })
+      expect(call.input).toEqual({ file_path: file, parsed: true, applied: 'saved-by-ide\n' })
       expect(call.updates).toEqual([])
       expect(dialog.doneCount()).toBe(1)
     } finally {

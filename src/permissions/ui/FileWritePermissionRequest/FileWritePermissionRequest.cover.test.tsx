@@ -199,9 +199,9 @@ describe('FileWritePermissionRequest — the IDE diff', () => {
     const dialog = await mountWrite(fake, { ide, readyText: 'Opened changes in' })
     try {
       const call = await waitForAllow(fake, dialog)
-      // The IDE's text comes back through a single-hunk patch, which drops the
-      // final newline (see the cover report).
-      expect(call.input).toEqual({ file_path: file, content: 'from the ide' })
+      // The IDE's text comes back through a single-hunk patch; the final
+      // newline the user saved must survive it.
+      expect(call.input).toEqual({ file_path: file, content: 'from the ide\n' })
       expect(ide.calls[0]).toBe('openDiff')
     } finally {
       await dialog.cleanup()
@@ -216,10 +216,39 @@ describe('FileWritePermissionRequest — the IDE diff', () => {
     const dialog = await mountWrite(fake, { ide, readyText: 'Opened changes in' })
     try {
       const call = await waitForAllow(fake, dialog)
-      expect(call.input).toEqual({ file_path: file, content: 'brand new' })
+      expect(call.input).toEqual({ file_path: file, content: 'brand new\n' })
     } finally {
       await dialog.cleanup()
       ide.release()
+    }
+  })
+
+  test('the final newline is written exactly as saved: added or removed in the IDE', async () => {
+    const added = join(workDir, 'ide-newline-added.txt')
+    writeFileSync(added, 'no newline on disk')
+    const addIde = fakeIdeClient({ saved: 'saved with one\n' })
+    const addFake = fakeToolUseConfirm({ tool: FileWriteTool, input: { file_path: added, content: 'proposed' } })
+    const addDialog = await mountWrite(addFake, { ide: addIde, readyText: 'Opened changes in' })
+    try {
+      expect((await waitForAllow(addFake, addDialog)).input).toEqual({ file_path: added, content: 'saved with one\n' })
+    } finally {
+      await addDialog.cleanup()
+      addIde.release()
+    }
+
+    const removed = join(workDir, 'ide-newline-removed.txt')
+    writeFileSync(removed, 'newline on disk\n')
+    const removeIde = fakeIdeClient({ saved: 'saved without one' })
+    const removeFake = fakeToolUseConfirm({ tool: FileWriteTool, input: { file_path: removed, content: 'proposed\n' } })
+    const removeDialog = await mountWrite(removeFake, { ide: removeIde, readyText: 'Opened changes in' })
+    try {
+      expect((await waitForAllow(removeFake, removeDialog)).input).toEqual({
+        file_path: removed,
+        content: 'saved without one',
+      })
+    } finally {
+      await removeDialog.cleanup()
+      removeIde.release()
     }
   })
 })

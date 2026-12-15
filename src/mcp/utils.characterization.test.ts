@@ -588,12 +588,17 @@ describe('getLoggingSafeMcpBaseUrl', () => {
     expect(getLoggingSafeMcpBaseUrl({ type: 'ws', url: 'wss://x.test/a//' })).toBe('wss://x.test/a/')
   })
 
-  test('the fragment and any userinfo survive (current behavior)', () => {
-    expect(getLoggingSafeMcpBaseUrl({ type: 'http', url: 'https://x.test/a?k=v#frag' })).toBe(
-      'https://x.test/a#frag',
-    )
-    expect(getLoggingSafeMcpBaseUrl({ type: 'http', url: 'https://user:pw@x.test/a' })).toBe(
-      'https://user:pw@x.test/a',
+  test('userinfo credentials are dropped', () => {
+    expect(getLoggingSafeMcpBaseUrl({ type: 'http', url: 'https://user:pw@x.test/a' })).toBe('https://x.test/a')
+    // A username alone, and a token in the password slot with no username.
+    expect(getLoggingSafeMcpBaseUrl({ type: 'sse', url: 'https://user@x.test/' })).toBe('https://x.test')
+    expect(getLoggingSafeMcpBaseUrl({ type: 'ws', url: 'wss://:tok@x.test/a' })).toBe('wss://x.test/a')
+  })
+
+  test('the fragment is dropped', () => {
+    expect(getLoggingSafeMcpBaseUrl({ type: 'http', url: 'https://x.test/a?k=v#frag' })).toBe('https://x.test/a')
+    expect(getLoggingSafeMcpBaseUrl({ type: 'http', url: 'https://x.test/a/#access_token=t' })).toBe(
+      'https://x.test/a',
     )
   })
 

@@ -422,13 +422,17 @@ describe('checkPermissions — read-only and allowlisted commands', () => {
     expect(suggested(await check('Stop-Process -Name x | Out-Null'))).toEqual(['Stop-Process -Name x'])
   })
 
-  test('a lone Set-Location to the cwd is dropped from the approval list; one elsewhere is not', async () => {
-    // -UseTransaction is a switch path validation knows and the read-only
-    // allowlist does not, so these two reach the per-command loop.
-    expect(await decide('Set-Location . -UseTransaction')).toEqual({
+  test('a Set-Location to the cwd skips approval only in a form the read-only allowlist accepts', async () => {
+    expect(await decide('Set-Location .')).toEqual({
       behavior: 'allow',
-      reason: 'All pipeline commands are individually allowed',
+      reason: 'Command is read-only and safe to execute',
     })
+    // -UseTransaction is a switch path validation knows and the read-only
+    // allowlist does not, so these two reach the per-command loop — and the
+    // cwd shortcut there must not wave the first one through either.
+    const toCwd = await check('Set-Location . -UseTransaction')
+    expect(outcome(toCwd)).toEqual({ behavior: 'passthrough', reason: 'This command requires approval' })
+    expect(suggested(toCwd)).toEqual(['Set-Location . -UseTransaction'])
     expect(suggested(await check('Set-Location ./src -UseTransaction'))).toEqual(['Set-Location ./src -UseTransaction'])
   })
 
