@@ -51,7 +51,7 @@
     },
     {
       "name": "P3: store is sent for Anthropic models again",
-      "source": "src/providers/shims/openaiShim/messagesClient.ts",
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts",
       "find": " || ANTHROPIC_MODEL_RE.test(request.resolvedModel)) {",
       "replace": ") {"
     },

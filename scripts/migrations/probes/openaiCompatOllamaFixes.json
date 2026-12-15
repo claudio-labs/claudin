@@ -40,7 +40,8 @@
     {
       "name": "Ollama is no longer asked for usage",
       "find": "if (params.stream && (!isLocalProviderUrl(request.baseUrl) || isOllama)) {",
-      "replace": "if (params.stream && !isLocalProviderUrl(request.baseUrl)) {"
+      "replace": "if (params.stream && !isLocalProviderUrl(request.baseUrl)) {",
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts"
     },
     {
       "name": "the fallback estimate no longer counts the request body",
@@ -49,13 +50,15 @@
     },
     {
       "name": "the Modelfile temperature is not sent",
-      "find": "      body.temperature = ollamaInfo.temperature\n",
-      "replace": ""
+      "find": "    body.temperature = ollamaInfo.temperature\n",
+      "replace": "",
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts"
     },
     {
       "name": "thinking off does not reach Ollama",
-      "find": "      body.reasoning_effort = 'none'\n",
-      "replace": ""
+      "find": "    body.reasoning_effort = 'none'\n",
+      "replace": "",
+      "source": "src/providers/shims/openaiShim/chatRequestBody.ts"
     },
     {
       "name": "deferred tools go out whole again",
