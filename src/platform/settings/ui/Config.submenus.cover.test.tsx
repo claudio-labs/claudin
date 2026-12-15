@@ -21,6 +21,7 @@ import { getCurrentProjectConfig, type ProviderProfile } from 'src/platform/conf
 import {
   type CloseCall,
   KEY,
+  type MountedConfig,
   mountConfig,
   plainSummary,
   rowValue,
@@ -29,8 +30,19 @@ import {
 } from 'src/platform/settings/__testutils__/configScreenHarness.js'
 import { getFastModeModel } from 'src/providers/fastMode.js'
 import { modelDisplayString } from 'src/providers/model/model.js'
+import { waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 
 const env = useConfigScreenEnv()
+
+/**
+ * The output-style picker shows its title while it loads the styles, and keys
+ * pressed before the list replaces "Loading output styles…" land on nothing.
+ */
+async function waitForStyleList(ui: MountedConfig): Promise<void> {
+  await waitForCondition(() => ui.frame().includes('Preferred output style') && !ui.frame().includes('Loading output styles'), {
+    label: 'the output-style list',
+  })
+}
 
 const DISMISSED: CloseCall = { result: 'Config dialog dismissed', display: 'system' }
 const API_KEY = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789'
@@ -204,8 +216,7 @@ describe('output style and language', () => {
       await ui.press(KEY.down)
       await ui.focusRow('output style')
       await ui.press(KEY.space)
-      await Bun.sleep(150) // the picker loads its styles asynchronously
-      expect(ui.frame()).toContain('Preferred output style')
+      await waitForStyleList(ui)
       await ui.press(KEY.down)
       await ui.press(KEY.enter)
       expect(ui.tabsHidden).toEqual([true, false])
@@ -224,12 +235,12 @@ describe('output style and language', () => {
       await ui.press(KEY.down)
       await ui.focusRow('output style')
       await ui.press(KEY.space)
-      await Bun.sleep(150)
+      await waitForStyleList(ui)
       await ui.pressEscape()
       expect(ui.tabsHidden).toEqual([true, false])
       expect(env.localSettings()).toBeNull()
       await ui.press(KEY.space)
-      await Bun.sleep(150)
+      await waitForStyleList(ui)
       await ui.press(KEY.down)
       await ui.press(KEY.enter)
       expect(env.localSettings()).toEqual({ outputStyle: 'Explanatory' })
