@@ -360,6 +360,22 @@
       "name": "accumulateUsage stops summing output tokens",
       "find": "output_tokens: totalUsage.output_tokens + messageUsage.output_tokens,",
       "replace": "output_tokens: messageUsage.output_tokens,"
+    },
+    {
+      "name": "a request that never streamed stops a session activity",
+      "find": "if (sessionActivityStarted) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "a user abort mid-stream starts the non-streaming fallback",
+      "find": "        throw new APIUserAbortError();\n",
+      "replace": ""
+    },
+    {
+      "name": "a provider switch keeps the per-model beta lists",
+      "source": "src/providers/transport/betas.ts",
+      "find": "  onGlobalConfigChange(() => {\n    clearBetasCaches()\n  })",
+      "replace": "  onGlobalConfigChange(() => {})"
     }
   ]
 }

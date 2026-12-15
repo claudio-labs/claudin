@@ -23,6 +23,7 @@ import { isEnvDefinedFalsy, isEnvTruthy } from 'src/shared/envUtils.js'
 import { getCanonicalName } from 'src/providers/model/model.js'
 import { get3PModelCapabilityOverride } from 'src/providers/model/modelSupportOverrides.js'
 import { getAPIProvider } from 'src/providers/model/providers.js'
+import { onGlobalConfigChange } from 'src/platform/config/config.js'
 import { getInitialSettings } from 'src/platform/settings/settings.js'
 import {
   isAdoptedBetaEnabled,
@@ -287,7 +288,22 @@ export function shouldUseGlobalCacheScope(): boolean {
   )
 }
 
+// The lists below are keyed by model only, yet read the active provider
+// (getAPIProvider, isRealFirstPartyEndpoint), which a /provider switch changes
+// mid-process with a global config save. Drop them on that save, as the
+// resolved provider and the client cache do; installed on the first fill.
+let configListenerInstalled = false
+
+function ensureConfigListenerInstalled(): void {
+  if (configListenerInstalled) return
+  configListenerInstalled = true
+  onGlobalConfigChange(() => {
+    clearBetasCaches()
+  })
+}
+
 export const getAllModelBetas = memoize((model: string): string[] => {
+  ensureConfigListenerInstalled()
   const betaHeaders = []
   const isHaiku = getCanonicalName(model).includes('haiku')
   const provider = getAPIProvider()

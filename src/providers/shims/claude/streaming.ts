@@ -78,6 +78,7 @@ const autoModeStateModule = feature("TRANSCRIPT_CLASSIFIER")
 import { feature } from "bun:bundle";
 import {
   APIConnectionTimeoutError,
+  APIUserAbortError,
   type APIError,
 } from "@anthropic-ai/sdk/error";
 import {
@@ -1012,6 +1013,9 @@ export async function* queryModel(
   let thinkingDropPaths: string[] = [];
   let didFallBackToNonStreaming = false;
   let fallbackMessage: AssistantMessage | undefined;
+  // Set once the stream exists and its session activity has started: the
+  // finally block stops only that, never a concurrent request's.
+  let sessionActivityStarted = false;
   let maxOutputTokens = 0;
   let responseHeaders: globalThis.Headers | undefined = undefined;
   let isFastModeRequest = isFastMode; // Keep separate state as it may change if falling back
@@ -1207,6 +1211,7 @@ export async function* queryModel(
     resetStreamIdleTimer();
 
     startSessionActivity("api_call");
+    sessionActivityStarted = true;
     try {
       // stream in and accumulate state
       let isFirstChunk = true;
@@ -1595,6 +1600,16 @@ export async function* queryModel(
         }
       }
 
+      // A user abort can also end the body cleanly (read as an incomplete
+      // stream) or break it with another error. It is still the user's: no
+      // streaming retry, no non-streaming fallback, no error message.
+      if (signal.aborted) {
+        logForDebugging(
+          `Streaming aborted by user: ${errorMessage(streamingError)}`,
+        );
+        throw new APIUserAbortError();
+      }
+
       // When the env is set, skip the non-streaming fallback and let the
       // error propagate to withRetry.
       const disableFallback = isEnvTruthy(
@@ -1893,7 +1908,9 @@ export async function* queryModel(
       return;
     }
   } finally {
-    stopSessionActivity("api_call");
+    if (sessionActivityStarted) {
+      stopSessionActivity("api_call");
+    }
     // Arm the keep-alive for the body that just ran, unless the caller
     // aborted it — an aborted request's prefix may never have been written.
     if (keepAliveCandidate && !signal.aborted) {
