@@ -230,9 +230,11 @@ describe('<REPL> ctrl+o transcript in fullscreen (less keys)', () => {
     await repl.waitUntil(() => repl.raw().includes('the transcript worth exporting'), 'the dump')
     await repl.pressUntil('v', () => opened.length > 0, 'the editor hand-off')
     const path = opened[0]!
-    expect(path.startsWith(editorDir)).toBe(true)
     expect(existsSync(path)).toBe(true)
     expect(readFileSync(path, 'utf8')).toContain('the transcript worth exporting')
+    // An earlier suite in a full run can pin os.tmpdir(), so the file may not
+    // land in editorDir: remove it here rather than assert where it went.
+    rmSync(path, { force: true })
     await repl.waitUntil(() => repl.raw().includes('no $VISUAL/$EDITOR set'), 'the editor status')
     await repl.pressUntil(KEY.escape, f => PROMPT_READY.test(f) && !f.includes(TRANSCRIPT), 'back to the prompt')
   }, TIMEOUT)

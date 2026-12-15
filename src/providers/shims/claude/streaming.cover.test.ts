@@ -694,7 +694,14 @@ describe('tool search and the LSP defer latch', () => {
 
   test('an LSP tool is deferred while the LSP has not started, and stays deferred once it has', async () => {
     script(streamOf(textReply('x')), streamOf(textReply('x')))
-    await run({}, { tools: [ToolSearchTool, mcpTool, lspTool] })
+    // The manager's state is process-wide, and an earlier suite in a full run
+    // can leave it started: pin "not started" for the first request.
+    const notStarted = spyOn(lspManager, 'getInitializationStatus').mockReturnValue({ status: 'not-started' })
+    try {
+      await run({}, { tools: [ToolSearchTool, mcpTool, lspTool] })
+    } finally {
+      notStarted.mockRestore()
+    }
     expect(sentTool(lspTool.name)!.defer_loading).toBe(true)
     expect(isLspDeferLatched(lspTool.name)).toBe(true)
 
