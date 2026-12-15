@@ -146,6 +146,12 @@
       "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
       "find": "    ? shellCommandOf({ command: command ?? '', setup })\n",
       "replace": "    ? (command ?? '')\n"
+    },
+    {
+      "name": "monitor/wait: don't ask again ignores the rules the Bash check suggested",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "        if (suggested?.length) {\n",
+      "replace": "        if (false) {\n"
     }
   ]
 }

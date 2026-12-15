@@ -50,7 +50,21 @@ export function MonitorPermissionRequest({
         break
       }
       case 'yes-dont-ask-again': {
-        // Save the rule under 'Bash' toolName because checkPermissions
+        // The rules the Bash check suggested for the command it judged, as the
+        // Bash dialog saves them: one per part of a compound command or of a
+        // WaitFor `setup && command`, and the exact command where no prefix is
+        // safe. The first two words alone left the other parts asking again,
+        // and widened `python3 -m http.server 8000` to any `python3 -m`.
+        const suggested = 'suggestions' in toolUseConfirm.permissionResult
+          ? toolUseConfirm.permissionResult.suggestions
+          : undefined
+        if (suggested?.length) {
+          toolUseConfirm.onAllow(toolUseConfirm.input, suggested)
+          onDone()
+          break
+        }
+        // No suggestion (an ask rule decided it): save the rule under 'Bash'
+        // toolName because checkPermissions
         // delegates to bashToolHasPermission which matches rules against
         // BashTool. Using 'Monitor' here would create a rule that's never
         // checked. Command-specific prefix (like BashTool's shellRuleMatching).

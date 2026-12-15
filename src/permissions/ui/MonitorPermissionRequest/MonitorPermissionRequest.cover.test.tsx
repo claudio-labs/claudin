@@ -257,6 +257,16 @@ describe('MonitorPermissionRequest — a Monitor command', () => {
     })
   })
 
+  test('an ask rule decides with no suggestion, so the row falls back to a Bash rule for the first two words', async () => {
+    const fake = await confirmFor(DEV_SERVER, { rules: { ask: ['Monitor'] } })
+    expect('suggestions' in fake.toolUseConfirm.permissionResult ? fake.toolUseConfirm.permissionResult.suggestions : undefined).toBeUndefined()
+    await withMonitor(fake, async dialog => {
+      await dialog.press(KEY.down, KEY.enter)
+      const call = await waitForAllow(fake, dialog)
+      expect(call.updates).toEqual(bashRule('npm run:*'))
+    })
+  })
+
   test('managed-only permission rules hide the always-allow option', async () => {
     setCachedSettingsForSource('policySettings', { allowManagedPermissionRulesOnly: true })
     const fake = await confirmFor(DEV_SERVER)
