@@ -26,7 +26,7 @@ const ALL_FILES = [
   'src/providers/presets/providerConfig.ts',
   'src/agent/QueryEngine.ts',
   'src/commands/commands.ts',
-  'src/tools/Tool.ts',
+  'src/tools/toolContract.ts',
   'src/agent/messages/messages.ts',
   'src/platform/config/config/globalConfig.ts',
   'src/providers/transport/withRetry.ts',

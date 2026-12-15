@@ -48,7 +48,7 @@ const TEN_FILES = [
   'src/platform/shell/Shell.ts',
   'src/platform/config/config/globalConfig.ts',
   'src/platform/bootstrap/state/cost.ts',
-  'src/tools/Tool.ts',
+  'src/tools/toolContract.ts',
   'src/providers/model/model.ts',
   'src/providers/presets/providerModels.ts',
 ]

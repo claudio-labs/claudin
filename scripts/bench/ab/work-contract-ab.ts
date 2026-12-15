@@ -907,7 +907,7 @@ function assertBundleHonorsKillswitch(): { generation: string; chunk: string } {
     throw new Error(
       `dist/ carries the env resolver but not the folded call site \`${FOLDED_CALL_SITE}\` — the\n` +
         'gate compiled to a constant, so the killswitch is inert and both arms are identical.\n' +
-        'Check src/agent/prompts/prompts.ts, then run `bun run build`.',
+        'Check src/agent/prompts/sections/assemble.ts, then run `bun run build`.',
     )
   }
   return { generation, chunk: callSite[0] }

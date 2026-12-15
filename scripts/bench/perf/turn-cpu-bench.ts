@@ -182,7 +182,7 @@ async function timed<T>(fn: () => Promise<T> | T): Promise<[T, Sample]> {
 // no error would have reported.
 const OUTLINE_TARGETS = [
   'src/providers/shims/openaiShim/streamParser.ts', // ~716 lines
-  'src/agent/tools/toolExecution.ts', // ~1300 lines
+  'src/agent/tools/toolExecution.ts', // ~1040 lines
   'src/tools/GrepTool/symbolsOutput.ts', // ~125 lines
 ]
 

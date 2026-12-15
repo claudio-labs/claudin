@@ -23,8 +23,13 @@ In this order, before the first edit:
    `src/agent/compact/stableStubState/`, `src/permissions/filePermissions/`,
    `src/permissions/yoloClassifier/`, `src/permissions/permissionSetup/`,
    `src/tools/PowerShellTool/pathValidation/`, `src/mcp/auth/` and
-   `src/vcs/git/worktree/`, `src/agent/tools/toolResultSummarizer/`). Editing the
-   barrel is almost always wrong.
+   `src/vcs/git/worktree/`, `src/agent/tools/toolResultSummarizer/`,
+   `src/agent/tools/collapseReadSearch/`). Editing the barrel is almost always
+   wrong. Two barrels sit over siblings with other names: `src/tools/Tool.ts`
+   over `toolUseContext.ts`, `toolResult.ts`, `toolContract.ts` and `toolDef.ts`
+   beside it (a directory named Tool there would read as a tool to
+   `moduleBoundaries.test.ts`), and `src/agent/prompts/prompts.ts` over
+   `sections/`.
 
    Four are deliberately NOT pure barrels, and each keeps what it keeps for a
    stated reason — do not "finish" them. `src/permissions/permissions.ts` keeps

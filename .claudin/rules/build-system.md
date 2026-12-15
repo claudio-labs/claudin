@@ -4,6 +4,7 @@ paths:
   - "scripts/build/no-telemetry-plugin.ts"
   - "scripts/build/feature-flags-source-guard.test.ts"
   - "src/agent/prompts/prompts.ts"
+  - "src/agent/prompts/sections/**"
   - "scripts/bench/tokens/dump-system-prompt.ts"
 ---
 # Build System — Claudin Development Rules
