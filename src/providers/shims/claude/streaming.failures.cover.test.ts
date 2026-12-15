@@ -21,7 +21,7 @@
 // Not reachable here: the stall accounting (a 30 s gap between two chunks,
 // logged and never acted on), and the `typeof input !== "string"` guard,
 // which no stream can reach because content_block_start always seeds "".
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { APIUserAbortError } from '@anthropic-ai/sdk'
 import { getTotalCostUSD } from 'src/platform/bootstrap/state.js'
 import { queryModel } from 'src/providers/shims/claude/streaming.js'
@@ -29,6 +29,7 @@ import { calculateUSDCost } from 'src/providers/usage/modelCost.js'
 import { FallbackTriggeredError } from 'src/providers/transport/withRetry.js'
 import { _isArmedForTesting } from 'src/agent/cache/anthropic/keepAlive.js'
 import type { ThinkingConfig } from 'src/agent/context/thinking.js'
+import * as sessionActivity from 'src/sessions/sessionActivity.js'
 import {
   COVER_MODEL,
   SYSTEM,
@@ -140,6 +141,26 @@ describe('errors from the request itself', () => {
     expect(r.error).toBeUndefined()
     expect(r.yielded).toEqual([])
     expect(createCalls).toHaveLength(0)
+  })
+
+  test('a request that fails before its stream exists stops no session activity', async () => {
+    // The activity count is shared by every request in flight: stopping one
+    // this request never started would end another's.
+    const start = spyOn(sessionActivity, 'startSessionActivity')
+    const stop = spyOn(sessionActivity, 'stopSessionActivity')
+    try {
+      script({ kind: 'reject', error: apiError(400, 'bad request body') }, streamOf(textReply('streamed')))
+      await run()
+      expect(start).not.toHaveBeenCalled()
+      expect(stop).not.toHaveBeenCalled()
+      // One that streams stops the one it started.
+      await run()
+      expect(start).toHaveBeenCalledTimes(1)
+      expect(stop).toHaveBeenCalledTimes(1)
+    } finally {
+      start.mockRestore()
+      stop.mockRestore()
+    }
   })
 })
 
@@ -400,9 +421,19 @@ describe('aborts', () => {
     expect(shapes()).toEqual(['stream'])
     expect(_isArmedForTesting('agent-aborted')).toBe(false)
     // The aborted body ends the stream cleanly with no block, which reads as
-    // an incomplete stream: the non-streaming fallback is entered (and the
-    // caller told), then withRetry refuses to send on the aborted signal.
-    expect(r.fallbacks).toBe(1)
+    // an incomplete stream; still the user's abort, so no fallback starts.
+    expect(r.fallbacks).toBe(0)
+    expect(diagEvents()).not.toContain('cli_nonstreaming_fallback_started')
+  })
+
+  test('with the fallback switched off, the user aborting mid-stream is no API error either', async () => {
+    process.env.CLAUDIN_DISABLE_NONSTREAMING_FALLBACK = '1'
+    const ac = new AbortController()
+    script(streamOf([messageStart()], { hang: true }), streamOf(textReply('never')))
+    const r = await run({}, { signal: ac.signal, onYield: () => ac.abort() })
+    expect(r.error).toBeUndefined()
+    expect(assistants(r)).toEqual([])
+    expect(shapes()).toEqual(['stream'])
   })
 
   test('an SDK abort the user did not ask for is a timeout and is reported', async () => {

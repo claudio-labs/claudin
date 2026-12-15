@@ -43,6 +43,9 @@ import { queryModel, queryModelWithStreaming } from 'src/providers/shims/claude/
 import { calculateUSDCost } from 'src/providers/usage/modelCost.js'
 import { getFastModeUnavailableReason } from 'src/providers/fastMode.js'
 import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js'
+import { setActiveProviderProfile } from 'src/providers/presets/providerProfiles.js'
+import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
+import { clearBetasCaches } from 'src/providers/transport/betas.js'
 import {
   CACHE_DIAGNOSIS_BETA_HEADER,
   CONTEXT_1M_BETA_HEADER,
@@ -611,6 +614,31 @@ describe('paramsFromContext — the request it sends', () => {
     expect(sentTool(mcpTool.name)!.defer_loading).toBe(true)
     // No first-party request id off the first-party API.
     expect(createCalls[0]!.options.headers).toBeUndefined()
+  })
+
+  test('a /provider switch in the same process sends the new provider\'s betas', async () => {
+    // What a process that starts on Bedrock sends.
+    pinProvider('bedrock')
+    script(streamOf(textReply('x')), streamOf(textReply('x')), streamOf(textReply('x')))
+    await run()
+    // A process on the first-party API that also has the Bedrock profile...
+    const bedrockProfile = getGlobalConfig().providerProfiles![0]!
+    saveGlobalConfig(c => ({
+      ...c,
+      providerProfiles: [
+        { id: 'p-switch-anthropic', name: 'Switch anthropic', provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: COVER_MODEL },
+        bedrockProfile,
+      ],
+      activeProviderProfileId: 'p-switch-anthropic',
+    }))
+    clearBetasCaches()
+    invalidateActiveProviderCache()
+    await run()
+    expect(betas(1)).not.toEqual(betas(0))
+    // ...switched to it the way /provider does: one config save, nothing else.
+    expect(setActiveProviderProfile(bedrockProfile.id)).not.toBeNull()
+    await run()
+    expect(betas(2)).toEqual(betas(0))
   })
 
   test('CLAUDIN_DUMP_CACHE_ANNOTATIONS=1 writes where every cache_control landed', async () => {
