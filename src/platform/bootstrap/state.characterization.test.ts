@@ -133,8 +133,11 @@ describe('the module export surface', () => {
   //
   // 199 until `getDirectConnectServerUrl` and `setDirectConnectServerUrl` went
   // with the `claude connect` client: nothing ever set the URL.
-  test('still exports 199 runtime symbols', () => {
-    expect(Object.keys(stateModule)).toHaveLength(199)
+  //
+  // 198 since `getIsRemoteMode` went: with `setIsRemoteMode` gone, it read a
+  // flag that was always false.
+  test('still exports 198 runtime symbols', () => {
+    expect(Object.keys(stateModule)).toHaveLength(198)
   })
 
   test('exports at least one symbol from every planned cluster', () => {

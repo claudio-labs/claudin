@@ -67,7 +67,6 @@ exports[`slash-command registry — characterization the registered bindings mat
   "rewind",
   "sandboxToggle",
   "securityReview",
-  "session",
   "skills",
   "stats",
   "status",

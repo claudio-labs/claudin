@@ -5,16 +5,14 @@
   "source": "src/terminal/spinner/Spinner.tsx",
   "probes": [
     {
-      "name": "brief mode drops the remote background count",
-      "comment": "\"N in background\" is the local background tasks plus remoteBackgroundTaskCount",
-      "find": "count(Object.values(s_0.tasks), isBackgroundWork) + s_0.remoteBackgroundTaskCount",
-      "replace": "count(Object.values(s_0.tasks), isBackgroundWork)"
+      "name": "brief mode drops the background count",
+      "find": "  return count(Object.values(s_0.tasks), isBackgroundWork);\n",
+      "replace": "  return 0;\n"
     },
     {
-      "name": "brief mode hides the reconnecting warning",
-      "comment": "both reconnecting and disconnected show a left-hand warning",
-      "find": "const showConnWarning = connStatus === \"reconnecting\" || connStatus === \"disconnected\";",
-      "replace": "const showConnWarning = connStatus === \"disconnected\";"
+      "name": "brief mode leaves the count unpadded",
+      "find": "  const pad = Math.max(1, columns - 2 - stringWidth(rightText));\n",
+      "replace": "  const pad = 1;\n"
     },
     {
       "name": "the spinner glyph never advances",

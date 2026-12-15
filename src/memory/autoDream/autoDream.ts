@@ -62,7 +62,6 @@ import {
   getOriginalCwd,
   getKairosActive,
   getIsNonInteractiveSession,
-  getIsRemoteMode,
   getSessionId,
 } from 'src/platform/bootstrap/state.js'
 import {
@@ -108,7 +107,6 @@ const DEFAULTS: AutoDreamConfig = {
 
 function isGateOpen(): boolean {
   if (getKairosActive()) return false // KAIROS mode uses disk-skill dream
-  if (getIsRemoteMode()) return false
   if (getIsNonInteractiveSession() && !isEnvTruthy(process.env.CLAUDIN_AUTO_DREAM_HEADLESS)) {
     return false
   }

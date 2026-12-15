@@ -48,7 +48,6 @@ import releaseNotes from 'src/commands/release-notes/index.js'
 import rename from 'src/commands/rename/index.js'
 import resume from 'src/commands/resume/index.js'
 import review from 'src/commands/review.js'
-import session from 'src/commands/session/index.js'
 import skills from 'src/commands/skills/index.js'
 import status from 'src/commands/status/index.js'
 import statusline from 'src/commands/statusline.js'
@@ -230,7 +229,6 @@ const COMMANDS = memoize((): Command[] => [
   reloadPlugins,
   rename,
   resume,
-  session,
   skills,
   stats,
   status,

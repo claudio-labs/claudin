@@ -19,7 +19,6 @@ import {
 import { createSystemMessage } from 'src/agent/messages/messages.js'
 import {
   getIsNonInteractiveSession,
-  getIsRemoteMode,
 } from 'src/platform/bootstrap/state.js'
 import { clearProviderRateLimit } from 'src/providers/rateLimitState.js'
 import { useProviderRateLimit } from 'src/providers/rateLimitStateHook.js'
@@ -88,7 +87,7 @@ export function useRateLimitResume({
   // Announce a newly recorded limit once. Keyed on observedAtMs so a second
   // limit later in the session announces again, and a re-render does not.
   useEffect(() => {
-    if (getIsNonInteractiveSession() || getIsRemoteMode()) return
+    if (getIsNonInteractiveSession()) return
     if (limit === null) {
       announcedRef.current = null
       cancelledRef.current = false
@@ -111,7 +110,7 @@ export function useRateLimitResume({
 
   // Wait out the reset, then wait for a quiet moment.
   useEffect(() => {
-    if (getIsNonInteractiveSession() || getIsRemoteMode()) return
+    if (getIsNonInteractiveSession()) return
     if (cancelledRef.current) return
     if (resumeCountRef.current >= MAX_AUTO_RESUMES) return
     const resetsAtMs = limit?.resetsAtMs

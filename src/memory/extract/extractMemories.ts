@@ -18,7 +18,6 @@
 import { feature } from 'bun:bundle'
 import { basename } from 'path'
 import {
-  getIsRemoteMode,
   getOriginalCwd,
   getSessionId,
   isTurnActive,
@@ -613,11 +612,6 @@ export function initExtractMemories(
 
     // Check auto-memory is enabled
     if (!isAutoMemoryEnabled()) {
-      return
-    }
-
-    // Skip in remote mode
-    if (getIsRemoteMode()) {
       return
     }
 

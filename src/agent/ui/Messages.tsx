@@ -5,7 +5,6 @@ import type { RefObject } from 'react';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { every } from 'src/shared/data/set.js';
-import { getIsRemoteMode } from 'src/platform/bootstrap/state.js';
 import type { Command } from 'src/commands/commands.js';
 import { BLACK_CIRCLE } from 'src/shared/constants/figures.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
@@ -452,7 +451,7 @@ const MessagesImpl = ({
     progress
   } = useTerminalNotification();
   const prevProgressState = useRef<string | null>(null);
-  const progressEnabled = getGlobalConfig().terminalProgressBarEnabled && !getIsRemoteMode();
+  const progressEnabled = getGlobalConfig().terminalProgressBarEnabled;
   useEffect(() => {
     const state = progressEnabled ? hasToolsInProgress ? 'indeterminate' : 'completed' : null;
     if (prevProgressState.current === state) return;

@@ -5,7 +5,6 @@ import { useAppState, useSetAppState } from 'src/terminal/state/AppState.js';
 import type { AppState } from 'src/terminal/state/AppStateStore.js';
 import { type CooldownReason, isFastModeEnabled, onCooldownExpired, onCooldownTriggered, onFastModeOverageRejection, onOrgFastModeChanged } from 'src/providers/fastMode.js';
 import { formatDuration } from 'src/shared/text/format.js';
-import { getIsRemoteMode } from 'src/platform/bootstrap/state.js';
 const COOLDOWN_STARTED_KEY = 'fast-mode-cooldown-started';
 const COOLDOWN_EXPIRED_KEY = 'fast-mode-cooldown-expired';
 const ORG_CHANGED_KEY = 'fast-mode-org-changed';
@@ -21,9 +20,6 @@ export function useFastModeNotification() {
   let t1;
   if ($[0] !== addNotification || $[1] !== isFastMode || $[2] !== setAppState) {
     t0 = () => {
-      if (getIsRemoteMode()) {
-        return;
-      }
       if (!isFastModeEnabled()) {
         return;
       }
@@ -63,9 +59,6 @@ export function useFastModeNotification() {
   let t3;
   if ($[5] !== addNotification || $[6] !== setAppState) {
     t2 = () => {
-      if (getIsRemoteMode()) {
-        return;
-      }
       if (!isFastModeEnabled()) {
         return;
       }
@@ -93,9 +86,6 @@ export function useFastModeNotification() {
   let t5;
   if ($[9] !== addNotification || $[10] !== isFastMode) {
     t4 = () => {
-      if (getIsRemoteMode()) {
-        return;
-      }
       if (!isFastMode) {
         return;
       }

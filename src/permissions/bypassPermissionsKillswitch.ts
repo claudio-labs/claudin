@@ -7,7 +7,6 @@ import {
   useSetAppState,
 } from 'src/terminal/state/AppState.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
-import { getIsRemoteMode } from 'src/platform/bootstrap/state.js'
 import { verifyAutoModeGateAccess } from 'src/permissions/permissionSetup.js'
 
 let autoModeCheckRan = false
@@ -75,7 +74,6 @@ export function useKickOffCheckAndDisableAutoModeIfNeeded(): void {
   // picker, /config, and bridge onSetModel paths. The print.ts headless
   // paths are covered by the sync isAutoModeGateEnabled() check.
   useEffect(() => {
-    if (getIsRemoteMode()) return
     if (isFirstRunRef.current) {
       isFirstRunRef.current = false
     } else {

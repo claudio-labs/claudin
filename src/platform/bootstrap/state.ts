@@ -229,7 +229,6 @@ export {
   clearPendingSessionWakeup,
   getInvokedSkills,
   getInvokedSkillsForAgent,
-  getIsRemoteMode,
   getMainThreadAgentType,
   getPendingSessionWakeup,
   getPlanSlugCache,

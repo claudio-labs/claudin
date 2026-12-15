@@ -13,8 +13,8 @@ import { Text } from 'src/terminal/ink.js'
  * (usage/providerLimits.ts). The standing reminder in the footer is
  * Notifications.tsx's, from the same reading.
  *
- * The hook it replaced skipped remote mode via getIsRemoteMode(); that flag
- * is initialized false and nothing ever sets it, so the check is gone.
+ * The hook it replaced skipped remote mode, a flag nothing ever set; the
+ * flag itself was deleted on 2026-12-15.
  */
 export function useProviderUsageWarning(): void {
   const { addNotification } = useNotifications()

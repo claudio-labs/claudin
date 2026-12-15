@@ -240,20 +240,16 @@ function SpinnerWithVerbInner({
 // Brief/assistant mode spinner: single status line. PromptInput drops its
 // Idle placeholder for brief mode. Same 2-row [blank, content] footprint
 // as the working spinner so the input bar never jumps when toggling between
-// working/idle/disconnected. PromptInput's absolute-positioned Notifications
+// working and idle. PromptInput's absolute-positioned Notifications
 // overlay compensates with marginTop=-2 in brief mode.
 export function BriefIdleStatus() {
-  const $ = _c(9);
-  const connStatus = useAppState(_temp7);
+  const $ = _c(6);
   const runningCount = useAppState(_temp8);
   const {
     columns
   } = useTerminalSize();
-  const showConnWarning = connStatus === "reconnecting" || connStatus === "disconnected";
-  const connText = connStatus === "reconnecting" ? "Reconnecting\u2026" : "Disconnected";
-  const leftText = showConnWarning ? connText : "";
   const rightText = runningCount > 0 ? `${runningCount} in background` : "";
-  if (!leftText && !rightText) {
+  if (!rightText) {
     let t0;
     if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
       t0 = <Box height={2} />;
@@ -263,40 +259,28 @@ export function BriefIdleStatus() {
     }
     return t0;
   }
-  const pad = Math.max(1, columns - 2 - stringWidth(leftText) - stringWidth(rightText));
+  const pad = Math.max(1, columns - 2 - stringWidth(rightText));
   let t0;
-  if ($[1] !== leftText) {
-    t0 = leftText ? <Text color="error">{leftText}</Text> : null;
-    $[1] = leftText;
-    $[2] = t0;
+  if ($[1] !== pad || $[2] !== rightText) {
+    t0 = <><Text>{" ".repeat(pad)}</Text><Text color="subtle">{rightText}</Text></>;
+    $[1] = pad;
+    $[2] = rightText;
+    $[3] = t0;
   } else {
-    t0 = $[2];
+    t0 = $[3];
   }
   let t1;
-  if ($[3] !== pad || $[4] !== rightText) {
-    t1 = rightText ? <><Text>{" ".repeat(pad)}</Text><Text color="subtle">{rightText}</Text></> : null;
-    $[3] = pad;
-    $[4] = rightText;
+  if ($[4] !== t0) {
+    t1 = <Box marginTop={1} paddingLeft={2}><Text>{t0}</Text></Box>;
+    $[4] = t0;
     $[5] = t1;
   } else {
     t1 = $[5];
   }
-  let t2;
-  if ($[6] !== t0 || $[7] !== t1) {
-    t2 = <Box marginTop={1} paddingLeft={2}><Text>{t0}{t1}</Text></Box>;
-    $[6] = t0;
-    $[7] = t1;
-    $[8] = t2;
-  } else {
-    t2 = $[8];
-  }
-  return t2;
+  return t1;
 }
 function _temp8(s_0: AppState) {
-  return count(Object.values(s_0.tasks), isBackgroundWork) + s_0.remoteBackgroundTaskCount;
-}
-function _temp7(s: AppState) {
-  return s.remoteConnectionStatus;
+  return count(Object.values(s_0.tasks), isBackgroundWork);
 }
 export function Spinner() {
   const $ = _c(9);
