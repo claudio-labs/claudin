@@ -384,6 +384,21 @@ describe('MonitorPermissionRequest — WaitFor shares the dialog', () => {
       expect(again.behavior).toBe('allow')
     })
   })
+
+  test("don't ask again with a file-writing setup saves a rule, never the session's mode or directories", async () => {
+    // For `touch`, the Bash check suggests switching the session to acceptEdits
+    // and adding the directory, not a rule. The row promises a rule for Wait
+    // commands; it must not change the permission mode behind it.
+    const input: WaitForInput = { setup: 'touch ready.txt', command: 'ls ready.txt', until: 'ready', description: 'the file' }
+    const fake = await confirmFor(input, { tool: WaitForTool })
+    const suggested = 'suggestions' in fake.toolUseConfirm.permissionResult ? fake.toolUseConfirm.permissionResult.suggestions : []
+    expect((suggested ?? []).map(update => update.type).sort()).toEqual(['addDirectories', 'setMode'])
+    await withMonitor(fake, async dialog => {
+      await dialog.press(KEY.down, KEY.enter)
+      const call = await waitForAllow(fake, dialog)
+      expect(call.updates).toEqual(bashRule('ls ready.txt:*'))
+    })
+  })
 })
 
 describe('MonitorPermissionRequest — Yes, No, Esc and feedback', () => {
