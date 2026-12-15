@@ -140,6 +140,12 @@
       "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
       "find": "        toolUseConfirm.onAllow(toolUseConfirm.input, [], feedback)",
       "replace": "        toolUseConfirm.onAllow(toolUseConfirm.input, [])"
+    },
+    {
+      "name": "wait: the setup is left out of the source line again",
+      "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
+      "find": "    ? shellCommandOf({ command: command ?? '', setup })\n",
+      "replace": "    ? (command ?? '')\n"
     }
   ]
 }

@@ -11,6 +11,7 @@ import {
 import type { PermissionRequestProps } from 'src/permissions/ui/PermissionRequest.js'
 import { PermissionRuleExplanation } from 'src/permissions/ui/PermissionRuleExplanation.js'
 import { monitorSource } from 'src/tools/MonitorTool/monitorSource.js'
+import { shellCommandOf } from 'src/tools/WaitForTool/shellCommand.js'
 
 type OptionValue = 'yes' | 'yes-dont-ask-again' | 'no'
 
@@ -20,8 +21,9 @@ export function MonitorPermissionRequest({
   onReject,
   workerBadge,
 }: PermissionRequestProps) {
-  const { command, ws, mcp_event, description } = toolUseConfirm.input as {
+  const { command, setup, ws, mcp_event, description } = toolUseConfirm.input as {
     command?: string
+    setup?: string
     ws?: { url: string }
     mcp_event?: { server: string; event: string }
     description?: string
@@ -29,6 +31,11 @@ export function MonitorPermissionRequest({
   // Shared by Monitor and WaitFor — both delegate to the Bash rules — so the
   // label comes from the tool rather than a literal.
   const label = toolUseConfirm.tool.userFacingName(toolUseConfirm.input)
+  // A WaitFor setup runs once before the first poll, and the Bash rules judged
+  // the two as one command, so the dialog shows that command.
+  const source = setup
+    ? shellCommandOf({ command: command ?? '', setup })
+    : monitorSource({ command, ws, mcp_event })
 
   usePermissionRequestLogging(toolUseConfirm)
 
@@ -116,7 +123,7 @@ export function MonitorPermissionRequest({
     <PermissionDialog title={label} workerBadge={workerBadge}>
       <Box flexDirection="column" paddingX={2} paddingY={1}>
         <Text>
-          {label}({monitorSource({ command, ws, mcp_event })})
+          {label}({source})
         </Text>
         {description ? (
           <Text dimColor>{description}</Text>
