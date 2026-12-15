@@ -1,0 +1,13 @@
+{
+  "test": [
+    "src/tools/AgentTool/agentInputSchema.load.test.ts"
+  ],
+  "source": "src/tools/AgentTool/agentInputSchema.ts",
+  "probes": [
+    {
+      "name": "the schema module imports agentToolUtils again, closing the cycle through AgentTool.tsx",
+      "find": "import { agentToolResultSchema } from 'src/tools/AgentTool/agentToolResult.js';\n",
+      "replace": "import { agentToolResultSchema } from 'src/tools/AgentTool/agentToolResult.js';\nimport 'src/tools/AgentTool/agentToolUtils.js';\n"
+    }
+  ]
+}

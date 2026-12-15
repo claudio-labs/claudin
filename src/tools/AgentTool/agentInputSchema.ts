@@ -2,7 +2,7 @@
 import { z } from 'zod/v4';
 import { lazySchema } from 'src/shared/data/lazySchema.js';
 import { permissionModeSchema } from 'src/permissions/PermissionMode.js';
-import { agentToolResultSchema } from 'src/tools/AgentTool/agentToolUtils.js';
+import { agentToolResultSchema } from 'src/tools/AgentTool/agentToolResult.js';
 import { READ_ONLY_INPUT_DESCRIPTION } from 'src/tools/AgentTool/readOnlyAgent.js';
 import { EFFORT_LEVELS } from 'src/providers/effort/effort.js';
 
