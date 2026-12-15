@@ -1,0 +1,61 @@
+{
+  "command": "Remove-Item -Recurse / (",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [
+      {
+        "errorId": "ExpectedExpression",
+        "message": "An expression was expected after '('."
+      },
+      {
+        "errorId": "MissingEndParenthesisInExpression",
+        "message": "Missing closing ')' in expression."
+      }
+    ],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "Remove-Item -Recurse / (",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Remove-Item",
+                "type": "StringConstantExpressionAst",
+                "value": "Remove-Item"
+              },
+              {
+                "text": "-Recurse",
+                "type": "CommandParameterAst"
+              },
+              {
+                "text": "/",
+                "type": "StringConstantExpressionAst",
+                "value": "/"
+              },
+              {
+                "text": "(",
+                "type": "ParenExpressionAst"
+              }
+            ],
+            "redirections": [],
+            "text": "Remove-Item -Recurse / (",
+            "type": "CommandAst"
+          }
+        ],
+        "securityPatterns": {
+          "hasSubExpressions": true
+        },
+        "text": "Remove-Item -Recurse / (",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": false,
+    "variables": []
+  }
+}

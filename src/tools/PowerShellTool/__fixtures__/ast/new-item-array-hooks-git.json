@@ -1,0 +1,63 @@
+{
+  "command": "New-Item a,hooks/pre-commit; git status",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "New-Item a,hooks/pre-commit; git status",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "New-Item",
+                "type": "StringConstantExpressionAst",
+                "value": "New-Item"
+              },
+              {
+                "text": "a,hooks/pre-commit",
+                "type": "ArrayLiteralAst"
+              }
+            ],
+            "redirections": [],
+            "text": "New-Item a,hooks/pre-commit",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "New-Item a,hooks/pre-commit",
+        "type": "PipelineAst"
+      },
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "git",
+                "type": "StringConstantExpressionAst",
+                "value": "git"
+              },
+              {
+                "text": "status",
+                "type": "StringConstantExpressionAst",
+                "value": "status"
+              }
+            ],
+            "redirections": [],
+            "text": "git status",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "git status",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": true,
+    "variables": []
+  }
+}

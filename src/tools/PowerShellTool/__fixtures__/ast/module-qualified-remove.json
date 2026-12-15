@@ -1,0 +1,41 @@
+{
+  "command": "Microsoft.PowerShell.Management\\Remove-Item ./x",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "Microsoft.PowerShell.Management\\Remove-Item ./x",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Microsoft.PowerShell.Management\\Remove-Item",
+                "type": "StringConstantExpressionAst",
+                "value": "Microsoft.PowerShell.Management\\Remove-Item"
+              },
+              {
+                "text": "./x",
+                "type": "StringConstantExpressionAst",
+                "value": "./x"
+              }
+            ],
+            "redirections": [],
+            "text": "Microsoft.PowerShell.Management\\Remove-Item ./x",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Microsoft.PowerShell.Management\\Remove-Item ./x",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": true,
+    "variables": []
+  }
+}

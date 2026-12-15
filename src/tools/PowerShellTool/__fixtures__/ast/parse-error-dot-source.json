@@ -1,0 +1,65 @@
+{
+  "command": ". Invoke-Expression 'p'; (",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [
+      {
+        "errorId": "ExpectedExpression",
+        "message": "An expression was expected after '('."
+      },
+      {
+        "errorId": "MissingEndParenthesisInExpression",
+        "message": "Missing closing ')' in expression."
+      }
+    ],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": ". Invoke-Expression 'p'; (",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Invoke-Expression",
+                "type": "StringConstantExpressionAst",
+                "value": "Invoke-Expression"
+              },
+              {
+                "text": "'p'",
+                "type": "StringConstantExpressionAst",
+                "value": "p"
+              }
+            ],
+            "redirections": [],
+            "text": ". Invoke-Expression 'p'",
+            "type": "CommandAst"
+          }
+        ],
+        "text": ". Invoke-Expression 'p'",
+        "type": "PipelineAst"
+      },
+      {
+        "elements": [
+          {
+            "expressionType": "ParenExpressionAst",
+            "redirections": [],
+            "text": "(",
+            "type": "CommandExpressionAst"
+          }
+        ],
+        "securityPatterns": {
+          "hasSubExpressions": true
+        },
+        "text": "(",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": false,
+    "variables": []
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "command": "Push-Location ./src; Pop-Location",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "Push-Location ./src; Pop-Location",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Push-Location",
+                "type": "StringConstantExpressionAst",
+                "value": "Push-Location"
+              },
+              {
+                "text": "./src",
+                "type": "StringConstantExpressionAst",
+                "value": "./src"
+              }
+            ],
+            "redirections": [],
+            "text": "Push-Location ./src",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Push-Location ./src",
+        "type": "PipelineAst"
+      },
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "Pop-Location",
+                "type": "StringConstantExpressionAst",
+                "value": "Pop-Location"
+              }
+            ],
+            "redirections": [],
+            "text": "Pop-Location",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "Pop-Location",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": true,
+    "variables": []
+  }
+}

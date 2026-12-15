@@ -1,0 +1,46 @@
+{
+  "command": "git log 'a$b'",
+  "pwshVersion": "7.4.2",
+  "image": "mcr.microsoft.com/powershell@sha256:810c4f1e0c9d23022c3ec18c50a6205ee4b60766f1739d329b2948df1fd7d5b0",
+  "parseScriptSha256": "d2f10f766583765b4b3978ec4f08856773a60fe9ce9ffdc17fb7c82ad7836dd9",
+  "output": {
+    "errors": [],
+    "hasScriptRequirements": false,
+    "hasStopParsing": false,
+    "hasUsingStatements": false,
+    "originalCommand": "git log 'a$b'",
+    "statements": [
+      {
+        "elements": [
+          {
+            "commandElements": [
+              {
+                "text": "git",
+                "type": "StringConstantExpressionAst",
+                "value": "git"
+              },
+              {
+                "text": "log",
+                "type": "StringConstantExpressionAst",
+                "value": "log"
+              },
+              {
+                "text": "'a$b'",
+                "type": "StringConstantExpressionAst",
+                "value": "a$b"
+              }
+            ],
+            "redirections": [],
+            "text": "git log 'a$b'",
+            "type": "CommandAst"
+          }
+        ],
+        "text": "git log 'a$b'",
+        "type": "PipelineAst"
+      }
+    ],
+    "typeLiterals": [],
+    "valid": true,
+    "variables": []
+  }
+}
