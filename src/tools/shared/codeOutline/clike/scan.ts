@@ -171,6 +171,7 @@ export function scanCLike(
       maxDepth,
       depthAfter,
       masked,
+      groupsBalanced && c.kind === 'function',
     )
     // A body-requiring candidate without one is a property/false match.
     if (c.requiresBody && !opened) continue
@@ -343,18 +344,56 @@ function resolveCLikeBounds(
   maxDepth: number[],
   depthAfter: number[],
   masked: string[],
+  parenAware: boolean,
 ): { endLine: number; opened: boolean } {
   let opened = false
   let end = start
+  // A function's first parenthesis group is its parameter list: a brace or
+  // `;` inside it — `mcp: { … },`, `opts: { a: T; b: U }` — neither opens the
+  // body nor ends a no-body declaration, and a line inside it is not where the
+  // next declaration begins (a parameter type's member `getAppState: () =>
+  // AppState` is a candidate too). Counting the parameter's type as the body
+  // ended excludeStalePluginClients (src/mcp/utils.ts) at line 4 of 54, and
+  // 500 other functions of this repo short. Only the FIRST group: after it, a
+  // brace opens as before (a return type `): { … } {`). Not for a `const`,
+  // whose braces inside parentheses ARE its body (`buildTool({ … })`), nor for
+  // a method: an object literal's `cb: (async () => ({ … })) as never` has no
+  // parameter list there, and measured over this repo only 1 of 40 changed
+  // method ranges was a fix. Only when the file's brackets balance, the
+  // fail-open contract of the paren filter in pass 1.
+  let paren = 0
+  let paramsClosed = !parenAware
+  // The lookahead for a body counts from where the parameter list closed: a
+  // destructured one can run past it alone (runAgent's is 107 lines).
+  let lookFrom = start
   for (let i = start; i < lineCount; i++) {
-    if (!opened && i >= nextCandidate) {
+    const inParams = paren > 0
+    if (!opened && !inParams && i >= nextCandidate) {
       // Reached the next declaration without a body of our own — a brace on
       // the next candidate's line belongs to IT, not to this no-body decl
       // (a bare `#define`, a no-body `type X;`). Must be checked before the
       // maxDepth test, or that later brace gets mis-attributed here.
       return { endLine: Math.max(start, i - 1), opened: false }
     }
-    if (maxDepth[i]! > d) opened = true
+    let terminated = false
+    if (!opened && !paramsClosed) {
+      const ml = masked[i]!
+      for (let k = 0; k < ml.length && !opened && !terminated; k++) {
+        const ch = ml[k]
+        if (!paramsClosed && ch === '(') paren++
+        else if (!paramsClosed && ch === ')') {
+          paren--
+          if (paren <= 0) {
+            paren = 0
+            paramsClosed = true
+            lookFrom = i
+          }
+        } else if (paren === 0 && ch === '{') opened = true
+        else if (paren === 0 && ch === ';') terminated = true
+      }
+    } else if (maxDepth[i]! > d) {
+      opened = true
+    }
     if (opened) {
       end = i
       // Body closed: brace depth is back to (or below) the declaration's.
@@ -362,7 +401,7 @@ function resolveCLikeBounds(
       continue
     }
     // Body not open yet — either a multi-line signature or a no-body decl.
-    if (masked[i]!.includes(';')) {
+    if (inParams || paren > 0 ? terminated : terminated || masked[i]!.includes(';')) {
       // `;` at this depth terminates a no-body declaration
       // (`type X = ...;`, `const x = 1;`).
       return { endLine: i, opened: false }
@@ -380,11 +419,11 @@ function resolveCLikeBounds(
       // changed, all phantom-symbol removals).
       return { endLine: Math.max(start, i - 1), opened: false }
     }
-    if (i >= nextCandidate) {
+    if (!inParams && i >= nextCandidate) {
       // Ran into the next declaration without finding a body.
       return { endLine: Math.max(start, i - 1), opened: false }
     }
-    if (i - start >= NOBODY_LOOKAHEAD) {
+    if (!inParams && i - lookFrom >= NOBODY_LOOKAHEAD) {
       return { endLine: start, opened: false }
     }
     end = i
