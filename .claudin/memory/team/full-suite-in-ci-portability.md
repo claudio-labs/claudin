@@ -1,6 +1,6 @@
 ---
 name: full-suite-in-ci-portability
-description: "CI-only red: triage, forced leaks (modelStrings, hooksConfigSnapshot), timing races, CodeQL, toolchain fixtures"
+description: "CI-only red: triage, leaks (modelStrings, hooks, debug), REPL cwd pin, timing, CodeQL, toolchains"
 type: project
 ---
 
@@ -73,11 +73,30 @@ reproduce an ordering leak. This memory keeps what that section does not.
   empty clipboard, and only the full run showed it. It is fixed in `78f38d9c` with a plain-snapshot
   restore. To find such a leaker, `bun test <suspect> <victim>` with the two files paired reproduced
   all 7 failures at once.
+- **Three suites left the debug module (`src/shared/debug.ts`) stubbed (12-15, #407).**
+  `taskActions.test.ts` mocked it at load and never restored it, and `openaiShim.diagnostics.test.ts`
+  "reset" it after each test with `() => ({})`: an empty plain object replaces nothing, so the last
+  test's `debugSpy` stayed. A later `spyOn(debug, 'logForDebugging')` then reports every call that
+  mock took since: `warningHandler.cover.test.ts:190` (`not.toHaveBeenCalled()`) saw 239 in CI and
+  stayed green locally. `codexCredentials.test.ts` left a plain recording function, which `spyOn`
+  wraps afresh, so it broke no assertion. Fixed in `b1538f22`: each re-mocks a plain snapshot of the
+  real module. Repro: copies of the victim in a `zzprobe/` dir beside each suspect, run as a pair, so
+  the suspect runs first. A victim asserting `String(debug.logForDebugging)` contains
+  `getDebugWriter` also catches a stand-in that is not a `mock()`.
 - **The shared persistent shell is process-wide.** An earlier test left its cwd outside the
   repo and `git log` exited 128; `runShellCommand.test.ts` now `cd`s first.
 - **TTY and snapshots:** `process.stdout.isTTY = true` throws on a pipe, so use
   `Object.defineProperty`. `<REPL>` snapshots pin STATE cwd and `process.cwd()` plus
   `CLAUDIN_NERD_FONT=1` (`replTestHarness.ts`).
+- **The REPL harness's pinned cwd is missing on the runner (12-15, #407).** `replTestHarness.ts`
+  pins the original and STATE cwd to `join(homedir(), 'projects', 'claudin')` so the banner reads
+  `~/projects/claudin` everywhere; here that is the checkout, on the runner it does not exist. A
+  REPL test that reaches `setCwd(getOriginalCwd())` (`clearConversation`, from `/clear` or a
+  `clearContext` initial message) throws `Path "/home/runner/projects/claudin" does not exist`
+  (`Shell.ts:472`) in CI only, as `REPL.cover.test.tsx`'s clearContext case did. Repro:
+  `HOME=<tmp> bun test src/agent/repl/REPL.cover.test.tsx -t clearContext`. Fixed in `7c4ccb40`:
+  that test points the original cwd at a `mkdtemp` dir and restores both cwds in its `finally`.
+  The pin stays, so the next REPL test that clears needs the same; the harness comment says so.
 - **The runner has `pwsh`; this machine does not.** A test that branches on finding PowerShell
   spawns it for real only in CI. Cold start took 3.9 s in PR Checks and >5 s in the release
   `validate` job of the same SHA (45f3ed94, 12-09), past bun's 5 s default
