@@ -1,0 +1,298 @@
+{
+  "test": [
+    "--feature=TRANSCRIPT_CLASSIFIER",
+    "src/platform/notifications/useAutoModeUnavailableNotification.cover.test.tsx",
+    "src/platform/notifications/useDeprecationWarningNotification.cover.test.tsx",
+    "src/platform/notifications/useFastModeNotification.cover.test.tsx",
+    "src/platform/notifications/useStartupNotification.cover.test.tsx",
+    "src/platform/notifications/useTeammateShutdownNotification.cover.test.tsx",
+    "src/platform/notifications/useSettingsErrors.cover.test.tsx"
+  ],
+  "source": "src/platform/notifications/useFastModeNotification.tsx",
+  "probes": [
+    {
+      "name": "fast: the org listener is installed when fast mode is not enabled",
+      "find": "      if (!isFastModeEnabled()) {\n        return;\n      }\n      return onOrgFastModeChanged(",
+      "replace": "      return onOrgFastModeChanged("
+    },
+    {
+      "name": "fast: the overage listener is installed when fast mode is not enabled",
+      "find": "      if (!isFastModeEnabled()) {\n        return;\n      }\n      return onFastModeOverageRejection(",
+      "replace": "      return onFastModeOverageRejection("
+    },
+    {
+      "name": "fast: the org turning fast mode on reads as turning it off",
+      "find": "        if (orgEnabled) {",
+      "replace": "        if (!orgEnabled) {"
+    },
+    {
+      "name": "fast: the org turning it off warns even when fast mode is already off",
+      "find": "          if (isFastMode) {",
+      "replace": "          if (true) {"
+    },
+    {
+      "name": "fast: the org turning it off leaves fast mode on",
+      "find": "            setAppState(_temp2);\n",
+      "replace": ""
+    },
+    {
+      "name": "fast: the org listener keeps the fast-mode value it was mounted with",
+      "find": "    t1 = [addNotification, isFastMode, setAppState];",
+      "replace": "    t1 = [addNotification, setAppState];"
+    },
+    {
+      "name": "fast: the org listener survives an unmount",
+      "find": "      return onOrgFastModeChanged(",
+      "replace": "      onOrgFastModeChanged("
+    },
+    {
+      "name": "fast: an overage rejection leaves fast mode on",
+      "find": "        setAppState(_temp3);\n",
+      "replace": ""
+    },
+    {
+      "name": "fast: the overage listener survives an unmount",
+      "find": "      return onFastModeOverageRejection(",
+      "replace": "      onFastModeOverageRejection("
+    },
+    {
+      "name": "fast: the cooldown listeners are installed with fast mode off",
+      "find": "      if (!isFastMode) {\n        return;\n      }\n",
+      "replace": ""
+    },
+    {
+      "name": "fast: the cooldown listeners ignore fast mode turned on after mount",
+      "find": "    t5 = [addNotification, isFastMode];",
+      "replace": "    t5 = [addNotification];"
+    },
+    {
+      "name": "fast: the cooldown-start listener survives an unmount",
+      "find": "        unsubTriggered();\n",
+      "replace": ""
+    },
+    {
+      "name": "fast: the cooldown-end listener survives an unmount",
+      "find": "        unsubExpired();\n",
+      "replace": ""
+    },
+    {
+      "name": "fast: every cooldown reads as a rate limit",
+      "find": "getCooldownMessage(reason, resetIn)",
+      "replace": "getCooldownMessage('rate_limit', resetIn)"
+    },
+    {
+      "name": "fast: the reset time shows trailing zeros",
+      "find": "          hideTrailingZeros: true\n",
+      "replace": "          hideTrailingZeros: false\n"
+    },
+    {
+      "name": "fast: the cooldown end is coloured as a warning",
+      "find": "          color: \"fastMode\",\n          text: \"Fast limit reset",
+      "replace": "          color: \"warning\",\n          text: \"Fast limit reset"
+    },
+    {
+      "name": "deprecation: the same warning is said again for a second model id",
+      "source": "src/platform/notifications/useDeprecationWarningNotification.tsx",
+      "find": "if (deprecationWarning && deprecationWarning !== lastWarningRef.current) {",
+      "replace": "if (deprecationWarning) {"
+    },
+    {
+      "name": "deprecation: the last warning is not remembered",
+      "source": "src/platform/notifications/useDeprecationWarningNotification.tsx",
+      "find": "        lastWarningRef.current = deprecationWarning;\n",
+      "replace": ""
+    },
+    {
+      "name": "deprecation: a current model does not reset the last warning",
+      "source": "src/platform/notifications/useDeprecationWarningNotification.tsx",
+      "find": "        lastWarningRef.current = null;\n",
+      "replace": ""
+    },
+    {
+      "name": "deprecation: a model change does not re-run the check",
+      "source": "src/platform/notifications/useDeprecationWarningNotification.tsx",
+      "find": "    t1 = [model, addNotification];",
+      "replace": "    t1 = [addNotification];"
+    },
+    {
+      "name": "deprecation: the warning is medium priority",
+      "source": "src/platform/notifications/useDeprecationWarningNotification.tsx",
+      "find": "          priority: \"high\"",
+      "replace": "          priority: \"medium\""
+    },
+    {
+      "name": "startup: the compute runs again when the effect re-runs",
+      "source": "src/platform/notifications/useStartupNotification.ts",
+      "find": "    hasRunRef.current = true\n",
+      "replace": ""
+    },
+    {
+      "name": "startup: a null result is handed to the queue",
+      "source": "src/platform/notifications/useStartupNotification.ts",
+      "find": "        if (!result) return\n",
+      "replace": ""
+    },
+    {
+      "name": "startup: an array is added as one notification",
+      "source": "src/platform/notifications/useStartupNotification.ts",
+      "find": "Array.isArray(result) ? result : [result]",
+      "replace": "[result]"
+    },
+    {
+      "name": "startup: a failing compute is swallowed instead of logged",
+      "source": "src/platform/notifications/useStartupNotification.ts",
+      "find": "      .catch(logError)",
+      "replace": "      .catch(() => {})"
+    },
+    {
+      "name": "teammate: other task types are announced",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "      if (!isInProcessTeammateTask(task)) {\n        continue\n      }",
+      "replace": "      if (!isInProcessTeammateTask(task)) {\n      }"
+    },
+    {
+      "name": "teammate: a running teammate is announced on every task update",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "task.status === 'running' && !seenRunningRef.current.has(id)",
+      "replace": "task.status === 'running'"
+    },
+    {
+      "name": "teammate: a completed teammate is announced on every task update",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "task.status === 'completed' && !seenCompletedRef.current.has(id)",
+      "replace": "task.status === 'completed'"
+    },
+    {
+      "name": "teammate: spawns stop counting when they fold",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "  return makeSpawnNotif(parseCount(acc) + 1)",
+      "replace": "  return makeSpawnNotif(1)"
+    },
+    {
+      "name": "teammate: shutdowns stop counting when they fold",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "  return makeShutdownNotif(parseCount(acc) + 1)",
+      "replace": "  return makeShutdownNotif(1)"
+    },
+    {
+      "name": "teammate: one shutdown reads as plural",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "count === 1 ? '1 agent shut down' : ",
+      "replace": ""
+    },
+    {
+      "name": "teammate: the spawn notice stays up for the default eight seconds",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "    timeoutMs: 5000,\n    fold: foldSpawn,",
+      "replace": "    timeoutMs: 8000,\n    fold: foldSpawn,"
+    },
+    {
+      "name": "teammate: the shutdown notice is medium priority",
+      "source": "src/platform/notifications/useTeammateShutdownNotification.ts",
+      "find": "    priority: 'low',\n    timeoutMs: 5000,\n    fold: foldShutdown,",
+      "replace": "    priority: 'medium',\n    timeoutMs: 5000,\n    fold: foldShutdown,"
+    },
+    {
+      "name": "settings: one issue reads as plural",
+      "source": "src/platform/notifications/useSettingsErrors.tsx",
+      "find": "errors_0.length === 1 ? \"issue\" : \"issues\"",
+      "replace": "\"issues\""
+    },
+    {
+      "name": "settings: a single issue is not announced",
+      "source": "src/platform/notifications/useSettingsErrors.tsx",
+      "find": "      if (errors_0.length > 0) {",
+      "replace": "      if (errors_0.length > 1) {"
+    },
+    {
+      "name": "settings: clean settings leave the notice up",
+      "source": "src/platform/notifications/useSettingsErrors.tsx",
+      "find": "        removeNotification(SETTINGS_ERRORS_NOTIFICATION_KEY);\n",
+      "replace": ""
+    },
+    {
+      "name": "settings: a settings change is not re-read",
+      "source": "src/platform/notifications/useSettingsErrors.tsx",
+      "find": "      setErrors(errors_1);\n",
+      "replace": ""
+    },
+    {
+      "name": "settings: new errors do not re-run the notice",
+      "source": "src/platform/notifications/useSettingsErrors.tsx",
+      "find": "    t2 = [errors_0, addNotification, removeNotification];",
+      "replace": "    t2 = [addNotification, removeNotification];"
+    },
+    {
+      "name": "settings: the notice stays up for the default eight seconds",
+      "source": "src/platform/notifications/useSettingsErrors.tsx",
+      "find": "          timeoutMs: 60000",
+      "replace": "          timeoutMs: 8000"
+    },
+    {
+      "name": "settings: the hook returns no errors to /doctor",
+      "source": "src/platform/notifications/useSettingsErrors.tsx",
+      "find": "  return errors_0;\n}",
+      "replace": "  return [];\n}"
+    },
+    {
+      "name": "auto: the previous mode is never updated",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "    prevModeRef.current = mode\n",
+      "replace": ""
+    },
+    {
+      "name": "auto: the notice is not limited to once per session",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "    if (shownRef.current) return\n",
+      "replace": ""
+    },
+    {
+      "name": "auto: the notice is never marked as shown",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "    shownRef.current = true\n",
+      "replace": ""
+    },
+    {
+      "name": "auto: a step into any mode counts as the wrap",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "      mode === 'default' &&\n",
+      "replace": ""
+    },
+    {
+      "name": "auto: staying in default counts as the wrap",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "      prevMode !== 'default' &&\n",
+      "replace": ""
+    },
+    {
+      "name": "auto: leaving auto counts as the wrap",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "      prevMode !== 'auto' &&\n",
+      "replace": ""
+    },
+    {
+      "name": "auto: an available auto mode still warns",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "      !isAutoModeAvailable &&\n",
+      "replace": ""
+    },
+    {
+      "name": "auto: the opt-in is not required",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "      !isAutoModeAvailable &&\n      hasAutoModeOptIn()\n",
+      "replace": "      !isAutoModeAvailable &&\n      true\n"
+    },
+    {
+      "name": "auto: the text ignores the reason",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "      text: getAutoModeUnavailableNotification(reason),",
+      "replace": "      text: getAutoModeUnavailableNotification('settings'),"
+    },
+    {
+      "name": "auto: the notice is high priority",
+      "source": "src/platform/notifications/useAutoModeUnavailableNotification.ts",
+      "find": "      priority: 'medium',",
+      "replace": "      priority: 'high',"
+    }
+  ]
+}
