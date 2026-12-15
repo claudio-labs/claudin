@@ -1,0 +1,401 @@
+{
+  "test": [
+    "src/tools/AgentTool/AgentTool.call.cover.test.ts",
+    "src/tools/AgentTool/AgentTool.cover.test.ts",
+    "src/tools/AgentTool/autoBackground.test.ts",
+    "src/tools/AgentTool/agentName.test.ts"
+  ],
+  "source": "src/tools/AgentTool/AgentTool.tsx",
+  "probes": [
+    {
+      "name": "the wire schema keeps cwd",
+      "find": "fullInputSchema().omit({\n  cwd: true\n})",
+      "replace": "fullInputSchema().omit({\n  isolation: true\n})"
+    },
+    {
+      "name": "prompt() stops filtering by required MCP servers",
+      "find": "const agentsWithMcpRequirementsMet = filterAgentsByMcpRequirements(agents, mcpServersWithTools);",
+      "replace": "const agentsWithMcpRequirementsMet = agents;"
+    },
+    {
+      "name": "prompt() stops applying deny rules",
+      "find": "const filteredAgents = filterDeniedAgents(agentsWithMcpRequirementsMet, toolPermissionContext, AGENT_TOOL_NAME);",
+      "replace": "const filteredAgents = agentsWithMcpRequirementsMet;"
+    },
+    {
+      "name": "the classifier input loses its tags",
+      "find": "const prefix = tags.length > 0 ? `(${tags.join(', ')}): ` : ': ';",
+      "replace": "const prefix = ': ';"
+    },
+    {
+      "name": "a launch the parent can read gets the brief instructions",
+      "find": "const instructions = data.canReadOutputFile ?",
+      "replace": "const instructions = false ?"
+    },
+    {
+      "name": "an empty report gets no marker",
+      "find": "const contentOrMarker = data.content.length > 0 ? data.content : [",
+      "replace": "const contentOrMarker = data.content.length > -1 ? data.content : ["
+    },
+    {
+      "name": "a one-shot built-in keeps the trailer",
+      "find": "if (data.agentType && ONE_SHOT_BUILTIN_AGENT_TYPES.has(data.agentType) && !worktreeInfoText) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the model param is dropped",
+      "find": "const model = isCoordinatorMode() ? undefined : modelParam;",
+      "replace": "const model = undefined;"
+    },
+    {
+      "name": "run_in_background honored where the schema hides it",
+      "find": "const run_in_background = isRunInBackgroundHidden() ? undefined : requestedBackground;",
+      "replace": "const run_in_background = requestedBackground;"
+    },
+    {
+      "name": "team_name accepted without agent teams",
+      "find": "if (team_name && !isAgentSwarmsEnabled()) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "an in-process teammate may ask for a background agent",
+      "find": "if (isInProcessTeammate() && teamName && run_in_background === true) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a name in a team no longer spawns a teammate",
+      "find": "if (teamName && name) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "plan mode is never required of a spawned teammate",
+      "find": "plan_mode_required: spawnMode === 'plan',",
+      "replace": "plan_mode_required: false,"
+    },
+    {
+      "name": "the teammate's model ignores its agent definition",
+      "find": "model: model ?? agentDef?.model,",
+      "replace": "model: model,"
+    },
+    {
+      "name": "the fork gate ignores a missing parent turn",
+      "find": "const forkGateOn = isForkSubagentEnabled() && assistantMessage !== undefined;",
+      "replace": "const forkGateOn = isForkSubagentEnabled();"
+    },
+    {
+      "name": "omitting subagent_type never forks",
+      "find": "const effectiveType = subagent_type ?? (forkGateOn ? undefined : GENERAL_PURPOSE_AGENT.agentType);",
+      "replace": "const effectiveType = subagent_type ?? GENERAL_PURPOSE_AGENT.agentType;"
+    },
+    {
+      "name": "a fork child may fork by query source",
+      "find": "toolUseContext.options.querySource === `agent:builtin:${FORK_AGENT.agentType}` || ",
+      "replace": ""
+    },
+    {
+      "name": "a fork child may fork by its history",
+      "find": " || isInForkChild(toolUseContext.messages)",
+      "replace": ""
+    },
+    {
+      "name": "the fork size gate never refuses",
+      "find": "if (forkRefusal !== null) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "allowedAgentTypes stops narrowing the pick",
+      "find": "allowedAgentTypes ? allAgents.filter(a => allowedAgentTypes.includes(a.agentType)) : allAgents",
+      "replace": "allAgents"
+    },
+    {
+      "name": "a denied type is reported as not found",
+      "find": "if (agentExistsButDenied) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the deny rule's source is dropped",
+      "find": "from ${denyRule?.source ?? 'settings'}.",
+      "replace": "from settings."
+    },
+    {
+      "name": "readOnly no longer strips the write tools",
+      "find": "selectedAgent = applyReadOnly(selectedAgent, readOnly, isForkPath);",
+      "replace": "selectedAgent = applyReadOnly(selectedAgent, false, isForkPath);"
+    },
+    {
+      "name": "an in-process teammate may pick a background agent",
+      "find": "if (isInProcessTeammate() && teamName && selectedAgent.background === true) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "pending MCP servers are not waited for",
+      "find": "if (hasPendingRequiredServers) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a failed MCP server does not end the wait",
+      "find": "if (hasFailedRequiredServer) break;",
+      "replace": ""
+    },
+    {
+      "name": "missing MCP servers are not refused",
+      "find": "if (!hasRequiredMcpServers(selectedAgent, serversWithTools)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the agent's predefined color is not assigned",
+      "find": "      setAgentColor(selectedAgent.agentType, selectedAgent.color);\n",
+      "replace": ""
+    },
+    {
+      "name": "a fork ignores the rendered parent prompt",
+      "find": "forkParentSystemPrompt = toolUseContext.renderedSystemPrompt;",
+      "replace": "forkParentSystemPrompt = undefined;"
+    },
+    {
+      "name": "a fork does not clone the parent's turn",
+      "find": "promptMessages = buildForkedMessages(prompt, assistantMessage);",
+      "replace": "promptMessages = [createUserMessage({ content: prompt })];"
+    },
+    {
+      "name": "a fork gets the worker pool",
+      "find": "availableTools: isForkPath ? toolUseContext.options.tools : workerTools,",
+      "replace": "availableTools: workerTools,"
+    },
+    {
+      "name": "a fork honors readOnly",
+      "find": "readOnly: readOnly === true && !isForkPath,",
+      "replace": "readOnly: readOnly === true,"
+    },
+    {
+      "name": "a fork honors effort",
+      "find": "effort: isForkPath ? undefined : requestedEffort,",
+      "replace": "effort: requestedEffort,"
+    },
+    {
+      "name": "a fork honors the model param",
+      "find": "model: isForkPath ? undefined : model,",
+      "replace": "model: model,"
+    },
+    {
+      "name": "the parent's querySource is ignored",
+      "find": "querySource: toolUseContext.options.querySource ?? ",
+      "replace": "querySource: "
+    },
+    {
+      "name": "the in-process teammate guard on auto-background",
+      "find": "  if (isInProcessTeammate()) return false;\n",
+      "replace": ""
+    },
+    {
+      "name": "the env var no longer forces auto-background",
+      "find": "  if (isEnvTruthy(process.env.CLAUDIN_AUTO_BACKGROUND_TASKS)) return true;\n",
+      "replace": ""
+    },
+    {
+      "name": "the auto-background toggle is never read",
+      "find": "return getGlobalConfig().autoBackgroundAgentsEnabled === true;",
+      "replace": "return false;"
+    },
+    {
+      "name": "the toggle acts in a non-interactive session",
+      "find": "!getIsNonInteractiveSession();",
+      "replace": "true;"
+    },
+    {
+      "name": "background: true in a definition is ignored",
+      "find": "(run_in_background === true || selectedAgent.background === true || isCoordinator || autoBackgroundImplicit)",
+      "replace": "(run_in_background === true || isCoordinator || autoBackgroundImplicit)"
+    },
+    {
+      "name": "the 120 s timer is armed for every spawn",
+      "find": "autoBackgroundMs: implicitBackgroundAllowed ? getAutoBackgroundMs() || undefined : undefined",
+      "replace": "autoBackgroundMs: getAutoBackgroundMs() || undefined"
+    },
+    {
+      "name": "the auto-background timer changes length",
+      "find": "    return 120_000;",
+      "replace": "    return 60_000;"
+    },
+    {
+      "name": "the worktree slug uses the whole agent id",
+      "find": "const slug = `agent-${earlyAgentId.slice(0, 8)}`;",
+      "replace": "const slug = `agent-${earlyAgentId}`;"
+    },
+    {
+      "name": "every worktree failure falls back to the cwd",
+      "find": "if (message.includes('Cannot create agent worktree: not in a git repository')) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "an explicit isolation request falls back too",
+      "find": "          if (isolation === 'worktree') {",
+      "replace": "          if (false) {"
+    },
+    {
+      "name": "a fork in a worktree gets the named-agent notice",
+      "find": "? buildWorktreeNotice(getCwd(), worktreeInfo.worktreePath)",
+      "replace": "? buildAgentWorktreeNotice(worktreeInfo.worktreePath)"
+    },
+    {
+      "name": "a named agent in a worktree gets no notice",
+      "find": ": buildAgentWorktreeNotice(worktreeInfo.worktreePath)",
+      "replace": ": ''"
+    },
+    {
+      "name": "a nested call drops its caller's plan slug",
+      "find": "? getAgentPlanSlug(toolUseContext.agentId)",
+      "replace": "? undefined"
+    },
+    {
+      "name": "the main thread drops its plan's slug",
+      "find": "        ? getPlanSlug()",
+      "replace": "        ? undefined"
+    },
+    {
+      "name": "an explicit cwd is ignored",
+      "find": "const cwdOverridePath = cwd ?? worktreeInfo?.worktreePath;",
+      "replace": "const cwdOverridePath = worktreeInfo?.worktreePath;"
+    },
+    {
+      "name": "a hook-based worktree is checked for changes",
+      "find": "      if (hookBased) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "a worktree without a head commit is checked",
+      "find": "      if (headCommit) {",
+      "replace": "      if (true) {"
+    },
+    {
+      "name": "an unchanged worktree is kept",
+      "find": "        if (!changed) {",
+      "replace": "        if (false) {"
+    },
+    {
+      "name": "a background agent is not registered by name",
+      "find": "if (name) registerAgentName(rootSetAppState, name, asyncAgentId);",
+      "replace": ""
+    },
+    {
+      "name": "a background launch reports no output file",
+      "find": "outputFile: getTaskOutputPath(agentBackgroundTask.agentId),",
+      "replace": "outputFile: '',"
+    },
+    {
+      "name": "an inline agent is not registered by name",
+      "find": "if (name) registerAgentName(rootSetAppState, name, syncAgentId);",
+      "replace": ""
+    },
+    {
+      "name": "the background hint threshold moves",
+      "find": "const PROGRESS_THRESHOLD_MS = 2000;",
+      "replace": "const PROGRESS_THRESHOLD_MS = 600_000;"
+    },
+    {
+      "name": "the background hint is never cleared",
+      "find": "            toolUseContext.setToolJSX(null);\n",
+      "replace": ""
+    },
+    {
+      "name": "the task progress is not kept live",
+      "find": "              updateAsyncAgentProgress(foregroundTaskId, getProgressUpdate(syncTracker), rootSetAppState);",
+      "replace": ""
+    },
+    {
+      "name": "no task_progress for the inline tool use",
+      "find": "emitTaskProgress(syncTracker, foregroundTaskId, toolUseContext.toolUseId, description, agentStartTime, lastToolName);",
+      "replace": ""
+    },
+    {
+      "name": "the child's shell progress is not forwarded",
+      "find": "(message.data.type === 'bash_progress' || message.data.type === 'powershell_progress')",
+      "replace": "(message.data.type === 'powershell_progress')"
+    },
+    {
+      "name": "the child's tool traffic is not forwarded",
+      "find": "if (content.type !== 'tool_use' && content.type !== 'tool_result') {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "the child's output is not counted",
+      "find": "if (contentLength > 0) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "progress summaries never start",
+      "find": "if (summaryTaskId && wantsProgressSummary) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "foreground summarization is not stopped at the end",
+      "find": "          stopForegroundSummarization?.();\n\n          // Unregister",
+      "replace": "\n          // Unregister"
+    },
+    {
+      "name": "an AbortError is recovered from like any error",
+      "find": "            wasAborted = true;\n            throw error;",
+      "replace": "            wasAborted = true;"
+    },
+    {
+      "name": "SDK consumers always hear completed",
+      "find": "status: syncAgentError ? 'failed' : wasAborted ? 'stopped' : 'completed',",
+      "replace": "status: 'completed',"
+    },
+    {
+      "name": "a backgrounded run also reports to SDK consumers",
+      "find": "            if (!wasBackgrounded) {\n              const progress",
+      "replace": "            if (true) {\n              const progress"
+    },
+    {
+      "name": "a synthetic last message is returned as a report",
+      "find": "if (lastMessage && isSyntheticMessage(lastMessage)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "an error after the child spoke is rethrown",
+      "find": "if (!hasAssistantMessages) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "an error before the child spoke is swallowed",
+      "find": "            throw syncAgentError;\n",
+      "replace": ""
+    },
+    {
+      "name": "one-shot built-ins are summarized too",
+      "find": "getGlobalConfig().summarizeSubagentResult === true && !ONE_SHOT_BUILTIN_AGENT_TYPES.has(selectedAgent.agentType)",
+      "replace": "getGlobalConfig().summarizeSubagentResult === true"
+    },
+    {
+      "name": "an aborted parent still gets a summary",
+      "find": "agentResult.content.length > 0 && !toolUseContext.abortController.signal.aborted",
+      "replace": "agentResult.content.length > 0"
+    },
+    {
+      "name": "the summary is dropped",
+      "find": "          if (summary) {",
+      "replace": "          if (false) {"
+    },
+    {
+      "name": "the foreground round is not replayed into the background tracker",
+      "find": "updateProgressFromMessage(tracker, existingMsg, resolveActivity2, toolUseContext.options.tools);",
+      "replace": ""
+    },
+    {
+      "name": "a backgrounded run never completes its task",
+      "find": "completeAsyncAgent(agentResult, rootSetAppState);",
+      "replace": ""
+    },
+    {
+      "name": "a failed backgrounded run is not marked failed",
+      "find": "failAsyncAgent(backgroundedTaskId, errMsg, rootSetAppState);",
+      "replace": ""
+    },
+    {
+      "name": "an aborted backgrounded run is not killed",
+      "find": "killAsyncAgent(backgroundedTaskId, rootSetAppState);",
+      "replace": ""
+    }
+  ]
+}
