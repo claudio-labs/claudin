@@ -1,6 +1,6 @@
 ---
 name: full-suite-in-ci-portability
-description: "CI-only red: triage, forced leaks (modelStrings, hooksConfigSnapshot), timing races, CodeQL on tests"
+description: "CI-only red: triage, forced leaks (modelStrings, hooksConfigSnapshot), timing races, CodeQL, toolchain fixtures"
 type: project
 ---
 
@@ -15,6 +15,11 @@ reproduce an ordering leak. This memory keeps what that section does not.
 1. Compare the failure names with main's latest run (`gh run list --branch main`). The same
    names mean the failures are pre-existing (09-02: main and the PR had the same 16). If main is
    green on the same base, the PR owns them (11-08: 12 red in CI, 0 locally).
+   Locally the same holds: a branch owns only the failure NAMES missing from main's own full run
+   (a detached worktree of main, or the branch stashed), diffed as `grep '^(fail)'` name sets.
+   On 2026-11-30 clean main itself failed 82 that passed alone, gone the next day with the cause
+   never found; the one extra name on the branch was a stale `@aws-sdk` install, so run
+   `bun install` after a dependency merge before trusting a full run.
 2. Set the leaked global by hand instead of recreating the order.
    `CLAUDIN_SIMPLE=1 bun test <victim>` reproduced kimi's 11 and ProviderManager's 3 by name
    (09-02).
@@ -97,6 +102,13 @@ reproduce an ordering leak. This memory keeps what that section does not.
   - `/pre-pr` runs neither. After the first CI run, read
     `gh api 'repos/claudio-labs/claudin/code-scanning/alerts?ref=refs/pull/N/head&state=open'`.
   - Fix: escape both characters, and look the route up with `Object.hasOwn(routes, url)`.
+- **Toolchain fixtures: a missing binary and a cold cache (12-13, #404).** Green locally, where
+  every toolchain is installed and warm; red on the runner's first run.
+  - `Bun.spawnSync` throws for an executable not on PATH instead of returning an exit code. A
+    `describe.skipIf(!has('lua'))` probe failed its whole file at load; the runner has no lua. Look
+    the binary up with `Bun.which` first (`hasToolchain`, `src/tools/RefactorTool/__testutils__/fixtures.ts`).
+  - `go vet` on a fresh `GOCACHE` compiles the standard library first, past the 5 s default on the
+    runner. Use the shared cache and give a test that runs a toolchain 120 s.
 - **WaitFor poll cadence in CI (12-02):** a poll cycle costs ~630-800 ms on the runner (bash
   spawn plus the 0.2 s interval) and varies by runner: three polls took 1.57 s on PR #384's
   green run and up to 2.4 s on main's push run and the release run of the same SHA. On a slow

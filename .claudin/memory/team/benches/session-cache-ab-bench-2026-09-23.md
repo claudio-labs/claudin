@@ -33,7 +33,7 @@ arms.
 | uncached input | 36 | 40.1k |
 | cost (one price table) | $1.23 | $1.88 (+53%, SEPARATED) |
 
-The +$0.65 gap: resume re-write $0.29 ([[resume-rewrites-cache-prefix]]),
+The +$0.65 gap: resume re-write $0.29 (fixed in #239; `.claudin/rules/cache.md` §7),
 uncached tails of the deferred marker $0.16, more reads $0.09, more output
 $0.12. Claude Code 2.1.280 sends 16 tools / 26.9k chars (no Grep/Glob, edits
 via python heredocs in Bash); claudindev 38 tools / 100.6k chars (Agent alone
@@ -63,7 +63,7 @@ to orient the model).
 
 **After PR #239 (`fix/session-cache`; same A/B re-run 2026-09-23, both arms, N=3, all
 6 runs 18/18 + committed):** resume persistence and parallel-result order
-([[resume-rewrites-cache-prefix]]), marker default 0
+(#239, `.claudin/rules/cache.md` §7), marker default 0
 ([[defer-cache-marker-shipped]]), four zero-use tools deferred
 ([[request-prefix-size-2026-09-23]]).
 
@@ -104,7 +104,7 @@ trailer):**
   ([[bash-read-passthrough-not-promoted]]).
 - `lean` (git + agent text) met its gate: first turn −1,061 (probe −1,227
   ±300), cost ≤ baseline +3%. Both lean texts are the default since (the
-  Agent half also passed [[delegation-steer-ab-2026-09-23]]).
+  Agent half also passed the delegation A/B, `delegation-steer-ab.ts`, at N=5).
 - Every claudindev run's resumed process now reports the whole session's
   `total_cost_usd`, equal to the priced cost.
 - This run's baseline paid $0.69 of output against −062408's $0.58 on the

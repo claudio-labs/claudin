@@ -2,7 +2,6 @@
 name: tool-error-census-2026-09-20
 description: "Tool errors 09-14..20: Read-first refusals 22%; getChangedFiles LRU, watcher, plan-seed bugs fixed"
 type: project
-expires: 2026-11-19
 ---
 
 Paired tool_use↔tool_result over every transcript modified since 2026-09-14
@@ -25,8 +24,8 @@ expect stale ≈ 0, wrote-then-lost/compacted = 0, coverage and never-read
 recovering in ONE call; if the import-block share is still high, the next
 lever is the Read shape (Grep → Read(range)), not the gate. Watch the
 `dedupExempt` rule in cache.md when adding any producer of range-shaped
-entries. Related: [[read-gate-false-refusals-census-2026-09]],
-[[apply-patch-failure-taxonomy]], [[weekly-token-census-2026-09-20]].
+entries. Related: [[apply-patch-failure-taxonomy]]; the 08-17..09-04 read-gate census
+had fixed three false refusal causes in PR #157.
 
 **Read-gate family = 219 refusals (apply_patch 172 bullets, Edit 40, Write 7),
 root causes at path level** (scripts rebuilt in the session scratchpad —

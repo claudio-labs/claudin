@@ -1,12 +1,12 @@
 ---
 name: refactor-tool
-description: Rename became Refactor 2026-12-12 — moves files, dirs and declarations with their references
+description: Rename became Refactor (v1.2.6, 2026-12-13) — moves files, dirs, declarations with references
 type: project
 scope: tools/RefactorTool
 impact: functional
 ---
 
-**Decision:** (user, plan of 2026-12-12, branch `feat/refactor-tool`). The identifier-rename tool is
+**Decision:** (user, plan of 2026-12-12; shipped in #404, released in v1.2.6 on 2026-12-13). The identifier-rename tool is
 `Refactor` on the wire, with `operation: "rename" | "move"`. `move` takes a file or a directory (`from` →
 `to`, every reference rewritten in the same atomic batch), or top-level declarations (`symbol`, comma
 list, `from` file → `to` file, `reexport` for a barrel split). `from` gone and `to` present is a

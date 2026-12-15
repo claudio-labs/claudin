@@ -136,7 +136,7 @@ task-notification that `query.ts:1139-1150` drains only between tool calls, and
   unsubscribing, a sub-agent with the scratchpad off and a bash-mode command left queued.
   `swarm` teammate mailboxes have the same gap as pending messages; not reproduced, not fixed.
 - **Not pursued (user, 11-29): `then` for sub-agents.** The A/B with placebo would cost ≈$120
-  (3 arms × 3 reps at ~$13 a run, [[subagent-unit-ab-2026-09-29]]). The gain's ceiling was ~171
+  (3 arms × 3 reps at ~$13 a run, the unit behind [[subagent-effort-cap-high-default]]). The gain's ceiling was ~171
   calls in 2 days, ≈$4–8.
 - **Left out of the plan, on purpose:** a `callModel` seam on runAgent (the harness's restored
   `spyOn` needs no production parameter). `restoreSkillStateFromMessages` is not called for

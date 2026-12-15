@@ -2,7 +2,6 @@
 name: edit-write-error-census-2026-10-12
 description: "Edit/Write error census 10-05..12: 19 of 22 Edit errors were its own read lanes; all fixed"
 type: project
-expires: 2026-12-11
 ---
 
 **Why:** Paired tool_use↔tool_result over every transcript since 2026-10-05, deduped by

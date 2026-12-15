@@ -15,7 +15,7 @@ paths:
 **What changes for a teammate:**
 - **Don't put it back in `external`** next to its siblings, which look like the same case and are not.
 - **A package in `external` must resolve at runtime.** `bun --compile` has no `node_modules` beside the binary, so any package left in `external` that a bundled dependency imports breaks the binary.
-- **Check a dependency bump with a real request.** Run `-p` against a mock, from outside the checkout. `--version` cannot catch this ([[release-smoke-only-runs-version]]).
+- **Check a dependency bump with a real request.** Run `-p` against a mock, from outside the checkout. `--version` and `--help` are answered by the entry's fast path before the main chunk loads, so they cannot catch this. Since 2026-10-19 both native release smoke steps also run `scripts/verify/smoke-binary.ts` (a `-p` round trip against a `Bun.serve` mock, from a temp dir); `bun run smoke` still checks only `--version`.
 
 **Rejected:**
 - **Bundling it only for `--compile`:** the Node bundle would then import a transitive dependency that Claudin never declares.

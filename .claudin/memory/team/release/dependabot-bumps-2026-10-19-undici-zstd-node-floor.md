@@ -35,8 +35,8 @@ SIGTERMed at 100 s, with empty stderr.
   the standalone binary had a `require` it could not resolve. `-p` then died at
   startup in `enableConfigs` with `getFsImplementation().existsSync` undefined,
   not a "module not found". `--version` still exits 0 (it is a fast path), so
-  neither `bun run smoke` nor the release matrix can see this
-  ([[release-smoke-only-runs-version]] has the repro). A/B against a mock
+  neither `bun run smoke` nor the release matrix could see this (the release smoke
+  has run `-p` against a mock since, `scripts/verify/smoke-binary.ts`). A/B against a mock
   Messages server (2026-10-19): the binary at 869a2f03 answers, HEAD crashes, and
   HEAD without that `external` entry answers. **Fix:** bundle `@opentelemetry/api`
   in both builds, which also stops the Node bundle importing an undeclared

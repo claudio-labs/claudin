@@ -16,7 +16,7 @@ Git 53/808, playwright MCP ~75 (page selectors), ExitPlanMode 28 (rejections). T
 "unparseable (stop_reason=refusal" denials (they become prompts), 0 "Failed to
 compile JSON schema", 0 "missing Begin/End" from a stub, 0 "Too small …
 file_paths", 0 no-upstream Git errors, TaskOutput not-found ≈ 0. Related:
-[[edit-write-error-census-2026-10-12]], [[devtool-error-census-2026-10-11]],
+[[edit-write-error-census-2026-10-12]], the 10-05..11 dev-tool census (fixed in PR 288),
 [[tool-error-census-2026-09-20]].
 
 **#292 verified:** after 1.1.44 was installed (10-13 23:14Z) Edit/Write/Patch

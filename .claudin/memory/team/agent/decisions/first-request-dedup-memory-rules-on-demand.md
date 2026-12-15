@@ -32,8 +32,8 @@ like the full-rules baseline. The user decided no killswitch would outlive the A
   on every family (an Edit only when it creates the file). A test fixture writing a memory
   must carry `name`, `description`, a valid `type`; a team decision also `scope:` and
   `impact:`; a file in `docs/` must be `type: reference`, in `bugs/`/`decisions/` `project`.
-  The two tracked memories that failed it were fixed 2026-09-29; the untracked root copies
-  the legacy migration resurrects may still fail ([[legacy-memory-migration-resurrects-team-files]]).
+  The two tracked memories that failed it were fixed 2026-09-29. Untracked root copies of old
+  team files came from the legacy-memory migration, which skips `team/` since 2026-10-31.
 - The index note counts an index line written anywhere in the same response
   (`indexTextFromResponse`, fed by `ToolUseContext.responseToolUses` from runTools): `advise`
   runs before the calls after it, and without that the note fired on all 12 new memories of the

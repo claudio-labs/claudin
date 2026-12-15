@@ -2,7 +2,6 @@
 name: dev-tools-deferred-advice-ab-2026-09-24
 description: "Deferring Build/RunTests/Typecheck/WaitFor: no cost regression, −3.3k prefix tokens, but unused"
 type: project
-expires: 2026-11-23
 paths:
   - "src/tools/BashTool/redirectLanes.ts"
   - "src/tools/ToolSearchTool/prompt.ts"

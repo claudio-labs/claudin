@@ -137,4 +137,4 @@ the banner unmounts itself once it scrolls out (`shouldLatchStartupBanner`),
 **Follow-up:** the renderer half of this belongs in
 [[coding-gotchas-go-in-rules-not-memory]] terms in `.claudin/rules/ink-tui.md` —
 `/dream` cannot write outside the memory dir, so it was not moved there.
-See [[clip-pin-cache-ab-2026-07-25]] for the bench traps in this area.
+See [[token-bench-measurement-traps]] for the bench traps in this area.

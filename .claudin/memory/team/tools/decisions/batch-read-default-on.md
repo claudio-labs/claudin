@@ -15,7 +15,8 @@ paths:
 hooks work per file (branch `perf/cat-read-and-batch-read`, c8eb815c).
 
 **Why:** in the session A/B it cut API calls by 3 (−16%) against the baseline
-with the placebo moving the other way ([[cat-read-and-batch-read-ab-2026-09-24]]).
+with the placebo moving the other way (`session-cache-ab.ts`, N=5, runs `20260924-212723` and
+`-231111`; in the second, $1.038 against Claude Code's $1.039 at 17 API calls each).
 With it on, claudin tied Claude Code in the same run. The user's criterion was
 "fewer API calls". In real sessions the ceiling is lower: a census of 156
 sessions put it at ~1.9% of API calls, because 73% of Read-only messages read

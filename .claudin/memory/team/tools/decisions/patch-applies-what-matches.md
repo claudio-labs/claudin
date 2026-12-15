@@ -32,7 +32,7 @@ impact: functional
 ([[apply-patch-failure-taxonomy]]). The never-read gate cost +1 call on 5.1%
 of Patch calls since 09-24, and 88% came back as the identical patch; 82% of
 those files had been seen through Bash, most of the rest through Grep —
-counting Bash reads failed its A/B ([[read-files-ab-2026-09-29]]).
+counting Bash reads failed its A/B ([[bash-read-passthrough-not-promoted]], round 4).
 
 **What changes for a teammate:**
 - `runApplyPatch` now holds the read gate itself: a test calling it directly
@@ -51,6 +51,7 @@ elegant).
 **Evidence:** TDD red → green (12 new applyPatch tests, 9 applySections
 tests, 1 resume test); live claudindev (Sonnet 5.5): a 3-file patch with one
 stale hunk applied 2 files, and the next call carried only the corrected hunk
-(4 turns, $0.09); an unread exact-match file patched with the note. Benches:
-see [[build-project-ab-bench-2026-09-29]] round 4 and
-[[read-files-ab-2026-09-29]] round 2.
+(4 turns, $0.09); an unread exact-match file patched with the note. Benches
+(2026-09-29, `build-project-ab.ts` and `read-files-ab.ts`, against Claude Code 2.1.284): no
+Patch refused for matching or the read gate in 10/10 build-project sessions, and read-gate
+refusals per read-files session went 1 → 0.

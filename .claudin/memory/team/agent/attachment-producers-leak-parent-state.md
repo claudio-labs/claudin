@@ -2,6 +2,7 @@
 name: attachment-producers-leak-parent-state
 description: Six attachment producers leaked parent state into sub-agents; gate on who owns the state
 type: project
+verified: 2026-12-14
 ---
 
 `getAttachments` (`src/agent/attachments/pipeline.ts`) runs for sub-agents too,
@@ -82,6 +83,7 @@ predicate; `isTeammateOwnLoop` on `ToolUseContext` is the discriminator.
 
 `src/agent/attachments/changedFile.ts:4-10` says `services.ts` "under `bun test`
 fails to load". **That is no longer true** — `subagentSharedGates.test.ts`
-imports `getTeammateMailboxAttachments` from it and passes. A six-line throwaway
+imports `getTeammateMailboxAttachments` from it and passes, and `services.cover.test.ts`
+tests it directly (the comment is still there, 2026-12-14). A six-line throwaway
 test settles an untestability claim in under a minute; don't design around one
 on faith. `pipeline.ts` itself remains untested.

@@ -5,13 +5,13 @@ type: project
 expires: 2027-03-12
 ---
 
-**Why:** the evidence behind the Rename → Refactor tool (branch `feat/refactor-tool`). Window 2026-06-03 → 12-12,
+**Why:** the evidence behind the Rename → Refactor tool ([[refactor-tool]], shipped in v1.2.6 on 2026-12-13). Window 2026-06-03 → 12-12,
 32 project dirs (every `-tmp*` one left out), 3,242 transcripts, 172k tool calls deduplicated by tool_use id
 (forks and compaction agents replay their parent's history: 8.9k–14k repeated ids). Two census agents, one for
 file moves, one for renames and code moves; their scripts are not committed.
 
-**How to apply:** compare the next census against these counters once Refactor ships. Count both wire names
-(`Rename` before the branch, `Refactor` after). A move made the old way is still detectable with the same
+**How to apply:** compare the next census against these counters. Count both wire names (`Rename` before the
+branch of 2026-12-12, `Refactor` after; released 2026-12-13). A move made the old way is still detectable with the same
 heuristics: `git mv`/`mv` segments, Patch `*** Move to:`, and delete+create pairs within 60 calls.
 
 **Counters:**

@@ -59,6 +59,12 @@ reached 41 GB until systemd-oomd killed the terminal tab three times, leaving `i
 source each time. break-probe now kills a suite past 8 GB RSS and counts it red (`killed: …`); after
 any OOM, `git diff` the probed source before running anything else.
 
+**Fixture traps that make a shell test guard nothing (2026-09-24, RunTests' wrapper).** A bash
+syntax error quotes the command line back, so a sentinel written literally in the command
+"survives" the very failure the test is about — build it with `printf '%s'`. And the persistent
+shell records its cwd (`pwd -P >| file`, joined with `&&`) only after a command that exits 0, so a
+`preventCwdChanges` test must run a succeeding command.
+
 **Stale specs on main (2026-11-24).** Re-running the 11 specs that read the Codex catalog,
 effort and context files found 5 probes refused, all already stale on `main`:
 - `codexReasoningReplay` "KEEP: the render rebuilds a call without its backend id" (`normalize.ts`)

@@ -2,7 +2,6 @@
 name: bash-file-read-census-and-redirect-reach
 description: 82-85% of Bash file-reads are Grep/Glob work; a refusal naming the tool converts 84.7%
 type: project
-expires: 2026-10-15
 ---
 
 **Why:** Census over 2,045 local transcripts / 71,621 tool calls, run 2026-08-09 after an
