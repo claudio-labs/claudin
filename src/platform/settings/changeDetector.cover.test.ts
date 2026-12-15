@@ -138,6 +138,11 @@ let timeouts: Timer[] = []
 let intervals: Timer[] = []
 let reports: Array<{ source: SettingSource; cachedAtEmit: unknown }> = []
 let unsubscribes: Array<() => void> = []
+// What a test caches before a change. In a full run, a subscriber registered
+// first by another module (the plugin-hook reload, say) can re-read the source
+// before this suite's own one runs and cache null for it, so the reset is
+// asserted as "the stale value is gone", not as "undefined".
+const STALE = { cleanupPeriodDays: 7 }
 
 function restoreMemo(memo: typeof managedMemo, saved: { had: boolean; value: unknown }): void {
   if (saved.had) memo.set(undefined, saved.value)
@@ -467,12 +472,13 @@ describe('a change to a settings file', () => {
   test('is reported with its source, after the settings cache is reset', async () => {
     put(paths.user)
     const watcher = await watching()
-    setCachedSettingsForSource('userSettings', { cleanupPeriodDays: 7 })
+    setCachedSettingsForSource('userSettings', STALE)
 
     watcher.emit('change', paths.user)
     await settled()
 
-    expect(reports).toEqual([{ source: 'userSettings', cachedAtEmit: undefined }])
+    expect(reports.map(r => r.source)).toEqual(['userSettings'])
+    expect(reports[0]!.cachedAtEmit).not.toEqual(STALE)
   })
 
   test('each settings file reports its own source', async () => {
@@ -653,11 +659,12 @@ describe('notifyChange and subscribe', () => {
   test('notifyChange resets the cache, then tells every subscriber at once', () => {
     const second: SettingSource[] = []
     unsubscribes.push(settingsChangeDetector.subscribe(source => second.push(source)))
-    setCachedSettingsForSource('policySettings', { cleanupPeriodDays: 7 })
+    setCachedSettingsForSource('policySettings', STALE)
 
     settingsChangeDetector.notifyChange('policySettings')
 
-    expect(reports).toEqual([{ source: 'policySettings', cachedAtEmit: undefined }])
+    expect(reports.map(r => r.source)).toEqual(['policySettings'])
+    expect(reports[0]!.cachedAtEmit).not.toEqual(STALE)
     expect(second).toEqual(['policySettings'])
   })
 
