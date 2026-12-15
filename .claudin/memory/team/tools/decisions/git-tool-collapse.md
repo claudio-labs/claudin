@@ -6,6 +6,7 @@ scope: agent/tools (collapsed read/search group)
 impact: functional
 paths:
   - "src/agent/tools/collapseReadSearch.ts"
+  - "src/agent/tools/collapseReadSearch/**"
   - "src/agent/ui/messages/CollapsedReadSearchContent.tsx"
   - "src/tools/shared/gitOperationTracking.ts"
 ---
@@ -29,7 +30,7 @@ recommended option on all six.
 
 **What changes for a teammate:**
 - **A new tool joins the lane with one row in `SHELL_LANES`**
-  (`collapseReadSearch.ts`). The row gives the commands, the hint, the
+  (`collapseReadSearch/shellLanes.ts`). The row gives the commands, the hint, the
   `{command, output}` pairs of a result, and `breaksOutOnError`. Don't copy the
   lane: the table is the extension point, like `writeToolNames`/`applyWriteResult`.
 - **The badge reads FILTERED text, not raw.** Both tools keep the output
