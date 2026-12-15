@@ -5,12 +5,12 @@
     "src/providers/transport/api.test.ts",
     "src/tools/BashTool/prompt.test.ts"
   ],
-  "source": "src/agent/prompts/prompts.ts",
   "probes": [
     {
       "name": "the intro names Claudin again",
       "find": "  return `\nYou are an interactive agent that helps users",
-      "replace": "  return `\nYou are Claudin, an open-source coding agent and CLI.\n\nYou are an interactive agent that helps users"
+      "replace": "  return `\nYou are Claudin, an open-source coding agent and CLI.\n\nYou are an interactive agent that helps users",
+      "source": "src/agent/prompts/sections/intro.ts"
     },
     {
       "name": "streaming.ts stops prepending the CLI prefix",

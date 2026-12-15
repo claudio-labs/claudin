@@ -49,7 +49,7 @@
     },
     {
       "name": "the scratchpad section is cached across session switches",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/assemble.ts",
       "find": "`scratchpad${leanKey}:${getSessionId()}`",
       "replace": "`scratchpad${leanKey}`"
     },

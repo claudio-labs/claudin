@@ -98,7 +98,7 @@
       "replace": ""
     },
     {
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/env.ts",
       "name": "cutoff: fable 5.2 falls to January 2026",
       "find": "canonical.includes('claude-fable-5-2') || canonical.includes('claude-fable-5-1')",
       "replace": "canonical.includes('claude-fable-5-1')"

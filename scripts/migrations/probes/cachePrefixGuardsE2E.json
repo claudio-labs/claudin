@@ -25,7 +25,7 @@
     },
     {
       "name": "the system prompt depends on the permission mode",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/assemble.ts",
       "find": "      getLanguageSection(settings.language),\n",
       "replace": "      getLanguageSection(settings.language) ?? (process.argv.includes('plan') ? '# Planning' : null),\n"
     },

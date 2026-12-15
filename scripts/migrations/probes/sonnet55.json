@@ -53,7 +53,7 @@
     },
     {
       "name": "knowledge cutoff branch removed",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/env.ts",
       "find": "  } else if (canonical.includes('claude-sonnet-5-5')) {\n    // Before the Sonnet 5 branch, same containment trap.\n    return 'June 2026'\n",
       "replace": ""
     },

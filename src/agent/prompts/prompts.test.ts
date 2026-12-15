@@ -285,7 +285,7 @@ describe('privacy and untrusted-input rules (Claude Code 2.1.332)', () => {
   })
 
   test('privacy follows the actions section, before the cache boundary', () => {
-    const source = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+    const source = readFileSync(new URL('./sections/assemble.ts', import.meta.url), 'utf8')
     expect(source).toContain('    getActionsSection(),\n    PRIVACY_SECTION,\n')
   })
 
@@ -426,7 +426,7 @@ describe('steering killswitch wiring', () => {
   // matter". Source-asserted because `feature()` folds to a literal at build
   // time and to `false` under the preload, so neither branch is reachable
   // from a test.
-  const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('./sections/assemble.ts', import.meta.url), 'utf8')
 
   test('work-contract gate consults the env resolver', () => {
     expect(src).toContain(
@@ -510,7 +510,7 @@ describe('sub-agent notes (CLAUDIN_SUBAGENT_NOTES)', () => {
     // The killswitch is only real if enhanceSystemPromptWithEnvDetails asks for
     // it; a revert to a hardcoded `buildSubagentNotes(true)` would leave every
     // other test here green and the A/B inert.
-    const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('./sections/assemble.ts', import.meta.url), 'utf8')
     expect(src).toMatch(
       /buildSubagentNotes\(\s*isSubagentNotesEnabled\(\),\s*getSubagentBatchingNote\(enabledToolNames\),?\s*\)/,
     )
@@ -561,7 +561,7 @@ describe('worktree safety strings', () => {
     // only for the main session, so the same strings have to be wired into the
     // notices an isolated agent gets. Source-asserted because the notices are
     // built from a live worktree path.
-    const prompts = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+    const prompts = readFileSync(new URL('./sections/env.ts', import.meta.url), 'utf8')
     expect(prompts).toContain('isWorktree ? WORKTREE_STASH_WARNING : null')
 
     const fork = readFileSync(
@@ -586,7 +586,7 @@ describe('worktree safety strings', () => {
 })
 
 describe('multi-hop delegation guidance', () => {
-  const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('./sections/guidance.ts', import.meta.url), 'utf8')
 
   test('the fork claim is gated on isForkSubagentEnabled', () => {
     // The bullet replaced an ungated one that named the removed Explore agent.
@@ -775,7 +775,7 @@ describe('agent section where run_in_background is hidden', () => {
     // `isForkSubagentEnabled()` reads false under `bun test`, so the fork lane
     // is unreachable through getSystemPrompt here; the wiring is pinned on the
     // source instead, the way the multi-hop gate above is.
-    const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('./sections/agentRules.ts', import.meta.url), 'utf8')
     const start = src.indexOf('function getAgentToolSection(')
     expect(start).toBeGreaterThan(-1)
     const body = src.slice(start, src.indexOf('\n}\n', start))
@@ -849,7 +849,9 @@ describe('request-count levers', () => {
     test('the v2 harness reads the flag too', () => {
       // The lean path is assembled inside getSystemPrompt, which a test cannot
       // render with the v2 shape (feature() is stubbed); pin its call instead.
-      const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+      const src =
+        readFileSync(new URL('./sections/assemble.ts', import.meta.url), 'utf8') +
+        readFileSync(new URL('./sections/harness.ts', import.meta.url), 'utf8')
       expect(src).toContain('buildHarnessItems(false, isResponseChainsEnabled(), antigravity)')
       expect(src).toContain('buildHarnessItems(toolBatching, isResponseChainsEnabled(), antigravity)')
     })

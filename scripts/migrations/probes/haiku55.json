@@ -111,7 +111,7 @@
       "replace": "  'claude-haiku-4',\n  'haiku',\n]"
     },
     {
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/env.ts",
       "name": "cutoff: haiku 5.5 branch removed",
       "find": "  } else if (canonical.includes('claude-haiku-5-5')) {\n    return 'June 2026'\n",
       "replace": ""

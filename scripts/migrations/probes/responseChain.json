@@ -194,13 +194,13 @@
     },
     {
       "name": "A: the chains bullet never renders",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/harness.ts",
       "find": "    ...(responseChains ? [RESPONSE_CHAINS_HARNESS_BULLET] : []),\n",
       "replace": ""
     },
     {
       "name": "A: the chains bullet renders with the flag off",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/harness.ts",
       "find": "    ...(responseChains ? [RESPONSE_CHAINS_HARNESS_BULLET] : []),\n",
       "replace": "    RESPONSE_CHAINS_HARNESS_BULLET,\n"
     },
@@ -254,43 +254,43 @@
     },
     {
       "name": "S: the note renders with the flag off",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/subagent.ts",
       "find": "  if (!isSubagentBatchingEnabled()) return null\n",
       "replace": ""
     },
     {
       "name": "S: the Read half ignores CLAUDIN_READ_MULTI=0",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/subagent.ts",
       "find": "      enabledToolNames.has(FILE_READ_TOOL_NAME)) &&\n    readMultiEnabledAtLoad()",
       "replace": "      enabledToolNames.has(FILE_READ_TOOL_NAME))"
     },
     {
       "name": "S: the Read half ignores the agent's tools",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/subagent.ts",
       "find": "    (enabledToolNames === undefined ||\n      enabledToolNames.has(FILE_READ_TOOL_NAME)) &&\n",
       "replace": "    true &&\n"
     },
     {
       "name": "S: an agent with no tool list loses the Read half",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/subagent.ts",
       "find": "    (enabledToolNames === undefined ||\n      enabledToolNames.has(FILE_READ_TOOL_NAME)) &&\n",
       "replace": "    enabledToolNames?.has(FILE_READ_TOOL_NAME) === true &&\n"
     },
     {
       "name": "S: the note is dropped from the Notes",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/subagent.ts",
       "find": "    ...(batchingNote ? [batchingNote] : []),\n",
       "replace": ""
     },
     {
       "name": "S: the note moves after the extra notes",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/subagent.ts",
       "find": "    ...(batchingNote ? [batchingNote] : []),\n    ...(extraNotes ? SUBAGENT_NOTES_BULLETS : []),\n",
       "replace": "    ...(extraNotes ? SUBAGENT_NOTES_BULLETS : []),\n    ...(batchingNote ? [batchingNote] : []),\n"
     },
     {
       "name": "S: a fresh sub-agent's Notes never get the note",
-      "source": "src/agent/prompts/prompts.ts",
+      "source": "src/agent/prompts/sections/assemble.ts",
       "find": "    getSubagentBatchingNote(enabledToolNames),\n",
       "replace": "    null,\n"
     },

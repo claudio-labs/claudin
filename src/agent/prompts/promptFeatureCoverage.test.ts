@@ -334,7 +334,7 @@ describe('prompt feature coverage — v2 tools and reminders', () => {
   // built for, not the main loop's; the rendered text is the characterization
   // test's two snapshots.
   test('getSystemPrompt sends the v2 text to the v2 family only', () => {
-    const src = readFileSync(new URL('./prompts.ts', import.meta.url), 'utf8')
+    const src = readFileSync(new URL('./sections/assemble.ts', import.meta.url), 'utf8')
     const start = src.indexOf('export async function getSystemPrompt(')
     const body = src.slice(start, src.indexOf('\n}\n', start))
     expect(body).toContain('const lean = isV2PromptFamily(getFamilyForLogging(model))')
