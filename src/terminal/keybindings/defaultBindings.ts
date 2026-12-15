@@ -356,6 +356,20 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       x: 'diff:revertHunk',
     },
   },
+  // /explorer: move between the file tree and the editor. After Chat on
+  // purpose: Chat handlers stay registered under every dialog
+  // (useCancelRequest), so `ctrl+x right` matches chat:focusPanel too, and
+  // the later block wins the tie.
+  {
+    context: 'Explorer',
+    bindings: {
+      'ctrl+right': 'explorer:focusEditor',
+      'ctrl+left': 'explorer:focusTree',
+      // For macOS, which keeps ctrl+arrows (see Chat).
+      'ctrl+x right': 'explorer:focusEditor',
+      'ctrl+x left': 'explorer:focusTree',
+    },
+  },
   // Model picker effort cycling (internal-only)
   {
     context: 'ModelPicker',

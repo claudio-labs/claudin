@@ -20,6 +20,7 @@ import { writeFileSyncAndFlush, writeTextContent } from 'src/shared/fs/file.js'
 import { readFileSyncWithMetadata } from 'src/shared/fs/fileRead.js'
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js'
 import { focusKeyHint } from 'src/terminal/keybindings/focusKeyHint.js'
+import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js'
 import { logError } from 'src/shared/log.js'
 import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import type { Color } from 'src/terminal/ink/styles.js'
@@ -59,7 +60,7 @@ import {
   wordForward,
   yankLine,
 } from 'src/terminal/explorer/editorState.js'
-import { createPrefill, readPaneChord, resolveNewFilePath } from 'src/terminal/explorer/explorerActions.js'
+import { createPrefill, resolveNewFilePath } from 'src/terminal/explorer/explorerActions.js'
 import { FilePane } from 'src/terminal/explorer/FilePane.js'
 import { buildFileIndex, FuzzyOverlay } from 'src/terminal/explorer/fuzzyFinder.js'
 import {
@@ -181,8 +182,6 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   } | null>(null)
   // Pending first key of a two-stroke chord (g for gg, d for dd, y for yy).
   const pendingOpRef = useRef<string | null>(null)
-  // A ctrl+x waiting for the ← or → that makes it a pane key (readPaneChord).
-  const paneChordRef = useRef(false)
 
   // ── data ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -390,16 +389,6 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       close()
       return
     }
-    // ctrl+→ steps into the open file. Checked before the plain-arrow chain
-    // below, which would otherwise read it as `l` (open / expand a row).
-    if (key.ctrl && key.rightArrow) {
-      if (open) setFocus('editor')
-      else setTreeMessage('Open a file first')
-      return
-    }
-    // The tree is already the leftmost pane, so ctrl+← has nowhere to go —
-    // swallow it rather than let it fall through to `h` (collapse a row).
-    if (key.ctrl && key.leftArrow) return
     const row = allRows[selectedIndex]
     // Paging. ctrl+d/ctrl+u are the advertised keys because they reach here in
     // every render mode; PgUp/PgDn only do inline, since in fullscreen the
@@ -565,20 +554,6 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
       close()
       return
     }
-    // ctrl+← steps back to the tree, the mirror of the ctrl+→ that stepped in.
-    // It works from every mode — insert and command are left first so the file
-    // isn't parked mid-edit — and is checked ahead of them so the keystroke is
-    // never swallowed as typed text or taken as a cursor move.
-    if (key.ctrl && key.leftArrow) {
-      if (editor.mode === 'insert') apply(leaveInsert)
-      else if (editor.mode === 'command')
-        setEditor(e => (e ? { ...e, mode: 'normal', command: '' } : e))
-      setFocus('tree')
-      return
-    }
-    // Rightmost pane already: swallow ctrl+→ so NORMAL mode doesn't take it as
-    // a plain cursor move.
-    if (key.ctrl && key.rightArrow) return
     if (editor.mode === 'command') {
       if (key.escape) {
         setEditor(e => (e ? { ...e, mode: 'normal', command: '' } : e))
@@ -777,14 +752,36 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     }
   }
 
+  // ctrl+→ / ctrl+← move between the tree and the editor, and so do ctrl+x
+  // then →/← (for macOS, which keeps ctrl+arrows). They are registry actions
+  // rather than keys of the handler below: Chat handlers stay registered under
+  // every dialog (useCancelRequest), so a raw ctrl+x never reaches this
+  // dialog, and only a registered action can win the chord's second key.
+  // Registered first, they also take the ctrl+arrows before the plain-arrow
+  // chains, which would read ctrl+→ as `l` and ctrl+← as `h` in the tree.
+  useKeybindings(
+    {
+      'explorer:focusEditor': () => {
+        // From the editor, the rightmost pane, the key is just used up.
+        if (focus !== 'tree') return
+        if (open) setFocus('editor')
+        else setTreeMessage('Open a file first')
+      },
+      'explorer:focusTree': () => {
+        // Works from every editor mode: insert and command are left first so
+        // the file isn't parked mid-edit. In the tree it is just used up.
+        if (focus !== 'editor' || !editor) return
+        if (editor.mode === 'insert') apply(leaveInsert)
+        else if (editor.mode === 'command')
+          setEditor(e => (e ? { ...e, mode: 'normal', command: '' } : e))
+        setFocus('tree')
+      },
+    },
+    { context: 'Explorer', isActive: !prompt && !confirmDelete && !fuzzy },
+  )
+
   useInput((input, key) => {
-    let k: KeyState | null = key as KeyState
-    // The tree and the editor also read ctrl+x then ←/→ as ctrl+←/→, for
-    // macOS; the overlays over them leave ctrl+x alone.
-    if (!prompt && !confirmDelete && !fuzzy) {
-      k = readPaneChord(paneChordRef, input, k)
-      if (!k) return
-    }
+    const k = key as KeyState
     if (prompt) handlePromptKey(input, k)
     else if (confirmDelete) handleConfirmDeleteKey(input)
     else if (fuzzy) handleFuzzyKey(input, k)
