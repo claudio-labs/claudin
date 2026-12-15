@@ -19,6 +19,9 @@ const monitorMcpKill = spyOn(MonitorMcpTask, 'kill').mockImplementation(() => Pr
 const dreamKill = mock(() => Promise.resolve());
 const remoteAgentKill = mock(() => Promise.resolve());
 const debugMock = mock((_msg: string) => {});
+// A plain copy taken before the mock below, so afterAll can put the real
+// module back for the files that run after this one.
+const realDebug = { ...(await import('src/shared/debug.js')) };
 
 mock.module('src/agent/tasks/LocalShellTask/LocalShellTask.js', () => ({
   LocalShellTask: { kill: localShellKill },
@@ -41,6 +44,7 @@ const { killBackgroundTask } = await import('src/agent/ui/tasks/taskActions.js')
 afterAll(() => {
   localAgentKill.mockRestore();
   monitorMcpKill.mockRestore();
+  mock.module('src/shared/debug.js', () => realDebug);
 });
 
 const setAppState = mock((_: (prev: AppState) => AppState) => {});

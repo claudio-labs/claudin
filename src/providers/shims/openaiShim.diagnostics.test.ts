@@ -56,12 +56,17 @@ function restoreEnv(key: string, value: string | undefined): void {
   }
 }
 
+// Each test stubs logForDebugging with its own spy. An empty factory does not
+// undo that (the last spy stayed for every later file), so put a plain copy of
+// the real module back instead.
+const realDebug = { ...(await import('src/shared/debug.js')) }
+
 afterEach(() => {
   globalThis.fetch = originalFetch
   restoreEnv('OPENAI_BASE_URL', originalEnv.OPENAI_BASE_URL)
   restoreEnv('OPENAI_API_KEY', originalEnv.OPENAI_API_KEY)
   restoreEnv('OPENAI_MODEL', originalEnv.OPENAI_MODEL)
-  mock.module('src/shared/debug.js', () => ({}))
+  mock.module('src/shared/debug.js', () => realDebug)
 })
 
 test('logs classified transport diagnostics with category and code', async () => {
