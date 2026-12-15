@@ -210,6 +210,14 @@ when A executes first, regardless of `--max-concurrency=1`.
   `afterAll`/`afterEach` re-mock every module you mocked, both the relative form the
   file uses AND the `src/...` alias. Mocking a dep of a singleton (bootstrap/state)
   re-evaluates it → duplicate instances, so restore fully.
+- **A new suite for a module some harness stubs fails only in the full run.**
+  `replTestHarness` put back 3 of the 29 modules it stubs, so after any REPL suite
+  the notification hooks were no-ops; their first cover suites (2026-12-15)
+  passed alone and in their directory, then timed out in the full run waiting for
+  a re-render. `matching.characterization` did the same to the hooks config, and
+  no settings hook ran after it. Before covering a module, grep
+  `mock.module('<its path>'` and check the stubbing file puts it back;
+  `replTestHarness.test.ts` now enforces that for the REPL harness.
 - **`src/providers/model/model.js` leaks too.** A dozen suites mock it, and under
   the full run something leaves `getMainLoopModel()` ignoring
   `setMainLoopModelOverride` — a test that set `'gpt-5'` passed alone and failed

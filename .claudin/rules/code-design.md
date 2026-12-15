@@ -91,8 +91,8 @@ In this order, before the first edit:
 - **No bucket names.** `utils/`, `helpers/`, `services/`, `components/` were
   retired; `src/__tests__/moduleBoundaries.test.ts` fails if one returns at the
   TOP level of `src/`, and if a `utils`/`helpers`/`common`/`misc` FILE sits at a
-  slice's root (`src/mcp/utils.ts` had collected six responsibilities and an
-  import cycle). Deeper than that the test says nothing, so the judgment is
+  slice's root (the mcp slice's, split in 2026-12, had collected six
+  responsibilities and an import cycle). Deeper than that the test says nothing, so the judgment is
   yours and it is about catch-all *semantics*, not the word: `<slice>/ui/` and
   `<slice>/hooks/` are the documented convention, while an `agent/repl/utils/`
   holding `math.ts` next to `getFocusedInputDialog.ts` was two unrelated things
