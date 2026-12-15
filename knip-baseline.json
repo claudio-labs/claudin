@@ -640,7 +640,6 @@
     "exports src/tools/SkillTool/prompt.ts#SKILL_BUDGET_CONTEXT_PERCENT",
     "exports src/tools/SkillTool/prompt.ts#getCharBudget",
     "exports src/tools/SkillTool/prompt.ts#getSkillInfo",
-    "exports src/tools/SleepTool/prompt.ts#DESCRIPTION",
     "exports src/tools/TodoWriteTool/types.ts#TodoItemSchema",
     "exports src/tools/ToolSearchTool/ToolSearchTool.ts#inputSchema",
     "exports src/tools/ToolSearchTool/ToolSearchTool.ts#outputSchema",

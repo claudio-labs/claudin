@@ -135,7 +135,6 @@ const CURRENT_BASELINE = [
   'ScheduleWakeupTool',
   'SendMessageTool',
   'SkillTool',
-  'SleepTool',
   'SyntheticOutputTool',
   'TaskCreateTool',
   'TaskGetTool',

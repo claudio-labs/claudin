@@ -122,7 +122,6 @@ import { applyPermissionUpdate, applyPermissionUpdates, persistPermissionUpdate 
 import { buildPermissionUpdates } from 'src/permissions/ui/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.js';
 import { stripDangerousPermissionsForAutoMode } from 'src/permissions/permissionSetup.js';
 import { WEB_FETCH_TOOL_NAME } from 'src/tools/WebFetchTool/prompt.js';
-import { SLEEP_TOOL_NAME } from 'src/tools/SleepTool/prompt.js';
 import { clearSpeculativeChecks } from 'src/tools/BashTool/bashPermissions.js';
 import { getGlobalConfig, saveGlobalConfig, getGlobalConfigWriteCount } from 'src/platform/config/config.js';
 import { hasConsoleBillingAccess } from 'src/providers/usage/billing.js';
@@ -1373,14 +1372,6 @@ export function REPL({
     const secs = Math.round(wt.creationDurationMs / 1000);
     setMessages(prev => [...prev, createSystemMessage(`Worktree creation took ${secs}s. For large repos, set \`worktree.sparsePaths\` in .claudin/settings.json to check out only the directories you need — e.g. \`{"worktree": {"sparsePaths": ["src", "packages/foo"]}}\`.`, 'info')]);
   }, [setMessages]);
-
-  // Hide spinner when the only in-progress tool is Sleep
-  const onlySleepToolActive = useMemo(() => {
-    const lastAssistant = messages.findLast(m => m.type === 'assistant');
-    if (lastAssistant?.type !== 'assistant') return false;
-    const inProgressToolUses = lastAssistant.message.content.filter(b => b.type === 'tool_use' && inProgressToolUseIDs.has(b.id));
-    return inProgressToolUses.length > 0 && inProgressToolUses.every(b => b.type === 'tool_use' && b.name === SLEEP_TOOL_NAME);
-  }, [messages, inProgressToolUseIDs]);
   const {
     onBeforeQuery: mrOnBeforeQuery,
     onTurnComplete: mrOnTurnComplete,
@@ -1402,7 +1393,7 @@ export function REPL({
     // isLoading goes false momentarily between processing each one.
     getCommandQueueLength() > 0) &&
     // Hide spinner when waiting for leader to approve permission request
-    !pendingWorkerRequest && !onlySleepToolActive && (
+    !pendingWorkerRequest && (
       // Hide spinner when streaming text is visible (the text IS the feedback),
       // but keep it when isBriefOnly suppresses the streaming text display
       !hasVisibleStreamingText || isBriefOnly);

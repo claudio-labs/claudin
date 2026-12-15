@@ -78,7 +78,6 @@ import {
   finalContextTokensFromLastResponse,
   tokenCountWithEstimation,
 } from 'src/agent/context/tokens.js'
-import { SLEEP_TOOL_NAME } from 'src/tools/SleepTool/prompt.js'
 import { executeStopFailureHooks } from 'src/platform/lifecycleHooks/hooks.js'
 import type { QuerySource } from 'src/agent/prompts/querySource.js'
 import { queryCheckpoint } from 'src/agent/queryProfiler.js'
@@ -1130,14 +1129,12 @@ async function* queryLoop(
     // addressed to it — main thread drains agentId===undefined, subagents
     // drain their own agentId. User prompts (mode:'prompt') still go to main
     // only; subagents never see the prompt stream.
-    // eslint-disable-next-line custom-rules/require-tool-match-name -- ToolUseBlock.name has no aliases
-    const sleepRan = toolUseBlocks.some(b => b.name === SLEEP_TOOL_NAME)
     const isMainThread =
       querySource.startsWith('repl_main_thread') || querySource === 'sdk'
     const currentAgentId = toolUseContext.agentId
-    const queuedCommandsSnapshot = getCommandsByMaxPriority(
-      sleepRan ? 'later' : 'next',
-    ).filter(cmd => drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }))
+    const queuedCommandsSnapshot = getCommandsByMaxPriority('next').filter(cmd =>
+      drainsMidTurn(cmd, { isMainThread, agentId: currentAgentId }),
+    )
 
     for await (const attachment of getAttachmentMessages(
       null,
