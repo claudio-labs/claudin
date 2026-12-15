@@ -1,0 +1,638 @@
+{
+  "test": [
+    "src/platform/main/action/startupSequence.cover.test.ts",
+    "src/platform/status/StatusLine.cover.test.tsx"
+  ],
+  "source": "src/platform/main/action/startupSequence.ts",
+  "probes": [
+    {
+      "name": "guards: a shutdown already under way no longer stops startup",
+      "find": "  if (process.exitCode !== undefined) {\n",
+      "replace": "  if (false) {\n"
+    },
+    {
+      "name": "guards: LSP starts even when the settings switch it off",
+      "find": "  if (isLspGloballyEnabled()) {\n",
+      "replace": "  if (true) {\n"
+    },
+    {
+      "name": "guards: LSP never starts",
+      "find": "    initializeLspServerManager();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: print mode checks the settings errors too",
+      "find": "  if (!isNonInteractiveSession) {\n    const { errors } = getSettingsWithErrors();",
+      "replace": "  if (true) {\n    const { errors } = getSettingsWithErrors();"
+    },
+    {
+      "name": "guards: MCP errors reach the settings dialog",
+      "find": "    const nonMcpErrors = errors.filter(e => !e.mcpErrorMetadata);",
+      "replace": "    const nonMcpErrors = errors;"
+    },
+    {
+      "name": "guards: the settings dialog never opens",
+      "find": "      nonMcpErrors.length > 0 &&\n",
+      "replace": "      false &&\n"
+    },
+    {
+      "name": "guards: an OpenAI-compatible profile sees the settings dialog",
+      "find": "      settingsTransport !== 'openai_compat' &&\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: a Codex profile sees the settings dialog",
+      "find": "      settingsTransport !== 'codex_responses' &&\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: a Copilot profile sees the settings dialog",
+      "find": "      settingsTransport !== 'github_copilot'\n",
+      "replace": "      true\n"
+    },
+    {
+      "name": "guards: startup does not wait for the settings dialog",
+      "find": "      await launchInvalidSettingsDialog(root, {",
+      "replace": "      void launchInvalidSettingsDialog(root, {"
+    },
+    {
+      "name": "guards: the settings dialog is drawn on another root",
+      "find": "      await launchInvalidSettingsDialog(root, {",
+      "replace": "      await launchInvalidSettingsDialog({} as Root, {"
+    },
+    {
+      "name": "guards: Ollama models are not asked for",
+      "find": "  prefetchOllamaModels();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: OpenAI-compatible models are not asked for",
+      "find": "  void prefetchOpenAICompatibleModels();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: Gemini models are not asked for",
+      "find": "  void refreshGeminiModelOptions();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: the Copilot catalog is not asked for",
+      "find": "  prefetchCopilotModelCatalog();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: the Codex account models are not asked for",
+      "find": "  void prefetchCodexAccountModels();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: --bare runs the warm-ups",
+      "find": "  const skipStartupPrefetches = isBareMode();",
+      "replace": "  const skipStartupPrefetches = false;"
+    },
+    {
+      "name": "guards: the warm-ups never run",
+      "find": "  const skipStartupPrefetches = isBareMode();",
+      "replace": "  const skipStartupPrefetches = true;"
+    },
+    {
+      "name": "guards: the quota is not warmed",
+      "find": "    checkQuotaStatus().catch(error => logError(error));\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: a failed quota check is not logged",
+      "find": "    checkQuotaStatus().catch(error => logError(error));",
+      "replace": "    checkQuotaStatus().catch(() => {});"
+    },
+    {
+      "name": "guards: the bootstrap data is not fetched",
+      "find": "    void fetchBootstrapData();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: the fast-mode status is not prefetched",
+      "find": "    void prefetchFastModeStatus();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: --bare does not resolve fast mode from the cache",
+      "find": "    resolveFastModeStatusFromCache();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: print mode pre-fetches the example commands",
+      "find": "  if (!isNonInteractiveSession) {\n    // Pre-fetch example commands",
+      "replace": "  if (true) {\n    // Pre-fetch example commands"
+    },
+    {
+      "name": "guards: the example commands are not pre-fetched",
+      "find": "    void refreshExampleCommands();\n",
+      "replace": ""
+    },
+    {
+      "name": "guards: file configs override --mcp-config",
+      "find": "    ...existingMcpConfigs,\n    ...dynamicMcpConfig,\n",
+      "replace": "    ...dynamicMcpConfig,\n    ...existingMcpConfigs,\n"
+    },
+    {
+      "name": "guards: SDK servers stay with the regular ones",
+      "find": "    if (typedConfig.type === 'sdk') {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "mcp: print mode prefetches the local servers",
+      "find": "  const localMcpPromise = isNonInteractiveSession\n",
+      "replace": "  const localMcpPromise = false\n"
+    },
+    {
+      "name": "mcp: print mode prefetches the claude.ai servers",
+      "find": "  const claudeaiMcpPromise = isNonInteractiveSession\n",
+      "replace": "  const claudeaiMcpPromise = false\n"
+    },
+    {
+      "name": "mcp: an empty claude.ai list is prefetched anyway",
+      "find": "        Object.keys(configs).length > 0\n",
+      "replace": "        true\n"
+    },
+    {
+      "name": "mcp: the claude.ai clients are dropped from the merge",
+      "find": "    clients: [...local.clients, ...claudeai.clients],",
+      "replace": "    clients: [...local.clients],"
+    },
+    {
+      "name": "mcp: duplicate tools survive the merge",
+      "find": "    tools: uniqBy([...local.tools, ...claudeai.tools], 'name'),",
+      "replace": "    tools: [...local.tools, ...claudeai.tools],"
+    },
+    {
+      "name": "mcp: duplicate commands survive the merge",
+      "find": "    commands: uniqBy([...local.commands, ...claudeai.commands], 'name'),",
+      "replace": "    commands: [...local.commands, ...claudeai.commands],"
+    },
+    {
+      "name": "hooks: --init-only runs the SessionStart hooks here",
+      "find": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume\n",
+      "replace": "  const hooksPromise = init || maintenance || isNonInteractiveSession || options.continue || options.resume\n"
+    },
+    {
+      "name": "hooks: --init runs the SessionStart hooks here",
+      "find": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume\n",
+      "replace": "  const hooksPromise = initOnly || maintenance || isNonInteractiveSession || options.continue || options.resume\n"
+    },
+    {
+      "name": "hooks: --maintenance runs the SessionStart hooks here",
+      "find": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume\n",
+      "replace": "  const hooksPromise = initOnly || init || isNonInteractiveSession || options.continue || options.resume\n"
+    },
+    {
+      "name": "hooks: print mode runs the SessionStart hooks here",
+      "find": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume\n",
+      "replace": "  const hooksPromise = initOnly || init || maintenance || options.continue || options.resume\n"
+    },
+    {
+      "name": "hooks: --continue runs the SessionStart hooks here",
+      "find": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume\n",
+      "replace": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.resume\n"
+    },
+    {
+      "name": "hooks: --resume runs the SessionStart hooks here",
+      "find": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume\n",
+      "replace": "  const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue\n"
+    },
+    {
+      "name": "hooks: the SessionStart hooks lose the agent type",
+      "find": "        agentType: mainThreadAgentDefinition?.agentType,\n",
+      "replace": "        agentType: undefined,\n"
+    },
+    {
+      "name": "hooks: the SessionStart hooks lose the model",
+      "find": "        model: resolvedInitialModel,\n",
+      "replace": "        model: undefined,\n"
+    },
+    {
+      "name": "thinking: the settings default is never adaptive",
+      "find": "thinkingEnabled !== false ? { type: 'adaptive' } : { type: 'disabled' };",
+      "replace": "thinkingEnabled !== false ? { type: 'disabled' } : { type: 'disabled' };"
+    },
+    {
+      "name": "thinking: --thinking enabled is not adaptive",
+      "find": "  if (options.thinking === 'adaptive' || options.thinking === 'enabled') {",
+      "replace": "  if (options.thinking === 'adaptive') {"
+    },
+    {
+      "name": "thinking: --thinking disabled is ignored",
+      "find": "  } else if (options.thinking === 'disabled') {",
+      "replace": "  } else if (false) {"
+    },
+    {
+      "name": "thinking: MAX_THINKING_TOKENS is ignored",
+      "find": "    const maxThinkingTokens = process.env.MAX_THINKING_TOKENS\n",
+      "replace": "    const maxThinkingTokens = false\n"
+    },
+    {
+      "name": "thinking: a token budget becomes adaptive",
+      "find": "        thinkingConfig = { type: 'enabled', budgetTokens: maxThinkingTokens };",
+      "replace": "        thinkingConfig = { type: 'adaptive' };"
+    },
+    {
+      "name": "thinking: a zero budget does not turn thinking off",
+      "find": "      } else if (maxThinkingTokens === 0) {",
+      "replace": "      } else if (false) {"
+    },
+    {
+      "name": "thinking: maxThinkingTokens from the options is ignored",
+      "find": "      : (options as { maxThinkingTokens?: number }).maxThinkingTokens;",
+      "replace": "      : undefined;"
+    },
+    {
+      "name": "telemetry: the start diagnostic is renamed",
+      "find": "  logForDiagnosticsNoPII('info', 'started', {",
+      "replace": "  logForDiagnosticsNoPII('info', 'starting', {"
+    },
+    {
+      "name": "telemetry: the start diagnostic misreports the binary",
+      "find": "    is_native_binary: isInBundledMode(),",
+      "replace": "    is_native_binary: true,"
+    },
+    {
+      "name": "telemetry: the exit diagnostic is not logged",
+      "find": "    logForDiagnosticsNoPII('info', 'exited');\n",
+      "replace": ""
+    },
+    {
+      "name": "sessions: the session is not tracked in the instance list",
+      "find": "  trackInstanceSessions();\n",
+      "replace": ""
+    },
+    {
+      "name": "sessions: an unregistered session is named and counted",
+      "find": "    if (!registered) return;\n",
+      "replace": ""
+    },
+    {
+      "name": "sessions: a session without --name is named anyway",
+      "find": "    if (sessionNameArg) {\n",
+      "replace": "    if (true) {\n"
+    },
+    {
+      "name": "sessions: the live sessions are not counted",
+      "find": "    void countConcurrentSessions().then(count => {",
+      "replace": "    void Promise.resolve(0).then(count => {"
+    },
+    {
+      "name": "state: the permission-mode notice is dropped",
+      "find": "  if (permissionModeNotification) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "state: the deprecation warning is dropped",
+      "find": "  if (deprecationWarning) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "state: plan mode is forced without agent swarms",
+      "find": "    mode: isAgentSwarmsEnabled() && getTeammateUtils().isPlanModeRequired() ? ('plan' as const) : toolPermissionContext.mode,",
+      "replace": "    mode: getTeammateUtils().isPlanModeRequired() ? ('plan' as const) : toolPermissionContext.mode,"
+    },
+    {
+      "name": "state: plan mode is forced when the teammate does not require it",
+      "find": "    mode: isAgentSwarmsEnabled() && getTeammateUtils().isPlanModeRequired() ? ('plan' as const) : toolPermissionContext.mode,",
+      "replace": "    mode: isAgentSwarmsEnabled() ? ('plan' as const) : toolPermissionContext.mode,"
+    },
+    {
+      "name": "state: --verbose is ignored",
+      "find": "    verbose: verbose ?? getGlobalConfig().verbose ?? false,",
+      "replace": "    verbose: getGlobalConfig().verbose ?? false,"
+    },
+    {
+      "name": "state: the verbose config is ignored",
+      "find": "    verbose: verbose ?? getGlobalConfig().verbose ?? false,",
+      "replace": "    verbose: verbose ?? false,"
+    },
+    {
+      "name": "state: subagent progress expands by default",
+      "find": "    collapseSubagentProgress: getGlobalConfig().collapseSubagentProgress ?? true,",
+      "replace": "    collapseSubagentProgress: getGlobalConfig().collapseSubagentProgress ?? false,"
+    },
+    {
+      "name": "state: the expanded view ignores the config",
+      "find": "    expandedView: getGlobalConfig().showSpinnerTree ? 'teammates' : getGlobalConfig().showExpandedTodos ? 'tasks' : 'none',",
+      "replace": "    expandedView: 'none',"
+    },
+    {
+      "name": "state: the teammate preview flag ignores agent swarms",
+      "find": "    showTeammateMessagePreview: isAgentSwarmsEnabled() ? false : undefined,",
+      "replace": "    showTeammateMessagePreview: undefined,"
+    },
+    {
+      "name": "state: --remote-control does not start the bridge",
+      "find": "  const fullRemoteControl = remoteControl || getRemoteControlAtStartup() || ctx.kairosEnabled;",
+      "replace": "  const fullRemoteControl = getRemoteControlAtStartup() || ctx.kairosEnabled;"
+    },
+    {
+      "name": "state: the remote-control config default does not start the bridge",
+      "find": "  const fullRemoteControl = remoteControl || getRemoteControlAtStartup() || ctx.kairosEnabled;",
+      "replace": "  const fullRemoteControl = remoteControl || ctx.kairosEnabled;"
+    },
+    {
+      "name": "state: kairos does not start the bridge",
+      "find": "  const fullRemoteControl = remoteControl || getRemoteControlAtStartup() || ctx.kairosEnabled;",
+      "replace": "  const fullRemoteControl = remoteControl || getRemoteControlAtStartup();"
+    },
+    {
+      "name": "state: a config-started bridge reads as explicit",
+      "find": "    replBridgeExplicit: remoteControl,",
+      "replace": "    replBridgeExplicit: fullRemoteControl,"
+    },
+    {
+      "name": "state: the bridge loses its initial name",
+      "find": "    replBridgeInitialName: remoteControlName,",
+      "replace": "    replBridgeInitialName: undefined,"
+    },
+    {
+      "name": "state: kairos is not carried into the state",
+      "find": "    kairosEnabled: ctx.kairosEnabled,",
+      "replace": "    kairosEnabled: false,"
+    },
+    {
+      "name": "state: the main-thread agent is dropped",
+      "find": "    agent: mainThreadAgentDefinition?.agentType,",
+      "replace": "    agent: undefined,"
+    },
+    {
+      "name": "state: the startup model is dropped",
+      "find": "    mainLoopModel: initialMainLoopModel,",
+      "replace": "    mainLoopModel: null,"
+    },
+    {
+      "name": "state: the settings are not loaded",
+      "find": "    settings: getInitialSettings(),",
+      "replace": "    settings: {} as AppState['settings'],"
+    },
+    {
+      "name": "state: thinking is always on",
+      "find": "    thinkingEnabled,\n    promptSuggestionEnabled",
+      "replace": "    thinkingEnabled: true,\n    promptSuggestionEnabled"
+    },
+    {
+      "name": "state: the CLI prompt is not the initial message",
+      "find": "    initialMessage: inputPrompt\n",
+      "replace": "    initialMessage: false\n"
+    },
+    {
+      "name": "state: the CLI prompt is not added to history",
+      "find": "  if (inputPrompt) {\n    addToHistory(String(inputPrompt));",
+      "replace": "  if (false) {\n    addToHistory(String(inputPrompt));"
+    },
+    {
+      "name": "state: --effort is ignored",
+      "find": "    effortValue: parseEffortValue(options.effort) ?? getInitialEffortSetting(),",
+      "replace": "    effortValue: getInitialEffortSetting(),"
+    },
+    {
+      "name": "state: the MCP tools handed back are a copy",
+      "find": "  const initialTools = mcpTools;",
+      "replace": "  const initialTools = [...mcpTools];"
+    },
+    {
+      "name": "state: the startup is not counted",
+      "find": "    numStartups: (current.numStartups ?? 0) + 1,",
+      "replace": "    numStartups: current.numStartups ?? 0,"
+    },
+    {
+      "name": "status: shown with no status line configured",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "  return settings?.statusLine !== undefined;",
+      "replace": "  return true;"
+    },
+    {
+      "name": "status: the display name is the raw model id",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      display_name: renderModelName(runtimeModel)",
+      "replace": "      display_name: runtimeModel"
+    },
+    {
+      "name": "status: the added working dirs are dropped",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      added_dirs: addedDirs",
+      "replace": "      added_dirs: []"
+    },
+    {
+      "name": "status: the configured output style is ignored",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "  const outputStyleName = settings?.outputStyle || DEFAULT_OUTPUT_STYLE_NAME;",
+      "replace": "  const outputStyleName = DEFAULT_OUTPUT_STYLE_NAME;"
+    },
+    {
+      "name": "status: the version is not the build's",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    version: MACRO.VERSION,",
+      "replace": "    version: 'unknown',"
+    },
+    {
+      "name": "status: the current usage is dropped",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      current_usage: currentUsage,",
+      "replace": "      current_usage: null,"
+    },
+    {
+      "name": "status: the 200k flag is always false",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    exceeds_200k_tokens: exceeds200kTokens,",
+      "replace": "    exceeds_200k_tokens: false,"
+    },
+    {
+      "name": "status: the five-hour usage is a fraction",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "        used_percentage: rawUtil.five_hour.utilization * 100,",
+      "replace": "        used_percentage: rawUtil.five_hour.utilization,"
+    },
+    {
+      "name": "status: the seven-day window is never sent",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    ...(rawUtil.seven_day && {",
+      "replace": "    ...(false && {"
+    },
+    {
+      "name": "status: rate limits need the five-hour window",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    ...((rateLimits.five_hour || rateLimits.seven_day) && {",
+      "replace": "    ...(rateLimits.five_hour && {"
+    },
+    {
+      "name": "status: vim mode is sent with vim off",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    ...(isVimModeEnabled() && {",
+      "replace": "    ...(true && {"
+    },
+    {
+      "name": "status: the prompt's vim mode is ignored",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "        mode: vimMode ?? 'INSERT'",
+      "replace": "        mode: 'INSERT'"
+    },
+    {
+      "name": "status: the main-thread agent is never sent",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    ...(agentType && {",
+      "replace": "    ...(false && {"
+    },
+    {
+      "name": "status: the session name is never sent",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    ...(sessionName && {",
+      "replace": "    ...(false && {"
+    },
+    {
+      "name": "status: the worktree is never sent",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    ...(worktreeSession && {",
+      "replace": "    ...(null && {"
+    },
+    {
+      "name": "status: the worktree's original branch is its own branch",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "        original_branch: worktreeSession.originalBranch",
+      "replace": "        original_branch: worktreeSession.worktreeBranch"
+    },
+    {
+      "name": "status: mount schedules a second run",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    if (lastAssistantMessageId !== previousStateRef.current.messageId ||",
+      "replace": "    if (true ||"
+    },
+    {
+      "name": "status: a permission mode change does not re-run",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": " || permissionMode !== previousStateRef.current.permissionMode",
+      "replace": ""
+    },
+    {
+      "name": "status: a vim mode change does not re-run",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": " || vimMode !== previousStateRef.current.vimMode",
+      "replace": ""
+    },
+    {
+      "name": "status: a model change does not re-run",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": " || mainLoopModel !== previousStateRef.current.mainLoopModel",
+      "replace": ""
+    },
+    {
+      "name": "status: the refresh is not debounced",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    }, 300, debounceTimerRef, doUpdate);",
+      "replace": "    }, 0, debounceTimerRef, doUpdate);"
+    },
+    {
+      "name": "status: rapid changes run once each",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    if (debounceTimerRef.current !== undefined) {\n      clearTimeout(debounceTimerRef.current);\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "status: the 200k flag is not recomputed for a new reply",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      if (currentMessageId !== previousStateRef.current.messageId) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "status: the run reads a stale vim mode",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "  vimModeRef.current = vimMode;\n",
+      "replace": ""
+    },
+    {
+      "name": "status: the run reads a stale model",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "  mainLoopModelRef.current = mainLoopModel;\n",
+      "replace": ""
+    },
+    {
+      "name": "status: a changed command's result is not logged",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    logNextResultRef.current = true;\n    void doUpdate();",
+      "replace": "    void doUpdate();"
+    },
+    {
+      "name": "status: every result is logged",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    logNextResultRef.current = false;\n",
+      "replace": ""
+    },
+    {
+      "name": "status: mount runs the command twice",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    if (isFirstSettingsRender.current) {\n      isFirstSettingsRender.current = false;\n      return;\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "status: a superseded run is not aborted",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    abortControllerRef.current?.abort();\n    const controller = new AbortController();",
+      "replace": "    const controller = new AbortController();"
+    },
+    {
+      "name": "status: an aborted run's output is applied",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      if (!controller.signal.aborted) {",
+      "replace": "      if (true) {"
+    },
+    {
+      "name": "status: unchanged output replaces the state",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "          if (prev.statusLineText === text) return prev;\n",
+      "replace": ""
+    },
+    {
+      "name": "status: unmount leaves the run in flight",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    return () => {\n      abortControllerRef.current?.abort();\n",
+      "replace": "    return () => {\n"
+    },
+    {
+      "name": "status: unmount leaves the refresh scheduled",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      if (debounceTimerRef.current !== undefined) {\n        clearTimeout(debounceTimerRef.current);\n      }\n    };",
+      "replace": "    };"
+    },
+    {
+      "name": "status: the untrusted-workspace notice is never shown",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      if (!checkHasTrustDialogAccepted()) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "status: a trusted workspace gets the notice",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      if (!checkHasTrustDialogAccepted()) {",
+      "replace": "      if (true) {"
+    },
+    {
+      "name": "status: the notice shows without a status line",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "    if (statusLine) {\n      // Log if status line",
+      "replace": "    if (true) {\n      // Log if status line"
+    },
+    {
+      "name": "status: disableAllHooks is not logged",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "      if (settings.disableAllHooks === true) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "status: the padding is ignored",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "  const paddingX = settings?.statusLine?.padding ?? 0;",
+      "replace": "  const paddingX = 0;"
+    },
+    {
+      "name": "status: fullscreen does not reserve the row",
+      "source": "src/platform/status/StatusLine.tsx",
+      "find": "isFullscreenEnvEnabled() ? <Text> </Text> : null",
+      "replace": "null"
+    }
+  ]
+}
