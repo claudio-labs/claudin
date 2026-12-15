@@ -10,7 +10,8 @@ import type {
   ConfigScope,
   ScopedMcpServerConfig,
 } from 'src/mcp/types.js'
-import { describeMcpConfigFilePath, getProjectMcpServerStatus } from 'src/mcp/utils.js'
+import { getProjectMcpServerStatus } from 'src/mcp/projectServerApproval.js'
+import { describeMcpConfigFilePath } from 'src/mcp/configScope.js'
 
 export type McpDoctorSeverity = 'info' | 'warn' | 'error'
 export type McpDoctorScopeFilter = 'local' | 'project' | 'user' | 'enterprise'

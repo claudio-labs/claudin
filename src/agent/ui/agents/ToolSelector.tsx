@@ -2,7 +2,7 @@ import { c as _c } from "react-compiler-runtime";
 import figures from 'figures';
 import React, { useCallback, useMemo, useState } from 'react';
 import { mcpInfoFromString } from 'src/mcp/mcpStringUtils.js';
-import { isMcpTool } from 'src/mcp/utils.js';
+import { isMcpTool } from 'src/mcp/mcpStringUtils.js';
 import type { Tool, Tools } from 'src/tools/Tool.js';
 import { filterToolsForAgent } from 'src/tools/AgentTool/agentToolUtils.js';
 import { AGENT_TOOL_NAME } from 'src/tools/AgentTool/constants.js';

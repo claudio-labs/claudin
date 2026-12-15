@@ -1,11 +1,11 @@
-// Characterization of src/mcp/utils.ts, written before the slice-ownership
-// round splits it into six modules (serverLookup, serverUpdate,
+// Characterization of what src/mcp/utils.ts held, written before the
+// slice-ownership round split it into six modules (serverLookup, serverUpdate,
 // mcpStringUtils, configScope, projectServerApproval, ui/agentMcpServers).
-// Every one of its 17 exports is imported BY NAME from utils.js and nothing
-// else reaches into the module — no namespace import, no mock, no spy — so the
-// symbol move can repoint the import lines and leave this body untouched. This
-// suite passing unchanged after the split is the proof that it moved code and
-// changed nothing.
+// Every one of its 17 exports was imported BY NAME and nothing else reaches
+// into the modules — no namespace import, no mock, no spy — so the split only
+// repointed the import lines and left this body untouched. This suite passing
+// unchanged after the split is the proof that it moved code and changed
+// nothing.
 //
 // The four private config-type guards (stdio/sse/http/ws) are reached through
 // extractAgentMcpServers. getProjectMcpServerStatus reads merged settings: each
@@ -13,11 +13,10 @@
 // and a temp original cwd, so neither the developer's ~/.claudin/settings.json
 // nor this checkout's .claudin/settings.local.json can answer for it.
 //
-// hashMcpConfig has a describe of its own because the split makes it private
-// to serverUpdate.ts; its semantics (scope ignored, key order ignored, content
-// counted) are pinned a second time through excludeStalePluginClients, so that
-// block can be dropped with the export. Nothing in the file is out of reach
-// under bun test.
+// hashMcpConfig has a describe of its own; its semantics (scope ignored, key
+// order ignored, content counted) are pinned a second time through
+// excludeStalePluginClients. Nothing in the file is out of reach under bun
+// test.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'crypto'
 import { mkdtempSync, rmSync } from 'fs'
@@ -30,25 +29,12 @@ import type {
   ScopedMcpServerConfig,
   ServerResource,
 } from 'src/mcp/types.js'
-import {
-  commandBelongsToServer,
-  describeMcpConfigFilePath,
-  ensureConfigScope,
-  ensureTransport,
-  excludeCommandsByServer,
-  excludeResourcesByServer,
-  excludeStalePluginClients,
-  excludeToolsByServer,
-  extractAgentMcpServers,
-  filterMcpPromptsByServer,
-  filterToolsByServer,
-  getLoggingSafeMcpBaseUrl,
-  getProjectMcpServerStatus,
-  getScopeLabel,
-  hashMcpConfig,
-  isMcpTool,
-  parseHeaders,
-} from 'src/mcp/utils.js'
+import { extractAgentMcpServers } from 'src/mcp/ui/agentMcpServers.js'
+import { getProjectMcpServerStatus } from 'src/mcp/projectServerApproval.js'
+import { describeMcpConfigFilePath, ensureConfigScope, ensureTransport, getScopeLabel, parseHeaders } from 'src/mcp/configScope.js'
+import { getLoggingSafeMcpBaseUrl, isMcpTool } from 'src/mcp/mcpStringUtils.js'
+import { excludeStalePluginClients, hashMcpConfig } from 'src/mcp/serverUpdate.js'
+import { commandBelongsToServer, excludeCommandsByServer, excludeResourcesByServer, excludeToolsByServer, filterMcpPromptsByServer, filterToolsByServer } from 'src/mcp/serverLookup.js'
 import {
   getAllowedSettingSources,
   getFlagSettingsInline,

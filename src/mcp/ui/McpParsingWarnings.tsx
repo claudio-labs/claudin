@@ -2,7 +2,7 @@ import { c as _c } from "react-compiler-runtime";
 import React, { useMemo } from 'react';
 import { getMcpConfigsByScope } from 'src/mcp/config.js';
 import type { ConfigScope } from 'src/mcp/types.js';
-import { describeMcpConfigFilePath, getScopeLabel } from 'src/mcp/utils.js';
+import { describeMcpConfigFilePath, getScopeLabel } from 'src/mcp/configScope.js';
 import type { ValidationError } from 'src/platform/settings/validation.js';
 import { Box, Link, Text } from 'src/terminal/ink.js';
 /** One MCP config scope plus the parsed config it produced. */

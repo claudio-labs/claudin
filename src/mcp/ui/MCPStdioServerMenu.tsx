@@ -5,7 +5,8 @@ import { useExitOnCtrlCDWithKeybindings } from 'src/terminal/hooks/useExitOnCtrl
 import { Box, color, Text, useTheme } from 'src/terminal/ink.js';
 import { getMcpConfigByName } from 'src/mcp/config.js';
 import { useMcpReconnect, useMcpToggleEnabled } from 'src/mcp/MCPConnectionManager.js';
-import { describeMcpConfigFilePath, filterMcpPromptsByServer } from 'src/mcp/utils.js';
+import { describeMcpConfigFilePath } from 'src/mcp/configScope.js';
+import { filterMcpPromptsByServer } from 'src/mcp/serverLookup.js';
 import { type AppState, useAppState } from 'src/terminal/state/AppState.js';
 import { errorMessage } from 'src/shared/errors.js';
 import { capitalize } from 'src/shared/text/stringUtils.js';

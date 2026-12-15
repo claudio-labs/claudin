@@ -5,7 +5,7 @@ import type { Root } from 'src/terminal/ink.js';
 import { KeybindingSetup } from 'src/terminal/keybindings/KeybindingProviderSetup.js';
 import { AppStateProvider } from 'src/terminal/state/AppState.js';
 import { getMcpConfigsByScope } from 'src/mcp/config.js';
-import { getProjectMcpServerStatus } from 'src/mcp/utils.js';
+import { getProjectMcpServerStatus } from 'src/mcp/projectServerApproval.js';
 
 /**
  * Show MCP server approval dialogs for pending project servers.

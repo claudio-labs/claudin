@@ -20,7 +20,7 @@ import { useKeybinding, useKeybindings } from 'src/terminal/keybindings/useKeybi
 import { getBuiltinPluginDefinition } from 'src/plugins/builtinPlugins.js';
 import { useMcpToggleEnabled } from 'src/mcp/MCPConnectionManager.js';
 import type { MCPServerConnection, McpClaudeAIProxyServerConfig, McpHTTPServerConfig, McpSSEServerConfig, McpStdioServerConfig } from 'src/mcp/types.js';
-import { filterToolsByServer } from 'src/mcp/utils.js';
+import { filterToolsByServer } from 'src/mcp/serverLookup.js';
 import { disablePluginOp, enablePluginOp, getPluginInstallationFromV2, isInstallableScope, isPluginEnabledAtProjectScope, uninstallPluginOp, updatePluginOp } from 'src/plugins/pluginOperations.js';
 import { useAppState } from 'src/terminal/state/AppState.js';
 import type { Tool } from 'src/tools/Tool.js';

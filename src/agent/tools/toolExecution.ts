@@ -102,7 +102,7 @@ import type { MCPServerConnection } from 'src/mcp/types.js'
 import {
   getLoggingSafeMcpBaseUrl,
   isMcpTool,
-} from 'src/mcp/utils.js'
+} from 'src/mcp/mcpStringUtils.js'
 import {
   resolveHookPermissionDecision,
   runPostToolUseFailureHooks,

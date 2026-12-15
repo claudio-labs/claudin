@@ -44,7 +44,7 @@ import { runAutoFixCheck } from 'src/agent/autoFix/autoFixRunner.js'
 // Track auto-fix retry count per query chain to enforce maxRetries cap.
 // Key: queryChainId (or 'default'), Value: number of auto-fix attempts used.
 const autoFixRetryCount = new Map<string, number>()
-import { isMcpTool } from 'src/mcp/utils.js'
+import { isMcpTool } from 'src/mcp/mcpStringUtils.js'
 import type { McpServerType, MessageUpdateLazy } from 'src/agent/tools/toolExecution.js'
 
 export type PostToolUseHooksResult<Output> =

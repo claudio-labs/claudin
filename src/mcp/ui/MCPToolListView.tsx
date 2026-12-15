@@ -3,7 +3,7 @@ import React from 'react';
 import { type ExitState } from 'src/terminal/hooks/useExitOnCtrlCDWithKeybindings.js';
 import { Text } from 'src/terminal/ink.js';
 import { extractMcpToolDisplayName, getMcpDisplayName } from 'src/mcp/mcpStringUtils.js';
-import { filterToolsByServer } from 'src/mcp/utils.js';
+import { filterToolsByServer } from 'src/mcp/serverLookup.js';
 import type { AppState } from 'src/terminal/state/AppState.js';
 import { useAppState } from 'src/terminal/state/AppState.js';
 import type { Tool } from 'src/tools/Tool.js';

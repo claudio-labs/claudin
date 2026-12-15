@@ -21,7 +21,7 @@ import { connectToServer, getMcpServerConnectionBatchSize } from 'src/mcp/client
 import { addMcpConfig, getAllMcpConfigs, getMcpConfigByName, getMcpConfigsByScope, removeMcpConfig } from 'src/mcp/config.js';
 import { getServerByName } from 'src/mcp/serverLookup.js';
 import type { ConfigScope, ScopedMcpServerConfig } from 'src/mcp/types.js';
-import { describeMcpConfigFilePath, ensureConfigScope, getScopeLabel } from 'src/mcp/utils.js';
+import { describeMcpConfigFilePath, ensureConfigScope, getScopeLabel } from 'src/mcp/configScope.js';
 import { AppStateProvider } from 'src/terminal/state/AppState.js';
 import { getCurrentProjectConfig, getGlobalConfig, saveCurrentProjectConfig } from 'src/platform/config/config.js';
 import { isFsInaccessible } from 'src/shared/errors.js';

@@ -98,7 +98,7 @@
     "exports src/mcp/mcpValidation.ts#MCP_TOKEN_COUNT_THRESHOLD_FACTOR",
     "exports src/mcp/mcpValidation.ts#getMaxMcpOutputTokens",
     "exports src/mcp/mcpValidation.ts#truncateMcpContent",
-    "exports src/mcp/utils.ts#hashMcpConfig",
+    "exports src/mcp/serverUpdate.ts#hashMcpConfig",
     "exports src/memory/instructions/ruleFrontmatter.ts#RULE_FRONTMATTER_SUPPORTED_KEYS",
     "exports src/memory/instructions/rulesLint.ts#extractProsePathCitations",
     "exports src/memory/ui/MemoryUpdateNotification.tsx#MemoryUpdateNotification",

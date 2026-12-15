@@ -15,7 +15,7 @@ import {
   ensureConfigScope,
   ensureTransport,
   parseHeaders,
-} from 'src/mcp/utils.js'
+} from 'src/mcp/configScope.js'
 import { parseEnvVars } from 'src/shared/envUtils.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 

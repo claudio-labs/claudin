@@ -149,3 +149,21 @@ test('src/shared does not grow new imports into the slices', () => {
     atOrUnderCeiling: upward <= MAX_UPWARD_IMPORTS_FROM_SHARED,
   }).toEqual({ upwardImportsFromShared: upward, atOrUnderCeiling: true })
 })
+
+// A bucket file at the root of a slice is the retired catch-all one level
+// down: `src/mcp/utils.ts` had collected six unrelated responsibilities — and
+// an import cycle with `config.ts` — before it was split, and `src/tools/utils.ts`
+// held two helpers of one tool. Below a slice's root the name is a judgment
+// call (code-design.md §3); at the root it is not.
+const BUCKET_FILE = /^(?:utils|helpers|common|misc)\.tsx?$/
+
+test('no slice root holds a bucket file', () => {
+  const buckets: string[] = []
+  for (const slice of readdirSync(SRC_ROOT, { withFileTypes: true })) {
+    if (!slice.isDirectory()) continue
+    for (const entry of readdirSync(join(SRC_ROOT, slice.name))) {
+      if (BUCKET_FILE.test(entry)) buckets.push(`src/${slice.name}/${entry}`)
+    }
+  }
+  expect(buckets).toEqual([])
+})

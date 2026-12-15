@@ -37,7 +37,7 @@ import {
 } from 'src/mcp/elicitationHandler.js'
 import { executeNotificationHooks } from 'src/platform/lifecycleHooks/hooks.js'
 import { getMcpPrefix } from 'src/mcp/mcpStringUtils.js'
-import { filterToolsByServer } from 'src/mcp/utils.js'
+import { filterToolsByServer } from 'src/mcp/serverLookup.js'
 import { setupVscodeSdkMcp } from 'src/mcp/vscodeSdkMcp.js'
 import {
   getInitJsonSchema,

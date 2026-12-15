@@ -10,7 +10,7 @@ import { setSdkBetas, setSessionPersistenceDisabled } from 'src/platform/bootstr
 import { clearServerCache, getMcpToolsCommandsAndResources } from 'src/mcp/client.js';
 import { dedupClaudeAiMcpServers, getMcpServerSignature } from 'src/mcp/config.js';
 import type { McpSdkServerConfig, ScopedMcpServerConfig } from 'src/mcp/types.js';
-import { excludeCommandsByServer, excludeResourcesByServer } from 'src/mcp/utils.js';
+import { excludeCommandsByServer, excludeResourcesByServer } from 'src/mcp/serverLookup.js';
 import { type AppState, getDefaultAppState } from 'src/terminal/state/AppStateStore.js';
 import { onChangeAppState } from 'src/terminal/state/onChangeAppState.js';
 import { createStore } from 'src/terminal/state/store.js';

@@ -5,7 +5,7 @@ import type { CommandResultDisplay } from 'src/commands/commands.js';
 import { Box, color, Link, Text, useTheme } from 'src/terminal/ink.js';
 import { useKeybindings } from 'src/terminal/keybindings/useKeybinding.js';
 import type { ConfigScope } from 'src/mcp/types.js';
-import { describeMcpConfigFilePath } from 'src/mcp/utils.js';
+import { describeMcpConfigFilePath } from 'src/mcp/configScope.js';
 import { mcpStatusText } from 'src/mcp/serverStatus.js';
 import { isDebugMode } from 'src/shared/debug.js';
 import { plural } from 'src/shared/text/stringUtils.js';

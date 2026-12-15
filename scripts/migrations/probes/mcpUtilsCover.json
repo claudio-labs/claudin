@@ -3,272 +3,324 @@
     "src/mcp/utils.characterization.test.ts",
     "src/mcp/mcpStringUtils.test.ts"
   ],
-  "source": "src/mcp/utils.ts",
   "probes": [
     {
       "name": "filterToolsByServer stops normalizing the server name",
       "find": "export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {\n  const prefix = `mcp__${normalizeNameForMCP(serverName)}__`",
-      "replace": "export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {\n  const prefix = `mcp__${serverName}__`"
+      "replace": "export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {\n  const prefix = `mcp__${serverName}__`",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "filterToolsByServer prefix loses its closing __",
       "find": "export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {\n  const prefix = `mcp__${normalizeNameForMCP(serverName)}__`",
-      "replace": "export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {\n  const prefix = `mcp__${normalizeNameForMCP(serverName)}`"
+      "replace": "export function filterToolsByServer(tools: Tool[], serverName: string): Tool[] {\n  const prefix = `mcp__${normalizeNameForMCP(serverName)}`",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "excludeToolsByServer drops nameless tools",
       "find": "  return tools.filter(tool => !tool.name?.startsWith(prefix))",
-      "replace": "  return tools.filter(tool => tool.name !== undefined && !tool.name.startsWith(prefix))"
+      "replace": "  return tools.filter(tool => tool.name !== undefined && !tool.name.startsWith(prefix))",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "commandBelongsToServer claims nameless commands",
       "find": "  if (!name) return false",
-      "replace": "  if (!name) return true"
+      "replace": "  if (!name) return true",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "commandBelongsToServer forgets the <server>: skill shape",
       "find": "    name.startsWith(`mcp__${normalized}__`) || name.startsWith(`${normalized}:`)",
-      "replace": "    name.startsWith(`mcp__${normalized}__`)"
+      "replace": "    name.startsWith(`mcp__${normalized}__`)",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "commandBelongsToServer stops normalizing the server name",
       "find": "  const normalized = normalizeNameForMCP(serverName)\n  const name = command.name",
-      "replace": "  const normalized = serverName\n  const name = command.name"
+      "replace": "  const normalized = serverName\n  const name = command.name",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "filterMcpPromptsByServer drops every loadedFrom mcp command, not only prompts",
       "find": "      !(c.type === 'prompt' && c.loadedFrom === 'mcp'),",
-      "replace": "      !(c.loadedFrom === 'mcp'),"
+      "replace": "      !(c.loadedFrom === 'mcp'),",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "excludeCommandsByServer excludes nothing",
       "find": "  return commands.filter(c => !commandBelongsToServer(c, serverName))",
-      "replace": "  return commands"
+      "replace": "  return commands",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "excludeResourcesByServer mutates its input",
       "find": "  const result = { ...resources }",
-      "replace": "  const result = resources"
+      "replace": "  const result = resources",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "excludeResourcesByServer keeps the server",
       "find": "  delete result[serverName]\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/mcp/serverLookup.ts"
     },
     {
       "name": "hashMcpConfig stops sorting keys",
       "find": "for (const k of Object.keys(obj).sort()) sorted[k] = obj[k]",
-      "replace": "for (const k of Object.keys(obj)) sorted[k] = obj[k]"
+      "replace": "for (const k of Object.keys(obj)) sorted[k] = obj[k]",
+      "source": "src/mcp/serverUpdate.ts"
     },
     {
       "name": "hashMcpConfig hashes the scope too",
       "find": "  const { scope: _scope, ...rest } = config",
-      "replace": "  const rest = config"
+      "replace": "  const rest = config",
+      "source": "src/mcp/serverUpdate.ts"
     },
     {
       "name": "a missing non-dynamic client is treated as stale",
       "find": "    if (!fresh) return c.config.scope === 'dynamic'",
-      "replace": "    if (!fresh) return true"
+      "replace": "    if (!fresh) return true",
+      "source": "src/mcp/serverUpdate.ts"
     },
     {
       "name": "an edited config no longer makes a client stale",
       "find": "    return hashMcpConfig(c.config) !== hashMcpConfig(fresh)",
-      "replace": "    return false"
+      "replace": "    return false",
+      "source": "src/mcp/serverUpdate.ts"
     },
     {
       "name": "the no-stale fast path is skipped",
       "find": "  if (stale.length === 0) {",
-      "replace": "  if (false) {"
+      "replace": "  if (false) {",
+      "source": "src/mcp/serverUpdate.ts"
     },
     {
       "name": "a stale server keeps its commands",
       "find": "    commands = excludeCommandsByServer(commands, s.name)\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/mcp/serverUpdate.ts"
     },
     {
       "name": "a stale client stays in the client list",
       "find": "    clients: mcp.clients.filter(c => !staleNames.has(c.name)),",
-      "replace": "    clients: mcp.clients,"
+      "replace": "    clients: mcp.clients,",
+      "source": "src/mcp/serverUpdate.ts"
     },
     {
       "name": "isMcpTool ignores the isMcp flag",
       "find": "  return tool.name?.startsWith('mcp__') || tool.isMcp === true",
-      "replace": "  return tool.name?.startsWith('mcp__') || false"
+      "replace": "  return tool.name?.startsWith('mcp__') || false",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "project scope points at another file",
       "find": "      return join(getCwd(), '.mcp.json')",
-      "replace": "      return join(getCwd(), '.claudin.json')"
+      "replace": "      return join(getCwd(), '.claudin.json')",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "local scope loses its project suffix",
       "find": "      return `${getGlobalClaudeFile()} [project: ${getCwd()}]`",
-      "replace": "      return getGlobalClaudeFile()"
+      "replace": "      return getGlobalClaudeFile()",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "enterprise scope points at the user file",
       "find": "      return getEnterpriseMcpFilePath()",
-      "replace": "      return getGlobalClaudeFile()"
+      "replace": "      return getGlobalClaudeFile()",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "ensureConfigScope defaults to user",
       "find": "  if (!scope) return 'local'",
-      "replace": "  if (!scope) return 'user'"
+      "replace": "  if (!scope) return 'user'",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "ensureConfigScope accepts any scope",
       "find": "  if (!ConfigScopeSchema().options.includes(scope as ConfigScope)) {",
-      "replace": "  if (false) {"
+      "replace": "  if (false) {",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "ensureTransport rejects http",
       "find": "  if (type !== 'stdio' && type !== 'sse' && type !== 'http') {",
-      "replace": "  if (type !== 'stdio' && type !== 'sse') {"
+      "replace": "  if (type !== 'stdio' && type !== 'sse') {",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "ensureTransport defaults to http",
       "find": "  if (!type) return 'stdio'",
-      "replace": "  if (!type) return 'http'"
+      "replace": "  if (!type) return 'http'",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "parseHeaders splits on the last colon",
       "find": "    const colonIndex = header.indexOf(':')",
-      "replace": "    const colonIndex = header.lastIndexOf(':')"
+      "replace": "    const colonIndex = header.lastIndexOf(':')",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "parseHeaders accepts an empty header name",
       "find": "    if (!key) {",
-      "replace": "    if (false) {"
+      "replace": "    if (false) {",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "parseHeaders keeps the value padding",
       "find": "    const value = header.substring(colonIndex + 1).trim()",
-      "replace": "    const value = header.substring(colonIndex + 1)"
+      "replace": "    const value = header.substring(colonIndex + 1)",
+      "source": "src/mcp/configScope.ts"
     },
     {
       "name": "a disabled server is no longer rejected",
       "find": "    return 'rejected'",
-      "replace": "    return 'pending'"
+      "replace": "    return 'pending'",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "disabled names are compared unnormalized",
       "find": "    settings?.disabledMcpjsonServers?.some(\n      name => normalizeNameForMCP(name) === normalizedName,",
-      "replace": "    settings?.disabledMcpjsonServers?.some(\n      name => name === normalizedName,"
+      "replace": "    settings?.disabledMcpjsonServers?.some(\n      name => name === normalizedName,",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "enabled names are compared unnormalized",
       "find": "    settings?.enabledMcpjsonServers?.some(\n      name => normalizeNameForMCP(name) === normalizedName,",
-      "replace": "    settings?.enabledMcpjsonServers?.some(\n      name => name === normalizedName,"
+      "replace": "    settings?.enabledMcpjsonServers?.some(\n      name => name === normalizedName,",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "enableAllProjectMcpServers is ignored",
       "find": "    ) ||\n    settings?.enableAllProjectMcpServers\n",
-      "replace": "    ) ||\n    false\n"
+      "replace": "    ) ||\n    false\n",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "the bypass acceptance approves without project settings enabled",
       "find": "    hasSkipDangerousModePermissionPrompt() &&\n    isSettingSourceEnabled('projectSettings')",
-      "replace": "    hasSkipDangerousModePermissionPrompt()"
+      "replace": "    hasSkipDangerousModePermissionPrompt()",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "a non-interactive session approves without project settings enabled",
       "find": "    getIsNonInteractiveSession() &&\n    isSettingSourceEnabled('projectSettings')",
-      "replace": "    getIsNonInteractiveSession()"
+      "replace": "    getIsNonInteractiveSession()",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "an interactive session auto-approves",
       "find": "    getIsNonInteractiveSession() &&",
-      "replace": "    !getIsNonInteractiveSession() &&"
+      "replace": "    !getIsNonInteractiveSession() &&",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "the fall-through approves instead of pending",
       "find": "  return 'pending'\n}",
-      "replace": "  return 'approved'\n}"
+      "replace": "  return 'approved'\n}",
+      "source": "src/mcp/projectServerApproval.ts"
     },
     {
       "name": "a typeless config is no longer stdio",
       "find": "  return config.type === 'stdio' || config.type === undefined",
-      "replace": "  return config.type === 'stdio'"
+      "replace": "  return config.type === 'stdio'",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "the sse guard matches http",
       "find": "  return config.type === 'sse'",
-      "replace": "  return config.type === 'http'"
+      "replace": "  return config.type === 'http'",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "the ws guard matches ws-ide",
       "find": "  return config.type === 'ws'",
-      "replace": "  return config.type === 'ws-ide'"
+      "replace": "  return config.type === 'ws-ide'",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "sse servers stop needing auth",
       "find": "        transport: 'sse',\n        url: config.url,\n        needsAuth: true,",
-      "replace": "        transport: 'sse',\n        url: config.url,\n        needsAuth: false,"
+      "replace": "        transport: 'sse',\n        url: config.url,\n        needsAuth: false,",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "ws servers start needing auth",
       "find": "        transport: 'ws',\n        url: config.url,\n        needsAuth: false,",
-      "replace": "        transport: 'ws',\n        url: config.url,\n        needsAuth: true,"
+      "replace": "        transport: 'ws',\n        url: config.url,\n        needsAuth: true,",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "string references are read as inline specs",
       "find": "      if (typeof spec === 'string') continue\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "a multi-server inline spec is taken",
       "find": "      if (entries.length !== 1) continue",
-      "replace": "      if (entries.length === 0) continue"
+      "replace": "      if (entries.length === 0) continue",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "an agent is listed twice for one server",
       "find": "        if (!existing.sourceAgents.includes(agent.agentType)) {",
-      "replace": "        if (true) {"
+      "replace": "        if (true) {",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "a later declaration overwrites the first config",
       "find": "      if (existing) {",
-      "replace": "      if (false) {"
+      "replace": "      if (false) {",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "agent servers come back unsorted",
       "find": "  return result.sort((a, b) => a.name.localeCompare(b.name))",
-      "replace": "  return result"
+      "replace": "  return result",
+      "source": "src/mcp/ui/agentMcpServers.ts"
     },
     {
       "name": "a non-string url reaches the URL parser",
       "find": "  if (!('url' in config) || typeof config.url !== 'string') {",
-      "replace": "  if (!('url' in config)) {"
+      "replace": "  if (!('url' in config)) {",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "the query string is kept",
       "find": "    url.search = ''\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "the userinfo username is kept",
       "find": "    url.username = ''\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "the userinfo password is kept",
       "find": "    url.password = ''\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "the fragment is kept",
       "find": "    url.hash = ''\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "the trailing slash is kept",
       "find": "    return url.toString().replace(/\\/$/, '')",
-      "replace": "    return url.toString()"
+      "replace": "    return url.toString()",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "an unparsable url is returned raw",
       "find": "  } catch {\n    return undefined\n  }\n}",
-      "replace": "  } catch {\n    return config.url\n  }\n}"
+      "replace": "  } catch {\n    return config.url\n  }\n}",
+      "source": "src/mcp/mcpStringUtils.ts"
     },
     {
       "name": "an empty server name parses as MCP",
