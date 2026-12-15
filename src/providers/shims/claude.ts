@@ -27,7 +27,11 @@
 //   nonStreamingRequest.ts — executeNonStreamingRequest (used by streaming.ts
 //                          fallback path; split out to break a streaming↔nonStreaming cycle)
 //   streaming.ts         — queryModel (internal), queryModelWithStreaming,
-//                          cleanupStream, updateUsage, accumulateUsage
+//                          cleanupStream; re-exports streamUsage.ts
+//   streamUsage.ts       — updateUsage, accumulateUsage, applyMessageDeltaToLastMessage
+//   streamParams.ts      — buildAttemptParams (betas, thinking, context management
+//                          for one attempt; paramsFromContext calls it)
+//   lspDefer.ts          — shouldDeferLspTool
 //   convenience.ts       — queryHaiku, queryWithModel
 
 export {

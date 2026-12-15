@@ -9,22 +9,26 @@
     {
       "name": "a non-LSP check stops treating isLsp tools as LSP",
       "find": "if (!(\"isLsp\" in tool) || !tool.isLsp) {",
-      "replace": "if (true) {"
+      "replace": "if (true) {",
+      "source": "src/providers/shims/claude/lspDefer.ts"
     },
     {
       "name": "the LSP defer latch is no longer sticky",
       "find": "if (isLspDeferLatched(tool.name)) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/providers/shims/claude/lspDefer.ts"
     },
     {
       "name": "a pending LSP no longer defers",
       "find": "const defer = status.status === \"pending\" || status.status === \"not-started\";",
-      "replace": "const defer = status.status === \"not-started\";"
+      "replace": "const defer = status.status === \"not-started\";",
+      "source": "src/providers/shims/claude/lspDefer.ts"
     },
     {
       "name": "a deferred LSP tool is never latched",
       "find": "    latchLspDefer(tool.name);",
-      "replace": "    void tool;"
+      "replace": "    void tool;",
+      "source": "src/providers/shims/claude/lspDefer.ts"
     },
     {
       "name": "tool search stays on with nothing to defer",
@@ -59,7 +63,8 @@
     {
       "name": "Bedrock loses the tool-search beta in the body",
       "find": "...(toolSearchHeader ? [toolSearchHeader] : []),",
-      "replace": "...([]),"
+      "replace": "...([]),",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "extra tool schemas are dropped",
@@ -69,47 +74,56 @@
     {
       "name": "temperature goes out with thinking on",
       "find": "!hasThinking && !modelRequiresAdaptiveThinking(options.model)",
-      "replace": "!modelRequiresAdaptiveThinking(options.model)"
+      "replace": "!modelRequiresAdaptiveThinking(options.model)",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "the temperature override is ignored",
       "find": "? (options.temperatureOverride ?? 1)",
-      "replace": "? 1"
+      "replace": "? 1",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "the thinking budget is no longer kept below max_tokens",
       "find": "thinkingBudget = Math.min(maxOutputTokens - 1, thinkingBudget);",
-      "replace": "thinkingBudget = Math.min(maxOutputTokens, thinkingBudget);"
+      "replace": "thinkingBudget = Math.min(maxOutputTokens, thinkingBudget);",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "an explicit thinking budget no longer wins over /effort",
       "find": "thinkingConfig.budgetTokens !== undefined",
-      "replace": "false"
+      "replace": "false",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "CLAUDIN_DISABLE_THINKING is ignored",
       "find": "!isEnvTruthy(process.env.CLAUDIN_DISABLE_THINKING);",
-      "replace": "true;"
+      "replace": "true;",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "maxOutputTokensOverride is ignored",
       "find": "options.maxOutputTokensOverride ||",
-      "replace": ""
+      "replace": "",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "outputFormat never reaches output_config",
       "find": "outputConfig.format = options.outputFormat as BetaJSONOutputFormat;",
-      "replace": "void outputConfig;"
+      "replace": "void outputConfig;",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "fast mode never sends speed=fast",
       "find": "speed = \"fast\";",
-      "replace": "speed = undefined;"
+      "replace": "speed = undefined;",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "the latched fast-mode header is dropped",
       "find": "if (fastModeHeaderLatched && !betasParams.includes(FAST_MODE_BETA_HEADER)) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "a non-agentic query latches thinking-clear",
@@ -119,22 +133,26 @@
     {
       "name": "cache-diagnosis goes out on side queries",
       "find": "useBetas && isAgenticQuery && isAdoptedBetaEnabled(\"cacheDiagnosis\")",
-      "replace": "useBetas && isAdoptedBetaEnabled(\"cacheDiagnosis\")"
+      "replace": "useBetas && isAdoptedBetaEnabled(\"cacheDiagnosis\")",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "the extended-TTL beta goes out on the 5m tier",
       "find": "should1hCacheTTL(options.querySource) &&",
-      "replace": "true &&"
+      "replace": "true &&",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "the updates display goes out without its beta",
       "find": "thinkingDisplay === \"updates\" &&",
-      "replace": "thinkingDisplay === \"never\" &&"
+      "replace": "thinkingDisplay === \"never\" &&",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "the Sonnet 1M experiment no longer adds its beta",
       "find": "if (!betasParams.includes(CONTEXT_1M_BETA_HEADER) && sonnet1mExpLatched) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/providers/shims/claude/streamParams.ts"
     },
     {
       "name": "enablePromptCaching=false is ignored",
@@ -344,22 +362,26 @@
     {
       "name": "a zero input_tokens delta overwrites message_start",
       "find": "partUsage.input_tokens !== null && partUsage.input_tokens > 0",
-      "replace": "partUsage.input_tokens !== null"
+      "replace": "partUsage.input_tokens !== null",
+      "source": "src/providers/shims/claude/streamUsage.ts"
     },
     {
       "name": "updateUsage takes the part's service tier",
       "find": "    service_tier: usage.service_tier,",
-      "replace": "    service_tier: (partUsage as BetaUsage).service_tier ?? usage.service_tier,"
+      "replace": "    service_tier: (partUsage as BetaUsage).service_tier ?? usage.service_tier,",
+      "source": "src/providers/shims/claude/streamUsage.ts"
     },
     {
       "name": "accumulateUsage keeps the oldest service tier",
       "find": "service_tier: messageUsage.service_tier, // Use the most recent service tier",
-      "replace": "service_tier: totalUsage.service_tier,"
+      "replace": "service_tier: totalUsage.service_tier,",
+      "source": "src/providers/shims/claude/streamUsage.ts"
     },
     {
       "name": "accumulateUsage stops summing output tokens",
       "find": "output_tokens: totalUsage.output_tokens + messageUsage.output_tokens,",
-      "replace": "output_tokens: messageUsage.output_tokens,"
+      "replace": "output_tokens: messageUsage.output_tokens,",
+      "source": "src/providers/shims/claude/streamUsage.ts"
     },
     {
       "name": "a request that never streamed stops a session activity",

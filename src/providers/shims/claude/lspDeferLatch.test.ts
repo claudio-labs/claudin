@@ -50,7 +50,7 @@ describe('LSP defer latch state', () => {
 
 describe('A3 regression: streaming.ts wiring', () => {
   test('shouldDeferLspTool consults and records the latch', () => {
-    const source = readFileSync(join(import.meta.dir, 'streaming.ts'), 'utf8')
+    const source = readFileSync(join(import.meta.dir, 'lspDefer.ts'), 'utf8')
     // The latch is checked BEFORE the live initialization status...
     expect(source).toContain('isLspDeferLatched(tool.name)')
     // ...and recorded whenever a tool is actually deferred.
