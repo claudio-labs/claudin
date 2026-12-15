@@ -126,8 +126,8 @@
     {
       "name": "monitor: the source line shows only the command",
       "source": "src/permissions/ui/MonitorPermissionRequest/MonitorPermissionRequest.tsx",
-      "find": "          {label}({monitorSource({ command, ws, mcp_event })})",
-      "replace": "          {label}({command})"
+      "find": "    : monitorSource({ command, ws, mcp_event })\n",
+      "replace": "    : (command ?? '')\n"
     },
     {
       "name": "monitor: the description is never shown",
