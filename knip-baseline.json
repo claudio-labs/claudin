@@ -1025,7 +1025,7 @@
     "types src/tools/TeamDeleteTool/TeamDeleteTool.ts#Input",
     "types src/tools/Tool.ts#AgentToolProgress",
     "types src/tools/Tool.ts#BashProgress",
-    "types src/tools/Tool.ts#CompactProgressEvent",
+    "types src/tools/toolUseContext.ts#CompactProgressEvent",
     "types src/tools/Tool.ts#MCPProgress",
     "types src/tools/Tool.ts#REPLToolProgress",
     "types src/tools/Tool.ts#SkillToolProgress",
