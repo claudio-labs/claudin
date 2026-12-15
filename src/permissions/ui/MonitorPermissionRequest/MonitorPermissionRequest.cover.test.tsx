@@ -311,6 +311,32 @@ describe('MonitorPermissionRequest — WaitFor shares the dialog', () => {
       expect(lines(dialog.frame())).toContain("Wait(tmux send-keys -t s 'npm start' Enter && tmux capture-pane -t s -p)")
     })
   })
+
+  test("don't ask again with a setup saves the rules the Bash check suggested, so the same wait stops asking", async () => {
+    const input: WaitForInput = {
+      setup: "tmux send-keys -t s 'npm start' Enter",
+      command: 'tmux capture-pane -t s -p',
+      until: 'Ready',
+      description: 'the server is ready',
+    }
+    const fake = await confirmFor(input, { tool: WaitForTool })
+    await withMonitor(fake, async dialog => {
+      await dialog.press(KEY.down, KEY.enter)
+      const call = await waitForAllow(fake, dialog)
+      const saved = call.updates.flatMap(update =>
+        update.type === 'addRules' ? update.rules.map(rule => `${rule.toolName}(${rule.ruleContent})`) : [],
+      )
+      expect(saved).toEqual(['Bash(tmux send-keys:*)', 'Bash(tmux capture-pane:*)'])
+      const again = await hasPermissionsToUseTool(
+        WaitForTool,
+        input,
+        makeCheckContext(makePermissionContext({ allow: saved })),
+        ASSISTANT,
+        'toolu_monitor_decide',
+      )
+      expect(again.behavior).toBe('allow')
+    })
+  })
 })
 
 describe('MonitorPermissionRequest — Yes, No, Esc and feedback', () => {
