@@ -456,6 +456,37 @@ describe('slash commands', () => {
     expect(m.calls.submits).toEqual([['/clear ', true]])
   })
 
+  // A name nothing has can still match a description: typing `/session` (a
+  // deleted command) listed `/refresh-rules` first for "session history", and
+  // Enter ran that skill (live check, 2026-12-15).
+  test('a match on the description alone is listed but not selected; Enter submits what was typed', async () => {
+    const clear = localCommand('clear', { description: 'Clear conversation history' })
+    const m = await mount('', { commands: [HELP, clear] })
+    await m.type('/history')
+    expect(m.ctl.result.suggestions.map(s => s.displayText)).toEqual(['/clear'])
+    expect(m.ctl.result.selectedSuggestion).toBe(-1)
+    await m.press(KEY.enter)
+    expect(m.calls.submits).toEqual([['/history', true]])
+    expect(m.ctl.input).toBe('/history')
+  })
+
+  test('a description match still runs when chosen with ↓', async () => {
+    const clear = localCommand('clear', { description: 'Clear conversation history' })
+    const m = await mount('', { commands: [HELP, clear] })
+    await m.type('/history')
+    await m.press(KEY.down)
+    expect(m.ctl.result.selectedSuggestion).toBe(0)
+    await m.press(KEY.enter)
+    expect(m.calls.submits).toEqual([['/clear ', true]])
+  })
+
+  test('a typo in the name still selects the command it names', async () => {
+    const m = await mount()
+    await m.type('/cleer')
+    expect(m.ctl.result.suggestions[0]?.displayText).toBe('/clear')
+    expect(m.ctl.result.selectedSuggestion).toBe(0)
+  })
+
   test('Enter on a prompt command with argNames fills it in without submitting', async () => {
     const m = await mount()
     await m.type('/revie')
