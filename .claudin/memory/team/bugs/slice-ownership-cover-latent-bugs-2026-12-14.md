@@ -1,6 +1,6 @@
 ---
 name: slice-ownership-cover-latent-bugs-2026-12-14
-description: "Slice-ownership round bugs, test traps and gaps left for a follow-up PR — 20 items (2026-12-15)"
+description: "Slice-ownership round bugs, test traps and gaps left for a follow-up PR — 19 items (2026-12-15)"
 type: project
 paths:
   - "src/mcp/mcpStringUtils.ts"
@@ -65,10 +65,9 @@ paths:
 32. Notifications: the queue drops an add whose key is already on screen. `useSettingsErrors` keeps "Found 2 settings issues" after one is fixed, `usePluginInstallationStatus` keeps "1 plugin failed to install" as the count grows, and `useDeprecationWarningNotification` drops a second deprecated model's warning while the first is up yet records it as said, so it never shows. Pinned in the `*.cover.test.tsx` beside each hook.
 33. `StatusLine.tsx`: the status-line command never receives `permission_mode` (`createBaseHookInput()` is called with no arguments), although the component reruns the command when the mode changes. Pinned by the exact-JSON test in `StatusLine.cover.test.tsx`.
 34. The outline ends a const whose initializer closes with a lone `)` line one line early, so a Refactor symbol move leaves the `)` behind: [[refactor-cuts-functions-with-brace-in-params]].
-35. `/config`: Esc on the settings list (tabs visible, not searching) closes through Settings' own `confirm:no` ("Status dialog dismissed"), so Config's `handleEscape` never runs and a toggled row stays changed; only Esc from the search box reaches the revert. Same on `main` (live check, 2026-12-15). Config claims Esc only while searching (`ownsEsc = isSearchMode && !headerFocused`, `Config.tsx`), and the Config cover suites mount `<Config>` without `<Settings>`, so they never see it. Reported, not pinned.
 
 **Repro:** each pinning suite named above runs the case.
 
-**Status:** 2026-12-15. Fixed on `refactor/arch-slice-ownership`, each with a red `test(…)` commit before its `fix(…)`, and so removed from this list: the IDE-save newline loss, the `onAllow` wrapper stacking, the credentials in the logged MCP URL, the PowerShell cwd `Set-Location`, the four AgentTool inline-path bugs (crash without a parent message, the wrong denial reason, a synthetic marker read as an abort, and a busy loop in the background wait that reproduced at 10,000 state reads in 13 ms), streaming's unmatched activity stop, its fallback after a user abort and its stale per-provider betas, the remote-environment picker's cursor, four Config-screen bugs, and the Wait dialog that showed the poll but not the setup command it approves. Everything above stays open for a follow-up PR after the reorg; an item comes off once its fix is committed.
+**Status:** 2026-12-15. Fixed on `refactor/arch-slice-ownership`, each with a red `test(…)` commit before its `fix(…)`, and so removed from this list: the IDE-save newline loss, the `onAllow` wrapper stacking, the credentials in the logged MCP URL, the PowerShell cwd `Set-Location`, the four AgentTool inline-path bugs (crash without a parent message, the wrong denial reason, a synthetic marker read as an abort, and a busy loop in the background wait that reproduced at 10,000 state reads in 13 ms), streaming's unmatched activity stop, its fallback after a user abort and its stale per-provider betas, the remote-environment picker's cursor, four Config-screen bugs, the Wait dialog that showed the poll but not the setup command it approves, Esc on the `/config` list closing without its revert, and Enter running a slash command matched only by its description. Everything above stays open for a follow-up PR after the reorg; an item comes off once its fix is committed.
 
 **Why not fixed:** the cover phase only pinned current behavior, so the refactor can be proven to change nothing, and these items fall outside the three bug groups the user picked for the reorg PR.
