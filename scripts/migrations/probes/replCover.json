@@ -1,0 +1,248 @@
+{
+  "test": [
+    "src/agent/repl/REPL.cover.test.tsx",
+    "src/agent/repl/REPL.session.cover.test.tsx",
+    "src/agent/repl/REPL.fullscreen.cover.test.tsx",
+    "src/agent/repl/controllers/useOnSubmit.cover.test.tsx"
+  ],
+  "source": "src/agent/repl/REPL.tsx",
+  "probes": [
+    {
+      "name": "setMessages keeps messagesRef current the instant it is called",
+      "comment": "With the ref stale, the turn sends the messages from before the submitted prompt.",
+      "find": "    messagesRef.current = next;",
+      "replace": "    void next;"
+    },
+    {
+      "name": "Esc keeps text already streamed as an assistant message",
+      "find": "    if (partialStreamingText?.trim()) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "Esc aborts the running request",
+      "find": "      abortController?.abort('user-cancel');\n    }\n\n    // Clear the controller so subsequent Escape presses don't see a stale",
+      "replace": "      void 0;\n    }\n\n    // Clear the controller so subsequent Escape presses don't see a stale"
+    },
+    {
+      "name": "a cancel while a permission dialog is focused aborts the tool use",
+      "find": "      toolUseConfirmQueue[0]?.onAbort();",
+      "replace": "      void 0;"
+    },
+    {
+      "name": "a cancel while an elicitation is focused does nothing",
+      "find": "    if (focusedInputDialog === 'elicitation') {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "a session stop cancels a turn that is running",
+      "find": "    if (isTurnActive()) onCancel();",
+      "replace": "    if (false) onCancel();"
+    },
+    {
+      "name": "keepRunning spares the session's agents",
+      "find": "    if (!keepRunning) {",
+      "replace": "    if (true) {"
+    },
+    {
+      "name": "a rejected permission hands the queued prompt back to the input",
+      "find": "    setInputValue(result.text);",
+      "replace": "    setInputValue('');"
+    },
+    {
+      "name": "a plan initial message bypasses onSubmit",
+      "find": "      if (typeof content === 'string' && !initialMsgMessage.planContent) {",
+      "replace": "      if (typeof content === 'string') {"
+    },
+    {
+      "name": "an initial message applies its permission mode",
+      "find": "        let updatedToolPermissionContext = initialMsg.mode ? applyPermissionUpdates(",
+      "replace": "        let updatedToolPermissionContext = false ? applyPermissionUpdates("
+    },
+    {
+      "name": "clearContext clears the conversation before the initial message",
+      "find": "      if (initialMsg.clearContext) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "clearContext carries the plan slug into the new session",
+      "find": "        if (oldPlanSlug) {",
+      "replace": "        if (false) {"
+    },
+    {
+      "name": "input at a running agent is queued; at a finished one it resumes the agent",
+      "find": "      if (task.status === 'running') {",
+      "replace": "      if (task.status !== 'running') {"
+    },
+    {
+      "name": "input at a teammate is injected",
+      "find": "      injectUserMessageToTeammate(task.id, input, setAppState);",
+      "replace": "      void 0;"
+    },
+    {
+      "name": "an incoming prompt is refused while a turn runs",
+      "find": "    if (queryGuard.isActive) return false;",
+      "replace": "    void 0;"
+    },
+    {
+      "name": "an incoming prompt waits behind a queued user prompt",
+      "find": "    if (getCommandQueue().some(cmd => cmd.mode === 'prompt' || cmd.mode === 'bash')) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "a 'now' command interrupts the running turn",
+      "find": "      abortControllerRef.current?.abort('interrupt');",
+      "replace": "      void 0;"
+    },
+    {
+      "name": "queue use is counted by one",
+      "find": "      promptQueueUseCount: (current.promptQueueUseCount ?? 0) + 1",
+      "replace": "      promptQueueUseCount: (current.promptQueueUseCount ?? 0) + 2"
+    },
+    {
+      "name": "no idle notification once the user typed after the answer",
+      "find": "      if (lastUserInteraction > lastQueryCompletionTime) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "the idle notification is an idle_prompt",
+      "find": "notificationType: 'idle_prompt'",
+      "replace": "notificationType: 'other'"
+    },
+    {
+      "name": "several Stop hooks with a status message show the finished count",
+      "find": "      return total === 1 ? `${customMessage}…` : `${customMessage}… ${completedCount}/${total}`;",
+      "replace": "      return `${customMessage}…`;"
+    },
+    {
+      "name": "a Stop hook summary ends the spinner suffix",
+      "find": "    if (hasSummaryForCurrentExecution) return null;",
+      "replace": "    void hasSummaryForCurrentExecution;"
+    },
+    {
+      "name": "a retained agent is bootstrapped with the disk-only messages first",
+      "find": "        const diskOnly = result ? result.messages.filter(m => !liveUuids.has(m.uuid)) : [];",
+      "replace": "        const diskOnly: typeof live = [];"
+    },
+    {
+      "name": "the sparse-paths tip needs a slow worktree",
+      "find": "    if (wt.creationDurationMs < 15_000) return;",
+      "replace": "    if (wt.creationDurationMs < 1_000) return;"
+    },
+    {
+      "name": "a required but unavailable sandbox refuses to start",
+      "find": "    if (SandboxManager.isSandboxRequired()) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "the cost dialog needs billing access",
+      "find": "      if (hasConsoleBillingAccess()) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "suspend tells the user how to come back",
+      "find": "Claudin has been suspended.",
+      "replace": "Claudin is paused."
+    },
+    {
+      "name": "a resumed conversation is not re-titled",
+      "find": "  const haikuTitleAttemptedRef = useRef((initialMessages?.length ?? 0) > 0);",
+      "replace": "  const haikuTitleAttemptedRef = useRef(false);"
+    },
+    {
+      "name": "a regular tool element takes its fullscreen lease",
+      "find": "    fullscreenLease?.();",
+      "replace": "    void fullscreenLease;"
+    },
+    {
+      "name": "a second panel mention corrects the first in place",
+      "find": "    panelMentionRef.current = edit.tracked;",
+      "replace": "    void edit.tracked;"
+    },
+    {
+      "name": "the end of a turn refreshes the side panel",
+      "find": "      changeNonce: prev.changeNonce + 1",
+      "replace": "      changeNonce: prev.changeNonce"
+    },
+    {
+      "name": "n and N step through transcript matches",
+      "find": "&& searchCount > 0) {",
+      "replace": "&& searchCount > 999) {"
+    },
+    {
+      "name": "a resize drops the transcript search",
+      "find": "      if (searchQuery || searchOpen) {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "v reports where it wrote the transcript when no editor opens it",
+      "find": "no $VISUAL/$EDITOR set",
+      "replace": "no editor"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "only a running turn makes a local-jsx command immediate",
+      "find": "      const shouldTreatAsImmediate = queryGuard.isActive && (",
+      "replace": "      const shouldTreatAsImmediate = false && ("
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "an immediate command clears the prompt only when it was typed there",
+      "find": "        if (input.trim() === inputValueRef.current.trim()) {",
+      "replace": "        if (true) {"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "an immediate command shows its dialog unless it already finished",
+      "find": "          if (jsx && !doneWasCalled) {",
+      "replace": "          if (jsx) {"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "a skipped result adds no notification",
+      "find": "            if (result && doneOptions?.display !== 'skip') {",
+      "replace": "            if (result) {"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "in fullscreen an immediate result stays out of the transcript",
+      "find": "              if (!isFullscreenEnvEnabled()) {",
+      "replace": "              if (true) {"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "a keybinding submit is not recorded in history",
+      "find": "    if (!options?.fromKeybinding) {\n      addToHistory({",
+      "replace": "    if (true) {\n      addToHistory({"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "a bash command primes the shell ghost text",
+      "find": "      if (inputMode === 'bash') {",
+      "replace": "      if (false) {"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "a slash command defers the stash restore",
+      "find": "    if (stashedPrompt !== undefined && !isSlashCommand && submitsNow) {",
+      "replace": "    if (stashedPrompt !== undefined && submitsNow) {"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "a prompt shows the processing placeholder",
+      "find": "        setUserInputOnProcessing(input);",
+      "replace": "        void input;"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "a speculation that needs it is queried",
+      "find": "      if (queryRequired) {",
+      "replace": "      if (!queryRequired) {"
+    },
+    {
+      "source": "src/agent/repl/controllers/useOnSubmit.ts",
+      "name": "a deferred stash comes back after the hand-off",
+      "find": "    if ((isSlashCommand || isLoading) && stashedPrompt !== undefined) {",
+      "replace": "    if (false) {"
+    }
+  ]
+}
