@@ -74,7 +74,9 @@ let nerdFontEnvWasSet = false
 // snapshots (`~/projects/claudin`), which then mismatches any other checkout
 // location — e.g. CI runners at `~/work/claudin/claudin`. Pin it to a stable
 // home-relative path so the rendered `~/projects/claudin` is identical on
-// every machine regardless of where the repo actually lives.
+// every machine regardless of where the repo actually lives. The path need not
+// exist, and on CI it does not: a test whose code resolves it on disk, as the
+// clear's setCwd does, points the cwd at a real directory first.
 const REPL_SNAPSHOT_CWD = join(homedir(), 'projects', 'claudin')
 let savedOriginalCwd: string | undefined
 let savedCwdState: string | undefined

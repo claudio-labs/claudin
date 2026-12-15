@@ -14,6 +14,9 @@
  * id, and switches back to the saved one when it ends.
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { enqueue, getCommandQueueLength } from 'src/agent/messageQueueManager.js'
 import { createAttachmentMessage } from 'src/agent/attachments/shared.js'
@@ -36,7 +39,14 @@ import {
   waitIdle,
 } from 'src/agent/repl/__testutils__/replLiveHarness.js'
 import { getPlanSlug, setPlanSlug } from 'src/agent/plans/plans.js'
-import { getSessionId, switchSession } from 'src/platform/bootstrap/state.js'
+import {
+  getCwdState,
+  getOriginalCwd,
+  getSessionId,
+  setCwdState,
+  setOriginalCwd,
+  switchSession,
+} from 'src/platform/bootstrap/state.js'
 import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js'
 import * as notifier from 'src/platform/notifications/notifier.js'
 import type { Message } from 'src/shared/types/message.js'
@@ -316,6 +326,9 @@ describe('<REPL> the initial message (CLI argument or plan-mode exit)', () => {
   test('clearContext starts a new session first, keeps the plan slug, and snapshots file history', async () => {
     const savedSession = getSessionId()
     const savedCheckpointing = process.env.CLAUDIN_ENABLE_SDK_FILE_CHECKPOINTING
+    const savedOriginalCwd = getOriginalCwd()
+    const savedCwd = getCwdState()
+    const clearCwd = mkdtempSync(join(tmpdir(), 'repl-clear-'))
     // File history is off in a non-interactive (test) session unless asked for.
     process.env.CLAUDIN_ENABLE_SDK_FILE_CHECKPOINTING = '1'
     try {
@@ -331,6 +344,10 @@ describe('<REPL> the initial message (CLI argument or plan-mode exit)', () => {
       await repl.waitFor(f => f.includes('an old answer'), 'the first answer')
       await idle(repl)
       setPlanSlug(getSessionId(), 'kept-plan-slug')
+      // The clear goes back to the original cwd through setCwd, which throws
+      // for a missing path. The harness pins that cwd to ~/projects/claudin for
+      // its snapshots, and only a checkout kept there has that directory.
+      setOriginalCwd(clearCwd)
 
       const planMessage = Object.assign(createUserMessage({ content: 'Implement the following plan: x' }), {
         planContent: '# Plan\n\n- x',
@@ -352,6 +369,9 @@ describe('<REPL> the initial message (CLI argument or plan-mode exit)', () => {
       await repl.waitFor(f => f.includes('a fresh start') && !f.includes('an old answer'), 'the cleared screen')
     } finally {
       switchSession(savedSession)
+      setOriginalCwd(savedOriginalCwd)
+      setCwdState(savedCwd)
+      rmSync(clearCwd, { recursive: true, force: true })
       if (savedCheckpointing === undefined) delete process.env.CLAUDIN_ENABLE_SDK_FILE_CHECKPOINTING
       else process.env.CLAUDIN_ENABLE_SDK_FILE_CHECKPOINTING = savedCheckpointing
     }
