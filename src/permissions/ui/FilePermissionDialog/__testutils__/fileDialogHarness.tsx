@@ -13,6 +13,7 @@
 
 import * as React from 'react'
 
+import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import type { PermissionDecision } from 'src/permissions/PermissionResult.js'
 import type { PermissionUpdate } from 'src/permissions/PermissionUpdateSchema.js'
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js'
@@ -195,7 +196,10 @@ export async function mountDialog(
     </AppStateProvider>
   )
 
-  const streams = createTestStreams(options.columns ?? 120)
+  // The always-allow rows end in the cwd ("… commands in <cwd>"), and a row
+  // past the terminal's width is cut; a long checkout path (a worktree, a copy
+  // under /tmp) then failed every assertion on that row.
+  const streams = createTestStreams(options.columns ?? Math.max(120, getOriginalCwd().length + 80))
   const root = await createRoot({
     stdout: streams.stdout as unknown as NodeJS.WriteStream,
     stdin: streams.stdin as unknown as NodeJS.ReadStream,
