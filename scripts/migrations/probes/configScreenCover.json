@@ -72,7 +72,8 @@
       "name": "an unknown stored cache-stats value steps to compact",
       "comment": "Without it the step from index -1 lands on options[0] = off.",
       "find": "      const step = stored === 'off' || stored === 'compact' || stored === 'full' ? mode : 'compact';",
-      "replace": "      const step = mode;"
+      "replace": "      const step = mode;",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "the thinking warning waits for an assistant message",
@@ -93,47 +94,56 @@
     {
       "name": "the inbound-message 'default' option clears the key",
       "find": "      const crossSessionInbound = value === 'accept' || value === 'hold' || value === 'refuse' ? value : undefined;",
-      "replace": "      const crossSessionInbound = value === 'accept' || value === 'hold' || value === 'refuse' ? value : 'default';"
+      "replace": "      const crossSessionInbound = value === 'accept' || value === 'hold' || value === 'refuse' ? value : 'default';",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "a refused inbound-message write leaves the row alone",
       "find": "        crossSessionInbound\n      });\n      if (result.error) {",
-      "replace": "        crossSessionInbound\n      });\n      if (false) {"
+      "replace": "        crossSessionInbound\n      });\n      if (false) {",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "the picked permission mode is what gets saved",
       "find": "          defaultMode: validatedMode as ExternalPermissionMode",
-      "replace": "          defaultMode: 'plan' as ExternalPermissionMode"
+      "replace": "          defaultMode: 'plan' as ExternalPermissionMode",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "thinking mode stores only the off state",
       "find": "        alwaysThinkingEnabled: enabled ? undefined : false",
-      "replace": "        alwaysThinkingEnabled: enabled"
+      "replace": "        alwaysThinkingEnabled: enabled",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "a second verbose flip drops it from the changes",
       "find": "      if ('verbose' in prev_2) {",
-      "replace": "      if (false) {"
+      "replace": "      if (false) {",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "fast mode on switches the main model",
       "find": "          mainLoopModel: getFastModeModel(),",
-      "replace": "          mainLoopModel: prev_7.mainLoopModel,"
+      "replace": "          mainLoopModel: prev_7.mainLoopModel,",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "copy on select follows the renderer at mount, not the live one",
       "find": "  ...(fullscreenAtMount ? [{",
-      "replace": "  ...(isFullscreenEnvEnabled() ? [{"
+      "replace": "  ...(isFullscreenEnvEnabled() ? [{",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "an IDE terminal gets auto-install, not auto-connect",
       "find": "  }] : []), ...(isSupportedTerminal() ? [{",
-      "replace": "  }] : []), ...(!isSupportedTerminal() ? [{"
+      "replace": "  }] : []), ...(!isSupportedTerminal() ? [{",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "a teammate-mode change clears the CLI override",
       "find": "        clearCliTeammateModeOverride(mode_0);",
-      "replace": ""
+      "replace": "",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "Enter on the default teammate model while unset changes nothing",
@@ -143,17 +153,20 @@
     {
       "name": "a null teammate model means the leader's model",
       "find": "  if (value === null) return \"Default (leader's model)\";",
-      "replace": "  if (value === null) return modelDisplayString(value);"
+      "replace": "  if (value === null) return modelDisplayString(value);",
+      "source": "src/platform/settings/ui/configLabels.ts"
     },
     {
       "name": "turning the API key on approves it",
       "find": "              approved: [...(updated.customApiKeyResponses.approved ?? []).filter(k => k !== truncatedKey), truncatedKey],",
-      "replace": "              approved: [...(updated.customApiKeyResponses.approved ?? []).filter(k => k !== truncatedKey)],"
+      "replace": "              approved: [...(updated.customApiKeyResponses.approved ?? []).filter(k => k !== truncatedKey)],",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx"
     },
     {
       "name": "the summary reports a custom API key change",
-      "find": "    if (initialUsingCustomKey !== currentUsingCustomKey) {",
-      "replace": "    if (false) {"
+      "find": "  if (initialUsingCustomKey !== currentUsingCustomKey) {",
+      "replace": "  if (false) {",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
     },
     {
       "name": "a theme pick refreshes the config copy the summary reads",
@@ -183,13 +196,15 @@
     },
     {
       "name": "the summary lists each tracked change",
-      "find": "      return `Set ${key} to ${chalk.bold(value_2)}`;",
-      "replace": "      return `Set ${key} = ${chalk.bold(value_2)}`;"
+      "find": "    return `Set ${key} to ${chalk.bold(value_2)}`;",
+      "replace": "    return `Set ${key} = ${chalk.bold(value_2)}`;",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
     },
     {
       "name": "the summary reports auto-compact",
-      "find": "      formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`);",
-      "replace": "      formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Disabled' : 'Enabled'} auto-compact`);"
+      "find": "    formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`);",
+      "replace": "    formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Disabled' : 'Enabled'} auto-compact`);",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
     },
     {
       "name": "no change closes as dismissed",
@@ -204,33 +219,39 @@
     },
     {
       "name": "the revert writes the mount-time global config back",
-      "find": "    saveGlobalConfig(() => initialConfig.current);",
-      "replace": ""
+      "find": "  saveGlobalConfig(() => initialConfig.current);",
+      "replace": "",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
     },
     {
       "name": "the revert deletes a default mode the user never had",
-      "find": "        defaultMode: iu.permissions.defaultMode",
-      "replace": "        allow: iu.permissions.allow"
+      "find": "      defaultMode: iu.permissions.defaultMode",
+      "replace": "      allow: iu.permissions.allow",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
     },
     {
       "name": "the revert restores the inbound-message policy",
-      "find": "      crossSessionInbound: iu?.crossSessionInbound,\n",
-      "replace": ""
+      "find": "    crossSessionInbound: iu?.crossSessionInbound,\n",
+      "replace": "",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
     },
     {
       "name": "the revert restores the user-message opt-in",
-      "find": "      setUserMsgOptIn(initialUserMsgOptIn);",
-      "replace": ""
+      "find": "    setUserMsgOptIn(initialUserMsgOptIn);",
+      "replace": "",
+      "source": "src/platform/settings/ui/configCloseActions.ts"
     },
     {
       "name": "theme ids get friendly labels",
       "find": "  light: 'Light mode',",
-      "replace": "  light: 'Light',"
+      "replace": "  light: 'Light',",
+      "source": "src/platform/settings/ui/configLabels.ts"
     },
     {
       "name": "the kitty channel names its escape",
       "find": "          t1 = <Text>Kitty <Text dimColor={true}>(OSC 99)</Text></Text>;",
-      "replace": "          t1 = <Text>Kitty <Text dimColor={true}>(OSC 9)</Text></Text>;"
+      "replace": "          t1 = <Text>Kitty <Text dimColor={true}>(OSC 9)</Text></Text>;",
+      "source": "src/platform/settings/ui/NotifChannelLabel.tsx"
     }
   ]
 }

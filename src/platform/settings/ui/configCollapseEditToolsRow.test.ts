@@ -8,7 +8,9 @@ import { groupedSettingIds, SETTING_GROUPS } from 'src/platform/settings/ui/conf
 // lives in collapseEditTools.ts and the submenu in CollapseEditToolsPicker.tsx,
 // each tested there.
 const source = readFileSync(join(import.meta.dir, 'Config.tsx'), 'utf8')
-const row = source.slice(source.indexOf("id: 'collapseEditTools'"), source.indexOf("id: 'workflowsDefaultBackground'"))
+const itemsSource = readFileSync(join(import.meta.dir, 'configSettingsItems.tsx'), 'utf8')
+const closeSource = readFileSync(join(import.meta.dir, 'configCloseActions.ts'), 'utf8')
+const row = itemsSource.slice(itemsSource.indexOf("id: 'collapseEditTools'"), itemsSource.indexOf("id: 'workflowsDefaultBackground'"))
 const submenu = source.slice(source.indexOf("showSubmenu === 'CollapseEditTools'"), source.indexOf("showSubmenu === 'EnableAutoUpdates'"))
 
 describe('/config — Collapse edits row', () => {
@@ -20,7 +22,7 @@ describe('/config — Collapse edits row', () => {
   })
 
   test('the legacy boolean row is gone', () => {
-    expect(source).not.toContain("id: 'collapseFileWritesEnabled'")
+    expect(itemsSource).not.toContain("id: 'collapseFileWritesEnabled'")
   })
 
   test('the submenu starts from the resolved tools', () => {
@@ -35,7 +37,7 @@ describe('/config — Collapse edits row', () => {
   })
 
   test('reports the change when the dialog closes', () => {
-    expect(source).toContain('formattedChanges.push(`Set collapse edits to ${chalk.bold(collapsedEdits)}`)')
+    expect(closeSource).toContain('formattedChanges.push(`Set collapse edits to ${chalk.bold(collapsedEdits)}`)')
   })
 
   test('sits in the Interface group', () => {

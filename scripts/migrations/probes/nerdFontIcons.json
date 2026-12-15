@@ -104,7 +104,7 @@
     },
     {
       "name": "/config offers auto/on/off",
-      "source": "src/platform/settings/ui/Config.tsx",
+      "source": "src/platform/settings/ui/configSettingsItems.tsx",
       "find": "    options: [...NERD_FONT_ICONS_OPTIONS],",
       "replace": "    options: ['auto'],"
     },

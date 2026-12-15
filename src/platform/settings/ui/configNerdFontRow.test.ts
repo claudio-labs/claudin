@@ -5,7 +5,8 @@ import { join } from 'path'
 // Config.tsx is not loaded by any test (it needs the whole settings dialog),
 // so the "Nerd Font icons" row is pinned on its source: the decision it shows
 // lives in terminalFont.ts and is tested there.
-const source = readFileSync(join(import.meta.dir, 'Config.tsx'), 'utf8')
+const source = readFileSync(join(import.meta.dir, 'configSettingsItems.tsx'), 'utf8')
+const closeSource = readFileSync(join(import.meta.dir, 'configCloseActions.ts'), 'utf8')
 const row = source.slice(source.indexOf("id: 'nerdFontIcons'"), source.indexOf("id: 'autoUpdatesChannel'"))
 
 describe('/config — Nerd Font icons row', () => {
@@ -27,7 +28,7 @@ describe('/config — Nerd Font icons row', () => {
   })
 
   test('reports the change when the dialog closes', () => {
-    expect(source).toContain(
+    expect(closeSource).toContain(
       "formattedChanges.push(`Set Nerd Font icons to ${chalk.bold(globalConfig.nerdFontIcons ?? 'auto')}`)",
     )
   })

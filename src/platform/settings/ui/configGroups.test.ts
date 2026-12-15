@@ -164,7 +164,7 @@ describe('group map stays in sync with Config.tsx', () => {
   const SETTING_ID_RE = /^\s*id: '([^']+)',$/gm
 
   test('every setting rendered by Config.tsx has a group', () => {
-    const source = readFileSync(join(import.meta.dir, 'Config.tsx'), 'utf8')
+    const source = readFileSync(join(import.meta.dir, 'configSettingsItems.tsx'), 'utf8')
     const ids = [...source.matchAll(SETTING_ID_RE)].map(m => m[1]!)
     // Guard the regex itself: if Config.tsx's formatting changes so no ids are
     // found, this test must fail loudly rather than pass on an empty set.
