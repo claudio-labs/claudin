@@ -67,7 +67,9 @@ describe('Agent validateInput — the name check', () => {
 describe('an inline agent registers its name too', () => {
   // The inline branch of call() needs a live model to reach; pin the wiring,
   // the E2E in docs/tech/agent-messaging exercises it.
-  const src = readFileSync(new URL('./AgentTool.tsx', import.meta.url), 'utf8')
+  const src =
+    readFileSync(new URL('./syncAgentCall.tsx', import.meta.url), 'utf8') +
+    readFileSync(new URL('./asyncAgentCall.ts', import.meta.url), 'utf8')
 
   test('right after its foreground task exists, and in the background branch', () => {
     const inline = src.indexOf('foregroundTaskId = registration.taskId;')

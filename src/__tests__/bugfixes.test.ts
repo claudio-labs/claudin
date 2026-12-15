@@ -286,7 +286,7 @@ describe('SendMessageTool race condition fix', () => {
 // ---------------------------------------------------------------------------
 describe('AgentTool cleanup fix', () => {
   test('backgrounded agent always cleans up dump state', async () => {
-    const content = await file('tools/AgentTool/AgentTool.tsx').text()
+    const content = await file('tools/AgentTool/syncAgentCall.tsx').text()
 
     // The backgrounded agent's finally block should clean up regardless
     // of whether the agent crashed or completed normally

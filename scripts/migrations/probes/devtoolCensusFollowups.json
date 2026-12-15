@@ -65,8 +65,8 @@
     },
     {
       "name": "A run sent to the background mid-task switches filter",
-      "source": "src/tools/AgentTool/AgentTool.tsx",
-      "find": "                      toolFilter: 'sync', // …with the tools it started with (toolFilter.ts)\n",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx",
+      "find": "                  toolFilter: 'sync', // …with the tools it started with (toolFilter.ts)\n",
       "replace": ""
     },
     {

@@ -14,8 +14,8 @@
     },
     {
       "name": "an inline agent's name is not registered",
-      "source": "src/tools/AgentTool/AgentTool.tsx",
-      "find": "          if (name) registerAgentName(rootSetAppState, name, syncAgentId);\n",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx",
+      "find": "      if (name) registerAgentName(rootSetAppState, name, syncAgentId);\n",
       "replace": ""
     }
   ]

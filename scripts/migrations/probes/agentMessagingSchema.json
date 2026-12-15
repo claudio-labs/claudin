@@ -10,7 +10,7 @@
   "probes": [
     {
       "name": "the zod schema no longer decides run_in_background at import time",
-      "source": "src/tools/AgentTool/AgentTool.tsx",
+      "source": "src/tools/AgentTool/agentInputSchema.ts",
       "find": "export const inputSchema = lazySchema(() => fullInputSchema().omit({\n  cwd: true\n}));\n",
       "replace": "export const inputSchema = lazySchema(() => fullInputSchema().omit({\n  cwd: true,\n  run_in_background: true\n}));\n"
     },
@@ -67,8 +67,8 @@
     },
     {
       "name": "an inline agent registers its name",
-      "source": "src/tools/AgentTool/AgentTool.tsx",
-      "find": "          if (name) registerAgentName(rootSetAppState, name, syncAgentId);\n",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx",
+      "find": "      if (name) registerAgentName(rootSetAppState, name, syncAgentId);\n",
       "replace": "\n"
     },
     {

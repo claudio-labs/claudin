@@ -573,7 +573,7 @@ describe('worktree safety strings', () => {
     expect(fork.match(/WORKTREE_STASH_WARNING/g)?.length).toBeGreaterThanOrEqual(3)
 
     const agentTool = readFileSync(
-      new URL('../../tools/AgentTool/AgentTool.tsx', import.meta.url),
+      new URL('../../tools/AgentTool/agentRunPrep.ts', import.meta.url),
       'utf8',
     )
     expect(agentTool).toContain(

@@ -10,7 +10,8 @@
     {
       "name": "the wire schema keeps cwd",
       "find": "fullInputSchema().omit({\n  cwd: true\n})",
-      "replace": "fullInputSchema().omit({\n  isolation: true\n})"
+      "replace": "fullInputSchema().omit({\n  isolation: true\n})",
+      "source": "src/tools/AgentTool/agentInputSchema.ts"
     },
     {
       "name": "prompt() stops filtering by required MCP servers",
@@ -80,67 +81,80 @@
     {
       "name": "the fork gate ignores a missing parent turn",
       "find": "const forkGateOn = isForkSubagentEnabled() && assistantMessage !== undefined;",
-      "replace": "const forkGateOn = isForkSubagentEnabled();"
+      "replace": "const forkGateOn = isForkSubagentEnabled();",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "omitting subagent_type never forks",
       "find": "const effectiveType = subagent_type ?? (forkGateOn ? undefined : GENERAL_PURPOSE_AGENT.agentType);",
-      "replace": "const effectiveType = subagent_type ?? GENERAL_PURPOSE_AGENT.agentType;"
+      "replace": "const effectiveType = subagent_type ?? GENERAL_PURPOSE_AGENT.agentType;",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "a fork child may fork by query source",
       "find": "toolUseContext.options.querySource === `agent:builtin:${FORK_AGENT.agentType}` || ",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "a fork child may fork by its history",
       "find": " || isInForkChild(toolUseContext.messages)",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "the fork size gate never refuses",
       "find": "if (forkRefusal !== null) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "allowedAgentTypes stops narrowing the pick",
       "find": "allowedAgentTypes ? allAgents.filter(a => allowedAgentTypes.includes(a.agentType)) : allAgents",
-      "replace": "allAgents"
+      "replace": "allAgents",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "a denied type is reported as not found",
       "find": "if (agentExistsButDenied) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "the deny rule's source is dropped",
       "find": "from ${denyRule?.source ?? 'settings'}.",
-      "replace": "from settings."
+      "replace": "from settings.",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "readOnly no longer strips the write tools",
       "find": "selectedAgent = applyReadOnly(selectedAgent, readOnly, isForkPath);",
-      "replace": "selectedAgent = applyReadOnly(selectedAgent, false, isForkPath);"
+      "replace": "selectedAgent = applyReadOnly(selectedAgent, false, isForkPath);",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "an in-process teammate may pick a background agent",
       "find": "if (isInProcessTeammate() && teamName && selectedAgent.background === true) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "pending MCP servers are not waited for",
       "find": "if (hasPendingRequiredServers) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "a failed MCP server does not end the wait",
       "find": "if (hasFailedRequiredServer) break;",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "missing MCP servers are not refused",
       "find": "if (!hasRequiredMcpServers(selectedAgent, serversWithTools)) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "the agent's predefined color is not assigned",
@@ -150,277 +164,332 @@
     {
       "name": "a fork ignores the rendered parent prompt",
       "find": "forkParentSystemPrompt = toolUseContext.renderedSystemPrompt;",
-      "replace": "forkParentSystemPrompt = undefined;"
+      "replace": "forkParentSystemPrompt = undefined;",
+      "source": "src/tools/AgentTool/agentCallPrompt.ts"
     },
     {
       "name": "a fork does not clone the parent's turn",
       "find": "promptMessages = buildForkedMessages(prompt, assistantMessage);",
-      "replace": "promptMessages = [createUserMessage({ content: prompt })];"
+      "replace": "promptMessages = [createUserMessage({ content: prompt })];",
+      "source": "src/tools/AgentTool/agentCallPrompt.ts"
     },
     {
       "name": "a fork gets the worker pool",
       "find": "availableTools: isForkPath ? toolUseContext.options.tools : workerTools,",
-      "replace": "availableTools: workerTools,"
+      "replace": "availableTools: workerTools,",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a fork honors readOnly",
       "find": "readOnly: readOnly === true && !isForkPath,",
-      "replace": "readOnly: readOnly === true,"
+      "replace": "readOnly: readOnly === true,",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a fork honors effort",
       "find": "effort: isForkPath ? undefined : requestedEffort,",
-      "replace": "effort: requestedEffort,"
+      "replace": "effort: requestedEffort,",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a fork honors the model param",
       "find": "model: isForkPath ? undefined : model,",
-      "replace": "model: model,"
+      "replace": "model: model,",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "the parent's querySource is ignored",
       "find": "querySource: toolUseContext.options.querySource ?? ",
-      "replace": "querySource: "
+      "replace": "querySource: ",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "the in-process teammate guard on auto-background",
       "find": "  if (isInProcessTeammate()) return false;\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "the env var no longer forces auto-background",
       "find": "  if (isEnvTruthy(process.env.CLAUDIN_AUTO_BACKGROUND_TASKS)) return true;\n",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "the auto-background toggle is never read",
       "find": "return getGlobalConfig().autoBackgroundAgentsEnabled === true;",
-      "replace": "return false;"
+      "replace": "return false;",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "the toggle acts in a non-interactive session",
       "find": "!getIsNonInteractiveSession();",
-      "replace": "true;"
+      "replace": "true;",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "background: true in a definition is ignored",
       "find": "(run_in_background === true || selectedAgent.background === true || isCoordinator || autoBackgroundImplicit)",
-      "replace": "(run_in_background === true || isCoordinator || autoBackgroundImplicit)"
+      "replace": "(run_in_background === true || isCoordinator || autoBackgroundImplicit)",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "the 120 s timer is armed for every spawn",
       "find": "autoBackgroundMs: implicitBackgroundAllowed ? getAutoBackgroundMs() || undefined : undefined",
-      "replace": "autoBackgroundMs: getAutoBackgroundMs() || undefined"
+      "replace": "autoBackgroundMs: getAutoBackgroundMs() || undefined",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the auto-background timer changes length",
       "find": "    return 120_000;",
-      "replace": "    return 60_000;"
+      "replace": "    return 60_000;",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the worktree slug uses the whole agent id",
       "find": "const slug = `agent-${earlyAgentId.slice(0, 8)}`;",
-      "replace": "const slug = `agent-${earlyAgentId}`;"
+      "replace": "const slug = `agent-${earlyAgentId}`;",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "every worktree failure falls back to the cwd",
       "find": "if (message.includes('Cannot create agent worktree: not in a git repository')) {",
-      "replace": "if (true) {"
+      "replace": "if (true) {",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "an explicit isolation request falls back too",
-      "find": "          if (isolation === 'worktree') {",
-      "replace": "          if (false) {"
+      "find": "        if (isolation === 'worktree') {",
+      "replace": "        if (false) {",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a fork in a worktree gets the named-agent notice",
       "find": "? buildWorktreeNotice(getCwd(), worktreeInfo.worktreePath)",
-      "replace": "? buildAgentWorktreeNotice(worktreeInfo.worktreePath)"
+      "replace": "? buildAgentWorktreeNotice(worktreeInfo.worktreePath)",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a named agent in a worktree gets no notice",
       "find": ": buildAgentWorktreeNotice(worktreeInfo.worktreePath)",
-      "replace": ": ''"
+      "replace": ": ''",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a nested call drops its caller's plan slug",
       "find": "? getAgentPlanSlug(toolUseContext.agentId)",
-      "replace": "? undefined"
+      "replace": "? undefined",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "the main thread drops its plan's slug",
-      "find": "        ? getPlanSlug()",
-      "replace": "        ? undefined"
+      "find": "      ? getPlanSlug()",
+      "replace": "      ? undefined",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "an explicit cwd is ignored",
       "find": "const cwdOverridePath = cwd ?? worktreeInfo?.worktreePath;",
-      "replace": "const cwdOverridePath = worktreeInfo?.worktreePath;"
+      "replace": "const cwdOverridePath = worktreeInfo?.worktreePath;",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a hook-based worktree is checked for changes",
-      "find": "      if (hookBased) {",
-      "replace": "      if (false) {"
+      "find": "    if (hookBased) {",
+      "replace": "    if (false) {",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a worktree without a head commit is checked",
-      "find": "      if (headCommit) {",
-      "replace": "      if (true) {"
+      "find": "    if (headCommit) {",
+      "replace": "    if (true) {",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "an unchanged worktree is kept",
-      "find": "        if (!changed) {",
-      "replace": "        if (false) {"
+      "find": "      if (!changed) {",
+      "replace": "      if (false) {",
+      "source": "src/tools/AgentTool/agentRunPrep.ts"
     },
     {
       "name": "a background agent is not registered by name",
       "find": "if (name) registerAgentName(rootSetAppState, name, asyncAgentId);",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/asyncAgentCall.ts"
     },
     {
       "name": "a background launch reports no output file",
       "find": "outputFile: getTaskOutputPath(agentBackgroundTask.agentId),",
-      "replace": "outputFile: '',"
+      "replace": "outputFile: '',",
+      "source": "src/tools/AgentTool/asyncAgentCall.ts"
     },
     {
       "name": "an inline agent is not registered by name",
       "find": "if (name) registerAgentName(rootSetAppState, name, syncAgentId);",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the background hint threshold moves",
       "find": "const PROGRESS_THRESHOLD_MS = 2000;",
-      "replace": "const PROGRESS_THRESHOLD_MS = 600_000;"
+      "replace": "const PROGRESS_THRESHOLD_MS = 600_000;",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the background hint is never cleared",
-      "find": "            toolUseContext.setToolJSX(null);\n",
-      "replace": ""
+      "find": "        toolUseContext.setToolJSX(null);\n",
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the task progress is not kept live",
-      "find": "              updateAsyncAgentProgress(foregroundTaskId, getProgressUpdate(syncTracker), rootSetAppState);",
-      "replace": ""
+      "find": "          updateAsyncAgentProgress(foregroundTaskId, getProgressUpdate(syncTracker), rootSetAppState);",
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "no task_progress for the inline tool use",
       "find": "emitTaskProgress(syncTracker, foregroundTaskId, toolUseContext.toolUseId, description, agentStartTime, lastToolName);",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the child's shell progress is not forwarded",
       "find": "(message.data.type === 'bash_progress' || message.data.type === 'powershell_progress')",
-      "replace": "(message.data.type === 'powershell_progress')"
+      "replace": "(message.data.type === 'powershell_progress')",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the child's tool traffic is not forwarded",
       "find": "if (content.type !== 'tool_use' && content.type !== 'tool_result') {",
-      "replace": "if (true) {"
+      "replace": "if (true) {",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the child's output is not counted",
       "find": "if (contentLength > 0) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "progress summaries never start",
       "find": "if (summaryTaskId && wantsProgressSummary) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "foreground summarization is not stopped at the end",
-      "find": "          stopForegroundSummarization?.();\n\n          // Unregister",
-      "replace": "\n          // Unregister"
+      "find": "      stopForegroundSummarization?.();\n\n      // Unregister",
+      "replace": "\n      // Unregister",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "an AbortError is recovered from like any error",
-      "find": "            wasAborted = true;\n            throw error;",
-      "replace": "            wasAborted = true;"
+      "find": "        wasAborted = true;\n        throw error;",
+      "replace": "        wasAborted = true;",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "SDK consumers always hear completed",
       "find": "status: syncAgentError ? 'failed' : wasAborted ? 'stopped' : 'completed',",
-      "replace": "status: 'completed',"
+      "replace": "status: 'completed',",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "a backgrounded run also reports to SDK consumers",
-      "find": "            if (!wasBackgrounded) {\n              const progress",
-      "replace": "            if (true) {\n              const progress"
+      "find": "        if (!wasBackgrounded) {\n          const progress",
+      "replace": "        if (true) {\n          const progress",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "a synthetic last message under an abort is returned as a report",
       "find": "if (endedOnMarker && toolUseContext.abortController.signal.aborted) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "a synthetic last message aborts a run nobody aborted",
       "find": "endedOnMarker && toolUseContext.abortController.signal.aborted",
-      "replace": "endedOnMarker"
+      "replace": "endedOnMarker",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the synthetic marker is returned as the child's report",
-      "find": "          agentResult.content = [];\n",
-      "replace": ""
+      "find": "      agentResult.content = [];\n",
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "a caller with no parent turn crashes on its progress",
       "find": "assistantMessage?.message.id ?? syncAgentId",
-      "replace": "assistantMessage!.message.id"
+      "replace": "assistantMessage!.message.id",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "an allowedAgentTypes exclusion is reported as a deny rule",
       "find": "if (!denyRule && allowedAgentTypes) {",
-      "replace": "if (false) {"
+      "replace": "if (false) {",
+      "source": "src/tools/AgentTool/agentSelection.ts"
     },
     {
       "name": "a spent background signal spins the wait loop",
-      "find": "              raceResult = {\n                type: 'message' as const,\n                result: await nextMessagePromise\n              };\n",
-      "replace": "              continue;\n"
+      "find": "          raceResult = {\n            type: 'message' as const,\n            result: await nextMessagePromise\n          };\n",
+      "replace": "          continue;\n",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "an error after the child spoke is rethrown",
       "find": "if (!hasAssistantMessages) {",
-      "replace": "if (true) {"
+      "replace": "if (true) {",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "an error before the child spoke is swallowed",
-      "find": "            throw syncAgentError;\n",
-      "replace": ""
+      "find": "        throw syncAgentError;\n",
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "one-shot built-ins are summarized too",
       "find": "getGlobalConfig().summarizeSubagentResult === true && !ONE_SHOT_BUILTIN_AGENT_TYPES.has(selectedAgent.agentType)",
-      "replace": "getGlobalConfig().summarizeSubagentResult === true"
+      "replace": "getGlobalConfig().summarizeSubagentResult === true",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "an aborted parent still gets a summary",
       "find": "agentResult.content.length > 0 && !toolUseContext.abortController.signal.aborted",
-      "replace": "agentResult.content.length > 0"
+      "replace": "agentResult.content.length > 0",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the summary is dropped",
-      "find": "          if (summary) {",
-      "replace": "          if (false) {"
+      "find": "      if (summary) {",
+      "replace": "      if (false) {",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "the foreground round is not replayed into the background tracker",
       "find": "updateProgressFromMessage(tracker, existingMsg, resolveActivity2, toolUseContext.options.tools);",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "a backgrounded run never completes its task",
       "find": "completeAsyncAgent(agentResult, rootSetAppState);",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "a failed backgrounded run is not marked failed",
       "find": "failAsyncAgent(backgroundedTaskId, errMsg, rootSetAppState);",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     },
     {
       "name": "an aborted backgrounded run is not killed",
       "find": "killAsyncAgent(backgroundedTaskId, rootSetAppState);",
-      "replace": ""
+      "replace": "",
+      "source": "src/tools/AgentTool/syncAgentCall.tsx"
     }
   ]
 }
