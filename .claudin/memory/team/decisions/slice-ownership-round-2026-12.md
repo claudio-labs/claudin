@@ -14,6 +14,10 @@ clients, which no launcher ever started, were deleted, and the three live remote
 relocation, byte for byte. `moduleBoundaries.test.ts` gained a guard for each finding: no tool
 directory without a `*Tool.ts(x)`, no `utils`/`helpers`/`common`/`misc` file at a slice root, no
 nested `__tests__/` or `__test-helpers__/`, and the shared → slice import ceiling fell from 131 to 97.
+The review round before the PR also deleted the remote-mode flag nothing ever set
+(`getIsRemoteMode()` and its ~35 guards), the `/session` (`/remote`) command it gated, and the
+AppState fields only the deleted session client wrote (`remoteSessionUrl`,
+`remoteConnectionStatus`, `remoteBackgroundTaskCount`).
 
 **Why:** the boundary test only looked at the top of `src/`. An import-graph audit on 2026-12-14
 found 23 single-owner files in `shared/`, two bucket files, 20 suites outside the colocation
@@ -33,6 +37,8 @@ convention, and remote-session code bundled behind props nothing set.
   per-request `let`s; streaming's idle watchdog is reset by the root; Config's key handlers are
   `useCallback`s between keybinding hooks. Splitting any of them is a rewrite, not a move.
 - When a guard fails, move the file. The ceiling only goes down.
+- There is no remote mode any more: a feature for a remote viewer starts from scratch rather
+  than from a `getIsRemoteMode()` check.
 
 **Rejected:** a `src/remote/` slice (16 live remote files, 11 already in `teleport/`); a guard for
 "shared file with one owner" (it would refuse every new primitive that starts with one consumer;
