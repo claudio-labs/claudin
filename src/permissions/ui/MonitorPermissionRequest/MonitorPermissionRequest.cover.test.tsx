@@ -5,8 +5,9 @@
 // The suite pins, for both tools the dialog serves (Monitor, and WaitFor,
 // which shares it): the title and the `<label>(<source>)` line, with the label
 // taken from the tool's userFacingName and the source from monitorSource
-// (a command, `websocket <url>`, `mcp event <server>/<event>`); the
-// description under it; the rule explanation; the options — the "don't ask
+// (a command, `websocket <url>`, `mcp event <server>/<event>`), a WaitFor
+// setup joined ahead of its poll; the description under it; the rule
+// explanation; the options — the "don't ask
 // again" row only for a command source and only when rules are not
 // managed-only; what it saves (a Bash rule for the first two words of the
 // command, in local settings, or nothing for a blank command); what Yes, No,
@@ -88,7 +89,7 @@ type MonitorInput = {
   description: string
 }
 
-type WaitForInput = { command: string; until?: string; description: string }
+type WaitForInput = { command: string; setup?: string; until?: string; description: string }
 
 const DEV_SERVER: MonitorInput = { command: 'npm run dev -- --port 3000', description: 'dev server errors' }
 
@@ -295,6 +296,19 @@ describe('MonitorPermissionRequest — WaitFor shares the dialog', () => {
       const call = await waitForAllow(fake, dialog)
       expect(call.input).toBe(input)
       expect(call.updates).toEqual(bashRule('tmux capture-pane:*'))
+    })
+  })
+
+  test('a setup command shows ahead of the poll, joined the way the Bash rules judged them', async () => {
+    const input: WaitForInput = {
+      setup: "tmux send-keys -t s 'npm start' Enter",
+      command: 'tmux capture-pane -t s -p',
+      until: 'Ready',
+      description: 'the server is ready',
+    }
+    const fake = await confirmFor(input, { tool: WaitForTool })
+    await withMonitor(fake, async dialog => {
+      expect(lines(dialog.frame())).toContain("Wait(tmux send-keys -t s 'npm start' Enter && tmux capture-pane -t s -p)")
     })
   })
 })
