@@ -113,6 +113,7 @@ export type LiveEnv = {
 }
 
 const TITLE_FROM_HAIKU = 'Fake haiku title'
+const LOOPBACK_URL_RE = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])[:/]/
 
 /**
  * Registers the REPL mocks and the live-session isolation in the calling
@@ -135,7 +136,11 @@ export function useLiveReplEnv(): LiveEnv {
 
     savedFetch = globalThis.fetch
     globalThis.fetch = (async (input: string | URL | Request) => {
-      env.fetchCalls.push(String(input instanceof Request ? input.url : input))
+      const url = String(input instanceof Request ? input.url : input)
+      // An MCP client another file left reconnecting to its loopback test
+      // server can fetch while this trap is installed; only a call that
+      // would leave the machine can be the REPL's.
+      if (!LOOPBACK_URL_RE.test(url)) env.fetchCalls.push(url)
       throw new Error('network is not available in REPL live tests')
     }) as unknown as typeof globalThis.fetch
 
