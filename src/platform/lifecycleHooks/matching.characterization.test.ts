@@ -26,6 +26,13 @@ type Hooks = typeof import('src/platform/lifecycleHooks/hooks.js')
 let hooks: Hooks
 let snapshotConfig: Partial<Record<HookEvent, HookMatcher[]>> = {}
 
+// A plain copy of the real module, taken before the mock below, to put back in
+// afterAll: mock.module outlives the file, and left in place it hands every
+// later file this file's snapshotConfig instead of the hooks in settings, so
+// no settings hook runs for the rest of the run (changeDetector.cover's
+// ConfigChange hooks never ran in a full run).
+const realSnapshotModule = { ...(await import('src/platform/lifecycleHooks/hooksConfigSnapshot.js')) }
+
 beforeAll(async () => {
   mock.module('./hooksConfigSnapshot.js', () => ({
     getHooksConfigFromSnapshot: () => snapshotConfig,
@@ -39,6 +46,11 @@ beforeAll(async () => {
     resetHooksConfigSnapshot: () => {},
   }))
   hooks = await import(`src/platform/lifecycleHooks/hooks.js?matching-char=${Date.now()}`)
+})
+
+afterAll(() => {
+  mock.module('./hooksConfigSnapshot.js', () => realSnapshotModule)
+  mock.module('src/platform/lifecycleHooks/hooksConfigSnapshot.js', () => realSnapshotModule)
 })
 
 function cmdHook(command: string) {
@@ -413,11 +425,6 @@ describe('getMatchingHooks — an if condition on a Read, per file', () => {
     tools = [{ ...FileReadTool, inputSchema: inputSchema() }] as unknown as import(
       'src/tools/Tool.js'
     ).Tools
-  })
-
-  afterAll(() => {
-    // The snapshot mock outlives this file (testing.md): leave it empty.
-    snapshotConfig = {}
   })
 
   function readInput(toolInput: Record<string, unknown>): HookInput {
