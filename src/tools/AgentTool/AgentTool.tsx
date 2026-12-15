@@ -397,6 +397,11 @@ export const AgentTool = buildTool({
         const agentExistsButDenied = allAgents.find(agent => agent.agentType === effectiveType);
         if (agentExistsButDenied) {
           const denyRule = getDenyRuleForAgent(appState.toolPermissionContext, AGENT_TOOL_NAME, effectiveType);
+          // No rule names it, so the allowedAgentTypes restriction (this
+          // agent's own `Agent(x, y)` tool spec) is what left it out.
+          if (!denyRule && allowedAgentTypes) {
+            throw new Error(`Agent type '${effectiveType}' is not in this agent's allowed agent types (${AGENT_TOOL_NAME}(${allowedAgentTypes.join(', ')})). Available agents: ${agents.map(a => a.agentType).join(', ')}`);
+          }
           throw new Error(`Agent type '${effectiveType}' has been denied by permission rule '${AGENT_TOOL_NAME}(${effectiveType})' from ${denyRule?.source ?? 'settings'}.`);
         }
         throw new Error(`Agent type '${effectiveType}' not found. Available agents: ${agents.map(a => a.agentType).join(', ')}`);
@@ -793,6 +798,9 @@ export const AgentTool = buildTool({
     } else {
       // Create an explicit agentId for sync agents
       const syncAgentId = asAgentId(earlyAgentId);
+      // Progress is keyed by the parent's turn. A programmatic caller may omit
+      // it (see the fork fallback above), so then it is keyed by the agent.
+      const progressToolUseID = `agent_${assistantMessage?.message.id ?? syncAgentId}`;
 
       // Set up agent context for sync execution (for analytics attribution)
       const syncAgentContext = {
@@ -819,7 +827,7 @@ export const AgentTool = buildTool({
           const normalizedFirstMessage = normalizedPromptMessages.find((m): m is NormalizedUserMessage => m.type === 'user');
           if (normalizedFirstMessage && normalizedFirstMessage.type === 'user' && onProgress) {
             onProgress({
-              toolUseID: `agent_${assistantMessage.message.id}`,
+              toolUseID: progressToolUseID,
               data: {
                 message: normalizedFirstMessage,
                 type: 'agent_progress',
@@ -932,7 +940,7 @@ export const AgentTool = buildTool({
             // Race between next message and background signal
             // If background tasks are disabled, just await the next message directly
             const nextMessagePromise = agentIterator.next();
-            const raceResult = backgroundPromise ? await Promise.race([nextMessagePromise.then(r => ({
+            let raceResult = backgroundPromise ? await Promise.race([nextMessagePromise.then(r => ({
               type: 'message' as const,
               result: r
             })), backgroundPromise]) : {
@@ -1096,8 +1104,16 @@ export const AgentTool = buildTool({
 
             // Process the message from the race result
             if (raceResult.type !== 'message') {
-              // This shouldn't happen - background case handled above
-              continue;
+              // The signal fired for a task the parent does not hold as
+              // backgrounded: the auto-background timer resolves it even for
+              // a task killed and evicted meanwhile. Resolved, it wins every
+              // race from now on, so take the message already asked for
+              // rather than asking again — `continue` spun this loop on
+              // microtasks and dropped that message.
+              raceResult = {
+                type: 'message' as const,
+                result: await nextMessagePromise
+              };
             }
             const {
               result
@@ -1152,7 +1168,7 @@ export const AgentTool = buildTool({
                 // Forward progress updates
                 if (onProgress) {
                   onProgress({
-                    toolUseID: `agent_${assistantMessage.message.id}`,
+                    toolUseID: progressToolUseID,
                     data: {
                       message: m,
                       type: 'agent_progress',
@@ -1236,10 +1252,13 @@ export const AgentTool = buildTool({
           }
         }
 
-        // Re-throw abort errors
-        // TODO: Find a cleaner way to express this
+        // A synthetic last message is an interruption marker only under an
+        // abort. Otherwise (e.g. "No response requested." after a silently
+        // handled rate limit) the run completed with nothing to report, as
+        // the SDK task_notification above already said.
         const lastMessage = agentMessages.findLast(_ => _.type !== 'system' && _.type !== 'progress');
-        if (lastMessage && isSyntheticMessage(lastMessage)) {
+        const endedOnMarker = lastMessage !== undefined && isSyntheticMessage(lastMessage);
+        if (endedOnMarker && toolUseContext.abortController.signal.aborted) {
           throw new AbortError();
         }
 
@@ -1259,6 +1278,10 @@ export const AgentTool = buildTool({
           logForDebugging(`Sync agent recovering from error with ${agentMessages.length} messages`);
         }
         const agentResult = finalizeAgentTool(agentMessages, syncAgentId, metadata);
+        // The marker is not the child's report (see above).
+        if (endedOnMarker && lastMessage?.type === 'assistant') {
+          agentResult.content = [];
+        }
         // Opt-in result summarization (see wantsResultSummary above). Lossy —
         // any failure/abort/empty result falls back to the raw content.
         if (wantsResultSummary && resultSummaryCacheSafeParams && agentResult.content.length > 0 && !toolUseContext.abortController.signal.aborted) {

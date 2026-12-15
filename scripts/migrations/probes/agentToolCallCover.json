@@ -348,9 +348,34 @@
       "replace": "            if (true) {\n              const progress"
     },
     {
-      "name": "a synthetic last message is returned as a report",
-      "find": "if (lastMessage && isSyntheticMessage(lastMessage)) {",
+      "name": "a synthetic last message under an abort is returned as a report",
+      "find": "if (endedOnMarker && toolUseContext.abortController.signal.aborted) {",
       "replace": "if (false) {"
+    },
+    {
+      "name": "a synthetic last message aborts a run nobody aborted",
+      "find": "endedOnMarker && toolUseContext.abortController.signal.aborted",
+      "replace": "endedOnMarker"
+    },
+    {
+      "name": "the synthetic marker is returned as the child's report",
+      "find": "          agentResult.content = [];\n",
+      "replace": ""
+    },
+    {
+      "name": "a caller with no parent turn crashes on its progress",
+      "find": "assistantMessage?.message.id ?? syncAgentId",
+      "replace": "assistantMessage!.message.id"
+    },
+    {
+      "name": "an allowedAgentTypes exclusion is reported as a deny rule",
+      "find": "if (!denyRule && allowedAgentTypes) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "a spent background signal spins the wait loop",
+      "find": "              raceResult = {\n                type: 'message' as const,\n                result: await nextMessagePromise\n              };\n",
+      "replace": "              continue;\n"
     },
     {
       "name": "an error after the child spoke is rethrown",
