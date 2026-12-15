@@ -1,0 +1,53 @@
+{
+  "test": [
+    "src/providers/shims/openaiShim/chatUrl.test.ts"
+  ],
+  "source": "src/providers/shims/openaiShim/chatUrl.ts",
+  "probes": [
+    {
+      "name": "the Azure arm is skipped",
+      "find": "  if (isAzure) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "the env api-version is ignored",
+      "find": "process.env.AZURE_OPENAI_API_VERSION ?? '2024-12-01-preview'",
+      "replace": "'2024-12-01-preview'"
+    },
+    {
+      "name": "another default api-version",
+      "find": "?? '2024-12-01-preview'",
+      "replace": "?? '2024-10-21'"
+    },
+    {
+      "name": "the deployment ignores the resolved model",
+      "find": "request.resolvedModel ?? profileForKey?.model ?? 'gpt-4o'",
+      "replace": "profileForKey?.model ?? 'gpt-4o'"
+    },
+    {
+      "name": "the deployment ignores the profile model",
+      "find": "?? profileForKey?.model ?? 'gpt-4o'",
+      "replace": "?? 'gpt-4o'"
+    },
+    {
+      "name": "a base URL naming a deployment is rebuilt",
+      "find": "if (/\\/deployments\\//i.test(baseUrl)) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "the deployments match is case-sensitive",
+      "find": "/\\/deployments\\//i.test",
+      "replace": "/\\/deployments\\//.test"
+    },
+    {
+      "name": "trailing slashes stay on a deployment URL",
+      "find": "const normalizedBase = baseUrl.replace(/\\/+$/, '')",
+      "replace": "const normalizedBase = baseUrl"
+    },
+    {
+      "name": "a trailing /v1 is kept",
+      "find": "      .replace(/\\/(openai\\/)?v1\\/?$/, '')\n",
+      "replace": ""
+    }
+  ]
+}
