@@ -1,7 +1,7 @@
 /**
- * Pure helpers for the /explorer create/rename actions. Framework-free (no
- * React/Ink) so they're unit-testable under `bun test` — ExplorerDialog.tsx
- * itself reaches ../ink.js and can't be imported in tests.
+ * Pure helpers for the /explorer create/rename actions and its pane keys.
+ * Framework-free (no React/Ink) so they're unit-testable under `bun test` —
+ * ExplorerDialog.tsx itself reaches ../ink.js and can't be imported in tests.
  */
 
 import { dirname, relative, resolve, sep } from 'path'
@@ -47,4 +47,28 @@ export function resolveNewFilePath(root: string, raw: string): ResolvedNewPath {
     return { ok: false, message: 'Path escapes project root' }
   }
   return { ok: true, relPath: relative(root, fullPath), fullPath }
+}
+
+/**
+ * ctrl+x then ← or → stands for ctrl+← / ctrl+→, the keys that move between
+ * the tree and the editor: macOS keeps ctrl+arrows for switching Spaces, so
+ * the terminal never sends them there. Returns the key to handle (the arrow
+ * with ctrl set when it completes the chord), or null for a keystroke the
+ * chord used up: the ctrl+x itself, or a key after it other than ← or →,
+ * which cancels it.
+ */
+export function readPaneChord<K extends { ctrl: boolean; leftArrow: boolean; rightArrow: boolean }>(
+  pending: { current: boolean },
+  input: string,
+  key: K,
+): K | null {
+  if (pending.current) {
+    pending.current = false
+    return key.leftArrow || key.rightArrow ? { ...key, ctrl: true } : null
+  }
+  if (key.ctrl && input === 'x') {
+    pending.current = true
+    return null
+  }
+  return key
 }

@@ -93,6 +93,10 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       // closes the reviewer, so overloading it to mean "focus" as well would
       // have one key doing two jobs.
       'ctrl+right': 'chat:focusPanel',
+      // macOS keeps ctrl+arrows for Spaces and Mission Control, so the terminal
+      // never sends them there. Every pane-focus key has a ctrl+x chord beside
+      // it, and the hints name the chord on macOS (focusKeyHint.ts).
+      'ctrl+x right': 'chat:focusPanel',
       // Image paste shortcut (platform-specific key defined above)
       [IMAGE_PASTE_KEY]: 'chat:imagePaste',
       ...(feature('MESSAGE_ACTIONS')
@@ -336,12 +340,16 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       // Side panel only: step back OUT to the chat prompt on the left, the
       // mirror of the ctrl+right that stepped in.
       'ctrl+left': 'diff:focusPrompt',
+      // The ctrl+x chords stand in for the ctrl+arrows on macOS (see Chat).
+      'ctrl+x left': 'diff:focusPrompt',
       // The Local sections are stacked, so focus moves vertically too. Plain
       // ↑/↓ are taken — they move the diff cursor, which is how a selection is
       // extended — hence the modifier. (`ctrl+up`/`ctrl+down` are otherwise
       // only bound under MessageSelector, a context that is never active here.)
       'ctrl+up': 'diff:focusSectionUp',
       'ctrl+down': 'diff:focusSectionDown',
+      'ctrl+x up': 'diff:focusSectionUp',
+      'ctrl+x down': 'diff:focusSectionDown',
       // Start / clear a visual line selection in the diff pane.
       v: 'diff:select',
       // Revert the working-tree hunk under the diff cursor (asks first).

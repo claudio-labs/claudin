@@ -19,7 +19,7 @@ describe('DiffDialog hunk revert wiring', () => {
 
   test('x asks about the hunk under the diff cursor; in the list or with a selection open it says why not', () => {
     expect(source).toContain(
-      "      'diff:revertHunk': () => {\n        if (activeTab !== 'local') return false\n        if (focus !== 'content') {\n          setRevertNotice('x reverts a hunk in the diff: ctrl+↓ to move into it')\n          return\n        }\n        if (visualAnchor !== null) {\n          setRevertNotice('close the selection (v) before reverting a hunk')\n          return\n        }\n        void askToRevertHunk()\n      },",
+      "      'diff:revertHunk': () => {\n        if (activeTab !== 'local') return false\n        if (focus !== 'content') {\n          setRevertNotice(`x reverts a hunk in the diff: ${focusKeyHint('↓')} to move into it`)\n          return\n        }\n        if (visualAnchor !== null) {\n          setRevertNotice('close the selection (v) before reverting a hunk')\n          return\n        }\n        void askToRevertHunk()\n      },",
     )
     expect(source).toContain('      hunkAtRow(segments, diffRows, cursorRowClamped),\n')
     expect(source).toContain('    const intent = planHunkRevert(\n      currentSource.type,\n')

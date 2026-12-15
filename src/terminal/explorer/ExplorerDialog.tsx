@@ -19,6 +19,7 @@ import { getCwd } from 'src/shared/fs/cwd.js'
 import { writeFileSyncAndFlush, writeTextContent } from 'src/shared/fs/file.js'
 import { readFileSyncWithMetadata } from 'src/shared/fs/fileRead.js'
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js'
+import { focusKeyHint } from 'src/terminal/keybindings/focusKeyHint.js'
 import { logError } from 'src/shared/log.js'
 import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import type { Color } from 'src/terminal/ink/styles.js'
@@ -58,7 +59,7 @@ import {
   wordForward,
   yankLine,
 } from 'src/terminal/explorer/editorState.js'
-import { createPrefill, resolveNewFilePath } from 'src/terminal/explorer/explorerActions.js'
+import { createPrefill, readPaneChord, resolveNewFilePath } from 'src/terminal/explorer/explorerActions.js'
 import { FilePane } from 'src/terminal/explorer/FilePane.js'
 import { buildFileIndex, FuzzyOverlay } from 'src/terminal/explorer/fuzzyFinder.js'
 import {
@@ -180,6 +181,8 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   } | null>(null)
   // Pending first key of a two-stroke chord (g for gg, d for dd, y for yy).
   const pendingOpRef = useRef<string | null>(null)
+  // A ctrl+x waiting for the ← or → that makes it a pane key (readPaneChord).
+  const paneChordRef = useRef(false)
 
   // ── data ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -775,7 +778,13 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
   }
 
   useInput((input, key) => {
-    const k = key as KeyState
+    let k: KeyState | null = key as KeyState
+    // The tree and the editor also read ctrl+x then ←/→ as ctrl+←/→, for
+    // macOS; the overlays over them leave ctrl+x alone.
+    if (!prompt && !confirmDelete && !fuzzy) {
+      k = readPaneChord(paneChordRef, input, k)
+      if (!k) return
+    }
     if (prompt) handlePromptKey(input, k)
     else if (confirmDelete) handleConfirmDeleteKey(input)
     else if (fuzzy) handleFuzzyKey(input, k)
@@ -830,9 +839,9 @@ export function ExplorerDialog({ onDone, context }: Props): React.ReactNode {
     if (editor?.message) return editor.message
     if (treeMessage) return treeMessage
     if (focus === 'editor')
-      return 'NORMAL · i insert · ^d/^u page · / find · @ chat · :w save · :q quit · ^←/esc tree'
+      return `NORMAL · i insert · ^d/^u page · / find · @ chat · :w save · :q quit · ${focusKeyHint('←', true)}/esc tree`
     return `j/k move · ^d/^u page · l/enter open${
-      open ? ' · ^→ editor' : ''
+      open ? ` · ${focusKeyHint('→', true)} editor` : ''
     } · a new · d del · r ren · / find · @ chat · q close`
   })()
 
