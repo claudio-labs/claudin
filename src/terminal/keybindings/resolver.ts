@@ -1,6 +1,6 @@
 import type { Key } from 'src/terminal/ink.js'
 import { getKeyName } from 'src/terminal/keybindings/match.js'
-import { chordToString } from 'src/terminal/keybindings/parser.js'
+import { chordToDisplayString, chordToString } from 'src/terminal/keybindings/parser.js'
 import type {
   KeybindingContextName,
   ParsedBinding,
@@ -27,7 +27,7 @@ export function getBindingDisplayText(
   const binding = bindings.findLast(
     b => b.action === action && b.context === context,
   )
-  return binding ? chordToString(binding.chord) : undefined
+  return binding ? chordToDisplayString(binding.chord) : undefined
 }
 
 /**

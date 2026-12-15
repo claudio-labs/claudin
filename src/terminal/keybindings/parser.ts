@@ -1,3 +1,4 @@
+import { getPlatform } from 'src/shared/proc/platform.js'
 import type {
   Chord,
   KeybindingBlock,
@@ -142,6 +143,28 @@ function keyToDisplayName(key: string): string {
  */
 export function chordToString(chord: Chord): string {
   return chord.map(keystrokeToString).join(' ')
+}
+
+/** keystrokeToString with the Option modifier named as a Mac keyboard names it. */
+function keystrokeToMacString(ks: ParsedKeystroke): string {
+  const parts: string[] = []
+  if (ks.ctrl) parts.push('ctrl')
+  if (ks.alt || ks.meta) parts.push('option')
+  if (ks.shift) parts.push('shift')
+  if (ks.super) parts.push('cmd')
+  parts.push(keyToDisplayName(ks.key))
+  return parts.join('+')
+}
+
+/**
+ * chordToString as a hint shows it. On macOS the alt/meta modifier is called
+ * option: no key on a Mac keyboard says alt or meta, and Option is the key
+ * those bindings mean.
+ */
+export function chordToDisplayString(chord: Chord): string {
+  return getPlatform() === 'macos'
+    ? chord.map(keystrokeToMacString).join(' ')
+    : chordToString(chord)
 }
 
 /**
