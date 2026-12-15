@@ -1,0 +1,556 @@
+{
+  "test": [
+    "src/platform/settings/changeDetector.cover.test.ts",
+    "src/agent/hooks/useRateLimitResume.cover.test.tsx",
+    "src/permissions/bypassPermissionsKillswitch.cover.test.tsx"
+  ],
+  "source": "src/platform/settings/changeDetector.ts",
+  "probes": [
+    {
+      "name": "watcher: a settings path that is a directory counts as a file",
+      "find": "      if (stats.isFile()) {\n        dirsWithExistingFiles.add(dir)",
+      "replace": "      if (true) {\n        dirsWithExistingFiles.add(dir)"
+    },
+    {
+      "name": "watcher: a directory is watched before any settings file exists in it",
+      "find": "    } catch {\n      // File doesn't exist, that's fine\n    }",
+      "replace": "    } catch {\n      dirsWithExistingFiles.add(dir)\n    }"
+    },
+    {
+      "name": "watcher: flag settings are watched",
+      "find": "    if (source === 'flagSettings') {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "watcher: the drop-in directory is not watched",
+      "find": "      dirsWithExistingFiles.add(managedDropIn)",
+      "replace": "      void managedDropIn"
+    },
+    {
+      "name": "watcher: a watcher is started with nothing to watch",
+      "find": "  if (dirs.length === 0) return\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: only the settings files that existed at start pass the filter",
+      "find": "        settingsFiles.add(file)",
+      "replace": "        if (require('fs').existsSync(file)) settingsFiles.add(file)"
+    },
+    {
+      "name": "watcher: special files pass the filter",
+      "find": "      if (stats && !stats.isFile() && !stats.isDirectory()) return true",
+      "replace": "      if (false) return true"
+    },
+    {
+      "name": "watcher: paths under .git pass the filter",
+      "find": "      if (path.split(platformPath.sep).some(dir => dir === '.git')) return true",
+      "replace": "      if (false) return true"
+    },
+    {
+      "name": "watcher: directories are filtered out",
+      "find": "      if (!stats || stats.isDirectory()) return false",
+      "replace": "      if (!stats) return false"
+    },
+    {
+      "name": "watcher: paths not stat’ed yet are filtered out",
+      "find": "      if (!stats || stats.isDirectory()) return false",
+      "replace": "      if (stats?.isDirectory()) return false"
+    },
+    {
+      "name": "watcher: paths are compared without normalizing",
+      "find": "      const normalized = platformPath.normalize(path)",
+      "replace": "      const normalized = path"
+    },
+    {
+      "name": "watcher: every file of a watched dir passes the filter",
+      "find": "      return true\n    },\n    // Additional options for stability",
+      "replace": "      return false\n    },\n    // Additional options for stability"
+    },
+    {
+      "name": "watcher: any file in the drop-in dir passes the filter",
+      "find": "        normalized.endsWith('.json')",
+      "replace": "        true"
+    },
+    {
+      "name": "watcher: a sibling dir sharing the drop-in prefix passes the filter",
+      "find": "        normalized.startsWith(dropInDir + platformPath.sep) &&",
+      "replace": "        normalized.startsWith(dropInDir) &&"
+    },
+    {
+      "name": "watcher: subdirectories are watched",
+      "find": "    depth: 0, // Only watch immediate children, not subdirectories",
+      "replace": "    depth: 1,"
+    },
+    {
+      "name": "watcher: the watcher keeps the process alive",
+      "find": "    persistent: false,",
+      "replace": "    persistent: true,"
+    },
+    {
+      "name": "watcher: files present at start are reported",
+      "find": "    ignoreInitial: true,",
+      "replace": "    ignoreInitial: false,"
+    },
+    {
+      "name": "watcher: permission errors are not ignored",
+      "find": "    ignorePermissionErrors: true,",
+      "replace": "    ignorePermissionErrors: false,"
+    },
+    {
+      "name": "watcher: it polls instead of using native events",
+      "find": "    usePolling: false, // Use native file system events",
+      "replace": "    usePolling: true,"
+    },
+    {
+      "name": "watcher: atomic writes are not coalesced",
+      "find": "    atomic: true, // Handle atomic writes better",
+      "replace": "    atomic: false,"
+    },
+    {
+      "name": "watcher: the stability override is ignored",
+      "find": "        testOverrides?.stabilityThreshold ?? FILE_STABILITY_THRESHOLD_MS,",
+      "replace": "        FILE_STABILITY_THRESHOLD_MS,"
+    },
+    {
+      "name": "watcher: the default write stability is 2 s",
+      "find": "const FILE_STABILITY_THRESHOLD_MS = 1000",
+      "replace": "const FILE_STABILITY_THRESHOLD_MS = 2000"
+    },
+    {
+      "name": "watcher: the default deletion grace drops its 200 ms margin",
+      "find": "  FILE_STABILITY_THRESHOLD_MS + FILE_STABILITY_POLL_INTERVAL_MS + 200",
+      "replace": "  FILE_STABILITY_THRESHOLD_MS + FILE_STABILITY_POLL_INTERVAL_MS"
+    },
+    {
+      "name": "watcher: the MDM poll runs hourly",
+      "find": "const MDM_POLL_INTERVAL_MS = 30 * 60 * 1000",
+      "replace": "const MDM_POLL_INTERVAL_MS = 60 * 60 * 1000"
+    },
+    {
+      "name": "watcher: an internal-write mark counts for seven seconds",
+      "find": "const INTERNAL_WRITE_WINDOW_MS = 5000",
+      "replace": "const INTERNAL_WRITE_WINDOW_MS = 7000"
+    },
+    {
+      "name": "watcher: unlink is not listened to",
+      "find": "  watcher.on('unlink', handleDelete)\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: add is not listened to",
+      "find": "  watcher.on('add', handleAdd)\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: initialize runs again",
+      "find": "  if (initialized || disposed) return",
+      "replace": "  if (disposed) return"
+    },
+    {
+      "name": "watcher: dispose is not registered for shutdown",
+      "find": "  registerCleanup(dispose)\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: the MDM poll never starts",
+      "find": "  startMdmPoll()\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: a change to a path that is not a settings file is handled",
+      "find": "function handleChange(path: string): void {\n  const source = getSourceForPath(path)\n  if (!source) return",
+      "replace": "function handleChange(path: string): void {\n  const source = getSourceForPath(path)\n  if (false) return"
+    },
+    {
+      "name": "watcher: the process’s own writes are reported",
+      "find": "  if (consumeInternalWrite(path, INTERNAL_WRITE_WINDOW_MS)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "watcher: a blocking hook does not stop a change",
+      "find": "    if (hasBlockingResult(results)) {\n      logForDebugging(`ConfigChange hook blocked change to ${path}`)",
+      "replace": "    if (false) {\n      logForDebugging(`ConfigChange hook blocked change to ${path}`)"
+    },
+    {
+      "name": "watcher: user settings are named project_settings to the hooks",
+      "find": "      return 'user_settings'",
+      "replace": "      return 'project_settings'"
+    },
+    {
+      "name": "watcher: project settings are named local_settings to the hooks",
+      "find": "      return 'project_settings'",
+      "replace": "      return 'local_settings'"
+    },
+    {
+      "name": "watcher: local settings are named project_settings to the hooks",
+      "find": "      return 'local_settings'",
+      "replace": "      return 'project_settings'"
+    },
+    {
+      "name": "watcher: policy settings are named user_settings to the hooks",
+      "find": "      return 'policy_settings'",
+      "replace": "      return 'user_settings'"
+    },
+    {
+      "name": "watcher: drop-in files have no source",
+      "find": "  if (normalizedPath.startsWith(dropInDir + platformPath.sep)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "watcher: subscribers run before the settings cache is reset",
+      "find": "  resetSettingsCache()\n  settingsChanged.emit(source)",
+      "replace": "  settingsChanged.emit(source)\n  resetSettingsCache()"
+    },
+    {
+      "name": "watcher: notifyChange reports another source",
+      "find": "  logForDebugging(`Programmatic settings change notification for ${source}`)\n  fanOut(source)",
+      "replace": "  logForDebugging(`Programmatic settings change notification for ${source}`)\n  fanOut('userSettings')"
+    },
+    {
+      "name": "watcher: a deletion of a path that is not a settings file is handled",
+      "find": "function handleDelete(path: string): void {\n  const source = getSourceForPath(path)\n  if (!source) return",
+      "replace": "function handleDelete(path: string): void {\n  const source = getSourceForPath(path)\n  if (false) return"
+    },
+    {
+      "name": "watcher: a second unlink arms a second timer",
+      "find": "  if (pendingDeletions.has(path)) return\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: a pending deletion is not tracked",
+      "find": "  pendingDeletions.set(path, timer)\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: the grace override is ignored",
+      "find": "    testOverrides?.deletionGrace ?? DELETION_GRACE_MS,",
+      "replace": "    DELETION_GRACE_MS,"
+    },
+    {
+      "name": "watcher: a blocking hook does not stop a deletion",
+      "find": "        if (hasBlockingResult(results)) {\n          logForDebugging(`ConfigChange hook blocked deletion of ${p}`)",
+      "replace": "        if (false) {\n          logForDebugging(`ConfigChange hook blocked deletion of ${p}`)"
+    },
+    {
+      "name": "watcher: a change does not cancel a pending deletion",
+      "find": "    clearTimeout(pendingTimer)\n    pendingDeletions.delete(path)\n    logForDebugging(\n      `Cancelled pending deletion of ${path} — file was recreated`,",
+      "replace": "    pendingDeletions.delete(path)\n    logForDebugging(\n      `Cancelled pending deletion of ${path} — file was recreated`,"
+    },
+    {
+      "name": "watcher: a re-add does not cancel a pending deletion",
+      "find": "    clearTimeout(pendingTimer)\n    pendingDeletions.delete(path)\n    logForDebugging(`Cancelled pending deletion of ${path} — file was re-added`)",
+      "replace": "    pendingDeletions.delete(path)\n    logForDebugging(`Cancelled pending deletion of ${path} — file was re-added`)"
+    },
+    {
+      "name": "watcher: the initial MDM snapshot ignores the cached settings",
+      "find": "    mdm: initial.settings,",
+      "replace": "    mdm: {},"
+    },
+    {
+      "name": "watcher: every poll reports",
+      "find": "        if (currentSnapshot !== lastMdmSnapshot) {",
+      "replace": "        if (true) {"
+    },
+    {
+      "name": "watcher: the snapshot is not advanced after a report",
+      "find": "          lastMdmSnapshot = currentSnapshot\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: the MDM cache is not updated",
+      "find": "          setMdmSettingsCache(current, currentHkcu)\n",
+      "replace": ""
+    },
+    {
+      "name": "watcher: an MDM change reports userSettings",
+      "find": "          fanOut('policySettings')",
+      "replace": "          fanOut('userSettings')"
+    },
+    {
+      "name": "watcher: the HKCU half is left out of the comparison",
+      "find": "          hkcu: currentHkcu.settings,",
+      "replace": "          hkcu: initialHkcu.settings,"
+    },
+    {
+      "name": "watcher: a failed refresh escapes the poll",
+      "find": "        logForDebugging(`MDM poll error: ${errorMessage(error)}`)",
+      "replace": "        throw error"
+    },
+    {
+      "name": "watcher: the poll interval override is ignored",
+      "find": "  }, testOverrides?.mdmPollInterval ?? MDM_POLL_INTERVAL_MS)",
+      "replace": "  }, MDM_POLL_INTERVAL_MS)"
+    },
+    {
+      "name": "watcher: resetForTesting keeps the MDM poll running",
+      "find": "}): Promise<void> {\n  if (mdmPollTimer) {\n    clearInterval(mdmPollTimer)",
+      "replace": "}): Promise<void> {\n  if (mdmPollTimer) {\n    void 0"
+    },
+    {
+      "name": "watcher: resetForTesting keeps pending deletions armed",
+      "find": "  for (const timer of pendingDeletions.values()) clearTimeout(timer)\n  pendingDeletions.clear()\n  lastMdmSnapshot = null\n  initialized = false",
+      "replace": "  pendingDeletions.clear()\n  lastMdmSnapshot = null\n  initialized = false"
+    },
+    {
+      "name": "watcher: resetForTesting leaves the module initialized",
+      "find": "  initialized = false\n  disposed = false\n",
+      "replace": "  disposed = false\n"
+    },
+    {
+      "name": "watcher: resetForTesting leaves the watcher open",
+      "find": "  return w ? w.close() : Promise.resolve()\n}\n\nexport const settingsChangeDetector",
+      "replace": "  return Promise.resolve()\n}\n\nexport const settingsChangeDetector"
+    },
+    {
+      "name": "watcher: resetForTesting drops the subscribers",
+      "find": "  testOverrides = overrides ?? null\n",
+      "replace": "  testOverrides = overrides ?? null\n  settingsChanged.clear()\n"
+    },
+    {
+      "name": "rate limit: a non-interactive session announces the limit",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "  // limit later in the session announces again, and a re-render does not.\n  useEffect(() => {\n    if (getIsNonInteractiveSession()",
+      "replace": "  // limit later in the session announces again, and a re-render does not.\n  useEffect(() => {\n    if (false"
+    },
+    {
+      "name": "rate limit: a non-interactive session waits the limit out",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "  // Wait out the reset, then wait for a quiet moment.\n  useEffect(() => {\n    if (getIsNonInteractiveSession()",
+      "replace": "  // Wait out the reset, then wait for a quiet moment.\n  useEffect(() => {\n    if (false"
+    },
+    {
+      "name": "rate limit: a cleared limit does not forget what was announced",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      announcedRef.current = null\n",
+      "replace": ""
+    },
+    {
+      "name": "rate limit: the same record is announced again",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    if (announcedRef.current === limit.observedAtMs) return",
+      "replace": "    if (false) return"
+    },
+    {
+      "name": "rate limit: a new limit keeps an earlier cancel",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    cancelledRef.current = false\n    // A limit recorded while",
+      "replace": "    // A limit recorded while"
+    },
+    {
+      "name": "rate limit: a new limit leaves the open window running",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    // sends the request straight into a live limit.\n    setIsResumePending(false)\n",
+      "replace": "    // sends the request straight into a live limit.\n"
+    },
+    {
+      "name": "rate limit: the limit toast takes the resume key",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      key: LIMIT_NOTIFICATION_KEY,",
+      "replace": "      key: RESUME_NOTIFICATION_KEY,"
+    },
+    {
+      "name": "rate limit: the limit toast shows only the provider",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      text: describeLimit(limit, Date.now()),",
+      "replace": "      text: limit.providerLabel,"
+    },
+    {
+      "name": "rate limit: the limit toast is medium priority",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      priority: 'high',",
+      "replace": "      priority: 'medium',"
+    },
+    {
+      "name": "rate limit: a cancelled limit is waited out again",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    if (cancelledRef.current) return\n    if (resumeCountRef.current",
+      "replace": "    if (resumeCountRef.current"
+    },
+    {
+      "name": "rate limit: resumes never stop",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    if (resumeCountRef.current >= MAX_AUTO_RESUMES) return",
+      "replace": "    if (false) return"
+    },
+    {
+      "name": "rate limit: a limit with no reset or beyond the horizon is waited out",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    if (!canArmResume(resetsAtMs, Date.now())) return",
+      "replace": "    if (false) return"
+    },
+    {
+      "name": "rate limit: a busy session resumes anyway",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      if (!isIdle()) {\n        timer = setTimeout(check, IDLE_RECHECK_MS)",
+      "replace": "      if (false) {\n        timer = setTimeout(check, IDLE_RECHECK_MS)"
+    },
+    {
+      "name": "rate limit: the busy re-check runs every second",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "        timer = setTimeout(check, IDLE_RECHECK_MS)",
+      "replace": "        timer = setTimeout(check, 1_000)"
+    },
+    {
+      "name": "rate limit: the wait ignores the reset time",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    timer = setTimeout(check, resumeDelayMs(resetsAtMs, Date.now()))",
+      "replace": "    timer = setTimeout(check, 1_000)"
+    },
+    {
+      "name": "rate limit: the wait outlives an unmount",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    return () => clearTimeout(timer)\n  }, [limit, isIdle])",
+      "replace": "    return () => {}\n  }, [limit, isIdle])"
+    },
+    {
+      "name": "rate limit: a query in flight does not count as busy",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "        isLoading: isLoadingRef.current,",
+      "replace": "        isLoading: false,"
+    },
+    {
+      "name": "rate limit: isLoading is read as it was at mount",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "  isLoadingRef.current = isLoading\n",
+      "replace": ""
+    },
+    {
+      "name": "rate limit: a draft does not count as busy",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "        draft: inputValueRef.current ?? '',",
+      "replace": "        draft: '',"
+    },
+    {
+      "name": "rate limit: a queued command does not count as busy",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "        queueLength: getCommandQueueLength(),",
+      "replace": "        queueLength: 0,"
+    },
+    {
+      "name": "rate limit: the window toast does not mention Esc",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      text: 'Limit reset · resuming… (esc to cancel)',",
+      "replace": "      text: 'Limit reset · resuming…',"
+    },
+    {
+      "name": "rate limit: the window toast queues behind the limit toast",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      priority: 'immediate',",
+      "replace": "      priority: 'high',"
+    },
+    {
+      "name": "rate limit: the window toast keeps the default timeout",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      timeoutMs: RESUME_GRACE_MS,\n",
+      "replace": ""
+    },
+    {
+      "name": "rate limit: the window lasts one second",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    }, RESUME_GRACE_MS)",
+      "replace": "    }, 1_000)"
+    },
+    {
+      "name": "rate limit: a session busy again at the end of the window resumes anyway",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      if (cancelledRef.current || !isIdle()) return",
+      "replace": "      if (cancelledRef.current) return"
+    },
+    {
+      "name": "rate limit: resumes are not counted",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      resumeCountRef.current += 1\n",
+      "replace": ""
+    },
+    {
+      "name": "rate limit: the limit record is kept after resuming",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      clearProviderRateLimit()\n",
+      "replace": ""
+    },
+    {
+      "name": "rate limit: the resume marker is a warning",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "        createSystemMessage(RESUME_MARKER, 'info'),",
+      "replace": "        createSystemMessage(RESUME_MARKER, 'warning'),"
+    },
+    {
+      "name": "rate limit: nothing is enqueued on resume",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "      enqueuePendingNotification({ ...RESUME_COMMAND })",
+      "replace": "      void RESUME_COMMAND"
+    },
+    {
+      "name": "rate limit: the window outlives a close",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    return () => clearTimeout(timer)\n  }, [isResumePending",
+      "replace": "    return () => {}\n  }, [isResumePending"
+    },
+    {
+      "name": "rate limit: a cancel is not remembered",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    cancelledRef.current = true\n",
+      "replace": ""
+    },
+    {
+      "name": "rate limit: Esc does not close the window",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    setIsResumePending(false)\n  }, [])",
+      "replace": "  }, [])"
+    },
+    {
+      "name": "rate limit: Esc is bound outside the window too",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    isActive: isResumePending,",
+      "replace": "    isActive: true,"
+    },
+    {
+      "name": "rate limit: Esc is looked up in the Global context",
+      "source": "src/agent/hooks/useRateLimitResume.ts",
+      "find": "    context: 'Chat',",
+      "replace": "    context: 'Global',"
+    },
+    {
+      "name": "killswitch: the gate check runs without the transcript classifier",
+      "source": "src/permissions/bypassPermissionsKillswitch.ts",
+      "find": "  if (feature('TRANSCRIPT_CLASSIFIER')) {",
+      "replace": "  if (true) {"
+    },
+    {
+      "name": "killswitch: the first run resets the latch",
+      "source": "src/permissions/bypassPermissionsKillswitch.ts",
+      "find": "    if (isFirstRunRef.current) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "killswitch: every run counts as the first",
+      "source": "src/permissions/bypassPermissionsKillswitch.ts",
+      "find": "      isFirstRunRef.current = false\n",
+      "replace": ""
+    },
+    {
+      "name": "killswitch: a model change does not reset the latch",
+      "source": "src/permissions/bypassPermissionsKillswitch.ts",
+      "find": "      resetAutoModeGateCheck()\n",
+      "replace": ""
+    },
+    {
+      "name": "killswitch: a session model change is not watched",
+      "source": "src/permissions/bypassPermissionsKillswitch.ts",
+      "find": "  }, [mainLoopModel, mainLoopModelForSession])",
+      "replace": "  }, [mainLoopModel])"
+    },
+    {
+      "name": "killswitch: a main-loop model change is not watched",
+      "source": "src/permissions/bypassPermissionsKillswitch.ts",
+      "find": "  }, [mainLoopModel, mainLoopModelForSession])",
+      "replace": "  }, [mainLoopModelForSession])"
+    },
+    {
+      "name": "killswitch: the check gets a copy of the permission context",
+      "source": "src/permissions/bypassPermissionsKillswitch.ts",
+      "find": "      store.getState().toolPermissionContext,",
+      "replace": "      { ...store.getState().toolPermissionContext },"
+    }
+  ]
+}
