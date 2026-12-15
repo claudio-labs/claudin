@@ -227,7 +227,7 @@ export function revertConfigChanges({
     toolPermissionContext: transitionPlanAutoMode(prev_23.toolPermissionContext)
   }));
   // Bootstrap state: restore userMsgOptIn. Only touched by the defaultView
-  // onChange above, so no feature() guard needed here (that path only
+  // onChange (configSettingsItems.tsx), so no feature() guard needed here (that path only
   // exists when showDefaultViewPicker is true).
   if (getUserMsgOptIn() !== initialUserMsgOptIn) {
     setUserMsgOptIn(initialUserMsgOptIn);

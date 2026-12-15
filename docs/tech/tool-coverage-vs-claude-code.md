@@ -107,7 +107,7 @@ claudin gives users for the same job.
 
 `SleepTool` left that row on 2026-12-15 for a similar reason: `src/tools/SleepTool/`
 held only the tool's name, no tool was registered under it, and the slice-ownership
-round deleted it. Claude Code's `ScheduleWakeup` still has no claudin counterpart.
+round deleted it.
 
 ---
 

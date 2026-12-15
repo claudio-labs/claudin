@@ -964,10 +964,9 @@ async function* queryLoop(
     // These will be sent as attachments so Claude can respond to them in the current turn.
     //
     // Drain pending notifications. LocalShellTask (when MONITOR_TOOL is on)
-    // and LocalAgentTask completions are 'next' and drain without Sleep. Other
-    // task types (workflow/framework/remote) still default to 'later' — the
-    // Sleep flush covers those, though this build has no Sleep tool, so in
-    // practice they wait for the turn to end, as peer notices mean to
+    // and LocalAgentTask completions are 'next' and drain mid-turn. Other
+    // task types (workflow/framework/remote) still default to 'later' and
+    // wait for the turn to end, as peer notices mean to
     // (sessions/peers/delivery.ts). If all task types move to 'next', this
     // branch could go.
     //

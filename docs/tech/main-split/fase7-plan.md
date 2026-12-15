@@ -163,7 +163,7 @@ Fecha meta <600 linhas. Foco em trust/onboarding/dispatch
 - [ ] `bun run build`
 - [ ] `bun run smoke`
 - [ ] `bun test src/platform/main/bootSnapshot.test.ts`
-- [ ] `bun test src/platform/main/__tests__/` (suite completa do split)
+- [ ] `bun test src/platform/main/` (suite completa do split)
 - [ ] `bun run typecheck` (net Δerros ≤ 0 vs entrada)
 - [ ] `bun run verify:privacy` (PR 2 e PR 3 — tocam telemetria adjacente)
 - [ ] `wc -l src/platform/main.tsx` reportado no PR description

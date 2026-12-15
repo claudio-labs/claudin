@@ -44,7 +44,7 @@ export function useTranscriptInput({
   tools
 }: TranscriptInputDeps) {
   // Transcript search state. Hooks must be unconditional so they live here
-  // (not inside the `if (screen === 'transcript')` branch below); isActive
+  // (not inside REPL.tsx's `if (screen === 'transcript')` branch); isActive
   // gates the useInput. Query persists across bar open/close so n/N keep
   // working after Enter dismisses the bar (less semantics).
   const jumpRef = useRef<JumpHandle | null>(null);

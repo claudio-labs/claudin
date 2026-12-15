@@ -10,7 +10,7 @@ import { getInitializationStatus } from "src/platform/lsp/manager.js";
  * Determines if an LSP tool should be deferred (tool appears with defer_loading: true)
  * because LSP initialization is not yet complete.
  *
- * Sticky per session (same pattern as the beta-header latches below): once a
+ * Sticky per session (same pattern as the beta-header latches in streaming.ts): once a
  * tool has been SENT deferred, it keeps being sent deferred even after the
  * LSP becomes ready — flipping defer_loading true→false mid-session adds the
  * schema to the effective tools array (the API strips deferred schemas from

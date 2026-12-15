@@ -90,7 +90,9 @@ In this order, before the first edit:
   makes a test possible without mocks, and it is how every recent split was done.
 - **No bucket names.** `utils/`, `helpers/`, `services/`, `components/` were
   retired; `src/__tests__/moduleBoundaries.test.ts` fails if one returns at the
-  TOP level of `src/`. Below that the test says nothing, so the judgment is
+  TOP level of `src/`, and if a `utils`/`helpers`/`common`/`misc` FILE sits at a
+  slice's root (`src/mcp/utils.ts` had collected six responsibilities and an
+  import cycle). Deeper than that the test says nothing, so the judgment is
   yours and it is about catch-all *semantics*, not the word: `<slice>/ui/` and
   `<slice>/hooks/` are the documented convention, while an `agent/repl/utils/`
   holding `math.ts` next to `getFocusedInputDialog.ts` was two unrelated things
@@ -101,8 +103,9 @@ In this order, before the first edit:
   reaches up into `providers/` or `platform/` is a misfiled subsystem, and
   `moduleBoundaries.test.ts` pins the count at 97 as a ceiling that only goes
   down. It was 131 until the 2026-12 slice-ownership round moved seventeen
-  such files to their owners, `tokenEstimation.ts` (now `agent/context/`) and
-  `proc/Shell.ts` (now `platform/shell/`) among them.
+  subsystems out of `shared/` to their owners; six of them reached up, 33
+  imports in all, `tokenEstimation.ts` (now `agent/context/`) and
+  `proc/Shell.ts` (now `platform/shell/`) the largest.
 - **Prefer relocation over rewrite when splitting.** Move code unchanged and leave
   the existing test file untouched — an untouched suite passing is the only cheap
   proof that a 3900-line move was behavior-preserving.

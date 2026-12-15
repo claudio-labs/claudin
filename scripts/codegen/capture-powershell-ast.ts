@@ -4,9 +4,10 @@
  *
  * parsePowerShellCommand (src/platform/shell/powershell/parser.ts) runs
  * `pwsh -NoProfile -NonInteractive -NoLogo -EncodedCommand <script>` and reads
- * back the JSON PowerShell's AST parser produced. No test machine has pwsh, so
- * readOnlyValidation.ts and powershellPermissions.ts — which only ever see that
- * AST — had no test that fed them one. This script records the real thing, in
+ * back the JSON PowerShell's AST parser produced. The developer machines this
+ * was written on have no pwsh (CI's runner does), so readOnlyValidation.ts and
+ * powershellPermissions.ts — which only ever see that AST — had no test that
+ * fed them one. This script records the real thing, in
  * three steps:
  *
  *  1. A child process (this file, with --record-production-argv) calls the

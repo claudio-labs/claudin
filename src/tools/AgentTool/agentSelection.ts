@@ -99,7 +99,7 @@ export async function selectAgentForCall({
   selectedAgent = applyReadOnly(selectedAgent, readOnly, isForkPath);
   selectedAgent = withRequestedEffort(selectedAgent, requestedEffort, isForkPath);
 
-  // Same lifecycle constraint as the run_in_background guard above, but for
+  // Same lifecycle constraint as the run_in_background guard in AgentTool.tsx's call(), but for
   // agent definitions that force background via `background: true`. Checked
   // here because selectedAgent is only now resolved.
   if (isInProcessTeammate() && teamName && selectedAgent.background === true) {

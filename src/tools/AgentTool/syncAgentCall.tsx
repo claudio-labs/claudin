@@ -90,7 +90,7 @@ export function runSyncAgentCall({
   // Create an explicit agentId for sync agents
   const syncAgentId = asAgentId(earlyAgentId);
   // Progress is keyed by the parent's turn. A programmatic caller may omit
-  // it (see the fork fallback above), so then it is keyed by the agent.
+  // it (see the fork gate in agentSelection.ts), so then it is keyed by the agent.
   const progressToolUseID = `agent_${assistantMessage?.message.id ?? syncAgentId}`;
 
   // Set up agent context for sync execution (for analytics attribution)
