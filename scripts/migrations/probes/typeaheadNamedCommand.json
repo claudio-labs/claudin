@@ -1,0 +1,37 @@
+{
+  "test": [
+    "src/terminal/hooks/useTypeahead.cover.test.tsx"
+  ],
+  "probes": [
+    {
+      "name": "preselect: the first suggestion is selected whatever matched",
+      "source": "src/terminal/hooks/useTypeahead.tsx",
+      "find": "        selectedSuggestion: commandItems.length > 0 && namesCommand(value, commandItems[0]!) ? 0 : -1\n",
+      "replace": "        selectedSuggestion: commandItems.length > 0 ? 0 : -1\n"
+    },
+    {
+      "name": "enter: no selection swallows Enter instead of submitting the input",
+      "source": "src/terminal/hooks/useTypeahead.tsx",
+      "find": "    if (selectedSuggestion < 0 && suggestionType === 'command' && suggestions.length > 0) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "enter: the input is submitted as a prompt, not as a slash command",
+      "source": "src/terminal/hooks/useTypeahead.tsx",
+      "find": "      onSubmit(input, /* isSubmittingSlashCommand */true);\n      debouncedFetchFileSuggestions.cancel();\n      clearSuggestions();\n      return;\n",
+      "replace": "      onSubmit(input);\n      debouncedFetchFileSuggestions.cancel();\n      clearSuggestions();\n      return;\n"
+    },
+    {
+      "name": "names: a description match counts as naming the command",
+      "source": "src/terminal/suggestions/commandSuggestions.ts",
+      "find": "    aliasKey: item.metadata.aliases,\n",
+      "replace": "    aliasKey: [...(item.metadata.aliases ?? []), ...(item.metadata.description ?? '').toLowerCase().split(' ')],\n"
+    },
+    {
+      "name": "names: a typo no longer names the command",
+      "source": "src/terminal/suggestions/commandSuggestions.ts",
+      "find": "const NAME_FUSE_OPTIONS = {\n  threshold: 0.3,\n",
+      "replace": "const NAME_FUSE_OPTIONS = {\n  threshold: 0,\n"
+    }
+  ]
+}
