@@ -438,6 +438,11 @@ export function useStreamingHarness(): void {
   let savedProfiles: ReturnType<typeof getGlobalConfig>['providerProfiles']
   let savedActiveProfileId: string | undefined
   let savedClientDataCache: ReturnType<typeof getGlobalConfig>['clientDataCache']
+  // Switching profiles rewrites the legacy OpenAI model-options cache, a key
+  // resetGlobalConfigForTests() does not reset; left behind, a later suite's
+  // OpenAI /model picker lists this harness's bedrock model.
+  let savedOpenAIOptions: ReturnType<typeof getGlobalConfig>['openaiAdditionalModelOptionsCache']
+  let savedOpenAIOptionsByProfile: ReturnType<typeof getGlobalConfig>['openaiAdditionalModelOptionsCacheByProfile']
   let savedModelStrings: ReturnType<typeof getModelStrings>
   let savedLastMainRequestId: string | undefined
   let savedLastCompletion: number | null = null
@@ -470,6 +475,8 @@ export function useStreamingHarness(): void {
     savedProfiles = global.providerProfiles
     savedActiveProfileId = global.activeProviderProfileId
     savedClientDataCache = global.clientDataCache
+    savedOpenAIOptions = global.openaiAdditionalModelOptionsCache
+    savedOpenAIOptionsByProfile = global.openaiAdditionalModelOptionsCacheByProfile
     pinProvider('anthropic')
 
     savedLastMainRequestId = STATE.lastMainRequestId
@@ -510,6 +517,8 @@ export function useStreamingHarness(): void {
       providerProfiles: savedProfiles,
       activeProviderProfileId: savedActiveProfileId,
       clientDataCache: savedClientDataCache,
+      openaiAdditionalModelOptionsCache: savedOpenAIOptions,
+      openaiAdditionalModelOptionsCacheByProfile: savedOpenAIOptionsByProfile,
     }))
     invalidateActiveProviderCache()
     clearBetasCaches()
