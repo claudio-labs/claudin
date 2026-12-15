@@ -49,7 +49,7 @@ import { runAgent } from 'src/tools/AgentTool/runAgent.js'
 import {
   getToolUseIDFromParentMessage,
   tagMessagesWithToolUseID,
-} from 'src/tools/utils.js'
+} from 'src/tools/SkillTool/sourceToolUseId.js'
 import { SKILL_TOOL_NAME } from 'src/tools/SkillTool/constants.js'
 import { isCompactToolPromptsEnabled } from 'src/agent/prompts/toolPromptTier.js'
 import { COMPACT_SKILL_PROMPT, getPrompt } from 'src/tools/SkillTool/prompt.js'

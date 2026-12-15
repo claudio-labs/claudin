@@ -143,7 +143,7 @@ if (scenarioJson && outPath) {
       const realSharp =
         scenario.sharp === 'real' ? ((await import('sharp')).default as unknown) : undefined
       const { getImageCreator, getImageProcessor } = await import(
-        'src/tools/FileReadTool/imageProcessor.js'
+        'src/terminal/image/imageProcessor.js'
       )
       const last: Partial<Record<'processor' | 'creator', unknown>> = {}
       for (const step of scenario.steps) {

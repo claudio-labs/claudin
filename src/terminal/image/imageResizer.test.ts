@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
-import * as imageProcessor from 'src/tools/FileReadTool/imageProcessor.js'
-import { ImageProcessorUnavailableError } from 'src/tools/FileReadTool/imageProcessor.js'
+import * as imageProcessor from 'src/terminal/image/imageProcessor.js'
+import { ImageProcessorUnavailableError } from 'src/terminal/image/imageProcessor.js'
 
 // Build a minimal PNG whose IHDR declares the given pixel dimensions. Only the
 // bytes maybeResizeAndDownsampleImageBuffer's fallback inspects need to be

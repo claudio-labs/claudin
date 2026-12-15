@@ -3,7 +3,7 @@ import React, { useRef } from 'react';
 import { useMinDisplayTime } from 'src/terminal/hooks/useMinDisplayTime.js';
 import { Box, Text, useTheme } from 'src/terminal/ink.js';
 import { findToolByName, type Tools } from 'src/tools/Tool.js';
-import { getReplPrimitiveTools } from 'src/tools/REPLTool/primitiveTools.js';
+import { getReplPrimitiveTools } from 'src/agent/tools/primitiveTools.js';
 import type { CollapsedReadSearchGroup, NormalizedAssistantMessage } from 'src/shared/types/message.js';
 import type { WriteFileStat, WriteKind } from 'src/shared/types/message.js';
 import { uniq } from 'src/shared/data/array.js';

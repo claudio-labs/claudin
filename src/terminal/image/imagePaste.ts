@@ -4,7 +4,7 @@ import { basename, extname, isAbsolute, join } from 'path'
 import {
   getImageProcessor,
   type SharpInstance,
-} from 'src/tools/FileReadTool/imageProcessor.js'
+} from 'src/terminal/image/imageProcessor.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { execFileNoThrowWithCwd } from 'src/shared/proc/execFileNoThrow.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'

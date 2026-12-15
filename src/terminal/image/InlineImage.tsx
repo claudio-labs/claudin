@@ -7,7 +7,7 @@ import {
   getInlineImageProtocol,
   type InlineImageProtocol,
 } from 'src/terminal/ink/terminal.js'
-import { getImageProcessor } from 'src/tools/FileReadTool/imageProcessor.js'
+import { getImageProcessor } from 'src/terminal/image/imageProcessor.js'
 import { getGlobalConfig } from 'src/platform/config/config.js'
 import { logError } from 'src/shared/log.js'
 import {

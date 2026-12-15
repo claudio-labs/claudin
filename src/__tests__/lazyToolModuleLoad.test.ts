@@ -127,7 +127,6 @@ const CURRENT_BASELINE = [
   'NotebookEditTool',
   'PauseGoalTool',
   'PowerShellTool',
-  'REPLTool',
   'ReadMcpResourceTool',
   'RefactorTool',
   'ReportFindingsTool',

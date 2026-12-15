@@ -13,7 +13,7 @@ import {
   ImageProcessorUnavailableError,
   type SharpFunction,
   type SharpInstance,
-} from 'src/tools/FileReadTool/imageProcessor.js'
+} from 'src/terminal/image/imageProcessor.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { errorMessage } from 'src/shared/errors.js'
 import { formatFileSize } from 'src/shared/text/format.js'

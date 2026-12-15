@@ -1,165 +1,165 @@
 {
   "test": [
-    "src/tools/FileReadTool/imageProcessor.cover.test.ts",
+    "src/terminal/image/imageProcessor.cover.test.ts",
     "src/platform/remote/DesktopHandoff.cover.test.tsx",
     "src/platform/remote/RemoteCallout.cover.test.tsx",
     "src/platform/remote/RemoteEnvironmentDialog.cover.test.tsx"
   ],
-  "source": "src/tools/FileReadTool/imageProcessor.ts",
+  "source": "src/terminal/image/imageProcessor.ts",
   "probes": [
     {
       "name": "imageProcessor: getImageProcessor ignores its memo",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "  if (imageProcessorModule) {\n    return imageProcessorModule.default\n  }",
       "replace": "  if (false) {\n    return imageProcessorModule.default\n  }"
     },
     {
       "name": "imageProcessor: the native module is tried outside a bundle instead of inside",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "  if (isInBundledMode()) {",
       "replace": "  if (!isInBundledMode()) {"
     },
     {
       "name": "imageProcessor: a stubbed native module is used as if real",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "if ((imageProcessor as { __stub?: boolean }).__stub) {",
       "replace": "if (false) {"
     },
     {
       "name": "imageProcessor: the native module's sharp export is skipped",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "const sharp = imageProcessor.sharp || imageProcessor.default",
       "replace": "const sharp = imageProcessor.default"
     },
     {
       "name": "imageProcessor: the native module's default export is never the fallback",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "const sharp = imageProcessor.sharp || imageProcessor.default",
       "replace": "const sharp = imageProcessor.sharp"
     },
     {
       "name": "imageProcessor: the native module is not memoized",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "      imageProcessorModule = { default: sharp }\n      return sharp",
       "replace": "      return sharp"
     },
     {
       "name": "imageProcessor: getImageProcessor takes the sharp stub for sharp",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": ")) as unknown as MaybeDefault<SharpFunction> & { __stub?: boolean }\n    if (imported && (imported as { __stub?: boolean }).__stub) {",
       "replace": ")) as unknown as MaybeDefault<SharpFunction> & { __stub?: boolean }\n    if (false) {"
     },
     {
       "name": "imageProcessor: the imported sharp is not memoized",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    imageProcessorModule = { default: sharp }\n    return sharp\n",
       "replace": "    return sharp\n"
     },
     {
       "name": "imageProcessor: getImageProcessor never looks for the vendored sharp",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    const vendored = resolveVendoredSharp()\n",
       "replace": "    const vendored = null\n"
     },
     {
       "name": "imageProcessor: the vendored sharp is not memoized by getImageProcessor",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "      imageProcessorModule = { default: vendored }\n",
       "replace": ""
     },
     {
       "name": "imageProcessor: getImageProcessor returns nothing when sharp fails to load",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    if (e instanceof ImageProcessorUnavailableError) throw e\n    throw new ImageProcessorUnavailableError()\n  }\n}\n\n/**",
       "replace": "    if (e instanceof ImageProcessorUnavailableError) throw e\n  }\n}\n\n/**"
     },
     {
       "name": "imageProcessor: the vendored probe re-runs every time",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "  if (vendoredSharp !== undefined) return vendoredSharp",
       "replace": "  if (false) return vendoredSharp"
     },
     {
       "name": "imageProcessor: the binary path is not realpath-resolved",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "execDir = dirname(realpathSync(process.execPath))",
       "replace": "execDir = dirname(process.execPath)"
     },
     {
       "name": "imageProcessor: an unresolvable binary path loses its directory",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    } catch {\n      execDir = dirname(process.execPath)\n    }",
       "replace": "    } catch {\n      execDir = '/nonexistent'\n    }"
     },
     {
       "name": "imageProcessor: the vendored sharp is looked for in the wrong place",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "join(execDir, 'vendor', 'sharp', 'node_modules', 'sharp')",
       "replace": "join(execDir, 'vendor', 'sharp')"
     },
     {
       "name": "imageProcessor: a missing vendored package.json is read anyway",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    if (!existsSync(sharpPkgJson)) {\n      vendoredSharp = null\n      return null\n    }\n",
       "replace": ""
     },
     {
       "name": "imageProcessor: a package.json without main loads the wrong file",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": ".main || 'index.js'",
       "replace": ".main || 'main.js'"
     },
     {
       "name": "imageProcessor: the vendored module's default export is not unwrapped",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    vendoredSharp = unwrapDefault(imported)\n",
       "replace": "    vendoredSharp = imported as SharpFunction\n"
     },
     {
       "name": "imageProcessor: a broken vendored sharp is not logged",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    logError(e as Error)\n",
       "replace": ""
     },
     {
       "name": "imageProcessor: a broken vendored sharp is probed again",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    logError(e as Error)\n    vendoredSharp = null\n",
       "replace": "    logError(e as Error)\n"
     },
     {
       "name": "imageProcessor: getImageCreator takes the sharp stub for sharp",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": ")) as unknown as MaybeDefault<SharpCreator> & { __stub?: boolean }\n    if (imported && (imported as { __stub?: boolean }).__stub) {",
       "replace": ")) as unknown as MaybeDefault<SharpCreator> & { __stub?: boolean }\n    if (false) {"
     },
     {
       "name": "imageProcessor: getImageCreator returns the module instead of its function",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    const sharp = unwrapDefault(imported)\n    imageCreatorModule = { default: sharp }",
       "replace": "    const sharp = imported as unknown as SharpCreator\n    imageCreatorModule = { default: sharp }"
     },
     {
       "name": "imageProcessor: getImageCreator never looks for the vendored sharp",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "const vendored = resolveVendoredSharp() as unknown as SharpCreator | null",
       "replace": "const vendored = null as SharpCreator | null"
     },
     {
       "name": "imageProcessor: getImageCreator returns nothing when sharp fails to load",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "    if (e instanceof ImageProcessorUnavailableError) throw e\n    throw new ImageProcessorUnavailableError()\n  }\n}\n\n// Dynamic import",
       "replace": "    if (e instanceof ImageProcessorUnavailableError) throw e\n  }\n}\n\n// Dynamic import"
     },
     {
       "name": "imageProcessor: a CommonJS function export is read as an object",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "return typeof mod === 'function' ? mod : mod.default",
       "replace": "return mod.default"
     },
     {
       "name": "imageProcessor: the unavailable error loses its name",
-      "source": "src/tools/FileReadTool/imageProcessor.ts",
+      "source": "src/terminal/image/imageProcessor.ts",
       "find": "this.name = 'ImageProcessorUnavailableError'",
       "replace": "this.name = 'Error'"
     },

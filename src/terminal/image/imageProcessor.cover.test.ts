@@ -1,5 +1,5 @@
-// Cover for imageProcessor.ts (the sharp loader), written ahead of its move to
-// terminal/image/. Pins which image function each runtime gets: the native
+// Cover for imageProcessor.ts (the sharp loader), written before it moved here
+// from tools/FileReadTool/. Pins which image function each runtime gets: the native
 // image-processor-napi in a bundled binary (and the fallback when that package
 // is the build's stub or absent), the bare `sharp` import everywhere else, and
 // — when that import fails or resolves to the build stub — the sharp vendored
@@ -39,14 +39,14 @@ import {
   getImageCreator,
   getImageProcessor,
   ImageProcessorUnavailableError,
-} from 'src/tools/FileReadTool/imageProcessor.js'
+} from 'src/terminal/image/imageProcessor.js'
 import {
   SCENARIO_ENV,
   SCENARIO_OUT_ENV,
   type Scenario,
   type ScenarioResult,
   type StepOutcome,
-} from 'src/tools/FileReadTool/__testutils__/imageProcessorScenario.js'
+} from 'src/terminal/image/__testutils__/imageProcessorScenario.js'
 
 // Both derived from this file's place, so a move that takes the suite and its
 // __testutils__ along needs no edit here. The child runs from the directory
