@@ -4,8 +4,8 @@
  * Local agents: `<agentId>.meta.json` sibling to the agent's transcript JSONL.
  * Remote agents: `<sessionId>/remote-agents/remote-agent-<taskId>.meta.json`.
  *
- * No state; pure read/write helpers plus a directory scanner for restoring
- * still-running CCR sessions on resume.
+ * Read/write helpers plus a directory scanner for restoring still-running CCR
+ * sessions on resume. The only state is the queue of in-flight metadata writes.
  */
 
 import { randomUUID } from 'crypto'
@@ -59,16 +59,35 @@ export type AgentMetadata = {
  *
  * Also stores the worktreePath when the agent was spawned with worktree
  * isolation, enabling resume to restore the correct cwd.
+ *
+ * Writes for one agent run in call order, so the last call wins: runAgent
+ * writes the worktree path without awaiting it, and the cleanup that removes
+ * the worktree rewrites the file without the path. Unordered, a fast run let
+ * the first write land last and keep the deleted path.
  */
-export async function writeAgentMetadata(
+export function writeAgentMetadata(
   agentId: AgentId,
   metadata: AgentMetadata,
 ): Promise<void> {
   const path = getAgentMetadataPath(agentId)
+  const run = (): Promise<void> => writeMetadataFile(path, metadata)
+  // Run after the previous write either way: its failure is its own caller's.
+  const write = (pendingMetadataWrites.get(path) ?? Promise.resolve()).then(run, run)
+  pendingMetadataWrites.set(path, write)
+  const settle = (): void => {
+    if (pendingMetadataWrites.get(path) === write) pendingMetadataWrites.delete(path)
+  }
+  write.then(settle, settle)
+  return write
+}
+
+const pendingMetadataWrites = new Map<string, Promise<void>>()
+
+async function writeMetadataFile(path: string, metadata: AgentMetadata): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
   // Staged beside it and renamed into place: runAgent does not await this
   // write, and a reader landing between writeFile's truncate and its write
-  // would parse an empty file. Unique per write, as two for one agent overlap.
+  // would parse an empty file.
   const staging = `${path}.${randomUUID()}.tmp`
   try {
     await writeFile(staging, JSON.stringify(metadata))
