@@ -281,7 +281,7 @@ describe('connectToServer — failures', () => {
       const failName = uniqueName('proxy-403')
       expect(await connect(failName, config)).toEqual({ name: failName, type: 'failed', config, error: 'Forbidden' })
       spy.mockRestore()
-      expect(transport.closes()).toBe(0)
+      expect(transport.closes()).toBe(1)
     } finally {
       clearMcpAuthCache()
       await Bun.sleep(20)
@@ -291,7 +291,8 @@ describe('connectToServer — failures', () => {
     }
   })
 
-  test('a non-auth http or sse failure is failed with the message, transport left open', async () => {
+  // An open sse transport is an EventSource that keeps reconnecting every 3 s.
+  test('a non-auth http or sse failure is failed with the message, and its transport closed', async () => {
     for (const type of ['http', 'sse'] as const) {
       const transport = failingTransport(new Error('bad request'))
       const spy = stubCreateTransport(() => ({ transport }))
@@ -299,7 +300,7 @@ describe('connectToServer — failures', () => {
       const config = { type, url: 'http://127.0.0.1:1/mcp', scope: 'user' } as ScopedMcpServerConfig
       expect(await connect(name, config)).toEqual({ name, type: 'failed', config, error: 'bad request' })
       spy.mockRestore()
-      expect(transport.closes()).toBe(0)
+      expect(transport.closes()).toBe(1)
     }
   })
 
