@@ -645,7 +645,14 @@ keep the serial `bun test`. Three things a serial run never showed:
   is deterministic, so the worker's slice reproduces it alone (`bun test`
   with the slice's files and the same two env vars), and halving it bisects.
   That is how `rerootSession.test.ts` traced back to the error-paging suite
-  leaving `getProjectDir` memoized under its temp config dir.
+  leaving `getProjectDir` memoized under its temp config dir. When neither
+  half reproduces it alone, drop one file at a time: the REPL fullscreen
+  failure needed `forkBench.test.ts` plus any later file that loads config.
+- **Put back the `CLAUDIN_CONFIG_DIR` you found; don't delete it.** Deleting
+  is harmless when it was unset, as in a plain `bun test`. Each worker sets
+  it, though, so a suite that deleted it sent the rest of its worker to the
+  developer's real `~/.claudin`. Thirteen suites did;
+  `src/__tests__/configDirRestore.test.ts` now fails the next one.
 - **Memory, not cores, sizes the run.** One `bun test` holds ~1 GB and peaks
   at ~2.6 GB, whatever the file count, so N workers cost N processes'
   worth. On the 48 GB desktop, twelve workers beside another session pushed
