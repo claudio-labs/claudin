@@ -4,6 +4,7 @@ import { useLayoutEffect } from 'react';
 import { PassThrough } from 'stream';
 import stripAnsi from 'strip-ansi';
 import { render, useApp } from 'src/terminal/ink.js';
+import { logForDebugging } from 'src/shared/debug.js';
 
 // This is a workaround for the fact that Ink doesn't support multiple <Static>
 // components in the same render tree. Instead of using a <Static> we just render
@@ -99,10 +100,18 @@ export function renderToAnsiString(node: React.ReactNode, columns?: number): Pro
 
     // Wait for the component to exit naturally, with a timeout guard so
     // tests never hang indefinitely if a render error prevents exit().
+    // A component that asks for raw mode on a non-TTY stdin exits with that
+    // error after its first frame, and the first frame is what we return.
+    let guard: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
-      instance.waitUntilExit(),
-      new Promise<void>(resolve => setTimeout(resolve, 3000)),
+      instance.waitUntilExit().catch(error => logForDebugging(`renderToAnsiString: the render exited with ${String(error)}`)),
+      new Promise<void>(resolve => {
+        guard = setTimeout(resolve, 3000);
+      }),
     ]);
+    clearTimeout(guard);
+    // A no-op after an exit; a tree that never exited is not left mounted.
+    instance.unmount();
 
     // Extract only the first frame's content to avoid duplication
     // (Ink outputs multiple frames in non-TTY mode)

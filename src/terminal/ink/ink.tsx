@@ -90,6 +90,10 @@ export default class Ink {
   private charPool: CharPool;
   private hyperlinkPool: HyperlinkPool;
   private exitPromise?: Promise<void>;
+  // How unmount() ended, for a waitUntilExit() that is only called after it.
+  private exitOutcome?: {
+    error?: Error;
+  };
   private restoreConsole?: () => void;
   private restoreStderr?: () => void;
   private readonly unsubscribeTTYHandlers?: () => void;
@@ -1627,12 +1631,21 @@ export default class Ink {
     this.rootNode.yogaNode?.free();
     this.rootNode.yogaNode = undefined;
     if (error instanceof Error) {
+      this.exitOutcome = {
+        error
+      };
       this.rejectExitPromise(error);
     } else {
+      this.exitOutcome = {};
       this.resolveExitPromise();
     }
   }
   async waitUntilExit(): Promise<void> {
+    // The resolvers an earlier unmount() called were still the no-ops.
+    if (this.exitOutcome) {
+      if (this.exitOutcome.error) throw this.exitOutcome.error;
+      return;
+    }
     this.exitPromise ||= new Promise((resolve, reject) => {
       this.resolveExitPromise = resolve;
       this.rejectExitPromise = reject;
