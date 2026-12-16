@@ -303,6 +303,18 @@ during the `platform/` reorg. Neither announces itself as a mocking problem.
   `clearTimeout` each one in `afterAll`. Restoring a dangerous global while a
   caller of it is still scheduled is the bug.
 
+### A test that runs a real toolchain passes its own timeout
+
+`cargo check` or `go vet` over a fresh fixture (cold target dir, cold build
+cache) can run past bun's 5 s default on a CI runner. Past it, bun kills the
+child (`killed 1 dangling process`, then `exitCode` is `null` with an empty
+stderr) and runs `afterEach`, which deletes the fixture dir under the test's
+still-running async call. A second, misleading error follows: the Refactor
+suites reported "there is nothing to move", and the pair turned `main` red on
+2026-12-15. Give such a test an explicit timeout (`}, 120_000)`, as the Go and
+Rust tests in `RefactorTool.edgeCases.test.ts` do), and read a `null` exit code
+beside "timed out" as this, not as a toolchain crash.
+
 ### Ink/React components load under `bun test`
 
 They used not to: a chain reaching `src/terminal/ink.js` died on
