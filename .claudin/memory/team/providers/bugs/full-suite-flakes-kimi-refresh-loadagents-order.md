@@ -15,6 +15,6 @@ paths:
 
 **Repro:** a full `bun test` only. Run alone, both files pass.
 
-**Status:** open, not fixed. Neither showed up in the CI runs on 45f3ed94 (PR Checks green; the release run failed only on SessionsScreen and pwsh, both fixed in #397).
+**Status:** kimi open, not fixed. loadAgentsDir FIXED 2026-12-16 (PR #411), after it reached CI. Neither had shown up in the CI runs on 45f3ed94 (PR Checks green; the release run failed only on SessionsScreen and pwsh, both fixed in #397).
 
 **Why not fixed:** out of scope for #397, which was a CI-unblocking fix. For loadAgentsDir, sorting the received array too is a likely one-line fix.
