@@ -15,6 +15,7 @@ import {
 import { TaskUpdateTool } from 'src/tools/TaskUpdateTool/TaskUpdateTool.js'
 
 let configDir: string
+const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
 
 beforeAll(() => {
   configDir = mkdtempSync(join(tmpdir(), 'taskupdate-'))
@@ -25,7 +26,8 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(configDir, { recursive: true, force: true })
-  delete process.env.CLAUDIN_CONFIG_DIR
+  if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+  else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
   delete process.env.CLAUDIN_TASK_LIST_ID
   delete process.env.CLAUDIN_ENABLE_TASKS
 })

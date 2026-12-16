@@ -11,6 +11,7 @@ import {
 import { CronDeleteTool } from 'src/tools/ScheduleCronTool/CronDeleteTool.js'
 
 let configDir: string
+const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
 
 beforeAll(() => {
   configDir = mkdtempSync(join(tmpdir(), 'crondelete-'))
@@ -20,7 +21,8 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(configDir, { recursive: true, force: true })
-  delete process.env.CLAUDIN_CONFIG_DIR
+  if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+  else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
 })
 
 afterEach(() => {
