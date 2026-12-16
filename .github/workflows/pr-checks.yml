@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  smoke-and-tests:
+  checks:
     runs-on: ubuntu-latest
 
     steps:
@@ -87,5 +87,33 @@ jobs:
       - name: Audit team memory for secrets
         run: bun run verify:team-memory
 
+  # Beside `checks`, not after it. bun test runs every file in one process on
+  # one core; test:parallel splits them across workers sized by the runner's
+  # cores and free memory (scripts/verify/test-parallel.ts). The release
+  # workflows keep the serial `bun test`.
+  tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The e2e suites drive dist/ (mcp.serve.e2e, wirePrefix.e2e).
+      - name: Build
+        run: bun run build
+
       - name: Run tests
-        run: bun test
+        run: bun run test:parallel
