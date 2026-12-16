@@ -29,7 +29,7 @@ import {
   getCached,
   setCached,
 } from 'src/agent/tools/toolResultCache.js'
-import { getTranscriptPath } from 'src/sessions/pure/paths.js'
+import { getProjectDir, getTranscriptPath } from 'src/sessions/pure/paths.js'
 import {
   getPreviousSessionDir,
   rerootSession,
@@ -43,6 +43,9 @@ let target: string
 let restore: () => void
 
 beforeEach(async () => {
+  // getProjectDir is memoized by cwd only, so an earlier file that resolved it
+  // under another config dir would hand this suite a stale transcript path.
+  getProjectDir.cache.clear?.()
   const processCwd = process.cwd()
   const cwd = getCwd()
   const originalCwd = getOriginalCwd()
