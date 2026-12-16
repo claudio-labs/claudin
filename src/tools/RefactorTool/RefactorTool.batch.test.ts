@@ -487,6 +487,7 @@ describe('reexport on a file move keeps the old path importable', () => {
     expect(read('src/text/lonely.ts')).toBe('export const lonely = 1\n')
   })
 
+  // cargo check on a fresh target dir runs past bun's 5 s default on a CI runner.
   describe.skipIf(!hasCargo)('Rust', () => {
     test('the old parent re-exports the moved module, its users untouched, and the crate builds', async () => {
       write('Cargo.toml', '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n')
@@ -511,7 +512,7 @@ describe('reexport on a file move keeps the old path importable', () => {
       })
       expect(check.stderr.toString()).toBe('')
       expect(check.exitCode).toBe(0)
-    })
+    }, 120_000)
 
     test('a module renamed on the way keeps its old name through `as`', async () => {
       write('Cargo.toml', '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n')
@@ -535,7 +536,7 @@ describe('reexport on a file move keeps the old path importable', () => {
       })
       expect(check.stderr.toString()).toBe('')
       expect(check.exitCode).toBe(0)
-    })
+    }, 120_000)
   })
 })
 

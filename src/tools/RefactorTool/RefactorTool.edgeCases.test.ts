@@ -338,6 +338,7 @@ describe('Go', () => {
   })
 })
 
+// cargo check on a fresh target dir runs past bun's 5 s default on a CI runner.
 describe.skipIf(!hasCargo)('Rust', () => {
   test('a module moved under a new parent stays reachable from where it was used', async () => {
     write('Cargo.toml', '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n')
@@ -354,7 +355,7 @@ describe.skipIf(!hasCargo)('Rust', () => {
     })
     expect(check.stderr.toString()).toBe('')
     expect(check.exitCode).toBe(0)
-  })
+  }, 120_000)
 })
 
 const TSC = join(import.meta.dir, '../../../node_modules/.bin/tsc')
@@ -550,7 +551,7 @@ describe('declaration moves, attributes', () => {
       env: { ...process.env, CARGO_TARGET_DIR: join(dir, 'target') },
     })
     expect(check.stderr.toString()).toBe('')
-  })
+  }, 120_000)
 
   test('TypeScript: a documented, decorated class takes doc and decorator', async () => {
     write('src/a.ts', "const dec = () => (t: unknown) => t\n\n/** Foo. */\n@dec()\nexport class Foo {}\n\nexport const keep = 1\n")
