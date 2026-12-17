@@ -31,6 +31,7 @@ function Host({
       jumpRef={jumpRef}
       count={count}
       current={current}
+      messageCount={0}
       initialQuery={initialQuery}
       onClose={() => {}}
       onCancel={() => {}}
@@ -86,16 +87,14 @@ describe('TranscriptSearchBar over a transcript that fills in late', () => {
     }
     const bar = (messageCount: number) => (
       <TranscriptSearchBar
-        {...({
-          jumpRef,
-          count: 0,
-          current: 0,
-          initialQuery: 'needle',
-          onClose: () => {},
-          onCancel: () => {},
-          setHighlight: () => {},
-          messageCount,
-        } as React.ComponentProps<typeof TranscriptSearchBar>)}
+        jumpRef={jumpRef}
+        count={0}
+        current={0}
+        initialQuery="needle"
+        onClose={() => {}}
+        onCancel={() => {}}
+        setHighlight={() => {}}
+        messageCount={messageCount}
       />
     )
     // State, not instance.rerender: a rerender remounts the bar, and a mount

@@ -166,6 +166,7 @@ export function REPLTranscriptView(props: REPLTranscriptViewProps): React.ReactN
               initialQuery=""
               count={props.searchCount}
               current={props.searchCurrent}
+              messageCount={props.transcriptMessages.length}
               onClose={q => {
                 // Enter — commit. 0-match guard: junk query shouldn't
                 // persist (badge hidden, n/N dead anyway).
