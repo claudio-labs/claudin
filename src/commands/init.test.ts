@@ -15,6 +15,9 @@ import {
   saveCurrentProjectConfig,
 } from 'src/platform/config/config.js'
 
+// Every test below stubs the onboarding state; afterAll puts the real one back.
+const realOnboardingState = { ...(await import('src/platform/projectOnboardingState.js')) }
+
 // /init syncs the navigation map before it builds its prompt, and under
 // `bun test` the project root is this checkout: without the killswitch every
 // test below would rewrite the repo's own search-strategy.md.
@@ -26,6 +29,7 @@ afterAll(() => {
   if (savedKillswitch === undefined) delete process.env[RULE_MAP_KILLSWITCH]
   else process.env[RULE_MAP_KILLSWITCH] = savedKillswitch
   resetRuleMapSyncForTesting()
+  mock.module('src/platform/projectOnboardingState.js', () => realOnboardingState)
 })
 
 async function importInitCommand() {

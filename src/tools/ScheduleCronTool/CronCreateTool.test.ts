@@ -13,6 +13,7 @@ import { CronCreateTool } from 'src/tools/ScheduleCronTool/CronCreateTool.js'
 import { buildCronCreatePrompt } from 'src/tools/ScheduleCronTool/prompt.js'
 
 let configDir: string
+const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
 let priorEnabled = false
 
 beforeAll(() => {
@@ -24,7 +25,8 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(configDir, { recursive: true, force: true })
-  delete process.env.CLAUDIN_CONFIG_DIR
+  if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+  else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
   setScheduledTasksEnabled(priorEnabled)
 })
 

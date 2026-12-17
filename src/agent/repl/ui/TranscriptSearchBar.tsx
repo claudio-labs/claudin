@@ -16,6 +16,12 @@ export type TranscriptSearchBarProps = {
   jumpRef: RefObject<JumpHandle | null>
   count: number
   current: number
+  /**
+   * How many messages the transcript holds. It renders REPL's deferred
+   * messages, which can still be empty when `/` opens the bar; a change
+   * re-runs the search, or the count stays at 0 over visible matches.
+   */
+  messageCount: number
   /** Enter — commit. Query persists for n/N. */
   onClose: (lastQuery: string) => void
   /** Esc/ctrl+c/ctrl+g — undo to pre-`/` state. */
@@ -33,6 +39,7 @@ export function TranscriptSearchBar({
   jumpRef,
   count,
   current,
+  messageCount,
   onClose,
   onCancel,
   setHighlight,
@@ -89,7 +96,7 @@ export function TranscriptSearchBar({
     jumpRef.current?.setSearchQuery(query)
     setHighlight(query)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, warmDone])
+  }, [query, warmDone, messageCount])
   const off = cursorOffset
   const cursorChar = off < query.length ? query[off] : ' '
   return (

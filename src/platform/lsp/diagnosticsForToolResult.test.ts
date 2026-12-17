@@ -37,6 +37,7 @@ const mockGetServerForFile = mock((_path: string) => undefined as unknown)
 const mockGetLspServerManager = mock(() => ({
   getServerForFile: mockGetServerForFile,
 }))
+const realManagerDiag = { ...(await import('src/platform/lsp/manager.js')) }
 mock.module('./manager.js', () => ({
   getLspServerManager: mockGetLspServerManager,
   isLspConnected: () => true,
@@ -467,15 +468,6 @@ describe('armFileForLateDiagnostics + awaitLateDiagnosticsForTurn', () => {
 afterAll(() => {
   mock.module('./userSettings.js', () => realUserSettingsDiag)
   mock.module('src/platform/lsp/userSettings.js', () => realUserSettingsDiag)
-  mock.module('./manager.js', () => ({
-    reinitializeLspServerManager: () => {},
-    isLspConnected: () => false,
-    getLspServerManager: () => undefined,
-    initializeLspServerManager: () => {},
-    shutdownLspServerManager: async () => {},
-    getInitializationStatus: () => ({ status: 'not-started' }),
-    waitForInitialization: async () => {},
-    _resetLspManagerForTesting: () => {},
-  }))
+  mock.module('./manager.js', () => realManagerDiag)
   mock.module('src/platform/settings/settings.js', () => realSettingsDiag)
 })

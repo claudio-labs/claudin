@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -29,6 +29,10 @@ import {
 import { batchFailed, formatGitBatchResult, runGitBatch } from 'src/tools/GitTool/run.js'
 import type { GitBatchResult } from 'src/tools/GitTool/types.js'
 import { detectGitOperation } from 'src/tools/shared/gitOperationTracking.js'
+
+// Each test runs real git, a batch or more of it: on a loaded CI runner one
+// test took past the 5 s default, and bun killed its git mid-run (exit 143).
+setDefaultTimeout(30_000)
 
 /**
  * End-to-end, one family at a time: real temporary repositories, the real

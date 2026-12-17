@@ -10,7 +10,7 @@ the first place.
 |---|---|---|
 | `build/` | The bundler and everything that feeds it: `build.ts`, the feature-flag reader, `noTelemetryPlugin`, the ripgrep/sharp vendoring, plus the six guard tests whose subject is one of those files. `missing-imports-baseline.json` is the `build:strict` reference set. | `bun run build`, `build:strict`, `build:compile`, `vendor:*`, `link:dev` |
 | `release/` | Assembling and publishing: the per-platform npm packages, the placeholder bootstrap, and the grouped release notes the workflow renders. | `bun run build:packages`, `release-binaries.yml` |
-| `verify/` | The CI gates. Privacy scan, rule lint, typecheck ratchet, test floor, PR intent scan, plus the standalone guard tests that have no subject in another group. | `verify:privacy`, `verify:rules`, `typecheck:ci`, `test:floor`, `security:pr-scan`, `smoke:hello`, `smoke:binary` |
+| `verify/` | The CI gates. Privacy scan, rule lint, typecheck ratchet, test floor, PR intent scan, the parallel test runner, plus the standalone guard tests that have no subject in another group. | `verify:privacy`, `verify:rules`, `typecheck:ci`, `test:floor`, `test:parallel`, `security:pr-scan`, `smoke:hello`, `smoke:binary` |
 | `codegen/` | Anything that writes a file into `src/` or a report: SDK types, skill examples, help snapshots, the coverage heatmap, the spinner preview. | `generate:sdk-types`, `test:coverage` |
 | `bench/` | Measurement. Three subdirectories, cut by the question they answer — see below. | `bun run profile*`, and running a file directly |
 | `dev/` | Driving the built app by hand during development: `tui-probe.ts` starts the bundle under a private tmux server and answers each `send`/`keys` with the pane once the TUI is idle. | running a file directly |

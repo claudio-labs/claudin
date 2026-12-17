@@ -468,11 +468,10 @@ export const connectToServer = memoize(
           if (httpStatusOf(error) === 401) {
             return handleRemoteAuthFailure(name, serverRef, 'claudeai-proxy')
           }
-        } else         if (inProcessServer) {
-          await cleanupFailedConnection(transport, inProcessServer)
-        } else {
-          await cleanupFailedConnection(transport)
         }
+        // Every failure but auth closes its transport: an open sse one is an
+        // EventSource that keeps reconnecting every 3 s.
+        await cleanupFailedConnection(transport, inProcessServer)
         if (stderrOutput) {
           logMCPError(name, `Server stderr: ${stderrOutput}`)
         }

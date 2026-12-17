@@ -33,7 +33,7 @@ describe('agent metadata sidecar', () => {
     }
   })
 
-  test('two writes at once leave one whole file and no staging copy', async () => {
+  test('two writes at once leave the second whole and no staging copy', async () => {
     const agentId = createAgentId()
     const path = metadataPath(agentId)
     try {
@@ -43,7 +43,24 @@ describe('agent metadata sidecar', () => {
       ])
       const siblings = (await readdir(dirname(path))).filter(name => name.startsWith(basename(path)))
       expect(siblings).toEqual([basename(path)])
-      expect(['Code', 'Plan']).toContain((await readAgentMetadata(agentId))?.agentType ?? 'none')
+      expect((await readAgentMetadata(agentId))?.agentType).toBe('Plan')
+    } finally {
+      await rm(path, { force: true })
+    }
+  })
+
+  // runAgent writes the worktree path when the agent starts, and the cleanup
+  // rewrites the file without it when the agent ends. After a fast run the
+  // first write can still be in flight, and landing last it would point a
+  // resume at the deleted worktree.
+  test('overlapping writes land in call order, so a slow first write cannot win', async () => {
+    const agentId = createAgentId()
+    const path = metadataPath(agentId)
+    try {
+      const slow = writeAgentMetadata(agentId, { agentType: 'Code', worktreePath: '/gone', description: 'x'.repeat(20_000_000) })
+      const fast = writeAgentMetadata(agentId, { agentType: 'Code', description: 'look around' })
+      await Promise.all([slow, fast])
+      expect(await readAgentMetadata(agentId)).toEqual({ agentType: 'Code', description: 'look around' })
     } finally {
       await rm(path, { force: true })
     }

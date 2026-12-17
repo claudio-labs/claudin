@@ -12,6 +12,7 @@ import { pageErrorText } from 'src/agent/tools/toolResultStorage.js'
 import { ShellError } from 'src/shared/errors.js'
 import { buildTool, getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
+import { getProjectDir } from 'src/sessions/pure/paths.js'
 
 // A paged error is saved: keep it out of the real config dir.
 const prevConfigDir = process.env.CLAUDIN_CONFIG_DIR
@@ -23,6 +24,9 @@ beforeAll(() => {
 afterAll(() => {
   if (prevConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
   else process.env.CLAUDIN_CONFIG_DIR = prevConfigDir
+  // Memoized by cwd only: a project dir resolved while the config dir pointed
+  // here would stay pinned for every later file in the run.
+  getProjectDir.cache.clear?.()
   rmSync(testConfigDir, { recursive: true, force: true })
 })
 

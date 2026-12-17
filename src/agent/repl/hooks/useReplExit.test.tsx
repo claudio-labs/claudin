@@ -30,6 +30,11 @@ const realChildProcess = { ...(await import('node:child_process')) }
 // The worktree barrel's stub also replaced the getCurrentWorktreeSession that
 // worktree/session.ts exports, so later files read this file's fake session.
 const realWorktree = { ...(await import('src/vcs/git/worktree.js')) }
+// The other three stubs below would leak the same way: a no-op session
+// rename, an ExitFlow that renders nothing and an /exit command with no name.
+const realConcurrentSessions = { ...(await import('src/sessions/concurrentSessions.js')) }
+const realExitFlow = { ...(await import('src/platform/ExitFlow.js')) }
+const realExitCommand = { ...(await import('src/commands/exit/index.js')) }
 
 // `handleExit()` arms a 10s failsafe that runs
 // `process.kill(process.pid, 'SIGKILL')`, and the branches exercised below (the
@@ -89,6 +94,9 @@ afterAll(() => {
   mock.restore()
   mock.module('child_process', () => realChildProcess)
   mock.module('src/vcs/git/worktree.js', () => realWorktree)
+  mock.module('src/sessions/concurrentSessions.js', () => realConcurrentSessions)
+  mock.module('src/platform/ExitFlow.js', () => realExitFlow)
+  mock.module('src/commands/exit/index.js', () => realExitCommand)
   globalThis.setTimeout = realSetTimeout
   for (const handle of armedTimers) clearTimeout(handle)
   armedTimers.clear()
@@ -104,6 +112,12 @@ const { render } = await import('src/terminal/ink.js')
 
 type HookResult = ReturnType<typeof useReplExit>
 
+/** Poll: a state update commits, and is reported, on a later turn of the loop. */
+async function until(check: () => boolean, ms = 2000): Promise<void> {
+  const end = Date.now() + ms
+  while (!check() && Date.now() < end) await new Promise<void>((r) => setTimeout(r, 5))
+}
+
 // Capture the hook return value across renders via a mutable ref the test
 // holds. Ink renders the harness in a real React tree so state transitions
 // flow through React the same way they do in REPL.tsx.
@@ -115,19 +129,28 @@ function Harness({ onResult }: { onResult: (r: HookResult) => void }) {
   return null
 }
 
-async function mountHarness(): Promise<{
+/**
+ * `lateMs` holds back every result after the first, the way a busy process
+ * commits a state update (and runs the effect that reports it) late.
+ */
+async function mountHarness({ lateMs = 0 }: { lateMs?: number } = {}): Promise<{
   getResult: () => HookResult
   unmount: () => void
 }> {
   let latest: HookResult | null = null
+  let reports = 0
   const stream = new PassThrough()
   stream.on('data', () => {})
   const instance = await render(
-    <Harness onResult={(r) => { latest = r }} />,
+    <Harness
+      onResult={(r) => {
+        if (reports++ === 0 || lateMs === 0) latest = r
+        else setTimeout(() => { latest = r }, lateMs)
+      }}
+    />,
     { stdout: stream as unknown as NodeJS.WriteStream, patchConsole: false },
   )
-  // Wait one tick so the first effect commits.
-  await new Promise<void>((r) => setTimeout(r, 0))
+  await until(() => latest !== null)
   return {
     getResult: () => {
       if (!latest) throw new Error('hook did not produce a result')
@@ -160,11 +183,11 @@ describe('useReplExit', () => {
   test('worktree path: sets exitFlow and isExiting on first call', async () => {
     resetMocks()
     mocks.currentWorktreeSession = { name: 'wt-1' }
-    const h = await mountHarness()
+    const h = await mountHarness({ lateMs: 50 })
     try {
       await h.getResult().handleExit()
-      // Wait for state to commit.
-      await new Promise<void>((r) => setTimeout(r, 10))
+      // A fixed wait read the state before it committed on a loaded worker.
+      await until(() => h.getResult().isExiting)
       const r = h.getResult()
       expect(r.isExiting).toBe(true)
       expect(r.exitFlow).not.toBeNull()

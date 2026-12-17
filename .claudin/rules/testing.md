@@ -11,6 +11,7 @@ Testing rules for Claudin's Bun-based test suite.
 ```bash
 bun test                                   # full suite (608 files, ~9000 tests)
 bun test src/path/to/file.test.ts          # single file
+bun run test:parallel                      # full suite in parallel workers (what PR CI runs)
 bun run test:coverage                      # lcov + heatmap at coverage/index.html
 bun run test:provider                      # focused: providers/ + agent/context
 
@@ -627,6 +628,41 @@ faster than the first. It broke the release run on 2026-09-04 with
 first half falls back to the absolute 1 MB/turn bound. **A ratio threshold
 needs a sign check**: any `toBeLessThan(y * k)` where `y` is measured rather
 than chosen inverts the moment `y` goes negative.
+
+### Parallel runs (`bun run test:parallel`)
+
+PR CI runs the suite through `scripts/verify/test-parallel.ts`: the tracked
+test files, dealt round robin into `bun test` workers. The release workflows
+keep the serial `bun test`. Three things a serial run never showed:
+
+- **A worker's TMPDIR is `/tmp/claudin-test-wN-…`, a level deeper than
+  `/tmp`.** A test that counts `..` up from `tmpdir()` breaks there, and on
+  macOS (`/var/folders/…/T`) too. `pathValidation.test.ts` hard-coded four and
+  resolved `/tmp/etc/passwd`; derive the count from the dir's depth. Each
+  worker also has its own `CLAUDIN_CONFIG_DIR`.
+- **A failure seen in only one worker is usually an order-dependent leak**
+  that the file's new neighbours exposed, as in the sections below. `split()`
+  is deterministic, so the worker's slice reproduces it alone (`bun test`
+  with the slice's files and the same two env vars), and halving it bisects.
+  That is how `rerootSession.test.ts` traced back to the error-paging suite
+  leaving `getProjectDir` memoized under its temp config dir. When neither
+  half reproduces it alone, drop one file at a time: the REPL fullscreen
+  failure needed `forkBench.test.ts` plus any later file that loads config.
+- **Put back the `CLAUDIN_CONFIG_DIR` you found; don't delete it.** Deleting
+  is harmless when it was unset, as in a plain `bun test`. Each worker sets
+  it, though, so a suite that deleted it sent the rest of its worker to the
+  developer's real `~/.claudin`. Thirteen suites did;
+  `src/__tests__/configDirRestore.test.ts` now fails the next one.
+- **Memory, not cores, sizes the run.** One `bun test` holds ~1 GB and peaks
+  at ~2.6 GB, whatever the file count, so N workers cost N processes'
+  worth. On the 48 GB desktop, twelve workers beside another session pushed
+  RAM and swap past systemd-oomd's 90%, and oomd killed the whole terminal
+  tab, Claudin included. The runner therefore takes the smaller of 80% of
+  the cores and half the available memory at 2 GB a worker, and its watchdog
+  kills a worker past 4 GB (or the largest past 75% of the free memory). A
+  run that ends in `killed:` hit that watchdog. Note that `/tmp` is tmpfs
+  there: what tests leave in it is RAM, which is why the workers' temp dirs
+  are removed when they end.
 
 ### Process-global state a test file must put back
 

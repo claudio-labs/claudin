@@ -40,10 +40,16 @@ one means changing its test on purpose.
    never closed and the child keeps running.
 6. A stdio config with no `type` gets no signals at cleanup (the check ~610 is `=== 'stdio'`), only
    `client.close()`.
-7. An http/sse/claudeai-proxy connect that fails for a non-auth reason never closes its transport; only
+7. FIXED 2026-12-16 on `ci/parallel-tests` (`test(mcp)` red + `fix(mcp)`): every failure but auth now
+   closes its transport, and the two `connection.cover.test.ts` pins were flipped on purpose. What it was:
+   an http/sse/claudeai-proxy connect that fails for a non-auth reason never closes its transport; only
    the retry path and local servers clean up. Seen as a flake: `connection.remote.test.ts` ("sse: a refused
    port") leaves an `EventSource` retrying every 3 s, which a later file's `setTimeout` spy catches —
    `WebSocketTransport.test.ts` failed in some focused runs but not in the full one. Reproduced on v1 too.
+   2026-12-16: it failed CI's full run on PR #409 (`WebSocketTransport.test.ts:699`, `3000` ×13 in a
+   27 ms test). The cleanup sits in the final `else` of the sse/http/claudeai-proxy chain in
+   `connectAttempt` (`connection.ts:471-475`), so only the attempt that gives up leaks. Run alone with a
+   7 s idle after the last test, `connection.remote.test.ts` was the only MCP suite still reconnecting.
 
 **Tool calls and elicitation** (pinned in `callTool.cover.test.ts`, `elicitationHandler.cover.test.ts`):
 8. On SDK v1 aborting a real call rejects with `McpError -32001` ("AbortError: …"), not an `AbortError`,

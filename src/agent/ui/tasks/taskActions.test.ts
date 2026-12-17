@@ -19,9 +19,13 @@ const monitorMcpKill = spyOn(MonitorMcpTask, 'kill').mockImplementation(() => Pr
 const dreamKill = mock(() => Promise.resolve());
 const remoteAgentKill = mock(() => Promise.resolve());
 const debugMock = mock((_msg: string) => {});
-// A plain copy taken before the mock below, so afterAll can put the real
-// module back for the files that run after this one.
+// Plain copies taken before the mocks below, so afterAll can put the real
+// modules back for the files that run after this one.
 const realDebug = { ...(await import('src/shared/debug.js')) };
+const realLocalShellTask = { ...(await import('src/agent/tasks/LocalShellTask/LocalShellTask.js')) };
+const realInProcessTeammateTask = { ...(await import('src/agent/tasks/InProcessTeammateTask/InProcessTeammateTask.js')) };
+const realDreamTask = { ...(await import('src/agent/tasks/DreamTask/DreamTask.js')) };
+const realRemoteAgentTask = { ...(await import('src/agent/tasks/RemoteAgentTask/RemoteAgentTask.js')) };
 
 mock.module('src/agent/tasks/LocalShellTask/LocalShellTask.js', () => ({
   LocalShellTask: { kill: localShellKill },
@@ -45,6 +49,10 @@ afterAll(() => {
   localAgentKill.mockRestore();
   monitorMcpKill.mockRestore();
   mock.module('src/shared/debug.js', () => realDebug);
+  mock.module('src/agent/tasks/LocalShellTask/LocalShellTask.js', () => realLocalShellTask);
+  mock.module('src/agent/tasks/InProcessTeammateTask/InProcessTeammateTask.js', () => realInProcessTeammateTask);
+  mock.module('src/agent/tasks/DreamTask/DreamTask.js', () => realDreamTask);
+  mock.module('src/agent/tasks/RemoteAgentTask/RemoteAgentTask.js', () => realRemoteAgentTask);
 });
 
 const setAppState = mock((_: (prev: AppState) => AppState) => {});

@@ -117,6 +117,7 @@ describe("compileUserFilters", () => {
 
 describe("loadUserFilters", () => {
   let tmpDir: string;
+  const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR;
 
   beforeEach(() => {
     tmpDir = join(tmpdir(), `claudin-test-${Date.now()}`);
@@ -127,7 +128,8 @@ describe("loadUserFilters", () => {
 
   afterEach(() => {
     rmSync(tmpDir, { recursive: true, force: true });
-    delete process.env.CLAUDIN_CONFIG_DIR;
+    if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR;
+    else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir;
     clearUserFiltersCache();
   });
 

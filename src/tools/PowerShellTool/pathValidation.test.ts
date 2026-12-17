@@ -32,7 +32,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { homedir } from 'os'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { join, sep } from 'path'
 import { realpathSync } from 'fs'
 import { tmpdir } from 'os'
 
@@ -719,7 +719,11 @@ describe('glob handling', () => {
     // `./sub/*/../../../../etc/passwd` has an allowed base (./sub/) but
     // escapes via `..` AFTER the glob. Truncating to the base would report the
     // generic glob ask; resolving the whole thing reports the real target.
-    const result = asAsk(check('Get-Content ./sub/*/../../../../etc/passwd'))
+    // The `..` count climbs from DIR/sub/<glob> to the root wherever tmpdir()
+    // is: four only reach it from /tmp/<dir>, not from a per-worker TMPDIR or
+    // macOS's /var/folders/…/T.
+    const toRoot = '../'.repeat(DIR.split(sep).filter(Boolean).length + 2)
+    const result = asAsk(check(`Get-Content ./sub/*/${toRoot}etc/passwd`))
     expect(result.blockedPath).toBe('/etc/passwd')
   })
 

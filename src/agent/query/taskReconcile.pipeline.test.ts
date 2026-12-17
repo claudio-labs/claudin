@@ -10,6 +10,7 @@ import { createTask, getTaskListId, resetTaskList } from 'src/agent/tasks/tasks.
 
 const TASK_LIST_ID = 'reconcile-pipeline-test'
 let configDir: string
+const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
 
 beforeAll(() => {
   configDir = mkdtempSync(join(tmpdir(), 'reconcile-pipeline-'))
@@ -20,7 +21,8 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(configDir, { recursive: true, force: true })
-  delete process.env.CLAUDIN_CONFIG_DIR
+  if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+  else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
   delete process.env.CLAUDIN_TASK_LIST_ID
   delete process.env.CLAUDIN_ENABLE_TASKS
   delete process.env.CLAUDIN_DISABLE_TASK_RECONCILE

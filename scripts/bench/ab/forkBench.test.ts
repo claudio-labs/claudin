@@ -10,9 +10,11 @@ import { callAfter, cost, ctx, fixture, loadSession, priceFor, spawnCall } from 
 const FIVE_X_RE = /-5(?:-\d)?$/
 
 const dirs: string[] = []
+const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
-  delete process.env.CLAUDIN_CONFIG_DIR
+  if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+  else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
 })
 
 function assistant(id: string, ts: string, usage: Record<string, unknown>, tools: string[] = []): string {

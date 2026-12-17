@@ -27,6 +27,9 @@ function getManager(): unknown {
   return (globalThis as Record<string, unknown>)[MANAGER_KEY]
 }
 
+// Copied before the mock below, so afterAll can hand later files the real one.
+const realManager = { ...(await import('src/platform/lsp/manager.js')) }
+
 // noServerManager is a connected server that returns undefined for every
 // request (i.e. no server handles the file's language).
 const noServerManager = {
@@ -56,6 +59,10 @@ mock.module('src/platform/lsp/manager.js', () => ({
   waitForInitialization: async () => {},
   _resetLspManagerForTesting: () => {},
 }))
+
+afterAll(() => {
+  mock.module('src/platform/lsp/manager.js', () => realManager)
+})
 
 const { LSPTool } = await import('src/tools/LSPTool/LSPTool.js')
 

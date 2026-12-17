@@ -113,11 +113,6 @@ export type LiveEnv = {
 }
 
 const TITLE_FROM_HAIKU = 'Fake haiku title'
-// The one stray fetch other files leave running: an SSE MCP connect that
-// failed never closes its EventSource, which redials every 3 s (team memory
-// mcp-latent-bugs-pinned-2026-11-27, #7; connection.remote.test.ts "sse: a
-// refused port"). Any other loopback fetch is still the REPL's.
-const LEAKED_MCP_SSE_URL_RE = /^http:\/\/127\.0\.0\.1:\d+\/sse$/
 
 /**
  * Registers the REPL mocks and the live-session isolation in the calling
@@ -141,7 +136,7 @@ export function useLiveReplEnv(): LiveEnv {
     savedFetch = globalThis.fetch
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input instanceof Request ? input.url : input)
-      if (!LEAKED_MCP_SSE_URL_RE.test(url)) env.fetchCalls.push(url)
+      env.fetchCalls.push(url)
       throw new Error('network is not available in REPL live tests')
     }) as unknown as typeof globalThis.fetch
 

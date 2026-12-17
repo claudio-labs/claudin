@@ -658,6 +658,8 @@ describe('the tool loop: a read file a Bash command rewrote', () => {
     }
   }
   const LINE = '(1 file you had read changed under this call — your read now matches the disk: quote.ts)'
+  // Each test runs a bun subprocess; on a loaded CI runner the first, cold one ran 7.2 s.
+  const TIMEOUT = 60_000
 
   test('switch on: the result names it, and the next prompt carries no change notice', () => {
     const { text, isError, refreshedFiles, later } = run(true, edit)
@@ -665,7 +667,7 @@ describe('the tool loop: a read file a Bash command rewrote', () => {
     expect(text.endsWith(`\n\n${LINE}`)).toBe(true)
     expect(refreshedFiles).toEqual(['<dir>/quote.ts'])
     expect(later).toBeNull()
-  })
+  }, TIMEOUT)
 
   // A non-zero exit throws inside BashTool.call(), past any refresh of its own.
   test('switch on, the command then failing: the edit is claimed all the same', () => {
@@ -675,12 +677,12 @@ describe('the tool loop: a read file a Bash command rewrote', () => {
     expect(text.endsWith(`\n\n${LINE}`)).toBe(true)
     expect(refreshedFiles).toEqual(['<dir>/quote.ts'])
     expect(later).toBeNull()
-  })
+  }, TIMEOUT)
 
   test('switch off: no line, and the change notice follows as before', () => {
     const { text, refreshedFiles, later } = run(false, edit)
     expect(text).not.toContain('you had read changed')
     expect(refreshedFiles).toBeNull()
     expect(later).toMatchObject({ type: 'edited_text_file' })
-  })
+  }, TIMEOUT)
 })

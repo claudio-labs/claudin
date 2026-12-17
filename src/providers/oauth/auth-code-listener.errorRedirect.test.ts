@@ -1,4 +1,4 @@
-import { expect, mock, test } from 'bun:test'
+import { afterAll, expect, mock, test } from 'bun:test'
 
 /**
  * `handleErrorRedirect` hands the pending HTTP response to a caller-supplied
@@ -22,6 +22,12 @@ type FakeResponse = {
   writeHead: (statusCode: number, headers?: Record<string, string>) => void
   end: (body?: string) => void
 }
+
+// Two tests below stub logError; put the real module back for later files.
+const realLog = { ...(await import('src/shared/log.js')) }
+afterAll(() => {
+  mock.module('src/shared/log.js', () => realLog)
+})
 
 function makeResponse(): FakeResponse {
   const response: FakeResponse = {

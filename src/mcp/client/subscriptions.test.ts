@@ -338,8 +338,19 @@ describe('against a real 2026-07-28 server', () => {
     // Once `hang` is set no POST is answered again; the open listen stream stays open.
     fixture = serveTools({ answer: () => (hang ? (NEVER as unknown as Response) : undefined) })
     const connection = await connect(`listen-hung-${process.pid}`, fixture.url)
+    // The server counts its ack when it writes it; the client holds the listen
+    // only once its own promise settles. A slow client widens that gap, and a
+    // cleanup inside it has no listen to cancel: wait for the client's side.
+    const listen = connection.client.listen.bind(connection.client)
+    let held = false
+    connection.client.listen = async (filter, options) => {
+      const subscription = await listen(filter, options)
+      await Bun.sleep(200)
+      held = true
+      return subscription
+    }
     startMcpSubscriptions(connection.name, connection.client, { timings: FAST })
-    await until(() => fixture!.acks() === 1, 'the ack')
+    await until(() => held, 'the client holding the listen')
     hang = true
 
     const cleanup = connection.cleanup().then(() => 'done' as const)

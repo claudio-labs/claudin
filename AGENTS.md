@@ -20,6 +20,7 @@ bun run smoke               # build + --version sanity check
 bun run typecheck           # tsc --noEmit
 bun test                    # full Bun test runner suite (827 test files)
 bun test path/to/file.test.ts  # focused single-file test
+bun run test:parallel       # full suite in parallel workers, sized by cores and free memory (PR CI)
 bun run verify:privacy      # scan dist/cli.mjs for banned phone-home patterns
 ```
 

@@ -47,6 +47,8 @@ const TRANSCRIPT = 'Showing detailed transcript'
 const SEARCH_BADGE = /(\d+)\/(\d+)\s*$/m
 // The open search bar replaces the footer with a line starting at `/`.
 const SEARCH_BAR = /^\s+\//m
+// The bar once it has counted the matches for `needle`.
+const SEARCH_BAR_COUNTED = /^\s+\/needle\s+\d+\/\d+\s*$/m
 const WIDE = 160
 const WHITESPACE = /\s+/
 const WHITESPACE_RUNS = /\s+/g
@@ -199,6 +201,10 @@ describe('<REPL> ctrl+o transcript in fullscreen (less keys)', () => {
 
     await repl.pressUntil('/', f => SEARCH_BAR.test(f) && !f.includes('↑↓ scroll'), 'the search bar')
     await repl.type('needle')
+    // Enter keeps a query only once its count has arrived, and the count
+    // waits on the index warm-up: on a loaded runner Enter came first and
+    // dropped the search.
+    await repl.waitFor(f => SEARCH_BAR_COUNTED.test(f), 'the matches counted')
     await repl.pressUntil(KEY.enter, f => f.includes('n/N to navigate'), 'the search badge')
     const badge = SEARCH_BADGE.exec(repl.frame())
     expect(badge).not.toBeNull()
