@@ -245,12 +245,12 @@ test('XaiOAuthService.startDeviceFlow exposes the device code to the UI before t
   }) as unknown as typeof fetch
 
   const service = new XaiOAuthService()
-  // Bypass the real polling delay via a private cast — the service calls
-  // pollDeviceCodeToken without a sleep override in production, so for the
-  // test we just rely on the second poll succeeding immediately.
+  // The service calls pollDeviceCodeToken without a sleep override, so the
+  // second poll waits the real interval plus the 3 s safety margin: ~4 s, too
+  // close to bun's 5 s default on a loaded runner.
   const tokens = await service.startDeviceFlow(async device => {
     observedUserCode = device.user_code
   })
   expect(observedUserCode).toBe('CODE-9999')
   expect(tokens.accessToken).toBe('access-token')
-})
+}, 15_000)

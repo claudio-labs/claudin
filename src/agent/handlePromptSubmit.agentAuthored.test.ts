@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -13,6 +13,11 @@ import {
 import type { Message } from 'src/shared/types/message.js'
 import type { QueuedCommand } from 'src/shared/types/textInputTypes.js'
 import { getEmptyToolPermissionContext } from 'src/tools/Tool.js'
+
+// The whole submit pipeline, cold, twice: 2.6-3.8 s on a loaded CI runner, and
+// once past bun's 5 s default. Its unfinished user prompt then renewed the
+// send budget inside the next test.
+setDefaultTimeout(30_000)
 
 // The queue processor's path through handlePromptSubmit — how a message from
 // another session or a background agent reaches the model when the REPL is

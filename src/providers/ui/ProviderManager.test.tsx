@@ -1449,7 +1449,7 @@ test('ProviderManager manual model step starts empty from a preset, keeps the va
   expect(createManualFrame).not.toContain('glm-5.2')
 
   await mounted.dispose()
-})
+}, 30_000)
 
 test('ProviderManager resolves Codex OAuth state from async storage without sync reads in render flow', async () => {
   delete process.env.CLAUDIN_SIMPLE

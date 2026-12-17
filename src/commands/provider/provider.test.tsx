@@ -149,7 +149,7 @@ test('GithubDeviceFlowStep renders setup menu when no stored token exists', asyn
   expect(output).toContain('GitHub Copilot setup')
   expect(output).toContain('Sign in with browser')
   expect(output).toContain('Back to /provider menu')
-})
+}, 15_000)
 
 test('GithubDeviceFlowStep renders already-authed screen when a token is stored', async () => {
   mock.module('src/providers/oauth/githubModelsCredentials.js', () => ({
@@ -171,7 +171,7 @@ test('GithubDeviceFlowStep renders already-authed screen when a token is stored'
   expect(output).toContain('You are already signed in to GitHub Copilot.')
   expect(output).toContain('Sign in again')
   expect(output).toContain('Back to /provider menu')
-})
+}, 15_000)
 
 const realProviderProfilesForFinalize = { ...(await import(
   'src/providers/presets/providerProfiles.js'
