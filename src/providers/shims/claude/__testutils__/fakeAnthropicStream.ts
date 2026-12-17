@@ -127,6 +127,13 @@ function sseBody(s: StreamScript, signal: AbortSignal): ReadableStream<Uint8Arra
   const aborted = (): unknown => s.abortError ?? new DOMException('The operation was aborted.', 'AbortError')
   return new ReadableStream<Uint8Array>(
     {
+      // fetch errors the body from an abort listener it adds when the request
+      // is made. The SDK (since 1.20) adds one of its own when it starts
+      // reading and cancels its reader there, which ends the read cleanly; so
+      // ours must be registered first, or `abortError` never reaches the SDK.
+      start(c) {
+        if (s.hang) signal.addEventListener('abort', () => c.error(aborted()), { once: true })
+      },
       async pull(c) {
         if (!delayed) {
           delayed = true
@@ -145,16 +152,7 @@ function sseBody(s: StreamScript, signal: AbortSignal): ReadableStream<Uint8Arra
           return
         }
         if (s.hang) {
-          await new Promise<void>(resolve => {
-            signal.addEventListener(
-              'abort',
-              () => {
-                c.error(aborted())
-                resolve()
-              },
-              { once: true },
-            )
-          })
+          await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
           return
         }
         c.close()
