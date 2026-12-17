@@ -112,6 +112,12 @@ const { render } = await import('src/terminal/ink.js')
 
 type HookResult = ReturnType<typeof useReplExit>
 
+/** Poll: a state update commits, and is reported, on a later turn of the loop. */
+async function until(check: () => boolean, ms = 2000): Promise<void> {
+  const end = Date.now() + ms
+  while (!check() && Date.now() < end) await new Promise<void>((r) => setTimeout(r, 5))
+}
+
 // Capture the hook return value across renders via a mutable ref the test
 // holds. Ink renders the harness in a real React tree so state transitions
 // flow through React the same way they do in REPL.tsx.
@@ -144,8 +150,7 @@ async function mountHarness({ lateMs = 0 }: { lateMs?: number } = {}): Promise<{
     />,
     { stdout: stream as unknown as NodeJS.WriteStream, patchConsole: false },
   )
-  // Wait one tick so the first effect commits.
-  await new Promise<void>((r) => setTimeout(r, 0))
+  await until(() => latest !== null)
   return {
     getResult: () => {
       if (!latest) throw new Error('hook did not produce a result')
@@ -181,8 +186,8 @@ describe('useReplExit', () => {
     const h = await mountHarness({ lateMs: 50 })
     try {
       await h.getResult().handleExit()
-      // Wait for state to commit.
-      await new Promise<void>((r) => setTimeout(r, 10))
+      // A fixed wait read the state before it committed on a loaded worker.
+      await until(() => h.getResult().isExiting)
       const r = h.getResult()
       expect(r.isExiting).toBe(true)
       expect(r.exitFlow).not.toBeNull()
