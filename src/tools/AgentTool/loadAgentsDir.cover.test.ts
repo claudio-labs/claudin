@@ -597,7 +597,7 @@ describe('getAgentDefinitionsWithOverrides over real .claudin/agents fixtures', 
     // YAML parses `name: 123` as a number: truthy, so reported, and the
     // message blames the name even though it is present.
     // `rg --files` walks in parallel and lists the files in no fixed order.
-    expect([...res.failedFiles].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+    expect([...(res.failedFiles ?? [])].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
       { path: join(agentsDir, 'no-desc.md'), error: 'Missing required "description" field in frontmatter' },
       { path: join(agentsDir, 'num-name.md'), error: 'Missing required "name" field in frontmatter' },
     ].sort((a, b) => a.path.localeCompare(b.path)))
