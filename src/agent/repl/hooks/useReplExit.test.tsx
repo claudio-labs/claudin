@@ -123,15 +123,25 @@ function Harness({ onResult }: { onResult: (r: HookResult) => void }) {
   return null
 }
 
-async function mountHarness(): Promise<{
+/**
+ * `lateMs` holds back every result after the first, the way a busy process
+ * commits a state update (and runs the effect that reports it) late.
+ */
+async function mountHarness({ lateMs = 0 }: { lateMs?: number } = {}): Promise<{
   getResult: () => HookResult
   unmount: () => void
 }> {
   let latest: HookResult | null = null
+  let reports = 0
   const stream = new PassThrough()
   stream.on('data', () => {})
   const instance = await render(
-    <Harness onResult={(r) => { latest = r }} />,
+    <Harness
+      onResult={(r) => {
+        if (reports++ === 0 || lateMs === 0) latest = r
+        else setTimeout(() => { latest = r }, lateMs)
+      }}
+    />,
     { stdout: stream as unknown as NodeJS.WriteStream, patchConsole: false },
   )
   // Wait one tick so the first effect commits.
@@ -168,7 +178,7 @@ describe('useReplExit', () => {
   test('worktree path: sets exitFlow and isExiting on first call', async () => {
     resetMocks()
     mocks.currentWorktreeSession = { name: 'wt-1' }
-    const h = await mountHarness()
+    const h = await mountHarness({ lateMs: 50 })
     try {
       await h.getResult().handleExit()
       // Wait for state to commit.
