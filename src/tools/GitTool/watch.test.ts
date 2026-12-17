@@ -249,7 +249,9 @@ describe('`gh pr checks` before the checks exist', () => {
     fakeGh.clearInvocations()
     fakeGh.setRules([NO_CHECKS])
     const startedAt = Date.now()
-    const result = await run(['gh pr checks 5 --watch'], { noChecksGraceMs: 1_000, noChecksRetryMs: 200 })
+    // A retry starts only while the grace has a retry's worth left, and the
+    // first fake gh took 1.15 s on a loaded CI runner: a 1 s grace left none.
+    const result = await run(['gh pr checks 5 --watch'], { noChecksGraceMs: 3_000, noChecksRetryMs: 200 })
     expect(Date.now() - startedAt).toBeLessThan(10_000)
     expect(checksCalls()).toBeGreaterThan(1)
     // Waiting longer would not change it: no workflow runs on the branch.
