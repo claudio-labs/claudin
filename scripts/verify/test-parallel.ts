@@ -238,7 +238,8 @@ function summary(results: readonly WorkerResult[]): string {
   ]
   const killed = results.flatMap((result, i) => (result.killed ? [`  worker ${i + 1}: ${result.killed}`] : []))
   if (killed.length > 0) lines.push('', 'killed:', ...killed)
-  const failures = results.flatMap(result => result.output.match(FAIL_LINE_RE) ?? [])
+  // bun repeats every `(fail)` line in the recap at the end of its output.
+  const failures = results.flatMap(result => [...new Set(result.output.match(FAIL_LINE_RE) ?? [])])
   if (failures.length > 0) lines.push('', 'failures:', ...failures.map(line => `  ${line}`))
   return lines.join('\n')
 }
