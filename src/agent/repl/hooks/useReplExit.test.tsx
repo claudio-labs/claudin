@@ -30,6 +30,11 @@ const realChildProcess = { ...(await import('node:child_process')) }
 // The worktree barrel's stub also replaced the getCurrentWorktreeSession that
 // worktree/session.ts exports, so later files read this file's fake session.
 const realWorktree = { ...(await import('src/vcs/git/worktree.js')) }
+// The other three stubs below would leak the same way: a no-op session
+// rename, an ExitFlow that renders nothing and an /exit command with no name.
+const realConcurrentSessions = { ...(await import('src/sessions/concurrentSessions.js')) }
+const realExitFlow = { ...(await import('src/platform/ExitFlow.js')) }
+const realExitCommand = { ...(await import('src/commands/exit/index.js')) }
 
 // `handleExit()` arms a 10s failsafe that runs
 // `process.kill(process.pid, 'SIGKILL')`, and the branches exercised below (the
@@ -89,6 +94,9 @@ afterAll(() => {
   mock.restore()
   mock.module('child_process', () => realChildProcess)
   mock.module('src/vcs/git/worktree.js', () => realWorktree)
+  mock.module('src/sessions/concurrentSessions.js', () => realConcurrentSessions)
+  mock.module('src/platform/ExitFlow.js', () => realExitFlow)
+  mock.module('src/commands/exit/index.js', () => realExitCommand)
   globalThis.setTimeout = realSetTimeout
   for (const handle of armedTimers) clearTimeout(handle)
   armedTimers.clear()

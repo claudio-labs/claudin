@@ -1,18 +1,24 @@
-import { beforeEach, expect, mock, test } from 'bun:test'
+import { afterAll, beforeEach, expect, mock, test } from 'bun:test'
 
 // Mock the Anthropic-API-side before importing the module under test, so
 // queryHaiku resolves into whatever the individual test wants (slow, failing,
 // or successful). We preserve every other export from claude.js so unrelated
 // transitive imports still work.
 const haikuMock = mock()
+// A plain copy taken before the mock: the live namespace would hand back the
+// stub, and putting that back would leave queryHaiku mocked for later files.
+const realClaude = { ...(await import('src/providers/shims/claude.js')) }
 
-beforeEach(async () => {
+beforeEach(() => {
   haikuMock.mockReset()
-  const actual = await import('src/providers/shims/claude.js')
   mock.module('src/providers/shims/claude.js', () => ({
-    ...actual,
+    ...realClaude,
     queryHaiku: haikuMock,
   }))
+})
+
+afterAll(() => {
+  mock.module('src/providers/shims/claude.js', () => realClaude)
 })
 
 async function runApply(markdown = 'Hello world.', signal?: AbortSignal): Promise<string> {

@@ -7,6 +7,7 @@ import { join } from 'path'
 // Point the store at an isolated temp dir (bypasses the project-local paths
 // resolver and its gitignore side effect).
 const RUNS_DIR = mkdtempSync(join(tmpdir(), 'wf-runs-'))
+const realPaths = { ...(await import('./paths.js')) }
 mock.module('./paths.js', () => ({
   getWorkflowsDir: () => RUNS_DIR,
   getWorkflowRunsDir: () => RUNS_DIR,
@@ -16,7 +17,9 @@ const { createRun, readRun, writeRun, listRuns, deleteRun, exportRunSummary } =
   await import('src/tools/AgentWorkflow/runStore.js')
 
 afterAll(async () => {
-  mock.restore()
+  // mock.restore() does not undo a mock.module: put the real paths back, or
+  // later files store runs in the dir removed below.
+  mock.module('./paths.js', () => realPaths)
   await rm(RUNS_DIR, { recursive: true, force: true })
 })
 

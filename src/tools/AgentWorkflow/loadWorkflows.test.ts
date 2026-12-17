@@ -5,6 +5,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 const DIR = mkdtempSync(join(tmpdir(), 'wf-defs-'))
+const realPaths = { ...(await import('./paths.js')) }
 mock.module('./paths.js', () => ({
   getWorkflowsDir: () => DIR,
   getWorkflowRunsDir: () => join(DIR, '.runs'),
@@ -19,7 +20,9 @@ const {
 } = await import('src/tools/AgentWorkflow/loadWorkflows.js')
 
 afterAll(async () => {
-  mock.restore()
+  // mock.restore() does not undo a mock.module: put the real paths back, or
+  // later files resolve workflows into the dir removed below.
+  mock.module('./paths.js', () => realPaths)
   await rm(DIR, { recursive: true, force: true })
 })
 

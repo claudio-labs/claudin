@@ -59,6 +59,9 @@ const fakeManager = {
   },
 }
 
+// Copied before the stub, and put back in afterAll with execFileNoThrow below.
+const realManager = { ...(await import('src/platform/lsp/manager.js')) }
+
 mock.module('src/platform/lsp/manager.js', () => ({
   isLspConnected: () => true,
   getLspServerManager: () => fakeManager,
@@ -86,6 +89,7 @@ mock.module('src/shared/proc/execFileNoThrow.js', () => ({
 
 afterAll(() => {
   mock.module('src/shared/proc/execFileNoThrow.js', () => realExecFileNoThrow)
+  mock.module('src/platform/lsp/manager.js', () => realManager)
 })
 
 const { LSPTool } = await import('src/tools/LSPTool/LSPTool.js')
