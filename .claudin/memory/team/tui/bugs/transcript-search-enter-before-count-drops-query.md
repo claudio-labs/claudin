@@ -1,6 +1,6 @@
 ---
 name: transcript-search-enter-before-count-drops-query
-description: ctrl+o transcript `/` search — Enter before the count drops the query, and under load the count can stay 0 with the match on screen; open
+description: ctrl+o transcript `/` search — Enter before the match count arrives drops the query; open. The 0-count-over-visible-matches cause is fixed
 type: project
 paths:
   - src/agent/repl/ui/REPLTranscriptView.tsx
@@ -13,8 +13,8 @@ paths:
 
 **Repro:** add a 200 ms `await sleep()` at the top of `warmSearchIndex` (`src/terminal/VirtualMessageList.tsx`) and run `REPL.fullscreen.cover.test.tsx -t 'searches, n and N'` without its "matches counted" wait. That reproduced the CI frame exactly on 2026-12-16. In real use: a long transcript (a slow index) and a fast typist.
 
-**Second symptom, cause unknown:** under full-suite load the bar itself can read `/needle … no matches` while "needle" is on screen in both the prompt and the answer, so the engine count really is 0, not late. Seen in 2 of 10 local `test:parallel` runs on 2026-12-16 (3- and 8-worker splits), never with the worker's slice run alone. The earlier CI failure probably had this cause too: the 200 ms delay reproduced its frame by the Enter-before-count route, which is not proof that it was the cause. Suspects not checked yet: `jumpState.current.messages` stale at search time, or a search-text cache entry stored before the message held its text (`renderableSearchText` assumes messages never change after they are cached).
+**Second symptom, FIXED 2026-12-17 (976828de, PR #411):** under load the bar could read `/needle … no matches` with "needle" on screen. This is what failed CI. The transcript renders REPL's `useDeferredValue(messages)` (`REPL.tsx:930`, sliced at `:2097`), and a busy process keeps interrupting the deferred render. A probe logged `messages=5 deferred=0` through the bar's mount and first keystroke. The bar searched only when the query changed, so the count stayed at 0 once the messages landed. It now takes `messageCount` and searches again when it changes. Pinned in `TranscriptSearchBar.test.tsx`.
 
-**Status:** open in the product as of 2026-12-16. PR #411 changed only the test, which now waits for the bar to show `/needle … N/M` before pressing Enter. That removes the Enter race from the test. It does not fix the second symptom: the test now fails with "Timed out waiting for the matches counted" instead of a missing badge.
+**Status:** the Enter-before-count race is open in the product as of 2026-12-17. The cover test avoids it: it waits for the bar to show `/needle … N/M` before pressing Enter.
 
-**Why not fixed:** found while unblocking PR #411's CI, a test-only scope. A fix would make Enter commit once the count lands (or recount on close) instead of reading a count that is still 0.
+**Why not fixed:** found while unblocking PR #411's CI. A fix would make Enter commit once the count lands, or recount on close, instead of reading a count that is still 0.
