@@ -267,7 +267,9 @@ async function main(): Promise<number> {
     }),
   )
   stopWatching()
-  console.log(summary(results))
+  // The same stream as the worker blocks: into a pipe, console.log overtakes
+  // a process.stdout.write still draining and lands inside the last block.
+  process.stdout.write(`${summary(results)}\n`)
   return exitStatus(results.map(result => result.code))
 }
 
