@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Box, Text, useAnimationFrame, useInput } from 'src/terminal/ink.js'
+import { Box, Text, useInput } from 'src/terminal/ink.js'
+import { useMotionFrame } from 'src/terminal/hooks/useReducedMotion.js'
 import { useMainLoopModel } from 'src/agent/hooks/useMainLoopModel.js'
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js'
 import { useAppState, useSetAppState } from 'src/terminal/state/AppState.js'
@@ -68,7 +69,7 @@ export function EffortPicker({ onSelect, onCancel }: Props) {
     initialFocusIndex(options, appStateEffort, usesOpenAIEffort, model),
   )
 
-  const [animRef, time] = useAnimationFrame(
+  const [animRef, time] = useMotionFrame(
     supportsEffort ? ANIMATION_INTERVAL_MS : null,
   )
   const timeOffset = Math.floor(time / ANIMATION_INTERVAL_MS)

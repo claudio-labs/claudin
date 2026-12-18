@@ -424,7 +424,7 @@ describe('an Ollama model whose thinking only turns on or off', () => {
 })
 
 // ── reduced motion ──────────────────────────────────────────────────────────
-// RED until the slider honors `prefersReducedMotion`. The focused `max` label
+// With `prefersReducedMotion` on, nothing moves. The focused `max` label
 // sweeps a rainbow on a 50 ms frame; the picker is mounted under a clock the
 // test advances by hand, with color on so the sweep is visible in the frame.
 

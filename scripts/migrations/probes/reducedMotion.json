@@ -1,0 +1,88 @@
+{
+  "test": [
+    "src/terminal/hooks/useReducedMotion.test.tsx",
+    "src/terminal/hooks/useBlink.test.tsx",
+    "src/terminal/spinner/useShimmerAnimation.test.tsx",
+    "src/terminal/hooks/useRampedNumber.test.tsx",
+    "src/agent/repl/ui/AnimatedTerminalTitle.test.tsx",
+    "src/terminal/prompt-input/ShimmeredInput.test.tsx",
+    "src/providers/ui/EffortPicker.test.tsx",
+    "src/platform/teleport/TeleportProgress.test.tsx",
+    "src/terminal/buddy/CompanionSprite.test.tsx",
+    "src/terminal/prompt-input/usePromptInputPlaceholder.test.tsx",
+    "src/terminal/hooks/reducedMotionWiring.test.ts"
+  ],
+  "source": "src/terminal/hooks/useReducedMotion.ts",
+  "probes": [
+    {
+      "name": "useMotionFrame ignores the setting",
+      "find": "return useAnimationFrame(reduced ? null : intervalMs)",
+      "replace": "return useAnimationFrame(intervalMs)"
+    },
+    {
+      "name": "useReducedMotion always says no",
+      "find": "return useAppStateMaybeOutsideOfProvider(selectReducedMotion) ?? false",
+      "replace": "return false && (useAppStateMaybeOutsideOfProvider(selectReducedMotion) ?? false)"
+    },
+    {
+      "name": "the blink ignores reduced motion",
+      "source": "src/terminal/hooks/useBlink.ts",
+      "find": "const blinking = enabled && focused && !reducedMotion",
+      "replace": "const blinking = enabled && focused"
+    },
+    {
+      "name": "the spinner glimmer ignores reduced motion",
+      "source": "src/terminal/spinner/useShimmerAnimation.ts",
+      "find": "const still = isStalled || reducedMotion",
+      "replace": "const still = isStalled"
+    },
+    {
+      "name": "the ramped number ramps under reduced motion",
+      "source": "src/terminal/hooks/useRampedNumber.ts",
+      "find": "return reducedMotion ? target : displayed",
+      "replace": "return displayed"
+    },
+    {
+      "name": "the terminal title flips under reduced motion",
+      "source": "src/agent/repl/ui/AnimatedTerminalTitle.tsx",
+      "find": "if (disabled || !isAnimating || !terminalFocused || reducedMotion) {",
+      "replace": "if (disabled || !isAnimating || !terminalFocused) {"
+    },
+    {
+      "name": "the prompt shimmer sweeps under reduced motion",
+      "source": "src/terminal/prompt-input/ShimmeredInput.tsx",
+      "find": "const shimmering = hasShimmer_0 && !reducedMotion;",
+      "replace": "const shimmering = hasShimmer_0;"
+    },
+    {
+      "name": "the companion sprite keeps ticking",
+      "source": "src/terminal/buddy/CompanionSprite.tsx",
+      "find": "    if (reducedMotion) return;\n    const timer = setInterval(setT => setT((t: number) => t + 1), TICK_MS, setTick);",
+      "replace": "    const timer = setInterval(setT => setT((t: number) => t + 1), TICK_MS, setTick);"
+    },
+    {
+      "name": "the floating bubble keeps fading",
+      "source": "src/terminal/buddy/CompanionSprite.tsx",
+      "find": "if (!reaction || reducedMotion) {",
+      "replace": "if (!reaction) {"
+    },
+    {
+      "name": "the placeholder types under reduced motion",
+      "source": "src/terminal/prompt-input/usePromptInputPlaceholder.ts",
+      "find": "const typedFromStart = reducedMotion ? Number.MAX_SAFE_INTEGER : 0",
+      "replace": "const typedFromStart = 0"
+    },
+    {
+      "name": "the agent row's dots take the plain clock",
+      "source": "src/tools/AgentTool/UI.tsx",
+      "find": "const [, animTime] = useMotionFrame(isDone || activity ? null : 300);",
+      "replace": "const [, animTime] = useAnimationFrame(isDone || activity ? null : 300);"
+    },
+    {
+      "name": "the elicitation spinner arms its timer anyway",
+      "source": "src/mcp/ui/ElicitationDialog.tsx",
+      "find": "    if (reducedMotion) return;\n    const timer = setInterval(setFrame, 80, advanceSpinnerFrame);",
+      "replace": "    const timer = setInterval(setFrame, 80, advanceSpinnerFrame);"
+    }
+  ]
+}

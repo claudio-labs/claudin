@@ -158,7 +158,7 @@ describe('TeleportProgress — styles', () => {
 })
 
 // ── reduced motion ──────────────────────────────────────────────────────────
-// RED until the spinner honors `prefersReducedMotion`. Mounted on a real Ink
+// With `prefersReducedMotion` on, nothing moves. Mounted on a real Ink
 // root with a clock the test advances by hand.
 
 describe('with reduced motion', () => {

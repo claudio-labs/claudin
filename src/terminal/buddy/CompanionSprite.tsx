@@ -2,6 +2,7 @@ import { c as _c } from "react-compiler-runtime";
 import figures from 'figures';
 import React, { useEffect, useRef, useState } from 'react';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
 import { Box, Text } from 'src/terminal/ink.js';
 import { useAppState, useSetAppState } from 'src/terminal/state/AppState.js';
@@ -184,6 +185,9 @@ export function CompanionSprite(): React.ReactNode {
   const petAt = useAppState(s => s.companionPetAt);
   const focused = useAppState(s => s.footerSelection === 'companion');
   const setAppState = useSetAppState();
+  // Reduced motion: the sprite rests on its first frame, with no fidget,
+  // blink, pet hearts or bubble fade; the bubble still clears after ~10s.
+  const reducedMotion = useReducedMotion();
   const {
     columns
   } = useTerminalSize();
@@ -205,9 +209,10 @@ export function CompanionSprite(): React.ReactNode {
     });
   }
   useEffect(() => {
+    if (reducedMotion) return;
     const timer = setInterval(setT => setT((t: number) => t + 1), TICK_MS, setTick);
     return () => clearInterval(timer);
-  }, []);
+  }, [reducedMotion]);
   useEffect(() => {
     if (!reaction) return;
     lastSpokeTick.current = tick;
@@ -226,7 +231,7 @@ export function CompanionSprite(): React.ReactNode {
   const bubbleAge = reaction ? tick - lastSpokeTick.current : 0;
   const fading = reaction !== undefined && bubbleAge >= BUBBLE_SHOW - FADE_WINDOW;
   const petAge = petAt ? tick - petStartTick : Infinity;
-  const petting = petAge * TICK_MS < PET_BURST_MS;
+  const petting = !reducedMotion && petAge * TICK_MS < PET_BURST_MS;
 
   // Narrow terminals: collapse to one-line face. When speaking, the quip
   // replaces the name beside the face (no room for a bubble).
@@ -300,8 +305,9 @@ export function CompanionSprite(): React.ReactNode {
 // the ScrollBox region. CompanionSprite owns the clear-after-10s timer; this
 // just reads companionReaction and renders the fade.
 export function CompanionFloatingBubble() {
-  const $ = _c(8);
+  const $ = _c(9);
   const reaction = useAppState(_temp);
+  const reducedMotion = useReducedMotion();
   let t0;
   if ($[0] !== reaction) {
     t0 = {
@@ -326,16 +332,17 @@ export function CompanionFloatingBubble() {
   }
   let t2;
   let t3;
-  if ($[2] !== reaction) {
+  if ($[2] !== reaction || $[8] !== reducedMotion) {
     t2 = () => {
-      if (!reaction) {
+      if (!reaction || reducedMotion) {
         return;
       }
       const timer = setInterval(_temp3, TICK_MS, setTick);
       return () => clearInterval(timer);
     };
-    t3 = [reaction];
+    t3 = [reaction, reducedMotion];
     $[2] = reaction;
+    $[8] = reducedMotion;
     $[3] = t2;
     $[4] = t3;
   } else {

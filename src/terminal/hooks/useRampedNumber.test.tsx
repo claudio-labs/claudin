@@ -157,7 +157,7 @@ describe('useRampedNumber', () => {
   })
 })
 
-// RED until the hook honors `prefersReducedMotion`. The control is 'starts at
+// With `prefersReducedMotion` on, nothing moves. The control is 'starts at
 // 0 and climbs one step per interval, clamped at the target' above.
 describe('with reduced motion', () => {
   function reduced(node: React.ReactNode): React.ReactNode {

@@ -1,6 +1,7 @@
 import { c as _c } from "react-compiler-runtime";
 import * as React from 'react';
 import { Ansi, Box, Text, useAnimationFrame } from 'src/terminal/ink.js';
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js';
 import { segmentTextByHighlights, type TextHighlight } from 'src/shared/text/textHighlighting.js';
 import { ShimmerChar } from 'src/terminal/spinner/ShimmerChar.js';
 type Props = {
@@ -102,8 +103,11 @@ export function HighlightedInput(t0: Props) {
     sweepStart: sweepStart_0,
     cycleLength: cycleLength_0
   } = t2;
-  const [ref, time] = useAnimationFrame(hasShimmer_0 ? 50 : null);
-  const glimmerIndex = hasShimmer_0 ? sweepStart_0 + Math.floor(time / 50) % cycleLength_0 : -100;
+  // Under reduced motion the highlight keeps its color and never sweeps.
+  const reducedMotion = useReducedMotion();
+  const shimmering = hasShimmer_0 && !reducedMotion;
+  const [ref, time] = useAnimationFrame(shimmering ? 50 : null);
+  const glimmerIndex = shimmering ? sweepStart_0 + Math.floor(time / 50) % cycleLength_0 : -100;
   let t3;
   if ($[15] !== glimmerIndex || $[16] !== lines_0) {
     let t4;

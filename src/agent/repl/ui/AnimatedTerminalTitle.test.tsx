@@ -168,7 +168,7 @@ describe('AnimatedTerminalTitle — animating', () => {
   })
 })
 
-// RED until the title honors `prefersReducedMotion`. The control is
+// With `prefersReducedMotion` on, nothing moves. The control is
 // 'starts on the first frame and cycles the two frames every 960 ms' above.
 describe('with reduced motion', () => {
   test('the title is still written but never flips to the second frame', async () => {

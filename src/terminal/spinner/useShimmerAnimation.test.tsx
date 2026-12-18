@@ -118,7 +118,7 @@ describe('useShimmerAnimation — the clock subscription', () => {
 })
 
 // ── reduced motion ──────────────────────────────────────────────────────────
-// RED until the hook honors `prefersReducedMotion`. Mounted on a real Ink root
+// With `prefersReducedMotion` on, nothing moves. Mounted on a real Ink root
 // with a clock the test advances by hand.
 
 describe('with reduced motion', () => {

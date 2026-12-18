@@ -1,7 +1,6 @@
 // useBlink on a real Ink root with a clock the test advances by hand: the
-// blink toggles every 600 ms of clock time, stays visible when disabled, and —
-// RED until the hook honors `prefersReducedMotion` — stays visible with
-// reduced motion on.
+// blink toggles every 600 ms of clock time, and stays visible when disabled
+// or with reduced motion on.
 
 import { describe, expect, test } from 'bun:test'
 import * as React from 'react'

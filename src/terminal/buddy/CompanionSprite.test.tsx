@@ -518,7 +518,7 @@ describe('CompanionFloatingBubble', () => {
   })
 })
 
-// RED until the companion honors `prefersReducedMotion`. The controls are the
+// With `prefersReducedMotion` on, nothing moves. The controls are the
 // idle-sequence test and the floating bubble's 'fades after 14 ticks' above.
 // The 10 s bubble-clear timeout is not motion and is left alone here.
 describe('with reduced motion', () => {

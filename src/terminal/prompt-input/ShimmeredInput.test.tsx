@@ -184,7 +184,7 @@ describe('HighlightedInput — styles', () => {
 })
 
 // ── reduced motion ──────────────────────────────────────────────────────────
-// RED until the shimmer honors `prefersReducedMotion`. Mounted on a real Ink
+// With `prefersReducedMotion` on, nothing moves. Mounted on a real Ink
 // root with a clock the test advances by hand: whatever the component draws
 // first, advancing the clock must not light the shimmer color.
 
