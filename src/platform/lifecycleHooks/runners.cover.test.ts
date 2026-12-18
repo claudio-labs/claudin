@@ -459,10 +459,12 @@ describe('interactive prompt protocol', () => {
 describe('powershell hooks', () => {
   // Where pwsh is installed (GitHub's ubuntu runners), this spawns it for
   // real, and a cold start took 3.9 s on one CI run and over 5 s on the next.
+  // Under the parallel suite it passed the helper's 10 s hook timeout, which
+  // killed it with no output (2026-12-18), so the hook gets 25 s of the 30.
   test('shell: powershell needs pwsh on PATH', async () => {
     const pwsh = await getCachedPowerShellPath()
     if (pwsh) {
-      const result = await run({ command: 'Write-Output hi', shell: 'powershell' })
+      const result = await run({ command: 'Write-Output hi', shell: 'powershell', timeout: 25 })
       expect(result.stdout.trim()).toBe('hi')
       return
     }
