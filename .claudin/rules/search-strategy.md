@@ -136,11 +136,11 @@ src/
 │   │                              the /bridge callout). The --remote, `claude connect` and
 │   │                              `claude ssh` clients are gone: no launcher ever set them
 │   └── teams/ policyLimits/ wiki/ github/  ← misc host services
-├── terminal/ (394)              ← the TUI shell: renderer, input, chrome (→ ink-tui.md)
+├── terminal/ (441)              ← the TUI shell: renderer, input, chrome (→ ink-tui.md)
 │   ├── ink/ (115)               ← the forked Ink renderer: screen.ts, log-update, stringWidth, ScrollBox
 │   ├── prompt-input/ (21)       ← the input box, its modes and suggestions. `input/` (8) is a
 │   │                              different thing: Cursor, keyboardShortcuts, pasteStore
-│   ├── hooks/ (24)              ← terminal-level React hooks (useTextInput …)
+│   ├── hooks/ (31)              ← terminal-level React hooks (useTextInput …)
 │   ├── theme/ (17)              ← theme.ts keeps getTheme and themeColorToAnsi over themes/,
 │   │                              one module per palette plus types.ts (Theme, THEME_NAMES)
 │   ├── design-system/ (17)      ← shared primitives; logo/ spinner/ image/ theme/ markdown/
