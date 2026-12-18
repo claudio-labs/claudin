@@ -662,6 +662,14 @@ describe('first-party Anthropic lane', () => {
     expect(client.timeout).toBe(600_000)
   })
 
+  test('turns off the SDK stream idle limit, which the streaming watchdog owns', async () => {
+    const client = (await getAnthropicClient({ maxRetries: 0 })) as unknown as {
+      streamIdleTimeout: number | null
+    }
+
+    expect(client.streamIdleTimeout).toBeNull()
+  })
+
   test('a numeric API_TIMEOUT_MS sets the SDK timeout', async () => {
     process.env.API_TIMEOUT_MS = '120000'
 

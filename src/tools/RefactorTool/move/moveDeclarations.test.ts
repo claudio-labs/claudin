@@ -103,8 +103,10 @@ describe('runMoveDeclarations', () => {
   })
 
   test('two files declaring the name: the call names both', async () => {
-    write('src/a.ts', SOURCE)
+    // c before a: the search returns files in directory order, which the
+    // message must not follow.
     write('src/c.ts', SOURCE)
+    write('src/a.ts', SOURCE)
     await expect(move({ symbols: ['parse'], to: 'src/b.ts', reexport: false })).rejects.toThrow(
       '2 files declare parse at top level: src/a.ts, src/c.ts. Pass the one to move from as `from`.',
     )

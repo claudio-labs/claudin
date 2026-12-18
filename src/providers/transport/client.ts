@@ -211,6 +211,10 @@ async function buildAnthropicClient({
     defaultHeaders,
     maxRetries,
     timeout: getApiTimeoutMs(),
+    // SDK 1.19 ends a stream after 5 minutes without data. The idle watchdog in
+    // streaming.ts owns that call, so CLAUDIN_STREAM_IDLE_TIMEOUT_MS above 5
+    // minutes and CLAUDIN_ENABLE_STREAM_WATCHDOG=0 keep meaning what they say.
+    streamIdleTimeout: null,
     dangerouslyAllowBrowser: true,
     fetchOptions: getProxyFetchOptions({
       forAnthropicAPI: true,
