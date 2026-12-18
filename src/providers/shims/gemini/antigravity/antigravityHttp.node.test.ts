@@ -73,6 +73,8 @@ test.skipIf(!node)('the model call goes gzipped, its Content-Encoding where Go p
   expect(head).toContain('\r\nContent-Encoding: gzip\r\n')
   const sent = Buffer.from((report.bodies as string[])[1]!, 'base64')
   expect(gunzipSync(sent).toString()).toBe(report.modelCall as string)
+  // Node's zlib under Go's header: no mtime, no extra flags, OS 255.
+  expect([...sent.subarray(0, 10)]).toEqual([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff])
 })
 
 test.skipIf(!node)('reuses one socket without a Connection header', () => {
