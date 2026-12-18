@@ -128,7 +128,7 @@ function sseBody(s: StreamScript, signal: AbortSignal): ReadableStream<Uint8Arra
   return new ReadableStream<Uint8Array>(
     {
       // fetch errors the body from an abort listener it adds when the request
-      // is made. The SDK (since 1.20) adds one of its own when it starts
+      // is made. The SDK (since 1.18) adds one of its own when it starts
       // reading and cancels its reader there, which ends the read cleanly; so
       // ours must be registered first, or `abortError` never reaches the SDK.
       start(c) {
