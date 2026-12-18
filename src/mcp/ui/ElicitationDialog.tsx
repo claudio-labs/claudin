@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js';
 import { useNotifyAfterTimeout } from 'src/platform/notifications/useNotifyAfterTimeout.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js';
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- raw text input for elicitation form
 import { Box, Text, useInput } from 'src/terminal/ink.js';
 import { useKeybinding } from 'src/terminal/keybindings/useKeybinding.js';
@@ -47,33 +48,15 @@ function resetTypeahead(ta: {
  * column alignment here (other checkbox states are width-1 glyphs).
  */
 function ResolvingSpinner() {
-  const $ = _c(4);
+  // Under reduced motion it holds its first glyph.
+  const reducedMotion = useReducedMotion();
   const [frame, setFrame] = useState(0);
-  let t0;
-  let t1: React.DependencyList;
-  if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-    t0 = () => {
-      const timer = setInterval(setFrame, 80, advanceSpinnerFrame);
-      return () => clearInterval(timer);
-    };
-    t1 = [];
-    $[0] = t0;
-    $[1] = t1;
-  } else {
-    t0 = $[0];
-    t1 = $[1];
-  }
-  useEffect(t0, t1);
-  const t2 = RESOLVING_SPINNER_CHARS[frame];
-  let t3;
-  if ($[2] !== t2) {
-    t3 = <Text color="warning">{t2}</Text>;
-    $[2] = t2;
-    $[3] = t3;
-  } else {
-    t3 = $[3];
-  }
-  return t3;
+  useEffect(() => {
+    if (reducedMotion) return;
+    const timer = setInterval(setFrame, 80, advanceSpinnerFrame);
+    return () => clearInterval(timer);
+  }, [reducedMotion]);
+  return <Text color="warning">{RESOLVING_SPINNER_CHARS[frame]}</Text>;
 }
 
 /** Format an ISO date/datetime for display, keeping the ISO value for submission. */

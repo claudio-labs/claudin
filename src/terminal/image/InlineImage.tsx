@@ -4,126 +4,93 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { Box, Text } from 'src/terminal/ink.js'
 import {
+  getCellPixelSize,
   getInlineImageProtocol,
-  type InlineImageProtocol,
+  type InlineImagesMode,
+  whenTerminalGraphicsProbed,
 } from 'src/terminal/ink/terminal.js'
-import { getImageProcessor } from 'src/terminal/image/imageProcessor.js'
 import { getGlobalConfig } from 'src/platform/config/config.js'
 import { logError } from 'src/shared/log.js'
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js'
 import {
   deleteKittyImage,
-  MAX_CELLS as MAX_PLACEHOLDER_CELLS,
   nextImageId,
   placeholderLines,
-  transmitKittyImage,
+  transmitKittyAnimation,
 } from 'src/terminal/image/kittyImageProtocol.js'
+import { prepareKittyImage } from 'src/terminal/image/kittyInlineImage.js'
 
 type Props = {
-  /** Absolute path to the image file on disk. */
-  path: string
   /** Fallback rendered when inline protocol unavailable or image load fails. */
   fallback: React.ReactNode
   /** Maximum height in terminal cells. */
   maxRows?: number
   /** Maximum width in terminal cells. */
   maxCols?: number
-}
-
-// Approximate terminal cell pixel size used to convert image pixels into cells
-// while preserving aspect ratio. Real cell size varies by font and DPI; this
-// is a pragmatic default that matches typical monospace fonts on modern
-// terminals. A wrong assumption shifts aspect ratio slightly but never breaks
-// layout (we still clamp to maxRows/maxCols).
-const CELL_W = 10
-const CELL_H = 20
+} & (
+  | {
+      /** Absolute path to the image file on disk. */
+      path: string
+      base64?: never
+    }
+  | {
+      path?: never
+      /** The image bytes as base64, for one that never touched the disk
+       *  (an MCP tool's result). */
+      base64: string
+    }
+)
 
 /**
- * Returns true when the user has not disabled inline rendering AND the
- * `INLINE_IMAGES` build flag is on (the flag is preprocessed to a boolean
- * literal during build, so the dead branch is stripped from the bundle).
+ * The inline-images setting, or null when images are off: the user disabled
+ * them, or the `INLINE_IMAGES` build flag is off (the flag is preprocessed to
+ * a boolean literal during build, so the dead branch is stripped from the
+ * bundle). The banner robot goes by it too.
  */
-function inlineEnabled(): boolean {
-  if (!feature('INLINE_IMAGES')) return false
+export function getInlineImagesMode(): InlineImagesMode | null {
+  if (!feature('INLINE_IMAGES')) return null
   const mode = getGlobalConfig().inlineImagesMode ?? 'auto'
-  return mode !== 'disable'
-}
-
-/**
- * Compute the (rows, cols) footprint for an image with given pixel dims,
- * clamped to (maxRows × maxCols) and respecting the terminal viewport
- * minus a safety margin for surrounding chrome.
- */
-function computeCellBox(
-  pixelW: number,
-  pixelH: number,
-  maxRows: number,
-  maxCols: number,
-): { rows: number; cols: number } {
-  const term = process.stdout.getWindowSize?.() ?? [80, 24]
-  const termCols = Math.max(1, term[0])
-  const termRows = Math.max(1, term[1])
-
-  // Reserve 2 cells in each axis for the surrounding Box border.
-  const boundCols = Math.max(
-    1,
-    Math.min(maxCols, termCols - 2, MAX_PLACEHOLDER_CELLS),
-  )
-  const boundRows = Math.max(
-    1,
-    Math.min(maxRows, termRows - 4, MAX_PLACEHOLDER_CELLS),
-  )
-
-  const aspect = pixelW / pixelH // > 1 = wide, < 1 = tall
-  const cellAspect = CELL_W / CELL_H
-
-  // Try fitting by width first.
-  let cols = boundCols
-  let rows = Math.round((cols / aspect) * cellAspect)
-  if (rows > boundRows) {
-    rows = boundRows
-    cols = Math.round(rows * aspect * (CELL_H / CELL_W))
-  }
-  return {
-    rows: Math.max(1, Math.min(rows, boundRows)),
-    cols: Math.max(1, Math.min(cols, boundCols)),
-  }
+  return mode === 'disable' ? null : mode
 }
 
 export function InlineImage({
   path,
+  base64,
   fallback,
   maxRows = 10,
   maxCols = 80,
 }: Props): React.ReactElement {
-  // Snapshot detection at mount: XTVERSION may arrive between renders, but
-  // flipping protocol mid-life would shift the slot below other content and
-  // break the layout. Re-mount (new path) re-evaluates.
-  const [protocol] = useState<InlineImageProtocol | null>(() =>
-    inlineEnabled() ? getInlineImageProtocol() : null,
-  )
+  // An animated image plays only without reduced motion; with it, its first
+  // frame stands still.
+  const animate = !useReducedMotion()
   const [lines, setLines] = useState<string[] | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    if (protocol !== 'kitty') return
+    const mode = getInlineImagesMode()
+    if (mode === null) return
 
     let cancelled = false
     let allocatedId: number | null = null
     void (async () => {
       try {
-        const sharp = await getImageProcessor()
-        const fileBuf = await readFile(path)
-        const metadata = await sharp(fileBuf).metadata()
-        const pixelW = metadata.width ?? 1
-        const pixelH = metadata.height ?? 1
-        const { rows, cols } = computeCellBox(pixelW, pixelH, maxRows, maxCols)
-
-        const targetPxW = cols * CELL_W
-        const targetPxH = rows * CELL_H
-        const pngBuf = await sharp(fileBuf)
-          .resize(targetPxW, targetPxH, { fit: 'inside' })
-          .png()
-          .toBuffer()
+        // Whether this terminal draws images is only known once it has
+        // answered the startup probe, which can land after the first
+        // messages mount (over SSH there is no TERM_PROGRAM to go by). The
+        // fallback shows meanwhile, as it does while sharp works.
+        await whenTerminalGraphicsProbed()
+        if (cancelled || getInlineImageProtocol(mode) !== 'kitty') return
+        const fileBuf =
+          path !== undefined
+            ? await readFile(path)
+            : Buffer.from(base64 ?? '', 'base64')
+        const { frames, rows, cols } = await prepareKittyImage(
+          fileBuf,
+          maxRows,
+          maxCols,
+          getCellPixelSize(),
+          animate,
+        )
 
         if (cancelled) return
 
@@ -135,8 +102,9 @@ export function InlineImage({
         // is later drawn through Ink's normal render. We accept this
         // small race window over a more invasive Ink writer integration:
         // worst case is a one-frame flicker on the very first paint of
-        // an image during streaming, never persistent corruption.
-        process.stdout.write(transmitKittyImage(pngBuf, imageId, rows, cols))
+        // an image during streaming, never persistent corruption. The
+        // terminal plays an animation's frames itself.
+        process.stdout.write(transmitKittyAnimation(frames, imageId, rows, cols))
 
         setLines(placeholderLines(imageId, rows, cols))
       } catch (e) {
@@ -160,16 +128,13 @@ export function InlineImage({
         }
       }
     }
-  }, [path, protocol, maxRows, maxCols])
+  }, [path, base64, maxRows, maxCols, animate])
 
-  if (protocol !== 'kitty' || failed) {
-    return <>{fallback}</>
-  }
-  if (lines === null) {
+  if (failed || lines === null) {
     // First paint: show the fallback so the user sees something
-    // immediately. Once sharp finishes, the state flips to lines and the
-    // placeholders take over. The slot grows/shrinks naturally — there is
-    // no manual cursor positioning.
+    // immediately. Once the probe and sharp finish, the state flips to
+    // lines and the placeholders take over. The slot grows/shrinks
+    // naturally — there is no manual cursor positioning.
     return <>{fallback}</>
   }
   return (

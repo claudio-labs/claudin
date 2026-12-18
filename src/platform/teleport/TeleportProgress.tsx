@@ -3,7 +3,8 @@ import figures from 'figures';
 import * as React from 'react';
 import { useState } from 'react';
 import type { Root } from 'src/terminal/ink.js';
-import { Box, Text, useAnimationFrame } from 'src/terminal/ink.js';
+import { Box, Text } from 'src/terminal/ink.js';
+import { useMotionFrame } from 'src/terminal/hooks/useReducedMotion.js';
 import { AppStateProvider } from 'src/terminal/state/AppState.js';
 import { checkOutTeleportedSessionBranch, processMessagesForTeleportResume, type TeleportProgressStep, type TeleportResult, teleportResumeCodeSession } from 'src/platform/teleport/teleport.js';
 type Props = {
@@ -33,7 +34,7 @@ export function TeleportProgress(t0: Props) {
     currentStep,
     sessionId
   } = t0;
-  const [ref, time] = useAnimationFrame(100);
+  const [ref, time] = useMotionFrame(100);
   const frame = Math.floor(time / 100) % SPINNER_FRAMES.length;
   let t1;
   if ($[0] !== currentStep) {

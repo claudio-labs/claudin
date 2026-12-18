@@ -212,58 +212,136 @@ export function supportsExtendedKeys(): boolean {
 //
 // Terminals supporting the Kitty Graphics Protocol let us render images in
 // the REPL by storing pixels under an integer ID, then drawing rows of a
-// special placeholder character. We restrict to a strict allowlist: Kitty
-// itself, Ghostty, and WezTerm. iTerm2 has its own protocol (OSC 1337)
-// that we don't implement; everything else falls back to the existing
-// text/hyperlink rendering.
+// special placeholder character. The terminal is asked, not guessed from
+// its name: the startup probe (terminalProbe.ts) sends the Kitty graphics
+// query, and only a terminal that answers can get images. Answering is not
+// enough on its own — WezTerm and Konsole answer but cannot draw
+// placeholders — so it also has to echo `U=1` (kitty 0.50+) or be kitty or
+// Ghostty, which draw them but do not echo (ghostty-org/ghostty#14843).
+// Everything else falls back to the text/hyperlink rendering.
 
 export type InlineImageProtocol = 'kitty' | null
 
-const KITTY_FAMILY_TERMINALS = new Set(['kitty', 'ghostty', 'WezTerm'])
+export type InlineImagesMode = 'auto' | 'enable' | 'disable'
+
+export type CellPixelSize = { width: number; height: number }
+
+/** What the terminal answered to the startup probe's graphics queries. */
+export type GraphicsProbe = {
+  /** It answered the `a=q` query at all, OK or an error. */
+  graphics: boolean
+  /** It echoed `U=1` back: Unicode placeholders, declared. */
+  placeholders: boolean
+  /** One cell in pixels, when it told us. */
+  cellPx?: CellPixelSize
+}
+
+let graphicsProbe: GraphicsProbe | undefined
+let cellPixelSize: CellPixelSize | undefined
+let resolveGraphicsProbed: () => void = () => {}
+let graphicsProbed = new Promise<void>(resolve => {
+  resolveGraphicsProbed = resolve
+})
+
+/** Record the startup probe. `undefined` when the graphics queries were not
+ *  sent (a multiplexer, `inlineImagesMode: 'disable'`). Either way it ends
+ *  the wait in `whenTerminalGraphicsProbed`. */
+export function setTerminalGraphicsProbe(probe: GraphicsProbe | undefined): void {
+  graphicsProbe = probe
+  cellPixelSize = probe?.cellPx
+  resolveGraphicsProbed()
+}
+
+/** Resolves once the startup probe has been recorded. Until then nobody can
+ *  tell whether this terminal draws images, so an image waits for it. */
+export function whenTerminalGraphicsProbed(): Promise<void> {
+  return graphicsProbed
+}
+
+/** A cell in pixels, from the probe or a later resize; undefined if the
+ *  terminal never said. */
+export function getCellPixelSize(): CellPixelSize | undefined {
+  return cellPixelSize
+}
+
+/** Record a cell size asked again after a resize. A reply that carried no
+ *  size keeps the last one. */
+export function setCellPixelSize(size: CellPixelSize | undefined): void {
+  if (size) cellPixelSize = size
+}
+
+/** Forget the probe and the XTVERSION name, for tests: both are
+ *  process-wide, and the name is otherwise set once. */
+export function resetTerminalProbeForTests(): void {
+  xtversionName = undefined
+  graphicsProbe = undefined
+  cellPixelSize = undefined
+  graphicsProbed = new Promise<void>(resolve => {
+    resolveGraphicsProbed = resolve
+  })
+}
+
+type InlineImageEnv = {
+  TERM?: string
+  TERM_PROGRAM?: string
+  TMUX?: string
+  KITTY_WINDOW_ID?: string
+}
+
+/** kitty and Ghostty draw Unicode placeholders without echoing `U=1`. */
+function isKnownPlaceholderTerminal(env: InlineImageEnv, xtversion: string | undefined): boolean {
+  if (env.TERM === 'xterm-kitty' || env.KITTY_WINDOW_ID) return true
+  if (env.TERM === 'xterm-ghostty' || env.TERM_PROGRAM === 'ghostty') return true
+  const name = xtversion?.toLowerCase() ?? ''
+  return name.startsWith('kitty') || name.startsWith('ghostty')
+}
 
 /**
- * Detect whether the current terminal supports the Kitty Unicode Placeholder
- * variant of the graphics protocol. Returns null when no compatible terminal
- * is detected, when stdout isn't a TTY, when running inside tmux/screen
- * (passthrough not implemented), or when known-unsupported terminals are
- * present (VS Code, Cursor, Windows Terminal, Apple Terminal, iTerm2).
- *
- * Detection uses both env vars and the async XTVERSION probe result.
- * Callers should snapshot the result at component mount and not re-query
- * across renders to avoid layout flips when XTVERSION arrives late.
+ * Whether to draw images inline, from the setting, the environment and what
+ * the terminal answered. `'enable'` draws whatever the terminal said, for one
+ * the detection does not recognize; `'disable'` never draws.
  */
-export function getInlineImageProtocol(): InlineImageProtocol {
-  if (!process.stdout.isTTY) return null
-
+export function decideInlineImageProtocol({
+  mode,
+  isTTY,
+  env,
+  xtversion,
+  probe,
+}: {
+  mode: InlineImagesMode
+  isTTY: boolean
+  env: InlineImageEnv
+  xtversion: string | undefined
+  probe: GraphicsProbe | undefined
+}): InlineImageProtocol {
+  if (mode === 'disable' || !isTTY) return null
+  if (mode === 'enable') return 'kitty'
   // tmux/screen: graphics protocol requires DCS passthrough we don't emit.
-  if (process.env.TMUX) return null
-  const term = process.env.TERM ?? ''
-  if (term.startsWith('screen') || term.startsWith('tmux')) return null
+  const term = env.TERM ?? ''
+  if (env.TMUX || term.startsWith('screen') || term.startsWith('tmux')) return null
+  if (!probe?.graphics) return null
+  if (probe.placeholders) return 'kitty'
+  return isKnownPlaceholderTerminal(env, xtversion) ? 'kitty' : null
+}
 
-  // Known incompatible terminals (cell grid in xterm.js or different protocol).
-  if (process.env.WT_SESSION) return null
-  if (isXtermJs()) return null
-  const termProgram = process.env.TERM_PROGRAM
-  if (
-    termProgram === 'Apple_Terminal' ||
-    termProgram === 'iTerm.app' ||
-    termProgram === 'cursor' ||
-    termProgram === 'vscode'
-  ) {
-    return null
-  }
-
-  // Allowlist (env-based, fast path).
-  if (term === 'xterm-kitty' || term === 'xterm-ghostty') return 'kitty'
-  if (termProgram && KITTY_FAMILY_TERMINALS.has(termProgram)) return 'kitty'
-
-  // Allowlist via the XTVERSION reply (survives SSH; may be undefined early).
-  const xt = xtversionName?.toLowerCase()
-  if (xt && (xt.startsWith('kitty') || xt.startsWith('ghostty') || xt.startsWith('wezterm'))) {
-    return 'kitty'
-  }
-
-  return null
+/**
+ * `decideInlineImageProtocol` for this process. Before the probe has been
+ * recorded the answer is null for `'auto'` — await
+ * `whenTerminalGraphicsProbed()` first.
+ */
+export function getInlineImageProtocol(mode: InlineImagesMode = 'auto'): InlineImageProtocol {
+  return decideInlineImageProtocol({
+    mode,
+    isTTY: !!process.stdout.isTTY,
+    env: {
+      TERM: process.env.TERM,
+      TERM_PROGRAM: process.env.TERM_PROGRAM,
+      TMUX: process.env.TMUX,
+      KITTY_WINDOW_ID: process.env.KITTY_WINDOW_ID,
+    },
+    xtversion: xtversionName,
+    probe: graphicsProbe,
+  })
 }
 
 /** True if the terminal scrolls the viewport when it receives cursor-up

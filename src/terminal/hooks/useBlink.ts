@@ -1,4 +1,5 @@
 import { type DOMElement, useAnimationFrame, useTerminalFocus } from 'src/terminal/ink.js'
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js'
 
 const BLINK_INTERVAL_MS = 600
 
@@ -8,7 +9,7 @@ const BLINK_INTERVAL_MS = 600
  * Returns a ref to attach to the animated element and the current blink state.
  * All instances blink together because they derive state from the same
  * animation clock. The clock only runs when at least one subscriber is visible.
- * Pauses when the terminal is blurred.
+ * Pauses when the terminal is blurred, and holds visible under reduced motion.
  *
  * @param enabled - Whether blinking is active
  * @returns [ref, isVisible] - Ref to attach to element, true when visible in blink cycle
@@ -24,9 +25,11 @@ export function useBlink(
   intervalMs: number = BLINK_INTERVAL_MS,
 ): [ref: (element: DOMElement | null) => void, isVisible: boolean] {
   const focused = useTerminalFocus()
-  const [ref, time] = useAnimationFrame(enabled && focused ? intervalMs : null)
+  const reducedMotion = useReducedMotion()
+  const blinking = enabled && focused && !reducedMotion
+  const [ref, time] = useAnimationFrame(blinking ? intervalMs : null)
 
-  if (!enabled || !focused) return [ref, true]
+  if (!blinking) return [ref, true]
 
   // Derive blink state from time - all instances see the same time so they sync
   const isVisible = Math.floor(time / intervalMs) % 2 === 0

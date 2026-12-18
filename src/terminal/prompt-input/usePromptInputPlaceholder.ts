@@ -3,6 +3,7 @@ import { useCommandQueue } from 'src/agent/hooks/useCommandQueue.js'
 import { getGlobalConfig } from 'src/platform/config/config.js'
 import { getExampleCommandPool } from 'src/commands/exampleCommands.js'
 import { isQueuedCommandEditable } from 'src/agent/messageQueueManager.js'
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js'
 
 type Props = {
   input: string
@@ -22,6 +23,9 @@ export function usePromptInputPlaceholder({
   viewingAgentName,
 }: Props): string | undefined {
   const queuedCommands = useCommandQueue()
+  // Under reduced motion each example starts typed to the end.
+  const reducedMotion = useReducedMotion()
+  const typedFromStart = reducedMotion ? Number.MAX_SAFE_INTEGER : 0
 
   // Pre-build the pool once and cycle through it
   const pool = useRef<string[]>([])
@@ -34,13 +38,13 @@ export function usePromptInputPlaceholder({
     if (submitCount >= 1) return
     pool.current = getExampleCommandPool(EXAMPLE_POOL_SIZE)
     // Start typing the first example immediately
-    setTypedLength(0)
+    setTypedLength(typedFromStart)
     const id = setInterval(() => {
       setPoolIndex(i => (i + 1) % EXAMPLE_POOL_SIZE)
-      setTypedLength(0)
+      setTypedLength(typedFromStart)
     }, EXAMPLE_CYCLE_MS)
     return () => clearInterval(id)
-  }, [submitCount])
+  }, [submitCount, typedFromStart])
 
   // Typing animation: reveal one character at a time after each pool change
   useEffect(() => {

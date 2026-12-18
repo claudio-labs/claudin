@@ -12,6 +12,7 @@
  * `initialState`. No module is mocked.
  */
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import chalk from 'chalk'
 import * as React from 'react'
 
 import {
@@ -27,6 +28,7 @@ import {
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 import { lastFrame, mountHook } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { EffortPicker } from 'src/providers/ui/EffortPicker.js'
+import { type Clock, ClockContext } from 'src/terminal/ink/components/ClockContext.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
 import { type AppState, getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
 
@@ -415,6 +417,106 @@ describe('an Ollama model whose thinking only turns on or off', () => {
     const ui = await mountPicker('gpt-oss:20b')
     try {
       expect(labelsRow(ui.frame())).toBe('low medium high')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+})
+
+// ── reduced motion ──────────────────────────────────────────────────────────
+// With `prefersReducedMotion` on, nothing moves. The focused `max` label
+// sweeps a rainbow on a 50 ms frame; the picker is mounted under a clock the
+// test advances by hand, with color on so the sweep is visible in the frame.
+
+describe('with reduced motion', () => {
+  let savedLevel: typeof chalk.level
+  beforeEach(() => {
+    savedLevel = chalk.level
+    chalk.level = 3
+  })
+  afterEach(() => {
+    chalk.level = savedLevel
+  })
+
+  function drivenClock() {
+    let now = 0
+    const subs = new Set<() => void>()
+    const clock: Clock = {
+      subscribe(onChange) {
+        subs.add(onChange)
+        return () => subs.delete(onChange)
+      },
+      now: () => now,
+      setTickInterval() {},
+    }
+    return {
+      clock,
+      advance(ms: number) {
+        now += ms
+        for (const onChange of [...subs]) onChange()
+      },
+    }
+  }
+
+  /** The last frame with its ANSI kept — the rainbow lives in the SGR codes. */
+  function rawLastFrame(output: string): string {
+    const end = output.lastIndexOf('\x1B[?2026l')
+    const start = output.lastIndexOf('\x1B[?2026h', end)
+    return start === -1 || end === -1 ? output : output.slice(start, end)
+  }
+
+  async function mountRainbow(reducedMotion: boolean) {
+    useProfile(ANTHROPIC)
+    const state: AppState = {
+      ...getDefaultAppState(),
+      mainLoopModel: 'claude-opus-4-8',
+      mainLoopModelForSession: null,
+      effortValue: 'max',
+    }
+    const initialState = reducedMotion ? { ...state, settings: { ...state.settings, prefersReducedMotion: true } } : state
+    const driven = drivenClock()
+    const m = await mountHook(
+      <AppStateProvider initialState={initialState}>
+        <ClockContext.Provider value={driven.clock}>
+          <EffortPicker onSelect={() => {}} onCancel={() => {}} />
+        </ClockContext.Provider>
+      </AppStateProvider>,
+      { columns: 100 },
+    )
+    await Bun.sleep(40)
+    return {
+      raw: () => rawLastFrame(m.streams.getOutput()),
+      frame: () => lastFrame(m.streams.getOutput()),
+      advance: driven.advance,
+      cleanup: m.cleanup,
+    }
+  }
+
+  test('control: without the setting, 50 ms recolors the focused max label', async () => {
+    const ui = await mountRainbow(false)
+    try {
+      expect(markerUnder(ui.frame())).toBe('max')
+      const before = ui.raw()
+      ui.advance(50)
+      await Bun.sleep(40)
+      expect(ui.raw()).not.toBe(before)
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('the focused max label keeps its colors while the clock advances', async () => {
+    const ui = await mountRainbow(true)
+    try {
+      expect(markerUnder(ui.frame())).toBe('max')
+      const before = ui.raw()
+      for (let i = 0; i < 3; i++) {
+        ui.advance(50)
+        await Bun.sleep(20)
+      }
+      await Bun.sleep(30)
+      const unchanged = ui.raw() === before
+      expect(unchanged).toBe(true)
     } finally {
       await ui.cleanup()
     }

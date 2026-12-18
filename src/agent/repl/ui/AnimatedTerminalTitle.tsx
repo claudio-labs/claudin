@@ -7,6 +7,7 @@
 // Extracted from src/agent/repl/REPL.tsx (Etapa 1, ROADMAP 11e).
 
 import { useEffect, useState } from 'react'
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js'
 import { useTerminalFocus, useTerminalTitle } from 'src/terminal/ink.js'
 
 export const TITLE_ANIMATION_FRAMES = ['⠂', '⠐'] as const
@@ -26,16 +27,17 @@ export function AnimatedTerminalTitle({
   disabled,
 }: AnimatedTerminalTitleProps): null {
   const terminalFocused = useTerminalFocus()
+  const reducedMotion = useReducedMotion()
   const [frame, setFrame] = useState(0)
   useEffect(() => {
-    if (disabled || !isAnimating || !terminalFocused) {
+    if (disabled || !isAnimating || !terminalFocused || reducedMotion) {
       return
     }
     const interval = setInterval(() => {
       setFrame(f => (f + 1) % TITLE_ANIMATION_FRAMES.length)
     }, TITLE_ANIMATION_INTERVAL_MS)
     return () => clearInterval(interval)
-  }, [disabled, isAnimating, terminalFocused])
+  }, [disabled, isAnimating, terminalFocused, reducedMotion])
   const prefix = isAnimating
     ? (TITLE_ANIMATION_FRAMES[frame] ?? TITLE_STATIC_PREFIX)
     : TITLE_STATIC_PREFIX

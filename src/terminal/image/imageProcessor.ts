@@ -6,7 +6,15 @@ import { isInBundledMode } from 'src/platform/install/bundledMode.js'
 import { logError } from 'src/shared/log.js'
 
 export type SharpInstance = {
-  metadata(): Promise<{ width: number; height: number; format: string }>
+  metadata(): Promise<{
+    width: number
+    height: number
+    format: string
+    /** Frames in an animated image (GIF, WebP). */
+    pages?: number
+    /** Each frame's delay in ms. */
+    delay?: number[]
+  }>
   resize(
     width: number,
     height: number,
@@ -22,7 +30,15 @@ export type SharpInstance = {
   toBuffer(): Promise<Buffer>
 }
 
-export type SharpFunction = (input: Buffer) => SharpInstance
+export type SharpFunction = (
+  input: Buffer,
+  /** `page`: the zero-based frame of an animated image to read. `raw`:
+   *  `input` is uncompressed pixels of this shape, not an encoded image. */
+  options?: {
+    page?: number
+    raw?: { width: number; height: number; channels: 3 | 4 }
+  },
+) => SharpInstance
 
 type SharpCreatorOptions = {
   create: {

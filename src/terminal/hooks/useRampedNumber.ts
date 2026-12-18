@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js'
 
 /**
  * Animates a numeric value toward a target by ramping up `step` units every
  * `intervalMs` milliseconds. Used to make growing counters (e.g. token totals)
- * feel "alive" rather than snapping to the latest value.
+ * feel "alive" rather than snapping to the latest value. Under reduced motion
+ * it shows the target at once.
  *
  * Resets to 0 when the target drops to 0.
  */
@@ -12,9 +14,10 @@ export function useRampedNumber(
   step: number = 500,
   intervalMs: number = 100,
 ): number {
+  const reducedMotion = useReducedMotion()
   const [displayed, setDisplayed] = useState(0)
   useEffect(() => {
-    if (target === 0) {
+    if (target === 0 || reducedMotion) {
       setDisplayed(0)
       return
     }
@@ -28,6 +31,6 @@ export function useRampedNumber(
       })
     }, intervalMs)
     return () => clearInterval(id)
-  }, [target, step, intervalMs])
-  return displayed
+  }, [target, step, intervalMs, reducedMotion])
+  return reducedMotion ? target : displayed
 }

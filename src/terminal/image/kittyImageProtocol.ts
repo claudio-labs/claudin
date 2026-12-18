@@ -96,21 +96,55 @@ export function transmitKittyImage(
   rows: number,
   cols: number,
 ): string {
-  const b64 = pngBuf.toString('base64')
+  // a=T = transmit + create virtual placement; U=1,c,r make the placement
+  // Unicode-placeholder-addressable at the given cell footprint.
+  return chunkedApc(
+    `a=T,f=100,i=${imageId},U=1,c=${cols},r=${rows},q=2`,
+    pngBuf,
+  )
+}
+
+/**
+ * Like `transmitKittyImage`, but for several PNG frames that the terminal
+ * then plays on its own, looping forever: the first frame is the base image
+ * and the placement, each later one is added with `a=f`, and `a=a` sets the
+ * first frame's gap and starts the loop. Placeholder cells show whichever
+ * frame is current, in the scrollback too, so nothing on our side repaints.
+ * A terminal without animation keeps showing the first frame.
+ *
+ * See https://sw.kovidgoyal.net/kitty/graphics-protocol/#animation
+ */
+export function transmitKittyAnimation(
+  frames: readonly { png: Buffer; gapMs: number }[],
+  imageId: number,
+  rows: number,
+  cols: number,
+): string {
+  const [first, ...rest] = frames
+  if (!first) return ''
+  let out = transmitKittyImage(first.png, imageId, rows, cols)
+  if (rest.length === 0) return out
+  for (const frame of rest) {
+    out += chunkedApc(`a=f,i=${imageId},f=100,z=${frame.gapMs},q=2`, frame.png)
+  }
+  out += `\x1b_Ga=a,i=${imageId},r=1,z=${first.gapMs},q=2\x1b\\`
+  out += `\x1b_Ga=a,i=${imageId},s=3,v=1,q=2\x1b\\`
+  return out
+}
+
+/** `control` and the base64 of `data` as APC escapes, 4096 payload bytes
+ *  each (`m=1` on all but the last); the control keys ride the first. */
+function chunkedApc(control: string, data: Buffer): string {
+  const b64 = data.toString('base64')
   const chunkSize = 4096
   let out = ''
   for (let i = 0; i < b64.length; i += chunkSize) {
     const chunk = b64.slice(i, i + chunkSize)
-    const isLast = i + chunkSize >= b64.length
-    const m = isLast ? 0 : 1
-    if (i === 0) {
-      // Control block on the first chunk only. a=T = transmit + create
-      // virtual placement; U=1,c,r make the placement Unicode-placeholder-
-      // addressable at the given cell footprint.
-      out += `\x1b_Ga=T,f=100,i=${imageId},U=1,c=${cols},r=${rows},q=2,m=${m};${chunk}\x1b\\`
-    } else {
-      out += `\x1b_Gm=${m};${chunk}\x1b\\`
-    }
+    const m = i + chunkSize >= b64.length ? 0 : 1
+    out +=
+      i === 0
+        ? `\x1b_G${control},m=${m};${chunk}\x1b\\`
+        : `\x1b_Gm=${m};${chunk}\x1b\\`
   }
   return out
 }

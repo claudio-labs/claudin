@@ -41,6 +41,9 @@ type KittyResponse = Extract<TerminalResponse, { type: 'kittyKeyboard' }>
 type CursorPosResponse = Extract<TerminalResponse, { type: 'cursorPosition' }>
 type OscResponse = Extract<TerminalResponse, { type: 'osc' }>
 type XtversionResponse = Extract<TerminalResponse, { type: 'xtversion' }>
+type KittyGraphicsResponse = Extract<TerminalResponse, { type: 'kittyGraphics' }>
+type CellPixelResponse = Extract<TerminalResponse, { type: 'cellPixelSize' }>
+type WindowPixelResponse = Extract<TerminalResponse, { type: 'windowPixelSize' }>
 
 // -- Query builders --
 
@@ -109,6 +112,45 @@ export function xtversion(): TerminalQuery<XtversionResponse> {
   return {
     request: csi('>0q'),
     match: (r): r is XtversionResponse => r.type === 'xtversion',
+  }
+}
+
+/** Kitty graphics support: a query action carrying a 1×1 RGB pixel
+ *  (APC G a=q … ST). A terminal that speaks the protocol answers with
+ *  `i=31;OK` (or an error); others ignore it. The way kitty's docs detect it.
+ *  https://sw.kovidgoyal.net/kitty/graphics-protocol/#querying-support-and-available-transmission-mediums */
+export function kittyGraphics(): TerminalQuery<KittyGraphicsResponse> {
+  return {
+    request: '\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\',
+    match: (r): r is KittyGraphicsResponse =>
+      r.type === 'kittyGraphics' && r.id === 31,
+  }
+}
+
+/** Kitty graphics feature echo (APC G a=q,e=T,U=1 ST): a terminal that
+ *  implements Unicode placeholders echoes `U=1` back (kitty 0.50+). One that
+ *  doesn't implement the echo answers with an error, or not at all. */
+export function kittyGraphicsFeatures(): TerminalQuery<KittyGraphicsResponse> {
+  return {
+    request: '\x1b_Ga=q,i=32,e=T,U=1\x1b\\',
+    match: (r): r is KittyGraphicsResponse =>
+      r.type === 'kittyGraphics' && r.id === 32,
+  }
+}
+
+/** XTWINOPS 16: one cell's size in pixels (CSI 16 t → CSI 6 ; h ; w t). */
+export function cellPixelSize(): TerminalQuery<CellPixelResponse> {
+  return {
+    request: csi('16t'),
+    match: (r): r is CellPixelResponse => r.type === 'cellPixelSize',
+  }
+}
+
+/** XTWINOPS 14: the text area's size in pixels (CSI 14 t → CSI 4 ; h ; w t). */
+export function windowPixelSize(): TerminalQuery<WindowPixelResponse> {
+  return {
+    request: csi('14t'),
+    match: (r): r is WindowPixelResponse => r.type === 'windowPixelSize',
   }
 }
 

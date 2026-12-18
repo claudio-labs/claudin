@@ -17,7 +17,8 @@ import { MessageResponse } from 'src/agent/ui/MessageResponse.js';
 import { ToolUseLoader } from 'src/agent/ui/ToolUseLoader.js';
 import { ToolStatusIcon, toolIconStatus } from 'src/agent/ui/ToolStatusIcon.js';
 import type { ToolRowIcons } from 'src/agent/ui/messages/toolRowIcons.js';
-import { Box, Text, useAnimationFrame } from 'src/terminal/ink.js';
+import { Box, Text } from 'src/terminal/ink.js';
+import { useMotionFrame } from 'src/terminal/hooks/useReducedMotion.js';
 import { findToolByName, type Tools } from 'src/tools/Tool.js';
 import type { Message, ProgressMessage } from 'src/shared/types/message.js';
 import type { AgentToolProgress } from 'src/shared/types/tools.js';
@@ -328,7 +329,7 @@ function BackgroundedAgentResult({ agentId, prompt, isTranscriptMode, theme }: {
   const displayMs = isDone ? (frozenMs.current ?? 0) : elapsedMs;
   const { columns } = useTerminalSize();
   const ACTIVITY_SLOT = columns >= 80 ? Math.min(25, columns - 80) : 0;
-  const [, animTime] = useAnimationFrame(isDone || activity ? null : 300);
+  const [, animTime] = useMotionFrame(isDone || activity ? null : 300);
   const isInitializing = !isDone && !activity;
   const initDots = isInitializing ? '.'.repeat((Math.floor(animTime / 300) % 3) + 1).padEnd(3) : '';
   const leftText = isInitializing ? `Initializing${initDots}` : (activity ?? '');

@@ -94,6 +94,21 @@ describe('buildStartupBannerLines', () => {
     expect(text).not.toContain('claude-sonnet-4-6')
   })
 
+  it('draws the robot rows in place of the text robot, leaving the text column where it was', async () => {
+    const { buildStartupBannerLines, STARTUP_LOGO_WIDTH } = await import('src/platform/StartupScreen.js')
+    const { placeholderLines } = await import('src/terminal/image/kittyImageProtocol.js')
+    const { stringWidth } = await import('src/terminal/ink/stringWidth.js')
+    const robot = placeholderLines(0x812345, 3, 7)
+    const plain = buildStartupBannerLines('claude-sonnet-4-6')
+    const drawn = buildStartupBannerLines('claude-sonnet-4-6', undefined, robot)
+    // Everything after the painted text robot ('…\x1b[0m') stays as it was.
+    const afterLogo = (line: string) => line.slice(line.indexOf('\x1b[0m') + '\x1b[0m'.length)
+    expect(drawn).toEqual(plain.map((line, i) => robot[i] + afterLogo(line)))
+    for (const row of robot) expect(stringWidth(row)).toBe(STARTUP_LOGO_WIDTH)
+    // null, as the banner passes before the probe answers, is the text robot.
+    expect(buildStartupBannerLines('claude-sonnet-4-6', undefined, null)).toEqual(plain)
+  })
+
   it('uses the em-dash placeholder for the model when nothing is configured', async () => {
     const { buildStartupBannerLines } = await import('src/platform/StartupScreen.js')
     const lines = buildStartupBannerLines()

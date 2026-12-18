@@ -4,6 +4,7 @@ import {
   deleteKittyImage,
   nextImageId,
   placeholderLines,
+  transmitKittyAnimation,
   transmitKittyImage,
 } from 'src/terminal/image/kittyImageProtocol.js'
 
@@ -125,6 +126,59 @@ describe('kittyImageProtocol', () => {
     expect(__test.MAX_CELLS).toBe(297)
     expect(() => placeholderLines(1, 297, 1)).not.toThrow()
     expect(() => placeholderLines(1, 1, 297)).not.toThrow()
+  })
+
+  describe('transmitKittyAnimation', () => {
+    const png = (byte: number) => Buffer.from([byte, byte, byte])
+
+    test('is the sequence that animated in Ghostty 1.4: base, frames, gap, loop', () => {
+      const out = transmitKittyAnimation(
+        [
+          { png: png(1), gapMs: 500 },
+          { png: png(2), gapMs: 150 },
+          { png: png(3), gapMs: 300 },
+        ],
+        9,
+        3,
+        7,
+      )
+      const b64 = (byte: number) => png(byte).toString('base64')
+      expect(out).toBe(
+        `\x1b_Ga=T,f=100,i=9,U=1,c=7,r=3,q=2,m=0;${b64(1)}\x1b\\` +
+          `\x1b_Ga=f,i=9,f=100,z=150,q=2,m=0;${b64(2)}\x1b\\` +
+          `\x1b_Ga=f,i=9,f=100,z=300,q=2,m=0;${b64(3)}\x1b\\` +
+          '\x1b_Ga=a,i=9,r=1,z=500,q=2\x1b\\' +
+          '\x1b_Ga=a,i=9,s=3,v=1,q=2\x1b\\',
+      )
+    })
+
+    test('one frame is a plain transmit, with no animation control', () => {
+      expect(transmitKittyAnimation([{ png: png(1), gapMs: 500 }], 9, 3, 7)).toBe(
+        transmitKittyImage(png(1), 9, 3, 7),
+      )
+    })
+
+    test('no frames sends nothing', () => {
+      expect(transmitKittyAnimation([], 9, 3, 7)).toBe('')
+    })
+
+    test('a large frame is chunked with its control keys on the first chunk only', () => {
+      const out = transmitKittyAnimation(
+        [
+          { png: png(1), gapMs: 100 },
+          { png: Buffer.alloc(10_000, 0xab), gapMs: 100 },
+        ],
+        5,
+        1,
+        1,
+      )
+      const frameChunks = out
+        .split('\x1b_G')
+        .filter(c => c.startsWith('a=f') || c.startsWith('m='))
+      expect(frameChunks[0]).toStartWith('a=f,i=5,f=100,z=100,q=2,m=1;')
+      expect(frameChunks.slice(1).every(c => c.startsWith('m='))).toBe(true)
+      expect(frameChunks.at(-1)).toStartWith('m=0;')
+    })
   })
 
   test('cell widths match expectation via stringWidth', async () => {

@@ -1,5 +1,6 @@
 import React, { PureComponent, type ReactNode } from 'react';
 import { updateLastInteractionTime } from 'src/platform/bootstrap/state.js';
+import { getGlobalConfig } from 'src/platform/config/config.js';
 import { stopCapturingEarlyInput } from 'src/terminal/input/earlyInput.js';
 import { isEnvTruthy } from 'src/shared/envUtils.js';
 import { isMouseClicksDisabled } from 'src/terminal/render/fullscreen.js';
@@ -12,9 +13,10 @@ import { INITIAL_STATE, type ParsedInput, type ParsedKey, type ParsedMouse, pars
 import reconciler from 'src/terminal/ink/reconciler.js';
 import { finishSelection, hasSelection, type SelectionState, startSelection } from 'src/terminal/ink/selection.js';
 import { bandForColumn } from 'src/terminal/ink/selectionBands.js';
-import { isXtermJs, setXtversionName, supportsExtendedKeys } from 'src/terminal/ink/terminal.js';
+import { isXtermJs, supportsExtendedKeys } from 'src/terminal/ink/terminal.js';
 import { getTerminalFocused, setTerminalFocused } from 'src/terminal/ink/terminal-focus-state.js';
-import { TerminalQuerier, xtversion } from 'src/terminal/ink/terminal-querier.js';
+import { TerminalQuerier } from 'src/terminal/ink/terminal-querier.js';
+import { startTerminalProbe } from 'src/terminal/ink/terminalProbe.js';
 import { createStdinWatchdog, type StdinWatchdog } from 'src/terminal/ink/stdinWatchdog.js';
 import { DISABLE_KITTY_KEYBOARD, DISABLE_MODIFY_OTHER_KEYS, ENABLE_KITTY_KEYBOARD, ENABLE_MODIFY_OTHER_KEYS, FOCUS_IN, FOCUS_OUT } from 'src/terminal/ink/termio/csi.js';
 import { DBP, DFE, DISABLE_MOUSE_TRACKING, EBP, EFE, HIDE_CURSOR, SHOW_CURSOR } from 'src/terminal/ink/termio/dec.js';
@@ -93,6 +95,17 @@ type Props = {
 // position tolerance allows for trackpad jitter between clicks.
 const MULTI_CLICK_TIMEOUT_MS = 500;
 const MULTI_CLICK_DISTANCE = 1;
+
+/** The inline-images setting, which decides whether the probe may send the
+ *  Kitty graphics queries. A config that can't be read yet leaves it unset. */
+function readInlineImagesMode(): string | undefined {
+  try {
+    return getGlobalConfig().inlineImagesMode;
+  } catch (e) {
+    logError(e);
+    return undefined;
+  }
+}
 type State = {
   readonly error?: Error;
 };
@@ -137,6 +150,9 @@ export default class App extends PureComponent<Props, State> {
   // Terminal query/response dispatch. Responses arrive on stdin (parsed
   // out by parse-keypress) and are routed to pending promise resolvers.
   querier = new TerminalQuerier(this.props.stdout);
+  // Stops the startup probe's resize listener; set once the probe is sent.
+  stopTerminalProbe: (() => void) | null = null;
+  unmounted = false;
 
   // Multi-click tracking for double/triple-click text selection. A click
   // within MULTI_CLICK_TIMEOUT_MS and MULTI_CLICK_DISTANCE of the previous
@@ -211,6 +227,8 @@ export default class App extends PureComponent<Props, State> {
     if (this.props.stdout.isTTY) {
       this.props.stdout.write(SHOW_CURSOR);
     }
+    this.unmounted = true;
+    this.stopTerminalProbe?.();
 
     // Clear any pending timers
     if (this.incompleteEscapeTimer) {
@@ -304,24 +322,25 @@ export default class App extends PureComponent<Props, State> {
           this.props.stdout.write(ENABLE_KITTY_KEYBOARD);
           this.props.stdout.write(ENABLE_MODIFY_OTHER_KEYS);
         }
-        // Probe terminal identity. XTVERSION survives SSH (query/reply goes
-        // through the pty), unlike TERM_PROGRAM. Used for wheel-scroll base
-        // detection when env vars are absent. Fire-and-forget: the DA1
-        // sentinel bounds the round-trip, and if the terminal ignores the
-        // query, flush() still resolves and name stays undefined.
+        // Probe the terminal once: XTVERSION (identity that survives SSH,
+        // unlike TERM_PROGRAM) and Kitty graphics support plus the cell size
+        // in pixels, all behind one DA1 sentinel — see terminalProbe.ts.
+        // Fire-and-forget: if the terminal ignores a query, flush() still
+        // resolves and that answer stays undefined.
         // Deferred to next tick so it fires AFTER the current synchronous
         // init sequence completes — avoids interleaving with alt-screen/mouse
         // tracking enable writes that may happen in the same render cycle.
-        setImmediate(() => {
-          void Promise.all([this.querier.send(xtversion()), this.querier.flush()]).then(([r]) => {
-            if (r) {
-              setXtversionName(r.name);
-              logForDebugging(`XTVERSION: terminal identified as "${r.name}"`);
-            } else {
-              logForDebugging('XTVERSION: no reply (terminal ignored query)');
-            }
+        if (!this.stopTerminalProbe) {
+          this.stopTerminalProbe = () => {};
+          setImmediate(() => {
+            // Unmounted before the tick: the replies would land in the shell.
+            if (this.unmounted) return;
+            this.stopTerminalProbe = startTerminalProbe(this.querier, this.props.stdout, {
+              env: { platform: process.platform, TERM: process.env.TERM, TMUX: process.env.TMUX },
+              mode: readInlineImagesMode()
+            });
           });
-        });
+        }
       }
       // An enable cancels any pending shutdown — refcount is going back up.
       if (this.pendingRawModeDisable) {

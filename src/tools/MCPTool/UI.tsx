@@ -2,6 +2,7 @@ import figures from 'figures';
 import * as React from 'react';
 import type { z } from 'zod/v4';
 import { ProgressBar } from 'src/terminal/design-system/ProgressBar.js';
+import { InlineImage } from 'src/terminal/image/InlineImage.js';
 import { MessageResponse } from 'src/agent/ui/MessageResponse.js';
 import { OutputLine } from 'src/tools/BashTool/ui/OutputLine.js';
 import { Ansi, Box, Text } from 'src/terminal/ink.js';
@@ -104,9 +105,19 @@ export function renderToolResultMessage(output: string | MCPToolResult, _progres
   if (Array.isArray(mcpOutput)) {
     const contentBlocks = mcpOutput.map((item, i) => {
       if (item.type === 'image') {
+        // A screenshot from a browser MCP draws inline on a terminal that
+        // can; elsewhere, and for an image given by URL, the label stays.
+        const label = <Text>[Image]</Text>;
+        if (item.source.type === 'base64') {
+          return <Box key={i} overflowX="hidden" width="100%">
+              <MessageResponse>
+                <InlineImage base64={item.source.data} fallback={label} />
+              </MessageResponse>
+            </Box>;
+        }
         return <Box key={i} justifyContent="space-between" overflowX="hidden" width="100%">
             <MessageResponse height={1}>
-              <Text>[Image]</Text>
+              {label}
             </MessageResponse>
           </Box>;
       }

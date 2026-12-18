@@ -87,6 +87,14 @@ const OSC_RESPONSE_RE = /^\x1b\](\d+);(.*?)(?:\x07|\x1b\\)$/s
 // goes through the pty, not the environment.
 // eslint-disable-next-line no-control-regex
 const XTVERSION_RE = /^\x1bP>\|(.*?)(?:\x07|\x1b\\)$/s
+// Kitty graphics reply: APC G keys ; message ST — answer to an `a=q` query,
+// e.g. "i=31;OK" or, from a terminal that echoes features, "i=32,e=T,U=1;OK".
+// eslint-disable-next-line no-control-regex
+const KITTY_GRAPHICS_RE = /^\x1b_G([^;]*);(.*?)(?:\x07|\x1b\\)$/s
+// XTWINOPS size reports: CSI 6 ; height ; width t (a cell, answer to CSI 16 t)
+// and CSI 4 ; height ; width t (the text area, answer to CSI 14 t), in pixels.
+// eslint-disable-next-line no-control-regex
+const PIXEL_SIZE_RE = /^\x1b\[([46]);(\d+);(\d+)t$/
 // SGR mouse event: CSI < button ; col ; row M (press) or m (release)
 // Button codes: 64=wheel-up, 65=wheel-down (0x40 | wheel-bit).
 // Button 32=left-drag (0x20 | motion-bit). Plain 0/1/2 = left/mid/right click.
@@ -130,6 +138,18 @@ export type TerminalResponse =
   /** XTVERSION: terminal name/version string (answer to CSI > 0 q).
    *  Example values: "xterm.js(5.5.0)", "ghostty 1.2.0", "iTerm2 3.6". */
   | { type: 'xtversion'; name: string }
+  /** Kitty graphics: the reply to an `a=q` query — its control keys (`i`,
+   *  and any features echoed back) and its message ("OK" or an error). */
+  | {
+      type: 'kittyGraphics'
+      id: number
+      keys: Record<string, string>
+      message: string
+    }
+  /** XTWINOPS: one cell in pixels (answer to CSI 16 t) */
+  | { type: 'cellPixelSize'; height: number; width: number }
+  /** XTWINOPS: the text area in pixels (answer to CSI 14 t) */
+  | { type: 'windowPixelSize'; height: number; width: number }
 
 /**
  * Try to recognize a sequence token as a terminal response.
@@ -173,6 +193,14 @@ function parseTerminalResponse(s: string): TerminalResponse | null {
       }
     }
 
+    if ((m = PIXEL_SIZE_RE.exec(s))) {
+      return {
+        type: m[1] === '6' ? 'cellPixelSize' : 'windowPixelSize',
+        height: parseInt(m[2]!, 10),
+        width: parseInt(m[3]!, 10),
+      }
+    }
+
     return null
   }
 
@@ -189,6 +217,24 @@ function parseTerminalResponse(s: string): TerminalResponse | null {
     const m = XTVERSION_RE.exec(s)
     if (m) {
       return { type: 'xtversion', name: m[1]! }
+    }
+  }
+
+  // APC responses (Kitty graphics: APC G keys ; message ST)
+  if (s.startsWith('\x1b_G')) {
+    const m = KITTY_GRAPHICS_RE.exec(s)
+    if (m) {
+      const keys: Record<string, string> = {}
+      for (const pair of m[1]!.split(',')) {
+        const eq = pair.indexOf('=')
+        if (eq > 0) keys[pair.slice(0, eq)] = pair.slice(eq + 1)
+      }
+      return {
+        type: 'kittyGraphics',
+        id: parseInt(keys.i ?? '0', 10),
+        keys,
+        message: m[2]!,
+      }
     }
   }
 
