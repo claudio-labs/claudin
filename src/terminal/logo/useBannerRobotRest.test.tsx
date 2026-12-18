@@ -24,7 +24,7 @@ describe('robotMood', () => {
 
 describe('useBannerRobotRest', () => {
   /** Mount the hook on a clock and an interaction time the test moves. */
-  async function mountRest(initialLoading = false) {
+  async function mountRest(initialLoading = false, over: Partial<RobotRestDeps> = {}) {
     let now = 1_000_000
     let lastInteraction = now
     const moods: RobotMood[] = []
@@ -37,6 +37,7 @@ describe('useBannerRobotRest', () => {
       restAfterMs: 60_000,
       checkAwakeMs: 20,
       checkAsleepMs: 5,
+      ...over,
     }
     let setLoading: (loading: boolean) => void = () => {}
     function Probe(): null {
@@ -74,7 +75,8 @@ describe('useBannerRobotRest', () => {
   })
 
   test('never dozes off while something runs, and a run starting wakes it at once', async () => {
-    const ui = await mountRest(true)
+    // Asleep, the next check is a minute away: only the run itself can wake it.
+    const ui = await mountRest(true, { checkAsleepMs: 60_000 })
     try {
       ui.idleFor(600_000)
       await Bun.sleep(80)
