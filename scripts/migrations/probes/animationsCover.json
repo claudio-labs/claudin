@@ -1,0 +1,130 @@
+{
+  "test": [
+    "src/terminal/prompt-input/ShimmeredInput.test.tsx",
+    "src/agent/repl/ui/AnimatedTerminalTitle.test.tsx",
+    "src/platform/teleport/TeleportProgress.test.tsx",
+    "src/terminal/spinner/useShimmerAnimation.test.tsx",
+    "src/terminal/buddy/CompanionSprite.test.tsx",
+    "src/terminal/hooks/useRampedNumber.test.tsx"
+  ],
+  "source": "src/terminal/prompt-input/ShimmeredInput.tsx",
+  "probes": [
+    {
+      "name": "ShimmeredInput: no shimmer asks for no frame",
+      "find": "useAnimationFrame(hasShimmer_0 ? 50 : null)",
+      "replace": "useAnimationFrame(hasShimmer_0 ? 50 : 50)"
+    },
+    {
+      "name": "ShimmeredInput: the glimmer moves one cell per 50 ms",
+      "find": "Math.floor(time / 50) % cycleLength_0",
+      "replace": "Math.floor(time / 100) % cycleLength_0"
+    },
+    {
+      "name": "ShimmeredInput: the sweep starts ten cells before the shimmer",
+      "find": "sweepStart = lo - 10;",
+      "replace": "sweepStart = lo - 9;"
+    },
+    {
+      "name": "AnimatedTerminalTitle: the frame advances every 960 ms",
+      "source": "src/agent/repl/ui/AnimatedTerminalTitle.tsx",
+      "find": "}, TITLE_ANIMATION_INTERVAL_MS)",
+      "replace": "}, TITLE_ANIMATION_INTERVAL_MS + 1)"
+    },
+    {
+      "name": "AnimatedTerminalTitle: a blurred terminal does not animate",
+      "source": "src/agent/repl/ui/AnimatedTerminalTitle.tsx",
+      "find": "if (disabled || !isAnimating || !terminalFocused) {",
+      "replace": "if (disabled || !isAnimating) {"
+    },
+    {
+      "name": "AnimatedTerminalTitle: disabled writes no title",
+      "source": "src/agent/repl/ui/AnimatedTerminalTitle.tsx",
+      "find": "useTerminalTitle(disabled ? null : `${prefix} ${title}`)",
+      "replace": "useTerminalTitle(`${prefix} ${title}`)"
+    },
+    {
+      "name": "TeleportProgress: subscribes to the clock",
+      "source": "src/platform/teleport/TeleportProgress.tsx",
+      "find": "useAnimationFrame(100);",
+      "replace": "useAnimationFrame(null);"
+    },
+    {
+      "name": "TeleportProgress: one glyph per 100 ms",
+      "source": "src/platform/teleport/TeleportProgress.tsx",
+      "find": "Math.floor(time / 100) % SPINNER_FRAMES.length",
+      "replace": "Math.floor(time / 120) % SPINNER_FRAMES.length"
+    },
+    {
+      "name": "TeleportProgress: only earlier steps are ticked",
+      "source": "src/platform/teleport/TeleportProgress.tsx",
+      "find": "const isComplete = index < currentStepIndex;",
+      "replace": "const isComplete = index <= currentStepIndex;"
+    },
+    {
+      "name": "useShimmerAnimation: non-requesting modes step every 200 ms",
+      "source": "src/terminal/spinner/useShimmerAnimation.ts",
+      "find": "mode === 'requesting' ? 50 : 200",
+      "replace": "mode === 'requesting' ? 50 : 100"
+    },
+    {
+      "name": "useShimmerAnimation: stalled unsubscribes from the clock",
+      "source": "src/terminal/spinner/useShimmerAnimation.ts",
+      "find": "useAnimationFrame(isStalled ? null : glimmerSpeed)",
+      "replace": "useAnimationFrame(glimmerSpeed)"
+    },
+    {
+      "name": "useShimmerAnimation: the cycle is measured in cells",
+      "source": "src/terminal/spinner/useShimmerAnimation.ts",
+      "find": "const cycleLength = messageWidth + 20",
+      "replace": "const cycleLength = message.length + 20"
+    },
+    {
+      "name": "CompanionSprite: the sprite ticks every 500 ms",
+      "source": "src/terminal/buddy/CompanionSprite.tsx",
+      "find": "setInterval(setT => setT((t: number) => t + 1), TICK_MS, setTick)",
+      "replace": "setInterval(setT => setT((t: number) => t + 1), TICK_MS + 1, setTick)"
+    },
+    {
+      "name": "CompanionSprite: the idle sequence blinks at tick 8",
+      "source": "src/terminal/buddy/CompanionSprite.tsx",
+      "find": "const IDLE_SEQUENCE = [0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 2, 0, 0, 0];",
+      "replace": "const IDLE_SEQUENCE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0];"
+    },
+    {
+      "name": "CompanionSprite: the floating bubble ticks every 500 ms",
+      "source": "src/terminal/buddy/CompanionSprite.tsx",
+      "find": "setInterval(_temp3, TICK_MS, setTick)",
+      "replace": "setInterval(_temp3, TICK_MS + 1, setTick)"
+    },
+    {
+      "name": "CompanionSprite: a narrow quip is capped at 24 characters",
+      "source": "src/terminal/buddy/CompanionSprite.tsx",
+      "find": "const NARROW_QUIP_CAP = 24;",
+      "replace": "const NARROW_QUIP_CAP = 25;"
+    },
+    {
+      "name": "CompanionSprite: fullscreen reserves no bubble columns",
+      "source": "src/terminal/buddy/CompanionSprite.tsx",
+      "find": "speaking && !isFullscreenActive() ? BUBBLE_WIDTH : 0",
+      "replace": "speaking ? BUBBLE_WIDTH : 0"
+    },
+    {
+      "name": "useRampedNumber: ticks at the given interval",
+      "source": "src/terminal/hooks/useRampedNumber.ts",
+      "find": "}, intervalMs)",
+      "replace": "}, intervalMs + 1)"
+    },
+    {
+      "name": "useRampedNumber: a smaller target snaps down",
+      "source": "src/terminal/hooks/useRampedNumber.ts",
+      "find": "setDisplayed(prev => (prev > target ? target : prev))",
+      "replace": "setDisplayed(prev => prev)"
+    },
+    {
+      "name": "useRampedNumber: the climb is clamped at the target",
+      "source": "src/terminal/hooks/useRampedNumber.ts",
+      "find": "return Math.min(target, prev + step)",
+      "replace": "return prev + step"
+    }
+  ]
+}
