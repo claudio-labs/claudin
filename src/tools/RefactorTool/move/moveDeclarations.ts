@@ -166,6 +166,7 @@ async function findDeclaringFile(
   throw new Error(
     `${REFACTOR_TOOL_NAME}: ${declaring.length} files declare ${names} at top level: ${declaring
       .map(path => display(path, root))
+      .sort()
       .join(', ')}. Pass the one to move from as \`from\`.`,
   )
 }
