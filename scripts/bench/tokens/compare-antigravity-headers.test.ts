@@ -15,7 +15,7 @@ import {
   type FixtureMap,
 } from './compare-antigravity-headers.ts'
 
-const UA = 'antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)'
+const UA = 'antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)'
 const AGY_POST: Array<[string, string]> = [
   ['Host', 'daily-cloudcode-pa.googleapis.com'],
   ['User-Agent', UA],
@@ -129,7 +129,7 @@ describe('renderReport', () => {
 })
 
 describe('the committed fixture', () => {
-  test('is keyed host/path with agy blocks: six headers on a POST, four on a GET', async () => {
+  test('is keyed host/path with agy blocks: six headers on a POST, seven on the gzipped model call, four on a GET', async () => {
     const blocks = JSON.parse(readFileSync(DEFAULT_FIXTURE, 'utf8')) as FixtureMap
     const routes = Object.keys(blocks)
     expect(routes.length).toBeGreaterThan(5)
@@ -137,8 +137,11 @@ describe('the committed fixture', () => {
       expect(route).toMatch(/^[\w.-]+\.googleapis\.com\/.+$/)
       expect(block.httpVersion).toBe('HTTP/1.1')
       const names = block.headers.map(([n]) => n)
-      if (block.method === 'POST') expect(names).toEqual(['Host', 'User-Agent', 'Content-Length', 'Authorization', 'Content-Type', 'Accept-Encoding'])
-      else expect(names).toEqual(['Host', 'User-Agent', 'Authorization', 'Accept-Encoding'])
+      // agy 1.6.0 gzips a body from 1 KB on, and only the model call's is that big.
+      const encoding = route.endsWith(':streamGenerateContent') ? ['Content-Encoding'] : []
+      if (block.method === 'POST') {
+        expect(names).toEqual(['Host', 'User-Agent', 'Content-Length', 'Authorization', ...encoding, 'Content-Type', 'Accept-Encoding'])
+      } else expect(names).toEqual(['Host', 'User-Agent', 'Authorization', 'Accept-Encoding'])
       expect(block.headers[0]).toEqual(['Host', route.split('/')[0]])
     }
   })

@@ -224,11 +224,11 @@ describe('ExitWorktreeTool remove reports what it removed', () => {
   test('the texts say a hook-made worktree or a refused delete keeps its branch', async () => {
     const prompt = await ExitWorktreeTool.prompt({} as never)
     expect(prompt).toContain(
-      'delete the worktree directory, and its branch too unless a hook made the worktree or git refuses the delete.',
+      'delete the worktree directory, and its branch too unless a hook made the worktree or git refuses the delete; the result says if the branch could not be deleted.',
     )
     const action = (ExitWorktreeTool.inputSchema as unknown as { shape: Record<string, { description?: string }> }).shape.action
     expect(action?.description).toBe(
-      '"keep" leaves the worktree and branch on disk; "remove" deletes the worktree and, unless a hook made it or git refuses, its branch.',
+      '"keep" leaves the worktree and branch on disk; "remove" deletes the worktree and, unless a hook made it or git refuses, its branch; the result says if the branch could not be deleted.',
     )
   })
 })

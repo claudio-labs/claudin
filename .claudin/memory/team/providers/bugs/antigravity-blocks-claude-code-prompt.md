@@ -23,6 +23,8 @@ Everything else in the headless prompt (groups of 6 lines, 17 groups, then the 5
 
 **Two 429s on this endpoint, different meanings.** The block: `Resource has been exhausted (e.g. check quota)`, no `details`. A real limit: `You have exhausted your capacity on this model. Resets in 0s.` with `details[].reason = RATE_LIMIT_EXCEEDED` (seen when the scan sent 5 replays at once). The block will never clear by waiting; claudin's retry treats it as a per-minute throttle. Also a bare `503 No capacity available for model …` comes and goes under load.
 
+**A third kind, a hard quota (2026-12-17):** an ErrorInfo reason `NON_RETRYABLE_QUOTA_EXCEEDED` or `QUOTA_LIMITED` (the weekly window, "Resets in 165h"), or the text `third-party quota reached` with no detail. agy stopped retrying these in 1.5.28 and 1.5.32. Claudin throws an `AntigravityQuotaError` (`codeAssist.ts`), final and in Google's words, ahead of the refusal check: a bare "third-party quota reached" would otherwise read as the prompt block.
+
 **Repro:** reproduce: `scripts/bench/tokens/antigravity-header-log.py` behind mitmdump logs the bodies (`AGY_BODY_LOG`); the body swap was a scratch addon (not kept): rewrite `request.systemInstruction` on the fly and read the status. The login lives in the config dir's secure storage, so `--bare` cannot reach it; run headless from a project whose `activeProviderProfileId` is the Antigravity profile (`ferrous-dns` on this machine).
 
 **Status:** (2026-12-01) the block is Google's and still stands; claudin works around it

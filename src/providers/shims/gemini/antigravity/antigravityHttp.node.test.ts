@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 
 // The header block is written by Node's http client, which `bin/claudin`
 // runs on and Bun's node:http does not reproduce, so the driver is bundled for
@@ -36,10 +37,11 @@ afterAll(() => {
   if (outDir) rmSync(outDir, { recursive: true, force: true })
 })
 
-const UA = 'antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)'
+const UA = 'antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)'
 
-// agy 1.5.20, captured 2026-11-29: this order and casing, no Connection,
-// Accept, Accept-Language or Sec-Fetch-Mode.
+// agy's block (1.5.20 on 2026-11-29, the same in 1.6.0 on 2026-12-17 but for
+// the UA): this order and casing, no Connection, Accept, Accept-Language or
+// Sec-Fetch-Mode.
 test.skipIf(!node)('writes agy\'s header block byte for byte', () => {
   const heads = report.heads as string[]
   const host = /\r\nHost: ([^\r]+)/.exec(heads[0]!)?.[1]
@@ -55,6 +57,24 @@ test.skipIf(!node)('writes agy\'s header block byte for byte', () => {
     ].join('\r\n'),
   )
   expect(heads[1]!.split('\r\n')[0]).toBe('POST /v1internal:streamGenerateContent?alt=sse HTTP/1.1')
+})
+
+test.skipIf(!node)('the model call goes gzipped, its Content-Encoding where Go puts it (agy 1.6.0)', () => {
+  const head = (report.heads as string[])[1]!
+  expect(head.split('\r\n').slice(1).map(line => line.slice(0, line.indexOf(':')))).toEqual([
+    'Host',
+    'User-Agent',
+    'Content-Length',
+    'Authorization',
+    'Content-Encoding',
+    'Content-Type',
+    'Accept-Encoding',
+  ])
+  expect(head).toContain('\r\nContent-Encoding: gzip\r\n')
+  const sent = Buffer.from((report.bodies as string[])[1]!, 'base64')
+  expect(gunzipSync(sent).toString()).toBe(report.modelCall as string)
+  // Node's zlib under Go's header: no mtime, no extra flags, OS 255.
+  expect([...sent.subarray(0, 10)]).toEqual([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff])
 })
 
 test.skipIf(!node)('reuses one socket without a Connection header', () => {

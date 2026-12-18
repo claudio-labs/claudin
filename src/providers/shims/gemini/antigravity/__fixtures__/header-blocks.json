@@ -31,7 +31,7 @@
       ],
       [
         "User-Agent",
-        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+        "antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)"
       ],
       [
         "Content-Length",
@@ -61,7 +61,7 @@
       ],
       [
         "User-Agent",
-        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+        "antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)"
       ],
       [
         "Content-Length",
@@ -91,7 +91,37 @@
       ],
       [
         "User-Agent",
-        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+        "antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)"
+      ],
+      [
+        "Content-Length",
+        "<n>"
+      ],
+      [
+        "Authorization",
+        "Bearer <token>"
+      ],
+      [
+        "Content-Type",
+        "application/json"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ]
+  },
+  "daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary": {
+    "method": "POST",
+    "httpVersion": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "daily-cloudcode-pa.googleapis.com"
+      ],
+      [
+        "User-Agent",
+        "antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)"
       ],
       [
         "Content-Length",
@@ -121,7 +151,7 @@
       ],
       [
         "User-Agent",
-        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+        "antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)"
       ],
       [
         "Content-Length",
@@ -151,7 +181,7 @@
       ],
       [
         "User-Agent",
-        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+        "antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)"
       ],
       [
         "Authorization",
@@ -173,7 +203,7 @@
       ],
       [
         "User-Agent",
-        "antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)"
+        "antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)"
       ],
       [
         "Content-Length",
@@ -182,6 +212,10 @@
       [
         "Authorization",
         "Bearer <token>"
+      ],
+      [
+        "Content-Encoding",
+        "gzip"
       ],
       [
         "Content-Type",

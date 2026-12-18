@@ -1,6 +1,6 @@
 ---
 name: antigravity-provider
-description: Antigravity provider logs in with Google and copies agy 1.5.20's wire over the Gemini transport
+description: Antigravity provider logs in with Google and copies agy's wire (1.5.20, UA and gzip of 1.6.0)
 type: project
 scope: src/providers/shims/gemini/antigravity, src/providers/oauth/antigravity*, providers/ui, usage
 impact: functional
@@ -48,6 +48,14 @@ profile is Antigravity's. The client step and the profile storage (#383, rebased
 tests and break-probes but not yet driven live: a sign-in with no env exported is owed. Login edge
 cases: [[antigravity-login-followups]].
 What was verified, offline and live, and when: [[antigravity-provider-history]].
+
+**agy 1.6.0 (2026-12-17, `feat/agy-1-6-0-and-cc-2-1-352-parity`):** the UA is now `antigravity/cli/1.6.0 (…;
+cl=1046865824; …)`. A body of 1 KB or more goes gzipped with `Content-Encoding: gzip` between
+Authorization and Content-Type, which is agy's account flag `gzip-request-min-bytes` (1024). The
+gzip header carries Go's OS byte, 255. Claudin does not read listExperiments, so the threshold is
+fixed, and an account without the flag would see a gzip that its own agy does not send.
+`header-blocks.json` is the 1.6.0 capture, `retrieveUserQuotaSummary` added. The live check
+behind the stub gave 5/5 blocks equal ([[antigravity-prompt-tools-capture]]).
 
 **What agy 1.5.20 sends** (mitmproxy captures, 2026-11-29; sanitized in `antigravity/__fixtures__/`):
 - Every `v1internal:*` call is HTTP/1.1 with exactly these headers, in this order:

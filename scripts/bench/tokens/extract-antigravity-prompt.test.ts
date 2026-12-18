@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { extract, renderContents, requestOf, runExtraction, systemParts, toolDeclarations, type Seen } from './extract-antigravity-prompt.ts'
+import { extract, parseBody, renderContents, requestOf, runExtraction, systemParts, toolDeclarations, type Seen } from './extract-antigravity-prompt.ts'
 
 const tool = (name: string) => ({
   name,
@@ -115,12 +115,15 @@ describe('extract', () => {
 })
 
 // A stand-in for `agy -p`: answers --version, makes the Code Assist calls the real CLI
-// makes before the model call and stops when one fails, then posts the model call.
+// makes before the model call and stops when one fails, then posts the model call gzipped,
+// as agy 1.6.0 does under the account flag gzip-request-min-bytes.
 const FAKE_AGY = `#!/usr/bin/env bun
 if (process.argv.includes('--version')) { console.log('9.9.9'); process.exit(0) }
 const base = process.env.AGY_STUB_URL
-const post = async (path, body) => {
-  const res = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+const post = async (path, body, gzip = false) => {
+  const headers = { 'content-type': 'application/json', ...(gzip && { 'content-encoding': 'gzip' }) }
+  const json = JSON.stringify(body)
+  const res = await fetch(base + path, { method: 'POST', headers, body: gzip ? Bun.gzipSync(json) : json })
   return res.text()
 }
 const loaded = await post('/v1internal:loadCodeAssist', { metadata: { ideType: 'ANTIGRAVITY' } })
@@ -129,10 +132,25 @@ const models = await post('/v1internal:fetchAvailableModels', { project: 'aicode
 if (!models.includes('defaultAgentModelId')) { console.error('fetchAvailableModels: ' + models.slice(0, 200)); process.exit(4) }
 const experiments = await post('/v1internal:listExperiments', { project: 'aicode-consumers' })
 if (!experiments.includes('"experimentIds"')) { console.error('listExperiments: ' + experiments.slice(0, 200)); process.exit(6) }
-const reply = await post('/v1internal:streamGenerateContent?alt=sse', ${JSON.stringify(envelope())})
+const reply = await post('/v1internal:streamGenerateContent?alt=sse', ${JSON.stringify(envelope())}, true)
 if (!reply.includes('"finishReason":"STOP"') || !reply.includes('"text":"ok"')) { console.error('stream: ' + reply.slice(0, 200)); process.exit(5) }
 console.log(JSON.stringify({ result: 'ok' }))
 `
+
+describe('parseBody', () => {
+  const body = { model: 'gemini-stub', request: { contents: [] } }
+  const plain = new TextEncoder().encode(JSON.stringify(body))
+
+  test('reads a gzipped body and a plain one', () => {
+    expect(parseBody(Bun.gzipSync(plain), 'gzip')).toEqual(body)
+    expect(parseBody(plain, null)).toEqual(body)
+  })
+
+  test('gives null for a body it cannot read', () => {
+    expect(parseBody(plain, 'gzip')).toBeNull()
+    expect(parseBody(new TextEncoder().encode('not json'), null)).toBeNull()
+  })
+})
 
 describe('runExtraction against a fake agy', () => {
   const dir = mkdtempSync(join(tmpdir(), 'extract-agy-test-'))

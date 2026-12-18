@@ -6,6 +6,10 @@
  *   Host / User-Agent / Content-Length / Authorization / Content-Type /
  *   Accept-Encoding: gzip
  *
+ * agy 1.6.0 (re-captured 2026-12-17) gzips a body of 1 KB or more, under the
+ * account flag `gzip-request-min-bytes`, and Content-Encoding: gzip lands
+ * between Authorization and Content-Type. Only the model call is that big.
+ *
  * `fetch` (undici) cannot write that block: it puts a lowercase `host` and
  * `connection` first, appends `accept`, `accept-language` and
  * `sec-fetch-mode`, and moves `content-length` to the end. `node:https` with
@@ -25,11 +29,15 @@ import { constants } from 'node:crypto'
 import type { Agent as HttpAgent, ClientRequest, IncomingMessage, RequestOptions } from 'node:http'
 import { Agent, request as httpsRequest } from 'node:https'
 import { pipeline, Readable } from 'node:stream'
-import { createGunzip } from 'node:zlib'
+import { createGunzip, gzipSync } from 'node:zlib'
 import { resolveShimIdleTimeoutMs } from 'src/providers/shims/openaiShim/fetchTimeout.js'
 import { getProxyUrl, getWebSocketProxyAgent, shouldBypassProxy } from 'src/providers/transport/proxy.js'
 
 const GZIP_RE = /\bgzip\b/i
+/** agy's `gzip-request-min-bytes`, 1024 in the 2026-12-17 capture. */
+const GZIP_REQUEST_MIN_BYTES = 1024
+/** The OS byte Go's compress/gzip writes (255, unknown); zlib writes 3. */
+const GO_GZIP_OS = 0xff
 
 // Go 1.2x's default client suites, in its order (cipher ids from the capture:
 // c02b c02f c02c c030 cca9 cca8 c009 c013 c00a c014 1301 1302 1303).
@@ -75,19 +83,34 @@ export type AntigravityHttpDeps = {
   agentFor: (url: string) => Agent | HttpAgent
 }
 
+type WireBody = { data: string | Buffer; length: number; gzip: boolean }
+
+/** The body as agy writes it: as is under 1 KB, gzipped with Go's header bytes from there on. */
+function wireBody(body: string): WireBody {
+  const length = Buffer.byteLength(body)
+  if (length < GZIP_REQUEST_MIN_BYTES) return { data: body, length, gzip: false }
+  const data = gzipSync(body)
+  data[9] = GO_GZIP_OS
+  return { data, length: data.length, gzip: true }
+}
+
 /**
  * The header block in Go net/http's order: Host and User-Agent first, then
  * Content-Length, then the request's own headers sorted by name, then the
  * transport's Accept-Encoding.
  */
-export function goHeaderBlock(req: AntigravityHttpRequest): Array<[string, string]> {
+export function goHeaderBlock(
+  req: AntigravityHttpRequest,
+  body: WireBody | undefined = req.body === undefined ? undefined : wireBody(req.body),
+): Array<[string, string]> {
   const headers: Array<[string, string]> = [
     ['Host', new URL(req.url).host],
     ['User-Agent', req.userAgent],
   ]
-  if (req.body !== undefined) headers.push(['Content-Length', String(Buffer.byteLength(req.body))])
+  if (body) headers.push(['Content-Length', String(body.length)])
   if (req.authorization) headers.push(['Authorization', req.authorization])
-  if (req.body !== undefined) headers.push(['Content-Type', req.contentType ?? 'application/json'])
+  if (body?.gzip) headers.push(['Content-Encoding', 'gzip'])
+  if (body) headers.push(['Content-Type', req.contentType ?? 'application/json'])
   headers.push(['Accept-Encoding', 'gzip'])
   return headers
 }
@@ -140,6 +163,7 @@ export function antigravityFetch(
 ): Promise<Response> {
   return new Promise((resolve, reject) => {
     const url = new URL(req.url)
+    const body = req.body === undefined ? undefined : wireBody(req.body)
     const out = deps.request(
       {
         protocol: url.protocol,
@@ -153,13 +177,13 @@ export function antigravityFetch(
       },
       res => resolve(toResponse(res)),
     )
-    for (const [name, value] of goHeaderBlock(req)) out.setHeader(name, value)
+    for (const [name, value] of goHeaderBlock(req, body)) out.setHeader(name, value)
     // Go writes no Connection header; HTTP/1.1 keeps the socket open without it.
     out.removeHeader('Connection')
     out.setTimeout(resolveShimIdleTimeoutMs(req.url), () => {
       out.destroy(new Error(`Antigravity request to ${url.host} timed out with no data.`))
     })
     out.on('error', reject)
-    out.end(req.body)
+    out.end(body?.data)
   })
 }

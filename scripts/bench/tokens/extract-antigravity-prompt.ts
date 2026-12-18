@@ -80,8 +80,11 @@ const SCRATCH = join(tmpdir(), 'agy-extract')
 const WORK_DIR = join(SCRATCH, 'work')
 const ADDON = join(import.meta.dir, 'antigravity-mitm-route.py')
 const DEFAULT_CA = join(homedir(), '.mitmproxy', 'mitmproxy-ca-cert.pem')
-/** The UA names the version, the client id and the auth method; the bearer token stays in Authorization. */
-const RECORDED_HEADERS = ['user-agent']
+/**
+ * The UA names the version, the client id and the auth method; the bearer token stays in Authorization.
+ * The encoding shows which calls go out compressed.
+ */
+const RECORDED_HEADERS = ['user-agent', 'content-encoding']
 /** The one environment a run inherits; everything else could steer the prompt (ANTIGRAVITY_*, GOOGLE_*). */
 const INHERITED_ENV = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'XDG_RUNTIME_DIR']
 
@@ -120,6 +123,16 @@ function sseEvent(model: string, parts: Json[], finishReason?: string): string {
   return `data: ${JSON.stringify(event)}\r\n\r\n`
 }
 
+/** A request body as JSON. Under the account's flags agy 1.6.0 gzips the model call's body; the side calls stay plain. */
+export function parseBody(raw: Uint8Array, encoding: string | null): unknown {
+  try {
+    const bytes = encoding === 'gzip' ? Bun.gunzipSync(raw) : raw
+    return JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    return null
+  }
+}
+
 /** Records every POST — the side calls with their bodies, the model call with its — and answers like Google would. */
 export function startStub(experiments?: string | null): { url: string; seen: Seen[]; close(): void } {
   const seen: Seen[] = []
@@ -147,7 +160,7 @@ export function startStub(experiments?: string | null): { url: string; seen: See
       if (req.method !== 'POST') {
         return json({ error: { code: 405, status: 'METHOD_NOT_ALLOWED', message: 'stub' } }, 405)
       }
-      const parsed: unknown = await req.json().catch(() => null)
+      const parsed = parseBody(new Uint8Array(await req.arrayBuffer()), req.headers.get('content-encoding'))
       const body = isRecord(parsed) ? parsed : null
       seen.push({
         path,
