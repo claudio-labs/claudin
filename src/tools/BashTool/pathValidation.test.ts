@@ -8,6 +8,11 @@ import {
   PATH_EXTRACTORS,
 } from 'src/tools/BashTool/pathValidation.js'
 
+// A path outside the working directories reaches the internal-path check,
+// which names the bundled-skills root from MACRO.VERSION — a build-time
+// constant that only exists here if an earlier file in the run set it.
+;(globalThis as { MACRO?: unknown }).MACRO ??= { VERSION: 'test-version' }
+
 // `checkDangerousRemovalPaths` resolves relative paths against this cwd, so the
 // tests pick one whose parent chain reaches `/` — no filesystem access happens.
 const CWD = '/tmp'
