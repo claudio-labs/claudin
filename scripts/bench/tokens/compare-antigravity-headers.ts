@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Diffs a live capture of claudin's Antigravity requests against agy 1.5.20's
+ * Diffs a live capture of claudin's Antigravity requests against agy 1.6.0's
  * header blocks (`header-blocks.json`, the fixture `goHeaderBlock` is checked
- * against offline). The capture is what `antigravity-header-log.py` wrote behind
+ * against offline; re-captured 2026-12-17). A capture of agy itself diffs the
+ * same way, which is how a new agy version shows what moved. The capture is what `antigravity-header-log.py` wrote behind
  * mitmdump: one JSON line per request — method, HTTP version, host, path and the
  * headers in wire order, the token already replaced by `Bearer <token>`.
  *

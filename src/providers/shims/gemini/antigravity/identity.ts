@@ -1,6 +1,7 @@
 /**
  * What an Antigravity request says about itself, as the official `agy` CLI
- * sends it (agy 1.5.20, captured 2026-11-29):
+ * sends it (agy 1.5.20, captured 2026-11-29; the User-Agent is agy 1.6.0's,
+ * re-captured 2026-12-17):
  *
  * - the User-Agent `antigravity/cli/<version> (aidev_client; os_type=…;
  *   arch=…; cl=<changelist>; auth_method=consumer)`, Go's GOOS/GOARCH names;
@@ -22,8 +23,8 @@ import { createHash } from 'node:crypto'
 
 export const ANTIGRAVITY_HOST = 'daily-cloudcode-pa.googleapis.com'
 export const ANTIGRAVITY_BASE_URL = `https://${ANTIGRAVITY_HOST}/v1internal`
-const ANTIGRAVITY_CLI_VERSION = '1.5.20'
-const ANTIGRAVITY_CLI_CHANGELIST = '1031873201'
+const ANTIGRAVITY_CLI_VERSION = '1.6.0'
+const ANTIGRAVITY_CLI_CHANGELIST = '1046865824'
 export const ANTIGRAVITY_IDE_TYPE = 'ANTIGRAVITY'
 /** The User-Agent Go's net/http sends when the caller sets none (the OAuth calls). */
 export const GO_HTTP_CLIENT_USER_AGENT = 'Go-http-client/1.1'
