@@ -11,10 +11,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import chalk from 'chalk'
 import * as React from 'react'
 
+import { mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import type { TextHighlight } from 'src/shared/text/textHighlighting.js'
 import { type Clock, ClockContext } from 'src/terminal/ink/components/ClockContext.js'
 import { HighlightedInput } from 'src/terminal/prompt-input/ShimmeredInput.js'
 import { renderToAnsiString, renderToString } from 'src/terminal/render/staticRender.js'
+import { AppStateProvider, getDefaultAppState } from 'src/terminal/state/AppState.js'
 import { getTheme, type Theme } from 'src/terminal/theme/theme.js'
 
 type FakeClock = Clock & { subscriptions: boolean[] }
@@ -178,5 +180,88 @@ describe('HighlightedInput — styles', () => {
       input('abc', [hl(0, 3, { color: undefined, shimmerColor: 'suggestion' })], fakeClock(10 * 50)),
     )
     expect(out).not.toContain(sgr('suggestion'))
+  })
+})
+
+// ── reduced motion ──────────────────────────────────────────────────────────
+// RED until the shimmer honors `prefersReducedMotion`. Mounted on a real Ink
+// root with a clock the test advances by hand: whatever the component draws
+// first, advancing the clock must not light the shimmer color.
+
+describe('with reduced motion', () => {
+  let savedLevel: typeof chalk.level
+  beforeAll(() => {
+    savedLevel = chalk.level
+    chalk.level = 3
+  })
+  afterAll(() => {
+    chalk.level = savedLevel
+  })
+
+  const theme = getTheme('dark')
+  const shimmerSgr = `\u001b[38;2;${(theme.suggestion as string).match(/\d+/g)!.join(';')}m`
+  const TEXT = 'say shimmer now'
+  const SHIMMER = [hl(4, 11, { color: 'warning', shimmerColor: 'suggestion' })]
+
+  function drivenClock() {
+    let now = 0
+    const subs = new Set<() => void>()
+    const clock: Clock = {
+      subscribe(onChange) {
+        subs.add(onChange)
+        return () => subs.delete(onChange)
+      },
+      now: () => now,
+      setTickInterval() {},
+    }
+    return {
+      clock,
+      advance(ms: number) {
+        now += ms
+        for (const onChange of [...subs]) onChange()
+      },
+    }
+  }
+
+  async function mountShimmer(reducedMotion: boolean): Promise<{ output: () => string; advance: (ms: number) => void; cleanup: () => Promise<void> }> {
+    const state = getDefaultAppState()
+    const initialState = reducedMotion ? { ...state, settings: { ...state.settings, prefersReducedMotion: true } } : state
+    const driven = drivenClock()
+    const m = await mountHook(
+      <AppStateProvider initialState={initialState}>
+        <ClockContext.Provider value={driven.clock}>
+          <HighlightedInput text={TEXT} highlights={SHIMMER} />
+        </ClockContext.Provider>
+      </AppStateProvider>,
+      { columns: 40 },
+    )
+    await Bun.sleep(30)
+    return { output: m.streams.getOutput, advance: driven.advance, cleanup: m.cleanup }
+  }
+
+  test('control: without the setting, 13 steps of 50 ms light the shimmer', async () => {
+    const ui = await mountShimmer(false)
+    try {
+      expect(ui.output()).not.toContain(shimmerSgr)
+      ui.advance(13 * 50)
+      await waitForCondition(() => ui.output().includes(shimmerSgr), { timeoutMs: 3000, label: 'shimmer lit' })
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('the shimmer never lights, however far the clock advances', async () => {
+    const ui = await mountShimmer(true)
+    try {
+      for (let step = 0; step < 27; step++) {
+        ui.advance(50)
+        await Bun.sleep(5)
+      }
+      await Bun.sleep(50)
+      const lit = ui.output().includes(shimmerSgr)
+      expect(lit).toBe(false)
+    } finally {
+      await ui.cleanup()
+    }
   })
 })

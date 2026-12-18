@@ -13,8 +13,10 @@ import * as React from 'react'
 
 import { TeleportProgress } from 'src/platform/teleport/TeleportProgress.js'
 import type { TeleportProgressStep } from 'src/platform/teleport/teleport.js'
+import { lastFrame, mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { type Clock, ClockContext } from 'src/terminal/ink/components/ClockContext.js'
 import { renderToAnsiString, renderToString } from 'src/terminal/render/staticRender.js'
+import { AppStateProvider, getDefaultAppState } from 'src/terminal/state/AppState.js'
 
 const FRAMES = ['◐', '◓', '◑', '◒']
 const LABELS = ['Validating session', 'Fetching session logs', 'Getting branch info', 'Checking out branch']
@@ -152,5 +154,73 @@ describe('TeleportProgress — styles', () => {
     const current = styleOf(FRAMES[0]!, LABELS[1]!)
     const waiting = styleOf(figures.circle, LABELS[2]!)
     expect(new Set([done, current, waiting]).size).toBe(3)
+  })
+})
+
+// ── reduced motion ──────────────────────────────────────────────────────────
+// RED until the spinner honors `prefersReducedMotion`. Mounted on a real Ink
+// root with a clock the test advances by hand.
+
+describe('with reduced motion', () => {
+  function drivenClock() {
+    let now = 0
+    const subs = new Set<() => void>()
+    const clock: Clock = {
+      subscribe(onChange) {
+        subs.add(onChange)
+        return () => subs.delete(onChange)
+      },
+      now: () => now,
+      setTickInterval() {},
+    }
+    return {
+      clock,
+      advance(ms: number) {
+        now += ms
+        for (const onChange of [...subs]) onChange()
+      },
+    }
+  }
+
+  async function mountProgress(reducedMotion: boolean) {
+    const state = getDefaultAppState()
+    const initialState = reducedMotion ? { ...state, settings: { ...state.settings, prefersReducedMotion: true } } : state
+    const driven = drivenClock()
+    const m = await mountHook(
+      <AppStateProvider initialState={initialState}>
+        <ClockContext.Provider value={driven.clock}>
+          <TeleportProgress currentStep="validating" />
+        </ClockContext.Provider>
+      </AppStateProvider>,
+      { columns: 60 },
+    )
+    await Bun.sleep(30)
+    return { frame: () => lastFrame(m.streams.getOutput()), advance: driven.advance, cleanup: m.cleanup }
+  }
+
+  test('control: without the setting, 100 ms moves the spinner to the next glyph', async () => {
+    const ui = await mountProgress(false)
+    try {
+      expect(ui.frame()).toContain(`${FRAMES[0]} Teleporting`)
+      ui.advance(100)
+      await waitForCondition(() => ui.frame().includes(`${FRAMES[1]} Teleporting`), { timeoutMs: 3000, label: 'second glyph' })
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('the spinner holds its glyph while the clock advances', async () => {
+    const ui = await mountProgress(true)
+    try {
+      const before = rows(ui.frame())
+      for (let i = 0; i < 3; i++) {
+        ui.advance(100)
+        await Bun.sleep(20)
+      }
+      await Bun.sleep(30)
+      expect(rows(ui.frame())).toEqual(before)
+    } finally {
+      await ui.cleanup()
+    }
   })
 })

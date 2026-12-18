@@ -21,6 +21,7 @@ import {
 import { type MountedHook, mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import TerminalFocusContext from 'src/terminal/ink/components/TerminalFocusContext.js'
 import { TerminalWriteProvider } from 'src/terminal/ink/useTerminalNotification.js'
+import { AppStateProvider, getDefaultAppState } from 'src/terminal/state/AppState.js'
 
 type FakeInterval = { fn: (...args: unknown[]) => void; args: unknown[]; ms: number; cleared: boolean }
 
@@ -72,9 +73,16 @@ function Harness({ initial, focused, writes }: { initial: Props; focused: boolea
   )
 }
 
-async function mount(props: Props, focused = true): Promise<{ titles: () => string[] }> {
+async function mount(props: Props, focused = true, reducedMotion = false): Promise<{ titles: () => string[] }> {
   const writes: string[] = []
-  const m = await mountHook(<Harness initial={props} focused={focused} writes={writes} />, { columns: 40 })
+  const state = getDefaultAppState()
+  const initialState = reducedMotion ? { ...state, settings: { ...state.settings, prefersReducedMotion: true } } : state
+  const m = await mountHook(
+    <AppStateProvider initialState={initialState}>
+      <Harness initial={props} focused={focused} writes={writes} />
+    </AppStateProvider>,
+    { columns: 40 },
+  )
   mounted.push(m)
   // Let the first commit's effects run.
   await Bun.sleep(20)
@@ -157,5 +165,21 @@ describe('AnimatedTerminalTitle — animating', () => {
     expect(live().length).toBe(1)
     await mounted.pop()!.cleanup()
     expect(live()).toEqual([])
+  })
+})
+
+// RED until the title honors `prefersReducedMotion`. The control is
+// 'starts on the first frame and cycles the two frames every 960 ms' above.
+describe('with reduced motion', () => {
+  test('the title is still written but never flips to the second frame', async () => {
+    const { titles } = await mount({ isAnimating: true, title: 'busy', disabled: false }, true, true)
+    await waitForTitles(titles, 1)
+    for (let i = 0; i < 3; i++) {
+      for (const fake of live()) fake.fn(...fake.args)
+      await Bun.sleep(20)
+    }
+    const flipped = titles().filter(t => t.startsWith(TITLE_ANIMATION_FRAMES[1]))
+    expect(flipped).toEqual([])
+    expect(titles().every(t => t.endsWith(' busy'))).toBe(true)
   })
 })

@@ -517,3 +517,40 @@ describe('CompanionFloatingBubble', () => {
     void m
   })
 })
+
+// RED until the companion honors `prefersReducedMotion`. The controls are the
+// idle-sequence test and the floating bubble's 'fades after 14 ticks' above.
+// The 10 s bubble-clear timeout is not motion and is left alone here.
+describe('with reduced motion', () => {
+  function reducedState(overrides: Partial<AppState> = {}): Partial<AppState> {
+    const base = getDefaultAppState()
+    return { ...overrides, settings: { ...base.settings, prefersReducedMotion: true } } as Partial<AppState>
+  }
+
+  /** Fire whatever 500 ms tick is live, `n` times; none live is fine. */
+  async function fireTicks(n: number): Promise<void> {
+    for (let i = 0; i < n; i++) {
+      for (const fake of live()) fake.fn(...fake.args)
+      await Bun.sleep(5)
+    }
+    await Bun.sleep(40)
+  }
+
+  test('the sprite holds its rest frame through the fidget and the blink', async () => {
+    const m = await mount(<CompanionSprite />, reducedState())
+    const rest = [...spriteRows(0), 'Pip']
+    expect(await frameWhere(m, r => r.includes('Pip'), 'first frame')).toEqual(rest)
+    await fireTicks(4)
+    expect(rows(lastFrame(m.streams.getOutput()))).toEqual(rest)
+    await fireTicks(4)
+    expect(rows(lastFrame(m.streams.getOutput()))).toEqual(rest)
+  })
+
+  test('the floating bubble does not fade with the ticks', async () => {
+    const m = await mount(<CompanionFloatingBubble />, reducedState({ companionReaction: 'hi' }))
+    await frameWhere(m, r => r.some(l => l.includes('hi')), 'bubble')
+    await fireTicks(14)
+    const faded = rawFrame(m).includes(`${sgr('inactive')}╭`)
+    expect(faded).toBe(false)
+  })
+})

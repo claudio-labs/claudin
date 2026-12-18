@@ -20,6 +20,7 @@ import {
 } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { useRampedNumber } from 'src/terminal/hooks/useRampedNumber.js'
 import { Text } from 'src/terminal/ink.js'
+import { AppStateProvider, getDefaultAppState } from 'src/terminal/state/AppState.js'
 
 const TICK = 4321
 
@@ -153,5 +154,36 @@ describe('useRampedNumber', () => {
     await expectShown(m, 500)
     await expectShown(m, 1000)
     await expectShown(m, 1200)
+  })
+})
+
+// RED until the hook honors `prefersReducedMotion`. The control is 'starts at
+// 0 and climbs one step per interval, clamped at the target' above.
+describe('with reduced motion', () => {
+  function reduced(node: React.ReactNode): React.ReactNode {
+    const state = getDefaultAppState()
+    return (
+      <AppStateProvider initialState={{ ...state, settings: { ...state.settings, prefersReducedMotion: true } }}>
+        {node}
+      </AppStateProvider>
+    )
+  }
+
+  function shown(m: MountedHook): string | undefined {
+    return lastFrame(m.streams.getOutput()).match(/shown=(\d+)/)?.[1]
+  }
+
+  test('the value shows its target at once, with no tick', async () => {
+    const m = await mount(reduced(<Probe initial={25} step={10} intervalMs={TICK} />))
+    await Bun.sleep(50)
+    expect(shown(m)).toBe('25')
+  })
+
+  test('a new target is shown at once, with no tick', async () => {
+    const m = await mount(reduced(<Probe initial={25} step={10} intervalMs={TICK} />))
+    await Bun.sleep(30)
+    setTarget(40)
+    await Bun.sleep(50)
+    expect(shown(m)).toBe('40')
   })
 })

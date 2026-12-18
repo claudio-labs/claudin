@@ -1,0 +1,117 @@
+import { feature } from 'bun:bundle'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import React from 'react'
+import { getImageProcessor } from 'src/terminal/image/imageProcessor.js'
+import { InlineImage } from 'src/terminal/image/InlineImage.js'
+import { createRoot, Text } from 'src/terminal/ink.js'
+import * as terminal from 'src/terminal/ink/terminal.js'
+
+// The component's Kitty path is behind feature('INLINE_IMAGES'), which reads
+// false under a plain `bun test`. Run this suite with
+// `bun test --feature=INLINE_IMAGES src/terminal/image/InlineImage.kitty.test.tsx`.
+const INLINE_IMAGES = feature('INLINE_IMAGES') ? true : false
+
+const api = terminal as unknown as {
+  setTerminalGraphicsProbe?: (probe: { graphics: boolean; placeholders: boolean } | undefined) => void
+}
+
+async function waitFor(predicate: () => boolean, label: string): Promise<void> {
+  const deadline = Date.now() + 4000
+  while (Date.now() < deadline) {
+    if (predicate()) return
+    await Bun.sleep(10)
+  }
+  throw new Error(`Timed out waiting for ${label}`)
+}
+
+describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
+  const ENV_KEYS = ['TMUX', 'TERM', 'TERM_PROGRAM', 'KITTY_WINDOW_ID'] as const
+  const saved = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
+  const origIsTTY = process.stdout.isTTY
+  // A piped stdout has no real window size; the cell box needs one.
+  const origWindowSize = Object.getOwnPropertyDescriptor(process.stdout, 'getWindowSize')
+  let dir: string
+  let png: string
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'inline-image-'))
+    png = join(dir, 'red.png')
+    const sharp = await getImageProcessor()
+    writeFileSync(
+      png,
+      await sharp({ create: { width: 40, height: 20, channels: 4, background: '#ff0000' } }).png().toBuffer(),
+    )
+    for (const key of ENV_KEYS) delete process.env[key]
+    Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true, writable: true })
+    Object.defineProperty(process.stdout, 'getWindowSize', {
+      value: () => [80, 24],
+      configurable: true,
+      writable: true,
+    })
+  })
+
+  afterAll(() => {
+    Object.defineProperty(process.stdout, 'isTTY', { value: origIsTTY, configurable: true, writable: true })
+    if (origWindowSize) Object.defineProperty(process.stdout, 'getWindowSize', origWindowSize)
+    else delete (process.stdout as { getWindowSize?: unknown }).getWindowSize
+    for (const key of ENV_KEYS) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  /** Mount an InlineImage, run `then`, and collect what went to the real stdout. */
+  async function mountImage(then: () => void): Promise<string[]> {
+    const written: string[] = []
+    const write = spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+      written.push(String(chunk))
+      return true
+    }) as typeof process.stdout.write)
+    const stdout = new PassThrough()
+    ;(stdout as unknown as { columns: number }).columns = 80
+    stdout.resume()
+    const stdin = Object.assign(new PassThrough(), {
+      isTTY: true,
+      setRawMode: () => {},
+      ref: () => {},
+      unref: () => {},
+    })
+    const root = await createRoot({
+      stdout: stdout as unknown as NodeJS.WriteStream,
+      stdin: stdin as unknown as NodeJS.ReadStream,
+      patchConsole: false,
+    })
+    try {
+      root.render(<InlineImage path={png} fallback={<Text>label</Text>} />)
+      await Bun.sleep(50)
+      then()
+      await waitFor(() => written.some(w => w.includes('\x1b_Ga=T')), 'the image transmit')
+      return written
+    } finally {
+      root.unmount()
+      write.mockRestore()
+    }
+  }
+
+  test('an image mounted before the terminal answers is drawn once it does', async () => {
+    // Over SSH there is no TERM_PROGRAM: the terminal is only known from its
+    // replies, which land after the first messages have mounted.
+    process.env.TERM = 'xterm-256color'
+    await mountImage(() => {
+      terminal.setXtversionName('ghostty 1.4.0')
+      api.setTerminalGraphicsProbe?.({ graphics: true, placeholders: false })
+    })
+  })
+
+  // Control, and it runs second on purpose: the replies above are in by now,
+  // so this shows the harness sees a transmit whenever one happens.
+  test('an image mounted after the terminal answered is drawn', async () => {
+    const written = await mountImage(() => {})
+    expect(written.join('')).toContain('\x1b_Ga=T,f=100')
+  })
+})

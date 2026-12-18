@@ -10,7 +10,9 @@
 import { describe, expect, test } from 'bun:test'
 import * as React from 'react'
 
+import { lastFrame, mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { type Clock, ClockContext } from 'src/terminal/ink/components/ClockContext.js'
+import { AppStateProvider, getDefaultAppState } from 'src/terminal/state/AppState.js'
 import { Box, Text } from 'src/terminal/ink.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import type { SpinnerMode } from 'src/terminal/spinner/types.js'
@@ -113,4 +115,76 @@ describe('useShimmerAnimation — the clock subscription', () => {
     const { clock } = await glimmerAt(1_000, 'requesting', 'abc', true)
     expect(clock.subscriptions).toEqual([])
   })
+})
+
+// ── reduced motion ──────────────────────────────────────────────────────────
+// RED until the hook honors `prefersReducedMotion`. Mounted on a real Ink root
+// with a clock the test advances by hand.
+
+describe('with reduced motion', () => {
+  function drivenClock() {
+    let now = 0
+    const subs = new Set<() => void>()
+    const clock: Clock = {
+      subscribe(onChange) {
+        subs.add(onChange)
+        return () => subs.delete(onChange)
+      },
+      now: () => now,
+      setTickInterval() {},
+    }
+    return {
+      clock,
+      advance(ms: number) {
+        now += ms
+        for (const onChange of [...subs]) onChange()
+      },
+    }
+  }
+
+  async function mountProbe(reducedMotion: boolean, mode: SpinnerMode) {
+    const state = getDefaultAppState()
+    const initialState = reducedMotion ? { ...state, settings: { ...state.settings, prefersReducedMotion: true } } : state
+    const driven = drivenClock()
+    const m = await mountHook(
+      <AppStateProvider initialState={initialState}>
+        <ClockContext.Provider value={driven.clock}>
+          <Probe mode={mode} message="abc" isStalled={false} />
+        </ClockContext.Provider>
+      </AppStateProvider>,
+      { columns: 40 },
+    )
+    await Bun.sleep(30)
+    const glimmer = () => lastFrame(m.streams.getOutput()).match(/glimmer=(-?\d+)/)?.[1]
+    return { glimmer, advance: driven.advance, cleanup: m.cleanup }
+  }
+
+  test('control: without the setting, the glimmer follows the clock', async () => {
+    const ui = await mountProbe(false, 'requesting')
+    try {
+      expect(ui.glimmer()).toBe('-10')
+      ui.advance(3 * 50)
+      await waitForCondition(() => ui.glimmer() === '-7', { timeoutMs: 3000, label: 'glimmer=-7' })
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  for (const mode of ['requesting', 'responding'] as const) {
+    test(`${mode}: the glimmer holds still while the clock advances`, async () => {
+      const ui = await mountProbe(true, mode)
+      try {
+        const before = ui.glimmer()
+        expect(before).toBeDefined()
+        for (let i = 0; i < 3; i++) {
+          ui.advance(200)
+          await Bun.sleep(20)
+        }
+        await Bun.sleep(30)
+        expect(ui.glimmer()).toBe(before)
+      } finally {
+        await ui.cleanup()
+      }
+    })
+  }
 })
