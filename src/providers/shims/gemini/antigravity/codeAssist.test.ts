@@ -19,6 +19,7 @@ import {
 import {
   _resetAntigravityAccountForTesting,
   AntigravityAuthError,
+  AntigravityQuotaError,
   AntigravityRefusedError,
   antigravityApiError,
   ensureAntigravityAccount,
@@ -287,6 +288,7 @@ describe('antigravityApiError', () => {
         return error
       }
     })() as Error
+    expect(thrown).toBeInstanceOf(AntigravityQuotaError)
     expect(thrown).toBeInstanceOf(ClaudeError)
     expect(thrown).not.toBeInstanceOf(APIError)
     expect(thrown).not.toBeInstanceOf(AntigravityRefusedError)

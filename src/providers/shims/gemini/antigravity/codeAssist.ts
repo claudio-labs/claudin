@@ -57,6 +57,16 @@ export class AntigravityAuthError extends ClaudeError {}
  */
 export class AntigravityRefusedError extends ClaudeError {}
 
+/**
+ * A 429 for a quota no retry can wait out, so it is final too: an ErrorInfo
+ * reason NON_RETRYABLE_QUOTA_EXCEEDED, or "third-party quota reached" with or
+ * without a detail (agy fails both at once since 1.5.28 and 1.5.32), or
+ * QUOTA_LIMITED, the weekly window ("Individual quota reached … Resets in
+ * 165h", 2026-12-01). As an APIError the retry layer took each one for a
+ * per-minute throttle and asked again ten times.
+ */
+export class AntigravityQuotaError extends ClaudeError {}
+
 const NOT_SIGNED_IN = 'Antigravity is not signed in. Run /provider and choose Google → Antigravity.'
 const SESSION_EXPIRED =
   'The Antigravity sign-in expired and could not be renewed. Run /provider to sign in with Google again.'
@@ -140,21 +150,37 @@ export async function postCodeAssist(
 
 const TOS_RE = /TOS_VIOLATION|violation of Terms of Service/i
 const QUOTA_LEFT_FLOOR = 0.05
+const HARD_QUOTA_REASONS: ReadonlySet<string> = new Set(['NON_RETRYABLE_QUOTA_EXCEEDED', 'QUOTA_LIMITED'])
+const THIRD_PARTY_QUOTA_RE = /third-party quota reached/i
 
 export type AntigravityQuota = Partial<Pick<AntigravityModel, 'id' | 'quotaRemainingFraction'>>
 
-function isBareResourceExhausted(parsed: object | undefined): boolean {
+type GoogleError = { status?: unknown; message?: unknown; details?: unknown }
+
+function googleError(parsed: object | undefined): GoogleError | undefined {
   const error = parsed && typeof parsed === 'object' && 'error' in parsed ? (parsed.error as unknown) : undefined
-  if (!error || typeof error !== 'object') return false
-  const { status, details } = error as { status?: unknown; details?: unknown }
-  return status === 'RESOURCE_EXHAUSTED' && !Array.isArray(details)
+  return error && typeof error === 'object' ? (error as GoogleError) : undefined
+}
+
+function isBareResourceExhausted(parsed: object | undefined): boolean {
+  const error = googleError(parsed)
+  return error?.status === 'RESOURCE_EXHAUSTED' && !Array.isArray(error.details)
+}
+
+function isHardQuota(parsed: object | undefined, text: string): boolean {
+  if (THIRD_PARTY_QUOTA_RE.test(text)) return true
+  const details = googleError(parsed)?.details
+  return (
+    Array.isArray(details) &&
+    details.some(detail => detail && typeof detail === 'object' && HARD_QUOTA_REASONS.has(String((detail as { reason?: unknown }).reason)))
+  )
 }
 
 /**
  * An error answer as the APIError the shim layer expects; Google's ToS block
- * named as such. A bare 429 while `quota` shows quota left is thrown from here
- * as an AntigravityRefusedError instead — every caller `throw`s the return, and
- * an APIError with a 429 would be retried as a quota.
+ * named as such. A hard-quota 429 is thrown from here as an AntigravityQuotaError,
+ * and a bare 429 while `quota` shows quota left as an AntigravityRefusedError —
+ * every caller `throw`s the return, and an APIError with a 429 would be retried.
  */
 export function antigravityApiError(
   status: number,
@@ -171,6 +197,12 @@ export function antigravityApiError(
   if (status === 403 && TOS_RE.test(text)) {
     // No body object: APIError would show only its message and drop this one.
     return APIError.generate(status, undefined, `Google suspended Antigravity for this account ${status}: ${text}`, headers)
+  }
+  if (status === 429 && isHardQuota(parsed, text)) {
+    const words = googleError(parsed)?.message
+    throw new AntigravityQuotaError(
+      `Antigravity's quota for this account is used up, and retrying will not bring it back: ${typeof words === 'string' ? words : text}`,
+    )
   }
   if (
     status === 429 &&
