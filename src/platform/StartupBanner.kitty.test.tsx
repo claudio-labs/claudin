@@ -8,6 +8,7 @@ import {
   setTerminalGraphicsProbe,
   setXtversionName,
 } from 'src/terminal/ink/terminal.js'
+import { setBannerRobotMood } from 'src/terminal/logo/bannerRobot.js'
 import { AppStateProvider, getDefaultAppState } from 'src/terminal/state/AppState.js'
 
 // The banner robot is behind feature('INLINE_IMAGES'), false under a plain
@@ -72,6 +73,25 @@ describe.skipIf(!INLINE_IMAGES)('StartupBanner on a Kitty graphics terminal', ()
       expect(sent).not.toContain('a=d')
     } finally {
       await ui.cleanup()
+    }
+  })
+
+  test('after the banner is gone the robot can still nap and wake, in the scrollback', async () => {
+    const ui = await mountBanner(false)
+    await waitForCondition(() => ui.frame().includes('\u{10EEEE}'), { label: 'the robot placeholders' })
+    await ui.cleanup()
+    const written: string[] = []
+    const write = spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
+      written.push(String(chunk))
+      return true
+    }) as typeof process.stdout.write)
+    try {
+      await setBannerRobotMood('asleep')
+      await setBannerRobotMood('awake')
+      const sends = written.filter(w => w.includes(',U=1,c=7,r=3,'))
+      expect(sends).toHaveLength(2)
+    } finally {
+      write.mockRestore()
     }
   })
 

@@ -7,6 +7,7 @@ import {
   ROBOT_ROWS,
   rasterizeRobot,
   robotFrames,
+  robotSleepFrames,
   stamp,
 } from 'src/terminal/logo/robotSprite.js'
 
@@ -77,6 +78,51 @@ describe('robotFrames', () => {
 
   test('the loop ends without the laptop, so it restarts on the idle robot', () => {
     expect(frames.at(-1)!.art).toEqual(frames[0]!.art)
+  })
+
+  test('after the laptop it has a coffee: the mug steams, then goes up for a sip', () => {
+    const laptopGone = frames.findLastIndex(f => count(f.art, 'K') > 0) + 1
+    const coffee = frames.slice(laptopGone).filter(f => count(f.art, 'O') > 0)
+    expect(coffee.length).toBeGreaterThan(3)
+    expect(coffee.some(f => count(f.art, 'V') > 0)).toBe(true)
+    const mugTop = (art: readonly string[]) => art.findIndex(row => row.includes('O'))
+    const sip = coffee.find(f => count(f.art, 'V') === 0)!
+    expect(mugTop(sip.art)).toBeLessThan(Math.min(...coffee.filter(f => f !== sip).map(f => mugTop(f.art))))
+    // Its eyes are half shut while it sips.
+    expect(at(sip.art, 6, 4)).toBe('B')
+    expect(at(sip.art, 6, 7)).toBe('.')
+  })
+})
+
+describe('robotSleepFrames', () => {
+  const frames = robotSleepFrames()
+
+  test('every frame is a 28 × 24 grid of palette characters, slow', () => {
+    for (const { art, gapMs } of frames) {
+      expect(art).toHaveLength(ART_H)
+      for (const row of art) {
+        expect(row).toHaveLength(ART_W)
+        for (const ch of row) expect(PALETTE[ch]).toBeDefined()
+      }
+      expect(gapMs).toBeGreaterThanOrEqual(900)
+    }
+  })
+
+  test('it slumps two pixels with its eyes shut', () => {
+    for (const { art } of frames) {
+      expect(art[0]!.includes('B')).toBe(false)
+      expect(art[1]!.includes('B')).toBe(false)
+      // The eyes, two rows lower than awake, are a one-pixel slit.
+      for (const y of [6, 7, 8]) expect(at(art, 6, y)).toBe('B')
+      expect(at(art, 6, 9)).toBe('.')
+    }
+  })
+
+  test('its z drifts up, then the loop rests without one', () => {
+    const topZ = (art: readonly string[]) => art.findIndex(row => row.includes('Z'))
+    const rising = frames.slice(0, 4).map(f => topZ(f.art))
+    for (let i = 1; i < rising.length; i++) expect(rising[i]!).toBeLessThan(rising[i - 1]!)
+    expect(count(frames.at(-1)!.art, 'Z')).toBe(0)
   })
 })
 

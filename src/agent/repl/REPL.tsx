@@ -8,6 +8,7 @@ import { median } from 'src/agent/repl/math.js';
 import { TranscriptModeFooter } from 'src/agent/repl/ui/TranscriptModeFooter.js';
 import { TranscriptSearchBar } from 'src/agent/repl/ui/TranscriptSearchBar.js';
 import { AnimatedTerminalTitle } from 'src/agent/repl/ui/AnimatedTerminalTitle.js';
+import { useBannerRobotRest } from 'src/terminal/logo/useBannerRobotRest.js';
 import { REPLStatus } from 'src/agent/repl/ui/REPLStatus.js';
 import { describeActivity } from 'src/agent/ui/messages/toolActivityLabel.js';
 import { REPLTranscriptView } from 'src/agent/repl/ui/REPLTranscriptView.js';
@@ -626,6 +627,8 @@ export function REPL({
   // loading is driven by queryGuard (reserve/tryStart/end/cancelReservation),
   // external loading by setIsExternalLoading.
   const isLoading = isQueryActive || isExternalLoading;
+  // The banner robot naps after a few idle minutes with nothing running.
+  useBannerRobotRest(isLoading);
 
   // Elapsed time is computed by SpinnerWithVerb from these refs on each
   // animation frame, avoiding a useInterval that re-renders the entire REPL.

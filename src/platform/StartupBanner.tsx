@@ -106,9 +106,12 @@ export function StartupBanner({ modelOverride, latchKey }: Props): React.ReactNo
       protocol: () => getInlineImageProtocol(mode),
       cellPx: getCellPixelSize,
       encode: encodeRobotFrames,
+      // Kept for the robot's naps after this banner is gone; only the first
+      // send is dropped if the banner unmounted before the probe answered.
       write: data => {
-        if (!cancelled) process.stdout.write(data)
+        process.stdout.write(data)
       },
+      isCancelled: () => cancelled,
       imageId: ROBOT_IMAGE_ID,
     }).then(
       rows => {

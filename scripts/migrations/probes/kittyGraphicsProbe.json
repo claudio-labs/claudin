@@ -9,7 +9,8 @@
     "src/terminal/image/kittyInlineImage.test.ts",
     "src/terminal/logo/bannerRobot.test.ts",
     "src/terminal/logo/robotSprite.test.ts",
-    "src/platform/StartupBanner.test.tsx"
+    "src/platform/StartupBanner.test.tsx",
+    "src/terminal/logo/useBannerRobotRest.test.tsx"
   ],
   "source": "src/terminal/ink/terminal.ts",
   "probes": [
@@ -151,6 +152,42 @@
       "source": "src/terminal/logo/robotSprite.ts",
       "find": "const row = art[Math.floor((y * ART_H) / height)] ?? ''",
       "replace": "const row = art[0] ?? ''"
+    },
+    {
+      "name": "the robot naps while something runs",
+      "source": "src/terminal/logo/useBannerRobotRest.ts",
+      "find": "return !isLoading && idleForMs >= restAfterMs ? 'asleep' : 'awake'",
+      "replace": "return idleForMs >= restAfterMs ? 'asleep' : 'awake'"
+    },
+    {
+      "name": "a run starting waits for the next check",
+      "source": "src/terminal/logo/useBannerRobotRest.ts",
+      "find": "if (isLoading) deps.setMood('awake').catch(logError)",
+      "replace": "if (false) deps.setMood('awake').catch(logError)"
+    },
+    {
+      "name": "the same mood is re-sent",
+      "source": "src/terminal/logo/bannerRobot.ts",
+      "find": "if (!robot || robot.mood === mood) return",
+      "replace": "if (!robot) return"
+    },
+    {
+      "name": "a gone banner still sends its robot",
+      "source": "src/terminal/logo/bannerRobot.ts",
+      "find": "if (deps.isCancelled?.()) return null",
+      "replace": "if (false) return null"
+    },
+    {
+      "name": "the robot never sips",
+      "source": "src/terminal/logo/robotSprite.ts",
+      "find": "{ art: coffee(true), gapMs: 900 },",
+      "replace": "{ art: coffee(false, 1), gapMs: 900 },"
+    },
+    {
+      "name": "the sleeping robot does not slump",
+      "source": "src/terminal/logo/robotSprite.ts",
+      "find": "const slumped = ['.'.repeat(ART_W), '.'.repeat(ART_W), ...shut.slice(0, ART_H - 2)]",
+      "replace": "const slumped = [...shut]"
     }
   ]
 }

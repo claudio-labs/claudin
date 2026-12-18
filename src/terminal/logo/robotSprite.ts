@@ -24,6 +24,10 @@ export const PALETTE: Readonly<Record<string, Rgba>> = {
   Y: [240, 198, 96, 255],
   P: [196, 140, 245, 255],
   C: [236, 236, 236, 255], // cursor
+  W: [232, 232, 238, 255], // mug
+  O: [124, 74, 42, 255], // coffee
+  V: [196, 200, 212, 255], // steam
+  Z: [236, 240, 250, 255], // the z's of a nap
 }
 
 // The text robot's quadrants, each 2 × 4 art pixels.
@@ -53,6 +57,23 @@ const LAPTOP_OPEN = [
 ]
 const HAND = ['BB', 'BB']
 const EYELID = ['BB', 'BB', 'BB']
+
+// A mug with its handle on the right; the '.' is the hole in the handle.
+const MUG = [
+  'WOOOW  ',
+  'WWWWWWW',
+  'WWWWW.W',
+  'WWWWWWW',
+  ' WWW   ',
+]
+const STEAM = [
+  [' V V', 'V V '],
+  ['V V ', ' V V'],
+]
+// Eyes half shut, savoring the sip.
+const SQUINT = ['BB', 'BB']
+const Z_SMALL = ['ZZZ', ' Z ', 'ZZZ']
+const Z_BIG = ['ZZZZ', '  Z ', ' Z  ', 'ZZZZ']
 
 // Code typed on the screen: [row, first column, length, color].
 const CODE_LINES: readonly (readonly [number, number, number, string])[] = [
@@ -103,8 +124,19 @@ function typing(typed: number, leftUp: boolean, cursor: boolean): string[] {
 
 export type RobotFrame = { art: readonly string[]; gapMs: number }
 
+/** The robot holding its mug low, steam rising (`puff` picks the wisp), or
+ *  raised for a sip with its eyes half shut. */
+function coffee(sip: boolean, puff = 0): string[] {
+  if (sip) {
+    const squinted = stamp(stamp(ROBOT, 6, 4, SQUINT), 20, 4, SQUINT)
+    return stamp(stamp(squinted, 15, 8, MUG), 21, 9, HAND)
+  }
+  const art = stamp(stamp(ROBOT, 15, 12, MUG), 21, 13, HAND)
+  return stamp(art, 16, 10, STEAM[puff % STEAM.length]!)
+}
+
 /** One loop of the banner animation: idle with a blink, the laptop comes
- *  out, three lines of code get typed, the laptop goes away. */
+ *  out, three lines of code get typed, the laptop goes away, and a coffee. */
 export function robotFrames(): RobotFrame[] {
   const idle = [...ROBOT]
   const blink = stamp(stamp(ROBOT, 6, 4, EYELID), 20, 4, EYELID)
@@ -126,7 +158,29 @@ export function robotFrames(): RobotFrame[] {
     { art: typing(CODE_CHARS, false, false), gapMs: 300 },
     { art: half, gapMs: 140 },
     { art: closed, gapMs: 240 },
+    { art: idle, gapMs: 500 },
+    { art: coffee(false, 0), gapMs: 450 },
+    { art: coffee(false, 1), gapMs: 450 },
+    { art: coffee(false, 0), gapMs: 450 },
+    { art: coffee(true), gapMs: 900 },
+    { art: coffee(false, 1), gapMs: 450 },
+    { art: coffee(false, 0), gapMs: 450 },
     { art: idle, gapMs: 1000 },
+  ]
+}
+
+/** The robot asleep, a loop for when nobody has touched the terminal for a
+ *  while: slumped two pixels, eyes shut, z's drifting up from its head. */
+export function robotSleepFrames(): RobotFrame[] {
+  const shut = stamp(stamp(ROBOT, 6, 4, EYELID), 20, 4, EYELID)
+  const slumped = ['.'.repeat(ART_W), '.'.repeat(ART_W), ...shut.slice(0, ART_H - 2)]
+  return [
+    { art: stamp(slumped, 21, 8, Z_SMALL), gapMs: 900 },
+    { art: stamp(slumped, 22, 5, Z_SMALL), gapMs: 900 },
+    { art: stamp(stamp(slumped, 23, 2, Z_SMALL), 20, 8, Z_SMALL), gapMs: 900 },
+    { art: stamp(stamp(slumped, 23, 0, Z_BIG), 21, 5, Z_SMALL), gapMs: 900 },
+    { art: stamp(slumped, 22, 2, Z_SMALL), gapMs: 900 },
+    { art: slumped, gapMs: 1200 },
   ]
 }
 
