@@ -269,6 +269,29 @@ describe('antigravityApiError', () => {
     // A 503 with the same words is not a 429 at all.
     expect(antigravityApiError(503, bare, new Headers(), { id: 'm', quotaRemainingFraction: 0.9 })).toBeInstanceOf(APIError)
   })
+
+  // agy fails these at once: NON_RETRYABLE_QUOTA_EXCEEDED since 1.5.28, "third-party quota
+  // reached" with or without a detail since 1.5.32. QUOTA_LIMITED is the weekly window this
+  // account hit on 2026-12-01, "Resets in 165h".
+  const info = (reason: string) => `"details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"${reason}"}]`
+  test.each([
+    ['NON_RETRYABLE_QUOTA_EXCEEDED', `{"error":{"code":429,"message":"Quota exceeded for this model.","status":"RESOURCE_EXHAUSTED",${info('NON_RETRYABLE_QUOTA_EXCEEDED')}}}`, 'Quota exceeded for this model.'],
+    ['QUOTA_LIMITED', `{"error":{"code":429,"message":"Individual quota reached. Please upgrade your subscription. Resets in 165h.","status":"RESOURCE_EXHAUSTED",${info('QUOTA_LIMITED')}}}`, 'Resets in 165h.'],
+    ['third-party quota reached, no detail', '{"error":{"code":429,"message":"third-party quota reached","status":"RESOURCE_EXHAUSTED"}}', 'third-party quota reached'],
+  ])("a hard-quota 429 (%s) is final: thrown, not an APIError nor a refusal, in Google's words", (_name, body, words) => {
+    // The list still shows quota left, so a bare one would otherwise read as the prompt refusal.
+    const thrown = (() => {
+      try {
+        return antigravityApiError(429, body, new Headers(), { id: 'm', quotaRemainingFraction: 0.9 })
+      } catch (error) {
+        return error
+      }
+    })() as Error
+    expect(thrown).toBeInstanceOf(ClaudeError)
+    expect(thrown).not.toBeInstanceOf(APIError)
+    expect(thrown).not.toBeInstanceOf(AntigravityRefusedError)
+    expect(thrown.message).toContain(words)
+  })
 })
 
 describe('loadCodeAssist', () => {

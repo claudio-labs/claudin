@@ -17,7 +17,7 @@ afterEach(() => {
 describe('antigravityUserAgent', () => {
   test("agy's string, Go's GOOS/GOARCH names", () => {
     expect(antigravityUserAgent('linux', 'x64')).toBe(
-      'antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)',
+      'antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)',
     )
     expect(antigravityUserAgent('win32', 'ia32')).toContain('os_type=windows; arch=386;')
     expect(antigravityUserAgent('darwin', 'arm64')).toContain('os_type=darwin; arch=arm64;')

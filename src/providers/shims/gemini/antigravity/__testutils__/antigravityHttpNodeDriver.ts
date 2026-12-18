@@ -10,6 +10,7 @@ import { gzipSync } from 'node:zlib'
 import { antigravityFetch } from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 
 const heads: string[] = []
+const bodies: string[] = []
 const sockets = new Set<Socket>()
 const gzipped = gzipSync(Buffer.from('{"cloudaicompanionProject":"p"}'))
 let served = 0
@@ -25,6 +26,7 @@ const server = createServer(sock => {
       const length = Number(/\r\nContent-Length: (\d+)/i.exec(head)?.[1] ?? 0)
       if (buf.length < end + 4 + length) return
       heads.push(head)
+      bodies.push(buf.subarray(end + 4, end + 4 + length).toString('base64'))
       buf = buf.subarray(end + 4 + length)
       served++
       if (served === 1) {
@@ -48,7 +50,9 @@ const address = server.address()
 const port = typeof address === 'object' && address ? address.port : 0
 const agent = new Agent({ keepAlive: true })
 const deps = { request, agentFor: () => agent }
-const userAgent = 'antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)'
+const userAgent = 'antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)'
+// Past the 1 KB agy gzips from, as a model call always is.
+const modelCall = JSON.stringify({ request: { contents: 'x'.repeat(2048) } })
 
 const first = await antigravityFetch(
   {
@@ -70,7 +74,7 @@ const second = await antigravityFetch(
     url: `http://127.0.0.1:${port}/v1internal:streamGenerateContent?alt=sse`,
     userAgent,
     authorization: 'Bearer t0k',
-    body: '{}',
+    body: modelCall,
   },
   deps,
 )
@@ -81,6 +85,8 @@ server.close()
 console.log(
   JSON.stringify({
     heads,
+    bodies,
+    modelCall,
     sockets: sockets.size,
     firstStatus: first.status,
     firstBody,

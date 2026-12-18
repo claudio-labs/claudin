@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events'
 import type { ClientRequest, IncomingMessage, RequestOptions } from 'node:http'
 import { Agent } from 'node:https'
 import { Readable } from 'node:stream'
-import { gzipSync } from 'node:zlib'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { HttpsProxyAgent } from 'https-proxy-agent'
 import headerBlocks from 'src/providers/shims/gemini/antigravity/__fixtures__/header-blocks.json'
 import {
@@ -18,7 +18,7 @@ import {
 } from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 import { antigravityUserAgent, GO_HTTP_CLIENT_USER_AGENT } from 'src/providers/shims/gemini/antigravity/identity.js'
 
-const UA = 'antigravity/cli/1.5.20 (aidev_client; os_type=linux; arch=amd64; cl=1031873201; auth_method=consumer)'
+const UA = 'antigravity/cli/1.6.0 (aidev_client; os_type=linux; arch=amd64; cl=1046865824; auth_method=consumer)'
 
 describe('goHeaderBlock', () => {
   // Each endpoint agy called, rebuilt from what Claudin knows about the call.
@@ -36,13 +36,15 @@ describe('goHeaderBlock', () => {
       authorization: 'Bearer <token>',
     },
   }
-  for (const method of ['loadCodeAssist', 'fetchUserInfo', 'fetchAvailableModels', 'listExperiments', 'streamGenerateContent']) {
+  // The model call carries the conversation, well past the 1 KB agy starts gzipping at.
+  const bodies: Record<string, string> = { streamGenerateContent: JSON.stringify({ project: 'p', request: { contents: 'x'.repeat(2048) } }) }
+  for (const method of ['loadCodeAssist', 'fetchUserInfo', 'fetchAvailableModels', 'retrieveUserQuotaSummary', 'listExperiments', 'streamGenerateContent']) {
     requests[`daily-cloudcode-pa.googleapis.com/v1internal:${method}`] = {
       method: 'POST',
       url: `https://daily-cloudcode-pa.googleapis.com/v1internal:${method}`,
       userAgent: UA,
       authorization: 'Bearer <token>',
-      body: '{"project":"p"}',
+      body: bodies[method] ?? '{"project":"p"}',
     }
   }
 
@@ -73,6 +75,28 @@ describe('goHeaderBlock', () => {
 
   test('an empty body still counts: Content-Length 0', () => {
     expect(goHeaderBlock({ method: 'POST', url: 'https://h/x', userAgent: 'ua', body: '' })).toContainEqual(['Content-Length', '0'])
+  })
+
+  test('a body of 1 KB or more goes gzipped, as agy 1.6.0 sends it: Content-Encoding after Authorization, the compressed length', () => {
+    // 512 characters, 1024 bytes: the threshold counts bytes.
+    const block = goHeaderBlock({ method: 'POST', url: 'https://h/x', userAgent: 'ua', authorization: 'Bearer t', body: 'é'.repeat(512) })
+    expect(block.map(([name]) => name)).toEqual([
+      'Host',
+      'User-Agent',
+      'Content-Length',
+      'Authorization',
+      'Content-Encoding',
+      'Content-Type',
+      'Accept-Encoding',
+    ])
+    expect(new Map(block).get('Content-Encoding')).toBe('gzip')
+    expect(Number(new Map(block).get('Content-Length'))).toBeLessThan(1024)
+  })
+
+  test('a body one byte under 1 KB goes plain', () => {
+    const block = new Map(goHeaderBlock({ method: 'POST', url: 'https://h/x', userAgent: 'ua', body: 'x'.repeat(1023) }))
+    expect(block.get('Content-Length')).toBe('1023')
+    expect(block.has('Content-Encoding')).toBe(false)
   })
 })
 
@@ -170,6 +194,19 @@ describe('antigravityFetch', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('text/event-stream')
     expect(await response.text()).toBe('data: {}\n\n')
+  })
+
+  test("a body of 1 KB or more is written gzipped, with the header Go's compress/gzip writes", async () => {
+    const body = JSON.stringify({ request: { contents: 'x'.repeat(4096) } })
+    const { deps, recorded } = fakeRequest(() => fakeResponse({ status: 200, body: '{}' }))
+    await antigravityFetch({ ...POST, body }, deps)
+
+    const sent = recorded.calls.at(-1)![1] as Buffer
+    expect(gunzipSync(sent).toString()).toBe(body)
+    // No mtime, no extra flags, OS 255 (zlib writes 3): agy 1.6.0's bytes, 2026-12-17.
+    expect([...sent.subarray(0, 10)]).toEqual([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff])
+    expect(recorded.calls).toContainEqual(['setHeader', 'Content-Length', String(sent.length)])
+    expect(recorded.calls).toContainEqual(['setHeader', 'Content-Encoding', 'gzip'])
   })
 
   test('a port in the URL goes to the request; a GET writes no body', async () => {
