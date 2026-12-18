@@ -107,6 +107,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
       'diffTool',
       'autoConnectIde',
       'autoInstallIdeExtension',
+      'claudeAiConnectorsEnabled',
       'remoteControlAtStartup',
     ],
   },

@@ -76,6 +76,11 @@ function optInToNonessentialTraffic(): void {
   process.env.ANTHROPIC_DISABLE_NONESSENTIAL_TRAFFIC = '0'
 }
 
+function setConnectorsSwitch(claudeAiConnectorsEnabled: boolean | undefined): void {
+  const real = configModule.getGlobalConfig()
+  track(spyOn(configModule, 'getGlobalConfig').mockImplementation(() => ({ ...real, claudeAiConnectorsEnabled })))
+}
+
 describe('fetchClaudeAIMcpConfigsIfEligible gates', () => {
   test('returns nothing off the first-party provider', async () => {
     optInToNonessentialTraffic()
@@ -105,6 +110,22 @@ describe('fetchClaudeAIMcpConfigsIfEligible gates', () => {
     process.env.ENABLE_CLAUDEAI_MCP_SERVERS = '0'
     expect(await fetchClaudeAIMcpConfigsIfEligible()).toEqual({})
     expect(axiosGet).not.toHaveBeenCalled()
+  })
+
+  test('the /config switch turned off skips the fetch', async () => {
+    setConnectorsSwitch(false)
+    expect(await fetchClaudeAIMcpConfigsIfEligible()).toEqual({})
+    expect(axiosGet).not.toHaveBeenCalled()
+  })
+
+  test('the /config switch fetches when on and when never set', async () => {
+    setConnectorsSwitch(true)
+    expect(Object.keys(await fetchClaudeAIMcpConfigsIfEligible())).toEqual(['claude.ai Notion'])
+
+    fetchClaudeAIMcpConfigsIfEligible.cache.clear?.()
+    setConnectorsSwitch(undefined)
+    expect(Object.keys(await fetchClaudeAIMcpConfigsIfEligible())).toEqual(['claude.ai Notion'])
+    expect(axiosGet).toHaveBeenCalledTimes(2)
   })
 
   test('needs a claude.ai OAuth access token', async () => {

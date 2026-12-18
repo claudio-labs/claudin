@@ -75,6 +75,9 @@ export function summarizeConfigChanges({
   if (globalConfig.autoInstallIdeExtension !== initialConfig.current.autoInstallIdeExtension) {
     formattedChanges.push(`${globalConfig.autoInstallIdeExtension ? 'Enabled' : 'Disabled'} auto-install IDE extension`);
   }
+  if (globalConfig.claudeAiConnectorsEnabled !== initialConfig.current.claudeAiConnectorsEnabled) {
+    formattedChanges.push(`${globalConfig.claudeAiConnectorsEnabled !== false ? 'Enabled' : 'Disabled'} claude.ai connectors (applies on restart)`);
+  }
   if (globalConfig.autoCompactEnabled !== initialConfig.current.autoCompactEnabled) {
     formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`);
   }
