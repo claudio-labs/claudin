@@ -138,8 +138,8 @@
     {
       "name": "the robot ignores the cell size",
       "source": "src/terminal/logo/bannerRobot.ts",
-      "find": "const frames = await deps.encode(deps.cellPx() ?? DEFAULT_CELL)",
-      "replace": "const frames = await deps.encode(DEFAULT_CELL)"
+      "find": "const cell = deps.cellPx() ?? DEFAULT_CELL",
+      "replace": "const cell = DEFAULT_CELL"
     },
     {
       "name": "the banner keeps the text robot",
