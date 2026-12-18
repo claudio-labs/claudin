@@ -8,6 +8,8 @@ import React from 'react'
 import { getImageCreator } from 'src/terminal/image/imageProcessor.js'
 import { InlineImage } from 'src/terminal/image/InlineImage.js'
 import { createRoot, Text } from 'src/terminal/ink.js'
+import realSharp from 'sharp'
+import { AppStateProvider, getDefaultAppState } from 'src/terminal/state/AppState.js'
 import { renderToolResultMessage } from 'src/tools/MCPTool/UI.js'
 import {
   resetTerminalProbeForTests,
@@ -136,6 +138,40 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
     const base64 = readFileSync(png).toString('base64')
     const written = await mountImage(() => {}, <InlineImage base64={base64} fallback={<Text>label</Text>} />)
     expect(written.join('')).toContain('\x1b_Ga=T,f=100')
+  })
+
+  describe('an animated GIF', () => {
+    const gifPath = () => join(dir, 'blink.gif')
+    beforeAll(async () => {
+      const strip = Buffer.alloc(8 * 4 * 4 * 2)
+      strip.fill(255, 0, 8 * 4 * 4)
+      writeFileSync(
+        gifPath(),
+        await realSharp(strip, { raw: { width: 8, height: 8, channels: 4, pageHeight: 4 } })
+          .gif({ delay: [300, 300], loop: 0 })
+          .toBuffer(),
+      )
+    })
+
+    test('plays its frames in the terminal', async () => {
+      const written = (await mountImage(() => {}, <InlineImage path={gifPath()} fallback={<Text>label</Text>} />)).join('')
+      expect(written).toContain('\x1b_Ga=f,')
+      expect(written).toContain(',s=3,v=1,')
+    })
+
+    test('under reduced motion it is its first frame, standing still', async () => {
+      const state = getDefaultAppState()
+      const written = (
+        await mountImage(
+          () => {},
+          <AppStateProvider initialState={{ ...state, settings: { ...state.settings, prefersReducedMotion: true } }}>
+            <InlineImage path={gifPath()} fallback={<Text>label</Text>} />
+          </AppStateProvider>,
+        )
+      ).join('')
+      expect(written).toContain('\x1b_Ga=T,f=100')
+      expect(written).not.toContain('\x1b_Ga=f,')
+    })
   })
 
   test("an MCP tool's image result is drawn, not just labelled", async () => {

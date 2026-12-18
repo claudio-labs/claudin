@@ -11,11 +11,12 @@ import {
 } from 'src/terminal/ink/terminal.js'
 import { getGlobalConfig } from 'src/platform/config/config.js'
 import { logError } from 'src/shared/log.js'
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js'
 import {
   deleteKittyImage,
   nextImageId,
   placeholderLines,
-  transmitKittyImage,
+  transmitKittyAnimation,
 } from 'src/terminal/image/kittyImageProtocol.js'
 import { prepareKittyImage } from 'src/terminal/image/kittyInlineImage.js'
 
@@ -59,6 +60,9 @@ export function InlineImage({
   maxRows = 10,
   maxCols = 80,
 }: Props): React.ReactElement {
+  // An animated image plays only without reduced motion; with it, its first
+  // frame stands still.
+  const animate = !useReducedMotion()
   const [lines, setLines] = useState<string[] | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -80,11 +84,12 @@ export function InlineImage({
           path !== undefined
             ? await readFile(path)
             : Buffer.from(base64 ?? '', 'base64')
-        const { pngBuf, rows, cols } = await prepareKittyImage(
+        const { frames, rows, cols } = await prepareKittyImage(
           fileBuf,
           maxRows,
           maxCols,
           getCellPixelSize(),
+          animate,
         )
 
         if (cancelled) return
@@ -97,8 +102,9 @@ export function InlineImage({
         // is later drawn through Ink's normal render. We accept this
         // small race window over a more invasive Ink writer integration:
         // worst case is a one-frame flicker on the very first paint of
-        // an image during streaming, never persistent corruption.
-        process.stdout.write(transmitKittyImage(pngBuf, imageId, rows, cols))
+        // an image during streaming, never persistent corruption. The
+        // terminal plays an animation's frames itself.
+        process.stdout.write(transmitKittyAnimation(frames, imageId, rows, cols))
 
         setLines(placeholderLines(imageId, rows, cols))
       } catch (e) {
@@ -122,7 +128,7 @@ export function InlineImage({
         }
       }
     }
-  }, [path, base64, maxRows, maxCols])
+  }, [path, base64, maxRows, maxCols, animate])
 
   if (failed || lines === null) {
     // First paint: show the fallback so the user sees something
