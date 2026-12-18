@@ -49,7 +49,7 @@ tests and break-probes but not yet driven live: a sign-in with no env exported i
 cases: [[antigravity-login-followups]].
 What was verified, offline and live, and when: [[antigravity-provider-history]].
 
-**agy 1.6.0 (2026-12-17, `fix/antigravity-agy-1-6-0`):** the UA is now `antigravity/cli/1.6.0 (…;
+**agy 1.6.0 (2026-12-17, `feat/agy-1-6-0-and-cc-2-1-352-parity`):** the UA is now `antigravity/cli/1.6.0 (…;
 cl=1046865824; …)`. A body of 1 KB or more goes gzipped with `Content-Encoding: gzip` between
 Authorization and Content-Type, which is agy's account flag `gzip-request-min-bytes` (1024). The
 gzip header carries Go's OS byte, 255. Claudin does not read listExperiments, so the threshold is

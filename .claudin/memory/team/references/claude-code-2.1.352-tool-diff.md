@@ -15,7 +15,7 @@ the string pool is mostly seam noise. Read CC's public `CHANGELOG.md` for the ve
 
 **Unchanged:** the flagless system prompt (7,726 chars). The 2.1.332 items Claudin ported still hold.
 
-**Ported** on `worktree-cc-2-1-352-text-parity`, text only (the user picked these three):
+**Ported** on `feat/agy-1-6-0-and-cc-2-1-352-parity`, text only (the user picked these three):
 - Agent `model`: "Name a costlier model than your own only when the user, or instructions such
   as AGENTS.md/CLAUDE.md or a skill, ask for that model" (CC 2.1.339). CC names CLAUDE.md only.
   Claudin loads both files, so `model` and `effort` both name the pair, like

@@ -58,7 +58,7 @@ need answers on the pty or the typed prompt is eaten as their reply.
   first so it sees the Google host before the route addon retargets it. The addon writes the token
   as `Bearer <token>`. Dumping raw request headers is refused, rightly, because they carry the
   bearer token. `compare-antigravity-headers.ts <log>` then diffs them against the fixture, which
-  has been agy 1.6.0's since `fix/antigravity-agy-1-6-0`.
+  has been agy 1.6.0's since `feat/agy-1-6-0-and-cc-2-1-352-parity`.
 - **Claudin's own wire, at zero quota:** pass `--bin=<wrapper>`, a script that answers `--version`,
   exports `NODE_EXTRA_CA_CERTS=$SSL_CERT_FILE` and `DBUS_SESSION_BUS_ADDRESS` (the libsecret login),
   then `cd`s into a project whose active profile is Antigravity's and runs `bin/claudin -p`. The
