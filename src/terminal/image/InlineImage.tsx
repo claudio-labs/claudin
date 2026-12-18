@@ -4,6 +4,7 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { Box, Text } from 'src/terminal/ink.js'
 import {
+  getCellPixelSize,
   getInlineImageProtocol,
   type InlineImagesMode,
   whenTerminalGraphicsProbed,
@@ -69,6 +70,7 @@ export function InlineImage({
           fileBuf,
           maxRows,
           maxCols,
+          getCellPixelSize(),
         )
 
         if (cancelled) return

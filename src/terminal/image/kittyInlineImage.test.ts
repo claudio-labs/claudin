@@ -123,6 +123,33 @@ describe('prepareKittyImage', () => {
     expect(meta.height).toBe(40)
   })
 
+  test("Ghostty's 10×21 cell: the box follows that aspect and the PNG is drawn at it", async () => {
+    setWindowSize([186, 47])
+    // aspect 2, cell aspect 10/21 → 80 cols needs round(40 × 10/21) = 19
+    // rows, over 10 → rows 10, cols round(10 / (10/21) × 2) = 42.
+    const { pngBuf, rows, cols } = await prepareKittyImage(png200x100, 10, 80, { width: 10, height: 21 })
+    expect({ rows, cols }).toEqual({ rows: 10, cols: 42 })
+    const meta = await sharp(pngBuf).metadata()
+    // 420×210 box, fit inside at aspect 2.
+    expect(meta.width).toBe(420)
+    expect(meta.height).toBe(210)
+  })
+
+  test('a HiDPI cell keeps the box and doubles the pixels, so the image is sharp', async () => {
+    setWindowSize([186, 47])
+    const big = await (await getImageCreator())({
+      create: { width: 1600, height: 800, channels: 3, background: { r: 0, g: 0, b: 255 } },
+    })
+      .png()
+      .toBuffer()
+    const at1x = await prepareKittyImage(big, 10, 80, { width: 10, height: 20 })
+    const at2x = await prepareKittyImage(big, 10, 80, { width: 20, height: 40 })
+    expect({ rows: at2x.rows, cols: at2x.cols }).toEqual({ rows: at1x.rows, cols: at1x.cols })
+    expect((await sharp(at2x.pngBuf).metadata()).width).toBe(
+      2 * (await sharp(at1x.pngBuf).metadata()).width,
+    )
+  })
+
   test('a buffer sharp cannot decode rejects', async () => {
     await expect(
       prepareKittyImage(Buffer.from('not an image'), 10, 80),

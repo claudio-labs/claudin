@@ -118,4 +118,12 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
     const written = await mountImage(() => {})
     expect(written.join('')).toContain('\x1b_Ga=T,f=100')
   })
+
+  test("the box follows the terminal's cell size", async () => {
+    // 40×20 px on an 80×24 viewport: a 10×20 cell gives 40 × 10 cells, the
+    // 10×21 cell Ghostty reported gives 42 × 10.
+    setTerminalGraphicsProbe({ graphics: true, placeholders: false, cellPx: { width: 10, height: 21 } })
+    const written = await mountImage(() => {})
+    expect(written.join('')).toContain(',U=1,c=42,r=10,')
+  })
 })
