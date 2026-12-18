@@ -74,10 +74,12 @@ decision:
 **What the wire does not show, and where to get it** (2026-11-13, CC 2.1.323). The stub capture
 holds only the tools sent with no flags (26 tools). Slash commands, bundled skills and flag-gated
 tools have to come from the binary:
-- The binary is at `~/.local/share/mise/installs/claude/<ver>/claude`, with several versions side
-  by side, which suits a diff between versions.
-- It is a Bun standalone build. Each embedded JS file starts with `\0// @bun` and runs to the next
-  NUL byte, so split on that.
+- The binary was at `~/.local/share/mise/installs/claude/<ver>/claude`; since 2026-12-17 it is
+  `/usr/lib/claude-code/claude`, one version. `npm pack @anthropic-ai/claude-code-linux-x64@<ver>`
+  gets any other.
+- Through 2.1.332 it is a Bun standalone build. Each embedded JS file starts with `\0// @bun` and
+  runs to the next NUL byte, so split on that. 2.1.352 ships bytecode with no source, so this
+  section stops applying ([[claude-code-2.1.352-tool-diff]]).
 - Pretty-print a chunk with `new Bun.Transpiler({loader:'js'}).transformSync(src)`. Biome refuses
   these chunks.
 - A command is an object literal, `{type:"local-jsx"|"local",name:"…",description:…,
