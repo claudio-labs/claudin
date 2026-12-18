@@ -1,0 +1,119 @@
+{
+  "source": "src/providers/shims/gemini/antigravity/antigravityHttp.ts",
+  "test": [
+    "src/providers/shims/gemini/antigravity/antigravityHttp.test.ts",
+    "src/providers/shims/gemini/antigravity/antigravityHttp.node.test.ts",
+    "src/providers/shims/gemini/antigravity/identity.test.ts",
+    "src/providers/shims/gemini/antigravity/codeAssist.test.ts",
+    "scripts/bench/tokens/compare-antigravity-headers.test.ts",
+    "scripts/bench/tokens/extract-antigravity-prompt.test.ts"
+  ],
+  "probes": [
+    {
+      "name": "the user agent names agy 1.5.20",
+      "comment": "agy 1.6.0's version in the UA, as the fixture holds it",
+      "source": "src/providers/shims/gemini/antigravity/identity.ts",
+      "find": "const ANTIGRAVITY_CLI_VERSION = '1.6.0'",
+      "replace": "const ANTIGRAVITY_CLI_VERSION = '1.5.20'"
+    },
+    {
+      "name": "the user agent keeps 1.5.20's changelist",
+      "comment": "agy 1.6.0's cl= in the UA",
+      "source": "src/providers/shims/gemini/antigravity/identity.ts",
+      "find": "const ANTIGRAVITY_CLI_CHANGELIST = '1046865824'",
+      "replace": "const ANTIGRAVITY_CLI_CHANGELIST = '1031873201'"
+    },
+    {
+      "name": "no body is ever gzipped",
+      "comment": "the model call goes gzipped, as agy 1.6.0 sends it",
+      "find": "const GZIP_REQUEST_MIN_BYTES = 1024",
+      "replace": "const GZIP_REQUEST_MIN_BYTES = Number.POSITIVE_INFINITY"
+    },
+    {
+      "name": "a body of exactly 1 KB stays plain",
+      "comment": "the threshold is 1024 bytes and up",
+      "find": "if (length < GZIP_REQUEST_MIN_BYTES)",
+      "replace": "if (length <= GZIP_REQUEST_MIN_BYTES)"
+    },
+    {
+      "name": "the threshold counts characters, not bytes",
+      "comment": "512 two-byte characters are 1 KB",
+      "find": "const length = Buffer.byteLength(body)",
+      "replace": "const length = body.length"
+    },
+    {
+      "name": "the gzip header keeps zlib's OS byte",
+      "comment": "Go's compress/gzip writes OS 255; zlib writes 3",
+      "find": "data[9] = GO_GZIP_OS",
+      "replace": "void GO_GZIP_OS"
+    },
+    {
+      "name": "a gzipped body goes without Content-Encoding",
+      "comment": "Content-Encoding: gzip between Authorization and Content-Type",
+      "find": "if (body?.gzip) headers.push(['Content-Encoding', 'gzip'])",
+      "replace": ""
+    },
+    {
+      "name": "Content-Length counts the plain body",
+      "comment": "the length is the compressed body's",
+      "find": "if (body) headers.push(['Content-Length', String(body.length)])",
+      "replace": "if (body) headers.push(['Content-Length', String(Buffer.byteLength(req.body ?? ''))])"
+    },
+    {
+      "name": "the plain body is written under the gzip headers",
+      "comment": "what goes on the wire gunzips to the body",
+      "find": "out.end(body?.data)",
+      "replace": "out.end(req.body)"
+    },
+    {
+      "name": "NON_RETRYABLE_QUOTA_EXCEEDED is retried",
+      "comment": "a hard-quota 429 is final",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "new Set(['NON_RETRYABLE_QUOTA_EXCEEDED', 'QUOTA_LIMITED'])",
+      "replace": "new Set(['QUOTA_LIMITED'])"
+    },
+    {
+      "name": "QUOTA_LIMITED is retried",
+      "comment": "the weekly window is final",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "new Set(['NON_RETRYABLE_QUOTA_EXCEEDED', 'QUOTA_LIMITED'])",
+      "replace": "new Set(['NON_RETRYABLE_QUOTA_EXCEEDED'])"
+    },
+    {
+      "name": "third-party quota reached without a detail reads as the refusal",
+      "comment": "the text alone makes it a hard quota",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "if (THIRD_PARTY_QUOTA_RE.test(text)) return true",
+      "replace": ""
+    },
+    {
+      "name": "the hard-quota check never fires on a 429",
+      "comment": "only a 429 is a quota",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "if (status === 429 && isHardQuota(parsed, text)) {",
+      "replace": "if (status === 503 && isHardQuota(parsed, text)) {"
+    },
+    {
+      "name": "the quota error drops Google's words",
+      "comment": "the message carries Google's own text (the reset time)",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "${typeof words === 'string' ? words : text}",
+      "replace": ""
+    },
+    {
+      "name": "the extraction stub reads a gzipped body as plain",
+      "comment": "agy 1.6.0's gzipped model call reaches the extraction",
+      "source": "scripts/bench/tokens/extract-antigravity-prompt.ts",
+      "find": "encoding === 'gzip' ? Bun.gunzipSync(raw) : raw",
+      "replace": "raw"
+    },
+    {
+      "name": "control: the quota message's wording",
+      "comment": "no test pins the sentence around Google's words",
+      "expect": "green",
+      "source": "src/providers/shims/gemini/antigravity/codeAssist.ts",
+      "find": "Antigravity's quota for this account is used up, and retrying will not bring it back: ",
+      "replace": "Antigravity's quota is used up: "
+    }
+  ]
+}
