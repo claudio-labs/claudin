@@ -1,0 +1,81 @@
+{
+  "test": [
+    "src/terminal/image/kittyInlineImage.test.ts",
+    "src/terminal/image/InlineImage.test.tsx",
+    "src/tools/MCPTool/UI.test.tsx"
+  ],
+  "source": "src/tools/MCPTool/UI.tsx",
+  "probes": [
+    {
+      "name": "computeCellBox stops reserving 2 columns for the border",
+      "find": "Math.min(maxCols, termCols - 2, MAX_PLACEHOLDER_CELLS)",
+      "replace": "Math.min(maxCols, termCols, MAX_PLACEHOLDER_CELLS)",
+      "source": "src/terminal/image/kittyInlineImage.ts"
+    },
+    {
+      "name": "computeCellBox stops reserving 4 rows for chrome",
+      "find": "Math.min(maxRows, termRows - 4, MAX_PLACEHOLDER_CELLS)",
+      "replace": "Math.min(maxRows, termRows, MAX_PLACEHOLDER_CELLS)",
+      "source": "src/terminal/image/kittyInlineImage.ts"
+    },
+    {
+      "name": "computeCellBox loses the 80x24 viewport default",
+      "find": "process.stdout.getWindowSize?.() ?? [80, 24]",
+      "replace": "process.stdout.getWindowSize?.() ?? [120, 24]",
+      "source": "src/terminal/image/kittyInlineImage.ts"
+    },
+    {
+      "name": "a height-bound image stops recomputing its width from the aspect",
+      "find": "cols = Math.round(rows * aspect * (CELL_H / CELL_W))",
+      "replace": "cols = boundCols",
+      "source": "src/terminal/image/kittyInlineImage.ts"
+    },
+    {
+      "name": "prepareKittyImage sizes the PNG height by the cell width",
+      "find": "const targetPxH = rows * CELL_H",
+      "replace": "const targetPxH = rows * CELL_W",
+      "source": "src/terminal/image/kittyInlineImage.ts"
+    },
+    {
+      "name": "InlineImage without a protocol drops its fallback",
+      "find": "return <>{fallback}</>\n  }\n  if (lines === null) {",
+      "replace": "return null\n  }\n  if (lines === null) {",
+      "source": "src/terminal/image/InlineImage.tsx"
+    },
+    {
+      "name": "the large-response warning threshold moves",
+      "find": "const MCP_OUTPUT_WARNING_THRESHOLD_TOKENS = 10_000;",
+      "replace": "const MCP_OUTPUT_WARNING_THRESHOLD_TOKENS = 100_000_000;"
+    },
+    {
+      "name": "an in-flight call also reads Called",
+      "find": "{isResolved ? 'Called' : 'Calling'}",
+      "replace": "{'Called'}"
+    },
+    {
+      "name": "a zero total is treated as a real total",
+      "find": "if (total !== undefined && total > 0) {",
+      "replace": "if (total !== undefined) {"
+    },
+    {
+      "name": "the progress percentage is computed wrong",
+      "find": "const percentage = Math.round(ratio * 100);",
+      "replace": "const percentage = Math.round(ratio * 10);"
+    },
+    {
+      "name": "verbose stops bypassing the Slack compact line",
+      "find": "if (!verbose) {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "a channel that already has # gets a second one",
+      "find": "channel: label.startsWith('#') ? label : `#${label}`,",
+      "replace": "channel: `#${label}`,"
+    },
+    {
+      "name": "the Slack JSON key cap is lifted",
+      "find": "maxKeys: 6",
+      "replace": "maxKeys: 60"
+    }
+  ]
+}

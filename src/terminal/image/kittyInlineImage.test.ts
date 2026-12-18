@@ -1,0 +1,131 @@
+import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { getImageProcessor } from 'src/terminal/image/imageProcessor.js'
+import {
+  CELL_H,
+  CELL_W,
+  computeCellBox,
+  prepareKittyImage,
+} from 'src/terminal/image/kittyInlineImage.js'
+
+// computeCellBox reads the viewport from process.stdout.getWindowSize, which
+// is absent when stdout is not a TTY (the [80, 24] default) — pin both.
+const originalDescriptor = Object.getOwnPropertyDescriptor(
+  process.stdout,
+  'getWindowSize',
+)
+
+function setWindowSize(size: [number, number] | undefined): void {
+  Object.defineProperty(process.stdout, 'getWindowSize', {
+    configurable: true,
+    writable: true,
+    value: size === undefined ? undefined : () => size,
+  })
+}
+
+afterEach(() => {
+  if (originalDescriptor) {
+    Object.defineProperty(process.stdout, 'getWindowSize', originalDescriptor)
+  } else {
+    delete (process.stdout as { getWindowSize?: unknown }).getWindowSize
+  }
+})
+
+describe('computeCellBox', () => {
+  test('assumes 10×20 px cells', () => {
+    expect(CELL_W).toBe(10)
+    expect(CELL_H).toBe(20)
+  })
+
+  test('a wide image fits by width: cols hit the bound, rows follow the aspect', () => {
+    setWindowSize([200, 60])
+    // 200×100 px, aspect 2 → 80 cols, 80/2 × 0.5 = 20 rows, clamped to 10.
+    // Then rows=10 → cols = round(10 × 2 × 2) = 40.
+    expect(computeCellBox(200, 100, 10, 80)).toEqual({ rows: 10, cols: 40 })
+  })
+
+  test('a very wide image keeps the full width and few rows', () => {
+    setWindowSize([200, 60])
+    // aspect 8 → 80 cols, round(80/8 × 0.5) = 5 rows, within the bound.
+    expect(computeCellBox(800, 100, 10, 80)).toEqual({ rows: 5, cols: 80 })
+  })
+
+  test('a tall image fits by height', () => {
+    setWindowSize([200, 60])
+    // aspect 0.5 → 80 cols would need 80 rows; rows=10 → cols = round(10×0.5×2)=10.
+    expect(computeCellBox(100, 200, 10, 80)).toEqual({ rows: 10, cols: 10 })
+  })
+
+  test('the viewport bounds the box: 2 columns and 4 rows reserved for chrome', () => {
+    setWindowSize([42, 10])
+    // boundCols = min(80, 40) = 40, boundRows = min(10, 6) = 6.
+    // aspect 4 → 40 cols, round(40/4 × 0.5) = 5 rows.
+    expect(computeCellBox(400, 100, 10, 80)).toEqual({ rows: 5, cols: 40 })
+    // A square image on the same viewport: 40 cols needs 20 rows → rows 6,
+    // cols = round(6 × 1 × 2) = 12.
+    expect(computeCellBox(100, 100, 10, 80)).toEqual({ rows: 6, cols: 12 })
+  })
+
+  test('without getWindowSize it falls back to an 80×24 viewport', () => {
+    setWindowSize(undefined)
+    // boundCols = min(200, 78) = 78; aspect 10 → round(78/10 × 0.5) = 4 rows.
+    expect(computeCellBox(1000, 100, 50, 200)).toEqual({ rows: 4, cols: 78 })
+  })
+
+  test('the box never exceeds the placeholder diacritic table (297 cells)', () => {
+    setWindowSize([1000, 1000])
+    expect(computeCellBox(1000, 100, 1000, 1000).cols).toBe(297)
+  })
+
+  test('a tiny viewport still yields at least a 1×1 box', () => {
+    setWindowSize([1, 1])
+    expect(computeCellBox(100, 100, 10, 80)).toEqual({ rows: 1, cols: 1 })
+    setWindowSize([0, 0])
+    expect(computeCellBox(10_000, 1, 10, 80)).toEqual({ rows: 1, cols: 1 })
+  })
+})
+
+describe('prepareKittyImage', () => {
+  let sharp: Awaited<ReturnType<typeof getImageProcessor>>
+  let png200x100: Buffer
+
+  beforeAll(async () => {
+    sharp = await getImageProcessor()
+    png200x100 = await sharp({
+      create: {
+        width: 200,
+        height: 100,
+        channels: 4,
+        background: { r: 255, g: 0, b: 0, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer()
+  })
+
+  test('returns the cell box and a PNG resized to cols×10 by rows×20 px', async () => {
+    setWindowSize([200, 60])
+    const { pngBuf, rows, cols } = await prepareKittyImage(png200x100, 10, 80)
+    expect({ rows, cols }).toEqual({ rows: 10, cols: 40 })
+    const meta = await sharp(pngBuf).metadata()
+    expect(meta.format).toBe('png')
+    // 400×200 target box, fit inside, aspect 2 kept.
+    expect(meta.width).toBe(400)
+    expect(meta.height).toBe(200)
+  })
+
+  test('the resize keeps the aspect when the box is wider than the image', async () => {
+    setWindowSize([200, 60])
+    // 200×100 with maxRows 2 → rows 2, cols round(2×2×2)=8 → 80×40 px box.
+    const { pngBuf, rows, cols } = await prepareKittyImage(png200x100, 2, 80)
+    expect({ rows, cols }).toEqual({ rows: 2, cols: 8 })
+    const meta = await sharp(pngBuf).metadata()
+    expect(meta.width).toBe(80)
+    expect(meta.height).toBe(40)
+  })
+
+  test('a buffer sharp cannot decode rejects', async () => {
+    await expect(
+      prepareKittyImage(Buffer.from('not an image'), 10, 80),
+    ).rejects.toThrow()
+  })
+})

@@ -1,0 +1,108 @@
+{
+  "test": [
+    "src/terminal/ink/terminal.cover.test.ts",
+    "src/terminal/ink/terminal-querier.test.ts",
+    "src/terminal/ink/parse-keypress.cover.test.ts"
+  ],
+  "source": "src/terminal/ink/terminal.ts",
+  "probes": [
+    {
+      "name": "progress reporting stops excluding Windows Terminal",
+      "find": "  if (process.env.WT_SESSION) {\n    return false\n  }",
+      "replace": "  if (process.env.WT_SESSION_DISABLED) {\n    return false\n  }"
+    },
+    {
+      "name": "Ghostty progress threshold moves to 1.3.0",
+      "find": "return gte(version.version, '1.2.0')",
+      "replace": "return gte(version.version, '1.3.0')"
+    },
+    {
+      "name": "synchronized output stops honoring tmux",
+      "find": "  if (process.env.TMUX) return false\n\n  const termProgram",
+      "replace": "  if (process.env.TMUX_DISABLED) return false\n\n  const termProgram"
+    },
+    {
+      "name": "VTE synchronized-output floor drops to 0.67",
+      "find": "if (version >= 6800) return true",
+      "replace": "if (version >= 6700) return true"
+    },
+    {
+      "name": "the NODE_ENV=test guard is removed from Ghostty detection",
+      "find": "  if (process.env.NODE_ENV === 'test') return false\n",
+      "replace": "\n"
+    },
+    {
+      "name": "Ghostty is no longer recognized by TERM",
+      "find": "  if (process.env.TERM === 'xterm-ghostty') return true\n",
+      "replace": "\n"
+    },
+    {
+      "name": "extended keys no longer need the opt-in",
+      "find": "if (process.env.CLAUDIN_ENABLE_EXTENDED_KEYS !== '1') {",
+      "replace": "if (process.env.CLAUDIN_ENABLE_EXTENDED_KEYS === 'never') {"
+    },
+    {
+      "name": "the cursor-up yank bug forgets Windows Terminal under WSL",
+      "find": "return process.platform === 'win32' || !!process.env.WT_SESSION",
+      "replace": "return process.platform === 'win32'"
+    },
+    {
+      "name": "a hyperlink patch writes the bare URI instead of OSC 8",
+      "find": "buffer += link(patch.uri)",
+      "replace": "buffer += patch.uri"
+    },
+    {
+      "name": "skipSyncMarkers also drops the auto-wrap toggle",
+      "find": "  buffer += ENABLE_AUTO_WRAP\n",
+      "replace": "  if (useSync) buffer += ENABLE_AUTO_WRAP\n"
+    },
+    {
+      "name": "oscColor matches an OSC reply of any code",
+      "find": "r.type === 'osc' && r.code === code",
+      "replace": "r.type === 'osc'",
+      "source": "src/terminal/ink/terminal-querier.ts"
+    },
+    {
+      "name": "a DA1 drains every sentinel instead of the first",
+      "find": "const s = this.queue.findIndex(p => p.kind === 'sentinel')",
+      "replace": "const s = this.queue.findLastIndex(p => p.kind === 'sentinel')",
+      "source": "src/terminal/ink/terminal-querier.ts"
+    },
+    {
+      "name": "a matched query is resolved but left in the queue",
+      "find": "const [q] = this.queue.splice(idx, 1)",
+      "replace": "const [q] = this.queue.slice(idx, idx + 1)",
+      "source": "src/terminal/ink/terminal-querier.ts"
+    },
+    {
+      "name": "DA1 with no parameters yields [NaN]",
+      "find": "  if (!params) return []\n",
+      "replace": "\n",
+      "source": "src/terminal/ink/parse-keypress.ts"
+    },
+    {
+      "name": "XTVERSION replies stop being recognized",
+      "find": "      return { type: 'xtversion', name: m[1]! }",
+      "replace": "      return null",
+      "source": "src/terminal/ink/parse-keypress.ts"
+    },
+    {
+      "name": "an orphaned X10 wheel tail is no longer re-synthesized",
+      "find": "/^\\[M[\\x60-\\x7f][\\x20-\\uffff]{2}$/.test(token.value)",
+      "replace": "/^\\[M[\\x61-\\x7f][\\x20-\\uffff]{2}$/.test(token.value)",
+      "source": "src/terminal/ink/parse-keypress.ts"
+    },
+    {
+      "name": "a paste left open is dropped on flush",
+      "find": "  if (isFlush && inPaste && pasteBuffer) {",
+      "replace": "  if (false && isFlush && inPaste && pasteBuffer) {",
+      "source": "src/terminal/ink/parse-keypress.ts"
+    },
+    {
+      "name": "keypad Enter (KP_ENTER) loses its name",
+      "find": "    case 57414: // KP_ENTER\n      return 'return'",
+      "replace": "    case 57414: // KP_ENTER\n      return 'enter'",
+      "source": "src/terminal/ink/parse-keypress.ts"
+    }
+  ]
+}
