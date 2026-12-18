@@ -13,10 +13,10 @@ const baseInputSchema = lazySchema(() => z.object({
   description: z.string().describe('A short (3-5 word) description of the task'),
   prompt: z.string().describe('The task for the agent to perform'),
   subagent_type: z.string().optional().describe('The type of specialized agent to use for this task'),
-  model: z.enum(['sonnet', 'opus', 'haiku', 'inherit']).optional().describe("Optional model for this agent: haiku (cheaper), sonnet, opus (stronger), or inherit (the same model as you). If omitted, uses the agent type's default model, or inherits yours."),
+  model: z.enum(['sonnet', 'opus', 'haiku', 'inherit']).optional().describe("Optional model for this agent: haiku (cheaper), sonnet, opus (stronger), or inherit (the same model as you). If omitted, uses the agent type's default model, or inherits yours. Name a costlier model than your own only when the user, or instructions such as AGENTS.md/CLAUDE.md or a skill, ask for that model."),
   run_in_background: z.boolean().optional().describe('Set to true to run this agent in the background. You will be notified when it completes.'),
   readOnly: z.boolean().optional().describe(READ_ONLY_INPUT_DESCRIPTION),
-  effort: z.enum(EFFORT_LEVELS).optional().describe("Reasoning effort for this agent. Set it ONLY when the user, or instructions such as AGENTS.md or a skill, ask for a level for this agent or for delegated work — never on your own judgment; otherwise omit it and the agent runs at its usual effort. A fork ignores it and runs at yours.")
+  effort: z.enum(EFFORT_LEVELS).optional().describe("Reasoning effort for this agent. Set it ONLY when the user, or instructions such as AGENTS.md/CLAUDE.md or a skill, ask for a level for this agent or for delegated work — never on your own judgment; otherwise omit it and the agent runs at its usual effort. A fork ignores it and runs at yours.")
 }));
 
 // Full schema combining base + multi-agent params + isolation
