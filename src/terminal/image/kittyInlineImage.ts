@@ -17,8 +17,8 @@ const DEFAULT_CELL: CellPixelSize = { width: CELL_W, height: CELL_H }
 // An animated image (a GIF) plays through Kitty frames up to these limits;
 // past them it shows its first frame, as it did before. Each frame is a PNG
 // at the box's size, so the bytes are what goes through the pty.
-export const MAX_ANIMATION_FRAMES = 60
-export const MAX_ANIMATION_BYTES = 6 * 1024 * 1024
+const MAX_ANIMATION_FRAMES = 60
+const MAX_ANIMATION_BYTES = 6 * 1024 * 1024
 // Browsers play a GIF delay under 20 ms (0 and 10 included) at 100 ms.
 const MIN_FRAME_GAP_MS = 20
 const DEFAULT_FRAME_GAP_MS = 100
