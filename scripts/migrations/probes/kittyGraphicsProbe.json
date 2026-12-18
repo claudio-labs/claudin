@@ -1,0 +1,156 @@
+{
+  "test": [
+    "src/terminal/ink/terminal.test.ts",
+    "src/terminal/ink/inlineImageDetection.test.ts",
+    "src/terminal/ink/terminalProbe.test.ts",
+    "src/terminal/ink/parse-keypress.cover.test.ts",
+    "src/terminal/ink/terminal-querier.test.ts",
+    "src/terminal/image/kittyImageProtocol.test.ts",
+    "src/terminal/image/kittyInlineImage.test.ts",
+    "src/terminal/logo/bannerRobot.test.ts",
+    "src/terminal/logo/robotSprite.test.ts",
+    "src/platform/StartupBanner.test.tsx"
+  ],
+  "source": "src/terminal/ink/terminal.ts",
+  "probes": [
+    {
+      "name": "a known name draws without answering the graphics query",
+      "find": "  if (!probe?.graphics) return null\n",
+      "replace": "  if (!probe) return null\n"
+    },
+    {
+      "name": "the U=1 echo is ignored",
+      "find": "  if (probe.placeholders) return 'kitty'\n",
+      "replace": "  if (false) return 'kitty'\n"
+    },
+    {
+      "name": "'enable' stops forcing",
+      "find": "  if (mode === 'enable') return 'kitty'\n",
+      "replace": "  if (false) return 'kitty'\n"
+    },
+    {
+      "name": "Ghostty is not known by TERM_PROGRAM",
+      "find": "if (env.TERM === 'xterm-ghostty' || env.TERM_PROGRAM === 'ghostty') return true",
+      "replace": "if (env.TERM === 'xterm-ghostty') return true"
+    },
+    {
+      "name": "Ghostty is not known by XTVERSION",
+      "find": "return name.startsWith('kitty') || name.startsWith('ghostty')",
+      "replace": "return name.startsWith('kitty')"
+    },
+    {
+      "name": "the APC queries go into tmux",
+      "source": "src/terminal/ink/terminalProbe.ts",
+      "find": "  if (env.TMUX) return false\n",
+      "replace": "  if (false) return false\n"
+    },
+    {
+      "name": "the U=1 echo is not read",
+      "source": "src/terminal/ink/terminalProbe.ts",
+      "find": "placeholders: features?.keys.U === '1',",
+      "replace": "placeholders: false,"
+    },
+    {
+      "name": "silence counts as graphics",
+      "source": "src/terminal/ink/terminalProbe.ts",
+      "find": "graphics: graphics !== undefined,",
+      "replace": "graphics: true,"
+    },
+    {
+      "name": "the window size is not divided by the grid",
+      "source": "src/terminal/ink/terminalProbe.ts",
+      "find": "const width = Math.floor(window.width / grid.columns)",
+      "replace": "const width = Math.floor(window.width)"
+    },
+    {
+      "name": "a stopped probe still listens for resizes",
+      "source": "src/terminal/ink/terminalProbe.ts",
+      "find": "if (!stopped && probe.graphics?.graphics) {",
+      "replace": "if (probe.graphics?.graphics) {"
+    },
+    {
+      "name": "a burst of resizes asks once per event",
+      "source": "src/terminal/ink/terminalProbe.ts",
+      "find": "    if (timer) clearTimeout(timer)\n    timer = setTimeout(reprobe, debounceMs)",
+      "replace": "    timer = setTimeout(reprobe, debounceMs)"
+    },
+    {
+      "name": "cell and window sizes swap",
+      "source": "src/terminal/ink/parse-keypress.ts",
+      "find": "type: m[1] === '6' ? 'cellPixelSize' : 'windowPixelSize',",
+      "replace": "type: m[1] === '4' ? 'cellPixelSize' : 'windowPixelSize',"
+    },
+    {
+      "name": "the reply's keys are dropped",
+      "source": "src/terminal/ink/parse-keypress.ts",
+      "find": "if (eq > 0) keys[pair.slice(0, eq)] = pair.slice(eq + 1)",
+      "replace": "if (eq > 0) void 0"
+    },
+    {
+      "name": "the graphics query takes any graphics reply",
+      "source": "src/terminal/ink/terminal-querier.ts",
+      "find": "r.type === 'kittyGraphics' && r.id === 31,",
+      "replace": "r.type === 'kittyGraphics',"
+    },
+    {
+      "name": "the animation never starts",
+      "source": "src/terminal/image/kittyImageProtocol.ts",
+      "find": "  out += `\\x1b_Ga=a,i=${imageId},s=3,v=1,q=2\\x1b\\\\`\n",
+      "replace": "  out += ''\n"
+    },
+    {
+      "name": "a still image gets animation control",
+      "source": "src/terminal/image/kittyImageProtocol.ts",
+      "find": "  if (rest.length === 0) return out\n",
+      "replace": "  if (false) return out\n"
+    },
+    {
+      "name": "frames play without animate",
+      "source": "src/terminal/image/kittyInlineImage.ts",
+      "find": "if (!animate || pages < 2 || pages > limits.frames) {",
+      "replace": "if (pages < 2 || pages > limits.frames) {"
+    },
+    {
+      "name": "the byte limit is gone",
+      "source": "src/terminal/image/kittyInlineImage.ts",
+      "find": "if (bytes > limits.bytes) return { frames: [first], rows, cols }",
+      "replace": "if (false) return { frames: [first], rows, cols }"
+    },
+    {
+      "name": "a 0 ms delay plays at 0",
+      "source": "src/terminal/image/kittyInlineImage.ts",
+      "find": "return delayMs !== undefined && delayMs >= MIN_FRAME_GAP_MS",
+      "replace": "return delayMs !== undefined && delayMs >= 0"
+    },
+    {
+      "name": "the box ignores the cell's aspect",
+      "source": "src/terminal/image/kittyInlineImage.ts",
+      "find": "const cellAspect = cell.width / cell.height",
+      "replace": "const cellAspect = CELL_W / CELL_H"
+    },
+    {
+      "name": "the robot is sent everywhere",
+      "source": "src/terminal/logo/bannerRobot.ts",
+      "find": "  if (deps.protocol() !== 'kitty') return null\n",
+      "replace": "  if (false) return null\n"
+    },
+    {
+      "name": "the robot ignores the cell size",
+      "source": "src/terminal/logo/bannerRobot.ts",
+      "find": "const frames = await deps.encode(deps.cellPx() ?? DEFAULT_CELL)",
+      "replace": "const frames = await deps.encode(DEFAULT_CELL)"
+    },
+    {
+      "name": "the banner keeps the text robot",
+      "source": "src/platform/StartupScreen.ts",
+      "find": "const logoCell = robotRows?.[i] ?? paint(LOGO_LINES[i], LOGO_SHADES[i] ?? BLUE)",
+      "replace": "const logoCell = paint(LOGO_LINES[i], LOGO_SHADES[i] ?? BLUE)"
+    },
+    {
+      "name": "the raster samples one art row",
+      "source": "src/terminal/logo/robotSprite.ts",
+      "find": "const row = art[Math.floor((y * ART_H) / height)] ?? ''",
+      "replace": "const row = art[0] ?? ''"
+    }
+  ]
+}
