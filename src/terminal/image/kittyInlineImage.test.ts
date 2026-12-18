@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { getImageProcessor } from 'src/terminal/image/imageProcessor.js'
+import { getImageCreator, getImageProcessor } from 'src/terminal/image/imageProcessor.js'
 import {
   CELL_H,
   CELL_W,
@@ -90,12 +90,12 @@ describe('prepareKittyImage', () => {
 
   beforeAll(async () => {
     sharp = await getImageProcessor()
-    png200x100 = await sharp({
+    png200x100 = await (await getImageCreator())({
       create: {
         width: 200,
         height: 100,
         channels: 4,
-        background: { r: 255, g: 0, b: 0, alpha: 1 },
+        background: { r: 255, g: 0, b: 0 },
       },
     })
       .png()

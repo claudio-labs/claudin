@@ -5,19 +5,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import React from 'react'
-import { getImageProcessor } from 'src/terminal/image/imageProcessor.js'
+import { getImageCreator } from 'src/terminal/image/imageProcessor.js'
 import { InlineImage } from 'src/terminal/image/InlineImage.js'
 import { createRoot, Text } from 'src/terminal/ink.js'
-import * as terminal from 'src/terminal/ink/terminal.js'
+import {
+  resetTerminalProbeForTests,
+  setTerminalGraphicsProbe,
+  setXtversionName,
+} from 'src/terminal/ink/terminal.js'
 
 // The component's Kitty path is behind feature('INLINE_IMAGES'), which reads
 // false under a plain `bun test`. Run this suite with
 // `bun test --feature=INLINE_IMAGES src/terminal/image/InlineImage.kitty.test.tsx`.
 const INLINE_IMAGES = feature('INLINE_IMAGES') ? true : false
-
-const api = terminal as unknown as {
-  setTerminalGraphicsProbe?: (probe: { graphics: boolean; placeholders: boolean } | undefined) => void
-}
 
 async function waitFor(predicate: () => boolean, label: string): Promise<void> {
   const deadline = Date.now() + 4000
@@ -38,12 +38,15 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
   let png: string
 
   beforeAll(async () => {
+    resetTerminalProbeForTests()
     dir = mkdtempSync(join(tmpdir(), 'inline-image-'))
     png = join(dir, 'red.png')
-    const sharp = await getImageProcessor()
+    const create = await getImageCreator()
     writeFileSync(
       png,
-      await sharp({ create: { width: 40, height: 20, channels: 4, background: '#ff0000' } }).png().toBuffer(),
+      await create({ create: { width: 40, height: 20, channels: 4, background: { r: 255, g: 0, b: 0 } } })
+        .png()
+        .toBuffer(),
     )
     for (const key of ENV_KEYS) delete process.env[key]
     Object.defineProperty(process.stdout, 'isTTY', { value: true, configurable: true, writable: true })
@@ -55,6 +58,7 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
   })
 
   afterAll(() => {
+    resetTerminalProbeForTests()
     Object.defineProperty(process.stdout, 'isTTY', { value: origIsTTY, configurable: true, writable: true })
     if (origWindowSize) Object.defineProperty(process.stdout, 'getWindowSize', origWindowSize)
     else delete (process.stdout as { getWindowSize?: unknown }).getWindowSize
@@ -103,8 +107,8 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
     // replies, which land after the first messages have mounted.
     process.env.TERM = 'xterm-256color'
     await mountImage(() => {
-      terminal.setXtversionName('ghostty 1.4.0')
-      api.setTerminalGraphicsProbe?.({ graphics: true, placeholders: false })
+      setXtversionName('ghostty 1.4.0')
+      setTerminalGraphicsProbe({ graphics: true, placeholders: false })
     })
   })
 

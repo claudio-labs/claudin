@@ -2,13 +2,17 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { env } from 'src/shared/env.js'
 import type { TerminalResponse } from 'src/terminal/ink/parse-keypress.js'
 import {
+  cellPixelSize,
   cursorPosition,
   da1,
   da2,
   decrqm,
+  kittyGraphics,
+  kittyGraphicsFeatures,
   kittyKeyboard,
   oscColor,
   TerminalQuerier,
+  windowPixelSize,
   xtversion,
 } from 'src/terminal/ink/terminal-querier.js'
 
@@ -23,8 +27,31 @@ const CURSOR: TerminalResponse = { type: 'cursorPosition', row: 12, col: 40 }
 const OSC_11: TerminalResponse = { type: 'osc', code: 11, data: 'rgb:0000/0000/0000' }
 const OSC_10: TerminalResponse = { type: 'osc', code: 10, data: 'rgb:ffff/ffff/ffff' }
 const XTVERSION: TerminalResponse = { type: 'xtversion', name: 'ghostty 1.4.0' }
+const GRAPHICS_31: TerminalResponse = { type: 'kittyGraphics', id: 31, keys: { i: '31' }, message: 'OK' }
+const GRAPHICS_32: TerminalResponse = {
+  type: 'kittyGraphics',
+  id: 32,
+  keys: { i: '32' },
+  message: 'EINVAL: dimensions required',
+}
+const CELL_PX: TerminalResponse = { type: 'cellPixelSize', height: 21, width: 10 }
+const WINDOW_PX: TerminalResponse = { type: 'windowPixelSize', height: 987, width: 1860 }
 
-const ALL = [DECRPM_2026, DECRPM_2027, DA1, DA2, KITTY, CURSOR, OSC_11, OSC_10, XTVERSION]
+const ALL = [
+  DECRPM_2026,
+  DECRPM_2027,
+  DA1,
+  DA2,
+  KITTY,
+  CURSOR,
+  OSC_11,
+  OSC_10,
+  XTVERSION,
+  GRAPHICS_31,
+  GRAPHICS_32,
+  CELL_PX,
+  WINDOW_PX,
+]
 
 /** The responses in ALL that `match` accepts. */
 function accepted(match: (r: TerminalResponse) => boolean): TerminalResponse[] {
@@ -90,6 +117,25 @@ describe('query builders', () => {
     const q = xtversion()
     expect(q.request).toBe('\x1b[>0q')
     expect(accepted(q.match)).toEqual([XTVERSION])
+  })
+
+  test('kittyGraphics is the docs query with a 1×1 RGB pixel and accepts only the i=31 reply', () => {
+    const q = kittyGraphics()
+    expect(q.request).toBe('\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\')
+    expect(accepted(q.match)).toEqual([GRAPHICS_31])
+  })
+
+  test('kittyGraphicsFeatures asks for the U=1 echo and accepts only the i=32 reply', () => {
+    const q = kittyGraphicsFeatures()
+    expect(q.request).toBe('\x1b_Ga=q,i=32,e=T,U=1\x1b\\')
+    expect(accepted(q.match)).toEqual([GRAPHICS_32])
+  })
+
+  test('cellPixelSize is CSI 16 t and windowPixelSize CSI 14 t, each accepting its own report', () => {
+    expect(cellPixelSize().request).toBe('\x1b[16t')
+    expect(accepted(cellPixelSize().match)).toEqual([CELL_PX])
+    expect(windowPixelSize().request).toBe('\x1b[14t')
+    expect(accepted(windowPixelSize().match)).toEqual([WINDOW_PX])
   })
 })
 

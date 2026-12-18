@@ -105,6 +105,65 @@ describe('terminal responses come out as responses, not keys', () => {
     })
   })
 
+  // The replies Ghostty 1.4.0 sent to the startup probe, verbatim (2026-12-17).
+  test('Kitty graphics replies, with their keys and message', () => {
+    expect(only('\x1b_Gi=31;OK\x1b\\')).toEqual({
+      kind: 'response',
+      sequence: '\x1b_Gi=31;OK\x1b\\',
+      response: { type: 'kittyGraphics', id: 31, keys: { i: '31' }, message: 'OK' },
+    })
+    expect(only('\x1b_Gi=32;EINVAL: dimensions required\x1b\\')).toMatchObject({
+      kind: 'response',
+      response: { type: 'kittyGraphics', id: 32, message: 'EINVAL: dimensions required' },
+    })
+    // kitty 0.50+ echoes the features it implements.
+    expect(only('\x1b_Gi=32,e=T,U=1;OK\x1b\\')).toMatchObject({
+      kind: 'response',
+      response: { type: 'kittyGraphics', id: 32, keys: { i: '32', e: 'T', U: '1' }, message: 'OK' },
+    })
+  })
+
+  test('a Kitty graphics reply ended by BEL, or without an id', () => {
+    expect(only('\x1b_Gi=31;OK\x07')).toMatchObject({
+      kind: 'response',
+      response: { type: 'kittyGraphics', id: 31 },
+    })
+    expect(only('\x1b_G;OK\x1b\\')).toMatchObject({
+      kind: 'response',
+      response: { type: 'kittyGraphics', id: 0, keys: {}, message: 'OK' },
+    })
+  })
+
+  test('cell and text-area sizes in pixels (CSI 6/4 ; h ; w t)', () => {
+    expect(only('\x1b[6;21;10t')).toEqual({
+      kind: 'response',
+      sequence: '\x1b[6;21;10t',
+      response: { type: 'cellPixelSize', height: 21, width: 10 },
+    })
+    expect(only('\x1b[4;987;1860t')).toMatchObject({
+      kind: 'response',
+      response: { type: 'windowPixelSize', height: 987, width: 1860 },
+    })
+  })
+
+  test('the whole Ghostty probe answer, read at once, is five responses and no key', () => {
+    const items = parseAll(
+      '\x1bP>|ghostty 1.4.0+omarchy.2\x1b\\\x1b_Gi=31;OK\x1b\\\x1b_Gi=32;EINVAL: dimensions required\x1b\\\x1b[6;21;10t\x1b[4;987;1860t\x1b[?62;22;52c',
+    )
+    expect(items.map(i => (i.kind === 'response' ? i.response.type : i.kind))).toEqual([
+      'xtversion',
+      'kittyGraphics',
+      'kittyGraphics',
+      'cellPixelSize',
+      'windowPixelSize',
+      'da1',
+    ])
+  })
+
+  test('an APC that is not a graphics reply stays a nameless key', () => {
+    expect(keyOf('\x1b_Xfoo\x1b\\')).toEqual(key(''))
+  })
+
   test('a response read together with typing splits from the keys around it', () => {
     const items = parseAll('a\x1b[?1u')
     expect(items.map(i => i.kind)).toEqual(['key', 'response'])

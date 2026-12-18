@@ -1,108 +1,82 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { getInlineImageProtocol, setXtversionName } from 'src/terminal/ink/terminal.js'
+import { describe, expect, test } from 'bun:test'
+import {
+  decideInlineImageProtocol,
+  type GraphicsProbe,
+  type InlineImagesMode,
+} from 'src/terminal/ink/terminal.js'
 
-describe('getInlineImageProtocol', () => {
-  const origEnv = { ...process.env }
-  const origIsTTY = process.stdout.isTTY
+type Input = Parameters<typeof decideInlineImageProtocol>[0]
 
-  // When stdout is a pipe (CI), `isTTY` is a read-only property and a plain
-  // assignment throws "Attempted to assign to readonly property". Go through
-  // defineProperty so the override works regardless of the underlying stream.
-  const setIsTTY = (value: boolean | undefined): void => {
-    Object.defineProperty(process.stdout, 'isTTY', {
-      value,
-      configurable: true,
-      writable: true,
-    })
-  }
+/** Ghostty 1.4's answer: it speaks the protocol but does not echo U=1. */
+const ANSWERED: GraphicsProbe = { graphics: true, placeholders: false }
+const ECHOED: GraphicsProbe = { graphics: true, placeholders: true }
+const SILENT: GraphicsProbe = { graphics: false, placeholders: false }
 
-  beforeEach(() => {
-    setIsTTY(true)
-    for (const key of [
-      'TMUX',
-      'TERM',
-      'TERM_PROGRAM',
-      'TERM_PROGRAM_VERSION',
-      'WT_SESSION',
+function decide(over: Partial<Input> & { env?: Input['env'] }): ReturnType<typeof decideInlineImageProtocol> {
+  return decideInlineImageProtocol({
+    mode: 'auto' as InlineImagesMode,
+    isTTY: true,
+    env: {},
+    xtversion: undefined,
+    probe: ANSWERED,
+    ...over,
+  })
+}
+
+describe('decideInlineImageProtocol', () => {
+  test('returns null when stdout is not a TTY', () => {
+    expect(decide({ isTTY: false, env: { TERM: 'xterm-kitty' }, probe: ECHOED })).toBeNull()
+  })
+
+  test('kitty and Ghostty that answer the graphics query draw placeholders', () => {
+    expect(decide({ env: { TERM: 'xterm-kitty' } })).toBe('kitty')
+    expect(decide({ env: { KITTY_WINDOW_ID: '1' } })).toBe('kitty')
+    expect(decide({ env: { TERM_PROGRAM: 'ghostty' } })).toBe('kitty')
+    expect(decide({ env: { TERM: 'xterm-ghostty' } })).toBe('kitty')
+  })
+
+  test('over SSH the XTVERSION reply names them', () => {
+    expect(decide({ env: { TERM: 'xterm-256color' }, xtversion: 'kitty(0.32.2)' })).toBe('kitty')
+    expect(decide({ env: { TERM: 'xterm-256color' }, xtversion: 'ghostty 1.4.0+omarchy.2' })).toBe('kitty')
+  })
+
+  test('WezTerm and Konsole answer the graphics query but cannot draw placeholders', () => {
+    expect(decide({ env: { TERM_PROGRAM: 'WezTerm' } })).toBeNull()
+    expect(decide({ env: { TERM: 'xterm-256color' }, xtversion: 'WezTerm 20240203' })).toBeNull()
+    expect(decide({ env: { TERM: 'xterm-256color' }, xtversion: 'Konsole 25.04' })).toBeNull()
+  })
+
+  test('any terminal that echoes U=1 draws them', () => {
+    expect(decide({ env: { TERM_PROGRAM: 'WezTerm' }, probe: ECHOED })).toBe('kitty')
+    expect(decide({ env: { TERM: 'xterm-256color' }, probe: ECHOED })).toBe('kitty')
+  })
+
+  test('a known name is not enough without an answer to the graphics query', () => {
+    expect(decide({ env: { TERM_PROGRAM: 'ghostty' }, probe: SILENT })).toBeNull()
+    expect(decide({ env: { TERM: 'xterm-kitty' }, probe: undefined })).toBeNull()
+  })
+
+  test('terminals that never answer get nothing', () => {
+    for (const env of [
+      { TERM_PROGRAM: 'iTerm.app' },
+      { TERM_PROGRAM: 'Apple_Terminal' },
+      { TERM_PROGRAM: 'vscode' },
+      { TERM: 'xterm-256color', TERM_PROGRAM: 'Generic_Terminal' },
     ]) {
-      delete process.env[key]
+      expect([env, decide({ env, probe: SILENT })]).toEqual([env, null])
     }
   })
 
-  afterEach(() => {
-    setIsTTY(origIsTTY)
-    process.env = { ...origEnv }
+  test('inside tmux or screen nothing is drawn, whatever the outer terminal answered', () => {
+    expect(decide({ env: { TMUX: '/tmp/tmux-1000/default,1234,0', TERM: 'xterm-kitty' }, probe: ECHOED })).toBeNull()
+    expect(decide({ env: { TERM: 'screen-256color', TERM_PROGRAM: 'ghostty' }, probe: ECHOED })).toBeNull()
+    expect(decide({ env: { TERM: 'tmux-256color' }, probe: ECHOED })).toBeNull()
   })
 
-  test('returns null when stdout is not a TTY', () => {
-    setIsTTY(false)
-    process.env.TERM = 'xterm-kitty'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('detects kitty via TERM=xterm-kitty', () => {
-    process.env.TERM = 'xterm-kitty'
-    expect(getInlineImageProtocol()).toBe('kitty')
-  })
-
-  test('detects ghostty via TERM_PROGRAM', () => {
-    process.env.TERM_PROGRAM = 'ghostty'
-    expect(getInlineImageProtocol()).toBe('kitty')
-  })
-
-  test('detects WezTerm via TERM_PROGRAM', () => {
-    process.env.TERM_PROGRAM = 'WezTerm'
-    expect(getInlineImageProtocol()).toBe('kitty')
-  })
-
-  test('rejects when running inside tmux', () => {
-    process.env.TMUX = '/tmp/tmux-1000/default,1234,0'
-    process.env.TERM = 'xterm-kitty'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('rejects when TERM starts with screen', () => {
-    process.env.TERM = 'screen-256color'
-    process.env.TERM_PROGRAM = 'ghostty'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('rejects iTerm2 (own protocol, not implemented)', () => {
-    process.env.TERM_PROGRAM = 'iTerm.app'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('rejects Apple Terminal', () => {
-    process.env.TERM_PROGRAM = 'Apple_Terminal'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('rejects VS Code integrated terminal', () => {
-    process.env.TERM_PROGRAM = 'vscode'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('rejects Windows Terminal', () => {
-    process.env.WT_SESSION = '12345-abcde'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('falls through to null on unknown terminal', () => {
-    process.env.TERM = 'xterm-256color'
-    process.env.TERM_PROGRAM = 'Generic_Terminal'
-    expect(getInlineImageProtocol()).toBeNull()
-  })
-
-  test('detects via XTVERSION reply (kitty over SSH)', () => {
-    // XTVERSION cache is module-scoped and once-only; test in isolation.
-    // The setXtversionName guard makes this idempotent across tests, so we
-    // can only assert positive behavior if no prior test already set it.
-    process.env.TERM = 'xterm-256color'
-    // setXtversionName is no-op if already set — this test documents the
-    // expected behavior when the probe wins. In practice the env-based path
-    // covers our CI use case.
-    setXtversionName('kitty/0.32')
-    // After XTVERSION arrives, detection should accept kitty.
-    expect(getInlineImageProtocol()).toBe('kitty')
+  test("'enable' draws without any answer, and 'disable' never draws", () => {
+    expect(decide({ mode: 'enable', env: { TERM: 'xterm-256color' }, probe: undefined })).toBe('kitty')
+    expect(decide({ mode: 'enable', env: { TMUX: '/tmp/t,1,0' }, probe: undefined })).toBe('kitty')
+    expect(decide({ mode: 'enable', isTTY: false })).toBeNull()
+    expect(decide({ mode: 'disable', env: { TERM: 'xterm-kitty' }, probe: ECHOED })).toBeNull()
   })
 })

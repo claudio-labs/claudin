@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react'
 import { Box, Text } from 'src/terminal/ink.js'
 import {
   getInlineImageProtocol,
-  type InlineImageProtocol,
+  type InlineImagesMode,
+  whenTerminalGraphicsProbed,
 } from 'src/terminal/ink/terminal.js'
 import { getGlobalConfig } from 'src/platform/config/config.js'
 import { logError } from 'src/shared/log.js'
@@ -29,14 +30,15 @@ type Props = {
 }
 
 /**
- * Returns true when the user has not disabled inline rendering AND the
- * `INLINE_IMAGES` build flag is on (the flag is preprocessed to a boolean
- * literal during build, so the dead branch is stripped from the bundle).
+ * The inline-images setting, or null when images are off: the user disabled
+ * them, or the `INLINE_IMAGES` build flag is off (the flag is preprocessed to
+ * a boolean literal during build, so the dead branch is stripped from the
+ * bundle).
  */
-function inlineEnabled(): boolean {
-  if (!feature('INLINE_IMAGES')) return false
+function inlineMode(): InlineImagesMode | null {
+  if (!feature('INLINE_IMAGES')) return null
   const mode = getGlobalConfig().inlineImagesMode ?? 'auto'
-  return mode !== 'disable'
+  return mode === 'disable' ? null : mode
 }
 
 export function InlineImage({
@@ -45,22 +47,23 @@ export function InlineImage({
   maxRows = 10,
   maxCols = 80,
 }: Props): React.ReactElement {
-  // Snapshot detection at mount: XTVERSION may arrive between renders, but
-  // flipping protocol mid-life would shift the slot below other content and
-  // break the layout. Re-mount (new path) re-evaluates.
-  const [protocol] = useState<InlineImageProtocol | null>(() =>
-    inlineEnabled() ? getInlineImageProtocol() : null,
-  )
   const [lines, setLines] = useState<string[] | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    if (protocol !== 'kitty') return
+    const mode = inlineMode()
+    if (mode === null) return
 
     let cancelled = false
     let allocatedId: number | null = null
     void (async () => {
       try {
+        // Whether this terminal draws images is only known once it has
+        // answered the startup probe, which can land after the first
+        // messages mount (over SSH there is no TERM_PROGRAM to go by). The
+        // fallback shows meanwhile, as it does while sharp works.
+        await whenTerminalGraphicsProbed()
+        if (cancelled || getInlineImageProtocol(mode) !== 'kitty') return
         const fileBuf = await readFile(path)
         const { pngBuf, rows, cols } = await prepareKittyImage(
           fileBuf,
@@ -103,16 +106,13 @@ export function InlineImage({
         }
       }
     }
-  }, [path, protocol, maxRows, maxCols])
+  }, [path, maxRows, maxCols])
 
-  if (protocol !== 'kitty' || failed) {
-    return <>{fallback}</>
-  }
-  if (lines === null) {
+  if (failed || lines === null) {
     // First paint: show the fallback so the user sees something
-    // immediately. Once sharp finishes, the state flips to lines and the
-    // placeholders take over. The slot grows/shrinks naturally — there is
-    // no manual cursor positioning.
+    // immediately. Once the probe and sharp finish, the state flips to
+    // lines and the placeholders take over. The slot grows/shrinks
+    // naturally — there is no manual cursor positioning.
     return <>{fallback}</>
   }
   return (
