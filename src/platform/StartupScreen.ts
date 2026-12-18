@@ -178,6 +178,9 @@ export type UpdateNotice = {
 export function buildStartupBannerLines(
   modelOverride?: string,
   updateNotice?: UpdateNotice,
+  /** The robot as Kitty placeholder rows (bannerRobot.ts), drawn in place
+   *  of the text robot: the same 7 × 3 cells, so the text column stays. */
+  robotRows?: readonly string[] | null,
 ): string[] {
   const p = detectProvider(modelOverride)
   const out: string[] = []
@@ -199,7 +202,7 @@ export function buildStartupBannerLines(
   const GAP = '   '
 
   for (let i = 0; i < LOGO_LINES.length; i++) {
-    const logoCell = paint(LOGO_LINES[i], LOGO_SHADES[i] ?? BLUE)
+    const logoCell = robotRows?.[i] ?? paint(LOGO_LINES[i], LOGO_SHADES[i] ?? BLUE)
     const text = textRows[i]
     out.push(text ? `${logoCell}${GAP}${text}` : logoCell)
   }

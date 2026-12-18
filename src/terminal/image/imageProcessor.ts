@@ -32,8 +32,12 @@ export type SharpInstance = {
 
 export type SharpFunction = (
   input: Buffer,
-  /** `page`: the zero-based frame of an animated image to read. */
-  options?: { page?: number },
+  /** `page`: the zero-based frame of an animated image to read. `raw`:
+   *  `input` is uncompressed pixels of this shape, not an encoded image. */
+  options?: {
+    page?: number
+    raw?: { width: number; height: number; channels: 3 | 4 }
+  },
 ) => SharpInstance
 
 type SharpCreatorOptions = {

@@ -13,7 +13,20 @@ import {
   type UpdateNotice,
 } from 'src/platform/StartupScreen.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
+import { logError } from 'src/shared/log.js'
+import { useReducedMotion } from 'src/terminal/hooks/useReducedMotion.js'
+import { getInlineImagesMode } from 'src/terminal/image/InlineImage.js'
 import { useTerminalViewport } from 'src/terminal/ink/hooks/use-terminal-viewport.js'
+import {
+  getCellPixelSize,
+  getInlineImageProtocol,
+  whenTerminalGraphicsProbed,
+} from 'src/terminal/ink/terminal.js'
+import {
+  encodeRobotFrames,
+  ROBOT_IMAGE_ID,
+  transmitBannerRobot,
+} from 'src/terminal/logo/bannerRobot.js'
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js'
 
 type Props = {
@@ -75,10 +88,42 @@ export function StartupBanner({ modelOverride, latchKey }: Props): React.ReactNo
       setNotice(resolveUpdateNotice())
     })
   }, [])
+  // On a terminal that draws Kitty graphics the robot comes alive: the text
+  // robot shows until the startup probe answers, then the animated one takes
+  // its 7 × 3 cells. Sent on every mount, so /clear gets it back; under
+  // reduced motion the text robot stays.
+  const reducedMotion = useReducedMotion()
+  const [robotRows, setRobotRows] = useState<string[] | null>(null)
+  useEffect(() => {
+    const mode = getInlineImagesMode()
+    if (reducedMotion || mode === null) {
+      setRobotRows(null)
+      return
+    }
+    let cancelled = false
+    transmitBannerRobot({
+      whenProbed: whenTerminalGraphicsProbed,
+      protocol: () => getInlineImageProtocol(mode),
+      cellPx: getCellPixelSize,
+      encode: encodeRobotFrames,
+      write: data => {
+        if (!cancelled) process.stdout.write(data)
+      },
+      imageId: ROBOT_IMAGE_ID,
+    }).then(
+      rows => {
+        if (!cancelled) setRobotRows(rows)
+      },
+      (e: unknown) => logError(e),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [reducedMotion])
   const lines = useMemo(() => {
     const override = modelOverride ?? eagerParseCliFlag('--model') ?? liveModel
-    return buildStartupBannerLines(override, notice)
-  }, [modelOverride, liveModel, notice])
+    return buildStartupBannerLines(override, notice, robotRows)
+  }, [modelOverride, liveModel, notice, robotRows])
   // Once the banner has scrolled out of the terminal viewport it is in the
   // user's scrollback for good, and staying in the frame only gives a later
   // repaint something to resurrect — it is frame row 0, so a repaint of a

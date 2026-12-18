@@ -45,9 +45,9 @@ type Props = {
  * The inline-images setting, or null when images are off: the user disabled
  * them, or the `INLINE_IMAGES` build flag is off (the flag is preprocessed to
  * a boolean literal during build, so the dead branch is stripped from the
- * bundle).
+ * bundle). The banner robot goes by it too.
  */
-function inlineMode(): InlineImagesMode | null {
+export function getInlineImagesMode(): InlineImagesMode | null {
   if (!feature('INLINE_IMAGES')) return null
   const mode = getGlobalConfig().inlineImagesMode ?? 'auto'
   return mode === 'disable' ? null : mode
@@ -67,7 +67,7 @@ export function InlineImage({
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    const mode = inlineMode()
+    const mode = getInlineImagesMode()
     if (mode === null) return
 
     let cancelled = false
