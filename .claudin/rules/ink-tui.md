@@ -32,9 +32,30 @@ file:line against current code before relying on an anchor.
 
 ## 2. Inline images are Kitty-only by design — do not "just add" iTerm2/sixel
 
-- `INLINE_IMAGES` renders only for the **Kitty family** (kitty, Ghostty, WezTerm)
-  via `src/terminal/ink/terminal.ts::getInlineImageProtocol` (`InlineImageProtocol =
-  'kitty' | null`); everything else falls back to the `[Image #N]` label.
+- `INLINE_IMAGES` renders only where the terminal **answers** the Kitty graphics
+  query: `src/terminal/ink/terminalProbe.ts` sends it at startup with XTVERSION,
+  the `U=1` feature echo and `CSI 16 t`/`14 t` behind one DA1, and
+  `terminal.ts::decideInlineImageProtocol` draws when the terminal answered
+  AND (echoed `U=1` OR is kitty/Ghostty, which draw placeholders without
+  echoing — ghostty#14843). **WezTerm and Konsole answer but cannot draw
+  placeholders** (wezterm#986): a name allowlist put tofu on WezTerm until
+  2026-12. Everything else falls back to the `[Image #N]` label.
+  `inlineImagesMode: 'enable'` forces it on, `'disable'` also keeps the probe's
+  APC queries off the terminal.
+- An image **waits for the probe** (`whenTerminalGraphicsProbed`) before
+  deciding — a mount-time snapshot missed XTVERSION over SSH. The PNG is drawn
+  at the probed cell size (`getCellPixelSize`, re-asked on resize), default
+  10×20.
+- **Animation is the terminal's job**: `transmitKittyAnimation` sends frames
+  with `a=f` and loops them with `a=a`; placeholder cells show the current
+  frame, in the scrollback too, with zero Ink repaints (verified on Ghostty
+  1.4.0). GIFs (≤60 frames, ≤6 MB) and the banner robot
+  (`src/terminal/logo/`) use it. The robot's image is **never deleted** — it
+  keeps playing in the scrollback — and has its own random id in the upper
+  half of the 24-bit range. Reduced motion sends the first frame only.
+- The component path is behind `feature('INLINE_IMAGES')`, false under plain
+  `bun test`: the logic lives in ungated modules, and the `*.kitty.test.tsx`
+  suites run with `bun test --feature=INLINE_IMAGES <file>`.
 - Kitty fits because it uses the **Unicode Placeholder** variant: `stringWidth.ts`
   is patched so each `U+10EEEE` cluster counts as exactly 1 cell → strict
   1-grid-cell : 1-terminal-cell mapping; placeholder rows are real
