@@ -161,6 +161,16 @@ describe('renderToolResultMessage', () => {
     expect(flat.indexOf('first block')).toBeLessThan(flat.indexOf('second block'))
   })
 
+  // Drawing pixels needs INLINE_IMAGES, off under bun test; the drawing
+  // itself is covered by src/terminal/image/InlineImage.kitty.test.tsx.
+  test('an image block falls back to its [Image] label, whether base64 or a URL', async () => {
+    const out = await result([
+      PNG_BLOCK,
+      { type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } },
+    ] as unknown as MCPToolResult)
+    expect(flatten(out).match(/\[Image\]/g)).toHaveLength(2)
+  })
+
   test('non-text blocks render as empty lines, not as JSON', async () => {
     const out = await result([
       { type: 'resource', resource: { uri: 'file:///secret', text: 'hidden' } },

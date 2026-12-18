@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle'
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -8,6 +8,7 @@ import React from 'react'
 import { getImageCreator } from 'src/terminal/image/imageProcessor.js'
 import { InlineImage } from 'src/terminal/image/InlineImage.js'
 import { createRoot, Text } from 'src/terminal/ink.js'
+import { renderToolResultMessage } from 'src/tools/MCPTool/UI.js'
 import {
   resetTerminalProbeForTests,
   setTerminalGraphicsProbe,
@@ -69,8 +70,12 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  /** Mount an InlineImage, run `then`, and collect what went to the real stdout. */
-  async function mountImage(then: () => void): Promise<string[]> {
+  /** Mount `node` (an InlineImage of the fixture by default), run `then`, and
+   *  collect what went to the real stdout. */
+  async function mountImage(
+    then: () => void,
+    node: React.ReactNode = <InlineImage path={png} fallback={<Text>label</Text>} />,
+  ): Promise<string[]> {
     const written: string[] = []
     const write = spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
       written.push(String(chunk))
@@ -91,7 +96,7 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
       patchConsole: false,
     })
     try {
-      root.render(<InlineImage path={png} fallback={<Text>label</Text>} />)
+      root.render(node)
       await Bun.sleep(50)
       then()
       await waitFor(() => written.some(w => w.includes('\x1b_Ga=T')), 'the image transmit')
@@ -125,5 +130,25 @@ describe.skipIf(!INLINE_IMAGES)('InlineImage with INLINE_IMAGES on', () => {
     setTerminalGraphicsProbe({ graphics: true, placeholders: false, cellPx: { width: 10, height: 21 } })
     const written = await mountImage(() => {})
     expect(written.join('')).toContain(',U=1,c=42,r=10,')
+  })
+
+  test('an image handed over as base64 is drawn too', async () => {
+    const base64 = readFileSync(png).toString('base64')
+    const written = await mountImage(() => {}, <InlineImage base64={base64} fallback={<Text>label</Text>} />)
+    expect(written.join('')).toContain('\x1b_Ga=T,f=100')
+  })
+
+  test("an MCP tool's image result is drawn, not just labelled", async () => {
+    const data = readFileSync(png).toString('base64')
+    const result = renderToolResultMessage(
+      [
+        { type: 'text', text: 'screenshot taken' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data } },
+      ],
+      [],
+      { verbose: false },
+    )
+    const written = await mountImage(() => {}, <>{result}</>)
+    expect(written.join('')).toContain('\x1b_Ga=T,f=100')
   })
 })

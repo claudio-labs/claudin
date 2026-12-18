@@ -20,15 +20,25 @@ import {
 import { prepareKittyImage } from 'src/terminal/image/kittyInlineImage.js'
 
 type Props = {
-  /** Absolute path to the image file on disk. */
-  path: string
   /** Fallback rendered when inline protocol unavailable or image load fails. */
   fallback: React.ReactNode
   /** Maximum height in terminal cells. */
   maxRows?: number
   /** Maximum width in terminal cells. */
   maxCols?: number
-}
+} & (
+  | {
+      /** Absolute path to the image file on disk. */
+      path: string
+      base64?: never
+    }
+  | {
+      path?: never
+      /** The image bytes as base64, for one that never touched the disk
+       *  (an MCP tool's result). */
+      base64: string
+    }
+)
 
 /**
  * The inline-images setting, or null when images are off: the user disabled
@@ -44,6 +54,7 @@ function inlineMode(): InlineImagesMode | null {
 
 export function InlineImage({
   path,
+  base64,
   fallback,
   maxRows = 10,
   maxCols = 80,
@@ -65,7 +76,10 @@ export function InlineImage({
         // fallback shows meanwhile, as it does while sharp works.
         await whenTerminalGraphicsProbed()
         if (cancelled || getInlineImageProtocol(mode) !== 'kitty') return
-        const fileBuf = await readFile(path)
+        const fileBuf =
+          path !== undefined
+            ? await readFile(path)
+            : Buffer.from(base64 ?? '', 'base64')
         const { pngBuf, rows, cols } = await prepareKittyImage(
           fileBuf,
           maxRows,
@@ -108,7 +122,7 @@ export function InlineImage({
         }
       }
     }
-  }, [path, maxRows, maxCols])
+  }, [path, base64, maxRows, maxCols])
 
   if (failed || lines === null) {
     // First paint: show the fallback so the user sees something
