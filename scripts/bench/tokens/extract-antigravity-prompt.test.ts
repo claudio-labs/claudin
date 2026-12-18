@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { extract, renderContents, requestOf, runExtraction, systemParts, toolDeclarations, type Seen } from './extract-antigravity-prompt.ts'
+import { extract, parseBody, renderContents, requestOf, runExtraction, systemParts, toolDeclarations, type Seen } from './extract-antigravity-prompt.ts'
 
 const tool = (name: string) => ({
   name,
@@ -136,6 +136,21 @@ const reply = await post('/v1internal:streamGenerateContent?alt=sse', ${JSON.str
 if (!reply.includes('"finishReason":"STOP"') || !reply.includes('"text":"ok"')) { console.error('stream: ' + reply.slice(0, 200)); process.exit(5) }
 console.log(JSON.stringify({ result: 'ok' }))
 `
+
+describe('parseBody', () => {
+  const body = { model: 'gemini-stub', request: { contents: [] } }
+  const plain = new TextEncoder().encode(JSON.stringify(body))
+
+  test('reads a gzipped body and a plain one', () => {
+    expect(parseBody(Bun.gzipSync(plain), 'gzip')).toEqual(body)
+    expect(parseBody(plain, null)).toEqual(body)
+  })
+
+  test('gives null for a body it cannot read', () => {
+    expect(parseBody(plain, 'gzip')).toBeNull()
+    expect(parseBody(new TextEncoder().encode('not json'), null)).toBeNull()
+  })
+})
 
 describe('runExtraction against a fake agy', () => {
   const dir = mkdtempSync(join(tmpdir(), 'extract-agy-test-'))
