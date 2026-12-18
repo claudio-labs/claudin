@@ -138,6 +138,7 @@ export const GLOBAL_CONFIG_KEYS = [
   'workflowsDefaultBackground',
   'oauthBrowser',
   'inlineImagesMode',
+  'claudeAiConnectorsEnabled',
 ] as const
 
 export function isGlobalConfigKey(key: string): key is GlobalConfigKey {

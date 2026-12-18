@@ -820,7 +820,23 @@ export function buildSettingsItems({
         autoInstallIdeExtension
       });
     }
-  }] : []),
+  }] : []), {
+    id: 'claudeAiConnectorsEnabled',
+    label: 'claude.ai connectors',
+    searchText: 'claude.ai connectors mcp servers gmail drive calendar',
+    value: globalConfig.claudeAiConnectorsEnabled !== false,
+    type: 'boolean' as const,
+    onChange(claudeAiConnectorsEnabled: boolean) {
+      saveGlobalConfig(current => ({
+        ...current,
+        claudeAiConnectorsEnabled
+      }));
+      setGlobalConfig({
+        ...getGlobalConfig(),
+        claudeAiConnectorsEnabled
+      });
+    }
+  },
   // Teammate mode (only shown when agent swarms are enabled)
   ...(isAgentSwarmsEnabled() ? (() => {
     const cliOverride = getCliTeammateModeOverride();

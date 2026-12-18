@@ -23,6 +23,16 @@
       "replace": "if (false) {"
     },
     {
+      "name": "claudeai: the /config switch is ignored",
+      "find": "if (getGlobalConfig().claudeAiConnectorsEnabled === false) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "claudeai: an unset /config switch reads as off",
+      "find": "if (getGlobalConfig().claudeAiConnectorsEnabled === false) {",
+      "replace": "if (getGlobalConfig().claudeAiConnectorsEnabled !== true) {"
+    },
+    {
       "name": "claudeai: a token without an access token is used",
       "find": "if (!tokens?.accessToken) {",
       "replace": "if (false) {"

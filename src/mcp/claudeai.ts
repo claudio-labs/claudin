@@ -55,6 +55,11 @@ export const fetchClaudeAIMcpConfigsIfEligible = memoize(
         return {}
       }
 
+      if (getGlobalConfig().claudeAiConnectorsEnabled === false) {
+        logForDebugging('[claudeai-mcp] Disabled in /config')
+        return {}
+      }
+
       const tokens = getClaudeAIOAuthTokens()
       if (!tokens?.accessToken) {
         logForDebugging('[claudeai-mcp] No access token')

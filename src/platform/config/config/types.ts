@@ -268,6 +268,11 @@ export type GlobalConfig = {
   // but an org-configured connector that's been needs-auth since day one is
   // something the user has demonstrably ignored and shouldn't nag about.
   claudeAiMcpEverConnected?: string[]
+  // claude.ai connectors (Gmail, Drive, Calendar, …) for a first-party session
+  // with a claude.ai login. undefined → true (on); false skips the fetch, so
+  // none of them load, as ENABLE_CLAUDEAI_MCP_SERVERS=0 does. The fetch runs
+  // at startup, so a change from /config applies on the next start.
+  claudeAiConnectorsEnabled?: boolean
   preferredNotifChannel: NotificationChannel
   /**
    * @deprecated. Use the Notification hook instead (docs/hooks.md).
