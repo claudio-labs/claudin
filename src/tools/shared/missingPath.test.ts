@@ -24,7 +24,7 @@ import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 // cycle in the order the tool registry loads them.
 import { GlobTool } from 'src/tools/GlobTool/GlobTool.js'
 import { GrepTool } from 'src/tools/GrepTool/GrepTool.js'
-import { missingPathHint } from 'src/tools/shared/missingPath.js'
+import { followableSourceSibling, missingPathHint, withSourceSibling } from 'src/tools/shared/missingPath.js'
 
 let root = ''
 let elsewhere = ''
@@ -304,5 +304,59 @@ describe('the same tail under the sibling config root', () => {
       FileReadTool.call({ file_path: join(home, 'memory/project-note.md') }, context(), undefined as never, undefined as never),
     )
     await expect(reading).rejects.toThrow(`Did you mean ${join(project, 'memory/project-note.md')}?`)
+  })
+})
+
+// Census 12-18 W3: one same-name JS/TS file beside a missing JS/TS path is not
+// a guess but the answer, and Read and Grep use it (their resolveInput). The
+// tool-loop cases are FileReadTool.sibling.test.ts and GrepTool.sibling.test.ts.
+describe('followableSourceSibling and withSourceSibling', () => {
+  let dir = ''
+  beforeAll(() => {
+    dir = join(root, 'follow')
+    for (const file of ['one/hook.ts', 'mod/entry.cjs', 'dirs/view.ts', 'two/x.ts', 'two/x.jsx', 'css/style.css']) {
+      mkdirSync(join(dir, file, '..'), { recursive: true })
+      writeFileSync(join(dir, file), 'export {}\n')
+    }
+    // A directory of the name is no file to read.
+    mkdirSync(join(dir, 'dirs/view.js'), { recursive: true })
+  })
+
+  test('the one JS/TS file of that name, any JS/TS extension either way', async () => {
+    const open = getEmptyToolPermissionContext()
+    expect(await followableSourceSibling(join(dir, 'one/hook.tsx'), open)).toBe(join(dir, 'one/hook.ts'))
+    expect(await followableSourceSibling(join(dir, 'mod/entry.mjs'), open)).toBe(join(dir, 'mod/entry.cjs'))
+    expect(await followableSourceSibling(join(dir, 'dirs/view.tsx'), open)).toBe(join(dir, 'dirs/view.ts'))
+  })
+
+  test('none for a path that exists, two candidates, a non-JS/TS extension, a missing directory', async () => {
+    const open = getEmptyToolPermissionContext()
+    expect(await followableSourceSibling(join(dir, 'one/hook.ts'), open)).toBeUndefined()
+    expect(await followableSourceSibling(join(dir, 'two/x.tsx'), open)).toBeUndefined()
+    expect(await followableSourceSibling(join(dir, 'css/style.scss'), open)).toBeUndefined()
+    expect(await followableSourceSibling(join(dir, 'one/hook'), open)).toBeUndefined()
+    expect(await followableSourceSibling(join(dir, 'gone/hook.tsx'), open)).toBeUndefined()
+  })
+
+  test('none for a sibling a Read deny rule hides', async () => {
+    const denying: ToolPermissionContext = {
+      ...getEmptyToolPermissionContext(),
+      alwaysDenyRules: { cliArg: [`Read(/${join(dir, 'one')}/**)`] },
+    }
+    expect(await followableSourceSibling(join(dir, 'one/hook.tsx'), denying)).toBeUndefined()
+  })
+
+  test('withSourceSibling swaps the path and names the swap; anything else comes back as it was', async () => {
+    const open = getEmptyToolPermissionContext()
+    const input = { pattern: 'p', path: join(dir, 'one/hook.tsx') }
+    expect(await withSourceSibling(input, 'path', 'searched', open)).toEqual({
+      ok: true,
+      input: { pattern: 'p', path: join(dir, 'one/hook.ts') },
+      note: '(hook.tsx does not exist — searched hook.ts, the only JS/TS file of that name beside it.)',
+    })
+    const kept = { pattern: 'p', path: undefined as string | undefined }
+    expect(await withSourceSibling(kept, 'path', 'searched', open)).toEqual({ ok: true, input: kept })
+    const twice = { file_path: join(dir, 'two/x.tsx') }
+    expect(await withSourceSibling(twice, 'file_path', 'read', open)).toEqual({ ok: true, input: twice })
   })
 })

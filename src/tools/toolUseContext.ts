@@ -60,8 +60,12 @@ export type ValidationResult =
       errorCode: number
     }
 
-/** What `Tool.resolveInput` hands back: the input every later step sees, or why there is none. */
-export type ResolvedInput<T> = { ok: true; input: T } | { ok: false; message: string }
+/**
+ * What `Tool.resolveInput` hands back: the input every later step sees, or why
+ * there is none. `note` tells the model what the resolution changed (a Read of
+ * a missing X.tsx that read X.ts); it is appended to the call's result.
+ */
+export type ResolvedInput<T> = { ok: true; input: T; note?: string } | { ok: false; message: string }
 
 /** What `Tool.advise` hands back: a note about this call, and the tool it points at. */
 export type ToolAdvice = {

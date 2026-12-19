@@ -425,6 +425,9 @@ async function checkPermissionsAndCallTool(
   )
   if (Array.isArray(prep)) return prep
   const { resolvedInput } = prep
+  // What prep changed in the input — a number run at its maximum, a missing
+  // X.tsx read as X.ts — said in the result, whether the call succeeds or throws.
+  const inputNote = prep.note === undefined ? null : `\n\n${prep.note}`
   // Speculatively start the bash allow classifier check early so it runs in
   // parallel with pre-tool hooks, deny/ask classifiers, and permission dialog
   // setup. The UI indicator (setClassifierChecking) is NOT set here — it's
@@ -852,11 +855,14 @@ async function checkPermissionsAndCallTool(
       const contentBlocks: ContentBlockParam[] = [
         withToolAdvice(
           withToolAdvice(
-            withSerialEditHint(
-              toolResultBlock,
-              tool.name,
-              toolUseContext,
-              processedInput,
+            withToolAdvice(
+              withSerialEditHint(
+                toolResultBlock,
+                tool.name,
+                toolUseContext,
+                processedInput,
+              ),
+              inputNote,
             ),
             ownWritesNote,
           ),
@@ -1042,6 +1048,7 @@ async function checkPermissionsAndCallTool(
       hookUnits,
       startTime,
       callCwd,
+      inputNote,
       adviceNote,
       permissionRecord,
     })

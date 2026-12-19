@@ -33,6 +33,8 @@ type ToolErrorPathDeps = {
   hookUnits: HookUnits | undefined
   startTime: number
   callCwd: string
+  /** What prep changed in the input (toolCallPrep.ts), with its leading blank line. */
+  inputNote: string | null
   adviceNote: string | null
   permissionRecord: ToolPermissionRecord
 }
@@ -54,6 +56,7 @@ export async function handleToolCallError(
     hookUnits,
     startTime,
     callCwd,
+    inputNote,
     adviceNote,
     permissionRecord,
   }: ToolErrorPathDeps,
@@ -158,6 +161,7 @@ export async function handleToolCallError(
               toolUseContext,
               isInterrupt,
             ) +
+              (inputNote ?? '') +
               (ownWrites.note === null ? '' : `\n\n${ownWrites.note}`) +
               (isInterrupt || !adviceNote ? '' : adviceNote),
             is_error: true,

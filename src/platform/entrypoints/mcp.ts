@@ -275,6 +275,11 @@ export async function startMCPServer(
           } else {
             content = [{ type: 'text', text: jsonStringify(data) }]
           }
+          // What resolveInput changed in the input (a missing X.tsx read as
+          // X.ts) is said to the client too, as the in-process loop says it.
+          if (resolved.note !== undefined) {
+            content = [...content, { type: 'text', text: resolved.note }]
+          }
 
           // A tool listed with an output schema answers with structuredContent
           // too: SDK clients reject a result that lacks it (-32600).

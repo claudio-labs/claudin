@@ -1,5 +1,6 @@
 // Input preparation of a tool call (schema parse, clip-stub echo, resolveInput, validateInput), moved out of toolExecution.ts.
-import type { Tool, ToolUseContext } from 'src/tools/Tool.js'
+import type { core } from 'zod/v4'
+import type { ResolvedInput, Tool, ToolUseContext } from 'src/tools/Tool.js'
 import { SKILL_TOOL_NAME } from 'src/tools/SkillTool/constants.js'
 import { TOOL_SEARCH_TOOL_NAME } from 'src/tools/ToolSearchTool/prompt.js'
 import type { AssistantMessage, Message } from 'src/shared/types/message.js'
@@ -56,13 +57,43 @@ export function getSchemaValidationToolUseResult(
   return `InputValidationError: ${override ?? fallbackMessage ?? ''}`
 }
 
+/**
+ * A number above the maximum its schema states runs at that maximum, and the
+ * result says so. Census 12-18 W2: WaitFor `timeout_s: 2700` (max 1800) and
+ * TaskOutput `timeout: 900000` (max 600000) were the only `too_big` errors in
+ * 21k calls, and each cost a call to send the same request again.
+ *
+ * Only when EVERY issue is such a number on a top-level key: a call wrong in
+ * any other way is reported whole, as before. An exclusive maximum is no value
+ * to run at, and `.int()`'s safe-integer bound (origin "int") is zod's, not
+ * the tool's. The schema the model sees keeps its `maximum`, and the
+ * transcript keeps what the model sent. toolCallPrep.clamp.test.ts holds the
+ * guard this leans on: every numeric maximum in the tool pool is a timeout.
+ */
+export function clampToMaximum(
+  input: Record<string, unknown>,
+  issues: readonly core.$ZodIssue[],
+): { input: Record<string, unknown>; note: string } | null {
+  if (issues.length === 0) return null
+  const clamped = { ...input }
+  const fields: string[] = []
+  for (const issue of issues) {
+    if (issue.code !== 'too_big' || issue.origin !== 'number' || issue.inclusive !== true) return null
+    const key = issue.path.length === 1 ? issue.path[0] : undefined
+    if (typeof key !== 'string' || typeof issue.maximum !== 'number' || !Object.hasOwn(input, key)) return null
+    fields.push(`${key} ${String(input[key])} is above its maximum ${issue.maximum} — ran with ${issue.maximum}`)
+    clamped[key] = issue.maximum
+  }
+  return { input: clamped, note: `(${fields.join('; ')}.)` }
+}
+
 export async function prepareToolCall(
   tool: Tool,
   toolUseID: string,
   input: { [key: string]: boolean | string | number },
   toolUseContext: ToolUseContext,
   assistantMessage: AssistantMessage,
-): Promise<MessageUpdateLazy[] | { resolvedInput: Record<string, unknown> }> {
+): Promise<MessageUpdateLazy[] | { resolvedInput: Record<string, unknown>; note?: string }> {
   // An input that was not JSON reached here as `{}` (normalizeContentFromAPI):
   // say so, rather than run the call with nothing or blame a parameter the
   // model did send.
@@ -89,7 +120,19 @@ export async function prepareToolCall(
   }
 
   // Validate input types with zod (surprisingly, the model is not great at generating valid input)
-  const parsedInput = tool.inputSchema.safeParse(input)
+  let parsedInput = tool.inputSchema.safeParse(input)
+  // A number above its maximum runs at the maximum (clampToMaximum); the
+  // note goes with the result. `input` itself is left as sent.
+  let clampNote: string | undefined
+  if (!parsedInput.success) {
+    const clamp = clampToMaximum(input, parsedInput.error.issues)
+    const reparsed = clamp && tool.inputSchema.safeParse(clamp.input)
+    if (clamp && reparsed?.success) {
+      logForDebugging(`${tool.name} input clamped: ${clamp.note}`)
+      parsedInput = reparsed
+      clampNote = clamp.note
+    }
+  }
   if (!parsedInput.success) {
     const fallbackErrorContent = formatZodValidationError(tool.name, parsedInput.error)
     let errorContent =
@@ -168,9 +211,9 @@ export async function prepareToolCall(
   // A tool may resolve a reference in its input to what will actually run
   // (Tool.resolveInput). Everything below sees the resolved form; the
   // transcript keeps what the model sent.
-  const resolution = tool.resolveInput
+  const resolution: ResolvedInput<Record<string, unknown>> = tool.resolveInput
     ? await tool.resolveInput(parsedInput.data, toolUseContext)
-    : ({ ok: true, input: parsedInput.data } as const)
+    : { ok: true, input: parsedInput.data }
   if (!resolution.ok) {
     logForDebugging(
       `${tool.name} tool input resolution error: ${resolution.message.slice(0, 200)}`,
@@ -198,6 +241,7 @@ export async function prepareToolCall(
     ]
   }
   const resolvedInput = resolution.input
+  const note = [clampNote, resolution.note].filter(Boolean).join(' ') || undefined
 
   // Validate input values. Each tool has its own validation logic
   const isValidCall = await tool.validateInput?.(
@@ -230,5 +274,5 @@ export async function prepareToolCall(
       },
     ]
   }
-  return { resolvedInput }
+  return { resolvedInput, note }
 }

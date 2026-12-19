@@ -153,6 +153,24 @@ describe('controls', () => {
     expect(r.asked.map(i => i.file_path)).not.toContain(secret)
   })
 
+  test('a missing extensionless path is not followed (cli → cli.ts stays a hint)', async () => {
+    fixture('bare/cli.ts', 'export const BARE_CLI = 1\n')
+    const r = await run(FileReadTool as never, { file_path: join(fixtureDir(), 'bare/cli') })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('Did you mean cli.ts?')
+    expect(r.text).not.toContain('BARE_CLI')
+  })
+
+  test('an existing X.tsx is read as itself, beside its X.ts', async () => {
+    fixture('both/view.ts', 'export const VIEW_TS = 1\n')
+    const tsx = fixture('both/view.tsx', 'export const VIEW_TSX = 1\n')
+    const r = await run(FileReadTool as never, { file_path: tsx })
+    expect(r.isError).toBe(false)
+    expect(r.text).toContain('VIEW_TSX')
+    expect(r.text).not.toContain('does not exist')
+    expect(r.asked.map(i => i.file_path)).toEqual([tsx])
+  })
+
   test('Edit of a missing X.tsx never follows to X.ts', async () => {
     const ts = fixture('edit/useEdit.ts', 'export const EDIT_ME = 1\n')
     const r = await run(FileEditTool as never, {
@@ -164,5 +182,25 @@ describe('controls', () => {
     expect(r.text).toContain('File does not exist.')
     expect(readFileSync(ts, 'utf8')).toBe('export const EDIT_ME = 1\n')
     expect(r.asked.map(i => i.file_path)).not.toContain(ts)
+  })
+})
+
+// FileReadTool.ts reads under its coverage target in lcov (its suites load
+// fresh `?t=` instances that the report does not add up), so the wiring is
+// also pinned as text: resolveInput is no longer behind READ_GLOBS, and a
+// single file_path goes through the sibling lookup in missingPath.ts.
+describe('wiring', () => {
+  const src = readFileSync(join(import.meta.dir, 'FileReadTool.ts'), 'utf8')
+
+  test('resolveInput exists whatever CLAUDIN_READ_GLOBS says', () => {
+    expect(typeof FileReadTool.resolveInput).toBe('function')
+    expect(src).not.toContain('...(READ_GLOBS && {')
+  })
+
+  test('a single file_path is resolved through withSourceSibling, after the globs', () => {
+    expect(src).toContain('if (!expanded.ok || expanded.input.file_paths !== undefined) return expanded')
+    expect(src).toContain(
+      "return withSourceSibling(expanded.input, 'file_path', 'read', context.getAppState().toolPermissionContext)",
+    )
   })
 })

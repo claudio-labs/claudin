@@ -44,6 +44,14 @@
  *
  * A path the session's Read deny rules hide is never named: the listing
  * comes from the filesystem, not from what the session may read.
+ *
+ * One guess is not a hint but the answer: a missing JS/TS path with exactly
+ * one same-name JS/TS file beside it (`followableSourceSibling`). Read and
+ * Grep use that file in its place, from their resolveInput, so validation,
+ * the hooks and the permission check all see it, and the result says so
+ * (census 12-18 W3: three Reads/Greps of X.tsx, each answered "Did you mean
+ * X.ts?" and sent again). Edit never follows — editing a file the model did
+ * not name is worse than an error.
  */
 import type { Dirent } from 'fs'
 import { readdir, realpath } from 'fs/promises'
@@ -53,8 +61,9 @@ import { getProjectRoot } from 'src/platform/bootstrap/state.js'
 import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { findSimilarFile, pathExists, suggestPathUnderCwd } from 'src/shared/fs/file.js'
+import { expandPath } from 'src/shared/fs/path.js'
 import { ripGrep } from 'src/shared/fs/ripgrep.js'
-import type { ToolPermissionContext } from 'src/tools/Tool.js'
+import type { ResolvedInput, ToolPermissionContext } from 'src/tools/Tool.js'
 import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 
 const MAX_GUESSES = 3
@@ -63,6 +72,8 @@ const TEST_FILE_RE = /\.(test|spec)\.[^.]+$/
 const MEMORY_INDEX_NAME = 'MEMORY.md'
 const MEMORY_WALK_MAX_DEPTH = 4
 const MEMORY_WALK_MAX_ENTRIES = 5_000
+/** The extensions one JS/TS module is written under; a missing one is followed only to another. */
+const SOURCE_EXTENSIONS: ReadonlySet<string> = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'])
 
 /** Every file or directory under `root`, absolute; [] when it cannot be listed in time. */
 export type ListFiles = (root: string) => Promise<string[]>
@@ -126,6 +137,58 @@ export async function missingPathHint(
     (await firstExisting(collapsedDoubledSegment(fullPath), readable)) ??
     (await likelyPaths(fullPath, listFiles, readable))
   return guess ? ` Did you mean ${guess}?` : ''
+}
+
+/**
+ * The one file a missing JS/TS path stands for: its directory holds exactly
+ * one other entry of the same name with a JS/TS extension (`x.tsx` → `x.ts`),
+ * and no Read deny rule hides it. Two candidates are no answer, and neither is
+ * a same-name file in another directory or an extension outside JS/TS —
+ * those keep the hint. undefined when the path exists or nothing fits.
+ */
+export async function followableSourceSibling(
+  fullPath: string,
+  permissions: ToolPermissionContext,
+): Promise<string | undefined> {
+  const ext = extname(fullPath)
+  // One stat for a path that exists, the common case; the listing only for one that does not.
+  if (!SOURCE_EXTENSIONS.has(ext) || (await pathExists(fullPath))) return undefined
+  const stem = basename(fullPath, ext)
+  let entries: Dirent[]
+  try {
+    entries = await readdir(dirname(fullPath), { withFileTypes: true })
+  } catch {
+    return undefined
+  }
+  const siblings = entries.filter(entry => {
+    const siblingExt = extname(entry.name)
+    return !entry.isDirectory() && SOURCE_EXTENSIONS.has(siblingExt) && basename(entry.name, siblingExt) === stem
+  })
+  if (siblings.length !== 1) return undefined
+  const sibling = join(dirname(fullPath), siblings[0]!.name)
+  return matchingRuleForInput(sibling, permissions, 'read', 'deny') === null ? sibling : undefined
+}
+
+/**
+ * `input` with the path under `key` swapped for its followable sibling
+ * (followableSourceSibling) and a note naming the swap; `input` as it was
+ * when there is none. `verb` is what the tool did with the file ("read").
+ */
+export async function withSourceSibling<T extends object>(
+  input: T,
+  key: keyof T & string,
+  verb: string,
+  permissions: ToolPermissionContext,
+): Promise<ResolvedInput<T>> {
+  const path = input[key]
+  if (typeof path !== 'string' || path === '') return { ok: true, input }
+  const sibling = await followableSourceSibling(expandPath(path), permissions)
+  if (sibling === undefined) return { ok: true, input }
+  return {
+    ok: true,
+    input: { ...input, [key]: sibling },
+    note: `(${basename(path)} does not exist — ${verb} ${basename(sibling)}, the only JS/TS file of that name beside it.)`,
+  }
 }
 
 async function firstExisting(

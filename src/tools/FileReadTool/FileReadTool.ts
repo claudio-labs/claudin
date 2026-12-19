@@ -23,6 +23,7 @@ import {
   discoverSkillDirsForPaths,
 } from 'src/skills/loadSkillsDir.js'
 import type {
+  ResolvedInput,
   ToolResult,
   ToolUseContext,
   ValidationResult,
@@ -30,7 +31,7 @@ import type {
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { renderOutline } from 'src/tools/shared/codeOutline/renderOutline.js'
 import { detectOutlineLangFromPath } from 'src/tools/shared/codeOutline/scanSymbols.js'
-import { missingPathHint } from 'src/tools/shared/missingPath.js'
+import { missingPathHint, withSourceSibling } from 'src/tools/shared/missingPath.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { getErrnoCode, isENOENT, isFsInaccessible } from 'src/shared/errors.js'
@@ -231,14 +232,15 @@ export const FileReadTool = buildTool({
     return ''
   },
   renderToolUseErrorMessage,
-  // A glob in file_paths is expanded here, before validateInput, the hooks,
-  // the permission check and call() see the input (readGlobs.ts). Absent
-  // unless CLAUDIN_READ_GLOBS is on, so every other Read runs as it did.
-  ...(READ_GLOBS && {
-    resolveInput(input: Input, context: ToolUseContext) {
-      return resolveReadGlobs(input, readGlobDeps(context))
-    },
-  }),
+  // Before validateInput, the hooks, the permission check and call() see the
+  // input: a glob in file_paths is expanded (readGlobs.ts, only under
+  // CLAUDIN_READ_GLOBS), and a missing X.tsx with one X.ts beside it is read
+  // as that file, the result saying so (missingPath.ts).
+  async resolveInput(input: Input, context: ToolUseContext): Promise<ResolvedInput<Input>> {
+    const expanded = READ_GLOBS ? await resolveReadGlobs(input, readGlobDeps(context)) : { ok: true as const, input }
+    if (!expanded.ok || expanded.input.file_paths !== undefined) return expanded
+    return withSourceSibling(expanded.input, 'file_path', 'read', context.getAppState().toolPermissionContext)
+  },
   async validateInput(
     input,
     toolUseContext: ToolUseContext,
