@@ -9,6 +9,8 @@
  * runs a batch is batchRead.ts.
  */
 import { isEnvDefinedFalsy, isEnvTruthy } from 'src/shared/envUtils.js'
+import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
+import { expandPath } from 'src/shared/fs/path.js'
 import type { Input, SingleInput } from 'src/tools/FileReadTool/schemas.js'
 
 /**
@@ -66,15 +68,26 @@ type ReadEntry = { path: string; range?: EntryRange; badRange?: string }
 
 const ENTRY_RANGE_RE = /^(.+):(\d+)(?:-(\d+))?$/
 
+/** An entry that is the name of a file as it stands — `stamp-11:45` — is that file, not a range of another. */
+function isLiteralFile(entry: string): boolean {
+  try {
+    return getFsImplementation().existsSync(expandPath(entry))
+  } catch {
+    return false
+  }
+}
+
 /**
  * A `file_paths` entry as the file it names and the line range after its
  * last colon. A range that is no range (`:0-5`, `:40-10`) is kept beside the
- * path for validateInput to refuse.
+ * path for validateInput to refuse. An existing file whose own name ends in
+ * `:N` wins over the range: only an entry that reads like a range is looked
+ * up, so the disk is touched for those alone.
  */
 export function parseReadEntry(entry: string): ReadEntry {
   if (!READ_RANGES) return { path: entry }
   const match = ENTRY_RANGE_RE.exec(entry)
-  if (!match) return { path: entry }
+  if (!match || isLiteralFile(entry)) return { path: entry }
   const path = match[1]!
   const start = Number(match[2])
   const end = match[3] === undefined ? undefined : Number(match[3])

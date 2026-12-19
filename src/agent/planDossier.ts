@@ -129,6 +129,7 @@ export const DOSSIER_PLAN_MAX_CHARS = 12_000
 /** The sections that say what to do and on what terms. */
 const DOSSIER_PLAN_SECTION_RE = /^(?:branch|context|agreed decisions|decisions|tasks)\b/i
 const LEVEL2_HEADING_RE = /^## +(.+)$/
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
 
 /**
  * The plan as a sub-agent's dossier carries it. It went in verbatim: ~31k of
@@ -145,8 +146,15 @@ export function capPlanForDossier(
 ): string {
   if (planContent.length <= maxChars) return planContent
   const sections: Array<{ heading: string | null; lines: string[] }> = [{ heading: null, lines: [] }]
+  // A `## ` inside a fenced block is markdown a task quotes, not a section.
+  let fence: string | null = null
   for (const line of planContent.split('\n')) {
-    const heading = LEVEL2_HEADING_RE.exec(line)?.[1]
+    const marker = FENCE_RE.exec(line)?.[1]
+    if (marker !== undefined) {
+      if (fence === null) fence = marker
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null
+    }
+    const heading = fence === null && marker === undefined ? LEVEL2_HEADING_RE.exec(line)?.[1] : undefined
     if (heading !== undefined) sections.push({ heading: heading.trim(), lines: [line] })
     else sections.at(-1)!.lines.push(line)
   }

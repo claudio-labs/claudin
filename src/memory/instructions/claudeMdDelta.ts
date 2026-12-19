@@ -29,6 +29,7 @@
  */
 
 import { djb2Hash } from 'src/shared/data/hash.js'
+import type { ClaudeMdBlock } from 'src/memory/instructions/claudemd.js'
 
 /**
  * Key inside the system/user-context object (see `getUserContext` in
@@ -68,11 +69,16 @@ export type ClaudeMdDelta = {
 
 type ScannableMessage = {
   type: string
-  attachment?: { type: string; contentHash?: string; blockHashes?: Record<string, string> }
+  attachment?: {
+    type: string
+    contentHash?: string
+    blockHashes?: Record<string, string>
+    partial?: boolean
+  }
 }
 
-/** One file of the family as it renders (claudemd.ts `getClaudeMdBlocks`). */
-type Block = { path: string; text: string }
+/** One file of the family as it renders. */
+type Block = Pick<ClaudeMdBlock, 'path' | 'text'>
 
 // WHY: djb2Hash is the project-standard content hash for drift detection
 // (same helper used by promptCacheBreakDetection.ts for cache-bust
@@ -90,8 +96,9 @@ const hashOf = (text: string): string => djb2Hash(text).toString(36)
  * that changed or appeared, and names the ones that went away. The whole
  * family went out on every change before: 225,892 chars over 9 mid-session
  * updates whose line diff was +5,115 / −6,913 (12-13..18 census). The first
- * announcement, one after a compaction (nothing in the history) and one after
- * a delta with no per-file hashes still send it all.
+ * announcement, one after a compaction that left no whole delta in the
+ * history, one after the family went empty and one after a delta with no
+ * per-file hashes still send it all.
  *
  * Pure function: all state — current content, prior transcript — is
  * passed in. No reads from globals or memoized caches.
@@ -103,11 +110,17 @@ export function getClaudeMdDelta(
 ): ClaudeMdDelta | null {
   let lastAnnouncedHash: string | null = null
   let lastBlockHashes: Record<string, string> | null = null
+  // A partial delta builds on the whole one before it. A compaction that
+  // summarizes that one away and keeps a later partial ('up_to') leaves the
+  // unchanged files out of context, and so does a family that went empty:
+  // a partial delta needs a whole, non-empty one still in the history.
+  let wholeInHistory = false
   for (const msg of messages) {
     if (msg.type !== 'attachment') continue
     if (msg.attachment?.type !== 'claude_md_delta') continue
     lastAnnouncedHash = msg.attachment.contentHash ?? null
     lastBlockHashes = msg.attachment.blockHashes ?? null
+    if (msg.attachment.partial !== true) wholeInHistory = lastAnnouncedHash !== null && lastAnnouncedHash !== ''
   }
 
   const normalized = currentContent ?? ''
@@ -131,7 +144,7 @@ export function getClaudeMdDelta(
     !blocks ||
     !blockHashes ||
     !lastBlockHashes ||
-    lastAnnouncedHash === null ||
+    !wholeInHistory ||
     normalized.length === 0 ||
     Object.keys(blockHashes).length !== blocks.length
   ) {

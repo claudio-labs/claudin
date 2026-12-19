@@ -70,7 +70,7 @@ import { expiresOf, obsoleteOf, verifiedOf } from 'src/memory/memdir/memoryExpir
 import { contradictsOf, missingCode } from 'src/memory/memdir/memoryHygiene.js'
 import { codeContextOf } from 'src/memory/memdir/memoryAudit.js'
 import type { Output } from 'src/tools/FileReadTool/schemas.js'
-import { getContextWindowForModel } from 'src/agent/context/context.js'
+import { getEffectiveContextWindowSize } from 'src/agent/compact/autoCompact.js'
 import { tokenCountWithEstimation } from 'src/agent/context/tokens.js'
 
 /**
@@ -598,6 +598,25 @@ export async function callInner(
 }
 
 /**
+ * The tokens left in the window of the request that asked for this Read:
+ * the window autocompact works in (getEffectiveContextWindowSize — it honours
+ * CLAUDIN_AUTO_COMPACT_WINDOW and /autocompact, and leaves out the summary's
+ * reserve) less the one count of how full it is (tokenCountWithEstimation).
+ * Undefined when there is no count to read.
+ */
+function freeContextTokens(context: ToolUseContext): number | undefined {
+  try {
+    const model = context.options?.mainLoopModel
+    const messages = context.messages
+    if (!model || !messages || messages.length === 0) return undefined
+    return Math.max(0, getEffectiveContextWindowSize(model) - tokenCountWithEstimation(messages))
+  } catch (e) {
+    logError(e)
+    return undefined
+  }
+}
+
+/**
  * A default Read shows every byte UTF-8 cannot decode as U+FFFD, and the
  * write tools refuse to edit that text (decodeTextFile, fileRead.ts). One
  * line naming `encoding` sends the model to the Read that can be edited. Only
@@ -608,23 +627,6 @@ export async function callInner(
  * Read streams with no size cap, and lines 1-100 of a multi-GB log must not
  * load all of it. A read that fails gives no note; the Read stands.
  */
-/**
- * The tokens left in the window of the request that asked for this Read:
- * the window less the one count of how full it is (tokenCountWithEstimation,
- * as autocompact reads it). Undefined when there is no count to read.
- */
-function freeContextTokens(context: ToolUseContext): number | undefined {
-  try {
-    const model = context.options?.mainLoopModel
-    const messages = context.messages
-    if (!model || !messages || messages.length === 0) return undefined
-    return Math.max(0, getContextWindowForModel(model) - tokenCountWithEstimation(messages))
-  } catch (e) {
-    logError(e)
-    return undefined
-  }
-}
-
 async function nonUtf8Note(
   resolvedFilePath: string,
   file_path: string,
