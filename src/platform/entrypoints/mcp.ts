@@ -20,6 +20,7 @@ import type { MCPServerConnection } from 'src/mcp/types.js'
 import {
   findToolByName,
   getEmptyToolPermissionContext,
+  type ResolvedInput,
   type Tool as InternalTool,
   type ToolUseContext,
 } from 'src/tools/Tool.js'
@@ -225,9 +226,9 @@ export async function startMCPServer(
             stripPlaceholderOptionalFields(tool, args ?? {}),
           )
           // The same resolution the in-process tool loop applies (Tool.resolveInput).
-          const resolved = tool.resolveInput
+          const resolved: ResolvedInput<unknown> = tool.resolveInput
             ? await tool.resolveInput(parsedArgs as never, toolUseContext)
-            : ({ ok: true, input: parsedArgs } as const)
+            : { ok: true, input: parsedArgs }
           if (!resolved.ok) {
             throw new Error(`Tool ${name} input is invalid: ${resolved.message}`)
           }
