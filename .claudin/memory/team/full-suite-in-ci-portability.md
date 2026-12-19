@@ -25,9 +25,11 @@ reproduce an ordering leak. This memory keeps what that section does not.
    (09-02).
 3. Use `CI=1` to see the VCR arm. `src/providers/vcr.ts` throws `Fixture missing` only under CI
    with `VCR_RECORD` unset; locally it records or falls through silently.
-4. Do not replay CI's order. Bun picks its own file order: `bun test a m z` ran `z` first, and
-   within a directory files ran reverse-alphabetically. A full in-order replay of CI's 1171
-   files reproduced 0 of 12 (11-08). What proved the leak was forcing its precondition: a probe
+4. Replay CI's order once junit shows bun keeps it. On bun 1.3.11 (12-18) the
+   `--reporter=junit` order followed the arguments. Passing the release log's first 886 files as
+   arguments reproduced all 8 of its failures, and halving them found a 4-file set. On an earlier
+   bun (11-08) `bun test a m z` ran `z` first, and a full in-order replay of CI's 1171 files
+   reproduced 0 of 12. If junit shows bun reordering, force the precondition instead: a probe
    file named to run first (`zzz…`, beside the suspect in the same directory) that sets the
    shared state, plus a copy of the suspect (`mmm…`) with an appended `afterAll` that prints it.
    Before forcing anything, grep `mock.module(` for every module on the failing path, and read
@@ -103,7 +105,11 @@ reproduce an ordering leak. This memory keeps what that section does not.
   (`runners.cover.test.ts`, 30 s since #397). Give any pwsh-spawning test a long timeout.
 - **The release run is a second full suite.** `Release (native binaries)` re-runs `bun test` in
   its `validate` job and can go red on timing alone while PR Checks on the same SHA was green
-  (12-09: pwsh above + the useInput race in `.claudin/rules/ink-tui.md` §14).
+  (12-09: pwsh above + the useInput race in `.claudin/rules/ink-tui.md` §14). On 12-18 it went
+  red on a cross-worker leak instead: 8 tests failed while PR Checks was green on `49f2ebba`.
+  `resetGlobalConfigForTests` did not notify the config listeners, so activeProvider kept the
+  Antigravity profile that `antigravityCredentials.test.ts` saved. The fix (#415) makes the reset
+  notify them ([[pr-ci-test-parallel]]).
 - **Timing floors on a loaded runner:** WaitFor "settle" asserts ≥2 polls. One read opens the
   stable window and the next closes it, so 2 is the floor.
 - **A fixed delay racing a threshold (12-12, #402).**

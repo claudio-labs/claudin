@@ -193,6 +193,19 @@ describe('global config change listeners', () => {
     expect(called).toBe(1)
   })
 
+  // A reset is a change too. activeProvider drops the profile it resolved only
+  // when a listener fires, so a silent reset handed the profile one file saved
+  // to every file after it in the same `bun test` process.
+  test('resetGlobalConfigForTests notifies, so a config-keyed cache does not outlive the test', () => {
+    let called = 0
+    const unsubscribe = onGlobalConfigChange(() => {
+      called++
+    })
+    resetGlobalConfigForTests()
+    unsubscribe()
+    expect(called).toBe(1)
+  })
+
   test('a throwing listener does not block the write', () => {
     const unsubscribe = onGlobalConfigChange(() => {
       throw new Error('listener blew up')

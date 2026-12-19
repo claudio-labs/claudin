@@ -732,9 +732,12 @@ in `beforeEach` rather than trusting the order, the way
 `oauthProviderAuth.test.ts` and `geminiCredentials.test.ts` already do.
 To reproduce an order-dependent failure locally, take CI's file order from
 `gh run view --log` — the local discovery order differs, so a plain `bun test`
-will not show it. Passing the files as arguments in that order is not enough:
-bun 1.3 runs them in its own order whatever the argument order (#327 stayed
-green both ways). Copy the victim to a path that sorts after the leaker
+will not show it. On bun 1.3.11 passing the files as arguments in that order
+works: the junit order follows the arguments, and replaying the release run's
+first 886 files that way reproduced its 8 failures (2026-12-18), which
+then halved down to a 4-file set. #327 stayed green both ways on an earlier
+1.3, so check the junit order first; if it does not follow the arguments,
+copy the victim to a path that sorts after the leaker
 (`src/…/zz/victim.test.ts`) and run the pair. CI's order is not stable even
 for an unchanged file set — two #362 runs over the same 1214 files ordered
 them differently — so a leak that predates a PR can go red on it. The console

@@ -52,6 +52,9 @@ export function resetGlobalConfigForTests(): void {
     autoUpdates: false,
     knowledgeGraphEnabled: true,
   })
+  // The caches keyed on this config (activeProvider's resolved profile, the
+  // SDK client cache) drop what they hold only when a listener fires.
+  notifyGlobalConfigListeners()
 }
 
 /**
