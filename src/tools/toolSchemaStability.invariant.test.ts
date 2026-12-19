@@ -64,7 +64,7 @@ describe('every tool describes itself the same way in every mode', () => {
 describe('the check tools, with CLAUDIN_CHECK_TOOLS on', () => {
   const saved = process.env.CLAUDIN_CHECK_TOOLS
   process.env.CLAUDIN_CHECK_TOOLS = '1'
-  let pool: Tool[]
+  let pool: readonly Tool[]
   try {
     pool = assembleToolPool(contextIn('default'), [])
   } finally {
