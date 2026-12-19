@@ -3,8 +3,10 @@ import { interpretCommandResult, isQueryAnswer } from 'src/tools/BashTool/comman
 
 // Pins the exit-code reading BashTool.tsx applies to every command. The table
 // rows, the "last segment decides" rule (with its two 12-01 census exceptions)
-// and the default are the whole surface; stdout/stderr are accepted but read
-// by no rule today.
+// and the default are the whole surface. stderr is read by no rule, stdout only
+// by the `ls` and `git`/`gh` rows; those rows, and the 12-18 census rules —
+// the last statement decides, a loop by its body, an `&&` run of queries is
+// their answer — are pinned in commandSemantics.census1218.test.ts.
 
 const ok = { isError: false, message: undefined }
 const failed = (code: number) => ({
@@ -231,13 +233,29 @@ describe('the last segment decides', () => {
 })
 
 describe('stdout and stderr', () => {
-  test('are not read by any rule', () => {
+  test('are not read by a row that does not ask for them', () => {
     expect(read('grep x f', 1, 'x', 'grep: f: No such file')).toStrictEqual({
       isError: false,
       message: 'No matches found',
     })
-    expect(read('ls', 0, '', 'error: boom')).toStrictEqual(ok)
-    expect(read('ls', 1, 'all good', '')).toStrictEqual(failed(1))
+    expect(read('cat f', 0, '', 'error: boom')).toStrictEqual(ok)
+    expect(read('cat f', 1, 'all good', '')).toStrictEqual(failed(1))
+  })
+})
+
+// The Git tool's grammar refuses a `$`, since it runs what it accepts byte for
+// byte; the Bash row asks it only which subcommand and flags the read has.
+describe('a git or gh read with a shell expansion in an argument', () => {
+  test('a `$` bare, in double quotes or in single quotes still reads as the read it is', () => {
+    for (const command of ['git grep -n "$PAT" -- $DIR', "git grep -n \"a\\.b$c\" 'd$e'", 'cd $S && git check-ignore -v "$f"']) {
+      expect(read(command, 1).isError).toBe(false)
+      expect(isQueryAnswer(command, 1)).toBe(true)
+    }
+  })
+
+  test('a subcommand from a variable is no read, and a write is never an answer', () => {
+    expect(read('git $SUB x', 1)).toStrictEqual(failed(1))
+    expect(read('git commit -m "$MSG"', 1)).toStrictEqual(failed(1))
   })
 })
 

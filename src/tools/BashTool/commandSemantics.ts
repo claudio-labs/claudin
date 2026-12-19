@@ -3,14 +3,23 @@
  *
  * Many commands use exit codes to convey information other than just success/failure.
  * For example, grep returns 1 when no matches are found, which is not an error condition.
+ *
+ * The line is read by the command whose status it exits with (readExit), and
+ * that command's row may read its own words and the output: `ls` looks for a
+ * line it listed, and a `git`/`gh` read takes the Git tool's reading of the
+ * same exit, so the two tools cannot disagree about it.
  */
 
 import { LEFTOVER_NEW_LINE_RE, splitCommandWithOperators } from 'src/platform/bash/commands.js'
+import { readOnlyAnswer } from 'src/tools/GitTool/errors.js'
+import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
 
 export type CommandSemantic = (
   exitCode: number,
   stdout: string,
   stderr: string,
+  /** The command's own words, `git diff --quiet`, for a row that reads flags. */
+  words: string,
 ) => {
   isError: boolean
   message?: string
@@ -32,6 +41,54 @@ const DEFAULT_SEMANTIC: CommandSemantic = (exitCode, _stdout, _stderr) => ({
     exitCode !== 0 ? `Command failed with exit code ${exitCode}` : undefined,
   query: false,
 })
+
+/** A line of the merged output that is not one of ls's own complaints. */
+const LISTED_LINE_RE = /^(?!ls: )[^\n]*\S/m
+const COMMAND_LOOKUP_RE = /^command\s+-[vV](?:\s|$)/
+
+/**
+ * `words` with every `$` bash would expand escaped. The Git tool's grammar
+ * refuses an expansion, since it runs what it accepts byte for byte; here the
+ * shell has expanded it already, and what the grammar is asked — which
+ * subcommand, which flags — sits around it: `git diff --no-index $S/a b` is
+ * still a diff of two paths.
+ */
+function expansionsEscaped(words: string): string {
+  let out = ''
+  let inSingle = false
+  let inDouble = false
+  for (let i = 0; i < words.length; i++) {
+    const c = words[i]!
+    if (c === '\\' && !inSingle) {
+      out += c + (words[i + 1] ?? '')
+      i++
+      continue
+    }
+    if (c === "'" && !inDouble) inSingle = !inSingle
+    else if (c === '"' && !inSingle) inDouble = !inDouble
+    out += c === '$' && !inSingle ? '\\$' : c
+  }
+  return out
+}
+
+/**
+ * git and gh: the Git tool's reading of the same exit (GitTool/errors.ts
+ * `readOnlyAnswer`), for a command the git grammar calls a read — a write that
+ * exits non-zero did not do its job, whatever it printed. A query's "found
+ * nothing" is its answer. A condition's "no" (`merge-base --is-ancestor`, a
+ * failed CI check) is not an error either, but the writes queued behind it
+ * must still not run, so it is not a query. A `fatal:` line in the output
+ * keeps the exit an error.
+ */
+const GIT_SEMANTIC: CommandSemantic = (exitCode, stdout, stderr, words) => {
+  if (exitCode === 0) return DEFAULT_SEMANTIC(exitCode, stdout, stderr, words)
+  const literal = expansionsEscaped(words)
+  const parsed = parseGitCommand(literal)
+  const answer = parsed.ok && parsed.readOnly ? readOnlyAnswer(literal, exitCode, stdout) : null
+  return answer === null
+    ? DEFAULT_SEMANTIC(exitCode, stdout, stderr, words)
+    : { isError: false, message: answer.text, query: !answer.stopsWrites }
+}
 
 /**
  * Command-specific semantics
@@ -133,17 +190,43 @@ const COMMAND_SEMANTICS: Map<string, CommandSemantic> = new Map<string, CommandS
     }),
   ],
 
+  // cmp: 0=identical, 1=differ, 2+=error
+  [
+    'cmp',
+    (exitCode, _stdout, _stderr) => ({
+      isError: exitCode >= 2,
+      message: exitCode === 1 ? 'Files differ' : undefined,
+      query: true,
+    }),
+  ],
+
+  // ls: GNU exits 2 (BSD 1) when an operand cannot be listed. A line it did
+  // list beside its `ls:` complaints is a partial answer, whether or not the
+  // complaints went to /dev/null; nothing listed stays an error.
+  [
+    'ls',
+    (exitCode, stdout, stderr, words) =>
+      (exitCode === 1 || exitCode === 2) && LISTED_LINE_RE.test(stdout)
+        ? { isError: false, message: 'Some paths could not be listed', query: true }
+        : DEFAULT_SEMANTIC(exitCode, stdout, stderr, words),
+  ],
+
+  // command -v/-V NAME: 1=the name is not found. Any other `command` runs
+  // the name, so its status is that command's.
+  [
+    'command',
+    (exitCode, stdout, stderr, words) =>
+      exitCode === 1 && COMMAND_LOOKUP_RE.test(words)
+        ? { isError: false, message: 'Some names were not found', query: true }
+        : DEFAULT_SEMANTIC(exitCode, stdout, stderr, words),
+  ],
+
+  ['git', GIT_SEMANTIC],
+  ['gh', GIT_SEMANTIC],
+
   // wc, head, tail, cat, etc.: these typically only fail on real errors
   // so we use default semantics
 ])
-
-/**
- * Get the semantic interpretation for a command
- */
-function getCommandSemantic(command: string): CommandSemantic {
-  const semantic = COMMAND_SEMANTICS.get(exitDeterminingCommand(command))
-  return semantic !== undefined ? semantic : DEFAULT_SEMANTIC
-}
 
 const WHITESPACE_RE = /\s+/
 
@@ -190,7 +273,19 @@ const STATUS_NEUTRAL_TAILS: ReadonlySet<string> = new Set([
   ':',
 ])
 
-type ChainedCommand = { name: string; joinedBy: string | null }
+/** Joins that end a statement, discarding the status before them; a newline arrives as `;`. */
+const STATEMENT_ENDS: ReadonlySet<string> = new Set([';', ';;', '&'])
+
+/** The `do` a loop body's first command comes glued to (`do diff a b`), or alone on its line. */
+const LOOP_BODY_RE = /^\s*do(?:\s+|$)/
+
+type ChainedCommand = {
+  /** The first word, which the table is keyed by. */
+  name: string
+  /** The command's words as the tokenizer left them, for a row that reads flags. */
+  words: string
+  joinedBy: string | null
+}
 
 /** A newline the tokenizer left on the word after an operator, split off. */
 const NEWLINE = '\n'
@@ -222,6 +317,10 @@ function commandTokens(command: string): string[] {
  * only at a newline, which bash reads as `;`, and a newline after an operator
  * or a substitution's `)` comes as `NEWLINE`; a word right after the `)` is on
  * its line, still that command's argument (`diff <(sort a) b`).
+ *
+ * A loop body's first command comes without its `do`, so `do grep x f; done`
+ * is a `grep` and a `done`; a `do` alone on its line or before a `(` starts
+ * nothing.
  */
 function chainedCommands(command: string): ChainedCommand[] {
   const commands: ChainedCommand[] = []
@@ -230,9 +329,10 @@ function chainedCommands(command: string): ChainedCommand[] {
   let pendingJoin: string | null = null
   let afterWord = false
   let expectTarget = false
-  const start = (name: string) => {
+  const start = (word: string) => {
     commands.push({
-      name,
+      name: extractBaseCommand(word),
+      words: word.trim(),
       joinedBy: commands.length === 0 ? null : (pendingJoin ?? ';'),
     })
     pendingJoin = null
@@ -276,7 +376,13 @@ function chainedCommands(command: string): ChainedCommand[] {
     if (expectTarget) {
       expectTarget = false
     } else if (commands.length === 0 || pendingJoin !== null || (afterWord && multiline)) {
-      start(extractBaseCommand(token))
+      const body = token.replace(LOOP_BODY_RE, '')
+      if (body === '') {
+        pendingJoin ??= ';'
+        afterWord = false
+        continue
+      }
+      start(body)
     }
     afterWord = true
   }
@@ -284,30 +390,69 @@ function chainedCommands(command: string): ChainedCommand[] {
 }
 
 /**
- * The command whose status the whole line exits with. Usually the last one,
- * with two exceptions that were costing answers (2026-12-01 census, E1): a
- * process substitution is part of the command it feeds, not a command of its
- * own, and an `echo`/`printf`/`true`/`:` ending a run of `&&` cannot fail, so
- * `diff a b && echo same` exits with diff's status. When that leaves a single
- * command, its rule reads the exit; otherwise the last command does, as it
- * always has — `cd d && grep x` stays lenient, `cd d && diff a b && echo
- * same` does not guess which of the two failed.
- *
- * May get it super wrong - don't depend on this for security.
+ * The line's last statement: its commands after the last `;`, `;;`, `&` or
+ * newline. The line exits with its status — `make; diff a b` with diff's.
  */
-function exitDeterminingCommand(command: string): string {
-  const commands = chainedCommands(command)
-  const last = commands[commands.length - 1]
-  if (last === undefined) return ''
-  let end = commands.length
+function lastStatement(commands: readonly ChainedCommand[]): readonly ChainedCommand[] {
+  let start = commands.length - 1
+  while (start > 0 && !STATEMENT_ENDS.has(commands[start]!.joinedBy ?? ';')) start--
+  return commands.slice(Math.max(start, 0))
+}
+
+/** A statement without the `&& echo`/`printf`/`true`/`:` that end it and cannot fail. */
+function withoutNeutralTails(statement: readonly ChainedCommand[]): readonly ChainedCommand[] {
+  let end = statement.length
   while (
     end > 1 &&
-    commands[end - 1]!.joinedBy === '&&' &&
-    STATUS_NEUTRAL_TAILS.has(commands[end - 1]!.name)
+    statement[end - 1]!.joinedBy === '&&' &&
+    STATUS_NEUTRAL_TAILS.has(statement[end - 1]!.name)
   ) {
     end--
   }
-  return end === 1 ? commands[0]!.name : last.name
+  return statement.slice(0, end)
+}
+
+type Verdict = ReturnType<CommandSemantic>
+
+function verdictOf(command: ChainedCommand, exitCode: number, stdout: string, stderr: string): Verdict {
+  const semantic = COMMAND_SEMANTICS.get(command.name) ?? DEFAULT_SEMANTIC
+  return semantic(exitCode, stdout, stderr, command.words)
+}
+
+/**
+ * The exit read by the command whose status the line exits with: the last
+ * one of its last statement, with exceptions that were costing answers. A
+ * process substitution is part of the command it feeds, and an
+ * `echo`/`printf`/`true`/`:` ending a run of `&&` cannot fail, so `diff a b
+ * && echo same` exits with diff's status (2026-12-01 census, E1). A statement
+ * that is only a `done` exits with the loop body's last statement, nested
+ * loops included; `done | sort` is sort's, and `if … fi` is not looked into,
+ * since either branch may have exited (2026-12-18 census). When the `&&` run
+ * left is longer than one command, it is an answer only if every command in
+ * it reads the exit as one — `[ a ] && [ b ] && echo` is; otherwise the last
+ * command reads it, as it always has: `cd d && grep x` stays lenient, `make &&
+ * diff a b && echo same` does not guess which of the two failed.
+ *
+ * May get it super wrong - don't depend on this for security.
+ */
+function readExit(command: string, exitCode: number, stdout: string, stderr: string): Verdict {
+  let commands: readonly ChainedCommand[] = chainedCommands(command)
+  for (;;) {
+    const statement = lastStatement(commands)
+    const last = statement[statement.length - 1]
+    if (last === undefined) return DEFAULT_SEMANTIC(exitCode, stdout, stderr, '')
+    const run = withoutNeutralTails(statement)
+    if (run.length === 1 && run[0]!.name === 'done' && statement.length < commands.length) {
+      commands = commands.slice(0, commands.length - statement.length)
+      continue
+    }
+    if (run.length === 1) return verdictOf(run[0]!, exitCode, stdout, stderr)
+    if (run.every((each, i) => i === 0 || each.joinedBy === '&&')) {
+      const verdicts = run.map(each => verdictOf(each, exitCode, stdout, stderr))
+      if (verdicts.every(verdict => verdict.query && !verdict.isError)) return verdicts[verdicts.length - 1]!
+    }
+    return verdictOf(last, exitCode, stdout, stderr)
+  }
 }
 
 /**
@@ -322,8 +467,7 @@ export function interpretCommandResult(
   isError: boolean
   message?: string
 } {
-  const semantic = getCommandSemantic(command)
-  const result = semantic(exitCode, stdout, stderr)
+  const result = readExit(command, exitCode, stdout, stderr)
 
   return {
     isError: result.isError,
@@ -336,9 +480,10 @@ export function interpretCommandResult(
  * query's answer ("no match", "false", "not set") rather than a step that did
  * not happen. The model is told neither is an error; the response-chain guard
  * still stops the writes after the second kind (BashTool's `hiddenExit`).
+ * `stdout` is the raw merged output, which the `ls` and `git` rows read.
  */
-export function isQueryAnswer(command: string, exitCode: number): boolean {
+export function isQueryAnswer(command: string, exitCode: number, stdout = ''): boolean {
   if (exitCode === 0) return false
-  const verdict = getCommandSemantic(command)(exitCode, '', '')
+  const verdict = readExit(command, exitCode, stdout, '')
   return verdict.query && !verdict.isError
 }

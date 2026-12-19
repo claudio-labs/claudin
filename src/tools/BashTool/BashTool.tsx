@@ -387,7 +387,7 @@ export const BashTool = buildTool({
         ?? (interpretationResult.isError || verdictCode === 0 ? undefined : verdictCode);
       if (hiddenCode !== undefined) {
         // Judged on what ran: a stripped `grep x f | tail` exits with grep's code.
-        hiddenExit = { code: hiddenCode, answer: isQueryAnswer(filterPlan.effectiveCommand, hiddenCode) };
+        hiddenExit = { code: hiddenCode, answer: isQueryAnswer(filterPlan.effectiveCommand, hiddenCode, rawStdout) };
       }
       const isError = interpretationResult.isError || verdictCode !== 0;
       const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);
