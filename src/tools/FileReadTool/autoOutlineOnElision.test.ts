@@ -12,6 +12,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { resultDirs } from 'src/agent/tools/toolResultFiles.js'
+import { getContextWindowForModel } from 'src/agent/context/context.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import {
   createFileStateCacheWithSizeLimit,
@@ -792,6 +793,59 @@ describe('CLAUDIN_OUTLINE_PROSE_BY_LINES', () => {
     expect(source.split('\n').length).toBeLessThan(250)
     const p = writeFixture('wide.ts', source)
     const { data } = await withFlag('1', () => read(p))
+    expect(data.type).toBe('outline')
+  })
+})
+
+// The char trigger scales with the free window (autoOutlineThresholdChars):
+// a body the 10k floor would pivot goes whole while most of a 1M window is
+// free, and pivots again once the window fills.
+describe('FileReadTool — the auto-outline trigger follows the free window', () => {
+  const MODEL = 'claude-opus-5-5[1m]'
+  /** ~14k chars over well under 250 lines: only the char trigger can fire. */
+  function midTsSource(): string {
+    const fn = (n: number) => `export function mid${n}(arg: number): number {\n  return arg * ${n} // ${'pad-'.repeat(560)}\n}\n`
+    return Array.from({ length: 6 }, (_, i) => fn(i)).join('\n')
+  }
+  const MID_TS = midTsSource()
+
+  /** A context whose last response read `used` tokens of the window. */
+  function contextUsing(used: number): ToolUseContext {
+    const response = {
+      type: 'assistant',
+      uuid: 'a1',
+      message: {
+        id: 'msg_used',
+        role: 'assistant',
+        model: MODEL,
+        content: [{ type: 'text', text: 'ok' }],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: used, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      },
+    }
+    return { ...makeContext(), messages: [response], options: { mainLoopModel: MODEL } } as unknown as ToolUseContext
+  }
+
+  test('the fixture sits between the floor and the cap', () => {
+    expect(MID_TS.length).toBeGreaterThan(12_000)
+    expect(MID_TS.length).toBeLessThan(16_000)
+  })
+
+  test('most of the window free: the body comes back whole', async () => {
+    const p = writeFixture('mid-free.ts', MID_TS)
+    const { data } = await read(p, {}, contextUsing(50_000))
+    expect(data.type).toBe('text')
+  })
+
+  test('the window nearly full: it pivots at the floor, as before', async () => {
+    const p = writeFixture('mid-full.ts', MID_TS)
+    const { data } = await read(p, {}, contextUsing(getContextWindowForModel(MODEL) - 50_000))
+    expect(data.type).toBe('outline')
+  })
+
+  test('no count to read (a context without messages): the floor', async () => {
+    const p = writeFixture('mid-none.ts', MID_TS)
+    const { data } = await read(p)
     expect(data.type).toBe('outline')
   })
 })

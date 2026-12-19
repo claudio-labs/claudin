@@ -19,6 +19,7 @@ import {
   useFileReadEnv,
   writeFixture,
 } from 'src/tools/FileReadTool/__testutils__/fileReadHarness.js'
+import { autoOutlineThresholdChars, autoOutlineThresholdLines } from 'src/tools/FileReadTool/outlineView.js'
 
 useFileReadEnv()
 
@@ -264,5 +265,36 @@ describe('FileReadTool — Smart Code Navigation across scanner families', () =>
 
     const full = await scanFile(p, 'c', signal)
     expect(full?.truncated).toBe(false)
+  })
+})
+
+describe('autoOutlineThresholdChars', () => {
+  const saved = process.env.CLAUDIN_AUTO_OUTLINE_DYNAMIC
+
+  test('with no count of the window, the 10k floor', () => {
+    expect(autoOutlineThresholdChars(undefined)).toBe(10_000)
+  })
+
+  test('0.75% of the free tokens, in chars, between 10k and 20k', () => {
+    expect(autoOutlineThresholdChars(100_000)).toBe(10_000)
+    expect(autoOutlineThresholdChars(500_000)).toBe(15_000)
+    expect(autoOutlineThresholdChars(900_000)).toBe(20_000)
+    expect(autoOutlineThresholdChars(0)).toBe(10_000)
+  })
+
+  test('CLAUDIN_AUTO_OUTLINE_DYNAMIC=0 keeps the floor', () => {
+    process.env.CLAUDIN_AUTO_OUTLINE_DYNAMIC = '0'
+    try {
+      expect(autoOutlineThresholdChars(900_000)).toBe(10_000)
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDIN_AUTO_OUTLINE_DYNAMIC
+      else process.env.CLAUDIN_AUTO_OUTLINE_DYNAMIC = saved
+    }
+  })
+
+  test('the line trigger goes with it: 250 lines at 10k, 500 at 20k', () => {
+    expect(autoOutlineThresholdLines(10_000)).toBe(250)
+    expect(autoOutlineThresholdLines(15_000)).toBe(375)
+    expect(autoOutlineThresholdLines(20_000)).toBe(500)
   })
 })
