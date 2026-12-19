@@ -13,7 +13,8 @@
  *   RunTests, Typecheck or Build result with a non-zero `exitCode` (those three
  *   report a red run without `is_error`); a Bash command whose real non-zero
  *   exit the verdict hid (`hiddenExit`, BashTool: a stripped trailing
- *   `| tail -N`, or a `find` partial) unless that exit is a query's answer
+ *   `| tail -N`, a `find` partial, or an earlier command of the pipeline
+ *   that failed, `bun test | grep fail`) unless that exit is a query's answer
  *   (`grep` no match, `test` false — commandSemantics.ts says which); or a
  *   Patch or Edit whose `then` check failed (CLAUDIN_EDIT_THEN, which also
  *   arms this guard: the edit landed, its check did not pass). A failed read

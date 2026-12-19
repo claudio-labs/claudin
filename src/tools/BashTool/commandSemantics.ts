@@ -10,6 +10,7 @@
  * same exit, so the two tools cannot disagree about it.
  */
 
+import { SIGPIPE_EXIT } from 'src/platform/bash/bashPipeCommand.js'
 import { LEFTOVER_NEW_LINE_RE, splitCommandWithOperators } from 'src/platform/bash/commands.js'
 import { readOnlyAnswer } from 'src/tools/GitTool/errors.js'
 import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
@@ -276,6 +277,23 @@ const STATUS_NEUTRAL_TAILS: ReadonlySet<string> = new Set([
 /** Joins that end a statement, discarding the status before them; a newline arrives as `;`. */
 const STATEMENT_ENDS: ReadonlySet<string> = new Set([';', ';;', '&'])
 
+/** Joins that make a pipeline: the shell records a status for each command of it. */
+const PIPE_JOINS: ReadonlySet<string> = new Set(['|', '|&'])
+
+/**
+ * Python's exit when its last flush meets a pipe `head` already closed
+ * (EPIPE), where git and grep die of SIGPIPE: the same cut, not a failure.
+ * 21 python or node → head shapes in the 2026-12-13..18 window.
+ */
+const EPIPE_EXIT_BEFORE_HEAD = 120
+/**
+ * xargs's exit when the command it ran was killed by a signal — before a
+ * `head` that closed the pipe, SIGPIPE (`… | xargs -n1 echo | head -1`,
+ * measured 2026-12-19). Only xargs's: `docker run` exits 125 for its own
+ * failures.
+ */
+const XARGS_CHILD_SIGNALED_EXIT = 125
+
 /** The `do` a loop body's first command comes glued to (`do diff a b`), or alone on its line. */
 const LOOP_BODY_RE = /^\s*do(?:\s+|$)/
 
@@ -399,6 +417,13 @@ function lastStatement(commands: readonly ChainedCommand[]): readonly ChainedCom
   return commands.slice(Math.max(start, 0))
 }
 
+/** A statement's last pipeline: its last command and those `|`/`|&` join to it. */
+function lastPipeline(statement: readonly ChainedCommand[]): readonly ChainedCommand[] {
+  let start = statement.length - 1
+  while (start > 0 && PIPE_JOINS.has(statement[start]!.joinedBy ?? '')) start--
+  return statement.slice(Math.max(start, 0))
+}
+
 /** A statement without the `&& echo`/`printf`/`true`/`:` that end it and cannot fail. */
 function withoutNeutralTails(statement: readonly ChainedCommand[]): readonly ChainedCommand[] {
   let end = statement.length
@@ -486,4 +511,43 @@ export function isQueryAnswer(command: string, exitCode: number, stdout = ''): b
   if (exitCode === 0) return false
   const verdict = readExit(command, exitCode, stdout, '')
   return verdict.query && !verdict.isError
+}
+
+/**
+ * The failure of an earlier command of the pipeline the line ended with,
+ * which the line's status lost: nothing sets pipefail, so `bun test 2>&1 |
+ * grep -E 'pass|fail'` over a red run exits with grep's 0 (census 12-18: 218
+ * piped test runs printed a failure and came back without an error).
+ * `pipeStatus` is what the shell recorded for that pipeline (ExecResult), and
+ * it is read only when it has a status for each of the last statement's
+ * `|`/`|&` commands — a trailing `&`, a loop or a group leaves another count,
+ * and nothing is guessed.
+ *
+ * The last command's status is the line's own, which the verdict already
+ * read. Of the others a SIGPIPE is the reader having had enough (`yes | head
+ * -1`), and so is a 120 right before `head`. A real failure wins over a
+ * query's answer (`grep zz f | wc -l`), which `answer` marks as such; `stdout`
+ * is the raw merged output, which the `ls` and `git` rows read.
+ */
+export function hiddenPipeExit(
+  command: string,
+  pipeStatus: readonly number[] | undefined,
+  stdout = '',
+): { code: number; answer: boolean } | undefined {
+  if (pipeStatus === undefined || pipeStatus.length < 2) return undefined
+  const pipeline = lastPipeline(lastStatement(chainedCommands(command)))
+  if (pipeline.length !== pipeStatus.length) return undefined
+  let answer: { code: number; answer: boolean } | undefined
+  for (let i = 0; i < pipeline.length - 1; i++) {
+    const code = pipeStatus[i]!
+    if (code === 0 || code === SIGPIPE_EXIT) continue
+    if (pipeline[i + 1]!.name === 'head') {
+      if (code === EPIPE_EXIT_BEFORE_HEAD) continue
+      if (code === XARGS_CHILD_SIGNALED_EXIT && pipeline[i]!.name === 'xargs') continue
+    }
+    const verdict = verdictOf(pipeline[i]!, code, stdout, '')
+    if (verdict.isError || !verdict.query) return { code, answer: false }
+    answer ??= { code, answer: true }
+  }
+  return answer
 }

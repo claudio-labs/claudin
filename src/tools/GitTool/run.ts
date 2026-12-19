@@ -1,10 +1,10 @@
 import {
   applyBashFilterToStdout,
-  exitCodeAfterRewrite,
   planBashFilter,
 } from 'src/tools/shared/outputFilter/Bash/index.js'
 import { stripOutputMarkers } from 'src/tools/shared/outputFilter/Bash/markers.js'
-import { exec } from 'src/platform/shell/Shell.js'
+import { SIGPIPE_EXIT } from 'src/platform/bash/bashPipeCommand.js'
+import { exec, type ExecResult } from 'src/platform/shell/Shell.js'
 import { sleep } from 'src/shared/sleep.js'
 import { quote } from 'src/platform/bash/shellQuote.js'
 import { formatDuration } from 'src/shared/text/format.js'
@@ -169,12 +169,28 @@ function budgetFilteredOutput(command: string, filtered: string): string {
 }
 
 type CommandRun = {
+  /** Git's own status when it failed behind a filter (`gitExitCode`). */
   code: number
   interrupted: boolean
   /** Filtered later; this is the raw text the command produced. */
   text: string
   ranMs: number
   stall: GitStall | null
+}
+
+/**
+ * The status to judge a run by: git's own, the first of its pipeline's, when
+ * a filter follows it and git failed. Nothing sets pipefail, so `git show
+ * HEAD:nope.txt | head -5` exited with head's 0 and its `fatal:` line came
+ * back as a read (census 12-18: 6 `git … | filter` calls with a `fatal:`
+ * line and no error, in Bash). A SIGPIPE is git cut off by a filter that had
+ * read enough. With git at 0, the filter's own status stands.
+ */
+function gitExitCode(result: ExecResult): number {
+  const statuses = result.pipeStatus
+  if (statuses === undefined || statuses.length < 2) return result.code
+  const git = statuses[0]!
+  return git === 0 || git === SIGPIPE_EXIT ? result.code : git
 }
 
 /**
@@ -248,6 +264,7 @@ async function runOneCommand(params: {
     TaskOutput.startPolling(taskId)
 
     const result = await shellCommand.result
+    const code = gitExitCode(result)
     const ranMs = Date.now() - startedAt
     // `result.stdout` keeps only the first BASH_MAX_OUTPUT_LENGTH chars (30k)
     // of a run and leaves the rest in its output file. Reading it cut 68
@@ -258,7 +275,7 @@ async function runOneCommand(params: {
 
     if (idleStall) {
       return {
-        code: result.code,
+        code,
         interrupted: false,
         text,
         ranMs,
@@ -271,16 +288,16 @@ async function runOneCommand(params: {
     }
     // Only for a watch: an ordinary command that hit the ceiling really did
     // fail to do its job, and `errors.ts` explains the 143.
-    if (watch && result.code === SIGTERM_EXIT && !result.interrupted) {
+    if (watch && code === SIGTERM_EXIT && !result.interrupted) {
       return {
-        code: result.code,
+        code,
         interrupted: false,
         text,
         ranMs,
         stall: { reason: 'ceiling', ranMs, silentMs: 0 },
       }
     }
-    return { code: result.code, interrupted: result.interrupted, text, ranMs, stall: null }
+    return { code, interrupted: result.interrupted, text, ranMs, stall: null }
   } finally {
     if (taskId) TaskOutput.stopPolling(taskId)
     abortSignal.removeEventListener('abort', forwardAbort)
@@ -437,14 +454,15 @@ export async function runGitBatch(
       // A stall is the one way a non-zero exit is NOT an error: the command was
       // stopped mid-poll, or reported pending checks. Its output still goes
       // through the summarizer, which is what collapses the stack of refreshes.
-      // A stripped trailing `| tail -N` is the other way: the pipeline the model
-      // sent would have exited with the reducer's status, not the base's.
-      const effectiveCode = exitCodeAfterRewrite(plan, run.code)
+      // A filter does not make one either: `run.code` is git's own status, and
+      // a stripped trailing `| tail -N` reports it too, where Bash reports the
+      // 0 the model's pipeline would have exited with — a git that failed is
+      // an error with its diagnosis, with or without a filter (census 12-18).
       const answer =
-        !stall && !run.interrupted && effectiveCode !== 0 && isReadOnlyGitCommand(command)
-          ? readOnlyAnswer(command, effectiveCode, rawStdout)
+        !stall && !run.interrupted && run.code !== 0 && isReadOnlyGitCommand(command)
+          ? readOnlyAnswer(command, run.code, rawStdout)
           : null
-      const isError = !stall && answer === null && (effectiveCode !== 0 || run.interrupted)
+      const isError = !stall && answer === null && (run.code !== 0 || run.interrupted)
       const filtered = full
         ? rawStdout
         : applyBashFilterToStdout(rawStdout, isError, plan, run.code)
@@ -467,7 +485,7 @@ export async function runGitBatch(
       outcome = {
         command,
         effectiveCommand,
-        exitCode: effectiveCode,
+        exitCode: run.code,
         output: ruleMapSetAside ? `${RULE_MAP_SET_ASIDE_NOTE}\n\n${rendered}` : rendered,
         interrupted: run.interrupted,
         ...(stall ? { stall } : {}),

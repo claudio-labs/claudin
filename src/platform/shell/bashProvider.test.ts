@@ -1,14 +1,19 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { createBashShellProvider } from 'src/platform/shell/bashProvider.js'
 
+/** A piped command's statuses land beside its cwd file: `claude-<id>-cwd` → `claude-<id>-ps`. */
+const CWD_SUFFIX_RE = /-cwd$/
 const cwdFiles: string[] = []
 afterEach(() => {
-  for (const file of cwdFiles.splice(0)) rmSync(file, { force: true })
+  for (const file of cwdFiles.splice(0)) {
+    rmSync(file, { force: true })
+    rmSync(file.replace(CWD_SUFFIX_RE, '-ps'), { force: true })
+  }
 })
 
 describe('bash provider — job control', () => {
@@ -162,6 +167,70 @@ describe('bash provider — a piped command keeps what bash expands', () => {
       expect(exited).toBe(true)
       expect(stdout.trim()).toBe('0')
     }, 10_000)
+  })
+})
+
+// census 12-18: a piped command writes the statuses of its last pipeline
+// beside the cwd file (bashPipeCommand.ts `pipeStatusCapture`), which Shell.ts
+// reads into ExecResult.pipeStatus. Everything else keeps today's wrapper.
+describe('bash provider — the statuses of a piped command', () => {
+  const RED_RUNNER_PIPE = `sh -c 'echo "1 fail"; exit 1' 2>&1 | grep -E 'pass|fail'`
+  const savedPrefix = process.env.CLAUDIN_SHELL_PREFIX
+  afterEach(() => {
+    if (savedPrefix === undefined) delete process.env.CLAUDIN_SHELL_PREFIX
+    else process.env.CLAUDIN_SHELL_PREFIX = savedPrefix
+  })
+
+  async function build(command: string, id: string, sandboxTmpDir?: string) {
+    const provider = await createBashShellProvider('/bin/bash', { skipSnapshot: true })
+    const built = await provider.buildExecCommand(command, {
+      id,
+      sandboxTmpDir,
+      useSandbox: sandboxTmpDir !== undefined,
+    })
+    cwdFiles.push(built.cwdFilePath)
+    return built
+  }
+
+  function written(path: string | undefined): string | null {
+    return path !== undefined && existsSync(path) ? readFileSync(path, 'utf8') : null
+  }
+
+  test('a piped command names the file beside its cwd file and writes [1, 0] for a red runner behind grep', async () => {
+    const id = `ps-red-${process.pid}`
+    const built = await build(RED_RUNNER_PIPE, id)
+    expect(built.pipeStatusFilePath).toBe(join(tmpdir(), `claude-${id}-ps`))
+    const run = spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+    expect({ status: run.status, stdout: run.stdout }).toEqual({ status: 0, stdout: '1 fail\n' })
+    expect(written(built.pipeStatusFilePath)).toBe('1 0')
+  })
+
+  test('sandboxed, the file is ps-<id> beside cwd-<id> in the sandbox tmp dir', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ps-sandbox-'))
+    try {
+      const built = await build(RED_RUNNER_PIPE, `sbx-${process.pid}`, dir)
+      expect(built.cwdFilePath).toBe(join(dir, `cwd-sbx-${process.pid}`))
+      expect(built.pipeStatusFilePath).toBe(join(dir, `ps-sbx-${process.pid}`))
+      spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+      expect(written(built.pipeStatusFilePath)).toBe('1 0')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a command without a pipe keeps the wrapper it had, and names no file', async () => {
+    const built = await build('echo hi', `ps-nopipe-${process.pid}`)
+    expect(built.pipeStatusFilePath).toBeUndefined()
+    expect(built.commandString).not.toContain('__cps')
+    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null && pwd -P >| ")
+  })
+
+  test('under CLAUDIN_SHELL_PREFIX, whose shell is unknown, a piped command keeps the wrapper it had', async () => {
+    process.env.CLAUDIN_SHELL_PREFIX = '/bin/bash -c'
+    const built = await build('echo a | cat', `ps-prefix-${process.pid}`)
+    expect(built.pipeStatusFilePath).toBeUndefined()
+    expect(built.commandString).not.toContain('__cps')
+    expect(built.commandString).toContain("eval 'echo a | cat' < /dev/null && pwd -P >| ")
   })
 })
 

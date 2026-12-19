@@ -10,6 +10,9 @@ export type ShellProvider = {
   /**
    * Build the full command string including all shell-specific setup.
    * For bash: source snapshot, session env, disable extglob, eval-wrap, pwd tracking.
+   *
+   * `pipeStatusFilePath`, set only when the command writes one: where the
+   * statuses of its last pipeline land (bashPipeCommand.ts `pipeStatusCapture`).
    */
   buildExecCommand(
     command: string,
@@ -18,7 +21,11 @@ export type ShellProvider = {
       sandboxTmpDir?: string
       useSandbox: boolean
     },
-  ): Promise<{ commandString: string; cwdFilePath: string }>
+  ): Promise<{
+    commandString: string
+    cwdFilePath: string
+    pipeStatusFilePath?: string
+  }>
 
   /**
    * Shell args for spawn (e.g., ['-c', '-l', cmd] for bash).

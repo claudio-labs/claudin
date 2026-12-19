@@ -35,7 +35,7 @@ import { creditShownFiles, fitWholeFiles, renderNotShownNote, type FittedRead } 
 import { bashToolHasPermission, commandHasAnyCd, matchWildcardPattern, permissionRuleExtractPrefix } from 'src/tools/BashTool/bashPermissions.js';
 import { isAutobackgroundingAllowed, isSearchOrReadBashCommand, isSilentBashCommand } from 'src/tools/BashTool/bashCommandClassification.js';
 import { inputSchema, isBashOutputFilterDisabled, outputSchema, safeAnnotateStderrWithSandboxFailures, type BashToolInput, type InputSchema, type Out, type OutputSchema } from 'src/tools/BashTool/bashSchemas.js';
-import { interpretCommandResult, isQueryAnswer } from 'src/tools/BashTool/commandSemantics.js';
+import { hiddenPipeExit, interpretCommandResult, isQueryAnswer } from 'src/tools/BashTool/commandSemantics.js';
 import { getDefaultTimeoutMs, getSimplePrompt } from 'src/tools/BashTool/prompt.js';
 import { checkReadOnlyConstraints } from 'src/tools/BashTool/readOnlyValidation.js';
 import { parseSedEditCommand } from 'src/tools/BashTool/sedEditParser.js';
@@ -314,11 +314,13 @@ export const BashTool = buildTool({
     let fitted: FittedRead | undefined;
     // The real non-zero exit whenever the verdict did not report it as an
     // error: the plan stripped a trailing `| tail -N` (the pipeline would have
-    // exited 0), or a command-semantics rule read it as an answer (`grep` no
-    // match, `find` partial). The model is told neither is an error, but a
-    // `then` check (editThen.ts) and agent/tools/responseChain.ts judge the
-    // real exit, so `bun test | tail` and `find -delete && echo cleaned` do
-    // not pass for green.
+    // exited 0), a command-semantics rule read it as an answer (`grep` no
+    // match, `find` partial), or an earlier command of the last pipeline
+    // failed behind the last one's status (`bun test | grep fail`). The model
+    // is told none is an error, but a `then` check (editThen.ts) and
+    // agent/tools/responseChain.ts judge the real exit, so `bun test | tail`,
+    // `bun test | grep fail` and `find -delete && echo cleaned` do not pass
+    // for green.
     let hiddenExit: Out['hiddenExit'];
     try {
       // Pre-exec filter plan: when a filter defines a rewrite (git log →
@@ -388,6 +390,12 @@ export const BashTool = buildTool({
       if (hiddenCode !== undefined) {
         // Judged on what ran: a stripped `grep x f | tail` exits with grep's code.
         hiddenExit = { code: hiddenCode, answer: isQueryAnswer(filterPlan.effectiveCommand, hiddenCode, rawStdout) };
+      }
+      // What the line's status lost, read from the shell's record of the
+      // pipeline that ran (Shell.ts `pipeStatus`); a failure wins over an answer.
+      const piped = interpretationResult.isError ? undefined : hiddenPipeExit(filterPlan.effectiveCommand, result.pipeStatus, rawStdout);
+      if (piped !== undefined && (hiddenExit === undefined || (hiddenExit.answer && !piped.answer))) {
+        hiddenExit = piped;
       }
       const isError = interpretationResult.isError || verdictCode !== 0;
       const fit = isError ? null : await fitOverBudgetRead(result, filterPlan, commandStartCwd);

@@ -3,7 +3,10 @@ import { access } from 'fs/promises'
 import { tmpdir as osTmpdir } from 'os'
 import { join as nativeJoin } from 'path'
 import { join as posixJoin } from 'path/posix'
-import { rearrangePipeCommand } from 'src/platform/bash/bashPipeCommand.js'
+import {
+  pipeStatusCapture,
+  rearrangePipeCommand,
+} from 'src/platform/bash/bashPipeCommand.js'
 import { createAndSaveSnapshot } from 'src/platform/bash/ShellSnapshot.js'
 import { formatShellPrefixCommand } from 'src/platform/bash/shellPrefix.js'
 import { quote } from 'src/platform/bash/shellQuote.js'
@@ -119,7 +122,11 @@ export async function createBashShellProvider(
         sandboxTmpDir?: string
         useSandbox: boolean
       },
-    ): Promise<{ commandString: string; cwdFilePath: string }> {
+    ): Promise<{
+      commandString: string
+      cwdFilePath: string
+      pipeStatusFilePath?: string
+    }> {
       let snapshotFilePath = await snapshotPromise
       // This access() check is NOT pure TOCTOU — it's the fallback decision
       // point for getSpawnArgs. When the snapshot disappears mid-session
@@ -157,6 +164,14 @@ export async function createBashShellProvider(
       const cwdFilePath = opts.useSandbox
         ? posixJoin(opts.sandboxTmpDir!, `cwd-${opts.id}`)
         : nativeJoin(tmpdir, `claude-${opts.id}-cwd`)
+      // The statuses of a piped command's last pipeline, beside the cwd file
+      // and split the same way (bashPipeCommand.ts `pipeStatusCapture`).
+      const shellPipeStatusFilePath = opts.useSandbox
+        ? posixJoin(opts.sandboxTmpDir!, `ps-${opts.id}`)
+        : posixJoin(shellTmpdir, `claude-${opts.id}-ps`)
+      const pipeStatusFilePath = opts.useSandbox
+        ? posixJoin(opts.sandboxTmpDir!, `ps-${opts.id}`)
+        : nativeJoin(tmpdir, `claude-${opts.id}-ps`)
 
       // Defensive rewrite: the model sometimes emits Windows CMD-style `2>nul`
       // redirects. In POSIX bash (including Git Bash on Windows), this creates a
@@ -164,7 +179,16 @@ export async function createBashShellProvider(
       // See anthropics/claude-code#4928.
       const normalizedCommand = rewriteWindowsNullRedirect(command)
       const addStdinRedirect = shouldAddStdinRedirect(normalizedCommand)
-      let quotedCommand = quoteShellCommand(normalizedCommand, addStdinRedirect)
+      // Not under CLAUDIN_SHELL_PREFIX: its shell is unknown (`${PIPESTATUS[*]}`
+      // is a bad substitution in sh) and may not share this tmp dir. Both
+      // decisions above and below read the command the model sent; only the
+      // text eval runs carries the capture.
+      const capture = process.env.CLAUDIN_SHELL_PREFIX
+        ? null
+        : pipeStatusCapture(normalizedCommand, shellPipeStatusFilePath)
+      const evalText =
+        capture === null ? normalizedCommand : normalizedCommand + capture
+      let quotedCommand = quoteShellCommand(evalText, addStdinRedirect)
 
       // Special handling for pipes: the redirect goes on eval itself
       // (`eval '<cmd>' < /dev/null`, bashPipeCommand.ts). As an eval argument,
@@ -174,7 +198,7 @@ export async function createBashShellProvider(
       // Applies to sandbox mode too: sandbox wraps the assembled commandString,
       // not the raw command (since PR #9189).
       if (normalizedCommand.includes('|') && addStdinRedirect) {
-        quotedCommand = rearrangePipeCommand(normalizedCommand)
+        quotedCommand = rearrangePipeCommand(evalText)
       }
 
       const commandParts: string[] = []
@@ -224,7 +248,9 @@ export async function createBashShellProvider(
         )
       }
 
-      return { commandString, cwdFilePath }
+      return capture === null
+        ? { commandString, cwdFilePath }
+        : { commandString, cwdFilePath, pipeStatusFilePath }
     },
 
     getSpawnArgs(commandString: string): string[] {
