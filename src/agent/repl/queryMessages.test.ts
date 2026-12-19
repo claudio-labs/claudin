@@ -61,7 +61,7 @@ function turnWithAttachments(resultContent: unknown, attachments: Message[]): Me
     }),
     createUserMessage({ content: [{ type: 'tool_result', tool_use_id: 'slack1', content: resultContent } as never] }),
     ...attachments,
-    createAssistantMessage({ content: [{ type: 'text', text: 'summary of the channel' }] }),
+    createAssistantMessage({ content: [{ type: 'text', text: 'summary of the channel' } as never] }),
   ]
 }
 
@@ -76,7 +76,7 @@ function clipThenNextTurn(history: Message[]): { clipTurn: string[]; nextTurn: s
   addClippedIds(['slack1'])
   repl = [...repl, createUserMessage({ content: 'first prompt after the idle gap' })]
   const clipTurn = wireMessages(repl, [])
-  repl = settleTurnMessages([...repl, createAssistantMessage({ content: [{ type: 'text', text: 'answer one' }] })], profile)
+  repl = settleTurnMessages([...repl, createAssistantMessage({ content: [{ type: 'text', text: 'answer one' } as never] })], profile)
 
   repl = [...repl, createUserMessage({ content: 'second prompt' })]
   return { clipTurn, nextTurn: wireMessages(repl, []) }
@@ -137,7 +137,7 @@ describe('settleTurnMessages: the neighbouring shapes', () => {
       }),
       createUserMessage({ content: [{ type: 'tool_result', tool_use_id: 'git1', content: 'abc123 a commit' } as never] }),
       taskStatus('bg1'),
-      createAssistantMessage({ content: [{ type: 'text', text: 'summary' }] }),
+      createAssistantMessage({ content: [{ type: 'text', text: 'summary' } as never] }),
     ]
     const run = clipThenNextTurn(history)
     expect(run.clipTurn[2]).toContain('[clipped:')
@@ -149,7 +149,7 @@ describe('settleTurnMessages: the neighbouring shapes', () => {
     let repl = settleTurnMessages(turnWithAttachments([{ type: 'text', text: BIG }], [taskStatus('bg1'), taskStatus('bg2')]), profile)
     repl = [...repl, createUserMessage({ content: 'first prompt' })]
     const first = wireMessages(repl, [])
-    repl = settleTurnMessages([...repl, createAssistantMessage({ content: [{ type: 'text', text: 'ok' }] })], profile)
+    repl = settleTurnMessages([...repl, createAssistantMessage({ content: [{ type: 'text', text: 'ok' } as never] })], profile)
     const second = wireMessages([...repl, createUserMessage({ content: 'second prompt' })], [])
     const found = findPrefixBreak([first, second])
     expect(found ? describePrefixBreak(found) : null).toBeNull()

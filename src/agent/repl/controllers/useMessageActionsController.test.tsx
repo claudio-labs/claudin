@@ -127,10 +127,10 @@ function conversation(): { messages: Message[]; prompt2: UserMessage; prompt3: U
   const messages: Message[] = [
     createUserMessage({ content: 'read the first file' }),
     ...exchange('r1'),
-    createAssistantMessage({ content: [{ type: 'text', text: 'read it' }] }),
+    createAssistantMessage({ content: [{ type: 'text', text: 'read it' } as never] }),
     prompt2,
     ...exchange('r2'),
-    createAssistantMessage({ content: [{ type: 'text', text: 'read that too' }] }),
+    createAssistantMessage({ content: [{ type: 'text', text: 'read that too' } as never] }),
     prompt3,
   ]
   return { messages, prompt2, prompt3 }
@@ -164,7 +164,7 @@ describe('useMessageActionsController — the rewind behind a restore', () => {
     h.appState = {
       ...h.appState,
       promptSuggestion: { text: 'stale', promptId: 'p1', shownAt: 5, acceptedAt: 6, generationRequestId: 'g1' },
-    } as AppState
+    } as unknown as AppState
     await mount(h)
     restore(h, prompt3)
 
@@ -273,7 +273,7 @@ describe('useMessageActionsController — the message-action caps', () => {
     const { messages, prompt3 } = conversation()
     const h = makeHarness(messages)
     const { messageActionCaps } = await mount(h)
-    await messageActionCaps.edit(prompt3)
+    await messageActionCaps.edit(prompt3 as never)
     expect(h.cancels).toBe(1)
     await new Promise(resolve => setImmediate(resolve))
     expect(h.messagesRef.current).toEqual(messages.slice(0, -1))
@@ -284,7 +284,7 @@ describe('useMessageActionsController — the message-action caps', () => {
     const { messages, prompt2 } = conversation()
     const h = makeHarness(messages)
     const { messageActionCaps } = await mount(h)
-    await messageActionCaps.edit(prompt2)
+    await messageActionCaps.edit(prompt2 as never)
     expect(h.cancels).toBe(0)
     expect(h.preselect).toEqual([prompt2])
     expect(h.selectorVisible).toEqual([true])
@@ -294,8 +294,8 @@ describe('useMessageActionsController — the message-action caps', () => {
     const { messages } = conversation()
     const h = makeHarness(messages)
     const { messageActionCaps } = await mount(h)
-    await messageActionCaps.edit(messages[2] as UserMessage)
-    await messageActionCaps.edit(createUserMessage({ content: 'not in the array' }))
+    await messageActionCaps.edit(messages[2] as never)
+    await messageActionCaps.edit(createUserMessage({ content: 'not in the array' }) as never)
     expect(h.cancels).toBe(0)
     expect(h.preselect).toEqual([])
   })
