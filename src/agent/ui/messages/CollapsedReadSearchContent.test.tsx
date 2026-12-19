@@ -287,6 +287,39 @@ function ops(counts: Partial<{ search: number; read: number; write: number }>) {
   return { search: 0, read: 0, write: 0, ...counts }
 }
 
+describe('CollapsedReadSearchContent — the running hint', () => {
+  test('a REPL call to a Grep with several queries is hinted by its first pattern', async () => {
+    const call = {
+      type: 'assistant',
+      uuid: 'repl-call',
+      message: { content: [{ type: 'tool_use', id: 'toolu_repl', name: 'REPL', input: {} }] },
+    }
+    const progress = {
+      data: {
+        type: 'repl_tool_call',
+        phase: 'start',
+        toolName: 'Grep',
+        toolInput: { queries: [{ pattern: 'alpha' }, { pattern: 'beta' }] },
+      },
+    }
+    const out = await renderToString(
+      <AppStateProvider>
+        <CollapsedReadSearchContent
+          message={{ ...EMPTY_GROUP, replCount: 1, messages: [call] } as unknown as CollapsedReadSearchGroup}
+          inProgressToolUseIDs={new Set(['toolu_repl'])}
+          shouldAnimate={false}
+          verbose={false}
+          tools={[] as unknown as Tools}
+          lookups={{ ...lookups, progressMessagesByToolUseID: new Map([['toolu_repl', [progress]]]) } as typeof lookups}
+          isActiveGroup
+        />
+      </AppStateProvider>,
+    ).then(stripAnsi)
+
+    expect(out).toContain('⎿ "alpha"')
+  })
+})
+
 describe('CollapsedReadSearchContent — recalled memories', () => {
   test('a recalled memory leaves the badge for its own Loaded line', async () => {
     const out = await render({ readCount: 3, memoryOps: { private: ops({ read: 1 }) } })

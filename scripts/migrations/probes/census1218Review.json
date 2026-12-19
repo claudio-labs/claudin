@@ -1,0 +1,187 @@
+{
+  "test": [
+    "src/tools/GrepTool/GrepTool.longLinePairing.test.ts",
+    "src/tools/GrepTool/GrepTool.queries.test.ts",
+    "src/memory/instructions/claudeMdDelta.test.ts",
+    "src/agent/planDossier.test.ts",
+    "src/tools/FileReadTool/batch.test.ts",
+    "src/tools/FileReadTool/autoOutlineOnElision.test.ts",
+    "src/agent/attachments/file-pipeline.test.ts",
+    "src/agent/messages/attachments.test.ts",
+    "src/agent/tools/unparsedToolInput.test.ts",
+    "src/providers/shims/claude/streaming.failures.cover.test.ts",
+    "src/agent/cache/midTurnPrefix.invariant.test.ts",
+    "src/agent/promptInputs.test.ts",
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
+    "src/platform/bridge/sessionRunner.test.ts",
+    "src/agent/repl/controllers/useMessageActionsController.test.tsx"
+  ],
+  "source": "src/tools/GrepTool/longLines.ts",
+  "probes": [
+    {
+      "name": "a long-line window is paired by file alone, not by its line",
+      "find": "    const keyOf = (file: string, line: number | null) => (lineNumbers ? `${file}\\u0000${line}` : file)",
+      "replace": "    const keyOf = (file: string, _line: number | null) => file",
+      "comment": "The review round of the 12-18 census fixes: what each fix and each new test guards."
+    },
+    {
+      "name": "placeholders before the offset are not counted",
+      "find": "    for (let i = 0; i < to; i++) {",
+      "replace": "    for (let i = from; i < to; i++) {"
+    },
+    {
+      "name": "-o: the whole line's length decides, not the match's",
+      "find": "        if (s.end - s.start <= LONG_LINE_BYTES) continue",
+      "replace": "        if (physical.end - physical.start <= LONG_LINE_BYTES) continue"
+    },
+    {
+      "name": "the 500-byte rule leaves the newline out",
+      "find": "    } else if (physical.end - physical.start > LONG_LINE_BYTES) {",
+      "replace": "    } else if (physical.contentEnd - physical.start > LONG_LINE_BYTES) {"
+    },
+    {
+      "name": "-U: every physical line takes the event's first line number",
+      "find": "      units.push({ line: first + k, shown: windowsAround(lineText, on) })",
+      "replace": "      units.push({ line: first, shown: windowsAround(lineText, on) })"
+    },
+    {
+      "name": "queries pass the budget",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "    if (sections.length > 0 && used + section.length + 2 > budget) break",
+      "replace": "    if (false) break"
+    },
+    {
+      "name": "a first query over the budget is not shown",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "    if (sections.length > 0 && used + section.length + 2 > budget) break",
+      "replace": "    if (used + section.length + 2 > budget) break"
+    },
+    {
+      "name": "the result sums each query's file count",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "      numFiles: filenames.size > 0 ? filenames.size : numFiles,",
+      "replace": "      numFiles: numFiles,"
+    },
+    {
+      "name": "hooks see several queries as one input",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "    return GREP_QUERIES ? grepHookUnits(input) : undefined",
+      "replace": "    return undefined"
+    },
+    {
+      "name": "a hook change one query cannot carry goes through",
+      "source": "src/tools/GrepTool/grepQueries.ts",
+      "find": "      if (first === undefined) return { input: merged }",
+      "replace": "      return { input: merged }"
+    },
+    {
+      "name": "a hook's new path for a query is dropped",
+      "source": "src/tools/GrepTool/grepQueries.ts",
+      "find": "            ...(path !== undefined && (original.path !== undefined || path !== input.path) && { path }),",
+      "replace": ""
+    },
+    {
+      "name": "a partial delta with no whole one left in the history",
+      "source": "src/memory/instructions/claudeMdDelta.ts",
+      "find": "    !wholeInHistory ||\n",
+      "replace": ""
+    },
+    {
+      "name": "a heading inside a fenced block splits the plan",
+      "source": "src/agent/planDossier.ts",
+      "find": "    const heading = fence === null && marker === undefined ? LEVEL2_HEADING_RE.exec(line)?.[1] : undefined",
+      "replace": "    const heading = LEVEL2_HEADING_RE.exec(line)?.[1]"
+    },
+    {
+      "name": "every query's dossier entry reads the whole result",
+      "source": "src/agent/planDossier.ts",
+      "find": "  if (!Array.isArray(toolUse.input?.['queries'])) {",
+      "replace": "  if (true) {"
+    },
+    {
+      "name": "an existing path ending in :N is read as a range",
+      "source": "src/tools/FileReadTool/readMulti.ts",
+      "find": "  if (!match || isLiteralFile(entry)) return { path: entry }",
+      "replace": "  if (!match) return { path: entry }"
+    },
+    {
+      "name": "the outline trigger reads the model's whole window",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "    return Math.max(0, getEffectiveContextWindowSize(model) - tokenCountWithEstimation(messages))",
+      "replace": "    return Math.max(0, Math.max(getEffectiveContextWindowSize(model), 1_000_000) - tokenCountWithEstimation(messages))"
+    },
+    {
+      "name": "an outline result keeps no snapshot",
+      "source": "src/tools/FileReadTool/resultContent.ts",
+      "find": "  if (data.type !== 'text' && data.type !== 'outline') return undefined",
+      "replace": "  if (data.type !== 'text') return undefined"
+    },
+    {
+      "name": "normalize drops the unparsed input text",
+      "source": "src/agent/messages/normalize.ts",
+      "find": "        return unparsed === undefined ? block : markUnparsedToolInput(block, unparsed)",
+      "replace": "        return block"
+    },
+    {
+      "name": "the detector never hears a fallback's answer",
+      "source": "src/providers/shims/claude/streaming.ts",
+      "find": "      // next render with the last answered one, so it hears this answer too.\n      if (feature(\"PROMPT_CACHE_BREAK_DETECTION\")) {",
+      "replace": "      // next render with the last answered one, so it hears this answer too.\n      if (false) {"
+    },
+    {
+      "name": "a fork after a mid-turn compaction gets the old prompt",
+      "source": "src/agent/query.ts",
+      "find": "            toolUseContext = { ...toolUseContext, renderedSystemPrompt: systemPrompt }",
+      "replace": "            toolUseContext = { ...toolUseContext }"
+    },
+    {
+      "name": "a failed render after a compaction fails the turn",
+      "source": "src/agent/query.ts",
+      "find": "        } catch (e) {\n          logError(e)\n        }\n      }\n    } else if (consecutiveFailures !== undefined) {",
+      "replace": "        } catch (e) {\n          throw e\n        }\n      }\n    } else if (consecutiveFailures !== undefined) {"
+    },
+    {
+      "name": "the SDK asks for the memory prompt without a custom prompt",
+      "source": "src/agent/promptInputs.ts",
+      "find": "  const memoryMechanicsPrompt = customSystemPrompt !== undefined ? await readers.memoryMechanicsPrompt() : null",
+      "replace": "  const memoryMechanicsPrompt = await readers.memoryMechanicsPrompt()"
+    },
+    {
+      "name": "the SDK puts the appended text before the memory prompt",
+      "source": "src/agent/promptInputs.ts",
+      "find": "      ...(memoryMechanicsPrompt ? [memoryMechanicsPrompt] : []),\n      ...(appendSystemPrompt ? [appendSystemPrompt] : []),",
+      "replace": "      ...(appendSystemPrompt ? [appendSystemPrompt] : []),\n      ...(memoryMechanicsPrompt ? [memoryMechanicsPrompt] : []),"
+    },
+    {
+      "name": "the REPL ignores a main-thread agent's prompt",
+      "source": "src/agent/promptInputs.ts",
+      "find": "      mainThreadAgentDefinition: sources.mainThreadAgentDefinition,",
+      "replace": "      mainThreadAgentDefinition: undefined,"
+    },
+    {
+      "name": "a collapsed group counts one search per Grep",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "        const count = Math.max(countToolUses(msg), patterns.length)",
+      "replace": "        const count = countToolUses(msg)"
+    },
+    {
+      "name": "the collapsed row shows no pattern for queries",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "        const pattern = input.pattern ?? input.queries?.[0]?.pattern;",
+      "replace": "        const pattern = input.pattern;"
+    },
+    {
+      "name": "the bridge names only the first query",
+      "source": "src/platform/bridge/sessionRunner.ts",
+      "find": "  const [first, ...rest] = patternsOf(input)\n  if (first === undefined) return undefined\n  return rest.length > 0 ? `${first} (+${rest.length} more)` : first",
+      "replace": "  const [first] = patternsOf(input)\n  return first"
+    },
+    {
+      "name": "a rewind prunes the clip registry without recording it",
+      "source": "src/agent/compact/microCompact.ts",
+      "find": "  pruneOrphanClippedIds(surviving)\n  saveClipState()",
+      "replace": "  pruneOrphanClippedIds(surviving)"
+    }
+  ]
+}

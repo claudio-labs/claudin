@@ -19,8 +19,20 @@
     },
     {
       "name": "a retry loop counts as a wait",
-      "find": "  return !(RETRY_LOOP_RE.test(command) && !CONDITION_LOOP_RE.test(command))",
+      "find": "  return !retry || breaksOnProbe(command)",
       "replace": "  return true",
+      "source": "scripts/bench/tokens/session-census.ts"
+    },
+    {
+      "name": "a retry loop that breaks on a probe is not a wait",
+      "find": "  return !retry || breaksOnProbe(command)",
+      "replace": "  return !retry",
+      "source": "scripts/bench/tokens/session-census.ts"
+    },
+    {
+      "name": "curl -sf is not a probe",
+      "find": "curl\\b[^;&|]*\\s(?:-\\w*f\\w*|--fail)\\b",
+      "replace": "curl\\b[^;&|]*\\s(?:--fail)\\b",
       "source": "scripts/bench/tokens/session-census.ts"
     },
     {

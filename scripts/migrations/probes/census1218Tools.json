@@ -21,8 +21,8 @@
     },
     {
       "name": "a query ignores its own path and glob",
-      "find": "    const one = queryInput(input, query)\n    const { data }",
-      "replace": "    const one = queryInput(input, { pattern: query.pattern })\n    const { data }"
+      "find": "    const one = queryInput(input, queries[next]!)",
+      "replace": "    const one = queryInput(input, { pattern: queries[next]!.pattern })"
     },
     {
       "name": "pattern and queries together pass validation",
@@ -71,7 +71,7 @@
     },
     {
       "name": "an input that is not JSON runs as {}",
-      "find": "  const unparsed = takeUnparsedToolInput(toolUseID)",
+      "find": "  const unparsed = unparsedToolInputOf(assistantMessage, toolUseID)",
       "replace": "  const unparsed = undefined as string | undefined",
       "source": "src/agent/tools/toolCallPrep.ts"
     },

@@ -472,5 +472,8 @@ describe('the break detector hears a fallback’s answer (text)', () => {
     const fallback = src.slice(src.indexOf('if (fallbackMessage) {'), src.indexOf('// Precompute log scalars'))
     expect(fallback).toContain('void checkResponseForCacheBreak(')
     expect(fallback).toContain('usage.cache_read_input_tokens')
+    // Under the detector's own flag, as every other call site: a call no
+    // build ever reaches would still read as present above.
+    expect(fallback).toMatch(/if \(feature\("PROMPT_CACHE_BREAK_DETECTION"\)\) \{\s*void checkResponseForCacheBreak\(/)
   })
 })

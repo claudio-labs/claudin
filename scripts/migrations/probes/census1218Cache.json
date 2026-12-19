@@ -75,8 +75,8 @@
     },
     {
       "name": "a file restored as an outline renders nothing",
-      "find": "      // Any other Read result, rendered as Read renders it.",
-      "replace": "      return []\n      // Any other Read result, rendered as Read renders it.",
+      "find": "        case 'outline':\n",
+      "replace": "        case 'outline':\n          return []\n",
       "source": "src/agent/messages/attachments.ts"
     }
   ]

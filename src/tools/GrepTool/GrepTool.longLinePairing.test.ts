@@ -17,6 +17,7 @@ import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import 'src/tools/GlobTool/GlobTool.js'
 import { GrepTool } from 'src/tools/GrepTool/GrepTool.js'
+import { expandOmittedLongMatches, OMITTED_LONG_MATCH } from 'src/tools/GrepTool/longLines.js'
 
 let root = ''
 const globals = globalThis as unknown as { MACRO?: { VERSION: string } }
@@ -34,6 +35,8 @@ beforeAll(() => {
   writeFileSync(join(root, 'edge.txt'), `${EXACT_500}\n${LINE_TWO.replace('NEEDLE_TWO', 'NEEDLE_500')}\n`)
   // -o: line 1 is long but its match is short (printed); line 2's match itself is long (omitted).
   writeFileSync(join(root, 'only.txt'), `${'a'.repeat(600)}NEEDLE_O${'b'.repeat(10)}\n${'c'.repeat(10)}NEEDLE_O${'Z'.repeat(600)}\n`)
+  // -o: a short match (printed), then a long one (omitted), on the same line.
+  writeFileSync(join(root, 'only-both.txt'), `NEEDLE_O${'q'.repeat(20)}NEEDLE_O${'Z'.repeat(600)}\n`)
   // -U: the match on lines 1-2 is 608 bytes in all, neither line long; line 3 is long.
   writeFileSync(join(root, 'multi.txt'), `${'x'.repeat(300)}FOO\nBAR${'y'.repeat(300)}\n${'z'.repeat(600)}FOO\nBAR\n`)
   // A short match, then a long one, in one file.
@@ -79,17 +82,23 @@ describe('Grep — a window goes to the line it came from', () => {
     expect(line2).toContain('NEEDLE_TWO')
   })
 
-  test('a line ripgrep omits at 500 bytes plus its newline does not shift the windows', async () => {
+  test('a line ripgrep omits at 500 bytes plus its newline shows its own window, not the next line’s', async () => {
     const text = await grepText({ pattern: 'NEEDLE_500', path: join(root, 'edge.txt') })
     const line1 = text.split('\n').find(l => l.startsWith('1:')) ?? ''
     // Line 1 holds only e's; line 2 holds c's and d's. Line 1 must never show line 2's text.
     expect(line1).not.toContain('ccc')
+    expect(line1).toContain(`eeeNEEDLE_500`)
   })
 
   test('-o: an omitted long match shows itself, not another line', async () => {
     const text = await grepText({ pattern: 'NEEDLE_OZ*', path: join(root, 'only.txt'), '-o': true })
     const line2 = text.split('\n').find(l => l.startsWith('2:')) ?? ''
     expect(line2).not.toContain('aaa')
+  })
+
+  test('-o: a short match printed before a long one on its line does not take the long one’s window', async () => {
+    const text = await grepText({ pattern: 'NEEDLE_OZ*', path: join(root, 'only-both.txt'), '-o': true })
+    expect(text.split('\n')).toEqual(['1:NEEDLE_O', `1:NEEDLE_O${'Z'.repeat(142)}…${'Z'.repeat(150)}`])
   })
 
   test('-U: a match across short lines does not take the long line’s window', async () => {
@@ -108,5 +117,23 @@ describe('Grep — a window goes to the line it came from', () => {
     const text = await grepText({ pattern: 'NEEDLE_(ONE|TWO)', path: join(root, 'two.txt'), offset: 1, '-n': false })
     expect(text).toContain('NEEDLE_TWO')
     expect(text).not.toContain('NEEDLE_ONE')
+  })
+
+  test('a placeholder takes only its own line’s window, though the second run finds another long line', async () => {
+    // The file changed between the two runs: line 1 grew past the cap after
+    // the search printed it. Paired by order within the file, line 2's
+    // placeholder would show line 1.
+    const [line] = await expandOmittedLongMatches([`2:${OMITTED_LONG_MATCH}`], {
+      shown: [0, 1],
+      onlyMatching: false,
+      lineNumbers: true,
+      args: [],
+      pattern: 'NEEDLE_(ONE|TWO)',
+      target: join(root, 'two.txt'),
+      signal: new AbortController().signal,
+      cwd: root,
+    })
+    expect(line).toContain('NEEDLE_TWO')
+    expect(line).not.toContain('NEEDLE_ONE')
   })
 })
