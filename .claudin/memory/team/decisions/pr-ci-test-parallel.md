@@ -1,6 +1,6 @@
 ---
 name: pr-ci-test-parallel
-description: PR CI runs test:parallel (#411): tests job 14-17 min → ~6.5 min; release stays serial
+description: PR CI runs test:parallel (#411), 14-17 → ~6.5 min; release stays serial — it caught a leak 12-18
 type: project
 scope: ci/tests
 impact: structural
@@ -22,6 +22,8 @@ impact: structural
 - A test that ran 3–5 s in CI on bun's 5 s default is the next flake. The #411 sweep mined four CI logs for those tests and gave the four left on the default their own timeout.
 - Adding a test file reshuffles the split, so a latent cross-file leak can surface on an unrelated PR. The worker's slice reproduces it. The isolation model is described under "Parallel runs" in `.claudin/rules/testing.md`.
 - Before blaming the parallel runner, remember that the serial run has the same shared-process state. The parallel runner only changes each file's neighbours and adds load.
+
+**Re-asked 2026-12-18, kept serial.** The user asked to move the release to `test:parallel`, thinking it had been left behind. The reason it stays serial is in `scripts/verify/test-parallel.ts:17-19`. Only the serial run puts every file in one process, so it alone catches a leak between files the split puts in different workers. That day it did: release run 50273962335 on `49f2ebba` failed 8 tests that PR Checks passed on the same SHA. `resetGlobalConfigForTests` had left activeProvider's Antigravity profile cached. After the explanation the user chose fixing the leak (branch `fix/active-provider-cache-leak`) over switching. A serial `bun test` on push to main, which would catch such a leak at merge time, was offered and not taken up. A release that goes red while PR Checks stays green on the same SHA is a cross-worker leak first; [[full-suite-in-ci-portability]] has the triage.
 
 **Rejected:** a process per test file (full isolation) was raised and not pursued. It is unmeasured, but the per-file startup over ~1625 files would likely eat most of the speed-up. A blanket `--timeout` bump for the workers was not chosen; slow tests get explicit per-test timeouts, following the repo convention.
 
