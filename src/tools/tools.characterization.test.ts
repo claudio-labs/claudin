@@ -113,7 +113,19 @@ describe('tool registry — characterization', () => {
     // model reads a field it may omit as one it must always send. Claude Code
     // 2.1.332 dropped ToolSearch's `max_results` from `required` for this.
     // `.default(x).optional()` keeps the `default` and leaves `required` alone.
-    const offenders = getAllBaseTools().flatMap(tool => {
+    // With CLAUDIN_CHECK_TOOLS on, so the parked RunTests, Typecheck and Build
+    // stay checked while they ship off.
+    const saved = process.env.CLAUDIN_CHECK_TOOLS
+    process.env.CLAUDIN_CHECK_TOOLS = '1'
+    let tools: ReturnType<typeof getAllBaseTools>
+    try {
+      tools = getAllBaseTools()
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDIN_CHECK_TOOLS
+      else process.env.CLAUDIN_CHECK_TOOLS = saved
+    }
+    expect(tools.map(t => t.name)).toContain('Typecheck')
+    const offenders = tools.flatMap(tool => {
       const schema = (tool.inputJSONSchema ??
         zodToJsonSchema(tool.inputSchema)) as {
         properties?: Record<string, Record<string, unknown>>

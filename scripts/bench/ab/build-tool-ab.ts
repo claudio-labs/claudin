@@ -12,7 +12,8 @@
  *  - ONE run per arm, 15 steps. A single run is noisy; the reporting leans on
  *    the large deltas and prints the raw numbers rather than hiding the noise
  *    behind a median of runs that were never made. Use --reps for more.
- *  - TWO arms on ONE build, flipping a killswitch. `before` sets
+ *  - TWO arms on ONE build, flipping a killswitch. Both set
+ *    CLAUDIN_CHECK_TOOLS=1 (the check tools ship off); `before` also sets
  *    CLAUDIN_DISABLE_BUILD_TOOL=1, which drops the tool from the toolset — so
  *    the comparison also prices its description, paid on every request, and
  *    (because the Bash redirect is gated on the tool being present) turns the
@@ -525,11 +526,11 @@ function main(): void {
   for (let rep = 0; rep < args.reps; rep++) {
     if (args.only !== 'after') {
       console.log(`running arm: before (CLAUDIN_DISABLE_BUILD_TOOL=1) rep ${rep + 1}/${args.reps} …`)
-      before.push(runArm('before', { CLAUDIN_DISABLE_BUILD_TOOL: '1' }, args))
+      before.push(runArm('before', { CLAUDIN_CHECK_TOOLS: '1', CLAUDIN_DISABLE_BUILD_TOOL: '1' }, args))
     }
     if (args.only !== 'before') {
       console.log(`running arm: after (tool on) rep ${rep + 1}/${args.reps} …`)
-      after.push(runArm('after', {}, args))
+      after.push(runArm('after', { CLAUDIN_CHECK_TOOLS: '1' }, args))
     }
   }
 

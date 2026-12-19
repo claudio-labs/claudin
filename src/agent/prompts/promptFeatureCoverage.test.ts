@@ -67,8 +67,22 @@ function enterState(s: { family: ModelFamily | null }): void {
   _setToolPromptFamilyForTesting(s.family)
 }
 
+/**
+ * RunTests, Typecheck and Build ship off (`src/tools/optionalToolsEnabled.ts`),
+ * so their own capabilities, and the Bash bullets that point at them, are
+ * checked with `CLAUDIN_CHECK_TOOLS=1`: the arm a later census may turn on.
+ */
+const CHECK_TOOLS: ReadonlySet<string> = new Set(['RunTests', 'Typecheck', 'Build'])
+const savedCheckTools = process.env.CLAUDIN_CHECK_TOOLS
+
+function enableCheckTools(): void {
+  process.env.CLAUDIN_CHECK_TOOLS = '1'
+}
+
 function resetState(): void {
   _setToolPromptFamilyForTesting(null)
+  if (savedCheckTools === undefined) delete process.env.CLAUDIN_CHECK_TOOLS
+  else process.env.CLAUDIN_CHECK_TOOLS = savedCheckTools
 }
 
 function systemPromptOf(file: string): string | null {
@@ -177,7 +191,7 @@ const TOOL_MARKERS: Record<string, readonly (string | RegExp)[]> = {
     'Batch related edits into ONE call',
   ],
   Agent: ['subagent_type', /fork/i, 'readOnly', 'isolation', 'worktree', 'SendMessage', 'Code'],
-  Bash: ['timeout', /absolute path/i, 'RunTests', 'Typecheck', 'Build', 'Git', 'Read', 'Grep', 'Glob'],
+  Bash: ['timeout', /absolute path/i, 'Git', 'Read', 'Grep', 'Glob'],
   Edit: ['old_string', 'new_string', 'replace_all'],
   Write: ['file_path', 'content'],
   Git: ['commands', 'cwd'],
@@ -276,6 +290,7 @@ describe('prompt feature coverage', () => {
     for (const [name, markers] of Object.entries(TOOL_MARKERS)) {
       test(`${state}: ${name} still names every capability`, async () => {
         enterState(s)
+        if (CHECK_TOOLS.has(name)) enableCheckTools()
         const tool = getAllBaseTools().find(t => t.name === name)
         expect(tool ? name : `${name} missing from getAllBaseTools()`).toBe(name)
         const text = await toolTextIn(tool!, lean)
@@ -283,6 +298,14 @@ describe('prompt feature coverage', () => {
         expect(missing.map(String)).toEqual([])
       })
     }
+
+    test(`${state}: with CLAUDIN_CHECK_TOOLS=1 Bash still points at RunTests, Typecheck and Build`, async () => {
+      enterState(s)
+      enableCheckTools()
+      const bash = getAllBaseTools().find(t => t.name === 'Bash')!
+      const text = await toolTextIn(bash, lean)
+      expect([...CHECK_TOOLS].filter(name => !text.includes(name))).toEqual([])
+    })
 
     test(`${state}: every capability is named somewhere the model reads`, async () => {
       enterState(s)
@@ -364,6 +387,7 @@ describe('prompt feature coverage — v2 tools and reminders', () => {
     'ReportFindings',
   ]) {
     test(`v2: the ${name} description is at most two thirds of what another family receives`, async () => {
+      if (CHECK_TOOLS.has(name)) enableCheckTools()
       const tool = getAllBaseTools().find(t => t.name === name)!
       _setToolPromptFamilyForTesting('default')
       const before = (await tool.prompt(TOOL_OPTIONS)).length

@@ -1,7 +1,7 @@
 ---
 name: pre-pr
 description: Run before opening or updating a PR — the pre-PR gate (build, smoke, typecheck, focused tests, test floor, dead code, rules, PR title).
-allowed-tools: Bash, Typecheck, RunTests
+allowed-tools: Bash
 argument-hint: "[path/to/changed.test.ts ...]"
 arguments: testPaths
 ---
@@ -27,20 +27,14 @@ checks after the build don't depend on each other:
 1. **Build + smoke** — `bun run smoke`. It runs `bun run build` first and then
    the `--version` sanity check, so it is the build step as well; running
    `bun run build` before it would build twice.
-2. **Typecheck** — call the **Typecheck** tool with no arguments. It runs the
-   project's checker and reports only the diagnostics missing from the recorded
-   baseline, so the pass condition is simply **zero new**. Do not count absolute
-   errors and do not compare against a remembered number: this repo carries
-   thousands of pre-existing `tsc` errors and that total drifts.
-   - `⚠ … provenance unknown` means no baseline exists for the current commit
-     and none could be reconstructed — uncommon, since a dirty tree with no
-     baseline re-checks HEAD in a temporary worktree. That is not a failure by
-     itself: read the listed diagnostics and judge whether any belong to this
-     change.
-3. **Focused tests** — call the **RunTests** tool for the changed code. If
-   `$ARGUMENTS` names test files, pass them as `path`. Otherwise infer the
-   colocated `*.test.ts` next to the files in `git diff --name-only` and run
-   those.
+2. **Typecheck** — `bun run typecheck`. The pass condition is **zero errors**:
+   the backlog is zero (`typecheck-baseline.json` is `count: 0`), so every
+   error belongs to the branch, and CI's `typecheck:ci` ratchet fails on it.
+3. **Focused tests** — `bun test <files>` for the changed code. If
+   `$ARGUMENTS` names test files, pass those. Otherwise infer the colocated
+   `*.test.ts` next to the files in `git diff --name-only` and run those. Run
+   it without a pipe so its exit status is the verdict, and read the tail: an
+   exit of 1 with `0 fail` is a file that could not load (`testing.md`).
 4. **Test floor** — `bun run test:floor`. A ratchet, not a target: it fails if
    the test-to-source LOC ratio drops more than 0.5pp below the recorded floor,
    or if one of the invariant suites `REQUIRED_SUITES` names in

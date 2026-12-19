@@ -57,7 +57,9 @@ describe('Bash input schema — the texts that ship', () => {
     test(`${family}: the description and the schema still name every capability`, () => {
       _setToolPromptFamilyForTesting(family)
       const text = `${getSimplePrompt()}\n${JSON.stringify(schema)}`
-      const markers = ['timeout', /absolute path/i, 'RunTests', 'Typecheck', 'Build', 'Git', 'Read', 'Grep', 'Glob']
+      // RunTests, Typecheck and Build ship off, so the text names them only
+      // under CLAUDIN_CHECK_TOOLS=1 (pinned in src/tools/tools.checkTools.test.ts).
+      const markers = ['timeout', /absolute path/i, 'Git', 'Read', 'Grep', 'Glob']
       const missing = markers.filter(m => (typeof m === 'string' ? !text.includes(m) : !m.test(text)))
       expect(missing.map(String)).toEqual([])
     })

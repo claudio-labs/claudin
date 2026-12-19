@@ -58,3 +58,32 @@ describe('every tool describes itself the same way in every mode', () => {
     })
   }
 })
+
+// RunTests, Typecheck and Build ship off (CLAUDIN_CHECK_TOOLS); while they are
+// parked for the next census to decide on, the pool with them on stays checked.
+describe('the check tools, with CLAUDIN_CHECK_TOOLS on', () => {
+  const saved = process.env.CLAUDIN_CHECK_TOOLS
+  process.env.CLAUDIN_CHECK_TOOLS = '1'
+  let pool: Tool[]
+  try {
+    pool = assembleToolPool(contextIn('default'), [])
+  } finally {
+    if (saved === undefined) delete process.env.CLAUDIN_CHECK_TOOLS
+    else process.env.CLAUDIN_CHECK_TOOLS = saved
+  }
+  const checkTools = pool.filter(tool => ['RunTests', 'Typecheck', 'Build'].includes(tool.name))
+  test('all three are in that pool', () => {
+    expect(checkTools.map(tool => tool.name).sort()).toEqual(['Build', 'RunTests', 'Typecheck'])
+  })
+  for (const tool of checkTools) {
+    test(tool.name, async () => {
+      const first = await description(tool, MODES[0]!, pool)
+      for (const mode of MODES.slice(1)) {
+        expect({ mode, description: await description(tool, mode, pool) }).toEqual({
+          mode,
+          description: first,
+        })
+      }
+    })
+  }
+})

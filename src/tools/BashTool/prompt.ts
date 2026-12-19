@@ -30,6 +30,12 @@ import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { RUN_TESTS_TOOL_NAME } from 'src/tools/RunTestsTool/prompt.js'
 import { TYPECHECK_TOOL_NAME } from 'src/tools/TypecheckTool/prompt.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
+// Not tools.ts: the registry requires this module's tool, a TDZ cycle.
+import {
+  isBuildToolEnabled,
+  isCheckToolsEnabled,
+  isGitToolEnabled,
+} from 'src/tools/optionalToolsEnabled.js'
 
 // Both PR sections end with it: GitHub notifies whoever an @name points at.
 const GITHUB_MENTIONS =
@@ -296,6 +302,9 @@ export function getSimplePrompt(leanOverride?: boolean): string {
   // Ant-native builds alias find/grep to embedded bfs/ugrep in Claude's shell,
   // so we don't steer away from them (and Glob/Grep tools are removed).
   const embedded = hasEmbeddedSearchTools()
+  // A tool the registry left out is never named (optionalToolsEnabled.ts).
+  const checkTools = isCheckToolsEnabled()
+  const gitTool = isGitToolEnabled()
 
   const toolPreferenceItems = [
     ...(embedded
@@ -308,10 +317,10 @@ export function getSimplePrompt(leanOverride?: boolean): string {
     `Edit files: Use ${FILE_EDIT_TOOL_NAME} (NOT sed/awk)`,
     `Write files: Use ${FILE_WRITE_TOOL_NAME} (NOT echo >/cat <<EOF)`,
     `Move or rename files and code: Use ${REFACTOR_TOOL_NAME} (NOT mv/git mv + fixing imports)`,
-    `Run tests: Use ${RUN_TESTS_TOOL_NAME} (NOT npm test/pytest/go test)`,
-    `Build the project: Use ${BUILD_TOOL_NAME} (NOT make/cargo build/gradle)`,
-    `Type-check: Use ${TYPECHECK_TOOL_NAME} (NOT tsc --noEmit/cargo check/mypy)`,
-    `git and gh: Use ${GIT_TOOL_NAME}, several commands per call (NOT one shell call each)`,
+    ...(checkTools ? [`Run tests: Use ${RUN_TESTS_TOOL_NAME} (NOT npm test/pytest/go test)`] : []),
+    ...(isBuildToolEnabled() ? [`Build the project: Use ${BUILD_TOOL_NAME} (NOT make/cargo build/gradle)`] : []),
+    ...(checkTools ? [`Type-check: Use ${TYPECHECK_TOOL_NAME} (NOT tsc --noEmit/cargo check/mypy)`] : []),
+    ...(gitTool ? [`git and gh: Use ${GIT_TOOL_NAME}, several commands per call (NOT one shell call each)`] : []),
     'Communication: Output text directly (NOT echo/printf)',
   ]
 
@@ -327,7 +336,7 @@ export function getSimplePrompt(leanOverride?: boolean): string {
     ...(lean
       ? []
       : [
-          `If the commands are independent and can run in parallel, make multiple ${BASH_TOOL_NAME} tool calls in a single message. Example: if you need to run "ls dist" and "cat package.json", send a single message with two ${BASH_TOOL_NAME} tool calls in parallel. (For a burst of git/gh commands, use one ${GIT_TOOL_NAME} call carrying the whole list instead.)`,
+          `If the commands are independent and can run in parallel, make multiple ${BASH_TOOL_NAME} tool calls in a single message. Example: if you need to run "ls dist" and "cat package.json", send a single message with two ${BASH_TOOL_NAME} tool calls in parallel.${gitTool ? ` (For a burst of git/gh commands, use one ${GIT_TOOL_NAME} call carrying the whole list instead.)` : ''}`,
         ]),
     `If the commands depend on each other and must run sequentially, use a single ${BASH_TOOL_NAME} call with '&&' to chain them together.`,
     "Use ';' only when you need to run commands sequentially but don't care if earlier commands fail.",
@@ -416,8 +425,22 @@ export function getSimplePrompt(leanOverride?: boolean): string {
  */
 function getCompactPrompt(): string {
   const backgroundNote = getBackgroundUsageNote()
+  // A tool the registry left out is never named (optionalToolsEnabled.ts).
+  const checkTools = isCheckToolsEnabled()
+  const dedicated = [
+    `${GLOB_TOOL_NAME} (not find/ls)`,
+    `${GREP_TOOL_NAME} (not grep/rg)`,
+    `${FILE_READ_TOOL_NAME} (not cat/head/tail)`,
+    `${FILE_EDIT_TOOL_NAME} (not sed/awk)`,
+    `${FILE_WRITE_TOOL_NAME} (not echo >/heredocs)`,
+    `${REFACTOR_TOOL_NAME} (not mv/git mv and then fixing imports)`,
+    ...(checkTools ? [`${RUN_TESTS_TOOL_NAME} (not npm test/pytest/go test)`] : []),
+    ...(isBuildToolEnabled() ? [`${BUILD_TOOL_NAME} (not make/cargo build/gradle)`] : []),
+    ...(checkTools ? [`${TYPECHECK_TOOL_NAME} (not tsc --noEmit/mypy)`] : []),
+    ...(isGitToolEnabled() ? [`${GIT_TOOL_NAME} for git and gh, several commands per call`] : []),
+  ]
   const items = [
-    `Use the dedicated tools instead of their shell forms: ${GLOB_TOOL_NAME} (not find/ls), ${GREP_TOOL_NAME} (not grep/rg), ${FILE_READ_TOOL_NAME} (not cat/head/tail), ${FILE_EDIT_TOOL_NAME} (not sed/awk), ${FILE_WRITE_TOOL_NAME} (not echo >/heredocs), ${REFACTOR_TOOL_NAME} (not mv/git mv and then fixing imports), ${RUN_TESTS_TOOL_NAME} (not npm test/pytest/go test), ${BUILD_TOOL_NAME} (not make/cargo build/gradle), ${TYPECHECK_TOOL_NAME} (not tsc --noEmit/mypy), and ${GIT_TOOL_NAME} for git and gh, several commands per call. Write text directly rather than through echo.`,
+    `Use the dedicated tools instead of their shell forms: ${dedicated.slice(0, -1).join(', ')}, and ${dedicated.at(-1)}. Write text directly rather than through echo.`,
     'Keep the working directory: use absolute paths instead of `cd` — a `cd` elsewhere is checked as its own subcommand and can turn a compound command into a permission prompt. Use `cd` when the user asks.',
     `timeout is in milliseconds, up to ${getMaxTimeoutMs()} (${getMaxTimeoutMs() / 60000} minutes); the default is ${getDefaultTimeoutMs()} (${getDefaultTimeoutMs() / 60000} minutes).`,
     ...(backgroundNote !== null ? [backgroundNote] : []),
