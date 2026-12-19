@@ -1,6 +1,6 @@
 import { join, normalize, sep } from 'path'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
-import { getScratchpadDir, isScratchpadEnabled } from 'src/agent/scratchpad.js'
+import { isInScratchpad } from 'src/agent/scratchpad.js'
 import { getToolResultsDir } from 'src/agent/tools/toolResultStorage.js'
 import { memoryScopeForPermission } from 'src/memory/memdir/memoryDirs.js'
 import { hasMemoryPathOverride } from 'src/memory/memdir/paths.js'
@@ -178,23 +178,6 @@ function isProjectDirPath(absolutePath: string): boolean {
   )
 }
 
-// Check if file is within the scratchpad directory
-function isScratchpadPath(absolutePath: string): boolean {
-  if (!isScratchpadEnabled()) {
-    return false
-  }
-  const scratchpadDir = getScratchpadDir()
-  // SECURITY: Normalize the path to resolve .. segments before checking
-  // This prevents path traversal bypasses like:
-  //   echo "malicious" > /tmp/claude-0/proj/session/scratchpad/../../../etc/passwd
-  // Without normalization, the path would pass the startsWith check but write to /etc/passwd
-  const normalizedPath = normalize(absolutePath)
-  return (
-    normalizedPath === scratchpadDir ||
-    normalizedPath.startsWith(scratchpadDir + sep)
-  )
-}
-
 /**
  * Check if a path is an internal path that can be edited without permission.
  * Returns a PermissionResult - either 'allow' if matched, or 'passthrough' to continue checking.
@@ -220,7 +203,7 @@ export function checkEditableInternalPath(
   }
 
   // Scratchpad directory for current session
-  if (isScratchpadPath(normalizedPath)) {
+  if (isInScratchpad(normalizedPath)) {
     return {
       behavior: 'allow',
       updatedInput: input,
@@ -362,7 +345,7 @@ export function checkReadableInternalPath(
   }
 
   // Scratchpad directory for current session
-  if (isScratchpadPath(normalizedPath)) {
+  if (isInScratchpad(normalizedPath)) {
     return {
       behavior: 'allow',
       updatedInput: input,

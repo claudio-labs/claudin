@@ -6,7 +6,7 @@
  * controller), and the fourth only creates the directory at boot. Permission
  * checking consumes the path to allowlist writes into it; it does not own it.
  */
-import { join } from 'path'
+import { join, normalize, sep } from 'path'
 
 import { getSessionId, onSessionSwitch } from 'src/platform/bootstrap/state.js'
 import { getProjectTempDir } from 'src/platform/tmpdir.js'
@@ -36,6 +36,28 @@ export function isScratchpadEnabled(): boolean {
  */
 export function getScratchpadDir(): string {
   return join(getProjectTempDir(), getSessionId(), 'scratchpad')
+}
+
+/**
+ * Whether `absolutePath` is the current session's scratchpad or under it —
+ * false with the killswitch set. Permission checking allowlists reads and
+ * writes there (internalPaths.ts); Write lets a never-read file there be
+ * overwritten (FileWriteTool.ts).
+ */
+export function isInScratchpad(absolutePath: string): boolean {
+  if (!isScratchpadEnabled()) {
+    return false
+  }
+  const scratchpadDir = getScratchpadDir()
+  // SECURITY: Normalize the path to resolve .. segments before checking
+  // This prevents path traversal bypasses like:
+  //   echo "malicious" > /tmp/claude-0/proj/session/scratchpad/../../../etc/passwd
+  // Without normalization, the path would pass the startsWith check but write to /etc/passwd
+  const normalizedPath = normalize(absolutePath)
+  return (
+    normalizedPath === scratchpadDir ||
+    normalizedPath.startsWith(scratchpadDir + sep)
+  )
 }
 
 /**
