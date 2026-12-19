@@ -221,3 +221,65 @@ describe('normalizeAttachmentForAPI', () => {
     })
   })
 })
+
+describe('normalizeAttachmentForAPI — a file restored after a compaction', () => {
+  const FILE = '/repo/src/quote.ts'
+  const texts = (out: ReturnType<typeof normalizeAttachmentForAPI>): string[] =>
+    out.map(m => (typeof m.message.content === 'string' ? m.message.content : JSON.stringify(m.message.content)))
+  const READ_CALL = `Called the Read tool with the following input: {"file_path":"${FILE}"}`
+
+  test('text: the Read call, then the block as it rendered when the file was read', () => {
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: { type: 'text', file: { filePath: FILE, content: 'changed since', numLines: 1, startLine: 1, totalLines: 1 } },
+      rendered: '1\texport function quote() {}',
+    } as any)
+    expect(texts(out)).toEqual([
+      `<system-reminder>\n${READ_CALL}\n</system-reminder>`,
+      '<system-reminder>\nResult of calling the Read tool:\n1\texport function quote() {}\n</system-reminder>',
+    ])
+    expect(out.every(m => m.isMeta)).toBe(true)
+  })
+
+  test('text with no snapshot renders the result again, and a truncated one says so', () => {
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: { type: 'text', file: { filePath: FILE, content: 'export function quote() {}', numLines: 1, startLine: 1, totalLines: 1 } },
+      truncated: true,
+    } as any)
+    const [call, result, note] = texts(out)
+    expect(call).toContain(READ_CALL)
+    expect(result).toContain('Result of calling the Read tool:\n')
+    expect(result).toContain('export function quote() {}')
+    expect(note).toContain(`The file ${FILE} was too large and has been truncated to the first`)
+  })
+
+  test('image: the Read call, then the image block as a meta message', () => {
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: { type: 'image', file: { base64: 'AAAA', type: 'image/png', originalSize: 3 } },
+    } as any)
+    expect(out).toHaveLength(2)
+    expect(texts(out)[0]).toContain(READ_CALL)
+    expect(out[1]!.isMeta).toBe(true)
+    expect(JSON.stringify(out[1]!.message.content)).toContain('"type":"image"')
+  })
+
+  test('notebook and pdf: the Read call, then the result', () => {
+    for (const content of [
+      { type: 'notebook', file: { filePath: FILE, cells: [] } },
+      { type: 'pdf', file: { filePath: FILE, base64: 'JVBERi0=', originalSize: 5 } },
+    ]) {
+      const out = normalizeAttachmentForAPI({ type: 'file', filename: FILE, displayPath: 'src/quote.ts', content } as any)
+      expect(out).toHaveLength(2)
+      expect(texts(out)[0]).toContain(READ_CALL)
+      expect(out[1]!.isMeta).toBe(true)
+    }
+  })
+})
