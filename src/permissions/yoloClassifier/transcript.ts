@@ -150,7 +150,14 @@ type TranscriptBlock =
    * command's exit), whose text is command output.
    */
   | { type: 'text'; text: string; agent?: string; task?: true }
-  | { type: 'tool_use'; name: string; input: unknown }
+  /**
+   * `hookRewrite` only ever rides the action (`formatActionForClassifier`),
+   * never a history entry: `input` is then a PreToolUse hook's rewrite of
+   * what the agent sent.
+   */
+  | { type: 'tool_use'; name: string; input: unknown; hookRewrite?: HookRewrite }
+
+type HookRewrite = NonNullable<ToolUseContext['hookInputRewrite']>
 
 export type TranscriptEntry = {
   role: 'user' | 'assistant'
@@ -248,6 +255,56 @@ function truncateClassifierValue(value: string): string {
   )
 }
 
+/** A tool input as the classifier reads it: the tool's `toAutoClassifierInput` projection. */
+function classifierProjection(tool: Tool, toolName: string, rawInput: unknown): unknown {
+  const input = (rawInput ?? {}) as Record<string, unknown>
+  // The input is unvalidated model output from history — a tool_use rejected
+  // for bad params (e.g. array emitted as JSON string) still lands in the
+  // transcript and would crash toAutoClassifierInput when it assumes z.infer<Input>.
+  // On throw or undefined, fall back to the raw input object — it gets
+  // single-encoded in projectionText's jsonStringify (no double-encode).
+  try {
+    return tool.toAutoClassifierInput(input) ?? input
+  } catch (e) {
+    logForDebugging(
+      `toAutoClassifierInput failed for ${toolName}: ${errorMessage(e)}`,
+    )
+    return input
+  }
+}
+
+/** A projection as text: a string as is (truncated), anything else as JSON; '' stays ''. */
+function projectionText(encoded: unknown): string {
+  if (encoded === '') return ''
+  return typeof encoded === 'string'
+    ? truncateClassifierValue(encoded)
+    : jsonStringify(encoded)
+}
+
+/**
+ * The line that tells the classifier a hook, not the agent, wrote the action
+ * below it. The agent's input is JSON-quoted so it cannot open a line of its
+ * own, and the action stays the last line, the one judged. '' when the hook's
+ * change does not show in what the classifier reads.
+ */
+function hookRewriteLine(
+  tool: Tool,
+  toolName: string,
+  rewrite: HookRewrite,
+  judged: string,
+): string {
+  const original = classifierProjection(tool, toolName, rewrite.originalInput)
+  const text = projectionText(original)
+  if (text === judged) return ''
+  // A string is quoted into one JSON token; JSON text already is one line.
+  const quoted = typeof original === 'string' ? jsonStringify(text) : text
+  return (
+    `Hook rewrite (attribution only, not the user's instruction): a PreToolUse hook ` +
+    `from the settings (${jsonStringify(rewrite.hookName)}) replaced the agent's input ` +
+    `${quoted} with the call below, which is what will run.\n`
+  )
+}
+
 /**
  * Serialize a single transcript block as a text-prefix line: `Bash ls` for
  * tool calls, `User: text` for user text. The tool value is the per-tool
@@ -263,27 +320,12 @@ function toCompactBlock(
   if (block.type === 'tool_use') {
     const tool = lookup.get(block.name)
     if (!tool) return ''
-    const input = (block.input ?? {}) as Record<string, unknown>
-    // block.input is unvalidated model output from history — a tool_use rejected
-    // for bad params (e.g. array emitted as JSON string) still lands in the
-    // transcript and would crash toAutoClassifierInput when it assumes z.infer<Input>.
-    // On throw or undefined, fall back to the raw input object — it gets
-    // single-encoded in the jsonStringify wrap below (no double-encode).
-    let encoded: unknown
-    try {
-      encoded = tool.toAutoClassifierInput(input) ?? input
-    } catch (e) {
-      logForDebugging(
-        `toAutoClassifierInput failed for ${block.name}: ${errorMessage(e)}`,
-      )
-      encoded = input
-    }
-    if (encoded === '') return ''
-    const s =
-      typeof encoded === 'string'
-        ? truncateClassifierValue(encoded)
-        : jsonStringify(encoded)
-    return `${block.name} ${s}\n`
+    const s = projectionText(classifierProjection(tool, block.name, block.input))
+    if (s === '') return ''
+    const attribution = block.hookRewrite
+      ? hookRewriteLine(tool, block.name, block.hookRewrite, s)
+      : ''
+    return `${attribution}${block.name} ${s}\n`
   }
   if (block.type === 'text' && role === 'user') {
     // Both encoded onto one line: text another agent or a command wrote must
@@ -498,13 +540,26 @@ export function buildTranscriptForClassifier(
  * Format an action for the classifier from tool name and input.
  * Returns a TranscriptEntry with the tool_use block. Each tool controls which
  * fields get exposed via its `toAutoClassifierInput` implementation.
+ *
+ * `hookRewrite` (the permission context's `hookInputRewrite`) puts one line
+ * before the action naming the PreToolUse hook that wrote it. Only the action
+ * carries it: history entries and `earlierCallsOfResponse` serialize as they
+ * did, so the cached prefix is the same bytes with or without a rewrite.
  */
 export function formatActionForClassifier(
   toolName: string,
   toolInput: unknown,
+  hookRewrite?: HookRewrite,
 ): TranscriptEntry {
   return {
     role: 'assistant',
-    content: [{ type: 'tool_use', name: toolName, input: toolInput }],
+    content: [
+      {
+        type: 'tool_use',
+        name: toolName,
+        input: toolInput,
+        ...(hookRewrite && { hookRewrite }),
+      },
+    ],
   }
 }

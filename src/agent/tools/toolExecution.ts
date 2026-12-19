@@ -55,6 +55,7 @@ import {
   createToolResultStopMessage,
   createUserMessage,
 } from 'src/agent/messages/messages.js'
+import { withHookRewriteNote } from 'src/agent/messages/rejection.js'
 import type {
   PermissionDecisionReason,
   PermissionResult,
@@ -493,6 +494,8 @@ async function checkPermissionsAndCallTool(
   let shouldPreventContinuation = false
   let stopReason: string | undefined
   let hookPermissionResult: PermissionResult | undefined
+  // What the hooks got; a passthrough rewrite below replaces processedInput.
+  const preHookInput = processedInput
   const preToolHookInfos: StopHookInfo[] = []
   const preToolHookStart = Date.now()
   const preToolHooks = hookUnits
@@ -584,11 +587,18 @@ async function checkPermissionsAndCallTool(
   const permissionMode = toolUseContext.getAppState().toolPermissionContext.mode
   const permissionStart = Date.now()
 
+  // A hook rewrote the input without deciding: the permission step still
+  // judges the rewrite (it is what runs), told who wrote it. Only this step
+  // gets it — call() runs with the context as it was.
+  const hookInputRewrite =
+    processedInput !== preHookInput
+      ? { originalInput: preHookInput, hookName: `PreToolUse:${tool.name}` }
+      : undefined
   const resolved = await resolveHookPermissionDecision(
     hookPermissionResult,
     tool,
     processedInput,
-    toolUseContext,
+    hookInputRewrite ? { ...toolUseContext, hookInputRewrite } : toolUseContext,
     canUseTool,
     assistantMessage,
     toolUseID,
@@ -639,6 +649,8 @@ async function checkPermissionsAndCallTool(
     if (shouldPreventContinuation && !errorMessage) {
       errorMessage = `Execution stopped by PreToolUse hook${stopReason ? `: ${stopReason}` : ''}`
     }
+    // Whatever refused a rewritten call, the model is told the hook wrote it.
+    errorMessage = withHookRewriteNote(errorMessage, hookInputRewrite, tool.name, processedInput)
 
     // Build top-level content: tool_result (text-only for is_error compatibility) + images alongside
     const messageContent: ContentBlockParam[] = [

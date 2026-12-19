@@ -140,8 +140,8 @@ async function runBash(
   throw new Error('no tool_result message')
 }
 
-function rewriteSeenBy(ctx: ToolUseContext | undefined): unknown {
-  return (ctx as unknown as { hookInputRewrite?: unknown } | undefined)?.hookInputRewrite
+function rewriteSeenBy(ctx: ToolUseContext | undefined): ToolUseContext['hookInputRewrite'] {
+  return ctx?.hookInputRewrite
 }
 
 describe('a PreToolUse hook rewrote the input (passthrough updatedInput)', () => {
