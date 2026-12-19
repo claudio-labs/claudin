@@ -193,7 +193,16 @@ Read the team config to discover your teammates' names. Check the task list peri
           ])
         }
       }
-      break
+      // Any other Read result, rendered as Read renders it. The restore read
+      // after a compaction asks for no view, so a file over the auto-outline
+      // trigger comes back as its outline — which fell through to the
+      // unknown-type tail and vanished (3 of 5 restored files, Mac 12-18).
+      return wrapMessagesInSystemReminder([
+        createToolUseMessage(FileReadTool.name, {
+          file_path: attachment.filename,
+        }),
+        createToolResultMessage(FileReadTool, fileContent),
+      ])
     }
     case 'compact_file_reference': {
       return wrapMessagesInSystemReminder([
