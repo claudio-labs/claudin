@@ -134,7 +134,7 @@ export const getSystemContext = memoize(
  * its date line sits in the cached prefix; claude_md_delta reads this one, so
  * a session that moved announces the instructions of where it is.
  */
-export async function loadClaudeMd(
+async function loadClaudeMd(
   filter?: Parameters<typeof getClaudeMds>[1],
 ): Promise<string | null> {
   return isClaudeMdDisabled() ? null : getClaudeMds(await getMemoryFiles(), filter)

@@ -9,7 +9,7 @@ import type { QueryDeps } from 'src/agent/query/deps.js'
 import type { Continue } from './transitions.js'
 
 /** What a caller renders for a turn: the three pieces of the prompt-cache prefix. */
-export type PromptInputs = {
+type PromptInputs = {
   systemPrompt: SystemPrompt
   userContext: { [k: string]: string }
   systemContext: { [k: string]: string }

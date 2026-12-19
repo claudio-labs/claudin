@@ -68,7 +68,7 @@ export const READ_AUTO_OUTLINE_THRESHOLD_LINES = 250
 export const READ_AUTO_OUTLINE_MIN_SYMBOLS = 3
 
 /** The most the pivot's char trigger rises to with the window mostly free. */
-export const READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS = 20_000
+const READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS = 20_000
 
 /** The share of the free window one body may take before it pivots (0.75%, in chars at 4 a token). */
 const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.0075 * 4
