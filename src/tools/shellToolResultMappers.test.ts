@@ -1,10 +1,10 @@
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { PowerShellTool } from 'src/tools/PowerShellTool/PowerShellTool.js'
-import { pageFailedShellRun } from 'src/tools/shellToolResultMappers.js'
+import { buildShellBackgroundInfo, pageFailedShellRun } from 'src/tools/shellToolResultMappers.js'
 import { adoptOutputFile, MIN_PAGE_CHARS, pageSavedFile } from 'src/agent/tools/toolResultStorage.js'
 import { formatFileSize } from 'src/shared/text/format.js'
 
@@ -219,4 +219,51 @@ test('a failing run with stderr past the line keeps a real page, never a page of
   const shown = shownOf(page)
   expect(shown).toBeGreaterThan(0)
   expect(pageOf(page)).toBe(raw.split('\n').slice(0, shown).join('\n'))
+})
+
+// The launch result is the last thing the model reads before its next call,
+// and it did not say a notification would come: in the Mac 12-07..18 corpus 53
+// WaitFor calls came right after a `run_in_background` launch, and 42 of them
+// ended `notified` — a wait for what would have arrived anyway.
+describe('the line a background run adds to its result', () => {
+  const NOTIFIED_RE = /\bnotified when it exits\b/
+  const NO_POLLING_RE = /no need to (?:wait|poll)/
+
+  test('an explicit run_in_background launch names the task and its file, and says the exit is notified', () => {
+    const text = buildShellBackgroundInfo({ backgroundTaskId: 'bash_bg1' })
+    expect(text).toContain('Command running in background with ID: bash_bg1.')
+    expect(text).toMatch(/Output is being written to: \S+/)
+    expect(text).toMatch(NOTIFIED_RE)
+    expect(text).toMatch(NO_POLLING_RE)
+  })
+
+  test('Bash and PowerShell carry it in the tool_result', () => {
+    for (const tool of [BashTool, PowerShellTool]) {
+      const { content } = tool.mapToolResultToToolResultBlockParam(
+        { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'bg_both' } as never,
+        'toolu_bg',
+      )
+      expect(String(content)).toMatch(NOTIFIED_RE)
+    }
+  })
+
+  test('a run the assistant-mode budget moved says so, and that it is notified', () => {
+    const text = buildShellBackgroundInfo({ backgroundTaskId: 'bash_bg2', assistantAutoBackgrounded: true })
+    expect(text).toContain('moved to the background with ID: bash_bg2')
+    expect(text).toContain('you will be notified when it completes')
+  })
+
+  test('a run the user backgrounded says who did it', () => {
+    const text = buildShellBackgroundInfo({ backgroundTaskId: 'bash_bg3', backgroundedByUser: true })
+    expect(text).toMatch(/^Command was manually backgrounded by user with ID: bash_bg3\. Output is being written to: \S+$/)
+  })
+
+  test('a foreground run adds nothing', () => {
+    expect(buildShellBackgroundInfo({})).toBe('')
+    const { content } = BashTool.mapToolResultToToolResultBlockParam(
+      { stdout: 'ok', stderr: '', interrupted: false } as never,
+      'toolu_fg',
+    )
+    expect(String(content)).toBe('ok')
+  })
 })
