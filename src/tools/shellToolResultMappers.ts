@@ -103,7 +103,10 @@ export function buildShellBackgroundInfo({
   if (backgroundedByUser) {
     return `Command was manually backgrounded by user with ID: ${backgroundTaskId}. Output is being written to: ${outputPath}`
   }
-  return `Command running in background with ID: ${backgroundTaskId}. Output is being written to: ${outputPath}`
+  // The last thing read before the next call: without the notice, 53 WaitFor
+  // calls followed a launch in the 12-07..18 Mac corpus, 42 of them ending
+  // `notified` — a wait for what was coming anyway.
+  return `Command running in background with ID: ${backgroundTaskId}. Output is being written to: ${outputPath}. You will be notified when it exits — no need to wait or poll for it.`
 }
 
 /**
