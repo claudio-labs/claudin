@@ -259,9 +259,18 @@ const DEFAULT_PROMPT_INPUTS: PromptInputs = {
   systemContext: {},
 }
 
+function loopInputs(inputs: PromptInputs) {
+  return {
+    systemPrompt: asSystemPrompt([...inputs.systemPrompt]),
+    userContext: inputs.userContext,
+    systemContext: inputs.systemContext,
+  }
+}
+
 /** What a scenario changes around the loop. All optional; none changes the defaults. */
 export type SessionSeams = {
-  /** Rendered when each turn starts, as useOnQuery renders them. Default: one line, no context. */
+  /** Rendered when each turn starts, and handed to the loop to render again,
+   *  as useOnQuery does. Default: one line, no context. */
   renderPromptInputs?: () => Promise<PromptInputs>
   /** The compaction policy. Default: identity. */
   autocompact?: QueryDeps['autocompact']
@@ -342,16 +351,16 @@ export async function runSession(opts: {
       model.setTurn(turn)
       history = [...history, createUserMessage({ content: prompt })]
       const turnStart = history
-      const inputs = opts.renderPromptInputs ? await opts.renderPromptInputs() : DEFAULT_PROMPT_INPUTS
+      const render = opts.renderPromptInputs
+      const inputs = loopInputs(render ? await render() : DEFAULT_PROMPT_INPUTS)
       // The REPL applies each message as it arrives (useOnQuery's onQueryEvent),
       // during the turn — the clip registry it consults is shared with the wire.
       let repl = history
       const yielded: Message[] = []
       for await (const event of query({
         messages: turnStart,
-        systemPrompt: asSystemPrompt([...inputs.systemPrompt]),
-        userContext: inputs.userContext,
-        systemContext: inputs.systemContext,
+        ...inputs,
+        ...(render && { renderPromptInputs: async () => loopInputs(await render()) }),
         canUseTool: (async (_tool: unknown, input: unknown) => ({
           behavior: 'allow',
           updatedInput: input,

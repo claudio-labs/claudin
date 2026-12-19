@@ -169,17 +169,16 @@ async function* queryLoop(
     clearArmedFiles()
   }
 
-  // Immutable params — never reassigned during the query loop.
+  // Immutable params — never reassigned during the query loop, but for the
+  // prompt itself, which a compaction renders again (see below).
   const {
-    systemPrompt,
-    userContext,
-    systemContext,
     canUseTool,
     fallbackModel,
     querySource,
     maxTurns,
     skipCacheWrite,
   } = params
+  let { systemPrompt, userContext, systemContext } = params
   const deps = params.deps ?? productionDeps()
 
   // Mutable cross-iteration state. The loop body destructures this at the top
@@ -269,7 +268,7 @@ async function* queryLoop(
     messagesForQuery = microcompactResult.messages
     queryCheckpoint('query_microcompact_end')
 
-    const fullSystemPrompt = asSystemPrompt(
+    let fullSystemPrompt = asSystemPrompt(
       appendSystemContext(systemPrompt, systemContext),
     )
 
@@ -324,6 +323,26 @@ async function* queryLoop(
 
       // Continue on with the current query call using the post compact messages
       messagesForQuery = postCompactMessages
+
+      // The compaction's cleanup cleared the memos the prompt is rendered
+      // from (postCompactCleanup.ts): the date, the env section's cwd. Kept,
+      // the rest of this turn would write the new prefix under the old
+      // prompt, and the next turn, rendering it afresh, would write it again
+      // (64b47fe7, 2026-12-13: 331k tokens). Rendered here, the re-write this
+      // compaction pays anyway is the only one. A failed render keeps the old
+      // prompt: a second re-write, not a failed turn.
+      if (params.renderPromptInputs) {
+        try {
+          ;({ systemPrompt, userContext, systemContext } = await params.renderPromptInputs())
+          fullSystemPrompt = asSystemPrompt(appendSystemContext(systemPrompt, systemContext))
+          // A fork spawned from here on shares the prompt this turn now sends.
+          if (toolUseContext.renderedSystemPrompt !== undefined) {
+            toolUseContext = { ...toolUseContext, renderedSystemPrompt: systemPrompt }
+          }
+        } catch (e) {
+          logError(e)
+        }
+      }
     } else if (consecutiveFailures !== undefined) {
       // Autocompact failed — propagate failure count so the circuit breaker
       // can stop retrying on the next iteration.

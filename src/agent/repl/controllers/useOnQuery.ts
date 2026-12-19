@@ -376,22 +376,35 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       };
     }
     queryCheckpoint('query_context_loading_start');
-    const [, defaultSystemPrompt, baseUserContext, systemContext] = await Promise.all([
+    // The turn's prompt, rendered again by the loop after a compaction in
+    // this turn: the compaction's cleanup clears the memos behind it
+    // (renderPromptInputs, query/types.ts).
+    const renderPromptInputs = async () => {
+      const [defaultSystemPrompt, baseUserContext, systemContext] = await Promise.all([getSystemPrompt(freshTools, mainLoopModelParam, Array.from(toolPermissionContext.additionalWorkingDirectories.keys()), freshMcpClients), getUserContext(), getSystemContext()]);
+      return {
+        systemPrompt: buildEffectiveSystemPrompt({
+          mainThreadAgentDefinition,
+          toolUseContext,
+          customSystemPrompt,
+          defaultSystemPrompt,
+          appendSystemPrompt
+        }),
+        userContext: {
+          ...baseUserContext,
+          ...getCoordinatorUserContext(freshMcpClients, isScratchpadEnabled() ? getScratchpadDir() : undefined),
+        },
+        systemContext
+      };
+    };
+    const [, {
+      systemPrompt,
+      userContext,
+      systemContext
+    }] = await Promise.all([
       // IMPORTANT: do this after setMessages() above, to avoid UI jank
       // Gated on TRANSCRIPT_CLASSIFIER so the auto-mode gate check runs wherever auto mode is built in
-      feature('TRANSCRIPT_CLASSIFIER') ? checkAndDisableAutoModeIfNeeded(toolPermissionContext, setAppState) : undefined, getSystemPrompt(freshTools, mainLoopModelParam, Array.from(toolPermissionContext.additionalWorkingDirectories.keys()), freshMcpClients), getUserContext(), getSystemContext()]);
-    const userContext = {
-      ...baseUserContext,
-      ...getCoordinatorUserContext(freshMcpClients, isScratchpadEnabled() ? getScratchpadDir() : undefined),
-    };
+      feature('TRANSCRIPT_CLASSIFIER') ? checkAndDisableAutoModeIfNeeded(toolPermissionContext, setAppState) : undefined, renderPromptInputs()]);
     queryCheckpoint('query_context_loading_end');
-    const systemPrompt = buildEffectiveSystemPrompt({
-      mainThreadAgentDefinition,
-      toolUseContext,
-      customSystemPrompt,
-      defaultSystemPrompt,
-      appendSystemPrompt
-    });
     toolUseContext.renderedSystemPrompt = systemPrompt;
     queryCheckpoint('query_query_start');
     resetTurnHookDuration();
@@ -402,6 +415,7 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       systemPrompt,
       userContext,
       systemContext,
+      renderPromptInputs,
       canUseTool,
       toolUseContext,
       querySource: getQuerySourceForREPL(),
