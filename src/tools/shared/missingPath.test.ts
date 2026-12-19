@@ -314,7 +314,16 @@ describe('followableSourceSibling and withSourceSibling', () => {
   let dir = ''
   beforeAll(() => {
     dir = join(root, 'follow')
-    for (const file of ['one/hook.ts', 'mod/entry.cjs', 'dirs/view.ts', 'two/x.ts', 'two/x.jsx', 'css/style.css']) {
+    for (const file of [
+      'one/hook.ts',
+      'mod/entry.cjs',
+      'dirs/view.ts',
+      'two/x.ts',
+      'two/x.jsx',
+      'css/style.css',
+      'sheet/theme.css',
+      'data/config.json',
+    ]) {
       mkdirSync(join(dir, file, '..'), { recursive: true })
       writeFileSync(join(dir, file), 'export {}\n')
     }
@@ -338,6 +347,12 @@ describe('followableSourceSibling and withSourceSibling', () => {
     expect(await followableSourceSibling(join(dir, 'gone/hook.tsx'), open)).toBeUndefined()
   })
 
+  test('none when the one same-name neighbour is not JS/TS (theme.tsx beside theme.css, config.ts beside config.json)', async () => {
+    const open = getEmptyToolPermissionContext()
+    expect(await followableSourceSibling(join(dir, 'sheet/theme.tsx'), open)).toBeUndefined()
+    expect(await followableSourceSibling(join(dir, 'data/config.ts'), open)).toBeUndefined()
+  })
+
   test('none for a sibling a Read deny rule hides', async () => {
     const denying: ToolPermissionContext = {
       ...getEmptyToolPermissionContext(),
@@ -358,5 +373,24 @@ describe('followableSourceSibling and withSourceSibling', () => {
     expect(await withSourceSibling(kept, 'path', 'searched', open)).toEqual({ ok: true, input: kept })
     const twice = { file_path: join(dir, 'two/x.tsx') }
     expect(await withSourceSibling(twice, 'file_path', 'read', open)).toEqual({ ok: true, input: twice })
+  })
+
+  test('a relative path is taken from the working directory: Grep `path` and Read `file_path` follow the sibling', async () => {
+    const grep = await runWithCwdOverride(dir, () =>
+      GrepTool.resolveInput!({ pattern: 'p', path: 'one/hook.tsx' } as never, context()),
+    )
+    expect(grep).toEqual({
+      ok: true,
+      input: { pattern: 'p', path: join(dir, 'one/hook.ts') },
+      note: '(hook.tsx does not exist — searched hook.ts, the only JS/TS file of that name beside it.)',
+    })
+    const read = await runWithCwdOverride(dir, () =>
+      FileReadTool.resolveInput!({ file_path: 'one/hook.tsx' } as never, context()),
+    )
+    expect(read).toEqual({
+      ok: true,
+      input: { file_path: join(dir, 'one/hook.ts') },
+      note: '(hook.tsx does not exist — read hook.ts, the only JS/TS file of that name beside it.)',
+    })
   })
 })

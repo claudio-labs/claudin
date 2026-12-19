@@ -141,6 +141,19 @@ describe('controls', () => {
     expect(r.text).not.toContain('NOTES_MD')
   })
 
+  test('a same-name neighbour outside JS/TS (theme.tsx → theme.css, config.ts → config.json) is not read: the hint stays', async () => {
+    fixture('sheet/theme.css', '.THEME_CSS {}\n')
+    fixture('data/config.json', '{ "CONFIG_JSON": 1 }\n')
+    const css = await run(FileReadTool as never, { file_path: join(fixtureDir(), 'sheet/theme.tsx') })
+    expect(css.isError).toBe(true)
+    expect(css.text).toContain('Did you mean theme.css?')
+    expect(css.text).not.toContain('THEME_CSS')
+    const json = await run(FileReadTool as never, { file_path: join(fixtureDir(), 'data/config.ts') })
+    expect(json.isError).toBe(true)
+    expect(json.text).toContain('Did you mean config.json?')
+    expect(json.text).not.toContain('CONFIG_JSON')
+  })
+
   test('a sibling a Read deny rule hides is neither read nor named', async () => {
     const secret = fixture('secret/useKey.ts', 'SECRET_KEY\n')
     const perms = { ...getEmptyToolPermissionContext(), alwaysDenyRules: { cliArg: [`Read(/${secret})`] } }

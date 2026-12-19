@@ -33,7 +33,13 @@ import {
   repoWithUnreachableOrigin,
   writeRepoFile,
 } from 'src/tools/GitTool/__fixtures__/repo.js'
-import { diagnose, diagnoseGitFailure, filesGitWouldOverwrite, readOnlyAnswer } from 'src/tools/GitTool/errors.js'
+import {
+  diagnose,
+  diagnoseGitFailure,
+  filesGitWouldOverwrite,
+  filterNoMatchAnswer,
+  readOnlyAnswer,
+} from 'src/tools/GitTool/errors.js'
 
 afterAll(() => {
   cleanupAllRepos()
@@ -652,6 +658,7 @@ describe('census 12-18: diagnoses the Git tool had no line for', () => {
       expect(diagnosisOf(repoWithCommits(2), ['rev-parse', '--short', 'nosuchref'])).toContain('revision does not exist')
       expect(diagnose('git rev-parse --verify', 128, 'fatal: Needed a single revision\n')).toBeNull()
       expect(diagnose('git show --verify A B', 128, 'fatal: Needed a single revision\n')).toBeNull()
+      expect(diagnose('git rev-parse A B', 128, 'fatal: Needed a single revision\n')).toBeNull()
     })
   })
 
@@ -783,5 +790,24 @@ describe('census 12-18: a git condition is an answer that still stops writes', (
         stopsWrites: true,
       })
     })
+  })
+})
+
+/**
+ * Plan §7: with git at 0, a pipeline's non-zero exit is its last filter's, and
+ * only a last `grep`/`rg` that matched no line (exit 1) is an answer.
+ */
+describe('filterNoMatchAnswer', () => {
+  const NO_MATCH = { text: 'No line matched the filter.', stopsWrites: false }
+
+  test('a last grep or rg exiting 1 matched no line: that is the answer', () => {
+    expect(filterNoMatchAnswer('git log | grep x', 1)).toEqual(NO_MATCH)
+    expect(filterNoMatchAnswer('git log | head -3 | rg x', 1)).toEqual(NO_MATCH)
+  })
+
+  test('a grep that failed (exit 2), or one in front of another filter, is no answer', () => {
+    expect(filterNoMatchAnswer('git log | grep x', 2)).toBeNull()
+    expect(filterNoMatchAnswer('git log | grep x | cut -c1-5', 1)).toBeNull()
+    expect(filterNoMatchAnswer('git log | wc -l', 1)).toBeNull()
   })
 })

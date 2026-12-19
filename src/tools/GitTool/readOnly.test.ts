@@ -15,6 +15,17 @@ function refusalOf(command: string): string | null {
   return filterRefusal(parsed)
 }
 
+/**
+ * Filters whose verb and flags only read, but that Bash's safety check
+ * (`bashCommandIsSafe`) refuses before its read-only list is asked: a
+ * process's environment, and a non-breaking space bash does not split on.
+ */
+const UNSAFE_READ_FILTERS: readonly string[] = [
+  'git log | cat /proc/self/environ',
+  'git log | grep x /proc/1/environ',
+  'git log | sed -n 1p\u00a0x',
+]
+
 describe('isReadOnlyGitCommand', () => {
   test('a read piped into filters Bash calls reads is a read', () => {
     for (const cmd of [
@@ -41,6 +52,15 @@ describe('isReadOnlyGitCommand', () => {
       'git log | sort -o out.txt',
     ]) {
       expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test("a filter Bash's safety check refuses is no read, though its verb only reads", () => {
+    for (const cmd of UNSAFE_READ_FILTERS) {
+      // The grammar accepts each one: the verdict below is Bash's, not the grammar's.
+      expect({ cmd, parsed: parseGitCommand(cmd).ok }).toEqual({ cmd, parsed: true })
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+      expect({ cmd, refusal: refusalOf(cmd) }).toEqual({ cmd, refusal: expect.stringContaining("Bash's read-only check") })
     }
   })
 

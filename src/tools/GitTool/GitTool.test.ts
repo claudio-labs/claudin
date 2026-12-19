@@ -147,6 +147,21 @@ describe('GitTool.validateInput — refusals land before anything runs', () => {
     const result = await GitTool.validateInput?.({ commands: ['git log --oneline | grep fix | wc -l'] })
     expect(result?.result).toBe(true)
   })
+
+  // The verb reads, but Bash's safety check refuses the arguments: an
+  // environ file, a non-breaking space. Neither runs here, nor in a plan.
+  test("declines a filter Bash's safety check refuses, and never calls it read-only", async () => {
+    for (const cmd of [
+      'git log | cat /proc/self/environ',
+      'git log | grep x /proc/1/environ',
+      'git log | sed -n 1p\u00a0x',
+    ]) {
+      const result = await GitTool.validateInput?.({ commands: [cmd] })
+      expect({ cmd, accepted: result?.result }).toEqual({ cmd, accepted: false })
+      if (result && !result.result) expect(result.message).toContain('Use Bash for that pipeline.')
+      expect({ cmd, readOnly: GitTool.isReadOnly({ commands: [cmd] }) }).toEqual({ cmd, readOnly: false })
+    }
+  })
 })
 
 // The quoting happens once, in resolveInput, so the classifier, the permission

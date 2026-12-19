@@ -1021,6 +1021,9 @@ describe('census 12-18: a pipe into a read-only filter', () => {
       const parsed = parseGitCommand('git ls-files | xargs rm')
       expect(parsed.ok ? 'ACCEPTED' : parsed.reason).toContain('pipes into `xargs`, which is not a filter this tool runs')
       expect(parsed.ok ? 'ACCEPTED' : parsed.reason).toContain('Use Bash for that pipeline.')
+      // awk stays in Bash (plan §7): the grammar refuses it for its verb, before any argument is read.
+      const awk = parseGitCommand("git log | awk '{print $1}'")
+      expect(awk.ok ? 'ACCEPTED' : awk.reason).toContain('pipes into `awk`, which is not a filter this tool runs')
     })
 
     test('a head/tail trim is unchanged: accepted, read on its core, sent as written', async () => {

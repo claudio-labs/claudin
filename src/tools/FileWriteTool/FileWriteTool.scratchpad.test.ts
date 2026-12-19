@@ -12,7 +12,7 @@
 // session is switched to a fresh id, so getScratchpadDir() is a directory
 // this file creates and removes.
 import { randomUUID } from 'crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
@@ -26,6 +26,7 @@ import {
 } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { asSessionId } from 'src/shared/types/ids.js'
+import { FILE_UNEXPECTEDLY_MODIFIED_ERROR } from 'src/tools/FileEditTool/constants.js'
 import { FileWriteTool } from 'src/tools/FileWriteTool/FileWriteTool.js'
 import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
 
@@ -89,6 +90,15 @@ function validate(path: string) {
   return FileWriteTool.validateInput({ file_path: path, content: NEW }, ctx)
 }
 
+function write(path: string, content = NEW) {
+  return FileWriteTool.call(
+    { file_path: path, content },
+    ctx,
+    undefined as never,
+    { uuid: randomUUID() } as never,
+  )
+}
+
 async function refusal(p: ReturnType<typeof validate>) {
   const r = await p
   if (r.result) throw new Error('expected a refusal, got a pass')
@@ -104,13 +114,33 @@ describe('a never-read file in the session scratchpad is written', () => {
   test('census 12-18: claudin 64b47fe7 seq 13897 — call() writes paths-scale.test.ts with no read entry', async () => {
     // call() runs its own staleness check (FileWriteTool.ts:429): no entry → "unexpectedly modified".
     const p = bashCreated(join(pad, 'perf44/paths-scale.test.ts'), "import { test } from 'bun:test'\n")
-    await FileWriteTool.call(
-      { file_path: p, content: NEW },
-      ctx,
-      undefined as never,
-      { uuid: randomUUID() } as never,
-    )
+    await write(p)
     expect(readFileSync(p, 'utf8')).toBe(NEW)
+  })
+})
+
+// The scratchpad pass skips the read gate, not the checks every Write gets:
+// content that elides part of the file is still refused (elisionGuard.ts).
+describe('the scratchpad pass keeps the elision guard', () => {
+  const savedGuard = process.env.CLAUDIN_ELISION_GUARD
+  beforeEach(() => {
+    delete process.env.CLAUDIN_ELISION_GUARD
+  })
+  afterEach(() => {
+    if (savedGuard === undefined) delete process.env.CLAUDIN_ELISION_GUARD
+    else process.env.CLAUDIN_ELISION_GUARD = savedGuard
+  })
+
+  test('a never-read scratchpad file written with `// ... rest of the file unchanged ...` is refused (errorCode 5)', async () => {
+    const p = bashCreated(join(pad, 'gen/never-read.ts'), 'export const a = 1\nexport const b = 2\n')
+    const r = await refusal(
+      FileWriteTool.validateInput(
+        { file_path: p, content: 'export const a = 10\n// ... rest of the file unchanged ...\n' },
+        ctx,
+      ),
+    )
+    expect(r.errorCode).toBe(5)
+    expect(r.message).toContain('Write refused: content line 2')
   })
 })
 
@@ -120,6 +150,13 @@ describe('controls', () => {
     const r = await refusal(validate(p))
     expect(r.errorCode).toBe(2)
     expect(r.message).toStartWith('File has not been read yet.')
+  })
+
+  test('call() on an existing never-read file outside the scratchpad throws and leaves its bytes as they were', async () => {
+    const before = '{\n  "kept": true\n}\n'
+    const p = bashCreated(join(outside, 'never-read-call.json'), before)
+    await expect(write(p)).rejects.toThrow(FILE_UNEXPECTEDLY_MODIFIED_ERROR)
+    expect(readFileSync(p, 'utf8')).toBe(before)
   })
 
   test('a `scratchpad/../` path is not the scratchpad', async () => {

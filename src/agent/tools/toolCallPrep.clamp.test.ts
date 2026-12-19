@@ -14,8 +14,9 @@
 // the tool pool is a timeout today. A new maximum on anything else fails it,
 // and whoever adds one decides whether running at the cap is right for it.
 import { describe, expect, test } from 'bun:test'
-import type { ZodType } from 'zod/v4'
+import { z, type ZodType } from 'zod/v4'
 
+import { clampToMaximum } from 'src/agent/tools/toolCallPrep.js'
 import { runToolUse } from 'src/agent/tools/toolExecution.js'
 import { zodToJsonSchema } from 'src/shared/data/zodToJsonSchema.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
@@ -29,7 +30,8 @@ import { getAllBaseTools } from 'src/tools/tools.js'
 import { TypecheckTool } from 'src/tools/TypecheckTool/TypecheckTool.js'
 import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
 
-type Seen = { call?: Record<string, unknown> }
+/** `throws`: call() records its input, then fails with this message. */
+type Seen = { call?: Record<string, unknown>; throws?: string }
 
 function probe(name: string, schema: ZodType, seen: Seen) {
   return buildTool({
@@ -52,6 +54,7 @@ function probe(name: string, schema: ZodType, seen: Seen) {
     },
     async call(input: Record<string, unknown>) {
       seen.call = input
+      if (seen.throws !== undefined) throw new Error(seen.throws)
       return { data: 'probe ran' }
     },
     mapToolResultToToolResultBlockParam(data: string, toolUseID: string) {
@@ -76,8 +79,13 @@ function blockText(block: Record<string, unknown>): string {
   return ''
 }
 
-async function run(name: string, schema: ZodType, input: Record<string, unknown>): Promise<Run> {
-  const seen: Seen = {}
+async function run(
+  name: string,
+  schema: ZodType,
+  input: Record<string, unknown>,
+  throws?: string,
+): Promise<Run> {
+  const seen: Seen = { throws }
   const tool = probe(name, schema, seen)
   const toolUse = { type: 'tool_use' as const, id: `toolu_clamp_${name}`, name, input }
   const assistant = {
@@ -143,6 +151,15 @@ describe('a number above its maximum runs at the maximum, and the result says so
     expect(r.seen.call?.timeout).toBe(1_800_000)
     expect(r.text).toMatch(/timeout[^\n]*2000000[^\n]*1800000/)
   })
+
+  test('a call that throws after the clamp still says so: the note rides the error result', async () => {
+    const r = await run('WaitFor', WaitForTool.inputSchema, { ...WAIT, timeout_s: 2700 }, 'probe call failed')
+    expect(r.seen.call?.timeout_s).toBe(1800)
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('probe call failed')
+    expect(r.text).not.toContain('InputValidationError')
+    expect(r.text).toMatch(/timeout_s[^\n]*2700[^\n]*1800/)
+  })
 })
 
 describe('controls', () => {
@@ -175,6 +192,13 @@ describe('controls', () => {
     expect(r.seen.call).toBeUndefined()
   })
 
+  test(".int()'s safe-integer bound is zod's, not the tool's: 2**60 stays InputValidationError, with no note", async () => {
+    const r = await run('IntProbe', z.strictObject({ n: z.number().int() }), { n: 2 ** 60 })
+    expect(r.text).toContain('InputValidationError')
+    expect(r.text).not.toContain('is above its maximum')
+    expect(r.seen.call).toBeUndefined()
+  })
+
   test('the schemas the model sees keep their maximum, byte for byte', () => {
     const w = zodToJsonSchema(WaitForTool.inputSchema) as { properties: Record<string, Record<string, unknown>> }
     const t = zodToJsonSchema(TaskOutputTool.inputSchema) as { properties: Record<string, Record<string, unknown>> }
@@ -187,6 +211,39 @@ describe('controls', () => {
 
   test('the schema itself still rejects 1801 (WaitForTool.test.ts keeps its case)', () => {
     expect(WaitForTool.inputSchema.safeParse({ ...WAIT, timeout_s: 1801 }).success).toBe(false)
+  })
+})
+
+// clampToMaximum on the issues zod itself reports. These two refusals cannot be
+// seen through the loop: the re-parse of a wrongly clamped input fails anyway
+// (10 is not < 10; `a: 10` is no object), so the call stays an error either way.
+describe('clampToMaximum', () => {
+  function issuesOf(schema: ZodType, input: Record<string, unknown>) {
+    const parsed = schema.safeParse(input)
+    if (parsed.success) throw new Error('expected a failed parse')
+    return parsed.error.issues
+  }
+
+  test('an inclusive maximum on a top-level number: the input at the maximum, and the note', () => {
+    const input = { n: 20 }
+    const clamp = clampToMaximum(input, issuesOf(z.object({ n: z.number().max(10) }), input))
+    expect(clamp?.input).toEqual({ n: 10 })
+    // The note names the field, what was sent and what ran; its wording is free.
+    expect(clamp?.note).toMatch(/\bn\b[^\n]*20[^\n]*10/)
+  })
+
+  test('an exclusive maximum (.lt) is no value to run at: null', () => {
+    const input = { n: 20 }
+    const issues = issuesOf(z.object({ n: z.number().lt(10) }), input)
+    expect(issues).toMatchObject([{ code: 'too_big', origin: 'number', inclusive: false }])
+    expect(clampToMaximum(input, issues)).toBeNull()
+  })
+
+  test('a nested key (a.b) is not clamped: null', () => {
+    const input = { a: { b: 20 } }
+    const issues = issuesOf(z.object({ a: z.object({ b: z.number().max(10) }) }), input)
+    expect(issues).toMatchObject([{ code: 'too_big', origin: 'number', inclusive: true, path: ['a', 'b'] }])
+    expect(clampToMaximum(input, issues)).toBeNull()
   })
 })
 

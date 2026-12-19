@@ -11,20 +11,27 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { runWithCwdOverride } from 'src/shared/fs/cwd.js'
 import { cleanupAllRepos, git, repoWithCommits, writeRepoFile } from 'src/tools/GitTool/__fixtures__/repo.js'
+import { resetGitDelta } from 'src/tools/GitTool/delta.js'
 import { batchFailed, formatGitBatchResult, runGitBatch } from 'src/tools/GitTool/run.js'
 
 afterAll(() => cleanupAllRepos())
 
-function runIn(root: string, commands: string[]) {
+/** A first `diff --git` line, whatever prefix the user's `diff.mnemonicPrefix` picks. */
+const BIG_DIFF_HEADER_RE = /^diff --git \S+\/big\.txt \S+\/big\.txt$/
+
+function runIn(root: string, commands: string[], toolUseId?: string) {
   return runWithCwdOverride(root, () =>
-    runGitBatch({ commands, abortSignal: new AbortController().signal, timeoutMs: 30_000 }),
+    runGitBatch({ commands, abortSignal: new AbortController().signal, timeoutMs: 30_000, toolUseId }),
   )
 }
 
-/** 300 changed lines, unstaged: a ~25 KB diff, well past the diff budget's pivot. */
-function bigDiffRepo(): string {
+/**
+ * `lineCount` changed lines, unstaged. The default 300 make a ~25 KB diff,
+ * well past the diff budget's pivot.
+ */
+function bigDiffRepo(lineCount = 300): string {
   const root = repoWithCommits(1)
-  const lines = Array.from({ length: 300 }, (_, i) => `original line ${i} with some padding text`)
+  const lines = Array.from({ length: lineCount }, (_, i) => `original line ${i} with some padding text`)
   writeRepoFile(root, 'big.txt', `${lines.join('\n')}\n`)
   git(root, ['add', '-A'])
   git(root, ['commit', '-q', '-m', 'big'])
@@ -82,6 +89,45 @@ describe('census 12-18: a filtered read comes back as the pipeline printed it', 
       expect(result.outcomes[0]?.exitCode).not.toBe(0)
       expect(result.outcomes[0]?.answer).toBeUndefined()
       expect(batchFailed(result)).toBe(true)
+    }, 60_000)
+
+    test('a grep that failed (exit 2, a pattern it cannot read) is an error, not a line it did not match', async () => {
+      const result = await runIn(repoWithCommits(2), ["git log --oneline | grep -E '('"])
+      expect(result.outcomes[0]?.exitCode).toBe(2)
+      expect(result.outcomes[0]?.answer).toBeUndefined()
+      expect(batchFailed(result)).toBe(true)
+    }, 60_000)
+
+    test('the LAST filter decides: a grep that matched, in front of a cut that failed, is no "No line matched"', async () => {
+      const result = await runIn(repoWithCommits(2), ['git log --oneline | grep . | cut -c'])
+      // cut's usage error exits 1, the very status a grep that matched nothing exits with.
+      expect(result.outcomes[0]?.exitCode).toBe(1)
+      expect(result.outcomes[0]?.answer).toBeUndefined()
+      expect(formatGitBatchResult(result)).not.toContain('No line matched the filter.')
+      expect(batchFailed(result)).toBe(true)
+    }, 60_000)
+
+    test('a git cut off by SIGPIPE is no failure: `git diff | head -1` on a diff past the pipe buffer', async () => {
+      // 20,000 changed lines: ~1.6 MB of diff against a 64 KB pipe, so git is
+      // still writing when head exits, and dies with 141.
+      const result = await runIn(bigDiffRepo(20_000), ['git diff | head -1'])
+      expect(result.outcomes[0]?.exitCode).toBe(0)
+      expect(batchFailed(result)).toBe(false)
+      expect(formatGitBatchResult(result)).toMatch(BIG_DIFF_HEADER_RE)
+    }, 60_000)
+
+    test('a raw pipeline is never delta-elided: the same `git diff | grep -v` twice returns the same body', async () => {
+      resetGitDelta()
+      try {
+        const root = bigDiffRepo()
+        const command = `git diff | grep -v '^ '`
+        const first = (await runIn(root, [command], 'toolu_raw_first')).outcomes[0]?.output ?? ''
+        const second = (await runIn(root, [command], 'toolu_raw_second')).outcomes[0]?.output ?? ''
+        expect(first).toContain('+changed line 150 with some padding text')
+        expect(second).toBe(first)
+      } finally {
+        resetGitDelta()
+      }
     }, 60_000)
 
     test('a write that succeeded in front of a grep that found nothing is not a failure either', async () => {

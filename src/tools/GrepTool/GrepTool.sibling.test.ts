@@ -157,4 +157,17 @@ describe('controls', () => {
     expect(r.text).not.toMatch(namesTs('useKey'))
     expect(r.asked.map(i => i.path)).not.toContain(secret)
   })
+
+  // Pins today's behaviour: resolveInput leaves a `queries` call alone, so its
+  // top-level path (the default of every query) is not swapped for the sibling.
+  test('a queries call keeps a missing top-level X.tsx path, even with one X.ts beside it', async () => {
+    fixture('queries/hook.ts', 'export const QUERIES_HOOK = 1\n')
+    const input = {
+      queries: [{ pattern: 'QUERIES_HOOK' }, { pattern: 'export' }],
+      path: join(root, 'queries/hook.tsx'),
+    }
+    const toolPermissionContext = getEmptyToolPermissionContext()
+    const ctx = { getAppState: () => ({ toolPermissionContext }) } as unknown as ToolUseContext
+    expect(await GrepTool.resolveInput!(input as never, ctx)).toEqual({ ok: true, input })
+  })
 })
