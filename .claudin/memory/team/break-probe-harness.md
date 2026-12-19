@@ -5,8 +5,9 @@ type: reference
 ---
 
 Break-and-restore is how a new test proves it guards something. The method lives
-in `.claudin/rules/testing.md` ("Break-and-restore, run as a batch"); it was
-`agent-safety.md` §4 until that rule was deleted on 2026-09-24. The tool:
+in `docs/tech/testing/reference.md` ("Break-and-restore, run as a batch"), moved
+there from `.claudin/rules/testing.md` when that rule was split on 2026-12-19; it
+was `agent-safety.md` §4 until that rule was deleted on 2026-09-24. The tool:
 
 ```
 bun run scripts/migrations/break-probe.ts scripts/migrations/probes/<spec>.json
