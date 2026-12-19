@@ -6,7 +6,7 @@ import { formatCacheMetricsCompact, formatCacheMetricsFull } from 'src/providers
 import { ALL_MODEL_CONFIGS } from 'src/providers/model/configs.js'
 import { getModelCosts } from 'src/providers/usage/modelCost.js'
 import { REPO_ROOT } from '../../repoRoot.js'
-import { buildReport, cacheLineReason, parseArgs, priceFor, print, walk } from './session-census.ts'
+import { buildReport, cacheLineReason, isWaitOrPoll, parseArgs, priceFor, print, walk } from './session-census.ts'
 
 // The census mirrors the app's price table because a bare script cannot load
 // it (see the header of session-census.ts). This is what keeps the mirror
@@ -714,6 +714,32 @@ describe('review2 12-09: only a [Cache:] line names a drop', () => {
       expect(drops.find(d => d.ts === at('02:30:00'))).toMatchObject({ reason: 'prefix rewritten: idle-gap clip (9 tool results after 89min)' })
     } finally {
       rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('session census — which Bash calls were made to wait', () => {
+  test('a sleep, a loop that sleeps until something holds, a tmux capture', () => {
+    for (const command of [
+      'sleep 30',
+      'sleep 5 && tail -5 /tmp/log',
+      'until grep -q ready /tmp/log; do sleep 2; done',
+      'while ! test -f /tmp/done; do sleep 1; done; cat /tmp/done',
+      'for i in $(seq 1 20); do tail -1 /tmp/log; sleep 5; done',
+      'tmux capture-pane -p -t s',
+    ]) {
+      expect(isWaitOrPoll(command)).toBe(true)
+    }
+  })
+
+  test('a bounded retry around a real command is work, not a wait', () => {
+    // 192 of 247 sleeping commands in the 12-07..18 Mac corpus.
+    for (const command of [
+      '(for i in 1 2 3; do uv sync --frozen && break; echo "retry $i"; sleep 15; done)',
+      'retry() { for i in 1 2 3 4; do "$@" 2>/dev/null && return 0; sleep 6; done; return 1; }; retry gh api x',
+      'git status',
+    ]) {
+      expect(isWaitOrPoll(command)).toBe(false)
     }
   })
 })

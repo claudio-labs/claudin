@@ -989,3 +989,22 @@ describe('review2 12-09: quoted text is not a segment or a redirect', () => {
     expect(bashJob(command)).toBe(job)
   })
 })
+
+// Three holes the 12-18 census found in its own numbers (team memory
+// census-2026-12-18-linux-mac-cache-rewrites).
+describe('feature-usage census — what the 12-18 run miscounted', () => {
+  test('a scratch write under macOS temp dirs is no edit', () => {
+    for (const target of ['/private/tmp/claude-502/s/out.json', '/var/folders/x1/T/out.json', '/private/var/folders/x1/T/a.txt']) {
+      expect(bashJob(`echo done > ${target}`)).toBeNull()
+    }
+    expect(bashJob('echo done > /Users/u/work/repo/src/out.json')).toBe('edit')
+  })
+
+  test('a Read after a Patch of the same file counts when the Patch named it relative to the cwd', () => {
+    const patch = call('Patch', { patchText: '*** Begin Patch\n*** Update File: src/a.ts\n@@\n-a\n+b\n*** End Patch' }, 'ok', { cwd: '/repo' })
+    const read = call('Read', { file_path: '/repo/src/a.ts', offset: 1, limit: 5 }, 'x'.repeat(40), { cwd: '/repo' })
+    const r = readReport([patch, read])
+    expect(r.readAfterEdit).toBe(1)
+    expect(r.readAfterEditChars).toBe(40)
+  })
+})

@@ -479,7 +479,24 @@ const FILE_READ_HEADS = new Set(['cat', 'head', 'tail', 'sed', 'awk', 'less'])
 const GREP_HEADS = new Set(['grep', 'rg'])
 const LIST_HEADS = new Set(['find', 'ls', 'tree', 'du'])
 const GIT_HEADS = new Set(['git', 'gh'])
-const SLEEP_OR_CAPTURE_RE = /\bsleep\s+\d|tmux (capture-pane|send-keys)/
+const SLEEP_RE = /\bsleep\s+\d/
+const TMUX_POLL_RE = /tmux (capture-pane|send-keys)/
+/** `for i in 1 2 3; do cmd && break; sleep 5; done`: a bounded retry around a real command. */
+const RETRY_LOOP_RE = /\bfor\b[\s\S]*?\bdo\b[\s\S]*?\b(?:break|return 0)\b[\s\S]*?\bdone\b/
+const CONDITION_LOOP_RE = /\b(?:while|until)\b/
+
+/**
+ * A Bash call made to wait: a `sleep`, a loop that sleeps until something
+ * holds, a tmux capture. A bounded retry around a real command is not one —
+ * its turn does the command's work, and the sleep only spaces the attempts:
+ * 192 of the 247 sleeping commands in the 12-07..18 Mac corpus were that
+ * shape, and counting them put 108 of 179 "wait" turns on work.
+ */
+export function isWaitOrPoll(command: string): boolean {
+  if (TMUX_POLL_RE.test(command)) return true
+  if (!SLEEP_RE.test(command)) return false
+  return !(RETRY_LOOP_RE.test(command) && !CONDITION_LOOP_RE.test(command))
+}
 const BLOCKED_RE = /^(?:<tool_use_error>)?Blocked: ([^\n]{0,80})/
 /** `\`git log --oneline -5\`` → `\`git…\``: the head survives, the arguments do not. */
 const QUOTED_COMMAND_RE = /`([^\s`]*)[^`]*`?/
@@ -668,7 +685,7 @@ export function buildReport(w: Walk) {
     b.n++
     b.chars += text.length
     bash.set(cat, b)
-    if (SLEEP_OR_CAPTURE_RE.test(command) && !waitSeen.has(use.callId)) {
+    if (isWaitOrPoll(command) && !waitSeen.has(use.callId)) {
       waitSeen.add(use.callId)
       const call = callById.get(use.callId)
       if (call) {
