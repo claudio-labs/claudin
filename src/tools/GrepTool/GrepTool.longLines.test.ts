@@ -19,6 +19,7 @@ import type { ToolUseContext } from 'src/tools/Tool.js'
 // cycle in the order the tool registry loads them.
 import 'src/tools/GlobTool/GlobTool.js'
 import { GrepTool } from 'src/tools/GrepTool/GrepTool.js'
+import { windowsAround } from 'src/tools/GrepTool/longLines.js'
 
 let root = ''
 const globals = globalThis as unknown as { MACRO?: { VERSION: string } }
@@ -108,5 +109,45 @@ describe('Grep — a match on a line longer than 500 columns', () => {
   test('a short matching line is returned whole', async () => {
     const text = await grepText({ pattern: 'NEEDLE_SHORT' })
     expect(text).toContain('short.txt:1:const NEEDLE_SHORT = 1 // a short line')
+  })
+})
+
+describe('Grep — the shapes a long matching line comes in', () => {
+  test('a single-file search, whose lines name no file', async () => {
+    const text = await grepText({ pattern: 'NEEDLE_XYZ', path: join(root, 'long.txt') })
+    expect(text).toContain(`2:…${'a'.repeat(150)}NEEDLE_XYZ${'b'.repeat(150)}…`)
+  })
+
+  test('without line numbers', async () => {
+    const text = await grepText({ pattern: 'NEEDLE_LATE', '-n': false })
+    expect(text).toContain(`late.txt:…${'c'.repeat(150)}NEEDLE_LATE${'d'.repeat(89)}`)
+  })
+})
+
+describe('windowsAround', () => {
+  const line = `${'x'.repeat(400)}AB${'y'.repeat(400)}`
+
+  test('a window either side of a match, an ellipsis where it stops short of the line', () => {
+    expect(windowsAround(line, [{ start: 400, end: 402 }])).toBe(`…${'x'.repeat(150)}AB${'y'.repeat(150)}…`)
+  })
+
+  test('matches close together share one window; the start of the line takes no ellipsis', () => {
+    const near = `ab${'z'.repeat(100)}cd`
+    expect(windowsAround(near, [{ start: 0, end: 2 }, { start: 102, end: 104 }])).toBe(near)
+  })
+
+  test('at most three windows, and a count of the rest', () => {
+    const many = Array.from({ length: 5 }, () => `${'-'.repeat(400)}M`).join('')
+    const starts = Array.from({ length: 5 }, (_, i) => 400 + i * 401)
+    const text = windowsAround(many, starts.map(start => ({ start, end: start + 1 })))
+    expect(text.split('M').length - 1).toBe(3)
+    expect(text.endsWith(' (+2 more on this line)')).toBe(true)
+  })
+
+  test('offsets are UTF-8 bytes: a window lands on the match past multi-byte text', () => {
+    const accented = `${'é'.repeat(300)}NEEDLE${'ü'.repeat(300)}`
+    const start = Buffer.byteLength('é'.repeat(300))
+    const text = windowsAround(accented, [{ start, end: start + 6 }])
+    expect(text).toBe(`…${'é'.repeat(150)}NEEDLE${'ü'.repeat(150)}…`)
   })
 })

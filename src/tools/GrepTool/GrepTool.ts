@@ -29,6 +29,7 @@ import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
 import { plural } from 'src/shared/text/stringUtils.js'
 import { buildSymbolsOutput } from 'src/tools/GrepTool/symbolsOutput.js'
 import { globsForSearchPath, splitGlobInput } from 'src/tools/GrepTool/globAnchor.js'
+import { expandOmittedLongMatches, LONG_LINE_BYTES, OMITTED_LONG_MATCH } from 'src/tools/GrepTool/longLines.js'
 import { resolveSearchTargets } from 'src/tools/GrepTool/searchTargets.js'
 import { missingPathHint } from 'src/tools/shared/missingPath.js'
 import {
@@ -601,8 +602,10 @@ export const GrepTool = buildTool({
       args.push('--glob', `!${dir}`)
     }
 
-    // Limit line length to prevent base64/minified content from cluttering output
-    args.push('--max-columns', '500')
+    // Limit line length to prevent base64/minified content from cluttering
+    // output. A matching line over it comes back as the text around its
+    // matches (longLines.ts), not as rg's bare placeholder.
+    args.push('--max-columns', String(LONG_LINE_BYTES))
 
     // Only apply multiline flags when explicitly requested — or when the
     // pattern spells a newline, which ripgrep otherwise rejects outright: two
@@ -854,7 +857,16 @@ export const GrepTool = buildTool({
         offset,
       )
 
-      const finalLines = limitedResults.map(line => relativizeAcross(line, searchRoots))
+      const shownLines = limitedResults.some(line => line.endsWith(OMITTED_LONG_MATCH))
+        ? await expandOmittedLongMatches(limitedResults, {
+            args,
+            pattern,
+            target,
+            signal: abortController.signal,
+            cwd: rgCwd,
+          })
+        : limitedResults
+      const finalLines = shownLines.map(line => relativizeAcross(line, searchRoots))
       const contentText = finalLines.join('\n')
 
       // A search wide enough that its first N lines are an arbitrary slice
