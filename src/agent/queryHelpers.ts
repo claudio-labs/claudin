@@ -19,6 +19,7 @@ import {
   FILE_UNCHANGED_STUB,
 } from 'src/tools/FileReadTool/prompt.js'
 import {
+  hasEntryRanges,
   isBatchReadInput,
   readPathsOf,
   recordedReadTargets,
@@ -540,13 +541,15 @@ export function extractReadFilesFromMessages(
             if (input?.view !== 'outline') {
               batchReadToolUseIds.set(content.id, {
                 paths: readPathsOf(targets),
-                // A range applies to every file of a batch (readMulti.ts).
+                // A range applies to every file of a batch, or an entry
+                // names its own (readMulti.ts).
                 // `!= null`: Codex strict mode stores `null` for a field the
                 // model left out, and null is no range.
                 ranged:
                   symbolsOf(targets).length > 0 ||
                   input?.offset != null ||
-                  input?.limit != null,
+                  input?.limit != null ||
+                  hasEntryRanges(targets),
               })
             }
           } else if (targets.file_path && input?.view !== 'outline') {
@@ -557,7 +560,9 @@ export function extractReadFilesFromMessages(
               ranged:
                 input?.offset != null ||
                 input?.limit != null ||
-                input?.symbol != null,
+                input?.symbol != null ||
+                // A one-entry file_paths with a range is that range's Read.
+                hasEntryRanges(input),
             })
           }
         } else if (

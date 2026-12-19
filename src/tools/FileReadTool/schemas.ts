@@ -7,6 +7,7 @@ import {
   MAX_BATCH_SYMBOLS,
   MIN_BATCH_FILES,
   readMultiEnabledAtLoad,
+  readRangesEnabledAtLoad,
   singleEntryAsFilePath,
 } from 'src/tools/FileReadTool/readMulti.js'
 import {
@@ -16,6 +17,11 @@ import {
 
 const READ_MULTI = readMultiEnabledAtLoad()
 const READ_GLOBS = readGlobsEnabledAtLoad()
+const READ_RANGES = readRangesEnabledAtLoad()
+
+const FILE_PATHS_TEXT = READ_RANGES
+  ? `${MIN_BATCH_FILES}-${MAX_BATCH_FILES} absolute paths to read in one call, instead of file_path. An entry may end in its own line range — "/repo/src/a.ts:120-180", or ":120" from that line on — and a file may be named again for another range; offset, limit and symbol apply to the entries without one; pages and encoding are single-file only.`
+  : `${MIN_BATCH_FILES}-${MAX_BATCH_FILES} absolute paths to read in one call, instead of file_path; offset and limit apply to every file; pages and encoding are single-file only.`
 
 /*
  * The parameter texts state every limit and precedence, which only they say,
@@ -122,9 +128,7 @@ function batchCapableInputSchema() {
             absentIfPlaceholder,
             z.array(z.string()).min(MIN_BATCH_FILES).max(MAX_BATCH_FILES).optional(),
           )
-          .describe(
-            `${MIN_BATCH_FILES}-${MAX_BATCH_FILES} absolute paths to read in one call, instead of file_path; offset and limit apply to every file; pages and encoding are single-file only.`,
-          ),
+          .describe(FILE_PATHS_TEXT),
     offset,
     limit,
     pages,

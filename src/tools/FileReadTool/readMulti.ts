@@ -35,9 +35,66 @@ export function readGlobsEnabledAtLoad(): boolean {
   return isEnvTruthy(process.env.CLAUDIN_READ_GLOBS)
 }
 
+/**
+ * A `file_paths` entry may end in its own line range — `src/a.ts:120-180`,
+ * or `src/a.ts:120` from that line on — so one call reads a slice of each of
+ * several files, or several slices of one. In the 12-13..18 census 389 | 389
+ * Reads ran in parallel groups and 163 | 83 Bash commands took per-file
+ * ranges (`sed -n` across files) that a batch, with one offset/limit for
+ * every file, could not. Read once at load with the batch it rides on, and
+ * off under the parked glob field, whose text does not offer it;
+ * CLAUDIN_READ_RANGES=0 restores the batch without it.
+ */
+export function readRangesEnabledAtLoad(): boolean {
+  return (
+    readMultiEnabledAtLoad() &&
+    !readGlobsEnabledAtLoad() &&
+    !isEnvDefinedFalsy(process.env.CLAUDIN_READ_RANGES)
+  )
+}
+
+const READ_RANGES = readRangesEnabledAtLoad()
+
 export const MIN_BATCH_FILES = 2
 export const MAX_BATCH_FILES = 20
 export const MAX_BATCH_SYMBOLS = 10
+
+/** The lines a `file_paths` entry names: from `offset`, `limit` of them — to the default when absent. */
+export type EntryRange = { offset: number; limit?: number }
+
+type ReadEntry = { path: string; range?: EntryRange; badRange?: string }
+
+const ENTRY_RANGE_RE = /^(.+):(\d+)(?:-(\d+))?$/
+
+/**
+ * A `file_paths` entry as the file it names and the line range after its
+ * last colon. A range that is no range (`:0-5`, `:40-10`) is kept beside the
+ * path for validateInput to refuse.
+ */
+export function parseReadEntry(entry: string): ReadEntry {
+  if (!READ_RANGES) return { path: entry }
+  const match = ENTRY_RANGE_RE.exec(entry)
+  if (!match) return { path: entry }
+  const path = match[1]!
+  const start = Number(match[2])
+  const end = match[3] === undefined ? undefined : Number(match[3])
+  if (start < 1 || (end !== undefined && end < start)) {
+    return { path, badRange: entry.slice(path.length + 1) }
+  }
+  return {
+    path,
+    range: { offset: start, ...(end !== undefined && { limit: end - start + 1 }) },
+  }
+}
+
+/** Whether any `file_paths` entry of an input — as recorded, or as parsed — names its own range. */
+export function hasEntryRanges(input: { file_paths?: unknown } | undefined): boolean {
+  const entries = input?.file_paths
+  return (
+    Array.isArray(entries) &&
+    entries.some(entry => typeof entry === 'string' && parseReadEntry(entry).range !== undefined)
+  )
+}
 
 /**
  * A `file_paths` naming one file is that file's Read. The batch takes two or
@@ -47,7 +104,7 @@ export const MAX_BATCH_SYMBOLS = 10
  * a legitimate glob and stays a batch. A `file_path` beside it, unless a
  * placeholder or the same path (a Haiku Read on 2026-11-27 sent both and got
  * zod's "Too small"), leaves the input as it is: that is the shape error
- * batchShapeRefusal names.
+ * batchShapeRefusal names. An entry with its own range is that range's Read.
  */
 export function singleEntryAsFilePath(value: unknown, globs: boolean): unknown {
   if (globs || !value || typeof value !== 'object' || Array.isArray(value)) {
@@ -61,6 +118,16 @@ export function singleEntryAsFilePath(value: unknown, globs: boolean): unknown {
     !(isPlaceholder(rest.file_path) || rest.file_path === file_paths[0])
   ) {
     return value
+  }
+  const { path, range } = parseReadEntry(file_paths[0])
+  if (range) {
+    const { offset: _offset, limit: _limit, ...others } = rest
+    return {
+      ...others,
+      file_path: path,
+      offset: range.offset,
+      ...(range.limit !== undefined && { limit: range.limit }),
+    }
   }
   return { ...rest, file_path: file_paths[0] }
 }
@@ -129,9 +196,11 @@ export function isBatchReadInput(input: ReadTargets): boolean {
   )
 }
 
-/** Every path a Read input names, in the order it names them. */
+/** Every path a Read input names, in the order it names them — a `file_paths` entry without its range. */
 export function readPathsOf(input: ReadTargets): string[] {
-  if (input.file_paths !== undefined) return input.file_paths
+  if (input.file_paths !== undefined) {
+    return input.file_paths.map(entry => parseReadEntry(entry).path)
+  }
   return input.file_path !== undefined ? [input.file_path] : []
 }
 
@@ -159,6 +228,7 @@ export function toSingleInput(input: Input): SingleInput {
 // The single-file validateInput codes run 1-9.
 const SHAPE_ERROR_CODE = 10
 const SINGLE_FILE_OPTION_ERROR_CODE = 11
+const ENTRY_RANGE_ERROR_CODE = 12
 
 // `offset` and `limit` apply to every file of a batch, as `head -n N a b` does:
 // the 11-22..26 census saw `limit: 5` and `limit: 45` over several files
@@ -184,6 +254,16 @@ export function batchShapeRefusal(
     return { message: NO_PATH_MESSAGE, errorCode: SHAPE_ERROR_CODE }
   }
   if (input.file_paths === undefined) return null
+  const bad = input.file_paths.flatMap(entry => {
+    const { badRange } = parseReadEntry(entry)
+    return badRange === undefined ? [] : [entry]
+  })
+  if (bad.length > 0) {
+    return {
+      message: `Not a line range: ${bad.join(', ')} — write start-end, lines counted from 1, start at most end.`,
+      errorCode: ENTRY_RANGE_ERROR_CODE,
+    }
+  }
   const given = SINGLE_FILE_OPTIONS.filter(key => input[key] !== undefined)
   if (given.length === 0) return null
   const [them, apply] = given.length === 1 ? ['it', 'applies'] : ['them', 'apply']

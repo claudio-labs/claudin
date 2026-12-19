@@ -9,6 +9,7 @@ import {
   importWithReadMulti,
   importWithReadGlobs,
   importWithReadMultiUnset,
+  importWithReadRanges,
 } from 'src/tools/FileReadTool/__testutils__/readMultiFlag.js'
 
 type Schemas = typeof import('src/tools/FileReadTool/schemas.js')
@@ -115,6 +116,14 @@ describe('Read input schema — CLAUDIN_READ_MULTI on', () => {
     expect(schema.safeParse({ file_path: '/b.ts', file_paths: ['/a.ts'] }).success).toBe(false)
   })
 
+  test('a file_paths of one with a range is that range of the file', async () => {
+    const schema = (await load()).inputSchema()
+    expect(schema.parse({ file_paths: ['/a.ts:10-20'] })).toEqual({ file_path: '/a.ts', offset: 10, limit: 11 })
+    expect(schema.parse({ file_paths: ['/a.ts:10'], limit: 5 })).toEqual({ file_path: '/a.ts', offset: 10 })
+    // Several entries keep their ranges for the batch.
+    expect(schema.parse({ file_paths: ['/a.ts:1-2', '/b.ts'] })).toEqual({ file_paths: ['/a.ts:1-2', '/b.ts'] })
+  })
+
   test('Codex placeholders — null, "" and an empty list — read as absent', async () => {
     // Codex strict mode lists every property as required, so a model that
     // means "not this one" sends a placeholder instead of leaving it out.
@@ -189,7 +198,9 @@ describe('Read input schema — what only the parameter texts say', () => {
     const t = await texts(byDefault)
     expect(t.file_path).toContain('Give this or file_paths, not both.')
     expect(t.file_paths).toContain('2-20 absolute paths to read in one call, instead of file_path')
-    expect(t.file_paths).toContain('offset and limit apply to every file; pages and encoding are single-file only')
+    expect(t.file_paths).toContain('An entry may end in its own line range — "/repo/src/a.ts:120-180", or ":120" from that line on')
+    expect(t.file_paths).toContain('a file may be named again for another range')
+    expect(t.file_paths).toContain('offset, limit and symbol apply to the entries without one; pages and encoding are single-file only')
     expect(t.pages).toContain('at most 20 pages per request')
     expect(t.view).toContain("'outline'")
     expect(t.view).toContain("'full'")
@@ -197,6 +208,18 @@ describe('Read input schema — what only the parameter texts say', () => {
     expect(t.symbol).toContain('Takes precedence over offset/limit and view.')
     expect(t.encoding).toContain('Encoding Standard label')
     expect(t.encoding).toContain("Grep's `encoding`")
+  })
+
+  test('CLAUDIN_READ_RANGES=0 restores the file_paths text, and only it', async () => {
+    const off = zodToJsonSchema((await importWithReadRanges<Schemas>(SCHEMAS, false)).inputSchema()) as JsonRecord
+    const on = zodToJsonSchema((await importWithReadRanges<Schemas>(SCHEMAS, true)).inputSchema()) as JsonRecord
+    expect(propertiesOf(off).file_paths!.description).toBe(
+      '2-20 absolute paths to read in one call, instead of file_path; offset and limit apply to every file; pages and encoding are single-file only.',
+    )
+    const { file_paths: offPaths, ...offRest } = propertiesOf(off)
+    const { file_paths: onPaths, ...onRest } = propertiesOf(on)
+    expect(offRest).toEqual(onRest)
+    expect({ ...offPaths, description: undefined }).toEqual({ ...onPaths, description: undefined })
   })
 
   test('the CLAUDIN_READ_MULTI=0 schema keeps the same, for one file and one symbol', async () => {

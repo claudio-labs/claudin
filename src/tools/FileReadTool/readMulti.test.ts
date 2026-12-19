@@ -2,7 +2,9 @@
 // own arguments, never parsed — read the way the flag-on schema reads them.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import {
+  hasEntryRanges,
   isBatchReadInput,
+  parseReadEntry,
   readMultiEnabledAtLoad,
   readPathsOf,
   recordedReadTargets,
@@ -125,5 +127,34 @@ describe('singleEntryAsFilePath', () => {
   test('under globs a one-entry list stays a batch', () => {
     const input = { file_path: '/a.ts', file_paths: ['/a.ts'] }
     expect(singleEntryAsFilePath(input, true)).toBe(input)
+  })
+})
+
+describe('parseReadEntry — a file_paths entry with its own range', () => {
+  test('start-end, and start alone', () => {
+    expect(parseReadEntry('/r/a.ts:120-180')).toEqual({ path: '/r/a.ts', range: { offset: 120, limit: 61 } })
+    expect(parseReadEntry('/r/a.ts:7-7')).toEqual({ path: '/r/a.ts', range: { offset: 7, limit: 1 } })
+    expect(parseReadEntry('/r/a.ts:120')).toEqual({ path: '/r/a.ts', range: { offset: 120 } })
+  })
+
+  test('a path without a trailing range is the path, colons and drive letters included', () => {
+    for (const path of ['/r/a.ts', 'C:\\r\\a.ts', '/r/odd:name.ts', '/r/a.ts:', '/r/a.ts:x-2']) {
+      expect(parseReadEntry(path)).toEqual({ path })
+    }
+    expect(parseReadEntry('C:\\r\\a.ts:3-4')).toEqual({ path: 'C:\\r\\a.ts', range: { offset: 3, limit: 2 } })
+  })
+
+  test('a range that is no range is kept for validateInput to refuse', () => {
+    expect(parseReadEntry('/r/a.ts:0-5')).toEqual({ path: '/r/a.ts', badRange: '0-5' })
+    expect(parseReadEntry('/r/a.ts:9-3')).toEqual({ path: '/r/a.ts', badRange: '9-3' })
+  })
+
+  test('readPathsOf drops the ranges; hasEntryRanges sees them, as recorded or parsed', () => {
+    expect(readPathsOf({ file_paths: ['/r/a.ts:1-2', '/r/b.ts'] })).toEqual(['/r/a.ts', '/r/b.ts'])
+    expect(readPathsOf({ file_path: '/r/odd:1-2' })).toEqual(['/r/odd:1-2'])
+    expect(hasEntryRanges({ file_paths: ['/r/a.ts:1-2', '/r/b.ts'] })).toBe(true)
+    expect(hasEntryRanges({ file_paths: ['/r/a.ts', '/r/b.ts'] })).toBe(false)
+    expect(hasEntryRanges({ file_paths: null })).toBe(false)
+    expect(hasEntryRanges(undefined)).toBe(false)
   })
 })
