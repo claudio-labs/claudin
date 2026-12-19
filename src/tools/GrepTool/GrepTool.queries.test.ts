@@ -256,6 +256,19 @@ describe('Grep — what is checked before several queries run', () => {
     expect(allowed).toMatchObject({ behavior: 'allow', updatedInput: { queries } })
   })
 
+  test('a query outside the working directories asks, though the first query is allowed', async () => {
+    const outside = mkdtempSync(join(tmpdir(), 'grep-queries-outside-'))
+    try {
+      const decision = await GrepTool.checkPermissions(
+        { queries: [{ pattern: 'a', path: join(root, 'compact') }, { pattern: 'b', path: outside }] } as never,
+        context(),
+      )
+      expect(decision.behavior).toBe('ask')
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
+  })
+
   test('a rule condition fires on any query’s pattern; the classifier and the dialog see each search', async () => {
     const input = { queries: [{ pattern: 'TODO', path: 'compact' }, { pattern: 'password' }], path: 'sessions' }
     const matches = await GrepTool.preparePermissionMatcher!(input as never)

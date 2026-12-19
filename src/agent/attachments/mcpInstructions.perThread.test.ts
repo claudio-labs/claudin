@@ -170,6 +170,11 @@ describe('mcp_instructions_delta follows the thread’s tool pool', () => {
     }
   })
 
+  test('a sub-agent without the MCP resource tools gets no resources-only server’s instructions', async () => {
+    const deltas = await mcpDeltas(thread({ agentId: 'agent-explore', tools: EXPLORE_POOL, clients: [RESONLY] }))
+    expect(deltas).toEqual([])
+  })
+
   test('a sub-agent holding the MCP resource tools still gets a resources-only server’s instructions', async () => {
     // Not decided by the census: a server with no tools is reachable through
     // ListMcpResources / ReadMcpResource, and its instructions say how.

@@ -350,6 +350,8 @@ export async function runSession(opts: {
       const turnStart = history
       const render = opts.renderPromptInputs
       const inputs = loopInputs(render ? await render() : DEFAULT_PROMPT_INPUTS)
+      // useOnQuery's: what a fork spawned in this turn shares.
+      if (render) context.renderedSystemPrompt = inputs.systemPrompt
       // The REPL applies each message as it arrives (useOnQuery's onQueryEvent),
       // during the turn — the clip registry it consults is shared with the wire.
       let repl = history

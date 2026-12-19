@@ -848,6 +848,21 @@ describe('FileReadTool — the auto-outline trigger follows the free window', ()
     expect(MID_TS.length).toBeLessThan(16_000)
   })
 
+  test('the line trigger moves with it: 400 short lines go whole while the window is free, and pivot once it fills', async () => {
+    // Under 10k chars, so only the line trigger can fire: 250 lines at the
+    // floor, 500 at the cap.
+    // Eight functions of ~50 lines: an index worth pivoting to (≤100 lines a symbol).
+    const fn = (n: number) =>
+      `export function lines${n}(): number[] {\n${Array.from({ length: 48 }, (_, i) => `  const v${i} = ${i}`).join('\n')}\n}\n`
+    const LINES_TS = Array.from({ length: 8 }, (_, i) => fn(i)).join('\n')
+    expect(LINES_TS.length).toBeLessThan(10_000)
+    expect(LINES_TS.split('\n').length).toBeGreaterThan(400)
+    const p = writeFixture('many-lines.ts', LINES_TS)
+    expect((await read(p, {}, contextUsing(50_000))).data.type).toBe('text')
+    const q = writeFixture('many-lines-full.ts', LINES_TS)
+    expect((await read(q, {}, contextUsing(getContextWindowForModel(MODEL) - 50_000))).data.type).toBe('outline')
+  })
+
   test('the window is the one autocompact works in: a 1M model compacting at 200k keeps the floor', async () => {
     // 200k less the summary reserve and the 50k read leaves ~130k free: 3.9k
     // chars at 0.75%, so the 10k floor — not the 1M window's 20k.

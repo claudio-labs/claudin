@@ -26,6 +26,7 @@ import {
 } from 'src/agent/repl/controllers/useMessageActionsController.js'
 import type { PastedContent } from 'src/platform/config/config.js'
 import type { Message, UserMessage } from 'src/shared/types/message.js'
+import * as sessionStorage from 'src/sessions/sessionStorage.js'
 import * as osc from 'src/terminal/ink/termio/osc.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import { type AppState, getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
@@ -226,6 +227,23 @@ describe('useMessageActionsController — the rewind behind a restore', () => {
     await mount(h)
     restore(h, prompt2)
     expect([...getClippedIds()]).toEqual(['r1'])
+  })
+
+  test('records the clip set it kept, so a resume restores the same stubs', async () => {
+    const recorded: string[][] = []
+    const save = spyOn(sessionStorage, 'saveClipState').mockImplementation(() => {
+      recorded.push([...getClippedIds()].sort())
+    })
+    try {
+      const { messages, prompt2 } = conversation()
+      addClippedIds(['r1', 'r2'])
+      const h = makeHarness(messages)
+      await mount(h)
+      restore(h, prompt2)
+      expect(recorded).toEqual([['r1']])
+    } finally {
+      save.mockRestore()
+    }
   })
 
   test('a bash prompt goes back into bash mode', async () => {

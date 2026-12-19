@@ -228,6 +228,72 @@ describe('a compaction in the middle of a turn, then the next turn', () => {
     expect(next!.system).toEqual(compacted!.system)
   })
 
+  test('a render that fails keeps the turn’s prompt: the turn goes on, and the next turn renders afresh', async () => {
+    let calls = 0
+    const failingOnce = async (): Promise<PromptInputs> => {
+      // Turn 0 and turn 1 render at their start (calls 1, 2); the loop's
+      // render after the compaction at request 3 is call 3.
+      if (++calls === 3) throw new Error('render failed')
+      return renderPromptInputs()
+    }
+    const session = await runSession({
+      consumer: 'repl',
+      tools,
+      prompts: ['run the probe', 'run it again', 'thanks'],
+      script: [
+        { tools: [{ name: 'Probe', input: {} }] },
+        { text: 'done' },
+        { tools: [{ name: 'Probe', input: {} }] },
+        { text: 'done again' },
+        { text: 'ok' },
+      ],
+      renderPromptInputs: failingOnce,
+      autocompact: compactOn(3),
+      userContextOnWire: true,
+      betweenTurns: turn => {
+        if (turn === 0) process.env.CLAUDIN_OVERRIDE_DATE = DAY_TWO
+        return []
+      },
+    })
+    expect(session.requests).toHaveLength(5)
+    expect([dateOf(session.requests[3]!.wire), dateOf(session.requests[4]!.wire)]).toEqual([DAY_ONE, DAY_TWO])
+  })
+
+  test('a fork spawned after the compaction shares the prompt the turn now sends', async () => {
+    // A tool run after the compaction sees the toolUseContext a fork would
+    // be spawned from: its renderedSystemPrompt is the one re-rendered.
+    const seen: Array<readonly string[] | undefined> = []
+    const probe = tools[0]!
+    const watcher = {
+      ...probe,
+      async call(...args: Parameters<typeof probe.call>) {
+        seen.push((args[1] as { renderedSystemPrompt?: readonly string[] }).renderedSystemPrompt)
+        return probe.call(...args)
+      },
+    } as typeof probe
+    const session = await runSession({
+      consumer: 'repl',
+      tools: [watcher],
+      prompts: ['run the probe', 'run it again', 'thanks'],
+      script: [
+        { tools: [{ name: 'Probe', input: {} }] },
+        { text: 'done' },
+        { tools: [{ name: 'Probe', input: {} }] },
+        { text: 'done again' },
+        { text: 'ok' },
+      ],
+      renderPromptInputs,
+      // Turn 1's first request: the Probe it asks for runs after the compaction.
+      autocompact: compactOn(2),
+      betweenTurns: turn => {
+        if (turn === 0) setCwdState(MOVED_CWD)
+        return []
+      },
+    })
+    expect(session.requests).toHaveLength(5)
+    expect(seen.map(prompt => cwdOf(prompt ?? []))).toEqual([START_CWD, MOVED_CWD])
+  })
+
   test('a compaction on the first request of its turn holds the same way', async () => {
     const session = await run({ compactOn: 2, midnightAfterTurn: 0, moveCwdAfterTurn: 0 })
     expect(session.requests[4]!.system).toEqual(session.requests[3]!.system)
@@ -235,14 +301,17 @@ describe('a compaction in the middle of a turn, then the next turn', () => {
   })
 })
 
-describe('a local command run beside a turn', () => {
+// What holds a local command's lines until its turn ends is useOnSubmit's
+// (whenTurnEnds.test.ts, useOnSubmit.cover.test.tsx); this pins what they
+// cost once they land.
+describe('a local command’s lines, once its turn ended', () => {
   /** What `/status` closing with "Status dialog dismissed" adds to the transcript (useOnSubmit). */
   const commandEcho = (): Message[] => [
     createCommandInputMessage(formatCommandInputTags('status', '')),
     createCommandInputMessage(`<${LOCAL_COMMAND_STDOUT_TAG}>${escapeXml('Status dialog dismissed')}</${LOCAL_COMMAND_STDOUT_TAG}>`),
   ]
 
-  test('its lines, appended once the turn ended, ride the next request as an append, and the model reads them', async () => {
+  test('CONTROL: they ride the next request as an append, and the model reads them', async () => {
     const session = await runSession({
       consumer: 'repl',
       tools,
