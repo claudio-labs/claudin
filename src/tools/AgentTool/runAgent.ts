@@ -65,6 +65,7 @@ import { getAgentModel, type AgentModelAlias } from 'src/providers/model/agent.j
 import { getDefaultEffortForModel, modelSupportsEffort, type EffortLevel } from 'src/providers/effort/effort.js'
 import {
   clearAgentPlanSlug,
+  getPlanPathForSlug,
   loadDossier,
   renderDossierForSubagent,
   revalidateDossier,
@@ -434,6 +435,7 @@ export async function* runAgent({
         revalidated,
         agentDefinition.agentType,
         resolvedAgentModel,
+        getPlanPathForSlug(resolvedPlanSlug),
       )
       if (rendered) {
         initialMessages.push(

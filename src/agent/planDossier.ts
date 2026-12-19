@@ -117,6 +117,58 @@ export function getDossierPath(planSlug: string): string {
   return join(base, `${planSlug}.dossier.json`)
 }
 
+/** Where the plan a dossier was built from lives: beside its dossier. */
+export function getPlanPathForSlug(planSlug: string): string {
+  return join(dirname(getPlanFilePath()), `${planSlug}.md`)
+}
+
+/** The most of the plan a dossier carries (chars). */
+export const DOSSIER_PLAN_MAX_CHARS = 12_000
+
+/** The sections that say what to do and on what terms. */
+const DOSSIER_PLAN_SECTION_RE = /^(?:branch|context|agreed decisions|decisions|tasks)\b/i
+const LEVEL2_HEADING_RE = /^## +(.+)$/
+
+/**
+ * The plan as a sub-agent's dossier carries it. It went in verbatim: ~31k of
+ * the median 35k-char dossier, in all 52 `Code` agents of the 12-13..18
+ * census, each of them briefed with a task of its own. A plan over the cap
+ * keeps its title and its Branch, Context, Decisions and Tasks sections,
+ * names the sections it left out and where to read them, and is cut at a
+ * line past the cap; a plan with none of those sections is only cut.
+ */
+export function capPlanForDossier(
+  planContent: string,
+  planPath?: string,
+  maxChars = DOSSIER_PLAN_MAX_CHARS,
+): string {
+  if (planContent.length <= maxChars) return planContent
+  const sections: Array<{ heading: string | null; lines: string[] }> = [{ heading: null, lines: [] }]
+  for (const line of planContent.split('\n')) {
+    const heading = LEVEL2_HEADING_RE.exec(line)?.[1]
+    if (heading !== undefined) sections.push({ heading: heading.trim(), lines: [line] })
+    else sections.at(-1)!.lines.push(line)
+  }
+  const kept = sections.filter(s => s.heading === null || DOSSIER_PLAN_SECTION_RE.test(s.heading))
+  const leftOut = sections.flatMap(s => (s.heading !== null && !DOSSIER_PLAN_SECTION_RE.test(s.heading) ? [s.heading] : []))
+  const selected = kept.some(s => s.heading !== null)
+  let text = selected ? kept.map(s => s.lines.join('\n')).join('\n') : planContent
+  let cut = false
+  if (text.length > maxChars) {
+    const end = text.lastIndexOf('\n', maxChars)
+    text = text.slice(0, end > 0 ? end : maxChars)
+    cut = true
+  }
+  const where = planPath ? ` in ${planPath}` : ' in the plan file'
+  const notes = [
+    ...(selected && leftOut.length > 0
+      ? [`Left out of this copy: ${leftOut.join(', ')} — read them${where} if your task needs them.`]
+      : []),
+    ...(cut ? [`This copy stops here; the rest is${where}.`] : []),
+  ]
+  return notes.length > 0 ? `${text.trimEnd()}\n\n[${notes.join(' ')}]` : text
+}
+
 function detectKindFromPath(path: string): ReadEntry['kind'] {
   const dot = path.lastIndexOf('.')
   if (dot < 0) return 'text'
@@ -711,6 +763,7 @@ export function renderDossierForSubagent(
   dossier: Dossier,
   subagentType: string,
   model: string,
+  planPath?: string,
 ): RenderResult | null {
   const budgetTokens = dossierBudgetTokens(subagentType, model)
   if (budgetTokens <= 0) return null
@@ -773,7 +826,7 @@ Files to edit (full content provided): ${filesToEditList}
 Other explored files (reference only): ${referencePaths}
 
 Plan:
-${dossier.planContent}
+${capPlanForDossier(dossier.planContent, planPath)}
 
 --- Dossier entries ---
 ${tier1Text}${tier2Text}${truncationWarning}

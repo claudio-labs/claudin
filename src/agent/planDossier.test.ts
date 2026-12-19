@@ -36,12 +36,14 @@ mock.module('src/agent/plans/plans.js', () => ({
 
 import {
   buildDossierFromMessages,
+  capPlanForDossier,
   clearAgentPlanSlug,
   clearRevalidateCache,
   deleteDossier,
   dossierBudgetTokens,
   getAgentPlanSlug,
   getDossierPath,
+  getPlanPathForSlug,
   HARD_CAP_PCT,
   loadDossier,
   renderDossierForSubagent,
@@ -1051,5 +1053,71 @@ describe('dossierBudgetTokens — branch coverage guard', () => {
     for (const { model } of BRANCH_COVERAGE) {
       expect(matrixNames.has(model)).toBe(true)
     }
+  })
+})
+
+describe('capPlanForDossier', () => {
+  const section = (heading: string, chars: number) => `## ${heading}\n\n${`${heading.toLowerCase()} line\n`.repeat(Math.ceil(chars / (heading.length + 6)))}`
+  const PLAN = [
+    '# Make the cache hold',
+    section('Branch', 300),
+    section('Context', 2_000),
+    section('Design', 9_000),
+    section('Agreed Decisions', 2_000),
+    section('Numbers', 6_000),
+    section('Tasks', 3_000),
+    section('Verification', 4_000),
+  ].join('\n')
+
+  test('a plan under the cap goes in as it is', () => {
+    const small = '# Small\n\n## Tasks\n\n- [ ] one\n'
+    expect(capPlanForDossier(small, '/plans/x.md')).toBe(small)
+  })
+
+  test('a long plan keeps its title and Branch, Context, Decisions and Tasks, and names what it left out', () => {
+    const text = capPlanForDossier(PLAN, '/plans/x.md')
+    expect(text.length).toBeLessThanOrEqual(12_200)
+    for (const kept of ['# Make the cache hold', '## Branch', '## Context', '## Agreed Decisions', '## Tasks']) {
+      expect(text).toContain(kept)
+    }
+    for (const gone of ['## Design', '## Numbers', '## Verification']) expect(text).not.toContain(gone)
+    expect(text).toEndWith(
+      '[Left out of this copy: Design, Numbers, Verification — read them in /plans/x.md if your task needs them.]',
+    )
+  })
+
+  test('what it keeps is cut at a line past the cap, and says so', () => {
+    const text = capPlanForDossier(PLAN, '/plans/x.md', 3_000)
+    expect(text).toContain('## Branch')
+    expect(text).toContain('This copy stops here; the rest is in /plans/x.md.')
+    const body = text.slice(0, text.lastIndexOf('\n\n['))
+    expect(body.length).toBeLessThanOrEqual(3_000)
+    expect(body.endsWith(' line')).toBe(true)
+  })
+
+  test('a plan with none of those sections is only cut, and points at the plan file when there is no path', () => {
+    const prose = `# Notes\n\n${'a long line of notes\n'.repeat(1_000)}`
+    const text = capPlanForDossier(prose)
+    expect(text.startsWith('# Notes')).toBe(true)
+    expect(text).toEndWith('[This copy stops here; the rest is in the plan file.]')
+    expect(text).not.toContain('Left out')
+  })
+
+  test('the plan path is the slug beside the session\'s plans', () => {
+    expect(getPlanPathForSlug('other')).toBe(join(testPlansDir, 'other.md'))
+  })
+
+  test('the dossier a sub-agent gets carries the capped plan', () => {
+    const dossier: Dossier = {
+      version: 1,
+      planSlug: 'long',
+      planContent: PLAN,
+      filesToEdit: [],
+      capturedAt: new Date().toISOString(),
+      entries: [],
+    }
+    const rendered = renderDossierForSubagent(dossier, 'Code', 'claude-opus-5-5', '/plans/long.md')!
+    expect(rendered.text).toContain('Left out of this copy: Design, Numbers, Verification')
+    expect(rendered.text).not.toContain('## Design')
   })
 })
