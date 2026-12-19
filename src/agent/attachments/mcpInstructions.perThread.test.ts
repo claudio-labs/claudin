@@ -1,0 +1,180 @@
+/**
+ * mcp_instructions_delta on a sub-agent's thread follows its tool pool.
+ *
+ * pipeline.ts hands the thread's `mcpClients` and `tools` to
+ * getMcpInstructionsDeltaAttachment, which ignored `tools`; runAgent gives a
+ * child its parent's clients. So an Explore agent — no `mcp__` tool, no
+ * ToolSearch — got every connected server's instructions: 170k (Linux) and
+ * 172k (Mac) chars over the 12-13..18 census, a median 11.4k / 7.6k a run.
+ *
+ * Seam: getAttachments, the whole producer pipeline, over a ToolUseContext
+ * (mcpResourceChanged.pipeline.test.ts's idiom).
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+
+import { getAttachments } from 'src/agent/attachments/attachments.js'
+import type { Message } from 'src/shared/types/message.js'
+import type { ToolUseContext } from 'src/tools/Tool.js'
+
+const saved: Record<string, string | undefined> = {}
+
+beforeAll(() => {
+  for (const key of ['CLAUDIN_DISABLE_ATTACHMENTS', 'CLAUDIN_SIMPLE']) {
+    saved[key] = process.env[key]
+    delete process.env[key]
+  }
+})
+
+afterAll(() => {
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+})
+
+// --- servers -----------------------------------------------------------------
+
+const DOCS_TEXT = 'DOCS-INSTRUCTIONS: make the doc first, then fill each section.'
+const CRYPTO_TEXT = 'CRYPTO-INSTRUCTIONS: route price questions to get-coin-markets.'
+const RESONLY_TEXT = 'RESONLY-INSTRUCTIONS: read the skill resources before answering.'
+
+const server = (name: string, instructions: string, capabilities: Record<string, unknown> = { tools: {} }) => ({
+  type: 'connected' as const,
+  name,
+  instructions,
+  capabilities,
+  config: { type: 'stdio', command: 'true', args: [], scope: 'user' },
+  cleanup: async () => {},
+})
+
+/** A name the tool prefix normalizes: tools are `mcp__claude_ai_Docs__*`. */
+const DOCS = server('claude.ai Docs', DOCS_TEXT)
+const CRYPTO = server('crypto', CRYPTO_TEXT)
+/** Resources only: no tool will ever carry its name. */
+const RESONLY = server('resonly', RESONLY_TEXT, { resources: {} })
+
+// --- tools ---------------------------------------------------------------------
+
+const builtin = (name: string) => ({ name, isMcp: false })
+/** As fetchCapabilities.ts:148 builds an MCP tool: prefixed name + mcpInfo. */
+const mcpTool = (serverName: string, prefix: string, toolName: string, extra: Record<string, unknown> = {}) => ({
+  name: `mcp__${prefix}__${toolName}`,
+  isMcp: true,
+  mcpInfo: { serverName, toolName },
+  ...extra,
+})
+
+const EXPLORE_POOL = ['Glob', 'Grep', 'Read', 'Bash', 'WebFetch', 'WebSearch'].map(builtin)
+const TOOL_SEARCH = builtin('ToolSearch')
+const CRYPTO_PRICE = mcpTool('crypto', 'crypto', 'get-coin-markets')
+const DOCS_READ = mcpTool('claude.ai Docs', 'claude_ai_Docs', 'read')
+
+// --- thread ----------------------------------------------------------------------
+
+type Delta = { type: 'mcp_instructions_delta'; addedNames: string[]; addedBlocks: string[]; removedNames: string[] }
+
+function thread(opts: { agentId?: string; tools: unknown[]; clients: unknown[] }): ToolUseContext {
+  return {
+    agentId: opts.agentId,
+    // A slim sub-agent, as Explore is: keeps the disk-reading producers out.
+    ...(opts.agentId ? { omitClaudeMdAttachments: true, omitGitStatusAttachments: true } : {}),
+    options: {
+      tools: opts.tools,
+      mcpClients: opts.clients,
+      agentDefinitions: { activeAgents: [] },
+      mainLoopModel: 'test-model',
+    },
+    getAppState: () => ({ toolPermissionContext: {}, mcp: { commands: [] } }),
+    setAppState: () => {},
+    readFileState: new Map(),
+  } as unknown as ToolUseContext
+}
+
+async function mcpDeltas(context: ToolUseContext, messages: Message[] = []): Promise<Delta[]> {
+  const out = await getAttachments(null, context, null, [], messages)
+  return out.filter(a => a.type === 'mcp_instructions_delta') as unknown as Delta[]
+}
+
+const announced = (names: string[], blocks: string[]): Message =>
+  ({
+    type: 'attachment',
+    attachment: { type: 'mcp_instructions_delta', addedNames: names, addedBlocks: blocks, removedNames: [] },
+  }) as unknown as Message
+
+const BOTH = {
+  type: 'mcp_instructions_delta',
+  addedNames: ['claude.ai Docs', 'crypto'],
+  addedBlocks: [`## claude.ai Docs\n${DOCS_TEXT}`, `## crypto\n${CRYPTO_TEXT}`],
+  removedNames: [],
+}
+
+describe('mcp_instructions_delta follows the thread’s tool pool', () => {
+  test('an Explore-like sub-agent (no mcp__ tool, no ToolSearch) gets no MCP instructions', async () => {
+    const deltas = await mcpDeltas(thread({ agentId: 'agent-explore', tools: EXPLORE_POOL, clients: [DOCS, CRYPTO] }))
+    expect(deltas.flatMap(d => d.addedNames)).toEqual([])
+    expect(deltas.flatMap(d => d.addedBlocks).join('\n')).not.toContain('INSTRUCTIONS')
+  })
+
+  test('a sub-agent that holds one server’s tools gets that server’s instructions only', async () => {
+    const tools = [...EXPLORE_POOL, TOOL_SEARCH, CRYPTO_PRICE]
+    const deltas = await mcpDeltas(thread({ agentId: 'agent-crypto', tools, clients: [DOCS, CRYPTO] }))
+    expect(deltas.flatMap(d => d.addedNames)).toEqual(['crypto'])
+    expect(deltas.flatMap(d => d.addedBlocks)).toEqual([`## crypto\n${CRYPTO_TEXT}`])
+  })
+
+  test('a sub-agent that can ToolSearch a server’s deferred tools still gets its instructions', async () => {
+    const tools = [...EXPLORE_POOL, TOOL_SEARCH, CRYPTO_PRICE, DOCS_READ]
+    const deltas = await mcpDeltas(thread({ agentId: 'agent-code', tools, clients: [DOCS, CRYPTO] }))
+    expect(deltas).toEqual([BOTH] as never)
+  })
+
+  test('a sub-agent that holds a server’s tool loaded (alwaysLoad) still gets its instructions', async () => {
+    const loaded = mcpTool('claude.ai Docs', 'claude_ai_Docs', 'read', { alwaysLoad: true })
+    const deltas = await mcpDeltas(thread({ agentId: 'agent-docs', tools: [...EXPLORE_POOL, loaded], clients: [DOCS] }))
+    expect(deltas).toEqual([
+      { type: 'mcp_instructions_delta', addedNames: ['claude.ai Docs'], addedBlocks: [`## claude.ai Docs\n${DOCS_TEXT}`], removedNames: [] },
+    ] as never)
+  })
+
+  test('the main thread is unchanged byte for byte — every connected server, whatever its pool holds', async () => {
+    // Tools may not have arrived yet (servers connect asynchronously), a deny
+    // rule may have removed them, and a resources-only server never has any.
+    const expected = {
+      type: 'mcp_instructions_delta',
+      addedNames: ['claude.ai Docs', 'crypto', 'resonly'],
+      addedBlocks: [`## claude.ai Docs\n${DOCS_TEXT}`, `## crypto\n${CRYPTO_TEXT}`, `## resonly\n${RESONLY_TEXT}`],
+      removedNames: [],
+    }
+    for (const tools of [[], EXPLORE_POOL, [...EXPLORE_POOL, TOOL_SEARCH, CRYPTO_PRICE, DOCS_READ]]) {
+      const deltas = await mcpDeltas(thread({ tools, clients: [DOCS, CRYPTO, RESONLY] }))
+      expect(JSON.stringify(deltas)).toBe(JSON.stringify([expected]))
+    }
+  })
+
+  test('a server announced earlier and still connected is never reported as disconnected', async () => {
+    // A fork inherits its parent's history; a thread that cannot reach X must
+    // not turn "not for me" into "X has disconnected".
+    const history = [announced(BOTH.addedNames, BOTH.addedBlocks)]
+    const deltas = await mcpDeltas(thread({ agentId: 'agent-fork', tools: EXPLORE_POOL, clients: [DOCS, CRYPTO] }), history)
+    expect(deltas).toEqual([])
+  })
+
+  test('a server that really disconnected is still retracted, on any thread', async () => {
+    const history = [announced(BOTH.addedNames, BOTH.addedBlocks)]
+    for (const agentId of [undefined, 'agent-code']) {
+      const tools = [...EXPLORE_POOL, TOOL_SEARCH, DOCS_READ]
+      const deltas = await mcpDeltas(thread({ agentId, tools, clients: [DOCS] }), history)
+      expect(deltas).toEqual([
+        { type: 'mcp_instructions_delta', addedNames: [], addedBlocks: [], removedNames: ['crypto'] },
+      ] as never)
+    }
+  })
+
+  test('a sub-agent holding the MCP resource tools still gets a resources-only server’s instructions', async () => {
+    // Not decided by the census: a server with no tools is reachable through
+    // ListMcpResources / ReadMcpResource, and its instructions say how.
+    const tools = [...EXPLORE_POOL, builtin('ListMcpResourcesTool'), builtin('ReadMcpResourceTool')]
+    const deltas = await mcpDeltas(thread({ agentId: 'agent-res', tools, clients: [RESONLY] }))
+    expect(deltas.flatMap(d => d.addedNames)).toEqual(['resonly'])
+  })
+})
