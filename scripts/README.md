@@ -44,6 +44,17 @@ the top of `scripts/`. If a new bench does not obviously answer one of the three
 questions, that is a sign the bench needs narrowing, not that the cut needs a
 fourth column.
 
+### A census on chosen sessions
+
+`tokens/corpus-slice.ts --from=<config dir> --sessions=<id,…> --out=<dir>` copies
+those sessions, with their sub-agents and saved results, into a config dir of
+their own, mtimes kept — the census scripts pick files by mtime. Point any of
+them at it with `CLAUDIN_CONFIG_DIR=<dir>` to measure a fix on the sessions that
+showed the problem, before and after. A replay of a recorded transcript through
+the production renderer is a Bun test that runs only when given its file
+(`ab/prefix-replay.test.ts`, `A5_REPLAY=`): the transcript is a user's and is
+never committed.
+
 ### A `-p` arm writes at the 5m cache tier since 2026-10-30
 
 `CLAUDIN_MAIN_CACHE_TTL=auto` became the default: a one-shot `-p` run (no
