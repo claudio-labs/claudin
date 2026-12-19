@@ -50,6 +50,7 @@ import { logForDebugging } from 'src/shared/debug.js'
 import { sanitizeImagesForAPI } from 'src/terminal/image/imageValidation.js'
 import { safeParseJSON } from 'src/shared/data/json.js'
 import { logError } from 'src/shared/log.js'
+import { recordUnparsedToolInput } from 'src/agent/tools/unparsedToolInput.js'
 import { codexStateToKeep } from 'src/providers/shims/codex/backend.js'
 import { geminiStateToKeep } from 'src/providers/shims/gemini/blockState.js'
 import { normalizeLegacyToolName } from 'src/permissions/permissionRuleParser.js'
@@ -1153,6 +1154,14 @@ export function normalizeContentFromAPI(
         let normalizedInput: unknown
         if (typeof contentBlock.input === 'string') {
           const parsed = safeParseJSON(contentBlock.input)
+          // The history keeps an object here, or the API rejects the next
+          // request; the text goes to prepareToolCall, which answers that it
+          // was not JSON instead of running the call with `{}`. '' is a call
+          // with no arguments: the API streams nothing for `{}`.
+          const raw = contentBlock.input.trim()
+          if (parsed === null && raw !== '' && raw !== 'null') {
+            recordUnparsedToolInput(contentBlock.id, contentBlock.input)
+          }
           normalizedInput = parsed ?? {}
         } else {
           normalizedInput = contentBlock.input
