@@ -44,6 +44,7 @@ import { handleSpeculationAccept, type ActiveSpeculationState } from 'src/termin
 import { createAbortController } from 'src/shared/abortController.js';
 import { acquireFullscreenLease, canLeaseFullscreen, isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js';
 import type { QueryGuard } from 'src/agent/QueryGuard.js';
+import { whenTurnEnds } from 'src/agent/repl/whenTurnEnds.js';
 import type { IDESelection } from 'src/platform/ide/useIdeSelection.js';
 import type { SpinnerMode } from 'src/terminal/spinner/Spinner.js';
 import type { ProcessUserInputContext } from 'src/agent/input/processUserInput.js';
@@ -244,12 +245,12 @@ export function useOnSubmit(deps: UseOnSubmitDeps): OnSubmit {
                 priority: 'immediate'
               });
               // In fullscreen the command just showed as a centered modal
-              // pane — the notification above is enough feedback. Adding
-              // "❯ /config" + "⎿ dismissed" to the transcript is clutter
-              // (those messages are type:system subtype:local_command —
-              // user-visible but NOT sent to the model, so skipping them
-              // doesn't change model context). Outside fullscreen the
-              // transcript entry stays so scrollback shows what ran.
+              // pane — the notification above is enough feedback, and
+              // "❯ /config" + "⎿ dismissed" in the transcript is clutter.
+              // Outside fullscreen the entry stays so scrollback shows what
+              // ran. normalizeMessagesForAPI sends these type:system
+              // subtype:local_command lines to the model as well, so the
+              // fullscreen skip also keeps them out of its context.
               if (!isFullscreenEnvEnabled()) {
                 newMessages.push(createCommandInputMessage(formatCommandInputTags(getCommandName(matchingCommand), commandArgs)), createCommandInputMessage(`<${LOCAL_COMMAND_STDOUT_TAG}>${escapeXml(result)}</${LOCAL_COMMAND_STDOUT_TAG}>`));
               }
@@ -262,7 +263,10 @@ export function useOnSubmit(deps: UseOnSubmitDeps): OnSubmit {
               })));
             }
             if (newMessages.length) {
-              setMessages(prev => [...prev, ...newMessages]);
+              // The turn this command ran beside may still be running:
+              // appended now, these would land between messages its
+              // requests already sent (whenTurnEnds.ts).
+              whenTurnEnds(queryGuard, () => setMessages(prev => [...prev, ...newMessages]));
             }
             // Restore stashed prompt after local-jsx command completes.
             // The normal stash restoration path (below) is skipped because

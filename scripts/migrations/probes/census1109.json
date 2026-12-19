@@ -129,8 +129,8 @@
     {
       "name": "grep: lines are relativized against the first path only",
       "source": "src/tools/GrepTool/GrepTool.ts",
-      "find": "      const finalLines = limitedResults.map(line => relativizeAcross(line, searchRoots))\n",
-      "replace": "      const finalLines = limitedResults.map(line => relativizeRgLine(line, absolutePath))\n"
+      "find": "      const finalLines = shownLines.map(line => relativizeAcross(line, searchRoots))\n",
+      "replace": "      const finalLines = shownLines.map(line => relativizeRgLine(line, absolutePath))\n"
     },
     {
       "name": "grep: a \\n in the pattern no longer turns on -U",

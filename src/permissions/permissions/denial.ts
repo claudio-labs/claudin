@@ -13,7 +13,9 @@ import {
 import {
   DENIAL_LIMITS,
   type DenialTrackingState,
+  recordClassifierAnswer,
   recordDenial,
+  recordTimeout,
   shouldFallbackToPrompting,
 } from 'src/permissions/denialTracking.js'
 
@@ -35,8 +37,8 @@ type ClassifierFallback = { cause: string; abortsHeadless: boolean }
  *   hunting for a workaround, 32 times in the 2026-10-08..15 census, in runs,
  *   since the next action carries the same transcript. Headless keeps the
  *   ordinary denial, which counts toward the denial limit.
- * - A timeout: the wait already happened, and denying with retry guidance
- *   would spend it again. Transient, so headless denies with that guidance.
+ * - A timeout: transient, so it denies with retry guidance, headless or not
+ *   (decideClassifierBlock); only a streak of them asks.
  */
 export function classifierFallback(
   result: Pick<
@@ -183,9 +185,31 @@ export function decideClassifierBlock({
   // skips iron_gate and falls back to normal prompting so the user can
   // approve/deny manually, rather than looping in fail-closed retries.
   const fallback = classifierFallback(classifierResult)
-  if (fallback) {
+  // A timeout denies with retry guidance like an unavailable classifier, so
+  // the turn goes on: the manual prompt it used to be sat 34 min, 47 min and
+  // 12.2 h in the 12-07..18 Mac corpus. The caller already classified twice
+  // (retryOnTimeout). From the third decision in a row that timed out it asks
+  // again — the classifier is down, and someone should look.
+  const interactive = !appState.toolPermissionContext.shouldAvoidPermissionPrompts
+  if (classifierResult.timedOut && interactive) {
+    const streak = recordTimeout(denialState)
+    persistDenialState(context, streak)
+    if ((streak.consecutiveTimeouts ?? 0) >= DENIAL_LIMITS.maxConsecutiveTimeouts) {
+      logForDebugging(
+        `Auto mode classifier timed out ${streak.consecutiveTimeouts} times in a row, falling back to normal permission handling`,
+        { level: 'warn' },
+      )
+      return {
+        ...ask,
+        decisionReason: {
+          type: 'other',
+          reason: `Auto mode classifier exceeded its time budget ${DENIAL_LIMITS.maxConsecutiveTimeouts} times in a row — falling back to manual approval`,
+        },
+      }
+    }
+  } else if (fallback) {
     const { cause } = fallback
-    if (!appState.toolPermissionContext.shouldAvoidPermissionPrompts) {
+    if (interactive) {
       logForDebugging(
         `Auto mode classifier ${cause}, falling back to normal permission handling`,
         { level: 'warn' },
@@ -229,8 +253,9 @@ export function decideClassifierBlock({
     }
   }
 
-  // Update denial tracking and check limits
-  const newDenialState = recordDenial(denialState)
+  // Update denial tracking and check limits. A block is an answer, so it also
+  // ends a timeout streak.
+  const newDenialState = recordDenial(recordClassifierAnswer(denialState))
   persistDenialState(context, newDenialState)
 
   logForDebugging(

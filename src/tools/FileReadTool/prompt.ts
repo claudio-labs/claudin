@@ -119,7 +119,8 @@ export const LINE_FORMAT_INSTRUCTION =
  *   three therefore bites hardest exactly where slicing pays most. (An earlier
  *   note here said 4.3x and 1.6x — those came from silently dropping files
  *   shorter than the slice, which is most of the small bucket.)
- * - Past ~250 lines or 10k chars a no-view Read auto-outlines anyway
+ * - Past ~250 lines or 10k chars (up to 500 / 20k while the window is mostly
+ *   free) a no-view Read auto-outlines anyway
  *   (AUTO_OUTLINE_ON_ELISION), so "read it whole" does not return a whole file
  *   there. The rule was instructing the model to ask for something the tool
  *   declines to serve.

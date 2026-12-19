@@ -2,11 +2,11 @@
  * CLAUDE.md content delta — emit only when the project/user memory
  * file content changes between turns, not every turn.
  *
- * WHY: `prependUserContext` in `src/providers/transport/api.ts` renders the CLAUDE.md
- * contents as a `<system-reminder>` user message on EVERY API call
- * (per turn AND per tool-use cycle within a turn). The memoized source
- * (`getUserContext` in `src/agent/context.ts`) returns a stable string across
- * calls, so Anthropic/Bedrock/Vertex prompt caching covers it, but:
+ * WHY: the CLAUDE.md contents used to ride `prependUserContext`
+ * (`src/providers/transport/api.ts`) as a `<system-reminder>` on EVERY API
+ * call; that function now strips the key (`filterStaticDedupKeys`) and the
+ * family is announced here once, at the tail, then again only for what
+ * changed. Prompt caching would cover a stable re-send, but:
  *   - OpenAI / Kimi / DeepSeek / Codex use **implicit prefix caching**
  *     which benefits from byte-identical prefixes; spurious re-emission
  *     still costs one round-trip of bytes uploaded.
@@ -29,6 +29,7 @@
  */
 
 import { djb2Hash } from 'src/shared/data/hash.js'
+import type { ClaudeMdBlock } from 'src/memory/instructions/claudemd.js'
 
 /**
  * Key inside the system/user-context object (see `getUserContext` in
@@ -40,14 +41,23 @@ export const CLAUDE_MD_CONTEXT_KEY = 'claudeMd' as const
 
 export type ClaudeMdDelta = {
   /**
-   * The new or changed CLAUDE.md payload. Empty string means the file
-   * went from non-empty to empty (explicit retraction).
+   * The new or changed CLAUDE.md payload: the whole family, or with
+   * `partial` only the files that changed. Empty string with no
+   * `removedPaths` means the family went from non-empty to empty (explicit
+   * retraction).
    */
   addedContent: string
   /** Content hash — used by future turns to detect further drift. */
   contentHash: string
   /** True when the prior history has no claude_md_delta attachment. */
   isInitial: boolean
+  /** Each file's block hash, by path — the whole family's, so the next
+   *  delta needs only this one to tell which files changed. */
+  blockHashes?: Record<string, string>
+  /** True when addedContent holds only the files that changed or appeared. */
+  partial?: boolean
+  /** Files of the last announcement that are no longer in the family. */
+  removedPaths?: string[]
 }
 
 // Static-dedup is permanently on. Validated end-to-end by
@@ -59,8 +69,21 @@ export type ClaudeMdDelta = {
 
 type ScannableMessage = {
   type: string
-  attachment?: { type: string; contentHash?: string }
+  attachment?: {
+    type: string
+    contentHash?: string
+    blockHashes?: Record<string, string>
+    partial?: boolean
+  }
 }
+
+/** One file of the family as it renders. */
+type Block = Pick<ClaudeMdBlock, 'path' | 'text'>
+
+// WHY: djb2Hash is the project-standard content hash for drift detection
+// (same helper used by promptCacheBreakDetection.ts for cache-bust
+// detection). toString(36) gives a compact short string.
+const hashOf = (text: string): string => djb2Hash(text).toString(36)
 
 /**
  * Diff the current CLAUDE.md content against the last announced hash in
@@ -68,40 +91,76 @@ type ScannableMessage = {
  * there is no CLAUDE.md at all AND nothing was previously announced —
  * i.e., a true no-op).
  *
+ * With `blocks` (the same content one file at a time) and a last
+ * announcement that kept its per-file hashes, a change sends only the files
+ * that changed or appeared, and names the ones that went away. The whole
+ * family went out on every change before: 225,892 chars over 9 mid-session
+ * updates whose line diff was +5,115 / −6,913 (12-13..18 census). The first
+ * announcement, one after a compaction that left no whole delta in the
+ * history, one after the family went empty and one after a delta with no
+ * per-file hashes still send it all.
+ *
  * Pure function: all state — current content, prior transcript — is
  * passed in. No reads from globals or memoized caches.
  */
 export function getClaudeMdDelta(
   currentContent: string | null | undefined,
   messages: readonly ScannableMessage[],
+  blocks?: readonly Block[],
 ): ClaudeMdDelta | null {
   let lastAnnouncedHash: string | null = null
-  let totalAttachmentCount = 0
-  let priorClaudeMdDeltaCount = 0
+  let lastBlockHashes: Record<string, string> | null = null
+  // A partial delta builds on the whole one before it. A compaction that
+  // summarizes that one away and keeps a later partial ('up_to') leaves the
+  // unchanged files out of context, and so does a family that went empty:
+  // a partial delta needs a whole, non-empty one still in the history.
+  let wholeInHistory = false
   for (const msg of messages) {
     if (msg.type !== 'attachment') continue
-    totalAttachmentCount++
     if (msg.attachment?.type !== 'claude_md_delta') continue
-    priorClaudeMdDeltaCount++
     lastAnnouncedHash = msg.attachment.contentHash ?? null
+    lastBlockHashes = msg.attachment.blockHashes ?? null
+    if (msg.attachment.partial !== true) wholeInHistory = lastAnnouncedHash !== null && lastAnnouncedHash !== ''
   }
 
   const normalized = currentContent ?? ''
-  // WHY: djb2Hash is the project-standard content hash for drift
-  // detection (same helper used by promptCacheBreakDetection.ts for
-  // cache-bust detection). toString(36) gives a compact short string.
-  const currentHash =
-    normalized.length === 0 ? '' : djb2Hash(normalized).toString(36)
+  const currentHash = normalized.length === 0 ? '' : hashOf(normalized)
 
   // True no-op: nothing to announce, nothing was ever announced.
   if (lastAnnouncedHash === null && currentHash === '') return null
   // Unchanged from last announcement — copy elision.
   if (lastAnnouncedHash === currentHash) return null
 
-
-  return {
+  // Keyed by path: a path loaded twice cannot be told apart, so it falls
+  // back to the whole family.
+  const blockHashes = blocks ? Object.fromEntries(blocks.map(block => [block.path, hashOf(block.text)])) : undefined
+  const whole: ClaudeMdDelta = {
     addedContent: normalized,
     contentHash: currentHash,
     isInitial: lastAnnouncedHash === null,
+    ...(blockHashes && { blockHashes }),
+  }
+  if (
+    !blocks ||
+    !blockHashes ||
+    !lastBlockHashes ||
+    !wholeInHistory ||
+    normalized.length === 0 ||
+    Object.keys(blockHashes).length !== blocks.length
+  ) {
+    return whole
+  }
+
+  const previous = lastBlockHashes
+  const current = blockHashes
+  const changed = blocks.filter(block => previous[block.path] !== current[block.path])
+  const removedPaths = Object.keys(previous).filter(path => !(path in current))
+  return {
+    addedContent: changed.map(block => block.text).join('\n\n'),
+    contentHash: currentHash,
+    isInitial: false,
+    blockHashes,
+    partial: true,
+    ...(removedPaths.length > 0 && { removedPaths }),
   }
 }

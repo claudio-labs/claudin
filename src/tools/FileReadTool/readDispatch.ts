@@ -47,6 +47,8 @@ import { readImageWithTokenBudget } from 'src/tools/FileReadTool/imageRead.js'
 import { pageOverCap } from 'src/tools/FileReadTool/overCapPage.js'
 import {
   autoOutlineOnElisionEnabled,
+  autoOutlineThresholdChars,
+  autoOutlineThresholdLines,
   findSymbolEntry,
   formatSymbolList,
   makeOutlineData,
@@ -57,7 +59,6 @@ import {
   outlineIsWorthThePivot,
   proseReadsWhole,
   READ_AUTO_OUTLINE_MIN_SYMBOLS,
-  READ_AUTO_OUTLINE_THRESHOLD_CHARS,
   READ_AUTO_OUTLINE_THRESHOLD_LINES,
   refuseStructureOnLargeFile,
   scanFile,
@@ -69,6 +70,8 @@ import { expiresOf, obsoleteOf, verifiedOf } from 'src/memory/memdir/memoryExpir
 import { contradictsOf, missingCode } from 'src/memory/memdir/memoryHygiene.js'
 import { codeContextOf } from 'src/memory/memdir/memoryAudit.js'
 import type { Output } from 'src/tools/FileReadTool/schemas.js'
+import { getEffectiveContextWindowSize } from 'src/agent/compact/autoCompact.js'
+import { tokenCountWithEstimation } from 'src/agent/context/tokens.js'
 
 /**
  * `symbol=` named nothing the file declares. Its own class so the batch Read
@@ -461,7 +464,7 @@ export async function callInner(
     readResult
 
   // AUTO_OUTLINE_ON_ELISION: a vanilla full-file Read of a large code file
-  // (≥ READ_AUTO_OUTLINE_THRESHOLD_CHARS) returns a structural outline
+  // (≥ autoOutlineThresholdChars: 10k, more with the window free) returns a structural outline
   // instead of the full body. With a large literal body in tool_result Opus
   // 4.8 reliably starts narrating ("preciso do trecho do meio") and re-Reads
   // in smaller windows — by far the dominant narration pattern in bench
@@ -488,8 +491,9 @@ export async function callInner(
     limit === undefined &&
     !proseReadsWhole(outlineLang, content.length, totalLines)
   ) {
-    const charTrigger = content.length >= READ_AUTO_OUTLINE_THRESHOLD_CHARS
-    const lineTrigger = totalLines >= READ_AUTO_OUTLINE_THRESHOLD_LINES
+    const thresholdChars = autoOutlineThresholdChars(freeContextTokens(context))
+    const charTrigger = content.length >= thresholdChars
+    const lineTrigger = totalLines >= autoOutlineThresholdLines(thresholdChars)
     if (charTrigger || lineTrigger) {
       const scanned = await scanFile(resolvedFilePath, outlineLang, signal, {
         preloaded: {
@@ -591,6 +595,25 @@ export async function callInner(
   }
 
   return { data }
+}
+
+/**
+ * The tokens left in the window of the request that asked for this Read:
+ * the window autocompact works in (getEffectiveContextWindowSize — it honours
+ * CLAUDIN_AUTO_COMPACT_WINDOW and /autocompact, and leaves out the summary's
+ * reserve) less the one count of how full it is (tokenCountWithEstimation).
+ * Undefined when there is no count to read.
+ */
+function freeContextTokens(context: ToolUseContext): number | undefined {
+  try {
+    const model = context.options?.mainLoopModel
+    const messages = context.messages
+    if (!model || !messages || messages.length === 0) return undefined
+    return Math.max(0, getEffectiveContextWindowSize(model) - tokenCountWithEstimation(messages))
+  } catch (e) {
+    logError(e)
+    return undefined
+  }
 }
 
 /**

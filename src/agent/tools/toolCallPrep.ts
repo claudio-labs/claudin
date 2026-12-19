@@ -9,6 +9,7 @@ import { clipStubEchoRefusal } from 'src/agent/tools/clipStubEcho.js'
 import { formatZodValidationError, strayParameterHint } from 'src/agent/tools/toolErrors.js'
 import { isUnloadedDeferredTool } from 'src/agent/tools/toolSearch.js'
 import { withRepeatedFailureHint } from 'src/agent/tools/toolHints.js'
+import { unparsedToolInputError, unparsedToolInputOf } from 'src/agent/tools/unparsedToolInput.js'
 import type { MessageUpdateLazy } from 'src/agent/tools/toolExecution.js'
 
 /**
@@ -62,6 +63,31 @@ export async function prepareToolCall(
   toolUseContext: ToolUseContext,
   assistantMessage: AssistantMessage,
 ): Promise<MessageUpdateLazy[] | { resolvedInput: Record<string, unknown> }> {
+  // An input that was not JSON reached here as `{}` (normalizeContentFromAPI):
+  // say so, rather than run the call with nothing or blame a parameter the
+  // model did send.
+  const unparsed = unparsedToolInputOf(assistantMessage, toolUseID)
+  if (unparsed !== undefined) {
+    const errorContent = unparsedToolInputError(unparsed, assistantMessage.message.stop_reason === 'max_tokens')
+    logForDebugging(`${tool.name} tool input was not JSON (${unparsed.length} chars)`)
+    return [
+      {
+        message: createUserMessage({
+          content: [
+            {
+              type: 'tool_result',
+              content: `<tool_use_error>InputValidationError: ${errorContent}</tool_use_error>`,
+              is_error: true,
+              tool_use_id: toolUseID,
+            },
+          ],
+          toolUseResult: `InputValidationError: ${errorContent}`,
+          sourceToolAssistantUUID: assistantMessage.uuid,
+        }),
+      },
+    ]
+  }
+
   // Validate input types with zod (surprisingly, the model is not great at generating valid input)
   const parsedInput = tool.inputSchema.safeParse(input)
   if (!parsedInput.success) {

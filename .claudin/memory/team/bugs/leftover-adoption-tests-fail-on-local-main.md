@@ -32,7 +32,9 @@ SHA, so the failure is specific to this local setup; not tried from a plain term
 `bun test` on `feat/fable-5-2` (main at e356d676 plus provider-only changes) ran from a Claudin
 session's background Bash: 17767 pass, 0 fail, exit 0. Neither the 5 tests nor the load-only
 flakes went red. The trigger may be intermittent, or it may depend on foreground Bash; neither
-has been checked.
+has been checked. Seen again 2026-12-19: the three `runShellCommand` tests failed in a full run
+from a background Bash (`perf/census-12-18-cache-context-tools`, 26,264 pass, 3 fail) and passed
+with their file run alone right after, so a background Bash hits it too, intermittently.
 
 **Why not fixed:** found while verifying an unrelated feature (AskUserQuestion notes); out of scope.
 Before blaming a branch, run these files on a clean main worktree first.

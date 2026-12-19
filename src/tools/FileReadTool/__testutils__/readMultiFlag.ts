@@ -11,13 +11,16 @@
 //
 // CLAUDIN_READ_GLOBS (readGlobs.ts) changes the same three modules, so every
 // arm pins it too: unset — off, the default — unless the arm is the globs one
-// (importWithReadGlobs).
+// (importWithReadGlobs). CLAUDIN_READ_RANGES (readMulti.ts) changes the
+// file_paths text, and is pinned unset — on — the same way
+// (importWithReadRanges).
 //
 // This is NOT a `*.test.ts` file: it declares no tests and bun does not
 // collect it.
 
 export const READ_MULTI_ENV = 'CLAUDIN_READ_MULTI'
 const READ_GLOBS_ENV = 'CLAUDIN_READ_GLOBS'
+const READ_RANGES_ENV = 'CLAUDIN_READ_RANGES'
 
 let loadSeq = 0
 
@@ -50,6 +53,18 @@ export async function importWithReadGlobs<T>(specifier: string, on: boolean): Pr
   )
 }
 
+/**
+ * A fresh instance with the batch Read at its default and CLAUDIN_READ_RANGES
+ * unset (on, the default) or `0` (its killswitch).
+ */
+export async function importWithReadRanges<T>(specifier: string, on: boolean): Promise<T> {
+  return importWith<T>(
+    specifier,
+    { [READ_RANGES_ENV]: on ? undefined : '0' },
+    on ? 'ranges-on' : 'ranges-off',
+  )
+}
+
 async function importWith<T>(
   specifier: string,
   values: Record<string, string | undefined>,
@@ -58,6 +73,7 @@ async function importWith<T>(
   const env: Record<string, string | undefined> = {
     [READ_MULTI_ENV]: undefined,
     [READ_GLOBS_ENV]: undefined,
+    [READ_RANGES_ENV]: undefined,
     ...values,
   }
   const prior = Object.fromEntries(Object.keys(env).map(name => [name, process.env[name]]))

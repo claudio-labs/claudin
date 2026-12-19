@@ -6,12 +6,13 @@
 const priorForceAutoOutline = process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION
 process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION = '1'
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { resultDirs } from 'src/agent/tools/toolResultFiles.js'
+import { getContextWindowForModel } from 'src/agent/context/context.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import {
   createFileStateCacheWithSizeLimit,
@@ -792,6 +793,100 @@ describe('CLAUDIN_OUTLINE_PROSE_BY_LINES', () => {
     expect(source.split('\n').length).toBeLessThan(250)
     const p = writeFixture('wide.ts', source)
     const { data } = await withFlag('1', () => read(p))
+    expect(data.type).toBe('outline')
+  })
+})
+
+// The char trigger scales with the free window (autoOutlineThresholdChars):
+// a body the 10k floor would pivot goes whole while most of a 1M window is
+// free, and pivots again once the window fills.
+describe('FileReadTool — the auto-outline trigger follows the free window', () => {
+  const MODEL = 'claude-opus-5-5[1m]'
+  /** ~14k chars over well under 250 lines: only the char trigger can fire. */
+  function midTsSource(): string {
+    const fn = (n: number) => `export function mid${n}(arg: number): number {\n  return arg * ${n} // ${'pad-'.repeat(560)}\n}\n`
+    return Array.from({ length: 6 }, (_, i) => fn(i)).join('\n')
+  }
+  const MID_TS = midTsSource()
+
+  /** A context whose last response read `used` tokens of the window. */
+  function contextUsing(used: number): ToolUseContext {
+    const response = {
+      type: 'assistant',
+      uuid: 'a1',
+      message: {
+        id: 'msg_used',
+        role: 'assistant',
+        model: MODEL,
+        content: [{ type: 'text', text: 'ok' }],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: used, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      },
+    }
+    return { ...makeContext(), messages: [response], options: { mainLoopModel: MODEL } } as unknown as ToolUseContext
+  }
+
+  // The knobs that move the trigger, pinned so a shell that exports one
+  // cannot decide these tests (review of 2026-12-19).
+  const KNOBS = ['CLAUDIN_AUTO_OUTLINE_DYNAMIC', 'CLAUDIN_AUTO_COMPACT_WINDOW'] as const
+  const saved: Partial<Record<(typeof KNOBS)[number], string>> = {}
+  beforeEach(() => {
+    for (const knob of KNOBS) {
+      saved[knob] = process.env[knob]
+      delete process.env[knob]
+    }
+  })
+  afterEach(() => {
+    for (const knob of KNOBS) {
+      if (saved[knob] === undefined) delete process.env[knob]
+      else process.env[knob] = saved[knob]
+    }
+  })
+
+  test('the fixture sits between the floor and the cap', () => {
+    expect(MID_TS.length).toBeGreaterThan(12_000)
+    expect(MID_TS.length).toBeLessThan(16_000)
+  })
+
+  test('the line trigger moves with it: 400 short lines go whole while the window is free, and pivot once it fills', async () => {
+    // Under 10k chars, so only the line trigger can fire: 250 lines at the
+    // floor, 500 at the cap.
+    // Eight functions of ~50 lines: an index worth pivoting to (≤100 lines a symbol).
+    const fn = (n: number) =>
+      `export function lines${n}(): number[] {\n${Array.from({ length: 48 }, (_, i) => `  const v${i} = ${i}`).join('\n')}\n}\n`
+    const LINES_TS = Array.from({ length: 8 }, (_, i) => fn(i)).join('\n')
+    expect(LINES_TS.length).toBeLessThan(10_000)
+    expect(LINES_TS.split('\n').length).toBeGreaterThan(400)
+    const p = writeFixture('many-lines.ts', LINES_TS)
+    expect((await read(p, {}, contextUsing(50_000))).data.type).toBe('text')
+    const q = writeFixture('many-lines-full.ts', LINES_TS)
+    expect((await read(q, {}, contextUsing(getContextWindowForModel(MODEL) - 50_000))).data.type).toBe('outline')
+  })
+
+  test('the window is the one autocompact works in: a 1M model compacting at 200k keeps the floor', async () => {
+    // 200k less the summary reserve and the 50k read leaves ~130k free: 3.9k
+    // chars at 0.75%, so the 10k floor — not the 1M window's 20k.
+    process.env.CLAUDIN_AUTO_COMPACT_WINDOW = '200000'
+    const p = writeFixture('mid-capped.ts', MID_TS)
+    const { data } = await read(p, {}, contextUsing(50_000))
+    expect(data.type).toBe('outline')
+  })
+
+  test('most of the window free: the body comes back whole', async () => {
+    const p = writeFixture('mid-free.ts', MID_TS)
+    const { data } = await read(p, {}, contextUsing(50_000))
+    expect(data.type).toBe('text')
+  })
+
+  test('the window nearly full: it pivots at the floor, as before', async () => {
+    const p = writeFixture('mid-full.ts', MID_TS)
+    const { data } = await read(p, {}, contextUsing(getContextWindowForModel(MODEL) - 50_000))
+    expect(data.type).toBe('outline')
+  })
+
+  test('no count to read (a context without messages): the floor', async () => {
+    const p = writeFixture('mid-none.ts', MID_TS)
+    const { data } = await read(p)
     expect(data.type).toBe('outline')
   })
 })

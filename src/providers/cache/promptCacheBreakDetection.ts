@@ -90,6 +90,11 @@ type PreviousState = {
    *  message-by-message. ~1 MB per tracked source at a 200k context, so it is
    *  kept for the main thread only (see recordRenderedMessages). */
   msgJson: string[]
+  /** msgHashes/msgJson of the last request a response was checked for: the
+   *  prefix the server holds. Null until one is, and the last render stands
+   *  in. A request aborted before its response never gets here, so it cannot
+   *  move what the next one is compared with. */
+  answered: { hashes: number[]; json: string[] } | null
   pendingMessageMutation: MessageMutation | null
   /** How far the message marker moved on this request, in the API's lookback
    *  positions, and whether the lagging marker was placed to cover it. */
@@ -465,6 +470,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
         perToolHashes: computeToolHashes(),
         msgHashes: [],
         msgJson: [],
+        answered: null,
         pendingMessageMutation: null,
         pendingMarkerAdvance: null,
         thinkingDropPaths: new Set(),
@@ -587,11 +593,17 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
 
 /**
  * Phase 1b (pre-call, after the wire render): remember each rendered message
- * and find the first one whose bytes differ from the previous request's copy
- * at the same index. Only indices the previous request already had can be a
- * mutation — the tail is new by definition — so a pure append records
- * nothing. Must run on the array that goes on the wire (after stable stubs
- * and cache breakpoints), not on the REPL's message array.
+ * and find the first one whose bytes differ from the last ANSWERED request's
+ * copy at the same index. Only indices that request had can be a mutation —
+ * the tail is new by definition — so a pure append records nothing. Must run
+ * on the array that goes on the wire (after stable stubs and cache
+ * breakpoints), not on the REPL's message array.
+ *
+ * Answered, not last rendered: a request aborted before its response (Esc
+ * right after a submit) left the server's cache where it was, and comparing
+ * the next request with it named the next change or nothing — in Mac
+ * 71b4a902 (2026-12-16) the line named the edited prompt at 655 while the
+ * prefix had changed at 564.
  */
 export function recordRenderedMessages(
   querySource: QuerySource,
@@ -634,15 +646,16 @@ export function recordRenderedMessages(
     // not need.
     const keepJson = agentId === undefined
 
+    const baseline = state.answered ?? { hashes: state.msgHashes, json: state.msgJson }
     let mutation: MessageMutation | null = null
-    const comparable = Math.min(state.msgHashes.length, msgHashes.length)
+    const comparable = Math.min(baseline.hashes.length, msgHashes.length)
     for (let i = 0; i < comparable; i++) {
-      if (msgHashes[i] === state.msgHashes[i]) continue
+      if (msgHashes[i] === baseline.hashes[i]) continue
       const message = renderedMessages[i]!
-      const prevJson = state.msgJson[i] ?? ''
+      const prevJson = baseline.json[i] ?? ''
       mutation = {
         index: i,
-        total: state.msgHashes.length,
+        total: baseline.hashes.length,
         role: message.role,
         blockTypes: describeBlockTypes(message),
         kind: prevJson ? classifyMutation(prevJson, msgJson[i] ?? '') : null,
@@ -720,15 +733,18 @@ const isStubResult = (block: CanonicalBlock): boolean => {
 const mediaIn = (block: CanonicalBlock): number =>
   Array.isArray(block.content) ? block.content.filter(isMediaBlock).length : 0
 
+const blocks = (n: number): string => `${n} block${n === 1 ? '' : 's'}`
+
 /**
  * Name the change to a message when it has a known shape: in its first
  * differing tool_result, a clip stub landing (`full→stub`), a stub reverting
  * to the full result (`stub→full`, a process that lost its clipped set), or
  * media the cap dropped; or one block that appeared or disappeared, the rest
  * unchanged (`text block removed` — a rule folded into the message one
- * request and not the next). The transcript keeps only the `[Cache:]` line,
- * so this is what lets a census attribute the rewrite without the diff file.
- * Null otherwise.
+ * request and not the next); or, when more than that changed, the block
+ * counts (`3 blocks → 1 block`: two reminders gone from beside a stub). The
+ * transcript keeps only the `[Cache:]` line, so this is what lets a census
+ * attribute the rewrite without the diff file. Null otherwise.
  */
 function classifyMutation(prevJson: string, newJson: string): string | null {
   let before: unknown
@@ -749,8 +765,9 @@ function classifyMutation(prevJson: string, newJson: string): string | null {
     const [longer, shorter] = added ? [afterJson, beforeJson] : [beforeJson, afterJson]
     const restMatches = longer.slice(i + 1).every((block, k) => block === shorter[i + k])
     const block = (added ? after : before)[i] as CanonicalBlock
-    return restMatches ? `${block.type ?? 'unknown'} block ${added ? 'added' : 'removed'}` : null
+    if (restMatches) return `${block.type ?? 'unknown'} block ${added ? 'added' : 'removed'}`
   }
+  if (before.length !== after.length) return `${blocks(before.length)} → ${blocks(after.length)}`
   const a = before[i] as CanonicalBlock | undefined
   const b = after[i] as CanonicalBlock | undefined
   if (a?.type !== 'tool_result' || b?.type !== 'tool_result') return null
@@ -1147,6 +1164,10 @@ export async function checkResponseForCacheBreak(
 
     const state = previousStateBySource.get(key)
     if (!state) return
+
+    // What this response answered is the prefix the server holds now: the
+    // next render is compared with it (recordRenderedMessages).
+    state.answered = { hashes: state.msgHashes, json: state.msgJson }
 
     // Logged whether or not the client-side threshold below calls it a
     // break: a small miss the heuristic ignores is still the server's answer.

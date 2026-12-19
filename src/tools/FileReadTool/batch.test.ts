@@ -932,3 +932,111 @@ describe('batch Read — the auto-mode classifier', () => {
     }
   })
 })
+
+// An entry's own line range (readMulti.ts, CLAUDIN_READ_RANGES): in the
+// 12-13..18 census 389 | 389 Reads ran in parallel groups and 163 | 83 Bash
+// commands took per-file ranges that one offset/limit for every file could not.
+describe('batch Read — an entry with its own line range', () => {
+  const LONG = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n')
+
+  test('each entry reads its own range, under its file header', async () => {
+    const a = writeFixture('range-a.txt', LONG)
+    const b = writeFixture('range-b.txt', LONG)
+    const result = await inFixtureDir(() => call(ReadOn, { file_paths: [`${a}:3-5`, `${b}:30`] }, context()))
+    expect(textOf(result.data)).toBe(
+      `==> range-a.txt <==\n${await singleText(a, { offset: 3, limit: 3 })}\n\n==> range-b.txt <==\n${await singleText(b, { offset: 30 })}`,
+    )
+  })
+
+  test('a file named again for another range shows both under its one header, and counts both as read', async () => {
+    const a = writeFixture('range-twice.txt', LONG)
+    const ctx = context()
+    const result = await inFixtureDir(() => call(ReadOn, { file_paths: [`${a}:2-3`, `${a}:20-21`] }, ctx))
+    const text = textOf(result.data)
+    expect(text.match(/==> /g)).toHaveLength(1)
+    expect(text).toContain('line 2')
+    expect(text).toContain('line 21')
+    expect(text).not.toContain('line 10')
+    const entry = ctx.readFileState.get(a)!
+    expect(shows(entry, 'line 2')).toBe(true)
+    expect(shows(entry, 'line 21')).toBe(true)
+    expect(shows(entry, 'line 10')).toBe(false)
+  })
+
+  test('the same range named twice is read once', async () => {
+    const a = writeFixture('range-same.txt', LONG)
+    const b = writeFixture('range-same-b.txt', 'b')
+    const result = await inFixtureDir(() =>
+      call(ReadOn, { file_paths: [`${a}:5-6`, `${a}:5-6`, b] }, context()),
+    )
+    expect(textOf(result.data).split('line 5\n').length - 1).toBe(1)
+  })
+
+  test('a file also named whole is read whole, once', async () => {
+    const a = writeFixture('range-whole.txt', LONG)
+    const b = writeFixture('range-whole-b.txt', 'b')
+    const result = await inFixtureDir(() => call(ReadOn, { file_paths: [`${a}:5-6`, a, b] }, context()))
+    expect(textOf(result.data)).toContain(`==> range-whole.txt <==\n${await singleText(a)}`)
+  })
+
+  test('symbols and the call-level range apply to the entries without one', async () => {
+    const a = writeFixture('range-sym.ts', SAMPLE_TS)
+    const b = writeFixture('range-sym.txt', LONG)
+    const result = await inFixtureDir(() =>
+      call(ReadOn, { file_paths: [a, `${b}:7-8`], symbol: 'alpha' }, context()),
+    )
+    const text = textOf(result.data)
+    expect(text).toContain(`==> range-sym.ts <==\n${await singleText(a, { symbol: 'alpha' })}`)
+    expect(text).toContain(`==> range-sym.txt <==\n${await singleText(b, { offset: 7, limit: 2 })}`)
+  })
+
+  test('validateInput checks the file, not the entry, and refuses what is no range', async () => {
+    const a = writeFixture('range-valid.txt', LONG)
+    const b = writeFixture('range-valid-b.txt', LONG)
+    expect(await ReadOn.validateInput({ file_paths: [`${a}:1-2`, `${b}:9`] }, context())).toEqual({ result: true })
+    for (const bad of [`${a}:0-5`, `${a}:9-3`]) {
+      const result = await ReadOn.validateInput({ file_paths: [bad, b] }, context())
+      expect(result.result).toBe(false)
+      if (result.result === false) {
+        expect(result.message).toBe(`Not a line range: ${bad} — write start-end, lines counted from 1, start at most end.`)
+      }
+    }
+  })
+
+  test('the permission check and the dialog title see the file', async () => {
+    const a = writeFixture('range-perm-a.txt', LONG)
+    const b = writeFixture('range-perm-b.txt', LONG)
+    const decision = await ReadOn.checkPermissions({ file_paths: [`${a}:1-2`, `${b}:3-4`] }, context())
+    expect(decision.behavior).toBe('ask')
+    if (decision.behavior === 'ask') {
+      expect(decision.message).toContain(a)
+      expect(decision.message).not.toContain(`${a}:1-2`)
+    }
+    expect(ReadOn.getPath({ file_paths: [`${a}:1-2`, b] })).toBe(a)
+  })
+
+  test('a file whose name ends in :N is that file, not a range of another (review of 2026-12-19)', async () => {
+    const literal = writeFixture('stamp-11:45', 'hello from the literal file\n')
+    const other = writeFixture('stamp-other.txt', 'other\n')
+    const result = await inFixtureDir(() => call(ReadOn, { file_paths: [literal, other] }, context()))
+    expect(textOf(result.data)).toContain('hello from the literal file')
+    const { readPathsOf, singleEntryAsFilePath } = await import('src/tools/FileReadTool/readMulti.js')
+    expect(readPathsOf({ file_paths: [literal, other] })).toEqual([literal, other])
+    expect(singleEntryAsFilePath({ file_paths: [literal] }, false)).toEqual({ file_path: literal })
+  })
+
+  test('hooks see one Read per range, and a change to one is refused', async () => {
+    const a = writeFixture('range-hooks.txt', LONG)
+    const b = writeFixture('range-hooks-b.txt', LONG)
+    const input: Input = { file_paths: [`${a}:2-3`, `${a}:9`, b] }
+    const units = ReadOn.hookUnits!(input)!
+    expect(units.inputs).toEqual([
+      { file_path: a, offset: 2, limit: 2 },
+      { file_path: a, offset: 9 },
+      { file_path: b },
+    ])
+    expect(units.merge(units.inputs.map(() => undefined))).toEqual({ input })
+    const moved = units.merge([{ file_path: a, offset: 4, limit: 2 }, undefined, undefined])
+    expect(moved).toHaveProperty('refusal')
+  })
+})

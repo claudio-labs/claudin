@@ -479,7 +479,42 @@ const FILE_READ_HEADS = new Set(['cat', 'head', 'tail', 'sed', 'awk', 'less'])
 const GREP_HEADS = new Set(['grep', 'rg'])
 const LIST_HEADS = new Set(['find', 'ls', 'tree', 'du'])
 const GIT_HEADS = new Set(['git', 'gh'])
-const SLEEP_OR_CAPTURE_RE = /\bsleep\s+\d|tmux (capture-pane|send-keys)/
+const SLEEP_RE = /\bsleep\s+\d/
+const TMUX_POLL_RE = /tmux (capture-pane|send-keys)/
+/** `for i in 1 2 3; do cmd && break; sleep 5; done`: a bounded retry around a real command. */
+const RETRY_LOOP_RE = /\bfor\b[\s\S]*?\bdo\b[\s\S]*?\b(?:break|return 0)\b[\s\S]*?\bdone\b/
+const CONDITION_LOOP_RE = /\b(?:while|until)\b/
+
+/** What a loop breaks on, when it breaks on a command succeeding: `… && break`. */
+const BREAK_GUARD_RE = /([^;&|{}()]+?)\s*&&\s*(?:break|return 0)\b/g
+/**
+ * A command whose success is a condition, not work: a test, a quiet grep, a
+ * health check, a port, a process. A loop that breaks on one waits for it.
+ */
+const PROBE_RE =
+  /(?:^|[\s!])(?:test\s|\[\[?\s|grep\s+(?:-\w*q|--quiet)|curl\b[^;&|]*\s(?:-\w*f\w*|--fail)\b|nc\s+-\w*z|pgrep\s|kill\s+-0\s)/
+
+function breaksOnProbe(command: string): boolean {
+  for (const [, guard] of command.matchAll(BREAK_GUARD_RE)) {
+    if (PROBE_RE.test(` ${guard!.trim()}`)) return true
+  }
+  return false
+}
+
+/**
+ * A Bash call made to wait: a `sleep`, a loop that sleeps until something
+ * holds — `while`/`until`, or a `for` that breaks when a probe succeeds — a
+ * tmux capture. A bounded retry around a real command is not one: its turn
+ * does the command's work, and the sleep only spaces the attempts. 192 of the
+ * 247 sleeping commands in the 12-07..18 Mac corpus were for-loops with a
+ * break; counted this way its wait turns are 73, not 186.
+ */
+export function isWaitOrPoll(command: string): boolean {
+  if (TMUX_POLL_RE.test(command)) return true
+  if (!SLEEP_RE.test(command)) return false
+  const retry = RETRY_LOOP_RE.test(command) && !CONDITION_LOOP_RE.test(command)
+  return !retry || breaksOnProbe(command)
+}
 const BLOCKED_RE = /^(?:<tool_use_error>)?Blocked: ([^\n]{0,80})/
 /** `\`git log --oneline -5\`` → `\`git…\``: the head survives, the arguments do not. */
 const QUOTED_COMMAND_RE = /`([^\s`]*)[^`]*`?/
@@ -668,7 +703,7 @@ export function buildReport(w: Walk) {
     b.n++
     b.chars += text.length
     bash.set(cat, b)
-    if (SLEEP_OR_CAPTURE_RE.test(command) && !waitSeen.has(use.callId)) {
+    if (isWaitOrPoll(command) && !waitSeen.has(use.callId)) {
       waitSeen.add(use.callId)
       const call = callById.get(use.callId)
       if (call) {

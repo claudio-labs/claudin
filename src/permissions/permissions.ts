@@ -42,6 +42,7 @@ import { calculateCostFromTokens } from 'src/providers/usage/modelCost.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 import {
   createDenialTrackingState,
+  recordClassifierAnswer,
   recordSuccess,
 } from 'src/permissions/denialTracking.js'
 import {
@@ -347,6 +348,8 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
           appState.toolPermissionContext,
           context.abortController.signal,
           earlierCallsOfResponse(context.responseToolUses, toolUseID),
+          // Interactive, a timeout no longer stops on a prompt: one more try first.
+          { retryOnTimeout: !appState.toolPermissionContext.shouldAvoidPermissionPrompts },
         )
       } finally {
         clearClassifierChecking(toolUseID)
@@ -385,8 +388,9 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
         })
       }
 
-      // Reset consecutive denials on success
-      const newDenialState = recordSuccess(denialState)
+      // Reset consecutive denials on success; the classifier answered, so a
+      // timeout streak is over too.
+      const newDenialState = recordSuccess(recordClassifierAnswer(denialState))
       persistDenialState(context, newDenialState)
 
       return {

@@ -7,12 +7,20 @@ import type { Message, ToolUseSummaryMessage } from 'src/shared/types/message.js
 import type { QuerySource } from 'src/agent/prompts/querySource.js'
 import type { QueryDeps } from 'src/agent/query/deps.js'
 import type { Continue } from './transitions.js'
+import type { PromptInputs } from 'src/agent/promptInputs.js'
 
 export type QueryParams = {
   messages: Message[]
   systemPrompt: SystemPrompt
   userContext: { [k: string]: string }
   systemContext: { [k: string]: string }
+  /**
+   * Renders the three again, the way the caller rendered them for this turn.
+   * The loop calls it after a compaction, whose cleanup cleared the memos
+   * behind them. Main-thread callers only: a sub-agent's compaction clears
+   * nothing of the kind.
+   */
+  renderPromptInputs?: () => Promise<PromptInputs>
   canUseTool: CanUseToolFn
   toolUseContext: ToolUseContext
   fallbackModel?: string

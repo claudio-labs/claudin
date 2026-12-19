@@ -1321,6 +1321,15 @@ describe('memory counts per scope', () => {
     expect(group.searchArgs).toEqual(['plain'])
   })
 
+  test('a Grep with several queries counts and lists each of its patterns', () => {
+    const group = memGroup([
+      toolUse('q1', 'Grep', { queries: [{ pattern: 'resetClippedIds' }, { pattern: 'saveClipState', path: '/repo/src' }] }),
+      toolResult('q1', {}),
+    ])
+    expect(group.searchCount).toBe(2)
+    expect(group.searchArgs).toEqual(['resetClippedIds', 'saveClipState'])
+  })
+
   test('a memory file in no directory (agent memory) is counted as private', () => {
     const file = join(getMemoryBaseDir(), 'agent-memory', 'reviewer', 'notes.md')
     const group = memGroup([

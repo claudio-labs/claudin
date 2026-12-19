@@ -356,7 +356,7 @@ describe('auto-mode wiring (text)', () => {
 
   test('the classifier hears the calls the response made before this one', () => {
     expect(src).toContain(
-      'context.abortController.signal,\n          earlierCallsOfResponse(context.responseToolUses, toolUseID),\n        )',
+      'context.abortController.signal,\n          earlierCallsOfResponse(context.responseToolUses, toolUseID),\n',
     )
   })
 })

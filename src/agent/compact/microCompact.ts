@@ -40,6 +40,7 @@ import {
   getClippedIds,
   isStubbableResult,
   pinShieldsBlock,
+  pruneOrphanClippedIds,
   resetClippedIds,
 } from 'src/agent/compact/stableStubState.js'
 import { saveClipState } from 'src/sessions/sessionStorage.js'
@@ -118,6 +119,19 @@ export function resetMicrocompactState(): void {
   resetClippedIds()
   // A rewind keeps the session: without this, a resume restored the set the
   // live process had just dropped and stubbed results it sent in full.
+  saveClipState()
+}
+
+/**
+ * A rewind keeps the session and every message before the cut. The results
+ * in those went out as stubs and must stay stubs: wiped, the next request
+ * sends them in full and re-writes the prompt cache from the first one (Mac
+ * 71b4a902, 2026-12-16: an Esc right after a submit, 282 stubs, 376,950
+ * tokens). Only the ids of the messages the rewind cut are dropped.
+ * `surviving` is the main thread's array after the cut.
+ */
+export function rewindMicrocompactState(surviving: Message[]): void {
+  pruneOrphanClippedIds(surviving)
   saveClipState()
 }
 

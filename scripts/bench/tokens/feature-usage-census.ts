@@ -48,7 +48,7 @@
  * runs beside it. A `--since`/`--until` that is not one date exits 2.
  */
 import { readFileSync, writeFileSync } from 'fs'
-import { basename, dirname, resolve, sep } from 'path'
+import { basename, dirname, isAbsolute, resolve, sep } from 'path'
 import { isDirAnchoredGlob, splitGlobInput } from 'src/tools/GrepTool/globAnchor.js'
 import {
   contentText,
@@ -790,7 +790,7 @@ export function readReport(calls: Call[]) {
       for (const m of c.input.patchText.matchAll(/^\*\*\* (?:Update|Add) File: (.+)$/gm)) paths.push(m[1]!.trim())
     }
     for (const p of paths) {
-      const k = `${c.file}\u0000${p}`
+      const k = `${c.file}\u0000${absoluteIn(c.cwd, p)}`
       const l = editedAt.get(k) ?? []
       l.push(c.seq)
       editedAt.set(k, l)
@@ -857,7 +857,7 @@ export function readReport(calls: Call[]) {
         contiguousWalkCalls += bestChain
         contiguousWalkChars += bestChainChars
       }
-      const edits = editedAt.get(`${l[0]!.file}\u0000${p}`)
+      const edits = editedAt.get(`${l[0]!.file}\u0000${absoluteIn(l[0]!.cwd, p)}`)
       if (edits) {
         for (const c of l) {
           if (edits.some(e => e < c.seq && !l.some(o => o.seq > e && o.seq < c.seq))) {
@@ -1064,6 +1064,23 @@ const ARG_SPLIT_RE = /[\s'"=(),;]+/
 /** A path with a directory and an extension: `src/a.ts`, `/tmp/x.json` — not a sed script, not `json.dumps`. */
 const PATH_TOKEN_RE = /^(?:~?\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)+\.[A-Za-z0-9]{1,8}$/
 
+/**
+ * The temp dirs a scratch write lands in: Linux's /tmp, and macOS's, where
+ * /tmp is a link to /private/tmp and TMPDIR is under /var/folders. A Mac
+ * census counted its scratch writes as edits until 12-19: its main threads'
+ * Bash edit share read 15.5%, and is 9.2%.
+ */
+const SCRATCH_PREFIXES = ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/']
+
+export function isScratchPath(path: string): boolean {
+  return SCRATCH_PREFIXES.some(prefix => path.startsWith(prefix))
+}
+
+/** A path as the session that wrote it resolved it: Patch names files relative to the cwd, Read absolute. */
+export function absoluteIn(cwd: string, path: string): string {
+  return cwd && !isAbsolute(path) ? resolve(cwd, path) : path
+}
+
 type Job = 'grep' | 'read' | 'edit'
 type JobCounts = { bash: number; tool: number }
 type ShareRow = { session: string; calls: number } & Record<Job, JobCounts>
@@ -1073,7 +1090,7 @@ for (const tool of EDIT_TOOLS) TOOL_JOB[tool] = 'edit'
 
 /**
  * The dedicated tool's job a Bash command did, or null. An edit is a write to
- * a path with a directory outside /tmp — the Write tool's job: an in-place
+ * a path with a directory outside the temp dirs — the Write tool's job: an in-place
  * `sed`/`perl` or a `tee` at the head of a segment, a `>`/`>>` redirect (a log
  * written into the repo included), or a python `open(…, 'w')` /
  * `.write_text`. Scratch output is no edit. The count is an approximation:
@@ -1082,7 +1099,7 @@ for (const tool of EDIT_TOOLS) TOOL_JOB[tool] = 'edit'
  * `find -exec sed -i`, `cp`, `mv`, `git apply` or `patch`.
  */
 export function bashJob(command: string): Job | null {
-  if (writtenPaths(command).some(path => PATH_TOKEN_RE.test(path) && !path.startsWith('/tmp/'))) return 'edit'
+  if (writtenPaths(command).some(path => PATH_TOKEN_RE.test(path) && !isScratchPath(path))) return 'edit'
   const head = stripLeadingCd(command.trim()).replace(ENV_PREFIX_RE, '')
   if (GREP_HEAD_RE.test(head)) return 'grep'
   if (READ_HEAD_RE.test(head)) return 'read'

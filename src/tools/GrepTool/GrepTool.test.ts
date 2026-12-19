@@ -1386,6 +1386,7 @@ describe('GrepTool — input schema texts', () => {
   test('every parameter stays', () => {
     expect(Object.keys(texts)).toEqual([
       'pattern',
+      'queries',
       'path',
       'glob',
       'exclude',
@@ -1406,7 +1407,8 @@ describe('GrepTool — input schema texts', () => {
       'multiline',
       ...(isGrepBodiesEnabled() ? ['bodies'] : []),
     ])
-    expect(schema.required).toEqual(['pattern'])
+    // Pattern or queries: validateInput says which (grepQueries.ts).
+    expect(schema.required ?? []).toEqual([])
   })
 
   test('keeps the defaults, the alias, the limits and the rg flags only the schema states', () => {

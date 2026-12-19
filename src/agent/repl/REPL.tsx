@@ -1850,7 +1850,8 @@ export function REPL({
     onBeforeQuery,
     canUseTool,
     addNotification,
-    setMessages
+    setMessages,
+    awaitPendingHooks
   });
   useQueueProcessor({
     executeQueuedInput,

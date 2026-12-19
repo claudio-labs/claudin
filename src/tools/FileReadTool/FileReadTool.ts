@@ -175,7 +175,7 @@ export const FileReadTool = buildTool({
   getPath({ file_path, file_paths }): string {
     // A batch's first file: the permission dialog titles itself with one path,
     // and the ask it shows lists them all (checkBatchReadPermission).
-    return file_path || file_paths?.[0] || getCwd()
+    return file_path || readPathsOf({ file_paths })[0] || getCwd()
   },
   backfillObservableInput(input) {
     // hooks.mdx documents file_path as absolute; expand so hook allowlists
@@ -208,7 +208,7 @@ export const FileReadTool = buildTool({
     if (READ_MULTI && input.file_paths !== undefined) {
       return checkBatchReadPermission(
         FileReadTool.name,
-        input.file_paths,
+        readPathsOf(input),
         input,
         appState.toolPermissionContext,
       )
@@ -248,7 +248,7 @@ export const FileReadTool = buildTool({
       if (refusal) return { result: false, ...refusal }
       if (input.file_paths !== undefined) {
         // Every path gets the checks below, exactly as a Read of it would.
-        return validateBatchPaths(input.file_paths, filePath =>
+        return validateBatchPaths(readPathsOf(input), filePath =>
           FileReadTool.validateInput({ file_path: filePath }, toolUseContext),
         )
       }

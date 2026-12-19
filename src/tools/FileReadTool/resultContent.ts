@@ -266,11 +266,13 @@ export function mapReadResultToToolResultBlock(
  * Only the text arm reads state the result does not carry: the mitigation
  * reminder and the memory-age note ride side channels keyed on the object's
  * identity, which a transcript round trip loses, and the model gate and the
- * line-number format are read live. The other arms render from their payload
- * alone and return undefined.
+ * line-number format are read live. An outline keeps its block too: an
+ * attachment from before it rendered at all renders nothing, so only a
+ * snapshot tells a resumed process it was sent. The other arms render from
+ * their payload alone and return undefined.
  */
 export function snapshotReadResultText(data: Output): string | undefined {
-  if (data.type !== 'text') return undefined
+  if (data.type !== 'text' && data.type !== 'outline') return undefined
   const { content } = mapReadResultToToolResultBlock(data, '1')
   return typeof content === 'string' ? content : undefined
 }

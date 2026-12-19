@@ -11,14 +11,17 @@
  * trip are the production code.
  */
 import { randomUUID } from 'crypto'
+import { spyOn } from 'bun:test'
 import { z } from 'zod/v4'
 import { getCacheProfile } from 'src/agent/cache/cacheProfile.js'
+import type { PromptInputs as RenderedPromptInputs } from 'src/agent/promptInputs.js'
 import { createUserMessage } from 'src/agent/messages/messages.js'
 import { query } from 'src/agent/query.js'
 import type { QueryDeps } from 'src/agent/query/deps.js'
 import { createCancelledTurns } from 'src/agent/repl/controllers/cancelledTurn.js'
 import { appendQueryMessage, settleTurnMessages } from 'src/agent/repl/queryMessages.js'
 import { asSystemPrompt } from 'src/agent/systemPromptType.js'
+import * as transportApi from 'src/providers/transport/api.js'
 import { deserializeMessages } from 'src/sessions/conversationRecovery.js'
 import { cleanMessagesForLogging } from 'src/sessions/sessionStorage.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
@@ -44,6 +47,8 @@ export type CapturedRequest = {
   messages: Message[]
   /** The request's wire bytes, rendered when it was sent: stub state moves. */
   wire: string[]
+  /** The system prompt it went out with, system context appended. */
+  system: string[]
 }
 
 export type ScriptedModel = {
@@ -75,6 +80,7 @@ export function scriptedModel(
       turn,
       messages: [...args.messages],
       wire: wireMessages(args.messages, tools),
+      system: [...args.systemPrompt],
     })
     const step = steps[next] ?? { text: 'done' }
     next++
@@ -216,9 +222,60 @@ function roundTripTranscript(messages: Message[]): Message[] {
   return deserializeMessages(JSON.parse(JSON.stringify(cleanMessagesForLogging(messages))))
 }
 
+/**
+ * prependUserContext stands down under NODE_ENV=test, so message 0 — the
+ * date, the coordinator context — is not on the wire the harness records.
+ * This lifts that for as long as a session runs; the returned function puts
+ * the stand-down back.
+ */
+function renderUserContextOnWire(): () => void {
+  const real = transportApi.prependUserContext
+  const spy = spyOn(transportApi, 'prependUserContext').mockImplementation((messages, context) => {
+    const env = process.env.NODE_ENV
+    process.env.NODE_ENV = 'production'
+    try {
+      return real(messages, context)
+    } finally {
+      if (env === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = env
+    }
+  })
+  return () => spy.mockRestore()
+}
+
 // ---------------------------------------------------------------------------
 // The session
 // ---------------------------------------------------------------------------
+
+/** What the caller renders for a turn (promptInputs.ts), its system prompt as plain strings. */
+export type PromptInputs = Omit<RenderedPromptInputs, 'systemPrompt'> & { systemPrompt: readonly string[] }
+
+const DEFAULT_PROMPT_INPUTS: PromptInputs = {
+  systemPrompt: ['You are a test agent.'],
+  userContext: {},
+  systemContext: {},
+}
+
+function loopInputs(inputs: PromptInputs) {
+  return {
+    systemPrompt: asSystemPrompt([...inputs.systemPrompt]),
+    userContext: inputs.userContext,
+    systemContext: inputs.systemContext,
+  }
+}
+
+/** What a scenario changes around the loop. All optional; none changes the defaults. */
+export type SessionSeams = {
+  /** Rendered when each turn starts, and handed to the loop to render again,
+   *  as useOnQuery does. Default: one line, no context. */
+  renderPromptInputs?: () => Promise<PromptInputs>
+  /** The compaction policy. Default: identity. */
+  autocompact?: QueryDeps['autocompact']
+  /** Called once a turn ended; what it returns is appended before the next prompt. */
+  betweenTurns?: (turn: number) => Message[]
+  /** Record message 0 (the user context) on the wire. */
+  userContextOnWire?: boolean
+}
 
 export type SessionResult = {
   requests: CapturedRequest[]
@@ -270,7 +327,7 @@ export async function runSession(opts: {
   script: readonly ModelStep[]
   tools: readonly Tool[]
   consumer: Consumer
-}): Promise<SessionResult> {
+} & SessionSeams): Promise<SessionResult> {
   const tools = [...opts.tools] as Tools
   const model = scriptedModel(opts.script, tools)
   const context = makeContext(tools)
@@ -278,49 +335,59 @@ export async function runSession(opts: {
     callModel: model.callModel,
     // Microcompact and autocompact are the relief/compaction policies; their
     // own suites cover what they rewrite and announce. Identity here keeps the
-    // check about the loop and the consumers.
+    // check about the loop and the consumers, unless a scenario compacts.
     microcompact: (async (messages: Message[]) => ({ messages })) as never,
-    autocompact: (async () => ({ compactionResult: undefined })) as never,
+    autocompact: opts.autocompact ?? ((async () => ({ compactionResult: undefined })) as never),
     uuid: randomUUID,
   }
   const profile = getCacheProfile()
+  const stopRenderingContext = opts.userContextOnWire ? renderUserContextOnWire() : null
   let history: Message[] = []
-  for (const [turn, prompt] of opts.prompts.entries()) {
-    model.setTurn(turn)
-    history = [...history, createUserMessage({ content: prompt })]
-    const turnStart = history
-    // The REPL applies each message as it arrives (useOnQuery's onQueryEvent),
-    // during the turn — the clip registry it consults is shared with the wire.
-    let repl = history
-    const yielded: Message[] = []
-    for await (const event of query({
-      messages: turnStart,
-      systemPrompt: asSystemPrompt(['You are a test agent.']),
-      userContext: {},
-      systemContext: {},
-      canUseTool: (async (_tool: unknown, input: unknown) => ({
-        behavior: 'allow',
-        updatedInput: input,
-      })) as never,
-      toolUseContext: context,
-      querySource: 'repl_main_thread',
-      deps,
-    })) {
-      if (!isStored(event)) continue
-      yielded.push(event)
-      if (opts.consumer !== 'raw') repl = appendQueryMessage(repl, event, profile)
+  try {
+    for (const [turn, prompt] of opts.prompts.entries()) {
+      model.setTurn(turn)
+      history = [...history, createUserMessage({ content: prompt })]
+      const turnStart = history
+      const render = opts.renderPromptInputs
+      const inputs = loopInputs(render ? await render() : DEFAULT_PROMPT_INPUTS)
+      // useOnQuery's: what a fork spawned in this turn shares.
+      if (render) context.renderedSystemPrompt = inputs.systemPrompt
+      // The REPL applies each message as it arrives (useOnQuery's onQueryEvent),
+      // during the turn — the clip registry it consults is shared with the wire.
+      let repl = history
+      const yielded: Message[] = []
+      for await (const event of query({
+        messages: turnStart,
+        ...inputs,
+        ...(render && { renderPromptInputs: async () => loopInputs(await render()) }),
+        canUseTool: (async (_tool: unknown, input: unknown) => ({
+          behavior: 'allow',
+          updatedInput: input,
+        })) as never,
+        toolUseContext: context,
+        querySource: 'repl_main_thread',
+        deps,
+      })) {
+        if (!isStored(event)) continue
+        yielded.push(event)
+        if (opts.consumer !== 'raw') repl = appendQueryMessage(repl, event, profile)
+      }
+      switch (opts.consumer) {
+        case 'raw':
+          history = [...turnStart, ...yielded]
+          break
+        case 'repl':
+          history = settleTurnMessages(repl, profile)
+          break
+        case 'resume':
+          history = roundTripTranscript(settleTurnMessages(repl, profile))
+          break
+      }
+      const idle = opts.betweenTurns?.(turn) ?? []
+      if (idle.length > 0) history = [...history, ...idle]
     }
-    switch (opts.consumer) {
-      case 'raw':
-        history = [...turnStart, ...yielded]
-        break
-      case 'repl':
-        history = settleTurnMessages(repl, profile)
-        break
-      case 'resume':
-        history = roundTripTranscript(settleTurnMessages(repl, profile))
-        break
-    }
+  } finally {
+    stopRenderingContext?.()
   }
   return { requests: model.requests, history, unusedSteps: model.remaining(), tools }
 }

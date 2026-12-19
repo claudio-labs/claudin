@@ -32,11 +32,17 @@ export type ClientSideInstruction = {
  *
  * Instructions are immutable for the life of a connection (set once at
  * handshake), so the scan diffs on server NAME, not on content.
+ *
+ * `reachable`, when given, limits what is ADDED to the servers a thread can
+ * use (a sub-agent's tool pool, see getMcpInstructionsDeltaAttachment). It
+ * never turns into a removal: a server announced earlier — a fork inherits
+ * its parent's history — and still connected stays announced.
  */
 export function getMcpInstructionsDelta(
   mcpClients: MCPServerConnection[],
   messages: Message[],
   clientSideInstructions: ClientSideInstruction[],
+  reachable?: (server: ConnectedMCPServer) => boolean,
 ): McpInstructionsDelta | null {
   const announced = new Set<string>()
   let attachmentCount = 0
@@ -59,10 +65,12 @@ export function getMcpInstructionsDelta(
   // have both: server-authored instructions + a client-side block appended.
   const blocks = new Map<string, string>()
   for (const c of connected) {
-    if (c.instructions) blocks.set(c.name, `## ${c.name}\n${c.instructions}`)
+    if (c.instructions && (!reachable || reachable(c))) blocks.set(c.name, `## ${c.name}\n${c.instructions}`)
   }
   for (const ci of clientSideInstructions) {
     if (!connectedNames.has(ci.serverName)) continue
+    const server = connected.find(c => c.name === ci.serverName)
+    if (reachable && server && !reachable(server)) continue
     const existing = blocks.get(ci.serverName)
     blocks.set(
       ci.serverName,

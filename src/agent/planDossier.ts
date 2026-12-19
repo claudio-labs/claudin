@@ -11,6 +11,7 @@ import {
   recordedReadTargets,
 } from 'src/tools/FileReadTool/readMulti.js'
 import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
+import { patternsOf, splitQuerySections } from 'src/tools/GrepTool/grepQueries.js'
 import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { getFileModificationTimeAsync } from 'src/shared/fs/file.js'
@@ -115,6 +116,66 @@ export function getDossierPath(planSlug: string): string {
   const planPath = getPlanFilePath()
   const base = dirname(planPath)
   return join(base, `${planSlug}.dossier.json`)
+}
+
+/** Where the plan a dossier was built from lives: beside its dossier. */
+export function getPlanPathForSlug(planSlug: string): string {
+  return join(dirname(getPlanFilePath()), `${planSlug}.md`)
+}
+
+/** The most of the plan a dossier carries (chars). */
+export const DOSSIER_PLAN_MAX_CHARS = 12_000
+
+/** The sections that say what to do and on what terms. */
+const DOSSIER_PLAN_SECTION_RE = /^(?:branch|context|agreed decisions|decisions|tasks)\b/i
+const LEVEL2_HEADING_RE = /^## +(.+)$/
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
+
+/**
+ * The plan as a sub-agent's dossier carries it. It went in verbatim: ~31k of
+ * the median 35k-char dossier, in all 52 `Code` agents of the 12-13..18
+ * census, each of them briefed with a task of its own. A plan over the cap
+ * keeps its title and its Branch, Context, Decisions and Tasks sections,
+ * names the sections it left out and where to read them, and is cut at a
+ * line past the cap; a plan with none of those sections is only cut.
+ */
+export function capPlanForDossier(
+  planContent: string,
+  planPath?: string,
+  maxChars = DOSSIER_PLAN_MAX_CHARS,
+): string {
+  if (planContent.length <= maxChars) return planContent
+  const sections: Array<{ heading: string | null; lines: string[] }> = [{ heading: null, lines: [] }]
+  // A `## ` inside a fenced block is markdown a task quotes, not a section.
+  let fence: string | null = null
+  for (const line of planContent.split('\n')) {
+    const marker = FENCE_RE.exec(line)?.[1]
+    if (marker !== undefined) {
+      if (fence === null) fence = marker
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null
+    }
+    const heading = fence === null && marker === undefined ? LEVEL2_HEADING_RE.exec(line)?.[1] : undefined
+    if (heading !== undefined) sections.push({ heading: heading.trim(), lines: [line] })
+    else sections.at(-1)!.lines.push(line)
+  }
+  const kept = sections.filter(s => s.heading === null || DOSSIER_PLAN_SECTION_RE.test(s.heading))
+  const leftOut = sections.flatMap(s => (s.heading !== null && !DOSSIER_PLAN_SECTION_RE.test(s.heading) ? [s.heading] : []))
+  const selected = kept.some(s => s.heading !== null)
+  let text = selected ? kept.map(s => s.lines.join('\n')).join('\n') : planContent
+  let cut = false
+  if (text.length > maxChars) {
+    const end = text.lastIndexOf('\n', maxChars)
+    text = text.slice(0, end > 0 ? end : maxChars)
+    cut = true
+  }
+  const where = planPath ? ` in ${planPath}` : ' in the plan file'
+  const notes = [
+    ...(selected && leftOut.length > 0
+      ? [`Left out of this copy: ${leftOut.join(', ')} — read them${where} if your task needs them.`]
+      : []),
+    ...(cut ? [`This copy stops here; the rest is${where}.`] : []),
+  ]
+  return notes.length > 0 ? `${text.trimEnd()}\n\n[${notes.join(' ')}]` : text
 }
 
 function detectKindFromPath(path: string): ReadEntry['kind'] {
@@ -330,18 +391,32 @@ function summarizeGrepResultPaths(text: string, mode: string): string[] {
   return []
 }
 
-function buildGrepEntry(
+/**
+ * The dossier's entries for one Grep: one, or one per query of a call that
+ * ran several (`queries`, grepQueries.ts), each from its own section.
+ */
+function buildGrepEntries(
   toolUse: ToolUseBlock,
   toolResult: ToolResultBlock | undefined,
   capturedAt: string,
-): GrepEntry | null {
-  const pattern = toolUse.input?.['pattern']
-  if (typeof pattern !== 'string') return null
+): GrepEntry[] {
   const mode =
     typeof toolUse.input?.['output_mode'] === 'string'
       ? (toolUse.input!['output_mode'] as string)
       : 'files_with_matches'
   const text = toolResult ? extractTextFromToolResult(toolResult.content) : ''
+  const patterns = patternsOf(toolUse.input)
+  if (!Array.isArray(toolUse.input?.['queries'])) {
+    return patterns.map(pattern => grepEntry(pattern, mode, text, capturedAt))
+  }
+  const sections = splitQuerySections(text)
+  return patterns.flatMap((pattern, i) => {
+    const section = sections[i]
+    return section === undefined ? [] : [grepEntry(pattern, mode, section, capturedAt)]
+  })
+}
+
+function grepEntry(pattern: string, mode: string, text: string, capturedAt: string): GrepEntry {
   const paths = summarizeGrepResultPaths(text, mode)
   const isContentMode = mode === 'content'
   const matchCount = isContentMode
@@ -418,8 +493,7 @@ export async function buildDossierFromMessages(
           reads.set(entry.path, entry)
         }
       } else if (block.name === GREP_TOOL_NAME) {
-        const entry = buildGrepEntry(block, toolResult, capturedAt)
-        if (entry) greps.push(entry)
+        greps.push(...buildGrepEntries(block, toolResult, capturedAt))
       } else if (block.name === GLOB_TOOL_NAME) {
         const entry = buildGlobEntry(block, toolResult, capturedAt)
         if (entry) globs.push(entry)
@@ -711,6 +785,7 @@ export function renderDossierForSubagent(
   dossier: Dossier,
   subagentType: string,
   model: string,
+  planPath?: string,
 ): RenderResult | null {
   const budgetTokens = dossierBudgetTokens(subagentType, model)
   if (budgetTokens <= 0) return null
@@ -773,7 +848,7 @@ Files to edit (full content provided): ${filesToEditList}
 Other explored files (reference only): ${referencePaths}
 
 Plan:
-${dossier.planContent}
+${capPlanForDossier(dossier.planContent, planPath)}
 
 --- Dossier entries ---
 ${tier1Text}${tier2Text}${truncationWarning}

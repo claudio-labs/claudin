@@ -699,6 +699,31 @@ describe('extractReadFilesFromMessages — a batch Read', () => {
     expect(tail.get(b)).toMatchObject({ content: 'b3', offset: 3, limit: 1 })
   })
 
+  test("an entry's own range is a slice of its file, and two ranges of one file are both seen", () => {
+    // A one-range file restored whole would let an Edit anywhere in it pass.
+    const a = join(dir, 'a.ts')
+    const b = join(dir, 'b.ts')
+    const cache = extractReadFilesFromMessages(
+      batchRead({ file_paths: [`${a}:3-4`, `${a}:20-21`, `${b}:1-2`] }, [
+        ['a.ts', shown('a3\na4', 3), shown('a20\na21', 20)],
+        ['b.ts', shown('b1\nb2')],
+      ]),
+      dir,
+    )
+    expect(cache.get(b)).toMatchObject({ content: 'b1\nb2', offset: 1, limit: 2 })
+    const entry = cache.get(a)!
+    expect(entry).toMatchObject({ content: 'a20\na21', offset: 20, limit: 2 })
+    expect(shows(entry, 'a3')).toBe(true)
+    expect(shows(entry, 'a10')).toBe(false)
+  })
+
+  test('a one-entry file_paths with a range is that range of the file', () => {
+    const a = join(dir, 'a.ts')
+    const use = toolUse('Read', { file_paths: [`${a}:5-6`] })
+    const cache = extractReadFilesFromMessages([use, toolResult(use, shown('a5\na6', 5))], dir)
+    expect(cache.get(a)).toMatchObject({ content: 'a5\na6', offset: 5, limit: 2 })
+  })
+
   // Codex strict mode stores every optional field, `null` for the ones the
   // model left out (review of 11-26): no range, so whole files.
   test("Codex's null placeholders are no range, for a batch and for a single Read", () => {

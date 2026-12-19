@@ -50,6 +50,7 @@ import { logForDebugging } from 'src/shared/debug.js'
 import { sanitizeImagesForAPI } from 'src/terminal/image/imageValidation.js'
 import { safeParseJSON } from 'src/shared/data/json.js'
 import { logError } from 'src/shared/log.js'
+import { markUnparsedToolInput } from 'src/agent/tools/unparsedToolInput.js'
 import { codexStateToKeep } from 'src/providers/shims/codex/backend.js'
 import { geminiStateToKeep } from 'src/providers/shims/gemini/blockState.js'
 import { normalizeLegacyToolName } from 'src/permissions/permissionRuleParser.js'
@@ -1151,8 +1152,16 @@ export function normalizeContentFromAPI(
         // an empty string, this should become an empty object (nested values should be empty string).
         // TODO: This needs patching as recursive fields can still be stringified
         let normalizedInput: unknown
+        let unparsed: string | undefined
         if (typeof contentBlock.input === 'string') {
           const parsed = safeParseJSON(contentBlock.input)
+          // The history keeps an object here, or the API rejects the next
+          // request; the text rides on the block to prepareToolCall, which
+          // answers that it was not JSON instead of running the call with
+          // `{}`. '' is a call with no arguments: the API streams nothing
+          // for `{}`.
+          const raw = contentBlock.input.trim()
+          if (parsed === null && raw !== '' && raw !== 'null') unparsed = contentBlock.input
           normalizedInput = parsed ?? {}
         } else {
           normalizedInput = contentBlock.input
@@ -1175,10 +1184,11 @@ export function normalizeContentFromAPI(
           }
         }
 
-        return {
+        const block = {
           ...contentBlock,
           input: normalizedInput,
         }
+        return unparsed === undefined ? block : markUnparsedToolInput(block, unparsed)
       }
       case 'text':
         // Return the block as-is to preserve exact content for prompt caching.

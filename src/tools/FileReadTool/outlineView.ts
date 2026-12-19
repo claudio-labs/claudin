@@ -13,7 +13,7 @@ import {
   type SymbolEntry,
 } from 'src/tools/shared/codeOutline/scanSymbols.js'
 import { isAbortError } from 'src/shared/errors.js'
-import { isEnvTruthy } from 'src/shared/envUtils.js'
+import { isEnvDefinedFalsy, isEnvTruthy } from 'src/shared/envUtils.js'
 import { addLineNumbers } from 'src/shared/fs/file.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { readFileInRange } from 'src/shared/fs/readFileInRange.js'
@@ -66,6 +66,44 @@ export const READ_AUTO_OUTLINE_THRESHOLD_CHARS = 10_000
  */
 export const READ_AUTO_OUTLINE_THRESHOLD_LINES = 250
 export const READ_AUTO_OUTLINE_MIN_SYMBOLS = 3
+
+/** The most the pivot's char trigger rises to with the window mostly free. */
+const READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS = 20_000
+
+/** The share of the free window one body may take before it pivots (0.75%, in chars at 4 a token). */
+const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.0075 * 4
+
+/** Chars per line behind the line trigger: 10,000 / 250. */
+const CHARS_PER_TRIGGER_LINE = READ_AUTO_OUTLINE_THRESHOLD_CHARS / READ_AUTO_OUTLINE_THRESHOLD_LINES
+
+/**
+ * The pivot's char trigger for one Read: READ_AUTO_OUTLINE_THRESHOLD_CHARS,
+ * raised with the free context window up to
+ * READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS — 0.75% of the free tokens, at 4
+ * chars a token.
+ *
+ * In the 12-13..18 census 63 (Linux) and 46 (Mac) auto outlines drew 66 | 53
+ * more Reads, and 25 | 25 of them ended up loading most of the file; the
+ * window was ~90% free when they fired (p50 865k–975k tokens on 1M models).
+ * The slice-walk the 10k floor guards against did not show for whole bodies
+ * of 10–30k: 0 of 121 were followed by a ranged re-read. A 200k window, or a
+ * full one, keeps today's 10k.
+ *
+ * `CLAUDIN_AUTO_OUTLINE_DYNAMIC=0` keeps the 10k floor everywhere. Undefined
+ * `freeTokens` (no count available) does too.
+ */
+export function autoOutlineThresholdChars(freeTokens: number | undefined): number {
+  if (freeTokens === undefined || isEnvDefinedFalsy(process.env.CLAUDIN_AUTO_OUTLINE_DYNAMIC)) {
+    return READ_AUTO_OUTLINE_THRESHOLD_CHARS
+  }
+  const scaled = Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN)
+  return Math.min(READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS, Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, scaled))
+}
+
+/** The line trigger that goes with a char trigger: 250 lines at 10k, 500 at 20k. */
+export function autoOutlineThresholdLines(thresholdChars: number): number {
+  return Math.round(thresholdChars / CHARS_PER_TRIGGER_LINE)
+}
 
 /**
  * The most chars a short markdown or diff file may hold and still come back

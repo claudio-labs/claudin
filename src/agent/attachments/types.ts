@@ -528,6 +528,11 @@ export type Attachment =
       addedContent: string
       contentHash: string
       isInitial: boolean
+      // Per-file hashes, and a delta of only the changed files: see
+      // ClaudeMdDelta. Absent from transcripts written before 2026-12-19.
+      blockHashes?: Record<string, string>
+      partial?: boolean
+      removedPaths?: string[]
     }
   | {
       // Render-only counterpart of `claude_md_delta`: the two MEMORY.md

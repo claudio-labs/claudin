@@ -221,3 +221,94 @@ describe('normalizeAttachmentForAPI', () => {
     })
   })
 })
+
+describe('normalizeAttachmentForAPI — a file restored after a compaction', () => {
+  const FILE = '/repo/src/quote.ts'
+  const texts = (out: ReturnType<typeof normalizeAttachmentForAPI>): string[] =>
+    out.map(m => (typeof m.message.content === 'string' ? m.message.content : JSON.stringify(m.message.content)))
+  const READ_CALL = `Called the Read tool with the following input: {"file_path":"${FILE}"}`
+
+  test('text: the Read call, then the block as it rendered when the file was read', () => {
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: { type: 'text', file: { filePath: FILE, content: 'changed since', numLines: 1, startLine: 1, totalLines: 1 } },
+      rendered: '1\texport function quote() {}',
+    } as any)
+    expect(texts(out)).toEqual([
+      `<system-reminder>\n${READ_CALL}\n</system-reminder>`,
+      '<system-reminder>\nResult of calling the Read tool:\n1\texport function quote() {}\n</system-reminder>',
+    ])
+    expect(out.every(m => m.isMeta)).toBe(true)
+  })
+
+  test('text with no snapshot renders the result again, and a truncated one says so', () => {
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: { type: 'text', file: { filePath: FILE, content: 'export function quote() {}', numLines: 1, startLine: 1, totalLines: 1 } },
+      truncated: true,
+    } as any)
+    const [call, result, note] = texts(out)
+    expect(call).toContain(READ_CALL)
+    expect(result).toContain('Result of calling the Read tool:\n')
+    expect(result).toContain('export function quote() {}')
+    expect(note).toContain(`The file ${FILE} was too large and has been truncated to the first`)
+  })
+
+  test('image: the Read call, then the image block as a meta message', () => {
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: { type: 'image', file: { base64: 'AAAA', type: 'image/png', originalSize: 3 } },
+    } as any)
+    expect(out).toHaveLength(2)
+    expect(texts(out)[0]).toContain(READ_CALL)
+    expect(out[1]!.isMeta).toBe(true)
+    expect(JSON.stringify(out[1]!.message.content)).toContain('"type":"image"')
+  })
+
+  test('notebook and pdf: the Read call, then the result', () => {
+    for (const content of [
+      { type: 'notebook', file: { filePath: FILE, cells: [] } },
+      { type: 'pdf', file: { filePath: FILE, base64: 'JVBERi0=', originalSize: 5 } },
+    ]) {
+      const out = normalizeAttachmentForAPI({ type: 'file', filename: FILE, displayPath: 'src/quote.ts', content } as any)
+      expect(out).toHaveLength(2)
+      expect(texts(out)[0]).toContain(READ_CALL)
+      expect(out[1]!.isMeta).toBe(true)
+    }
+  })
+
+  const OUTLINE = {
+    type: 'outline',
+    file: { filePath: FILE, content: '  1-40    export function quote()', totalLines: 900, symbolCount: 12, autoPivot: true },
+  }
+
+  test('an outline — what the restore read gets for a large file — renders the Read call and the outline it rendered', () => {
+    // createPostCompactFileAttachments reads each file with no view, so a file
+    // over the auto-outline trigger comes back as its outline. Rendered as
+    // nothing, it vanished: 3 of the 5 files a Mac compaction restored (12-18).
+    // Its block is the snapshot taken at creation, as a text file's is.
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: OUTLINE,
+      rendered: 'the outline as it rendered when the file was restored',
+    } as any)
+    expect(texts(out)).toEqual([
+      `<system-reminder>\n${READ_CALL}\n</system-reminder>`,
+      '<system-reminder>\nResult of calling the Read tool:\nthe outline as it rendered when the file was restored\n</system-reminder>',
+    ])
+  })
+
+  test('an outline with no snapshot — a transcript from before it had one — renders nothing, as it always did', () => {
+    // A resumed process re-sends what the live one sent: rendering it now
+    // would add two messages to a prefix that went out without them.
+    expect(normalizeAttachmentForAPI({ type: 'file', filename: FILE, displayPath: 'src/quote.ts', content: OUTLINE } as any)).toEqual([])
+  })
+})

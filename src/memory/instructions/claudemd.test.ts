@@ -403,6 +403,7 @@ describe('module surface', () => {
     expect(Object.keys(claudemdModule).sort()).toEqual([
       'MAX_MEMORY_CHARACTER_COUNT',
       'clearMemoryFileCaches',
+      'getClaudeMdBlocks',
       'getClaudeMds',
       'getConditionalRulesForCwdLevelDirectory',
       'getExternalClaudeMdIncludes',
@@ -412,6 +413,7 @@ describe('module surface', () => {
       'getMemoryFilesForNestedDirectory',
       'hasExternalClaudeMdIncludes',
       'isMemoryFilePath',
+      'joinClaudeMdBlocks',
       'processConditionedMdRules',
       'processMdRules',
       'processMemoryFile',

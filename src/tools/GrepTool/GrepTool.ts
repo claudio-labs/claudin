@@ -1,6 +1,7 @@
 import { join } from 'path'
 import { z } from 'zod/v4'
-import type { ToolPermissionContext, ValidationResult } from 'src/tools/Tool.js'
+import type { ToolPermissionContext, ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
+import type { HookUnitResult } from 'src/tools/toolResult.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { isENOENT } from 'src/shared/errors.js'
@@ -29,6 +30,21 @@ import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
 import { plural } from 'src/shared/text/stringUtils.js'
 import { buildSymbolsOutput } from 'src/tools/GrepTool/symbolsOutput.js'
 import { globsForSearchPath, splitGlobInput } from 'src/tools/GrepTool/globAnchor.js'
+import { expandOmittedLongMatches, LONG_LINE_BYTES, OMITTED_LONG_MATCH } from 'src/tools/GrepTool/longLines.js'
+import {
+  type GrepQuery,
+  grepHookUnits,
+  grepQueriesEnabledAtLoad,
+  MAX_GREP_QUERIES,
+  MIN_GREP_QUERIES,
+  NO_PATTERN_MESSAGE,
+  notShownNote,
+  patternsOf,
+  queriesShapeRefusal,
+  queryHeader,
+  queryInput,
+  queryLabel,
+} from 'src/tools/GrepTool/grepQueries.js'
 import { resolveSearchTargets } from 'src/tools/GrepTool/searchTargets.js'
 import { missingPathHint } from 'src/tools/shared/missingPath.js'
 import {
@@ -143,11 +159,8 @@ function envFileGlobAsk(
 // place that says it; what the description already says (the retry past
 // .gitignore, what binary files do without `binary`, head_limit per mode) is
 // not repeated (lean3 A/B, team memory `claude-code-2.1.284-wire-diff`).
-const inputSchema = lazySchema(() =>
-  z.strictObject({
-    pattern: z
-      .string()
-      .describe('Regex to search file contents for'),
+function searchFields() {
+  return {
     path: z
       .string()
       .optional()
@@ -223,7 +236,59 @@ const inputSchema = lazySchema(() =>
     ),
     // CLAUDIN_GREP_BODIES (grepBodies.ts): absent with the flag off.
     ...bodiesSchemaFields(),
-  }),
+  }
+}
+
+/** The schema under CLAUDIN_GREP_QUERIES=0: one pattern, as before queries. */
+function singleSearchSchema() {
+  return z.strictObject({
+    pattern: z
+      .string()
+      .describe('Regex to search file contents for'),
+    ...searchFields(),
+  })
+}
+
+/**
+ * The default (grepQueries.ts). "Exactly one of pattern and queries" needs a
+ * combinator at the root, which strict transports reject, so both are
+ * optional here and validateInput says it — as Read does for file_paths.
+ */
+function queriesCapableSchema() {
+  return z.strictObject({
+    pattern: z
+      .string()
+      .optional()
+      .describe('Regex to search file contents for. Give this or queries, not both.'),
+    queries: z
+      .array(
+        z.strictObject({
+          pattern: z.string().describe('Regex to search for'),
+          path: z.string().optional().describe('File or directory to search; the call\'s path when absent'),
+          glob: z.string().optional().describe('Glob that filters files; the call\'s glob when absent'),
+        }),
+      )
+      .min(MIN_GREP_QUERIES)
+      .max(MAX_GREP_QUERIES)
+      .optional()
+      .describe(
+        `${MIN_GREP_QUERIES}-${MAX_GREP_QUERIES} searches in one call, each a pattern with its own path and glob; every other parameter applies to each, and each comes back under its own header.`,
+      ),
+    ...searchFields(),
+  })
+}
+
+const GREP_QUERIES = grepQueriesEnabledAtLoad()
+
+/**
+ * A Grep's input, whichever schema the flag picked: the queries-capable shape
+ * accepts everything the one-pattern shape does, so code written against it
+ * handles both.
+ */
+type Input = z.infer<ReturnType<typeof queriesCapableSchema>>
+
+const inputSchema = lazySchema(
+  (): z.ZodType<Input> => (GREP_QUERIES ? queriesCapableSchema() : singleSearchSchema()),
 )
 type InputSchema = ReturnType<typeof inputSchema>
 
@@ -336,11 +401,125 @@ const outputSchema = lazySchema(() =>
     incomplete: z.enum(['timeout', 'buffer']).optional(),
     // CLAUDIN_GREP_BODIES: the symbols come with their bodies.
     bodies: z.boolean().optional(),
+    // Several searches (`queries`): `content` is their sections, as sent.
+    queries: z.boolean().optional(),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
 
 type Output = z.infer<OutputSchema>
+
+/** A search path that exists, or several that do (searchTargets.ts); no path is the working directory. */
+async function validateSearchPath(
+  path: string | undefined,
+  context: ToolUseContext,
+): Promise<ValidationResult> {
+  if (!path) return { result: true }
+  const fs = getFsImplementation()
+  const absolutePath = expandPath(path)
+
+  // SECURITY: Skip filesystem operations for UNC paths to prevent NTLM credential leaks.
+  if (absolutePath.startsWith('\\\\') || absolutePath.startsWith('//')) {
+    return { result: true }
+  }
+
+  try {
+    await fs.stat(absolutePath)
+  } catch (e: unknown) {
+    if (isENOENT(e)) {
+      const targets = resolveSearchTargets(path, piece => fs.existsSync(expandPath(piece)))
+      if (targets.kind === 'many') return { result: true }
+      const missing = targets.kind === 'missing' ? targets.path : path
+      const hint = await missingPathHint(expandPath(missing), context.getAppState().toolPermissionContext)
+      return {
+        result: false,
+        message: `Path does not exist: ${missing}. ${FILE_NOT_FOUND_CWD_NOTE} ${getCwd()}.${hint}`,
+        errorCode: 1,
+      }
+    }
+    throw e
+  }
+  return { result: true }
+}
+
+/** The permission one search needs: every path it names, and a glob that picks out a .env. */
+function checkSearchPermission(input: Input, context: ToolUseContext): PermissionDecision {
+  const { toolPermissionContext } = context.getAppState()
+  const roots = searchRootsOf(input.path)
+  // Several paths: each is judged as its own Grep would be. A deny anywhere
+  // refuses the call, then the first one that asks; an allow echoes THIS
+  // input, never the one-path input the check was handed.
+  const decisions = roots.map(root =>
+    checkReadPermissionForTool(
+      GrepTool,
+      roots.length === 1 ? input : { ...input, path: root },
+      toolPermissionContext,
+    ),
+  )
+  const denied = decisions.find(d => d.behavior === 'deny')
+  if (denied) return denied
+  // A glob that names a .env picks it out as surely as a path does.
+  const envFileAsk = envFileGlobAsk(input.glob, roots, toolPermissionContext)
+  if (envFileAsk) return envFileAsk
+  if (roots.length === 1) return decisions[0]!
+  const asks = decisions.find(d => d.behavior !== 'allow')
+  if (asks) return asks
+  return { ...decisions[0]!, updatedInput: input } as PermissionDecision
+}
+
+/**
+ * Several searches (grepQueries.ts): each query is the Grep it stands for,
+ * run by the tool's own call() and rendered by its own mapper, under a header
+ * of its own. One after another, so a call costs no more ripgrep processes
+ * at once than a single search does. The sections share one Grep's result
+ * size: past it the rest are named, not run, and the first is always shown —
+ * a Grep of it alone would return as much.
+ */
+async function runQueries(
+  input: Input,
+  queries: readonly GrepQuery[],
+  toolUseContext: ToolUseContext,
+): Promise<{ data: Output; unitResults: HookUnitResult[] }> {
+  const budget = GrepTool.maxResultSizeChars
+  const sections: string[] = []
+  const unitResults: HookUnitResult[] = []
+  const filenames = new Set<string>()
+  let used = 0
+  let numFiles = 0
+  let numLines = 0
+  let numMatches = 0
+  let next = 0
+  for (; next < queries.length; next++) {
+    const one = queryInput(input, queries[next]!)
+    const { data } = (await GrepTool.call(one, toolUseContext)) as { data: Output }
+    const { content } = GrepTool.mapToolResultToToolResultBlockParam(data, 'query')
+    const section = `${queryHeader(one)}\n${typeof content === 'string' ? content : ''}`
+    if (sections.length > 0 && used + section.length + 2 > budget) break
+    sections.push(section)
+    used += section.length + 2
+    unitResults.push({ input: one, output: data })
+    numFiles += data.numFiles
+    numLines += data.numLines ?? 0
+    numMatches += data.numMatches ?? 0
+    for (const name of data.filenames) filenames.add(name)
+  }
+  if (next < queries.length) {
+    sections.push(notShownNote(budget, queries.slice(next).map(query => queryInput(input, query))))
+  }
+  return {
+    data: {
+      mode: input.output_mode ?? 'files_with_matches',
+      // A file two queries found is one file; count mode names none, so it adds up.
+      numFiles: filenames.size > 0 ? filenames.size : numFiles,
+      filenames: [...filenames],
+      content: sections.join('\n\n'),
+      numLines,
+      numMatches,
+      queries: true,
+    },
+    unitResults,
+  }
+}
 
 export const GrepTool = buildTool({
   name: GREP_TOOL_NAME,
@@ -372,67 +551,57 @@ export const GrepTool = buildTool({
     return true
   },
   toAutoClassifierInput(input) {
-    return input.path ? `${input.pattern} in ${input.path}` : input.pattern
+    if (input.queries !== undefined) {
+      return input.queries
+        .map(query => queryInput(input, query))
+        .map(one => (one.path ? `${one.pattern} in ${one.path}` : one.pattern))
+        .join('\n')
+    }
+    return input.path ? `${input.pattern} in ${input.path}` : (input.pattern ?? '')
   },
   isSearchOrReadCommand() {
     return { isSearch: true, isRead: false }
   },
-  getPath({ path }): string {
-    return path || getCwd()
+  getPath({ path, queries }): string {
+    // Several searches: the permission dialog titles itself with the first.
+    return queries?.[0]?.path || path || getCwd()
   },
-  async preparePermissionMatcher({ pattern }) {
-    return rulePattern => matchWildcardPattern(rulePattern, pattern)
+  hookUnits(input) {
+    // Several searches are, to every hook, the Greps they stand for: a hook
+    // that answers by path or pattern sees each one, never the list.
+    return GREP_QUERIES ? grepHookUnits(input) : undefined
   },
-  async validateInput({ path }, context): Promise<ValidationResult> {
-    // If path is provided, validate that it exists
-    if (path) {
-      const fs = getFsImplementation()
-      const absolutePath = expandPath(path)
-
-      // SECURITY: Skip filesystem operations for UNC paths to prevent NTLM credential leaks.
-      if (absolutePath.startsWith('\\\\') || absolutePath.startsWith('//')) {
-        return { result: true }
-      }
-
-      try {
-        await fs.stat(absolutePath)
-      } catch (e: unknown) {
-        if (isENOENT(e)) {
-          const targets = resolveSearchTargets(path, piece => fs.existsSync(expandPath(piece)))
-          if (targets.kind === 'many') return { result: true }
-          const missing = targets.kind === 'missing' ? targets.path : path
-          const hint = await missingPathHint(expandPath(missing), context.getAppState().toolPermissionContext)
-          return {
-            result: false,
-            message: `Path does not exist: ${missing}. ${FILE_NOT_FOUND_CWD_NOTE} ${getCwd()}.${hint}`,
-            errorCode: 1,
+  async preparePermissionMatcher(input) {
+    // A rule condition is judged on every pattern of the call, and fires on
+    // any of them — never on none.
+    const patterns = patternsOf(input)
+    return rulePattern => patterns.some(pattern => matchWildcardPattern(rulePattern, pattern))
+  },
+  async validateInput(input, context): Promise<ValidationResult> {
+    if (GREP_QUERIES) {
+      const refusal = queriesShapeRefusal(input)
+      if (refusal) return { result: false, message: refusal, errorCode: 2 }
+      if (input.queries !== undefined) {
+        // Each query's path gets the check a Grep of it would.
+        for (const query of input.queries) {
+          const one = queryInput(input, query)
+          const result = await validateSearchPath(one.path, context)
+          if (result.result === false) {
+            return { ...result, message: `${queryLabel(one)}: ${result.message}` }
           }
         }
-        throw e
+        return { result: true }
       }
     }
-
-    return { result: true }
+    return validateSearchPath(input.path, context)
   },
   async checkPermissions(input, context): Promise<PermissionDecision> {
-    const { toolPermissionContext } = context.getAppState()
-    const roots = searchRootsOf(input.path)
-    // Several paths: each is judged as its own Grep would be. A deny anywhere
-    // refuses the call, then the first one that asks; an allow echoes THIS
-    // input, never the one-path input the check was handed.
-    const decisions = roots.map(root =>
-      checkReadPermissionForTool(
-        GrepTool,
-        roots.length === 1 ? input : { ...input, path: root },
-        toolPermissionContext,
-      ),
-    )
+    if (input.queries === undefined) return checkSearchPermission(input, context)
+    // Each query is judged as its own Grep would be: a deny anywhere refuses
+    // the call, then the first that asks; an allow echoes THIS input.
+    const decisions = input.queries.map(query => checkSearchPermission(queryInput(input, query), context))
     const denied = decisions.find(d => d.behavior === 'deny')
     if (denied) return denied
-    // A glob that names a .env picks it out as surely as a path does.
-    const envFileAsk = envFileGlobAsk(input.glob, roots, toolPermissionContext)
-    if (envFileAsk) return envFileAsk
-    if (roots.length === 1) return decisions[0]!
     const asks = decisions.find(d => d.behavior !== 'allow')
     if (asks) return asks
     return { ...decisions[0]!, updatedInput: input } as PermissionDecision
@@ -466,9 +635,15 @@ export const GrepTool = buildTool({
       ignoredOnly,
       incomplete,
       bodies,
+      queries,
     },
     toolUseID,
   ) {
+    // Several searches: each section is already what its Grep sends.
+    if (queries && content !== undefined) {
+      return { tool_use_id: toolUseID, type: 'tool_result', content }
+    }
+
     // The two search-level notes bracket whatever the mode renders: why these
     // results exist at all, and whether they are all of them.
     const withNotes = (body: string, ignoredCount: number, unit: string) => {
@@ -559,8 +734,9 @@ export const GrepTool = buildTool({
       content: withNotes(result, numFiles, 'file'),
     }
   },
-  async call(
-    {
+  async call(input, toolUseContext) {
+    if (input.queries !== undefined) return runQueries(input, input.queries, toolUseContext)
+    const {
       pattern,
       path,
       glob,
@@ -581,9 +757,9 @@ export const GrepTool = buildTool({
       offset = 0,
       multiline = false,
       bodies = false,
-    },
-    { abortController, getAppState, readFileState },
-  ) {
+    } = input
+    if (pattern === undefined) throw new Error(NO_PATTERN_MESSAGE)
+    const { abortController, getAppState, readFileState } = toolUseContext
     const searchRoots = searchRootsOf(path)
     const absolutePath = searchRoots[0]!
     const target = searchRoots.length === 1 ? absolutePath : searchRoots
@@ -601,8 +777,10 @@ export const GrepTool = buildTool({
       args.push('--glob', `!${dir}`)
     }
 
-    // Limit line length to prevent base64/minified content from cluttering output
-    args.push('--max-columns', '500')
+    // Limit line length to prevent base64/minified content from cluttering
+    // output. A matching line over it comes back as the text around its
+    // matches (longLines.ts), not as rg's bare placeholder.
+    args.push('--max-columns', String(LONG_LINE_BYTES))
 
     // Only apply multiline flags when explicitly requested — or when the
     // pattern spells a newline, which ripgrep otherwise rejects outright: two
@@ -854,7 +1032,19 @@ export const GrepTool = buildTool({
         offset,
       )
 
-      const finalLines = limitedResults.map(line => relativizeAcross(line, searchRoots))
+      const shownLines = limitedResults.some(line => line.endsWith(OMITTED_LONG_MATCH))
+        ? await expandOmittedLongMatches(results, {
+            shown: [offset, offset + limitedResults.length],
+            onlyMatching: only_matching,
+            lineNumbers: show_line_numbers,
+            args,
+            pattern,
+            target,
+            signal: abortController.signal,
+            cwd: rgCwd,
+          })
+        : limitedResults
+      const finalLines = shownLines.map(line => relativizeAcross(line, searchRoots))
       const contentText = finalLines.join('\n')
 
       // A search wide enough that its first N lines are an arbitrary slice

@@ -1,0 +1,115 @@
+{
+  "test": [
+    "src/tools/GrepTool/GrepTool.longLines.test.ts",
+    "src/tools/GrepTool/GrepTool.queries.test.ts",
+    "src/tools/shellToolResultMappers.test.ts",
+    "src/permissions/permissions/denial.test.ts",
+    "src/permissions/yoloClassifier.timeoutRetry.test.ts",
+    "src/agent/tools/unparsedToolInput.test.ts",
+    "src/tools/FileReadTool/batch.test.ts",
+    "src/tools/FileReadTool/readMulti.test.ts",
+    "src/tools/FileReadTool/schemas.test.ts",
+    "src/agent/queryHelpers.extractReadFiles.test.ts"
+  ],
+  "source": "src/tools/GrepTool/GrepTool.ts",
+  "probes": [
+    {
+      "name": "a long matching line stays omitted",
+      "find": "limitedResults.some(line => line.endsWith(OMITTED_LONG_MATCH))",
+      "replace": "false",
+      "comment": "The 12-18 census fixes, tools group."
+    },
+    {
+      "name": "a query ignores its own path and glob",
+      "find": "    const one = queryInput(input, queries[next]!)",
+      "replace": "    const one = queryInput(input, { pattern: queries[next]!.pattern })"
+    },
+    {
+      "name": "pattern and queries together pass validation",
+      "find": "      if (refusal) return { result: false, message: refusal, errorCode: 2 }",
+      "replace": "      if (false) return { result: false, message: refusal, errorCode: 2 }"
+    },
+    {
+      "name": "queries are judged as one search of the call's path",
+      "find": "    if (input.queries === undefined) return checkSearchPermission(input, context)",
+      "replace": "    return checkSearchPermission(input, context)"
+    },
+    {
+      "name": "a rule condition sees only the call's pattern",
+      "find": "    const patterns = patternsOf(input)",
+      "replace": "    const patterns = [input.pattern ?? '']"
+    },
+    {
+      "name": "a background launch does not say it is notified",
+      "find": ". You will be notified when it exits — no need to wait or poll for it.`",
+      "replace": "`",
+      "source": "src/tools/shellToolResultMappers.ts"
+    },
+    {
+      "name": "a timed-out classification is not tried again",
+      "find": "  if (!first.timedOut || !retryOnTimeout || signal.aborted) return first",
+      "replace": "  return first",
+      "source": "src/permissions/yoloClassifier/classify.ts"
+    },
+    {
+      "name": "an interactive timeout asks at once",
+      "find": "  if (classifierResult.timedOut && interactive) {",
+      "replace": "  if (false) {",
+      "source": "src/permissions/permissions/denial.ts"
+    },
+    {
+      "name": "timeouts in a row never fall back to a prompt",
+      "find": "    if ((streak.consecutiveTimeouts ?? 0) >= DENIAL_LIMITS.maxConsecutiveTimeouts) {",
+      "replace": "    if (false) {",
+      "source": "src/permissions/permissions/denial.ts"
+    },
+    {
+      "name": "an allow does not end the timeout streak",
+      "find": "recordSuccess(recordClassifierAnswer(denialState))",
+      "replace": "recordSuccess(denialState)",
+      "source": "src/permissions/permissions.ts"
+    },
+    {
+      "name": "an input that is not JSON runs as {}",
+      "find": "  const unparsed = unparsedToolInputOf(assistantMessage, toolUseID)",
+      "replace": "  const unparsed = undefined as string | undefined",
+      "source": "src/agent/tools/toolCallPrep.ts"
+    },
+    {
+      "name": "an entry's range is part of its path",
+      "find": "  const match = ENTRY_RANGE_RE.exec(entry)",
+      "replace": "  const match = null as RegExpExecArray | null",
+      "source": "src/tools/FileReadTool/readMulti.ts"
+    },
+    {
+      "name": "readPathsOf keeps the range on the path",
+      "find": "    return input.file_paths.map(entry => parseReadEntry(entry).path)",
+      "replace": "    return input.file_paths",
+      "source": "src/tools/FileReadTool/readMulti.ts"
+    },
+    {
+      "name": "a ranged file is read whole",
+      "find": "  if (file.ranges.length > 0) {",
+      "replace": "  if (false) {",
+      "source": "src/tools/FileReadTool/batchRead.ts"
+    },
+    {
+      "name": "a hook merge folds a ranged batch like any other",
+      "find": "  if (hasEntryRanges(input)) {",
+      "replace": "  if (false) {",
+      "source": "src/tools/FileReadTool/batchRead.ts"
+    },
+    {
+      "name": "a one-entry ranged file_paths keeps its range on the path",
+      "find": "  if (range) {",
+      "replace": "  if (false) {",
+      "source": "src/tools/FileReadTool/readMulti.ts"
+    },
+    {
+      "name": "the resume restores a ranged batch whole",
+      "find": "                  hasEntryRanges(targets),",
+      "replace": "                  false,",
+      "source": "src/agent/queryHelpers.ts"
+    }
+  ]
+}

@@ -146,20 +146,22 @@ Read the team config to discover your teammates' names. Check the task list peri
     }
     case 'file': {
       const fileContent = attachment.content as FileReadToolOutput
+      const readCall = createToolUseMessage(FileReadTool.name, {
+        file_path: attachment.filename,
+      })
       switch (fileContent.type) {
-        case 'image': {
+        case 'image':
+        case 'notebook':
+        case 'pdf':
+          // Blocks rendered from the payload alone (a PDF's through its
+          // supplementalContent).
           return wrapMessagesInSystemReminder([
-            createToolUseMessage(FileReadTool.name, {
-              file_path: attachment.filename,
-            }),
+            readCall,
             createToolResultMessage(FileReadTool, fileContent),
           ])
-        }
         case 'text': {
           return wrapMessagesInSystemReminder([
-            createToolUseMessage(FileReadTool.name, {
-              file_path: attachment.filename,
-            }),
+            readCall,
             // The block as it rendered at creation (snapshotReadResultText):
             // rendering the result again loses what rode on its identity.
             attachment.rendered !== undefined
@@ -175,23 +177,18 @@ Read the team config to discover your teammates' names. Check the task list peri
               : []),
           ])
         }
-        case 'notebook': {
-          return wrapMessagesInSystemReminder([
-            createToolUseMessage(FileReadTool.name, {
-              file_path: attachment.filename,
-            }),
-            createToolResultMessage(FileReadTool, fileContent),
-          ])
-        }
-        case 'pdf': {
-          // PDFs are handled via supplementalContent in the tool result
-          return wrapMessagesInSystemReminder([
-            createToolUseMessage(FileReadTool.name, {
-              file_path: attachment.filename,
-            }),
-            createToolResultMessage(FileReadTool, fileContent),
-          ])
-        }
+        case 'outline':
+          // The restore read after a compaction asks for no view, so a file
+          // over the auto-outline trigger comes back as its outline — which
+          // rendered nothing and vanished (3 of 5 restored files, Mac 12-18).
+          // Only from the snapshot taken at creation: one from before had
+          // none and went out as nothing, which a resume must re-send.
+          return attachment.rendered === undefined
+            ? []
+            : wrapMessagesInSystemReminder([
+                readCall,
+                createRenderedToolResultMessage(FileReadTool.name, attachment.rendered),
+              ])
       }
       break
     }
@@ -882,13 +879,17 @@ You have exited auto mode. The user may now want to interact more directly. You 
       ])
     }
     case 'claude_md_delta': {
-      if (attachment.addedContent.length === 0) return []
+      const removed = attachment.removedPaths ?? []
+      if (attachment.addedContent.length === 0 && removed.length === 0) return []
       const header = attachment.isInitial
         ? 'Project memory (CLAUDE.md) — follow these conventions:'
-        : 'Project memory (CLAUDE.md) was updated since last turn:'
+        : attachment.partial
+          ? 'Project memory (CLAUDE.md) was updated since last turn. Only the files below changed; the rest stands as announced before:'
+          : 'Project memory (CLAUDE.md) was updated since last turn:'
+      const gone = removed.length > 0 ? `No longer part of it: ${removed.join(', ')}` : ''
       return wrapMessagesInSystemReminder([
         createUserMessage({
-          content: `${header}\n\n${attachment.addedContent}`,
+          content: [header, attachment.addedContent, gone].filter(Boolean).join('\n\n'),
           isMeta: true,
         }),
       ])

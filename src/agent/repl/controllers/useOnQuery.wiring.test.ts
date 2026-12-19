@@ -139,3 +139,30 @@ describe('useOnQuery — a turn handed to a background task', () => {
     expect(onQuery.indexOf('foregroundTurn.end(thisGeneration);', fin)).toBeGreaterThan(fin)
   })
 })
+
+// A compaction in the middle of a turn clears the memos the prompt is
+// rendered from; the loop renders it again through the callback the REPL
+// hands it, and that callback must be the turn's own render — or the next
+// turn sends another prompt and re-writes the prefix (64b47fe7, 12-13: 331k).
+// The loop side is midTurnPrefix.invariant.test.ts.
+describe('useOnQuery — the loop can render the turn\'s prompt again', () => {
+  const onQueryImpl = body('const onQueryImpl = useCallback(', 'const onQuery = useCallback(')
+
+  test('the turn renders its prompt with the REPL assembly, and hands that to query()', () => {
+    // What the render assembles is src/agent/promptInputs.test.ts.
+    const render = body('const renderPromptInputs = () =>', 'queryCheckpoint(\'query_context_loading_end\')')
+    for (const piece of [
+      'renderReplPromptInputs({',
+      'tools: freshTools,',
+      'mcpClients: freshMcpClients,',
+      'mainThreadAgentDefinition,',
+      'customSystemPrompt,',
+      'appendSystemPrompt',
+    ]) {
+      expect(render).toContain(piece)
+    }
+    expect(render).toContain('renderPromptInputs()]);')
+    const call = onQueryImpl.slice(onQueryImpl.indexOf('for await (const event of query('))
+    expect(call.slice(0, call.indexOf('})) {'))).toContain('renderPromptInputs,')
+  })
+})

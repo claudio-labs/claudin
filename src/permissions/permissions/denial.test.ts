@@ -172,13 +172,16 @@ describe('decideClassifierBlock', () => {
     expect(denialTracking()).toBeUndefined()
   })
 
-  test('a timeout asks the user too', () => {
-    const decision = block({ timedOut: true, unavailable: true }).decide()
-    expect(decision.behavior).toBe('ask')
-    expect(decision.decisionReason).toEqual({
-      type: 'other',
-      reason: 'Auto mode classifier exceeded its time budget — falling back to manual approval',
+  test('a timeout denies with retry guidance, as headless does, so the turn goes on', () => {
+    // The manual prompt it used to be sat 34 min, 47 min and 12.2 h in the
+    // 12-07..18 Mac corpus, with no one at the keyboard.
+    const { decide, denialTracking } = block({ timedOut: true, unavailable: true })
+    expect(decide()).toEqual({
+      behavior: 'deny',
+      decisionReason: { type: 'classifier', classifier: 'auto-mode', reason: 'Classifier unavailable' },
+      message: buildClassifierUnavailableMessage('Bash', MODEL),
     })
+    expect(denialTracking()).toMatchObject({ consecutiveDenials: 0, totalDenials: 0, consecutiveTimeouts: 1 })
   })
 
   test('headless, a refusal takes the ordinary counted denial', () => {
@@ -231,5 +234,77 @@ describe('decideClassifierBlock', () => {
     expect(src).toContain('if (classifierResult.shouldBlock) {')
     expect(src).toContain('return decideClassifierBlock({')
     expect(src).toContain('ask: result,')
+  })
+})
+
+describe('decideClassifierBlock — timeouts in a row', () => {
+  const MODEL = 'claude-sonnet-5-5'
+  const BLOCK_REASON = 'rm -rf outside the repository'
+  const TIMEOUT = { timedOut: true, unavailable: true, reason: 'Classifier timed out after 60s' } as const
+  const REAL_BLOCK = { reason: BLOCK_REASON } as const
+
+  /** One thread's decisions, its denial state living in the store as permissions.ts reads it. */
+  function session({ headless = false }: { headless?: boolean } = {}) {
+    const store = storeContext()
+    const denialState = (): DenialTrackingState => store.denialTracking() ?? createDenialTrackingState()
+    const decide = (flags: { timedOut?: boolean; unavailable?: boolean; reason: string }) =>
+      decideClassifierBlock({
+        classifierResult: { model: MODEL, ...flags },
+        ask: ASK,
+        appState: { toolPermissionContext: { shouldAvoidPermissionPrompts: headless } },
+        denialState: denialState(),
+        context: store.context,
+        toolName: 'Bash',
+      })
+    return { decide, denialState }
+  }
+
+  test('the third decision in a row that timed out asks: the classifier is down, someone should look', () => {
+    const s = session()
+    const decisions = [s.decide(TIMEOUT), s.decide(TIMEOUT), s.decide(TIMEOUT)]
+    expect(decisions.map(d => d.behavior)).toEqual(['deny', 'deny', 'ask'])
+    expect(decisions[2]).toMatchObject({
+      message: ASK.message,
+      decisionReason: {
+        type: 'other',
+        reason: 'Auto mode classifier exceeded its time budget 3 times in a row — falling back to manual approval',
+      },
+    })
+  })
+
+  test('and the ones after it keep asking until the classifier answers', () => {
+    const s = session()
+    for (let i = 0; i < 3; i++) s.decide(TIMEOUT)
+    expect(s.decide(TIMEOUT).behavior).toBe('ask')
+  })
+
+  test('a decision the classifier answered ends the streak', () => {
+    const s = session()
+    const behaviors = [s.decide(TIMEOUT), s.decide(TIMEOUT), s.decide(REAL_BLOCK), s.decide(TIMEOUT), s.decide(TIMEOUT)].map(
+      d => d.behavior,
+    )
+    expect(behaviors).toEqual(['deny', 'deny', 'deny', 'deny', 'deny'])
+  })
+
+  test('timeouts are not counted as the classifier\'s denials', () => {
+    const s = session()
+    s.decide(TIMEOUT)
+    s.decide(TIMEOUT)
+    expect(s.decide(REAL_BLOCK)).toMatchObject({ behavior: 'deny', message: buildYoloRejectionMessage(BLOCK_REASON) })
+    expect(s.denialState()).toEqual({ consecutiveDenials: 1, totalDenials: 1 })
+  })
+
+  test('headless, every timeout denies and nothing is recorded', () => {
+    const s = session({ headless: true })
+    for (let i = 0; i < 4; i++) expect(s.decide(TIMEOUT).behavior).toBe('deny')
+    expect(s.denialState()).toEqual(createDenialTrackingState())
+  })
+
+  test('permissions.ts asks for the second attempt when someone can be asked, and ends the streak on an allow', () => {
+    // The auto-mode branch is feature('TRANSCRIPT_CLASSIFIER'), false under
+    // bun test: the wiring is pinned on the source.
+    const src = readFileSync(join(import.meta.dir, '..', 'permissions.ts'), 'utf8')
+    expect(src).toContain('{ retryOnTimeout: !appState.toolPermissionContext.shouldAvoidPermissionPrompts }')
+    expect(src).toContain('recordSuccess(recordClassifierAnswer(denialState))')
   })
 })

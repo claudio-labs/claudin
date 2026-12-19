@@ -42,6 +42,7 @@ import {
 import { capHint, commandAsHint, getShellLane } from 'src/agent/tools/collapseReadSearch/shellLanes.js'
 import { getCollapsibleToolInfo } from 'src/agent/tools/collapseReadSearch/toolInfo.js'
 import { getWriteTargetsFromMessage } from 'src/agent/tools/collapseReadSearch/writeTargets.js'
+import { patternsOf } from 'src/tools/GrepTool/grepQueries.js'
 
 function createCollapsedGroup(
   group: GroupAccumulator,
@@ -231,7 +232,9 @@ export function collapseReadSearchGroups(
         }
       } else if (toolInfo.isSearch) {
         // Use the isSearch flag from the tool to properly categorize bash search commands
-        const count = countToolUses(msg)
+        // A Grep with several queries searched for each of their patterns.
+        const patterns = patternsOf(toolInfo.input)
+        const count = Math.max(countToolUses(msg), patterns.length)
         currentGroup.searchCount += count
         // Check if the search targets memory (via path, glob pattern or command)
         const searchScope = memorySearchScope(toolInfo.input)
@@ -239,10 +242,9 @@ export function collapseReadSearchGroups(
           currentGroup.memoryOps[searchScope].search += count
         } else {
           // Regular (non-memory) search — collect pattern for display
-          const input = toolInfo.input as { pattern?: string } | undefined
-          if (input?.pattern) {
-            currentGroup.nonMemSearchArgs.push(input.pattern)
-            setHint(currentGroup, `"${input.pattern}"`)
+          for (const pattern of patterns) {
+            currentGroup.nonMemSearchArgs.push(pattern)
+            setHint(currentGroup, `"${pattern}"`)
           }
         }
       } else {

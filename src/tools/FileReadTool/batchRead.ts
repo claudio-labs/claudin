@@ -18,6 +18,9 @@
  *   bytes.
  * - Missing symbols on one line. Images, PDFs and notebooks, whose results are
  *   blocks rather than text, are sent back to a Read of their own.
+ * - An entry's own line range (`src/a.ts:120-180`, readMulti.ts) is a ranged
+ *   Read of that file; a file named again for another range shows each under
+ *   its one header, and a file also named whole is read whole.
  * - No result cache and no clip pin: cache freshness and the pin both key on
  *   the tool_use id, which every file of a batch shares (toolResultCache.ts
  *   checks one path; a pin shields the whole block).
@@ -45,7 +48,13 @@ import type {
 import { IMAGE_EXTENSIONS } from 'src/tools/FileReadTool/guards.js'
 import { getDefaultFileReadingLimits } from 'src/tools/FileReadTool/limits.js'
 import { SymbolNotFoundError } from 'src/tools/FileReadTool/readDispatch.js'
-import { readPathsOf, symbolsOf } from 'src/tools/FileReadTool/readMulti.js'
+import {
+  type EntryRange,
+  hasEntryRanges,
+  parseReadEntry,
+  readPathsOf,
+  symbolsOf,
+} from 'src/tools/FileReadTool/readMulti.js'
 import {
   mapReadResultToToolResultBlock,
   releaseReadReminder,
@@ -79,20 +88,60 @@ export function isBatchFileContext(context: ToolUseContext): boolean {
 
 /**
  * The single Reads a batch input stands for, in the order the batch makes
- * them: each distinct file it reads as text, once per symbol — once when it
- * names none. Images, PDFs and notebooks are not among them; the batch sends
- * those to a Read of their own.
+ * them: each distinct file it reads as text, once per range its entries name,
+ * or else once per symbol — once when it names none. Images, PDFs and
+ * notebooks are not among them; the batch sends those to a Read of their own.
  */
 function batchReadUnits(input: Input): SingleInput[] {
-  const symbols = symbolsOf(input)
   const units: SingleInput[] = []
-  for (const filePath of distinctPaths(readPathsOf(input))) {
-    if (readsAsBlocks(extensionOf(expandPath(filePath)))) continue
-    for (const symbol of symbols.length > 0 ? symbols : [undefined]) {
-      units.push(unitInput(input, filePath, symbol))
-    }
+  for (const file of batchFiles(input)) {
+    if (readsAsBlocks(extensionOf(expandPath(file.path)))) continue
+    units.push(...fileUnits(input, file))
   }
   return units
+}
+
+type BatchFile = { path: string; ranges: EntryRange[] }
+
+/**
+ * Each distinct file a batch names, in the order it first names them, with
+ * the ranges its entries give it — none when an entry names it whole, which
+ * then covers them. A path named twice is read once: a second Read of the
+ * same lines would dedup against the first.
+ */
+function batchFiles(input: Input): BatchFile[] {
+  const entries =
+    input.file_paths !== undefined
+      ? input.file_paths.map(parseReadEntry)
+      : readPathsOf(input).map(path => ({ path, range: undefined }))
+  const files = new Map<string, BatchFile & { whole: boolean }>()
+  for (const { path: filePath, range } of entries) {
+    const key = expandPath(filePath)
+    let file = files.get(key)
+    if (!file) {
+      file = { path: filePath, ranges: [], whole: false }
+      files.set(key, file)
+    }
+    if (range === undefined) file.whole = true
+    else if (!file.ranges.some(r => r.offset === range.offset && r.limit === range.limit)) {
+      file.ranges.push(range)
+    }
+  }
+  return [...files.values()].map(file => ({ path: file.path, ranges: file.whole ? [] : file.ranges }))
+}
+
+/** The single Reads of one file of a batch: one per range, or one per symbol, or one. */
+function fileUnits(input: Input, file: BatchFile): SingleInput[] {
+  if (file.ranges.length > 0) {
+    return file.ranges.map(range => ({
+      file_path: file.path,
+      offset: range.offset,
+      ...(range.limit !== undefined && { limit: range.limit }),
+      ...(input.encoding !== undefined && { encoding: input.encoding }),
+    }))
+  }
+  const symbols = symbolsOf(input)
+  return (symbols.length > 0 ? symbols : [undefined]).map(symbol => unitInput(input, file.path, symbol))
 }
 
 /** The one Read of one file, and at most one symbol, that a batch makes. */
@@ -162,6 +211,15 @@ function mergeUnitUpdates(
   })
   const [head] = wanted
   if (!head) return { input }
+
+  // A Read of an entry's own range cannot be folded back into a path list:
+  // the call stands as it was, or, changed, is refused like any change a
+  // batch cannot carry.
+  if (hasEntryRanges(input)) {
+    return units.every((unit, i) => sameUnit(unit, wanted[i]))
+      ? { input }
+      : refusedFor(units, wanted, label)
+  }
 
   const perFile = Math.max(1, symbolsOf(input).length)
   const paths: unknown[] = []
@@ -301,7 +359,6 @@ export async function readBatch(
     getDefaultFileReadingLimits().maxTokens
   const fileContext: ToolUseContext = { ...context }
   batchFileContexts.add(fileContext)
-  const symbols = symbolsOf(input)
   const cwd = getCwd()
 
   const blocks: string[] = []
@@ -313,7 +370,8 @@ export async function readBatch(
   const unitResults: HookUnitResult[] = []
   let spent = 0
 
-  for (const filePath of distinctPaths(readPathsOf(input))) {
+  for (const file of batchFiles(input)) {
+    const filePath = file.path
     const fullFilePath = expandPath(filePath)
     const label = displayPath(fullFilePath, cwd)
     const ext = extensionOf(fullFilePath)
@@ -323,9 +381,8 @@ export async function readBatch(
     }
     const before = snapshotReadState(context, fullFilePath)
     const read = await readSections(
-      { ...input, file_path: filePath },
       fullFilePath,
-      symbols,
+      fileUnits(input, file),
       fileContext,
       readOne,
       before.entry,
@@ -385,18 +442,18 @@ type FileRead = {
 }
 
 /**
- * One file's sections: its whole-file Read, or one per symbol. A symbol read
- * that finds nothing to expand falls back to the whole body (a file with no
- * outline language, or no symbols), and the same body is not repeated.
+ * One file's sections: its whole-file Read, or one per symbol or range. A
+ * symbol read that finds nothing to expand falls back to the whole body (a
+ * file with no outline language, or no symbols), and the same body is not
+ * repeated.
  *
  * Each single Read is also kept as its hooks see it: what it returned, or
  * the error it failed with. A dedup stub is left out — nothing was read or
  * shown for it.
  */
 async function readSections(
-  input: Input & { file_path: string },
   fullFilePath: string,
-  symbols: readonly string[],
+  units: readonly SingleInput[],
   fileContext: ToolUseContext,
   readOne: ReadOneFile,
   before: FileState | undefined,
@@ -410,8 +467,7 @@ async function readSections(
   const shownBodies: FileState[] = []
   let leftPartialView = false
 
-  for (const symbol of symbols.length > 0 ? symbols : [undefined]) {
-    const one = unitInput(input, input.file_path, symbol)
+  for (const one of units) {
     let result: ToolResult<Output>
     try {
       result = await readOne(one, fileContext)
@@ -432,7 +488,7 @@ async function readSections(
     const entry = readFileState.get(fullFilePath)
     if (entry?.isPartialView) {
       leftPartialView = true
-    } else if (symbol !== undefined && result.data.type === 'text' && entry) {
+    } else if (one.symbol !== undefined && result.data.type === 'text' && entry) {
       shownBodies.push(entry)
     }
     const text = sectionText(result.data)
@@ -529,17 +585,6 @@ function shownLines(sections: readonly Section[]): number {
     if (data?.type === 'text') lines += data.file.numLines
   }
   return lines
-}
-
-/** A path named twice is read once — the second Read would dedup against the first. */
-function distinctPaths(paths: readonly string[]): string[] {
-  const seen = new Set<string>()
-  return paths.filter(p => {
-    const key = expandPath(p)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
 }
 
 /**

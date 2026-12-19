@@ -45,11 +45,7 @@ import { getTeamName, getAgentName } from 'src/agent/coordinator/teammate.js';
 import { getAllInProcessTeammateTasks } from 'src/agent/tasks/InProcessTeammateTask/InProcessTeammateTask.js';
 import { selectableUserMessagesFilter, messagesAfterAreOnlySynthetic } from 'src/agent/ui/MessageSelector.js';
 import { streamingTextStore } from 'src/agent/hooks/useStreamingTextStore.js';
-import { getSystemPrompt } from 'src/agent/prompts/prompts.js';
-import { buildEffectiveSystemPrompt } from 'src/agent/systemPrompt.js';
-import { getSystemContext, getUserContext } from 'src/agent/context.js';
 import { removeLastFromHistory } from 'src/agent/history.js';
-import { getScratchpadDir, isScratchpadEnabled } from 'src/agent/scratchpad.js';
 import { getGlobalConfig } from 'src/platform/config/config.js';
 import { handleMessageFromStream, type StreamingToolUse, type StreamingThinking, getMessagesAfterCompactBoundary, getContentText, createTurnDurationMessage, createSystemMessage } from 'src/agent/messages/messages.js';
 import { getCurrentTurnCacheBreaks, getCurrentTurnCacheMetrics, getCurrentTurnPrefixRewrites, getCurrentTurnServerClears, resetCurrentTurn } from 'src/providers/cache/cacheStatsTracker.js';
@@ -79,16 +75,7 @@ import { getFallbackModel } from 'src/providers/model/fallbackModel.js';
 import { createCancelledTurns } from 'src/agent/repl/controllers/cancelledTurn.js';
 import { foregroundTurn } from 'src/agent/repl/controllers/turnHandoff.js';
 import { refreshExpiredMcpLists } from 'src/mcp/listTtlRefresh.js';
-
-// Mirrors the module-level bindings in REPL.tsx. `feature()` must sit DIRECTLY in
-// a ternary condition - the build folds it in place and any other form throws.
-/* eslint-disable @typescript-eslint/no-require-imports */
-const getCoordinatorUserContext: (mcpClients: ReadonlyArray<{
-  name: string;
-}>, scratchpadDir?: string) => {
-  [k: string]: string;
-} = feature('COORDINATOR_MODE') ? require('src/agent/coordinator/coordinatorMode.js').getCoordinatorUserContext : () => ({});
-/* eslint-enable @typescript-eslint/no-require-imports */
+import { renderReplPromptInputs } from 'src/agent/promptInputs.js';
 
 export interface UseOnQueryDeps {
   // --- context assembly
@@ -376,22 +363,28 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       };
     }
     queryCheckpoint('query_context_loading_start');
-    const [, defaultSystemPrompt, baseUserContext, systemContext] = await Promise.all([
-      // IMPORTANT: do this after setMessages() above, to avoid UI jank
-      // Gated on TRANSCRIPT_CLASSIFIER so the auto-mode gate check runs wherever auto mode is built in
-      feature('TRANSCRIPT_CLASSIFIER') ? checkAndDisableAutoModeIfNeeded(toolPermissionContext, setAppState) : undefined, getSystemPrompt(freshTools, mainLoopModelParam, Array.from(toolPermissionContext.additionalWorkingDirectories.keys()), freshMcpClients), getUserContext(), getSystemContext()]);
-    const userContext = {
-      ...baseUserContext,
-      ...getCoordinatorUserContext(freshMcpClients, isScratchpadEnabled() ? getScratchpadDir() : undefined),
-    };
-    queryCheckpoint('query_context_loading_end');
-    const systemPrompt = buildEffectiveSystemPrompt({
+    // The turn's prompt, rendered again by the loop after a compaction in
+    // this turn: the compaction's cleanup clears the memos behind it
+    // (renderPromptInputs, query/types.ts).
+    const renderPromptInputs = () => renderReplPromptInputs({
+      tools: freshTools,
+      mainLoopModel: mainLoopModelParam,
+      additionalWorkingDirectories: Array.from(toolPermissionContext.additionalWorkingDirectories.keys()),
+      mcpClients: freshMcpClients,
       mainThreadAgentDefinition,
       toolUseContext,
       customSystemPrompt,
-      defaultSystemPrompt,
       appendSystemPrompt
     });
+    const [, {
+      systemPrompt,
+      userContext,
+      systemContext
+    }] = await Promise.all([
+      // IMPORTANT: do this after setMessages() above, to avoid UI jank
+      // Gated on TRANSCRIPT_CLASSIFIER so the auto-mode gate check runs wherever auto mode is built in
+      feature('TRANSCRIPT_CLASSIFIER') ? checkAndDisableAutoModeIfNeeded(toolPermissionContext, setAppState) : undefined, renderPromptInputs()]);
+    queryCheckpoint('query_context_loading_end');
     toolUseContext.renderedSystemPrompt = systemPrompt;
     queryCheckpoint('query_query_start');
     resetTurnHookDuration();
@@ -402,6 +395,7 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       systemPrompt,
       userContext,
       systemContext,
+      renderPromptInputs,
       canUseTool,
       toolUseContext,
       querySource: getQuerySourceForREPL(),

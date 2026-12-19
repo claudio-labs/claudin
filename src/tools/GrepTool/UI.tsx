@@ -137,15 +137,26 @@ type Output = {
 };
 export function renderToolUseMessage({
   pattern,
-  path
+  path,
+  queries
 }: Partial<{
   pattern: string;
   path?: string;
+  queries: Array<{
+    pattern: string;
+    path?: string;
+  }>;
 }>, {
   verbose
 }: {
   verbose: boolean;
 }): React.ReactNode {
+  if (queries && queries.length > 0) {
+    return queries.map(query => {
+      const where = query.path ?? path;
+      return where ? `"${query.pattern}" in "${verbose ? where : getDisplayPath(where)}"` : `"${query.pattern}"`;
+    }).join(', ');
+  }
   if (!pattern) {
     return null;
   }
@@ -202,12 +213,18 @@ export function renderToolResultMessage({
 }
 export function getToolUseSummary(input: Partial<{
   pattern: string;
+  queries: Array<{
+    pattern: string;
+  }>;
   path?: string;
   glob?: string;
   type?: string;
   output_mode?: 'content' | 'files_with_matches' | 'files_without_match' | 'count' | 'symbols';
   head_limit?: number;
 }> | undefined): string | null {
+  if (input?.queries && input.queries.length > 0) {
+    return truncate(input.queries.map(query => query.pattern).join(', '), TOOL_SUMMARY_MAX_LENGTH);
+  }
   if (!input?.pattern) {
     return null;
   }
