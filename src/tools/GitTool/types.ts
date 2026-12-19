@@ -16,10 +16,16 @@ export type GitCommandOutcome = {
    */
   stall?: GitStall
   /**
-   * Set when a non-zero exit is the answer itself, so it is neither an error
-   * nor a reason to stop: a read of `@{u}` on a branch with no upstream, or
-   * `gh pr checks` with a failed check or none (`readOnlyAnswer`). The line
-   * that says so.
+   * Set when a non-zero exit is the answer itself, so it is not an error. The
+   * line that says so. A read's (`readOnlyAnswer`): a query that found
+   * nothing (`git grep`, `check-ignore`, `config --get`, `diff --no-index`),
+   * a read of `@{u}` on a branch with no upstream, and the "no" of a
+   * condition — `merge-base --is-ancestor`, `diff --quiet`/`--exit-code` —
+   * or of `gh pr checks` with a failed check or none. A filter's
+   * (`filterNoMatchAnswer`): a last `grep`/`rg` that matched no line.
+   *
+   * The conditions and the checks still stop the writes queued behind them
+   * (`ReadOnlyAnswer.stopsWrites`), and the batch says so; the rest do not.
    */
   answer?: string
 }

@@ -6,7 +6,7 @@ import {
   isAutoModeAllowlistedReadOnlyToolUse,
   isAutoModeAllowlistedTool,
 } from 'src/permissions/classifierDecision.js'
-import { isReadOnlyGitBatch } from 'src/tools/GitTool/grammar.js'
+import { isReadOnlyGitBatch } from 'src/tools/GitTool/readOnly.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
 
 describe('isAutoModeAllowlistedTool', () => {

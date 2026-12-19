@@ -1764,6 +1764,21 @@ function isCommandReadOnly(command: string): boolean {
 }
 
 /**
+ * Whether Bash runs one segment of a command — nothing in it left to split
+ * on `&&`, `;` or `|` — without asking, because it only reads: the test
+ * `checkReadOnlyConstraints` applies to each subcommand. Exported for the Git
+ * tool, which runs a git/gh command piped into filters and asks this about
+ * every filter (`GitTool/readOnly.ts`), so a filter it calls a read is one
+ * Bash calls a read.
+ */
+export function isReadOnlyCommandSegment(segment: string): boolean {
+  if (bashCommandIsSafe_DEPRECATED(segment).behavior !== 'passthrough') {
+    return false
+  }
+  return isCommandReadOnly(segment)
+}
+
+/**
  * Checks if a compound command contains any git command.
  *
  * @param command The full command string to check
@@ -1979,12 +1994,7 @@ export function checkReadOnlyConstraints(
 
   // Check if all subcommands are read-only
   const allSubcommandsReadOnly = splitCommand_DEPRECATED(command).every(
-    subcmd => {
-      if (bashCommandIsSafe_DEPRECATED(subcmd).behavior !== 'passthrough') {
-        return false
-      }
-      return isCommandReadOnly(subcmd)
-    },
+    isReadOnlyCommandSegment,
   )
 
   if (allSubcommandsReadOnly) {

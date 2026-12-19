@@ -76,5 +76,20 @@ describe('census 12-18: a filtered read comes back as the pipeline printed it', 
       expect(result.outcomes[0]?.answer).toBeUndefined()
       expect(formatGitBatchResult(result)).toContain('revision does not exist')
     }, 60_000)
+
+    test("a filter's own failure is an error: only a last grep/rg finding nothing answers", async () => {
+      const result = await runIn(repoWithCommits(2), ['git log --oneline | cut -c'])
+      expect(result.outcomes[0]?.exitCode).not.toBe(0)
+      expect(result.outcomes[0]?.answer).toBeUndefined()
+      expect(batchFailed(result)).toBe(true)
+    }, 60_000)
+
+    test('a write that succeeded in front of a grep that found nothing is not a failure either', async () => {
+      const root = repoWithCommits(1)
+      const result = await runIn(root, ['git tag first-tag 2>&1 | grep zzz', 'git tag second-tag'])
+      expect(result.outcomes[0]?.answer).toBe('No line matched the filter.')
+      expect(result.notRun).toEqual([])
+      expect(git(root, ['tag', '--list']).trim().split('\n')).toEqual(['first-tag', 'second-tag'])
+    }, 60_000)
   })
 })

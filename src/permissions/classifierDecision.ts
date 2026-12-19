@@ -86,10 +86,12 @@ export function askMayTakeAllowlistFastPath(
  * express "only when this call reads" — and without that, `git status` pays a
  * full classifier round-trip on the main-loop model before it runs, which is
  * most of the latency a Git call shows in auto mode. Its predicate is the same
- * `isReadOnlyGitBatch` that plan mode already trusts to let a batch through
- * (`planModeHardDenyIfApplicable`), and it fails closed: every element must
- * parse AND classify as a read, so an unrecognised subcommand counts as a
- * mutation and still reaches the classifier.
+ * `isReadOnlyGitBatch` (`GitTool/readOnly.ts`) that plan mode already trusts
+ * to let a batch through (`planModeHardDenyIfApplicable`), and it fails
+ * closed: every element must parse AND classify as a read — the git/gh
+ * command by the grammar, every filter piped after it by Bash's own read-only
+ * check — so an unrecognised subcommand counts as a mutation and still
+ * reaches the classifier.
  */
 const READ_ONLY_INPUT_ALLOWLISTED_TOOLS: ReadonlySet<string> = new Set([
   GIT_TOOL_NAME,

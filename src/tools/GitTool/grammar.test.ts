@@ -5,11 +5,10 @@ import {
   acceptsGitCommand,
   ghCommandPair,
   inPlaceGitSubcommandOf,
-  isReadOnlyGitBatch,
-  isReadOnlyGitCommand,
   isWatchGitCommand,
   parseGitCommand,
 } from 'src/tools/GitTool/grammar.js'
+import { isReadOnlyGitBatch, isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
 
 describe('inPlaceGitSubcommandOf', () => {
   test('names the subcommand past valueless globals', () => {
@@ -40,7 +39,7 @@ describe('accept / refuse', () => {
   test('refuses shell operators and names the list as the alternative', () => {
     for (const cmd of [
       'git add -A && git commit -m x',
-      'git diff | grep "^+++"',
+      'git diff || git status',
       'git status; git diff',
       'git log > out.txt',
     ]) {
@@ -76,9 +75,22 @@ describe('accept / refuse', () => {
       expect(isReadOnlyGitCommand('git push origin main 2>&1 | tail -3')).toBe(false)
     })
 
-    test('stops at head and tail — grep changes the shape the renderers parse', () => {
-      expect(acceptsGitCommand('git diff | grep -c "^+"')).toBe(false)
-      expect(acceptsGitCommand('git log | head -5 | grep fix')).toBe(false)
+    // Census 12-18: a filter past head/tail is accepted too (the block at the
+    // end of this file), but its output is no longer the shape the renderers
+    // parse, so it is marked `raw` and comes back as printed.
+    test('a filter other than head/tail is accepted and marked raw', () => {
+      for (const [cmd, filters] of [
+        ['git diff | grep -c "^+"', ['grep -c "^+"']],
+        ['git log | head -5 | grep fix', ['head -5', 'grep fix']],
+        ['git show HEAD:a.ts | cat', ['cat']],
+      ] as const) {
+        const parsed = parseGitCommand(cmd)
+        expect(parsed.ok && { filters: parsed.filters, raw: parsed.raw }).toEqual({ filters, raw: true })
+      }
+      for (const cmd of ['git log | head -5', 'git log | head -5 | tail -2', 'git push 2>&1']) {
+        const parsed = parseGitCommand(cmd)
+        expect({ cmd, raw: parsed.ok && parsed.raw }).toEqual({ cmd, raw: false })
+      }
     })
 
     test('a tail that carries more than a trim is still a shell hazard', () => {
@@ -571,7 +583,7 @@ describe('read-only classification (fail-closed)', () => {
 
   test('a refused command is never read-only', () => {
     // Otherwise a refusal would still open the plan-mode door.
-    expect(isReadOnlyGitCommand('git diff | grep "^+"')).toBe(false)
+    expect(isReadOnlyGitCommand('git diff | tee out.txt')).toBe(false)
     expect(isReadOnlyGitCommand('git add -p')).toBe(false)
   })
 
@@ -827,7 +839,7 @@ describe('a plain argument bash would misread is quoted and runs', () => {
     test('a separator between commands keeps the list advice', () => {
       for (const cmd of [
         'git add -A && git commit -m x',
-        'git diff | grep "^+++"',
+        'git diff |& grep "^+++"',
         'git status; git diff',
         'git log > out.txt',
         'git status &',
@@ -980,6 +992,35 @@ describe('census 12-18: a pipe into a read-only filter', () => {
         if (GitTool.isReadOnly({ commands: [cmd] })) readOnly.push(cmd)
       }
       expect({ accepted, readOnly }).toEqual({ accepted: [], readOnly: [] })
+    })
+
+    test('only a `|` bash reads as a pipe cuts the command, and only `2>&1` may close the git command', () => {
+      for (const [cmd, core, filters] of [
+        ["git log --format='%h|%s' | head -3", "git log --format='%h|%s'", ['head -3']],
+        ['git log 2>&1 | grep x', 'git log', ['grep x']],
+        ["git log | grep 'a|b' | wc -l", 'git log', ["grep 'a|b'", 'wc -l']],
+        ['git log|head -3', 'git log', ['head -3']],
+      ] as const) {
+        const parsed = parseGitCommand(cmd)
+        expect(parsed.ok && { core: parsed.core, filters: parsed.filters }).toEqual({ core, filters })
+      }
+      for (const cmd of ['git log || true', 'git log |& grep x', 'git log >| out.txt', 'git log | grep x 2>&1']) {
+        const parsed = parseGitCommand(cmd)
+        expect({ cmd, reason: parsed.ok ? 'ACCEPTED' : parsed.reason }).toEqual({
+          cmd,
+          reason: expect.stringContaining('shell operator'),
+        })
+      }
+    })
+
+    test('a pipe into nothing, or into a program that is not a filter, says what to do', () => {
+      for (const cmd of ['git log |', 'git log | | grep x']) {
+        const parsed = parseGitCommand(cmd)
+        expect(parsed.ok ? 'ACCEPTED' : parsed.reason).toContain('has a pipe with no command after it')
+      }
+      const parsed = parseGitCommand('git ls-files | xargs rm')
+      expect(parsed.ok ? 'ACCEPTED' : parsed.reason).toContain('pipes into `xargs`, which is not a filter this tool runs')
+      expect(parsed.ok ? 'ACCEPTED' : parsed.reason).toContain('Use Bash for that pipeline.')
     })
 
     test('a head/tail trim is unchanged: accepted, read on its core, sent as written', async () => {

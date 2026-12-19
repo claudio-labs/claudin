@@ -1,5 +1,5 @@
 /**
- * What the Git tool accepts, and whether it only reads.
+ * What the Git tool accepts, and whether its git/gh command only reads.
  *
  * Three jobs, all narrow on purpose:
  *
@@ -7,17 +7,23 @@
  *    and nothing in it that the shell would act on rather than pass to git —
  *    scanned with bash's own quoting rules by `scanShellHazards`, so a quoted
  *    argument may hold operators and newlines while an unquoted one may not.
- *    Anything else belongs in Bash, which parses shell syntax properly.
+ *    The one composition is a pipe into a stdin filter (`FILTER_VERBS`), each
+ *    scanned the same way. Anything else belongs in Bash, which parses shell
+ *    syntax properly.
  *  - **Decline the forms that cannot work here.** `git add -p` reads from a
  *    stdin nobody writes to, so it blocks until the timeout; `git rebase -i`
  *    and `git commit` with no message reach an editor that `Shell.ts` pins to
  *    `GIT_EDITOR=true`, so they either abort with a confusing message or, worse,
  *    silently succeed having done nothing. Refusing in microseconds with the
  *    flag to add beats both.
- *  - **Read vs mutate.** `isReadOnly` gates plan mode, so this is an ALLOWLIST
- *    and it fails closed: an unrecognised command counts as mutating. A wrong
- *    "read-only" leaks a write into plan mode; a wrong "mutating" only costs a
- *    permission prompt.
+ *  - **Read vs mutate**, for the git/gh command in front of any filter.
+ *    `isReadOnly` gates plan mode, so this is an ALLOWLIST and it fails
+ *    closed: an unrecognised command counts as mutating. A wrong "read-only"
+ *    leaks a write into plan mode; a wrong "mutating" only costs a permission
+ *    prompt. Whether the filters only read is not this module's call: Bash's
+ *    validator judges each one, in `readOnly.ts`. Importing it here would close
+ *    a cycle — the Bash tool reads this grammar (`redirect.ts`,
+ *    `commandSemantics.ts`) — so this module imports nothing from Bash.
  *
  * Deliberate conservatism worth knowing about: `git -C <dir>` and `git -c
  * <cfg>` are never classified read-only. Both re-point git at a repository or a
@@ -30,7 +36,6 @@ import {
   hasShellQuoteSingleQuoteBug,
   tryParseShellCommand,
 } from 'src/platform/bash/shellQuote.js'
-import { createOutputTrimTailStripper } from 'src/tools/shared/redirect.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 
 export const GIT_BINARIES = ['git', 'gh'] as const
@@ -41,16 +46,48 @@ const BINARY_SET: ReadonlySet<string> = new Set(GIT_BINARIES)
 const LEADING_WORD_RE = /^(\S+)/
 
 /**
- * The one composition this tool accepts: a trailing `| head -N` / `| tail -N`
- * (optionally behind `2>&1`). 13 refusals in the 2026-09-14..20 corpus were
- * exactly this — the Bash → Git redirect strips such a tail before suggesting
- * the command, the model sends it with the tail anyway, and the tool refused
- * the pipe it had been sent. The element runs through bash (`run.ts`), so the
- * trim is bash's to apply; the grammar only has to scan and classify the core
- * in front of it. `grep` is deliberately NOT in the set: a filtered diff or
- * log is a different shape from the one the renderers parse.
+ * The one composition this tool accepts: the git/gh command piped into
+ * programs that only read their stdin and print, optionally behind `2>&1`.
+ * The element runs through bash (`run.ts`), so the filters are bash's to
+ * apply; the grammar scans each one and classifies the core in front of them.
+ *
+ * It started as `| head -N` / `| tail -N` alone: 13 refusals in the
+ * 2026-09-14..20 corpus were the Bash → Git redirect's suggestion sent back
+ * with its trim. The rest came in the 2026-12-13..18 census, where the
+ * git/gh pipelines the model sent to Bash (Linux 788, Mac 2,008) began with
+ * grep 291/482, tail 28/284, sed 72/261, cut 45/109, cat 42/119, wc 26/63 and
+ * awk 17/86. awk is not here: it runs a program, and Bash's validator never
+ * calls it a read.
+ *
+ * Membership says "reads stdin", not "is safe": `sed -i` and `sort -o` write,
+ * and `readOnly.ts` asks Bash's validator about each filter for that.
  */
-const stripHeadTailTail = createOutputTrimTailStripper(['head', 'tail'])
+const FILTER_VERBS: ReadonlySet<string> = new Set([
+  'head',
+  'tail',
+  'grep',
+  'rg',
+  'sed',
+  'cut',
+  'wc',
+  'sort',
+  'uniq',
+  'jq',
+  'cat',
+  'tr',
+  'nl',
+  'column',
+])
+
+/**
+ * The filters that only trim. Past them the output is the shape the model
+ * asked for, which the summarizers would parse as a diff or a log they no
+ * longer are (`GitCommandAccepted.raw`).
+ */
+const TRIM_VERBS: ReadonlySet<string> = new Set(['head', 'tail'])
+
+/** A `2>&1` closing the git/gh command, before its first pipe or at the end. */
+const TRAILING_STDERR_MERGE_RE = /\s2>&1\s*$/
 
 /**
  * Only for `gitSubcommandOf`, which needs the subcommand and nothing else: it
@@ -68,8 +105,9 @@ const WHITESPACE_RE = /\s+/
  * The Bash → Git redirect used to reuse that regex and paid for it: every
  * `git log --format='…'` and `gh run view --jq '…'` stayed in Bash because of
  * a `|` the shell would never have read as an operator. It now asks
- * `acceptsGitCommand` instead, so what Bash refuses and what this tool accepts
- * are the same set by construction.
+ * `parseGitCommand` instead, so Bash never refuses a command this tool would
+ * refuse too. The scan passes over the pipes into filters (`splitFilterTail`'s
+ * `cut`), so a `|` that reaches this set is never one of them.
  */
 const UNQUOTED_OPERATORS: ReadonlySet<string> = new Set([
   ';',
@@ -131,10 +169,30 @@ function singleQuoted(word: string): string {
 type BashWord = { start: number; end: number; quoted: boolean }
 
 /**
- * The words bash splits `command` into: a blank outside quotes ends one, a
+ * Past the escape or quoted run that starts at `at`, the way bash reads it — a
  * backslash escapes the next character, `'…'` is literal, and inside `"…"` a
- * `\"` does not close it. `quoted` is any quote or backslash in the word.
- * Unterminated quotes run to the end, for `scanShellHazards` to refuse.
+ * `\"` does not close it — or `at` itself when none starts there. An
+ * unterminated quote runs to the end, for `scanShellHazards` to refuse.
+ */
+function pastQuoting(command: string, at: number): number {
+  const c = command[at]
+  if (c === '\\') return Math.min(at + 2, command.length)
+  if (c === "'") {
+    const close = command.indexOf("'", at + 1)
+    return close === -1 ? command.length : close + 1
+  }
+  if (c === '"') {
+    let i = at + 1
+    while (i < command.length && command[i] !== '"') i += command[i] === '\\' ? 2 : 1
+    return Math.min(i + 1, command.length)
+  }
+  return at
+}
+
+/**
+ * The words bash splits `command` into: a blank outside quotes ends one, a
+ * quote or escape runs as `pastQuoting` says. `quoted` is any quote or
+ * backslash in the word.
  */
 function bashWords(command: string): BashWord[] {
   const words: BashWord[] = []
@@ -147,27 +205,71 @@ function bashWords(command: string): BashWord[] {
     const start = i
     let quoted = false
     while (i < command.length && !WORD_BREAK_RE.test(command[i]!)) {
-      const c = command[i]!
-      if (c === '\\') {
-        quoted = true
-        i += 2
-      } else if (c === "'") {
-        quoted = true
-        const close = command.indexOf("'", i + 1)
-        i = close === -1 ? command.length : close + 1
-      } else if (c === '"') {
-        quoted = true
-        i++
-        while (i < command.length && command[i] !== '"') i += command[i] === '\\' ? 2 : 1
+      const next = pastQuoting(command, i)
+      if (next === i) {
         i++
       } else {
-        i++
+        quoted = true
+        i = next
       }
     }
-    i = Math.min(i, command.length)
     words.push({ start, end: i, quoted })
   }
   return words
+}
+
+/**
+ * Where bash would cut `command` into a pipeline: each `|` outside quotes.
+ * `||` and `|&` are not a pipe into a filter, and `>|` is a redirect; they
+ * stay in their part, for `scanShellHazards` to refuse.
+ */
+function pipeOffsets(command: string): number[] {
+  const pipes: number[] = []
+  let i = 0
+  while (i < command.length) {
+    const next = pastQuoting(command, i)
+    if (next !== i) {
+      i = next
+      continue
+    }
+    if (command[i] === '|') {
+      if (command[i + 1] === '|' || command[i + 1] === '&') {
+        i += 2
+        continue
+      }
+      if (command[i - 1] !== '>') pipes.push(i)
+    }
+    i++
+  }
+  return pipes
+}
+
+type FilterTail = {
+  /** The git/gh command in front, without a `2>&1` that closes it. */
+  core: string
+  /** The text of each stage after it, trimmed. */
+  filters: string[]
+  /** The offsets of the pipes and of that `2>&1`, which `scanShellHazards` passes over. */
+  cut: ReadonlySet<number>
+}
+
+/**
+ * `command` cut at its pipes. Syntax only: the stages are checked by
+ * `parseGitCommand`, and a `|` inside a quoted `--format='%h|%s'` is part of
+ * its argument.
+ */
+function splitFilterTail(command: string): FilterTail {
+  const pipes = pipeOffsets(command)
+  const head = pipes.length === 0 ? command : command.slice(0, pipes[0])
+  const cut = new Set(pipes)
+  const merge = TRAILING_STDERR_MERGE_RE.exec(head)
+  const coreEnd = merge?.index ?? head.length
+  for (let i = coreEnd; i < head.length; i++) cut.add(i)
+  return {
+    core: head.slice(0, coreEnd).trim(),
+    filters: pipes.map((at, n) => command.slice(at + 1, pipes[n + 1] ?? command.length).trim()),
+    cut,
+  }
 }
 
 function wordAt(command: string, at: number): BashWord | undefined {
@@ -215,9 +317,15 @@ function quoteLiteralWords(command: string): string {
  * no operator in them at all.
  *
  * `sent` is the command as the model wrote it, before `quoteLiteralWords`:
- * the refusal shows that, not the quotes the tool added.
+ * the refusal shows that, not the quotes the tool added. `cut` holds the
+ * offsets of the pipes into filters and of the `2>&1` in front of them
+ * (`splitFilterTail`): those are the one composition this tool runs.
  */
-function scanShellHazards(command: string, sent: string = command): string | null {
+function scanShellHazards(
+  command: string,
+  sent: string = command,
+  cut: ReadonlySet<number> = new Set(),
+): string | null {
   const shown = oneLineCommand(sent)
   let inSingle = false
   let inDouble = false
@@ -230,6 +338,7 @@ function scanShellHazards(command: string, sent: string = command): string | nul
       if (c === "'") inSingle = false
       continue
     }
+    if (!inDouble && cut.has(i)) continue
     if (c === '\\') {
       i += 1
       continue
@@ -855,11 +964,23 @@ export type GitCommandAccepted = {
    * any plain argument bash would have misread.
    */
   command: string
-  /** `command` without its trailing `| head`/`| tail` trim, if it had one. */
+  /** The git/gh command in front: `command` without its filters and `2>&1`. */
   core: string
+  /**
+   * Each stage piped after `core`, as it runs — `grep -v remotes`,
+   * `head -5`. Its verb reads stdin (`FILTER_VERBS`); whether it only reads
+   * is `readOnly.ts`'s to say.
+   */
+  filters: readonly string[]
+  /**
+   * A filter other than a head/tail trim: the output is the shape the model
+   * asked for, so `run.ts` returns it as printed, never summarized.
+   */
+  raw: boolean
   binary: GitBinary
   /** Tokens after the binary, with quoting resolved: `-m "a b"` is one token. */
   args: readonly string[]
+  /** The verdict on `core` alone, before any filter is weighed. */
   readOnly: boolean
   /** `gh run watch` / `gh pr checks --watch` — polls until CI finishes. */
   watch: boolean
@@ -879,6 +1000,30 @@ function classifyReadOnly(binary: GitBinary, args: readonly string[]): boolean {
   return false
 }
 
+/** A filter's verb: its first word, when bash reads it as written. */
+function filterVerb(filter: string): string | null {
+  const first = bashWords(filter)[0]
+  return first === undefined || first.quoted ? null : filter.slice(first.start, first.end)
+}
+
+/**
+ * Why a stage piped after the git/gh command cannot run here, or null. Its
+ * text was already scanned with the rest; this is about what it runs — its
+ * arguments are `readOnly.ts`'s. `sent` is the whole command as the model
+ * wrote it, for the message.
+ */
+function filterVerbRefusal(filter: string, sent: string): string | null {
+  const shown = oneLineCommand(sent)
+  const verb = filterVerb(filter)
+  if (verb === null) {
+    return `\`${shown}\` has a pipe with no command after it. Drop it, or pipe into a filter.`
+  }
+  if (!FILTER_VERBS.has(verb)) {
+    return `\`${shown}\` pipes into \`${verb}\`, which is not a filter this tool runs. After git or gh it takes ${[...FILTER_VERBS].join(', ')}. Use Bash for that pipeline.`
+  }
+  return null
+}
+
 export function parseGitCommand(raw: string): ParsedGitCommand {
   const sent = raw.trim()
   const command = quoteLiteralWords(sent)
@@ -894,10 +1039,16 @@ export function parseGitCommand(raw: string): ParsedGitCommand {
     }
   }
 
-  const core = stripHeadTailTail(command)
-  const hazard = scanShellHazards(core, stripHeadTailTail(sent))
+  // The whole command, so a refusal names the whole argument it found an
+  // operator in — `--grep=(web|ui)`, not the `--grep=(web` before its `|`.
+  const { core, filters, cut } = splitFilterTail(command)
+  const hazard = scanShellHazards(command, sent, cut)
   if (hazard !== null) {
     return { ok: false, reason: hazard }
+  }
+  for (const filter of filters) {
+    const refusal = filterVerbRefusal(filter, sent)
+    if (refusal !== null) return { ok: false, reason: refusal }
   }
 
   const args = resolveArgs(core)
@@ -919,13 +1070,13 @@ export function parseGitCommand(raw: string): ParsedGitCommand {
 
   const watch = classifyWatch(typedBinary, args)
   // A watch is followed live and its idle watchdog reads the stream; `tail`
-  // buffers everything until the command ends, so the watch would look silent
+  // or `grep` buffers until the command ends, so the watch would look silent
   // and be stopped as a stall. The result is already collapsed to the final
-  // refresh, which is what the tail was after.
+  // refresh, which is what a filter was after.
   if (watch && core !== command) {
     return {
       ok: false,
-      reason: `\`${oneLineCommand(sent)}\` is a watch, which the tool follows live and collapses to its final refresh — drop the \`| head\`/\`| tail\` and send it plain.`,
+      reason: `\`${oneLineCommand(sent)}\` is a watch, which the tool follows live and collapses to its final refresh — send it plain, with nothing after it.`,
     }
   }
 
@@ -933,6 +1084,8 @@ export function parseGitCommand(raw: string): ParsedGitCommand {
     ok: true,
     command,
     core,
+    filters,
+    raw: filters.some(filter => !TRIM_VERBS.has(filterVerb(filter) ?? '')),
     binary: typedBinary,
     args,
     readOnly: classifyReadOnly(typedBinary, args),
@@ -942,12 +1095,6 @@ export function parseGitCommand(raw: string): ParsedGitCommand {
 
 export function acceptsGitCommand(raw: string): boolean {
   return parseGitCommand(raw).ok
-}
-
-/** Fail-closed: anything unparsed or unrecognised counts as mutating. */
-export function isReadOnlyGitCommand(raw: string): boolean {
-  const parsed = parseGitCommand(raw)
-  return parsed.ok && parsed.readOnly
 }
 
 /** Fail-closed the other way: an unparsed command is not treated as a watch. */
@@ -1001,13 +1148,4 @@ export function inPlaceGitSubcommandOf(raw: string): string | null {
   if (tokens[0] !== 'git') return null
   const { subcommand, repointed } = resolveGitSubcommand(tokens.slice(1))
   return repointed ? null : subcommand
-}
-
-/**
- * A batch is read-only only when EVERY element is, so a mixed batch is refused
- * in plan mode rather than half-executed. An empty list is not read-only —
- * there is nothing to vouch for.
- */
-export function isReadOnlyGitBatch(commands: readonly string[]): boolean {
-  return commands.length > 0 && commands.every(isReadOnlyGitCommand)
 }

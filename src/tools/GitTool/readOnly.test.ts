@@ -1,0 +1,126 @@
+/**
+ * The whole-command verdict (census 12-18, plan §7): the grammar's on the
+ * git/gh command, and Bash's own read-only check on every filter piped after
+ * it — and the cycle that splitting it this way avoids.
+ */
+import { describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
+import { filterRefusal, isReadOnlyGitBatch, isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
+
+function refusalOf(command: string): string | null {
+  const parsed = parseGitCommand(command)
+  if (!parsed.ok) throw new Error(`the grammar refused \`${command}\`: ${parsed.reason}`)
+  return filterRefusal(parsed)
+}
+
+describe('isReadOnlyGitCommand', () => {
+  test('a read piped into filters Bash calls reads is a read', () => {
+    for (const cmd of [
+      'git log --oneline | grep fix',
+      'git show HEAD:a.ts | sed -n 1,40p',
+      'git log --format=%s | cut -c1-80 | sort | uniq -c | head -5',
+      "gh pr view 1 --json files | jq '.files[] | .path'",
+      'git log 2>&1 | tr a-z A-Z | nl | column -t | wc -l',
+      'git show HEAD:a.ts | cat -n | rg x | tail -3',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: true })
+    }
+  })
+
+  test('a write in front stays a write, whatever the filter', () => {
+    expect(isReadOnlyGitCommand('git push | grep rejected')).toBe(false)
+    expect(isReadOnlyGitCommand('git commit -m x | tail -1')).toBe(false)
+  })
+
+  test('a filter Bash does not call a read makes the whole command mutating', () => {
+    for (const cmd of [
+      "git log | sed -i 's/a/b/' notes.txt",
+      "git log | sed 's/a/b/w out.txt'",
+      'git log | sort -o out.txt',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('a batch is read-only only when every element is', () => {
+    expect(isReadOnlyGitBatch(['git status', 'git log | grep x'])).toBe(true)
+    expect(isReadOnlyGitBatch(['git status', 'git log | sort -o f'])).toBe(false)
+    expect(isReadOnlyGitBatch([])).toBe(false)
+  })
+})
+
+describe('filterRefusal', () => {
+  test('is null when every filter only reads, and for a command with none', () => {
+    expect(refusalOf('git diff --stat | wc -l')).toBeNull()
+    expect(refusalOf('git status')).toBeNull()
+    // A write in front is not the filter's business: it asks like any write.
+    expect(refusalOf('git push 2>&1 | tail -3')).toBeNull()
+  })
+
+  test('names the filter and sends the pipeline to Bash', () => {
+    const reason = refusalOf("git log | sed -i 's/a/b/' notes.txt")
+    expect(reason).toContain("pipes into `sed -i 's/a/b/' notes.txt`")
+    expect(reason).toContain("Bash's read-only check")
+    expect(reason).toContain('Use Bash for that pipeline.')
+  })
+})
+
+/**
+ * The Bash tool reads the grammar (BashTool/redirectLanes.ts → GitTool/
+ * redirect.ts, and BashTool/commandSemantics.ts), so the grammar must not
+ * read Bash: the filter verdict lives here, in readOnly.ts, for that reason.
+ * Each entry is loaded first in a fresh `bun` — one process shares one module
+ * graph, so only a clean one shows the load order a cycle breaks — and asked
+ * to do its job.
+ */
+describe('no import cycle through the grammar', () => {
+  const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
+
+  function load(entry: string, use: string): { result: unknown; bashResolves: string[] } {
+    const probe = `
+import { plugin } from 'bun'
+const bashResolves = []
+plugin({
+  name: 'record-bash-resolves',
+  setup(build) {
+    build.onResolve({ filter: /.*/ }, args => {
+      if (/BashTool\\//.test(args.path) || /\\/BashTool\\//.test(args.importer)) bashResolves.push(args.path)
+      return null
+    })
+  },
+})
+const mod = await import(${JSON.stringify(resolve(REPO_ROOT, entry))})
+const result = ${use}
+process.stdout.write(JSON.stringify({ result, bashResolves }))
+`
+    const run = spawnSync('bun', ['--preload', './src/stubs/test-preload.ts', '-e', probe], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, NODE_ENV: 'test', NODE_NO_WARNINGS: '1' },
+      timeout: 60_000,
+    })
+    if (run.status !== 0) {
+      throw new Error(`loading ${entry} failed (exit ${run.status})\nstdout: ${run.stdout}\nstderr: ${run.stderr}`)
+    }
+    return JSON.parse(run.stdout.trim())
+  }
+
+  test('the grammar loads alone and reaches nothing in BashTool', () => {
+    const { result, bashResolves } = load(
+      'src/tools/GitTool/grammar.ts',
+      "mod.parseGitCommand('git log | grep x').ok",
+    )
+    expect(result).toBe(true)
+    expect(bashResolves).toEqual([])
+  }, 60_000)
+
+  test("Bash's redirect lanes load first and still hand a git read to the grammar", () => {
+    const { result } = load(
+      'src/tools/BashTool/redirectLanes.ts',
+      "mod.pickBashRedirect({ command: 'git diff' }, name => name === 'Git', '/', 'advise')?.suggests ?? null",
+    )
+    expect(result).toBe('Git')
+  }, 60_000)
+})

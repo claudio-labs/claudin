@@ -23,6 +23,7 @@ import {
   blockedByUncommittedChanges,
   diagnoseGitFailure,
   filesGitWouldOverwrite,
+  filterNoMatchAnswer,
   isEnvironmentalFailure,
   readOnlyAnswer,
   reportsNoChecksYet,
@@ -30,9 +31,9 @@ import {
 import {
   ghCommandPair,
   inPlaceGitSubcommandOf,
-  isReadOnlyGitCommand,
-  isWatchGitCommand,
+  parseGitCommand,
 } from 'src/tools/GitTool/grammar.js'
+import { isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
 import type {
   GitBatchResult,
   GitCommandOutcome,
@@ -171,6 +172,11 @@ function budgetFilteredOutput(command: string, filtered: string): string {
 type CommandRun = {
   /** Git's own status when it failed behind a filter (`gitExitCode`). */
   code: number
+  /**
+   * The non-zero `code` is the last filter's: git itself exited 0, or was
+   * cut off by a filter that had read enough (`gitExitCode`).
+   */
+  byFilter: boolean
   interrupted: boolean
   /** Filtered later; this is the raw text the command produced. */
   text: string
@@ -184,13 +190,15 @@ type CommandRun = {
  * HEAD:nope.txt | head -5` exited with head's 0 and its `fatal:` line came
  * back as a read (census 12-18: 6 `git … | filter` calls with a `fatal:`
  * line and no error, in Bash). A SIGPIPE is git cut off by a filter that had
- * read enough. With git at 0, the filter's own status stands.
+ * read enough. With git at 0, the last filter's own status stands, and
+ * `byFilter` says so.
  */
-function gitExitCode(result: ExecResult): number {
+function gitExitCode(result: ExecResult): { code: number; byFilter: boolean } {
   const statuses = result.pipeStatus
-  if (statuses === undefined || statuses.length < 2) return result.code
+  if (statuses === undefined || statuses.length < 2) return { code: result.code, byFilter: false }
   const git = statuses[0]!
-  return git === 0 || git === SIGPIPE_EXIT ? result.code : git
+  if (git !== 0 && git !== SIGPIPE_EXIT) return { code: git, byFilter: false }
+  return { code: result.code, byFilter: result.code !== 0 }
 }
 
 /**
@@ -264,7 +272,7 @@ async function runOneCommand(params: {
     TaskOutput.startPolling(taskId)
 
     const result = await shellCommand.result
-    const code = gitExitCode(result)
+    const { code, byFilter } = gitExitCode(result)
     const ranMs = Date.now() - startedAt
     // `result.stdout` keeps only the first BASH_MAX_OUTPUT_LENGTH chars (30k)
     // of a run and leaves the rest in its output file. Reading it cut 68
@@ -276,6 +284,7 @@ async function runOneCommand(params: {
     if (idleStall) {
       return {
         code,
+        byFilter,
         interrupted: false,
         text,
         ranMs,
@@ -291,13 +300,14 @@ async function runOneCommand(params: {
     if (watch && code === SIGTERM_EXIT && !result.interrupted) {
       return {
         code,
+        byFilter,
         interrupted: false,
         text,
         ranMs,
         stall: { reason: 'ceiling', ranMs, silentMs: 0 },
       }
     }
-    return { code, interrupted: result.interrupted, text, ranMs, stall: null }
+    return { code, byFilter, interrupted: result.interrupted, text, ranMs, stall: null }
   } finally {
     if (taskId) TaskOutput.stopPolling(taskId)
     abortSignal.removeEventListener('abort', forwardAbort)
@@ -390,7 +400,13 @@ export async function runGitBatch(
   const full = opts.full === true
 
   for (const [index, command] of opts.commands.entries()) {
-    const watch = isWatchGitCommand(command)
+    const parsed = parseGitCommand(command)
+    // Fail-closed the other way: an unparsed command is not treated as a watch.
+    const watch = parsed.ok && parsed.watch
+    // Past a filter other than a head/tail trim, the output is the shape the
+    // model asked for — a grep of a diff is no longer a diff the budget could
+    // parse — so it comes back as printed, like `full: true`.
+    const raw = parsed.ok && parsed.raw
     // Tier B: keep the existing command-aware Bash filter, which already knows
     // how to strip git noise and rewrite `git log` → `git log --oneline`.
     // `callerBudgets`: everything below this line is GitTool budgeting the same
@@ -458,10 +474,16 @@ export async function runGitBatch(
       // a stripped trailing `| tail -N` reports it too, where Bash reports the
       // 0 the model's pipeline would have exited with — a git that failed is
       // an error with its diagnosis, with or without a filter (census 12-18).
+      // With git at 0, a non-zero exit is the last filter's: a grep that
+      // matched nothing answers, whatever git did in front of it.
       const answer =
-        !stall && !run.interrupted && run.code !== 0 && isReadOnlyGitCommand(command)
-          ? readOnlyAnswer(command, run.code, rawStdout)
-          : null
+        stall || run.interrupted || run.code === 0
+          ? null
+          : run.byFilter
+            ? filterNoMatchAnswer(command, run.code)
+            : isReadOnlyGitCommand(command)
+              ? readOnlyAnswer(command, run.code, rawStdout)
+              : null
       const isError = !stall && answer === null && (run.code !== 0 || run.interrupted)
       const filtered = full
         ? rawStdout
@@ -473,14 +495,15 @@ export async function runGitBatch(
       // which returns the body unchanged for a full run and is also where a
       // history-touching command drops the remembered baselines. Skipping it
       // would leave a stale diff baseline alive across a `full: true` commit.
+      // A `raw` pipeline takes the same path.
       const rendered = isError
         ? diagnoseGitFailure(command, run.code, filtered)
         : answer !== null
           ? filtered
           : applyGitDelta(
               command,
-              full ? filtered : budgetFilteredOutput(command, filtered),
-              { full, toolUseId: opts.toolUseId, cwd: opts.cwd },
+              full || raw ? filtered : budgetFilteredOutput(command, filtered),
+              { full: full || raw, toolUseId: opts.toolUseId, cwd: opts.cwd },
             )
       outcome = {
         command,
@@ -572,10 +595,15 @@ export function formatGitBatchResult(result: GitBatchResult): string {
   }
 
   if (result.notRun.length > 0) {
-    const failed = result.outcomes[result.outcomes.length - 1]
-    const because = failed
-      ? `\`${oneLineCommand(failed.command)}\` failed`
-      : 'the run failed'
+    const stopper = result.outcomes[result.outcomes.length - 1]
+    // An answer stops the batch only when it holds back the writes behind it
+    // (`stopsWrites`): a condition's "no", a red `gh pr checks`. Calling that
+    // a failure would contradict the answer printed just above.
+    const because = !stopper
+      ? 'the run failed'
+      : stopper.answer !== undefined
+        ? `the answer of \`${oneLineCommand(stopper.command)}\` holds back the writes after it`
+        : `\`${oneLineCommand(stopper.command)}\` failed`
     sections.push(
       `Stopped because ${because} — not run: ${result.notRun
         .map(c => `\`${oneLineCommand(c)}\``)

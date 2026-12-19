@@ -23,7 +23,7 @@
  * more informative: it names WHICH operation is unfinished.
  */
 
-import { ghCommandPair } from 'src/tools/GitTool/grammar.js'
+import { ghCommandPair, parseGitCommand } from 'src/tools/GitTool/grammar.js'
 
 /** Show at most this many conflicted paths before collapsing the rest. */
 const MAX_LISTED_PATHS = 10
@@ -139,6 +139,8 @@ const DIFF_CONDITION_FLAGS: ReadonlySet<string> = new Set(['--quiet', '--exit-co
 const GH_ACTIONS_RUN_RE = /\/actions\/runs\/(\d+)/
 /** What `gh pr checks` exits with when a check failed — and when it found none. */
 const GH_CHECKS_FAILED_EXIT = 1
+/** A pipeline stage that exits 1 when it matched no line. */
+const MATCHING_FILTER_RE = /^(?:grep|rg)(?:\s|$)/
 /** `gh` failures every later `gh` command in a batch would repeat. */
 const GH_ENVIRONMENT_RES: readonly RegExp[] = [GH_NOT_AUTHENTICATED_RE, GH_RATE_LIMIT_RE, GH_NOT_FOUND_RE]
 
@@ -475,6 +477,21 @@ export function readOnlyAnswer(command: string, exitCode: number, output: string
   if (exitOne !== null) return exitOne
   const checks = ghChecksAnswer(command, exitCode, output)
   return checks === null ? null : { text: checks, stopsWrites: true }
+}
+
+/**
+ * The reply when git exited 0 and the pipeline's exit is its last filter's:
+ * a `grep`/`rg` there that matched no line exits 1, and that is the answer —
+ * `git log --oneline | grep <subject>` asked whether such a commit exists.
+ * It said nothing against the writes queued behind it, whatever git did in
+ * front: git did it. Any other filter's non-zero exit is its own failure.
+ */
+export function filterNoMatchAnswer(command: string, exitCode: number): ReadOnlyAnswer | null {
+  if (exitCode !== 1) return null
+  const parsed = parseGitCommand(command)
+  const last = parsed.ok ? parsed.filters.at(-1) : undefined
+  if (last === undefined || !MATCHING_FILTER_RE.test(last)) return null
+  return { text: 'No line matched the filter.', stopsWrites: false }
 }
 
 /** Exported for the tests, which assert the sentence rather than the fold. */
