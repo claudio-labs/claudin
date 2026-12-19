@@ -70,6 +70,11 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 }
 
+/** A Grep with several queries (grepQueries.ts) is labelled by its first. */
+function firstQueryPattern(value: unknown): string | undefined {
+  return Array.isArray(value) ? text((value[0] as { pattern?: unknown } | undefined)?.pattern) : undefined
+}
+
 function fileName(value: unknown): string | undefined {
   const file = text(value)
   return file && path.basename(file)
@@ -148,7 +153,7 @@ const ACTIVITIES: Record<string, Activity> = {
   [LEGACY_APPLY_PATCH_TOOL_NAME]: patching,
   [NOTEBOOK_EDIT_TOOL_NAME]: { verb: 'Editing', noun: 'notebooks', object: i => fileName(i.notebook_path) },
   [FILE_WRITE_TOOL_NAME]: { verb: 'Writing', noun: FILES, object: i => fileName(i.file_path) },
-  [GREP_TOOL_NAME]: { verb: 'Searching', noun: 'patterns', object: i => text(i.pattern) },
+  [GREP_TOOL_NAME]: { verb: 'Searching', noun: 'patterns', object: i => text(i.pattern) ?? firstQueryPattern(i.queries) },
   [GLOB_TOOL_NAME]: { verb: 'Finding', noun: 'patterns', object: i => text(i.pattern) },
   [BASH_TOOL_NAME]: running,
   [POWERSHELL_TOOL_NAME]: running,
