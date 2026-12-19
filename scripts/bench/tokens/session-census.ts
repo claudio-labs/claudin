@@ -485,17 +485,35 @@ const TMUX_POLL_RE = /tmux (capture-pane|send-keys)/
 const RETRY_LOOP_RE = /\bfor\b[\s\S]*?\bdo\b[\s\S]*?\b(?:break|return 0)\b[\s\S]*?\bdone\b/
 const CONDITION_LOOP_RE = /\b(?:while|until)\b/
 
+/** What a loop breaks on, when it breaks on a command succeeding: `… && break`. */
+const BREAK_GUARD_RE = /([^;&|{}()]+?)\s*&&\s*(?:break|return 0)\b/g
+/**
+ * A command whose success is a condition, not work: a test, a quiet grep, a
+ * health check, a port, a process. A loop that breaks on one waits for it.
+ */
+const PROBE_RE =
+  /(?:^|[\s!])(?:test\s|\[\[?\s|grep\s+(?:-\w*q|--quiet)|curl\b[^;&|]*\s(?:-\w*f\w*|--fail)\b|nc\s+-\w*z|pgrep\s|kill\s+-0\s)/
+
+function breaksOnProbe(command: string): boolean {
+  for (const [, guard] of command.matchAll(BREAK_GUARD_RE)) {
+    if (PROBE_RE.test(` ${guard!.trim()}`)) return true
+  }
+  return false
+}
+
 /**
  * A Bash call made to wait: a `sleep`, a loop that sleeps until something
- * holds, a tmux capture. A bounded retry around a real command is not one —
- * its turn does the command's work, and the sleep only spaces the attempts:
- * 192 of the 247 sleeping commands in the 12-07..18 Mac corpus were that
- * shape, and counting them put 108 of 179 "wait" turns on work.
+ * holds — `while`/`until`, or a `for` that breaks when a probe succeeds — a
+ * tmux capture. A bounded retry around a real command is not one: its turn
+ * does the command's work, and the sleep only spaces the attempts. 192 of the
+ * 247 sleeping commands in the 12-07..18 Mac corpus were for-loops with a
+ * break; counted this way its wait turns are 73, not 186.
  */
 export function isWaitOrPoll(command: string): boolean {
   if (TMUX_POLL_RE.test(command)) return true
   if (!SLEEP_RE.test(command)) return false
-  return !(RETRY_LOOP_RE.test(command) && !CONDITION_LOOP_RE.test(command))
+  const retry = RETRY_LOOP_RE.test(command) && !CONDITION_LOOP_RE.test(command)
+  return !retry || breaksOnProbe(command)
 }
 const BLOCKED_RE = /^(?:<tool_use_error>)?Blocked: ([^\n]{0,80})/
 /** `\`git log --oneline -5\`` → `\`git…\``: the head survives, the arguments do not. */

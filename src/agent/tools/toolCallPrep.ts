@@ -9,7 +9,7 @@ import { clipStubEchoRefusal } from 'src/agent/tools/clipStubEcho.js'
 import { formatZodValidationError, strayParameterHint } from 'src/agent/tools/toolErrors.js'
 import { isUnloadedDeferredTool } from 'src/agent/tools/toolSearch.js'
 import { withRepeatedFailureHint } from 'src/agent/tools/toolHints.js'
-import { takeUnparsedToolInput, unparsedToolInputError } from 'src/agent/tools/unparsedToolInput.js'
+import { unparsedToolInputError, unparsedToolInputOf } from 'src/agent/tools/unparsedToolInput.js'
 import type { MessageUpdateLazy } from 'src/agent/tools/toolExecution.js'
 
 /**
@@ -66,7 +66,7 @@ export async function prepareToolCall(
   // An input that was not JSON reached here as `{}` (normalizeContentFromAPI):
   // say so, rather than run the call with nothing or blame a parameter the
   // model did send.
-  const unparsed = takeUnparsedToolInput(toolUseID)
+  const unparsed = unparsedToolInputOf(assistantMessage, toolUseID)
   if (unparsed !== undefined) {
     const errorContent = unparsedToolInputError(unparsed, assistantMessage.message.stop_reason === 'max_tokens')
     logForDebugging(`${tool.name} tool input was not JSON (${unparsed.length} chars)`)

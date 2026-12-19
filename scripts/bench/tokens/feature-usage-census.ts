@@ -1067,7 +1067,8 @@ const PATH_TOKEN_RE = /^(?:~?\/|\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)+\.[A-Za-z0-9]{1,
 /**
  * The temp dirs a scratch write lands in: Linux's /tmp, and macOS's, where
  * /tmp is a link to /private/tmp and TMPDIR is under /var/folders. A Mac
- * census counted its scratch writes as edits until 12-19 (15% read as 8.4%).
+ * census counted its scratch writes as edits until 12-19: its main threads'
+ * Bash edit share read 15.5%, and is 9.2%.
  */
 const SCRATCH_PREFIXES = ['/tmp/', '/private/tmp/', '/var/folders/', '/private/var/folders/']
 

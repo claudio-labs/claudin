@@ -1688,6 +1688,22 @@ export async function* queryModel(
         options.model,
         options.querySource,
       );
+      // The fallback answered this request: the break detector compares the
+      // next render with the last answered one, so it hears this answer too.
+      if (feature("PROMPT_CACHE_BREAK_DETECTION")) {
+        void checkResponseForCacheBreak(
+          options.querySource,
+          usage.cache_read_input_tokens,
+          usage.cache_creation_input_tokens,
+          messages,
+          options.agentId,
+          streamRequestId,
+          null,
+          null,
+          [],
+          usage.input_tokens,
+        );
+      }
     }
 
     // Precompute log scalars before releasing the heavy captures so the

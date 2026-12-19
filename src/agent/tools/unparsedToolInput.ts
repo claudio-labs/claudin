@@ -1,33 +1,43 @@
 /**
- * The raw text of a tool_use input that did not parse as JSON, kept beside
- * the block until its call is prepared.
+ * The raw text of a tool_use input that did not parse as JSON, kept on the
+ * block it came in until its call is prepared.
  *
  * normalizeContentFromAPI turns such an input into `{}` — the history must
  * keep an object there, or the API rejects the next request — and the call
  * then failed on the schema ("The required parameter `commands` is missing",
  * about an input the model did send), or, for a tool with no required
- * parameter, ran with nothing. prepareToolCall takes the text back here and
- * answers that the input was not valid JSON instead.
+ * parameter, ran with nothing. prepareToolCall finds the text on the
+ * assistant message's block and answers that the input was not valid JSON
+ * instead.
  *
- * Keyed by tool_use id. A call is prepared once, so each entry is taken once;
- * one whose call never runs (an aborted turn) is dropped past MAX_KEPT.
+ * Under a symbol, not enumerable: JSON, a copy and a comparison leave it out,
+ * so it never reaches the wire, a transcript or a hash, and it belongs to its
+ * own block — never to a later call that reuses the id, as a module map keyed
+ * by id let it (review of 2026-12-19).
  */
-const MAX_KEPT = 64
+const UNPARSED_TOOL_INPUT = Symbol('unparsedToolInput')
 
-const unparsed = new Map<string, string>()
+type Marked = { [UNPARSED_TOOL_INPUT]?: string }
 
-export function recordUnparsedToolInput(toolUseId: string, raw: string): void {
-  unparsed.set(toolUseId, raw)
-  if (unparsed.size > MAX_KEPT) {
-    const oldest = unparsed.keys().next().value
-    if (oldest !== undefined) unparsed.delete(oldest)
-  }
+export function markUnparsedToolInput<T extends object>(block: T, raw: string): T {
+  // Not enumerable: a copy of the block, or a comparison with one, ignores it.
+  Object.defineProperty(block, UNPARSED_TOOL_INPUT, { value: raw, enumerable: false })
+  return block
 }
 
-export function takeUnparsedToolInput(toolUseId: string): string | undefined {
-  const raw = unparsed.get(toolUseId)
-  unparsed.delete(toolUseId)
-  return raw
+/** The text the tool_use `toolUseId` of this message came with, when it did not parse. */
+export function unparsedToolInputOf(
+  message: { message: { content?: unknown } },
+  toolUseId: string,
+): string | undefined {
+  const content = message.message.content
+  if (!Array.isArray(content)) return undefined
+  for (const block of content) {
+    if ((block as { type?: unknown; id?: unknown })?.type === 'tool_use' && (block as { id?: unknown }).id === toolUseId) {
+      return (block as Marked)[UNPARSED_TOOL_INPUT]
+    }
+  }
+  return undefined
 }
 
 /** How much of the end of the text the error quotes: where it broke. */
