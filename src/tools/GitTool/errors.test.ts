@@ -40,6 +40,8 @@ afterAll(() => {
   cleanupAllFakeGh()
 })
 
+const NON_BLANK_RE = /\S/
+
 /** Run git for real and hand back what the Git tool would see. */
 function fail(cwd: string, args: string[]): { output: string; code: number } {
   const run = gitTry(cwd, args)
@@ -592,5 +594,170 @@ describe('read-only answers', () => {
     expect(readOnlyAnswer('gh run list', 1, failed)).toBeNull()
     expect(readOnlyAnswer('gh pr checks 4', 4, failed)).toBeNull()
     expect(readOnlyAnswer('gh pr checks 4', 1, 'HTTP 502: Bad Gateway\n')).toBeNull()
+  })
+})
+
+/**
+ * The 2026-12-13..18 census (Linux + Mac). The first two groups encode the
+ * fixed behavior and fail until it lands; `controls` pins what must not move.
+ * Every failure is still git's own, driven through the fixtures.
+ */
+describe('census 12-18: diagnoses the Git tool had no line for', () => {
+  /** `diagnoseReal` without its not-null gate, so a miss names the sentence it lacked. */
+  function diagnosisOf(cwd: string, args: string[]): string {
+    const { output, code } = fail(cwd, args)
+    return diagnose(`git ${args.join(' ')}`, code, output) ?? ''
+  }
+
+  describe('`rev-parse --short` handed more than one revision', () => {
+    // `--short` and `--verify` resolve ONE revision; given two, git prints
+    // only "Needed a single revision". Mac: 16 rows, 5 of them Git errors.
+    test('census 12-18: mac `git rev-parse --short HEAD origin/main` names one call per revision, not a bare "Needed a single revision"', () => {
+      const line = diagnosisOf(repoWithCommits(2), ['rev-parse', '--short', 'HEAD', 'origin/main'])
+      expect(line).toContain('`git rev-parse --short HEAD`')
+      expect(line).toContain('`git rev-parse --short origin/main`')
+    })
+
+    test('census 12-18: mac `git rev-parse --short HEAD HEAD~1`, both revisions real, gets the same split', () => {
+      const line = diagnosisOf(repoWithCommits(2), ['rev-parse', '--short', 'HEAD', 'HEAD~1'])
+      expect(line).toContain('`git rev-parse --short HEAD`')
+      expect(line).toContain('`git rev-parse --short HEAD~1`')
+    })
+
+    test('census 12-18: mac aff50112 `git rev-parse --short=10` with three revisions keeps the width in the split', () => {
+      const line = diagnosisOf(repoWithCommits(3), ['rev-parse', '--short=10', 'HEAD', 'HEAD~1', 'HEAD~2'])
+      expect(line).toContain('`git rev-parse --short=10 HEAD`')
+      expect(line).toContain('`git rev-parse --short=10 HEAD~2`')
+    })
+  })
+
+  describe('`bad revision`: the form git uses once a `--` follows', () => {
+    test("census 12-18: mac `git log -5 --format=%h %ad %s --date=short -- bootstrap` gets the quoted-format hint, not a bare \"bad revision '%ad'\"", () => {
+      const root = repoWithCommits(2)
+      const args = ['log', '-5', '--format=%h', '%ad', '%s', '--date=short', '--', 'bootstrap']
+      expect(fail(root, args).output).toContain("fatal: bad revision '%ad'")
+      expect(diagnosisOf(root, args)).toContain("`--format='%h %ad %s'`")
+    })
+
+    test('census 12-18: a misspelled branch before `--` ("bad revision") gets the generic unknown-revision line, not nothing', () => {
+      const root = repoWithCommits(2)
+      const args = ['log', '-5', '--format=%h', 'maain', '--', 'bootstrap']
+      expect(fail(root, args).output).toContain("fatal: bad revision 'maain'")
+      expect(diagnosisOf(root, args)).toContain('revision does not exist')
+    })
+  })
+
+  describe('controls', () => {
+    test('ONE revision under `--short`/`--verify` prints the same line and is never told to split', () => {
+      const root = repoWithCommits(2)
+      for (const args of [
+        ['rev-parse', '--short', 'nosuchref'],
+        ['rev-parse', '--verify', 'nosuchref'],
+      ]) {
+        const { output, code } = fail(root, args)
+        expect(output).toContain('fatal: Needed a single revision')
+        // A split would re-send this very command as its first element.
+        const line = diagnose(`git ${args.join(' ')}`, code, output) ?? ''
+        expect(line).not.toContain(`\`git ${args.join(' ')}\``)
+      }
+    })
+
+    test('a misspelled branch next to a format keeps the generic line, in both wordings', () => {
+      const root = repoWithCommits(2)
+      expect(diagnoseReal(root, ['log', '--format=%h', 'maain'])).toContain('revision does not exist')
+      expect(diagnosisOf(root, ['log', '-5', '--format=%h', 'maain', '--', 'bootstrap'])).not.toContain('unquoted space')
+    })
+
+    test('the ambiguous-argument split keeps its hint (the second command of the same 12-18 batch)', () => {
+      const line = diagnoseReal(repoWithCommits(2), ['log', '-S', 'x', '--format=%h', '%ad', '%s', '--date=short'])
+      expect(line).toContain("`--format='%h %ad %s'`")
+    })
+  })
+})
+
+/**
+ * Plan §2 c′: `readOnlyAnswer` is where the meaning of a git/gh exit lives,
+ * for the Git tool and, through it, for Bash. A CONDITION's "no" becomes an
+ * answer that still stops the writes queued behind it — the `gh pr checks`
+ * mechanism — and `diff --no-index` is a query like `diff`.
+ */
+describe('census 12-18: a git condition is an answer that still stops writes', () => {
+  /** A repo with `a.txt` and `b.txt` untracked, different, side by side. */
+  function twoFiles(): string {
+    const root = repoWithCommits(2)
+    writeRepoFile(root, 'a.txt', 'a\n')
+    writeRepoFile(root, 'b.txt', 'b\n')
+    return root
+  }
+
+  /** Any answer: the wording is the fix's to choose, the `stopsWrites` is not. */
+  const answering = (stopsWrites: boolean) => ({ text: expect.stringMatching(NON_BLANK_RE), stopsWrites })
+
+  test('census 12-18: `git merge-base --is-ancestor A B` exit 1 is the answer "no" that stops writes, not an error', () => {
+    const repo = repoWithCommits(2)
+    const args = ['merge-base', '--is-ancestor', 'HEAD', 'HEAD~1']
+    const { output, code } = fail(repo, args)
+    expect(code).toBe(1)
+    expect(readOnlyAnswer(`git ${args.join(' ')}`, code, output)).toEqual(answering(true))
+  })
+
+  test('census 12-18: `git diff --quiet` / `--exit-code` exit 1 is the answer "there are changes" that stops writes, not an error', () => {
+    const repo = repoWithCommits(2)
+    writeRepoFile(repo, 'src/app.ts', 'export const version = 99\n')
+    for (const args of [
+      ['diff', '--quiet'],
+      ['diff', '--exit-code', '--stat'],
+    ]) {
+      const { output, code } = fail(repo, args)
+      expect(code).toBe(1)
+      expect({ args, answer: readOnlyAnswer(`git ${args.join(' ')}`, code, output) }).toEqual({
+        args,
+        answer: answering(true),
+      })
+    }
+  })
+
+  test('census 12-18: `git diff --no-index a b` exit 1 is the query answer "they differ", not an error, and stops no write', () => {
+    const root = twoFiles()
+    const { output, code } = fail(root, ['diff', '--no-index', 'a.txt', 'b.txt'])
+    expect(code).toBe(1)
+    expect(output).toContain('+b')
+    expect(readOnlyAnswer('git diff --no-index a.txt b.txt', code, output)).toEqual(answering(false))
+  })
+
+  describe('controls', () => {
+    test('a condition or a --no-index diff that FAILED, with `error:`/`fatal:`, stays an error', () => {
+      const root = twoFiles()
+      for (const args of [
+        // exit 1 with git's own error line: a missing file is no "differ"
+        ['diff', '--no-index', 'a.txt', 'missing.txt'],
+        ['diff', '--exit-code', '--no-index', 'a.txt', 'missing.txt'],
+        // exit 128: the revision is not there, so there is no "no" to report
+        ['merge-base', '--is-ancestor', 'HEAD', 'nosuchref'],
+        ['diff', '--quiet', 'nosuchref'],
+      ]) {
+        const { output, code } = fail(root, args)
+        expect({ args, answer: readOnlyAnswer(`git ${args.join(' ')}`, code, output) }).toEqual({ args, answer: null })
+      }
+    })
+
+    test('the answers that exist keep their text and their stopsWrites', () => {
+      const repo = repoWithCommits(2)
+      for (const [args, text] of [
+        [['grep', '-n', 'NOT-IN-ANY-FILE'], 'No matches found.'],
+        [['check-ignore', 'src/app.ts'], 'None of the given paths is ignored.'],
+        [['config', '--get', 'census.missing'], 'The key is not set.'],
+      ] as const) {
+        const { output, code } = fail(repo, [...args])
+        expect(readOnlyAnswer(`git ${args.join(' ')}`, code, output)).toEqual({ text, stopsWrites: false })
+      }
+      expect(
+        readOnlyAnswer('git rev-parse --abbrev-ref @{u}', 128, "fatal: no upstream configured for branch 'feat/x'\n"),
+      ).toEqual({ text: expect.stringContaining('`feat/x` has no upstream'), stopsWrites: false })
+      expect(readOnlyAnswer('gh pr checks 4', 1, 'lint\tfail\t1s\thttps://ci.example.test/x\t\n')).toEqual({
+        text: expect.stringContaining('1 check failed: lint'),
+        stopsWrites: true,
+      })
+    })
   })
 })

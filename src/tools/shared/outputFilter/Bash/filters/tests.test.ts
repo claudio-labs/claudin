@@ -4,6 +4,7 @@ import {
   runFilterBody,
   assertReduction,
   findFilterForCommand,
+  loadSample,
 } from "src/tools/shared/outputFilter/Bash/filters/__testutils__/harness.js";
 
 describe("phase 6.1.2 — pytest", () => {
@@ -75,5 +76,49 @@ describe("phase 6.1.2 — goTest", () => {
   test("match: go test ✓; go build ✗", () => {
     expect(findFilterForCommand("go test ./...")?.name).toBe("go-test");
     expect(findFilterForCommand("go build")?.name).not.toBe("go-test");
+  });
+});
+
+// census 12-18 (plan §8a): the green collapse of a Bash pytest / go test run
+// keeps the runner's summary line instead of the bare sentinel, the count the
+// RunTests result carried before the check tools went off by default.
+describe("census 12-18: the green pytest / go test collapse keeps the runner's summary line", () => {
+  test("census 12-18 devtools: pytest-clean collapses but keeps '3 passed in 0.01s'", () => {
+    const body = runFilterBody("pytest", "pytest", loadSample("pytest-clean"));
+    expect(body).not.toContain("test_basic.py::test_one PASSED");
+    expect(body).toMatch(/\b3 passed in 0\.01s\b/);
+  });
+
+  test("census 12-18 devtools: go-test collapses but keeps 'ok  example.com/m 0.001s'", () => {
+    const body = runFilterBody("go-test", "go test ./...", loadSample("go-test"));
+    expect(body).not.toContain("=== RUN");
+    expect(body).toMatch(/^ok\s+example\.com\/m\s+0\.001s\b/m);
+  });
+
+  describe("controls", () => {
+    test("the green collapses still lead with their sentinels", () => {
+      expect(runFilterBody("pytest", "pytest", loadSample("pytest-clean"))).toMatch(/^✓ pytest\b/);
+      expect(runFilterBody("go-test", "go test ./...", loadSample("go-test"))).toMatch(/^✓ go test\b/);
+    });
+
+    test("a red pytest run with a count line is not collapsed", () => {
+      const raw = [
+        "============== test session starts ==============",
+        "FAILED tests/test_x.py::test_broken - AssertionError",
+        "========== 1 failed, 4 passed in 0.12s ==========",
+      ].join("\n");
+      const body = runFilterBody("pytest", "pytest", raw);
+      expect(body).toContain("FAILED tests/test_x.py::test_broken");
+      expect(body).toContain("1 failed, 4 passed in 0.12s");
+    });
+
+    test("a red go test run is not collapsed", () => {
+      const raw = ["--- FAIL: TestOne (0.00s)", "    foo_test.go:10: expected 1 got 2", "FAIL", "FAIL\texample.com/m\t0.002s"].join(
+        "\n",
+      );
+      const body = runFilterBody("go-test", "go test ./...", raw);
+      expect(body).toContain("--- FAIL: TestOne");
+      expect(body).not.toMatch(/^✓ go test/);
+    });
   });
 });

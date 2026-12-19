@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
+import { GitTool } from 'src/tools/GitTool/GitTool.js'
 import {
   acceptsGitCommand,
   ghCommandPair,
@@ -869,6 +870,127 @@ describe('a plain argument bash would misread is quoted and runs', () => {
         'git log a(b\nrm -rf x',
       ]) {
         expect({ cmd, ok: parseGitCommand(cmd).ok }).toEqual({ cmd, ok: false })
+      }
+    })
+  })
+})
+
+// --- census 12-18 -------------------------------------------------------------
+// The groups below encode the fixed behavior and fail until it lands; each
+// `controls` block pins what must not move. Verdicts go through the tool
+// object: `GitTool.isReadOnly` survives the read-only verdict moving out of
+// this module, and `GitTool.validateInput` is where a filter Bash does not
+// judge read-only is refused, which the grammar alone does not see.
+
+/** What the tool says before anything runs: null when the call is accepted. */
+async function refusalOf(command: string): Promise<string | null> {
+  const result = await GitTool.validateInput?.({ commands: [command] })
+  if (result === undefined) return 'no validateInput'
+  return result.result ? null : result.message
+}
+
+describe('census 12-18: `git stash` forms that only print a diff', () => {
+  test('census 12-18: linux `git stash show -p stash@{0} -- Cargo.toml` is accepted and read-only, not refused as interactive', () => {
+    const cmd = 'git stash show -p stash@{0} -- Cargo.toml'
+    const parsed = parseGitCommand(cmd)
+    expect(parsed.ok ? 'accepted' : parsed.reason).toBe('accepted')
+    expect(GitTool.isReadOnly({ commands: [cmd] })).toBe(true)
+  })
+
+  test('census 12-18: `git stash list -p` / `git stash show --patch` are accepted and read-only, not refused as interactive', () => {
+    for (const cmd of ['git stash list -p', 'git stash show --patch']) {
+      const parsed = parseGitCommand(cmd)
+      expect({ cmd, verdict: parsed.ok ? 'accepted' : parsed.reason }).toEqual({ cmd, verdict: 'accepted' })
+      expect({ cmd, readOnly: GitTool.isReadOnly({ commands: [cmd] }) }).toEqual({ cmd, readOnly: true })
+    }
+  })
+
+  describe('controls', () => {
+    test('the stash forms that read a terminal stay refused, and so do add/checkout/restore -p', () => {
+      for (const cmd of [
+        'git stash -p',
+        'git stash --patch',
+        'git stash push -p',
+        'git stash push --patch -- a.ts',
+        'git stash save -p',
+        'git add -p',
+        'git checkout -p',
+        'git restore -p',
+      ]) {
+        const parsed = parseGitCommand(cmd)
+        expect(parsed.ok ? `${cmd} ACCEPTED` : parsed.reason).toContain('hang')
+      }
+    })
+  })
+})
+
+/**
+ * The first filter after a git/gh pipeline the model sent to Bash, census
+ * 12-18 (Linux / Mac): grep 291/482, sed 72/261, cut 45/109, cat 42/119,
+ * wc 26/63. Each filter here is one Bash's validator already allows with no rule.
+ */
+const READ_ONLY_FILTERED: readonly string[] = [
+  'git log --oneline -20 | grep fix',
+  'git diff --stat | wc -l',
+  'git show HEAD:src/x.ts | sed -n 1,40p',
+  'git log --format=%s | cut -c1-80 | head -5',
+  'git branch -a | grep -v remotes',
+  'git show HEAD:a.ts | cat -n',
+  'gh pr view 1 --json files | jq .files',
+]
+
+describe('census 12-18: a pipe into a read-only filter', () => {
+  test('census 12-18: linux+mac `git … | grep/wc/sed -n/cut/cat/jq` is accepted, not refused for its pipe', async () => {
+    const refused: string[] = []
+    for (const cmd of READ_ONLY_FILTERED) {
+      const reason = await refusalOf(cmd)
+      if (reason !== null) refused.push(`${cmd} -> ${reason.slice(0, 90)}`)
+    }
+    expect(refused).toEqual([])
+  })
+
+  test('census 12-18: `git log | grep x` and the other filtered reads are read-only, so plan mode runs them', () => {
+    expect(READ_ONLY_FILTERED.filter(cmd => !GitTool.isReadOnly({ commands: [cmd] }))).toEqual([])
+    expect(GitTool.isReadOnly({ commands: ['git log | grep x'] })).toBe(true)
+    expect(GitTool.isReadOnly({ commands: ['git status', 'git log --oneline -20 | grep fix'] })).toBe(true)
+  })
+
+  describe('controls', () => {
+    test('a mutating core stays mutating behind a filter', () => {
+      expect(GitTool.isReadOnly({ commands: ['git push | tail -3'] })).toBe(false)
+      expect(GitTool.isReadOnly({ commands: ['git push origin main 2>&1 | tail -3'] })).toBe(false)
+    })
+
+    test('a filter that writes, runs, expands or redirects is refused, and is never read-only', async () => {
+      const accepted: string[] = []
+      const readOnly: string[] = []
+      for (const cmd of [
+        "git log | sed -i 's/a/b/' notes.txt",
+        'git ls-files | xargs rm',
+        'git log | tee f',
+        'git log | sh',
+        'git log > f',
+        'git log --oneline | head -5 > out.txt',
+        'git log | grep fix; rm -rf x',
+        'git log | grep "$X"',
+        "git log | awk '{print $1}'",
+        'gh run watch 1 | grep fail',
+      ]) {
+        if ((await refusalOf(cmd)) === null) accepted.push(cmd)
+        if (GitTool.isReadOnly({ commands: [cmd] })) readOnly.push(cmd)
+      }
+      expect({ accepted, readOnly }).toEqual({ accepted: [], readOnly: [] })
+    })
+
+    test('a head/tail trim is unchanged: accepted, read on its core, sent as written', async () => {
+      for (const [cmd, core] of [
+        ['git log --oneline main..HEAD | head -8', 'git log --oneline main..HEAD'],
+        ['git diff main...HEAD --stat | tail -5', 'git diff main...HEAD --stat'],
+      ] as const) {
+        expect(await refusalOf(cmd)).toBeNull()
+        expect(GitTool.isReadOnly({ commands: [cmd] })).toBe(true)
+        const parsed = parseGitCommand(cmd)
+        expect(parsed.ok && { command: parsed.command, core: parsed.core }).toEqual({ command: cmd, core })
       }
     })
   })

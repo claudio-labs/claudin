@@ -5,6 +5,7 @@ import {
   runFilterBody,
   assertReduction,
   findFilterForCommand,
+  loadSample,
 } from "src/tools/shared/outputFilter/Bash/filters/__testutils__/harness.js";
 
 // ---------------------------------------------------------------------------
@@ -59,6 +60,48 @@ describe("phase 6.2 — bun test", () => {
   test("safety: failure run is not collapsed", () => {
     const failed = "src/foo.test.ts:\n✓ a\n✗ b\n 1 pass\n 1 fail";
     expect(runFilterBody("bun-test", "bun test", failed)).toContain("fail");
+  });
+});
+
+// census 12-18 (plan §8a): with RunTests off by default the green collapse is
+// what a Bash `bun test` run returns, and `pipeline.ts` replaces the whole body
+// with the rule's message, dropping the runner's own count. RunTests said
+// "23 passed (23 total)"; the collapse should still say how many ran.
+describe("census 12-18: the green bun test collapse keeps the runner's count line", () => {
+  test("census 12-18 devtools: bun-test-clean collapses to the sentinel plus ' 28 pass' / 'Ran 28 tests across 6 files'", () => {
+    const body = runFilterBody("bun-test", "bun test", loadSample("bun-test-clean"));
+    // Still collapsed: no per-test line survives.
+    expect(body).not.toContain("useAuth > returns user when logged in");
+    expect(body).toMatch(/\b28 pass\b|\bRan 28 tests across 6 files\b/);
+  });
+
+  test("census 12-18 devtools: the short bun-test capture keeps ' 3 pass' / 'Ran 3 tests across 1 file'", () => {
+    const body = runFilterBody("bun-test", "bun test", loadSample("bun-test"));
+    expect(body).not.toContain("bun test v1.3.11");
+    expect(body).toMatch(/\b3 pass\b|\bRan 3 tests across 1 file\b/);
+  });
+
+  describe("controls", () => {
+    test("the green collapse still leads with the bun test sentinel", () => {
+      const body = runFilterBody("bun-test", "bun test", loadSample("bun-test-clean"));
+      expect(body).toMatch(/^✓ bun test\b/);
+    });
+
+    test("a red run with count lines is not collapsed", () => {
+      const red = [
+        "src/auth.test.ts:",
+        "✓ useAuth > handles login flow [5.67ms]",
+        "✗ useAuth > handles logout flow [1.89ms]",
+        "",
+        " 27 pass",
+        " 1 fail",
+        "Ran 28 tests across 6 files. [89.45ms]",
+      ].join("\n");
+      const body = runFilterBody("bun-test", "bun test", red);
+      expect(body).toContain("✗ useAuth > handles logout flow");
+      expect(body).toContain(" 1 fail");
+      expect(body).not.toContain("all tests passed");
+    });
   });
 });
 
