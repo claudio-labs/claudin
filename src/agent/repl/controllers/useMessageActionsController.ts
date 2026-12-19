@@ -44,7 +44,7 @@ import {
   messagesAfterAreOnlySynthetic,
 } from 'src/agent/ui/MessageSelector.js';
 import { textForResubmit } from 'src/agent/messages/messages.js';
-import { resetMicrocompactState } from 'src/agent/compact/microCompact.js';
+import { rewindMicrocompactState } from 'src/agent/compact/microCompact.js';
 import { fileHistoryHasAnyChanges } from 'src/shared/fs/fileHistory.js';
 import { setClipboard } from 'src/terminal/ink/termio/osc.js';
 
@@ -99,12 +99,13 @@ export function useMessageActionsController(
     const prev = messagesRef.current;
     const messageIndex = prev.lastIndexOf(message);
     if (messageIndex === -1) return;
-    setMessages(prev.slice(0, messageIndex));
+    const surviving = prev.slice(0, messageIndex);
+    setMessages(surviving);
     // Careful, this has to happen after setMessages
     setConversationId(randomUUID());
-    // Reset cached microcompact state so stale pinned cache edits
-    // don't reference tool_use_ids from truncated messages
-    resetMicrocompactState();
+    // Drop the clip state of the truncated messages only: the ones kept went
+    // out as stubs and must go out as stubs again.
+    rewindMicrocompactState(surviving);
 
     // Restore state from the message we're rewinding to
     setAppState(prev => ({
