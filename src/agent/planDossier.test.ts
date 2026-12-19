@@ -1095,6 +1095,30 @@ describe('capPlanForDossier', () => {
     expect(body.endsWith(' line')).toBe(true)
   })
 
+  test('a "## " line inside a fenced block is no section: the tasks after it stay', () => {
+    // A task that quotes markdown to add (review of 2026-12-19).
+    const filler = (n: number) => Array.from({ length: n }, (_, i) => `- context line ${i} ${'x'.repeat(60)}`).join('\n')
+    const plan = [
+      '# A plan',
+      '## Context',
+      filler(40),
+      '## Verification',
+      filler(150),
+      '## Tasks',
+      '- [ ] Task 1: add this section to README.md',
+      '```md',
+      '## Usage',
+      'Run the thing.',
+      '```',
+      '- [ ] Task 2: wire the flag',
+      '- [ ] Task 3: update the tests',
+    ].join('\n')
+    expect(plan.length).toBeGreaterThan(12_000)
+    const text = capPlanForDossier(plan, '/plans/p.md')
+    expect(text).toContain('## Usage\nRun the thing.\n```\n- [ ] Task 2: wire the flag\n- [ ] Task 3: update the tests')
+    expect(text).toEndWith('[Left out of this copy: Verification — read them in /plans/p.md if your task needs them.]')
+  })
+
   test('a plan with none of those sections is only cut, and points at the plan file when there is no path', () => {
     const prose = `# Notes\n\n${'a long line of notes\n'.repeat(1_000)}`
     const text = capPlanForDossier(prose)

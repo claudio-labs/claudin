@@ -732,6 +732,20 @@ describe('session census — which Bash calls were made to wait', () => {
     }
   })
 
+  test('a for-loop that breaks when a probe succeeds is a wait: the probe is the condition', () => {
+    // Review of 2026-12-19: these are WaitFor's job, written as a for-loop.
+    for (const command of [
+      'for i in $(seq 60); do grep -q "Server ready" /tmp/out.log && break; sleep 5; done',
+      'for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:3000/health && break; sleep 2; done',
+      'for i in $(seq 30); do [ -f /tmp/done ] && break; sleep 1; done',
+      'for i in $(seq 20); do test -s /tmp/out.json && break; sleep 3; done',
+      'for i in $(seq 20); do nc -z localhost 5432 && break; sleep 1; done',
+      'for i in $(seq 20); do pgrep -f vite >/dev/null && break; sleep 1; done',
+    ]) {
+      expect(isWaitOrPoll(command)).toBe(true)
+    }
+  })
+
   test('a bounded retry around a real command is work, not a wait', () => {
     // 192 of 247 sleeping commands in the 12-07..18 Mac corpus.
     for (const command of [

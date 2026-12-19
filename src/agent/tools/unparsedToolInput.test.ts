@@ -93,6 +93,8 @@ function makeContext(tools: Tools): ToolUseContext {
 
 type Streamed = {
   name: string
+  /** The tool_use id; a fresh one when left out. */
+  id?: string
   /** What streaming.ts holds in `contentBlock.input` at content_block_stop: a string; an object on the non-streaming fallback. */
   input: string | Record<string, unknown>
   stopReason?: 'tool_use' | 'max_tokens'
@@ -110,7 +112,7 @@ async function runCall(streamed: Streamed, toolList: Tool[]): Promise<Outcome> {
   const tools = toolList as Tools
   const context = makeContext(tools)
   const requests: Message[][] = []
-  const toolUseId = `toolu_json_${randomUUID().slice(0, 8)}`
+  const toolUseId = streamed.id ?? `toolu_json_${randomUUID().slice(0, 8)}`
 
   const callModel = async function* (
     args: Parameters<QueryDeps['callModel']>[0],
@@ -191,6 +193,17 @@ const TRUNCATED = '{"commands": ["git status", "git diff --stat", "git log --one
 const SAYS_INVALID_JSON_RE = /not (?:valid|well-formed|parseable) JSON|invalid JSON|malformed JSON|could not be parsed|unparse?able|JSON Parse error/i
 
 describe('a tool_use whose streamed input is not valid JSON', () => {
+  test('the text that did not parse is its own block’s: a later call with the same id runs', async () => {
+    // Kept in a module map by tool_use id, the text of a block normalized and
+    // never run (an aborted turn, a test's fixture) answered the next call
+    // that reused the id (review of 2026-12-19).
+    const { tool, calls } = batch()
+    normalizeContentFromAPI([{ type: 'tool_use', id: 'toolu_reused', name: 'Batch', input: TRUNCATED }] as never, [tool] as Tools)
+    const { result } = await runCall({ name: 'Batch', id: 'toolu_reused', input: '{"commands": ["git status"]}' }, [tool])
+    expect(result.is_error).toBe(false)
+    expect(calls).toEqual([{ commands: ['git status'] }])
+  })
+
   test('the tool_result says the input was not valid JSON, not that a parameter is missing', async () => {
     const { tool, calls } = batch()
     const { result } = await runCall({ name: 'Batch', input: TRUNCATED }, [tool])

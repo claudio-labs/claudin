@@ -1015,6 +1015,16 @@ describe('batch Read — an entry with its own line range', () => {
     expect(ReadOn.getPath({ file_paths: [`${a}:1-2`, b] })).toBe(a)
   })
 
+  test('a file whose name ends in :N is that file, not a range of another (review of 2026-12-19)', async () => {
+    const literal = writeFixture('stamp-11:45', 'hello from the literal file\n')
+    const other = writeFixture('stamp-other.txt', 'other\n')
+    const result = await inFixtureDir(() => call(ReadOn, { file_paths: [literal, other] }, context()))
+    expect(textOf(result.data)).toContain('hello from the literal file')
+    const { readPathsOf, singleEntryAsFilePath } = await import('src/tools/FileReadTool/readMulti.js')
+    expect(readPathsOf({ file_paths: [literal, other] })).toEqual([literal, other])
+    expect(singleEntryAsFilePath({ file_paths: [literal] }, false)).toEqual({ file_path: literal })
+  })
+
   test('hooks see one Read per range, and a change to one is refused', async () => {
     const a = writeFixture('range-hooks.txt', LONG)
     const b = writeFixture('range-hooks-b.txt', LONG)

@@ -6,7 +6,7 @@
 const priorForceAutoOutline = process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION
 process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION = '1'
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -826,9 +826,35 @@ describe('FileReadTool — the auto-outline trigger follows the free window', ()
     return { ...makeContext(), messages: [response], options: { mainLoopModel: MODEL } } as unknown as ToolUseContext
   }
 
+  // The knobs that move the trigger, pinned so a shell that exports one
+  // cannot decide these tests (review of 2026-12-19).
+  const KNOBS = ['CLAUDIN_AUTO_OUTLINE_DYNAMIC', 'CLAUDIN_AUTO_COMPACT_WINDOW'] as const
+  const saved: Partial<Record<(typeof KNOBS)[number], string>> = {}
+  beforeEach(() => {
+    for (const knob of KNOBS) {
+      saved[knob] = process.env[knob]
+      delete process.env[knob]
+    }
+  })
+  afterEach(() => {
+    for (const knob of KNOBS) {
+      if (saved[knob] === undefined) delete process.env[knob]
+      else process.env[knob] = saved[knob]
+    }
+  })
+
   test('the fixture sits between the floor and the cap', () => {
     expect(MID_TS.length).toBeGreaterThan(12_000)
     expect(MID_TS.length).toBeLessThan(16_000)
+  })
+
+  test('the window is the one autocompact works in: a 1M model compacting at 200k keeps the floor', async () => {
+    // 200k less the summary reserve and the 50k read leaves ~130k free: 3.9k
+    // chars at 0.75%, so the 10k floor — not the 1M window's 20k.
+    process.env.CLAUDIN_AUTO_COMPACT_WINDOW = '200000'
+    const p = writeFixture('mid-capped.ts', MID_TS)
+    const { data } = await read(p, {}, contextUsing(50_000))
+    expect(data.type).toBe('outline')
   })
 
   test('most of the window free: the body comes back whole', async () => {

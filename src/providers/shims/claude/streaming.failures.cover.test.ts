@@ -22,6 +22,8 @@
 // logged and never acted on), and the `typeof input !== "string"` guard,
 // which no stream can reach because content_block_start always seeds "".
 import { describe, expect, spyOn, test } from 'bun:test'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { APIUserAbortError } from '@anthropic-ai/sdk'
 import { getTotalCostUSD } from 'src/platform/bootstrap/state.js'
 import { queryModel } from 'src/providers/shims/claude/streaming.js'
@@ -455,5 +457,20 @@ describe('aborts', () => {
     expect(assistants(r)).toEqual([])
     expect(shapes()).toEqual(['stream'])
     expect(r.fallbacks).toBe(0)
+  })
+})
+
+// The break detector compares a render with the last ANSWERED request
+// (promptCacheBreakDetection.ts), and only checkResponseForCacheBreak moves
+// that baseline. A request the non-streaming fallback answered was answered
+// too, or its change is named again on the next request (review of
+// 2026-12-19). The detector is feature('PROMPT_CACHE_BREAK_DETECTION'),
+// false under bun test, so the wiring is pinned on the source.
+describe('the break detector hears a fallback’s answer (text)', () => {
+  test('the fallback’s usage goes to checkResponseForCacheBreak after its cost is counted', () => {
+    const src = readFileSync(join(import.meta.dir, 'streaming.ts'), 'utf8')
+    const fallback = src.slice(src.indexOf('if (fallbackMessage) {'), src.indexOf('// Precompute log scalars'))
+    expect(fallback).toContain('void checkResponseForCacheBreak(')
+    expect(fallback).toContain('usage.cache_read_input_tokens')
   })
 })

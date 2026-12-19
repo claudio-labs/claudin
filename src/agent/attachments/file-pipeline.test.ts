@@ -188,6 +188,29 @@ describe('generateFileAttachment — the Read block a resumed process re-sends',
     }
   })
 
+  test('a file restored as its outline carries the outline it rendered', async () => {
+    // The restore read after a compaction asks for no view: a large code file
+    // comes back as its outline, which a resumed process must re-send as is.
+    const p = join(dir, 'large.ts')
+    writeFileSync(
+      p,
+      Array.from({ length: 12 }, (_, i) => `export function part${i}(n: number): number {\n  return n * ${i} // ${'pad '.repeat(250)}\n}\n`).join('\n'),
+    )
+    const prior = process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION
+    process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION = '1'
+    try {
+      const attachment = await generateFileAttachment(p, makeCtx(), 'compact')
+      if (attachment?.type !== 'file') throw new Error('expected a file attachment')
+
+      expect(attachment.content.type).toBe('outline')
+      expect(attachment.rendered).toContain('export function part0')
+      expect(sent(attachment)[1]).toBe(`<system-reminder>\nResult of calling the Read tool:\n${attachment.rendered}\n</system-reminder>`)
+    } finally {
+      if (prior === undefined) delete process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION
+      else process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION = prior
+    }
+  })
+
   test('a non-text file carries none: its block renders from the payload alone', async () => {
     // The control arm. Keeping a text copy of any other arm would turn an
     // image block into a string, and only the text arm reads live state.

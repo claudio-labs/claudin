@@ -7,7 +7,7 @@ import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 // touches `type` and `attachment.type`/`attachment.contentHash`.
 type FakeMsg = {
   type: string
-  attachment?: { type: string; contentHash?: string; blockHashes?: Record<string, string> }
+  attachment?: { type: string; contentHash?: string; blockHashes?: Record<string, string>; partial?: boolean }
 }
 
 function announced(hash: string): FakeMsg {
@@ -145,6 +145,27 @@ describe('getClaudeMdDelta — one file at a time', () => {
     expect(deltaFor([], [asMsg(first)])!.partial).toBeUndefined()
     const twice = [...changed, block('/repo/AGENTS.md', 'AGENTS-AGAIN')]
     expect(deltaFor(twice, [asMsg(first)])).toMatchObject({ addedContent: join(twice) })
+  })
+
+  test('after a compaction that kept a partial delta and summarized the whole one, the whole family again', () => {
+    // compact.ts partialCompactConversation 'up_to' keeps the tail as it is:
+    // here a delta that carried only git.md. AGENTS.md left context with the
+    // summarized whole one, so it must come back (review of 2026-12-19).
+    const first = deltaFor(FAMILY, [])!
+    const afterGit = swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2')
+    const partial = deltaFor(afterGit, [asMsg(first)])!
+    const afterLocal = swap(afterGit, '/repo/CLAUDE.local.md', 'LOCAL-MARK-V2')
+    const next = deltaFor(afterLocal, [asMsg(partial)])!
+    expect(next.partial).toBeUndefined()
+    expect(next.addedContent).toBe(join(afterLocal))
+  })
+
+  test('a family that comes back after it went empty comes back whole', () => {
+    const first = deltaFor(FAMILY, [])!
+    const emptied = deltaFor([], [asMsg(first)])!
+    const back = deltaFor(FAMILY, [asMsg(first), asMsg(emptied)])!
+    expect(back.partial).toBeUndefined()
+    expect(back.addedContent).toBe(join(FAMILY))
   })
 
   test('without blocks it is the whole-family delta, as before', () => {
