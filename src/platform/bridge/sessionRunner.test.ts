@@ -98,3 +98,11 @@ test('toolSummary names a batch Read by its first file and how many more', () =>
   // A one-entry list is that file's single Read (readMulti.ts).
   expect(toolSummary('Read', { file_paths: ['/r/a.ts'] })).toBe('Reading /r/a.ts')
 })
+
+// A Grep with several queries (grepQueries.ts) has no pattern of its own.
+test('toolSummary names a Grep of several queries by its first pattern and how many more', () => {
+  expect(toolSummary('Grep', { queries: [{ pattern: 'TODO' }, { pattern: 'FIXME' }, { pattern: 'XXX' }] })).toBe(
+    'Searching TODO (+2 more)',
+  )
+  expect(toolSummary('Grep', { pattern: 'TODO' })).toBe('Searching TODO')
+})

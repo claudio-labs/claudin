@@ -11,6 +11,7 @@ import {
   recordedReadTargets,
 } from 'src/tools/FileReadTool/readMulti.js'
 import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
+import { patternsOf, splitQuerySections } from 'src/tools/GrepTool/grepQueries.js'
 import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { getFileModificationTimeAsync } from 'src/shared/fs/file.js'
@@ -382,18 +383,32 @@ function summarizeGrepResultPaths(text: string, mode: string): string[] {
   return []
 }
 
-function buildGrepEntry(
+/**
+ * The dossier's entries for one Grep: one, or one per query of a call that
+ * ran several (`queries`, grepQueries.ts), each from its own section.
+ */
+function buildGrepEntries(
   toolUse: ToolUseBlock,
   toolResult: ToolResultBlock | undefined,
   capturedAt: string,
-): GrepEntry | null {
-  const pattern = toolUse.input?.['pattern']
-  if (typeof pattern !== 'string') return null
+): GrepEntry[] {
   const mode =
     typeof toolUse.input?.['output_mode'] === 'string'
       ? (toolUse.input!['output_mode'] as string)
       : 'files_with_matches'
   const text = toolResult ? extractTextFromToolResult(toolResult.content) : ''
+  const patterns = patternsOf(toolUse.input)
+  if (!Array.isArray(toolUse.input?.['queries'])) {
+    return patterns.map(pattern => grepEntry(pattern, mode, text, capturedAt))
+  }
+  const sections = splitQuerySections(text)
+  return patterns.flatMap((pattern, i) => {
+    const section = sections[i]
+    return section === undefined ? [] : [grepEntry(pattern, mode, section, capturedAt)]
+  })
+}
+
+function grepEntry(pattern: string, mode: string, text: string, capturedAt: string): GrepEntry {
   const paths = summarizeGrepResultPaths(text, mode)
   const isContentMode = mode === 'content'
   const matchCount = isContentMode
@@ -470,8 +485,7 @@ export async function buildDossierFromMessages(
           reads.set(entry.path, entry)
         }
       } else if (block.name === GREP_TOOL_NAME) {
-        const entry = buildGrepEntry(block, toolResult, capturedAt)
-        if (entry) greps.push(entry)
+        greps.push(...buildGrepEntries(block, toolResult, capturedAt))
       } else if (block.name === GLOB_TOOL_NAME) {
         const entry = buildGlobEntry(block, toolResult, capturedAt)
         if (entry) globs.push(entry)

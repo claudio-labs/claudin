@@ -1,6 +1,7 @@
 import { join } from 'path'
 import { z } from 'zod/v4'
 import type { ToolPermissionContext, ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
+import type { HookUnitResult } from 'src/tools/toolResult.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { isENOENT } from 'src/shared/errors.js'
@@ -32,14 +33,17 @@ import { globsForSearchPath, splitGlobInput } from 'src/tools/GrepTool/globAncho
 import { expandOmittedLongMatches, LONG_LINE_BYTES, OMITTED_LONG_MATCH } from 'src/tools/GrepTool/longLines.js'
 import {
   type GrepQuery,
+  grepHookUnits,
   grepQueriesEnabledAtLoad,
   MAX_GREP_QUERIES,
   MIN_GREP_QUERIES,
   NO_PATTERN_MESSAGE,
+  notShownNote,
   patternsOf,
   queriesShapeRefusal,
   queryHeader,
   queryInput,
+  queryLabel,
 } from 'src/tools/GrepTool/grepQueries.js'
 import { resolveSearchTargets } from 'src/tools/GrepTool/searchTargets.js'
 import { missingPathHint } from 'src/tools/shared/missingPath.js'
@@ -467,38 +471,53 @@ function checkSearchPermission(input: Input, context: ToolUseContext): Permissio
  * Several searches (grepQueries.ts): each query is the Grep it stands for,
  * run by the tool's own call() and rendered by its own mapper, under a header
  * of its own. One after another, so a call costs no more ripgrep processes
- * at once than a single search does.
+ * at once than a single search does. The sections share one Grep's result
+ * size: past it the rest are named, not run, and the first is always shown —
+ * a Grep of it alone would return as much.
  */
 async function runQueries(
   input: Input,
   queries: readonly GrepQuery[],
   toolUseContext: ToolUseContext,
-): Promise<{ data: Output }> {
+): Promise<{ data: Output; unitResults: HookUnitResult[] }> {
+  const budget = GrepTool.maxResultSizeChars
   const sections: string[] = []
+  const unitResults: HookUnitResult[] = []
   const filenames = new Set<string>()
+  let used = 0
   let numFiles = 0
   let numLines = 0
   let numMatches = 0
-  for (const query of queries) {
-    const one = queryInput(input, query)
+  let next = 0
+  for (; next < queries.length; next++) {
+    const one = queryInput(input, queries[next]!)
     const { data } = (await GrepTool.call(one, toolUseContext)) as { data: Output }
     const { content } = GrepTool.mapToolResultToToolResultBlockParam(data, 'query')
-    sections.push(`${queryHeader(one)}\n${typeof content === 'string' ? content : ''}`)
+    const section = `${queryHeader(one)}\n${typeof content === 'string' ? content : ''}`
+    if (sections.length > 0 && used + section.length + 2 > budget) break
+    sections.push(section)
+    used += section.length + 2
+    unitResults.push({ input: one, output: data })
     numFiles += data.numFiles
     numLines += data.numLines ?? 0
     numMatches += data.numMatches ?? 0
     for (const name of data.filenames) filenames.add(name)
   }
+  if (next < queries.length) {
+    sections.push(notShownNote(budget, queries.slice(next).map(query => queryInput(input, query))))
+  }
   return {
     data: {
       mode: input.output_mode ?? 'files_with_matches',
-      numFiles,
+      // A file two queries found is one file; count mode names none, so it adds up.
+      numFiles: filenames.size > 0 ? filenames.size : numFiles,
       filenames: [...filenames],
       content: sections.join('\n\n'),
       numLines,
       numMatches,
       queries: true,
     },
+    unitResults,
   }
 }
 
@@ -547,6 +566,11 @@ export const GrepTool = buildTool({
     // Several searches: the permission dialog titles itself with the first.
     return queries?.[0]?.path || path || getCwd()
   },
+  hookUnits(input) {
+    // Several searches are, to every hook, the Greps they stand for: a hook
+    // that answers by path or pattern sees each one, never the list.
+    return GREP_QUERIES ? grepHookUnits(input) : undefined
+  },
   async preparePermissionMatcher(input) {
     // A rule condition is judged on every pattern of the call, and fires on
     // any of them — never on none.
@@ -563,7 +587,7 @@ export const GrepTool = buildTool({
           const one = queryInput(input, query)
           const result = await validateSearchPath(one.path, context)
           if (result.result === false) {
-            return { ...result, message: `${queryHeader(one)}: ${result.message}` }
+            return { ...result, message: `${queryLabel(one)}: ${result.message}` }
           }
         }
         return { result: true }
@@ -1009,7 +1033,10 @@ export const GrepTool = buildTool({
       )
 
       const shownLines = limitedResults.some(line => line.endsWith(OMITTED_LONG_MATCH))
-        ? await expandOmittedLongMatches(limitedResults, {
+        ? await expandOmittedLongMatches(results, {
+            shown: [offset, offset + limitedResults.length],
+            onlyMatching: only_matching,
+            lineNumbers: show_line_numbers,
             args,
             pattern,
             target,

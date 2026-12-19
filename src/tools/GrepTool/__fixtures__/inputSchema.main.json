@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "pattern": {
+      "type": "string",
+      "description": "Regex to search file contents for"
+    },
+    "path": {
+      "description": "File or directory to search (rg PATH). Defaults to the working directory.",
+      "type": "string"
+    },
+    "glob": {
+      "description": "Glob that filters files, e.g. \"*.js\", \"*.{ts,tsx}\" (rg --glob)",
+      "type": "string"
+    },
+    "exclude": {
+      "description": "Globs to leave out, e.g. [\"**/*.test.ts\"] (rg --glob !…)",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "output_mode": {
+      "description": "\"content\": matching lines, with -A/-B/-C and -n. \"files_with_matches\" (default): file paths. \"files_without_match\": paths of the files with no match (rg --files-without-match). \"count\": match counts. \"symbols\": the function/class signature enclosing each match (TS/JS, Python, Go, Java, Kotlin, C#, Rust, C/C++, PHP, Swift, Scala, Ruby, Lua, Bash, SQL, CSS/SCSS, HTML, Markdown, YAML, XML, .properties, .env, TOML, Dockerfile, Makefile, GraphQL, Terraform).",
+      "type": "string",
+      "enum": [
+        "content",
+        "files_with_matches",
+        "files_without_match",
+        "count",
+        "symbols"
+      ]
+    },
+    "-B": {
+      "description": "Lines before each match (rg -B). Ignored outside \"content\" mode.",
+      "type": "number"
+    },
+    "-A": {
+      "description": "Lines after each match (rg -A). Ignored outside \"content\" mode.",
+      "type": "number"
+    },
+    "-C": {
+      "description": "Alias for context; context wins when both are given. Ignored outside \"content\" mode.",
+      "type": "number"
+    },
+    "context": {
+      "description": "Lines before and after each match (rg -C). Ignored outside \"content\" mode.",
+      "type": "number"
+    },
+    "-n": {
+      "description": "Line numbers (rg -n), default true. Ignored outside \"content\" mode.",
+      "type": "boolean"
+    },
+    "-o": {
+      "description": "Only the matched part of each line (rg -o). Ignored outside \"content\" mode.",
+      "type": "boolean"
+    },
+    "-i": {
+      "description": "true forces case-insensitive matching, false case-sensitive; omitted, ripgrep smart-case applies.",
+      "type": "boolean"
+    },
+    "no_ignore": {
+      "description": "Also search files excluded by .gitignore/.ignore (rg --no-ignore). Default false.",
+      "type": "boolean"
+    },
+    "binary": {
+      "description": "Search binary files as text (rg -a). Default false.",
+      "type": "boolean"
+    },
+    "encoding": {
+      "description": "Text encoding to force (rg --encoding), e.g. \"utf-16le\", \"shift_jis\", \"windows-1252\". Default: UTF-8 with BOM sniffing, so UTF-16 without a BOM is skipped as binary.",
+      "type": "string"
+    },
+    "type": {
+      "description": "File type to search (rg --type), e.g. js, py, rust, go, java. More efficient than glob for standard types.",
+      "type": "string"
+    },
+    "head_limit": {
+      "description": "First N lines/entries (\"| head -N\"), in every output mode. Default 250; 0 for unlimited (use sparingly — large result sets waste context).",
+      "type": "number"
+    },
+    "offset": {
+      "description": "Skip the first N lines/entries before head_limit (\"| tail -n +N | head -N\"), in every output mode. Default 0.",
+      "type": "number"
+    },
+    "multiline": {
+      "description": "Lets . match newlines and patterns span lines (rg -U --multiline-dotall). Default false.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "pattern"
+  ],
+  "additionalProperties": false
+}

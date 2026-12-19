@@ -215,6 +215,33 @@ describe('buildDossierFromMessages', () => {
     expect(glob.paths).toEqual(['/abs/path/c.ts', '/abs/path/d.ts'])
   })
 
+  test('a Grep of several queries is an entry per query, each from its own section', async () => {
+    const messages = [
+      makeEnterPlanModeMsg(),
+      makeAssistantMessage([
+        { id: 'q1', name: 'Grep', input: { queries: [{ pattern: 'foo' }, { pattern: 'bar' }, { pattern: 'baz' }] } },
+      ]),
+      makeUserToolResult(
+        'q1',
+        [
+          '==> foo <==',
+          'Found 1 file\n/abs/path/a.ts',
+          '',
+          '==> bar <==',
+          'Found 2 files\n/abs/path/b.ts\n/abs/path/c.ts',
+          '',
+          'Not shown — past the 20,000 chars this call returns; run them in another call:\n- "baz"',
+        ].join('\n'),
+      ),
+    ]
+    const dossier = await buildDossierFromMessages(messages, '#', [], 's')
+    const greps = dossier.entries.filter((e): e is GrepEntry => e.source === 'Grep')
+    expect(greps.map(g => [g.pattern, g.paths])).toEqual([
+      ['foo', ['/abs/path/a.ts']],
+      ['bar', ['/abs/path/b.ts', '/abs/path/c.ts']],
+    ])
+  })
+
   test('a files_without_match Grep keeps its paths, summarized as files without a match', async () => {
     const messages = [
       makeEnterPlanModeMsg(),

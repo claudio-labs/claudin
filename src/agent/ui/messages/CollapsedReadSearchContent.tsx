@@ -288,9 +288,14 @@ export function CollapsedReadSearchContent({
         const input = latest.toolInput as {
           command?: string;
           pattern?: string;
+          queries?: Array<{
+            pattern?: string;
+          }>;
           file_path?: string;
         };
-        incomingHint = input.file_path ?? (input.pattern ? `"${input.pattern}"` : undefined) ?? input.command ?? latest.toolName;
+        // A Grep with several queries is hinted by its first.
+        const pattern = input.pattern ?? input.queries?.[0]?.pattern;
+        incomingHint = input.file_path ?? (pattern ? `"${pattern}"` : undefined) ?? input.command ?? latest.toolName;
       }
     }
   }

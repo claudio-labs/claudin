@@ -7,7 +7,7 @@
  * call(), same mapper — under a header of its own.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -292,12 +292,13 @@ describe('Grep — the schema', () => {
       if (prior === undefined) delete process.env.CLAUDIN_GREP_QUERIES
       else process.env.CLAUDIN_GREP_QUERIES = prior
     }
+    // What main sent before queries existed (b230e11d), recorded from a
+    // checkout of it: the off arm is that schema, byte for byte.
+    const main = readFileSync(join(import.meta.dir, '__fixtures__', 'inputSchema.main.json'), 'utf8')
+    expect(`${JSON.stringify(off, null, 2)}\n`).toBe(main)
     const on = zodToJsonSchema(GrepTool.inputSchema) as JsonRecord
-    expect(off.required).toEqual(['pattern'])
-    expect(propertiesOf(off).pattern).toEqual({ type: 'string', description: 'Regex to search file contents for' })
     const { pattern: _offPattern, ...offRest } = propertiesOf(off)
     const { pattern: _onPattern, queries: _queries, ...onRest } = propertiesOf(on)
-    expect(Object.keys(offRest)).toEqual(Object.keys(onRest))
     expect(offRest).toEqual(onRest)
   })
 })

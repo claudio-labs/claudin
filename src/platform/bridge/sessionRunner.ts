@@ -9,6 +9,7 @@ import {
   readPathsOf,
   recordedReadTargets,
 } from 'src/tools/FileReadTool/readMulti.js'
+import { patternsOf } from 'src/tools/GrepTool/grepQueries.js'
 import type {
   SessionActivity,
   SessionDoneStatus,
@@ -166,13 +167,20 @@ function batchReadTarget(input: Record<string, unknown>): string | undefined {
   return rest.length > 0 ? `${first} (+${rest.length} more)` : first
 }
 
+/** A search's pattern; a Grep with several queries, its first and how many more. */
+function grepTarget(input: Record<string, unknown>): string | undefined {
+  const [first, ...rest] = patternsOf(input)
+  if (first === undefined) return undefined
+  return rest.length > 0 ? `${first} (+${rest.length} more)` : first
+}
+
 export function toolSummary(name: string, input: Record<string, unknown>): string {
   const verb = TOOL_VERBS[name] ?? name
   const target =
     batchReadTarget(input) ??
     (input.file_path as string) ??
     (input.filePath as string) ??
-    (input.pattern as string) ??
+    grepTarget(input) ??
     (input.command as string | undefined)?.slice(0, 60) ??
     (input.url as string) ??
     (input.query as string) ??
