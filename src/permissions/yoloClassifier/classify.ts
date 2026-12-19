@@ -380,8 +380,11 @@ async function classifyYoloActionXml(
  *
  * On expiry the in-flight request is aborted (leaving it open would let the
  * SDK keep retrying behind an answer the caller already has) and the result
- * carries `timedOut`, which permissions.ts turns into a normal permission
- * prompt instead of a silent wait.
+ * carries `timedOut`, which decideClassifierBlock turns into a denial with
+ * retry guidance (or, after a streak, a permission prompt) instead of a
+ * silent wait. With `retryOnTimeout` — an interactive caller, whose timeout no
+ * longer stops on a prompt — an attempt that runs out is followed by one
+ * more, and the result reports both budgets.
  */
 export async function classifyYoloAction(
   messages: Message[],
@@ -390,6 +393,22 @@ export async function classifyYoloAction(
   context: ToolPermissionContext,
   signal: AbortSignal,
   earlierCalls: readonly TranscriptEntry[] = [],
+  { retryOnTimeout = false }: { retryOnTimeout?: boolean } = {},
+): Promise<YoloClassifierResult> {
+  const first = await classifyWithinBudget(messages, action, tools, context, signal, earlierCalls)
+  if (!first.timedOut || !retryOnTimeout || signal.aborted) return first
+  logForDebugging('Auto mode classifier exceeded its budget, classifying once more', { level: 'warn' })
+  const second = await classifyWithinBudget(messages, action, tools, context, signal, earlierCalls)
+  return { ...second, durationMs: (first.durationMs ?? 0) + (second.durationMs ?? 0) }
+}
+
+async function classifyWithinBudget(
+  messages: Message[],
+  action: TranscriptEntry,
+  tools: Tools,
+  context: ToolPermissionContext,
+  signal: AbortSignal,
+  earlierCalls: readonly TranscriptEntry[],
 ): Promise<YoloClassifierResult> {
   const timeoutMs = getClassifierTimeoutMs()
   if (timeoutMs === 0) {

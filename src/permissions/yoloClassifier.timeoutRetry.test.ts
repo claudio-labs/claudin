@@ -168,18 +168,13 @@ const transcript: Message[] = [
   { type: 'user', message: { role: 'user', content: 'check the dns config' } } as unknown as Message,
 ]
 
-/** classifyYoloAction with its options argument, as permissions.ts calls it. */
-const classifyWithOptions = classifyYoloAction as unknown as (
-  ...args: [...Parameters<typeof classifyYoloAction>, { retryOnTimeout?: boolean }]
-) => ReturnType<typeof classifyYoloAction>
-
 async function classify(
   replies: Reply[],
   { signal = new AbortController().signal, retryOnTimeout = true }: { signal?: AbortSignal; retryOnTimeout?: boolean } = {},
 ) {
   script = replies
   const start = Date.now()
-  const result = await classifyWithOptions(
+  const result = await classifyYoloAction(
     transcript,
     formatActionForClassifier('Bash', { command: 'ls config/' }),
     tools,
