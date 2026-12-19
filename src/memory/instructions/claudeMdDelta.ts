@@ -2,11 +2,11 @@
  * CLAUDE.md content delta — emit only when the project/user memory
  * file content changes between turns, not every turn.
  *
- * WHY: `prependUserContext` in `src/providers/transport/api.ts` renders the CLAUDE.md
- * contents as a `<system-reminder>` user message on EVERY API call
- * (per turn AND per tool-use cycle within a turn). The memoized source
- * (`getUserContext` in `src/agent/context.ts`) returns a stable string across
- * calls, so Anthropic/Bedrock/Vertex prompt caching covers it, but:
+ * WHY: the CLAUDE.md contents used to ride `prependUserContext`
+ * (`src/providers/transport/api.ts`) as a `<system-reminder>` on EVERY API
+ * call; that function now strips the key (`filterStaticDedupKeys`) and the
+ * family is announced here once, at the tail, then again only for what
+ * changed. Prompt caching would cover a stable re-send, but:
  *   - OpenAI / Kimi / DeepSeek / Codex use **implicit prefix caching**
  *     which benefits from byte-identical prefixes; spurious re-emission
  *     still costs one round-trip of bytes uploaded.
