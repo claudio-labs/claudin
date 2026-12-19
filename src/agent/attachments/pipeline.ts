@@ -242,6 +242,7 @@ export async function getAttachments(
           toolUseContext.options.tools,
           toolUseContext.options.mainLoopModel,
           messages,
+          { subagent: !isMainThread },
         ),
       ),
     ),

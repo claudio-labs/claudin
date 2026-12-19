@@ -41,7 +41,9 @@ import {
   type DeferredToolsDeltaScanContext,
 } from 'src/agent/tools/toolSearch.js'
 import { getMcpInstructionsDelta } from 'src/mcp/mcpInstructionsDelta.js'
-import type { MCPServerConnection } from 'src/mcp/types.js'
+import type { ConnectedMCPServer, MCPServerConnection } from 'src/mcp/types.js'
+// prompt.ts is import-free: naming the tool costs nothing at load time.
+import { LIST_MCP_RESOURCES_TOOL_NAME } from 'src/tools/ListMcpResourcesTool/prompt.js'
 import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 import {
   getMemoryFiles,
@@ -248,10 +250,38 @@ export function getMcpInstructionsDeltaAttachment(
   tools: Tools,
   model: string,
   messages: Message[] | undefined,
+  options: { subagent?: boolean } = {},
 ): Attachment[] {
-  const delta = getMcpInstructionsDelta(mcpClients, messages ?? [], [])
+  const delta = getMcpInstructionsDelta(
+    mcpClients,
+    messages ?? [],
+    [],
+    options.subagent ? serversReachableThrough(tools) : undefined,
+  )
   if (!delta) return []
   return [{ type: 'mcp_instructions_delta', ...delta }]
+}
+
+/** The resource tools a pool reaches a resources-only server through (tools.ts). */
+const MCP_RESOURCE_TOOL_NAMES = new Set([LIST_MCP_RESOURCES_TOOL_NAME, 'ReadMcpResourceTool'])
+
+/**
+ * The MCP servers a sub-agent's tool pool can use: one that has a tool in it,
+ * loaded or deferred (ToolSearch reaches those), or one offering resources
+ * when the pool holds the resource tools. A sub-agent got every connected
+ * server's instructions whatever its pool: Explore, with no MCP tool at all,
+ * took 170k (Linux) and 172k (Mac) chars of them in the 12-13..18 census.
+ * The main thread is not filtered — its tools arrive after the servers
+ * connect, a deny rule may hide them, and a resources-only server has none.
+ */
+function serversReachableThrough(tools: Tools): (server: ConnectedMCPServer) => boolean {
+  const withTools = new Set<string>()
+  let resourceTools = false
+  for (const tool of tools) {
+    if (tool.mcpInfo) withTools.add(tool.mcpInfo.serverName)
+    if (MCP_RESOURCE_TOOL_NAMES.has(tool.name)) resourceTools = true
+  }
+  return server => withTools.has(server.name) || (resourceTools && Boolean(server.capabilities?.resources))
 }
 
 /**
