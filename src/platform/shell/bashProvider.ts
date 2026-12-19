@@ -31,15 +31,17 @@ import type { ShellProvider } from 'src/platform/shell/shellProvider.js'
  * - EXTENDED_GLOB, for security: extended globs (`^x`, `x~y`, like bash's
  *   extglob) can be exploited via malicious filenames that expand after our
  *   security validation.
- * - NOMATCH: a glob that matches nothing is "no matches found" instead of the
- *   literal word bash passes on — `--include=*.go`, `…/reviews?per_page=100`.
- *   Census 12-18, Mac window: 125 rows, 118 of them never flagged as errors.
+ * - NOMATCH: a glob that matches nothing, and an `=word` naming no command,
+ *   are errors ("no matches found", "==== not found") instead of the literal
+ *   word bash passes on — `--include=*.go`, `…/reviews?per_page=100`,
+ *   `echo =====`, `[ a == b ]`. Census 12-18, Mac window: 125 glob rows, 118
+ *   of them never flagged as errors, and 28 `=` rows.
  * - BAD_PATTERN: a malformed pattern (`ENC\[`) is an error instead of a
  *   literal word. Same window: 1 row.
- * - EQUALS: a word starting with `=` expands to a command's path, so
- *   `echo =====` is "==== not found" and `[ a == b ]` is "= not found". Same
- *   window: 28 rows. Off, it also leaves the `=cmd` vector inert at execution;
- *   bashSecurity/validators/injection.ts still rejects it before that.
+ * - EQUALS: an `=word` naming a command expands to its path, `=ls` to
+ *   `/usr/bin/ls`, where bash passes the word on. Off, the `=cmd` vector is
+ *   inert at execution too; bashSecurity/validators/injection.ts still
+ *   rejects it before that.
  */
 const ZSH_OPTIONS_OFF = ['EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS']
 const ZSH_SETOPT_OFF = `setopt ${ZSH_OPTIONS_OFF.map(option => `NO_${option}`).join(' ')}`
