@@ -40,8 +40,15 @@ const SIGTERM_EXIT = 143
 const NOT_A_REPO_RE = /^fatal: not a git repository/m
 const NO_COMMITS_RE = /does not have any commits yet/
 const UNKNOWN_SUBCOMMAND_RE = /^git: '(.+?)' is not a git command/m
-const UNKNOWN_REVISION_RE = /unknown revision or path not in the working tree/
-const AMBIGUOUS_ARG_RE = /ambiguous argument '([^']*)'/
+/** Both wordings: "bad revision" is the one git uses once a `--` follows. */
+const UNKNOWN_REVISION_RE = /unknown revision or path not in the working tree|^fatal: bad revision '/m
+/** The argument git read as a revision, in either wording. */
+const NAMED_REVISION_RE = /ambiguous argument '([^']*)'|^fatal: bad revision '([^']*)'/m
+const UNKNOWN_REVISION_LINE =
+  'That revision does not exist here. Check the ref with `git log --oneline -5` or `git branch -a`.'
+const NEEDED_SINGLE_REVISION_RE = /^fatal: Needed a single revision$/m
+/** `rev-parse` flags that make it resolve exactly one revision. */
+const ONE_REVISION_FLAG_RE = /^--(?:short(?:=\d+)?|verify)$/
 const VALUED_FLAG_RE = /^(--[\w-]+)=(.*)$/
 const OPTION_RE = /^--?[A-Za-z0-9]/
 const QUOTE_START_RE = /^['"]/
@@ -126,6 +133,8 @@ const NO_UPSTREAM_RE = /^fatal: no upstream configured for branch '([^']+)'/m
 /** What git prints when a query failed rather than found nothing. */
 const GIT_FAILURE_LINE_RE = /^(?:fatal|error):/m
 const CONFIG_GET_FLAG_RE = /^--get(?:-all|-regexp)?$/
+/** `git diff` flags that turn "is the diff empty?" into the exit status. */
+const DIFF_CONDITION_FLAGS: ReadonlySet<string> = new Set(['--quiet', '--exit-code'])
 /** The workflow run a GitHub Actions check URL belongs to. */
 const GH_ACTIONS_RUN_RE = /\/actions\/runs\/(\d+)/
 /** What `gh pr checks` exits with when a check failed — and when it found none. */
@@ -147,13 +156,19 @@ const GLOBAL_FLAGS_WITH_VALUE: ReadonlySet<string> = new Set([
 const WHITESPACE_RE = /\s+/
 
 /**
- * The subcommand a command is really running. Kept local rather than imported
- * from `grammar.ts`: a diagnosis must never depend on the accept/refuse parse
- * succeeding, and this needs to skip `git -C <dir>` which that parse does not.
+ * A command split at the subcommand it is really running: `head` runs through
+ * it (`git -C dir rev-parse`), `args` follow it and stop at a `--`, after
+ * which come paths rather than flags or revisions.
+ *
+ * Kept local rather than imported from `grammar.ts`: a diagnosis must never
+ * depend on the accept/refuse parse succeeding, and this needs to skip
+ * `git -C <dir>` which that parse does not.
  */
-function subcommandOf(command: string): string {
-  const tokens = command.trim().split(WHITESPACE_RE).slice(1)
-  for (let i = 0; i < tokens.length; i++) {
+type Invocation = { head: string[]; sub: string; args: string[] }
+
+function invocationOf(command: string): Invocation {
+  const tokens = command.trim().split(WHITESPACE_RE)
+  for (let i = 1; i < tokens.length; i++) {
     const token = tokens[i]
     if (token === undefined) break
     if (GLOBAL_FLAGS_WITH_VALUE.has(token)) {
@@ -161,9 +176,15 @@ function subcommandOf(command: string): string {
       continue
     }
     if (token.startsWith('-')) continue
-    return token
+    const rest = tokens.slice(i + 1)
+    const paths = rest.indexOf('--')
+    return { head: tokens.slice(0, i + 1), sub: token, args: paths === -1 ? rest : rest.slice(0, paths) }
   }
-  return ''
+  return { head: tokens, sub: '', args: [] }
+}
+
+function subcommandOf(command: string): string {
+  return invocationOf(command).sub
 }
 
 function isGh(command: string): boolean {
@@ -182,10 +203,12 @@ function isGh(command: string): boolean {
  * one and any placeholders after it — `%h - %s`, `%h by %an`. It must carry a
  * placeholder past the flag, so a misspelled branch after a format, or a
  * `--since=2.weeks foo`, keeps the generic line; so does a value that was
- * already quoted.
+ * already quoted. With a `--` after it git says "bad revision '%s'" instead,
+ * and that form got no line at all (2026-12-13..18 census).
  */
 function splitFormatDiagnosis(command: string, output: string): string | null {
-  const named = AMBIGUOUS_ARG_RE.exec(output)?.[1]
+  const match = NAMED_REVISION_RE.exec(output)
+  const named = match?.[1] ?? match?.[2]
   if (named === undefined) return null
   const tokens = command.trim().split(WHITESPACE_RE)
   const at = tokens.indexOf(named)
@@ -212,6 +235,30 @@ function splitFormatDiagnosis(command: string, output: string): string | null {
   if (QUOTE_START_RE.test(value) || (value.includes("'") && value.includes('"'))) return null
   const quoted = value.includes("'") ? `"${value}"` : `'${value}'`
   return `The \`${flag}\` value has an unquoted space: the shell split it, and git read \`${named}\` as a revision. Quote the whole value: \`${flag}=${quoted}\`.`
+}
+
+/**
+ * `git rev-parse --short HEAD origin/main`: `--short` and `--verify` resolve
+ * ONE revision, and handed two git says only "Needed a single revision" — 16
+ * Mac rows in the 2026-12-13..18 census, 5 of them Git errors. One revision
+ * that does not resolve prints the same line, so the revisions are counted
+ * first: one is a missing ref, never told to split. A value-taking flag
+ * (`--default <rev>`) counts as a revision; that costs one wrong line.
+ */
+function oneRevisionDiagnosis(command: string, output: string): string | null {
+  if (!NEEDED_SINGLE_REVISION_RE.test(output)) return null
+  const { head, sub, args } = invocationOf(command)
+  if (sub !== 'rev-parse') return null
+  const flags = args.filter(arg => arg.startsWith('-'))
+  const revisions = args.filter(arg => !arg.startsWith('-'))
+  const single = flags.filter(flag => ONE_REVISION_FLAG_RE.test(flag))
+  if (single.length === 0 || revisions.length === 0) return null
+  if (revisions.length === 1) return UNKNOWN_REVISION_LINE
+  // Each call keeps every flag as written, so `--short=10` keeps its width.
+  const calls = revisions.map(rev => `\`${[...head, ...flags, rev].join(' ')}\``).join(', ')
+  const named = single.map(flag => `\`${flag}\``).join(' and ')
+  const instead = single.some(flag => flag.startsWith('--short')) ? 'print every full hash' : 'resolve them all'
+  return `With ${named}, rev-parse resolves exactly one revision, and this names ${revisions.length}. Send ${calls} as separate list elements, or drop ${named} to ${instead} in one call.`
 }
 
 /** The paths git named as conflicted, capped so a wide conflict stays one line. */
@@ -333,23 +380,47 @@ function noUpstreamAnswer(output: string): string | null {
 }
 
 /**
- * A QUERY whose exit 1 means "found nothing": that is the answer the model
- * asked for, and reporting it as an error made the response chain skip the
- * sibling calls — 3 Git results in the 2026-11-29..12-01 census. A CONDITION
- * (`merge-base --is-ancestor`, `diff --quiet`) is left out on purpose: its
- * exit 1 is the "no" that has to keep stopping the writes queued behind it.
- * Git still exits 1 with a `fatal:`/`error:` line for some real failures,
- * which stay errors.
+ * A git exit 1 that IS the reply. A QUERY's says "found nothing" — or, for
+ * `diff --no-index`, which exits like diff(1), "they differ" — and reporting
+ * it as an error made the response chain skip the sibling calls: 3 Git
+ * results in the 2026-11-29..12-01 census.
+ *
+ * A CONDITION's (`merge-base --is-ancestor`, `diff --quiet`/`--exit-code`) is
+ * its "no", and it used to stay an error so that the "no" kept stopping the
+ * writes queued behind it. `stopsWrites` carries that now, as it does for a
+ * failed `gh pr checks`: the model reads a reply instead of a failure, the
+ * writes behind it still do not run, and Bash reads the same exit through
+ * here (2026-12-13..18 census).
+ *
+ * Git also exits 1 with a `fatal:`/`error:` line for some real failures — an
+ * invalid config key, `diff --no-index` on a missing path — and those stay
+ * errors. So does anything that exits 128: there is no "no" to report.
  */
-function noMatchAnswer(command: string, exitCode: number, output: string): string | null {
+function exitOneAnswer(command: string, exitCode: number, output: string): ReadOnlyAnswer | null {
   if (exitCode !== 1 || isGh(command) || GIT_FAILURE_LINE_RE.test(output)) return null
-  switch (subcommandOf(command)) {
+  const { sub, args } = invocationOf(command)
+  const query = (text: string): ReadOnlyAnswer => ({ text, stopsWrites: false })
+  switch (sub) {
     case 'grep':
-      return 'No matches found.'
+      return query('No matches found.')
     case 'check-ignore':
-      return 'None of the given paths is ignored.'
+      return query('None of the given paths is ignored.')
     case 'config':
-      return command.trim().split(WHITESPACE_RE).some(t => CONFIG_GET_FLAG_RE.test(t)) ? 'The key is not set.' : null
+      return args.some(arg => CONFIG_GET_FLAG_RE.test(arg)) ? query('The key is not set.') : null
+    case 'diff': {
+      // An explicit `--quiet`/`--exit-code` asks the question even beside
+      // `--no-index`, so it decides.
+      const flag = args.find(arg => DIFF_CONDITION_FLAGS.has(arg))
+      if (flag !== undefined) {
+        return { text: `There are differences: \`${flag}\` exits 1 when the diff is not empty.`, stopsWrites: true }
+      }
+      return args.includes('--no-index') ? query('The paths differ: `diff --no-index` exits 1 when they do.') : null
+    }
+    case 'merge-base': {
+      const [ancestor, descendant] = args.filter(arg => !arg.startsWith('-'))
+      if (!args.includes('--is-ancestor') || ancestor === undefined || descendant === undefined) return null
+      return { text: `No: \`${ancestor}\` is not an ancestor of \`${descendant}\`.`, stopsWrites: true }
+    }
     default:
       return null
   }
@@ -391,17 +462,17 @@ function ghChecksAnswer(command: string, exitCode: number, output: string): stri
  *
  * `stopsWrites`: whether a write queued behind it still must not run. No
  * upstream says nothing against a commit, nor does a query that found
- * nothing; a failed or missing check is no green light, and
- * `["gh pr checks 4", "gh pr merge 4"]` stopped at the checks while their
- * exit was an error.
+ * nothing; a failed or missing check is no green light, nor is a condition's
+ * "no", and `["gh pr checks 4", "gh pr merge 4"]` stopped at the checks while
+ * their exit was an error.
  */
 export type ReadOnlyAnswer = { text: string; stopsWrites: boolean }
 
 export function readOnlyAnswer(command: string, exitCode: number, output: string): ReadOnlyAnswer | null {
   const upstream = noUpstreamAnswer(output)
   if (upstream !== null) return { text: upstream, stopsWrites: false }
-  const noMatch = noMatchAnswer(command, exitCode, output)
-  if (noMatch !== null) return { text: noMatch, stopsWrites: false }
+  const exitOne = exitOneAnswer(command, exitCode, output)
+  if (exitOne !== null) return exitOne
   const checks = ghChecksAnswer(command, exitCode, output)
   return checks === null ? null : { text: checks, stopsWrites: true }
 }
@@ -485,11 +556,10 @@ export function diagnose(
     return 'Nothing to commit — no staged changes. Stage the files you meant to include with `git add` first.'
   }
 
+  const oneRevision = oneRevisionDiagnosis(command, output)
+  if (oneRevision !== null) return oneRevision
   if (UNKNOWN_REVISION_RE.test(output)) {
-    return (
-      splitFormatDiagnosis(command, output) ??
-      'That revision does not exist here. Check the ref with `git log --oneline -5` or `git branch -a`.'
-    )
+    return splitFormatDiagnosis(command, output) ?? UNKNOWN_REVISION_LINE
   }
   const pathspec = BAD_PATHSPEC_RE.exec(output)
   if (pathspec) {

@@ -557,18 +557,29 @@ describe('read-only answers', () => {
     }
   })
 
-  test('a condition that is false stays an error: its "no" has to stop the writes behind it', () => {
+  test('a condition that is false is an answer, and its "no" still stops the writes behind it', () => {
+    // Until the 2026-12-13..18 census this stayed an error, the only way its
+    // "no" could stop the writes; `stopsWrites` does that now.
     const repo = repoWithCommits(2)
     writeRepoFile(repo, 'src/app.ts', 'export const version = 99\n')
-    for (const args of [
-      ['merge-base', '--is-ancestor', 'HEAD', 'HEAD~1'],
-      ['diff', '--quiet'],
-      ['diff', '--exit-code', '--stat'],
-    ]) {
-      const { output, code } = fail(repo, args)
+    for (const [args, text] of [
+      [['merge-base', '--is-ancestor', 'HEAD', 'HEAD~1'], 'No: `HEAD` is not an ancestor of `HEAD~1`.'],
+      [['-C', repo, 'merge-base', '--is-ancestor', 'HEAD', 'HEAD~1'], 'No: `HEAD` is not an ancestor of `HEAD~1`.'],
+      [['diff', '--quiet'], 'There are differences: `--quiet` exits 1 when the diff is not empty.'],
+      [['diff', '--exit-code', '--stat'], 'There are differences: `--exit-code` exits 1 when the diff is not empty.'],
+      // Asked explicitly, the condition wins over `--no-index`'s query.
+      [['diff', '--no-index', '--quiet', 'src/app.ts', 'README.md'], 'There are differences: `--quiet` exits 1 when the diff is not empty.'],
+    ] as const) {
+      const { output, code } = fail(repo, [...args])
       expect(code).toBe(1)
-      expect(readOnlyAnswer(`git ${args.join(' ')}`, code, output)).toBeNull()
+      expect(readOnlyAnswer(`git ${args.join(' ')}`, code, output)).toEqual({ text, stopsWrites: true })
     }
+    // A flag after `--` is a path, and a diff with no condition flag is no condition.
+    expect(readOnlyAnswer('git diff HEAD -- --quiet', 1, '')).toBeNull()
+    expect(readOnlyAnswer('git diff a b', 1, '')).toBeNull()
+    expect(readOnlyAnswer('git merge-base A B', 1, '')).toBeNull()
+    expect(readOnlyAnswer('git log --oneline', 1, '')).toBeNull()
+    expect(readOnlyAnswer('git --no-pager', 1, '')).toBeNull()
   })
 
   test('a query that failed, or exited other than 1, is no answer', () => {
@@ -628,6 +639,19 @@ describe('census 12-18: diagnoses the Git tool had no line for', () => {
       const line = diagnosisOf(repoWithCommits(3), ['rev-parse', '--short=10', 'HEAD', 'HEAD~1', 'HEAD~2'])
       expect(line).toContain('`git rev-parse --short=10 HEAD`')
       expect(line).toContain('`git rev-parse --short=10 HEAD~2`')
+    })
+
+    test('each call keeps a `-C` before the subcommand, and `--verify` alone is dropped to resolve them all', () => {
+      const root = repoWithCommits(2)
+      const line = diagnosisOf(root, ['-C', root, 'rev-parse', '--verify', 'HEAD', 'HEAD~1'])
+      expect(line).toContain(`\`git -C ${root} rev-parse --verify HEAD~1\``)
+      expect(line).toContain('drop `--verify` to resolve them all in one call')
+    })
+
+    test('one revision is a missing ref, and none is no diagnosis', () => {
+      expect(diagnosisOf(repoWithCommits(2), ['rev-parse', '--short', 'nosuchref'])).toContain('revision does not exist')
+      expect(diagnose('git rev-parse --verify', 128, 'fatal: Needed a single revision\n')).toBeNull()
+      expect(diagnose('git show --verify A B', 128, 'fatal: Needed a single revision\n')).toBeNull()
     })
   })
 

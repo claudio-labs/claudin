@@ -774,12 +774,22 @@ function interactiveRefusal(
     case 'add':
     case 'checkout':
     case 'restore':
-    case 'stash':
     case 'clean':
       if (patchy) {
         return `\`git ${sub}\` in patch/interactive mode reads from a terminal this tool does not have, and would hang until the timeout. Select the paths or hunks explicitly instead.`
       }
       break
+    case 'stash': {
+      // Only a push picks hunks off a terminal — `git stash -p` is an implicit
+      // one. `stash show -p` / `list -p` print a diff and were refused as
+      // interactive (2026-12-13..18 census).
+      const implicit = rest[0] === undefined || rest[0].startsWith('-')
+      const verb = implicit ? 'push' : rest[0]
+      if (patchy && (verb === 'push' || verb === 'save')) {
+        return `\`git stash${implicit ? '' : ` ${verb}`}\` in patch/interactive mode reads from a terminal this tool does not have, and would hang until the timeout. Name the paths to stash instead (\`git stash push -- <path>\`).`
+      }
+      break
+    }
     case 'rebase':
       if (hasAnyFlag(rest, ['--interactive']) || hasShortFlag(rest, 'i')) {
         return '`git rebase -i` opens an editor, and the editor here is pinned to `true` — the todo list would be accepted unedited, silently rebasing nothing. Use the non-interactive form (`--onto`, `--exec`) or do it outside the agent.'
