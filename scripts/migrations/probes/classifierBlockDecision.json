@@ -9,13 +9,13 @@
     {
       "name": "a fallback is denied like a real block",
       "comment": "decideClassifierBlock and the denial state it rests on. Its return type is the other guard: tsc, not this runner, catches a widening to allow.",
-      "find": "  if (fallback) {",
-      "replace": "  if (false) {"
+      "find": "  } else if (fallback) {",
+      "replace": "  } else if (false) {"
     },
     {
       "name": "an interactive fallback is treated as headless",
-      "find": "    if (!appState.toolPermissionContext.shouldAvoidPermissionPrompts) {",
-      "replace": "    if (false) {"
+      "find": "    if (interactive) {\n      logForDebugging(",
+      "replace": "    if (false) {\n      logForDebugging("
     },
     {
       "name": "headless keeps going after a permanent classifier failure",
@@ -29,8 +29,8 @@
     },
     {
       "name": "a block is not counted",
-      "find": "  const newDenialState = recordDenial(denialState)",
-      "replace": "  const newDenialState = denialState"
+      "find": "  const newDenialState = recordDenial(recordClassifierAnswer(denialState))",
+      "replace": "  const newDenialState = recordClassifierAnswer(denialState)"
     },
     {
       "name": "the block that reaches a limit is a plain denial",

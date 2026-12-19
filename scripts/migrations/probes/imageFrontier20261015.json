@@ -93,8 +93,8 @@
     {
       "name": "mutation kind: a block that appears or disappears is named",
       "source": "src/providers/cache/promptCacheBreakDetection.ts",
-      "find": "    return restMatches ? `${block.type ?? 'unknown'} block ${added ? 'added' : 'removed'}` : null\n",
-      "replace": "    return null\n"
+      "find": "    if (restMatches) return `${block.type ?? 'unknown'} block ${added ? 'added' : 'removed'}`\n",
+      "replace": "    if (restMatches) return null\n"
     },
     {
       "name": "clip-state: a resumed set is restored",
