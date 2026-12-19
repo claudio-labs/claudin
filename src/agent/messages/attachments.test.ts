@@ -282,4 +282,24 @@ describe('normalizeAttachmentForAPI — a file restored after a compaction', () 
       expect(out[1]!.isMeta).toBe(true)
     }
   })
+
+  test('an outline — what the restore read gets for a large file — renders the Read call and the outline', () => {
+    // createPostCompactFileAttachments reads each file with no view, so a file
+    // over the auto-outline trigger comes back as its outline. Rendered as
+    // nothing, it vanished: 3 of the 5 files a Mac compaction restored (12-18).
+    const out = normalizeAttachmentForAPI({
+      type: 'file',
+      filename: FILE,
+      displayPath: 'src/quote.ts',
+      content: {
+        type: 'outline',
+        file: { filePath: FILE, content: '  1-40    export function quote()', totalLines: 900, symbolCount: 12, autoPivot: true },
+      },
+    } as any)
+    expect(out).toHaveLength(2)
+    const [call, result] = texts(out)
+    expect(call).toContain(READ_CALL)
+    expect(result).toContain('Result of calling the Read tool:\n')
+    expect(result).toContain('export function quote()')
+  })
 })

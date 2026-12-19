@@ -207,6 +207,27 @@ describe('useMessageActionsController — the rewind behind a restore', () => {
     expect([...getClippedIds()]).toEqual([])
   })
 
+  test('keeps the clipped ids of the results it keeps: they went out as stubs and stay stubs', async () => {
+    // Esc right after a submit: the auto-restore cuts only the prompt. A wiped
+    // set sent every stub of the session back in full (Mac 71b4a902, 12-16:
+    // 282 stubs, 376,950 tokens re-written).
+    const { messages, prompt3 } = conversation()
+    addClippedIds(['r1', 'r2'])
+    const h = makeHarness(messages)
+    await mount(h)
+    restore(h, prompt3)
+    expect([...getClippedIds()].sort()).toEqual(['r1', 'r2'])
+  })
+
+  test('a deeper rewind keeps the ids before the cut and drops those after it', async () => {
+    const { messages, prompt2 } = conversation()
+    addClippedIds(['r1', 'r2'])
+    const h = makeHarness(messages)
+    await mount(h)
+    restore(h, prompt2)
+    expect([...getClippedIds()]).toEqual(['r1'])
+  })
+
   test('a bash prompt goes back into bash mode', async () => {
     const bash = createUserMessage({ content: '<bash-input>ls -la</bash-input>' })
     const h = makeHarness([createUserMessage({ content: 'hi' }), bash])

@@ -411,6 +411,12 @@ describe('useOnSubmit — a local-jsx command while a turn runs', () => {
     captured.onDone!('noted', { metaMessages: ['for the model only'] })
     expect(h.toolJSX[1]).toEqual({ jsx: null, shouldHidePromptInput: false, clearLocalJSX: true })
     expect(h.notifications).toEqual([{ key: 'immediate-btw', text: 'noted', priority: 'immediate' } as never])
+    expect(callsOf(h, 'setInputValue').at(-1)).toEqual(['stashed draft'])
+    // The turn is still running: appended now, the lines would sit between
+    // messages its requests already sent, and the next turn would re-write
+    // the prompt cache from there. They wait for the turn to end.
+    expect(h.messages).toEqual([])
+    h.guard.cancelReservation()
     // Inline: the command and its output are in the transcript, plus the meta message.
     expect(h.messages).toHaveLength(3)
     const texts = h.messages.map(m => JSON.stringify((m as { message?: unknown }).message ?? m))
@@ -420,6 +426,44 @@ describe('useOnSubmit — a local-jsx command while a turn runs', () => {
     expect((h.messages[2] as { isMeta?: boolean }).isMeta).toBe(true)
     expect(callsOf(h, 'setInputValue').at(-1)).toEqual(['stashed draft'])
     expect(callsOf(h, 'setStashedPrompt')).toEqual([[undefined]])
+  })
+
+  test('a command that finishes after the turn ended appends its lines at once, in the order they came', async () => {
+    const captured: CommandCapture = {}
+    const h = makeHarness({ commands: [jsxCommand('btw', captured, { immediate: true })] }, '/btw')
+    h.guard.reserve()
+    const onSubmit = await mountOnSubmit(h)
+    await onSubmit('/btw', h.helpers)
+    await waitUntil(() => h.toolJSX.length === 1, 'the dialog')
+    h.guard.cancelReservation()
+    captured.onDone!('first')
+    captured.onDone!('second', { metaMessages: ['for the model only'] })
+    const texts = h.messages.map(m => JSON.stringify((m as { message?: unknown }).message ?? m))
+    expect(texts).toHaveLength(5)
+    expect(texts[1]).toContain('first')
+    expect(texts[3]).toContain('second')
+  })
+
+  test('lines held for a running turn keep their order, and land once, when it ends', async () => {
+    const captured: CommandCapture = {}
+    const h = makeHarness({ commands: [jsxCommand('btw', captured, { immediate: true })] }, '/btw')
+    h.guard.reserve()
+    const onSubmit = await mountOnSubmit(h)
+    await onSubmit('/btw', h.helpers)
+    await waitUntil(() => h.toolJSX.length === 1, 'the dialog')
+    captured.onDone!('first')
+    captured.onDone!('second')
+    // dispatching → running is not the end of the turn.
+    h.guard.tryStart()
+    expect(h.messages).toEqual([])
+    h.guard.forceEnd()
+    const texts = h.messages.map(m => JSON.stringify((m as { message?: unknown }).message ?? m))
+    expect(texts).toHaveLength(4)
+    expect(texts[1]).toContain('first')
+    expect(texts[3]).toContain('second')
+    h.guard.reserve()
+    h.guard.cancelReservation()
+    expect(h.messages).toHaveLength(4)
   })
 
   test('in fullscreen the result is a notification only, and a skipped display adds nothing', async () => {

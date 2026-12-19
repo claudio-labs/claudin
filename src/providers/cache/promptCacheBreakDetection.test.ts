@@ -426,6 +426,107 @@ describe('recordRenderedMessages', () => {
   })
 })
 
+// Esc right after a submit: the request goes out, is aborted, and no response
+// is ever checked. The server still holds the prefix of the last request it
+// answered, so that is what the next one must be compared with — in Mac
+// 71b4a902 (12-16) the line named the edited prompt (655/656) while the
+// prefix had changed at 564.
+describe('a request aborted before its response', () => {
+  beforeEach(() => {
+    resetPromptCacheBreakDetection()
+    resetSessionCacheStats()
+    resetCurrentTurn()
+  })
+
+  const R1 = [user('ask'), toolResult('t1', 'full result'), assistant('done')]
+  // R1 with message 1 rewritten, plus the new prompt.
+  const R2 = [R1[0]!, toolResult('t1', '[clipped]'), R1[2]!, user('next')]
+
+  async function answered(messages: BetaMessageParam[]): Promise<void> {
+    prime()
+    recordRenderedMessages(SOURCE, undefined, messages)
+    await checkResponseForCacheBreak(SOURCE, 205_000, 0, [])
+  }
+
+  function aborted(messages: BetaMessageParam[]): void {
+    prime()
+    recordRenderedMessages(SOURCE, undefined, messages)
+  }
+
+  test('CONTROL: answered, the change is named on the request that made it', async () => {
+    await answered(R1)
+    prime()
+    recordRenderedMessages(SOURCE, undefined, R2)
+    await checkResponseForCacheBreak(SOURCE, 25_853, 182_825, [])
+    expect(getCurrentTurnCacheBreaks()).toEqual([expect.stringContaining('messages mutated at 1/3 (user: tool_result')])
+  })
+
+  test('the next request, a pure append to the aborted one, still names the message the aborted one changed', async () => {
+    await answered(R1)
+    aborted(R2)
+    prime()
+    recordRenderedMessages(SOURCE, undefined, [...R2, assistant('partial'), user('again')])
+    expect(_getPendingMessageMutationForTesting(SOURCE)).toMatchObject({ index: 1, total: 3, role: 'user' })
+    await checkResponseForCacheBreak(SOURCE, 25_853, 182_825, [])
+    expect(getCurrentTurnCacheBreaks()).toEqual([expect.stringContaining('messages mutated at 1/3 (user: tool_result')])
+  })
+
+  test('a later edit in the next request does not hide the earlier change', async () => {
+    await answered(R1)
+    aborted(R2)
+    prime()
+    // After an Esc the interrupted prompt is merged with the marker and the next prompt.
+    recordRenderedMessages(SOURCE, undefined, [R2[0]!, R2[1]!, R2[2]!, user('next\n[Request interrupted by user]\nagain')])
+    await checkResponseForCacheBreak(SOURCE, 25_853, 182_825, [])
+    expect(getCurrentTurnCacheBreaks()).toEqual([expect.stringContaining('messages mutated at 1/3 (user: tool_result')])
+  })
+
+  test('an aborted request that changed nothing leaves the next one clean', async () => {
+    await answered(R1)
+    aborted([...R1, user('next')])
+    prime()
+    recordRenderedMessages(SOURCE, undefined, [...R1, user('next'), assistant('partial'), user('again')])
+    expect(_getPendingMessageMutationForTesting(SOURCE)).toBeNull()
+  })
+})
+
+describe('the kind a mutation is named with', () => {
+  beforeEach(() => {
+    resetPromptCacheBreakDetection()
+    resetSessionCacheStats()
+  })
+
+  function kindOf(before: BetaMessageParam, after: BetaMessageParam): string | null | undefined {
+    prime()
+    recordRenderedMessages(SOURCE, undefined, [user('ask'), before])
+    recordRenderedMessages(SOURCE, undefined, [user('ask'), after, user('next')])
+    return _getPendingMessageMutationForTesting(SOURCE)?.kind
+  }
+
+  test('two reminders gone from beside a stubbed result: the block counts', () => {
+    // Mac 71b4a902 (12-16, 437,222 tokens): [tool_result, text, text] → [tool_result].
+    const stub = buildClipStub('mcp__slack__read_channel', 6200)
+    const before: BetaMessageParam = {
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: 't1', content: stub },
+        { type: 'text', text: '<system-reminder>bg1 is still running</system-reminder>' },
+        { type: 'text', text: '<system-reminder>bg2 is still running</system-reminder>' },
+      ],
+    }
+    expect(kindOf(before, toolResult('t1', stub))).toBe('3 blocks → 1 block')
+  })
+
+  test('the same blocks, one of them rewritten: its type', () => {
+    // 64b47fe7 (12-13): the date line in message 0.
+    expect(kindOf(user("Today's date is 2026-12-12."), user("Today's date is 2026-12-13."))).toBe('text block changed')
+  })
+
+  test('the named shapes keep their names', () => {
+    expect(kindOf(toolResult('t1', 'full result'), toolResult('t1', buildClipStub('Read', 900)))).toBe('full→stub')
+  })
+})
+
 describe('thinking the server dropped', () => {
   beforeEach(() => {
     resetPromptCacheBreakDetection()
