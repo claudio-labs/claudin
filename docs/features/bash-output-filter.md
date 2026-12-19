@@ -50,7 +50,7 @@ On failure (any `error` / `conflict` / `could not find` line), the full output i
 
 ### `pytest`
 
-Strips warnings summary, deprecation notices, and `PytestUnraisableExceptionWarning` blocks. Caps at 100 lines. Collapses on a clean `N passed` result.
+Strips warnings summary, deprecation notices, and `PytestUnraisableExceptionWarning` blocks. Caps at 100 lines. Collapses on a clean `N passed` result, keeping that count under the sentinel.
 
 **Before**
 ```
@@ -68,6 +68,7 @@ PASSED tests/test_api.py::test_create_user
 **After**
 ```
 ✓ pytest: all tests passed
+3 passed in 0.84s
 ```
 
 On failure (`FAILED` / `ERROR` present), full output is preserved including tracebacks.
@@ -76,7 +77,7 @@ On failure (`FAILED` / `ERROR` present), full output is preserved including trac
 
 ### `rspec`
 
-Strips `Randomized with seed N` footer. Collapses on `N examples, 0 failures`.
+Strips `Randomized with seed N` footer. Collapses on `N examples, 0 failures`, keeping that line under the sentinel.
 
 **Before**
 ```
@@ -90,7 +91,7 @@ Randomized with seed 54321
 
 **After**
 ```
-Finished in 0.21394 seconds (files took 1.22 seconds to load)
+✓ rspec: all tests passed
 7 examples, 0 failures
 ```
 
@@ -98,7 +99,7 @@ Finished in 0.21394 seconds (files took 1.22 seconds to load)
 
 ### `go test -v`
 
-Strips `=== RUN`, `=== PAUSE`, `=== CONT`, `--- PASS:`, and bare `PASS` lines. Collapses on `ok <pkg> <time>`.
+Strips `=== RUN`, `=== PAUSE`, `=== CONT`, `--- PASS:`, and bare `PASS` lines. Collapses on `ok <pkg> <time>`, keeping that line under the sentinel (the first package's, on `./...`).
 
 **Before**
 ```
@@ -117,13 +118,14 @@ ok  	github.com/myorg/myapp	0.015s
 **After**
 ```
 ✓ go test: all tests passed
+ok  	github.com/myorg/myapp	0.015s
 ```
 
 ---
 
 ### `jest`
 
-Strips `RUNS ...` carousel lines and indented `✓ test name (Nms)` per-test lines. Collapses on `Tests: N passed, N total`.
+Strips `RUNS ...` carousel lines and indented `✓ test name (Nms)` per-test lines. Collapses on `Tests: N passed, N total`, keeping the count under the sentinel.
 
 **Before**
 ```
@@ -146,13 +148,14 @@ Time:        1.234s
 **After**
 ```
 ✓ jest: all tests passed
+5 passed, 5 total
 ```
 
 ---
 
 ### `vitest`
 
-Strips the `RUN v...` banner and indented `✓ describe > it Nms` per-test lines. Collapses on `Tests N passed (N)`.
+Strips the `RUN v...` banner and indented `✓ describe > it Nms` per-test lines. Collapses on `Tests N passed (N)`, keeping the count under the sentinel.
 
 **Before**
 ```
@@ -172,13 +175,14 @@ Strips the `RUN v...` banner and indented `✓ describe > it Nms` per-test lines
 **After**
 ```
 ✓ vitest: all tests passed
+3 passed (3)
 ```
 
 ---
 
 ### `bun test`
 
-Strips the `bun test v...` banner and per-test `✓ name [Nms]` lines. Collapses on `N pass` with `0 fail`.
+Strips the `bun test v...` banner and per-test `✓ name [Nms]` lines. Collapses on `N pass` with `0 fail`, keeping the count under the sentinel.
 
 **Before**
 ```
@@ -197,13 +201,14 @@ Ran 3 tests across 1 files. [48.00ms]
 **After**
 ```
 ✓ bun test: all tests passed
+3 pass
 ```
 
 ---
 
 ### `mocha`
 
-Strips indented `✓ name (Nms)` per-test lines. Collapses on `N passing (Xms)`.
+Strips indented `✓ name (Nms)` per-test lines. Collapses on `N passing (Xms)`, keeping the count under the sentinel.
 
 **Before**
 ```
@@ -223,13 +228,14 @@ Strips indented `✓ name (Nms)` per-test lines. Collapses on `N passing (Xms)`.
 **After**
 ```
 ✓ mocha: all tests passed
+5 passing (51ms)
 ```
 
 ---
 
 ### `playwright test`
 
-Strips indented `✓  N [project] › file.spec.ts:L:C › title (Ns)` per-test lines. Collapses on `N passed (Xm Ys)`.
+Strips indented `✓  N [project] › file.spec.ts:L:C › title (Ns)` per-test lines. Collapses on `N passed (Xm Ys)`, keeping the count under the sentinel.
 
 **Before**
 ```
@@ -246,6 +252,7 @@ Running 4 tests using 2 workers
 **After**
 ```
 ✓ playwright: all tests passed
+4 passed (6s)
 ```
 
 ---

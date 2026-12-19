@@ -3,6 +3,9 @@
 // All five share the same shape as pytest/rspec/go-test (filters/tests.ts):
 // strip per-test progress lines (P), collapse on success (M). An `unless`
 // guard keeps real failures intact so the agent still sees stack traces.
+// Each sentinel names a `summary` group, the runner's own count, which the
+// collapse keeps under its message (pipeline.ts) so a green run still says how
+// many tests ran.
 //
 // Regex are declared at module level — see .claudin/rules/typescript-patterns.md #3.
 
@@ -18,7 +21,7 @@ const JEST_STRIP_RUNS = /^\s*RUNS\s/
 // Individual indented `✓ test name (Nms)` lines under each describe block.
 const JEST_STRIP_TEST_OK = /^\s+✓\s/
 // Two-alternation form avoids REDOS_PATTERNS #5 (nested optional with quantifier).
-const JEST_OK = /^Tests:\s+\d+\s+passed,\s+\d+\s+total\s*$/m
+const JEST_OK = /^Tests:\s+(?<summary>\d+\s+passed,\s+\d+\s+total)\s*$/m
 const JEST_HAS_PROBLEM = /\b(?:failed|FAIL\b|errors?\s+\d|Test Suites:\s+\d+\s+failed)/
 
 export const jest: FilterSpec = {
@@ -45,7 +48,7 @@ const VITEST_STRIP_TEST_OK = /^\s+✓\s/
 // Header banner.
 const VITEST_STRIP_RUN = /^\s*RUN\s+v\d/
 // Clean-run sentinels: prefer the explicit "Tests" line which carries the count.
-const VITEST_OK = /^\s*Tests\s+\d+\s+passed\s+\(\d+\)\s*$/m
+const VITEST_OK = /^\s*Tests\s+(?<summary>\d+\s+passed\s+\(\d+\))\s*$/m
 const VITEST_HAS_PROBLEM = /\b(?:failed|FAIL\b|error)\b/i
 
 export const vitest: FilterSpec = {
@@ -73,7 +76,7 @@ const BUN_TEST_STRIP_TEST_OK = /^✓\s/
 const BUN_TEST_STRIP_BANNER = /^bun\s+test\s+v[\d.]+/
 // Clean-run sentinel: "N pass\n 0 fail" pair.
 // Two-alternation form avoids REDOS_PATTERNS #5.
-const BUN_TEST_OK = /^\s*\d+\s+pass\s*$/m
+const BUN_TEST_OK = /^\s*(?<summary>\d+\s+pass)\s*$/m
 const BUN_TEST_HAS_PROBLEM = /^\s*[1-9]\d*\s+fail\s*$|\bFAIL\b|\bpanic\b|\berror\b/m
 
 export const bunTest: FilterSpec = {
@@ -98,7 +101,7 @@ const MOCHA_PASSTHROUGH = /(?:^|\s)(?:--reporter=(?:json|tap|xunit)|--watch\b|--
 // Indented `✓ name (Nms)` lines (mocha 2-space-indent default reporter).
 const MOCHA_STRIP_TEST_OK = /^\s+✓\s/
 // Two-alternation form avoids REDOS_PATTERNS #5.
-const MOCHA_OK = /^\s*\d+\s+passing\s+\([\dms.\s]+\)\s*$/m
+const MOCHA_OK = /^\s*(?<summary>\d+\s+passing\s+\([\dms.\s]+\))\s*$/m
 const MOCHA_HAS_PROBLEM = /\b(?:failing|pending|error)\b/i
 
 export const mocha: FilterSpec = {
@@ -124,7 +127,7 @@ const PLAYWRIGHT_PASSTHROUGH =
   /(?:^|\s)(?:--ui\b|--debug\b|--reporter=(?:json|junit|line|null))/
 // Indented `✓  N [project] › file.spec.ts:L:C › title (Ns)` lines — one per test.
 const PLAYWRIGHT_STRIP_TEST_OK = /^\s+✓\s/
-const PLAYWRIGHT_OK = /^\s*\d+\s+passed\s+\([\dhms.\s]+\)\s*$/m
+const PLAYWRIGHT_OK = /^\s*(?<summary>\d+\s+passed\s+\([\dhms.\s]+\))\s*$/m
 const PLAYWRIGHT_HAS_PROBLEM = /\b(?:failed|flaky|timed\s+out|interrupted|did\s+not\s+run)\b/i
 
 export const playwright: FilterSpec = {

@@ -783,17 +783,23 @@ export function applyPipeline(
     if (text.length !== before) applied.push("stripAnsi");
   }
 
-  // 2. matchOutput — short-circuit (atomic commands only, see doc comment)
+  // 2. matchOutput — short-circuit (atomic commands only, see doc comment).
+  // A rule whose pattern names a `summary` group keeps that span on a line
+  // under its message: a test runner's green collapse still says how many ran
+  // ("28 pass", "3 passed in 0.01s"), the count RunTests used to report. A rule
+  // without the group collapses to its message alone.
   if (filter.matchOutput && allowShortCircuit) {
     for (const rule of filter.matchOutput) {
-      if (rule.pattern.test(text)) {
+      const match = rule.pattern.exec(text);
+      if (match) {
         let skip = false;
         if (rule.unless?.test(text)) skip = true;
         if (!skip) {
           debug("matchOutput short-circuit", rule.message);
           shortCircuited = true;
           applied.push(`matchOutput:${rule.message}`);
-          text = rule.message;
+          const summary = match.groups?.summary;
+          text = summary ? `${rule.message}\n${summary}` : rule.message;
           break;
         }
       }
@@ -959,8 +965,8 @@ export function applyPipeline(
     }
 
     // 11b. The stripped reducer's own cap, applied to whatever survived above.
-    // A short-circuited body never reaches here, and it is a one-line sentinel
-    // anyway, so the cap could not bite it.
+    // A short-circuited body never reaches here, and it is two lines at most
+    // (the sentinel and a runner's summary), so the cap could barely bite it.
     if (capLines !== null) {
       // `tail -N` counts newline-terminated lines, so the empty element a
       // trailing newline leaves behind is not one of them — counting it cost a

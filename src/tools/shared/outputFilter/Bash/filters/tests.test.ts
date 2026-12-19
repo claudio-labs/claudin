@@ -32,8 +32,10 @@ describe("phase 6.1.2 — pytest", () => {
 });
 
 describe("phase 6.1.2 — rspec", () => {
-  test("ROI: rspec sample reduces ≥ 68%", () => {
-    assertReduction("rspec", "rspec", "rspec", 68);
+  // Was 68% while the collapse dropped the summary. Since census 12-18 (plan
+  // §8a) it keeps "2 examples, 0 failures", 23 bytes of a 93-byte sample.
+  test("ROI: rspec sample reduces ≥ 48%", () => {
+    assertReduction("rspec", "rspec", "rspec", 48);
   });
 
   test("safety: matchOutput does NOT fire when summary reports failures", () => {
@@ -56,8 +58,10 @@ describe("phase 6.1.2 — rspec", () => {
 });
 
 describe("phase 6.1.2 — goTest", () => {
-  test("ROI: go-test sample reduces ≥ 77%", () => {
-    assertReduction("go-test", "go test ./...", "go-test", 77);
+  // Was 77% while the collapse dropped the summary. Since census 12-18 (plan
+  // §8a) it keeps the `ok <pkg> <time>` line, 26 bytes of a 167-byte sample.
+  test("ROI: go-test sample reduces ≥ 68%", () => {
+    assertReduction("go-test", "go test ./...", "go-test", 68);
   });
 
   test("safety: matchOutput does NOT fire on FAIL / panic", () => {
