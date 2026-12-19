@@ -5,6 +5,7 @@ import {
   stubToolResultForDisplay,
   type AnyMessage,
 } from 'src/agent/compact/stableStubState.js'
+import { type AnyContentBlock, getInner } from 'src/agent/compact/stableStubState/types.js'
 import { isCompactBoundaryMessage } from 'src/agent/messages/messages.js'
 import { isEphemeralToolProgress } from 'src/sessions/sessionStorage.js'
 import type { Message } from 'src/shared/types/message.js'
@@ -79,5 +80,38 @@ export function settleTurnMessages(
   const before = messages as AnyMessage[]
   const aged = pruneOldToolResults(before, profile.keepTurns, profile.stubKeepHeadChars)
   const after = applyStableStubs(aged)
-  return after === before ? messages : (after as Message[])
+  return after === before ? messages : (keepArrayResults(before, after) as Message[])
+}
+
+/**
+ * A stub written over an ARRAY result goes back as an array of one text
+ * block. normalizeMessagesForAPI folds the text after a tool_result into it
+ * only when its content is a string, and the wire stubs after that fold: the
+ * turn that clipped an array result (an MCP result is one) sent its reminders
+ * as blocks beside the stub. Settled as a string, the next turn folded them
+ * into it and the stub recorded for the id replaced them — a message 55 back
+ * re-written, 437,222 tokens (Mac 71b4a902, 2026-12-16). Both rewriters keep
+ * the message and block order, so the two arrays line up by index.
+ */
+function keepArrayResults(before: AnyMessage[], after: AnyMessage[]): AnyMessage[] {
+  return after.map((message, i) => {
+    const original = before[i]
+    if (!original || message === original) return message
+    const was = getInner(original).content
+    const now = getInner(message).content
+    if (!Array.isArray(was) || !Array.isArray(now)) return message
+    let reshaped = false
+    const content = (now as AnyContentBlock[]).map((block, j) => {
+      const prev = (was as AnyContentBlock[])[j]
+      if (block?.type !== 'tool_result' || prev?.type !== 'tool_result') return block
+      const text = (block as { content?: unknown }).content
+      if (typeof text !== 'string' || !Array.isArray((prev as { content?: unknown }).content)) return block
+      reshaped = true
+      return { ...block, content: [{ type: 'text', text }] }
+    })
+    if (!reshaped) return message
+    return message.message
+      ? { ...message, message: { ...message.message, content } }
+      : { ...message, content }
+  })
 }
