@@ -1,6 +1,6 @@
 ---
 name: clip-frontier-stalls-on-image-blocks
-description: "Fixed 2026-10-15: media blocks held the cache marker back; the \"mutated at 14\" shape fixed 2026-12-19 (settle as array)"
+description: "Fixed 10-15: media blocks held the cache marker back; 12-19: \"mutated at 14\" settles as an array"
 type: project
 verified: 2026-12-19
 paths:

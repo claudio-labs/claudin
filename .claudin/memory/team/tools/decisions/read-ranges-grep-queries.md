@@ -13,16 +13,21 @@ paths:
 **Decision:** two schema additions, on by default (branch `perf/census-12-18-cache-context-tools`):
 - **Read:** a `file_paths` entry may end in its own range — `/repo/a.ts:120-180`, or `:120` from
   that line on — and a file may be named again for another range. offset, limit and symbol apply
-  to the entries without one. Only the parameter text changes; the type stays `string[]`.
-  Killswitch `CLAUDIN_READ_RANGES=0` (off under the parked `CLAUDIN_READ_GLOBS`).
-- **Grep:** `queries`, 2-10 `{pattern, path?, glob?}`; every other parameter applies to each, and
-  each comes back under its own header. `pattern` became optional, validateInput says "pattern or
-  queries". Killswitch `CLAUDIN_GREP_QUERIES=0` restores the one-pattern schema byte for byte.
+  to the entries without one. An entry whose literal path exists is that file, never a range. Only
+  the parameter text changes; the type stays `string[]`. Killswitch `CLAUDIN_READ_RANGES=0` (off
+  under the parked `CLAUDIN_READ_GLOBS`).
+- **Grep:** `queries`, 2-20 `{pattern, path?, glob?}` sharing the 20,000 chars one Grep returns;
+  the queries past it come back named, to run in another call. Every other parameter applies to
+  each, each comes back under its own header, and each is its own hook unit: a hook may change one
+  query's pattern, path or glob, and a change one search of several cannot carry is refused.
+  `pattern` became optional, validateInput says "pattern or queries". Killswitch
+  `CLAUDIN_GREP_QUERIES=0` restores the one-pattern schema byte for byte (pinned against main's).
 
 **Why:** the 12-13..18 census: 51% | 54% of Bash greps joined two or more, and 511 | 367 were
 several (pattern, path) pairs one Grep could not take; 163 | 83 Bash reads took per-file ranges a
 batch with one offset/limit could not, and 389 | 389 Reads ran as parallel groups. The user chose
-both over "no new schema" knowing the trade (2026-12-19).
+both over "no new schema" knowing the trade (2026-12-19). The cap went from 8 to 20 when the user
+asked why not more: the shared budget, not the count, is what bounds the result.
 
 **What changes for a teammate:**
 - Moving those calls from Bash is 1:1 in calls, not fewer requests: the gain is leaving Bash's cap

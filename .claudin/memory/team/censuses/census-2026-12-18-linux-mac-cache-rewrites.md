@@ -69,8 +69,9 @@ projects/>`: all five census scripts follow it.
 **Census script gaps found (fixed 12-19):** `bashJob` exempted `/tmp/` only, so macOS scratch
 writes counted as edits; `SLEEP_OR_CAPTURE_RE` counted `for … sleep 5` retry wrappers as polling;
 "read right after editing" matched raw path strings and missed relative Patch paths. Re-run on the
-fixed scripts: Mac edit share 15.5% → 9.2%, Mac wait turns 186 → 43; read-after-edit was the LINUX
-figure, 118 → 247 (Mac 191 → 193). The 15% / 179 / 119 above were counted by the old scripts.
+fixed scripts: Mac edit share 15.5% → 9.2%, Mac wait turns 186 → 73 (43 until a retry loop that
+breaks on a probe, `until curl -sf …; do sleep`, counted as a wait again); read-after-edit was the
+LINUX figure, 118 → 247 (Mac 191 → 193). The 15% / 179 / 119 above were counted by the old scripts.
 
 **Acted on (2026-12-19, branch `perf/census-12-18-cache-context-tools`):** causes 1-5 fixed with a
 red test each (A1 lines held to turn end; A2 prompt re-rendered after a mid-turn compaction; A3 a

@@ -11,10 +11,11 @@ paths:
 
 **Decision:** a vanilla whole-file Read pivots to the outline at
 `clamp(10_000, freeTokens × 0.75% × 4, 20_000)` chars, and the line trigger goes with it
-(chars / 40: 250 to 500 lines). `freeTokens` is the window of the main loop model less
-`tokenCountWithEstimation(messages)` — the count autocompact reads. No count (a context with no
-messages) or a nearly full window keeps the 10k floor; `CLAUDIN_AUTO_OUTLINE_DYNAMIC=0` keeps it
-everywhere.
+(chars / 40: 250 to 500 lines). `freeTokens` is the window autocompact works in
+(`getEffectiveContextWindowSize`: the main loop model's, capped by `CLAUDIN_AUTO_COMPACT_WINDOW`
+or /autocompact, less the summary's reserve) less `tokenCountWithEstimation(messages)`, the count
+autocompact reads. No count (a context with no messages) or a nearly full window keeps the 10k
+floor; `CLAUDIN_AUTO_OUTLINE_DYNAMIC=0` keeps it everywhere.
 
 **Why:** the user asked for the trigger to follow the free window instead of a fixed raise
 (2026-12-19). In the 12-13..18 census auto outlines fired with ~90% of a 1M window free (p50
