@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto'
 import { spyOn } from 'bun:test'
 import { z } from 'zod/v4'
 import { getCacheProfile } from 'src/agent/cache/cacheProfile.js'
+import type { PromptInputs as RenderedPromptInputs } from 'src/agent/promptInputs.js'
 import { createUserMessage } from 'src/agent/messages/messages.js'
 import { query } from 'src/agent/query.js'
 import type { QueryDeps } from 'src/agent/query/deps.js'
@@ -246,12 +247,8 @@ function renderUserContextOnWire(): () => void {
 // The session
 // ---------------------------------------------------------------------------
 
-/** What the caller renders for a turn: useOnQuery's getSystemPrompt, getUserContext and getSystemContext. */
-export type PromptInputs = {
-  systemPrompt: readonly string[]
-  userContext: { [k: string]: string }
-  systemContext: { [k: string]: string }
-}
+/** What the caller renders for a turn (promptInputs.ts), its system prompt as plain strings. */
+export type PromptInputs = Omit<RenderedPromptInputs, 'systemPrompt'> & { systemPrompt: readonly string[] }
 
 const DEFAULT_PROMPT_INPUTS: PromptInputs = {
   systemPrompt: ['You are a test agent.'],

@@ -148,9 +148,17 @@ describe('useOnQuery — a turn handed to a background task', () => {
 describe('useOnQuery — the loop can render the turn\'s prompt again', () => {
   const onQueryImpl = body('const onQueryImpl = useCallback(', 'const onQuery = useCallback(')
 
-  test('the turn renders its prompt through renderPromptInputs, and hands that to query()', () => {
-    const render = body('const renderPromptInputs = async () => {', 'queryCheckpoint(\'query_context_loading_end\')')
-    for (const piece of ['getSystemPrompt(', 'getUserContext()', 'getSystemContext()', 'buildEffectiveSystemPrompt(', 'getCoordinatorUserContext(']) {
+  test('the turn renders its prompt with the REPL assembly, and hands that to query()', () => {
+    // What the render assembles is src/agent/promptInputs.test.ts.
+    const render = body('const renderPromptInputs = () =>', 'queryCheckpoint(\'query_context_loading_end\')')
+    for (const piece of [
+      'renderReplPromptInputs({',
+      'tools: freshTools,',
+      'mcpClients: freshMcpClients,',
+      'mainThreadAgentDefinition,',
+      'customSystemPrompt,',
+      'appendSystemPrompt',
+    ]) {
       expect(render).toContain(piece)
     }
     expect(render).toContain('renderPromptInputs()]);')

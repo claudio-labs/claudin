@@ -7,13 +7,7 @@ import type { Message, ToolUseSummaryMessage } from 'src/shared/types/message.js
 import type { QuerySource } from 'src/agent/prompts/querySource.js'
 import type { QueryDeps } from 'src/agent/query/deps.js'
 import type { Continue } from './transitions.js'
-
-/** What a caller renders for a turn: the three pieces of the prompt-cache prefix. */
-type PromptInputs = {
-  systemPrompt: SystemPrompt
-  userContext: { [k: string]: string }
-  systemContext: { [k: string]: string }
-}
+import type { PromptInputs } from 'src/agent/promptInputs.js'
 
 export type QueryParams = {
   messages: Message[]

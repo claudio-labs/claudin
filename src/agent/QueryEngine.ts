@@ -1,4 +1,3 @@
-import { feature } from 'bun:bundle'
 import type { ContentBlockParam, RawMessageStreamEvent } from '@anthropic-ai/sdk/resources/messages.mjs'
 import { randomUUID } from 'crypto'
 import last from 'lodash-es/last.js'
@@ -36,8 +35,6 @@ import {
   getTotalCost,
 } from 'src/agent/cost-tracker.js'
 import type { CanUseToolFn } from 'src/permissions/useCanUseTool.js'
-import { loadMemoryPrompt } from 'src/memory/memdir/memdir.js'
-import { hasMemoryPathOverride } from 'src/memory/memdir/paths.js'
 import { query } from 'src/agent/query.js'
 import { categorizeRetryableAPIError } from 'src/providers/transport/errors.js'
 import type { MCPServerConnection } from 'src/mcp/types.js'
@@ -76,14 +73,13 @@ import {
   type ProcessUserInputContext,
   processUserInput,
 } from 'src/agent/input/processUserInput.js'
-import { fetchSystemPromptParts } from 'src/agent/queryContext.js'
+import { renderSdkPromptInputs } from 'src/agent/promptInputs.js'
 import { setCwd } from 'src/platform/shell/Shell.js'
 import {
   flushSessionStorage,
   recordTranscript,
   removeTranscriptMessage,
 } from 'src/sessions/sessionStorage.js'
-import { asSystemPrompt } from 'src/agent/systemPromptType.js'
 import { resolveThemeSetting } from 'src/terminal/theme/systemTheme.js'
 import {
   shouldEnableThinkingByDefault,
@@ -104,10 +100,6 @@ import {
   buildSystemInitMessage,
   sdkCompatToolName,
 } from 'src/agent/messages/systemInit.js'
-import {
-  getScratchpadDir,
-  isScratchpadEnabled,
-} from 'src/agent/scratchpad.js'
 /* eslint-enable @typescript-eslint/no-require-imports */
 import {
   extractNestedMemoryPathsFromMessages,
@@ -116,15 +108,6 @@ import {
   normalizeMessage,
 } from 'src/agent/queryHelpers.js'
 
-// Dead code elimination: conditional import for coordinator mode
-/* eslint-disable @typescript-eslint/no-require-imports */
-const getCoordinatorUserContext: (
-  mcpClients: ReadonlyArray<{ name: string }>,
-  scratchpadDir?: string,
-) => { [k: string]: string } = feature('COORDINATOR_MODE')
-  ? require('src/agent/coordinator/coordinatorMode.js').getCoordinatorUserContext
-  : () => ({})
-/* eslint-enable @typescript-eslint/no-require-imports */
 
 /**
  * Remove the message matching `uuid` from an in-memory history, in place.
@@ -326,12 +309,8 @@ export class QueryEngine {
     // The turn's prompt, rendered again by the loop after a compaction in
     // this turn: the compaction's cleanup clears the memos behind it
     // (renderPromptInputs, query/types.ts).
-    const renderPromptInputs = async () => {
-      const {
-        defaultSystemPrompt,
-        userContext: baseUserContext,
-        systemContext,
-      } = await fetchSystemPromptParts({
+    const renderPromptInputs = () =>
+      renderSdkPromptInputs({
         tools,
         mainLoopModel: initialMainLoopModel,
         additionalWorkingDirectories: Array.from(
@@ -339,35 +318,8 @@ export class QueryEngine {
         ),
         mcpClients,
         customSystemPrompt: customPrompt,
+        appendSystemPrompt,
       })
-
-      // When an SDK caller provides a custom system prompt AND has set
-      // CLAUDE_COWORK_MEMORY_PATH_OVERRIDE, inject the memory-mechanics prompt.
-      // The env var is an explicit opt-in signal — the caller has wired up
-      // a memory directory and needs Claude to know how to use it (which
-      // Write/Edit tools to call, MEMORY.md filename, loading semantics).
-      // The caller can layer their own policy text via appendSystemPrompt.
-      const memoryMechanicsPrompt =
-        customPrompt !== undefined && hasMemoryPathOverride()
-          ? await loadMemoryPrompt()
-          : null
-
-      return {
-        systemPrompt: asSystemPrompt([
-          ...(customPrompt !== undefined ? [customPrompt] : defaultSystemPrompt),
-          ...(memoryMechanicsPrompt ? [memoryMechanicsPrompt] : []),
-          ...(appendSystemPrompt ? [appendSystemPrompt] : []),
-        ]),
-        userContext: {
-          ...baseUserContext,
-          ...getCoordinatorUserContext(
-            mcpClients,
-            isScratchpadEnabled() ? getScratchpadDir() : undefined,
-          ),
-        },
-        systemContext,
-      }
-    }
     const { systemPrompt, userContext, systemContext } =
       await renderPromptInputs()
     headlessProfilerCheckpoint('after_getSystemPrompt')
