@@ -108,8 +108,8 @@ reproduce an ordering leak. This memory keeps what that section does not.
   (12-09: pwsh above + the useInput race in `.claudin/rules/ink-tui.md` §14). On 12-18 it went
   red on a cross-worker leak instead: 8 tests failed while PR Checks was green on `49f2ebba`.
   `resetGlobalConfigForTests` did not notify the config listeners, so activeProvider kept the
-  Antigravity profile that `antigravityCredentials.test.ts` saved. The fix, on branch
-  `fix/active-provider-cache-leak`, makes the reset notify them ([[pr-ci-test-parallel]]).
+  Antigravity profile that `antigravityCredentials.test.ts` saved. The fix (#415) makes the reset
+  notify them ([[pr-ci-test-parallel]]).
 - **Timing floors on a loaded runner:** WaitFor "settle" asserts ≥2 polls. One read opens the
   stable window and the next closes it, so 2 is the floor.
 - **A fixed delay racing a threshold (12-12, #402).**
