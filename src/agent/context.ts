@@ -6,6 +6,8 @@ import {
 } from 'src/platform/bootstrap/state.js'
 import { getLocalISODate } from 'src/shared/constants/common.js'
 import {
+  type ClaudeMdBlock,
+  getClaudeMdBlocks,
   getClaudeMds,
   getMemoryFiles,
 } from 'src/memory/instructions/claudemd.js'
@@ -135,13 +137,24 @@ export const getSystemContext = memoize(
 export async function loadClaudeMd(
   filter?: Parameters<typeof getClaudeMds>[1],
 ): Promise<string | null> {
+  return isClaudeMdDisabled() ? null : getClaudeMds(await getMemoryFiles(), filter)
+}
+
+/** loadClaudeMd one file at a time, for a delta that sends only what changed. */
+export async function loadClaudeMdBlocks(
+  filter?: Parameters<typeof getClaudeMds>[1],
+): Promise<ClaudeMdBlock[] | null> {
+  return isClaudeMdDisabled() ? null : getClaudeMdBlocks(await getMemoryFiles(), filter)
+}
+
+function isClaudeMdDisabled(): boolean {
   // CLAUDIN_DISABLE_CLAUDE_MDS: hard off, always.
   // --bare: skip auto-discovery (cwd walk), BUT honor explicit --add-dir.
   // --bare means "skip what I didn't ask for", not "ignore what I asked for".
-  const disabled =
+  return (
     isEnvTruthy(process.env.CLAUDIN_DISABLE_CLAUDE_MDS) ||
     (isBareMode() && getAdditionalDirectoriesForClaudeMd().length === 0)
-  return disabled ? null : getClaudeMds(await getMemoryFiles(), filter)
+  )
 }
 
 /**

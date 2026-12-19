@@ -7,7 +7,7 @@ import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 // touches `type` and `attachment.type`/`attachment.contentHash`.
 type FakeMsg = {
   type: string
-  attachment?: { type: string; contentHash?: string }
+  attachment?: { type: string; contentHash?: string; blockHashes?: Record<string, string> }
 }
 
 function announced(hash: string): FakeMsg {
@@ -83,3 +83,72 @@ describe('getClaudeMdDelta', () => {
   })
 })
 
+describe('getClaudeMdDelta — one file at a time', () => {
+  type Block = { path: string; text: string }
+  const block = (path: string, marker: string): Block => ({ path, text: `Contents of ${path}:\n\n${marker} ${'rule. '.repeat(200)}` })
+  const FAMILY: Block[] = [
+    block('/repo/AGENTS.md', 'AGENTS-MARK'),
+    block('/repo/.claudin/rules/git.md', 'GIT-MARK-V1'),
+    block('/repo/CLAUDE.local.md', 'LOCAL-MARK'),
+  ]
+  const join = (blocks: Block[]) => blocks.map(b => b.text).join('\n\n')
+  const deltaFor = (blocks: Block[], history: FakeMsg[]) => getClaudeMdDelta(join(blocks), history, blocks)
+  const asMsg = (delta: NonNullable<ReturnType<typeof getClaudeMdDelta>>): FakeMsg => ({
+    type: 'attachment',
+    attachment: { type: 'claude_md_delta', ...delta },
+  })
+  const swap = (blocks: Block[], path: string, marker: string) => blocks.map(b => (b.path === path ? block(path, marker) : b))
+
+  test('the first one carries the family and the hash of each file', () => {
+    const first = deltaFor(FAMILY, [])!
+    expect(first).toMatchObject({ isInitial: true, addedContent: join(FAMILY) })
+    expect(Object.keys(first.blockHashes!)).toEqual(FAMILY.map(b => b.path))
+    expect(first.partial).toBeUndefined()
+  })
+
+  test('one changed file is the whole payload, and the map is the whole family again', () => {
+    const first = deltaFor(FAMILY, [])!
+    const next = swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2')
+    const delta = deltaFor(next, [asMsg(first)])!
+    expect(delta).toMatchObject({ isInitial: false, partial: true, addedContent: next[1]!.text })
+    expect(Object.keys(delta.blockHashes!)).toEqual(FAMILY.map(b => b.path))
+    expect(delta.removedPaths).toBeUndefined()
+  })
+
+  test('a file that appeared is sent; one that went away is named', () => {
+    const first = deltaFor(FAMILY, [])!
+    const next = [FAMILY[0]!, FAMILY[1]!, block('/repo/.claudin/rules/new.md', 'NEW-MARK')]
+    const delta = deltaFor(next, [asMsg(first)])!
+    expect(delta.addedContent).toBe(next[2]!.text)
+    expect(delta.removedPaths).toEqual(['/repo/CLAUDE.local.md'])
+  })
+
+  test('a file only removed: nothing to add, the path to name', () => {
+    const first = deltaFor(FAMILY, [])!
+    const delta = deltaFor(FAMILY.slice(0, 2), [asMsg(first)])!
+    expect(delta).toMatchObject({ addedContent: '', partial: true, removedPaths: ['/repo/CLAUDE.local.md'] })
+  })
+
+  test('the map of a partial delta is what the next one diffs against', () => {
+    const first = deltaFor(FAMILY, [])!
+    const afterGit = swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2')
+    const second = deltaFor(afterGit, [asMsg(first)])!
+    const afterLocal = swap(afterGit, '/repo/CLAUDE.local.md', 'LOCAL-MARK-V2')
+    expect(deltaFor(afterLocal, [asMsg(first), asMsg(second)])!.addedContent).toBe(afterLocal[2]!.text)
+  })
+
+  test('the whole family when the last delta kept no map, when the family went empty, or a path is there twice', () => {
+    const changed = swap(FAMILY, '/repo/.claudin/rules/git.md', 'GIT-MARK-V2')
+    expect(deltaFor(changed, [announced('old-hash')])).toMatchObject({ addedContent: join(changed), isInitial: false })
+    const first = deltaFor(FAMILY, [])!
+    expect(deltaFor([], [asMsg(first)])).toMatchObject({ addedContent: '', isInitial: false })
+    expect(deltaFor([], [asMsg(first)])!.partial).toBeUndefined()
+    const twice = [...changed, block('/repo/AGENTS.md', 'AGENTS-AGAIN')]
+    expect(deltaFor(twice, [asMsg(first)])).toMatchObject({ addedContent: join(twice) })
+  })
+
+  test('without blocks it is the whole-family delta, as before', () => {
+    const delta = getClaudeMdDelta(join(FAMILY), [])!
+    expect(delta).toEqual({ addedContent: join(FAMILY), contentHash: delta.contentHash, isInitial: true })
+  })
+})

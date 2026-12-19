@@ -891,13 +891,17 @@ You have exited auto mode. The user may now want to interact more directly. You 
       ])
     }
     case 'claude_md_delta': {
-      if (attachment.addedContent.length === 0) return []
+      const removed = attachment.removedPaths ?? []
+      if (attachment.addedContent.length === 0 && removed.length === 0) return []
       const header = attachment.isInitial
         ? 'Project memory (CLAUDE.md) — follow these conventions:'
-        : 'Project memory (CLAUDE.md) was updated since last turn:'
+        : attachment.partial
+          ? 'Project memory (CLAUDE.md) was updated since last turn. Only the files below changed; the rest stands as announced before:'
+          : 'Project memory (CLAUDE.md) was updated since last turn:'
+      const gone = removed.length > 0 ? `No longer part of it: ${removed.join(', ')}` : ''
       return wrapMessagesInSystemReminder([
         createUserMessage({
-          content: `${header}\n\n${attachment.addedContent}`,
+          content: [header, attachment.addedContent, gone].filter(Boolean).join('\n\n'),
           isMeta: true,
         }),
       ])

@@ -45,6 +45,7 @@ import type { MCPServerConnection } from 'src/mcp/types.js'
 import { getClaudeMdDelta } from 'src/memory/instructions/claudeMdDelta.js'
 import {
   getMemoryFiles,
+  joinClaudeMdBlocks,
   type MemoryFileInfo,
 } from 'src/memory/instructions/claudemd.js'
 import { countIndexEntries } from 'src/memory/memdir/memdir.js'
@@ -59,7 +60,7 @@ import { getGitStatusDelta } from 'src/vcs/git/gitStatusDelta.js'
 import { getEnvDelta, getPromptEnv } from 'src/agent/prompts/envDelta.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
-import { getSystemContext, loadClaudeMd } from 'src/agent/context.js'
+import { getSystemContext, loadClaudeMdBlocks } from 'src/agent/context.js'
 import {
   getAgentName,
   getAgentId,
@@ -275,22 +276,17 @@ export async function getClaudeMdDeltaAttachment(
   messages: Message[] | undefined,
   options: { omitMemoryIndexes?: boolean } = {},
 ): Promise<Attachment[]> {
-  const current =
-    (await loadClaudeMd(options.omitMemoryIndexes ? notMemoryIndex : undefined)) ?? ''
+  const blocks =
+    (await loadClaudeMdBlocks(options.omitMemoryIndexes ? notMemoryIndex : undefined)) ?? []
+  const current = joinClaudeMdBlocks(blocks)
   const delta = getClaudeMdDelta(
     current,
     (messages ?? []) as Parameters<typeof getClaudeMdDelta>[1],
+    blocks,
   )
   if (!delta) return []
   if (!options.omitMemoryIndexes) setCachedClaudeMdContent(current || null)
-  return [
-    {
-      type: 'claude_md_delta',
-      addedContent: delta.addedContent,
-      contentHash: delta.contentHash,
-      isInitial: delta.isInitial,
-    },
-  ]
+  return [{ type: 'claude_md_delta', ...delta }]
 }
 
 

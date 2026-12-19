@@ -475,27 +475,37 @@ export function resetGetMemoryFilesCache(
   clearMemoryFileCaches()
 }
 
-export const getClaudeMds = (
+/** One file of the CLAUDE.md family as it renders, and which list it goes in. */
+export type ClaudeMdBlock = { path: string; text: string; isIndex: boolean }
+
+export const getClaudeMdBlocks = (
   memoryFiles: MemoryFileInfo[],
   filter?: (type: MemoryType) => boolean,
-): string => {
-  const instructions: string[] = []
-  const indexes: string[] = []
-
+): ClaudeMdBlock[] => {
+  const blocks: ClaudeMdBlock[] = []
   for (const file of memoryFiles) {
     if (filter && !filter(file.type)) continue
     if (file.content) {
-      ;(isMemoryFileType(file.type) ? indexes : instructions).push(
-        renderMemoryFileBlock(file),
-      )
+      blocks.push({ path: file.path, text: renderMemoryFileBlock(file), isIndex: isMemoryFileType(file.type) })
     }
   }
+  return blocks
+}
 
+/** The family as one text: the instructions under their heading, then the indexes under theirs. */
+export function joinClaudeMdBlocks(blocks: readonly ClaudeMdBlock[]): string {
+  const instructions = blocks.filter(block => !block.isIndex).map(block => block.text)
+  const indexes = blocks.filter(block => block.isIndex).map(block => block.text)
   return [
     ...(instructions.length > 0 ? [MEMORY_INSTRUCTION_PROMPT, ...instructions] : []),
     ...(indexes.length > 0 ? [MEMORY_INDEX_PROMPT, ...indexes] : []),
   ].join('\n\n')
 }
+
+export const getClaudeMds = (
+  memoryFiles: MemoryFileInfo[],
+  filter?: (type: MemoryType) => boolean,
+): string => joinClaudeMdBlocks(getClaudeMdBlocks(memoryFiles, filter))
 
 export async function shouldShowClaudeMdExternalIncludesWarning(): Promise<boolean> {
   const config = getCurrentProjectConfig()
