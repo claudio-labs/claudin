@@ -1,0 +1,43 @@
+{
+  "test": [
+    "src/memory/instructions/claudeMdDelta.test.ts",
+    "src/agent/attachments/injections.claudeMdDelta.test.ts",
+    "src/agent/attachments/mcpInstructions.perThread.test.ts",
+    "src/agent/planDossier.test.ts",
+    "src/tools/FileReadTool/outlineView.test.ts",
+    "src/tools/FileReadTool/autoOutlineOnElision.test.ts"
+  ],
+  "source": "src/memory/instructions/claudeMdDelta.ts",
+  "probes": [
+    {
+      "name": "a mid-session delta sends every file",
+      "find": "  const changed = blocks.filter(block => previous[block.path] !== current[block.path])",
+      "replace": "  const changed = blocks",
+      "comment": "The 12-18 census fixes, context group."
+    },
+    {
+      "name": "a sub-agent gets every server's instructions",
+      "find": "    options.subagent ? serversReachableThrough(tools) : undefined,",
+      "replace": "    undefined,",
+      "source": "src/agent/attachments/injections.ts"
+    },
+    {
+      "name": "the dossier carries the whole plan",
+      "find": "${capPlanForDossier(dossier.planContent, planPath)}",
+      "replace": "${dossier.planContent}",
+      "source": "src/agent/planDossier.ts"
+    },
+    {
+      "name": "the auto-outline trigger stays at 10k",
+      "find": "  return Math.min(READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS, Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, scaled))",
+      "replace": "  return READ_AUTO_OUTLINE_THRESHOLD_CHARS",
+      "source": "src/tools/FileReadTool/outlineView.ts"
+    },
+    {
+      "name": "Read does not count the free window",
+      "find": "    const thresholdChars = autoOutlineThresholdChars(freeContextTokens(context))",
+      "replace": "    const thresholdChars = autoOutlineThresholdChars(undefined)",
+      "source": "src/tools/FileReadTool/readDispatch.ts"
+    }
+  ]
+}

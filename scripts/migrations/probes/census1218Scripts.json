@@ -1,0 +1,33 @@
+{
+  "test": [
+    "scripts/bench/tokens/feature-usage-census.test.ts",
+    "scripts/bench/tokens/session-census.test.ts",
+    "scripts/bench/tokens/corpus-slice.test.ts"
+  ],
+  "source": "scripts/bench/tokens/feature-usage-census.ts",
+  "probes": [
+    {
+      "name": "a macOS scratch write counts as an edit",
+      "find": "  return SCRATCH_PREFIXES.some(prefix => path.startsWith(prefix))",
+      "replace": "  return path.startsWith('/tmp/')",
+      "comment": "The 12-18 census fixes, scripts group."
+    },
+    {
+      "name": "a relative Patch path never meets its Read",
+      "find": "  return cwd && !isAbsolute(path) ? resolve(cwd, path) : path",
+      "replace": "  return path"
+    },
+    {
+      "name": "a retry loop counts as a wait",
+      "find": "  return !(RETRY_LOOP_RE.test(command) && !CONDITION_LOOP_RE.test(command))",
+      "replace": "  return true",
+      "source": "scripts/bench/tokens/session-census.ts"
+    },
+    {
+      "name": "a sliced session is dated today",
+      "find": "join(target, `${session}.jsonl`), { preserveTimestamps: true })",
+      "replace": "join(target, `${session}.jsonl`))",
+      "source": "scripts/bench/tokens/corpus-slice.ts"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "test": [
+    "src/agent/repl/whenTurnEnds.test.ts",
+    "src/agent/repl/controllers/useOnSubmit.cover.test.tsx",
+    "src/agent/repl/controllers/useExecuteQueuedInput.test.tsx",
+    "src/agent/cache/midTurnPrefix.invariant.test.ts",
+    "src/agent/QueryEngine.promptRefresh.test.ts",
+    "src/agent/repl/controllers/useOnQuery.wiring.test.ts",
+    "src/agent/repl/controllers/useMessageActionsController.test.tsx",
+    "src/agent/repl/queryMessages.test.ts",
+    "src/providers/cache/promptCacheBreakDetection.test.ts",
+    "src/agent/messages/attachments.test.ts"
+  ],
+  "source": "src/agent/repl/whenTurnEnds.ts",
+  "probes": [
+    {
+      "name": "A1: a local command's lines land at once beside a running turn",
+      "find": "  if (!guard.isActive) {",
+      "replace": "  if (true) {",
+      "comment": "The 12-18 census fixes, cache group: each probe puts one fix back the way main had it."
+    },
+    {
+      "name": "A1: useOnSubmit appends instead of waiting for the turn",
+      "find": "whenTurnEnds(queryGuard, () => setMessages(prev => [...prev, ...newMessages]));",
+      "replace": "setMessages(prev => [...prev, ...newMessages]);",
+      "source": "src/agent/repl/controllers/useOnSubmit.ts"
+    },
+    {
+      "name": "A1x: a queued prompt goes before the hook messages",
+      "find": "    await awaitPendingHooks();\n",
+      "replace": "",
+      "source": "src/agent/repl/controllers/useExecuteQueuedInput.ts"
+    },
+    {
+      "name": "A2: the loop keeps its prompt after a mid-turn compaction",
+      "find": "      if (params.renderPromptInputs) {",
+      "replace": "      if (false) {",
+      "source": "src/agent/query.ts"
+    },
+    {
+      "name": "A2: the SDK engine stops handing the loop its render",
+      "find": "      renderPromptInputs,\n      canUseTool: wrappedCanUseTool,",
+      "replace": "      canUseTool: wrappedCanUseTool,",
+      "source": "src/agent/QueryEngine.ts"
+    },
+    {
+      "name": "A2: the REPL stops handing the loop its render",
+      "find": "      renderPromptInputs,\n",
+      "replace": "",
+      "source": "src/agent/repl/controllers/useOnQuery.ts"
+    },
+    {
+      "name": "A3: a rewind wipes every clipped id",
+      "find": "  pruneOrphanClippedIds(surviving)\n  saveClipState()",
+      "replace": "  resetClippedIds()\n  saveClipState()",
+      "source": "src/agent/compact/microCompact.ts"
+    },
+    {
+      "name": "A5: a clipped array result settles as a string",
+      "find": "      if (typeof text !== 'string' || !Array.isArray((prev as { content?: unknown }).content)) return block",
+      "replace": "      return block",
+      "source": "src/agent/repl/queryMessages.ts"
+    },
+    {
+      "name": "A4: the detector compares with the last render, answered or not",
+      "find": "    const baseline = state.answered ?? { hashes: state.msgHashes, json: state.msgJson }",
+      "replace": "    const baseline = { hashes: state.msgHashes, json: state.msgJson }",
+      "source": "src/providers/cache/promptCacheBreakDetection.ts"
+    },
+    {
+      "name": "A4: several blocks gone get no kind",
+      "find": "  if (before.length !== after.length) return `${blocks(before.length)} → ${blocks(after.length)}`\n",
+      "replace": "",
+      "source": "src/providers/cache/promptCacheBreakDetection.ts"
+    },
+    {
+      "name": "a file restored as an outline renders nothing",
+      "find": "      // Any other Read result, rendered as Read renders it.",
+      "replace": "      return []\n      // Any other Read result, rendered as Read renders it.",
+      "source": "src/agent/messages/attachments.ts"
+    }
+  ]
+}
