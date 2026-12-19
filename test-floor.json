@@ -14,6 +14,7 @@
     "scripts/verify/pr-intent-scan.test.ts",
     "src/agent/query/toolResultMessages.test.ts",
     "src/agent/cache/loopPrefix.invariant.test.ts",
+    "src/agent/cache/midTurnPrefix.invariant.test.ts",
     "src/agent/cache/wirePrefix.e2e.test.ts",
     "src/agent/cache/imageFrontier.invariant.test.ts",
     "src/agent/attachments/renderStability.invariant.test.ts",

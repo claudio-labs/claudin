@@ -2,6 +2,10 @@
 paths:
   - "src/agent/cache/**"
   - "src/agent/query/toolResultMessages.ts"
+  - "src/agent/promptInputs.ts"
+  - "src/agent/repl/queryMessages.ts"
+  - "src/agent/repl/whenTurnEnds.ts"
+  - "src/agent/repl/controllers/useOnSubmit.ts"
 ---
 # Prompt cache — the query loop and its tail (split from cache.md §1)
 
@@ -52,4 +56,32 @@ paths:
   text goes there, never inside a cached block. Guards:
   `src/agent/prompts/sessionElement.test.ts`, the split tests in
   `src/providers/transport/api.test.ts`.
-
+- **What lands beside a running turn waits for its end.** A local command run
+  during a turn put its `❯ /cmd` and result lines in the REPL array at once.
+  The turn's own requests are built from the loop's messages and never carried
+  them, so the next turn found them between what the turn had already sent and
+  what it added after (dbda1102, 2026-12-15: one `/remote-control`, 668,236
+  tokens). `whenTurnEnds` (`src/agent/repl/whenTurnEnds.ts`) holds them until
+  the guard ends the turn, before the queue can start the next one, and they
+  land as an append. A new path that writes the REPL array while a turn may be
+  running goes through it. Guard: `src/agent/cache/midTurnPrefix.invariant.test.ts`.
+- **A compaction in the middle of a turn renders the prompt again.**
+  `runPostCompactCleanup` clears the memos the system prompt and `userContext`
+  come from, and must: the armed `InstructionsLoaded` hook fires only when the
+  next render reaches `getMemoryFiles()`. The loop went on with the prompt its
+  turn started with, so the post-compaction request wrote the new prefix under
+  the old date and cwd, and the next turn wrote it again under the new ones
+  (64b47fe7, 2026-12-13: 330,879 tokens; a Mac session on 12-18, the cwd line,
+  190,291). After a main-thread compaction `query.ts` calls
+  `params.renderPromptInputs`, which the REPL and the SDK engine build from
+  `src/agent/promptInputs.ts`, the one module both render the prompt with. A
+  sub-agent passes none, and a render that throws keeps the turn's prompt.
+  Guards: `midTurnPrefix.invariant.test.ts`, `src/agent/promptInputs.test.ts`.
+- **Settling a turn keeps a result's shape.** `settleTurnMessages` writes the
+  stubs the next turn sends, and `normalizeMessagesForAPI` folds the text after
+  a tool_result into it only when its content is a string. A stub over an ARRAY
+  result (an MCP result is one) went back as a string, so the next turn folded
+  the reminders beside it into the stub, and the stub recorded for the id
+  replaced them (Mac 71b4a902, 2026-12-16: a message 55 back, 437,222 tokens).
+  `keepArrayResults` (`src/agent/repl/queryMessages.ts`) settles an array as an
+  array. Guard: `src/agent/repl/queryMessages.test.ts`.

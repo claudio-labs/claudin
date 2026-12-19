@@ -69,6 +69,9 @@ const REQUIRED_SUITES = [
   'scripts/verify/pr-intent-scan.test.ts',
   'src/agent/query/toolResultMessages.test.ts',
   'src/agent/cache/loopPrefix.invariant.test.ts',
+  // What a turn sends once something reset its prompt or wrote the REPL array
+  // while it ran: a compaction mid-turn, a local command beside it.
+  'src/agent/cache/midTurnPrefix.invariant.test.ts',
   'src/agent/cache/wirePrefix.e2e.test.ts',
   // Where the cache marker lands, which none of the prefix suites render:
   // an image once held it back and billed the tail uncached every request.

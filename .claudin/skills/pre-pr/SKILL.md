@@ -43,7 +43,8 @@ checks after the build don't depend on each other:
    those.
 4. **Test floor** — `bun run test:floor`. A ratchet, not a target: it fails if
    the test-to-source LOC ratio drops more than 0.5pp below the recorded floor,
-   or if one of the seven named invariant suites has disappeared. A refactor
+   or if one of the invariant suites `REQUIRED_SUITES` names in
+   `scripts/verify/test-floor.ts` has disappeared. A refactor
    that deletes a suite along with the code it covered is what this catches.
    Raising the floor is deliberate — `bun run test:floor:update`, in the same
    commit that earned it.

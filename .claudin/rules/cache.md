@@ -16,7 +16,7 @@ Architecture: `src/agent/cache/README.md` + `docs/tech/cache/clip-frontier-break
 This rule captures the **invariants** that are easy to break silently — verify
 file:line against current code.
 
-Scoped companions — each loads on its own paths, beside this core: `cache-loop.md` (`src/agent/cache/**`, `src/agent/query/toolResultMessages.ts`); `cache-claude-shim.md` (`src/providers/shims/claude/**`); `cache-read-gate.md` (`src/agent/tools/toolResultCache.ts`, `src/agent/tools/cacheInvalidation.ts`); `cache-relief.md` (`src/agent/cache/**`); `cache-subagents.md` (`src/agent/cache/**`); `cache-sessions.md` (`src/sessions/pure/attachmentPersistence.ts`, `src/sessions/pure/logging.ts`, `src/sessions/resume/chain.ts`, `src/agent/attachments/renderedSnapshot.ts`).
+Scoped companions — each loads on its own paths, beside this core: `cache-loop.md` (`src/agent/cache/**`, `src/agent/query/toolResultMessages.ts`, `src/agent/promptInputs.ts`, `src/agent/repl/queryMessages.ts`, `src/agent/repl/whenTurnEnds.ts`, `src/agent/repl/controllers/useOnSubmit.ts`); `cache-claude-shim.md` (`src/providers/shims/claude/**`); `cache-read-gate.md` (`src/agent/tools/toolResultCache.ts`, `src/agent/tools/cacheInvalidation.ts`); `cache-relief.md` (`src/agent/cache/**`); `cache-subagents.md` (`src/agent/cache/**`); `cache-sessions.md` (`src/sessions/pure/attachmentPersistence.ts`, `src/sessions/pure/logging.ts`, `src/sessions/resume/chain.ts`, `src/agent/attachments/renderedSnapshot.ts`).
 
 ## 1. The cross-cutting invariant (never break this)
 
@@ -30,12 +30,14 @@ invalidates the whole prefix and silently rebills `cache_creation`.
 - When adding anything to the request, ask "does this change a byte before the
   marker on a later turn?" If yes, it belongs after the frontier or not at all.
 - **Who guards the prefix** (all in `bun test`, all in `test-floor`'s required
-  suites; break-probed by `scripts/migrations/probes/cachePrefixGuards.json` and
-  `cachePrefixGuardsE2E.json`, which also carry controls that must stay green):
+  suites; break-probed by `scripts/migrations/probes/cachePrefixGuards.json`,
+  `cachePrefixGuardsE2E.json` and `census1218Cache.json`, which also carry
+  controls that must stay green):
   | you add / change | guard |
   |---|---|
   | a message the loop yields, a tool's `newMessages`, the REPL's append rules | `src/agent/cache/loopPrefix.invariant.test.ts` — the real `query()` with a scripted model, next turn via REPL array, transcript and raw history |
   | when a turn's messages land relative to the next turn's (Esc, the queue, a resubmit) | the same suite's "a turn cancelled mid-tool" scenarios (`runCancelledTurnSession`), `src/agent/repl/controllers/cancelledTurn.test.ts`, and `useOnQuery.wiring.test.ts` for the hook's calls |
+  | what a turn renders its prompt from, or anything that resets it or writes the REPL array while a turn runs (a compaction, a local command) | `src/agent/cache/midTurnPrefix.invariant.test.ts` — the real loop, `runPostCompactCleanup`, `getSystemPrompt` and `getUserContext`, against the next turn's first request; `src/agent/promptInputs.test.ts` for what the REPL and the SDK each render |
   | an attachment type | `src/agent/attachments/__testutils__/attachmentFixtures.ts` won't compile without a payload; `renderStability.invariant.test.ts` + the loop suite then check it |
   | a tool, or a tool description | `src/tools/toolSchemaStability.invariant.test.ts` — same pool and text in every permission mode |
   | a system prompt section, or a call to `clearSystemPromptSections()` | `src/agent/prompts/systemPromptStability.invariant.test.ts` — callers limited to /compact and /resume; the bundle's prompt equal in every mode |

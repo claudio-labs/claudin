@@ -78,28 +78,6 @@ during the `platform/` reorg. Neither announces itself as a mocking problem.
 
 ### The test floor (`bun run test:floor`)
 
-A ratchet, not a target. `test-floor.json` records the test-to-source LOC ratio
-(19.43% as of 2026-08-15, over `src/` and `scripts/`) and the check fails when
-it drops more than 0.5pp, or when one of the named invariant suites disappears:
-
-```
-src/agent/compact/requestDeterminism.invariant.test.ts
-src/agent/compact/stableStubState.stub-byte-stability.test.ts
-src/tools/shared/outputFilter/Bash/reductionFloors.test.ts
-scripts/build/feature-flags-source-guard.test.ts
-scripts/bench/tokens/measure-tool-schemas.test.ts
-src/__tests__/upstreamCodename.test.ts
-scripts/verify/pr-intent-scan.test.ts
-src/agent/query/toolResultMessages.test.ts
-src/agent/cache/loopPrefix.invariant.test.ts
-src/agent/cache/wirePrefix.e2e.test.ts
-src/agent/cache/imageFrontier.invariant.test.ts
-src/agent/attachments/renderStability.invariant.test.ts
-src/tools/toolSchemaStability.invariant.test.ts
-src/agent/prompts/systemPromptStability.invariant.test.ts
-src/providers/shims/codex/providerNeutrality.invariant.test.ts
-```
-
 Both trees are walked because the first version was not: it measured `src/`
 only, so deleting all four `scripts/` invariant suites left it green, reporting
 "3/3 invariant suites present" while three of the four it should have been
@@ -389,4 +367,3 @@ retired the fork's ~107 `TS2307` by adding a `.d.ts` next to each absent module
 backlog used to be thousands deep (4624 on 2026-08-03). The gate is
 `bun run typecheck:ci`, which fails only on errors a change adds against the
 committed `typecheck-baseline.json`.
-

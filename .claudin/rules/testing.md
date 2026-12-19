@@ -161,11 +161,18 @@ when A executes first, regardless of `--max-concurrency=1`.
 
 ### A leaked stdlib mock, and the timer that outlives it
 
+A timer a test arms under a stub fires after the real global is back:
+`useReplExit`'s 10 s failsafe called `process.kill(process.pid, 'SIGKILL')`
+ten seconds into whatever file bun had reached, and the run died with exit 137
+and no output.
+
 - **How to apply:** when a test drives production code that arms timers, record
   them and clear them at teardown *before* restoring the global they would call
   — wrap `globalThis.setTimeout` in `beforeAll`, collect the handles, and
   `clearTimeout` each one in `afterAll`. Restoring a dangerous global while a
   caller of it is still scheduled is the bug.
+
+> Moved to `docs/tech/testing/reference.md` — "A leaked stdlib mock, and the timer that outlives it": the history and the incidents behind this section.
 
 ### The test preload (`src/stubs/test-preload.ts`)
 
@@ -195,20 +202,43 @@ suite and 95.6% with only two of its tests run (`-t`) (2026-11-24).
 Before you write a test for lines that read as uncovered in a file tested this way,
 measure the suspect tests alone with `-t`.
 
-> Moved to `docs/tech/testing/reference.md` — "The test floor (`bun run test:floor`)": the history and the incidents behind this section.
-
 ### The test floor (`bun run test:floor`)
 
+A ratchet, not a target. `test-floor.json` records the test-to-source LOC ratio
+(29.86% as of 2026-10-01, over `src/` and `scripts/`) and the check fails when
+it drops more than 0.5pp, or when one of the named invariant suites disappears:
+
+```
+src/agent/compact/requestDeterminism.invariant.test.ts
+src/agent/compact/stableStubState.stub-byte-stability.test.ts
+src/tools/shared/outputFilter/Bash/reductionFloors.test.ts
+scripts/build/feature-flags-source-guard.test.ts
+scripts/bench/tokens/measure-tool-schemas.test.ts
+src/__tests__/upstreamCodename.test.ts
+scripts/verify/pr-intent-scan.test.ts
+src/agent/query/toolResultMessages.test.ts
+src/agent/cache/loopPrefix.invariant.test.ts
+src/agent/cache/midTurnPrefix.invariant.test.ts
+src/agent/cache/wirePrefix.e2e.test.ts
+src/agent/cache/imageFrontier.invariant.test.ts
+src/agent/attachments/renderStability.invariant.test.ts
+src/tools/toolSchemaStability.invariant.test.ts
+src/agent/prompts/systemPromptStability.invariant.test.ts
+src/providers/shims/codex/providerNeutrality.invariant.test.ts
+```
+
 Do **not** chase the percentage. It cannot tell a real assertion from
-`expect(true).toBe(true)`, and the fifteen suites above are worth more than any
+`expect(true).toBe(true)`, and the sixteen suites above are worth more than any
 number it could report — they pin request-byte determinism (the prompt cache
-stops hitting the moment it breaks — seven of them, from `toolResultMessages` to
+stops hitting the moment it breaks — eight of them, from `toolResultMessages` to
 `systemPromptStability`, are the prefix and marker guards mapped in cache.md §1),
 per-filter reduction, the build-system invariants, and that a change scoped to
 the Codex backend leaves every other provider's request alone. What
 the ratio is good for is noticing a *loss*: a refactor that
 deletes a suite along with the code it covered. Re-record deliberately with
 `bun run test:floor:update`.
+
+> Moved to `docs/tech/testing/reference.md` — "The test floor (`bun run test:floor`)": the history and the incidents behind this section.
 
 ## What NOT to Test
 
@@ -258,7 +288,7 @@ active provider, effort — must pin it in `beforeAll` and restore in `afterAll`
 the way `cacheProfile.test.ts` does. And when a suite is green in CI but red on
 one machine, suspect the machine's config before the code.
 
-The same file is **written**, not only read: nothing points the config dir at a
+The developer's settings file is **written**, not only read: nothing points the config dir at a
 temp dir under `bun test` (the preload does not), so a test that reaches
 `updateSettingsForSource('userSettings', …)` for real edits the developer's own
 `~/.claudin/settings.json`. Code that saves user settings takes the store as a
@@ -275,7 +305,7 @@ instead, which merges above every file and touches none.
 - [ ] `bun run build` passes
 - [ ] `bun run smoke` passes (version + help)
 - [ ] Focused tests pass (`bun test <file>`)
-- [ ] `bun run test:floor` holds (15/15 invariant suites, ratio within 0.5pp)
+- [ ] `bun run test:floor` holds (16/16 invariant suites, ratio within 0.5pp)
 - [ ] `bun run deadcode:ci` is clean (no declared dependency left unimported)
 - [ ] `bun run deadcode:exports` reports no NEW unused exports
 - [ ] If touching `src/providers/*`: `bun run test:provider`
