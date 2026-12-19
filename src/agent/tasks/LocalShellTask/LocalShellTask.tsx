@@ -7,10 +7,13 @@ import type { LocalShellSpawnInput, SetAppState, Task, TaskContext, TaskHandle }
 import { createTaskStateBase } from 'src/agent/Task.js';
 import type { AgentId } from 'src/shared/types/ids.js';
 import { registerCleanup } from 'src/shared/cleanupRegistry.js';
+import { parseWholeNumberEnvVar } from 'src/shared/envValidation.js';
 import { tailFile } from 'src/shared/fs/fsOperations.js';
 import { logError } from 'src/shared/log.js';
 import { enqueuePendingNotification } from 'src/agent/messageQueueManager.js';
+import { createIdleTracker, sampleCadenceFor } from 'src/shared/proc/idleTracker.js';
 import type { ShellCommand } from 'src/shared/proc/ShellCommand.js';
+import { formatDuration } from 'src/shared/text/format.js';
 import { evictTaskOutput, getTaskOutputPath } from 'src/agent/tasks/diskOutput.js';
 import { registerTask, updateTaskState } from 'src/agent/tasks/framework.js';
 import { escapeXml } from 'src/shared/data/xml.js';
@@ -28,6 +31,20 @@ const STALL_CHECK_INTERVAL_MS = 5_000;
 const STALL_THRESHOLD_MS = 45_000;
 const STALL_TAIL_BYTES = 1024;
 
+/**
+ * `CLAUDIN_BASH_IDLE_NOTIFY_MS` (default 180000, `0` turns it off, read when
+ * the watchdog starts): how long a command that went to the background WITHOUT
+ * being asked — Bash's timeout backgrounds instead of killing, and ctrl+b —
+ * may sit with no new output and no CPU used in its process tree before the
+ * model gets one notice that it looks stuck (a lock, the network, a service).
+ * Nothing is killed. Build's idle rule (shared/proc/idleTracker.ts), as a
+ * notice. `run_in_background` is not watched: servers and watchers are quiet by
+ * nature. Where the tree cannot be sampled (Windows, `ps` failing) there is no
+ * notice — silence alone is not enough to call a command stuck.
+ */
+const IDLE_NOTIFY_ENV = 'CLAUDIN_BASH_IDLE_NOTIFY_MS';
+const DEFAULT_IDLE_NOTIFY_MS = 180_000;
+
 // Last-line patterns that suggest a command is blocked waiting for keyboard
 // input. Used to gate the stall notification — we stay silent on commands that
 // are merely slow (git log -S, long builds) and only notify when the tail
@@ -44,14 +61,87 @@ export function looksLikePrompt(tail: string): boolean {
   return PROMPT_PATTERNS.some(p => p.test(lastLine));
 }
 
+/**
+ * A notice about a task that is still running. No <status> tag — print.ts
+ * treats <status> as a terminal signal and an unknown value falls through to
+ * 'completed', falsely closing the task for SDK consumers. Statusless
+ * notifications are skipped by the SDK emitter (progress ping).
+ */
+function enqueueRunningNotice(taskId: string, outputPath: string, summary: string, body: string, toolUseId?: string, agentId?: AgentId): void {
+  const toolUseIdLine = toolUseId ? `\n<${TOOL_USE_ID_TAG}>${toolUseId}</${TOOL_USE_ID_TAG}>` : '';
+  const message = `<${TASK_NOTIFICATION_TAG}>
+<${TASK_ID_TAG}>${taskId}</${TASK_ID_TAG}>${toolUseIdLine}
+<${OUTPUT_FILE_TAG}>${outputPath}</${OUTPUT_FILE_TAG}>
+<${SUMMARY_TAG}>${escapeXml(summary)}</${SUMMARY_TAG}>
+</${TASK_NOTIFICATION_TAG}>
+${body}`;
+  enqueuePendingNotification({
+    value: message,
+    mode: 'task-notification',
+    priority: 'next',
+    agentId
+  });
+}
+
+/**
+ * The idle notice (`CLAUDIN_BASH_IDLE_NOTIFY_MS`): once, when the output and
+ * the shell's process tree have both been quiet for the threshold and the last
+ * line is not a prompt, which has its own notice. Ticks at the tree's sampling
+ * cadence and samples on every silent tick (half the cadence as the sampler's
+ * floor, so a tick that comes a millisecond early still samples).
+ */
+function startIdleNotice(taskId: string, description: string, outputPath: string, shellPid: number | undefined, toolUseId?: string, agentId?: AgentId): () => void {
+  const idleMs = parseWholeNumberEnvVar(IDLE_NOTIFY_ENV, process.env[IDLE_NOTIFY_ENV], DEFAULT_IDLE_NOTIFY_MS);
+  if (idleMs === 0 || shellPid === undefined) return () => {};
+  const everyMs = sampleCadenceFor(idleMs);
+  const idle = createIdleTracker({
+    idleMs,
+    sampleEveryMs: everyMs / 2
+  });
+  let done = false;
+  const timer = setInterval(() => {
+    void stat(outputPath).then(s => {
+      if (done) return;
+      const stall = idle.tick(s.size, shellPid).stall;
+      if (stall?.cpuIdleMs === undefined) return;
+      const quietFor = formatDuration(stall.cpuIdleMs, {
+        mostSignificantOnly: true
+      });
+      void tailFile(outputPath, STALL_TAIL_BYTES).then(({
+        content
+      }) => {
+        if (done || looksLikePrompt(content)) return;
+        done = true;
+        clearInterval(timer);
+        enqueueRunningNotice(taskId, outputPath, `${BACKGROUND_BASH_SUMMARY_PREFIX}"${description}" has had no output and no CPU use for ${quietFor}`, `Last output:
+${content.trimEnd() || '(none)'}
+
+It may be waiting on a lock, the network or a service. Stop it with TaskStop if it is stuck, or keep waiting.`, toolUseId, agentId);
+      }, () => {});
+    }, () => {} // File may not exist yet
+    );
+  }, everyMs);
+  timer.unref();
+  return () => {
+    done = true;
+    clearInterval(timer);
+  };
+}
+
 // Output-side analog of peekForStdinData (utils/process.ts): fire a one-shot
 // notification if output stops growing and the tail looks like a prompt.
-function startStallWatchdog(taskId: string, description: string, kind: BashTaskKind | undefined, toolUseId?: string, agentId?: AgentId): () => void {
+// `watchIdleTree` is set only for a command that went to the background
+// without being asked (timeout, ctrl+b): its shell's tree is also watched for
+// the idle notice above.
+function startStallWatchdog(taskId: string, description: string, kind: BashTaskKind | undefined, toolUseId?: string, agentId?: AgentId, watchIdleTree?: {
+  shellPid: number | undefined;
+}): () => void {
   if (kind === 'monitor') return () => {};
   const outputPath = getTaskOutputPath(taskId);
   let lastSize = 0;
   let lastGrowth = Date.now();
   let cancelled = false;
+  const stopIdleNotice = watchIdleTree ? startIdleNotice(taskId, description, outputPath, watchIdleTree.shellPid, toolUseId, agentId) : () => {};
   const timer = setInterval(() => {
     void stat(outputPath).then(s => {
       if (s.size > lastSize) {
@@ -74,27 +164,11 @@ function startStallWatchdog(taskId: string, description: string, kind: BashTaskK
         // overlapping tick's callback sees cancelled=true and bails.
         cancelled = true;
         clearInterval(timer);
-        const toolUseIdLine = toolUseId ? `\n<${TOOL_USE_ID_TAG}>${toolUseId}</${TOOL_USE_ID_TAG}>` : '';
-        const summary = `${BACKGROUND_BASH_SUMMARY_PREFIX}"${description}" appears to be waiting for interactive input`;
-        // No <status> tag — print.ts treats <status> as a terminal
-        // signal and an unknown value falls through to 'completed',
-        // falsely closing the task for SDK consumers. Statusless
-        // notifications are skipped by the SDK emitter (progress ping).
-        const message = `<${TASK_NOTIFICATION_TAG}>
-<${TASK_ID_TAG}>${taskId}</${TASK_ID_TAG}>${toolUseIdLine}
-<${OUTPUT_FILE_TAG}>${outputPath}</${OUTPUT_FILE_TAG}>
-<${SUMMARY_TAG}>${escapeXml(summary)}</${SUMMARY_TAG}>
-</${TASK_NOTIFICATION_TAG}>
-Last output:
+        stopIdleNotice();
+        enqueueRunningNotice(taskId, outputPath, `${BACKGROUND_BASH_SUMMARY_PREFIX}"${description}" appears to be waiting for interactive input`, `Last output:
 ${content.trimEnd()}
 
-The command is likely blocked on an interactive prompt. Kill this task and re-run with piped input (e.g., \`echo y | command\`) or a non-interactive flag if one exists.`;
-        enqueuePendingNotification({
-          value: message,
-          mode: 'task-notification',
-          priority: 'next',
-          agentId
-        });
+The command is likely blocked on an interactive prompt. Kill this task and re-run with piped input (e.g., \`echo y | command\`) or a non-interactive flag if one exists.`, toolUseId, agentId);
       }, () => {});
     }, () => {} // File may not exist yet
     );
@@ -103,6 +177,7 @@ The command is likely blocked on an interactive prompt. Kill this task and re-ru
   return () => {
     cancelled = true;
     clearInterval(timer);
+    stopIdleNotice();
   };
 }
 function enqueueShellNotification(taskId: string, description: string, status: 'completed' | 'failed' | 'killed', exitCode: number | undefined, setAppState: SetAppState, toolUseId?: string, kind: BashTaskKind = 'bash', agentId?: AgentId, note?: string): void {
@@ -381,7 +456,9 @@ function backgroundTask(taskId: string, getAppState: () => AppState, setAppState
       }
     };
   });
-  const cancelStallWatchdog = startStallWatchdog(taskId, description, kind, toolUseId, agentId);
+  const cancelStallWatchdog = startStallWatchdog(taskId, description, kind, toolUseId, agentId, {
+    shellPid: shellCommand.pid
+  });
 
   // Set up result handler
   void shellCommand.result.then(async result => {
@@ -495,7 +572,9 @@ export function backgroundExistingForegroundTask(taskId: string, shellCommand: S
       }
     };
   });
-  const cancelStallWatchdog = startStallWatchdog(taskId, description, undefined, toolUseId, agentId);
+  const cancelStallWatchdog = startStallWatchdog(taskId, description, undefined, toolUseId, agentId, {
+    shellPid: shellCommand.pid
+  });
 
   // Set up result handler (mirrors backgroundTask's handler)
   void shellCommand.result.then(async result => {
