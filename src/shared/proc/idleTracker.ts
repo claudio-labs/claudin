@@ -33,7 +33,7 @@ export type IdleStall = {
   cpuIdleMs?: number
 }
 
-export type IdleTick = {
+type IdleTick = {
   /** How long the output has been frozen. */
   silentMs: number
   /** The tree did work after the output last changed: silent, but busy. */
