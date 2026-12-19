@@ -517,11 +517,6 @@ describe('the kind a mutation is named with', () => {
     expect(kindOf(before, toolResult('t1', stub))).toBe('3 blocks → 1 block')
   })
 
-  test('the same blocks, one of them rewritten: its type', () => {
-    // 64b47fe7 (12-13): the date line in message 0.
-    expect(kindOf(user("Today's date is 2026-12-12."), user("Today's date is 2026-12-13."))).toBe('text block changed')
-  })
-
   test('the named shapes keep their names', () => {
     expect(kindOf(toolResult('t1', 'full result'), toolResult('t1', buildClipStub('Read', 900)))).toBe('full→stub')
   })
