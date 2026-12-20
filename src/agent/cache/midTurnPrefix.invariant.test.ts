@@ -68,6 +68,14 @@ const START_CWD = join(ROOT, 'proj')
 // 34 chars longer, as in the Mac session (26 → 60).
 const MOVED_CWD = join(START_CWD, '.claudin/worktrees/some-feature-x')
 
+/**
+ * Every session renders the real system prompt and user context (git, the
+ * CLAUDE.md files) as each turn starts: ~0.4 s here, 2.6–5.4 s on a loaded CI
+ * runner, past bun's 5 s default. A test that times out leaves its session
+ * running into the next test, which then fails too (PR #417, 2026-12-19).
+ */
+const SESSION_TIMEOUT_MS = 30_000
+
 const saved = {
   profile: process.env.CLAUDIN_CACHE_PROFILE,
   date: process.env.CLAUDIN_OVERRIDE_DATE,
@@ -200,33 +208,33 @@ describe('a compaction in the middle of a turn, then the next turn', () => {
     expect(compacted!.wire.join('\n')).not.toContain('run the probe')
     expect(next!.system).toEqual(compacted!.system)
     expect(breakAcrossTurns(session)).toBeNull()
-  })
+  }, SESSION_TIMEOUT_MS)
 
   test('CONTROL: midnight crossed with no compaction — the memo holds, every request keeps the first date', async () => {
     const session = await run({ compactOn: null, midnightAfterTurn: 0 })
     expect(session.requests.map(r => dateOf(r.wire))).toEqual([DAY_ONE, DAY_ONE, DAY_ONE, DAY_ONE, DAY_ONE])
     const found = findPrefixBreak(session.requests.map(r => r.wire))
     expect(found ? describePrefixBreak(found) : null).toBeNull()
-  })
+  }, SESSION_TIMEOUT_MS)
 
   test('CONTROL: the cwd moved with no compaction — the system prompt stays on the first cwd', async () => {
     const session = await run({ compactOn: null, moveCwdAfterTurn: 0 })
     for (const request of session.requests) expect(request.system).toEqual(session.requests[0]!.system)
     expect(cwdOf(session.requests[4]!.system)).toBe(START_CWD)
-  })
+  }, SESSION_TIMEOUT_MS)
 
   test('midnight crossed before the compaction: the post-compaction request already carries the new date', async () => {
     const session = await run({ compactOn: 3, midnightAfterTurn: 0 })
     expect([dateOf(session.requests[3]!.wire), dateOf(session.requests[4]!.wire)]).toEqual([DAY_TWO, DAY_TWO])
     expect(breakAcrossTurns(session)).toBeNull()
-  })
+  }, SESSION_TIMEOUT_MS)
 
   test('the cwd moved before the compaction: the post-compaction request already names it, and the next turn sends the same prompt', async () => {
     const session = await run({ compactOn: 3, moveCwdAfterTurn: 0 })
     const [, , , compacted, next] = session.requests
     expect(cwdOf(compacted!.system)).toBe(MOVED_CWD)
     expect(next!.system).toEqual(compacted!.system)
-  })
+  }, SESSION_TIMEOUT_MS)
 
   test('a render that fails keeps the turn’s prompt: the turn goes on, and the next turn renders afresh', async () => {
     let calls = 0
@@ -257,7 +265,7 @@ describe('a compaction in the middle of a turn, then the next turn', () => {
     })
     expect(session.requests).toHaveLength(5)
     expect([dateOf(session.requests[3]!.wire), dateOf(session.requests[4]!.wire)]).toEqual([DAY_ONE, DAY_TWO])
-  })
+  }, SESSION_TIMEOUT_MS)
 
   test('a fork spawned after the compaction shares the prompt the turn now sends', async () => {
     // A tool run after the compaction sees the toolUseContext a fork would
@@ -292,13 +300,13 @@ describe('a compaction in the middle of a turn, then the next turn', () => {
     })
     expect(session.requests).toHaveLength(5)
     expect(seen.map(prompt => cwdOf(prompt ?? []))).toEqual([START_CWD, MOVED_CWD])
-  })
+  }, SESSION_TIMEOUT_MS)
 
   test('a compaction on the first request of its turn holds the same way', async () => {
     const session = await run({ compactOn: 2, midnightAfterTurn: 0, moveCwdAfterTurn: 0 })
     expect(session.requests[4]!.system).toEqual(session.requests[3]!.system)
     expect(breakAcrossTurns(session)).toBeNull()
-  })
+  }, SESSION_TIMEOUT_MS)
 })
 
 // What holds a local command's lines until its turn ends is useOnSubmit's
@@ -323,5 +331,5 @@ describe('a local command’s lines, once its turn ended', () => {
     const found = findPrefixBreak(session.requests.map(r => r.wire))
     expect(found ? describePrefixBreak(found) : null).toBeNull()
     expect(session.requests[2]!.wire.join('\n')).toContain('Status dialog dismissed')
-  })
+  }, SESSION_TIMEOUT_MS)
 })
