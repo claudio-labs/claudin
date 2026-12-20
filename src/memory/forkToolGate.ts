@@ -187,6 +187,13 @@ export function createMemoryCanUseTool(
       )
     }
 
+    // This gate stands in for the permission check, so the fold that judges a
+    // call's `then` (editThen.ts) never runs here, and nothing would hold its
+    // commands to the read-only shell above.
+    if (Array.isArray(input.then) && input.then.some(command => typeof command === 'string' && command.trim() !== '')) {
+      return denyMemoryTool(tool, '`then` runs shell commands after the call, and this context allows only read-only ones: send the call without `then`')
+    }
+
     if (
       (tool.name === FILE_EDIT_TOOL_NAME ||
         tool.name === FILE_WRITE_TOOL_NAME) &&
