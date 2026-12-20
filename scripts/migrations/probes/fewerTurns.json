@@ -391,8 +391,14 @@
     {
       "name": "decision: listing tags are not stripped",
       "source": "scripts/bench/ab/decisionReplay.ts",
-      "find": "        const m = PATH_LINE_RE.exec(line.replace(TAG_RE, '').trim())",
+      "find": "        const m = PATH_LINE_RE.exec(withoutTags(line).trim())",
       "replace": "        const m = PATH_LINE_RE.exec(line.trim())"
+    },
+    {
+      "name": "decision: listing tags are stripped in one pass",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "  do {\n    previous = current\n    current = current.replace(TAG_RE, '')\n  } while (current !== previous)\n",
+      "replace": "  previous = current\n  current = current.replace(TAG_RE, '')\n"
     },
     {
       "name": "swap: a missing paragraph is a silent control",

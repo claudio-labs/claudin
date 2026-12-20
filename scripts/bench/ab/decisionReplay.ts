@@ -98,6 +98,17 @@ function resultText(block: Json): string {
     .join('\n')
 }
 
+/** `line` without tags, stripped until none is left: one pass leaves the tag a nested one wraps (`<<x>x>`). */
+function withoutTags(line: string): string {
+  let previous: string
+  let current = line
+  do {
+    previous = current
+    current = current.replace(TAG_RE, '')
+  } while (current !== previous)
+  return current
+}
+
 /**
  * The repo-relative paths a listing in the history printed (`git ls-files`,
  * `ls -R`): every tool_result line that is one relative path and nothing else.
@@ -109,7 +120,7 @@ export function listedFiles(body: Json): string[] {
     for (const block of message.content) {
       if (!isRecord(block) || block.type !== 'tool_result') continue
       for (const line of resultText(block).split('\n')) {
-        const m = PATH_LINE_RE.exec(line.replace(TAG_RE, '').trim())
+        const m = PATH_LINE_RE.exec(withoutTags(line).trim())
         if (m) found.add(m[1]!)
       }
     }
