@@ -16,6 +16,7 @@ import {
 import {
   EDIT_THEN_ENV,
   MAX_THEN_COMMANDS,
+  THEN_COMMIT_ENV,
   thenCommands,
   thenFailed,
   thenLabel,
@@ -101,6 +102,21 @@ describe('thenSchemaFields', () => {
     delete process.env[EDIT_THEN_ENV]
     expect(Object.keys(thenSchemaFields(false))).toEqual([])
     expect(Object.keys(thenSchemaFields(true))).toEqual(['then'])
+  })
+
+  test('the field names the commit the user asked for, behind the check; =0 says what it said before', () => {
+    delete process.env[EDIT_THEN_ENV]
+    const describe = () => (thenSchemaFields().then as unknown as { description: string }).description
+    expect(describe()).toContain('then the commit when the user asked for one')
+    expect(describe()).toContain('so the commit only follows a passing check')
+    process.env[THEN_COMMIT_ENV] = '0'
+    try {
+      expect(describe()).toBe(
+        'Up to 3 shell commands to run once the edit has applied — the test, typecheck or build that checks it. They run in order and stop at the first that fails, and their output comes back in this result, so the check needs no call of its own. Nothing runs if the edit fails.',
+      )
+    } finally {
+      delete process.env[THEN_COMMIT_ENV]
+    }
   })
 
   test('unset, the default: a nullable list of any length', () => {

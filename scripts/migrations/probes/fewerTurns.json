@@ -265,6 +265,24 @@
       "source": "src/tools/WaitForTool/WaitForTool.ts",
       "find": "      return `${desc}: ${cmd}${cond}${then}`",
       "replace": "      return `${desc}: ${cmd}${cond}`"
+    },
+    {
+      "name": "then-commit: the description never names the commit",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  description = thenNamesCommit() ? THEN_WITH_COMMIT_DESCRIPTION : THEN_DESCRIPTION,",
+      "replace": "  description = THEN_DESCRIPTION,"
+    },
+    {
+      "name": "then-commit: =0 still names it",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[THEN_COMMIT_ENV])",
+      "replace": "  return true"
+    },
+    {
+      "name": "then-shape: a tool-specific description is ignored",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {",
+      "replace": "  return (on && isEditThenEnabled() ? { then: thenSchema(THEN_DESCRIPTION) } : {}) as {"
     }
   ]
 }

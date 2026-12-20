@@ -30,7 +30,21 @@ export function isEditThenEnabled(): boolean {
   return !isEnvDefinedFalsy(process.env[EDIT_THEN_ENV])
 }
 
+export const THEN_COMMIT_ENV = 'CLAUDIN_THEN_COMMIT'
+
+/**
+ * Whether the edit tools' `then` names the commit, on unless `=0`. Read when
+ * the schema is built. 126 commits on the main thread over 12-13..19 came in a
+ * call of their own right after an edit; `then` already ran them as Bash,
+ * behind the check, and only its description never said so.
+ */
+function thenNamesCommit(): boolean {
+  return !isEnvDefinedFalsy(process.env[THEN_COMMIT_ENV])
+}
+
 const THEN_DESCRIPTION = `Up to ${MAX_THEN_COMMANDS} shell commands to run once the edit has applied — the test, typecheck or build that checks it. They run in order and stop at the first that fails, and their output comes back in this result, so the check needs no call of its own. Nothing runs if the edit fails.`
+
+const THEN_WITH_COMMIT_DESCRIPTION = `Up to ${MAX_THEN_COMMANDS} shell commands to run once the edit has applied — the test, typecheck or build that checks it, then the commit when the user asked for one. They run in order and stop at the first that fails, so the commit only follows a passing check, and their output comes back in this result: neither needs a call of its own. Nothing runs if the edit fails.`
 
 // No `.max()`: a list past the limit failed the parse, and with it the whole
 // edit, so the model re-sent the edit to trim its checks (3 of 5 sessions of
@@ -46,7 +60,10 @@ const thenSchema = (description: string) =>
  * always carries it, as an optional field nothing sets. A tool whose commands
  * run after something other than an edit says so in `description`.
  */
-export function thenSchemaFields(on = true, description = THEN_DESCRIPTION): { then: ReturnType<typeof thenSchema> } {
+export function thenSchemaFields(
+  on = true,
+  description = thenNamesCommit() ? THEN_WITH_COMMIT_DESCRIPTION : THEN_DESCRIPTION,
+): { then: ReturnType<typeof thenSchema> } {
   return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {
     then: ReturnType<typeof thenSchema>
   }
