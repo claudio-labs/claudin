@@ -17,7 +17,7 @@ one band.
 clipped block, which is right after the system prompt in practice. A
 one-band event paid for the whole history to free one band: 50.7k rewritten for
 24k freed on the 140k bench, and 560–690k for 133–159k on real 1M threads
-([[cache-break-census-2026-10-15]]). Extra stubs in the same event shrink the
+(cache-break census, 2026-10-15). Extra stubs in the same event shrink the
 rewrite instead of adding to it.
 
 **What changes for a teammate:** long sessions over the trigger drop to about

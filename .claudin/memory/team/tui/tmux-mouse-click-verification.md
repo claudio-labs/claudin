@@ -147,6 +147,14 @@ file list during the check.
   `--size 184x200` fit a two-file diff block on one screen.
 - `keys <name> Space Enter` is also one write. SelectMulti read `" \r"` as one input and did
   neither. Send each key in its own call.
+- **A chord is the opposite case (2026-12-15).** `keys <name> C-x Right` is one write, and it
+  fired the ctrl+x chords in the `/diff` side panel and in `/explorer`.
+  - Do not split a chord across two `keys` calls. Each call waits for idle (at least 1 s), which
+    is past the 1 s chord timeout (`CHORD_TIMEOUT_MS`), so the chord would cancel. This part is
+    inferred, not run.
+  - To check that a chord fired, press it where the plain key does something visibly different.
+    On a file row in /explorer, a plain → reopens the file and looks like success. A collapsed
+    group with nothing open told them apart: the chord said "Open a file first".
 
 ## Driving the subscription limit alerts with a local mock (2026-10-22)
 

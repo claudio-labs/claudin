@@ -43,8 +43,14 @@ census count.
   runAgent's `finally` and `unregisterAgentForeground` would be stranded. All to cover the window in
   which the sub-agent is still working.
 - A "ran inline" line in the sub-agent's result: parity with `-p`, no outputSchema change.
+- Making WaitFor flush `later`-priority notices so a background report reaches the turn (tried and
+  reverted, 2026-10-15): it would also pull in peer notices, which are meant to wait for the turn,
+  and cron prompts. Background-agent notices are enqueued at `priority: 'next'`
+  (`LocalAgentTask.tsx`) instead.
 
 **Evidence:** branch `fix/subagent-background-inline` (2026-10-15, session plan, local and
 since deleted). Live under tmux: a Code sub-agent's
 `run_in_background: true` came back inline (`first line: kiwi-42`) and main got no notice; main's
-own background agent still notified ([[tool-error-census-2026-10-15]]).
+own background agent still notified (tool-error census of 2026-10-15). Left on purpose then: a
+notice can still be evicted before delivery when the next tool round outlasts the 30 s panel grace;
+the queued notice carries `<result>`, and TaskOutput's not-found names the saved output file.

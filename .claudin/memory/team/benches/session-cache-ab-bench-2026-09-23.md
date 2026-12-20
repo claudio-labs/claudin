@@ -1,6 +1,6 @@
 ---
 name: session-cache-ab-bench-2026-09-23
-description: "Session cache A/B vs Claude Code 2.1.280: +53% → +7% after the cache fix; Sonnet 5.5 12-08 is −39%"
+description: "Session cache A/B vs Claude Code: Sonnet 5.5 −39% (12-08) → −19% (12-19, CC 2.1.352 got cheaper)"
 type: project
 expires: 2027-02-06
 ---
@@ -295,3 +295,45 @@ resume 100%, ~2.2 min per rep):**
 - Both arms still edit only through Bash, 0 Read calls. The run (~$3 CLI-reported,
   6 sessions) moved the 5-hour Max window 26% → 36% and the week 44% → 45%,
   with the main Opus session running alongside.
+
+**Main vs the census 12-18 branch on Sonnet 5.5 (2026-12-19, runs `-183636` main @ b230e11d and
+`-183641` branch, `--only=claudindev --model=claude-sonnet-5-5 --effort=medium --reps=1 --proxy`,
+merged with `--replay=…@main,…@branch`; both 18/18 + one commit, 0 breaks, resume 100%):**
+
+| one rep each | main | branch |
+|---|---|---|
+| first-turn / peak context | 28.1k / 53.5k | 28.3k / 53.9k |
+| cache read / write | 423k / 53.5k | 437k / 53.9k |
+| cost (CLI-reported) | $0.410 | $0.417 |
+
+- Parity, as expected: the fixture (11 turns, peak 54k, Sonnet reading by `cat`) never compacts,
+  rewinds, clips or runs a local command mid-turn, so a branch that fixes those rewrites only shows
+  its new tool text here (+0.2k first turn). Such gains are measured on recorded sessions
+  ([[census-2026-12-18-linux-mac-cache-rewrites]]); this bench is the no-regression check, and the
+  user opened the PR (#416) on its parity.
+- How it ran: main built in a detached scratch worktree, passed with `--bin-claudindev`; the two
+  runs launched 5 s apart, because the run dir is stamped to the second. The report's version line
+  printed the checkout's HEAD for BOTH arms, so which build each ran was read from
+  `proxy/claudindev-r1.p1/req-001.json.gz` (Grep with or without `queries`). ~80 s per session,
+  $0.83 CLI-reported for both.
+
+**The census tool-error branch vs Claude Code on Sonnet 5.5 (2026-12-19, run `-010139`: branch
+`fix/census-12-18-tool-errors` @ a09f09fc, PR #417, vs Claude Code 2.1.352, same flags as 10-09; all 6
+sessions 18/18 + one commit, 0 breaks, resume 100%, ~80 s per session, $2.49 CLI-reported for the run):**
+
+| median [min–max] | claude | claudindev |
+|---|---|---|
+| first-turn / peak context | 38.2k / 75.7k | 28.3k / 55.5k (−26% / −27%, SEPARATED) |
+| turns | 8 [7–8] | 12 [9–13] (+50%, SEPARATED) |
+| output / of which thinking | 13.5k / 1.9k | 11.3k / 642 (−16% / −66%, SEPARATED) |
+| cache read / write | 395k / 63.7k | 507k / 44.2k (+28% overlap / −30% SEPARATED) |
+| cost (one price table) | $0.483 [0.429–0.517] | $0.392 [0.330–0.456] (−19%, overlap) |
+
+- Against 12-08 the control moved again: Claude Code 2.1.337 → 2.1.352 went $0.684 → $0.483 (output
+  23.4k → 13.5k, cache read 965k → 395k). claudindev held, $0.415 → $0.392, its first turn 26.1k → 28.3k
+  (the same 28.3k as the #416 run above). The gap shrank from −39% SEPARATED to −19% overlap.
+- What claudindev still pays for is turns. After `--resume` it takes 6 to Claude Code's 3: it `cat`s
+  cart.ts again, edits in two Bash calls, runs the tests alone, then commits through Git, where Claude
+  Code lands the feature in one Bash edit and chains test and commit in the next.
+- The branch shows only as tool shape: tests through Bash (RunTests is off by default), the commit
+  through the Git tool, 1 call a run. One rep had Sonnet call a nonexistent lowercase `bash` once.

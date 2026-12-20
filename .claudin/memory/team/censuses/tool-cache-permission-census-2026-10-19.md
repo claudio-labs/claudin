@@ -17,7 +17,9 @@ the branch. B is the first window on builds 1.1.45 and 1.1.46.
 source" and "permission decisions" sections only fill from a build with this
 branch. Count the classifier's share before deciding its model. Count
 placeholder echoes per relief clip (expected 0) and gh-checks errors (expected
-0). Related: [[tool-error-census-2026-10-15]], [[cache-break-census-2026-10-15]].
+0). Baseline A was measured by the 10-15 tool-error census (333 errors in 14,878 calls, 2.2%;
+eight harness causes fixed, probes in `toolErrorCensus1015.json`) and the 10-15 cache-break
+census (the image-block uncached tail, [[clip-frontier-stalls-on-image-blocks]]).
 
 **A → B:** real cost $1,488 → $596 (7,646 → 3,516 calls). Uncached input $234 →
 $0.03 (#302). Rewrites 28/$84 → 12/$26. Sub-agents $155 → $46, with no sub-agent

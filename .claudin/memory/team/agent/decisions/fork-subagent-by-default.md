@@ -4,6 +4,7 @@ description: "FORK_SUBAGENT on: a default agent spawn inherits main's context an
 type: project
 scope: tools/AgentTool
 impact: functional
+verified: 2026-12-17
 ---
 
 **Decision:** (2026-06-04) turn on `FORK_SUBAGENT` so the default agent spawn (no `subagent_type`) **forks** — inherits the parent's full context + prompt cache — while a spawn WITH a `subagent_type` stays a fresh, zero-context, own-cache agent ("no bias"). The two types coexist; the model picks per-spawn by omitting vs naming the type.
