@@ -32,6 +32,13 @@ describe('listedFiles', () => {
       ['README.md', 'data/carts/basic-us.json', 'data/catalog.json', 'package.json', ...SRC, ...TESTS].sort(),
     )
   })
+
+  // CodeQL js/incomplete-multi-character-sanitization (#418): one pass leaves
+  // the tag a nested one wraps — `<<x>x>` becomes `<x>`.
+  test('a tag that stripping the one inside it would leave is stripped too', () => {
+    const nested = { messages: [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: '<<x>x>src/a.ts' }] }] }
+    expect(listedFiles(nested)).toEqual(['src/a.ts'])
+  })
 })
 
 describe('scoreAction — reads', () => {
