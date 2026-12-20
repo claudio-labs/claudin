@@ -1138,6 +1138,15 @@ const QUOTED_ARG_RE = /'([^']+)'|"([^"]+)"|(\S+)/g
 const RESULT_PATH_RE = /^([^\s:]+\.[A-Za-z0-9]{1,8})(?::\d+)?[:\s-]/gm
 /** Calls after a limit that still count as its follow-up. */
 const FOLLOW_WINDOW = 3
+/**
+ * The size a whole Read body is watched from. The 12-19 rule never returned a
+ * body this big whole unless the model asked (`view='full'`); since 12-20 one
+ * comes back whole up to 1% of the free window. A ranged re-read of the same
+ * file right after, with no edit between, is the slice-walk the old 10k floor
+ * was set against.
+ */
+const WHOLE_BODY_WATCH_CHARS = 20_000
+const PATCH_FILE_RE = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm
 
 /** The path a call reads, for the shapes a follow-up takes: a Read, or a shell read of one file. */
 function readPath(c: Call): string | null {
@@ -1173,8 +1182,24 @@ function identifierSearched(c: Call): string | null {
 
 const sameFile = (a: string, b: string): boolean => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`)
 
+/** Whether `c` writes `path`: an Edit or Write of it, or a Patch that names it. */
+function editsFile(c: Call, path: string): boolean {
+  if (!EDIT_TOOLS.has(c.tool)) return false
+  if (typeof c.input.file_path === 'string') return sameFile(c.input.file_path, path)
+  return [...String(c.input.patchText ?? '').matchAll(PATCH_FILE_RE)].some(m => sameFile(m[1]!.trim(), path))
+}
+
+/** A Read of one file that returned its whole body: no range, symbol or outline asked, and none returned. */
+function isWholeBody(c: Call): boolean {
+  const shape = readShape(c.input)
+  if (shape !== 'full(default)' && shape !== 'full(explicit)') return false
+  return !c.isError && !READ_OUTLINE_RE.test(c.text) && !OVERCAP_PAGE_RE.test(c.text) && !TEXT_PREVIEW_RE.test(c.text)
+}
+
 export function followUpReport(calls: readonly Call[]) {
   const limits = new Map<string, { events: number; followed: number }>()
+  let bigBodies = 0
+  let bigBodiesReRead = 0
   let waits = 0
   let waitsReadNext = 0
   let waitsWithThen = 0
@@ -1190,6 +1215,20 @@ export function followUpReport(calls: readonly Call[]) {
   for (const list of byFile.values()) {
     list.forEach((c, i) => {
       const next = list[i + 1]
+      if (c.tool === 'Read') {
+        for (const read of fileReads(c)) {
+          const path = read.input.file_path
+          if (typeof path !== 'string' || read.chars < WHOLE_BODY_WATCH_CHARS || !isWholeBody(read)) continue
+          bigBodies++
+          for (const f of list.slice(i + 1, i + 1 + FOLLOW_WINDOW)) {
+            if (editsFile(f, path)) break
+            if (isRangedRead(f) && sameFile(readPath(f) ?? '', path)) {
+              bigBodiesReRead++
+              break
+            }
+          }
+        }
+      }
       if (c.tool === 'Read' && typeof c.input.file_path === 'string') {
         const kind = c.text.includes(READ_AUTO_PIVOT)
           ? 'auto outline'
@@ -1225,6 +1264,8 @@ export function followUpReport(calls: readonly Call[]) {
   }
   return {
     limits: [...limits.entries()].sort((a, b) => b[1].events - a[1].events),
+    bigBodies,
+    bigBodiesReRead,
     waits,
     waitsReadNext,
     waitsWithThen,
@@ -1555,6 +1596,9 @@ export function printFollowUps(f: ReturnType<typeof followUpReport>): void {
   for (const [kind, l] of f.limits) {
     console.log(`  Read ${pad(kind, 14)} events=${padLeft(String(l.events), 4)} same file read within ${FOLLOW_WINDOW} calls=${l.followed} (${pct(l.followed, l.events)})`)
   }
+  console.log(
+    `  whole Read bodies of ${fmt(WHOLE_BODY_WATCH_CHARS)}+ chars=${f.bigBodies} → ranged re-read of the same file within ${FOLLOW_WINDOW} calls, no edit between=${f.bigBodiesReRead} (${pct(f.bigBodiesReRead, f.bigBodies)})`,
+  )
   console.log(`  WaitFor=${f.waits} read next=${f.waitsReadNext} (${pct(f.waitsReadNext, f.waits)}); with then=${f.waitsWithThen} read next=${f.waitsWithThenReadNext}`)
   console.log(`  grep for one identifier=${f.identifierGreps} → ranged read of a file it named next=${f.hops} (${pct(f.hops, f.identifierGreps)})`)
 }

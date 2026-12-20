@@ -1072,6 +1072,26 @@ describe('followUpReport', () => {
     })
   })
 
+  test('a whole body of 20k+ and a ranged re-read of the same file, unless an edit came between', () => {
+    const big = 'x'.repeat(25_000)
+    const f = followUpReport([
+      call('Read', { file_path: '/r/a.ts' }, big),
+      call('Grep', { pattern: 'x', output_mode: 'content' }, 'a.ts:3:x'),
+      call('Read', { file_path: '/r/a.ts', offset: 40, limit: 30 }, 'body'),
+      call('Read', { file_path: '/r/b.ts', view: 'full' }, big),
+      call('Edit', { file_path: '/r/b.ts' }, 'ok'),
+      call('Read', { file_path: '/r/b.ts', offset: 1, limit: 9 }, 'body'),
+      call('Read', { file_path: '/r/c.ts' }, 'x'.repeat(15_000)),
+      call('Read', { file_path: '/r/c.ts', offset: 1, limit: 9 }, 'body'),
+      call('Read', { file_path: '/r/d.ts' }, `<system-reminder>\nStructural outline of '/r/d.ts' (900 lines) ${big}`),
+      call('Read', { file_path: '/r/d.ts', offset: 1, limit: 9 }, 'body'),
+      call('Read', { file_paths: ['/r/e.ts', '/r/f.ts'] }, `==> /r/e.ts <==\n${big}\n==> /r/f.ts <==\nsmall`),
+      call('Bash', { command: "sed -n '10,40p' /r/e.ts" }, 'body'),
+    ])
+    expect(f.bigBodies).toBe(3)
+    expect(f.bigBodiesReRead).toBe(2)
+  })
+
   test('a WaitFor and a read next, with and without then', () => {
     const f = followUpReport([
       call('WaitFor', { command: 'cat x.out' }, '[WaitFor: match after 1.0s, 1 poll]'),

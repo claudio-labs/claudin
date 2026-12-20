@@ -14,7 +14,8 @@
     "scripts/bench/ab/decisionReplay.test.ts",
     "scripts/bench/ab/wire-proxy.test.ts",
     "src/tools/shared/editThen/thenHooks.test.ts",
-    "scripts/bench/ab/cli-search-edit-ab.test.ts"
+    "scripts/bench/ab/cli-search-edit-ab.test.ts",
+    "scripts/bench/tokens/feature-usage-census.test.ts"
   ],
   "source": "src/tools/FileWriteTool/FileWriteTool.ts",
   "probes": [
@@ -494,6 +495,30 @@
       "source": "scripts/bench/ab/cliUsage.ts",
       "find": "      if (block.name === 'Git' && carries(input.checks)) chains.checks++\n",
       "replace": ""
+    },
+    {
+      "name": "census-watch: a body under 20k is watched",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "read.chars < WHOLE_BODY_WATCH_CHARS || ",
+      "replace": ""
+    },
+    {
+      "name": "census-watch: an outline counts as a whole body",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": " && !READ_OUTLINE_RE.test(c.text) && ",
+      "replace": " && "
+    },
+    {
+      "name": "census-watch: an edit between does not end the window",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "            if (editsFile(f, path)) break\n",
+      "replace": ""
+    },
+    {
+      "name": "census-watch: a batch file is never a whole body",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "        for (const read of fileReads(c)) {",
+      "replace": "        for (const read of [c]) {"
     }
   ]
 }
