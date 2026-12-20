@@ -131,6 +131,11 @@ import { getDenyRuleForTool } from 'src/permissions/permissions.js'
 import { hasEmbeddedSearchTools } from 'src/agent/tools/embeddedTools.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { isPowerShellToolEnabled } from 'src/platform/shell/shellToolUtils.js'
+import {
+  isBuildToolEnabled,
+  isCheckToolsEnabled,
+  isGitToolEnabled,
+} from 'src/tools/optionalToolsEnabled.js'
 import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.js'
 import { isWorktreeModeEnabled } from 'src/vcs/git/worktreeModeEnabled.js'
 import { onGlobalConfigChange } from 'src/platform/config/config.js'
@@ -216,17 +221,13 @@ export function getAllBaseTools(): Tools {
     getPauseGoalTool(),
     getSkillTool(),
     getLSPTool(),
-    getRunTestsTool(),
-    getTypecheckTool(),
-    // CLAUDIN_DISABLE_BUILD_TOOL=1 drops it entirely, for the same reason as
-    // the Git tool below: the description is paid on every request, so the
-    // killswitch has to remove the schema, not just the behaviour.
-    ...(isEnvTruthy(process.env.CLAUDIN_DISABLE_BUILD_TOOL) ? [] : [getBuildTool()]),
-    // CLAUDIN_DISABLE_GIT_TOOL=1 drops it entirely — the description is paid on
-    // every request, so the killswitch has to remove the schema, not just the
-    // behaviour. See src/tools/GitTool/GitTool.ts.
-    ...(isEnvTruthy(process.env.CLAUDIN_DISABLE_GIT_TOOL) ? [] : [getGitTool()]),
-    // CLAUDIN_DISABLE_CONTAINER_TOOL=1 drops it entirely. Unlike the two above
+    // RunTests, Typecheck and Build ship off (CLAUDIN_CHECK_TOOLS=1 brings
+    // them back), and Build and Git have killswitches. The predicates live in
+    // optionalToolsEnabled.ts because the Bash description reads them too.
+    ...(isCheckToolsEnabled() ? [getRunTestsTool(), getTypecheckTool()] : []),
+    ...(isBuildToolEnabled() ? [getBuildTool()] : []),
+    ...(isGitToolEnabled() ? [getGitTool()] : []),
+    // CLAUDIN_DISABLE_CONTAINER_TOOL=1 drops it entirely. Unlike Git above
     // this one is `shouldDefer`, so its schema is not in the initial prompt and
     // the killswitch is about the behaviour rather than the token cost. Its
     // PRESENCE must stay unconditional either way: a tool that appears when a

@@ -1,0 +1,326 @@
+{
+  "test": [
+    "src/tools/GitTool/errors.test.ts",
+    "src/tools/GitTool/grammar.test.ts",
+    "src/tools/GitTool/readOnly.test.ts",
+    "src/tools/GitTool/run.filters.test.ts",
+    "src/tools/GitTool/run.pipeStatus.test.ts",
+    "src/tools/GitTool/GitTool.test.ts",
+    "src/tools/GitTool/census1201.test.ts",
+    "src/tools/GitTool/redirect.test.ts",
+    "src/tools/GitTool/prompt.test.ts",
+    "src/tools/GitTool/batch.test.ts",
+    "src/tools/GitTool/full.test.ts",
+    "src/tools/GitTool/delta.test.ts",
+    "src/tools/GitTool/watch.test.ts",
+    "src/tools/GitTool/permissions.test.ts",
+    "src/tools/BashTool/commandSemantics.census1218.test.ts",
+    "src/tools/BashTool/commandSemantics.test.ts",
+    "src/tools/BashTool/readOnlyValidation.test.ts"
+  ],
+  "source": "src/tools/GitTool/errors.ts",
+  "probes": [
+    {
+      "name": "\"bad revision\" is no unknown revision",
+      "comment": "The 12-18 census Git fixes, errors.ts/grammar.ts/readOnly.ts/run.ts/redirect.ts and Bash isReadOnlyCommandSegment.",
+      "find": "const UNKNOWN_REVISION_RE = /unknown revision or path not in the working tree|^fatal: bad revision '/m",
+      "replace": "const UNKNOWN_REVISION_RE = /unknown revision or path not in the working tree/m"
+    },
+    {
+      "name": "the revision named by \"bad revision\" is not read",
+      "find": "const NAMED_REVISION_RE = /ambiguous argument '([^']*)'|^fatal: bad revision '([^']*)'/m",
+      "replace": "const NAMED_REVISION_RE = /ambiguous argument '([^']*)'/m"
+    },
+    {
+      "name": "only the ambiguous-argument group names the revision",
+      "find": "  const named = match?.[1] ?? match?.[2]",
+      "replace": "  const named = match?.[1]"
+    },
+    {
+      "name": "diagnose never asks the one-revision rule",
+      "find": "  const oneRevision = oneRevisionDiagnosis(command, output)\n  if (oneRevision !== null) return oneRevision\n",
+      "replace": ""
+    },
+    {
+      "name": "one revision under --short is told to split",
+      "find": "  if (revisions.length === 1) return UNKNOWN_REVISION_LINE\n",
+      "replace": ""
+    },
+    {
+      "name": "the one-revision rule fires for any subcommand",
+      "find": "  if (sub !== 'rev-parse') return null\n",
+      "replace": ""
+    },
+    {
+      "name": "--short=10 is not a one-revision flag",
+      "comment": "Dropping `single.length === 0 ||` in oneRevisionDiagnosis is equivalent in practice, so it has no probe: git prints \"Needed a single revision\" only under --short/--verify (rev-parse with plain, --abbrev-ref, --symbolic, -q, --default or --sq revisions does not), so the guard is unreachable from real output.",
+      "find": "const ONE_REVISION_FLAG_RE = /^--(?:short(?:=\\d+)?|verify)$/",
+      "replace": "const ONE_REVISION_FLAG_RE = /^--(?:short|verify)$/"
+    },
+    {
+      "name": "the split drops the flags (and the --short width)",
+      "find": "  const calls = revisions.map(rev => `\\`${[...head, ...flags, rev].join(' ')}\\``).join(', ')",
+      "replace": "  const calls = revisions.map(rev => `\\`${[...head, rev].join(' ')}\\``).join(', ')"
+    },
+    {
+      "name": "the split drops git -C <dir>",
+      "find": "  const calls = revisions.map(rev => `\\`${[...head, ...flags, rev].join(' ')}\\``).join(', ')",
+      "replace": "  const calls = revisions.map(rev => `\\`${['git', 'rev-parse', ...flags, rev].join(' ')}\\``).join(', ')"
+    },
+    {
+      "name": "--verify is told it prints full hashes",
+      "find": "  const instead = single.some(flag => flag.startsWith('--short')) ? 'print every full hash' : 'resolve them all'",
+      "replace": "  const instead = 'print every full hash'"
+    },
+    {
+      "name": "control: the split sentence reworded around the calls",
+      "expect": "green",
+      "find": "rev-parse resolves exactly one revision, and this names ${revisions.length}.",
+      "replace": "rev-parse resolves exactly one revision; this command names ${revisions.length}."
+    },
+    {
+      "name": "a flag after -- counts as an argument",
+      "find": "    return { head: tokens.slice(0, i + 1), sub: token, args: paths === -1 ? rest : rest.slice(0, paths) }",
+      "replace": "    return { head: tokens.slice(0, i + 1), sub: token, args: rest }"
+    },
+    {
+      "name": "readOnlyAnswer skips the exit-1 answers",
+      "find": "  if (exitOne !== null) return exitOne\n",
+      "replace": ""
+    },
+    {
+      "name": "diff --quiet/--exit-code stops no write",
+      "find": "exits 1 when the diff is not empty.`, stopsWrites: true }",
+      "replace": "exits 1 when the diff is not empty.`, stopsWrites: false }"
+    },
+    {
+      "name": "merge-base --is-ancestor stops no write",
+      "find": "is not an ancestor of \\`${descendant}\\`.`, stopsWrites: true }",
+      "replace": "is not an ancestor of \\`${descendant}\\`.`, stopsWrites: false }"
+    },
+    {
+      "name": "merge-base answers without --is-ancestor",
+      "find": "      if (!args.includes('--is-ancestor') || ancestor === undefined || descendant === undefined) return null",
+      "replace": "      if (ancestor === undefined || descendant === undefined) return null"
+    },
+    {
+      "name": "diff --no-index exit 1 stays an error",
+      "find": "      return args.includes('--no-index') ? query('The paths differ: `diff --no-index` exits 1 when they do.') : null",
+      "replace": "      return null"
+    },
+    {
+      "name": "diff --no-index \"differ\" stops the writes",
+      "find": "      return args.includes('--no-index') ? query('The paths differ: `diff --no-index` exits 1 when they do.') : null",
+      "replace": "      return args.includes('--no-index') ? { text: 'The paths differ: `diff --no-index` exits 1 when they do.', stopsWrites: true } : null"
+    },
+    {
+      "name": "--no-index wins over an explicit --quiet",
+      "find": "      const flag = args.find(arg => DIFF_CONDITION_FLAGS.has(arg))",
+      "replace": "      const flag = args.includes('--no-index') ? undefined : args.find(arg => DIFF_CONDITION_FLAGS.has(arg))"
+    },
+    {
+      "name": "any last filter's exit 1 is a no-match answer",
+      "find": "  if (last === undefined || !MATCHING_FILTER_RE.test(last)) return null",
+      "replace": "  if (last === undefined) return null"
+    },
+    {
+      "name": "a grep exit 2 (bad pattern) is a no-match answer",
+      "find": "  if (exitCode !== 1) return null\n",
+      "replace": ""
+    },
+    {
+      "name": "the FIRST filter decides the no-match answer",
+      "find": "  const last = parsed.ok ? parsed.filters.at(-1) : undefined",
+      "replace": "  const last = parsed.ok ? parsed.filters[0] : undefined"
+    },
+    {
+      "name": "stash show -p is refused as interactive again",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "      if (patchy && (verb === 'push' || verb === 'save')) {",
+      "replace": "      if (patchy) {"
+    },
+    {
+      "name": "git stash -p is not read as an implicit push",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "      const implicit = rest[0] === undefined || rest[0].startsWith('-')",
+      "replace": "      const implicit = rest[0] === undefined"
+    },
+    {
+      "name": "git stash save -p is accepted",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "      if (patchy && (verb === 'push' || verb === 'save')) {",
+      "replace": "      if (patchy && verb === 'push') {"
+    },
+    {
+      "name": "jq is not a filter verb",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  'jq',\n",
+      "replace": ""
+    },
+    {
+      "name": "cat is not a filter verb",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  'cat',\n",
+      "replace": ""
+    },
+    {
+      "name": "awk joins the filter verbs",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  'column',\n])",
+      "replace": "  'column',\n  'awk',\n])"
+    },
+    {
+      "name": "control: the filter verbs listed in another order",
+      "source": "src/tools/GitTool/grammar.ts",
+      "expect": "green",
+      "find": "const FILTER_VERBS: ReadonlySet<string> = new Set([\n  'head',",
+      "replace": "const FILTER_VERBS: ReadonlySet<string> = new Set([\n  'column',\n  'head',"
+    },
+    {
+      "name": "the grammar accepts any program after a pipe",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  if (!FILTER_VERBS.has(verb)) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "a head/tail trim is marked raw",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "    raw: filters.some(filter => !TRIM_VERBS.has(filterVerb(filter) ?? '')),",
+      "replace": "    raw: filters.length > 0,"
+    },
+    {
+      "name": "a 2>&1 closing the git command is not cut",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "const TRAILING_STDERR_MERGE_RE = /\\s2>&1\\s*$/",
+      "replace": "const TRAILING_STDERR_MERGE_RE = /(?!)/"
+    },
+    {
+      "name": "the 2>&1 offsets are not passed over by the scan",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  for (let i = coreEnd; i < head.length; i++) cut.add(i)\n",
+      "replace": ""
+    },
+    {
+      "name": "a 2>&1 after the last filter closes the git command",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  const head = pipes.length === 0 ? command : command.slice(0, pipes[0])",
+      "replace": "  const head = command"
+    },
+    {
+      "name": "|| and |& are cut as pipes",
+      "comment": "Cutting at the `|` of a `>|` instead is equivalent code, so it has no probe: the `>` before it stays in the core, and scanShellHazards refuses it as a shell operator either way.",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "      if (command[i + 1] === '|' || command[i + 1] === '&') {",
+      "replace": "      if (false) {"
+    },
+    {
+      "name": "a quoted | is cut as a pipe",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "    if (next !== i) {\n      i = next\n      continue\n    }",
+      "replace": "    if (false) {\n      i = next\n      continue\n    }"
+    },
+    {
+      "name": "the scan refuses the pipes it was told to pass over",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "    if (!inDouble && cut.has(i)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "a watch is accepted with a filter after it",
+      "source": "src/tools/GitTool/grammar.ts",
+      "find": "  if (watch && core !== command) {",
+      "replace": "  if (watch && false) {"
+    },
+    {
+      "name": "the verdict ignores the filters (the grammar's alone)",
+      "source": "src/tools/GitTool/readOnly.ts",
+      "find": "  return parsed.ok && parsed.readOnly && parsed.filters.every(isReadOnlyCommandSegment)",
+      "replace": "  return parsed.ok && parsed.readOnly"
+    },
+    {
+      "name": "an empty batch is read-only",
+      "source": "src/tools/GitTool/readOnly.ts",
+      "find": "  return commands.length > 0 && commands.every(isReadOnlyGitCommand)",
+      "replace": "  return commands.every(isReadOnlyGitCommand)"
+    },
+    {
+      "name": "filterRefusal never refuses",
+      "source": "src/tools/GitTool/readOnly.ts",
+      "find": "  if (writing === undefined) return null",
+      "replace": "  if (writing === undefined || true) return null"
+    },
+    {
+      "name": "validateInput does not ask filterRefusal",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "      const reason = parsed.ok ? filterRefusal(parsed) : parsed.reason",
+      "replace": "      const reason = parsed.ok ? null : parsed.reason"
+    },
+    {
+      "name": "GitTool.isReadOnly keeps the grammar's verdict alone",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    return input.cwd === undefined && isReadOnlyGitBatch(input.commands)",
+      "replace": "    return input.cwd === undefined && input.commands.length > 0 && input.commands.every(c => { const p = parseGitCommand(c); return p.ok && p.readOnly })"
+    },
+    {
+      "name": "the Bash -> Git note grows to filtered pipelines",
+      "source": "src/tools/GitTool/redirect.ts",
+      "find": "  return parsed.ok && parsed.filters.length === 0",
+      "replace": "  return parsed.ok"
+    },
+    {
+      "name": "git's own failure behind a filter is not read",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "  if (git !== 0 && git !== SIGPIPE_EXIT) return { code: git, byFilter: false }\n",
+      "replace": ""
+    },
+    {
+      "name": "a git cut off by SIGPIPE is a failure",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "  if (git !== 0 && git !== SIGPIPE_EXIT) return { code: git, byFilter: false }",
+      "replace": "  if (git !== 0) return { code: git, byFilter: false }"
+    },
+    {
+      "name": "the filter's exit is never marked as the filter's",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "  return { code: result.code, byFilter: result.code !== 0 }",
+      "replace": "  return { code: result.code, byFilter: false }"
+    },
+    {
+      "name": "a stripped | tail reports 0 again (exitCodeAfterRewrite)",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "      const rawStdout = run.text\n",
+      "replace": "      const rawStdout = run.text\n      if (plan.droppedReducer) run = { ...run, code: 0 }\n"
+    },
+    {
+      "name": "a raw pipeline is not raw in the runner",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "    const raw = parsed.ok && parsed.raw",
+      "replace": "    const raw = false"
+    },
+    {
+      "name": "a raw pipeline goes through the budget",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "              full || raw ? filtered : budgetFilteredOutput(command, filtered),",
+      "replace": "              full ? filtered : budgetFilteredOutput(command, filtered),"
+    },
+    {
+      "name": "a raw pipeline is delta-elided like a plain read",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "              { full: full || raw, toolUseId: opts.toolUseId, cwd: opts.cwd },",
+      "replace": "              { full, toolUseId: opts.toolUseId, cwd: opts.cwd },"
+    },
+    {
+      "name": "a batch stopped by an answer says the answer failed",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "      : stopper.answer !== undefined",
+      "replace": "      : false"
+    },
+    {
+      "name": "a filter segment skips the bash safety check",
+      "comment": "Green on the first run (2026-12-19): no suite asks about a filter that only bashCommandIsSafe refuses. `git log | cat /proc/self/environ`, `| grep x /proc/1/environ` and `| sed -n 1p<NBSP>x` all turn read-only for the Git tool without it. Swapping Bash's own split check (checkReadOnlyConstraints) to isCommandReadOnly is equivalent code and has no probe: the whole command already passed bashCommandIsSafe before the split.",
+      "source": "src/tools/BashTool/readOnlyValidation.ts",
+      "find": "export function isReadOnlyCommandSegment(segment: string): boolean {\n  if (bashCommandIsSafe_DEPRECATED(segment).behavior !== 'passthrough') {\n    return false\n  }\n",
+      "replace": "export function isReadOnlyCommandSegment(segment: string): boolean {\n"
+    }
+  ]
+}

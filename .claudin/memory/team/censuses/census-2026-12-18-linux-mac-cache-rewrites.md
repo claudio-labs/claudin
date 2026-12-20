@@ -73,7 +73,7 @@ fixed scripts: Mac edit share 15.5% → 9.2%, Mac wait turns 186 → 73 (43 unti
 breaks on a probe, `until curl -sf …; do sleep`, counted as a wait again); read-after-edit was the
 LINUX figure, 118 → 247 (Mac 191 → 193). The 15% / 179 / 119 above were counted by the old scripts.
 
-**Acted on (2026-12-19, branch `perf/census-12-18-cache-context-tools`):** causes 1-5 fixed with a
+**Acted on (2026-12-19, branch `perf/census-12-18-cache-context-tools`, PR #416):** causes 1-5 fixed with a
 red test each (A1 lines held to turn end; A2 prompt re-rendered after a mid-turn compaction; A3 a
 rewind prunes only the cut ids; A4 the detector compares with the last answered request; 5 a clipped
 array result settles as an array — mechanism in [[clip-frontier-stalls-on-image-blocks]]). That
@@ -81,8 +81,9 @@ removes 999,115 (Linux) and 1,004,463 (Mac) of the re-written tokens; the sixth 
 no changed message, is open as [[resume-unavailable-miss-2026-12-08]]. Measured over the same
 recorded sessions: `claude_md_delta` 225,892 → 168,546 | 795,514 → 196,213 chars; MCP instructions
 to Explore 124,993 → 0 | 171,567 → 0; the plan in Code dossiers 1.89M → 0.88M chars (median 35.4k →
-15.7k); `testing.md`/`cache.md` attachments 2.19M → 0.74M (the rules were split into a core,
-scoped companions and docs/tech references). Tool changes: [[read-ranges-grep-queries]],
+15.7k); `testing.md`/`cache.md` attachments 2.19M → 0.89M with companions, −59% (the rules were split into
+a core, scoped companions and docs/tech references; re-measured after the review round put the
+suite list and the loop invariants back). Tool changes: [[read-ranges-grep-queries]],
 [[auto-outline-dynamic-threshold]]; Grep windows long lines; a background launch says it is
 notified; a classifier timeout is retried once then denied; unparseable tool input is answered as
 such. The next census measures adoption of ranges and queries, and whether WaitFor still follows a

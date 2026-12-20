@@ -74,8 +74,10 @@ describe('GitTool.isReadOnly — the plan-mode gate', () => {
 })
 
 describe('GitTool.validateInput — refusals land before anything runs', () => {
+  // A pipe into a read-only filter is accepted since census 12-18
+  // (grammar.test.ts); a second command is not.
   test('declines a shell operator', async () => {
-    const result = await GitTool.validateInput?.({ commands: ['git diff | grep "^+"'] })
+    const result = await GitTool.validateInput?.({ commands: ['git diff && git status'] })
     expect(result?.result).toBe(false)
   })
 
@@ -125,6 +127,40 @@ describe('GitTool.validateInput — refusals land before anything runs', () => {
     const result = await GitTool.validateInput?.({ commands: ['git status'], cwd: file })
     expect(result?.result).toBe(false)
     if (result && !result.result) expect(result.message).toContain('not a directory')
+  })
+
+  // Census 12-18: the grammar accepts the verb, Bash's read-only check the
+  // arguments — a `sed -i` is a second operation, and Bash's to run.
+  test('declines a filter that does more than read, and names it', async () => {
+    const result = await GitTool.validateInput?.({
+      commands: ['git status', "git log | sed -i 's/a/b/' notes.txt"],
+    })
+    expect(result?.result).toBe(false)
+    if (result && !result.result) {
+      expect(result.message).toContain("pipes into `sed -i 's/a/b/' notes.txt`")
+      expect(result.message).toContain('Use Bash for that pipeline.')
+      expect(result.message).toContain('Nothing in this call ran')
+    }
+  })
+
+  test('accepts a pipe into filters that read', async () => {
+    const result = await GitTool.validateInput?.({ commands: ['git log --oneline | grep fix | wc -l'] })
+    expect(result?.result).toBe(true)
+  })
+
+  // The verb reads, but Bash's safety check refuses the arguments: an
+  // environ file, a non-breaking space. Neither runs here, nor in a plan.
+  test("declines a filter Bash's safety check refuses, and never calls it read-only", async () => {
+    for (const cmd of [
+      'git log | cat /proc/self/environ',
+      'git log | grep x /proc/1/environ',
+      'git log | sed -n 1p\u00a0x',
+    ]) {
+      const result = await GitTool.validateInput?.({ commands: [cmd] })
+      expect({ cmd, accepted: result?.result }).toEqual({ cmd, accepted: false })
+      if (result && !result.result) expect(result.message).toContain('Use Bash for that pipeline.')
+      expect({ cmd, readOnly: GitTool.isReadOnly({ commands: [cmd] }) }).toEqual({ cmd, readOnly: false })
+    }
   })
 })
 
@@ -205,4 +241,30 @@ describe('GitTool — the rest of the tool surface', () => {
 
     expect(GitTool.mapToolResultToToolResultBlockParam(data, 'toolu_surface').is_error).toBe(true)
   }, 60_000)
+
+  // A condition's "no" is an answer, printed as one, that still holds back
+  // the writes after it: the line naming what did not run must not call the
+  // condition a failure (census 12-18).
+  test('a batch stopped by an answer says the answer held back the writes', () => {
+    const stopped = (answer?: string) =>
+      formatGitBatchResult({
+        outcomes: [
+          {
+            command: 'git merge-base --is-ancestor HEAD main',
+            effectiveCommand: 'git merge-base --is-ancestor HEAD main',
+            exitCode: 1,
+            output: '',
+            interrupted: false,
+            ...(answer === undefined ? {} : { answer }),
+          },
+        ],
+        notRun: ['git merge main'],
+      })
+    const byAnswer = stopped('No: `HEAD` is not an ancestor of `main`.')
+    expect(byAnswer).toContain(
+      'Stopped because the answer of `git merge-base --is-ancestor HEAD main` holds back the writes after it — not run: `git merge main`.',
+    )
+    expect(byAnswer).not.toContain('failed')
+    expect(stopped()).toContain('Stopped because `git merge-base --is-ancestor HEAD main` failed — not run:')
+  })
 })

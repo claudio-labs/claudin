@@ -5,6 +5,7 @@ import memoize from 'lodash-es/memoize.js'
 import { isAbsolute, resolve } from 'path'
 import { join as posixJoin } from 'path/posix'
 import { getOriginalCwd, setCwdState } from 'src/platform/bootstrap/state.js'
+import { parsePipeStatus } from 'src/platform/bash/bashPipeCommand.js'
 import { generateTaskId } from 'src/agent/Task.js'
 import { pwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
@@ -37,6 +38,23 @@ import { subprocessEnv } from 'src/shared/proc/subprocessEnv.js'
 import { posixPathToWindowsPath } from 'src/shared/fs/windowsPaths.js'
 
 const DEFAULT_TIMEOUT = 30 * 60 * 1000 // 30 minutes
+
+/**
+ * The statuses a piped command left in `path` (bashPipeCommand.ts
+ * `pipeStatusCapture`), read and removed. No file is common: the command
+ * exited (`exit 3`) or was stopped before the end of its text, and there is
+ * nothing to report.
+ */
+function takePipeStatus(path: string, code: number): number[] | undefined {
+  try {
+    const text = readFileSync(path, { encoding: 'utf8' })
+    unlinkSync(path)
+    return parsePipeStatus(text, code)
+  } catch (e) {
+    if (!isENOENT(e)) logError(e)
+    return undefined
+  }
+}
 
 export type ShellConfig = {
   provider: ShellProvider
@@ -208,12 +226,15 @@ export async function exec(
     getClaudeTempDirName(),
   )
 
-  const { commandString: builtCommand, cwdFilePath } =
-    await provider.buildExecCommand(command, {
-      id,
-      sandboxTmpDir: shouldUseSandbox ? sandboxTmpDir : undefined,
-      useSandbox: shouldUseSandbox ?? false,
-    })
+  const {
+    commandString: builtCommand,
+    cwdFilePath,
+    pipeStatusFilePath,
+  } = await provider.buildExecCommand(command, {
+    id,
+    sandboxTmpDir: shouldUseSandbox ? sandboxTmpDir : undefined,
+    useSandbox: shouldUseSandbox ?? false,
+  })
 
   let commandString = builtCommand
 
@@ -391,6 +412,10 @@ export async function exec(
       getPlatform() === 'windows'
         ? posixPathToWindowsPath(cwdFilePath)
         : cwdFilePath
+    const nativePipeStatusFilePath =
+      pipeStatusFilePath !== undefined && getPlatform() === 'windows'
+        ? posixPathToWindowsPath(pipeStatusFilePath)
+        : pipeStatusFilePath
 
     void shellCommand.result.then(async result => {
       // On Linux, bwrap creates 0-byte mount-point files on the host to deny
@@ -430,6 +455,11 @@ export async function exec(
         unlinkSync(nativeCwdFilePath)
       } catch {
         // File may not exist if command failed before pwd -P ran
+      }
+      // Foreground or not: a caller judging the run reads these with `code`.
+      if (result && nativePipeStatusFilePath !== undefined) {
+        const pipeStatus = takePipeStatus(nativePipeStatusFilePath, result.code)
+        if (pipeStatus !== undefined) result.pipeStatus = pipeStatus
       }
     })
 

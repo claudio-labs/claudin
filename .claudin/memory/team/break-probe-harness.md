@@ -48,7 +48,7 @@ Related: [[characterization-net-before-deletion]],
 genuinely **unreachable** lines, which are a documentation job, not a test defect
 (the 09-20 examples are in [[tier3-file-split-history]]).
 
-**Trap (2026-10-10):** a `replace` that leaves a syntax error (deleting the `if` before an `else`) can hang `bun test` instead of failing it, and break-probe has no timeout: the run sat 20 min until the child was killed by hand. Keep every replacement parseable (`if (x) void 0`, not an empty line), and wrap long runs in `timeout`.
+**Trap (2026-10-10):** a `replace` that leaves a syntax error (deleting the `if` before an `else`) can hang `bun test` instead of failing it: the run sat 20 min until the child was killed by hand. Keep every replacement parseable (`if (x) void 0`, not an empty line). Since 2026-12-19 a probe run past ten times the baseline's wall time (at least a minute) is killed and counted red (`killed: bun test ran past …`), and `replace` is written literally — before, `$&` or `$'` in it acted as a pattern, and one pasted the rest of the file into the mutation and hung a suite for 44 min.
 The same hang comes from a test whose fake clock never moves (2026-11-30, `zaiOAuth.test.ts`): with
 `now: () => 0` and a no-op `sleep`, a probe that removes a poll loop's exit loops forever, and the spec
 sat 30 min on its third probe. Give fake sleeps a clock they advance, so a missed exit ends at the

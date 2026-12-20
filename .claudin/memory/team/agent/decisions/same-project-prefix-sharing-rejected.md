@@ -4,6 +4,7 @@ description: Sharing a project's first-message reminders across sessions measure
 type: project
 scope: src/providers/transport/api.ts
 impact: rejected
+verified: 2026-12-17
 ---
 
 **Decision:** The per-session element (`Scratchpad directory: …/<session-id>/…`)

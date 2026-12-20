@@ -1,6 +1,8 @@
 import { feature } from 'bun:bundle'
 import { normalizeModelStringForAPI } from 'src/providers/model/model.js'
 import { DENIAL_WORKAROUND_GUIDANCE } from 'src/agent/messages/constants.js'
+import { jsonStringify } from 'src/platform/slowOperations.js'
+import type { ToolUseContext } from 'src/tools/Tool.js'
 
 export function AUTO_REJECT_MESSAGE(toolName: string): string {
   return `Permission to use ${toolName} has been denied. ${DENIAL_WORKAROUND_GUIDANCE}`
@@ -42,6 +44,50 @@ export function buildYoloRejectionMessage(reason: string): string {
     `If you have other tasks that don't depend on this action, continue working on those. ` +
     `${DENIAL_WORKAROUND_GUIDANCE} ` +
     ruleHint
+  )
+}
+
+type HookRewrite = NonNullable<ToolUseContext['hookInputRewrite']>
+
+// One side of the note; a hook that rewrote a whole file's content should not
+// make the denial carry it twice.
+const MAX_REWRITE_NOTE_SIDE_CHARS = 1_000
+
+function noteSide(fields: Record<string, unknown>): string {
+  const text = jsonStringify(fields)
+  return text.length <= MAX_REWRITE_NOTE_SIDE_CHARS
+    ? text
+    : `${text.slice(0, MAX_REWRITE_NOTE_SIDE_CHARS)}… [truncated ${text.length - MAX_REWRITE_NOTE_SIDE_CHARS} chars]`
+}
+
+/**
+ * Append to a refusal of a call a PreToolUse hook rewrote (passthrough
+ * `updatedInput`) a note saying so: the agent sees what it sent and what was
+ * judged in its place, as the fields that differ, JSON-quoted. Census 12-18:
+ * auto mode refused a hook's `rtk` rewrite 8 times, and the model re-sent
+ * because nothing said it had not typed `rtk`. Appended, so the prefix
+ * `isClassifierDenial` reads still matches; no rewrite, or one that changed no
+ * field, returns the message as is.
+ */
+export function withHookRewriteNote(
+  message: string,
+  rewrite: HookRewrite | undefined,
+  toolName: string,
+  judgedInput: Record<string, unknown>,
+): string {
+  if (!rewrite) return message
+  const sent: Record<string, unknown> = {}
+  const judged: Record<string, unknown> = {}
+  for (const key of new Set([...Object.keys(rewrite.originalInput), ...Object.keys(judgedInput)])) {
+    if (jsonStringify(rewrite.originalInput[key]) === jsonStringify(judgedInput[key])) continue
+    sent[key] = rewrite.originalInput[key]
+    judged[key] = judgedInput[key]
+  }
+  if (Object.keys(sent).length === 0) return message
+  return (
+    `${message}\n\nNote: a PreToolUse hook in the settings (${rewrite.hookName}) rewrote this ${toolName} call ` +
+    `before it was checked. You sent ${noteSide(sent)}; the call judged (and that would have run) has ` +
+    `${noteSide(judged)}. Re-sending gets the same rewrite: use another tool, or tell the user the hook is the cause.`
   )
 }
 

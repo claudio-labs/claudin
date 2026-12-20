@@ -32,7 +32,7 @@ same branch ([[anti-narration-never-benched-on-claude-5]]).
 - Byte-for-byte proof at promotion: the new default dump equals the v2 dump that was measured, and
   the all-`=0` dump equals the pre-promotion default (`systemPrompt.main.txt` /
   `systemPrompt.legacy.txt`).
-- The invariant is `src/agent/prompts/__tests__/promptFeatureCoverage.test.ts`: every capability
+- The invariant is `src/agent/prompts/promptFeatureCoverage.test.ts`: every capability
   marker stays in what the model reads, in both states. It also pins apply_patch's four format
   rules (hunk order, one section per file, `@@` before changes, anchors copied not remembered).
 - `docs/tech/prompts/claude-code-2.1.280-reference.md` holds the CC prompt the text came from.
@@ -122,4 +122,3 @@ unmeasured outside Opus 5.5. Checklist:
   against any compact text before promoting it.
 - Locally, two `cacheProfile.test.ts` tests fail while bench sessions have touched the real config;
   `CLAUDIN_CONFIG_DIR=<empty dir> bun test` is the CI view (12,005/12,005 at promotion).
-

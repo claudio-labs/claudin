@@ -3,7 +3,7 @@ import {
   createOutputTrimTailStripper,
   MEMO_LIMIT,
 } from 'src/tools/shared/redirect.js'
-import { acceptsGitCommand } from 'src/tools/GitTool/grammar.js'
+import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
 
 export { MEMO_LIMIT }
@@ -29,7 +29,7 @@ export { MEMO_LIMIT }
  *  - Single command only. `git add -A && git commit` is two operations and one
  *    list element cannot express it, so composition stays in Bash. (The Git
  *    tool's answer to a burst is the `commands` LIST, not `&&`.) "One command"
- *    is decided by `acceptsGitCommand` — bash's own quoting rules — and NOT by
+ *    is decided by `parseGitCommand` — bash's own quoting rules — and NOT by
  *    the sibling redirects' `hasShellComposition`, which counts any quote as
  *    composition. That regex cost this lane 37 of the recorded reads (2.1% of
  *    every git/gh Bash call, 49k chars): `git log --format='%h %s%n%b'` and
@@ -37,6 +37,9 @@ export { MEMO_LIMIT }
  *    passes it to git verbatim and the tool runs it unchanged. Asking the
  *    grammar also makes the deadlock invariant hold by construction — Bash
  *    cannot refuse a command the tool would refuse too.
+ *    The tool also runs a pipe into a read-only filter (`git log | cut -c1-80`),
+ *    and that stays in Bash with no note: the trim tail below is the only
+ *    pipe this lane hands over (census 12-18 decision — the notes do not grow).
  *  - The subcommand must be what the command STARTS with, so
  *    `grep -rn "git diff" src` is not read as a diff. Global options opt out
  *    too: `git -C /elsewhere diff` and `git --no-pager log` do not match, which
@@ -146,7 +149,8 @@ export function isRedirectableGitCommand(command: string): boolean {
   if (OPT_OUT_FLAG_RE.test(cmd)) return false
   if (!REDIRECTABLE_RE.test(cmd)) return false
   // Last, and only for the handful of shapes above: this tokenizes the command.
-  return acceptsGitCommand(cmd)
+  const parsed = parseGitCommand(cmd)
+  return parsed.ok && parsed.filters.length === 0
 }
 
 /**

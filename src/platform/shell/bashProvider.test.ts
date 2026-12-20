@@ -1,14 +1,19 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { createBashShellProvider } from 'src/platform/shell/bashProvider.js'
 
+/** A piped command's statuses land beside its cwd file: `claude-<id>-cwd` → `claude-<id>-ps`. */
+const CWD_SUFFIX_RE = /-cwd$/
 const cwdFiles: string[] = []
 afterEach(() => {
-  for (const file of cwdFiles.splice(0)) rmSync(file, { force: true })
+  for (const file of cwdFiles.splice(0)) {
+    rmSync(file, { force: true })
+    rmSync(file.replace(CWD_SUFFIX_RE, '-ps'), { force: true })
+  }
 })
 
 describe('bash provider — job control', () => {
@@ -162,5 +167,225 @@ describe('bash provider — a piped command keeps what bash expands', () => {
       expect(exited).toBe(true)
       expect(stdout.trim()).toBe('0')
     }, 10_000)
+  })
+})
+
+// census 12-18: a piped command writes the statuses of its last pipeline
+// beside the cwd file (bashPipeCommand.ts `pipeStatusCapture`), which Shell.ts
+// reads into ExecResult.pipeStatus. Everything else keeps today's wrapper.
+describe('bash provider — the statuses of a piped command', () => {
+  const RED_RUNNER_PIPE = `sh -c 'echo "1 fail"; exit 1' 2>&1 | grep -E 'pass|fail'`
+  const savedPrefix = process.env.CLAUDIN_SHELL_PREFIX
+  afterEach(() => {
+    if (savedPrefix === undefined) delete process.env.CLAUDIN_SHELL_PREFIX
+    else process.env.CLAUDIN_SHELL_PREFIX = savedPrefix
+  })
+
+  async function build(command: string, id: string, sandboxTmpDir?: string) {
+    const provider = await createBashShellProvider('/bin/bash', { skipSnapshot: true })
+    const built = await provider.buildExecCommand(command, {
+      id,
+      sandboxTmpDir,
+      useSandbox: sandboxTmpDir !== undefined,
+    })
+    cwdFiles.push(built.cwdFilePath)
+    return built
+  }
+
+  function written(path: string | undefined): string | null {
+    return path !== undefined && existsSync(path) ? readFileSync(path, 'utf8') : null
+  }
+
+  test('a piped command names the file beside its cwd file and writes [1, 0] for a red runner behind grep', async () => {
+    const id = `ps-red-${process.pid}`
+    const built = await build(RED_RUNNER_PIPE, id)
+    expect(built.pipeStatusFilePath).toBe(join(tmpdir(), `claude-${id}-ps`))
+    const run = spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+    expect({ status: run.status, stdout: run.stdout }).toEqual({ status: 0, stdout: '1 fail\n' })
+    expect(written(built.pipeStatusFilePath)).toBe('1 0')
+  })
+
+  test('sandboxed, the file is ps-<id> beside cwd-<id> in the sandbox tmp dir', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ps-sandbox-'))
+    try {
+      const built = await build(RED_RUNNER_PIPE, `sbx-${process.pid}`, dir)
+      expect(built.cwdFilePath).toBe(join(dir, `cwd-sbx-${process.pid}`))
+      expect(built.pipeStatusFilePath).toBe(join(dir, `ps-sbx-${process.pid}`))
+      spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+      expect(written(built.pipeStatusFilePath)).toBe('1 0')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a command without a pipe keeps the wrapper it had, and names no file', async () => {
+    const built = await build('echo hi', `ps-nopipe-${process.pid}`)
+    expect(built.pipeStatusFilePath).toBeUndefined()
+    expect(built.commandString).not.toContain('__cps')
+    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null && pwd -P >| ")
+  })
+
+  test('under CLAUDIN_SHELL_PREFIX, whose shell is unknown, a piped command keeps the wrapper it had', async () => {
+    process.env.CLAUDIN_SHELL_PREFIX = '/bin/bash -c'
+    const built = await build('echo a | cat', `ps-prefix-${process.pid}`)
+    expect(built.pipeStatusFilePath).toBeUndefined()
+    expect(built.commandString).not.toContain('__cps')
+    expect(built.commandString).toContain("eval 'echo a | cat' < /dev/null && pwd -P >| ")
+  })
+})
+
+// census 12-18: on a Mac the Bash and Git tools run model-written bash in the
+// user's zsh (findSuitableShell follows SHELL, and GitTool/run.ts goes through
+// the same provider). zsh's EQUALS, NOMATCH and BAD_PATTERN, all on by
+// default, turn `echo =====`, `[ a == b ]`, `--include=*.go` and
+// `…/reviews?per_page=100` into `(eval):1: …` errors that abort the whole
+// command. Mac window: 28 EQUALS rows, 123 Bash + 2 Git NOMATCH rows (118 of
+// them never flagged), 1 bad pattern. The `census 12-18` tests encode the
+// fixed wrapper; the controls hold today and must keep holding.
+const ZSH = Bun.which('zsh')
+
+describe('zsh options (census 12-18)', () => {
+  let dir: string
+  let zdot: string
+  const savedPrefix = process.env.CLAUDIN_SHELL_PREFIX
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'zsh-opts-'))
+    // An empty ZDOTDIR and HOME: no ~/.zshenv, ~/.zprofile or ~/.profile of
+    // whoever runs the suite.
+    zdot = join(dir, 'zdot')
+    mkdirSync(zdot)
+    writeFileSync(join(dir, 'a.go'), 'needle\n')
+    writeFileSync(join(dir, 'b.txt'), 'needle\n')
+    mkdirSync(join(dir, 'it'))
+    writeFileSync(join(dir, 'it', 'x.cue'), '')
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  afterEach(() => {
+    if (savedPrefix === undefined) delete process.env.CLAUDIN_SHELL_PREFIX
+    else process.env.CLAUDIN_SHELL_PREFIX = savedPrefix
+  })
+
+  /**
+   * What Shell.ts exec() does with the bash provider: buildExecCommand, then
+   * `<shell> ...getSpawnArgs(commandString)`. `snapshot` stands in for the
+   * user's `setopt` lines a snapshot replays before the wrapper's own.
+   */
+  async function run(
+    shell: string,
+    command: string,
+    snapshot = '',
+  ): Promise<{ stdout: string; stderr: string; status: number | null }> {
+    const provider = await createBashShellProvider(shell, { skipSnapshot: true })
+    const { commandString, cwdFilePath } = await provider.buildExecCommand(command, {
+      id: `zsh-${process.pid}-${cwdFiles.length}`,
+      useSandbox: false,
+    })
+    cwdFiles.push(cwdFilePath)
+    const result = spawnSync(shell, provider.getSpawnArgs(snapshot + commandString), {
+      encoding: 'utf8',
+      cwd: dir,
+      env: { ...process.env, HOME: dir, ZDOTDIR: zdot },
+      timeout: 10_000,
+    })
+    return { stdout: result.stdout, stderr: result.stderr, status: result.status }
+  }
+
+  const mixed = () =>
+    `echo start; grep -rn needle ${dir} --include=*.go | head -1; echo =====; [ a == a ] && echo eq; echo after`
+  const mixedOut = () => `start\n${dir}/a.go:1:needle\n=====\neq\nafter\n`
+
+  test.skipIf(!ZSH)(
+    'census 12-18: mac 33edafa9 142/838 (28 EQUALS + 123 NOMATCH rows): --include=*.go, echo ===== and [ a == a ] run as under bash',
+    async () => {
+      const out = await run(ZSH!, mixed())
+      expect(out.stderr).toBe('')
+      expect(out.stdout).toBe(mixedOut())
+      expect(out.status).toBe(0)
+    },
+  )
+
+  test.skipIf(!ZSH)(
+    'census 12-18: mac 33edafa9 986 (Git): gh api …/reviews?per_page=100 reaches the program instead of "no matches found"',
+    async () => {
+      const out = await run(ZSH!, 'printf "%s\\n" repos/o/r/pulls/14080/reviews?per_page=100')
+      expect(out.stderr).toBe('')
+      expect(out.stdout).toBe('repos/o/r/pulls/14080/reviews?per_page=100\n')
+    },
+  )
+
+  test.skipIf(!ZSH)(
+    'census 12-18: mac 33edafa9 ls it/*.cue it/compose/*.cue 2>/dev/null lists the match it has',
+    async () => {
+      const out = await run(ZSH!, 'ls it/*.cue it/compose/*.cue 2>/dev/null; echo after')
+      expect(out.stdout).toBe('it/x.cue\nafter\n')
+    },
+  )
+
+  test.skipIf(!ZSH)('census 12-18: mac dc514d31 9071 echo ===PB2 prints the marker', async () => {
+    const out = await run(ZSH!, 'echo ===PB2; echo after')
+    expect(out.stderr).toBe('')
+    expect(out.stdout).toBe('===PB2\nafter\n')
+  })
+
+  test.skipIf(!ZSH)('census 12-18: mac EQUALS X==y assigns the literal =y, not "y not found"', async () => {
+    const out = await run(ZSH!, 'X==y; echo $X')
+    expect(out.stdout).toBe('=y\n')
+  })
+
+  test.skipIf(!ZSH)('census 12-18: mac 71b4a902 6195 bad pattern ENC\\[ stays a literal word, as in bash', async () => {
+    const out = await run(ZSH!, 'printf "%s\\n" ENC\\\\[ ENC[x; echo after')
+    expect(out.stderr).toBe('')
+    expect(out.stdout).toBe('ENC\\[\nENC[x\nafter\n')
+  })
+
+  test.skipIf(!ZSH)(
+    'census 12-18: the options win over a snapshot that replays setopt EQUALS NOMATCH BAD_PATTERN',
+    async () => {
+      const out = await run(ZSH!, mixed(), 'setopt EQUALS NOMATCH BAD_PATTERN EXTENDED_GLOB; ')
+      expect(out.stdout).toBe(mixedOut())
+    },
+  )
+
+  test.skipIf(!ZSH)(
+    'census 12-18: CLAUDIN_SHELL_PREFIX="zsh -c" (the both-shells form) turns the same options off',
+    async () => {
+      process.env.CLAUDIN_SHELL_PREFIX = `${ZSH} -c`
+      const out = await run(ZSH!, mixed())
+      expect(out.stdout).toBe(mixedOut())
+    },
+  )
+
+  test.skipIf(!ZSH)('census 12-18: =ls is no longer expanded to a path (the injection.ts =cmd vector)', async () => {
+    const out = await run(ZSH!, 'echo =ls')
+    expect(out.stdout).toBe('=ls\n')
+  })
+
+  describe('controls', () => {
+    test('the same command under bash prints every line', async () => {
+      const out = await run('/bin/bash', mixed())
+      expect(out.stderr).toBe('')
+      expect(out.stdout).toBe(mixedOut())
+    })
+
+    test.skipIf(!ZSH)("a quoted '*.go' works under zsh", async () => {
+      const out = await run(ZSH!, `echo start; grep -rn needle ${dir} --include='*.go' | head -1; echo after`)
+      expect(out.stdout).toBe(`start\n${dir}/a.go:1:needle\nafter\n`)
+    })
+
+    test.skipIf(!ZSH)('a glob that matches still expands under zsh', async () => {
+      const out = await run(ZSH!, `ls ${dir}/*.go`)
+      expect(out.stdout).toBe(`${dir}/a.go\n`)
+    })
+
+    test.skipIf(!ZSH)('EXTENDED_GLOB stays off after a snapshot turns it on (^x is literal)', async () => {
+      const out = await run(ZSH!, 'echo ^nomatch', 'setopt EXTENDED_GLOB; ')
+      expect(out.stdout).toBe('^nomatch\n')
+    })
+
+    test.skipIf(!ZSH)('${=VAR}, the zsh split idiom the model uses (mac 71b4a902), still splits', async () => {
+      const out = await run(ZSH!, 'F="a b"; for x in ${=F}; do echo $x; done')
+      expect(out.stdout).toBe('a\nb\n')
+    })
   })
 })

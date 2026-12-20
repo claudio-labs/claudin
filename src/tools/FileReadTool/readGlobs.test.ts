@@ -428,8 +428,13 @@ describe('FileReadTool.resolveInput — CLAUDIN_READ_GLOBS over a real project',
     return result.ok ? result.input.file_paths : undefined
   }
 
-  test('off, a Read has no resolveInput: every input reaches validateInput as sent', () => {
-    expect(ReadOff.resolveInput).toBeUndefined()
+  // Read has a resolveInput either way since census 12-18 W3 (a missing X.tsx
+  // read as its one X.ts sibling, missingPath.ts); off, it expands nothing.
+  test('off, a glob reaches validateInput as sent', async () => {
+    const resolveInput = ReadOff.resolveInput
+    if (!resolveInput) throw new Error('Read has no resolveInput')
+    const input: Input = { file_paths: ['src/*.ts'] }
+    expect(await runWithCwdOverride(project, async () => resolveInput(input, context()))).toEqual({ ok: true, input })
   })
 
   test('`*` stays in its directory, relative or absolute', async () => {

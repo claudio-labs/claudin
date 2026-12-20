@@ -11,7 +11,8 @@ import { extractFailureBlock } from 'src/tools/BuildTool/failureBlock.js'
 import { isUpToDate } from 'src/tools/BuildTool/noOp.js'
 import { parsersFor } from 'src/tools/BuildTool/parseChain.js'
 import { lastNonEmptyLine, progressLabel } from 'src/tools/BuildTool/progressLine.js'
-import { hasActivity, sampleProcessTree, type TreeSnapshot } from 'src/tools/BuildTool/treeActivity.js'
+import { createIdleTracker, type IdleStall, sampleCadenceFor } from 'src/shared/proc/idleTracker.js'
+import type { TreeSnapshot } from 'src/shared/proc/treeActivity.js'
 import type {
   BuildDiagnostic,
   BuildProgress,
@@ -38,13 +39,6 @@ const MAX_EXCERPTS = 20
  * every build would flicker into "silent" between two ordinary lines.
  */
 const SILENT_LABEL_MS = 10_000
-/**
- * The slowest a silent build's process tree is sampled. Four samples fit in any
- * idle limit at or above a minute, so a compiler that is busy but quiet is seen
- * working well before the limit; a shorter limit samples proportionally faster.
- */
-const MAX_SAMPLE_EVERY_MS = 15_000
-const MIN_SAMPLE_EVERY_MS = 1_000
 
 export type RunOptions = {
   command: string
@@ -55,7 +49,7 @@ export type RunOptions = {
   timeoutMs: number
   /**
    * Idle threshold: the build is stopped after this long with no new output
-   * AND no CPU used by its process tree (see treeActivity.ts).
+   * AND no CPU used by its process tree (see shared/proc/idleTracker.ts).
    */
   idleTimeoutMs: number
   /** Display filter only — never narrows what is built. */
@@ -211,20 +205,18 @@ type ExecOutcome =
  * `onProgress` and not `onStdout` (`Shell.ts:170`): the latter pipes stdout
  * instead of writing the file, which would break `readFullShellOutput` below.
  *
- * Idle means silent AND not working. Once the output stops, the process tree
- * under the build's shell is sampled every `sampleEveryMs`; a sample showing
- * CPU use or a new process counts as activity, exactly as a new line of output
- * does. Where the tree cannot be sampled, silence alone decides — the
+ * Idle means silent AND not working, the rule `createIdleTracker` keeps for
+ * this and for Bash's background notice: once the output stops, the process
+ * tree under the build's shell is sampled every `sampleEveryMs`; a sample
+ * showing CPU use or a new process counts as activity, exactly as a new line of
+ * output does. Where the tree cannot be sampled, silence alone decides — the
  * behaviour before sampling existed.
  *
  * The wall ceiling is left to `exec`'s own timeout, which arrives as SIGTERM.
  */
 async function execBuild(opts: RunOptions): Promise<ExecOutcome> {
   const { abortSignal, timeoutMs, idleTimeoutMs } = opts
-  const sampleTree = opts.sampleTree ?? sampleProcessTree
-  const sampleEveryMs =
-    opts.sampleEveryMs ??
-    Math.min(MAX_SAMPLE_EVERY_MS, Math.max(MIN_SAMPLE_EVERY_MS, Math.floor(idleTimeoutMs / 4)))
+  const sampleEveryMs = opts.sampleEveryMs ?? sampleCadenceFor(idleTimeoutMs)
 
   // Three things happen in this wrapper, and each one is load-bearing.
   //
@@ -255,39 +247,10 @@ ${opts.command}
   else abortSignal.addEventListener('abort', forwardAbort, { once: true })
 
   const startedAt = Date.now()
-  let idleStall: { silentMs: number; cpuIdleMs?: number } | null = null
-  let lastBytes = -1
-  let lastChangeAt = Date.now()
-  // Process-tree sampling. `cpuWatched` means a comparison made since the last
-  // sign of work (output or CPU) found the tree idle — only then can the stall
-  // report say the CPU was idle rather than merely that the output was.
+  let idleStall: IdleStall | null = null
+  // Created before `exec`, so the build's start is where silence is counted from.
+  const idle = createIdleTracker({ idleMs: idleTimeoutMs, sampleEveryMs, sampleTree: opts.sampleTree })
   let rootPid: number | undefined
-  let lastCpuAt = 0
-  let lastSampleAt = 0
-  let lastSnapshot: TreeSnapshot | null = null
-  let sampling = false
-  let cpuWatched = false
-  const sample = (pid: number) => {
-    sampling = true
-    lastSampleAt = Date.now()
-    void sampleTree(pid)
-      .then(snapshot => {
-        if (!snapshot) return
-        if (lastSnapshot) {
-          if (hasActivity(lastSnapshot, snapshot)) {
-            lastCpuAt = Date.now()
-            cpuWatched = false
-          } else {
-            cpuWatched = true
-          }
-        }
-        lastSnapshot = snapshot
-      })
-      .catch(e => logError(`Build: process-tree sample failed — ${String(e)}`))
-      .finally(() => {
-        sampling = false
-      })
-  }
   // Captured so the `finally` can stop the poller even when `exec` throws
   // after the task was registered.
   let taskId: string | null = null
@@ -297,20 +260,11 @@ ${opts.command}
     // tick is what lets a silent build be noticed at all (`TaskOutput.ts:122`).
     const onTick = (lastLines: string, _all: string, _lines: number, totalBytes: number) => {
       const now = Date.now()
-      if (totalBytes !== lastBytes) {
-        lastBytes = totalBytes
-        lastChangeAt = now
-        cpuWatched = false
-      }
-      const silentMs = now - lastChangeAt
-      const quietMs = now - Math.max(lastChangeAt, lastCpuAt)
-      if (quietMs >= idleTimeoutMs) {
-        idleStall = cpuWatched ? { silentMs, cpuIdleMs: quietMs } : { silentMs }
+      const { silentMs, working, stall } = idle.tick(totalBytes, rootPid)
+      if (stall) {
+        idleStall = stall
         internal.abort()
         return
-      }
-      if (rootPid !== undefined && !sampling && silentMs >= sampleEveryMs && now - lastSampleAt >= sampleEveryMs) {
-        sample(rootPid)
       }
       if (!opts.onProgress) return
       const tail = stripProgressRewrites(lastLines)
@@ -319,7 +273,7 @@ ${opts.command}
         system: opts.system,
         label:
           silentMs >= SILENT_LABEL_MS
-            ? lastCpuAt > lastChangeAt
+            ? working
               ? `no output for ${Math.round(silentMs / 1000)}s, still working`
               : `silent for ${Math.round(silentMs / 1000)}s`
             : (progressLabel(opts.system, tail) ?? ''),
@@ -349,7 +303,7 @@ ${opts.command}
     const ranMs = Date.now() - startedAt
 
     if (idleStall) {
-      const stopped = idleStall as { silentMs: number; cpuIdleMs?: number }
+      const stopped = idleStall as IdleStall
       const stall: StallReport = {
         reason: 'idle',
         ranMs,

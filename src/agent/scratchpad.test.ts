@@ -11,6 +11,7 @@ import {
   createScratchpadDirOnSessionSwitch,
   ensureScratchpadDir,
   getScratchpadDir,
+  isInScratchpad,
   isScratchpadEnabled,
 } from 'src/agent/scratchpad.js'
 
@@ -55,6 +56,28 @@ test('the directory is per session, under the project temp dir', () => {
   expect(getScratchpadDir()).toBe(
     join(getProjectTempDir(), getSessionId(), 'scratchpad'),
   )
+})
+
+// Permission checking allowlists this directory and Write skips its read gate
+// there, so a path that only looks like it is under it must not pass.
+describe('isInScratchpad', () => {
+  test('the directory and anything under it', () => {
+    delete process.env[ENV]
+    expect(isInScratchpad(getScratchpadDir())).toBe(true)
+    expect(isInScratchpad(join(getScratchpadDir(), 'a', 'b.json'))).toBe(true)
+  })
+
+  test('not a `..` out of it, a sibling sharing its prefix, or the session dir', () => {
+    delete process.env[ENV]
+    expect(isInScratchpad(`${getScratchpadDir()}/../escaped.json`)).toBe(false)
+    expect(isInScratchpad(`${getScratchpadDir()}-evil/x.json`)).toBe(false)
+    expect(isInScratchpad(join(getProjectTempDir(), getSessionId()))).toBe(false)
+  })
+
+  test('nothing with the killswitch set', () => {
+    process.env[ENV] = '0'
+    expect(isInScratchpad(join(getScratchpadDir(), 'notes.txt'))).toBe(false)
+  })
 })
 
 describe('ensureScratchpadDir', () => {

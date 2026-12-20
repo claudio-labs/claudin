@@ -1,21 +1,22 @@
 {
   "test": [
-    "src/tools/BuildTool/treeActivity.test.ts",
+    "src/shared/proc/treeActivity.test.ts",
+    "src/shared/proc/idleTracker.test.ts",
     "src/tools/BuildTool/run.test.ts",
     "src/tools/BuildTool/BuildTool.test.ts",
     "src/tools/BuildTool/budget.test.ts"
   ],
-  "source": "src/tools/BuildTool/run.ts",
+  "source": "src/shared/proc/idleTracker.ts",
   "probes": [
     {
       "name": "a CPU gain is not recorded as work",
-      "find": "          if (hasActivity(lastSnapshot, snapshot)) {\n            lastCpuAt = Date.now()\n            cpuWatched = false\n          } else {",
+      "find": "          if (hasActivity(lastSnapshot, snapshot)) {\n            lastCpuAt = now()\n            cpuWatched = false\n          } else {",
       "replace": "          if (hasActivity(lastSnapshot, snapshot)) {\n            cpuWatched = false\n          } else {"
     },
     {
       "name": "the watchdog measures silence only",
-      "find": "      const quietMs = now - Math.max(lastChangeAt, lastCpuAt)",
-      "replace": "      const quietMs = now - lastChangeAt"
+      "find": "      const quietMs = at - Math.max(lastChangeAt, lastCpuAt)",
+      "replace": "      const quietMs = at - lastChangeAt"
     },
     {
       "name": "an idle comparison is never recorded",
@@ -29,6 +30,7 @@
     },
     {
       "name": "the stall drops the CPU observation",
+      "source": "src/tools/BuildTool/run.ts",
       "find": "        ...(stopped.cpuIdleMs !== undefined && { cpuIdleMs: stopped.cpuIdleMs }),\n",
       "replace": ""
     },
@@ -40,25 +42,25 @@
     },
     {
       "name": "a new process is not work",
-      "source": "src/tools/BuildTool/treeActivity.ts",
+      "source": "src/shared/proc/treeActivity.ts",
       "find": "    if (before === undefined) return true\n",
       "replace": "    if (before === undefined) continue\n"
     },
     {
       "name": "any CPU gain counts as work",
-      "source": "src/tools/BuildTool/treeActivity.ts",
+      "source": "src/shared/proc/treeActivity.ts",
       "find": "  return gained >= MIN_CPU_GAIN_SECONDS\n",
       "replace": "  return gained > 0\n"
     },
     {
       "name": "the tree stops at the root's children",
-      "source": "src/tools/BuildTool/treeActivity.ts",
+      "source": "src/shared/proc/treeActivity.ts",
       "find": "    pending.push(...(children.get(row.pid) ?? []))\n",
       "replace": "    if (row.pid === root) pending.push(...(children.get(row.pid) ?? []))\n"
     },
     {
       "name": "BSD times are not parsed",
-      "source": "src/tools/BuildTool/treeActivity.ts",
+      "source": "src/shared/proc/treeActivity.ts",
       "find": "const CPU_TIME_RE = /^(?:(\\d+)-)?(?:(\\d+):)?(\\d+):(\\d+(?:\\.\\d+)?)$/",
       "replace": "const CPU_TIME_RE = /^(?:(\\d+)-)?(?:(\\d+):)?(\\d+):(\\d+)$/"
     },

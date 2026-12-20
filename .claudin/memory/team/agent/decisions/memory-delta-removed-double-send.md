@@ -4,6 +4,7 @@ description: "memory_delta was deleted 2026-08-07: it re-sent every rule nested_
 type: project
 scope: agent/attachments
 impact: structural
+verified: 2026-12-17
 ---
 
 **Decision:** `src/utils/memoryDelta.ts` + the `memory_delta` attachment were removed

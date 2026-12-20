@@ -5,6 +5,7 @@ import {
   runFilterBody,
   assertReduction,
   findFilterForCommand,
+  loadSample,
 } from "src/tools/shared/outputFilter/Bash/filters/__testutils__/harness.js";
 
 // ---------------------------------------------------------------------------
@@ -59,6 +60,65 @@ describe("phase 6.2 — bun test", () => {
   test("safety: failure run is not collapsed", () => {
     const failed = "src/foo.test.ts:\n✓ a\n✗ b\n 1 pass\n 1 fail";
     expect(runFilterBody("bun-test", "bun test", failed)).toContain("fail");
+  });
+});
+
+// census 12-18 (plan §8a): with RunTests off by default the green collapse is
+// what a Bash `bun test` run returns, and `pipeline.ts` replaces the whole body
+// with the rule's message, dropping the runner's own count. RunTests said
+// "23 passed (23 total)"; the collapse should still say how many ran.
+describe("census 12-18: the green bun test collapse keeps the runner's count line", () => {
+  test("census 12-18 devtools: bun-test-clean collapses to the sentinel plus ' 28 pass' / 'Ran 28 tests across 6 files'", () => {
+    const body = runFilterBody("bun-test", "bun test", loadSample("bun-test-clean"));
+    // Still collapsed: no per-test line survives.
+    expect(body).not.toContain("useAuth > returns user when logged in");
+    expect(body).toMatch(/\b28 pass\b|\bRan 28 tests across 6 files\b/);
+  });
+
+  test("census 12-18 devtools: the short bun-test capture keeps ' 3 pass' / 'Ran 3 tests across 1 file'", () => {
+    const body = runFilterBody("bun-test", "bun test", loadSample("bun-test"));
+    expect(body).not.toContain("bun test v1.3.11");
+    expect(body).toMatch(/\b3 pass\b|\bRan 3 tests across 1 file\b/);
+  });
+
+  describe("controls", () => {
+    test("the green collapse still leads with the bun test sentinel", () => {
+      const body = runFilterBody("bun-test", "bun test", loadSample("bun-test-clean"));
+      expect(body).toMatch(/^✓ bun test\b/);
+    });
+
+    test("a red run with count lines is not collapsed", () => {
+      const red = [
+        "src/auth.test.ts:",
+        "✓ useAuth > handles login flow [5.67ms]",
+        "✗ useAuth > handles logout flow [1.89ms]",
+        "",
+        " 27 pass",
+        " 1 fail",
+        "Ran 28 tests across 6 files. [89.45ms]",
+      ].join("\n");
+      const body = runFilterBody("bun-test", "bun test", red);
+      expect(body).toContain("✗ useAuth > handles logout flow");
+      expect(body).toContain(" 1 fail");
+      expect(body).not.toContain("all tests passed");
+    });
+  });
+});
+
+// The same for the other JS runners: each sentinel names its summary group,
+// and the collapse keeps it on the line under the sentinel. The counts are the
+// fixtures' own summary lines.
+describe("census 12-18: the green jest / vitest / mocha / playwright collapse keeps the runner's summary", () => {
+  test.each([
+    ["jest", "jest", "jest-clean", "42 passed, 42 total"],
+    ["vitest", "vitest", "vitest-clean", "32 passed (32)"],
+    ["mocha", "mocha", "mocha-clean", "32 passing (456ms)"],
+    ["playwright", "playwright test", "playwright-clean", "24 passed (18.7s)"],
+  ])("%s", (filter, command, sample, summary) => {
+    const lines = runFilterBody(filter, command, loadSample(sample)).split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toStartWith("✓ ");
+    expect(lines[1]).toBe(summary);
   });
 });
 

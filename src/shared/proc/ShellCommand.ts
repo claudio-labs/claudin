@@ -39,6 +39,14 @@ export type ExecResult = {
   leftovers?: ProcessGroup
   /** The line about `leftovers` once the caller adopted them, for the model. */
   leftoverNote?: string
+  /**
+   * The status of every command of the last pipeline a piped bash command
+   * ran, first to last; the last one is `code`. Without pipefail, `code`
+   * alone hides an earlier command's failure (`bun test | grep fail`).
+   * Absent when the command had no pipe or never reached the end of its text
+   * (`exit 3`, killed) — platform/shell/Shell.ts.
+   */
+  pipeStatus?: number[]
 }
 
 export type ShellCommand = {

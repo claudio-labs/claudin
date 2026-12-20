@@ -359,4 +359,9 @@ describe('auto-mode wiring (text)', () => {
       'context.abortController.signal,\n          earlierCallsOfResponse(context.responseToolUses, toolUseID),\n',
     )
   })
+
+  test('the action names the PreToolUse hook that rewrote the input (census 12-18 rtk denials)', () => {
+    // toolExecution.hookRewrite.test.ts pins that the context carries it here.
+    expect(src).toContain('formatActionForClassifier(tool.name, input, context.hookInputRewrite)')
+  })
 })

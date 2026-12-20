@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { interpretCommandResult, isQueryAnswer } from 'src/tools/BashTool/commandSemantics.js'
+import { hiddenPipeExit, interpretCommandResult, isQueryAnswer } from 'src/tools/BashTool/commandSemantics.js'
 
 // Pins the exit-code reading BashTool.tsx applies to every command. The table
 // rows, the "last segment decides" rule (with its two 12-01 census exceptions)
-// and the default are the whole surface; stdout/stderr are accepted but read
-// by no rule today.
+// and the default are the whole surface. stderr is read by no rule, stdout only
+// by the `ls` and `git`/`gh` rows; those rows, and the 12-18 census rules —
+// the last statement decides, a loop by its body, an `&&` run of queries is
+// their answer — are pinned in commandSemantics.census1218.test.ts. The
+// statuses of a pipeline's earlier commands (hiddenPipeExit) are at the end.
 
 const ok = { isError: false, message: undefined }
 const failed = (code: number) => ({
@@ -231,13 +234,29 @@ describe('the last segment decides', () => {
 })
 
 describe('stdout and stderr', () => {
-  test('are not read by any rule', () => {
+  test('are not read by a row that does not ask for them', () => {
     expect(read('grep x f', 1, 'x', 'grep: f: No such file')).toStrictEqual({
       isError: false,
       message: 'No matches found',
     })
-    expect(read('ls', 0, '', 'error: boom')).toStrictEqual(ok)
-    expect(read('ls', 1, 'all good', '')).toStrictEqual(failed(1))
+    expect(read('cat f', 0, '', 'error: boom')).toStrictEqual(ok)
+    expect(read('cat f', 1, 'all good', '')).toStrictEqual(failed(1))
+  })
+})
+
+// The Git tool's grammar refuses a `$`, since it runs what it accepts byte for
+// byte; the Bash row asks it only which subcommand and flags the read has.
+describe('a git or gh read with a shell expansion in an argument', () => {
+  test('a `$` bare, in double quotes or in single quotes still reads as the read it is', () => {
+    for (const command of ['git grep -n "$PAT" -- $DIR', "git grep -n \"a\\.b$c\" 'd$e'", 'cd $S && git check-ignore -v "$f"']) {
+      expect(read(command, 1).isError).toBe(false)
+      expect(isQueryAnswer(command, 1)).toBe(true)
+    }
+  })
+
+  test('a subcommand from a variable is no read, and a write is never an answer', () => {
+    expect(read('git $SUB x', 1)).toStrictEqual(failed(1))
+    expect(read('git commit -m "$MSG"', 1)).toStrictEqual(failed(1))
   })
 })
 
@@ -266,6 +285,67 @@ describe('isQueryAnswer — the real exit gates judge (then, the response-chain 
     expect(isQueryAnswer('test -f out && echo ok', 1)).toBe(true)
     expect(isQueryAnswer('touch m && printenv NOPE', 1)).toBe(true)
     expect(isQueryAnswer('grep x f | wc -l', 1)).toBe(false)
+  })
+})
+
+// census 12-18: nothing sets pipefail, so a piped line exits with its last
+// command's status and `bun test 2>&1 | grep -E 'pass|fail'` over a red run
+// exited 0. The shell's record of the last pipeline (ExecResult.pipeStatus)
+// gives the earlier commands' statuses back.
+describe('hiddenPipeExit — an earlier command of the last pipeline that failed', () => {
+  test('linux 56ab0905: a red runner behind a grep is a failure, not an answer', () => {
+    expect(hiddenPipeExit(`bun test x 2>&1 | grep -E 'pass|fail'`, [1, 0])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('cd /tmp && bun test | grep fail', [1, 0])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('bun test 2>&1 |& tee log | grep fail', [1, 0, 0])).toEqual({ code: 1, answer: false })
+    expect(hiddenPipeExit('make; bun test | head -5', [2, 0])).toEqual({ code: 2, answer: false })
+    expect(hiddenPipeExit('git log nosuchref | head -2', [128, 0])).toEqual({ code: 128, answer: false })
+  })
+
+  test("a query's exit is its answer, read by the query's own row", () => {
+    expect(hiddenPipeExit("printf 'a\\n' | grep zz | wc -l", [0, 1, 0])).toEqual({ code: 1, answer: true })
+    expect(hiddenPipeExit('diff <(sort a) <(sort b) | head', [1, 0])).toEqual({ code: 1, answer: true })
+    expect(hiddenPipeExit('git grep nope | wc -l', [1, 0])).toEqual({ code: 1, answer: true })
+    expect(hiddenPipeExit('for f in a b; do cat $f; done | grep x | wc -l', [0, 1, 0])).toEqual({ code: 1, answer: true })
+  })
+
+  // merge-base --is-ancestor exit 1 is no error, but not a query either: the
+  // writes queued behind its "no" must not run.
+  test("a condition's no behind a pipe is a failure, not an answer", () => {
+    expect(hiddenPipeExit('git merge-base --is-ancestor A B | cat', [1, 0])).toEqual({ code: 1, answer: false })
+  })
+
+  test('a failure wins over an answer before it', () => {
+    expect(hiddenPipeExit('grep zz f | bun test | cat', [1, 2, 0])).toEqual({ code: 2, answer: false })
+    expect(hiddenPipeExit('bun test | grep zz | cat', [1, 1, 0])).toEqual({ code: 1, answer: false })
+  })
+
+  test("the reader's cut is no failure: SIGPIPE, and a 120 (python's EPIPE) right before head", () => {
+    expect(hiddenPipeExit('yes | head -1', [141, 0])).toBeUndefined()
+    expect(hiddenPipeExit('python3 gen.py | head -1', [120, 0])).toBeUndefined()
+    expect(hiddenPipeExit('python3 gen.py | tail -1', [120, 0])).toEqual({ code: 120, answer: false })
+    expect(hiddenPipeExit('python3 gen.py | grep x | head -1', [120, 0, 0])).toEqual({ code: 120, answer: false })
+    expect(hiddenPipeExit('echo a | cat', [0, 0])).toBeUndefined()
+  })
+
+  test('an xargs whose command head cut off (125) is no failure; a docker 125 is', () => {
+    expect(hiddenPipeExit('seq 1 100000 | xargs -n1 echo | head -1', [141, 125, 0])).toBeUndefined()
+    expect(hiddenPipeExit('ls | xargs -n1 echo | sort', [0, 125, 0])).toEqual({ code: 125, answer: false })
+    expect(hiddenPipeExit('docker run img | head -5', [125, 0])).toEqual({ code: 125, answer: false })
+  })
+
+  test("the last status is the line's own, which the verdict already read", () => {
+    expect(hiddenPipeExit('cat f | grep x', [0, 1])).toBeUndefined()
+    expect(hiddenPipeExit('cat f | bun test', [0, 1])).toBeUndefined()
+  })
+
+  test('statuses that do not fit the last pipeline are not guessed at', () => {
+    expect(hiddenPipeExit('false | true; sleep 0 &', [1, 0])).toBeUndefined()
+    expect(hiddenPipeExit('for i in 1; do false | true; done', [1, 0])).toBeUndefined()
+    expect(hiddenPipeExit('{ false | true; }', [1, 0])).toBeUndefined()
+    expect(hiddenPipeExit('a | b | c', [1, 0])).toBeUndefined()
+    expect(hiddenPipeExit('true | true; false', [1])).toBeUndefined()
+    expect(hiddenPipeExit('a | b', undefined)).toBeUndefined()
+    expect(hiddenPipeExit('', [1, 0])).toBeUndefined()
   })
 })
 

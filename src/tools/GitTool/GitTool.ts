@@ -8,9 +8,10 @@ import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { getProjectRoot } from 'src/platform/bootstrap/state.js'
 import { gitMoveAdvice } from 'src/tools/RefactorTool/advice/index.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
-import { isReadOnlyGitBatch, parseGitCommand } from 'src/tools/GitTool/grammar.js'
+import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
 import { checkGitBatchPermission } from 'src/tools/GitTool/permissions.js'
 import { DESCRIPTION, GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
+import { filterRefusal, isReadOnlyGitBatch } from 'src/tools/GitTool/readOnly.js'
 import {
   batchFailed,
   DEFAULT_TIMEOUT_MS,
@@ -50,7 +51,10 @@ import {
  *
  * The rest of the subsystem, and the two killswitches that do not live here:
  *
- *  - `grammar.ts`  — what is accepted, and read vs mutate (fails closed).
+ *  - `grammar.ts`  — what is accepted, and read vs mutate for the git/gh
+ *                    command (fails closed).
+ *  - `readOnly.ts` — the whole command's verdict: the grammar's, plus Bash's
+ *                    read-only check on every filter piped after it.
  *  - `permissions.ts` — delegation to `bashToolHasPermission`.
  *  - `run.ts`      — sequential execution; its error/success branch is what
  *                    guarantees a failure is never budgeted or elided.
@@ -78,7 +82,7 @@ const inputSchema = lazySchema(() =>
       .array(z.string().min(1))
       .min(1)
       .describe(
-        'Verbatim shell commands, each starting with "git" or "gh" — e.g. ["git status", "git diff"]. One command per element: no pipes, &&, ; or redirects.',
+        'Verbatim shell commands, each starting with "git" or "gh" — e.g. ["git status", "git diff"]. One command per element: no &&, ; or redirects; a pipe into a read-only filter (grep, sed -n, jq…) is fine.',
       ),
     timeout: z
       .number()
@@ -187,14 +191,15 @@ export const GitTool = buildTool({
   async validateInput(input) {
     for (const command of input.commands) {
       const parsed = parseGitCommand(command)
-      if (!parsed.ok) {
+      const reason = parsed.ok ? filterRefusal(parsed) : parsed.reason
+      if (reason !== null) {
         // A refusal here is of the whole call. Said, because a model that
         // fixes the one command and re-sends only it has dropped the `git add`
         // before it (2026-11-10: "Nothing to commit").
         const message =
           input.commands.length > 1
-            ? `${parsed.reason} Nothing in this call ran: re-send every command, with this one corrected.`
-            : parsed.reason
+            ? `${reason} Nothing in this call ran: re-send every command, with this one corrected.`
+            : reason
         return { result: false, message, errorCode: 1 }
       }
     }

@@ -46,7 +46,7 @@ import {
   queryLabel,
 } from 'src/tools/GrepTool/grepQueries.js'
 import { resolveSearchTargets } from 'src/tools/GrepTool/searchTargets.js'
-import { missingPathHint } from 'src/tools/shared/missingPath.js'
+import { missingPathHint, withSourceSibling } from 'src/tools/shared/missingPath.js'
 import {
   BODIES_HEADER_SUFFIX,
   bodiesSchemaFields,
@@ -576,6 +576,13 @@ export const GrepTool = buildTool({
     // any of them — never on none.
     const patterns = patternsOf(input)
     return rulePattern => patterns.some(pattern => matchWildcardPattern(rulePattern, pattern))
+  },
+  // A missing X.tsx `path` with one X.ts beside it is searched as that file,
+  // the result saying so (missingPath.ts), before validateInput, the hooks
+  // and the permission check see the input. Queries keep their paths.
+  async resolveInput(input, context) {
+    if (input.queries !== undefined) return { ok: true, input }
+    return withSourceSibling(input, 'path', 'searched', context.getAppState().toolPermissionContext)
   },
   async validateInput(input, context): Promise<ValidationResult> {
     if (GREP_QUERIES) {

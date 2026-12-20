@@ -112,6 +112,14 @@ reproduce an ordering leak. This memory keeps what that section does not.
   notify them ([[pr-ci-test-parallel]]).
 - **Timing floors on a loaded runner:** WaitFor "settle" asserts ≥2 polls. One read opens the
   stable window and the next closes it, so 2 is the floor.
+- **A scripted-session scenario renders the real prompt every turn (12-19, #417).**
+  `midTurnPrefix.invariant.test.ts` runs ~0.4 s a test here and 2.6–5.4 s on the runner under
+  `test:parallel`; one went past bun's 5 s default on a push that changed only memory files (the
+  run before it, same code, was green). The timed-out session kept running into the next test,
+  which then failed too with "scenario did not run as scripted" (2 of 5 requests). Each of its
+  tests now takes 30 s. A new `runSession` suite (`src/agent/cache/__testutils__/loopHarness.ts`)
+  gives its tests a long timeout from the start; read a "did not run as scripted" that follows a
+  timeout as the timeout's.
 - **A fixed delay racing a threshold (12-12, #402).**
   - `PowerShellTool.cover.test.ts`'s Ctrl+B case fired `backgroundAll` at a fixed 2.6 s. It counted on
     the foreground task registering at the 2 s progress threshold.
@@ -151,8 +159,9 @@ a different session" (`user.test.ts` partial-stubs getSessionId), and ProviderMa
 each, green on re-run: `SessionsScreen > in the confirmation, B switches and keeps the work
 running` timed out in CI ("Timed out waiting for the switch", #396 run 2, 12-09) — probably the
 stale useInput handler #397 fixed (a key landing right after a render from an async continuation;
-if it recurs after 12-09 it is something else), and `loadAgentsDir.cover` got `failedFiles` in
-swapped order ([[loadagentsdir-cover-failedfiles-order-flake]]).
+if it recurs after 12-09 it is something else). `loadAgentsDir.cover` got `failedFiles` in
+swapped order until #411 (12-16): `markdownConfigLoader.ts`'s `rg --files` walks in parallel and
+lists files in no fixed order, so a test over discovered files sorts what it receives.
 
 **History:**
 - 07-08: the first full CI run had ~42 red, all pre-existing (checkout path, TERM, an existing

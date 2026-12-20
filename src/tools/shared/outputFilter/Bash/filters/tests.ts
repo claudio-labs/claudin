@@ -2,6 +2,9 @@
 //
 // All three follow the same pattern: strip per-test noise (P), then match a
 // success sentinel (M). An `unless` guard keeps errors/failures intact.
+// Each sentinel names a `summary` group, the runner's own summary, which the
+// collapse keeps under its message (pipeline.ts) so a green run still says how
+// many tests ran.
 //
 // Regex are declared at module level — see .claudin/rules/typescript-patterns.md #3.
 
@@ -19,7 +22,7 @@ const PYTEST_STRIP_WARNINGS = /^=+\s*warnings summary\s*=+$/
 const PYTEST_STRIP_DEPRECATION = /^PytestDeprecationWarning/
 const PYTEST_STRIP_UNRAISABLE = /^PytestUnraisableExceptionWarning/
 // Clean-run sentinel: the final "=== N passed in T.Ts ===" summary line.
-const PYTEST_OK = /^=+\s*\d+\s+passed(?:,\s*\d+\s+(?:deselected|skipped|xfailed|xpassed|warnings?))*\s+in\s+[\d.]+s\s*=+$/m
+const PYTEST_OK = /^=+\s*(?<summary>\d+\s+passed(?:,\s*\d+\s+(?:deselected|skipped|xfailed|xpassed|warnings?))*\s+in\s+[\d.]+s)\s*=+$/m
 // Safety guard — any signal of failure/error must block the collapse.
 const PYTEST_HAS_PROBLEM = /\b(failed|error|FAILED|ERROR)\b/
 
@@ -55,7 +58,7 @@ const RSPEC_PASSTHROUGH = /--format(?:=|\s+)(?:json|j|documentation|doc|d)\b/
 // and strip the "Randomized with seed …" footer noise.
 const RSPEC_STRIP_SEED = /^Randomized with seed \d+/
 // Clean-run sentinel: "N examples, 0 failures[, M pending]".
-const RSPEC_OK = /^\d+\s+examples?,\s*0\s+failures(?:,\s*\d+\s+pending)?(?:,\s*\d+\s+errors?\s+outside\s+of\s+examples)?$/m
+const RSPEC_OK = /^(?<summary>\d+\s+examples?,\s*0\s+failures(?:,\s*\d+\s+pending)?(?:,\s*\d+\s+errors?\s+outside\s+of\s+examples)?)$/m
 const RSPEC_HAS_PROBLEM = /\b(?:failure|failed|error|ERROR|pending)\b/
 
 export const rspec: FilterSpec = {
@@ -84,9 +87,12 @@ const GO_TEST_PASSTHROUGH = /(?:^|\s)(?:-json\b|--json\b|-bench\b)/
 const GO_TEST_STRIP_RUN = /^=== (?:RUN|PAUSE|CONT)\s/
 const GO_TEST_STRIP_PASS = /^\s*--- PASS:\s/
 const GO_TEST_STRIP_BARE_PASS = /^PASS$/
-// Clean-run sentinel: the final "ok <pkg> <time>" summary.
-// Two-alternation form avoids REDOS_PATTERNS #5 (nested optional with quantifier).
-const GO_TEST_OK = /^ok\s+\S+\s+[\d.]+s$|^ok\s+\S+\s+[\d.]+s\s+coverage:.*$/m
+// Clean-run sentinel: the final "ok <pkg> <time>" summary. The two endings
+// alternate inside the group so the coverage form keeps its summary too; an
+// optional `(?:\s+coverage:.*)?` would read as REDOS_PATTERNS #5 (nested
+// optional with quantifier). On `go test ./...` the first package's line is
+// the one kept.
+const GO_TEST_OK = /^(?<summary>ok\s+\S+\s+[\d.]+s(?:$|\s+coverage:.*$))/m
 const GO_TEST_HAS_PROBLEM = /^(?:--- FAIL:|FAIL\b|panic:|--- SKIP:)/m
 
 export const goTest: FilterSpec = {

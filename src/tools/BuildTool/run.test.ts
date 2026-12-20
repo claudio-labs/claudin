@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { formatBuildResult } from 'src/tools/BuildTool/budget.js'
 import { lastNonEmptyLine } from 'src/tools/BuildTool/progressLine.js'
 import { collectArtifacts, runBuild, stripProgressRewrites, type RunOptions } from 'src/tools/BuildTool/run.js'
-import type { TreeSnapshot } from 'src/tools/BuildTool/treeActivity.js'
+import type { TreeSnapshot } from 'src/shared/proc/treeActivity.js'
 
 describe('collectArtifacts', () => {
   test('reads the executable cargo says it linked', () => {

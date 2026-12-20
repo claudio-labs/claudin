@@ -55,6 +55,7 @@ import {
   createToolResultStopMessage,
   createUserMessage,
 } from 'src/agent/messages/messages.js'
+import { withHookRewriteNote } from 'src/agent/messages/rejection.js'
 import type {
   PermissionDecisionReason,
   PermissionResult,
@@ -424,6 +425,9 @@ async function checkPermissionsAndCallTool(
   )
   if (Array.isArray(prep)) return prep
   const { resolvedInput } = prep
+  // What prep changed in the input — a number run at its maximum, a missing
+  // X.tsx read as X.ts — said in the result, whether the call succeeds or throws.
+  const inputNote = prep.note === undefined ? null : `\n\n${prep.note}`
   // Speculatively start the bash allow classifier check early so it runs in
   // parallel with pre-tool hooks, deny/ask classifiers, and permission dialog
   // setup. The UI indicator (setClassifierChecking) is NOT set here — it's
@@ -493,6 +497,8 @@ async function checkPermissionsAndCallTool(
   let shouldPreventContinuation = false
   let stopReason: string | undefined
   let hookPermissionResult: PermissionResult | undefined
+  // What the hooks got; a passthrough rewrite below replaces processedInput.
+  const preHookInput = processedInput
   const preToolHookInfos: StopHookInfo[] = []
   const preToolHookStart = Date.now()
   const preToolHooks = hookUnits
@@ -584,11 +590,18 @@ async function checkPermissionsAndCallTool(
   const permissionMode = toolUseContext.getAppState().toolPermissionContext.mode
   const permissionStart = Date.now()
 
+  // A hook rewrote the input without deciding: the permission step still
+  // judges the rewrite (it is what runs), told who wrote it. Only this step
+  // gets it — call() runs with the context as it was.
+  const hookInputRewrite =
+    processedInput !== preHookInput
+      ? { originalInput: preHookInput, hookName: `PreToolUse:${tool.name}` }
+      : undefined
   const resolved = await resolveHookPermissionDecision(
     hookPermissionResult,
     tool,
     processedInput,
-    toolUseContext,
+    hookInputRewrite ? { ...toolUseContext, hookInputRewrite } : toolUseContext,
     canUseTool,
     assistantMessage,
     toolUseID,
@@ -639,6 +652,8 @@ async function checkPermissionsAndCallTool(
     if (shouldPreventContinuation && !errorMessage) {
       errorMessage = `Execution stopped by PreToolUse hook${stopReason ? `: ${stopReason}` : ''}`
     }
+    // Whatever refused a rewritten call, the model is told the hook wrote it.
+    errorMessage = withHookRewriteNote(errorMessage, hookInputRewrite, tool.name, processedInput)
 
     // Build top-level content: tool_result (text-only for is_error compatibility) + images alongside
     const messageContent: ContentBlockParam[] = [
@@ -840,11 +855,14 @@ async function checkPermissionsAndCallTool(
       const contentBlocks: ContentBlockParam[] = [
         withToolAdvice(
           withToolAdvice(
-            withSerialEditHint(
-              toolResultBlock,
-              tool.name,
-              toolUseContext,
-              processedInput,
+            withToolAdvice(
+              withSerialEditHint(
+                toolResultBlock,
+                tool.name,
+                toolUseContext,
+                processedInput,
+              ),
+              inputNote,
             ),
             ownWritesNote,
           ),
@@ -1030,6 +1048,7 @@ async function checkPermissionsAndCallTool(
       hookUnits,
       startTime,
       callCwd,
+      inputNote,
       adviceNote,
       permissionRecord,
     })

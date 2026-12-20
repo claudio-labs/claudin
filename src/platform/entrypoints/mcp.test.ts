@@ -350,6 +350,16 @@ describe('startMCPServer, driven by an SDK client', () => {
     expect(JSON.parse((result.content[0] as { text: string }).text).filenames).toEqual(['beta.md'])
   })
 
+  it('reads the one .ts beside a missing .tsx and says so in a text block of its own', async () => {
+    writeFileSync(join(tmp, 'hook.ts'), 'export const sibling = 1\n')
+    await serve()
+    const result = await callRaw('Read', { file_path: join(tmp, 'hook.tsx') })
+    expect(result.isError).toBe(false)
+    const texts = result.content.map(block => (block as { text?: string }).text ?? '')
+    expect(texts.join('\n')).toContain('export const sibling = 1')
+    expect(texts.at(-1)).toContain('hook.tsx does not exist — read hook.ts')
+  })
+
   it('answers a validateInput failure as an isError result', async () => {
     await serve()
     const result = await callRaw('Glob', { pattern: '*', path: join(tmp, 'nope') })

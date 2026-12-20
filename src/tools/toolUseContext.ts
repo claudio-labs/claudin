@@ -60,8 +60,12 @@ export type ValidationResult =
       errorCode: number
     }
 
-/** What `Tool.resolveInput` hands back: the input every later step sees, or why there is none. */
-export type ResolvedInput<T> = { ok: true; input: T } | { ok: false; message: string }
+/**
+ * What `Tool.resolveInput` hands back: the input every later step sees, or why
+ * there is none. `note` tells the model what the resolution changed (a Read of
+ * a missing X.tsx that read X.ts); it is appended to the call's result.
+ */
+export type ResolvedInput<T> = { ok: true; input: T; note?: string } | { ok: false; message: string }
 
 /** What `Tool.advise` hands back: a note about this call, and the tool it points at. */
 export type ToolAdvice = {
@@ -268,6 +272,15 @@ export type ToolUseContext = {
    * side by side — memoryFormatGuard.ts).
    */
   responseToolUses?: ReadonlyArray<{ id: string; name: string; input: unknown }>
+  /**
+   * Set only on the context the permission step of one call gets, when a
+   * PreToolUse hook replaced the input without deciding (a passthrough
+   * `updatedInput`): the input the agent sent, and the hook that rewrote it.
+   * Attribution, not trust — what is judged and run is still the rewrite; the
+   * classifier action and the denial name the hook so neither the classifier
+   * nor the model blames the agent for a command it never wrote.
+   */
+  hookInputRewrite?: { originalInput: Record<string, unknown>; hookName: string }
   fileReadingLimits?: {
     maxTokens?: number
     maxSizeBytes?: number

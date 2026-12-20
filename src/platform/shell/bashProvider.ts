@@ -3,7 +3,10 @@ import { access } from 'fs/promises'
 import { tmpdir as osTmpdir } from 'os'
 import { join as nativeJoin } from 'path'
 import { join as posixJoin } from 'path/posix'
-import { rearrangePipeCommand } from 'src/platform/bash/bashPipeCommand.js'
+import {
+  pipeStatusCapture,
+  rearrangePipeCommand,
+} from 'src/platform/bash/bashPipeCommand.js'
 import { createAndSaveSnapshot } from 'src/platform/bash/ShellSnapshot.js'
 import { formatShellPrefixCommand } from 'src/platform/bash/shellPrefix.js'
 import { quote } from 'src/platform/bash/shellQuote.js'
@@ -20,9 +23,32 @@ import { windowsPathToPosixPath } from 'src/shared/fs/windowsPaths.js'
 import type { ShellProvider } from 'src/platform/shell/shellProvider.js'
 
 /**
- * Returns a shell command to disable extended glob patterns for security.
- * Extended globs (bash extglob, zsh EXTENDED_GLOB) can be exploited via
- * malicious filenames that expand after our security validation.
+ * The zsh options turned off before the command runs. The model writes bash,
+ * and on a Mac with `SHELL=zsh` the Bash and Git tools both run it in zsh
+ * (findSuitableShell follows SHELL; GitTool/run.ts goes through this provider),
+ * where these defaults abort a whole command line that bash would run:
+ *
+ * - EXTENDED_GLOB, for security: extended globs (`^x`, `x~y`, like bash's
+ *   extglob) can be exploited via malicious filenames that expand after our
+ *   security validation.
+ * - NOMATCH: a glob that matches nothing, and an `=word` naming no command,
+ *   are errors ("no matches found", "==== not found") instead of the literal
+ *   word bash passes on — `--include=*.go`, `…/reviews?per_page=100`,
+ *   `echo =====`, `[ a == b ]`. Census 12-18, Mac window: 125 glob rows, 118
+ *   of them never flagged as errors, and 28 `=` rows.
+ * - BAD_PATTERN: a malformed pattern (`ENC\[`) is an error instead of a
+ *   literal word. Same window: 1 row.
+ * - EQUALS: an `=word` naming a command expands to its path, `=ls` to
+ *   `/usr/bin/ls`, where bash passes the word on. Off, the `=cmd` vector is
+ *   inert at execution too; bashSecurity/validators/injection.ts still
+ *   rejects it before that.
+ */
+const ZSH_OPTIONS_OFF = ['EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS']
+const ZSH_SETOPT_OFF = `setopt ${ZSH_OPTIONS_OFF.map(option => `NO_${option}`).join(' ')}`
+
+/**
+ * Returns a shell command that makes the shell parse the command as bash
+ * would: bash's extglob off, and ZSH_OPTIONS_OFF in zsh.
  *
  * When CLAUDIN_SHELL_PREFIX is set, the actual executing shell may differ
  * from shellPath (e.g., shellPath is zsh but the wrapper runs bash). In this
@@ -31,20 +57,20 @@ import type { ShellProvider } from 'src/platform/shell/shellProvider.js'
  *
  * When no shell prefix is set, we use the appropriate command for the detected shell.
  */
-function getDisableExtglobCommand(shellPath: string): string | null {
+function getShellCompatCommand(shellPath: string): string | null {
   // When CLAUDIN_SHELL_PREFIX is set, the wrapper may use a different shell
   // than shellPath, so we include both bash and zsh commands
   if (process.env.CLAUDIN_SHELL_PREFIX) {
     // Redirect both stdout and stderr because zsh's command_not_found_handler
     // writes to stdout instead of stderr
-    return '{ shopt -u extglob || setopt NO_EXTENDED_GLOB; } >/dev/null 2>&1 || true'
+    return `{ shopt -u extglob || ${ZSH_SETOPT_OFF}; } >/dev/null 2>&1 || true`
   }
 
   // No shell prefix - use shell-specific command
   if (shellPath.includes('bash')) {
     return 'shopt -u extglob 2>/dev/null || true'
   } else if (shellPath.includes('zsh')) {
-    return 'setopt NO_EXTENDED_GLOB 2>/dev/null || true'
+    return `${ZSH_SETOPT_OFF} 2>/dev/null || true`
   }
   // Unknown shell - do nothing, we don't know the right command
   return null
@@ -98,7 +124,11 @@ export async function createBashShellProvider(
         sandboxTmpDir?: string
         useSandbox: boolean
       },
-    ): Promise<{ commandString: string; cwdFilePath: string }> {
+    ): Promise<{
+      commandString: string
+      cwdFilePath: string
+      pipeStatusFilePath?: string
+    }> {
       let snapshotFilePath = await snapshotPromise
       // This access() check is NOT pure TOCTOU — it's the fallback decision
       // point for getSpawnArgs. When the snapshot disappears mid-session
@@ -136,6 +166,14 @@ export async function createBashShellProvider(
       const cwdFilePath = opts.useSandbox
         ? posixJoin(opts.sandboxTmpDir!, `cwd-${opts.id}`)
         : nativeJoin(tmpdir, `claude-${opts.id}-cwd`)
+      // The statuses of a piped command's last pipeline, beside the cwd file
+      // and split the same way (bashPipeCommand.ts `pipeStatusCapture`).
+      const shellPipeStatusFilePath = opts.useSandbox
+        ? posixJoin(opts.sandboxTmpDir!, `ps-${opts.id}`)
+        : posixJoin(shellTmpdir, `claude-${opts.id}-ps`)
+      const pipeStatusFilePath = opts.useSandbox
+        ? posixJoin(opts.sandboxTmpDir!, `ps-${opts.id}`)
+        : nativeJoin(tmpdir, `claude-${opts.id}-ps`)
 
       // Defensive rewrite: the model sometimes emits Windows CMD-style `2>nul`
       // redirects. In POSIX bash (including Git Bash on Windows), this creates a
@@ -143,7 +181,16 @@ export async function createBashShellProvider(
       // See anthropics/claude-code#4928.
       const normalizedCommand = rewriteWindowsNullRedirect(command)
       const addStdinRedirect = shouldAddStdinRedirect(normalizedCommand)
-      let quotedCommand = quoteShellCommand(normalizedCommand, addStdinRedirect)
+      // Not under CLAUDIN_SHELL_PREFIX: its shell is unknown (`${PIPESTATUS[*]}`
+      // is a bad substitution in sh) and may not share this tmp dir. Both
+      // decisions above and below read the command the model sent; only the
+      // text eval runs carries the capture.
+      const capture = process.env.CLAUDIN_SHELL_PREFIX
+        ? null
+        : pipeStatusCapture(normalizedCommand, shellPipeStatusFilePath)
+      const evalText =
+        capture === null ? normalizedCommand : normalizedCommand + capture
+      let quotedCommand = quoteShellCommand(evalText, addStdinRedirect)
 
       // Special handling for pipes: the redirect goes on eval itself
       // (`eval '<cmd>' < /dev/null`, bashPipeCommand.ts). As an eval argument,
@@ -153,7 +200,7 @@ export async function createBashShellProvider(
       // Applies to sandbox mode too: sandbox wraps the assembled commandString,
       // not the raw command (since PR #9189).
       if (normalizedCommand.includes('|') && addStdinRedirect) {
-        quotedCommand = rearrangePipeCommand(normalizedCommand)
+        quotedCommand = rearrangePipeCommand(evalText)
       }
 
       const commandParts: string[] = []
@@ -175,10 +222,11 @@ export async function createBashShellProvider(
         commandParts.push(sessionEnvScript)
       }
 
-      // Disable extended glob patterns for security (after sourcing user config to override)
-      const disableExtglobCmd = getDisableExtglobCommand(shellPath)
-      if (disableExtglobCmd) {
-        commandParts.push(disableExtglobCmd)
+      // Bash parsing rules (extglob off, zsh options off), after sourcing the
+      // user's config so they override the setopt lines a snapshot replays
+      const shellCompatCmd = getShellCompatCommand(shellPath)
+      if (shellCompatCmd) {
+        commandParts.push(shellCompatCmd)
       }
 
       const disableJobControlCmd = getDisableJobControlCommand(shellPath)
@@ -202,7 +250,9 @@ export async function createBashShellProvider(
         )
       }
 
-      return { commandString, cwdFilePath }
+      return capture === null
+        ? { commandString, cwdFilePath }
+        : { commandString, cwdFilePath, pipeStatusFilePath }
     },
 
     getSpawnArgs(commandString: string): string[] {

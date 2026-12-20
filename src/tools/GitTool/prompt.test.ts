@@ -14,9 +14,11 @@ test('the description stays inside its per-request budget', () => {
 })
 
 test('the description states the things the model gets wrong without it', () => {
-  // A list, not a string; no shell operators; writes are allowed but prompt.
+  // A list, not a string; no shell operators but a pipe into a filter that
+  // reads; writes are allowed but prompt.
   expect(DESCRIPTION).toContain('commands')
-  expect(DESCRIPTION).toContain('no pipes')
+  expect(DESCRIPTION).toContain('no `&&`')
+  expect(DESCRIPTION).toContain('a pipe into a read-only filter')
   expect(DESCRIPTION).toContain('permission')
   // The two escapes it would otherwise leave for Bash: a multi-line message,
   // and a diff too wide to come back whole.

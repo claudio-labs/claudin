@@ -1,0 +1,131 @@
+{
+  "test": [
+    "src/agent/tasks/LocalShellTask/LocalShellTask.idleStall.test.ts",
+    "src/shared/proc/idleTracker.test.ts"
+  ],
+  "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+  "probes": [
+    {
+      "name": "idle notice: run_in_background is not watched",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "  const cancelStallWatchdog = startStallWatchdog(taskId, description, kind, toolUseId, agentId);",
+      "replace": "  const cancelStallWatchdog = startStallWatchdog(taskId, description, kind, toolUseId, agentId, { shellPid: shellCommand.pid });",
+      "comment": "The 12-18 census fixes, idle group: the notice for a command backgrounded without asking (LocalShellTask.tsx) and the idle rule it shares with Build (idleTracker.ts). Split from census1218Shell.json so only these probes pay the ~30 s idle-notice suite."
+    },
+    {
+      "name": "idle notice: a ctrl+b background is watched",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "startStallWatchdog(taskId, description, kind, toolUseId, agentId, {\n    shellPid: shellCommand.pid\n  });",
+      "replace": "startStallWatchdog(taskId, description, kind, toolUseId, agentId);"
+    },
+    {
+      "name": "idle notice: a timeout background is watched",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "startStallWatchdog(taskId, description, undefined, toolUseId, agentId, {\n    shellPid: shellCommand.pid\n  });",
+      "replace": "startStallWatchdog(taskId, description, undefined, toolUseId, agentId);"
+    },
+    {
+      "name": "idle notice: one-shot",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "        done = true;\n        clearInterval(timer);\n        enqueueRunningNotice",
+      "replace": "        enqueueRunningNotice"
+    },
+    {
+      "name": "idle notice: CLAUDIN_BASH_IDLE_NOTIFY_MS=0 turns it off",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "if (idleMs === 0 || shellPid === undefined) return () => {};",
+      "replace": "if (shellPid === undefined) return () => {};"
+    },
+    {
+      "name": "idle notice: a prompt-looking tail gets no idle notice",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "if (done || looksLikePrompt(content)) return;",
+      "replace": "if (done) return;"
+    },
+    {
+      "name": "idle notice: the prompt notice cancels the idle one",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "        clearInterval(timer);\n        stopIdleNotice();\n        enqueueRunningNotice",
+      "replace": "        clearInterval(timer);\n        enqueueRunningNotice"
+    },
+    {
+      "name": "idle notice: cancelling the watchdog (task ended) stops the idle notice",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "    clearInterval(timer);\n    stopIdleNotice();\n  };",
+      "replace": "    clearInterval(timer);\n  };"
+    },
+    {
+      "name": "idle notice: silence alone (no CPU sample) is no notice",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "if (stall?.cpuIdleMs === undefined) return;",
+      "replace": "if (stall === null) return;"
+    },
+    {
+      "name": "control: the idle notice's closing sentence can be reworded",
+      "source": "src/agent/tasks/LocalShellTask/LocalShellTask.tsx",
+      "find": "It may be waiting on a lock, the network or a service.",
+      "replace": "It may be blocked on a lock, the network or a service.",
+      "expect": "green"
+    },
+    {
+      "name": "idleTracker: output takes the CPU verdict back",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "        lastChangeAt = at\n        cpuWatched = false\n",
+      "replace": "        lastChangeAt = at\n"
+    },
+    {
+      "name": "idleTracker: CPU work counts as activity",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "const quietMs = at - Math.max(lastChangeAt, lastCpuAt)",
+      "replace": "const quietMs = at - lastChangeAt"
+    },
+    {
+      "name": "idleTracker: working means CPU after the last output",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "const working = lastCpuAt > lastChangeAt",
+      "replace": "const working = false"
+    },
+    {
+      "name": "idleTracker: an idle comparison marks the CPU as watched",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "          } else {\n            cpuWatched = true\n          }",
+      "replace": "          }"
+    },
+    {
+      "name": "idleTracker: a stall without an idle comparison rests on silence",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "stall: cpuWatched ? { silentMs, cpuIdleMs: quietMs } : { silentMs }",
+      "replace": "stall: { silentMs, cpuIdleMs: quietMs }"
+    },
+    {
+      "name": "idleTracker: one sample at a time",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "rootPid !== undefined && !sampling",
+      "replace": "rootPid !== undefined"
+    },
+    {
+      "name": "idleTracker: samples only after sampleEveryMs of silence",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "silentMs >= sampleEveryMs && at - lastSampleAt",
+      "replace": "at - lastSampleAt"
+    },
+    {
+      "name": "idleTracker: samples at most every sampleEveryMs",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "at - lastSampleAt >= sampleEveryMs) {",
+      "replace": "true) {"
+    },
+    {
+      "name": "idleTracker: samples only with a pid",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "if (rootPid !== undefined && ",
+      "replace": "if ("
+    },
+    {
+      "name": "idleTracker: a finished sample frees the sampler",
+      "source": "src/shared/proc/idleTracker.ts",
+      "find": "      .finally(() => {\n        sampling = false\n      })",
+      "replace": ""
+    }
+  ]
+}

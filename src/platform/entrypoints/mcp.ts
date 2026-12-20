@@ -20,6 +20,7 @@ import type { MCPServerConnection } from 'src/mcp/types.js'
 import {
   findToolByName,
   getEmptyToolPermissionContext,
+  type ResolvedInput,
   type Tool as InternalTool,
   type ToolUseContext,
 } from 'src/tools/Tool.js'
@@ -225,9 +226,9 @@ export async function startMCPServer(
             stripPlaceholderOptionalFields(tool, args ?? {}),
           )
           // The same resolution the in-process tool loop applies (Tool.resolveInput).
-          const resolved = tool.resolveInput
+          const resolved: ResolvedInput<unknown> = tool.resolveInput
             ? await tool.resolveInput(parsedArgs as never, toolUseContext)
-            : ({ ok: true, input: parsedArgs } as const)
+            : { ok: true, input: parsedArgs }
           if (!resolved.ok) {
             throw new Error(`Tool ${name} input is invalid: ${resolved.message}`)
           }
@@ -274,6 +275,11 @@ export async function startMCPServer(
             }) as CallToolResult['content']
           } else {
             content = [{ type: 'text', text: jsonStringify(data) }]
+          }
+          // What resolveInput changed in the input (a missing X.tsx read as
+          // X.ts) is said to the client too, as the in-process loop says it.
+          if (resolved.note !== undefined) {
+            content = [...content, { type: 'text', text: resolved.note }]
           }
 
           // A tool listed with an output schema answers with structuredContent

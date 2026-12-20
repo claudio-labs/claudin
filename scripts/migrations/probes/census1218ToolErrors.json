@@ -1,0 +1,431 @@
+{
+  "test": [
+    "src/tools/FileWriteTool/FileWriteTool.scratchpad.test.ts",
+    "src/tools/FileWriteTool/FileWriteTool.readGate.test.ts",
+    "src/tools/FileWriteTool/FileWriteTool.cover.test.ts",
+    "src/agent/scratchpad.test.ts",
+    "src/permissions/filePermissions/internalPaths.test.ts",
+    "src/agent/tools/toolExecution.hookRewrite.test.ts",
+    "src/permissions/yoloClassifier/transcript.test.ts",
+    "src/agent/messages/rejection.test.ts",
+    "src/permissions/permissions.test.ts",
+    "src/agent/tools/toolCallPrep.clamp.test.ts",
+    "src/tools/shared/missingPath.test.ts",
+    "src/tools/FileReadTool/FileReadTool.sibling.test.ts",
+    "src/tools/FileReadTool/readGlobs.test.ts",
+    "src/tools/GrepTool/GrepTool.sibling.test.ts",
+    "src/platform/entrypoints/mcp.test.ts",
+    "src/tools/tools.checkTools.test.ts",
+    "src/tools/tools.characterization.test.ts",
+    "src/tools/toolSchemaStability.invariant.test.ts",
+    "src/tools/BashTool/BashTool.prompt.test.ts",
+    "src/tools/BashTool/prompt.test.ts"
+  ],
+  "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+  "probes": [
+    {
+      "name": "write W1: validateInput lets a never-read scratchpad file through",
+      "comment": "Census 12-18 tool errors (fix/census-12-18-tool-errors): W1 scratchpad Write, hook-rewrite attribution, clamp, .ts sibling, check tools off. census1218Tools.json is the earlier #416 spec, kept as is.",
+      "find": "    if (readTimestamp === undefined && isInScratchpad(fullFilePath)) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "write W1: a scratchpad file that WAS read keeps the gates (no widening to every scratchpad file)",
+      "find": "    if (readTimestamp === undefined && isInScratchpad(fullFilePath)) {",
+      "replace": "    if (isInScratchpad(fullFilePath)) {"
+    },
+    {
+      "name": "write W1: only the scratchpad skips the never-read gate",
+      "find": "    if (readTimestamp === undefined && isInScratchpad(fullFilePath)) {",
+      "replace": "    if (readTimestamp === undefined) {"
+    },
+    {
+      "name": "write W1: the scratchpad pass still runs the elision guard",
+      "find": "      return elisionVerdict(content, fileText, fullFilePath)\n    }\n    // Shared with NotebookEdit",
+      "replace": "      return { result: true }\n    }\n    // Shared with NotebookEdit"
+    },
+    {
+      "name": "write W1: call() writes a never-read scratchpad file",
+      "find": "lastRead ? lastWriteTime > lastRead.timestamp : !isInScratchpad(fullFilePath)",
+      "replace": "lastRead ? lastWriteTime > lastRead.timestamp : true"
+    },
+    {
+      "name": "write W1: call() still refuses a never-read file outside the scratchpad",
+      "find": "lastRead ? lastWriteTime > lastRead.timestamp : !isInScratchpad(fullFilePath)",
+      "replace": "lastRead ? lastWriteTime > lastRead.timestamp : false"
+    },
+    {
+      "name": "isInScratchpad: a `..` out of the scratchpad is normalized away",
+      "source": "src/agent/scratchpad.ts",
+      "find": "  const normalizedPath = normalize(absolutePath)",
+      "replace": "  const normalizedPath = absolutePath"
+    },
+    {
+      "name": "isInScratchpad: a sibling sharing the prefix is not the scratchpad",
+      "source": "src/agent/scratchpad.ts",
+      "find": "normalizedPath.startsWith(scratchpadDir + sep)",
+      "replace": "normalizedPath.startsWith(scratchpadDir)"
+    },
+    {
+      "name": "isInScratchpad: the killswitch turns it off",
+      "source": "src/agent/scratchpad.ts",
+      "find": "export function isInScratchpad(absolutePath: string): boolean {\n  if (!isScratchpadEnabled()) {",
+      "replace": "export function isInScratchpad(absolutePath: string): boolean {\n  if (false) {"
+    },
+    {
+      "name": "isInScratchpad: the directory itself is in it",
+      "source": "src/agent/scratchpad.ts",
+      "find": "    normalizedPath === scratchpadDir ||",
+      "replace": "    false ||"
+    },
+    {
+      "name": "classifier: a rewrite the projection cannot see adds no attribution line",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "  if (text === judged) return ''",
+      "replace": "  if (false) return ''"
+    },
+    {
+      "name": "classifier: a string original is JSON-quoted, so it opens no line",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "  const quoted = typeof original === 'string' ? jsonStringify(text) : text",
+      "replace": "  const quoted = text"
+    },
+    {
+      "name": "classifier: the action carries the attribution line",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "      ? hookRewriteLine(tool, block.name, block.hookRewrite, s)",
+      "replace": "      ? ''"
+    },
+    {
+      "name": "classifier: the judged call stays the last line",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "    return `${attribution}${block.name} ${s}\\n`",
+      "replace": "    return `${block.name} ${s}\\n${attribution}`"
+    },
+    {
+      "name": "classifier: formatActionForClassifier threads hookRewrite into the block",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "        ...(hookRewrite && { hookRewrite }),",
+      "replace": "        ...{},"
+    },
+    {
+      "name": "classifier: a rewritten call with an empty projection stays empty",
+      "source": "src/permissions/yoloClassifier/transcript.ts",
+      "find": "    if (s === '') return ''",
+      "replace": "    if (s === '' && !block.hookRewrite) return ''"
+    },
+    {
+      "name": "denial note: only the fields the hook changed",
+      "source": "src/agent/messages/rejection.ts",
+      "find": "    if (jsonStringify(rewrite.originalInput[key]) === jsonStringify(judgedInput[key])) continue",
+      "replace": "    if (false) continue"
+    },
+    {
+      "name": "denial note: a rewrite that changed no field leaves the message as is",
+      "source": "src/agent/messages/rejection.ts",
+      "find": "  if (Object.keys(sent).length === 0) return message",
+      "replace": "  if (false) return message"
+    },
+    {
+      "name": "denial note: a long side is truncated",
+      "source": "src/agent/messages/rejection.ts",
+      "find": "  return text.length <= MAX_REWRITE_NOTE_SIDE_CHARS",
+      "replace": "  return true"
+    },
+    {
+      "name": "denial note: a field the hook added counts as changed",
+      "source": "src/agent/messages/rejection.ts",
+      "find": "new Set([...Object.keys(rewrite.originalInput), ...Object.keys(judgedInput)])",
+      "replace": "new Set(Object.keys(rewrite.originalInput))"
+    },
+    {
+      "name": "toolExecution: a hook rewrite is detected",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "    processedInput !== preHookInput",
+      "replace": "    false"
+    },
+    {
+      "name": "toolExecution: the permission step gets hookInputRewrite",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "    hookInputRewrite ? { ...toolUseContext, hookInputRewrite } : toolUseContext,",
+      "replace": "    toolUseContext,"
+    },
+    {
+      "name": "toolExecution: only the permission step gets it, call() does not",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "    hookInputRewrite ? { ...toolUseContext, hookInputRewrite } : toolUseContext,",
+      "replace": "    hookInputRewrite ? Object.assign(toolUseContext, { hookInputRewrite }) : toolUseContext,"
+    },
+    {
+      "name": "toolExecution: a refusal of a rewritten call carries the note",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "    errorMessage = withHookRewriteNote(errorMessage, hookInputRewrite, tool.name, processedInput)",
+      "replace": "    // dropped"
+    },
+    {
+      "name": "toolExecution: the note compares against the judged (rewritten) input",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "    errorMessage = withHookRewriteNote(errorMessage, hookInputRewrite, tool.name, processedInput)",
+      "replace": "    errorMessage = withHookRewriteNote(errorMessage, hookInputRewrite, tool.name, preHookInput)"
+    },
+    {
+      "name": "toolExecution: prep's note becomes inputNote",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "  const inputNote = prep.note === undefined ? null : `\\n\\n${prep.note}`",
+      "replace": "  const inputNote = null"
+    },
+    {
+      "name": "toolExecution: inputNote is appended to a successful result",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "              inputNote,\n            ),\n            ownWritesNote,",
+      "replace": "              null,\n            ),\n            ownWritesNote,"
+    },
+    {
+      "name": "toolExecution: inputNote is handed to the error path",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "      callCwd,\n      inputNote,\n      adviceNote,",
+      "replace": "      callCwd,\n      inputNote: null,\n      adviceNote,"
+    },
+    {
+      "name": "toolErrorPath: inputNote is appended to a thrown call's result",
+      "source": "src/agent/tools/toolErrorPath.ts",
+      "find": "              (inputNote ?? '') +",
+      "replace": "              '' +"
+    },
+    {
+      "name": "permissions: the classifier action gets context.hookInputRewrite",
+      "source": "src/permissions/permissions.ts",
+      "find": "formatActionForClassifier(tool.name, input, context.hookInputRewrite)",
+      "replace": "formatActionForClassifier(tool.name, input)"
+    },
+    {
+      "name": "clamp: only a number's maximum (origin) is clamped",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "issue.code !== 'too_big' || issue.origin !== 'number' || issue.inclusive !== true",
+      "replace": "issue.code !== 'too_big' || issue.inclusive !== true"
+    },
+    {
+      "name": "clamp: an exclusive maximum is not clamped",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "issue.code !== 'too_big' || issue.origin !== 'number' || issue.inclusive !== true",
+      "replace": "issue.code !== 'too_big' || issue.origin !== 'number'"
+    },
+    {
+      "name": "clamp: only a top-level key is clamped",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "    const key = issue.path.length === 1 ? issue.path[0] : undefined",
+      "replace": "    const key = issue.path[0]"
+    },
+    {
+      "name": "clamp: the value is set to the maximum",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "    clamped[key] = issue.maximum",
+      "replace": "    clamped[key] = input[key]"
+    },
+    {
+      "name": "prep note: the clamp note is kept",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "  const note = [clampNote, resolution.note].filter(Boolean).join(' ') || undefined",
+      "replace": "  const note = resolution.note"
+    },
+    {
+      "name": "prep note: resolveInput's note is kept",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "  const note = [clampNote, resolution.note].filter(Boolean).join(' ') || undefined",
+      "replace": "  const note = clampNote"
+    },
+    {
+      "name": "control: the clamp note's wording may change (tests read field, sent and maximum)",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "is above its maximum ${issue.maximum} — ran with ${issue.maximum}",
+      "replace": "exceeds the maximum ${issue.maximum}; ran with ${issue.maximum}",
+      "expect": "green"
+    },
+    {
+      "name": "sibling: two candidates are no answer",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  if (siblings.length !== 1) return undefined",
+      "replace": "  if (siblings.length === 0) return undefined"
+    },
+    {
+      "name": "sibling: the sibling must have a JS/TS extension",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "!entry.isDirectory() && SOURCE_EXTENSIONS.has(siblingExt) && basename(entry.name, siblingExt) === stem",
+      "replace": "!entry.isDirectory() && basename(entry.name, siblingExt) === stem"
+    },
+    {
+      "name": "sibling: a directory of that name is no sibling",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "!entry.isDirectory() && SOURCE_EXTENSIONS.has(siblingExt) && basename(entry.name, siblingExt) === stem",
+      "replace": "SOURCE_EXTENSIONS.has(siblingExt) && basename(entry.name, siblingExt) === stem"
+    },
+    {
+      "name": "sibling: only a missing JS/TS path is followed",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  if (!SOURCE_EXTENSIONS.has(ext) || (await pathExists(fullPath))) return undefined",
+      "replace": "  if (await pathExists(fullPath)) return undefined"
+    },
+    {
+      "name": "sibling: an existing path is not followed",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  if (!SOURCE_EXTENSIONS.has(ext) || (await pathExists(fullPath))) return undefined",
+      "replace": "  if (!SOURCE_EXTENSIONS.has(ext)) return undefined"
+    },
+    {
+      "name": "sibling: a Read deny rule hides the sibling",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  return matchingRuleForInput(sibling, permissions, 'read', 'deny') === null ? sibling : undefined",
+      "replace": "  return sibling"
+    },
+    {
+      "name": "sibling: a relative path is expanded against the cwd",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "  const sibling = await followableSourceSibling(expandPath(path), permissions)",
+      "replace": "  const sibling = await followableSourceSibling(path, permissions)"
+    },
+    {
+      "name": "sibling: withSourceSibling swaps the path",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    input: { ...input, [key]: sibling },",
+      "replace": "    input,"
+    },
+    {
+      "name": "sibling: withSourceSibling names the swap",
+      "source": "src/tools/shared/missingPath.ts",
+      "find": "    note: `(${basename(path)} does not exist — ${verb} ${basename(sibling)}, the only JS/TS file of that name beside it.)`,",
+      "replace": "    note: undefined,"
+    },
+    {
+      "name": "Read: resolveInput follows the sibling",
+      "source": "src/tools/FileReadTool/FileReadTool.ts",
+      "find": "    return withSourceSibling(expanded.input, 'file_path', 'read', context.getAppState().toolPermissionContext)",
+      "replace": "    return expanded"
+    },
+    {
+      "name": "Read: file_paths (several files) skip the sibling lookup",
+      "source": "src/tools/FileReadTool/FileReadTool.ts",
+      "find": "    if (!expanded.ok || expanded.input.file_paths !== undefined) return expanded",
+      "replace": "    if (!expanded.ok) return expanded"
+    },
+    {
+      "name": "Grep: resolveInput follows the sibling",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "    return withSourceSibling(input, 'path', 'searched', context.getAppState().toolPermissionContext)",
+      "replace": "    return { ok: true, input }"
+    },
+    {
+      "name": "Grep: a queries call keeps its paths",
+      "source": "src/tools/GrepTool/GrepTool.ts",
+      "find": "    if (input.queries !== undefined) return { ok: true, input }\n    return withSourceSibling",
+      "replace": "    return withSourceSibling"
+    },
+    {
+      "name": "mcp serve: resolveInput's note reaches the client",
+      "source": "src/platform/entrypoints/mcp.ts",
+      "find": "          if (resolved.note !== undefined) {",
+      "replace": "          if (false) {"
+    },
+    {
+      "name": "mcp serve: the note is the last text block",
+      "source": "src/platform/entrypoints/mcp.ts",
+      "find": "            content = [...content, { type: 'text', text: resolved.note }]",
+      "replace": "            content = [{ type: 'text', text: resolved.note }, ...content]"
+    },
+    {
+      "name": "check tools: off unless CLAUDIN_CHECK_TOOLS",
+      "source": "src/tools/optionalToolsEnabled.ts",
+      "find": "  return isEnvTruthy(process.env.CLAUDIN_CHECK_TOOLS)",
+      "replace": "  return true"
+    },
+    {
+      "name": "check tools: Build rides CLAUDIN_CHECK_TOOLS",
+      "source": "src/tools/optionalToolsEnabled.ts",
+      "find": "  return isCheckToolsEnabled() && !isEnvTruthy(process.env.CLAUDIN_DISABLE_BUILD_TOOL)",
+      "replace": "  return !isEnvTruthy(process.env.CLAUDIN_DISABLE_BUILD_TOOL)"
+    },
+    {
+      "name": "check tools: Build keeps its killswitch",
+      "source": "src/tools/optionalToolsEnabled.ts",
+      "find": "  return isCheckToolsEnabled() && !isEnvTruthy(process.env.CLAUDIN_DISABLE_BUILD_TOOL)",
+      "replace": "  return isCheckToolsEnabled()"
+    },
+    {
+      "name": "check tools: Git keeps its killswitch",
+      "source": "src/tools/optionalToolsEnabled.ts",
+      "find": "  return !isEnvTruthy(process.env.CLAUDIN_DISABLE_GIT_TOOL)",
+      "replace": "  return true"
+    },
+    {
+      "name": "registry: RunTests and Typecheck behind isCheckToolsEnabled",
+      "source": "src/tools/tools.ts",
+      "find": "    ...(isCheckToolsEnabled() ? [getRunTestsTool(), getTypecheckTool()] : []),",
+      "replace": "    getRunTestsTool(), getTypecheckTool(),"
+    },
+    {
+      "name": "registry: Build behind isBuildToolEnabled",
+      "source": "src/tools/tools.ts",
+      "find": "    ...(isBuildToolEnabled() ? [getBuildTool()] : []),",
+      "replace": "    getBuildTool(),"
+    },
+    {
+      "name": "registry: Build reads isBuildToolEnabled, not only the check tools switch",
+      "source": "src/tools/tools.ts",
+      "find": "    ...(isBuildToolEnabled() ? [getBuildTool()] : []),",
+      "replace": "    ...(isCheckToolsEnabled() ? [getBuildTool()] : []),"
+    },
+    {
+      "name": "registry: Git behind isGitToolEnabled",
+      "source": "src/tools/tools.ts",
+      "find": "    ...(isGitToolEnabled() ? [getGitTool()] : []),",
+      "replace": "    getGitTool(),"
+    },
+    {
+      "name": "Bash verbose/lean: RunTests and Typecheck bullets follow the switch",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "  const checkTools = isCheckToolsEnabled()\n  const gitTool = isGitToolEnabled()",
+      "replace": "  const checkTools = true\n  const gitTool = isGitToolEnabled()"
+    },
+    {
+      "name": "Bash verbose/lean: Git is not named under its killswitch",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "  const gitTool = isGitToolEnabled()",
+      "replace": "  const gitTool = true"
+    },
+    {
+      "name": "Bash verbose/lean: the Build bullet follows isBuildToolEnabled",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "    ...(isBuildToolEnabled() ? [`Build the project: Use ${BUILD_TOOL_NAME} (NOT make/cargo build/gradle)`] : []),",
+      "replace": "    `Build the project: Use ${BUILD_TOOL_NAME} (NOT make/cargo build/gradle)`,"
+    },
+    {
+      "name": "Bash verbose/lean: the git bullet follows the killswitch",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "    ...(gitTool ? [`git and gh: Use ${GIT_TOOL_NAME}, several commands per call (NOT one shell call each)`] : []),",
+      "replace": "    `git and gh: Use ${GIT_TOOL_NAME}, several commands per call (NOT one shell call each)`,"
+    },
+    {
+      "name": "Bash verbose: the parallel-calls sentence names Git only when it is on",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "${gitTool ? ` (For a burst of git/gh commands",
+      "replace": "${true ? ` (For a burst of git/gh commands"
+    },
+    {
+      "name": "Bash compact: RunTests and Typecheck follow the switch",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "  const checkTools = isCheckToolsEnabled()\n  const dedicated = [",
+      "replace": "  const checkTools = true\n  const dedicated = ["
+    },
+    {
+      "name": "Bash compact: Build follows isBuildToolEnabled",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "    ...(isBuildToolEnabled() ? [`${BUILD_TOOL_NAME} (not make/cargo build/gradle)`] : []),",
+      "replace": "    `${BUILD_TOOL_NAME} (not make/cargo build/gradle)`,"
+    },
+    {
+      "name": "Bash compact: Git follows its killswitch",
+      "source": "src/tools/BashTool/prompt.ts",
+      "find": "    ...(isGitToolEnabled() ? [`${GIT_TOOL_NAME} for git and gh, several commands per call`] : []),",
+      "replace": "    `${GIT_TOOL_NAME} for git and gh, several commands per call`,"
+    }
+  ]
+}

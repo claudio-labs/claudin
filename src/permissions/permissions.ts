@@ -337,7 +337,7 @@ export const hasPermissionsToUseTool: CanUseToolFn = async (
       }
 
       // Run the auto mode classifier
-      const action = formatActionForClassifier(tool.name, input)
+      const action = formatActionForClassifier(tool.name, input, context.hookInputRewrite)
       setClassifierChecking(toolUseID)
       let classifierResult
       try {

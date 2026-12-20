@@ -113,20 +113,30 @@ describe('clearableToolNamesFromPool', () => {
     for (const legacy of TOOLS_CLEARABLE_RESULTS) {
       if (poolNames.has(legacy)) expect(derived).toContain(legacy)
     }
-    for (const forkTool of [
-      'Git',
-      'Build',
-      'RunTests',
-      'Typecheck',
-      'LSP',
-      'Container',
-    ]) {
+    for (const forkTool of ['Git', 'LSP', 'Container']) {
       expect(derived).toContain(forkTool)
     }
     if (poolNames.has('Monitor')) expect(derived).toContain('Monitor')
     // Mutation evidence must survive a clear.
     for (const keep of ['Edit', 'Write', 'Patch', 'Agent', 'ToolSearch']) {
       expect(derived).not.toContain(keep)
+    }
+  })
+
+  test('RunTests, Typecheck and Build stay clearable when CLAUDIN_CHECK_TOOLS=1 puts them in the pool', async () => {
+    // They ship off (src/tools/optionalToolsEnabled.ts); the switch brings
+    // them back with their results as clearable as before.
+    const { getAllBaseTools } = await import('src/tools/tools.js')
+    const saved = process.env.CLAUDIN_CHECK_TOOLS
+    process.env.CLAUDIN_CHECK_TOOLS = '1'
+    try {
+      const derived = clearableToolNamesFromPool(getAllBaseTools())
+      for (const checkTool of ['Build', 'RunTests', 'Typecheck']) {
+        expect(derived).toContain(checkTool)
+      }
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDIN_CHECK_TOOLS
+      else process.env.CLAUDIN_CHECK_TOOLS = saved
     }
   })
 })

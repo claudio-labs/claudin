@@ -2,8 +2,9 @@
 //
 // E1: a read-only QUERY whose exit 1 means "nothing found" (`git grep`) was
 // reported as an error — 3 Git results since 09-01. A CONDITION's exit 1
-// (`git merge-base --is-ancestor`) must stay an error: a failed condition has
-// to keep stopping the writes queued behind it.
+// (`git merge-base --is-ancestor`) has to keep stopping the writes queued
+// behind it: it stayed an error for that until the 12-18 census made it an
+// answer that still stops them (`stopsWrites`).
 //
 // E2: the unterminated-quote refusal printed the command cut at 120 chars, so
 // the stray quote at character 145 never showed and the model resent the same
@@ -62,11 +63,20 @@ describe('E1 a no-match exit of a git query is an answer', () => {
     expect(result.outcomes).toHaveLength(2)
   }, 60_000)
 
-  test('E1 control: `git merge-base --is-ancestor` exit 1 stays an error and stops the write behind it', async () => {
+  test('E1 control: `git merge-base --is-ancestor` exit 1 is an answer that still stops the write behind it', async () => {
     const result = await run(['git merge-base --is-ancestor HEAD HEAD~1', 'git tag census-after-condition'])
     expect(result.outcomes[0]?.exitCode).toBe(1)
+    expect(result.outcomes[0]?.answer).toBe('No: `HEAD` is not an ancestor of `HEAD~1`.')
+    // The write that did not run is what fails the batch, as behind a red `gh pr checks`.
     expect(batchFailed(result)).toBe(true)
     expect(result.notRun).toEqual(['git tag census-after-condition'])
+  }, 60_000)
+
+  test('census 12-18: `git merge-base --is-ancestor` exit 1 on its own, or before reads, is not a failure', async () => {
+    const result = await run(['git merge-base --is-ancestor HEAD HEAD~1', 'git log --oneline -1'])
+    expect(result.notRun).toEqual([])
+    expect(batchFailed(result)).toBe(false)
+    expect(formatGitBatchResult(result)).not.toContain('Exit code 1')
   }, 60_000)
 
   test('E1 control: a `git grep` that matches is an ordinary success', async () => {

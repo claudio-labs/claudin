@@ -13,7 +13,7 @@ Read a subject's index before working in it; it lists every memory there, decisi
 - [Censuses](censuses/MEMORY.md) — dated token, tool-error and cache censuses
 - [Benches](benches/MEMORY.md) — A/B benches, the levers measured, bench traps
 - [References](references/MEMORY.md) — sibling forks, captures, wire diffs, external docs
-- [Repo health](repo-health/MEMORY.md) — dead-code rounds and gates, the typecheck ratchet, knip, the missing-module stub
+- [Repo health](repo-health/MEMORY.md) — dead-code rounds, gates and CI test runs, the typecheck ratchet, knip, break-probe, slice ownership
 
 ## Decisions
 - Ports: [Plandex](decisions/plandex-ports.md) · [CC 2.1.321](decisions/cc-2-1-321-parity-limits.md) · [CC 2.1.323](decisions/cc-2-1-323-commands-port.md) · [opencode MCP #372](decisions/opencode-mcp-ports.md) · [MCP v2 #373](decisions/mcp-2026-07-28.md)

@@ -74,6 +74,12 @@ const lastCount = (re: RegExp, out: string): number => Number([...out.matchAll(r
 // run that cannot finish is not a pass.
 const MAX_RSS_KB = Math.min(8 * 1024 * 1024, Math.floor(totalmem() / 1024 / 2))
 const RSS_POLL_MS = 500
+// A mutation can also leave a suite that never ends: a module broken into a
+// hang held one 44 minutes on 2026-12-19. A probe's run is killed at ten times
+// the baseline's wall time, and at least a minute, and the kill counts as red
+// for the same reason as the memory cap. The baseline runs without a limit.
+const RUN_LIMIT_FACTOR = 10
+const MIN_RUN_LIMIT_MS = 60_000
 
 /** The resident set of `pid` in KB, 0 once it has exited. `ps` answers on Linux and macOS alike. */
 function rssKb(pid: number): number {
@@ -95,7 +101,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   })
 }
 
-async function runSuite(): Promise<{ pass: number; fail: number; names: string[] }> {
+async function runSuite(limitMs?: number): Promise<{ pass: number; fail: number; names: string[]; ms: number }> {
   if (spec.build) {
     const build = Bun.spawn(['bun', 'run', 'build'], { stdout: 'ignore', stderr: 'pipe' })
     running = build
@@ -104,13 +110,20 @@ async function runSuite(): Promise<{ pass: number; fail: number; names: string[]
     if (code !== 0) throw new Error(`bun run build failed (${code}): ${err.slice(-400)}`)
   }
   const suites = Array.isArray(spec.test) ? spec.test : [spec.test]
+  const startedAt = Date.now()
   const proc = Bun.spawn(['bun', 'test', ...suites], {
     stdout: 'pipe',
     stderr: 'pipe',
   })
   running = proc
   let killedAtKb = 0
+  let timedOut = false
   const watchdog = setInterval(() => {
+    if (limitMs !== undefined && Date.now() - startedAt > limitMs) {
+      timedOut = true
+      proc.kill('SIGKILL')
+      return
+    }
     const kb = rssKb(proc.pid)
     if (kb <= MAX_RSS_KB) return
     killedAtKb = kb
@@ -132,11 +145,15 @@ async function runSuite(): Promise<{ pass: number; fail: number; names: string[]
   if (killedAtKb > 0) {
     names.push(`killed: bun test reached ${Math.round(killedAtKb / 1024)} MB, over the ${Math.round(MAX_RSS_KB / 1024)} MB cap`)
   }
+  if (timedOut) {
+    names.push(`killed: bun test ran past ${Math.round(limitMs! / 1000)} s, ${RUN_LIMIT_FACTOR}× the baseline`)
+  }
   const fail = lastCount(FAIL_RE, out)
   return {
     pass: lastCount(COUNTS_RE, out),
-    fail: killedAtKb > 0 ? Math.max(1, fail) : fail,
+    fail: killedAtKb > 0 || timedOut ? Math.max(1, fail) : fail,
     names,
+    ms: Date.now() - startedAt,
   }
 }
 
@@ -146,6 +163,7 @@ if (baseline.fail > 0) {
   console.error('refusing to probe against a red baseline')
   process.exit(1)
 }
+const runLimitMs = Math.max(MIN_RUN_LIMIT_MS, baseline.ms * RUN_LIMIT_FACTOR)
 
 const unguarded: string[] = []
 
@@ -161,8 +179,10 @@ for (const probe of spec.probes) {
 
   try {
     inFlight = { path, original }
-    writeFileSync(path, original.replace(probe.find, probe.replace))
-    const result = await runSuite()
+    // A function, so `$&`, `$'` or `$$` in a replacement are written as typed:
+    // as a string they are patterns, and one pasted the rest of the file in.
+    writeFileSync(path, original.replace(probe.find, () => probe.replace))
+    const result = await runSuite(runLimitMs)
     if (probe.expect === 'green') {
       if (result.fail === 0) {
         console.log(`✓ ${probe.name} — control, stayed green`)

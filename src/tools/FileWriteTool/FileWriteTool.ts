@@ -8,6 +8,7 @@ import {
 import { forgetDiagnosticsForEditedFile } from 'src/platform/lsp/LSPDiagnosticRegistry.js'
 import { getLspServerManager } from 'src/platform/lsp/manager.js'
 import { notifyVscodeFileUpdated } from 'src/mcp/vscodeSdkMcp.js'
+import { isInScratchpad } from 'src/agent/scratchpad.js'
 import {
   checkMemoryFileFormat,
   isMemoryWriteTarget,
@@ -307,6 +308,14 @@ export const FileWriteTool = buildTool({
       }
       return served
     }
+    // A never-read file in the session scratchpad is written: the session's
+    // own Bash made it (`echo '{}' >`, `cp`, `gh … >`), and the directory is
+    // its throwaway space. Census 12-18: 6 of the 7 "has not been read yet"
+    // refusals were there. A scratchpad file that WAS read keeps every check
+    // below — "modified since read" is a parallel writer's work to lose.
+    if (readTimestamp === undefined && isInScratchpad(fullFilePath)) {
+      return elisionVerdict(content, fileText, fullFilePath)
+    }
     // Shared with NotebookEdit: an outline-only entry used to be refused here
     // as "has not been read yet", which is false and sends the model back into
     // a re-Read that returns another outline.
@@ -426,7 +435,8 @@ export const FileWriteTool = buildTool({
     if (meta !== null) {
       const lastWriteTime = getFileModificationTime(fullFilePath)
       const lastRead = readFileState.get(fullFilePath)
-      if (!lastRead || lastWriteTime > lastRead.timestamp) {
+      // No entry passes only in the scratchpad, as in validateInput.
+      if (lastRead ? lastWriteTime > lastRead.timestamp : !isInScratchpad(fullFilePath)) {
         // Timestamp indicates modification, but on Windows timestamps can change
         // without content changes (cloud sync, antivirus, etc.). For full reads,
         // compare content as a fallback to avoid false positives.

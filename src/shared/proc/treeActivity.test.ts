@@ -6,7 +6,7 @@ import {
   parseCpuTime,
   parsePsTable,
   sampleProcessTree,
-} from 'src/tools/BuildTool/treeActivity.js'
+} from 'src/shared/proc/treeActivity.js'
 
 describe('parseCpuTime', () => {
   test('reads procps and BSD formats', () => {
