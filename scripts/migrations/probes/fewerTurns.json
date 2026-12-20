@@ -1,0 +1,68 @@
+{
+  "test": [
+    "src/tools/FileWriteTool/FileWriteTool.then.test.ts",
+    "src/tools/FileWriteTool/FileWriteTool.cover.test.ts",
+    "src/tools/shared/editThen/editThen.test.ts",
+    "src/agent/tools/responseChain.then.test.ts"
+  ],
+  "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+  "probes": [
+    {
+      "name": "write-then: the field is absent by default",
+      "find": "    ...thenSchemaFields(isWriteThenEnabled()),",
+      "replace": "    ...thenSchemaFields(false),"
+    },
+    {
+      "name": "write-then: =0 no longer turns it off",
+      "find": "  return !isEnvDefinedFalsy(process.env[WRITE_THEN_ENV])",
+      "replace": "  return true"
+    },
+    {
+      "name": "write-then: the classifier does not see the commands",
+      "find": "    return thenClassifierInput(`${input.file_path}: ${input.content}`, thenCommands(input.then))",
+      "replace": "    return `${input.file_path}: ${input.content}`"
+    },
+    {
+      "name": "write-then: resolveInput names another tool to the skip check",
+      "find": "await resolveThen(input, context, FILE_WRITE_TOOL_NAME)",
+      "replace": "await resolveThen(input, context, 'Edit')"
+    },
+    {
+      "name": "write-then: the commands are not folded into the permission",
+      "find": "      thenCommands(input.then),\n      checkWritePermissionForTool(FileWriteTool, input, appState.toolPermissionContext),",
+      "replace": "      [],\n      checkWritePermissionForTool(FileWriteTool, input, appState.toolPermissionContext),"
+    },
+    {
+      "name": "write-then: call does not run the commands",
+      "find": "    const chained = commands.length > 0 ? await runThen(commands, context) : undefined",
+      "replace": "    const chained = undefined as Awaited<ReturnType<typeof runThen>> | undefined"
+    },
+    {
+      "name": "write-then: the skip note is lost",
+      "find": "    const thenNote = takeThenSkipNote(context)\n    const checked",
+      "replace": "    const thenNote = undefined as string | undefined\n    const checked"
+    },
+    {
+      "name": "write-then: the create result drops the runs",
+      "find": "          content: `File created successfully at: ${filePath}${tail}`,",
+      "replace": "          content: `File created successfully at: ${filePath}`,"
+    },
+    {
+      "name": "write-then: the update result drops the runs",
+      "find": "          content: `The file ${filePath} has been updated successfully.${tail}`,",
+      "replace": "          content: `The file ${filePath} has been updated successfully.`,"
+    },
+    {
+      "name": "then-label: the label is empty",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return list?.length ? ` · then ${list.join(' → ')}` : ''",
+      "replace": "  return ''"
+    },
+    {
+      "name": "then-shape: a tool's own switch is ignored",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema() } : {}) as {",
+      "replace": "  return (isEditThenEnabled() ? { then: thenSchema() } : {}) as {"
+    }
+  ]
+}

@@ -40,13 +40,13 @@ const thenSchema = () =>
   z.array(z.string()).nullish().describe(THEN_DESCRIPTION)
 
 /**
- * The `then` field for an edit tool's input schema. With the flag off (`=0`) it is
- * absent at runtime, so the schema sent to the API and the strict parse are
- * what they were; the static type always carries it, as an optional field
- * nothing sets.
+ * The `then` field for an edit tool's input schema. With the flag off (`=0`),
+ * or `on` false (a tool's own switch), it is absent at runtime, so the schema
+ * sent to the API and the strict parse are what they were; the static type
+ * always carries it, as an optional field nothing sets.
  */
-export function thenSchemaFields(): { then: ReturnType<typeof thenSchema> } {
-  return (isEditThenEnabled() ? { then: thenSchema() } : {}) as {
+export function thenSchemaFields(on = true): { then: ReturnType<typeof thenSchema> } {
+  return (on && isEditThenEnabled() ? { then: thenSchema() } : {}) as {
     then: ReturnType<typeof thenSchema>
   }
 }
@@ -54,6 +54,11 @@ export function thenSchemaFields(): { then: ReturnType<typeof thenSchema> } {
 /** A command list's commands, trimmed. `null`, `[]` and `""` are what a strict-schema provider sends for an unset field, so they mean none. */
 export function thenCommands(list: readonly string[] | null | undefined): string[] {
   return (list ?? []).map(command => command.trim()).filter(command => command.length > 0)
+}
+
+/** How a call's tool-use line names its commands — the permission dialog shows it — or '' with none. */
+export function thenLabel(list: readonly string[] | null | undefined): string {
+  return list?.length ? ` · then ${list.join(' → ')}` : ''
 }
 
 /**

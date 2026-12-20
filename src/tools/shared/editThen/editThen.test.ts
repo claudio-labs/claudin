@@ -18,6 +18,7 @@ import {
   MAX_THEN_COMMANDS,
   thenCommands,
   thenFailed,
+  thenLabel,
   thenSchemaFields,
 } from 'src/tools/shared/editThen/editThenShape.js'
 
@@ -96,6 +97,12 @@ describe('thenSchemaFields', () => {
     expect(Object.keys(thenSchemaFields())).toEqual([])
   })
 
+  test("a tool's own switch, off: no field either", () => {
+    delete process.env[EDIT_THEN_ENV]
+    expect(Object.keys(thenSchemaFields(false))).toEqual([])
+    expect(Object.keys(thenSchemaFields(true))).toEqual(['then'])
+  })
+
   test('unset, the default: a nullable list of any length', () => {
     // A list past MAX_THEN_COMMANDS used to fail the parse, and with it the
     // whole edit: the first ones run, the rest are listed as not run.
@@ -117,6 +124,32 @@ describe('thenFailed', () => {
     expect(thenFailed({ then: [{ command: 'x', ran: false, exitCode: null, output: '', blocked: true }] })).toBe(true)
     expect(thenFailed({ files: [] })).toBe(false)
     expect(thenFailed(null)).toBe(false)
+  })
+})
+
+describe('thenLabel', () => {
+  test('names the commands in order, or nothing', () => {
+    expect(thenLabel(['bun test', 'tsc'])).toBe(' · then bun test → tsc')
+    expect(thenLabel([])).toBe('')
+    expect(thenLabel(null)).toBe('')
+    expect(thenLabel(undefined)).toBe('')
+  })
+
+  // Each tool-use line is React-Compiler output or JSX the suites do not
+  // render; the label is computed here, and each line is pinned to it.
+  test('is what every tool-use line that names `then` uses', async () => {
+    const { readFileSync } = await import('fs')
+    const sites: Record<string, string> = {
+      'src/tools/FileEditTool/UI.tsx': '{thenLabel(then)}',
+      'src/tools/FileWriteTool/UI.tsx': '{thenLabel(input.then)}',
+      'src/tools/ApplyPatchTool/UI.tsx': 'const then = thenLabel(input.then)',
+      'src/tools/RefactorTool/RefactorTool.ts': 'const then = thenLabel(input.then)',
+    }
+    for (const [path, line] of Object.entries(sites)) {
+      const src = readFileSync(path, 'utf8')
+      expect(src).toContain(line)
+      expect(src).not.toContain("` · then ${")
+    }
   })
 })
 

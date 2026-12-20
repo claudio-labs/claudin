@@ -26,6 +26,7 @@ import { FILE_NOT_READ_ERROR } from 'src/tools/shared/readBeforeEditMessages.js'
 import { inputSchema } from 'src/tools/FileEditTool/types.js';
 import type { FileEditInput, FileEditOutput } from 'src/tools/FileEditTool/types.js';
 import { findActualString, getPatchForEdit, groupEditsByFile, preserveQuoteStyle } from 'src/tools/FileEditTool/utils.js';
+import { thenLabel } from 'src/tools/shared/editThen/editThenShape.js';
 export function userFacingName(input: Partial<{
   file_path: string;
   old_string: string;
@@ -81,7 +82,7 @@ export function renderToolUseMessage({
       {verbose ? file_path : getDisplayPath(file_path)}
     </FilePathLink>;
   // CLAUDIN_EDIT_THEN: the commands are named where the call is shown.
-  return then?.length ? <>{link}{` · then ${then.join(' → ')}`}</> : link;
+  return then?.length ? <>{link}{thenLabel(then)}</> : link;
 }
 export function renderToolResultMessage({
   filePath,

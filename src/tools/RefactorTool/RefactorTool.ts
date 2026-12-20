@@ -22,7 +22,7 @@ import {
   takeThenSkipNote,
   thenClassifierInput,
 } from 'src/tools/shared/editThen/editThen.js'
-import { type ThenRun, thenCommands, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
+import { type ThenRun, thenCommands, thenLabel, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
 import { DESCRIPTION, LEGACY_RENAME_TOOL_NAME, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { type RefactorOutput, renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
 import {
@@ -320,7 +320,7 @@ export const RefactorTool = buildTool({
   },
   renderToolUseMessage(input) {
     const mode = input.mode === 'preview' ? ' (preview)' : ''
-    const then = input.then?.length ? ` · then ${input.then.join(' → ')}` : ''
+    const then = thenLabel(input.then)
     const more = (n: number): string => (n > 1 ? ` (+${n - 1} more)` : '')
     if (input.operation === 'move') {
       if (input.moves?.length) {

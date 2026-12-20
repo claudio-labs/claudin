@@ -5,6 +5,7 @@ import {
   FileChangesDiffMessage,
   FileChangesSummaryMessage,
 } from 'src/tools/shared/stagedWrite/ui/FileChanges.js'
+import { thenLabel } from 'src/tools/shared/editThen/editThenShape.js'
 
 export function renderToolUseMessage(
   input: Partial<{ patchText: string; then: readonly string[] | null }>,
@@ -12,7 +13,7 @@ export function renderToolUseMessage(
 ): React.ReactNode {
   if (!input.patchText) return null
   // The permission dialog shows this line, so the commands are named in it.
-  const then = input.then?.length ? ` · then ${input.then.join(' → ')}` : ''
+  const then = thenLabel(input.then)
   if (isResubmitSentinel(input.patchText)) return `resubmitted${then}`
   // Parse opportunistically — patchText may still be streaming in.
   try {

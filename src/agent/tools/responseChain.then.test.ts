@@ -15,6 +15,8 @@ import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { RefactorTool } from 'src/tools/RefactorTool/RefactorTool.js'
+import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
+import { FileWriteTool } from 'src/tools/FileWriteTool/FileWriteTool.js'
 import { type ThenRun, thenFailed } from 'src/tools/shared/editThen/editThenShape.js'
 
 function call(name: string, readOnly = false, id = `toolu_${name}`): ChainCall {
@@ -104,6 +106,39 @@ describe('a Refactor whose `then` check failed', () => {
     expect(RefactorTool.isReadOnly()).toBe(false)
     expect(thenFailed(data)).toBe(true)
     const block = RefactorTool.mapToolResultToToolResultBlockParam(data as never, 'toolu_refactor')
+    expect(String(block.content)).toContain('$ bun test\n1 fail\nExit code 1')
+    expect('is_error' in block).toBe(false)
+  })
+})
+
+// Write took `then` after the chain stopped reading a list of names, so it
+// needed no entry anywhere for its red check, or for a command a hook
+// blocked, to stop the commit behind it.
+describe('a Write whose `then` check did not pass', () => {
+  const writeResult = (then: ThenRun[]) => ({
+    type: 'create' as const,
+    filePath: '/repo/a.ts',
+    content: 'x',
+    structuredPatch: [],
+    originalFile: null,
+    then,
+  })
+  const BLOCKED_RUN: ThenRun = { command: 'bun test', ran: false, exitCode: null, output: '', blocked: true, notRun: 'a PreToolUse hook denied it (no)' }
+
+  test('stops the commit after it, failed or blocked', () => {
+    for (const run of [RED_RUN, BLOCKED_RUN]) {
+      const write = call(FILE_WRITE_TOOL_NAME)
+      const chain = createResponseChain()
+      chain.observe(write, result(write.id, { data: writeResult([run]) }))
+      expect(chain.skipText(call('Git'))).toBe(skippedCallText(call('Git'), `${FILE_WRITE_TOOL_NAME}(x)`))
+    }
+    const green = call(FILE_WRITE_TOOL_NAME)
+    expect(isFailedResult(green, result(green.id, { data: writeResult([GREEN_RUN]) }))).toBe(false)
+  })
+
+  test('comes from the real tool in that shape, and is no `is_error` result', () => {
+    expect(FileWriteTool.isReadOnly({ file_path: '/repo/a.ts', content: 'x' })).toBe(false)
+    const block = FileWriteTool.mapToolResultToToolResultBlockParam(writeResult([RED_RUN]), 'toolu_write')
     expect(String(block.content)).toContain('$ bun test\n1 fail\nExit code 1')
     expect('is_error' in block).toBe(false)
   })
