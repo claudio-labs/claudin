@@ -210,9 +210,10 @@ export async function prepareToolCall(
 
   // A tool may resolve a reference in its input to what will actually run
   // (Tool.resolveInput). Everything below sees the resolved form; the
-  // transcript keeps what the model sent.
+  // transcript keeps what the model sent. The call's id goes with it, as it
+  // does to call(): a tool keeping something aside between the two keys it so.
   const resolution: ResolvedInput<Record<string, unknown>> = tool.resolveInput
-    ? await tool.resolveInput(parsedInput.data, toolUseContext)
+    ? await tool.resolveInput(parsedInput.data, { ...toolUseContext, toolUseId: toolUseID })
     : { ok: true, input: parsedInput.data }
   if (!resolution.ok) {
     logForDebugging(

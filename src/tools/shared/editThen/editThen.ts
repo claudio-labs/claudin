@@ -233,12 +233,18 @@ export async function thenSkipReason(
 }
 
 /**
- * Why the last resolved edit's `then` was dropped, per agent context. Patch
- * and Edit are not concurrency-safe, so between one's resolveInput and its
- * call no other edit resolves; every resolveInput overwrites the slot, so a
- * note left by a call that failed validation never reaches the next one.
+ * Why a call's `then` was dropped, from its resolveInput to its call: per
+ * agent context, by the call's tool_use id. Two calls can sit between those
+ * steps at once — two WaitFors whose `then` only reads are concurrency-safe.
+ * A context with no id (the MCP server entrypoint) has one slot, which every
+ * resolveInput overwrites, so a note left by a call that failed validation
+ * never reaches the next one.
  */
-const skipNotes = new WeakMap<FileStateCache, string>()
+const skipNotes = new WeakMap<FileStateCache, Map<string, string>>()
+/** Notes of calls that never reached their call() stay; past this many, the oldest goes. */
+const MAX_SKIP_NOTES = 32
+
+const noteKey = (context: ToolUseContext): string => context.toolUseId ?? ''
 
 /** The input with `then` normalized, or dropped — the note for call() kept aside. */
 export async function resolveThen<T extends object>(
@@ -247,21 +253,25 @@ export async function resolveThen<T extends object>(
   toolName: string,
   deps: EditThenDeps = DEFAULT_EDIT_THEN_DEPS,
 ): Promise<T> {
-  skipNotes.delete(context.readFileState)
+  let notes = skipNotes.get(context.readFileState)
+  if (notes === undefined) skipNotes.set(context.readFileState, (notes = new Map()))
+  notes.delete(noteKey(context))
   if (!('then' in input)) return input
   const { then: _dropped, ...rest } = input as T & ThenInput
   const commands = thenCommands((input as T & ThenInput).then)
   if (commands.length === 0) return rest as T
   const reason = await thenSkipReason(commandsThatRun(commands), context, deps, toolName)
   if (reason === null) return { ...input, then: commands }
-  skipNotes.set(context.readFileState, reason)
+  if (notes.size >= MAX_SKIP_NOTES) notes.delete(notes.keys().next().value!)
+  notes.set(noteKey(context), reason)
   return rest as T
 }
 
 /** The reason resolveThen dropped this call's `then`, once. */
 export function takeThenSkipNote(context: ToolUseContext): string | undefined {
-  const note = skipNotes.get(context.readFileState)
-  skipNotes.delete(context.readFileState)
+  const notes = skipNotes.get(context.readFileState)
+  const note = notes?.get(noteKey(context))
+  notes?.delete(noteKey(context))
   return note
 }
 
