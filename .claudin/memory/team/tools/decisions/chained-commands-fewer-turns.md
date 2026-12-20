@@ -50,6 +50,19 @@ the messages are the call's `newMessages`; a tool that takes commands passes its
 (`thenCommands(input.checks)`). The response guard reads `thenFailed` on any call that is not read-only,
 not on a list of tool names (a red Refactor `then` let a commit through before). A new input field on
 Bash, Edit or Write also goes in `normalizeToolInput` (`.claudin/rules/typescript-patterns.md`).
+A test that hands `runThen` a context of its own gets each command judged as a Bash call unless the
+context says how the call was allowed (`permissionDecisionReason: { type: 'mode', … }`) or Bash's rules
+allow the command; a context whose `options.tools` lacks Bash drops `then` when it resolves.
+
+**Review round (12-20), each red before its fix (`chainedCommandsReview.json`, 24 probes):** the fold and
+the classifier judged the commands only where the call's own permission reached them, so a PreToolUse
+hook's allow, a tool-wide allow rule, a dialog or a memory fork's gate let them run unjudged. `call()` now
+gets that reason, and a command Bash's rules do not allow is judged as a Bash call of its own before it
+runs, a hook's allow standing for it. Also: a tool-wide rule on Bash, or an agent without Bash, drops
+`then`; the fold no longer hands a command's rule suggestions to the call's dialog; a `then` after an
+earlier failure in the response does not run (`responseFailure`); the memory forks refuse `then`; skip
+notes are kept per tool_use id (two read-only WaitFors run side by side); and Write's coverage check no
+longer asks for empty lines at a file's end, where its `offset=` advice looped.
 
 **Evidence:** `scripts/bench/ab/response-chain-e2e.ts` 14-23 through the built CLI with a mock model;
 `scripts/migrations/probes/fewerTurns.json` and `editThen.json`; the tests beside each tool.

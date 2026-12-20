@@ -30,8 +30,9 @@ next step" lever has to beat that arithmetic, so start from the follow-up's real
    pattern is one identifier and the outline scanner finds its declaration among the matches): 245 main
    and 585 sub such searches, the declaration visible in 50 | 111. The next call fell inside the body 0
    times; 9 | 15 overlapped it, each reading a median 23-24 lines more (doc comment, neighbours, a later
-   use), so even an uncapped body earns nothing. Net -$0.14 to -$0.46 a week, main and sub. Of the 80 |
-   172 cross-file hops the census counted, 68 | 127 searched an alternation or a declaration keyword this
+   use), so even an uncapped body earns nothing. Net -$0.14 to -$0.46 a week, main and sub. Of the
+   cross-file hops (77 | 170 in the census; 80 | 172 on this simulation's own extraction, which also parses
+   `git grep` and multi-`-e` searches), 68 | 127 searched an alternation or a declaration keyword this
    trigger does not take. Outside the registered method: a looser trigger plus credit for any overlapping
    read clears +$0.9 a week (24 calls, 0.16%).
 
