@@ -60,7 +60,7 @@ function recordRuns(path: string): { commands: string[][]; onDisk: string[] } {
     seen.commands.push([...commands])
     seen.onDisk.push(readFileSync(path, 'utf8'))
     const runs: ThenRun[] = commands.map(command => ({ command, ran: true, exitCode: 0, output: `ok ${command}` }))
-    return { runs, messages: [] }
+    return { runs, messages: [], stopsTurn: false }
   })
   restores.push(() => spy.mockRestore())
   return seen

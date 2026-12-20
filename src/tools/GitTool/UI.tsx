@@ -4,7 +4,7 @@ import { FallbackToolUseErrorMessage } from 'src/agent/ui/FallbackToolUseErrorMe
 import { MessageResponse } from 'src/agent/ui/MessageResponse.js'
 import { ShellElapsedTime } from 'src/tools/BashTool/ui/ShellElapsedTime.js'
 import { Box, Text } from 'src/terminal/ink.js'
-import { oneLineCommand } from 'src/tools/GitTool/display.js'
+import { checkMark, checksLead, oneLineCommand } from 'src/tools/GitTool/display.js'
 import type { Input, Output } from 'src/tools/GitTool/GitTool.js'
 import type { GitProgress } from 'src/tools/GitTool/types.js'
 
@@ -18,13 +18,14 @@ export function renderToolUseMessage(
 ): React.ReactNode {
   const commands = input.commands ?? []
   if (commands.length === 0) return ''
+  const lead = checksLead(input.checks)
   // A `-m "…"` argument can carry newlines; the header is one line.
   const shown = commands.map(c => oneLineCommand(c))
-  if (shown.length === 1) return shown[0]
+  if (shown.length === 1) return `${lead}${shown[0]}`
   // ' · ' rather than '; ' or ' && ': the batch is a list, and a shell operator
   // in the header would misrepresent what ran.
-  if (verbose) return shown.join(' · ')
-  return `${shown[0]} · +${shown.length - 1} more`
+  if (verbose) return `${lead}${shown.join(' · ')}`
+  return `${lead}${shown[0]} · +${shown.length - 1} more`
 }
 
 export function renderToolUseErrorMessage(
@@ -85,6 +86,14 @@ export function renderToolResultMessage(
   return (
     <MessageResponse>
       <Box flexDirection="column">
+        {(output.checks ?? []).map(run => {
+          const { mark, color } = checkMark(run)
+          return (
+            <Text key={`check:${run.command}`} dimColor wrap="truncate-end">
+              <Text color={color}>{mark}</Text> {`$ ${oneLineCommand(run.command)}`}
+            </Text>
+          )
+        })}
         {output.outcomes.map(outcome => {
           // A stalled watch exits non-zero without having failed, so it must
           // not wear the ✗ — the row would report a broken command. Nor must

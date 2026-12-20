@@ -244,8 +244,8 @@ export function thenClassifierInput(base: string, commandList: readonly string[]
   return `${base}\n\nthen, in order:\n${commands.map(command => `$ ${command}`).join('\n')}`
 }
 
-/** What the commands did, and the messages their hooks left — the call's newMessages. */
-export type ThenOutcome = { runs: ThenRun[]; messages: AttachmentMessage[] }
+/** What the commands did, the messages their hooks left — the call's newMessages — and whether a hook stopped the turn. */
+export type ThenOutcome = { runs: ThenRun[]; messages: AttachmentMessage[]; stopsTurn: boolean }
 
 /**
  * Runs the first MAX_THEN_COMMANDS in order; the first that fails leaves the
@@ -292,7 +292,7 @@ export async function runThen(
   for (const command of commands.slice(MAX_THEN_COMMANDS)) {
     runs.push({ command, ran: false, exitCode: null, output: '', overLimit: true })
   }
-  return { runs, messages }
+  return { runs, messages, stopsTurn: turnStopped }
 }
 
 /** The model-facing text the edit's own result gains, empty when there is nothing to say. */

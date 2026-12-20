@@ -1,8 +1,9 @@
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import { z } from 'zod/v4'
 import { isAbsolute } from 'path'
-import { buildTool, findToolByName, type ToolCallProgress, type ToolDef } from 'src/tools/Tool.js'
+import { buildTool, findToolByName, type ToolCallProgress, type ToolDef, type ToolUseContext } from 'src/tools/Tool.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
+import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { getProjectRoot } from 'src/platform/bootstrap/state.js'
@@ -20,6 +21,15 @@ import {
   WATCH_DEFAULT_TIMEOUT_MS,
 } from 'src/tools/GitTool/run.js'
 import type { GitBatchResult, GitProgress } from 'src/tools/GitTool/types.js'
+import type { PermissionDecision } from 'src/shared/types/permissions.js'
+import { foldThenPermission, runThen, thenSkipReason } from 'src/tools/shared/editThen/editThen.js'
+import {
+  isEditThenEnabled,
+  MAX_THEN_COMMANDS,
+  runFailed,
+  thenCommands,
+  thenRunSchema,
+} from 'src/tools/shared/editThen/editThenShape.js'
 import {
   renderToolResultMessage,
   renderToolUseErrorMessage,
@@ -76,6 +86,45 @@ const MAX_TIMEOUT_MS = 1_800_000
 /** Each progress message needs its own id; the renderer keeps only the last. */
 let progressCounter = 0
 
+export const GIT_CHECKS_ENV = 'CLAUDIN_GIT_CHECKS'
+
+/**
+ * `checks`, on unless `=0` — and off with every `then` under
+ * CLAUDIN_EDIT_THEN=0, since they share the runner. Read when the schema is
+ * built. A commit came right after a green check in a call of its own 58
+ * times on the main thread over 12-13..19: the check and the commit can share
+ * the call, and the check gates it — a red one leaves every git command unrun.
+ */
+export function isGitChecksEnabled(): boolean {
+  return !isEnvDefinedFalsy(process.env[GIT_CHECKS_ENV]) && isEditThenEnabled()
+}
+
+const CHECKS_DESCRIPTION = `Up to ${MAX_THEN_COMMANDS} shell commands to run first — the test, typecheck or build that must pass before a commit. They run in order and stop at the first that fails; if one fails, no git command runs. Their output comes back in this result, so the check needs no call of its own.`
+
+const checksSchema = () => z.array(z.string()).nullish().describe(CHECKS_DESCRIPTION)
+
+/** The `checks` field, absent at runtime with the switch off; the static type always carries it. */
+function checksSchemaFields(): { checks: ReturnType<typeof checksSchema> } {
+  return (isGitChecksEnabled() ? { checks: checksSchema() } : {}) as { checks: ReturnType<typeof checksSchema> }
+}
+
+/** Why `checks` cannot gate this call, or null when they can. */
+async function checksRefusal(
+  checks: readonly string[],
+  cwd: string | undefined,
+  context: ToolUseContext,
+): Promise<string | null> {
+  const reason =
+    checks.length > MAX_THEN_COMMANDS
+      ? `\`checks\` takes at most ${MAX_THEN_COMMANDS} commands.`
+      : cwd !== undefined
+        ? '`checks` run in the working directory, and this call names another checkout in `cwd`.'
+        : await thenSkipReason(checks, context).then(skip => (skip === null ? null : `\`checks\` cannot run: ${skip}.`))
+  return reason === null
+    ? null
+    : `${reason} Nothing in this call ran: run the checks as their own Bash call, or send the git commands without them.`
+}
+
 const inputSchema = lazySchema(() =>
   z.strictObject({
     commands: z
@@ -105,12 +154,14 @@ const inputSchema = lazySchema(() =>
       .describe(
         'Absolute path of another checkout to run the commands in (a sibling repo, a worktree). Defaults to the working directory; the commands still start with git or gh.',
       ),
+    ...checksSchemaFields(),
   }),
 )
 type InputSchema = ReturnType<typeof inputSchema>
 
 const outputSchema = lazySchema(() =>
   z.object({
+    checks: z.array(thenRunSchema()).optional(),
     outcomes: z.array(
       z.object({
         command: z.string(),
@@ -159,8 +210,8 @@ export const GitTool = buildTool({
     // A `cwd` re-points git somewhere the session did not vet — the same
     // reason `git -C` is never read-only in the grammar — so it asks like a
     // write would. In plan mode that keeps another checkout's `git log`
-    // behind the gate; in bypass/auto it runs.
-    return input.cwd === undefined && isReadOnlyGitBatch(input.commands)
+    // behind the gate; in bypass/auto it runs. A check is any shell command.
+    return input.cwd === undefined && thenCommands(input.checks).length === 0 && isReadOnlyGitBatch(input.commands)
   },
   isConcurrencySafe() {
     // git serialises on .git/index anyway, and a batch may mutate.
@@ -174,19 +225,32 @@ export const GitTool = buildTool({
   },
   userFacingName,
   toAutoClassifierInput(input) {
-    return input.commands.join('\n')
+    const commands = input.commands.join('\n')
+    const checks = thenCommands(input.checks)
+    if (checks.length === 0) return commands
+    return `checks, in order:\n${checks.map(check => `$ ${check}`).join('\n')}\n\nthen, if they pass:\n${commands}`
   },
-  resolveInput(input) {
+  async resolveInput(input, context) {
     // The quotes the grammar writes around a plain `--grep=#298` or
     // `--format=%(refname:short)` (quoteLiteralWords) are part of what runs,
     // so the classifier, the permission check and the batch all get them; the
     // transcript keeps what the model sent. A command the grammar refuses
-    // stays as sent, for validateInput to name.
+    // stays as sent, for validateInput to name. `checks` come back trimmed,
+    // and gone when there are none (`null`, `[]`, blanks); checks that cannot
+    // run refuse the call, with the session's real mode, as resolveThen
+    // drops an edit's `then`. A gate that cannot run is no gate, so the git
+    // commands are never sent on without it.
     const commands = input.commands.map(command => {
       const parsed = parseGitCommand(command)
       return parsed.ok ? parsed.command : command
     })
-    return { ok: true, input: { ...input, commands } }
+    const { checks: _sent, ...rest } = input
+    const checks = thenCommands(input.checks)
+    if (checks.length > 0) {
+      const refusal = await checksRefusal(checks, input.cwd, context)
+      if (refusal !== null) return { ok: false, message: refusal }
+    }
+    return { ok: true, input: { ...rest, commands, ...(checks.length > 0 && { checks }) } }
   },
   async validateInput(input) {
     for (const command of input.commands) {
@@ -219,7 +283,12 @@ export const GitTool = buildTool({
     return { result: true }
   },
   async checkPermissions(input, context) {
-    return checkGitBatchPermission(input, context)
+    const batch = await checkGitBatchPermission(input, context)
+    const checks = thenCommands(input.checks)
+    if (checks.length === 0) return batch
+    // The fold takes a passthrough for the ask it is.
+    const decision: PermissionDecision = batch.behavior === 'passthrough' ? { ...batch, behavior: 'ask' } : batch
+    return foldThenPermission(input, checks, decision, context)
   },
   advise(input, context) {
     // A `git mv`/`git rm` of a file others import: the Refactor call that
@@ -243,6 +312,16 @@ export const GitTool = buildTool({
     _parentMessage,
     onProgress?: ToolCallProgress<GitProgress>,
   ) {
+    // CLAUDIN_GIT_CHECKS: the checks gate the batch. One that did not pass, or
+    // a hook that stopped the turn, leaves every git command unrun.
+    const checks = input.checks?.length ? await runThen(input.checks, context) : undefined
+    const newMessages = checks?.messages ?? []
+    if (checks && (checks.stopsTurn || checks.runs.some(runFailed))) {
+      return {
+        data: { checks: checks.runs, outcomes: [], notRun: input.commands },
+        ...(newMessages.length > 0 && { newMessages }),
+      }
+    }
     const result = await runGitBatch({
       commands: input.commands,
       cwd: input.cwd,
@@ -264,7 +343,10 @@ export const GitTool = buildTool({
         ? data => onProgress({ toolUseID: `git-progress-${progressCounter++}`, data })
         : undefined,
     })
-    return { data: result }
+    return {
+      data: checks ? { checks: checks.runs, ...result } : result,
+      ...(newMessages.length > 0 && { newMessages }),
+    }
   },
   mapToolResultToToolResultBlockParam(output: Output, toolUseID): ToolResultBlockParam {
     return {

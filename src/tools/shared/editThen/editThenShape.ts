@@ -94,14 +94,17 @@ export const thenRunSchema = () =>
     rewrittenTo: z.string().optional(),
   })
 
-/** Whether an edit's result carries a `then` command that failed, or that a hook blocked — a failed check, for the response chain. */
+/** Whether a command failed, or a hook kept it from running: a check that did not pass. */
+export function runFailed(run: Pick<ThenRun, 'ran' | 'exitCode' | 'blocked'>): boolean {
+  return (run.ran && run.exitCode !== 0) || run.blocked === true
+}
+
+/** Whether an edit's result carries a `then` command that did not pass — a failed check, for the response chain. */
 export function thenFailed(data: unknown): boolean {
   if (typeof data !== 'object' || data === null || !('then' in data)) return false
   const runs = (data as { then?: unknown }).then
   return (
     Array.isArray(runs) &&
-    runs.some(
-      run => typeof run === 'object' && run !== null && ((run.ran === true && run.exitCode !== 0) || run.blocked === true),
-    )
+    runs.some(run => typeof run === 'object' && run !== null && runFailed(run as ThenRun))
   )
 }

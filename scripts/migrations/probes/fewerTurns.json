@@ -3,7 +3,9 @@
     "src/tools/FileWriteTool/FileWriteTool.then.test.ts",
     "src/tools/FileWriteTool/FileWriteTool.cover.test.ts",
     "src/tools/shared/editThen/editThen.test.ts",
-    "src/agent/tools/responseChain.then.test.ts"
+    "src/agent/tools/responseChain.then.test.ts",
+    "src/tools/GitTool/GitTool.checks.test.ts",
+    "src/tools/GitTool/GitTool.test.ts"
   ],
   "source": "src/tools/FileWriteTool/FileWriteTool.ts",
   "probes": [
@@ -63,6 +65,120 @@
       "source": "src/tools/shared/editThen/editThenShape.ts",
       "find": "  return (on && isEditThenEnabled() ? { then: thenSchema() } : {}) as {",
       "replace": "  return (isEditThenEnabled() ? { then: thenSchema() } : {}) as {"
+    },
+    {
+      "name": "git-checks: =0 no longer turns the field off",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[GIT_CHECKS_ENV]) && isEditThenEnabled()",
+      "replace": "  return isEditThenEnabled()"
+    },
+    {
+      "name": "git-checks: CLAUDIN_EDIT_THEN=0 no longer turns it off",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[GIT_CHECKS_ENV]) && isEditThenEnabled()",
+      "replace": "  return !isEnvDefinedFalsy(process.env[GIT_CHECKS_ENV])"
+    },
+    {
+      "name": "git-checks: a check that cannot run does not refuse the call",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "      if (refusal !== null) return { ok: false, message: refusal }",
+      "replace": "      if (false) return { ok: false, message: refusal }"
+    },
+    {
+      "name": "git-checks: more than three are let through",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    checks.length > MAX_THEN_COMMANDS\n",
+      "replace": "    false\n"
+    },
+    {
+      "name": "git-checks: a cwd is let through",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "      : cwd !== undefined\n",
+      "replace": "      : false\n"
+    },
+    {
+      "name": "git-checks: blanks and null are kept",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    return { ok: true, input: { ...rest, commands, ...(checks.length > 0 && { checks }) } }",
+      "replace": "    return { ok: true, input: { ...input, commands } }"
+    },
+    {
+      "name": "git-checks: a call with checks can be read-only",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    return input.cwd === undefined && thenCommands(input.checks).length === 0 && isReadOnlyGitBatch(input.commands)",
+      "replace": "    return input.cwd === undefined && isReadOnlyGitBatch(input.commands)"
+    },
+    {
+      "name": "git-checks: the classifier does not see them",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    if (checks.length === 0) return commands\n    return `checks, in order:",
+      "replace": "    if (true) return commands\n    return `checks, in order:"
+    },
+    {
+      "name": "git-checks: they are not folded into the permission",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    return foldThenPermission(input, checks, decision, context)",
+      "replace": "    return decision"
+    },
+    {
+      "name": "git-checks: a red check lets the batch run",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    if (checks && (checks.stopsTurn || checks.runs.some(runFailed))) {",
+      "replace": "    if (checks && checks.stopsTurn) {"
+    },
+    {
+      "name": "git-checks: a hook that stops the turn lets the batch run",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    if (checks && (checks.stopsTurn || checks.runs.some(runFailed))) {",
+      "replace": "    if (checks && checks.runs.some(runFailed)) {"
+    },
+    {
+      "name": "git-checks: the hook messages are dropped",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    const newMessages = checks?.messages ?? []",
+      "replace": "    const newMessages: never[] = []"
+    },
+    {
+      "name": "git-checks: a green run drops the checks from the result",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "      data: checks ? { checks: checks.runs, ...result } : result,",
+      "replace": "      data: result,"
+    },
+    {
+      "name": "git-checks: the result does not show the checks",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "  if (checks) sections.push(checks)",
+      "replace": ""
+    },
+    {
+      "name": "git-checks: the stop names no check",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "      ? checksStop(result.checks)",
+      "replace": "      ? 'the run failed'"
+    },
+    {
+      "name": "git-checks: a blocked check is named as failed",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "  return stopper.blocked ? `a hook blocked the check ${check}` : `the check ${check} failed`",
+      "replace": "  return `the check ${check} failed`"
+    },
+    {
+      "name": "git-checks: the tool-use line has no lead",
+      "source": "src/tools/GitTool/display.ts",
+      "find": "  return checks?.length ? `${checks.map(check => oneLineCommand(check)).join(' → ')} → ` : ''",
+      "replace": "  return ''"
+    },
+    {
+      "name": "git-checks: a blocked check wears no failure mark",
+      "source": "src/tools/GitTool/display.ts",
+      "find": "  if (run.blocked) return { mark: '✗', color: 'error' }\n",
+      "replace": ""
+    },
+    {
+      "name": "git-checks: the UI line drops the lead",
+      "source": "src/tools/GitTool/UI.tsx",
+      "find": "  if (shown.length === 1) return `${lead}${shown[0]}`",
+      "replace": "  if (shown.length === 1) return shown[0]"
     }
   ]
 }

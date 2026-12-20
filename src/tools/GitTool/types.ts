@@ -1,3 +1,5 @@
+import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
+
 /** One command's outcome inside a batch. */
 export type GitCommandOutcome = {
   /** The command as the model wrote it. */
@@ -64,6 +66,11 @@ export type GitProgress = {
 }
 
 export type GitBatchResult = {
+  /**
+   * The `checks` that ran before the batch, when the call had any. One that
+   * did not pass leaves every git command in `notRun`.
+   */
+  checks?: ThenRun[]
   outcomes: GitCommandOutcome[]
   /**
    * Commands after the first failure. They were never executed — the batch is

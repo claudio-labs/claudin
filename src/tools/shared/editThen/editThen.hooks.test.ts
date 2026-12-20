@@ -323,10 +323,12 @@ describe('each command meets the Bash hooks', () => {
     const stop = answers({ continue: false, stopReason: 'enough for today' })
     const { context } = sessionWith([['PostToolUse', 'Bash', stop]])
     const deps = recordingDeps()
-    const { runs, messages } = await runThen(['bun test', 'tsc'], context, deps)
+    const { runs, messages, stopsTurn } = await runThen(['bun test', 'tsc'], context, deps)
     expect(deps.ran).toEqual(['bun test'])
     expect(runs[1]).toMatchObject({ command: 'tsc', ran: false, notRun: 'a hook stopped the turn' })
     expect(messages.some(m => m.attachment.type === 'hook_stopped_continuation')).toBe(true)
+    // What Git's checks read to leave the commit unrun.
+    expect(stopsTurn).toBe(true)
   })
 
   test('a hook on another tool is not dispatched: the commands run as they always did', async () => {

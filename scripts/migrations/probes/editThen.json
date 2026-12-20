@@ -263,6 +263,17 @@
       "name": "limit: the result blames an earlier failure for a command past it",
       "find": "        run.overLimit\n",
       "replace": "        false\n"
+    },
+    {
+      "name": "edit-then: the outcome never says a hook stopped the turn",
+      "find": "  return { runs, messages, stopsTurn: turnStopped }",
+      "replace": "  return { runs, messages, stopsTurn: false }"
+    },
+    {
+      "name": "then-shape: a blocked run is no failure to runFailed",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return (run.ran && run.exitCode !== 0) || run.blocked === true",
+      "replace": "  return run.ran && run.exitCode !== 0"
     }
   ]
 }
