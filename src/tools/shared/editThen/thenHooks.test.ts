@@ -63,7 +63,7 @@ describe('runWithBashHooks — the post hook a command meets', () => {
       ['PostToolUse', recordTo('post-after-throw.json')],
     ])
     const thrown: CommandOutcome = { exitCode: 2, output: 'make: *** [all] Error 2', error: new ShellError('', 'make: *** [all] Error 2', 2, false) }
-    const { run } = await runWithBashHooks('make', context, bash, async () => thrown, async () => allow)
+    const { run } = await runWithBashHooks('make', context, bash, async () => thrown, async () => allow, async () => null)
     expect(run).toEqual({ command: 'make', ran: true, exitCode: 2, output: 'make: *** [all] Error 2' })
     const failure = recorded('failure.json')
     expect(failure).toMatchObject({ hook_event_name: 'PostToolUseFailure', tool_name: 'Bash', tool_input: { command: 'make' }, is_interrupt: false })
@@ -80,7 +80,7 @@ describe('runWithBashHooks — the post hook a command meets', () => {
     ])
     const ran: string[] = []
     const outcome: CommandOutcome = { exitCode: 0, output: 'built fine', data: { stdout: 'built fine', stderr: '', interrupted: false } }
-    const { run } = await runWithBashHooks('make', context, bash, async command => (ran.push(command), outcome), async () => allow)
+    const { run } = await runWithBashHooks('make', context, bash, async command => (ran.push(command), outcome), async () => allow, async () => null)
     expect(ran).toEqual(['rtk make'])
     expect(run).toMatchObject({ command: 'make', ran: true, exitCode: 0, rewrittenTo: 'rtk make' })
     expect(recorded('post.json')).toMatchObject({
@@ -101,6 +101,7 @@ describe('runWithBashHooks — the post hook a command meets', () => {
       bash,
       async command => (calls.push(`run ${command}`), { exitCode: 0, output: '' }),
       async command => (calls.push(`judge ${command}`), allow),
+      async command => (calls.push(`gate ${command}`), null),
     )
     expect(calls).toEqual([])
     expect(run).toEqual({

@@ -80,6 +80,8 @@ function deps(
       return { exitCode, output: `out of ${command}` }
     },
     judgeRewrite: async () => ({ behavior: 'allow', updatedInput: {} }),
+    // The engine on a command judged as a Bash call of its own (unjudgedReason).
+    judgeCommand: async command => (verdicts[command] ?? allow(command)) as PermissionDecision,
   }
 }
 

@@ -789,6 +789,7 @@ async function checkPermissionsAndCallTool(
         ...toolUseContext,
         toolUseId: toolUseID,
         userModified: permissionDecision.userModified ?? false,
+        permissionDecisionReason: permissionDecision.decisionReason,
       },
       canUseTool,
       assistantMessage,

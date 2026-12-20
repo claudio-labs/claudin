@@ -12,7 +12,9 @@
  *   command never opens a dialog, so an ask is not run either. A rewrite
  *   (`updatedInput`, the rtk hook) runs only if the permission engine allows
  *   the rewritten command without a dialog; in auto mode the classifier
- *   judges it, told the hook wrote it (`hookInputRewrite`).
+ *   judges it, told the hook wrote it (`hookInputRewrite`). With no verdict
+ *   from a hook, `gate` decides, as it does with no hook (editThen.ts); a
+ *   hook's allow stands for it, as it does for a Bash call.
  * - The command runs.
  * - PostToolUse with what Bash returned, or PostToolUseFailure with what it
  *   threw.
@@ -55,6 +57,7 @@ export async function runWithBashHooks(
   bash: Tool,
   execute: (command: string) => Promise<CommandOutcome>,
   judgeRewrite: (command: string, original: string) => Promise<PermissionDecision>,
+  gate: (command: string) => Promise<string | null>,
 ): Promise<HookedRun> {
   const toolUseID = context.toolUseId ?? 'then'
   const messages: AttachmentMessage[] = []
@@ -114,6 +117,9 @@ export async function runWithBashHooks(
     if (decision.behavior !== 'allow') {
       return blocked(`a PreToolUse hook rewrote it to \`${ran}\`, which is not allowed here${decision.message ? ` (${decision.message})` : ''}`)
     }
+  } else if (verdict?.behavior !== 'allow') {
+    const why = await gate(command)
+    if (why !== null) return blocked(why)
   }
 
   const outcome = await execute(ran)

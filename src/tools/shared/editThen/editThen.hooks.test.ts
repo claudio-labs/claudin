@@ -31,7 +31,7 @@ import { getMatchingHooks, hasHookForEvent } from 'src/platform/lifecycleHooks/m
 import { addSessionHook, type SessionHooksState } from 'src/platform/lifecycleHooks/sessionHooks.js'
 import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
-import type { PermissionDecision } from 'src/shared/types/permissions.js'
+import type { PermissionDecision, PermissionDecisionReason } from 'src/shared/types/permissions.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
 import { makePermissionContext, resetPermissionState } from 'src/tools/BashTool/__testutils__/permissionContext.js'
 import {
@@ -99,8 +99,8 @@ const FORMATTER = 'prettier --write .'
 const answers = (json: object): string => `printf '%s' '${JSON.stringify(json)}'`
 
 /**
- * A main-thread context in `mode` whose rules allow `bun test`, with the
- * session hooks of `hooks` — each `[event, matcher, command]` a command hook.
+ * A main-thread context in `mode` whose rules allow `bun test` and `tsc`, with
+ * the session hooks of `hooks` — each `[event, matcher, command]` a command hook.
  */
 function sessionWith(
   hooks: Array<[Event, string, string?]>,
@@ -108,7 +108,7 @@ function sessionWith(
 ): Session {
   const sessionHooks: SessionHooksState = new Map()
   let state = {
-    toolPermissionContext: { ...makePermissionContext({ allow: ['Bash(bun test:*)'] }), mode },
+    toolPermissionContext: { ...makePermissionContext({ allow: ['Bash(bun test:*)', 'Bash(tsc:*)'] }), mode },
     sessionHooks,
   } as unknown as AppState
   const setAppState = (update: (prev: AppState) => AppState): void => {
@@ -348,5 +348,39 @@ describe('each command meets the Bash hooks', () => {
     const deps = recordingDeps()
     await runThen(['bun test'], context, deps)
     expect(deps.ran).toEqual(['bun test'])
+  })
+})
+
+describe("a command the call's own permission did not judge, where a hook sees it", () => {
+  // A hook that answers nothing: no verdict, so the command needs one of its own.
+  const silent = 'true'
+
+  test('with no verdict from the hook, one no rule allows does not run', async () => {
+    const { context } = sessionWith([['PreToolUse', 'Bash', silent]])
+    const deps = recordingDeps()
+    const { runs } = await runThen(['bun run deploy', 'bun test'], context, deps)
+    expect(deps.ran).toEqual([])
+    expect(runs[0]).toMatchObject({ command: 'bun run deploy', ran: false, blocked: true })
+    expect(runs[0]!.notRun).toBe(
+      'what allowed this call did not judge it, and as a Bash call of its own it needs a permission prompt',
+    )
+    expect(runs[1]).toMatchObject({ command: 'bun test', ran: false })
+  })
+
+  test("controls: a rule allows it, the hook's allow stands for the verdict, or a mode allowed the call", async () => {
+    const { context } = sessionWith([['PreToolUse', 'Bash', silent]])
+    const ruled = recordingDeps()
+    await runThen(['bun test'], context, ruled)
+    expect(ruled.ran).toEqual(['bun test'])
+
+    const allow = answers({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } })
+    const hooked = recordingDeps()
+    await runThen(['bun run deploy'], sessionWith([['PreToolUse', 'Bash', allow]]).context, hooked)
+    expect(hooked.ran).toEqual(['bun run deploy'])
+
+    const byMode: PermissionDecisionReason = { type: 'mode', mode: 'bypassPermissions' }
+    const moded = recordingDeps()
+    await runThen(['bun run deploy'], { ...context, permissionDecisionReason: byMode }, moded)
+    expect(moded.ran).toEqual(['bun run deploy'])
   })
 })

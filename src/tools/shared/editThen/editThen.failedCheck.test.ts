@@ -33,6 +33,8 @@ const context = {
   setAppState: update => { appState = update(appState) },
   readFileState: createFileStateCacheWithSizeLimit(READ_FILE_STATE_CACHE_SIZE),
   toolUseId: 'toolu_then',
+  // The call carrying the checks was allowed by a mode that judged them (editThen.ts unjudgedReason).
+  permissionDecisionReason: { type: 'mode', mode: 'bypassPermissions' },
 }
 const out = {}
 for (const check of JSON.parse(process.env.PROBE_CHECKS)) {

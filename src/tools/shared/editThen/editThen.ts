@@ -28,6 +28,13 @@
  *   command meets it as that call (thenHooks.ts); `CLAUDIN_THEN_HOOKS=0` puts
  *   back the rule before 2026-12-20, when any PreToolUse or PostToolUse hook
  *   dropped `then`.
+ * - Before each command runs, `unjudgedReason` checks that something judged
+ *   it. The fold and the classifier judge the commands only when the call's
+ *   own permission reaches them; a PreToolUse hook's allow, a tool-wide allow
+ *   rule, a dialog that showed only the edit or a fork's own gate allow the
+ *   call without them. A command its Bash rules do not allow is then judged
+ *   as a Bash call of its own — in auto mode, by the classifier — and does not
+ *   run unless that allows it.
  *
  * Only the first MAX_THEN_COMMANDS run, so only those are judged — by the
  * skip check, the permission fold and the classifier. Any past them are kept
@@ -39,7 +46,7 @@ import type { Tool } from 'src/tools/Tool.js'
 import type { HookEvent } from 'src/platform/entrypoints/agentSdkTypes.js'
 import type { FileStateCache } from 'src/shared/fs/fileStateCache.js'
 import type { AssistantMessage, AttachmentMessage } from 'src/shared/types/message.js'
-import type { PermissionDecision, PermissionResult } from 'src/shared/types/permissions.js'
+import type { PermissionDecision, PermissionDecisionReason, PermissionResult } from 'src/shared/types/permissions.js'
 import { bashToolHasPermission } from 'src/tools/BashTool/bashPermissions.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { hasHookForEvent, hasHookMatchingTool } from 'src/platform/lifecycleHooks/matching.js'
@@ -70,6 +77,8 @@ export type EditThenDeps = {
   runCommand(command: string, context: ToolUseContext): Promise<CommandOutcome>
   /** The verdict on `command`, a PreToolUse hook's rewrite of `original` — the engine's own, which never opens a dialog. */
   judgeRewrite(command: string, original: string, context: ToolUseContext): Promise<PermissionDecision>
+  /** The engine's verdict on `command` as a Bash call of its own, which never opens a dialog. */
+  judgeCommand(command: string, context: ToolUseContext): Promise<PermissionDecision>
 }
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -134,6 +143,15 @@ export const DEFAULT_EDIT_THEN_DEPS: EditThenDeps = {
       context.toolUseId ?? 'then',
     )
   },
+  judgeCommand(command, context) {
+    return loadPermissionEngine().hasPermissionsToUseTool(
+      getBashTool(),
+      { command },
+      context,
+      undefined as unknown as AssistantMessage,
+      context.toolUseId ?? 'then',
+    )
+  },
 }
 
 /** An ask even bypass and auto mode turn into a prompt (permissions.ts, steps 1f and 1g). */
@@ -141,6 +159,27 @@ function promptsInAnyMode(decision: PermissionResult): boolean {
   const reason = decision.decisionReason
   if (reason?.type === 'safetyCheck') return true
   return reason?.type === 'rule' && reason.rule.ruleBehavior === 'ask'
+}
+
+/**
+ * Whether the call's own permission judged the commands it carries: the
+ * auto-mode classifier read them (thenClassifierInput), or a mode allowed the
+ * call as it would allow them as Bash calls — bypass, or auto mode's
+ * acceptEdits fast path, which ran the fold under acceptEdits.
+ */
+function callJudgedItsCommands(reason: PermissionDecisionReason | undefined): boolean {
+  return (reason?.type === 'classifier' && reason.classifier === 'auto-mode') || reason?.type === 'mode'
+}
+
+/** Why `command` may not run where the call's permission did not judge it, or null when it may. */
+async function unjudgedReason(command: string, context: ToolUseContext, deps: EditThenDeps): Promise<string | null> {
+  if (callJudgedItsCommands(context.permissionDecisionReason)) return null
+  if ((await deps.permissionFor(command, context)).behavior === 'allow') return null
+  const decision = await deps.judgeCommand(command, context)
+  if (decision.behavior === 'allow') return null
+  const verdict =
+    decision.behavior === 'deny' ? `is denied${decision.message ? ` (${decision.message})` : ''}` : 'needs a permission prompt'
+  return `what allowed this call did not judge it, and as a Bash call of its own it ${verdict}`
 }
 
 /**
@@ -272,6 +311,12 @@ export async function runThen(
       continue
     }
     if (!hooked) {
+      const why = await unjudgedReason(command, context, deps)
+      if (why !== null) {
+        runs.push({ command, ran: false, exitCode: null, output: '', blocked: true, notRun: why })
+        failed = true
+        continue
+      }
       const { exitCode, output } = await deps.runCommand(command, context)
       runs.push({ command, ran: true, exitCode, output })
       if (exitCode !== 0) failed = true
@@ -283,6 +328,7 @@ export async function runThen(
       getBashTool() as unknown as Tool,
       ran => deps.runCommand(ran, context),
       (ran, original) => deps.judgeRewrite(ran, original, context),
+      original => unjudgedReason(original, context, deps),
     )
     runs.push(step.run)
     messages.push(...step.messages)
