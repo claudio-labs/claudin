@@ -22,9 +22,12 @@
 // One shared window serves every case: a false alarm on a control would come
 // on the same tick as the true one, so the controls are watched for as long as
 // the red cases are, plus a margin that covers the next ticks.
-import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test'
+import { appendFileSync, readFileSync } from 'fs'
+import { join } from 'path'
 import { getCommandQueue, resetCommandQueue } from 'src/agent/messageQueueManager.js'
 import { drainSdkEvents } from 'src/agent/sdkEventQueue.js'
+import { getTaskOutputPath } from 'src/agent/tasks/diskOutput.js'
 import { isLocalShellTask } from 'src/agent/tasks/LocalShellTask/guards.js'
 import {
   BACKGROUND_BASH_SUMMARY_PREFIX,
@@ -50,7 +53,13 @@ const MIN_WINDOW_MS = 12_000
 const WINDOW_TIMEOUT_MS = NOTIFY_DEADLINE_MS + MARGIN_MS + 20_000
 
 const PROMPT_SUMMARY = 'appears to be waiting for interactive input'
+const IDLE_SUMMARY = 'has had no output and no CPU use'
 const STATUS_RE = /<status>/
+/**
+ * Watched after a line follows the answered prompt: a 3 s idle watcher left
+ * running would call the silence after it idle within about 4 s.
+ */
+const AFTER_PROMPT_WATCH_MS = 6_000
 
 type Harness = { getState: () => AppState; setAppState: (f: (prev: AppState) => AppState) => void }
 
@@ -70,6 +79,8 @@ type Run = {
   pid: number
   taskId: string
   harness: Harness
+  /** Intervals the backgrounding armed: the size watchdog, the prompt watchdog and, when on, the idle watcher. */
+  armedIntervals?: number
 }
 
 const runs: Run[] = []
@@ -99,8 +110,13 @@ async function start(command: string, description: string): Promise<Omit<Run, 't
   return { description, shellCommand, pid }
 }
 
-/** runShellCommand's foreground task, registered at 2 s, then backgrounded by its ceiling. */
-async function backgroundedByTimeout(command: string, description: string): Promise<Run> {
+/**
+ * runShellCommand's foreground task, registered at 2 s, then backgrounded by
+ * its ceiling. `idleMs` is CLAUDIN_BASH_IDLE_NOTIFY_MS for this run alone: the
+ * watchdog reads it while backgrounding, synchronously, and the shared value is
+ * put back right after, so runs started together cannot see each other's.
+ */
+async function backgroundedByTimeout(command: string, description: string, idleMs?: string): Promise<Run> {
   const harness = makeStateHarness()
   const started = await start(command, description)
   const toolUseId = `toolu_${description}`
@@ -109,10 +125,21 @@ async function backgroundedByTimeout(command: string, description: string): Prom
     harness.setAppState,
     toolUseId,
   )
-  if (!backgroundExistingForegroundTask(taskId, started.shellCommand, description, harness.setAppState, toolUseId)) {
-    throw new Error(`could not background ${command}`)
+  const shared = process.env[IDLE_ENV]
+  if (idleMs !== undefined) process.env[IDLE_ENV] = idleMs
+  const intervals = spyOn(globalThis, 'setInterval')
+  let armedIntervals: number
+  try {
+    if (!backgroundExistingForegroundTask(taskId, started.shellCommand, description, harness.setAppState, toolUseId)) {
+      throw new Error(`could not background ${command}`)
+    }
+    armedIntervals = intervals.mock.calls.length
+  } finally {
+    intervals.mockRestore()
+    if (shared === undefined) delete process.env[IDLE_ENV]
+    else process.env[IDLE_ENV] = shared
   }
-  const run = { ...started, taskId, harness }
+  const run = { ...started, taskId, harness, armedIntervals }
   runs.push(run)
   return run
 }
@@ -168,7 +195,8 @@ function taskStatus(run: Run): string | undefined {
 
 async function stopAll(): Promise<void> {
   const ending = runs.splice(0).map(run => {
-    run.shellCommand.kill()
+    // A run that ended on its own has been cleaned up, and a kill() then throws.
+    if (run.shellCommand.status !== 'completed') run.shellCommand.kill()
     return Promise.race([run.shellCommand.result, sleep(8_000)])
   })
   await Promise.all(ending)
@@ -184,6 +212,8 @@ describe('census 12-18: a command backgrounded without asking, then idle, gets o
   let chatty: Run
   let busy: Run
   let explicit: Run
+  let idleOff: Run
+  let endedEarly: Run
   /** The notifications each task had when the window closed. */
   const seen = new Map<string, string[]>()
 
@@ -192,19 +222,25 @@ describe('census 12-18: a command backgrounded without asking, then idle, gets o
     drainSdkEvents()
     process.env[IDLE_ENV] = '3000'
     const windowStart = performance.now()
-    ;[idleTimeout, idleCtrlB, chatty, busy, explicit] = await Promise.all([
+    ;[idleTimeout, idleCtrlB, chatty, busy, explicit, idleOff, endedEarly] = await Promise.all([
       backgroundedByTimeout('echo compiling foo.c; sleep 300', 'idle-timeout'),
       backgroundedByCtrlB('echo linking app.o; sleep 300', 'idle-ctrlb'),
       backgroundedByTimeout('while :; do echo tick; sleep 1; done', 'chatty'),
       backgroundedByTimeout('yes > /dev/null', 'busy'),
       spawnedInBackground('echo serving on :3000; sleep 300', 'explicit'),
+      // idle-timeout's twin, with the notice turned off.
+      backgroundedByTimeout('echo compiling bar.c; sleep 300', 'idle-off', '0'),
+      // A 6 s threshold samples every 1.5 s: the tree is seen idle twice by
+      // ~4.5 s, the command ends at ~6 s, and a watcher left running past the
+      // end would call it idle at ~7.5 s — inside the window.
+      backgroundedByTimeout('echo fetching deps; sleep 6', 'ended-early', '6000'),
     ])
     await waitUntil(
       () => notificationsFor(idleTimeout.taskId).length > 0 && notificationsFor(idleCtrlB.taskId).length > 0,
       NOTIFY_DEADLINE_MS,
     )
     await sleep(Math.max(MARGIN_MS, MIN_WINDOW_MS - (performance.now() - windowStart)))
-    for (const run of [idleTimeout, idleCtrlB, chatty, busy, explicit]) {
+    for (const run of [idleTimeout, idleCtrlB, chatty, busy, explicit, idleOff, endedEarly]) {
       seen.set(run.description, notificationsFor(run.taskId))
     }
   }, WINDOW_TIMEOUT_MS)
@@ -256,6 +292,24 @@ describe('census 12-18: a command backgrounded without asking, then idle, gets o
       expect(seen.get('explicit')).toEqual([])
       expect(taskStatus(explicit)).toBe('running')
     })
+
+    // An idle watcher at 0 would never call the tree idle anyway (it never
+    // samples), so what =0 changes is that none is started: one interval
+    // fewer than its twin at 3 s.
+    test('CLAUDIN_BASH_IDLE_NOTIFY_MS=0: the same idle command gets no notice, and no idle watcher is started', () => {
+      expect(seen.get('idle-off')).toEqual([])
+      expect(taskStatus(idleOff)).toBe('running')
+      expect(idleTimeout.armedIntervals).toBeGreaterThan(0)
+      expect(idleOff.armedIntervals).toBe(idleTimeout.armedIntervals! - 1)
+    })
+
+    test('a watched command that ends before its threshold gets its completion, and no idle notice after it', () => {
+      const notices = seen.get('ended-early')!
+      expect(notices).toHaveLength(1)
+      expect(notices[0]!).toMatch(STATUS_RE)
+      expect(notices[0]!).toContain('<status>completed</status>')
+      expect(notices[0]!).not.toContain(IDLE_SUMMARY)
+    })
   })
 })
 
@@ -267,28 +321,56 @@ describe('controls: the interactive-prompt notice', () => {
 
   // The prompt check waits for 45 s of silence on a 5 s tick. The wall clock is
   // moved instead of waited on: after the first tick has recorded the output,
-  // each jump puts the next tick 50 s past it. The idle threshold stays at its
-  // default (180 s), which the jumps do not reach before the prompt notice.
-  test('a backgrounded command stopped at a (y/n) prompt still gets the "waiting for interactive input" notice', async () => {
-    delete process.env[IDLE_ENV]
+  // each jump puts the next tick 50 s past it. The idle threshold is 3 s: the
+  // idle watcher finds the tree idle before the first jump, on a tail that is a
+  // prompt, which it leaves to the prompt notice. That notice stops the idle
+  // watcher, so a line written after it (the prompt answered), then silence on
+  // the real clock, gets nothing more.
+  test('a backgrounded command stopped at a (y/n) prompt gets the "waiting for interactive input" notice, and no idle notice before or after it', async () => {
+    process.env[IDLE_ENV] = '3000'
     resetCommandQueue()
     try {
       const run = await backgroundedByTimeout("printf 'Overwrite existing config? (y/n) '; sleep 300", 'prompt')
       await sleep(6_500)
-      let notices: string[] = []
-      for (let jump = 0; jump < 3 && notices.length === 0; jump++) {
+      const promptSent = () => notificationsFor(run.taskId).some(notice => notice.includes(PROMPT_SUMMARY))
+      for (let jump = 0; jump < 3 && !promptSent(); jump++) {
         setSystemTime(Date.now() + 50_000)
-        await waitUntil(() => notificationsFor(run.taskId).length > 0, 5_500)
-        notices = notificationsFor(run.taskId)
+        await waitUntil(promptSent, 5_500)
       }
+      const notices = notificationsFor(run.taskId)
       expect(notices).toHaveLength(1)
       expect(notices[0]!).toContain(PROMPT_SUMMARY)
       expect(notices[0]!).not.toMatch(STATUS_RE)
       expect(notices[0]!).toContain('Overwrite existing config? (y/n)')
+
+      setSystemTime()
+      appendFileSync(getTaskOutputPath(run.taskId), 'y\nconfig overwritten\n')
+      await sleep(AFTER_PROMPT_WATCH_MS)
+      expect(notificationsFor(run.taskId)).toEqual(notices)
     } finally {
       setSystemTime()
       if (savedIdle === undefined) delete process.env[IDLE_ENV]
       else process.env[IDLE_ENV] = savedIdle
     }
-  }, 40_000)
+  }, 50_000)
+})
+
+// Where the tree cannot be sampled (Windows, `ps` failing) the tracker's
+// stall rests on silence alone and carries no `cpuIdleMs`; a real `ps` always
+// answers here, so that branch is pinned on the source text, the guard with
+// the notice it guards.
+describe('wiring', () => {
+  const source = readFileSync(join(import.meta.dir, 'LocalShellTask.tsx'), 'utf8')
+  const idleNotice = source.slice(source.indexOf('function startIdleNotice('), source.indexOf('function startStallWatchdog('))
+
+  test('silence alone is no notice: startIdleNotice returns unless the stall says the CPU was idle', () => {
+    expect(idleNotice).toMatch(
+      /const stall = idle\.tick\(s\.size, shellPid\)\.stall;\s*if \(stall\?\.cpuIdleMs === undefined\) return;\s*const quietFor = formatDuration\(stall\.cpuIdleMs,/,
+    )
+    const guard = idleNotice.indexOf('if (stall?.cpuIdleMs === undefined) return;')
+    const notice = idleNotice.indexOf('enqueueRunningNotice(')
+    expect(guard).toBeGreaterThan(-1)
+    expect(notice).toBeGreaterThan(guard)
+    expect(idleNotice.indexOf('enqueueRunningNotice(', notice + 1)).toBe(-1)
+  })
 })

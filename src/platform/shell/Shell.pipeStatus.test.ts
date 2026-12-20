@@ -74,6 +74,14 @@ for (const shell of SHELLS) {
         expect(pipeStatusOf(result)).toEqual([141, 0])
       }, T)
 
+      // The statuses are checked against the run's own exit code: the last one
+      // must be it. A pipeline that exits non-zero keeps them.
+      test(`\`true | false\` exits 1 and resolves with pipeStatus [0, 1] (${shell.name})`, async () => {
+        const result = await run('true | false')
+        expect(result.code).toBe(1)
+        expect(pipeStatusOf(result)).toEqual([0, 1])
+      }, T)
+
       test(`a heredoc on the command's last line still closes, and records [0, 0] (${shell.name})`, async () => {
         const result = await run("cat <<'EOF' | grep b\na\nb\nEOF")
         expect({ code: result.code, stdout: result.stdout }).toEqual({ code: 0, stdout: 'b\n' })

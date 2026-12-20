@@ -81,6 +81,11 @@ describe('the line exits with its last statement', () => {
     expect(answer('make; diff a b && echo same', 1)).toBe(true)
   })
 
+  test('a trailing & ends a statement: make & diff a b && echo same exits 1 with diff', () => {
+    expect(isError('make & diff a b && echo same', 1)).toBe(false)
+    expect(answer('make & diff a b && echo same', 1)).toBe(true)
+  })
+
   test('census 12-18: linux dbda1102 8792/8811: an && run of tests only, ending in echo, is their answer', () => {
     expect(isError('[ "$c" = 0 ] && [ "$w" != 0 ] && echo "$f writes?=$w"', 1)).toBe(false)
     expect(answer('[ "$c" = 0 ] && [ "$w" != 0 ] && echo "$f writes?=$w"', 1)).toBe(true)
@@ -137,6 +142,16 @@ describe('git and gh segments read as the Git tool reads them', () => {
   test('census 12-18: git grep exit 1 is "no matches"', () => {
     expect(isError('git grep -n needle', 1)).toBe(false)
     expect(answer('git grep -n needle', 1)).toBe(true)
+  })
+
+  // The grammar refuses an unescaped `$`, so the row escapes each one first.
+  // The tokenizer has resolved the line's own escapes (`\\` to `\`, `\$` to
+  // `$`): a search for the literal text `\$HOME` reaches the row as `"\$HOME"`,
+  // and its `\$` is copied as a pair, not escaped again into `\\$` — a
+  // backslash and an expansion, which the grammar refuses.
+  test('git grep -n "\\\\\\$HOME" f (the literal text \\$HOME) exit 1 is "no matches": a backslash pair is copied whole', () => {
+    expect(isError('git grep -n "\\\\\\$HOME" f', 1)).toBe(false)
+    expect(answer('git grep -n "\\\\\\$HOME" f', 1)).toBe(true)
   })
 
   test('census 12-18: linux 08c613e1 3860: git diff --no-index a b exit 1 with a diff is "they differ"', () => {
@@ -224,6 +239,14 @@ describe('controls', () => {
     expect(isError('git push origin main', 1)).toBe(true)
     expect(isError('git diff a b', 1)).toBe(true)
     expect(isError('git merge-base --is-ancestor A B', 128)).toBe(true)
+  })
+
+  // "no upstream" is an answer for a read (`git log @{u}..`), never for a
+  // write: a rebase onto a missing upstream did not happen.
+  test("git rebase @{u} exit 128 with fatal: no upstream configured stays an error", () => {
+    const out = "fatal: no upstream configured for branch 'feat'\n"
+    expect(isError('git rebase @{u}', 128, out)).toBe(true)
+    expect(answer('git rebase @{u}', 128, out)).toBe(false)
   })
 
   test('git grep exit 1 with a fatal: line stays an error (a failed query, not "no match")', () => {

@@ -105,6 +105,23 @@ describe("census 12-18: the green bun test collapse keeps the runner's count lin
   });
 });
 
+// The same for the other JS runners: each sentinel names its summary group,
+// and the collapse keeps it on the line under the sentinel. The counts are the
+// fixtures' own summary lines.
+describe("census 12-18: the green jest / vitest / mocha / playwright collapse keeps the runner's summary", () => {
+  test.each([
+    ["jest", "jest", "jest-clean", "42 passed, 42 total"],
+    ["vitest", "vitest", "vitest-clean", "32 passed (32)"],
+    ["mocha", "mocha", "mocha-clean", "32 passing (456ms)"],
+    ["playwright", "playwright test", "playwright-clean", "24 passed (18.7s)"],
+  ])("%s", (filter, command, sample, summary) => {
+    const lines = runFilterBody(filter, command, loadSample(sample)).split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toStartWith("✓ ");
+    expect(lines[1]).toBe(summary);
+  });
+});
+
 describe("phase 6.2 — mocha", () => {
   test("ROI: mocha-clean ≥80% reduction", () => {
     assertReduction("mocha", "mocha", "mocha-clean", 80);

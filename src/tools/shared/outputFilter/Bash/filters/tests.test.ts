@@ -51,6 +51,12 @@ describe("phase 6.1.2 — rspec", () => {
     expect(body).not.toBe("✓ rspec: all tests passed");
   });
 
+  // census 12-18 (plan §8a): the summary group of the sentinel stays under it.
+  test("the green collapse keeps '2 examples, 0 failures'", () => {
+    const lines = runFilterBody("rspec", "rspec", loadSample("rspec")).split("\n");
+    expect(lines).toEqual(["✓ rspec: all tests passed", "2 examples, 0 failures"]);
+  });
+
   test("match: rspec & bundle exec rspec both register", () => {
     expect(findFilterForCommand("rspec")?.name).toBe("rspec");
     expect(findFilterForCommand("bundle exec rspec spec/")?.name).toBe("rspec");
@@ -97,6 +103,15 @@ describe("census 12-18: the green pytest / go test collapse keeps the runner's s
     const body = runFilterBody("go-test", "go test ./...", loadSample("go-test"));
     expect(body).not.toContain("=== RUN");
     expect(body).toMatch(/^ok\s+example\.com\/m\s+0\.001s\b/m);
+  });
+
+  test("a go test run with a coverage line collapses, and keeps that line whole", () => {
+    const coverage = "ok  \texample.com/m\t0.001s\tcoverage: 80.0% of statements";
+    const raw = ["=== RUN   TestOne", "--- PASS: TestOne (0.00s)", "PASS", coverage].join("\n");
+    const body = runFilterBody("go-test", "go test -cover ./...", raw);
+    expect(body).toMatch(/^✓ go test\b/);
+    expect(body).not.toContain("=== RUN");
+    expect(body.split("\n")[1]).toBe(coverage);
   });
 
   describe("controls", () => {

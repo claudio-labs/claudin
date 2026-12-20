@@ -197,6 +197,33 @@ describe('createIdleTracker', () => {
     expect(calls).toHaveLength(3)
   })
 
+  // Late on the clock, the last sample is long ago: only the silence keeps a
+  // tick right after new output from sampling.
+  test('a tick right after new output does not sample, however long since the last sample', () => {
+    const calls: number[] = []
+    let clock = 100_000
+    const tracker = createIdleTracker({
+      idleMs: 60_000,
+      sampleEveryMs: 1_000,
+      now: () => clock,
+      sampleTree: async pid => {
+        calls.push(pid)
+        return tree(1)
+      },
+    })
+    tracker.tick(5, PID)
+    expect(calls).toEqual([])
+    clock = 100_500
+    tracker.tick(9, PID)
+    expect(calls).toEqual([])
+    clock = 101_499
+    tracker.tick(9, PID)
+    expect(calls).toEqual([])
+    clock = 101_500
+    tracker.tick(9, PID)
+    expect(calls).toEqual([PID])
+  })
+
   test('a sampler that throws is logged, and sampling goes on', async () => {
     let calls = 0
     const h = harness({

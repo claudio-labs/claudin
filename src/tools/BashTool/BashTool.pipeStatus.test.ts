@@ -8,7 +8,10 @@
 // BashTool.call runs IN PROCESS on a real shell (the child-process probe in
 // responseChain.hiddenExit.test.ts leaves BashTool.tsx's hiddenExit lines
 // uncovered). Red until BashTool reads ExecResult.pipeStatus.
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { isFailedResult } from 'src/agent/tools/responseChain.js'
 import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js'
 import type { AppState } from 'src/terminal/state/AppStateStore.js'
@@ -78,6 +81,34 @@ describe('census 12-18: an earlier pipe segment that failed becomes hiddenExit',
     const data = await call("printf 'a\\n' | grep zz | wc -l")
     expect(data.stdout.trim()).toBe('0')
     expect(data.hiddenExit).toEqual({ code: 1, answer: true })
+  }, T)
+
+  // The line's last command was grep, whose no-match is an answer; the runner
+  // before it failed, and that failure replaces the answer.
+  test("`sh -c 'echo x; exit 1' | grep zz` → hiddenExit {1, answer: false}: a failure behind the pipe wins over grep's answer", async () => {
+    const data = await call("sh -c 'echo x; exit 1' | grep zz")
+    expect(data.hiddenExit).toEqual({ code: 1, answer: false })
+  }, T)
+})
+
+// The line's own exit, not a pipe's: `ls` exits 2 when one path is missing,
+// and a listing in the output makes that an answer. The `ls` row reads the
+// raw merged output, which BashTool passes on.
+describe('hiddenExit for the last command reads the raw output', () => {
+  let dir: string
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'bash-hidden-exit-'))
+    writeFileSync(join(dir, 'present.txt'), 'x\n')
+  })
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('`ls <file> /nonexistent` (exit 2, one path listed) → hiddenExit {2, answer: true}', async () => {
+    const present = join(dir, 'present.txt')
+    const data = await call(`ls ${present} /nonexistent-bash-hidden-exit`)
+    expect(data.stdout).toContain(present)
+    expect(data.hiddenExit).toEqual({ code: 2, answer: true })
   }, T)
 })
 
