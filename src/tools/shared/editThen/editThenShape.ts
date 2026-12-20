@@ -1,11 +1,15 @@
 /**
- * `then` on Patch and Edit — the light half: the flag, the schema field and
- * the shape of what ran. Kept apart from `editThen.ts` so the agent loop
- * (`toolOrchestration.ts`, `responseChain.ts`) can read the flag and a result
- * without loading the Bash permission pipeline that `editThen.ts` imports.
+ * Commands that ride another tool's call — `then` on Patch, Edit, Refactor,
+ * Write and WaitFor, Git's `checks` — the light half: the flag, the schema
+ * field and the shape of what ran. Kept apart from `editThen.ts` so the agent
+ * loop (`toolOrchestration.ts`, `responseChain.ts`) can read the flag and a
+ * result without loading the Bash permission pipeline that `editThen.ts`
+ * imports.
  *
  * On by default since 2026-09-25; `CLAUDIN_EDIT_THEN=0` turns it off, and with
- * it the response guard it arms (toolOrchestration.ts). One API request is one model
+ * it the response guard it arms (toolOrchestration.ts). The edits' `then`
+ * names the commit the user asked for unless `CLAUDIN_THEN_COMMIT=0`
+ * (thenNamesCommit). One API request is one model
  * response, so an edit and the test that checks it cost two requests unless
  * they share one. In the session A/B, claudin ran the check in a call of its
  * own after ~0.9 edits a session where Claude Code chains `&& bun test` into

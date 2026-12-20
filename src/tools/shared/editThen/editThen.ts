@@ -1,7 +1,8 @@
 /**
- * `then` on Patch, Edit and Refactor (on unless `CLAUDIN_EDIT_THEN=0`): the
- * commands that check an edit run right after it applies, in the same tool
- * call. The flag, the schema field and the result shape live in
+ * `then` on Patch, Edit, Refactor, Write and WaitFor, and Git's `checks` (on
+ * unless `CLAUDIN_EDIT_THEN=0`): shell commands that run inside another tool's
+ * call — the check after an edit, a read after a wait, the test before a
+ * commit. The flag, the schema field and the result shape live in
  * `editThenShape.ts`. Everything here but resolveThen takes the command list
  * itself, so a tool whose commands ride another field uses the same runner.
  *

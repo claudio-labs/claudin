@@ -1,3 +1,8 @@
+/**
+ * `Write` — create a file, or replace one whole once the reads of it hold
+ * every line. `then` rides it as it rides Edit and Patch (editThen.ts), on by
+ * default; `CLAUDIN_WRITE_THEN=0` drops it (isWriteThenEnabled).
+ */
 import { dirname, sep } from 'path'
 import { z } from 'zod/v4'
 import { diagnosticTracker } from 'src/platform/diagnosticTracking.js'

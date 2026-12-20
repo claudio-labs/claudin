@@ -89,7 +89,7 @@ const CHARS_PER_TRIGGER_LINE = READ_AUTO_OUTLINE_THRESHOLD_CHARS / READ_AUTO_OUT
  * of 10–30k: 0 of 121 were followed by a ranged re-read. The 12-19 rule
  * (0.75%, up to 20k) caught 70 of the 103 round trips the limits caused over
  * 12-13..19; 1% with no 20k ceiling catches 91, for 209k more tokens a week,
- * 72% of which the model loaded anyway. A 200k window, or a full one, keeps
+ * 62% of which the model loaded anyway. A 200k window, or a full one, keeps
  * the 10k floor.
  *
  * `CLAUDIN_AUTO_OUTLINE_DYNAMIC=0` keeps the 10k floor everywhere. Undefined

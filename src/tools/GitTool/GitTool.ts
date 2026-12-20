@@ -43,7 +43,9 @@ import {
  * output.
  *
  * Killswitch: `CLAUDIN_DISABLE_GIT_TOOL=1` drops the tool from the toolset
- * (applied in `src/tools/tools.ts`, where the rest of the registry lives).
+ * (applied in `src/tools/tools.ts`, where the rest of the registry lives), and
+ * `CLAUDIN_GIT_CHECKS=0` drops `checks`, the commands that gate the batch (on
+ * by default; isGitChecksEnabled).
  *
  * Three deliberate design points, each of which has a test:
  *
