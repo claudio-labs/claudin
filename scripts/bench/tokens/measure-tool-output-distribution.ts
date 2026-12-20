@@ -14,8 +14,8 @@
  *
  * Tool categories covered:
  *   - Bash: stdout + stderr, capped by MAX_OUTPUT_SIZE (0.25 MB).
- *   - FileRead: cat -n formatted lines, capped by MAX_LINES_TO_READ (2000)
- *     and DEFAULT_MAX_OUTPUT_TOKENS (~25k tokens).
+ *   - FileRead: cat -n formatted lines, capped by DEFAULT_MAX_OUTPUT_TOKENS
+ *     (~25k tokens); the `capped` profile is a 2000-line page.
  *   - Grep: file:line:match listing.
  *   - Glob: file path listing, capped at 100 files.
  *   - WebFetch: extracted text + metadata envelope.
@@ -109,7 +109,7 @@ function fileReadOutput(profile: Profile): string {
     small: 20,
     typical: 200,
     large: 1000,
-    capped: 2000, // MAX_LINES_TO_READ
+    capped: 2000,
   }
   const n = lineCounts[profile]
   const lines: string[] = []

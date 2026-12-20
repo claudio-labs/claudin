@@ -32,3 +32,9 @@ export const AUTO_MODE_ATTACHMENT_CONFIG = {
   TURNS_BETWEEN_ATTACHMENTS: 5,
   FULL_REMINDER_EVERY_N_ATTACHMENTS: 5,
 } as const
+
+/**
+ * The first lines an @-mentioned file too large to attach whole is cut to.
+ * A number of its own: the Read tool has no line default, it pages by tokens.
+ */
+export const ATTACHED_FILE_MAX_LINES = 2000

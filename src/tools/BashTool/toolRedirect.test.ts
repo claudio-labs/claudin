@@ -1055,10 +1055,11 @@ describe('renderToolRedirect', () => {
     expect(message).not.toContain('parallel tool_use blocks')
   })
 
-  test('names the clamp when it happened', () => {
+  test('suggests a long range as asked, with no ceiling to name', () => {
     const command = `sed -n '1,5000p' ${FILE_A}`
     const message = renderToolRedirect(analyze(command)!)
-    expect(message).toContain('clamped')
+    expect(message).toContain('limit: 5000')
+    expect(message).not.toContain('clamped')
   })
 
   test('spells out view: "full" so the model can see the opt-out', () => {

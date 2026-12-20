@@ -4,7 +4,7 @@ import {
   MaxFileReadTokenExceededError,
 } from 'src/tools/FileReadTool/FileReadTool.js'
 import { FileTooLargeError } from 'src/shared/fs/readFileInRange.js'
-import { MAX_LINES_TO_READ } from 'src/tools/FileReadTool/prompt.js'
+import { ATTACHED_FILE_MAX_LINES } from 'src/agent/attachments/config.js'
 import { getDefaultFileReadingLimits } from 'src/tools/FileReadTool/limits.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { getPDFPageCount } from 'src/shared/fs/pdf.js'
@@ -183,11 +183,11 @@ export async function generateFileAttachment(
       }
 
       try {
-        // Read only the first MAX_LINES_TO_READ lines for files that are too large
+        // Read only the first ATTACHED_FILE_MAX_LINES lines for files that are too large
         const truncatedInput = {
           file_path: filename,
           offset: offset ?? 1,
-          limit: MAX_LINES_TO_READ,
+          limit: ATTACHED_FILE_MAX_LINES,
         }
         const result = await FileReadTool.call(truncatedInput, toolUseContext)
 
