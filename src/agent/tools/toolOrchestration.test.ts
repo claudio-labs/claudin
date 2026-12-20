@@ -5,6 +5,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod/v4'
 import { runTools } from 'src/agent/tools/toolOrchestration.js'
+import { DEFAULT_EDIT_THEN_DEPS, type EditThenDeps, formatThen, runThen } from 'src/tools/shared/editThen/editThen.js'
+import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
 import {
   buildTool,
   getEmptyToolPermissionContext,
@@ -454,5 +456,90 @@ describe('runTools — the guard `then` arms (CLAUDIN_EDIT_THEN, on by default)'
     process.env[THEN_FLAG] = '0'
     const { ran } = await respond([['Edit', { file: 'README.md', ok: true, then: 'red' }], commit])
     expect(ran).toEqual(['Edit README.md', 'Git git add README.md; git commit -m x; git status'])
+  })
+})
+
+// Found by the 12-20 review round, red before its fix: after a failure the guard
+// skipped a command sent as its own call, but one riding an edit's `then` ran —
+// and the `then` description names the commit. The edit still runs (edits are
+// usually independent fixes); its commands do not.
+describe('runTools — a `then` after an earlier failure in the response', () => {
+  async function respondWithWrite(calls: Array<[name: string, input: Record<string, unknown>]>) {
+    const ran: Ran = []
+    const chained: string[] = []
+    const deps = {
+      ...DEFAULT_EDIT_THEN_DEPS,
+      hookFor: () => false,
+      permissionFor: async (command: string) => ({ behavior: 'allow', updatedInput: { command } }),
+      runCommand: async (command: string) => {
+        chained.push(command)
+        return { exitCode: 0, output: '' }
+      },
+    } as unknown as EditThenDeps
+    const write = buildTool({
+      name: 'Write',
+      maxResultSizeChars: 10_000,
+      async description() {
+        return 'Write'
+      },
+      async prompt() {
+        return 'Write'
+      },
+      get inputSchema() {
+        return z.strictObject({ file: z.string(), then: z.array(z.string()).optional() })
+      },
+      isEnabled: () => true,
+      isReadOnly: () => false,
+      isConcurrencySafe: () => false,
+      async checkPermissions(input: Record<string, unknown>) {
+        return { behavior: 'allow' as const, updatedInput: input }
+      },
+      async call(input: { file: string; then?: string[] }, context: ToolUseContext) {
+        ran.push(`Write ${input.file}`)
+        const outcome = input.then ? await runThen(input.then, context, deps) : undefined
+        return { data: { filePath: input.file, ...(outcome && { then: outcome.runs }) } }
+      },
+      mapToolResultToToolResultBlockParam(data: { then?: ThenRun[] }, toolUseID: string) {
+        return { type: 'tool_result' as const, tool_use_id: toolUseID, content: `written${formatThen(data.then, undefined)}` }
+      },
+      renderToolUseMessage: () => null,
+    })
+    const blocks = calls.map(([name, input], i) => ({ type: 'tool_use' as const, id: `toolu_${i}`, name, input }))
+    const assistant = { type: 'assistant', uuid: 'a-then', message: { id: 'msg_then', role: 'assistant', content: blocks } }
+    const allow = (async (_tool: unknown, input: unknown) => ({ behavior: 'allow', updatedInput: input })) as never
+    const texts = new Map<string, string>()
+    const tools = [...probeTools(ran), write]
+    for await (const update of runTools(blocks as never, [assistant] as never, allow, contextFor(tools as never))) {
+      const message = update.message
+      if (message?.type !== 'user' || !Array.isArray(message.message.content)) continue
+      for (const block of message.message.content) {
+        if (block.type === 'tool_result') texts.set(block.tool_use_id, JSON.stringify(block.content))
+      }
+    }
+    return { ran, chained, texts }
+  }
+
+  test('the Write runs, its commit does not, and the result says why', async () => {
+    delete process.env[FLAG]
+    delete process.env[COMMIT_FLAG]
+    delete process.env[THEN_FLAG]
+    const { ran, chained, texts } = await respondWithWrite([
+      ['Bash', { command: 'exit 1' }],
+      ['Write', { file: 'fix.ts', then: ['git commit -am wip'] }],
+    ])
+    expect(ran).toEqual(['Bash exit 1', 'Write fix.ts'])
+    expect(chained).toEqual([])
+    expect(texts.get('toolu_1')).toContain('failed earlier in this response')
+  })
+
+  test('control: with nothing failed before it, the commit runs', async () => {
+    delete process.env[FLAG]
+    delete process.env[COMMIT_FLAG]
+    delete process.env[THEN_FLAG]
+    const { chained } = await respondWithWrite([
+      ['Bash', { command: 'echo ok' }],
+      ['Write', { file: 'fix.ts', then: ['git commit -am wip'] }],
+    ])
+    expect(chained).toEqual(['git commit -am wip'])
   })
 })

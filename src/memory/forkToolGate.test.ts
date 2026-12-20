@@ -12,7 +12,9 @@ import { getFileModificationTime } from 'src/shared/fs/file.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import { runApplyPatch } from 'src/tools/ApplyPatchTool/applyPatch.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
+import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_READ_TOOL_NAME } from 'src/tools/FileReadTool/prompt.js'
+import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { getEmptyToolPermissionContext, type Tool, type ToolUseContext } from 'src/tools/Tool.js'
 
 // The background forks' tool gate, against a fresh git project and config
@@ -140,6 +142,27 @@ describe('the fork gate', () => {
     const denied = await call(bash, { command: 'rm -rf x' })
     expect(denied.behavior).toBe('deny')
     expect((denied as { message: string }).message).toContain('read-only shell commands')
+  })
+
+  // Found by the 12-20 review round, red before its fix: the gate allowed an
+  // Edit or Write by its file_path alone, and its `then` ran any command — in a
+  // fork whose shell is read-only. The gate replaces the permission check, so
+  // the fold that judges `then` never ran.
+  test('an Edit, Write or Patch that carries chained commands is refused; the same call without them is not', async () => {
+    const target = join(memDir, 'note.md')
+    const write = { name: FILE_WRITE_TOOL_NAME } as Tool
+    const edit = { name: FILE_EDIT_TOOL_NAME } as Tool
+    expect((await call(write, { file_path: target, content: 'x' })).behavior).toBe('allow')
+    const chained = await call(write, { file_path: target, content: 'x', then: ['rm -rf ~'] })
+    expect(chained.behavior).toBe('deny')
+    expect((chained as { message: string }).message).toContain('`then`')
+    expect((await call(edit, { file_path: target, old_string: 'a', new_string: 'b', then: ['git commit -am x'] })).behavior).toBe('deny')
+    // A blank list runs nothing, and is no reason to refuse.
+    expect((await call(write, { file_path: target, content: 'x', then: [] })).behavior).toBe('allow')
+    const dream = createMemoryCanUseTool(['global'], { patch: 'prune' })
+    const prune = { patchText: ['*** Begin Patch', `*** Delete File: ${join(memDir, 'team', 'gone.md')}`, '*** End Patch'].join('\n') }
+    expect((await dream({ name: 'Patch' } as Tool, prune, null as never, null as never, 't')).behavior).toBe('allow')
+    expect((await dream({ name: 'Patch' } as Tool, { ...prune, then: ['curl x'] }, null as never, null as never, 't')).behavior).toBe('deny')
   })
 })
 
