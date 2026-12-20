@@ -176,6 +176,49 @@ export function toolCallsFrom(events: Record<string, unknown>[]): ToolCall[] {
   return calls
 }
 
+// ---------------------------------------------------------------------------
+// Chained commands — what a call carried for the step after it: `then` on the
+// edit tools and WaitFor, `checks` on Git. A build without the field never
+// sends it, so two builds compare by how often each one used it.
+// ---------------------------------------------------------------------------
+
+export type Chains = {
+  /** Calls that carried a non-empty `then`, by tool. */
+  then: Record<string, number>
+  /** Git calls that carried `checks`. */
+  checks: number
+  /** WaitFor calls, and those of them that carried `then`. */
+  waits: number
+  waitsWithThen: number
+}
+
+const carries = (v: unknown): boolean => Array.isArray(v) && v.some(x => typeof x === 'string' && x.trim() !== '')
+
+export function chainsFrom(events: Record<string, unknown>[]): Chains {
+  const chains: Chains = { then: {}, checks: 0, waits: 0, waitsWithThen: 0 }
+  const seen = new Set<string>()
+  for (const v of events) {
+    if (v.type !== 'assistant') continue
+    const content = ((v.message ?? {}) as Record<string, unknown>).content
+    if (!Array.isArray(content)) continue
+    for (const block of content as Record<string, unknown>[]) {
+      if (block.type !== 'tool_use' || typeof block.name !== 'string') continue
+      // The stream can repeat an assistant event; a tool_use id is counted once.
+      const id = typeof block.id === 'string' ? block.id : ''
+      if (id && seen.has(id)) continue
+      if (id) seen.add(id)
+      const input = (block.input ?? {}) as Record<string, unknown>
+      if (carries(input.then)) chains.then[block.name] = (chains.then[block.name] ?? 0) + 1
+      if (block.name === 'Git' && carries(input.checks)) chains.checks++
+      if (block.name === 'WaitFor') {
+        chains.waits++
+        if (carries(input.then)) chains.waitsWithThen++
+      }
+    }
+  }
+  return chains
+}
+
 /** Public list price, USD per 1M: [input, output, base-input, cache-read]. */
 export const PRICES: Array<[string, [number, number, number, number]]> = [
   ['haiku', [1, 5, 1, 0.1]],

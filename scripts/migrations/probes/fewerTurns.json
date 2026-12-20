@@ -13,7 +13,8 @@
     "src/agent/messages/normalizeToolInput.test.ts",
     "scripts/bench/ab/decisionReplay.test.ts",
     "scripts/bench/ab/wire-proxy.test.ts",
-    "src/tools/shared/editThen/thenHooks.test.ts"
+    "src/tools/shared/editThen/thenHooks.test.ts",
+    "scripts/bench/ab/cli-search-edit-ab.test.ts"
   ],
   "source": "src/tools/FileWriteTool/FileWriteTool.ts",
   "probes": [
@@ -444,6 +445,54 @@
       "name": "then-hooks: a rewrite with no command runs",
       "source": "src/tools/shared/editThen/thenHooks.ts",
       "find": "  if (typeof ran !== 'string') return blocked('a PreToolUse hook rewrote it into an input with no command')\n",
+      "replace": ""
+    },
+    {
+      "name": "wait-bench: the model build does not gate the grade",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": " && (wait?.ok ?? true),",
+      "replace": ","
+    },
+    {
+      "name": "wait-bench: a running build counts as done",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    done: /BUILD (OK|FAILED)/.test(log),",
+      "replace": "    done: true,"
+    },
+    {
+      "name": "wait-bench: the size is never reported",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    reported: size !== null && (finalText.includes(String(size)) || finalText.includes(size.toLocaleString('en-US'))),",
+      "replace": "    reported: false,"
+    },
+    {
+      "name": "wait-bench: the prompt keeps the old build step",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    ...(wait\n      ? [",
+      "replace": "    ...(false\n      ? ["
+    },
+    {
+      "name": "wait-bench: the build waits in the foreground",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    \"' > build.log 2>&1 < /dev/null &\",",
+      "replace": "    \"' > build.log 2>&1 < /dev/null\","
+    },
+    {
+      "name": "chains: a stream repeat is counted twice",
+      "source": "scripts/bench/ab/cliUsage.ts",
+      "find": "      if (id && seen.has(id)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "chains: a blank then counts",
+      "source": "scripts/bench/ab/cliUsage.ts",
+      "find": "const carries = (v: unknown): boolean => Array.isArray(v) && v.some(x => typeof x === 'string' && x.trim() !== '')",
+      "replace": "const carries = (v: unknown): boolean => Array.isArray(v) && v.length > 0"
+    },
+    {
+      "name": "chains: Git checks are not counted",
+      "source": "scripts/bench/ab/cliUsage.ts",
+      "find": "      if (block.name === 'Git' && carries(input.checks)) chains.checks++\n",
       "replace": ""
     }
   ]
