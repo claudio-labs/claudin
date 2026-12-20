@@ -1,0 +1,387 @@
+{
+  "test": [
+    "src/platform/shell/bashProvider.test.ts",
+    "src/platform/bash/bashPipeCommand.test.ts",
+    "src/platform/shell/Shell.pipeStatus.test.ts",
+    "src/tools/BashTool/commandSemantics.test.ts",
+    "src/tools/BashTool/commandSemantics.census1218.test.ts",
+    "src/tools/BashTool/commandSemantics.multiline.test.ts",
+    "src/tools/BashTool/BashTool.pipeStatus.test.ts",
+    "src/agent/tools/responseChain.hiddenExit.test.ts",
+    "src/tools/shared/outputFilter/Bash/filters/tests-js.test.ts",
+    "src/tools/shared/outputFilter/Bash/filters/tests.test.ts",
+    "src/tools/shared/outputFilter/Bash/pipeline.test.ts"
+  ],
+  "source": "src/tools/BashTool/commandSemantics.ts",
+  "probes": [
+    {
+      "name": "zsh: NOMATCH is turned off",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "'EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS'",
+      "replace": "'EXTENDED_GLOB', 'BAD_PATTERN', 'EQUALS'",
+      "comment": "The 12-18 census fixes, shell group: zsh options, pipe statuses, exit semantics, green collapse count. The idle notice (LocalShellTask.tsx, idleTracker.ts) is census1218Idle.json: its suite waits ~30 s, and every probe here would pay it."
+    },
+    {
+      "name": "zsh: BAD_PATTERN is turned off",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "'EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS'",
+      "replace": "'EXTENDED_GLOB', 'NOMATCH', 'EQUALS'"
+    },
+    {
+      "name": "zsh: EQUALS is turned off",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "'EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS'",
+      "replace": "'EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN'"
+    },
+    {
+      "name": "control: the order of the zsh options does not matter",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "'EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS'",
+      "replace": "'EQUALS', 'BAD_PATTERN', 'NOMATCH', 'EXTENDED_GLOB'",
+      "expect": "green"
+    },
+    {
+      "name": "zsh without a prefix gets the whole option list",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "return `${ZSH_SETOPT_OFF} 2>/dev/null || true`",
+      "replace": "return 'setopt NO_EXTENDED_GLOB 2>/dev/null || true'"
+    },
+    {
+      "name": "the CLAUDIN_SHELL_PREFIX both-shells form gets the whole option list",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "return `{ shopt -u extglob || ${ZSH_SETOPT_OFF}; } >/dev/null 2>&1 || true`",
+      "replace": "return '{ shopt -u extglob || setopt NO_EXTENDED_GLOB; } >/dev/null 2>&1 || true'"
+    },
+    {
+      "name": "no pipe-status capture under CLAUDIN_SHELL_PREFIX",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const capture = process.env.CLAUDIN_SHELL_PREFIX\n        ? null",
+      "replace": "const capture = false\n        ? null"
+    },
+    {
+      "name": "a rearranged pipe (stdin redirect on eval) carries the capture",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "quotedCommand = rearrangePipeCommand(evalText)",
+      "replace": "quotedCommand = rearrangePipeCommand(normalizedCommand)"
+    },
+    {
+      "name": "a plainly quoted piped command (heredoc, no stdin redirect) carries the capture",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "let quotedCommand = quoteShellCommand(evalText, addStdinRedirect)",
+      "replace": "let quotedCommand = quoteShellCommand(normalizedCommand, addStdinRedirect)"
+    },
+    {
+      "name": "a captured command returns its status file path",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "      return capture === null\n        ? { commandString, cwdFilePath }\n        : { commandString, cwdFilePath, pipeStatusFilePath }",
+      "replace": "      return { commandString, cwdFilePath }"
+    },
+    {
+      "name": "an uncaptured command names no status file",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "      return capture === null\n        ? { commandString, cwdFilePath }\n        : { commandString, cwdFilePath, pipeStatusFilePath }",
+      "replace": "      return { commandString, cwdFilePath, pipeStatusFilePath }"
+    },
+    {
+      "name": "sandboxed, the shell writes the status file where Node reads it",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "? posixJoin(opts.sandboxTmpDir!, `ps-${opts.id}`)\n        : posixJoin(shellTmpdir",
+      "replace": "? posixJoin(opts.sandboxTmpDir!, `pipe-${opts.id}`)\n        : posixJoin(shellTmpdir"
+    },
+    {
+      "name": "unsandboxed, the shell writes the status file where Node reads it",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": ": posixJoin(shellTmpdir, `claude-${opts.id}-ps`)",
+      "replace": ": posixJoin(shellTmpdir, `claude-${opts.id}-pipes`)"
+    },
+    {
+      "name": "capture: a command without a pipe is left byte for byte",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "if (!command.includes('|') || DANGLING_OPERATOR_RE.test(command)) return null",
+      "replace": "if (DANGLING_OPERATOR_RE.test(command)) return null"
+    },
+    {
+      "name": "capture: a trailing operator leaves the command alone",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "if (!command.includes('|') || DANGLING_OPERATOR_RE.test(command)) return null",
+      "replace": "if (!command.includes('|')) return null"
+    },
+    {
+      "name": "capture: an odd run of trailing backslashes leaves the command alone",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "backslashes[0].length % 2 === 1) return null",
+      "replace": "backslashes[0].length % 2 === 3) return null"
+    },
+    {
+      "name": "capture: an even run of trailing backslashes is captured",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "backslashes[0].length % 2 === 1) return null",
+      "replace": "backslashes[0].length > 0) return null"
+    },
+    {
+      "name": "capture: an unclosed heredoc leaves the command alone",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "  if (!heredocsClosed(command)) return null\n",
+      "replace": ""
+    },
+    {
+      "name": "capture: <<- closes on a tab-indented delimiter",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "const indented = match[1] === '-'",
+      "replace": "const indented = false"
+    },
+    {
+      "name": "capture: << does not close on a tab-indented delimiter",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "const indented = match[1] === '-'",
+      "replace": "const indented = true"
+    },
+    {
+      "name": "capture: the command keeps its own exit",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "(exit $__cs); }",
+      "replace": "}"
+    },
+    {
+      "name": "capture: zsh's pipestatus is read",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "\\${pipestatus[*]-}",
+      "replace": ""
+    },
+    {
+      "name": "capture: a failed status write stays out of the output",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "(exit $__cs); } 2>/dev/null`",
+      "replace": "(exit $__cs); }`"
+    },
+    {
+      "name": "parsePipeStatus: the last status must be the exit",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "return statuses[statuses.length - 1] === code ? statuses : undefined",
+      "replace": "return statuses"
+    },
+    {
+      "name": "parsePipeStatus: only single-spaced whole numbers",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "const PIPE_STATUS_RE = /^\\d+(?: \\d+)*$/",
+      "replace": "const PIPE_STATUS_RE = /^-?\\d+(?: +-?\\d+)*$/"
+    },
+    {
+      "name": "parsePipeStatus: a trailing newline is trimmed",
+      "source": "src/platform/bash/bashPipeCommand.ts",
+      "find": "const trimmed = text.trim()",
+      "replace": "const trimmed = text"
+    },
+    {
+      "name": "Shell: the statuses reach ExecResult.pipeStatus",
+      "source": "src/platform/shell/Shell.ts",
+      "find": "if (pipeStatus !== undefined) result.pipeStatus = pipeStatus",
+      "replace": "void pipeStatus"
+    },
+    {
+      "name": "Shell: the status file is removed once read",
+      "source": "src/platform/shell/Shell.ts",
+      "find": "    unlinkSync(path)\n    return parsePipeStatus(text, code)",
+      "replace": "    return parsePipeStatus(text, code)"
+    },
+    {
+      "name": "Shell: the statuses are checked against the run's real exit code",
+      "source": "src/platform/shell/Shell.ts",
+      "find": "takePipeStatus(nativePipeStatusFilePath, result.code)",
+      "replace": "takePipeStatus(nativePipeStatusFilePath, 0)"
+    },
+    {
+      "name": "git row: shell expansions are escaped before the grammar",
+      "find": "const literal = expansionsEscaped(words)",
+      "replace": "const literal = words"
+    },
+    {
+      "name": "git row: a backslash-escaped character is copied as a pair",
+      "find": "    if (c === '\\\\' && !inSingle) {\n      out += c + (words[i + 1] ?? '')\n      i++\n      continue\n    }\n",
+      "replace": ""
+    },
+    {
+      "name": "git row: only a read is answered (a write is never an answer)",
+      "find": "parsed.ok && parsed.readOnly ? readOnlyAnswer",
+      "replace": "parsed.ok ? readOnlyAnswer"
+    },
+    {
+      "name": "git row: a condition's no still stops the writes",
+      "find": "query: !answer.stopsWrites }",
+      "replace": "query: true }"
+    },
+    {
+      "name": "cmp row: exit 1 is no error",
+      "find": "'cmp',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 2,",
+      "replace": "'cmp',\n    (exitCode, _stdout, _stderr) => ({\n      isError: exitCode >= 1,"
+    },
+    {
+      "name": "ls row: a partial ls needs a listed line",
+      "find": "(exitCode === 1 || exitCode === 2) && LISTED_LINE_RE.test(stdout)",
+      "replace": "(exitCode === 1 || exitCode === 2)"
+    },
+    {
+      "name": "ls row: BSD's exit 1 counts",
+      "find": "(exitCode === 1 || exitCode === 2) && LISTED_LINE_RE.test(stdout)",
+      "replace": "(exitCode === 2) && LISTED_LINE_RE.test(stdout)"
+    },
+    {
+      "name": "ls row: an ls: complaint is not a listed line",
+      "find": "const LISTED_LINE_RE = /^(?!ls: )[^\\n]*\\S/m",
+      "replace": "const LISTED_LINE_RE = /\\S/"
+    },
+    {
+      "name": "command row: only -v/-V is a lookup",
+      "find": "exitCode === 1 && COMMAND_LOOKUP_RE.test(words)",
+      "replace": "exitCode === 1"
+    },
+    {
+      "name": "a trailing & ends a statement",
+      "find": "new Set([';', ';;', '&'])",
+      "replace": "new Set([';', ';;'])"
+    },
+    {
+      "name": "the line exits with its last statement",
+      "find": "while (start > 0 && !STATEMENT_ENDS.has(commands[start]!.joinedBy ?? ';')) start--",
+      "replace": "while (start > 0) start--"
+    },
+    {
+      "name": "a loop body's first command loses its do",
+      "find": "const body = token.replace(LOOP_BODY_RE, '')",
+      "replace": "const body = token"
+    },
+    {
+      "name": "a done hands the verdict to the loop body",
+      "find": "run[0]!.name === 'done' && statement.length < commands.length",
+      "replace": "false && statement.length < commands.length"
+    },
+    {
+      "name": "an && run is an answer only when EVERY command is a query",
+      "find": "if (verdicts.every(verdict => verdict.query && !verdict.isError))",
+      "replace": "if (verdicts.some(verdict => verdict.query && !verdict.isError))"
+    },
+    {
+      "name": "isQueryAnswer reads stdout",
+      "find": "const verdict = readExit(command, exitCode, stdout, '')",
+      "replace": "const verdict = readExit(command, exitCode, '', '')"
+    },
+    {
+      "name": "hiddenPipeExit: statuses must fit the last pipeline",
+      "find": "  if (pipeline.length !== pipeStatus.length) return undefined\n",
+      "replace": ""
+    },
+    {
+      "name": "hiddenPipeExit: SIGPIPE upstream is no failure",
+      "find": "if (code === 0 || code === SIGPIPE_EXIT) continue",
+      "replace": "if (code === 0) continue"
+    },
+    {
+      "name": "hiddenPipeExit: 120 before head is no failure",
+      "find": "      if (code === EPIPE_EXIT_BEFORE_HEAD) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "hiddenPipeExit: 120 is forgiven only before head",
+      "find": "if (pipeline[i + 1]!.name === 'head') {",
+      "replace": "if (true) {"
+    },
+    {
+      "name": "hiddenPipeExit: 125 before head is forgiven only for xargs",
+      "find": "if (code === XARGS_CHILD_SIGNALED_EXIT && pipeline[i]!.name === 'xargs') continue",
+      "replace": "if (code === XARGS_CHILD_SIGNALED_EXIT) continue"
+    },
+    {
+      "name": "hiddenPipeExit: a non-query no-error verdict (a condition) is a failure, not an answer",
+      "find": "if (verdict.isError || !verdict.query) return { code, answer: false }",
+      "replace": "if (verdict.isError) return { code, answer: false }"
+    },
+    {
+      "name": "hiddenPipeExit: a later failure wins over an earlier answer",
+      "find": "answer ??= { code, answer: true }",
+      "replace": "return { code, answer: true }"
+    },
+    {
+      "name": "hiddenPipeExit: |& joins a pipeline",
+      "find": "new Set(['|', '|&'])",
+      "replace": "new Set(['|'])"
+    },
+    {
+      "name": "BashTool: rawStdout reaches isQueryAnswer for the hidden exit",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "isQueryAnswer(filterPlan.effectiveCommand, hiddenCode, rawStdout)",
+      "replace": "isQueryAnswer(filterPlan.effectiveCommand, hiddenCode)"
+    },
+    {
+      "name": "BashTool: the shell's pipeStatus is read",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "hiddenPipeExit(filterPlan.effectiveCommand, result.pipeStatus, rawStdout)",
+      "replace": "hiddenPipeExit(filterPlan.effectiveCommand, undefined, rawStdout)"
+    },
+    {
+      "name": "BashTool: a piped failure replaces an answer hiddenExit",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "(hiddenExit === undefined || (hiddenExit.answer && !piped.answer))",
+      "replace": "hiddenExit === undefined"
+    },
+    {
+      "name": "pipeline: the green collapse keeps the summary group under its message",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "text = summary ? `${rule.message}\\n${summary}` : rule.message;",
+      "replace": "text = rule.message;"
+    },
+    {
+      "name": "jest sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
+      "find": "(?<summary>\\d+\\s+passed,\\s+\\d+\\s+total)",
+      "replace": "\\d+\\s+passed,\\s+\\d+\\s+total"
+    },
+    {
+      "name": "vitest sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
+      "find": "(?<summary>\\d+\\s+passed\\s+\\(\\d+\\))",
+      "replace": "\\d+\\s+passed\\s+\\(\\d+\\)"
+    },
+    {
+      "name": "bun test sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
+      "find": "(?<summary>\\d+\\s+pass)",
+      "replace": "\\d+\\s+pass"
+    },
+    {
+      "name": "mocha sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
+      "find": "(?<summary>\\d+\\s+passing\\s+\\([\\dms.\\s]+\\))",
+      "replace": "\\d+\\s+passing\\s+\\([\\dms.\\s]+\\)"
+    },
+    {
+      "name": "playwright sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests-js.ts",
+      "find": "(?<summary>\\d+\\s+passed\\s+\\([\\dhms.\\s]+\\))",
+      "replace": "\\d+\\s+passed\\s+\\([\\dhms.\\s]+\\)"
+    },
+    {
+      "name": "pytest sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
+      "find": "/^=+\\s*(?<summary>",
+      "replace": "/^=+\\s*(?:"
+    },
+    {
+      "name": "rspec sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
+      "find": "const RSPEC_OK = /^(?<summary>",
+      "replace": "const RSPEC_OK = /^(?:"
+    },
+    {
+      "name": "go test sentinel names its summary",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
+      "find": "const GO_TEST_OK = /^(?<summary>",
+      "replace": "const GO_TEST_OK = /^(?:"
+    },
+    {
+      "name": "go test's coverage summary still collapses",
+      "source": "src/tools/shared/outputFilter/Bash/filters/tests.ts",
+      "find": "[\\d.]+s(?:$|\\s+coverage:.*$))/m",
+      "replace": "[\\d.]+s$)/m"
+    }
+  ]
+}
