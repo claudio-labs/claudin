@@ -93,7 +93,7 @@ afterAll(() => {
 type Event = 'PreToolUse' | 'PostToolUse'
 type Session = { context: ToolUseContext; appState: () => AppState }
 
-const FORMATTER = 'prettier --write "$CLAUDE_FILE_PATH"'
+const FORMATTER = 'prettier --write .'
 
 /** A hook command that prints `json` as its answer. */
 const answers = (json: object): string => `printf '%s' '${JSON.stringify(json)}'`
