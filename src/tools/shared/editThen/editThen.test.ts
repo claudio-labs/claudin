@@ -81,10 +81,10 @@ function deps(
 
 describe('thenCommands', () => {
   test('trims, and reads null, [] and blank entries as none', () => {
-    expect(thenCommands({ then: ['  bun test ', '', '   ', 'tsc'] })).toEqual(['bun test', 'tsc'])
-    expect(thenCommands({ then: null })).toEqual([])
-    expect(thenCommands({ then: [] })).toEqual([])
-    expect(thenCommands({})).toEqual([])
+    expect(thenCommands(['  bun test ', '', '   ', 'tsc'])).toEqual(['bun test', 'tsc'])
+    expect(thenCommands(null)).toEqual([])
+    expect(thenCommands([])).toEqual([])
+    expect(thenCommands(undefined)).toEqual([])
   })
 })
 
@@ -203,6 +203,7 @@ describe('resolveThen', () => {
 
 describe('foldThenPermission', () => {
   const input = { patchText: 'p', then: ['bun test', 'tsc'] }
+  const commands = input.then
   const editAllow: PermissionDecision = { behavior: 'allow', updatedInput: { files: 'placeholder' } }
   const editAsk: PermissionDecision = { behavior: 'ask', message: 'edit outside the project' }
   const editDeny: PermissionDecision = {
@@ -213,33 +214,33 @@ describe('foldThenPermission', () => {
   const context = contextIn('auto')
 
   test('without commands, the edit decides alone', async () => {
-    expect(await foldThenPermission({ patchText: 'p' }, editAsk, context, deps())).toBe(editAsk)
+    expect(await foldThenPermission({ patchText: 'p' }, [], editAsk, context, deps())).toBe(editAsk)
   })
 
   test('the edit denied stays denied', async () => {
-    expect(await foldThenPermission(input, editDeny, context, deps())).toBe(editDeny)
+    expect(await foldThenPermission(input, commands, editDeny, context, deps())).toBe(editDeny)
   })
 
   test('a denied command denies the call', async () => {
-    const out = await foldThenPermission(input, editAllow, context, deps({ tsc: deny }))
+    const out = await foldThenPermission(input, commands, editAllow, context, deps({ tsc: deny }))
     expect(out.behavior).toBe('deny')
     expect(out.behavior === 'deny' ? out.message : undefined).toBe('denied by rule')
   })
 
   test("the edit's own ask keeps its message and carries the edit's input", async () => {
-    const out = await foldThenPermission(input, editAsk, context, deps())
+    const out = await foldThenPermission(input, commands, editAsk, context, deps())
     expect(out).toEqual({ ...editAsk, updatedInput: input })
   })
 
   test("a command that asks makes the call ask — with the edit's input, never Bash's", async () => {
-    const out = await foldThenPermission(input, editAllow, context, deps({ tsc: ask }))
+    const out = await foldThenPermission(input, commands, editAllow, context, deps({ tsc: ask }))
     expect(out.behavior).toBe('ask')
     expect(out.behavior === 'ask' ? out.message : undefined).toBe('Bash needs approval')
     expect(out.behavior !== 'deny' && out.updatedInput).toBe(input)
   })
 
   test("all allowed: allow, echoing the edit's input over Bash's { command }", async () => {
-    const out = await foldThenPermission(input, editAllow, context, deps())
+    const out = await foldThenPermission(input, commands, editAllow, context, deps())
     expect(out.behavior).toBe('allow')
     expect(out.behavior === 'allow' && out.updatedInput).toBe(input)
   })
@@ -247,10 +248,10 @@ describe('foldThenPermission', () => {
 
 describe('thenClassifierInput', () => {
   test('the classifier judges the edit and every command', () => {
-    expect(thenClassifierInput('a.ts: x', { then: ['bun test', 'tsc'] })).toBe(
+    expect(thenClassifierInput('a.ts: x', ['bun test', 'tsc'])).toBe(
       'a.ts: x\n\nthen, in order:\n$ bun test\n$ tsc',
     )
-    expect(thenClassifierInput('a.ts: x', {})).toBe('a.ts: x')
+    expect(thenClassifierInput('a.ts: x', [])).toBe('a.ts: x')
   })
 })
 
@@ -319,12 +320,12 @@ describe(`past ${MAX_THEN_COMMANDS} commands`, () => {
   })
 
   test('nor folded into the permission', async () => {
-    const out = await foldThenPermission({ patchText: 'p', then: five }, editAllow, contextIn('auto'), deps({ d: ask, e: deny }))
+    const out = await foldThenPermission({ patchText: 'p', then: five }, five, editAllow, contextIn('auto'), deps({ d: ask, e: deny }))
     expect(out.behavior).toBe('allow')
   })
 
   test('nor shown to the classifier', () => {
-    expect(thenClassifierInput('a.ts: x', { then: five })).toBe('a.ts: x\n\nthen, in order:\n$ a\n$ b\n$ c')
+    expect(thenClassifierInput('a.ts: x', five)).toBe('a.ts: x\n\nthen, in order:\n$ a\n$ b\n$ c')
   })
 
   test('the result names each one and why it did not run', () => {

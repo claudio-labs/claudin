@@ -51,9 +51,9 @@ export function thenSchemaFields(): { then: ReturnType<typeof thenSchema> } {
   }
 }
 
-/** The input's commands, trimmed. `null`, `[]` and `""` are what a strict-schema provider sends for an unset field, so they mean none. */
-export function thenCommands(input: { then?: readonly string[] | null }): string[] {
-  return (input.then ?? []).map(command => command.trim()).filter(command => command.length > 0)
+/** A command list's commands, trimmed. `null`, `[]` and `""` are what a strict-schema provider sends for an unset field, so they mean none. */
+export function thenCommands(list: readonly string[] | null | undefined): string[] {
+  return (list ?? []).map(command => command.trim()).filter(command => command.length > 0)
 }
 
 /**

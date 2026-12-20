@@ -231,7 +231,7 @@ export const RefactorTool = buildTool({
         : (input.moves ?? [input])
             .map(entry => `move ${entry.symbol ? `${entry.symbol} from ` : ''}${entry.from ?? input.from ?? '?'} -> ${entry.to ?? '?'}`)
             .join('; ')
-    return thenClassifierInput(base, input)
+    return thenClassifierInput(base, thenCommands(input.then))
   },
   async resolveInput(input, context) {
     return { ok: true, input: await resolveThen(input, context) }
@@ -290,7 +290,7 @@ export const RefactorTool = buildTool({
     // Each engine's verdict carries ITS input (the rename's, or none); the
     // harness applies `updatedInput` verbatim, so the tool's own goes back.
     const echoed: PermissionDecision = decision.behavior === 'allow' ? { ...decision, updatedInput: input } : decision
-    return foldThenPermission(input, echoed, context)
+    return foldThenPermission(input, thenCommands(input.then), echoed, context)
   },
   async call(input, context, _canUseTool, parentMessage) {
     const request = requestOf(input)
@@ -301,7 +301,7 @@ export const RefactorTool = buildTool({
           ? await runMoveFiles({ ...request, ...pickOptions(input) }, context, parentMessage.uuid, DEFAULT_RESOLVERS)
           : await runMoveDeclarations({ ...request, ...pickOptions(input) }, context, parentMessage.uuid, DECLARATION_ADAPTERS)
     const applied = output.type === 'apply' || output.type === 'move' || output.type === 'declarations'
-    const commands = applied ? thenCommands(input) : []
+    const commands = applied ? thenCommands(input.then) : []
     const then = commands.length > 0 ? await runThen(commands, context) : undefined
     const thenNote = takeThenSkipNote(context)
     const data: RefactorToolOutput = { ...output, ...(then && { then }), ...(thenNote && { thenNote }) }

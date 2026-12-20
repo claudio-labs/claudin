@@ -180,7 +180,7 @@ export const FileEditTool = buildTool({
     return outputSchema()
   },
   toAutoClassifierInput(input) {
-    return thenClassifierInput(`${input.file_path}: ${input.new_string}`, input)
+    return thenClassifierInput(`${input.file_path}: ${input.new_string}`, thenCommands(input.then))
   },
   getPath(input): string {
     return input.file_path
@@ -202,6 +202,7 @@ export const FileEditTool = buildTool({
     const appState = context.getAppState()
     return foldThenPermission(
       input,
+      thenCommands(input.then),
       checkWritePermissionForTool(FileEditTool, input, appState.toolPermissionContext),
       context,
     )
@@ -700,7 +701,7 @@ export const FileEditTool = buildTool({
     armFileForLateDiagnostics(absoluteFilePath, agentId)
 
     // CLAUDIN_EDIT_THEN (editThen.ts): the check rides this call.
-    const commands = thenCommands(input)
+    const commands = thenCommands(input.then)
     const then = commands.length > 0 ? await runThen(commands, context) : undefined
     const thenNote = takeThenSkipNote(context)
 

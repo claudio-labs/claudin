@@ -1,7 +1,9 @@
 /**
- * `then` on Patch and Edit (`CLAUDIN_EDIT_THEN=1`): the commands that check an
- * edit run right after it applies, in the same tool call. The flag, the schema
- * field and the result shape live in `editThenShape.ts`.
+ * `then` on Patch, Edit and Refactor (on unless `CLAUDIN_EDIT_THEN=0`): the
+ * commands that check an edit run right after it applies, in the same tool
+ * call. The flag, the schema field and the result shape live in
+ * `editThenShape.ts`. Everything here but resolveThen takes the command list
+ * itself, so a tool whose commands ride another field uses the same runner.
  *
  * Every step runs where the tool's own step runs, so nothing new sits between
  * the model and the permission system:
@@ -148,7 +150,7 @@ export async function resolveThen<T extends object>(
   skipNotes.delete(context.readFileState)
   if (!('then' in input)) return input
   const { then: _dropped, ...rest } = input as T & ThenInput
-  const commands = thenCommands(input as ThenInput)
+  const commands = thenCommands((input as T & ThenInput).then)
   if (commands.length === 0) return rest as T
   const reason = await thenSkipReason(commandsThatRun(commands), context, deps)
   if (reason === null) return { ...input, then: commands }
@@ -163,14 +165,15 @@ export function takeThenSkipNote(context: ToolUseContext): string | undefined {
   return note
 }
 
-/** The edit's permission decision with its `then` commands folded in. */
+/** The edit's permission decision with its commands folded in. */
 export async function foldThenPermission<I extends Record<string, unknown>>(
   input: I,
+  commandList: readonly string[],
   editDecision: PermissionDecision,
   context: ToolUseContext,
   deps: EditThenDeps = DEFAULT_EDIT_THEN_DEPS,
 ): Promise<PermissionDecision> {
-  const commands = commandsThatRun(thenCommands(input as ThenInput))
+  const commands = commandsThatRun(commandList)
   if (commands.length === 0 || editDecision.behavior === 'deny') return editDecision
   const decisions = await Promise.all(commands.map(command => deps.permissionFor(command, context)))
   const denied = decisions.find(decision => decision.behavior === 'deny')
@@ -190,8 +193,8 @@ export async function foldThenPermission<I extends Record<string, unknown>>(
 }
 
 /** What the auto-mode classifier judges: the edit, then each command. */
-export function thenClassifierInput(base: string, input: object): string {
-  const commands = commandsThatRun(thenCommands(input as ThenInput))
+export function thenClassifierInput(base: string, commandList: readonly string[]): string {
+  const commands = commandsThatRun(commandList)
   if (commands.length === 0) return base
   return `${base}\n\nthen, in order:\n${commands.map(command => `$ ${command}`).join('\n')}`
 }
