@@ -160,13 +160,14 @@ describe('pipeline fusion', () => {
     ])
   })
 
-  test('a limit past Read’s ceiling is clamped and says so', () => {
+  // Read has no line ceiling: a range over its token cap comes back as its
+  // first page, with the offset of the next one (overCapPage.ts).
+  test('a long range is suggested as asked', () => {
     const [call] = calls(`sed -n '1,5000p' ${FILE_A}`)
     expect(call).toEqual({
       tool: 'Read',
       file_path: `${REPO_ROOT}/${FILE_A}`,
-      limit: 2000,
-      clamped: true,
+      limit: 5000,
     })
   })
 })

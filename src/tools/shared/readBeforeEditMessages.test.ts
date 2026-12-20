@@ -262,6 +262,18 @@ describe('the whole-file refusal', () => {
     // It must not repeat the falsehood the gate messages were split up to fix.
     expect(m).not.toContain('has not been read yet')
   })
+
+  // A page that starts at line 1 is what a Read over the token cap returns,
+  // even with view='full': sending the model back to view='full' returns the
+  // same page. The rest of the file joins it (seenWholeFile), so the next line
+  // is the read that unblocks the write.
+  test('after a first page, the refusal names the line to read on from', () => {
+    const page = state({ content: 'one\ntwo\nthree', offset: 1, limit: 3 })
+    const m = wholeFileRequiredMessage('File', 'Writing to it', page)
+    expect(m).toContain('lines 1-3')
+    expect(m).toContain('offset=4')
+    expect(m).not.toContain("view='full'")
+  })
 })
 
 // ---------------------------------------------------------------------------
