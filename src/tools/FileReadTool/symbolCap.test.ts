@@ -172,6 +172,8 @@ describe('a symbol over the Read token cap', () => {
     expect(file.startLine).toBe(start)
     expect(estimate(file.content)).toBeLessThanOrEqual(CAP)
     expect(file.numLines).toBeLessThan(span)
+    expect(file.content).toBe(body.split('\n').slice(0, file.numLines).join('\n'))
+    expect(file.note).toContain(`Symbol 'big' is ~${estimate(body).toLocaleString('en-US')} tokens, over the`)
     expect(file.note).toContain(`Read with offset=${start + file.numLines} limit=`)
     expect(file.note).toContain('for the next page')
     // The read gate records the lines that were delivered, not the symbol's span.

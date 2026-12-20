@@ -42,6 +42,8 @@ export type OverCapRead = {
   totalLines: number
   /** No offset and no limit were asked: the note says "the file". */
   wholeFile: boolean
+  /** The symbol whose body this range is: the note names it. */
+  symbol?: string
 }
 
 export type Page = { content: string; numLines: number; note: string }
@@ -76,7 +78,7 @@ export async function pageOverCap(
     )
   }
   const last = read.startLine + numLines - 1
-  const asked = read.wholeFile ? 'The file' : 'The range asked for'
+  const asked = read.symbol !== undefined ? `Symbol '${read.symbol}'` : read.wholeFile ? 'The file' : 'The range asked for'
   // A limit as well as the offset: a Read with an offset and no limit meets
   // the byte cap again on a file past it.
   const next = Math.min(numLines, lines.length - numLines)
