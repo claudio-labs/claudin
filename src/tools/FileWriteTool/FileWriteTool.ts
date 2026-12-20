@@ -1,3 +1,8 @@
+/**
+ * `Write` — create a file, or replace one whole once the reads of it hold
+ * every line. `then` rides it as it rides Edit and Patch (editThen.ts), on by
+ * default; `CLAUDIN_WRITE_THEN=0` drops it (isWriteThenEnabled).
+ */
 import { dirname, sep } from 'path'
 import { z } from 'zod/v4'
 import { diagnosticTracker } from 'src/platform/diagnosticTracking.js'
@@ -45,6 +50,7 @@ import {
 } from 'src/shared/fs/fileRead.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
+import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { logError } from 'src/shared/log.js'
 import { expandPath } from 'src/shared/fs/path.js'
 import {
@@ -67,6 +73,15 @@ import {
   serveWholeFile,
 } from 'src/tools/shared/servedRegion.js'
 import { hunkSchema } from 'src/tools/FileEditTool/types.js'
+import {
+  foldThenPermission,
+  formatThen,
+  resolveThen,
+  runThen,
+  takeThenSkipNote,
+  thenClassifierInput,
+} from 'src/tools/shared/editThen/editThen.js'
+import { thenCommands, thenRunSchema, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
 import { FILE_WRITE_TOOL_NAME, getWriteToolDescription } from 'src/tools/FileWriteTool/prompt.js'
 import {
   getToolUseSummary,
@@ -78,6 +93,18 @@ import {
   userFacingName,
 } from 'src/tools/FileWriteTool/UI.js'
 
+export const WRITE_THEN_ENV = 'CLAUDIN_WRITE_THEN'
+
+/**
+ * `then` on Write, on unless `=0` — and off with every other `then` under
+ * CLAUDIN_EDIT_THEN=0. Read when the schema is built. A Write is followed by a
+ * check of its own in 22 main and 51 sub-agent calls of the 12-13..19 corpus,
+ * which Edit and Patch fold into the call they check (editThenShape.ts).
+ */
+export function isWriteThenEnabled(): boolean {
+  return !isEnvDefinedFalsy(process.env[WRITE_THEN_ENV])
+}
+
 const inputSchema = lazySchema(() =>
   z.strictObject({
     file_path: z
@@ -86,6 +113,7 @@ const inputSchema = lazySchema(() =>
         'The absolute path to the file to write (must be absolute, not relative)',
       ),
     content: z.string().describe('The content to write to the file'),
+    ...thenSchemaFields(isWriteThenEnabled()),
   }),
 )
 type InputSchema = ReturnType<typeof inputSchema>
@@ -108,6 +136,8 @@ const outputSchema = lazySchema(() =>
       .describe(
         'The original file content before the write (null for new files)',
       ),
+    then: z.array(thenRunSchema()).optional().describe('The `then` commands and what they printed'),
+    thenNote: z.string().optional().describe('Why the `then` commands did not run'),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
@@ -202,7 +232,7 @@ export const FileWriteTool = buildTool({
     return outputSchema()
   },
   toAutoClassifierInput(input) {
-    return `${input.file_path}: ${input.content}`
+    return thenClassifierInput(`${input.file_path}: ${input.content}`, thenCommands(input.then))
   },
   getPath(input): string {
     return input.file_path
@@ -217,12 +247,16 @@ export const FileWriteTool = buildTool({
   async preparePermissionMatcher({ file_path }) {
     return pattern => matchWildcardPattern(pattern, file_path)
   },
+  async resolveInput(input, context) {
+    return { ok: true, input: await resolveThen(input, context, FILE_WRITE_TOOL_NAME) }
+  },
   async checkPermissions(input, context): Promise<PermissionDecision> {
     const appState = context.getAppState()
-    return checkWritePermissionForTool(
-      FileWriteTool,
+    return foldThenPermission(
       input,
-      appState.toolPermissionContext,
+      thenCommands(input.then),
+      checkWritePermissionForTool(FileWriteTool, input, appState.toolPermissionContext),
+      context,
     )
   },
   renderToolUseRejectedMessage,
@@ -374,11 +408,13 @@ export const FileWriteTool = buildTool({
     return notesToAdvice(memoryWriteNotes(path, { content, isNew: !getFsImplementation().existsSync(path) }))
   },
   async call(
-    { file_path, content },
-    { readFileState, updateFileHistoryState, dynamicSkillDirTriggers, agentId },
+    input,
+    context,
     _,
     parentMessage,
   ) {
+    const { file_path, content } = input
+    const { readFileState, updateFileHistoryState, dynamicSkillDirTriggers, agentId } = context
     const fullFilePath = expandPath(file_path)
     const dir = dirname(fullFilePath)
 
@@ -512,6 +548,13 @@ export const FileWriteTool = buildTool({
     // Arm for tail-wait + re-engage at turn end (see FileEditTool for rationale).
     armFileForLateDiagnostics(fullFilePath, agentId)
 
+    // CLAUDIN_WRITE_THEN (editThen.ts): the check rides this call.
+    const commands = thenCommands(input.then)
+    const chained = commands.length > 0 ? await runThen(commands, context) : undefined
+    const thenNote = takeThenSkipNote(context)
+    const checked = { ...(chained && { then: chained.runs }), ...(thenNote && { thenNote }) }
+    const newMessages = [...diagnosticMessages, ...(chained?.messages ?? [])]
+
     if (oldContent) {
       const patch = getPatchForDisplay({
         filePath: file_path,
@@ -531,15 +574,14 @@ export const FileWriteTool = buildTool({
         content,
         structuredPatch: patch,
         originalFile: oldContent,
+        ...checked,
       }
       // Track lines added and removed for file updates, right before yielding result
       countLinesChanged(patch)
 
       return {
         data,
-        ...(diagnosticMessages.length > 0 && {
-          newMessages: diagnosticMessages,
-        }),
+        ...(newMessages.length > 0 && { newMessages }),
       }
     }
 
@@ -549,6 +591,7 @@ export const FileWriteTool = buildTool({
       content,
       structuredPatch: [],
       originalFile: null,
+      ...checked,
     }
 
     // For creation of new files, count all lines as additions, right before yielding the result
@@ -556,24 +599,23 @@ export const FileWriteTool = buildTool({
 
     return {
       data,
-      ...(diagnosticMessages.length > 0 && {
-        newMessages: diagnosticMessages,
-      }),
+      ...(newMessages.length > 0 && { newMessages }),
     }
   },
-  mapToolResultToToolResultBlockParam({ filePath, type }, toolUseID) {
+  mapToolResultToToolResultBlockParam({ filePath, type, then, thenNote }, toolUseID) {
+    const tail = formatThen(then, thenNote)
     switch (type) {
       case 'create':
         return {
           tool_use_id: toolUseID,
           type: 'tool_result',
-          content: `File created successfully at: ${filePath}`,
+          content: `File created successfully at: ${filePath}${tail}`,
         }
       case 'update':
         return {
           tool_use_id: toolUseID,
           type: 'tool_result',
-          content: `The file ${filePath} has been updated successfully.`,
+          content: `The file ${filePath} has been updated successfully.${tail}`,
         }
     }
   },

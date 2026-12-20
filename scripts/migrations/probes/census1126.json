@@ -196,8 +196,8 @@
     {
       "name": "Read: a saved result gets the preview",
       "source": "src/tools/FileReadTool/readDispatch.ts",
-      "find": "    textPreviewApplies(content.length, totalLines) &&\n    !(content.length <= DEFAULT_MAX_RESULT_SIZE_CHARS && isSavedResultPath(fullFilePath))\n",
-      "replace": "    textPreviewApplies(content.length, totalLines)\n"
+      "find": "    textPreviewApplies(content.length, totalLines, fitsWholeChars()) &&\n    !(content.length <= DEFAULT_MAX_RESULT_SIZE_CHARS && isSavedResultPath(fullFilePath))\n",
+      "replace": "    textPreviewApplies(content.length, totalLines, fitsWholeChars())\n"
     },
     {
       "name": "Read: a paged result past 50k is read whole",

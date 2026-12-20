@@ -1,7 +1,7 @@
 import { z } from 'zod/v4'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js'
-import { thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
+import { thenRunSchema, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
 
 // The input schema with optional replace_all
 const inputSchema = lazySchema(() =>
@@ -43,16 +43,6 @@ export const hunkSchema = lazySchema(() =>
     newStart: z.number(),
     newLines: z.number(),
     lines: z.array(z.string()),
-  }),
-)
-
-const thenRunSchema = lazySchema(() =>
-  z.object({
-    command: z.string(),
-    ran: z.boolean(),
-    exitCode: z.number().nullable(),
-    output: z.string(),
-    overLimit: z.boolean().optional(),
   }),
 )
 

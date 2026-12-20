@@ -36,8 +36,8 @@
     {
       "name": "a serial call runs without its response",
       "source": "src/agent/tools/toolOrchestration.ts",
-      "find": "        { ...currentContext, responseToolUses },\n",
-      "replace": "        currentContext,\n"
+      "find": "        { ...currentContext, responseToolUses, ...(responseFailure !== null && { responseFailure }) },\n",
+      "replace": "        { ...currentContext, ...(responseFailure !== null && { responseFailure }) },\n"
     },
     {
       "name": "a concurrent call runs without its response",

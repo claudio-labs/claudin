@@ -275,11 +275,13 @@ describe('autoOutlineThresholdChars', () => {
     expect(autoOutlineThresholdChars(undefined)).toBe(10_000)
   })
 
-  test('0.75% of the free tokens, in chars, between 10k and 20k', () => {
+  test('1% of the free tokens, in chars, never under 10k', () => {
     expect(autoOutlineThresholdChars(100_000)).toBe(10_000)
-    expect(autoOutlineThresholdChars(500_000)).toBe(15_000)
-    expect(autoOutlineThresholdChars(900_000)).toBe(20_000)
+    expect(autoOutlineThresholdChars(500_000)).toBe(20_000)
+    expect(autoOutlineThresholdChars(900_000)).toBe(36_000)
     expect(autoOutlineThresholdChars(0)).toBe(10_000)
+    // No ceiling of its own: the token cap, checked first, bounds a body.
+    expect(autoOutlineThresholdChars(4_000_000)).toBe(160_000)
   })
 
   test('CLAUDIN_AUTO_OUTLINE_DYNAMIC=0 keeps the floor', () => {
@@ -292,9 +294,10 @@ describe('autoOutlineThresholdChars', () => {
     }
   })
 
-  test('the line trigger goes with it: 250 lines at 10k, 500 at 20k', () => {
+  test('the line trigger goes with it: 250 lines at 10k, 500 at 20k, 900 at 36k', () => {
     expect(autoOutlineThresholdLines(10_000)).toBe(250)
     expect(autoOutlineThresholdLines(15_000)).toBe(375)
     expect(autoOutlineThresholdLines(20_000)).toBe(500)
+    expect(autoOutlineThresholdLines(36_000)).toBe(900)
   })
 })

@@ -110,7 +110,7 @@ describe('isFailedResult', () => {
     expect(isFailedResult(c, result(c.id, { data: { hiddenExit: { code: 1, answer: false } } }))).toBe(false)
   })
 
-  test('a Patch or Edit whose `then` check failed is a failure; a skipped one after it is not the cause', () => {
+  test('a call whose `then` check failed is a failure; a skipped one after it is not the cause', () => {
     const red = { then: [{ command: 'bun test', ran: true, exitCode: 1, output: '' }] }
     const interrupted = { then: [{ command: 'bun test', ran: true, exitCode: null, output: '' }] }
     const green = {
@@ -119,16 +119,18 @@ describe('isFailedResult', () => {
         { command: 'tsc', ran: false, exitCode: null, output: '' },
       ],
     }
-    for (const name of ['Patch', 'Edit']) {
+    // Read from the result, whichever tool carried it: a list of the tools
+    // that take `then` is what missed Refactor.
+    for (const name of ['Patch', 'Edit', 'Write', 'Refactor', 'WaitFor']) {
       const c = call(name)
       expect(isFailedResult(c, result(c.id, { data: red }))).toBe(true)
       expect(isFailedResult(c, result(c.id, { data: interrupted }))).toBe(true)
       expect(isFailedResult(c, result(c.id, { data: green }))).toBe(false)
       expect(isFailedResult(c, result(c.id, { data: { files: [] } }))).toBe(false)
     }
-    // Another tool's `then` field means nothing.
-    const other = call('Write')
-    expect(isFailedResult(other, result(other.id, { data: red }))).toBe(false)
+    // A read-only call breaks nothing, whatever its `then` did.
+    const read = call('WaitFor', true)
+    expect(isFailedResult(read, result(read.id, { data: red }))).toBe(false)
   })
 
   test('a user message with string content is not a result', () => {

@@ -9,14 +9,17 @@ import {
   resolveThen,
   runThen,
   takeThenSkipNote,
+  THEN_HOOKS_ENV,
   thenClassifierInput,
   thenSkipReason,
 } from 'src/tools/shared/editThen/editThen.js'
 import {
   EDIT_THEN_ENV,
   MAX_THEN_COMMANDS,
+  THEN_COMMIT_ENV,
   thenCommands,
   thenFailed,
+  thenLabel,
   thenSchemaFields,
 } from 'src/tools/shared/editThen/editThenShape.js'
 
@@ -70,21 +73,24 @@ function deps(
   return {
     ran,
     permissionFor: async command => verdicts[command] ?? allow(command),
-    hooksConfigured: () => opts.hooks === true,
+    hookFor: () => opts.hooks === true,
     runCommand: async command => {
       ran.push(command)
       const exitCode = opts.exits && command in opts.exits ? opts.exits[command]! : 0
       return { exitCode, output: `out of ${command}` }
     },
+    judgeRewrite: async () => ({ behavior: 'allow', updatedInput: {} }),
+    // The engine on a command judged as a Bash call of its own (unjudgedReason).
+    judgeCommand: async command => (verdicts[command] ?? allow(command)) as PermissionDecision,
   }
 }
 
 describe('thenCommands', () => {
   test('trims, and reads null, [] and blank entries as none', () => {
-    expect(thenCommands({ then: ['  bun test ', '', '   ', 'tsc'] })).toEqual(['bun test', 'tsc'])
-    expect(thenCommands({ then: null })).toEqual([])
-    expect(thenCommands({ then: [] })).toEqual([])
-    expect(thenCommands({})).toEqual([])
+    expect(thenCommands(['  bun test ', '', '   ', 'tsc'])).toEqual(['bun test', 'tsc'])
+    expect(thenCommands(null)).toEqual([])
+    expect(thenCommands([])).toEqual([])
+    expect(thenCommands(undefined)).toEqual([])
   })
 })
 
@@ -92,6 +98,27 @@ describe('thenSchemaFields', () => {
   test('off (=0): no field, so the schema is what it was', () => {
     process.env[EDIT_THEN_ENV] = '0'
     expect(Object.keys(thenSchemaFields())).toEqual([])
+  })
+
+  test("a tool's own switch, off: no field either", () => {
+    delete process.env[EDIT_THEN_ENV]
+    expect(Object.keys(thenSchemaFields(false))).toEqual([])
+    expect(Object.keys(thenSchemaFields(true))).toEqual(['then'])
+  })
+
+  test('the field names the commit the user asked for, behind the check; =0 says what it said before', () => {
+    delete process.env[EDIT_THEN_ENV]
+    const describe = () => (thenSchemaFields().then as unknown as { description: string }).description
+    expect(describe()).toContain('then the commit when the user asked for one')
+    expect(describe()).toContain('so the commit only follows a passing check')
+    process.env[THEN_COMMIT_ENV] = '0'
+    try {
+      expect(describe()).toBe(
+        'Up to 3 shell commands to run once the edit has applied — the test, typecheck or build that checks it. They run in order and stop at the first that fails, and their output comes back in this result, so the check needs no call of its own. Nothing runs if the edit fails.',
+      )
+    } finally {
+      delete process.env[THEN_COMMIT_ENV]
+    }
   })
 
   test('unset, the default: a nullable list of any length', () => {
@@ -107,22 +134,64 @@ describe('thenSchemaFields', () => {
 })
 
 describe('thenFailed', () => {
-  test('a command that ran and did not exit 0 is a failed check', () => {
+  test('a command that ran and did not exit 0, or that a hook blocked, is a failed check', () => {
     expect(thenFailed({ then: [{ command: 'x', ran: true, exitCode: 2, output: '' }] })).toBe(true)
     expect(thenFailed({ then: [{ command: 'x', ran: true, exitCode: null, output: '' }] })).toBe(true)
     expect(thenFailed({ then: [{ command: 'x', ran: true, exitCode: 0, output: '' }] })).toBe(false)
     expect(thenFailed({ then: [{ command: 'x', ran: false, exitCode: null, output: '' }] })).toBe(false)
+    expect(thenFailed({ then: [{ command: 'x', ran: false, exitCode: null, output: '', blocked: true }] })).toBe(true)
     expect(thenFailed({ files: [] })).toBe(false)
     expect(thenFailed(null)).toBe(false)
   })
 })
 
+describe('thenLabel', () => {
+  test('names the commands in order, or nothing', () => {
+    expect(thenLabel(['bun test', 'tsc'])).toBe(' · then bun test → tsc')
+    expect(thenLabel([])).toBe('')
+    expect(thenLabel(null)).toBe('')
+    expect(thenLabel(undefined)).toBe('')
+  })
+
+  // Each tool-use line is React-Compiler output or JSX the suites do not
+  // render; the label is computed here, and each line is pinned to it.
+  test('is what every tool-use line that names `then` uses', async () => {
+    const { readFileSync } = await import('fs')
+    const sites: Record<string, string> = {
+      'src/tools/FileEditTool/UI.tsx': '{thenLabel(then)}',
+      'src/tools/FileWriteTool/UI.tsx': '{thenLabel(input.then)}',
+      'src/tools/ApplyPatchTool/UI.tsx': 'const then = thenLabel(input.then)',
+      'src/tools/RefactorTool/RefactorTool.ts': 'const then = thenLabel(input.then)',
+    }
+    for (const [path, line] of Object.entries(sites)) {
+      const src = readFileSync(path, 'utf8')
+      expect(src).toContain(line)
+      expect(src).not.toContain("` · then ${")
+    }
+  })
+})
+
 describe('thenSkipReason — where the commands may run', () => {
-  test('any hook drops them, in every mode', async () => {
+  test('a PostToolUse hook on the call they ride drops them, in every mode: it would run after them', async () => {
     for (const mode of ['bypassPermissions', 'auto', 'default'] as const) {
-      expect(await thenSkipReason(['bun test'], contextIn(mode), deps({}, { hooks: true }))).toContain(
-        'hook',
+      expect(await thenSkipReason(['bun test'], contextIn(mode), deps({}, { hooks: true }), 'Edit')).toBe(
+        'a PostToolUse hook runs after this Edit call, and the commands would run before it',
       )
+    }
+  })
+
+  test('a hook does not drop them when no call of theirs runs after the commands', async () => {
+    expect(await thenSkipReason(['bun test'], contextIn('default'), deps({}, { hooks: true }))).toBeNull()
+  })
+
+  test(`${THEN_HOOKS_ENV}=0: any hook drops them, as before`, async () => {
+    process.env[THEN_HOOKS_ENV] = '0'
+    try {
+      expect(await thenSkipReason(['bun test'], contextIn('auto'), deps({}, { hooks: true }))).toBe(
+        'a PreToolUse or PostToolUse hook is configured, and it would not see them',
+      )
+    } finally {
+      delete process.env[THEN_HOOKS_ENV]
     }
   })
 
@@ -168,41 +237,51 @@ describe('thenSkipReason — where the commands may run', () => {
 describe('resolveThen', () => {
   test('an input without then passes through untouched', async () => {
     const input = { patchText: 'p' }
-    expect(await resolveThen(input, contextIn('default'), deps())).toBe(input)
+    expect(await resolveThen(input, contextIn('default'), 'Patch', deps())).toBe(input)
   })
 
   test('placeholders are dropped, not refused', async () => {
     for (const then of [null, [], ['']]) {
-      const out = await resolveThen({ patchText: 'p', then }, contextIn('default'), deps())
+      const out = await resolveThen({ patchText: 'p', then }, contextIn('default'), 'Patch', deps())
       expect<object>(out).toEqual({ patchText: 'p' })
     }
   })
 
   test('commands that may run come back trimmed, with no note', async () => {
     const context = contextIn('bypassPermissions')
-    const out = await resolveThen({ patchText: 'p', then: [' bun test '] }, context, deps({ 'bun test': ask }))
+    const out = await resolveThen({ patchText: 'p', then: [' bun test '] }, context, 'Patch', deps({ 'bun test': ask }))
     expect(out).toEqual({ patchText: 'p', then: ['bun test'] })
     expect(takeThenSkipNote(context)).toBeUndefined()
   })
 
   test('commands that may not run are dropped, and call() gets the reason once', async () => {
     const context = contextIn('default')
-    const out = await resolveThen({ patchText: 'p', then: ['bun test'] }, context, deps({ 'bun test': ask }))
+    const out = await resolveThen({ patchText: 'p', then: ['bun test'] }, context, 'Patch', deps({ 'bun test': ask }))
     expect<object>(out).toEqual({ patchText: 'p' })
     expect(takeThenSkipNote(context)).toBe('`bun test` would need a permission prompt')
     expect(takeThenSkipNote(context)).toBeUndefined()
   })
 
+  test("the tool's own name is what a PostToolUse hook is matched against", async () => {
+    const context = contextIn('default')
+    const seen: Array<string | undefined> = []
+    const d = { ...deps(), hookFor: (_event: string, tool: string | undefined) => (seen.push(tool), tool === 'Patch') }
+    expect<object>(await resolveThen({ patchText: 'p', then: ['bun test'] }, context, 'Patch', d)).toEqual({ patchText: 'p' })
+    expect(seen).toEqual(['Patch'])
+    expect(takeThenSkipNote(context)).toContain('this Patch call')
+  })
+
   test('the next resolve clears a note a refused call left behind', async () => {
     const context = contextIn('default')
-    await resolveThen({ patchText: 'p', then: ['bun test'] }, context, deps({ 'bun test': ask }))
-    await resolveThen({ patchText: 'q' }, context, deps())
+    await resolveThen({ patchText: 'p', then: ['bun test'] }, context, 'Patch', deps({ 'bun test': ask }))
+    await resolveThen({ patchText: 'q' }, context, 'Patch', deps())
     expect(takeThenSkipNote(context)).toBeUndefined()
   })
 })
 
 describe('foldThenPermission', () => {
   const input = { patchText: 'p', then: ['bun test', 'tsc'] }
+  const commands = input.then
   const editAllow: PermissionDecision = { behavior: 'allow', updatedInput: { files: 'placeholder' } }
   const editAsk: PermissionDecision = { behavior: 'ask', message: 'edit outside the project' }
   const editDeny: PermissionDecision = {
@@ -213,33 +292,33 @@ describe('foldThenPermission', () => {
   const context = contextIn('auto')
 
   test('without commands, the edit decides alone', async () => {
-    expect(await foldThenPermission({ patchText: 'p' }, editAsk, context, deps())).toBe(editAsk)
+    expect(await foldThenPermission({ patchText: 'p' }, [], editAsk, context, deps())).toBe(editAsk)
   })
 
   test('the edit denied stays denied', async () => {
-    expect(await foldThenPermission(input, editDeny, context, deps())).toBe(editDeny)
+    expect(await foldThenPermission(input, commands, editDeny, context, deps())).toBe(editDeny)
   })
 
   test('a denied command denies the call', async () => {
-    const out = await foldThenPermission(input, editAllow, context, deps({ tsc: deny }))
+    const out = await foldThenPermission(input, commands, editAllow, context, deps({ tsc: deny }))
     expect(out.behavior).toBe('deny')
     expect(out.behavior === 'deny' ? out.message : undefined).toBe('denied by rule')
   })
 
   test("the edit's own ask keeps its message and carries the edit's input", async () => {
-    const out = await foldThenPermission(input, editAsk, context, deps())
+    const out = await foldThenPermission(input, commands, editAsk, context, deps())
     expect(out).toEqual({ ...editAsk, updatedInput: input })
   })
 
   test("a command that asks makes the call ask — with the edit's input, never Bash's", async () => {
-    const out = await foldThenPermission(input, editAllow, context, deps({ tsc: ask }))
+    const out = await foldThenPermission(input, commands, editAllow, context, deps({ tsc: ask }))
     expect(out.behavior).toBe('ask')
     expect(out.behavior === 'ask' ? out.message : undefined).toBe('Bash needs approval')
     expect(out.behavior !== 'deny' && out.updatedInput).toBe(input)
   })
 
   test("all allowed: allow, echoing the edit's input over Bash's { command }", async () => {
-    const out = await foldThenPermission(input, editAllow, context, deps())
+    const out = await foldThenPermission(input, commands, editAllow, context, deps())
     expect(out.behavior).toBe('allow')
     expect(out.behavior === 'allow' && out.updatedInput).toBe(input)
   })
@@ -247,28 +326,29 @@ describe('foldThenPermission', () => {
 
 describe('thenClassifierInput', () => {
   test('the classifier judges the edit and every command', () => {
-    expect(thenClassifierInput('a.ts: x', { then: ['bun test', 'tsc'] })).toBe(
+    expect(thenClassifierInput('a.ts: x', ['bun test', 'tsc'])).toBe(
       'a.ts: x\n\nthen, in order:\n$ bun test\n$ tsc',
     )
-    expect(thenClassifierInput('a.ts: x', {})).toBe('a.ts: x')
+    expect(thenClassifierInput('a.ts: x', [])).toBe('a.ts: x')
   })
 })
 
 describe('runThen', () => {
   test('runs in order', async () => {
     const d = deps()
-    const runs = await runThen(['a', 'b'], contextIn('auto'), d)
+    const { runs, messages } = await runThen(['a', 'b'], contextIn('auto'), d)
     expect(d.ran).toEqual(['a', 'b'])
     expect(runs.map(r => [r.command, r.ran, r.exitCode])).toEqual([
       ['a', true, 0],
       ['b', true, 0],
     ])
+    expect(messages).toEqual([])
   })
 
   test('stops at the first that fails, or that has no exit status', async () => {
     for (const exit of [1, null]) {
       const d = deps({}, { exits: { a: exit } })
-      const runs = await runThen(['a', 'b', 'c'], contextIn('auto'), d)
+      const { runs } = await runThen(['a', 'b', 'c'], contextIn('auto'), d)
       expect(d.ran).toEqual(['a'])
       expect(runs.map(r => r.ran)).toEqual([true, false, false])
     }
@@ -286,7 +366,7 @@ describe(`past ${MAX_THEN_COMMANDS} commands`, () => {
 
   test('the first ones run, and the rest come back not run, over the limit', async () => {
     const d = deps()
-    const runs = await runThen(five, contextIn('auto'), d)
+    const { runs } = await runThen(five, contextIn('auto'), d)
     expect(d.ran).toEqual(['a', 'b', 'c'])
     expect(runs.map(r => [r.command, r.ran, r.overLimit === true])).toEqual([
       ['a', true, false],
@@ -299,7 +379,7 @@ describe(`past ${MAX_THEN_COMMANDS} commands`, () => {
 
   test('after a failure the ones within the limit are skipped, and the rest are still over it', async () => {
     const d = deps({}, { exits: { a: 1 } })
-    const runs = await runThen(['a', 'b', 'c', 'd'], contextIn('auto'), d)
+    const { runs } = await runThen(['a', 'b', 'c', 'd'], contextIn('auto'), d)
     expect(d.ran).toEqual(['a'])
     expect(runs.map(r => [r.ran, r.overLimit === true])).toEqual([
       [true, false],
@@ -311,7 +391,7 @@ describe(`past ${MAX_THEN_COMMANDS} commands`, () => {
 
   test('a command past the limit is never judged: its denial does not drop the others', async () => {
     const context = contextIn('auto')
-    expect(await resolveThen({ patchText: 'p', then: five }, context, deps({ e: deny }))).toEqual({
+    expect(await resolveThen({ patchText: 'p', then: five }, context, 'Patch', deps({ e: deny }))).toEqual({
       patchText: 'p',
       then: five,
     })
@@ -319,12 +399,12 @@ describe(`past ${MAX_THEN_COMMANDS} commands`, () => {
   })
 
   test('nor folded into the permission', async () => {
-    const out = await foldThenPermission({ patchText: 'p', then: five }, editAllow, contextIn('auto'), deps({ d: ask, e: deny }))
+    const out = await foldThenPermission({ patchText: 'p', then: five }, five, editAllow, contextIn('auto'), deps({ d: ask, e: deny }))
     expect(out.behavior).toBe('allow')
   })
 
   test('nor shown to the classifier', () => {
-    expect(thenClassifierInput('a.ts: x', { then: five })).toBe('a.ts: x\n\nthen, in order:\n$ a\n$ b\n$ c')
+    expect(thenClassifierInput('a.ts: x', five)).toBe('a.ts: x\n\nthen, in order:\n$ a\n$ b\n$ c')
   })
 
   test('the result names each one and why it did not run', () => {
@@ -354,6 +434,19 @@ describe('formatThen', () => {
   test('a green run with no output says so', () => {
     expect(formatThen([{ command: 'tsc', ran: true, exitCode: 0, output: '' }], undefined)).toBe(
       '\n\n$ tsc\n(no output)',
+    )
+  })
+
+  test('a command a hook rewrote shows what ran, and one it blocked says why', () => {
+    const text = formatThen(
+      [
+        { command: 'git status', ran: true, exitCode: 0, output: 'clean', rewrittenTo: 'rtk git status' },
+        { command: 'bun test', ran: false, exitCode: null, output: '', blocked: true, notRun: 'a PreToolUse hook denied it (no)' },
+      ],
+      undefined,
+    )
+    expect(text).toBe(
+      '\n\n$ rtk git status  (a PreToolUse hook rewrote `git status`)\nclean\n\nNot run, a PreToolUse hook denied it (no): $ bun test',
     )
   })
 

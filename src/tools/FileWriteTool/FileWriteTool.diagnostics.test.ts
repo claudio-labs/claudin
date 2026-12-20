@@ -118,9 +118,10 @@ describe('FileWriteTool — per-edit diagnostic injection wiring contract', () =
     // Helper invoked once before the create/update branches.
     expect(src).toContain('await buildPostEditDiagnosticsMessages(fullFilePath)')
     expect(src).toContain('armFileForLateDiagnostics(fullFilePath, agentId)')
-    // newMessages spread present in both return statements.
+    // The diagnostics join the call's messages once, and both returns spread them.
+    expect(src).toContain('const newMessages = [...diagnosticMessages, ')
     const newMessagesSpreads = (
-      src.match(/newMessages: diagnosticMessages/g) || []
+      src.match(/\.\.\.\(newMessages\.length > 0 && \{ newMessages \}\)/g) || []
     ).length
     expect(newMessagesSpreads).toBeGreaterThanOrEqual(2)
   })

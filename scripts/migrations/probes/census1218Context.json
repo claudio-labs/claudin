@@ -29,14 +29,14 @@
     },
     {
       "name": "the auto-outline trigger stays at 10k",
-      "find": "  return Math.min(READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS, Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, scaled))",
+      "find": "  return Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN))",
       "replace": "  return READ_AUTO_OUTLINE_THRESHOLD_CHARS",
       "source": "src/tools/FileReadTool/outlineView.ts"
     },
     {
       "name": "Read does not count the free window",
-      "find": "    const thresholdChars = autoOutlineThresholdChars(freeContextTokens(context))",
-      "replace": "    const thresholdChars = autoOutlineThresholdChars(undefined)",
+      "find": "    (wholeBodyChars ??= autoOutlineThresholdChars(freeContextTokens(context)))",
+      "replace": "    (wholeBodyChars ??= autoOutlineThresholdChars(undefined))",
       "source": "src/tools/FileReadTool/readDispatch.ts"
     }
   ]

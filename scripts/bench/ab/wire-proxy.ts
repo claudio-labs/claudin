@@ -96,7 +96,10 @@ export type BodyTransform = { name: string; apply(body: Json, label: string): Js
 
 export type WireProxyOptions = { port?: number; transform?: BodyTransform }
 
-export type ReplayResult = { status: number; record: ProxyRecord; thinkingText: string }
+/** A tool call the response made, its input whole. */
+export type ToolUse = { name: string; input: Json }
+
+export type ReplayResult = { status: number; record: ProxyRecord; thinkingText: string; toolUses: ToolUse[] }
 
 export type WireProxy = {
   port: number
@@ -163,8 +166,8 @@ function thinkingOf(usage: Json | null): number | null {
   return details && typeof details.thinking_tokens === 'number' ? details.thinking_tokens : null
 }
 
-/** Reads the message id, model, stop reason, usage, block order and thinking text out of an SSE stream or a JSON body. */
-class ResponseReader {
+/** Reads the message id, model, stop reason, usage, block order, thinking text and tool calls out of an SSE stream or a JSON body. */
+export class ResponseReader {
   private buffer = ''
   private readonly response: ProxyResponse = {
     id: null,
@@ -176,6 +179,8 @@ class ResponseReader {
     thinkingChars: 0,
   }
   private readonly chunks: Buffer[] = []
+  /** Tool calls by content block index; a stream sends each input as JSON in pieces. */
+  private readonly tools = new Map<number, { name: string; json: string; input: Json }>()
   thinkingText = ''
 
   constructor(private readonly sse: boolean) {}
@@ -202,9 +207,15 @@ class ResponseReader {
     }
     if (!isRecord(parsed)) return
     if (parsed.type === 'message_start' && isRecord(parsed.message)) this.message(parsed.message)
-    if (parsed.type === 'content_block_start' && isRecord(parsed.content_block)) this.block(parsed.content_block)
+    if (parsed.type === 'content_block_start' && isRecord(parsed.content_block)) {
+      this.block(parsed.content_block, typeof parsed.index === 'number' ? parsed.index : this.response.blocks.length)
+    }
     if (parsed.type === 'content_block_delta' && isRecord(parsed.delta) && parsed.delta.type === 'thinking_delta') {
       if (typeof parsed.delta.thinking === 'string') this.thinkingText += parsed.delta.thinking
+    }
+    if (parsed.type === 'content_block_delta' && isRecord(parsed.delta) && parsed.delta.type === 'input_json_delta') {
+      const tool = typeof parsed.index === 'number' ? this.tools.get(parsed.index) : undefined
+      if (tool && typeof parsed.delta.partial_json === 'string') tool.json += parsed.delta.partial_json
     }
     if (parsed.type === 'message_delta') {
       if (isRecord(parsed.delta) && typeof parsed.delta.stop_reason === 'string') this.response.stopReason = parsed.delta.stop_reason
@@ -219,13 +230,14 @@ class ResponseReader {
     if (isRecord(m.usage)) this.usage(m.usage)
   }
 
-  private block(b: Json): void {
+  private block(b: Json, index: number): void {
     const kind = String(b.type ?? '?')
     if (kind === 'thinking' && this.response.blocks.length > 0 && this.thinkingText && !this.thinkingText.endsWith('\n')) {
       this.thinkingText += '\n\n'
     }
     this.response.blocks.push(kind === 'tool_use' || kind === 'server_tool_use' ? `${kind}:${String(b.name ?? '?')}` : kind)
     if (kind === 'thinking' && typeof b.thinking === 'string') this.thinkingText += b.thinking
+    if (kind === 'tool_use') this.tools.set(index, { name: String(b.name ?? '?'), json: '', input: isRecord(b.input) ? b.input : {} })
   }
 
   private usage(u: Json): void {
@@ -241,7 +253,10 @@ class ResponseReader {
         const body = JSON.parse(Buffer.concat(this.chunks).toString('utf8'))
         if (isRecord(body) && body.type === 'message') {
           this.message(body)
-          for (const b of Array.isArray(body.content) ? body.content : []) if (isRecord(b)) this.block(b)
+          const content: unknown[] = Array.isArray(body.content) ? body.content : []
+          content.forEach((b, index) => {
+            if (isRecord(b)) this.block(b, index)
+          })
         }
       } catch {
         // not JSON: nothing to record beyond the status
@@ -251,6 +266,21 @@ class ResponseReader {
     this.response.thinkingTokens = thinkingOf(this.response.usage)
     this.response.thinkingChars = this.thinkingText.length
     return this.response
+  }
+
+  /** The tool calls in block order; an input whose streamed JSON does not parse comes back empty. */
+  toolUses(): ToolUse[] {
+    return [...this.tools.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([, tool]) => {
+        if (!tool.json) return { name: tool.name, input: tool.input }
+        try {
+          const input: unknown = JSON.parse(tool.json)
+          return { name: tool.name, input: isRecord(input) ? input : {} }
+        } catch {
+          return { name: tool.name, input: {} }
+        }
+      })
   }
 }
 
@@ -402,7 +432,7 @@ export function startWireProxy(logDir: string, options: WireProxyOptions = {}): 
             }
             appendFileSync(join(dir, 'log.jsonl'), `${JSON.stringify(record)}\n`)
             if (status >= 400) reject(new Error(`wire-proxy: replay got ${status}: ${Buffer.concat(errorBody).toString('utf8').slice(0, 300)}`))
-            else resolve({ status, record, thinkingText: reader.thinkingText })
+            else resolve({ status, record, thinkingText: reader.thinkingText, toolUses: reader.toolUses() })
           })
           up.on('error', reject)
         },

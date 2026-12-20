@@ -237,6 +237,23 @@ export function hasHookForEvent(
 }
 
 /**
+ * Whether a `hookEvent` hook's matcher takes a call of `toolName` — the test
+ * getMatchingHooks filters by, with the `if` conditions left out: it can say
+ * yes for a hook that will not fire, never no for one that will.
+ */
+export function hasHookMatchingTool(
+  hookEvent: HookEvent,
+  toolName: string,
+  appState: AppState | undefined,
+  sessionId: string,
+): boolean {
+  if (!hasHookForEvent(hookEvent, appState, sessionId)) return false
+  return getHooksConfig(appState, sessionId, hookEvent).some(
+    matcher => !matcher.matcher || matchesPattern(toolName, matcher.matcher),
+  )
+}
+
+/**
  * Get hook commands that match the given query
  * @param appState The current app state (optional for backwards compatibility)
  * @param sessionId The current session ID (main session or agent ID)

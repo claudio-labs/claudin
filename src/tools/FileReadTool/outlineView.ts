@@ -67,27 +67,30 @@ export const READ_AUTO_OUTLINE_THRESHOLD_CHARS = 10_000
 export const READ_AUTO_OUTLINE_THRESHOLD_LINES = 250
 export const READ_AUTO_OUTLINE_MIN_SYMBOLS = 3
 
-/** The most the pivot's char trigger rises to with the window mostly free. */
-const READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS = 20_000
-
-/** The share of the free window one body may take before it pivots (0.75%, in chars at 4 a token). */
-const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.0075 * 4
+/** The share of the free window one body may take before it pivots (1%, in chars at 4 a token). */
+const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.01 * 4
 
 /** Chars per line behind the line trigger: 10,000 / 250. */
 const CHARS_PER_TRIGGER_LINE = READ_AUTO_OUTLINE_THRESHOLD_CHARS / READ_AUTO_OUTLINE_THRESHOLD_LINES
 
 /**
- * The pivot's char trigger for one Read: READ_AUTO_OUTLINE_THRESHOLD_CHARS,
- * raised with the free context window up to
- * READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS — 0.75% of the free tokens, at 4
- * chars a token.
+ * How big a body may be and still come back whole, for one Read: 1% of the
+ * free tokens, at 4 chars a token, never under READ_AUTO_OUTLINE_THRESHOLD_CHARS.
+ * No ceiling of its own: the token cap is checked first, and a body over it is
+ * paged or outlined whatever this says. Every place that asks "does the body
+ * fit?" reads it: the file pivot, the symbol pivot (through its line count),
+ * the plain-text preview and the refusal of a structure request a file cannot
+ * answer.
  *
  * In the 12-13..18 census 63 (Linux) and 46 (Mac) auto outlines drew 66 | 53
  * more Reads, and 25 | 25 of them ended up loading most of the file; the
  * window was ~90% free when they fired (p50 865k–975k tokens on 1M models).
  * The slice-walk the 10k floor guards against did not show for whole bodies
- * of 10–30k: 0 of 121 were followed by a ranged re-read. A 200k window, or a
- * full one, keeps today's 10k.
+ * of 10–30k: 0 of 121 were followed by a ranged re-read. The 12-19 rule
+ * (0.75%, up to 20k) caught 70 of the 103 round trips the limits caused over
+ * 12-13..19; 1% with no 20k ceiling catches 91, for 209k more tokens a week,
+ * 62% of which the model loaded anyway. A 200k window, or a full one, keeps
+ * the 10k floor.
  *
  * `CLAUDIN_AUTO_OUTLINE_DYNAMIC=0` keeps the 10k floor everywhere. Undefined
  * `freeTokens` (no count available) does too.
@@ -96,11 +99,10 @@ export function autoOutlineThresholdChars(freeTokens: number | undefined): numbe
   if (freeTokens === undefined || isEnvDefinedFalsy(process.env.CLAUDIN_AUTO_OUTLINE_DYNAMIC)) {
     return READ_AUTO_OUTLINE_THRESHOLD_CHARS
   }
-  const scaled = Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN)
-  return Math.min(READ_AUTO_OUTLINE_MAX_THRESHOLD_CHARS, Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, scaled))
+  return Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN))
 }
 
-/** The line trigger that goes with a char trigger: 250 lines at 10k, 500 at 20k. */
+/** The line trigger that goes with a char trigger: 250 lines at 10k, 1,000 at 40k. */
 export function autoOutlineThresholdLines(thresholdChars: number): number {
   return Math.round(thresholdChars / CHARS_PER_TRIGGER_LINE)
 }
@@ -189,19 +191,20 @@ export function outlineIsWorthThePivot(
  * them a 780-line test file. The caller asked for a skeleton and could not
  * tell it had not got one.
  *
- * Below READ_AUTO_OUTLINE_THRESHOLD_CHARS the body IS the cheaper answer — an
- * error there would spend a round trip to deliver less than the file — so the
- * silent degrade stays for small files. `size` is bytes against a char
- * threshold; the two only diverge on non-ASCII, and never near enough to the
- * boundary to matter for a "is this file big" question.
+ * Below `thresholdChars` (autoOutlineThresholdChars) the body IS the cheaper
+ * answer — an error there would spend a round trip to deliver less than the
+ * file — so the silent degrade stays for files that fit. `size` is bytes
+ * against a char threshold; the two only diverge on non-ASCII, and never near
+ * enough to the boundary to matter for a "is this file big" question.
  */
 export async function refuseStructureOnLargeFile(
   resolvedFilePath: string,
   filePath: string,
   asked: string,
+  thresholdChars: number = READ_AUTO_OUTLINE_THRESHOLD_CHARS,
 ): Promise<void> {
   const stats = await getFsImplementation().stat(resolvedFilePath)
-  if (stats.size < READ_AUTO_OUTLINE_THRESHOLD_CHARS) return
+  if (stats.size < thresholdChars) return
   throw new Error(
     `No symbol table could be built for ${filePath}, so ${asked} cannot be ` +
       `answered. The file declares nothing at the top level — a file made of ` +
@@ -416,14 +419,16 @@ export function symbolsInside(
 
 /**
  * Whether a plain-text body is big enough, and long enough, for the preview
- * to beat it: below the char threshold the body is the cheaper answer, and a
- * file the head and tail would cover between them has nothing to omit.
+ * to beat it: below `thresholdChars` (autoOutlineThresholdChars) the body is
+ * the cheaper answer, and a file the head and tail would cover between them
+ * has nothing to omit.
  */
 export function textPreviewApplies(
   chars: number,
   totalLines: number,
+  thresholdChars: number = READ_AUTO_OUTLINE_THRESHOLD_CHARS,
 ): boolean {
-  if (chars < READ_AUTO_OUTLINE_THRESHOLD_CHARS) return false
+  if (chars < thresholdChars) return false
   return (
     totalLines > READ_TEXT_PREVIEW_HEAD_LINES + READ_TEXT_PREVIEW_TAIL_LINES
   )

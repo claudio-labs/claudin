@@ -162,7 +162,7 @@ describe('generateFileAttachment — the Read block a resumed process re-sends',
 
   test('so does the head of a file too large to read whole', async () => {
     // The other `type: 'file'` return: past the byte cap the full read throws
-    // and the pipeline sends the first MAX_LINES_TO_READ lines. The over-cap
+    // and the pipeline sends the first ATTACHED_FILE_MAX_LINES lines. The over-cap
     // preview would answer before it does, so the preview is off here.
     const p = join(dir, 'too-large.txt')
     writeFileSync(p, Array.from({ length: 100 }, (_, i) => `row ${i}`.padEnd(40, '.')).join('\n'))

@@ -1,8 +1,10 @@
 {
   "test": [
     "src/tools/shared/editThen/editThen.test.ts",
+    "src/tools/shared/editThen/editThen.hooks.test.ts",
     "src/agent/tools/toolOrchestration.test.ts",
-    "src/agent/tools/responseChain.test.ts"
+    "src/agent/tools/responseChain.test.ts",
+    "src/agent/tools/responseChain.then.test.ts"
   ],
   "source": "src/tools/shared/editThen/editThen.ts",
   "probes": [
@@ -15,8 +17,8 @@
     {
       "name": "edit-then: the schema field is there with the flag off",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "return (isEditThenEnabled() ? { then: thenSchema() } : {}) as {",
-      "replace": "return ({ then: thenSchema() }) as {"
+      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {",
+      "replace": "  return ({ then: thenSchema(description) }) as {"
     },
     {
       "name": "edit-then: off by default again",
@@ -33,18 +35,89 @@
     {
       "name": "edit-then: blank entries count as commands",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "return (input.then ?? []).map(command => command.trim()).filter(command => command.length > 0)",
-      "replace": "return (input.then ?? []).map(command => command.trim())"
+      "find": "return (list ?? []).map(command => command.trim()).filter(command => command.length > 0)",
+      "replace": "return (list ?? []).map(command => command.trim())"
     },
     {
       "name": "edit-then: a command skipped after a failure counts as the failure",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "run.ran === true && run.exitCode !== 0",
-      "replace": "run.exitCode !== 0"
+      "find": "  return (run.ran && run.exitCode !== 0) || run.blocked === true",
+      "replace": "  return run.exitCode !== 0 || run.blocked === true"
     },
     {
-      "name": "edit-then: a configured hook does not drop the commands",
-      "find": "  if (deps.hooksConfigured(context)) {\n    return 'a PreToolUse or PostToolUse hook is configured, and it would not see them'\n  }\n",
+      "name": "edit-then: a PostToolUse hook on the call's own tool does not drop the commands",
+      "find": "  } else if (ownTool !== undefined && deps.hookFor('PostToolUse', ownTool, context)) {",
+      "replace": "  } else if (false) {"
+    },
+    {
+      "name": "edit-then: with the hooks killswitch, a configured hook does not drop the commands",
+      "find": "    if (deps.hookFor('PreToolUse', undefined, context) || deps.hookFor('PostToolUse', undefined, context)) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "edit-then: resolveThen never names the call's own tool to the skip check",
+      "find": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps, toolName)",
+      "replace": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps)"
+    },
+    {
+      "name": "edit-then: no hook is dispatched for a chained command",
+      "find": "    isThenHooksEnabled() &&\n    (['PreToolUse', 'PostToolUse', 'PostToolUseFailure'] as const)",
+      "replace": "    false &&\n    (['PreToolUse', 'PostToolUse', 'PostToolUseFailure'] as const)"
+    },
+    {
+      "name": "edit-then: a command a hook blocked does not stop the ones after it",
+      "find": "    if (step.run.exitCode !== 0) failed = true\n",
+      "replace": "    if (step.run.ran && step.run.exitCode !== 0) failed = true\n"
+    },
+    {
+      "name": "edit-then: a hook that stops the turn does not stop the chain",
+      "find": "    if (step.stopsTurn) turnStopped = true\n",
+      "replace": ""
+    },
+    {
+      "name": "edit-then: hook messages are dropped",
+      "find": "    messages.push(...step.messages)\n",
+      "replace": ""
+    },
+    {
+      "name": "edit-then: the result hides the rewrite",
+      "find": "      run.rewrittenTo === undefined\n",
+      "replace": "      true\n"
+    },
+    {
+      "name": "then-hooks: a PreToolUse deny is ignored",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  if (verdict?.behavior === 'deny') return blocked(",
+      "replace": "  if (false) return blocked("
+    },
+    {
+      "name": "then-hooks: a PreToolUse ask runs the command",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  if (verdict?.behavior === 'ask') {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "then-hooks: a rewrite runs unjudged",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "    if (decision.behavior !== 'allow') {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "then-hooks: the rewrite is ignored and the original runs",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  const outcome = await execute(ran)",
+      "replace": "  const outcome = await execute(command)"
+    },
+    {
+      "name": "then-hooks: PostToolUse messages are dropped",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "    messages.push(result.message)\n",
+      "replace": ""
+    },
+    {
+      "name": "then-hooks: a PostToolUse stop does not stop the chain",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "      stopsTurn = true\n",
       "replace": ""
     },
     {
@@ -69,12 +142,12 @@
     },
     {
       "name": "edit-then: a stale skip note survives into the next call",
-      "find": "  skipNotes.delete(context.readFileState)\n  if (!('then' in input)) return input",
+      "find": "  notes.delete(noteKey(context))\n  if (!('then' in input)) return input",
       "replace": "  if (!('then' in input)) return input"
     },
     {
       "name": "edit-then: the note is not kept for call()",
-      "find": "  skipNotes.set(context.readFileState, reason)\n",
+      "find": "  notes.set(noteKey(context), reason)\n",
       "replace": ""
     },
     {
@@ -94,8 +167,8 @@
     },
     {
       "name": "fold: a command's ask carries no input of the edit's",
-      "find": "      ...('suggestions' in needsUser && needsUser.suggestions && { suggestions: needsUser.suggestions }),\n      updatedInput: input,",
-      "replace": "      ...('suggestions' in needsUser && needsUser.suggestions && { suggestions: needsUser.suggestions }),"
+      "find": "      ...(needsUser.decisionReason && { decisionReason: needsUser.decisionReason }),\n      updatedInput: input,",
+      "replace": "      ...(needsUser.decisionReason && { decisionReason: needsUser.decisionReason }),"
     },
     {
       "name": "fold: allow keeps the delegated placeholder input (the clobber bug)",
@@ -141,14 +214,14 @@
     {
       "name": "chain: a red then is not a failed check",
       "source": "src/agent/tools/responseChain.ts",
-      "find": "  if (EDITS_WITH_THEN.has(call.name)) return thenFailed(data)\n",
-      "replace": ""
+      "find": "  return thenFailed(data)\n}",
+      "replace": "  return false\n}"
     },
     {
       "name": "limit: the schema caps the list again, and a long one refuses the edit",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "  z.array(z.string()).nullish().describe(THEN_DESCRIPTION)",
-      "replace": "  z.array(z.string()).max(MAX_THEN_COMMANDS).nullish().describe(THEN_DESCRIPTION)"
+      "find": "  z.array(z.string()).nullish().describe(description)",
+      "replace": "  z.array(z.string()).max(MAX_THEN_COMMANDS).nullish().describe(description)"
     },
     {
       "name": "limit: every command runs",
@@ -162,8 +235,8 @@
     },
     {
       "name": "limit: a command past it is judged by the skip check",
-      "find": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps)",
-      "replace": "  const reason = await thenSkipReason(commands, context, deps)"
+      "find": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps, toolName)",
+      "replace": "  const reason = await thenSkipReason(commands, context, deps, toolName)"
     },
     {
       "name": "limit: the resolved input drops the commands past it",
@@ -172,18 +245,29 @@
     },
     {
       "name": "limit: a command past it is folded into the permission",
-      "find": "  const commands = commandsThatRun(thenCommands(input as ThenInput))\n  if (commands.length === 0 || editDecision.behavior === 'deny') return editDecision",
-      "replace": "  const commands = thenCommands(input as ThenInput)\n  if (commands.length === 0 || editDecision.behavior === 'deny') return editDecision"
+      "find": "  const commands = commandsThatRun(commandList)\n  if (commands.length === 0 || editDecision.behavior === 'deny') return editDecision",
+      "replace": "  const commands = commandList\n  if (commands.length === 0 || editDecision.behavior === 'deny') return editDecision"
     },
     {
       "name": "limit: a command past it is shown to the classifier",
-      "find": "  const commands = commandsThatRun(thenCommands(input as ThenInput))\n  if (commands.length === 0) return base",
-      "replace": "  const commands = thenCommands(input as ThenInput)\n  if (commands.length === 0) return base"
+      "find": "  const commands = commandsThatRun(commandList)\n  if (commands.length === 0) return base",
+      "replace": "  const commands = commandList\n  if (commands.length === 0) return base"
     },
     {
       "name": "limit: the result blames an earlier failure for a command past it",
       "find": "        run.overLimit\n",
       "replace": "        false\n"
+    },
+    {
+      "name": "edit-then: the outcome never says a hook stopped the turn",
+      "find": "  return { runs, messages, stopsTurn: turnStopped }",
+      "replace": "  return { runs, messages, stopsTurn: false }"
+    },
+    {
+      "name": "then-shape: a blocked run is no failure to runFailed",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return (run.ran && run.exitCode !== 0) || run.blocked === true",
+      "replace": "  return run.ran && run.exitCode !== 0"
     }
   ]
 }

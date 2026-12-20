@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { bashCommandOf, type ProxyRecord, readKindedRequests, requestKind } from './wire-proxy.ts'
+import { bashCommandOf, type ProxyRecord, readKindedRequests, requestKind, ResponseReader } from './wire-proxy.ts'
 
 // Synthetic bodies shaped like what each request builder puts on the wire; the
 // markers requestKind reads are cited beside it in wire-proxy.ts.
@@ -225,5 +225,50 @@ describe('bashCommandOf — the command of a judged Bash action', () => {
     expect(bashCommandOf('{"Read":{"file_path":"/w/src/a.ts"}}\n')).toBeNull()
     expect(bashCommandOf('Bashful {"x":1}\n')).toBeNull()
     expect(bashCommandOf('{"Bash":\n')).toBeNull()
+  })
+})
+
+describe('ResponseReader — the tool calls of a response', () => {
+  const sse = (events: Json[]): Buffer =>
+    Buffer.from(events.map(e => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`).join(''))
+
+  test('a streamed input arrives in pieces and comes back whole, in block order', () => {
+    const reader = new ResponseReader(true)
+    const stream = sse([
+      { type: 'message_start', message: { id: 'msg_1', model: 'm', usage: { input_tokens: 1 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+      { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 't1', name: 'Bash', input: {} } },
+      { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '{"command": "cat src/' } },
+      { type: 'content_block_start', index: 2, content_block: { type: 'tool_use', id: 't2', name: 'Read', input: {} } },
+      { type: 'content_block_delta', index: 2, delta: { type: 'input_json_delta', partial_json: '{"file_path": "/r/a.ts"}' } },
+      { type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json: '*.ts"}' } },
+      { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 9 } },
+    ])
+    // Split mid-event, as a socket delivers it.
+    reader.push(stream.subarray(0, 200))
+    reader.push(stream.subarray(200))
+    reader.result()
+    expect(reader.toolUses()).toEqual([
+      { name: 'Bash', input: { command: 'cat src/*.ts' } },
+      { name: 'Read', input: { file_path: '/r/a.ts' } },
+    ])
+  })
+
+  test('a JSON body carries each input whole; a stream cut mid-input leaves it empty', () => {
+    const json = new ResponseReader(false)
+    json.push(Buffer.from(JSON.stringify({ type: 'message', id: 'm', content: [{ type: 'text', text: 'x' }, { type: 'tool_use', name: 'Grep', input: { pattern: 'p' } }] })))
+    json.result()
+    expect(json.toolUses()).toEqual([{ name: 'Grep', input: { pattern: 'p' } }])
+
+    const cut = new ResponseReader(true)
+    cut.push(
+      sse([
+        { type: 'message_start', message: { id: 'msg_2' } },
+        { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', name: 'Bash', input: {} } },
+        { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"command": "ca' } },
+      ]),
+    )
+    cut.result()
+    expect(cut.toolUses()).toEqual([{ name: 'Bash', input: {} }])
   })
 })

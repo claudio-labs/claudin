@@ -100,8 +100,6 @@ export function renderClipPinFallbackStub(
   return `<system-reminder>${clipPinReason(arm, range)} — re-sending it is futile. Stop re-reading this range: use Grep to fetch just the lines you need, or read a different part of the file.</system-reminder>`
 }
 
-export const MAX_LINES_TO_READ = 2000
-
 export const DESCRIPTION = 'Read a file from the local filesystem.'
 
 export const LINE_FORMAT_INSTRUCTION =
@@ -119,8 +117,8 @@ export const LINE_FORMAT_INSTRUCTION =
  *   three therefore bites hardest exactly where slicing pays most. (An earlier
  *   note here said 4.3x and 1.6x — those came from silently dropping files
  *   shorter than the slice, which is most of the small bucket.)
- * - Past ~250 lines or 10k chars (up to 500 / 20k while the window is mostly
- *   free) a no-view Read auto-outlines anyway
+ * - Past ~250 lines or 10k chars (up to 1% of the free window, ~1,000 lines /
+ *   40k on a 1M window mostly free) a no-view Read auto-outlines anyway
  *   (AUTO_OUTLINE_ON_ELISION), so "read it whole" does not return a whole file
  *   there. The rule was instructing the model to ask for something the tool
  *   declines to serve.
@@ -161,7 +159,7 @@ An outline is not always a symbol list: Markdown and HTML outline by heading, a 
 
 Usage:
 - The file_path parameter must be an absolute path, not a relative path
-- By default, it reads up to ${MAX_LINES_TO_READ} lines starting from the beginning of the file${batchReadInstruction()}
+- By default, it reads from the beginning of the file to the end${batchReadInstruction()}
 ${OFFSET_INSTRUCTION_TARGETED}
 ${lineFormat}
 - Reading a directory, a file that does not exist, or an empty file returns an error or a system reminder rather than content; list a directory with the ${GLOB_TOOL_NAME} tool.
@@ -187,7 +185,7 @@ export function renderCompactPromptTemplate(
 
 Read only what you need: view='outline' for an unknown file (signatures with line ranges; Markdown and HTML outline by heading, a .diff/.patch by file, with symbol='<path>' for one file's hunks), symbol='X' for one function (a large one comes back as its own outline; add view='full' for the body), offset/limit for a range, the whole file only when you need all of it. A large Read that names no view, and any file over the cap, comes back as an outline, a long plain-text file as its head and tail with the line count — pass view='full' for the body.
 
-- Reads up to ${MAX_LINES_TO_READ} lines by default.${batchReadInstruction()}
+- With no offset or limit it reads to the end of the file.${batchReadInstruction()}
 ${lineFormat}
 - A directory, a missing file or an empty file returns an error or a system reminder; list a directory with ${GLOB_TOOL_NAME}.
 - Images come back visually.${isPDFSupported() ? ' A PDF past 10 pages needs `pages` (e.g. "1-5", at most 20 per request).' : ''} A notebook (.ipynb) returns every cell with its outputs.

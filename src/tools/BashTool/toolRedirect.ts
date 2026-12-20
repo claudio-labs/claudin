@@ -7,7 +7,7 @@ import {
 import { tryParseShellCommand } from 'src/platform/bash/shellQuote.js'
 import { expandTilde } from 'src/permissions/pathValidation.js'
 import { breToEre } from 'src/tools/BashTool/breToEre.js'
-import { FILE_READ_TOOL_NAME, MAX_LINES_TO_READ } from 'src/tools/FileReadTool/prompt.js'
+import { FILE_READ_TOOL_NAME } from 'src/tools/FileReadTool/prompt.js'
 import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
 import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
 import { createOneShotMemo, MEMO_LIMIT } from 'src/tools/shared/redirect.js'
@@ -75,8 +75,6 @@ export type SuggestedCall =
        * no window at all — see withFullBody.
        */
       view?: 'full'
-      /** limit was reduced to Read's per-call ceiling. */
-      clamped?: boolean
     }
   | {
       tool: 'Grep'
@@ -1257,14 +1255,9 @@ function applyWindow(
     file_path: call.file_path,
   }
   if (window.offset > 1) next.offset = window.offset
-  if (window.limit !== undefined) {
-    if (window.limit > MAX_LINES_TO_READ) {
-      next.limit = MAX_LINES_TO_READ
-      next.clamped = true
-    } else {
-      next.limit = window.limit
-    }
-  }
+  // As asked, however long: Read has no line ceiling, and a range over its
+  // token cap comes back as its first page with the offset of the next.
+  if (window.limit !== undefined) next.limit = window.limit
   return next
 }
 
@@ -1439,10 +1432,7 @@ function renderCall(call: SuggestedCall): string {
       if (call.view !== undefined) {
         args.push(`view: ${JSON.stringify(call.view)}`)
       }
-      const clamped = call.clamped
-        ? `  (limit clamped to ${FILE_READ_TOOL_NAME}'s ${MAX_LINES_TO_READ}-line ceiling)`
-        : ''
-      return `${FILE_READ_TOOL_NAME}(${args.join(', ')})${clamped}`
+      return `${FILE_READ_TOOL_NAME}(${args.join(', ')})`
     }
     case 'Grep': {
       const args = [`pattern: ${JSON.stringify(call.pattern)}`]

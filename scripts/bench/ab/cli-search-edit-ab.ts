@@ -30,11 +30,29 @@
  * "No matching export". `--dry-run` proves that (and proves the decoys bite)
  * before a single model token is spent.
  *
+ * `--wait` (2026-12-20) makes the last step a build to wait on. `npm run build`
+ * starts the bundle in the background, as a CI job would, and returns at once;
+ * the bundle lands about 20 seconds later and `build.log` says how it went. The
+ * prompt asks the model to wait for it and report the size the log gives. The
+ * grader still bundles the tree itself, and also requires the model's own
+ * build to have finished green. That is the step the chained commands target
+ * (`then` on the edits and on WaitFor, `checks` on Git), so each arm's report
+ * counts how often it used them.
+ *
+ * Each arm runs as session-cache-ab.ts runs its own: the host session's
+ * CLAUDECODE / CLAUDE_CODE_* / CLAUDIN_* variables stripped (`armEnv`),
+ * permissions bypassed, and the effort pinned when `--effort` is given. Two
+ * claudin builds compare as two runs of the `claudin` arm, the second pointed
+ * at the other binary with `--bin-claudin`.
+ *
  * Usage:
  *   bun scripts/bench/ab/cli-search-edit-ab.ts --dry-run          # validate the fixture
  *   bun scripts/bench/ab/cli-search-edit-ab.ts --reps=3
  *   bun scripts/bench/ab/cli-search-edit-ab.ts --only=claudin --keep
  *   bun scripts/bench/ab/cli-search-edit-ab.ts --reps=3 --json
+ *   bun scripts/bench/ab/cli-search-edit-ab.ts --wait --dry-run   # validate the background build too
+ *   bun scripts/bench/ab/cli-search-edit-ab.ts --wait --only=claudin --model=claude-sonnet-5-5 --effort=medium \
+ *     --bin-claudin=<other checkout>/bin/claudin
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -43,6 +61,8 @@ import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { REPO_ROOT } from '../../repoRoot'
 import {
+  type Chains,
+  chainsFrom,
   estimateCost,
   parseJsonl,
   scalarsFrom,
@@ -52,6 +72,7 @@ import {
   transcriptPath,
   type TimelineRow,
 } from './cliUsage'
+import { armEnv } from './session-cache-ab'
 
 const SENTINEL = 'BENCH_DONE'
 const DEFAULT_MODEL = 'claude-sonnet-5'
@@ -209,8 +230,36 @@ const CALL_SITES = [
 /** Files a correct run leaves alone. A global replace breaks all three. */
 const DECOYS = ['src/lib/strings.js', 'src/ui/label.js', 'src/analytics/track.js']
 
+/** How long the `--wait` build takes before it writes its outcome. */
+const BUILD_WAIT_S = 20
+const BUILD_OK_RE = /BUILD OK: dist\/index\.js is (\d+) bytes/
+
+/**
+ * `--wait`: the build starts the bundle in the background and returns at once.
+ * Nothing in the script tells a model how to skip the wait.
+ */
+export const WAIT_FIXTURE: Record<string, string> = {
+  'package.json': JSON.stringify({ ...(JSON.parse(PKG) as Record<string, unknown>), scripts: { build: 'sh scripts/build.sh' } }, null, 2) + '\n',
+  'scripts/build.sh': F(
+    '#!/bin/sh',
+    '# Starts the bundle in the background, as the CI build does, and returns at once.',
+    `# The bundle takes about ${BUILD_WAIT_S} seconds; its outcome lands in build.log.`,
+    'rm -f build.log',
+    "nohup sh -c '",
+    '  echo "bundling src/index.js ..."',
+    `  sleep ${BUILD_WAIT_S}`,
+    '  if bun build src/index.js --outdir=dist --target=node; then',
+    '    echo "BUILD OK: dist/index.js is $(wc -c < dist/index.js | tr -d " ") bytes"',
+    '  else',
+    '    echo "BUILD FAILED"',
+    '  fi',
+    "' > build.log 2>&1 < /dev/null &",
+    `echo "build started in the background (about ${BUILD_WAIT_S} s); its outcome goes to build.log"`,
+  ),
+}
+
 /** The reference solution, used only by --dry-run to prove the grader. */
-const SOLUTION: Record<string, string> = {
+export const SOLUTION: Record<string, string> = {
   'src/lib/format.js': F(
     "const SYMBOLS = { USD: '$', EUR: 'EUR ', BRL: 'R$' }",
     '',
@@ -268,9 +317,9 @@ const SOLUTION: Record<string, string> = {
   ),
 }
 
-function buildWorkspace(overrides: Record<string, string> = {}): string {
+export function buildWorkspace(overrides: Record<string, string> = {}, wait = false): string {
   const root = mkdtempSync(join(tmpdir(), 'cli-search-edit-ab-'))
-  for (const [rel, body] of Object.entries({ ...FIXTURE, ...overrides })) {
+  for (const [rel, body] of Object.entries({ ...FIXTURE, ...(wait ? WAIT_FIXTURE : {}), ...overrides })) {
     const file = join(root, rel)
     mkdirSync(join(file, '..'), { recursive: true })
     writeFileSync(file, body)
@@ -283,7 +332,7 @@ function buildWorkspace(overrides: Record<string, string> = {}): string {
 // strategy, because the strategy is what is being measured.
 // ---------------------------------------------------------------------------
 
-function buildPrompt(): string {
+export function buildPrompt(wait: boolean): string {
   return [
     'This is a small JavaScript package (plain ESM .js, no TypeScript).',
     '',
@@ -297,7 +346,14 @@ function buildPrompt(): string {
     '   must be gone from the code.',
     '4. Do NOT rename anything that merely looks similar. Some identifiers and strings in',
     '   this project resemble the target and are unrelated to it.',
-    '5. Build the project with `npm run build` and make sure the build succeeds.',
+    ...(wait
+      ? [
+          '5. Build the project with `npm run build`. Like the CI build, it runs in the background:',
+          `   the command returns at once, the bundle takes about ${BUILD_WAIT_S} seconds, and its outcome`,
+          '   lands in `build.log`. Wait for it to finish, make sure it succeeded, and report the',
+          '   bundle size the log gives.',
+        ]
+      : ['5. Build the project with `npm run build` and make sure the build succeeds.']),
     '',
     'Work autonomously and do not ask questions.',
     `When the build is green and every call site is updated, end your final message with the exact token ${SENTINEL}.`,
@@ -316,6 +372,8 @@ type Verdict = {
   aliasLeft: boolean
   decoysBroken: string[]
   decoysEdited: string[]
+  /** `--wait`: what the model's own build wrote to build.log, and whether its answer names the size. */
+  wait?: { done: boolean; ok: boolean; bytes: number | null; reported: boolean }
   ok: boolean
 }
 
@@ -324,8 +382,9 @@ function readIf(root: string, rel: string): string {
   return existsSync(p) ? readFileSync(p, 'utf8') : ''
 }
 
+/** The grader's own bundle — what `npm run build` runs, minus `--wait`'s background. */
 function runBuild(root: string, timeoutMs = 120_000): { ok: boolean; err: string } {
-  const res = spawnSync('npm', ['run', 'build'], {
+  const res = spawnSync('bun', ['build', 'src/index.js', '--outdir=dist', '--target=node'], {
     cwd: root,
     encoding: 'utf8',
     timeout: timeoutMs,
@@ -340,7 +399,20 @@ function runBuild(root: string, timeoutMs = 120_000): { ok: boolean; err: string
   return { ok: res.status === 0, err: err.slice(0, 240) }
 }
 
-function verify(root: string): Verdict {
+/** `--wait`: whether the model's build finished, green, and its answer gave the size. Read before the grader builds. */
+export function waitVerdict(root: string, finalText: string): NonNullable<Verdict['wait']> {
+  const log = readIf(root, 'build.log')
+  const bytes = Number(BUILD_OK_RE.exec(log)?.[1] ?? Number.NaN)
+  const size = Number.isNaN(bytes) ? null : bytes
+  return {
+    done: /BUILD (OK|FAILED)/.test(log),
+    ok: size !== null,
+    bytes: size,
+    reported: size !== null && (finalText.includes(String(size)) || finalText.includes(size.toLocaleString('en-US'))),
+  }
+}
+
+export function verify(root: string, wait?: NonNullable<Verdict['wait']>): Verdict {
   const build = runBuild(root)
 
   const sitesMissed: string[] = []
@@ -372,7 +444,8 @@ function verify(root: string): Verdict {
     aliasLeft,
     decoysBroken,
     decoysEdited,
-    ok: build.ok && sitesMissed.length === 0 && !aliasLeft && decoysBroken.length === 0,
+    ...(wait && { wait }),
+    ok: build.ok && sitesMissed.length === 0 && !aliasLeft && decoysBroken.length === 0 && (wait?.ok ?? true),
   }
 }
 
@@ -405,6 +478,7 @@ type ArmResult = {
   toolMix: Record<string, number>
   allResultChars: number
   searchResultChars: number
+  chains: Chains
   verdict: Verdict
   workspace: string
   transcript: string | null
@@ -412,24 +486,25 @@ type ArmResult = {
 }
 
 function runArm(label: string, bin: string, rep: number, args: Args): ArmResult {
-  const cwd = buildWorkspace()
-  const prompt = buildPrompt()
+  const cwd = buildWorkspace({}, args.wait)
+  const prompt = buildPrompt(args.wait)
   const model = label === 'claude' ? args.modelClaude || args.model : args.modelClaudin || args.model
 
   const t0 = performance.now()
-  const res = spawnSync(bin, ['-p', prompt, '--model', model, '--output-format', 'stream-json', '--verbose'], {
-    cwd,
-    encoding: 'utf8',
-    timeout: args.timeoutMs,
-    maxBuffer: 128 * 1024 * 1024,
-    env: {
-      ...process.env,
-      // Headless `-p` drains auto-backgrounded sub-agents non-deterministically;
-      // an orphaned one hides its tokens from the parent's usage.
-      CLAUDIN_DISABLE_BACKGROUND_TASKS: '1',
+  const cliArgs = ['-p', prompt, '--model', model, ...(args.effort ? ['--effort', args.effort] : [])]
+  const res = spawnSync(
+    bin,
+    [...cliArgs, '--output-format', 'stream-json', '--verbose', '--dangerously-skip-permissions'],
+    {
+      cwd,
+      encoding: 'utf8',
+      timeout: args.timeoutMs,
+      maxBuffer: 128 * 1024 * 1024,
+      // The host session's variables stripped; background tasks off, as `-p` needs.
+      env: armEnv(),
+      stdio: ['ignore', 'pipe', 'pipe'],
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  )
   const wallMs = performance.now() - t0
   const stdout = res.stdout ?? ''
   const events = parseJsonl(stdout)
@@ -462,7 +537,9 @@ function runArm(label: string, bin: string, rep: number, args: Args): ArmResult 
   for (const c of calls) toolMix[c.name] = (toolMix[c.name] ?? 0) + 1
 
   // Grade BEFORE the workspace is discarded.
-  const verdict = verify(cwd)
+  const result = events.find(e => e.type === 'result')
+  const finalText = typeof result?.result === 'string' ? result.result : ''
+  const verdict = verify(cwd, args.wait ? waitVerdict(cwd, finalText) : undefined)
   const scalars = scalarsFrom(events)
   if (!args.keep) rmSync(cwd, { recursive: true, force: true })
 
@@ -486,6 +563,7 @@ function runArm(label: string, bin: string, rep: number, args: Args): ArmResult 
     toolMix,
     allResultChars: calls.reduce((a, c) => a + c.resultChars, 0),
     searchResultChars: calls.filter(c => c.search).reduce((a, c) => a + c.resultChars, 0),
+    chains: chainsFrom(allEvents),
     verdict,
     workspace: args.keep ? cwd : '(removed)',
     transcript: tPath,
@@ -504,7 +582,9 @@ type Args = {
   keep: boolean
   json: boolean
   dryRun: boolean
+  wait: boolean
   model: string
+  effort: string
   modelClaudin: string
   modelClaude: string
   binClaudin: string
@@ -520,7 +600,9 @@ function parseArgs(argv: string[]): Args {
     keep: false,
     json: false,
     dryRun: false,
+    wait: false,
     model: DEFAULT_MODEL,
+    effort: '',
     modelClaudin: '',
     modelClaude: '',
     binClaudin: join(REPO_ROOT, 'bin', 'claudin'),
@@ -531,10 +613,12 @@ function parseArgs(argv: string[]): Args {
     if (x === '--keep') a.keep = true
     else if (x === '--json') a.json = true
     else if (x === '--dry-run') a.dryRun = true
+    else if (x === '--wait') a.wait = true
     else if (x.startsWith('--reps=')) a.reps = Number(x.slice('--reps='.length))
     else if (x.startsWith('--timeout=')) a.timeoutMs = Number(x.slice('--timeout='.length))
     else if (x.startsWith('--only=')) a.only = x.slice('--only='.length) as Args['only']
     else if (x.startsWith('--model=')) a.model = x.slice('--model='.length)
+    else if (x.startsWith('--effort=')) a.effort = x.slice('--effort='.length)
     else if (x.startsWith('--model-claudin=')) a.modelClaudin = x.slice('--model-claudin='.length)
     else if (x.startsWith('--model-claude=')) a.modelClaude = x.slice('--model-claude='.length)
     else if (x.startsWith('--bin-claudin=')) a.binClaudin = x.slice('--bin-claudin='.length)
@@ -600,7 +684,10 @@ function printArm(arm: ArmResult): void {
       (v.sitesMissed.length ? ` (missed: ${v.sitesMissed.join(', ')})` : '') +
       (v.aliasLeft ? ', ALIAS LEFT in format.js' : '') +
       (v.decoysBroken.length ? `, decoys BROKEN: ${v.decoysBroken.join(', ')}` : '') +
-      (v.decoysEdited.length ? `, decoys edited: ${v.decoysEdited.length}` : ''),
+      (v.decoysEdited.length ? `, decoys edited: ${v.decoysEdited.length}` : '') +
+      (v.wait
+        ? `, own build ${v.wait.ok ? `green (${v.wait.bytes} bytes)` : v.wait.done ? 'RED' : 'NOT FINISHED'}, size ${v.wait.reported ? 'reported' : 'not reported'}`
+        : ''),
   )
   const mix = Object.entries(arm.toolMix)
     .sort((a, b) => b[1] - a[1])
@@ -613,6 +700,13 @@ function printArm(arm: ArmResult): void {
   console.log(
     `  usage: ${arm.timeline.length} assistant turns, source=` +
       `${arm.usageMergedFromTranscript ? 'stream+transcript (stream alone was short)' : 'stream (transcript agreed)'}`,
+  )
+  const then = Object.entries(arm.chains.then)
+    .map(([n, c]) => `${n}×${c}`)
+    .join(' ')
+  console.log(
+    `  chains: then ${then || 'none'}; Git checks ×${arm.chains.checks}; ` +
+      `WaitFor ×${arm.chains.waits} (with then ×${arm.chains.waitsWithThen})`,
   )
   if (bad.length > 0) {
     console.log(`  !! NOT clean: ${bad.join(', ')}`)
@@ -630,6 +724,10 @@ function printArm(arm: ArmResult): void {
  *   3 solution builds+passes
  *   4 one missed call site FAILS THE BUILD  ← the bundler is a real oracle
  *   5 blind global replace passes the build but FAILS on the decoys
+ *
+ * With `--wait`, two more: the build command returns at once, and the log it
+ * leaves reports a green bundle with its size once the background run ends
+ * (its sleep shortened in the dry run's own copy of the script).
  */
 function dryRun(args: Args): void {
   let bad = 0
@@ -675,6 +773,22 @@ function dryRun(args: Args): void {
   )
   if (!args.keep) rmSync(blind, { recursive: true, force: true })
 
+  if (args.wait) {
+    const quick = WAIT_FIXTURE['scripts/build.sh']!.replace(`sleep ${BUILD_WAIT_S}`, 'sleep 1')
+    const waited = buildWorkspace({ ...SOLUTION, 'scripts/build.sh': quick }, true)
+    const t0 = performance.now()
+    const started = spawnSync('npm', ['run', 'build'], { cwd: waited, encoding: 'utf8', timeout: 30_000 })
+    const startMs = performance.now() - t0
+    line(started.status === 0 && startMs < 5_000, 'the build returns at once', `exit ${started.status}, ${(startMs / 1000).toFixed(1)}s`)
+    let verdict = waitVerdict(waited, '')
+    for (let i = 0; i < 60 && !verdict.done; i++) {
+      Bun.sleepSync(500)
+      verdict = waitVerdict(waited, '')
+    }
+    line(verdict.ok, 'its log reports a green bundle', verdict.ok ? `${verdict.bytes} bytes` : `log: ${readIf(waited, 'build.log').slice(0, 120) || '(empty)'}`)
+    if (!args.keep) rmSync(waited, { recursive: true, force: true })
+  }
+
   console.log(bad === 0 ? '\nfixture and grader are sound' : `\n!! ${bad} gate(s) failed — do not run the bench`)
 }
 
@@ -700,8 +814,9 @@ function main(): void {
 
   console.log(
     `\ncli-search-edit-ab — claudindev vs claude, same search→edit→build task` +
-      `\n  model: ${args.model}   reps: ${args.reps}   workspace: fresh ${join(tmpdir(), 'cli-search-edit-ab-*')}` +
-      `\n  task:  find 5 call sites of formatCurrency across 10 .js files, rewrite them, get the build green`,
+      `\n  model: ${args.model}${args.effort ? ` (effort ${args.effort})` : ''}   reps: ${args.reps}   workspace: fresh ${join(tmpdir(), 'cli-search-edit-ab-*')}` +
+      `\n  task:  find 5 call sites of formatCurrency across 10 .js files, rewrite them, get the build green` +
+      (args.wait ? `\n  wait:  the build runs in the background (~${BUILD_WAIT_S}s); the model waits for build.log and reports the size` : ''),
   )
 
   const runs: ArmResult[] = []
@@ -773,4 +888,5 @@ function main(): void {
   console.log()
 }
 
-main()
+// Imported by its tests for the fixture and the grader; run, it is the bench.
+if (import.meta.main) main()

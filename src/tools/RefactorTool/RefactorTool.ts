@@ -22,7 +22,7 @@ import {
   takeThenSkipNote,
   thenClassifierInput,
 } from 'src/tools/shared/editThen/editThen.js'
-import { type ThenRun, thenCommands, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
+import { type ThenRun, thenCommands, thenLabel, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
 import { DESCRIPTION, LEGACY_RENAME_TOOL_NAME, REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { type RefactorOutput, renderToolResultMessage } from 'src/tools/RefactorTool/UI.js'
 import {
@@ -231,10 +231,10 @@ export const RefactorTool = buildTool({
         : (input.moves ?? [input])
             .map(entry => `move ${entry.symbol ? `${entry.symbol} from ` : ''}${entry.from ?? input.from ?? '?'} -> ${entry.to ?? '?'}`)
             .join('; ')
-    return thenClassifierInput(base, input)
+    return thenClassifierInput(base, thenCommands(input.then))
   },
   async resolveInput(input, context) {
-    return { ok: true, input: await resolveThen(input, context) }
+    return { ok: true, input: await resolveThen(input, context, REFACTOR_TOOL_NAME) }
   },
   async validateInput(input) {
     const request = classifyRefactorInput(input, pathExists)
@@ -290,7 +290,7 @@ export const RefactorTool = buildTool({
     // Each engine's verdict carries ITS input (the rename's, or none); the
     // harness applies `updatedInput` verbatim, so the tool's own goes back.
     const echoed: PermissionDecision = decision.behavior === 'allow' ? { ...decision, updatedInput: input } : decision
-    return foldThenPermission(input, echoed, context)
+    return foldThenPermission(input, thenCommands(input.then), echoed, context)
   },
   async call(input, context, _canUseTool, parentMessage) {
     const request = requestOf(input)
@@ -301,13 +301,14 @@ export const RefactorTool = buildTool({
           ? await runMoveFiles({ ...request, ...pickOptions(input) }, context, parentMessage.uuid, DEFAULT_RESOLVERS)
           : await runMoveDeclarations({ ...request, ...pickOptions(input) }, context, parentMessage.uuid, DECLARATION_ADAPTERS)
     const applied = output.type === 'apply' || output.type === 'move' || output.type === 'declarations'
-    const commands = applied ? thenCommands(input) : []
-    const then = commands.length > 0 ? await runThen(commands, context) : undefined
+    const commands = applied ? thenCommands(input.then) : []
+    const chained = commands.length > 0 ? await runThen(commands, context) : undefined
     const thenNote = takeThenSkipNote(context)
-    const data: RefactorToolOutput = { ...output, ...(then && { then }), ...(thenNote && { thenNote }) }
+    const data: RefactorToolOutput = { ...output, ...(chained && { then: chained.runs }), ...(thenNote && { thenNote }) }
+    const messages = [...newMessages, ...(chained?.messages ?? [])]
     return {
       data,
-      ...(newMessages.length > 0 && { newMessages }),
+      ...(messages.length > 0 && { newMessages: messages }),
     }
   },
   mapToolResultToToolResultBlockParam(output, toolUseID) {
@@ -319,7 +320,7 @@ export const RefactorTool = buildTool({
   },
   renderToolUseMessage(input) {
     const mode = input.mode === 'preview' ? ' (preview)' : ''
-    const then = input.then?.length ? ` · then ${input.then.join(' → ')}` : ''
+    const then = thenLabel(input.then)
     const more = (n: number): string => (n > 1 ? ` (+${n - 1} more)` : '')
     if (input.operation === 'move') {
       if (input.moves?.length) {

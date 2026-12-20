@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "commands": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Verbatim shell commands, each starting with \"git\" or \"gh\" — e.g. [\"git status\", \"git diff\"]. One command per element: no &&, ; or redirects; a pipe into a read-only filter (grep, sed -n, jq…) is fine."
+    },
+    "timeout": {
+      "description": "Timeout in ms per command (default 120000, or 600000 for a watch).",
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 1800000
+    },
+    "full": {
+      "description": "Return the whole body: no summary, no rewrite, and no eliding of what an identical earlier call already delivered. Use it to get every hunk of a large diff.",
+      "type": "boolean"
+    },
+    "cwd": {
+      "description": "Absolute path of another checkout to run the commands in (a sibling repo, a worktree). Defaults to the working directory; the commands still start with git or gh.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "commands"
+  ],
+  "additionalProperties": false
+}

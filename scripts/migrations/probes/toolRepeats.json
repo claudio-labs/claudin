@@ -162,8 +162,8 @@
     {
       "name": "forms: WaitFor's form leaves out the required description",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": ", \"description\": \"<what you wait for>\"})`,\n",
-      "replace": "})`,\n"
+      "find": ", \"timeout_s\": <seconds, max ${STATED_MAX_TIMEOUT_S}>, \"description\": \"<what you wait for>\"})`\n",
+      "replace": ", \"timeout_s\": <seconds, max ${STATED_MAX_TIMEOUT_S}>})`\n"
     },
     {
       "name": "forms: WaitFor's form names the old cap",

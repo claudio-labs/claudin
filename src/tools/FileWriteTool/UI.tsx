@@ -23,6 +23,7 @@ import { logError } from 'src/shared/log.js';
 import { getPlansDirectory } from 'src/agent/plans/plans.js';
 import { openForScan, readCapped } from 'src/tools/shared/readEditContext.js';
 import type { Output } from 'src/tools/FileWriteTool/FileWriteTool.js';
+import { thenLabel } from 'src/tools/shared/editThen/editThenShape.js';
 const MAX_LINES_TO_RENDER = 10;
 // Model output uses \n regardless of platform, so always split on \n.
 // os.EOL is \r\n on Windows, which would give numLines=1 for all files.
@@ -170,6 +171,7 @@ export function getToolUseSummary(input: Partial<{
 export function renderToolUseMessage(input: Partial<{
   file_path: string;
   content: string;
+  then: readonly string[] | null;
 }>, {
   verbose
 }: {
@@ -182,9 +184,11 @@ export function renderToolUseMessage(input: Partial<{
   if (input.file_path.startsWith(getPlansDirectory())) {
     return '';
   }
-  return <FilePathLink filePath={input.file_path}>
+  const link = <FilePathLink filePath={input.file_path}>
       {verbose ? input.file_path : getDisplayPath(input.file_path)}
     </FilePathLink>;
+  // CLAUDIN_WRITE_THEN: the commands are named where the call is shown.
+  return input.then?.length ? <>{link}{thenLabel(input.then)}</> : link;
 }
 export function renderToolUseRejectedMessage({
   file_path,

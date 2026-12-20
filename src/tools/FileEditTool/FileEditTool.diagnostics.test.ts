@@ -98,8 +98,7 @@ describe('FileEditTool — per-edit diagnostic injection wiring contract', () =>
     expect(src).toContain("from 'src/platform/lsp/diagnosticsForToolResult.js'")
     expect(src).toContain('await buildPostEditDiagnosticsMessages(absoluteFilePath)')
     expect(src).toContain('armFileForLateDiagnostics(absoluteFilePath, agentId)')
-    expect(src).toContain(
-      'newMessages: diagnosticMessages',
-    )
+    expect(src).toContain('const newMessages = [...diagnosticMessages, ')
+    expect(src).toContain('...(newMessages.length > 0 && { newMessages })')
   })
 })

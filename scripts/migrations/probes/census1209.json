@@ -302,8 +302,8 @@
     {
       "name": "A: --json leaves bashShare out",
       "source": "scripts/bench/tokens/feature-usage-census.ts",
-      "find": "wait: w, bashShare: s }",
-      "replace": "wait: w }"
+      "find": "wait: w, bashShare: s, chains: ch, followUps: f }",
+      "replace": "wait: w, chains: ch, followUps: f }"
     },
     {
       "name": "A control: the row floor written the other way round changes nothing",

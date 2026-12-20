@@ -14,7 +14,7 @@ An outline is not always a symbol list: Markdown and HTML outline by heading, a 
 
 Usage:
 - The file_path parameter must be an absolute path, not a relative path
-- By default, it reads up to 2000 lines starting from the beginning of the file
+- By default, it reads from the beginning of the file to the end
 - When you already know which part of the file you need, only read that part. This can be important for larger files.
 - Each result line is prefixed with its 1-indexed line number followed by an arrow (e.g. \`42→content\` is line 42 of the file); numbering starts at the requested offset
 - Reading a directory, a file that does not exist, or an empty file returns an error or a system reminder rather than content; list a directory with the Glob tool.
@@ -29,7 +29,7 @@ exports[`Read tool prompt — CLAUDIN_READ_MULTI off the compact description is 
 
 Read only what you need: view='outline' for an unknown file (signatures with line ranges; Markdown and HTML outline by heading, a .diff/.patch by file, with symbol='<path>' for one file's hunks), symbol='X' for one function (a large one comes back as its own outline; add view='full' for the body), offset/limit for a range, the whole file only when you need all of it. A large Read that names no view, and any file over the cap, comes back as an outline, a long plain-text file as its head and tail with the line count — pass view='full' for the body.
 
-- Reads up to 2000 lines by default.
+- With no offset or limit it reads to the end of the file.
 - Each result line is prefixed with its 1-indexed line number followed by an arrow (e.g. \`42→content\` is line 42 of the file); numbering starts at the requested offset
 - A directory, a missing file or an empty file returns an error or a system reminder; list a directory with Glob.
 - Images come back visually. A PDF past 10 pages needs \`pages\` (e.g. "1-5", at most 20 per request). A notebook (.ipynb) returns every cell with its outputs.

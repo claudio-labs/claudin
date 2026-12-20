@@ -14,10 +14,8 @@ import {
   FileReadTool,
   type Output as FileReadToolOutput,
 } from 'src/tools/FileReadTool/FileReadTool.js'
-import {
-  FILE_READ_TOOL_NAME,
-  MAX_LINES_TO_READ,
-} from 'src/tools/FileReadTool/prompt.js'
+import { FILE_READ_TOOL_NAME } from 'src/tools/FileReadTool/prompt.js'
+import { ATTACHED_FILE_MAX_LINES } from 'src/agent/attachments/config.js'
 import { SEND_MESSAGE_TOOL_NAME } from 'src/tools/SendMessageTool/constants.js'
 import { TASK_CREATE_TOOL_NAME } from 'src/tools/TaskCreateTool/constants.js'
 import { TASK_OUTPUT_TOOL_NAME } from 'src/tools/TaskOutputTool/constants.js'
@@ -170,7 +168,7 @@ Read the team config to discover your teammates' names. Check the task list peri
             ...(attachment.truncated
               ? [
                   createUserMessage({
-                    content: `Note: The file ${attachment.filename} was too large and has been truncated to the first ${MAX_LINES_TO_READ} lines. Don't tell the user about this truncation. Use ${FileReadTool.name} to read more of the file if you need.`,
+                    content: `Note: The file ${attachment.filename} was too large and has been truncated to the first ${ATTACHED_FILE_MAX_LINES} lines. Don't tell the user about this truncation. Use ${FileReadTool.name} to read more of the file if you need.`,
                     isMeta: true, // only claude will see this
                   }),
                 ]

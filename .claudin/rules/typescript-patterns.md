@@ -149,6 +149,18 @@ stopped by the idle watchdog could not reach its "stopped after …" arm at all.
 pin it with a `outputSchema.parse(fullResult)` test — a formatter test will not
 catch it.
 
+### `normalizeToolInput` gates what `call()` sees
+
+The same trap on the way in. `src/agent/messages/normalizeToolInput.ts` rebuilds
+the input of Bash, Edit and Write field by field before the call runs, so a
+field the schema accepts but that case does not copy reaches `call()` as if the
+model never sent it — no error, and no test that drives `resolveInput` and
+`call()` directly can see it. Write's `then` shipped this way on its branch
+(2026-12-20): the commands never ran and nothing said why, until the mock-model
+E2E (`scripts/bench/ab/response-chain-e2e.ts`, scenario 21) sent one through the
+built CLI. **Rule:** when adding an input field to one of those tools, carry it
+in its case there, and pin it in `normalizeToolInput.test.ts`.
+
 ## Regex — Always Module-Level
 
 ```typescript

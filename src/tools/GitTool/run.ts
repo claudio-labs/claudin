@@ -34,6 +34,8 @@ import {
   parseGitCommand,
 } from 'src/tools/GitTool/grammar.js'
 import { isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
+import { formatThen } from 'src/tools/shared/editThen/editThen.js'
+import { runFailed, type ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
 import type {
   GitBatchResult,
   GitCommandOutcome,
@@ -564,7 +566,10 @@ function stallNote(stall: GitStall): string {
  */
 export function formatGitBatchResult(result: GitBatchResult): string {
   const sections: string[] = []
-  const multi = result.outcomes.length + result.notRun.length > 1
+  // The checks first, as they ran, in the words `then` uses (editThen.ts).
+  const checks = formatThen(result.checks, undefined).trimStart()
+  if (checks) sections.push(checks)
+  const multi = result.outcomes.length + result.notRun.length + (result.checks?.length ?? 0) > 1
 
   for (const outcome of result.outcomes) {
     const parts: string[] = []
@@ -600,7 +605,7 @@ export function formatGitBatchResult(result: GitBatchResult): string {
     // (`stopsWrites`): a condition's "no", a red `gh pr checks`. Calling that
     // a failure would contradict the answer printed just above.
     const because = !stopper
-      ? 'the run failed'
+      ? checksStop(result.checks)
       : stopper.answer !== undefined
         ? `the answer of \`${oneLineCommand(stopper.command)}\` holds back the writes after it`
         : `\`${oneLineCommand(stopper.command)}\` failed`
@@ -612,6 +617,15 @@ export function formatGitBatchResult(result: GitBatchResult): string {
   }
 
   return sections.join('\n\n')
+}
+
+/** Why the checks left every git command unrun: the one that did not pass, or a hook. */
+function checksStop(checks: readonly ThenRun[] | undefined): string {
+  if (!checks?.length) return 'the run failed'
+  const stopper = checks.find(runFailed)
+  if (!stopper) return 'a hook stopped the turn'
+  const check = `\`${oneLineCommand(stopper.command)}\``
+  return stopper.blocked ? `a hook blocked the check ${check}` : `the check ${check} failed`
 }
 
 /** True when anything in the batch failed, aborted, or never ran. */

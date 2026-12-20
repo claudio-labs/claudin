@@ -146,8 +146,8 @@
     {
       "name": "census: a notified wait is unparsed",
       "source": "scripts/bench/tokens/feature-usage-census.ts",
-      "find": "|aborted|notified) after",
-      "replace": "|aborted) after"
+      "find": "|aborted|notified|failing) after",
+      "replace": "|aborted|failing) after"
     },
     {
       "name": "resume (a): a loop attachment is not recorded",

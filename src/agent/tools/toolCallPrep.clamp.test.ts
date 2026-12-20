@@ -205,7 +205,9 @@ describe('controls', () => {
     expect(w.properties.timeout_s!.maximum).toBe(1800)
     expect(t.properties.timeout!.maximum).toBe(600000)
     // Measured on main e3e9a451; a clamp in the harness leaves both untouched.
-    expect(JSON.stringify(w).length).toBe(1120)
+    // WaitFor's `then` (CLAUDIN_WAITFOR_THEN) came later, and is left out.
+    const { then: _then, ...waitProperties } = w.properties
+    expect(JSON.stringify({ ...w, properties: waitProperties }).length).toBe(1120)
     expect(JSON.stringify(t).length).toBe(414)
   })
 

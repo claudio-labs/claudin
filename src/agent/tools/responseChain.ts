@@ -15,13 +15,17 @@
  *   exit the verdict hid (`hiddenExit`, BashTool: a stripped trailing
  *   `| tail -N`, a `find` partial, or an earlier command of the pipeline
  *   that failed, `bun test | grep fail`) unless that exit is a query's answer
- *   (`grep` no match, `test` false — commandSemantics.ts says which); or a
- *   Patch or Edit whose `then` check failed (CLAUDIN_EDIT_THEN, which also
- *   arms this guard: the edit landed, its check did not pass). A failed read
- *   breaks nothing.
+ *   (`grep` no match, `test` false — commandSemantics.ts says which); or any
+ *   call whose `then` check failed (CLAUDIN_EDIT_THEN, which also arms this
+ *   guard: the edit landed, its check did not pass). That last one is read
+ *   from the result's shape, not from a list of the tools that take `then`:
+ *   such a list missed Refactor when it took the field. A failed read breaks
+ *   nothing.
  * - After a failure only the calls that run or ship code are skipped: Bash,
  *   PowerShell and Git when not read-only, and RunTests, Typecheck and Build.
- *   Reads, edits (usually independent fixes), Agent and MCP calls still run.
+ *   Reads, edits (usually independent fixes), Agent and MCP calls still run,
+ *   but not the commands an edit carries: runTools hands the call the failure
+ *   (`responseFailure`), and runThen holds them (editThen.ts).
  * - A skipped call gets a synthetic `is_error` result naming the failure, and
  *   never reaches permissions or hooks.
  *
@@ -30,10 +34,8 @@
  * chain and a response runs exactly as before.
  */
 import type { Message } from 'src/shared/types/message.js'
-import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { BUILD_TOOL_NAME } from 'src/tools/BuildTool/prompt.js'
-import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
 import { POWERSHELL_TOOL_NAME } from 'src/tools/PowerShellTool/toolName.js'
 import { RUN_TESTS_TOOL_NAME } from 'src/tools/RunTestsTool/prompt.js'
@@ -64,9 +66,6 @@ const COMMAND_TOOLS: ReadonlySet<string> = new Set([
   POWERSHELL_TOOL_NAME,
   GIT_TOOL_NAME,
 ])
-
-/** Edits that can carry a `then` check (editThenShape.ts). */
-const EDITS_WITH_THEN: ReadonlySet<string> = new Set([APPLY_PATCH_TOOL_NAME, FILE_EDIT_TOOL_NAME])
 
 const MAX_DESCRIPTION_CHARS = 40
 
@@ -104,8 +103,7 @@ export function isFailedResult(call: ChainCall, message: Message | undefined): b
     return 'exitCode' in data && nonZeroNumber(data.exitCode)
   }
   if (call.name === BASH_TOOL_NAME) return isUnansweredHiddenExit(data)
-  if (EDITS_WITH_THEN.has(call.name)) return thenFailed(data)
-  return false
+  return thenFailed(data)
 }
 
 /** The text of a skipped call's result, without the error tags. */

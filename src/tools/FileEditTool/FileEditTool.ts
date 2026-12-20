@@ -180,7 +180,7 @@ export const FileEditTool = buildTool({
     return outputSchema()
   },
   toAutoClassifierInput(input) {
-    return thenClassifierInput(`${input.file_path}: ${input.new_string}`, input)
+    return thenClassifierInput(`${input.file_path}: ${input.new_string}`, thenCommands(input.then))
   },
   getPath(input): string {
     return input.file_path
@@ -196,12 +196,13 @@ export const FileEditTool = buildTool({
     return pattern => matchWildcardPattern(pattern, file_path)
   },
   async resolveInput(input, context) {
-    return { ok: true, input: await resolveThen(input, context) }
+    return { ok: true, input: await resolveThen(input, context, FILE_EDIT_TOOL_NAME) }
   },
   async checkPermissions(input, context): Promise<PermissionDecision> {
     const appState = context.getAppState()
     return foldThenPermission(
       input,
+      thenCommands(input.then),
       checkWritePermissionForTool(FileEditTool, input, appState.toolPermissionContext),
       context,
     )
@@ -700,15 +701,14 @@ export const FileEditTool = buildTool({
     armFileForLateDiagnostics(absoluteFilePath, agentId)
 
     // CLAUDIN_EDIT_THEN (editThen.ts): the check rides this call.
-    const commands = thenCommands(input)
-    const then = commands.length > 0 ? await runThen(commands, context) : undefined
+    const commands = thenCommands(input.then)
+    const chained = commands.length > 0 ? await runThen(commands, context) : undefined
     const thenNote = takeThenSkipNote(context)
+    const newMessages = [...diagnosticMessages, ...(chained?.messages ?? [])]
 
     return {
-      data: { ...data, ...(then && { then }), ...(thenNote && { thenNote }) },
-      ...(diagnosticMessages.length > 0 && {
-        newMessages: diagnosticMessages,
-      }),
+      data: { ...data, ...(chained && { then: chained.runs }), ...(thenNote && { thenNote }) },
+      ...(newMessages.length > 0 && { newMessages }),
     }
   },
   mapToolResultToToolResultBlockParam(data: FileEditOutput, toolUseID) {

@@ -258,8 +258,8 @@
     {
       "name": "GitTool.isReadOnly keeps the grammar's verdict alone",
       "source": "src/tools/GitTool/GitTool.ts",
-      "find": "    return input.cwd === undefined && isReadOnlyGitBatch(input.commands)",
-      "replace": "    return input.cwd === undefined && input.commands.length > 0 && input.commands.every(c => { const p = parseGitCommand(c); return p.ok && p.readOnly })"
+      "find": "    return input.cwd === undefined && thenCommands(input.checks).length === 0 && isReadOnlyGitBatch(input.commands)",
+      "replace": "    return input.cwd === undefined && thenCommands(input.checks).length === 0 && input.commands.length > 0 && input.commands.every(c => { const p = parseGitCommand(c); return p.ok && p.readOnly })"
     },
     {
       "name": "the Bash -> Git note grows to filtered pipelines",

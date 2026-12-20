@@ -20,6 +20,7 @@ import type {
 // Import permission types from centralized location to break import cycles
 import type {
   AdditionalWorkingDirectory,
+  PermissionDecisionReason,
   PermissionMode,
 } from 'src/shared/types/permissions.js'
 import type { FileStateCache } from 'src/shared/fs/fileStateCache.js'
@@ -295,6 +296,20 @@ export type ToolUseContext = {
     toolInputSummary?: string | null,
   ) => (request: PromptRequest) => Promise<PromptResponse>
   toolUseId?: string
+  /**
+   * Why the permission step allowed this call, on the context `call()` gets.
+   * The commands a call carries (`then`, Git's `checks`) trust it only where
+   * it judged them — the auto-mode classifier read them, or a mode allowed
+   * the call as it would allow them as Bash calls — and are judged on their
+   * own otherwise (editThen.ts).
+   */
+  permissionDecisionReason?: PermissionDecisionReason
+  /**
+   * The call that failed earlier in this response, when one did
+   * (responseChain.ts). The commands this call carries do not run after it,
+   * as a Bash call of their own in the same response would not.
+   */
+  responseFailure?: string
   criticalSystemReminder_EXPERIMENTAL?: string
   /** When true, preserve toolUseResult on messages even for subagents.
    * Used by in-process teammates whose transcripts are viewable by the user. */

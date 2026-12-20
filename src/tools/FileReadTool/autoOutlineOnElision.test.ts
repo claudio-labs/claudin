@@ -865,7 +865,7 @@ describe('FileReadTool — the auto-outline trigger follows the free window', ()
 
   test('the window is the one autocompact works in: a 1M model compacting at 200k keeps the floor', async () => {
     // 200k less the summary reserve and the 50k read leaves ~130k free: 3.9k
-    // chars at 0.75%, so the 10k floor — not the 1M window's 20k.
+    // chars at 1%, so the 10k floor — not the ~37k of the 1M window.
     process.env.CLAUDIN_AUTO_COMPACT_WINDOW = '200000'
     const p = writeFixture('mid-capped.ts', MID_TS)
     const { data } = await read(p, {}, contextUsing(50_000))
@@ -888,5 +888,48 @@ describe('FileReadTool — the auto-outline trigger follows the free window', ()
     const p = writeFixture('mid-none.ts', MID_TS)
     const { data } = await read(p)
     expect(data.type).toBe('outline')
+  })
+
+  // 1% of the free window, past the 20k the 12-19 rule stopped at: ~37k chars
+  // on a 1M window with 50k read.
+  test('a body over the old 20k ceiling comes back whole while the window is free', async () => {
+    // Under a quarter of the token cap by estimate (25k chars), so the cap
+    // check counts it locally and never asks the count API.
+    const big = `${MID_TS}\n${MID_TS.slice(0, 22_000 - MID_TS.length)}`
+    expect(big.length).toBeGreaterThan(21_000)
+    expect(big.length).toBeLessThan(24_000)
+    const p = writeFixture('big-free.ts', big)
+    expect((await read(p, {}, contextUsing(50_000))).data.type).toBe('text')
+  })
+
+  // The other three places that ask "does the body fit?" read the same rule.
+  test('the symbol pivot: a 300-line symbol with an index comes back whole while the window is free', async () => {
+    const method = (n: number) => `  m${n}(): number {\n${Array.from({ length: 46 }, (_, i) => `    const v${i} = ${i}`).join('\n')}\n    return ${n}\n  }\n`
+    const source = `export class Big {\n${Array.from({ length: 6 }, (_, i) => method(i)).join('\n')}}\n`
+    expect(source.split('\n').length).toBeGreaterThan(250)
+    const p = writeFixture('big-symbol.ts', source)
+    expect((await read(p, { symbol: 'Big' }, contextUsing(50_000))).data.type).toBe('text')
+    const full = await read(p, { symbol: 'Big' }, contextUsing(getContextWindowForModel(MODEL) - 50_000))
+    expect(full.data.type).toBe('outline')
+  })
+
+  test('the plain-text preview: a 14k log comes back whole while the window is free, as its head and tail once it fills', async () => {
+    const log = Array.from({ length: 200 }, (_, i) => `${String(i).padStart(4, '0')} ${'event '.repeat(11)}`).join('\n')
+    expect(log.length).toBeGreaterThan(12_000)
+    const p = writeFixture('mid.log', log)
+    expect((await read(p, {}, contextUsing(50_000))).data.type).toBe('text')
+    const full = await read(p, {}, contextUsing(getContextWindowForModel(MODEL) - 50_000))
+    expect(full.data.type).toBe('outline')
+  })
+
+  test('a structure request a file cannot answer: degraded to the body while it fits, refused once the window fills', async () => {
+    // Top-level calls only: no symbol table to build.
+    const calls = Array.from({ length: 60 }, (_, i) => `describe('case ${i}', () => { run(${i}, '${'x'.repeat(180)}') })`).join('\n')
+    expect(calls.length).toBeGreaterThan(12_000)
+    const p = writeFixture('calls-only.ts', calls)
+    expect((await read(p, { view: 'outline' }, contextUsing(50_000))).data.type).toBe('text')
+    expect(read(p, { view: 'outline' }, contextUsing(getContextWindowForModel(MODEL) - 50_000))).rejects.toThrow(
+      'No symbol table could be built',
+    )
   })
 })

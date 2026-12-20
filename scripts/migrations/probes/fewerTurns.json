@@ -1,0 +1,566 @@
+{
+  "test": [
+    "src/tools/FileWriteTool/FileWriteTool.then.test.ts",
+    "src/tools/FileWriteTool/FileWriteTool.cover.test.ts",
+    "src/tools/shared/editThen/editThen.test.ts",
+    "src/agent/tools/responseChain.then.test.ts",
+    "src/tools/GitTool/GitTool.checks.test.ts",
+    "src/tools/GitTool/GitTool.test.ts",
+    "src/tools/WaitForTool/WaitForTool.then.test.ts",
+    "src/tools/ToolSearchTool/callForms.test.ts",
+    "src/tools/FileReadTool/outlineView.test.ts",
+    "src/tools/FileReadTool/autoOutlineOnElision.test.ts",
+    "src/agent/messages/normalizeToolInput.test.ts",
+    "scripts/bench/ab/decisionReplay.test.ts",
+    "scripts/bench/ab/wire-proxy.test.ts",
+    "src/tools/shared/editThen/thenHooks.test.ts",
+    "scripts/bench/ab/cli-search-edit-ab.test.ts",
+    "scripts/bench/tokens/feature-usage-census.test.ts"
+  ],
+  "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+  "probes": [
+    {
+      "name": "write-then: the field is absent by default",
+      "find": "    ...thenSchemaFields(isWriteThenEnabled()),",
+      "replace": "    ...thenSchemaFields(false),"
+    },
+    {
+      "name": "write-then: =0 no longer turns it off",
+      "find": "  return !isEnvDefinedFalsy(process.env[WRITE_THEN_ENV])",
+      "replace": "  return true"
+    },
+    {
+      "name": "write-then: the classifier does not see the commands",
+      "find": "    return thenClassifierInput(`${input.file_path}: ${input.content}`, thenCommands(input.then))",
+      "replace": "    return `${input.file_path}: ${input.content}`"
+    },
+    {
+      "name": "write-then: resolveInput names another tool to the skip check",
+      "find": "await resolveThen(input, context, FILE_WRITE_TOOL_NAME)",
+      "replace": "await resolveThen(input, context, 'Edit')"
+    },
+    {
+      "name": "write-then: the commands are not folded into the permission",
+      "find": "      thenCommands(input.then),\n      checkWritePermissionForTool(FileWriteTool, input, appState.toolPermissionContext),",
+      "replace": "      [],\n      checkWritePermissionForTool(FileWriteTool, input, appState.toolPermissionContext),"
+    },
+    {
+      "name": "write-then: call does not run the commands",
+      "find": "    const chained = commands.length > 0 ? await runThen(commands, context) : undefined",
+      "replace": "    const chained = undefined as Awaited<ReturnType<typeof runThen>> | undefined"
+    },
+    {
+      "name": "write-then: the skip note is lost",
+      "find": "    const thenNote = takeThenSkipNote(context)\n    const checked",
+      "replace": "    const thenNote = undefined as string | undefined\n    const checked"
+    },
+    {
+      "name": "write-then: the create result drops the runs",
+      "find": "          content: `File created successfully at: ${filePath}${tail}`,",
+      "replace": "          content: `File created successfully at: ${filePath}`,"
+    },
+    {
+      "name": "write-then: the update result drops the runs",
+      "find": "          content: `The file ${filePath} has been updated successfully.${tail}`,",
+      "replace": "          content: `The file ${filePath} has been updated successfully.`,"
+    },
+    {
+      "name": "then-label: the label is empty",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return list?.length ? ` · then ${list.join(' → ')}` : ''",
+      "replace": "  return ''"
+    },
+    {
+      "name": "then-shape: a tool's own switch is ignored",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {",
+      "replace": "  return (isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {"
+    },
+    {
+      "name": "git-checks: =0 no longer turns the field off",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[GIT_CHECKS_ENV]) && isEditThenEnabled()",
+      "replace": "  return isEditThenEnabled()"
+    },
+    {
+      "name": "git-checks: CLAUDIN_EDIT_THEN=0 no longer turns it off",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[GIT_CHECKS_ENV]) && isEditThenEnabled()",
+      "replace": "  return !isEnvDefinedFalsy(process.env[GIT_CHECKS_ENV])"
+    },
+    {
+      "name": "git-checks: a check that cannot run does not refuse the call",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "      if (refusal !== null) return { ok: false, message: refusal }",
+      "replace": "      if (false) return { ok: false, message: refusal }"
+    },
+    {
+      "name": "git-checks: more than three are let through",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    checks.length > MAX_THEN_COMMANDS\n",
+      "replace": "    false\n"
+    },
+    {
+      "name": "git-checks: a cwd is let through",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "      : cwd !== undefined\n",
+      "replace": "      : false\n"
+    },
+    {
+      "name": "git-checks: blanks and null are kept",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    return { ok: true, input: { ...rest, commands, ...(checks.length > 0 && { checks }) } }",
+      "replace": "    return { ok: true, input: { ...input, commands } }"
+    },
+    {
+      "name": "git-checks: a call with checks can be read-only",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    return input.cwd === undefined && thenCommands(input.checks).length === 0 && isReadOnlyGitBatch(input.commands)",
+      "replace": "    return input.cwd === undefined && isReadOnlyGitBatch(input.commands)"
+    },
+    {
+      "name": "git-checks: the classifier does not see them",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    if (checks.length === 0) return commands\n    return `checks, in order:",
+      "replace": "    if (true) return commands\n    return `checks, in order:"
+    },
+    {
+      "name": "git-checks: they are not folded into the permission",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    return foldThenPermission(input, checks, decision, context)",
+      "replace": "    return decision"
+    },
+    {
+      "name": "git-checks: a red check lets the batch run",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    if (checks && (checks.stopsTurn || checks.runs.some(runFailed))) {",
+      "replace": "    if (checks && checks.stopsTurn) {"
+    },
+    {
+      "name": "git-checks: a hook that stops the turn lets the batch run",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    if (checks && (checks.stopsTurn || checks.runs.some(runFailed))) {",
+      "replace": "    if (checks && checks.runs.some(runFailed)) {"
+    },
+    {
+      "name": "git-checks: the hook messages are dropped",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    const newMessages = checks?.messages ?? []",
+      "replace": "    const newMessages: never[] = []"
+    },
+    {
+      "name": "git-checks: a green run drops the checks from the result",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "      data: checks ? { checks: checks.runs, ...result } : result,",
+      "replace": "      data: result,"
+    },
+    {
+      "name": "git-checks: the result does not show the checks",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "  if (checks) sections.push(checks)",
+      "replace": ""
+    },
+    {
+      "name": "git-checks: the stop names no check",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "      ? checksStop(result.checks)",
+      "replace": "      ? 'the run failed'"
+    },
+    {
+      "name": "git-checks: a blocked check is named as failed",
+      "source": "src/tools/GitTool/run.ts",
+      "find": "  return stopper.blocked ? `a hook blocked the check ${check}` : `the check ${check} failed`",
+      "replace": "  return `the check ${check} failed`"
+    },
+    {
+      "name": "git-checks: the tool-use line has no lead",
+      "source": "src/tools/GitTool/display.ts",
+      "find": "  return checks?.length ? `${checks.map(check => oneLineCommand(check)).join(' → ')} → ` : ''",
+      "replace": "  return ''"
+    },
+    {
+      "name": "git-checks: a blocked check wears no failure mark",
+      "source": "src/tools/GitTool/display.ts",
+      "find": "  if (run.blocked) return { mark: '✗', color: 'error' }\n",
+      "replace": ""
+    },
+    {
+      "name": "git-checks: the UI line drops the lead",
+      "source": "src/tools/GitTool/UI.tsx",
+      "find": "  if (shown.length === 1) return `${lead}${shown[0]}`",
+      "replace": "  if (shown.length === 1) return shown[0]"
+    },
+    {
+      "name": "waitfor-then: the field is absent",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    ...thenSchemaFields(isWaitForThenEnabled(), THEN_DESCRIPTION),",
+      "replace": "    ...thenSchemaFields(false, THEN_DESCRIPTION),"
+    },
+    {
+      "name": "waitfor-then: the call form never shows it",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  callForm: isWaitForThenEnabled() && isEditThenEnabled() ? [CALL_FORM, CALL_FORM_WITH_THEN] : CALL_FORM,",
+      "replace": "  callForm: CALL_FORM,"
+    },
+    {
+      "name": "waitfor-then: =0 keeps the second call form",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[WAITFOR_THEN_ENV])",
+      "replace": "  return true"
+    },
+    {
+      "name": "waitfor-then: a writing then leaves the wait read-only",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  return readsOnly(shellCommandOf(input)) && thenCommands(input.then).every(readsOnly)",
+      "replace": "  return readsOnly(shellCommandOf(input))"
+    },
+    {
+      "name": "waitfor-then: the classifier does not see them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    return thenClassifierInput(shellCommandOf(input), thenCommands(input.then))",
+      "replace": "    return shellCommandOf(input)"
+    },
+    {
+      "name": "waitfor-then: nothing is dropped where a prompt would open",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    return { ok: true, input: await resolveThen(input, context, WAITFOR_TOOL_NAME) }",
+      "replace": "    return { ok: true, input }"
+    },
+    {
+      "name": "waitfor-then: not folded into the permission",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    return foldThenPermission(input, commands, asked, context)",
+      "replace": "    return asked"
+    },
+    {
+      "name": "waitfor-then: an aborted wait runs them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  if (commands.length === 0 || reason === 'aborted') return undefined",
+      "replace": "  if (commands.length === 0) return undefined"
+    },
+    {
+      "name": "waitfor-then: a timeout runs them all",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  if (reason === 'match' || reason === 'settled') return runThen(commands, context)",
+      "replace": "  return runThen(commands, context)"
+    },
+    {
+      "name": "waitfor-then: a match runs none",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  if (reason === 'match' || reason === 'settled') return runThen(commands, context)",
+      "replace": "  if (reason === 'settled') return runThen(commands, context)"
+    },
+    {
+      "name": "waitfor-then: a timeout runs the writes",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  const reads = (command: string, index: number) => index < MAX_THEN_COMMANDS && readsOnly(command)",
+      "replace": "  const reads = (_command: string, index: number) => index < MAX_THEN_COMMANDS"
+    },
+    {
+      "name": "waitfor-then: the result drops them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      content: `${body ? `${body}\\n${formatStatus(output)}` : formatStatus(output)}${tail}`,",
+      "replace": "      content: body ? `${body}\\n${formatStatus(output)}` : formatStatus(output),"
+    },
+    {
+      "name": "waitfor-then: the skip note is lost",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    const thenNote = takeThenSkipNote(toolUseContext)",
+      "replace": "    const thenNote = undefined as string | undefined"
+    },
+    {
+      "name": "waitfor-then: the tool-use line drops them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      return `${desc}: ${cmd}${cond}${then}`",
+      "replace": "      return `${desc}: ${cmd}${cond}`"
+    },
+    {
+      "name": "then-commit: the description never names the commit",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  description = thenNamesCommit() ? THEN_WITH_COMMIT_DESCRIPTION : THEN_DESCRIPTION,",
+      "replace": "  description = THEN_DESCRIPTION,"
+    },
+    {
+      "name": "then-commit: =0 still names it",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[THEN_COMMIT_ENV])",
+      "replace": "  return true"
+    },
+    {
+      "name": "then-shape: a tool-specific description is ignored",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {",
+      "replace": "  return (on && isEditThenEnabled() ? { then: thenSchema(THEN_DESCRIPTION) } : {}) as {"
+    },
+    {
+      "name": "read-fit: the share is back to 0.75%",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.01 * 4",
+      "replace": "const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.0075 * 4"
+    },
+    {
+      "name": "read-fit: the 20k ceiling is back",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "  return Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN))",
+      "replace": "  return Math.min(20_000, Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN)))"
+    },
+    {
+      "name": "read-fit: the symbol pivot keeps its 250 lines",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "        entry.endLine - entry.startLine + 1 >= autoOutlineThresholdLines(fitsWholeChars())",
+      "replace": "        entry.endLine - entry.startLine + 1 >= 250"
+    },
+    {
+      "name": "read-fit: the text preview keeps its 10k",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "    textPreviewApplies(content.length, totalLines, fitsWholeChars()) &&",
+      "replace": "    textPreviewApplies(content.length, totalLines) &&"
+    },
+    {
+      "name": "read-fit: the structure refusal keeps its 10k",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "      `view: 'outline'`,\n      fitsWholeChars(),",
+      "replace": "      `view: 'outline'`,"
+    },
+    {
+      "name": "read-fit: the floor is gone",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "  return Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN))",
+      "replace": "  return Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN)"
+    },
+    {
+      "name": "write-then: the normalizer drops it again",
+      "source": "src/agent/messages/normalizeToolInput.ts",
+      "find": "        // CLAUDIN_WRITE_THEN (FileWriteTool.ts): absent unless the flag put it in the schema.\n        ...(parsedInput.then != null && { then: parsedInput.then }),\n",
+      "replace": ""
+    },
+    {
+      "name": "decision: a cd does not move the reads",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "      dir = args[0] === undefined ? '.' : posix.relative(root, posix.resolve(root, dir, args[0])) || '.'",
+      "replace": "      dir = '.'"
+    },
+    {
+      "name": "decision: a glob reads nothing",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    return listed.filter(path => glob.match(path))",
+      "replace": "    return []"
+    },
+    {
+      "name": "decision: a heredoc body counts as commands",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "command.replace(HEREDOC_RE, '').split(SEGMENT_SPLIT_RE)",
+      "replace": "command.split(SEGMENT_SPLIT_RE)"
+    },
+    {
+      "name": "decision: a redirect target counts as a read",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "      if (arg === '>' || arg === '>>' || arg === '<<' || arg === '2>') {\n        i++\n        continue\n      }\n",
+      "replace": ""
+    },
+    {
+      "name": "decision: a search and a count are reads",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "const READ_PROGRAMS = new Set(['cat', 'head', 'tail', 'sed', 'nl', 'less', 'more', 'bat'])",
+      "replace": "const READ_PROGRAMS = new Set(['cat', 'head', 'tail', 'sed', 'nl', 'less', 'more', 'bat', 'grep', 'wc', 'rg'])"
+    },
+    {
+      "name": "decision: a python write needs no test path",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "  return PY_WRITE_RE.test(command) && [...command.matchAll(QUOTED_PATH_RE)].some(m => isTestPath(m[1]!))",
+      "replace": "  return PY_WRITE_RE.test(command)"
+    },
+    {
+      "name": "decision: a then or checks never runs tests",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    if (chained.some(command => TEST_RUN_RE.test(command))) runsTests = true\n",
+      "replace": ""
+    },
+    {
+      "name": "decision: every src file is not required",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    wholeSrc: src.length > 0 && srcRead === src.length,",
+      "replace": "    wholeSrc: srcRead > 0,"
+    },
+    {
+      "name": "decision: a Read range suffix is kept",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "  const bare = path.replace(/:\\d+(?:-\\d+)?$/, '')",
+      "replace": "  const bare = path"
+    },
+    {
+      "name": "decision: listing tags are not stripped",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "        const m = PATH_LINE_RE.exec(withoutTags(line).trim())",
+      "replace": "        const m = PATH_LINE_RE.exec(line.trim())"
+    },
+    {
+      "name": "decision: listing tags are stripped in one pass",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "  do {\n    previous = current\n    current = current.replace(TAG_RE, '')\n  } while (current !== previous)\n",
+      "replace": "  previous = current\n  current = current.replace(TAG_RE, '')\n"
+    },
+    {
+      "name": "swap: a missing paragraph is a silent control",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    if (kept.length === paragraphs.length) throw new Error(",
+      "replace": "    if (false) throw new Error("
+    },
+    {
+      "name": "gate: the control bound is gone",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": " && controlHits <= Math.floor(controlReplays * 0.25)",
+      "replace": ""
+    },
+    {
+      "name": "gate: 5 of 8 passes",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "hits >= Math.ceil(replays * 0.75)",
+      "replace": "hits >= Math.floor(replays * 0.6)"
+    },
+    {
+      "name": "reader: streamed input pieces are dropped",
+      "source": "scripts/bench/ab/wire-proxy.ts",
+      "find": "      if (tool && typeof parsed.delta.partial_json === 'string') tool.json += parsed.delta.partial_json",
+      "replace": ""
+    },
+    {
+      "name": "reader: a JSON body keeps no tool calls",
+      "source": "scripts/bench/ab/wire-proxy.ts",
+      "find": "    if (kind === 'tool_use') this.tools.set(index, { name: String(b.name ?? '?'), json: '', input: isRecord(b.input) ? b.input : {} })",
+      "replace": "    if (kind === 'tool_use' && this.sse) this.tools.set(index, { name: String(b.name ?? '?'), json: '', input: {} })"
+    },
+    {
+      "name": "then-hooks: a thrown command meets PostToolUse",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "    outcome.error === undefined\n",
+      "replace": "    true\n"
+    },
+    {
+      "name": "then-hooks: post hooks see the command as sent, not as rewritten",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "runPostToolUseHooks(context, bash, toolUseID, '', { command: ran }, outcome.data,",
+      "replace": "runPostToolUseHooks(context, bash, toolUseID, '', { command }, outcome.data,"
+    },
+    {
+      "name": "then-hooks: post hooks get no Bash result",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "{ command: ran }, outcome.data, undefined, undefined, undefined)",
+      "replace": "{ command: ran }, {}, undefined, undefined, undefined)"
+    },
+    {
+      "name": "then-hooks: a rewrite with no command runs",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  if (typeof ran !== 'string') return blocked('a PreToolUse hook rewrote it into an input with no command')\n",
+      "replace": ""
+    },
+    {
+      "name": "wait-bench: the model build does not gate the grade",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": " && (wait?.ok ?? true),",
+      "replace": ","
+    },
+    {
+      "name": "wait-bench: a running build counts as done",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    done: /BUILD (OK|FAILED)/.test(log),",
+      "replace": "    done: true,"
+    },
+    {
+      "name": "wait-bench: the size is never reported",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    reported: size !== null && (finalText.includes(String(size)) || finalText.includes(size.toLocaleString('en-US'))),",
+      "replace": "    reported: false,"
+    },
+    {
+      "name": "wait-bench: the prompt keeps the old build step",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    ...(wait\n      ? [",
+      "replace": "    ...(false\n      ? ["
+    },
+    {
+      "name": "wait-bench: the build waits in the foreground",
+      "source": "scripts/bench/ab/cli-search-edit-ab.ts",
+      "find": "    \"' > build.log 2>&1 < /dev/null &\",",
+      "replace": "    \"' > build.log 2>&1 < /dev/null\","
+    },
+    {
+      "name": "chains: a stream repeat is counted twice",
+      "source": "scripts/bench/ab/cliUsage.ts",
+      "find": "      if (id && seen.has(id)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "chains: a blank then counts",
+      "source": "scripts/bench/ab/cliUsage.ts",
+      "find": "const carries = (v: unknown): boolean => Array.isArray(v) && v.some(x => typeof x === 'string' && x.trim() !== '')",
+      "replace": "const carries = (v: unknown): boolean => Array.isArray(v) && v.length > 0"
+    },
+    {
+      "name": "chains: Git checks are not counted",
+      "source": "scripts/bench/ab/cliUsage.ts",
+      "find": "      if (block.name === 'Git' && carries(input.checks)) chains.checks++\n",
+      "replace": ""
+    },
+    {
+      "name": "census-watch: a body under 20k is watched",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "read.chars < WHOLE_BODY_WATCH_CHARS || ",
+      "replace": ""
+    },
+    {
+      "name": "census-watch: an outline counts as a whole body",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": " && !READ_OUTLINE_RE.test(c.text) && ",
+      "replace": " && "
+    },
+    {
+      "name": "census-watch: an edit between does not end the window",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "            if (editsFile(f, path)) break\n",
+      "replace": ""
+    },
+    {
+      "name": "census-watch: a batch file is never a whole body",
+      "source": "scripts/bench/tokens/feature-usage-census.ts",
+      "find": "        for (const read of fileReads(c)) {",
+      "replace": "        for (const read of [c]) {"
+    },
+    {
+      "name": "out-schema: a run loses blocked",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "    blocked: z.boolean().optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: a run loses notRun",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "    notRun: z.string().optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: a run loses rewrittenTo",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "    rewrittenTo: z.string().optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: Git loses checks",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    checks: z.array(thenRunSchema()).optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: Write loses then",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+      "find": "    then: z.array(thenRunSchema()).optional().describe('The `then` commands and what they printed'),\n    thenNote: z.string().optional().describe('Why the `then` commands did not run'),\n  }),\n)\ntype OutputSchema",
+      "replace": "    thenNote: z.string().optional().describe('Why the `then` commands did not run'),\n  }),\n)\ntype OutputSchema"
+    },
+    {
+      "name": "out-schema: WaitFor loses thenNote",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    thenNote: z.string().optional().describe('Why the `then` commands did not run'),\n",
+      "replace": ""
+    }
+  ]
+}

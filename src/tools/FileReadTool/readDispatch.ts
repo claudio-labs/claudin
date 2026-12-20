@@ -59,7 +59,6 @@ import {
   outlineIsWorthThePivot,
   proseReadsWhole,
   READ_AUTO_OUTLINE_MIN_SYMBOLS,
-  READ_AUTO_OUTLINE_THRESHOLD_LINES,
   refuseStructureOnLargeFile,
   scanFile,
   symbolsInside,
@@ -275,6 +274,13 @@ export async function callInner(
   // Precedence: symbol > view > offset/limit. Honoured at any file size.
   const outlineLang = detectOutlineLangFromPath(fullFilePath)
   const signal = context.abortController.signal
+  // How big a body may be and still come back whole (autoOutlineThresholdChars):
+  // counted once, and only by a Read that asks.
+  let wholeBodyChars: number | undefined
+  const fitsWholeChars = (): number =>
+    (wholeBodyChars ??= autoOutlineThresholdChars(freeContextTokens(context)))
+  // A symbol whose body is over the token cap, read below as the range it is.
+  let pagedSymbol: string | undefined
 
   if (outlineLang && symbol !== undefined) {
     const scanned = await scanFile(resolvedFilePath, outlineLang, signal, {
@@ -300,7 +306,7 @@ export async function callInner(
       // symbol floor there is nothing to show and the body is the answer.
       if (
         view !== 'full' &&
-        entry.endLine - entry.startLine + 1 >= READ_AUTO_OUTLINE_THRESHOLD_LINES
+        entry.endLine - entry.startLine + 1 >= autoOutlineThresholdLines(fitsWholeChars())
       ) {
         const inner = symbolsInside(scanned.entries, entry)
         if (inner.length >= READ_AUTO_OUTLINE_MIN_SYMBOLS) {
@@ -314,23 +320,37 @@ export async function callInner(
           )
         }
       }
-      return makeUnfoldData(
-        scanned,
-        entry,
+      const body = scanned.lines.slice(entry.startLine - 1, entry.endLine).join('\n')
+      if (!(await overTokenCap(body, ext, maxTokens))) {
+        return makeUnfoldData(
+          scanned,
+          entry,
+          file_path,
+          fullFilePath,
+          readFileState,
+          context.toolUseId,
+        )
+      }
+      // A body over the token cap is read as the range it is, and the paging
+      // below answers it: its first page, and where the next one starts.
+      // Returned whole, it went past the cap Read's results are never clipped
+      // for (FileReadTool.ts, maxResultSizeChars).
+      pagedSymbol = symbol
+      offset = entry.startLine
+      limit = entry.endLine - entry.startLine + 1
+      symbol = undefined
+      view = undefined
+    } else {
+      // Scan empty. Small file: degrade to a normal read, which is the cheaper
+      // answer anyway. Large file: say so rather than answering `symbol=` with
+      // the entire body.
+      await refuseStructureOnLargeFile(
+        resolvedFilePath,
         file_path,
-        fullFilePath,
-        readFileState,
-        context.toolUseId,
+        `symbol '${symbol}'`,
+        fitsWholeChars(),
       )
     }
-    // Scan empty. Small file: degrade to a normal read, which is the cheaper
-    // answer anyway. Large file: say so rather than answering `symbol=` with
-    // the entire body.
-    await refuseStructureOnLargeFile(
-      resolvedFilePath,
-      file_path,
-      `symbol '${symbol}'`,
-    )
   }
 
   if (outlineLang && view === 'outline') {
@@ -351,6 +371,7 @@ export async function callInner(
       resolvedFilePath,
       file_path,
       `view: 'outline'`,
+      fitsWholeChars(),
     )
   }
 
@@ -384,10 +405,13 @@ export async function callInner(
     const overCap =
       e instanceof FileTooLargeError ||
       e instanceof MaxFileReadTokenExceededError
+    // A range that was read goes on to its first page below; only a whole
+    // file, or one the byte cap kept from being read, outlines here.
+    const rangeRead = (offset !== 1 || limit !== undefined) && readResult !== undefined
     // Over-cap auto-outline: a plain Read that blew the byte or token cap
     // becomes a structural outline instead of a dead-end error. Only when
     // no explicit view/symbol was requested and the file is a code file.
-    if (outlineLang && symbol === undefined && view === undefined && overCap) {
+    if (outlineLang && symbol === undefined && view === undefined && overCap && !rangeRead) {
       const scanned = await scanFile(resolvedFilePath, outlineLang, signal, {
         encoding,
       })
@@ -445,6 +469,7 @@ export async function callInner(
         startLine: offset,
         totalLines: readResult.totalLines,
         wholeFile: offset === 1 && limit === undefined,
+        symbol: pagedSymbol,
       },
       candidate => validateContentTokens(candidate, ext, maxTokens),
     )
@@ -491,7 +516,7 @@ export async function callInner(
     limit === undefined &&
     !proseReadsWhole(outlineLang, content.length, totalLines)
   ) {
-    const thresholdChars = autoOutlineThresholdChars(freeContextTokens(context))
+    const thresholdChars = fitsWholeChars()
     const charTrigger = content.length >= thresholdChars
     const lineTrigger = totalLines >= autoOutlineThresholdLines(thresholdChars)
     if (charTrigger || lineTrigger) {
@@ -532,7 +557,7 @@ export async function callInner(
   if (
     autoOutlineOnElisionEnabled() &&
     textPreviewWanted &&
-    textPreviewApplies(content.length, totalLines) &&
+    textPreviewApplies(content.length, totalLines, fitsWholeChars()) &&
     !(content.length <= DEFAULT_MAX_RESULT_SIZE_CHARS && isSavedResultPath(fullFilePath))
   ) {
     const lines = content.split('\n')
@@ -595,6 +620,17 @@ export async function callInner(
   }
 
   return { data }
+}
+
+/** Whether `content` is over the Read token cap, by the check every Read body passes. */
+async function overTokenCap(content: string, ext: string, maxTokens: number): Promise<boolean> {
+  try {
+    await validateContentTokens(content, ext, maxTokens)
+    return false
+  } catch (e) {
+    if (e instanceof MaxFileReadTokenExceededError) return true
+    throw e
+  }
 }
 
 /**
