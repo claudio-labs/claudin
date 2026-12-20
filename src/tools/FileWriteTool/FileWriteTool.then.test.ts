@@ -32,6 +32,15 @@ afterAll(() => {
   else macroHolder.MACRO = priorMacro
 })
 
+/** One of each shape a check takes, so a schema that drops a field fails the round trip. */
+const EVERY_RUN_FIELD: ThenRun[] = [
+  { command: 'bun test', ran: true, exitCode: 0, output: ' 3 pass\n' },
+  { command: 'git status', ran: true, exitCode: 0, output: 'clean\n', rewrittenTo: 'rtk git status' },
+  { command: 'make deploy', ran: false, exitCode: null, output: '', blocked: true, notRun: 'a PreToolUse hook denied it (no deploys)' },
+  { command: 'tsc', ran: false, exitCode: null, output: '' },
+  { command: 'lint', ran: false, exitCode: null, output: '', overLimit: true },
+]
+
 const restores: Array<() => void> = []
 afterEach(() => {
   while (restores.length > 0) restores.pop()!()
@@ -172,5 +181,20 @@ describe('call', () => {
     const seen = recordRuns(path)
     await write({ file_path: path, content: 'new\n', then: ['bun test'] }, contextWith([['PostToolUse', 'Edit']]))
     expect(seen.commands).toEqual([['bun test']])
+  })
+
+  test('the output schema keeps then and thenNote with every run field', () => {
+    // The TUI renders a result through outputSchema.safeParse (UserToolSuccessMessage.tsx), which drops
+    // what the schema does not list.
+    const result = {
+      type: 'update' as const,
+      filePath: '/r/a.ts',
+      content: 'new\n',
+      structuredPatch: [],
+      originalFile: 'old\n',
+      then: EVERY_RUN_FIELD,
+      thenNote: 'why they did not run',
+    }
+    expect(FileWriteTool.outputSchema!.parse(result)).toEqual(result)
   })
 })

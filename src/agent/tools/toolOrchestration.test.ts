@@ -7,6 +7,7 @@ import { z } from 'zod/v4'
 import { runTools } from 'src/agent/tools/toolOrchestration.js'
 import { DEFAULT_EDIT_THEN_DEPS, type EditThenDeps, formatThen, runThen } from 'src/tools/shared/editThen/editThen.js'
 import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
+import type { PermissionDecisionReason } from 'src/shared/types/permissions.js'
 import {
   buildTool,
   getEmptyToolPermissionContext,
@@ -459,66 +460,87 @@ describe('runTools — the guard `then` arms (CLAUDIN_EDIT_THEN, on by default)'
   })
 })
 
+/**
+ * One response through runTools, with a Write that runs its `then` through
+ * the real runThen. `reason` is why the call's permission allowed it, and
+ * `bashVerdict` what Bash's rules say of every command; a command judged as a
+ * Bash call of its own is not allowed (no dialog opens for it).
+ */
+async function respondWithWrite(
+  calls: Array<[name: string, input: Record<string, unknown>]>,
+  opts: { reason?: PermissionDecisionReason; bashVerdict?: 'allow' | 'ask' } = {},
+) {
+  const ran: Ran = []
+  const chained: string[] = []
+  const ids: { resolved: Array<string | undefined>; called: Array<string | undefined> } = { resolved: [], called: [] }
+  const deps = {
+    ...DEFAULT_EDIT_THEN_DEPS,
+    hookFor: () => false,
+    permissionFor: async (command: string) =>
+      opts.bashVerdict === 'ask' ? { behavior: 'ask', message: 'needs approval' } : { behavior: 'allow', updatedInput: { command } },
+    judgeCommand: async () => ({ behavior: 'ask', message: 'needs approval' }),
+    runCommand: async (command: string) => {
+      chained.push(command)
+      return { exitCode: 0, output: '' }
+    },
+  } as unknown as EditThenDeps
+  const write = buildTool({
+    name: 'Write',
+    maxResultSizeChars: 10_000,
+    async description() {
+      return 'Write'
+    },
+    async prompt() {
+      return 'Write'
+    },
+    get inputSchema() {
+      return z.strictObject({ file: z.string(), then: z.array(z.string()).optional() })
+    },
+    isEnabled: () => true,
+    isReadOnly: () => false,
+    isConcurrencySafe: () => false,
+    async resolveInput(input: { file: string; then?: string[] }, context: ToolUseContext) {
+      ids.resolved.push(context.toolUseId)
+      return { ok: true as const, input }
+    },
+    async checkPermissions(input: Record<string, unknown>) {
+      return { behavior: 'allow' as const, updatedInput: input }
+    },
+    async call(input: { file: string; then?: string[] }, context: ToolUseContext) {
+      ran.push(`Write ${input.file}`)
+      ids.called.push(context.toolUseId)
+      const outcome = input.then ? await runThen(input.then, context, deps) : undefined
+      return { data: { filePath: input.file, ...(outcome && { then: outcome.runs }) } }
+    },
+    mapToolResultToToolResultBlockParam(data: { then?: ThenRun[] }, toolUseID: string) {
+      return { type: 'tool_result' as const, tool_use_id: toolUseID, content: `written${formatThen(data.then, undefined)}` }
+    },
+    renderToolUseMessage: () => null,
+  })
+  const blocks = calls.map(([name, input], i) => ({ type: 'tool_use' as const, id: `toolu_${i}`, name, input }))
+  const assistant = { type: 'assistant', uuid: 'a-then', message: { id: 'msg_then', role: 'assistant', content: blocks } }
+  const allow = (async (_tool: unknown, input: unknown) => ({
+    behavior: 'allow',
+    updatedInput: input,
+    ...(opts.reason && { decisionReason: opts.reason }),
+  })) as never
+  const texts = new Map<string, string>()
+  const tools = [...probeTools(ran), write]
+  for await (const update of runTools(blocks as never, [assistant] as never, allow, contextFor(tools as never))) {
+    const message = update.message
+    if (message?.type !== 'user' || !Array.isArray(message.message.content)) continue
+    for (const block of message.message.content) {
+      if (block.type === 'tool_result') texts.set(block.tool_use_id, JSON.stringify(block.content))
+    }
+  }
+  return { ran, chained, texts, ids }
+}
+
 // Found by the 12-20 review round, red before its fix: after a failure the guard
 // skipped a command sent as its own call, but one riding an edit's `then` ran —
 // and the `then` description names the commit. The edit still runs (edits are
 // usually independent fixes); its commands do not.
 describe('runTools — a `then` after an earlier failure in the response', () => {
-  async function respondWithWrite(calls: Array<[name: string, input: Record<string, unknown>]>) {
-    const ran: Ran = []
-    const chained: string[] = []
-    const deps = {
-      ...DEFAULT_EDIT_THEN_DEPS,
-      hookFor: () => false,
-      permissionFor: async (command: string) => ({ behavior: 'allow', updatedInput: { command } }),
-      runCommand: async (command: string) => {
-        chained.push(command)
-        return { exitCode: 0, output: '' }
-      },
-    } as unknown as EditThenDeps
-    const write = buildTool({
-      name: 'Write',
-      maxResultSizeChars: 10_000,
-      async description() {
-        return 'Write'
-      },
-      async prompt() {
-        return 'Write'
-      },
-      get inputSchema() {
-        return z.strictObject({ file: z.string(), then: z.array(z.string()).optional() })
-      },
-      isEnabled: () => true,
-      isReadOnly: () => false,
-      isConcurrencySafe: () => false,
-      async checkPermissions(input: Record<string, unknown>) {
-        return { behavior: 'allow' as const, updatedInput: input }
-      },
-      async call(input: { file: string; then?: string[] }, context: ToolUseContext) {
-        ran.push(`Write ${input.file}`)
-        const outcome = input.then ? await runThen(input.then, context, deps) : undefined
-        return { data: { filePath: input.file, ...(outcome && { then: outcome.runs }) } }
-      },
-      mapToolResultToToolResultBlockParam(data: { then?: ThenRun[] }, toolUseID: string) {
-        return { type: 'tool_result' as const, tool_use_id: toolUseID, content: `written${formatThen(data.then, undefined)}` }
-      },
-      renderToolUseMessage: () => null,
-    })
-    const blocks = calls.map(([name, input], i) => ({ type: 'tool_use' as const, id: `toolu_${i}`, name, input }))
-    const assistant = { type: 'assistant', uuid: 'a-then', message: { id: 'msg_then', role: 'assistant', content: blocks } }
-    const allow = (async (_tool: unknown, input: unknown) => ({ behavior: 'allow', updatedInput: input })) as never
-    const texts = new Map<string, string>()
-    const tools = [...probeTools(ran), write]
-    for await (const update of runTools(blocks as never, [assistant] as never, allow, contextFor(tools as never))) {
-      const message = update.message
-      if (message?.type !== 'user' || !Array.isArray(message.message.content)) continue
-      for (const block of message.message.content) {
-        if (block.type === 'tool_result') texts.set(block.tool_use_id, JSON.stringify(block.content))
-      }
-    }
-    return { ran, chained, texts }
-  }
-
   test('the Write runs, its commit does not, and the result says why', async () => {
     delete process.env[FLAG]
     delete process.env[COMMIT_FLAG]
@@ -541,5 +563,22 @@ describe('runTools — a `then` after an earlier failure in the response', () =>
       ['Write', { file: 'fix.ts', then: ['git commit -am wip'] }],
     ])
     expect(chained).toEqual(['git commit -am wip'])
+  })
+})
+
+describe('runTools — what a call carrying commands gets from the loop', () => {
+  const deploy: [string, Record<string, unknown>] = ['Write', { file: 'a.ts', then: ['make deploy'] }]
+
+  test('why its permission allowed it: a mode judged the commands, a hook did not', async () => {
+    const byMode = await respondWithWrite([deploy], { reason: { type: 'mode', mode: 'bypassPermissions' }, bashVerdict: 'ask' })
+    expect(byMode.chained).toEqual(['make deploy'])
+    const byHook = await respondWithWrite([deploy], { reason: { type: 'hook', hookName: 'PreToolUse:Write' }, bashVerdict: 'ask' })
+    expect(byHook.chained).toEqual([])
+    expect(byHook.texts.get('toolu_0')).toContain('what allowed this call did not judge it')
+  })
+
+  test('its tool_use id, in resolveInput as in call()', async () => {
+    const { ids } = await respondWithWrite([['Write', { file: 'a.ts' }], ['Write', { file: 'b.ts' }]])
+    expect(ids).toEqual({ resolved: ['toolu_0', 'toolu_1'], called: ['toolu_0', 'toolu_1'] })
   })
 })

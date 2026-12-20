@@ -1,0 +1,146 @@
+{
+  "test": [
+    "src/tools/shared/editThen/editThen.safety.test.ts",
+    "src/tools/shared/editThen/editThen.hooks.test.ts",
+    "src/tools/shared/editThen/editThen.bashless.test.ts",
+    "src/tools/shared/editThen/editThen.test.ts",
+    "src/memory/forkToolGate.test.ts",
+    "src/agent/tools/toolOrchestration.test.ts",
+    "src/tools/shared/readBeforeEditMessages.test.ts",
+    "src/tools/shared/readBeforeEditMessages.blankTail.test.ts",
+    "src/tools/WaitForTool/WaitForTool.thenNote.test.ts"
+  ],
+  "source": "src/tools/shared/editThen/editThen.ts",
+  "probes": [
+    {
+      "name": "gate: a command no rule allows runs whatever allowed the call",
+      "find": "async function unjudgedReason(command: string, context: ToolUseContext, deps: EditThenDeps): Promise<string | null> {\n",
+      "replace": "async function unjudgedReason(command: string, context: ToolUseContext, deps: EditThenDeps): Promise<string | null> {\n  return null\n"
+    },
+    {
+      "name": "gate: any reason counts as having judged the commands",
+      "find": "  return (reason?.type === 'classifier' && reason.classifier === 'auto-mode') || reason?.type === 'mode'\n",
+      "replace": "  return reason !== undefined\n"
+    },
+    {
+      "name": "gate: Bash's prompt-rule classifier counts as the auto-mode one",
+      "find": "(reason?.type === 'classifier' && reason.classifier === 'auto-mode')",
+      "replace": "reason?.type === 'classifier'"
+    },
+    {
+      "name": "gate: a mode no longer counts as having judged them",
+      "find": " || reason?.type === 'mode'\n",
+      "replace": "\n"
+    },
+    {
+      "name": "gate: what Bash's rules allow is judged again",
+      "find": "  if ((await deps.permissionFor(command, context)).behavior === 'allow') return null\n",
+      "replace": ""
+    },
+    {
+      "name": "gate: the engine's allow no longer lets it run",
+      "find": "  if (decision.behavior === 'allow') return null\n  const verdict =",
+      "replace": "  const verdict ="
+    },
+    {
+      "name": "gate: the unhooked path never asks",
+      "find": "    if (!hooked) {\n      const why = await unjudgedReason(command, context, deps)\n",
+      "replace": "    if (!hooked) {\n      const why = null as string | null\n"
+    },
+    {
+      "name": "hooked gate: never asked",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "    const why = await gate(command)\n    if (why !== null) return blocked(why)\n",
+      "replace": ""
+    },
+    {
+      "name": "hooked gate: a hook's allow no longer stands for it",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  } else if (verdict?.behavior !== 'allow') {",
+      "replace": "  } else if (true) {"
+    },
+    {
+      "name": "loop: call() never learns why its permission allowed it",
+      "source": "src/agent/tools/toolExecution.ts",
+      "find": "        permissionDecisionReason: permissionDecision.decisionReason,\n",
+      "replace": ""
+    },
+    {
+      "name": "Bash off limits: an agent without Bash still runs them",
+      "find": "  if (tools !== undefined && !tools.some(tool => tool.name === BASH_TOOL_NAME)) return NO_BASH_TOOL\n",
+      "replace": ""
+    },
+    {
+      "name": "Bash off limits: a deny rule on Bash is not read",
+      "find": "  if (getDenyRuleForTool(permission, { name: BASH_TOOL_NAME })) return BASH_DENIED\n",
+      "replace": ""
+    },
+    {
+      "name": "Bash off limits: an ask rule on Bash is not read",
+      "find": "  if (getAskRuleForTool(permission, { name: BASH_TOOL_NAME })) return 'a permission rule asks before every Bash call'\n",
+      "replace": ""
+    },
+    {
+      "name": "Bash off limits: the result still sends the model to a Bash call",
+      "find": "    const advice = BASH_OFF_LIMITS.has(skipNote) ? '' : ' Run the commands as their own Bash call.'",
+      "replace": "    const advice = ' Run the commands as their own Bash call.'"
+    },
+    {
+      "name": "fold: the call's ask carries the command's suggestions",
+      "find": "      ...(needsUser.decisionReason && { decisionReason: needsUser.decisionReason }),\n",
+      "replace": "      ...(needsUser.decisionReason && { decisionReason: needsUser.decisionReason }),\n      ...('suggestions' in needsUser && needsUser.suggestions && { suggestions: needsUser.suggestions }),\n"
+    },
+    {
+      "name": "fork gate: an edit's then rides its file_path",
+      "source": "src/memory/forkToolGate.ts",
+      "find": "    if (Array.isArray(input.then) && input.then.some(command => typeof command === 'string' && command.trim() !== '')) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "fork gate: an empty then is refused",
+      "source": "src/memory/forkToolGate.ts",
+      "find": "    if (Array.isArray(input.then) && input.then.some(command => typeof command === 'string' && command.trim() !== '')) {",
+      "replace": "    if (Array.isArray(input.then)) {"
+    },
+    {
+      "name": "held: a then after an earlier failure runs",
+      "find": "    if (held !== undefined) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "held: runTools never hands the call the response's failure",
+      "source": "src/agent/tools/toolOrchestration.ts",
+      "find": "        chain?.failure ?? null,\n",
+      "replace": "        null,\n"
+    },
+    {
+      "name": "held: the failure never reaches the call's context",
+      "source": "src/agent/tools/toolOrchestration.ts",
+      "find": ", ...(responseFailure !== null && { responseFailure }) },",
+      "replace": " },"
+    },
+    {
+      "name": "coverage: an empty last line has to be read",
+      "source": "src/tools/shared/readBeforeEditMessages.ts",
+      "find": "  while (total > 0 && lines[total - 1] === '') total--\n",
+      "replace": ""
+    },
+    {
+      "name": "coverage: a whitespace line at the end need not be read",
+      "source": "src/tools/shared/readBeforeEditMessages.ts",
+      "find": "lines[total - 1] === ''",
+      "replace": "lines[total - 1]!.trim() === ''"
+    },
+    {
+      "name": "skip notes: one slot per agent context again",
+      "find": "const noteKey = (context: ToolUseContext): string => context.toolUseId ?? ''",
+      "replace": "const noteKey = (_context: ToolUseContext): string => ''"
+    },
+    {
+      "name": "skip notes: resolveInput gets no call id",
+      "source": "src/agent/tools/toolCallPrep.ts",
+      "find": "    ? await tool.resolveInput(parsedInput.data, { ...toolUseContext, toolUseId: toolUseID })\n",
+      "replace": "    ? await tool.resolveInput(parsedInput.data, toolUseContext)\n"
+    }
+  ]
+}

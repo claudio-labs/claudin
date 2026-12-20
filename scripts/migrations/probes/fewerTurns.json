@@ -519,6 +519,42 @@
       "source": "scripts/bench/tokens/feature-usage-census.ts",
       "find": "        for (const read of fileReads(c)) {",
       "replace": "        for (const read of [c]) {"
+    },
+    {
+      "name": "out-schema: a run loses blocked",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "    blocked: z.boolean().optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: a run loses notRun",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "    notRun: z.string().optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: a run loses rewrittenTo",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "    rewrittenTo: z.string().optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: Git loses checks",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "    checks: z.array(thenRunSchema()).optional(),\n",
+      "replace": ""
+    },
+    {
+      "name": "out-schema: Write loses then",
+      "source": "src/tools/FileWriteTool/FileWriteTool.ts",
+      "find": "    then: z.array(thenRunSchema()).optional().describe('The `then` commands and what they printed'),\n    thenNote: z.string().optional().describe('Why the `then` commands did not run'),\n  }),\n)\ntype OutputSchema",
+      "replace": "    thenNote: z.string().optional().describe('Why the `then` commands did not run'),\n  }),\n)\ntype OutputSchema"
+    },
+    {
+      "name": "out-schema: WaitFor loses thenNote",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    thenNote: z.string().optional().describe('Why the `then` commands did not run'),\n",
+      "replace": ""
     }
   ]
 }

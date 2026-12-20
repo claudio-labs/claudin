@@ -142,12 +142,12 @@
     },
     {
       "name": "edit-then: a stale skip note survives into the next call",
-      "find": "  skipNotes.delete(context.readFileState)\n  if (!('then' in input)) return input",
+      "find": "  notes.delete(noteKey(context))\n  if (!('then' in input)) return input",
       "replace": "  if (!('then' in input)) return input"
     },
     {
       "name": "edit-then: the note is not kept for call()",
-      "find": "  skipNotes.set(context.readFileState, reason)\n",
+      "find": "  notes.set(noteKey(context), reason)\n",
       "replace": ""
     },
     {
@@ -167,8 +167,8 @@
     },
     {
       "name": "fold: a command's ask carries no input of the edit's",
-      "find": "      ...('suggestions' in needsUser && needsUser.suggestions && { suggestions: needsUser.suggestions }),\n      updatedInput: input,",
-      "replace": "      ...('suggestions' in needsUser && needsUser.suggestions && { suggestions: needsUser.suggestions }),"
+      "find": "      ...(needsUser.decisionReason && { decisionReason: needsUser.decisionReason }),\n      updatedInput: input,",
+      "replace": "      ...(needsUser.decisionReason && { decisionReason: needsUser.decisionReason }),"
     },
     {
       "name": "fold: allow keeps the delegated placeholder input (the clobber bug)",

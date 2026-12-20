@@ -32,8 +32,8 @@ function context(): ToolUseContext {
   } as unknown as ToolUseContext
 }
 
-describe('two concurrent waits share one skip-note slot', () => {
-  test("B's result carries A's note, and A's carries none", async () => {
+describe('two concurrent waits, one agent context', () => {
+  test("each result carries its own call's note: A says why its `then` was dropped, B nothing", async () => {
     const ctx = context()
     const ctxA = { ...ctx, toolUseId: 'toolu_a' }
     const ctxB = { ...ctx, toolUseId: 'toolu_b' }

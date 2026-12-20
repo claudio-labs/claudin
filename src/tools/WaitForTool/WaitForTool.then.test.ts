@@ -54,6 +54,15 @@ function recordRuns(): string[][] {
   return seen
 }
 
+/** One of each shape a run takes, so a schema that drops a field fails the round trip. */
+const EVERY_RUN_FIELD: ThenRun[] = [
+  { command: 'bun test', ran: true, exitCode: 0, output: ' 3 pass\n' },
+  { command: 'git status', ran: true, exitCode: 0, output: 'clean\n', rewrittenTo: 'rtk git status' },
+  { command: 'make deploy', ran: false, exitCode: null, output: '', blocked: true, notRun: 'a PreToolUse hook denied it (no deploys)' },
+  { command: 'tsc', ran: false, exitCode: null, output: '' },
+  { command: 'lint', ran: false, exitCode: null, output: '', overLimit: true },
+]
+
 const LOG_TAIL = 'tail -5 build.log'
 const DEPLOY = 'make deploy'
 
@@ -160,5 +169,21 @@ describe('which commands run, for each way a wait ends', () => {
     expect(data.reason).toBe('aborted')
     expect(seen).toEqual([])
     expect('then' in data).toBe(false)
+  })
+
+  test('the output schema keeps then and thenNote with every run field', () => {
+    // The TUI renders a result through outputSchema.safeParse (UserToolSuccessMessage.tsx), which drops
+    // what the schema does not list.
+    const data = {
+      output: 'x\n',
+      matched: false,
+      reason: 'timeout' as const,
+      elapsedMs: 1000,
+      polls: 3,
+      exitCode: 0,
+      then: EVERY_RUN_FIELD,
+      thenNote: 'why they did not run',
+    }
+    expect(WaitForTool.outputSchema!.parse(data)).toEqual(data)
   })
 })
