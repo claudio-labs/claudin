@@ -78,10 +78,32 @@ describe('the built-in tools that carry a call form', () => {
   })
 
   test('WaitFor shows its cap, and the quoted number a schema-less call may send still passes', () => {
-    const form = (WaitForTool as { callForm?: string }).callForm
+    const [form] = (WaitForTool as { callForm?: readonly string[] }).callForm!
     expect(form).toContain('<seconds, max 1800>')
     expect(WaitForTool.inputSchema.safeParse({ command: 'ls', description: 'd', timeout_s: '900' }).success).toBe(true)
     expect(WaitForTool.inputSchema.safeParse({ command: 'ls', description: 'd', timeout_s: '1801' }).success).toBe(false)
+  })
+
+  // Nearly every wait is called from the listing, which carries no schema, so
+  // `then` has a form of its own or goes unseen; off, the one form of before.
+  test('WaitFor lists a second form with `then`, unless CLAUDIN_WAITFOR_THEN=0', async () => {
+    const forms = (WaitForTool as { callForm?: readonly string[] }).callForm!
+    expect(forms).toHaveLength(2)
+    expect(forms[1]).toContain('"then": ["<command to run once the wait ends>"]')
+    const prior = process.env.CLAUDIN_WAITFOR_THEN
+    process.env.CLAUDIN_WAITFOR_THEN = '0'
+    try {
+      // A fresh instance reads the flag at its own load; only that module is re-evaluated.
+      const specifier = 'src/tools/WaitForTool/WaitForTool.js?waitfor-then=off'
+      const fresh = (await import(specifier)) as typeof import('src/tools/WaitForTool/WaitForTool.js')
+      expect((fresh.WaitForTool as { callForm?: string }).callForm).toBe(
+        'WaitFor({"command": "<command>", "until": "<regex>", "timeout_s": <seconds, max 1800>, "description": "<what you wait for>"})',
+      )
+      expect(fresh.WaitForTool.inputSchema.safeParse({ command: 'ls', description: 'd', then: ['tail x'] }).success).toBe(false)
+    } finally {
+      if (prior === undefined) delete process.env.CLAUDIN_WAITFOR_THEN
+      else process.env.CLAUDIN_WAITFOR_THEN = prior
+    }
   })
 })
 

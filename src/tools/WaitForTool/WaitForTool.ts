@@ -32,20 +32,50 @@
  * to its timeout, and the status never said the poll exited non-zero; it now
  * names the last poll's exit code. A refused connection or a file not there
  * yet is what a wait is for, so neither ends it.
+ *
+ * `then` (on unless `CLAUDIN_WAITFOR_THEN=0`, and off with every `then` under
+ * CLAUDIN_EDIT_THEN=0) runs once the wait ends, through the runner the edit
+ * tools use (editThen.ts): 70 of 167 waits on the main thread over 12-13..19
+ * were followed by a `tail` or `cat` of their own, often of the log the wait
+ * named. A wait that got what it waited for (`match`, `settled`) runs them
+ * all; one that did not (`timeout`, `failing`, `notified`) runs only those
+ * Bash reads as read-only — the log is what the model wants then — and an
+ * aborted one runs none.
  */
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import React from 'react'
 import { z } from 'zod/v4'
 import { buildTool, type ToolDef, type ValidationResult } from 'src/tools/Tool.js'
+import type { ToolUseContext } from 'src/tools/Tool.js'
 import { subscribeToCommandQueue } from 'src/agent/messageQueueManager.js'
 import { drainThreadOf, hasMidTurnNotice } from 'src/agent/query/midTurnDrain.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
+import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { exec } from 'src/platform/shell/Shell.js'
+import type { PermissionDecision } from 'src/shared/types/permissions.js'
 import {
   bashToolHasPermission,
   commandHasAnyCd,
 } from 'src/tools/BashTool/bashPermissions.js'
 import { checkReadOnlyConstraints } from 'src/tools/BashTool/readOnlyValidation.js'
+import {
+  foldThenPermission,
+  formatThen,
+  resolveThen,
+  runThen,
+  takeThenSkipNote,
+  thenClassifierInput,
+  type ThenOutcome,
+} from 'src/tools/shared/editThen/editThen.js'
+import {
+  isEditThenEnabled,
+  MAX_THEN_COMMANDS,
+  thenCommands,
+  thenLabel,
+  thenRunSchema,
+  thenSchemaFields,
+  type ThenRun,
+} from 'src/tools/shared/editThen/editThenShape.js'
 import { semanticNumber } from 'src/tools/shared/semanticNumber.js'
 import { maxTimeoutS, STATED_MAX_TIMEOUT_S } from 'src/tools/WaitForTool/limits.js'
 import { shellCommandOf } from 'src/tools/WaitForTool/shellCommand.js'
@@ -73,6 +103,17 @@ const FAILING_POLLS = 3
 // the same for a null and for a wrong type, so it cannot say which it is.
 const PERMANENT_FAILURE_RE =
   /\bcompile error\b|\bcannot be applied to: (?!null \(null\))|(?<!null \(null\) )\bcannot be matched, as it is not a string\b|\bcannot iterate over (?!null\b)|\bcannot index\b|\bsyntax error near unexpected token\b|\bcommand not found\b|\bunknown flag\b|\bunknown command\b/i
+
+export const WAITFOR_THEN_ENV = 'CLAUDIN_WAITFOR_THEN'
+
+/** `then` on WaitFor: on unless `=0`. Read when the schema and the call form are built. */
+export function isWaitForThenEnabled(): boolean {
+  return !isEnvDefinedFalsy(process.env[WAITFOR_THEN_ENV])
+}
+
+const CALL_FORM = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "timeout_s": <seconds, max ${STATED_MAX_TIMEOUT_S}>, "description": "<what you wait for>"})`
+// A call made from the listing carries no schema, so `then` is shown or unknown.
+const CALL_FORM_WITH_THEN = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "description": "<what you wait for>", "then": ["<command to run once the wait ends>"]})`
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
@@ -107,6 +148,7 @@ const inputSchema = lazySchema(() =>
     description: z
       .string()
       .describe('Clear, concise description of what you are waiting for, in active voice.'),
+    ...thenSchemaFields(isWaitForThenEnabled()),
   }),
 )
 type InputSchema = ReturnType<typeof inputSchema>
@@ -122,6 +164,8 @@ const outputSchema = lazySchema(() =>
     polls: z.number(),
     // Optional: a result saved before it existed must still parse on resume.
     exitCode: z.number().optional().describe("The last poll's exit code"),
+    then: z.array(thenRunSchema()).optional().describe('The `then` commands and what they printed'),
+    thenNote: z.string().optional().describe('Why the `then` commands did not run'),
   }),
 )
 type OutputSchema = ReturnType<typeof outputSchema>
@@ -183,20 +227,52 @@ function formatStatus(output: Output): string {
   return `[${WAITFOR_TOOL_NAME}: ${output.reason} after ${secs}s, ${output.polls} poll${output.polls === 1 ? '' : 's'}${exited}]`
 }
 
-/**
- * Bash's own read-only verdict over that command, so a wait on a task's output
- * file runs in plan mode, and beside other tools, exactly where the same
- * `tail` through Bash would.
- */
-function writesNothing(input: { command: string; setup?: string }): boolean {
-  const command = shellCommandOf(input)
+/** Bash's own read-only verdict on one command. */
+function readsOnly(command: string): boolean {
   return checkReadOnlyConstraints({ command }, commandHasAnyCd(command)).behavior === 'allow'
+}
+
+/**
+ * Bash's own read-only verdict over that command and its `then`, so a wait on a
+ * task's output file runs in plan mode, and beside other tools, exactly where
+ * the same `tail` through Bash would.
+ */
+function writesNothing(input: { command: string; setup?: string; then?: readonly string[] | null }): boolean {
+  return readsOnly(shellCommandOf(input)) && thenCommands(input.then).every(readsOnly)
+}
+
+/**
+ * The `then` commands once the wait has ended for `reason`: all of them after
+ * a `match` or a settle, none after an abort, and otherwise only those that
+ * read, each other one listed as not run with the reason.
+ */
+async function runAfterWait(
+  commands: readonly string[],
+  reason: Output['reason'],
+  context: ToolUseContext,
+): Promise<ThenOutcome | undefined> {
+  if (commands.length === 0 || reason === 'aborted') return undefined
+  if (reason === 'match' || reason === 'settled') return runThen(commands, context)
+  const reads = (command: string, index: number) => index < MAX_THEN_COMMANDS && readsOnly(command)
+  const outcome: ThenOutcome =
+    commands.some(reads)
+      ? await runThen(commands.filter(reads), context)
+      : { runs: [], messages: [], stopsTurn: false }
+  const ranReads = outcome.runs.values()
+  const runs: ThenRun[] = commands.map((command, index) =>
+    reads(command, index)
+      ? ranReads.next().value!
+      : index < MAX_THEN_COMMANDS
+        ? { command, ran: false, exitCode: null, output: '', notRun: `the wait ended on ${reason}, and only commands that read run then` }
+        : { command, ran: false, exitCode: null, output: '', overLimit: true },
+  )
+  return { ...outcome, runs }
 }
 
 export const WaitForTool = buildTool({
   name: WAITFOR_TOOL_NAME,
   searchHint: 'wait until a command output matches or settles',
-  callForm: `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "timeout_s": <seconds, max ${STATED_MAX_TIMEOUT_S}>, "description": "<what you wait for>"})`,
+  callForm: isWaitForThenEnabled() && isEditThenEnabled() ? [CALL_FORM, CALL_FORM_WITH_THEN] : CALL_FORM,
   clearableResult: true,
   maxResultSizeChars: 10_000,
 
@@ -209,7 +285,7 @@ export const WaitForTool = buildTool({
   },
 
   toAutoClassifierInput(input) {
-    return shellCommandOf(input)
+    return thenClassifierInput(shellCommandOf(input), thenCommands(input.then))
   },
 
   // Every `if` condition on a WaitFor hook matches, covering both the setup and
@@ -222,17 +298,23 @@ export const WaitForTool = buildTool({
     return (_pattern: string) => true
   },
 
+  async resolveInput(input, context) {
+    return { ok: true, input: await resolveThen(input, context, WAITFOR_TOOL_NAME) }
+  },
+
   async checkPermissions(input, context) {
     // Delegate to the bash permission system — both the setup and the poll
     // are shell commands, so the same rules apply to their conjunction.
     const bashDecision = await bashToolHasPermission({ command: shellCommandOf(input) }, context)
+    const commands = thenCommands(input.then)
     // Bash's verdict, never its `updatedInput`: that is Bash-shaped
     // (`{ command }`) and the harness applies it verbatim, which dropped
     // until/settle_s/interval_s/timeout_s and folded `setup` into every poll.
-    if (bashDecision.behavior === 'allow') {
-      return { behavior: 'allow', updatedInput: input }
-    }
-    return bashDecision
+    const decision = bashDecision.behavior === 'allow' ? { behavior: 'allow' as const, updatedInput: input } : bashDecision
+    if (commands.length === 0) return decision
+    // The fold takes a passthrough for the ask it is.
+    const asked: PermissionDecision = decision.behavior === 'passthrough' ? { ...decision, behavior: 'ask' } : decision
+    return foldThenPermission(input, commands, asked, context)
   },
 
   async validateInput(input): Promise<ValidationResult> {
@@ -292,10 +374,11 @@ export const WaitForTool = buildTool({
     const cmd = input.command ?? ''
     const desc = input.description ?? ''
     const cond = input.until ? ` until /${input.until}/` : ''
+    const then = thenLabel(input.then)
     if (desc && cmd) {
-      return `${desc}: ${cmd}${cond}`
+      return `${desc}: ${cmd}${cond}${then}`
     }
-    return `${cmd || desc}${cond}`
+    return `${cmd || desc}${cond}${then}`
   },
 
   renderToolResultMessage(output: Output): React.ReactNode {
@@ -307,10 +390,11 @@ export const WaitForTool = buildTool({
     toolUseID: string,
   ): ToolResultBlockParam {
     const body = output.output.trimEnd()
+    const tail = formatThen(output.then, output.thenNote)
     return {
       tool_use_id: toolUseID,
       type: 'tool_result',
-      content: body ? `${body}\n${formatStatus(output)}` : formatStatus(output),
+      content: `${body ? `${body}\n${formatStatus(output)}` : formatStatus(output)}${tail}`,
     }
   },
 
@@ -398,6 +482,10 @@ export const WaitForTool = buildTool({
     }
     if (signal.aborted && !matched && reason !== 'settled') reason = 'aborted'
 
+    // CLAUDIN_WAITFOR_THEN: what to do with what the wait was for rides this call.
+    const chained = await runAfterWait(thenCommands(input.then), reason, toolUseContext)
+    const thenNote = takeThenSkipNote(toolUseContext)
+
     return {
       data: {
         output,
@@ -406,7 +494,10 @@ export const WaitForTool = buildTool({
         elapsedMs: Date.now() - startedAt,
         polls,
         ...(exitCode === undefined ? {} : { exitCode }),
+        ...(chained && { then: chained.runs }),
+        ...(thenNote && { thenNote }),
       },
+      ...(chained && chained.messages.length > 0 && { newMessages: chained.messages }),
     }
   },
 } satisfies ToolDef<InputSchema, Output>)

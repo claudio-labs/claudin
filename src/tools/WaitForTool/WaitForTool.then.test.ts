@@ -1,0 +1,158 @@
+// `then` on WaitFor (CLAUDIN_WAITFOR_THEN): what follows a wait — the `tail`
+// of the log it was watching, say — runs once it ends, in the same call. The
+// commands go through the runner the edit tools use (editThen.ts, its own
+// suites); pinned here is the WaitFor half: the read-only verdict, the
+// classifier input, the permission fold and drop, and which commands run for
+// each way a wait can end.
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { makePermissionContext, resetPermissionState } from 'src/tools/BashTool/__testutils__/permissionContext.js'
+import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
+import * as editThenModule from 'src/tools/shared/editThen/editThen.js'
+import type { ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
+import type { ToolUseContext } from 'src/tools/Tool.js'
+import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
+
+beforeAll(() => {
+  ;(globalThis as unknown as { MACRO: { VERSION: string } }).MACRO = { VERSION: 'test' }
+})
+
+let dir = ''
+const restores: Array<() => void> = []
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'waitfor-then-'))
+})
+afterEach(() => {
+  while (restores.length > 0) restores.pop()!()
+  resetPermissionState()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+/** A context whose rules allow `tail` and `make`, in default mode. */
+function contextFor(abortController = new AbortController()): ToolUseContext {
+  const toolPermissionContext = makePermissionContext({ allow: ['Bash(tail:*)', 'Bash(make:*)'], deny: ['Bash(rm:*)'] })
+  return {
+    abortController,
+    readFileState: createFileStateCacheWithSizeLimit(10),
+    options: { isNonInteractiveSession: false },
+    getAppState: () => ({ toolPermissionContext, sessionHooks: new Map() }),
+    setAppState: () => {},
+  } as unknown as ToolUseContext
+}
+
+/** runThen replaced by a recorder that answers each command green. */
+function recordRuns(): string[][] {
+  const seen: string[][] = []
+  const spy = spyOn(editThenModule, 'runThen').mockImplementation(async commands => {
+    seen.push([...commands])
+    const runs: ThenRun[] = commands.map(command => ({ command, ran: true, exitCode: 0, output: `ok ${command}` }))
+    return { runs, messages: [], stopsTurn: false }
+  })
+  restores.push(() => spy.mockRestore())
+  return seen
+}
+
+const LOG_TAIL = 'tail -5 build.log'
+const DEPLOY = 'make deploy'
+
+describe('what the gates read', () => {
+  test('a wait whose `then` only reads stays read-only, and runs beside other calls; one that writes does not', () => {
+    const wait = { command: 'cat x.out', description: 'd' }
+    expect(WaitForTool.isReadOnly({ ...wait, then: [LOG_TAIL] })).toBe(true)
+    expect(WaitForTool.isConcurrencySafe({ ...wait, then: [LOG_TAIL] })).toBe(true)
+    expect(WaitForTool.isReadOnly({ ...wait, then: [LOG_TAIL, DEPLOY] })).toBe(false)
+    expect(WaitForTool.isConcurrencySafe({ ...wait, then: [DEPLOY] })).toBe(false)
+  })
+
+  test('the classifier reads the wait, then each command', () => {
+    expect(WaitForTool.toAutoClassifierInput({ command: 'cat x.out', description: 'd', then: [LOG_TAIL] })).toBe(
+      'cat x.out\n\nthen, in order:\n$ tail -5 build.log',
+    )
+    expect(WaitForTool.toAutoClassifierInput({ command: 'cat x.out', description: 'd' })).toBe('cat x.out')
+  })
+
+  test('a command no rule allows is dropped in default mode, and the result says why', async () => {
+    const context = contextFor()
+    const resolved = await WaitForTool.resolveInput!({ command: 'true', description: 'd', then: ['npm publish'] }, context)
+    expect(resolved).toEqual({ ok: true, input: { command: 'true', description: 'd' } })
+    const { data } = await WaitForTool.call({ command: 'true', description: 'd', settle_s: 0 }, context)
+    expect(data.thenNote).toBe('`npm publish` would need a permission prompt')
+  })
+
+  test('a command a rule denies denies the wait', async () => {
+    const decision = await WaitForTool.checkPermissions({ command: 'cat x', description: 'd', then: ['rm -rf dist'] }, contextFor())
+    expect(decision.behavior).toBe('deny')
+  })
+
+  test('the tool-use line names them', () => {
+    const render = WaitForTool.renderToolUseMessage as (input: Record<string, unknown>) => string
+    expect(render({ command: 'cat x.out', description: 'build', until: 'done', then: [LOG_TAIL] })).toBe(
+      'build: cat x.out until /done/ · then tail -5 build.log',
+    )
+  })
+})
+
+describe('which commands run, for each way a wait ends', () => {
+  test('a match runs them all, after the wait, and the result shows them after its status', async () => {
+    const file = join(dir, 'x.out')
+    writeFileSync(file, 'build done\n')
+    const seen = recordRuns()
+    const { data } = await WaitForTool.call(
+      { command: `cat ${file}`, until: 'done', description: 'd', then: [LOG_TAIL, DEPLOY] },
+      contextFor(),
+    )
+    expect(data.reason).toBe('match')
+    expect(seen).toEqual([[LOG_TAIL, DEPLOY]])
+    const text = WaitForTool.mapToolResultToToolResultBlockParam(data, 'tool-1').content as string
+    expect(text).toMatch(/^build done\n\[WaitFor: match after [\d.]+s, 1 poll\]\n\n\$ tail -5 build\.log\nok tail/)
+    expect(text).toEndWith('$ make deploy\nok make deploy')
+  })
+
+  test('a timeout runs only those that read, and lists the others as not run, with the reason', async () => {
+    const seen = recordRuns()
+    const { data } = await WaitForTool.call(
+      { command: 'echo pending', until: 'done', timeout_s: 1, interval_s: 0.2, description: 'd', then: [DEPLOY, LOG_TAIL] },
+      contextFor(),
+    )
+    expect(data.reason).toBe('timeout')
+    expect(seen).toEqual([[LOG_TAIL]])
+    expect(data.then).toEqual([
+      { command: DEPLOY, ran: false, exitCode: null, output: '', notRun: 'the wait ended on timeout, and only commands that read run then' },
+      { command: LOG_TAIL, ran: true, exitCode: 0, output: `ok ${LOG_TAIL}` },
+    ])
+  })
+
+  test('with nothing that reads, nothing runs', async () => {
+    const seen = recordRuns()
+    const { data } = await WaitForTool.call(
+      { command: 'echo pending', until: 'done', timeout_s: 1, interval_s: 0.2, description: 'd', then: [DEPLOY] },
+      contextFor(),
+    )
+    expect(seen).toEqual([])
+    expect(data.then?.map(run => run.ran)).toEqual([false])
+  })
+
+  test("the commands' hook messages come back as the call's", async () => {
+    const stop = { type: 'attachment', attachment: { type: 'hook_stopped_continuation' } }
+    const spy = spyOn(editThenModule, 'runThen').mockImplementation(async commands => ({
+      runs: commands.map(command => ({ command, ran: true, exitCode: 0, output: '' })),
+      messages: [stop as never],
+      stopsTurn: true,
+    }))
+    restores.push(() => spy.mockRestore())
+    const { newMessages } = await WaitForTool.call({ command: 'echo done', until: 'done', description: 'd', then: [LOG_TAIL] }, contextFor())
+    expect(newMessages).toEqual([stop as never])
+  })
+
+  test('an aborted wait runs none', async () => {
+    const seen = recordRuns()
+    const abort = new AbortController()
+    abort.abort()
+    const { data } = await WaitForTool.call({ command: 'echo x', until: 'never', description: 'd', then: [LOG_TAIL] }, contextFor(abort))
+    expect(data.reason).toBe('aborted')
+    expect(seen).toEqual([])
+    expect('then' in data).toBe(false)
+  })
+})

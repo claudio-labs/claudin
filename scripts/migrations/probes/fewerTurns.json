@@ -5,7 +5,9 @@
     "src/tools/shared/editThen/editThen.test.ts",
     "src/agent/tools/responseChain.then.test.ts",
     "src/tools/GitTool/GitTool.checks.test.ts",
-    "src/tools/GitTool/GitTool.test.ts"
+    "src/tools/GitTool/GitTool.test.ts",
+    "src/tools/WaitForTool/WaitForTool.then.test.ts",
+    "src/tools/ToolSearchTool/callForms.test.ts"
   ],
   "source": "src/tools/FileWriteTool/FileWriteTool.ts",
   "probes": [
@@ -179,6 +181,90 @@
       "source": "src/tools/GitTool/UI.tsx",
       "find": "  if (shown.length === 1) return `${lead}${shown[0]}`",
       "replace": "  if (shown.length === 1) return shown[0]"
+    },
+    {
+      "name": "waitfor-then: the field is absent",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    ...thenSchemaFields(isWaitForThenEnabled()),",
+      "replace": "    ...thenSchemaFields(false),"
+    },
+    {
+      "name": "waitfor-then: the call form never shows it",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  callForm: isWaitForThenEnabled() && isEditThenEnabled() ? [CALL_FORM, CALL_FORM_WITH_THEN] : CALL_FORM,",
+      "replace": "  callForm: CALL_FORM,"
+    },
+    {
+      "name": "waitfor-then: =0 keeps the second call form",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  return !isEnvDefinedFalsy(process.env[WAITFOR_THEN_ENV])",
+      "replace": "  return true"
+    },
+    {
+      "name": "waitfor-then: a writing then leaves the wait read-only",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  return readsOnly(shellCommandOf(input)) && thenCommands(input.then).every(readsOnly)",
+      "replace": "  return readsOnly(shellCommandOf(input))"
+    },
+    {
+      "name": "waitfor-then: the classifier does not see them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    return thenClassifierInput(shellCommandOf(input), thenCommands(input.then))",
+      "replace": "    return shellCommandOf(input)"
+    },
+    {
+      "name": "waitfor-then: nothing is dropped where a prompt would open",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    return { ok: true, input: await resolveThen(input, context, WAITFOR_TOOL_NAME) }",
+      "replace": "    return { ok: true, input }"
+    },
+    {
+      "name": "waitfor-then: not folded into the permission",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    return foldThenPermission(input, commands, asked, context)",
+      "replace": "    return asked"
+    },
+    {
+      "name": "waitfor-then: an aborted wait runs them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  if (commands.length === 0 || reason === 'aborted') return undefined",
+      "replace": "  if (commands.length === 0) return undefined"
+    },
+    {
+      "name": "waitfor-then: a timeout runs them all",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  if (reason === 'match' || reason === 'settled') return runThen(commands, context)",
+      "replace": "  return runThen(commands, context)"
+    },
+    {
+      "name": "waitfor-then: a match runs none",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  if (reason === 'match' || reason === 'settled') return runThen(commands, context)",
+      "replace": "  if (reason === 'settled') return runThen(commands, context)"
+    },
+    {
+      "name": "waitfor-then: a timeout runs the writes",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  const reads = (command: string, index: number) => index < MAX_THEN_COMMANDS && readsOnly(command)",
+      "replace": "  const reads = (_command: string, index: number) => index < MAX_THEN_COMMANDS"
+    },
+    {
+      "name": "waitfor-then: the result drops them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      content: `${body ? `${body}\\n${formatStatus(output)}` : formatStatus(output)}${tail}`,",
+      "replace": "      content: body ? `${body}\\n${formatStatus(output)}` : formatStatus(output),"
+    },
+    {
+      "name": "waitfor-then: the skip note is lost",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    const thenNote = takeThenSkipNote(toolUseContext)",
+      "replace": "    const thenNote = undefined as string | undefined"
+    },
+    {
+      "name": "waitfor-then: the tool-use line drops them",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "      return `${desc}: ${cmd}${cond}${then}`",
+      "replace": "      return `${desc}: ${cmd}${cond}`"
     }
   ]
 }
