@@ -251,6 +251,14 @@ describe('seenWholeFile', () => {
   test('nothing to lose in an empty file', () => {
     expect(seenWholeFile(RANGE, '')).toBe(true)
   })
+
+  test('empty lines at the end need not be seen: a range read is never credited with the last one', () => {
+    expect(seenWholeFile(walked(slice(1, 10)), `${TEN}\n`)).toBe(true)
+    expect(seenWholeFile(walked(slice(1, 10)), `${TEN}\n\n\n`)).toBe(true)
+    // A line with anything in it still has to be seen.
+    expect(seenWholeFile(walked(slice(1, 10)), `${TEN} \n`)).toBe(false)
+    expect(seenWholeFile(walked(slice(1, 10)), `${TEN}\nl12\n`)).toBe(false)
+  })
 })
 
 describe('the whole-file refusal', () => {

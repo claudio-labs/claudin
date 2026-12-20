@@ -3,9 +3,9 @@
 // line is blank (it ends in "\n\n"), that line is the one the coverage count
 // never credits (sliceLines drops a trailing "\n" as a terminator), so reading
 // it added nothing and the refusal named the same offset again — a loop. When
-// all that is left is blank, the refusal names view='full', which unblocks the
-// write in one Read. Only a file past MAX_SERVED_FILE_BYTES (32 KB) gets no
-// served copy to escape through.
+// all that is left is empty, the reads hold the file (seenWholeFile): those
+// lines hold nothing a write could lose. Only a file past MAX_SERVED_FILE_BYTES
+// (32 KB) gets no served copy to escape through.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
@@ -86,17 +86,13 @@ describe('the refusal names the next offset', () => {
     expect(await writeRefusal(context, path)).toBeNull()
   })
 
-  test('following it never loops: once only blank lines are left, it names view=full', async () => {
+  test('following it unblocks the Write: the blank last line needs no read of its own', async () => {
     const path = fileEndingInBlankLine()
     const context = makeContext()
     await read(context, { file_path: path, offset: 1, limit: 200 })
     expect(await writeRefusal(context, path)).toContain('Read with offset=201.')
     await read(context, { file_path: path, offset: 201 })
-    const second = await writeRefusal(context, path)
-    // Line 400 is the blank one the count never credits: an offset there would loop.
-    expect(second).not.toContain('offset=400')
-    expect(second).toContain("view='full'")
-    await read(context, { file_path: path, view: 'full' })
+    // Line 400 is the blank one the count never credits: the refusal named offset=400 again and again.
     expect(await writeRefusal(context, path)).toBeNull()
   })
 })

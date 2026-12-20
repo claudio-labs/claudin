@@ -198,9 +198,16 @@ export function needsWholeFileRead(state: FileState): boolean {
  * carries the whole one (`carrySeenRanges`), and so do two ranges that meet:
  * the model has seen it all, and `needsWholeFileRead` alone refused it as
  * "only read in part (lines 1-275)" of a 275-line file.
+ *
+ * Empty lines at the end need not be seen. A range read is never credited
+ * with the last of them (its slice ends in "\n", which sliceLines takes for a
+ * terminator), so the refusal's "Read with offset=" named that line again and
+ * again; and they hold nothing a write could lose.
  */
 export function seenWholeFile(state: FileState, fileText: string): boolean {
-  const total = sliceLines(fileText).length
+  const lines = sliceLines(fileText)
+  let total = lines.length
+  while (total > 0 && lines[total - 1] === '') total--
   const first = coveredSegments(state)[0]
   return total === 0 || (first?.offset === 1 && first.lines.length >= total)
 }
