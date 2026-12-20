@@ -41,7 +41,7 @@ export type CommandOutcome = {
   error?: unknown
 }
 
-export type HookedRun = {
+type HookedRun = {
   run: ThenRun
   /** The hooks' messages, for the call's newMessages. */
   messages: AttachmentMessage[]

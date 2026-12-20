@@ -12,7 +12,8 @@
     "src/tools/FileReadTool/autoOutlineOnElision.test.ts",
     "src/agent/messages/normalizeToolInput.test.ts",
     "scripts/bench/ab/decisionReplay.test.ts",
-    "scripts/bench/ab/wire-proxy.test.ts"
+    "scripts/bench/ab/wire-proxy.test.ts",
+    "src/tools/shared/editThen/thenHooks.test.ts"
   ],
   "source": "src/tools/FileWriteTool/FileWriteTool.ts",
   "probes": [
@@ -420,6 +421,30 @@
       "source": "scripts/bench/ab/wire-proxy.ts",
       "find": "    if (kind === 'tool_use') this.tools.set(index, { name: String(b.name ?? '?'), json: '', input: isRecord(b.input) ? b.input : {} })",
       "replace": "    if (kind === 'tool_use' && this.sse) this.tools.set(index, { name: String(b.name ?? '?'), json: '', input: {} })"
+    },
+    {
+      "name": "then-hooks: a thrown command meets PostToolUse",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "    outcome.error === undefined\n",
+      "replace": "    true\n"
+    },
+    {
+      "name": "then-hooks: post hooks see the command as sent, not as rewritten",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "runPostToolUseHooks(context, bash, toolUseID, '', { command: ran }, outcome.data,",
+      "replace": "runPostToolUseHooks(context, bash, toolUseID, '', { command }, outcome.data,"
+    },
+    {
+      "name": "then-hooks: post hooks get no Bash result",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "{ command: ran }, outcome.data, undefined, undefined, undefined)",
+      "replace": "{ command: ran }, {}, undefined, undefined, undefined)"
+    },
+    {
+      "name": "then-hooks: a rewrite with no command runs",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  if (typeof ran !== 'string') return blocked('a PreToolUse hook rewrote it into an input with no command')\n",
+      "replace": ""
     }
   ]
 }

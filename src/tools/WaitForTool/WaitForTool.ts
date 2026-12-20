@@ -107,7 +107,7 @@ const PERMANENT_FAILURE_RE =
 export const WAITFOR_THEN_ENV = 'CLAUDIN_WAITFOR_THEN'
 
 /** `then` on WaitFor: on unless `=0`. Read when the schema and the call form are built. */
-export function isWaitForThenEnabled(): boolean {
+function isWaitForThenEnabled(): boolean {
   return !isEnvDefinedFalsy(process.env[WAITFOR_THEN_ENV])
 }
 

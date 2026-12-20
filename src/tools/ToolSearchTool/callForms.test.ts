@@ -11,7 +11,7 @@ import { TaskListTool } from 'src/tools/TaskListTool/TaskListTool.js'
 import { TaskStopTool } from 'src/tools/TaskStopTool/TaskStopTool.js'
 import { TaskUpdateTool } from 'src/tools/TaskUpdateTool/TaskUpdateTool.js'
 import { TypecheckTool } from 'src/tools/TypecheckTool/TypecheckTool.js'
-import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
+import { WAITFOR_THEN_ENV, WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
 import {
   deferredToolsHeader,
   formatDeferredToolLine,
@@ -86,12 +86,12 @@ describe('the built-in tools that carry a call form', () => {
 
   // Nearly every wait is called from the listing, which carries no schema, so
   // `then` has a form of its own or goes unseen; off, the one form of before.
-  test('WaitFor lists a second form with `then`, unless CLAUDIN_WAITFOR_THEN=0', async () => {
+  test(`WaitFor lists a second form with \`then\`, unless ${WAITFOR_THEN_ENV}=0`, async () => {
     const forms = (WaitForTool as { callForm?: readonly string[] }).callForm!
     expect(forms).toHaveLength(2)
     expect(forms[1]).toContain('"then": ["<command to run once the wait ends>"]')
-    const prior = process.env.CLAUDIN_WAITFOR_THEN
-    process.env.CLAUDIN_WAITFOR_THEN = '0'
+    const prior = process.env[WAITFOR_THEN_ENV]
+    process.env[WAITFOR_THEN_ENV] = '0'
     try {
       // A fresh instance reads the flag at its own load; only that module is re-evaluated.
       const specifier = 'src/tools/WaitForTool/WaitForTool.js?waitfor-then=off'
@@ -101,8 +101,8 @@ describe('the built-in tools that carry a call form', () => {
       )
       expect(fresh.WaitForTool.inputSchema.safeParse({ command: 'ls', description: 'd', then: ['tail x'] }).success).toBe(false)
     } finally {
-      if (prior === undefined) delete process.env.CLAUDIN_WAITFOR_THEN
-      else process.env.CLAUDIN_WAITFOR_THEN = prior
+      if (prior === undefined) delete process.env[WAITFOR_THEN_ENV]
+      else process.env[WAITFOR_THEN_ENV] = prior
     }
   })
 })
