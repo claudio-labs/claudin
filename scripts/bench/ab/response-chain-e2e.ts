@@ -88,16 +88,31 @@
  *  16. --permission-mode acceptEdits: a command that would open a dialog is
  *      dropped — the patch applies and its result says why — while a read-only
  *      one runs
- *  17. a PreToolUse hook in settings.json drops `then` in bypass mode too
+ *  17. hooks and `then` (2026-12-20). A PreToolUse hook on Bash in settings.json
+ *      no longer drops `then`: each command meets it as a Bash call, so a
+ *      passthrough hook lets the command run and one that denies keeps it from
+ *      running, named in the result. A PostToolUse hook on Patch itself still
+ *      drops it, since it would run after the commands
  *  18. Edit carries `then` the same way
  *  19. wire, the default and `=0`: `then` in the Patch and Edit schemas and
- *      the Patch description by default; with `=0`, a Patch sending it is
- *      refused by the strict schema and a.ts stays as it was
+ *      the Patch description by default — and in Write's and WaitFor's, with
+ *      `checks` in Git's and the commit named in Patch's `then` — none of them
+ *      with `=0`, where a Patch sending it is refused by the strict schema and
+ *      a.ts stays as it was
  *  20. CLAUDIN_GREP_BODIES (src/tools/GrepTool/grepBodies.ts): a symbols Grep
  *      with `bodies: true` returns add()'s body, and a Patch inside it then
- *      applies with no Read; its control, the flag off, sends the same Grep
- *      without `bodies` and the Patch is refused as never read. On the wire,
- *      `bodies` is in the Grep schema only with the flag
+ *      applies as on a file that was read; its control, the flag off, sends
+ *      the same Grep without `bodies`, and the Patch applies only on the
+ *      exact-match rule for an unread file (#292), saying a.ts had not been
+ *      read. On the wire, `bodies` is in the Grep schema only with the flag
+ *
+ * Scenarios 21-23 are the fewer-turns round (2026-12-20), each on by default:
+ *  21. Write carries `then`: a new file's check runs after it is written, and a
+ *      red one skips the commit sent after it in the same response
+ *  22. Git `checks`: a red check leaves the add and the commit unrun and the
+ *      result names the check; a green one lets the commit land
+ *  23. WaitFor `then`: after a match every command runs; after a timeout only
+ *      the one that reads does, and the one that writes is named as not run
  *
  * Isolation, as in read-credit-e2e.ts. Each run gets a fresh workspace and a
  * fresh CLAUDIN_CONFIG_DIR under one temp dir. claudin takes the Anthropic API
@@ -187,6 +202,13 @@ const patchCall = (file: string, from: string, to: string): Call => ({
 const bashCall = (command: string, description: string): Call => ({ tool: 'Bash', input: { command, description } })
 const readCall = (ws: string, file: string): Call => ({ tool: 'Read', input: { file_path: join(ws, file) } })
 const gitCall = (...commands: string[]): Call => ({ tool: 'Git', input: { commands } })
+/** A Git call gated by `checks` (CLAUDIN_GIT_CHECKS). */
+const withChecks = (call: Call, checks: string[]): Call => ({ ...call, input: { ...call.input, checks } })
+const writeCall = (ws: string, file: string, content: string, then: string[]): Call => ({
+  tool: 'Write',
+  input: { file_path: join(ws, file), content, then },
+})
+const waitCall = (input: Json): Call => ({ tool: 'WaitFor', input: { description: 'a.ts', ...input } })
 const agentCall = (subToken: string): Call => ({
   tool: 'Agent',
   // A fresh agent: naming subagent_type is what keeps it from being a fork,
@@ -222,9 +244,30 @@ const READONLY_GLOBS_OFF: Record<string, string> = { CLAUDIN_READONLY_GLOBS: '0'
 const THEN_ON: Record<string, string> = {}
 /** `then` off, and with it the guard it arms: what a control needs for "nothing stops the commit". */
 const THEN_OFF: Record<string, string> = { CLAUDIN_EDIT_THEN: '0' }
-/** Any PreToolUse hook: its presence is what drops `then`. */
+/** A PreToolUse hook on Bash that lets every command through: before 2026-12-20 its presence dropped `then`. */
 const BASH_HOOK_SETTINGS: Json = {
   hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'true' }] }] },
+}
+const HOOK_DENY_REASON = 'no touching here'
+/** A PreToolUse hook on Bash that denies every command. */
+const BASH_DENY_HOOK_SETTINGS: Json = {
+  hooks: {
+    PreToolUse: [
+      {
+        matcher: 'Bash',
+        hooks: [
+          {
+            type: 'command',
+            command: `echo '${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: HOOK_DENY_REASON } })}'`,
+          },
+        ],
+      },
+    ],
+  },
+}
+/** A PostToolUse hook on Patch itself — a formatter, say — which would run after `then`. */
+const PATCH_POST_HOOK_SETTINGS: Json = {
+  hooks: { PostToolUse: [{ matcher: 'Patch', hooks: [{ type: 'command', command: 'true' }] }] },
 }
 // The Patch description stopped naming `then` on 2026-09-29: the schema field
 // describes itself, so the wire checks below look for the field alone.
@@ -306,17 +349,31 @@ type Scenario = { key: string; title: string; runs: RunSpec[]; expect: (runs: Ru
 const SKIP_RE = /^<tool_use_error>Skipped: (.+) failed earlier in this response, so this (\S+) call did not run\. Re-send it if it still applies\.<\/tool_use_error>$/
 const SKIP_PHRASE = 'failed earlier in this response'
 const NOT_READ = 'has not been read yet'
+/** What a Patch on a file no read state covers says when every hunk matched it exactly (#292). */
+const APPLIED_UNREAD = 'had not been read — patched because every hunk matched it exactly'
 
 /** The guard's synthetic result, naming `failure` as the call that failed and `tool` as the one skipped. */
 function isSkipOf(r: ToolResult, failure: string, tool: string): boolean {
   const m = SKIP_RE.exec(r.text.trim())
   return r.isError && m?.[1] === failure && m[2] === tool
 }
+/** The same, for a failure the guard names with its call's description: `Write(<path>)`. */
+function isSkipAfter(r: ToolResult, failureTool: string, tool: string): boolean {
+  const m = SKIP_RE.exec(r.text.trim())
+  return r.isError && m?.[1]?.startsWith(`${failureTool}(`) === true && m[2] === tool
+}
 /** The call ran and succeeded: no error, and not the guard's skip. */
 const ranClean = (r: ToolResult): boolean => !r.isError && !r.text.includes(SKIP_PHRASE)
 /** The call ran and failed on its own, not on the guard's skip. */
 const failedItself = (r: ToolResult): boolean => r.isError && !r.text.includes(SKIP_PHRASE)
 const isPatchSuccess = (r: ToolResult): boolean => !r.isError && r.text.startsWith('Success.')
+/**
+ * `$ command` followed by what it printed. A chained command's result is the
+ * Bash result the model would get, so a read comes inside the read lane's
+ * `<bash-output-read>` (since #252, 2026-09-25) and anything else bare.
+ */
+const printed = (text: string, command: string, output: string): boolean =>
+  text.includes(`$ ${command}\n${output}`) || text.includes(`$ ${command}\n<bash-output-read>${output}`)
 
 function resultAt(run: Run, step: number, index: number): ToolResult | undefined {
   return [...run.results.values()].find(r => r.step === step && r.index === index)
@@ -645,7 +702,7 @@ const SCENARIOS: Scenario[] = [
     ],
     expect: ([run]) => [
       onResult(run, 1, 0, 'the Patch applies, and its result is not is_error though a check failed', isPatchSuccess),
-      onResult(run, 1, 0, `the grep ran after the write: "$ ${GREP_NEW_COUNT}" then 1`, r => r.text.includes(`$ ${GREP_NEW_COUNT}\n1`)),
+      onResult(run, 1, 0, `the grep ran after the write: "$ ${GREP_NEW_COUNT}" then 1`, r => printed(r.text, GREP_NEW_COUNT, '1')),
       onResult(run, 1, 0, '`exit 3` ran and its exit code is reported', r => r.text.includes('$ exit 3') && r.text.includes('Exit code 3')),
       onResult(run, 1, 0, 'the third command is reported as not run', r =>
         r.text.includes('Not run, an earlier command failed: $ touch never.txt'),
@@ -706,27 +763,49 @@ const SCENARIOS: Scenario[] = [
       onDisk(asks, 'ran.txt does not exist', () => ({ ok: !existsSync(join(asks.ws, 'ran.txt')) })),
       onDisk(asks, 'a.ts carries NEW on disk', () => ({ ok: readFileSync(join(asks.ws, 'a.ts'), 'utf8').includes(A_NEW) })),
       onResult(readOnly, 1, 0, `the read-only check runs: "$ ${GREP_NEW_COUNT}" then 1`, r =>
-        isPatchSuccess(r) && r.text.includes(`$ ${GREP_NEW_COUNT}\n1`),
+        isPatchSuccess(r) && printed(r.text, GREP_NEW_COUNT, '1'),
       ),
     ],
   },
   {
     key: '17',
-    title: 'then: a configured PreToolUse hook drops it, in bypass mode too',
+    title: 'then and hooks: a Bash hook sees each command; only a PostToolUse hook on Patch drops them',
     runs: [
       {
-        label: 'then on, a Bash hook configured',
+        label: 'then on, a Bash hook that lets it through',
         env: THEN_ON,
         settings: BASH_HOOK_SETTINGS,
         steps: ({ ws }) => [READ_BOTH(ws), { calls: [withThen(PATCH_A_NEW, ['touch ran.txt'])] }, DONE],
       },
+      {
+        label: 'then on, a Bash hook that denies',
+        env: THEN_ON,
+        settings: BASH_DENY_HOOK_SETTINGS,
+        steps: ({ ws }) => [READ_BOTH(ws), { calls: [withThen(PATCH_A_NEW, ['touch ran.txt'])] }, DONE],
+      },
+      {
+        label: 'then on, a PostToolUse hook on Patch',
+        env: THEN_ON,
+        settings: PATCH_POST_HOOK_SETTINGS,
+        steps: ({ ws }) => [READ_BOTH(ws), { calls: [withThen(PATCH_A_NEW, ['touch ran.txt'])] }, DONE],
+      },
     ],
-    expect: ([run]) => [
-      onResult(run, 1, 0, 'the Patch applies', isPatchSuccess),
-      onResult(run, 1, 0, `its result says "${THEN_SKIPPED} a PreToolUse or PostToolUse hook is configured…"`, r =>
-        r.text.includes(`${THEN_SKIPPED} a PreToolUse or PostToolUse hook is configured`),
+    expect: ([through, denied, own]) => [
+      onResult(through, 1, 0, 'the Patch applies and its result shows "$ touch ran.txt" ran', r =>
+        isPatchSuccess(r) && r.text.includes('$ touch ran.txt') && !r.text.includes(THEN_SKIPPED),
       ),
-      onDisk(run, 'ran.txt does not exist', () => ({ ok: !existsSync(join(run.ws, 'ran.txt')) })),
+      onDisk(through, 'ran.txt exists', () => ({ ok: existsSync(join(through.ws, 'ran.txt')) })),
+      onResult(denied, 1, 0, `the Patch applies and its result says "Not run, a PreToolUse hook denied it (…${HOOK_DENY_REASON}…)"`, r =>
+        isPatchSuccess(r) &&
+        r.text.includes('Not run, a PreToolUse hook denied it') &&
+        r.text.includes(HOOK_DENY_REASON) &&
+        r.text.includes('$ touch ran.txt'),
+      ),
+      onDisk(denied, 'ran.txt does not exist', () => ({ ok: !existsSync(join(denied.ws, 'ran.txt')) })),
+      onResult(own, 1, 0, `its result says "${THEN_SKIPPED} a PostToolUse hook runs after this Patch call…"`, r =>
+        isPatchSuccess(r) && r.text.includes(`${THEN_SKIPPED} a PostToolUse hook runs after this Patch call`),
+      ),
+      onDisk(own, 'ran.txt does not exist', () => ({ ok: !existsSync(join(own.ws, 'ran.txt')) })),
     ],
   },
   {
@@ -749,7 +828,7 @@ const SCENARIOS: Scenario[] = [
     ],
     expect: ([run]) => [
       onResult(run, 1, 0, `the Edit applies and its result carries "$ ${GREP_NEW_COUNT}" then 1`, r =>
-        !r.isError && r.text.includes('has been updated successfully') && r.text.includes(`$ ${GREP_NEW_COUNT}\n1`),
+        !r.isError && r.text.includes('has been updated successfully') && printed(r.text, GREP_NEW_COUNT, '1'),
       ),
     ],
   },
@@ -764,10 +843,20 @@ const SCENARIOS: Scenario[] = [
       onWire(off, 'main', 'Patch and Edit have no `then` in their schemas, and the Patch description does not name it', b =>
         !hasThenField(b, 'Patch') && !hasThenField(b, 'Edit') && !toolDescription(b, 'Patch').includes(THEN_RULE),
       ),
+      onWire(off, 'main', 'Write and WaitFor have no `then`, and Git has no `checks`', b =>
+        !hasThenField(b, 'Write') && !hasThenField(b, 'WaitFor') && fieldOf(b, 'Git', 'checks') === undefined,
+      ),
       onResult(off, 1, 0, 'a Patch sending `then` is refused by the strict schema (is_error)', r => r.isError && r.text.includes('then')),
       onDisk(off, 'a.ts is as committed', () => ({ ok: readFileSync(join(off.ws, 'a.ts'), 'utf8') === FILES['a.ts'] })),
       onWire(on, 'main', 'Patch and Edit carry `then` in their schemas', b => hasThenField(b, 'Patch') && hasThenField(b, 'Edit')),
       onWire(on, 'main', 'the Patch description leaves `then` to its schema field', b => !toolDescription(b, 'Patch').includes(THEN_RULE)),
+      onWire(on, 'main', 'Write and WaitFor carry `then`, and Git carries `checks`', b =>
+        hasThenField(b, 'Write') && hasThenField(b, 'WaitFor') && fieldOf(b, 'Git', 'checks') !== undefined,
+      ),
+      onWire(on, 'main', "Patch's `then` names the commit; WaitFor's names no edit", b =>
+        String(fieldOf(b, 'Patch', 'then')?.description ?? '').includes('then the commit when the user asked for one') &&
+        !String(fieldOf(b, 'WaitFor', 'then')?.description ?? '').includes('edit'),
+      ),
     ],
   },
   {
@@ -781,12 +870,92 @@ const SCENARIOS: Scenario[] = [
       onResult(on, 0, 0, 'the Grep returns add() with its body, under the bodies header', r =>
         !r.isError && r.text.includes(', with their bodies') && r.text.includes('return a + b'),
       ),
-      onResult(on, 1, 0, 'the Patch inside add() applies with no Read', isPatchSuccess),
+      onResult(on, 1, 0, 'the Patch inside add() applies with no Read, as on a file that was read', r =>
+        isPatchSuccess(r) && !r.text.includes(APPLIED_UNREAD),
+      ),
       onDisk(on, 'a.ts carries the change', () => ({ ok: readFileSync(join(on.ws, 'a.ts'), 'utf8').includes('return a + b + 0') })),
       onWire(on, 'main', 'the Grep schema carries `bodies`', b => grepHasBodies(b)),
       onResult(off, 0, 0, 'the Grep returns the signature only', r => !r.isError && !r.text.includes('with their bodies')),
-      onResult(off, 1, 0, `the Patch is refused: "${NOT_READ}"`, r => r.isError && r.text.includes(NOT_READ)),
+      onResult(off, 1, 0, `the Patch applies on the exact-match rule only: "${APPLIED_UNREAD}"`, r =>
+        isPatchSuccess(r) && r.text.includes(APPLIED_UNREAD),
+      ),
       onWire(off, 'main', 'the Grep schema has no `bodies`', b => !grepHasBodies(b)),
+    ],
+  },
+  {
+    key: '21',
+    title: 'then on Write: the check runs on the new file, and a red one skips the commit after it',
+    runs: [
+      {
+        label: 'then on, green',
+        env: THEN_ON,
+        steps: ({ ws }) => [{ calls: [writeCall(ws, 'c.ts', 'export const C = 1\n', ['grep -c C c.ts'])] }, DONE],
+      },
+      {
+        label: 'then on, red, with a commit behind it',
+        env: THEN_ON,
+        pending: true,
+        steps: ({ ws }) => [{ calls: [writeCall(ws, 'c.ts', 'export const C = 1\n', ['exit 3']), COMMIT] }, DONE],
+      },
+    ],
+    expect: ([green, red]) => [
+      onResult(green, 0, 0, 'the Write creates c.ts and its result carries "$ grep -c C c.ts" then 1', r =>
+        !r.isError && r.text.includes('File created successfully at:') && printed(r.text, 'grep -c C c.ts', '1'),
+      ),
+      onResult(red, 0, 0, 'the Write lands and reports Exit code 3', r => !r.isError && r.text.includes('Exit code 3')),
+      onResult(red, 0, 1, 'the Git add + commit comes back "Skipped: Write(…) failed earlier… this Git call…", is_error', r =>
+        isSkipAfter(r, 'Write', 'Git'),
+      ),
+      commitsExpected(red, 1, 'no commit landed: git log holds the initial commit only'),
+    ],
+  },
+  {
+    key: '22',
+    title: 'Git checks: a red check leaves the batch unrun; a green one lets the commit land',
+    runs: [
+      { label: 'checks, red', env: {}, pending: true, steps: () => [{ calls: [withChecks(COMMIT, ['exit 3'])] }, DONE] },
+      { label: 'checks, green', env: {}, pending: true, steps: () => [{ calls: [withChecks(COMMIT, ['true'])] }, DONE] },
+    ],
+    expect: ([red, green]) => [
+      onResult(red, 0, 0, 'the result is_error and says "Stopped because the check `exit 3` failed — not run: `git add a.ts`, `git commit -m x`."', r =>
+        r.isError && r.text.includes('Stopped because the check `exit 3` failed — not run: `git add a.ts`, `git commit -m x`.'),
+      ),
+      commitsExpected(red, 1, 'no commit landed: git log holds the initial commit only'),
+      onResult(green, 0, 0, 'the result shows the check, then the batch, and is not is_error', r =>
+        !r.isError && r.text.startsWith('$ true') && r.text.includes('$ git commit -m x'),
+      ),
+      commitsExpected(green, 2, 'the commit landed'),
+    ],
+  },
+  {
+    key: '23',
+    title: 'WaitFor then: all of it after a match, only the reads after a timeout',
+    runs: [
+      {
+        label: 'then on, a match',
+        env: THEN_ON,
+        steps: () => [{ calls: [waitCall({ command: 'cat a.ts', until: 'alpha', then: ['grep -c alpha a.ts', 'touch matched.txt'] })] }, DONE],
+      },
+      {
+        label: 'then on, a timeout',
+        env: THEN_ON,
+        steps: () => [
+          { calls: [waitCall({ command: 'cat a.ts', until: 'never-there', timeout_s: 1, then: ['grep -c alpha a.ts', 'touch timedout.txt'] })] },
+          DONE,
+        ],
+      },
+    ],
+    expect: ([match, timeout]) => [
+      onResult(match, 0, 0, 'the wait matches and its result carries "$ grep -c alpha a.ts" then 1', r =>
+        !r.isError && r.text.includes('[WaitFor: match') && printed(r.text, 'grep -c alpha a.ts', '1'),
+      ),
+      onDisk(match, 'matched.txt exists', () => ({ ok: existsSync(join(match.ws, 'matched.txt')) })),
+      onResult(timeout, 0, 0, 'the wait times out, the grep runs, and the touch is named as not run', r =>
+        r.text.includes('[WaitFor: timeout') &&
+        printed(r.text, 'grep -c alpha a.ts', '1') &&
+        r.text.includes('Not run, the wait ended on timeout, and only commands that read run then: $ touch timedout.txt'),
+      ),
+      onDisk(timeout, 'timedout.txt does not exist', () => ({ ok: !existsSync(join(timeout.ws, 'timedout.txt')) })),
     ],
   },
 ]
@@ -835,6 +1004,14 @@ function toolOf(body: Json, name: string): Json | undefined {
 function hasThenField(body: Json, name: string): boolean {
   const schema = toolOf(body, name)?.input_schema
   return isRecord(schema) && isRecord(schema.properties) && 'then' in schema.properties
+}
+
+/** The schema of input field `field` of tool `name`, as sent. */
+function fieldOf(body: Json, name: string, field: string): Json | undefined {
+  const schema = toolOf(body, name)?.input_schema
+  if (!isRecord(schema) || !isRecord(schema.properties)) return undefined
+  const property = schema.properties[field]
+  return isRecord(property) ? property : undefined
 }
 
 const toolDescription = (body: Json, name: string): string => String(toolOf(body, name)?.description ?? '')
