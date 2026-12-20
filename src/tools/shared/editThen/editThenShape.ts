@@ -36,17 +36,18 @@ const THEN_DESCRIPTION = `Up to ${MAX_THEN_COMMANDS} shell commands to run once 
 // edit, so the model re-sent the edit to trim its checks (3 of 5 sessions of
 // build-project-ab round 4, 2026-09-29). runThen runs the first
 // MAX_THEN_COMMANDS and lists the rest as not run.
-const thenSchema = () =>
-  z.array(z.string()).nullish().describe(THEN_DESCRIPTION)
+const thenSchema = (description: string) =>
+  z.array(z.string()).nullish().describe(description)
 
 /**
  * The `then` field for an edit tool's input schema. With the flag off (`=0`),
  * or `on` false (a tool's own switch), it is absent at runtime, so the schema
  * sent to the API and the strict parse are what they were; the static type
- * always carries it, as an optional field nothing sets.
+ * always carries it, as an optional field nothing sets. A tool whose commands
+ * run after something other than an edit says so in `description`.
  */
-export function thenSchemaFields(on = true): { then: ReturnType<typeof thenSchema> } {
-  return (on && isEditThenEnabled() ? { then: thenSchema() } : {}) as {
+export function thenSchemaFields(on = true, description = THEN_DESCRIPTION): { then: ReturnType<typeof thenSchema> } {
+  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {
     then: ReturnType<typeof thenSchema>
   }
 }

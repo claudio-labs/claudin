@@ -115,6 +115,8 @@ const CALL_FORM = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<rege
 // A call made from the listing carries no schema, so `then` is shown or unknown.
 const CALL_FORM_WITH_THEN = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "description": "<what you wait for>", "then": ["<command to run once the wait ends>"]})`
 
+const THEN_DESCRIPTION = `Up to ${MAX_THEN_COMMANDS} shell commands to run once the wait ends — the tail of the log it watched, say. After a match or a settle they all run; after a timeout, a failing poll or a notice, only those that only read. They run in order and stop at the first that fails, and their output comes back in this result, so they need no call of their own.`
+
 const inputSchema = lazySchema(() =>
   z.strictObject({
     command: z
@@ -148,7 +150,7 @@ const inputSchema = lazySchema(() =>
     description: z
       .string()
       .describe('Clear, concise description of what you are waiting for, in active voice.'),
-    ...thenSchemaFields(isWaitForThenEnabled()),
+    ...thenSchemaFields(isWaitForThenEnabled(), THEN_DESCRIPTION),
   }),
 )
 type InputSchema = ReturnType<typeof inputSchema>

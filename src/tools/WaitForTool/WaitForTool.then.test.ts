@@ -58,6 +58,12 @@ const LOG_TAIL = 'tail -5 build.log'
 const DEPLOY = 'make deploy'
 
 describe('what the gates read', () => {
+  test("the field says what it runs after: the wait's end, not an edit", () => {
+    const field = (WaitForTool.inputSchema as unknown as { shape: Record<string, { description?: string }> }).shape.then!
+    expect(field.description).toStartWith('Up to 3 shell commands to run once the wait ends')
+    expect(field.description).not.toContain('edit')
+  })
+
   test('a wait whose `then` only reads stays read-only, and runs beside other calls; one that writes does not', () => {
     const wait = { command: 'cat x.out', description: 'd' }
     expect(WaitForTool.isReadOnly({ ...wait, then: [LOG_TAIL] })).toBe(true)
