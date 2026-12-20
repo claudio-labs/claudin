@@ -7,16 +7,21 @@ import {
   type Call,
   bashJob,
   bashReport,
+  chainReport,
+  followUpReport,
   grepReport,
   overview,
   parseArgs,
   printBash,
+  printChains,
+  printFollowUps,
   printGrep,
   printOverview,
   printRead,
   printSymbols,
   printWait,
   readReport,
+  thenDropReason,
   waitReport,
   walk,
 } from './feature-usage-census.ts'
@@ -1006,5 +1011,101 @@ describe('feature-usage census — what the 12-18 run miscounted', () => {
     const r = readReport([patch, read])
     expect(r.readAfterEdit).toBe(1)
     expect(r.readAfterEditChars).toBe(40)
+  })
+})
+
+// The counters the fewer-turns round (2026-12-20) left for the next census:
+// how often each chained-command lever is taken, and the follow-up calls it
+// aims to save.
+describe('chainReport', () => {
+  test('then per tool: carried, dropped and why, not run and why, rewrites, commits', () => {
+    const ch = chainReport([
+      call('Edit', { file_path: 'a.ts', then: ['bun test', 'git add a.ts && git commit -m x'] }, 'ok\n\n$ bun test\n3 pass'),
+      call('Edit', { file_path: 'a.ts' }, 'ok'),
+      call('apply_patch', { patchText: 'p', then: ['tsc'] }, 'ok\n\n`then` did not run: `tsc` would need a permission prompt. Run the commands as their own Bash call.'),
+      call('Write', { file_path: 'b.ts', then: ['bun test', 'tsc'] }, 'ok\n\nNot run, a PreToolUse hook denied it (no): $ bun test\n\nNot run, an earlier command failed: $ tsc'),
+      call('Write', { file_path: 'c.ts', then: ['git status'] }, 'ok\n\n$ rtk git status  (a PreToolUse hook rewrote `git status`)\nclean'),
+      call('WaitFor', { command: 'cat x', then: ['tail log', 'make'] }, 'x\n[WaitFor: timeout after 5.0s, 3 polls]\n\nNot run, the wait ended on timeout, and only commands that read run then: $ make'),
+    ])
+    expect(ch.byTool).toEqual([
+      ['Edit', { calls: 2, carried: 1, commands: 2 }],
+      ['Write', { calls: 2, carried: 2, commands: 3 }],
+      ['Patch', { calls: 1, carried: 1, commands: 1 }],
+      ['WaitFor', { calls: 1, carried: 1, commands: 2 }],
+    ])
+    expect(ch.dropped).toEqual([['prompt', 1]])
+    expect(Object.fromEntries(ch.notRun)).toEqual({ 'hook denied': 1, 'an earlier command failed': 1, 'wait did not succeed, writes': 1 })
+    expect(ch.rewritten).toBe(1)
+    expect(ch.commitsInThen).toBe(1)
+    expect(ch.waitEnds).toEqual([['timeout', 1]])
+  })
+
+  test("Git's checks: carried, refused, and what stopped the batch", () => {
+    const ch = chainReport([
+      call('Git', { commands: ['git status'] }, 'clean'),
+      call('Git', { commands: ['git commit -m x'], checks: ['bun test'] }, '$ bun test\n1 fail\nExit code 1\n\nStopped because the check `bun test` failed — not run: `git commit -m x`.'),
+      call('Git', { commands: ['git commit -m x'], checks: ['bun e2e'] }, '`checks` cannot run: `bun e2e` would need a permission prompt. Nothing in this call ran.', { isError: true }),
+    ])
+    expect(ch.git).toEqual({ calls: 3, withChecks: 2, refused: 1, stops: [['a check failed', 1]] })
+  })
+
+  test('each drop note has its class', () => {
+    expect(thenDropReason('`rm x` is denied by a permission rule')).toBe('denied')
+    expect(thenDropReason('a PostToolUse hook runs after this Write call, and the commands would run before it')).toBe('own-tool PostToolUse hook')
+    expect(thenDropReason('a PreToolUse or PostToolUse hook is configured, and it would not see them')).toBe('any hook (before 12-20)')
+    expect(thenDropReason('then skipped: 1 change did not apply — fix it first')).toBe('patch applied in part')
+  })
+})
+
+describe('followUpReport', () => {
+  test('a Read limit and a read of the same file within 3 calls', () => {
+    const f = followUpReport([
+      call('Read', { file_path: '/r/a.ts' }, 'outline\n\n<system-reminder>File is large; returned outline instead of full body. Pass view=...</system-reminder>'),
+      call('Grep', { pattern: 'x', output_mode: 'content' }, 'a.ts:3:x'),
+      call('Read', { file_path: '/r/a.ts', offset: 40, limit: 30 }, 'body'),
+      call('Read', { file_path: '/r/b.log' }, '<system-reminder>b.log is 900 lines / 40 KB of plain text with no outline language, so this vanilla Read returned a preview: lines 1-60 and 881-900. Pass...</system-reminder>'),
+      call('Bash', { command: 'tail -100 /r/c.log' }, '...'),
+    ])
+    expect(Object.fromEntries(f.limits)).toEqual({
+      'auto outline': { events: 1, followed: 1 },
+      'text preview': { events: 1, followed: 0 },
+    })
+  })
+
+  test('a WaitFor and a read next, with and without then', () => {
+    const f = followUpReport([
+      call('WaitFor', { command: 'cat x.out' }, '[WaitFor: match after 1.0s, 1 poll]'),
+      call('Bash', { command: 'tail -50 build.log' }, '...'),
+      call('WaitFor', { command: 'cat y.out', then: ['tail -50 build.log'] }, '[WaitFor: match after 1.0s, 1 poll]'),
+      call('Edit', { file_path: 'a.ts' }, 'ok'),
+    ])
+    expect(f).toMatchObject({ waits: 2, waitsReadNext: 1, waitsWithThen: 1, waitsWithThenReadNext: 0 })
+  })
+
+  test('a grep for one identifier and a ranged read of a file it named, next', () => {
+    const f = followUpReport([
+      call('Grep', { pattern: 'saveSession', output_mode: 'content' }, 'src/sessions/store.ts:41:export function saveSession(s) {'),
+      call('Read', { file_path: '/repo/src/sessions/store.ts', offset: 30, limit: 40 }, 'body'),
+      call('Bash', { command: "grep -rn 'loadSession' src" }, 'src/sessions/load.ts:12:export function loadSession() {'),
+      call('Bash', { command: "sed -n '1,40p' src/sessions/other.ts" }, 'body'),
+      call('Grep', { pattern: 'save.*Session', output_mode: 'content' }, 'src/a.ts:1:x'),
+      call('Read', { file_path: '/repo/src/a.ts', offset: 1, limit: 9 }, 'body'),
+    ])
+    expect(f.identifierGreps).toBe(2)
+    expect(f.hops).toBe(1)
+  })
+
+  test('both print', () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      printChains(chainReport([call('Edit', { then: ['bun test'] }, 'ok')]))
+      printFollowUps(followUpReport([call('WaitFor', { command: 'x' }, '[WaitFor: match after 1.0s, 1 poll]')]))
+      const out = log.mock.calls.map(args => args.join(' ')).join('\n')
+      expect(out).toContain('== Chained commands ==')
+      expect(out).toContain('Edit       calls=    1 with then=   1')
+      expect(out).toContain('== Follow-ups ==')
+    } finally {
+      log.mockRestore()
+    }
   })
 })

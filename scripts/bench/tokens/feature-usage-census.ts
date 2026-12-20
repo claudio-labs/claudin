@@ -26,6 +26,14 @@
  *     and Edit/Patch/Write. Two sessions of 2026-12-02..09 did 85% and 43% of
  *     their greps and 55% and 46% of their edits through Bash, and finding
  *     them took a walk over --dump.
+ *   - Chained commands — `then` per tool (Edit, Patch, Write, Refactor,
+ *     WaitFor) and Git's `checks`: how many calls carried them, why the ones
+ *     dropped were dropped, what did not run and why, a hook's rewrites, the
+ *     commits that rode a `then`, and each WaitFor's end.
+ *   - Follow-ups — the call right after a result that each lever above aims
+ *     to save: a Read limit (auto outline, over-cap page, text preview) and a
+ *     read of the same file within 3 calls; a WaitFor and a read next; a grep
+ *     for one identifier and a ranged read of a file it named next.
  *
  * Same walk discipline as session-census.ts: recurses into
  * `<session>/subagents/`, dedupes tool uses by id (a fork mirrors its parent's
@@ -935,7 +943,7 @@ export function readReport(calls: Call[]) {
 // Overview
 // ---------------------------------------------------------------------------
 
-const WAITFOR_STATUS_RE = /\[WaitFor: (match|settled|timeout|aborted|notified) after ([\d.]+)s/
+const WAITFOR_STATUS_RE = /\[WaitFor: (match|settled|timeout|aborted|notified|failing) after ([\d.]+)s/
 const CI_POLL_RE = /\bgh\s+(?:pr|run)\b/
 
 /**
@@ -1028,6 +1036,201 @@ export function overview(calls: Call[]) {
       Refactor: (byTool.get('Refactor')?.n ?? 0) + (byTool.get('Rename')?.n ?? 0),
       LSP: byTool.get('LSP')?.n ?? 0,
     },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chained commands
+// ---------------------------------------------------------------------------
+
+/** The tools that take `then`, by wire name (`apply_patch` before 2026-09-24). */
+const THEN_TOOLS = ['Edit', 'Patch', 'apply_patch', 'Write', 'Refactor', 'WaitFor'] as const
+const THEN_DROPPED_RE = /`then` did not run: (.*?)\. Run the commands as their own Bash call\./
+const NOT_RUN_RE = /^Not run, (.+?): \$ /gm
+const REWRITTEN_RE = /^\$ .+ {2}\(a PreToolUse hook rewrote `/gm
+const GIT_COMMIT_RE = /\bgit\s+commit\b/
+const CHECKS_STOP_RE = /Stopped because (the check `[^`]*` failed|a hook blocked the check|a hook stopped the turn)/
+
+/** Why a `then` was dropped, by the note its result carries. */
+export function thenDropReason(note: string): string {
+  if (note.includes('would need a permission prompt')) return 'prompt'
+  if (note.includes('is denied by a permission rule')) return 'denied'
+  if (note.startsWith('a PostToolUse hook runs after')) return 'own-tool PostToolUse hook'
+  if (note.includes('hook is configured')) return 'any hook (before 12-20)'
+  if (note.startsWith('then skipped:')) return 'patch applied in part'
+  return 'other'
+}
+
+/** A not-run line's reason, with what varies (a hook's message, a wait's end) folded. */
+function notRunReason(reason: string): string {
+  if (reason.startsWith('a PreToolUse hook denied it')) return 'hook denied'
+  if (reason.startsWith('a PreToolUse hook rewrote it')) return 'rewrite not allowed'
+  if (reason.startsWith('the wait ended on')) return 'wait did not succeed, writes'
+  if (reason.startsWith('`then` runs only its first')) return 'past the limit'
+  return reason
+}
+
+function listOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : []
+}
+
+export function chainReport(calls: readonly Call[]) {
+  const byTool = new Map<string, { calls: number; carried: number; commands: number }>()
+  const dropped = new Map<string, number>()
+  const notRun = new Map<string, number>()
+  let rewritten = 0
+  let commitsInThen = 0
+  const waitEnds = new Map<string, number>()
+  let gitCalls = 0
+  let withChecks = 0
+  let checksRefused = 0
+  const checksStops = new Map<string, number>()
+  for (const c of calls) {
+    if (c.tool === 'Git') {
+      gitCalls++
+      if (listOf(c.input.checks).length === 0) continue
+      withChecks++
+      if (c.isError && c.text.startsWith('`checks`')) checksRefused++
+      const stop = CHECKS_STOP_RE.exec(c.text)?.[1]
+      if (stop) bump(checksStops, stop.startsWith('the check') ? 'a check failed' : stop)
+      for (const [, reason] of c.text.matchAll(NOT_RUN_RE)) bump(notRun, notRunReason(reason!))
+      continue
+    }
+    if (!(THEN_TOOLS as readonly string[]).includes(c.tool)) continue
+    const name = c.tool === 'apply_patch' ? 'Patch' : c.tool
+    const commands = listOf(c.input.then)
+    const t = byTool.get(name) ?? { calls: 0, carried: 0, commands: 0 }
+    t.calls++
+    if (commands.length > 0) {
+      t.carried++
+      t.commands += commands.length
+      if (commands.some(command => GIT_COMMIT_RE.test(command))) commitsInThen++
+      if (c.tool === 'WaitFor') bump(waitEnds, WAITFOR_STATUS_RE.exec(c.text)?.[1] ?? (c.isError ? 'error' : 'unparsed'))
+      const note = THEN_DROPPED_RE.exec(c.text)?.[1]
+      if (note) bump(dropped, thenDropReason(note))
+      for (const [, reason] of c.text.matchAll(NOT_RUN_RE)) bump(notRun, notRunReason(reason!))
+      rewritten += [...c.text.matchAll(REWRITTEN_RE)].length
+    }
+    byTool.set(name, t)
+  }
+  return {
+    byTool: [...byTool.entries()].sort((a, b) => b[1].calls - a[1].calls),
+    dropped: sortedEntries(dropped),
+    notRun: sortedEntries(notRun),
+    rewritten,
+    commitsInThen,
+    waitEnds: sortedEntries(waitEnds),
+    git: { calls: gitCalls, withChecks, refused: checksRefused, stops: sortedEntries(checksStops) },
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Follow-ups
+// ---------------------------------------------------------------------------
+
+const OVERCAP_PAGE_RE = /Read with offset=\d+ limit=\d+ for the next page\./
+const TEXT_PREVIEW_RE = /returned a preview: lines 1-\d+ and \d+-\d+\./
+const SED_RANGE_RE = /^sed\s+-n\s+['"]?\d+(?:,\d+)?p['"]?\s+(\S+)/
+const SHELL_READ_RE = /^(?:cat|head|tail|sed\s+-n|less|nl)\b/
+const SHELL_GREP_RE = /^(?:grep|rg)\b/
+const IDENTIFIER_RE = /^\\?b?[A-Za-z_$][\w$]*(?:\\b)?$/
+const QUOTED_ARG_RE = /'([^']+)'|"([^"]+)"|(\S+)/g
+const RESULT_PATH_RE = /^([^\s:]+\.[A-Za-z0-9]{1,8})(?::\d+)?[:\s-]/gm
+/** Calls after a limit that still count as its follow-up. */
+const FOLLOW_WINDOW = 3
+
+/** The path a call reads, for the shapes a follow-up takes: a Read, or a shell read of one file. */
+function readPath(c: Call): string | null {
+  if (c.tool === 'Read') return typeof c.input.file_path === 'string' ? c.input.file_path : null
+  if (c.tool !== 'Bash') return null
+  const command = stripLeadingCd(String(c.input.command ?? '')).trim()
+  if (!SHELL_READ_RE.test(command)) return null
+  const sed = SED_RANGE_RE.exec(command)
+  if (sed) return sed[1]!
+  const last = command.split(/\s+/).filter(word => !word.startsWith('-')).at(-1)
+  return last ?? null
+}
+
+/** A ranged read: a Read with a range or a symbol, or `sed -n A,Bp`. */
+function isRangedRead(c: Call): boolean {
+  if (c.tool === 'Read') return c.input.offset !== undefined || c.input.limit !== undefined || c.input.symbol !== undefined
+  return c.tool === 'Bash' && SED_RANGE_RE.test(stripLeadingCd(String(c.input.command ?? '')).trim())
+}
+
+/** The one identifier a search is for, or null: a Grep pattern, or the pattern word of a shell grep. */
+function identifierSearched(c: Call): string | null {
+  if (c.tool === 'Grep') {
+    const pattern = String(c.input.pattern ?? '')
+    return c.input.output_mode === 'content' && IDENTIFIER_RE.test(pattern) ? pattern : null
+  }
+  if (c.tool !== 'Bash') return null
+  const command = stripLeadingCd(String(c.input.command ?? '')).trim()
+  if (!SHELL_GREP_RE.test(command) || /[|;&]/.test(command)) return null
+  const words = [...command.matchAll(QUOTED_ARG_RE)].map(m => m[1] ?? m[2] ?? m[3]!).slice(1)
+  const pattern = words.find(word => !word.startsWith('-'))
+  return pattern !== undefined && IDENTIFIER_RE.test(pattern) ? pattern : null
+}
+
+const sameFile = (a: string, b: string): boolean => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`)
+
+export function followUpReport(calls: readonly Call[]) {
+  const limits = new Map<string, { events: number; followed: number }>()
+  let waits = 0
+  let waitsReadNext = 0
+  let waitsWithThen = 0
+  let waitsWithThenReadNext = 0
+  let identifierGreps = 0
+  let hops = 0
+  const byFile = new Map<string, Call[]>()
+  for (const c of calls) {
+    const list = byFile.get(c.file) ?? []
+    list.push(c)
+    byFile.set(c.file, list)
+  }
+  for (const list of byFile.values()) {
+    list.forEach((c, i) => {
+      const next = list[i + 1]
+      if (c.tool === 'Read' && typeof c.input.file_path === 'string') {
+        const kind = c.text.includes(READ_AUTO_PIVOT)
+          ? 'auto outline'
+          : OVERCAP_PAGE_RE.test(c.text)
+            ? 'over-cap page'
+            : TEXT_PREVIEW_RE.test(c.text)
+              ? 'text preview'
+              : null
+        if (kind) {
+          const l = limits.get(kind) ?? { events: 0, followed: 0 }
+          l.events++
+          const path = c.input.file_path
+          if (list.slice(i + 1, i + 1 + FOLLOW_WINDOW).some(f => sameFile(readPath(f) ?? '', path))) l.followed++
+          limits.set(kind, l)
+        }
+      }
+      if (c.tool === 'WaitFor') {
+        const readNext = next !== undefined && readPath(next) !== null
+        waits++
+        if (readNext) waitsReadNext++
+        if (listOf(c.input.then).length > 0) {
+          waitsWithThen++
+          if (readNext) waitsWithThenReadNext++
+        }
+      }
+      if (identifierSearched(c) !== null) {
+        identifierGreps++
+        const path = next && isRangedRead(next) ? readPath(next) : null
+        const named = [...c.text.matchAll(RESULT_PATH_RE)].map(m => m[1]!)
+        if (path !== null && named.some(n => sameFile(n, path))) hops++
+      }
+    })
+  }
+  return {
+    limits: [...limits.entries()].sort((a, b) => b[1].events - a[1].events),
+    waits,
+    waitsReadNext,
+    waitsWithThen,
+    waitsWithThenReadNext,
+    identifierGreps,
+    hops,
   }
 }
 
@@ -1333,6 +1536,29 @@ export function printBashShare(s: ReturnType<typeof bashShareReport>): void {
   console.log(line('all main', s.totals.calls, s.totals))
 }
 
+export function printChains(ch: ReturnType<typeof chainReport>): void {
+  console.log('\n== Chained commands ==')
+  for (const [tool, t] of ch.byTool) {
+    console.log(`  ${pad(tool, 10)} calls=${padLeft(String(t.calls), 5)} with then=${padLeft(String(t.carried), 4)} (${padLeft(pct(t.carried, t.calls), 6)}) commands=${t.commands}`)
+  }
+  console.log(`  dropped: ${ch.dropped.map(([k, n]) => `${k}:${n}`).join('  ') || '(none)'}`)
+  console.log(`  not run: ${ch.notRun.map(([k, n]) => `${k}:${n}`).join('  ') || '(none)'}`)
+  console.log(`  rewritten by a hook=${ch.rewritten} carried a git commit=${ch.commitsInThen}`)
+  console.log(`  WaitFor with then, ended by: ${ch.waitEnds.map(([k, n]) => `${k}:${n}`).join('  ') || '(none)'}`)
+  console.log(
+    `  Git calls=${ch.git.calls} with checks=${ch.git.withChecks} (${pct(ch.git.withChecks, ch.git.calls)}) refused=${ch.git.refused} stopped: ${ch.git.stops.map(([k, n]) => `${k}:${n}`).join('  ') || '(none)'}`,
+  )
+}
+
+export function printFollowUps(f: ReturnType<typeof followUpReport>): void {
+  console.log('\n== Follow-ups ==')
+  for (const [kind, l] of f.limits) {
+    console.log(`  Read ${pad(kind, 14)} events=${padLeft(String(l.events), 4)} same file read within ${FOLLOW_WINDOW} calls=${l.followed} (${pct(l.followed, l.events)})`)
+  }
+  console.log(`  WaitFor=${f.waits} read next=${f.waitsReadNext} (${pct(f.waitsReadNext, f.waits)}); with then=${f.waitsWithThen} read next=${f.waitsWithThenReadNext}`)
+  console.log(`  grep for one identifier=${f.identifierGreps} → ranged read of a file it named next=${f.hops} (${pct(f.hops, f.identifierGreps)})`)
+}
+
 // ---------------------------------------------------------------------------
 // Dump
 // ---------------------------------------------------------------------------
@@ -1401,8 +1627,10 @@ function main(): void {
   const r = readReport(calls)
   const w = waitReport(calls)
   const s = bashShareReport(calls)
+  const ch = chainReport(calls)
+  const f = followUpReport(calls)
   if (args.json) {
-    console.log(JSON.stringify({ overview: o, bash: b, grep: g, read: r, wait: w, bashShare: s }, null, 2))
+    console.log(JSON.stringify({ overview: o, bash: b, grep: g, read: r, wait: w, bashShare: s, chains: ch, followUps: f }, null, 2))
     return
   }
   console.log(`window=${args.since}..${args.until} files scanned=${files.length} excluded sessions=${[...args.exclude].join(',') || '(none)'}`)
@@ -1413,6 +1641,8 @@ function main(): void {
   printWait(w)
   printSymbols(o, g, r)
   printBashShare(s)
+  printChains(ch)
+  printFollowUps(f)
 }
 
 if (import.meta.main) main()
