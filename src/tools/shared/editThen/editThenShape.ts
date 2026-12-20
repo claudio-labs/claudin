@@ -58,7 +58,8 @@ export function thenCommands(list: readonly string[] | null | undefined): string
 
 /**
  * One command of `then`. `ran: false` is one not run: skipped after an earlier
- * failure, or past MAX_THEN_COMMANDS (`overLimit`); `exitCode: null`, one
+ * failure, past MAX_THEN_COMMANDS (`overLimit`), for the reason in `notRun`,
+ * or kept from running by a hook (`blocked`); `exitCode: null`, one
  * interrupted or sent to the background.
  */
 export type ThenRun = {
@@ -67,14 +68,35 @@ export type ThenRun = {
   exitCode: number | null
   output: string
   overLimit?: boolean
+  /** Why it did not run, when that was not an earlier failure or the limit. */
+  notRun?: string
+  /** A hook kept it from running: a check that did not pass, as a failed one is. */
+  blocked?: boolean
+  /** What ran in its place: the command a PreToolUse hook rewrote it to. */
+  rewrittenTo?: string
 }
 
-/** Whether an edit's result carries a `then` command that failed — a failed check, for the response chain. */
+/** The output schema of a ThenRun, for the tools whose output schema lists `then`. */
+export const thenRunSchema = () =>
+  z.object({
+    command: z.string(),
+    ran: z.boolean(),
+    exitCode: z.number().nullable(),
+    output: z.string(),
+    overLimit: z.boolean().optional(),
+    notRun: z.string().optional(),
+    blocked: z.boolean().optional(),
+    rewrittenTo: z.string().optional(),
+  })
+
+/** Whether an edit's result carries a `then` command that failed, or that a hook blocked — a failed check, for the response chain. */
 export function thenFailed(data: unknown): boolean {
   if (typeof data !== 'object' || data === null || !('then' in data)) return false
   const runs = (data as { then?: unknown }).then
   return (
     Array.isArray(runs) &&
-    runs.some(run => typeof run === 'object' && run !== null && run.ran === true && run.exitCode !== 0)
+    runs.some(
+      run => typeof run === 'object' && run !== null && ((run.ran === true && run.exitCode !== 0) || run.blocked === true),
+    )
   )
 }

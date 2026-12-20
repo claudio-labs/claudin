@@ -36,7 +36,7 @@ const context = {
 }
 const out = {}
 for (const check of JSON.parse(process.env.PROBE_CHECKS)) {
-  const runs = await runThen([check, 'echo SECOND_RAN'], context)
+  const { runs } = await runThen([check, 'echo SECOND_RAN'], context)
   out[check] = runs.map(r => ({ ran: r.ran, exitCode: r.exitCode }))
 }
 process.stdout.write(JSON.stringify(out))

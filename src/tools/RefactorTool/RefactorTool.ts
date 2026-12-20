@@ -234,7 +234,7 @@ export const RefactorTool = buildTool({
     return thenClassifierInput(base, thenCommands(input.then))
   },
   async resolveInput(input, context) {
-    return { ok: true, input: await resolveThen(input, context) }
+    return { ok: true, input: await resolveThen(input, context, REFACTOR_TOOL_NAME) }
   },
   async validateInput(input) {
     const request = classifyRefactorInput(input, pathExists)
@@ -302,12 +302,13 @@ export const RefactorTool = buildTool({
           : await runMoveDeclarations({ ...request, ...pickOptions(input) }, context, parentMessage.uuid, DECLARATION_ADAPTERS)
     const applied = output.type === 'apply' || output.type === 'move' || output.type === 'declarations'
     const commands = applied ? thenCommands(input.then) : []
-    const then = commands.length > 0 ? await runThen(commands, context) : undefined
+    const chained = commands.length > 0 ? await runThen(commands, context) : undefined
     const thenNote = takeThenSkipNote(context)
-    const data: RefactorToolOutput = { ...output, ...(then && { then }), ...(thenNote && { thenNote }) }
+    const data: RefactorToolOutput = { ...output, ...(chained && { then: chained.runs }), ...(thenNote && { thenNote }) }
+    const messages = [...newMessages, ...(chained?.messages ?? [])]
     return {
       data,
-      ...(newMessages.length > 0 && { newMessages }),
+      ...(messages.length > 0 && { newMessages: messages }),
     }
   },
   mapToolResultToToolResultBlockParam(output, toolUseID) {

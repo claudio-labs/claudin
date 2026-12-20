@@ -72,7 +72,7 @@ export const ApplyPatchTool = buildTool({
     return thenClassifierInput(input.patchText, thenCommands(input.then))
   },
   async resolveInput(input, context) {
-    return { ok: true, input: await resolveThen(input, context) }
+    return { ok: true, input: await resolveThen(input, context, APPLY_PATCH_TOOL_NAME) }
   },
   async validateInput(input, context) {
     return validateApplyPatchInput(input, context)
@@ -103,11 +103,12 @@ export const ApplyPatchTool = buildTool({
     const commands = thenCommands(input.then)
     // A patch that applied in part would be checked half-done.
     const skipped = commands.length > 0 ? thenSkippedFor(output) : undefined
-    const then = commands.length > 0 && !skipped ? await runThen(commands, context) : undefined
+    const chained = commands.length > 0 && !skipped ? await runThen(commands, context) : undefined
     const thenNote = takeThenSkipNote(context) ?? skipped
+    const messages = [...newMessages, ...(chained?.messages ?? [])]
     return {
-      data: { ...output, ...(then && { then }), ...(thenNote && { thenNote }) },
-      ...(newMessages.length > 0 && { newMessages }),
+      data: { ...output, ...(chained && { then: chained.runs }), ...(thenNote && { thenNote }) },
+      ...(messages.length > 0 && { newMessages: messages }),
     }
   },
   mapToolResultToToolResultBlockParam(output, toolUseID) {

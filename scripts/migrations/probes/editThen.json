@@ -1,8 +1,10 @@
 {
   "test": [
     "src/tools/shared/editThen/editThen.test.ts",
+    "src/tools/shared/editThen/editThen.hooks.test.ts",
     "src/agent/tools/toolOrchestration.test.ts",
-    "src/agent/tools/responseChain.test.ts"
+    "src/agent/tools/responseChain.test.ts",
+    "src/agent/tools/responseChain.then.test.ts"
   ],
   "source": "src/tools/shared/editThen/editThen.ts",
   "probes": [
@@ -43,8 +45,85 @@
       "replace": "run.exitCode !== 0"
     },
     {
-      "name": "edit-then: a configured hook does not drop the commands",
-      "find": "  if (deps.hooksConfigured(context)) {\n    return 'a PreToolUse or PostToolUse hook is configured, and it would not see them'\n  }\n",
+      "name": "edit-then: a PostToolUse hook on the call's own tool does not drop the commands",
+      "find": "  } else if (ownTool !== undefined && deps.hookFor('PostToolUse', ownTool, context)) {",
+      "replace": "  } else if (false) {"
+    },
+    {
+      "name": "edit-then: with the hooks killswitch, a configured hook does not drop the commands",
+      "find": "    if (deps.hookFor('PreToolUse', undefined, context) || deps.hookFor('PostToolUse', undefined, context)) {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "edit-then: resolveThen never names the call's own tool to the skip check",
+      "find": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps, toolName)",
+      "replace": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps)"
+    },
+    {
+      "name": "edit-then: no hook is dispatched for a chained command",
+      "find": "    isThenHooksEnabled() &&\n    (['PreToolUse', 'PostToolUse', 'PostToolUseFailure'] as const)",
+      "replace": "    false &&\n    (['PreToolUse', 'PostToolUse', 'PostToolUseFailure'] as const)"
+    },
+    {
+      "name": "edit-then: a command a hook blocked does not stop the ones after it",
+      "find": "    if (step.run.exitCode !== 0) failed = true\n",
+      "replace": "    if (step.run.ran && step.run.exitCode !== 0) failed = true\n"
+    },
+    {
+      "name": "edit-then: a hook that stops the turn does not stop the chain",
+      "find": "    if (step.stopsTurn) turnStopped = true\n",
+      "replace": ""
+    },
+    {
+      "name": "edit-then: hook messages are dropped",
+      "find": "    messages.push(...step.messages)\n",
+      "replace": ""
+    },
+    {
+      "name": "edit-then: a blocked command is not a failed check",
+      "source": "src/tools/shared/editThen/editThenShape.ts",
+      "find": "((run.ran === true && run.exitCode !== 0) || run.blocked === true)",
+      "replace": "(run.ran === true && run.exitCode !== 0)"
+    },
+    {
+      "name": "edit-then: the result hides the rewrite",
+      "find": "      run.rewrittenTo === undefined\n",
+      "replace": "      true\n"
+    },
+    {
+      "name": "then-hooks: a PreToolUse deny is ignored",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  if (verdict?.behavior === 'deny') return blocked(",
+      "replace": "  if (false) return blocked("
+    },
+    {
+      "name": "then-hooks: a PreToolUse ask runs the command",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  if (verdict?.behavior === 'ask') {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "then-hooks: a rewrite runs unjudged",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "    if (decision.behavior !== 'allow') {",
+      "replace": "    if (false) {"
+    },
+    {
+      "name": "then-hooks: the rewrite is ignored and the original runs",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "  const outcome = await execute(ran)",
+      "replace": "  const outcome = await execute(command)"
+    },
+    {
+      "name": "then-hooks: PostToolUse messages are dropped",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "    messages.push(result.message)\n",
+      "replace": ""
+    },
+    {
+      "name": "then-hooks: a PostToolUse stop does not stop the chain",
+      "source": "src/tools/shared/editThen/thenHooks.ts",
+      "find": "      stopsTurn = true\n",
       "replace": ""
     },
     {
@@ -162,8 +241,8 @@
     },
     {
       "name": "limit: a command past it is judged by the skip check",
-      "find": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps)",
-      "replace": "  const reason = await thenSkipReason(commands, context, deps)"
+      "find": "  const reason = await thenSkipReason(commandsThatRun(commands), context, deps, toolName)",
+      "replace": "  const reason = await thenSkipReason(commands, context, deps, toolName)"
     },
     {
       "name": "limit: the resolved input drops the commands past it",

@@ -196,7 +196,7 @@ export const FileEditTool = buildTool({
     return pattern => matchWildcardPattern(pattern, file_path)
   },
   async resolveInput(input, context) {
-    return { ok: true, input: await resolveThen(input, context) }
+    return { ok: true, input: await resolveThen(input, context, FILE_EDIT_TOOL_NAME) }
   },
   async checkPermissions(input, context): Promise<PermissionDecision> {
     const appState = context.getAppState()
@@ -702,14 +702,13 @@ export const FileEditTool = buildTool({
 
     // CLAUDIN_EDIT_THEN (editThen.ts): the check rides this call.
     const commands = thenCommands(input.then)
-    const then = commands.length > 0 ? await runThen(commands, context) : undefined
+    const chained = commands.length > 0 ? await runThen(commands, context) : undefined
     const thenNote = takeThenSkipNote(context)
+    const newMessages = [...diagnosticMessages, ...(chained?.messages ?? [])]
 
     return {
-      data: { ...data, ...(then && { then }), ...(thenNote && { thenNote }) },
-      ...(diagnosticMessages.length > 0 && {
-        newMessages: diagnosticMessages,
-      }),
+      data: { ...data, ...(chained && { then: chained.runs }), ...(thenNote && { thenNote }) },
+      ...(newMessages.length > 0 && { newMessages }),
     }
   },
   mapToolResultToToolResultBlockParam(data: FileEditOutput, toolUseID) {
