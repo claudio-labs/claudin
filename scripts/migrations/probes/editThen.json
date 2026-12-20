@@ -141,8 +141,8 @@
     {
       "name": "chain: a red then is not a failed check",
       "source": "src/agent/tools/responseChain.ts",
-      "find": "  if (EDITS_WITH_THEN.has(call.name)) return thenFailed(data)\n",
-      "replace": ""
+      "find": "  return thenFailed(data)\n}",
+      "replace": "  return false\n}"
     },
     {
       "name": "limit: the schema caps the list again, and a long one refuses the edit",
