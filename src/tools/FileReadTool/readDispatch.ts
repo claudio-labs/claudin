@@ -59,7 +59,6 @@ import {
   outlineIsWorthThePivot,
   proseReadsWhole,
   READ_AUTO_OUTLINE_MIN_SYMBOLS,
-  READ_AUTO_OUTLINE_THRESHOLD_LINES,
   refuseStructureOnLargeFile,
   scanFile,
   symbolsInside,
@@ -275,6 +274,11 @@ export async function callInner(
   // Precedence: symbol > view > offset/limit. Honoured at any file size.
   const outlineLang = detectOutlineLangFromPath(fullFilePath)
   const signal = context.abortController.signal
+  // How big a body may be and still come back whole (autoOutlineThresholdChars):
+  // counted once, and only by a Read that asks.
+  let wholeBodyChars: number | undefined
+  const fitsWholeChars = (): number =>
+    (wholeBodyChars ??= autoOutlineThresholdChars(freeContextTokens(context)))
   // A symbol whose body is over the token cap, read below as the range it is.
   let pagedSymbol: string | undefined
 
@@ -302,7 +306,7 @@ export async function callInner(
       // symbol floor there is nothing to show and the body is the answer.
       if (
         view !== 'full' &&
-        entry.endLine - entry.startLine + 1 >= READ_AUTO_OUTLINE_THRESHOLD_LINES
+        entry.endLine - entry.startLine + 1 >= autoOutlineThresholdLines(fitsWholeChars())
       ) {
         const inner = symbolsInside(scanned.entries, entry)
         if (inner.length >= READ_AUTO_OUTLINE_MIN_SYMBOLS) {
@@ -344,6 +348,7 @@ export async function callInner(
         resolvedFilePath,
         file_path,
         `symbol '${symbol}'`,
+        fitsWholeChars(),
       )
     }
   }
@@ -366,6 +371,7 @@ export async function callInner(
       resolvedFilePath,
       file_path,
       `view: 'outline'`,
+      fitsWholeChars(),
     )
   }
 
@@ -510,7 +516,7 @@ export async function callInner(
     limit === undefined &&
     !proseReadsWhole(outlineLang, content.length, totalLines)
   ) {
-    const thresholdChars = autoOutlineThresholdChars(freeContextTokens(context))
+    const thresholdChars = fitsWholeChars()
     const charTrigger = content.length >= thresholdChars
     const lineTrigger = totalLines >= autoOutlineThresholdLines(thresholdChars)
     if (charTrigger || lineTrigger) {
@@ -551,7 +557,7 @@ export async function callInner(
   if (
     autoOutlineOnElisionEnabled() &&
     textPreviewWanted &&
-    textPreviewApplies(content.length, totalLines) &&
+    textPreviewApplies(content.length, totalLines, fitsWholeChars()) &&
     !(content.length <= DEFAULT_MAX_RESULT_SIZE_CHARS && isSavedResultPath(fullFilePath))
   ) {
     const lines = content.split('\n')

@@ -7,7 +7,9 @@
     "src/tools/GitTool/GitTool.checks.test.ts",
     "src/tools/GitTool/GitTool.test.ts",
     "src/tools/WaitForTool/WaitForTool.then.test.ts",
-    "src/tools/ToolSearchTool/callForms.test.ts"
+    "src/tools/ToolSearchTool/callForms.test.ts",
+    "src/tools/FileReadTool/outlineView.test.ts",
+    "src/tools/FileReadTool/autoOutlineOnElision.test.ts"
   ],
   "source": "src/tools/FileWriteTool/FileWriteTool.ts",
   "probes": [
@@ -65,8 +67,8 @@
     {
       "name": "then-shape: a tool's own switch is ignored",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema() } : {}) as {",
-      "replace": "  return (isEditThenEnabled() ? { then: thenSchema() } : {}) as {"
+      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {",
+      "replace": "  return (isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {"
     },
     {
       "name": "git-checks: =0 no longer turns the field off",
@@ -185,8 +187,8 @@
     {
       "name": "waitfor-then: the field is absent",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "    ...thenSchemaFields(isWaitForThenEnabled()),",
-      "replace": "    ...thenSchemaFields(false),"
+      "find": "    ...thenSchemaFields(isWaitForThenEnabled(), THEN_DESCRIPTION),",
+      "replace": "    ...thenSchemaFields(false, THEN_DESCRIPTION),"
     },
     {
       "name": "waitfor-then: the call form never shows it",
@@ -283,6 +285,42 @@
       "source": "src/tools/shared/editThen/editThenShape.ts",
       "find": "  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {",
       "replace": "  return (on && isEditThenEnabled() ? { then: thenSchema(THEN_DESCRIPTION) } : {}) as {"
+    },
+    {
+      "name": "read-fit: the share is back to 0.75%",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.01 * 4",
+      "replace": "const FREE_WINDOW_SHARE_CHARS_PER_TOKEN = 0.0075 * 4"
+    },
+    {
+      "name": "read-fit: the 20k ceiling is back",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "  return Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN))",
+      "replace": "  return Math.min(20_000, Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN)))"
+    },
+    {
+      "name": "read-fit: the symbol pivot keeps its 250 lines",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "        entry.endLine - entry.startLine + 1 >= autoOutlineThresholdLines(fitsWholeChars())",
+      "replace": "        entry.endLine - entry.startLine + 1 >= 250"
+    },
+    {
+      "name": "read-fit: the text preview keeps its 10k",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "    textPreviewApplies(content.length, totalLines, fitsWholeChars()) &&",
+      "replace": "    textPreviewApplies(content.length, totalLines) &&"
+    },
+    {
+      "name": "read-fit: the structure refusal keeps its 10k",
+      "source": "src/tools/FileReadTool/readDispatch.ts",
+      "find": "      `view: 'outline'`,\n      fitsWholeChars(),",
+      "replace": "      `view: 'outline'`,"
+    },
+    {
+      "name": "read-fit: the floor is gone",
+      "source": "src/tools/FileReadTool/outlineView.ts",
+      "find": "  return Math.max(READ_AUTO_OUTLINE_THRESHOLD_CHARS, Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN))",
+      "replace": "  return Math.floor(freeTokens * FREE_WINDOW_SHARE_CHARS_PER_TOKEN)"
     }
   ]
 }
