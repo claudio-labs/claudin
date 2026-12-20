@@ -19,6 +19,7 @@ import {
   DEFAULT_EDIT_THEN_DEPS,
   type EditThenDeps,
   foldThenPermission,
+  formatThen,
   runThen,
   thenSkipReason,
 } from 'src/tools/shared/editThen/editThen.js'
@@ -146,6 +147,17 @@ describe('Bash itself off limits', () => {
   test('control: Bash there and no rule on it', async () => {
     const { d } = deps('allow')
     expect(await thenSkipReason(['bun test'], contextIn('bypassPermissions'), d)).toBeNull()
+  })
+
+  test('the result sends the model to a Bash call of its own only where that call could run', async () => {
+    const { d } = deps('allow')
+    const noBash = await thenSkipReason(['bun test'], contextIn('bypassPermissions', { tools: ['Write'] }), d)
+    const denied = await thenSkipReason(['bun test'], contextIn('bypassPermissions', { deny: ['Bash'] }), d)
+    const asks = await thenSkipReason(['bun test'], contextIn('auto', { ask: ['Bash'] }), d)
+    expect(formatThen(undefined, noBash!)).not.toContain('their own Bash call')
+    expect(formatThen(undefined, denied!)).not.toContain('their own Bash call')
+    // There a prompt opens for it.
+    expect(formatThen(undefined, asks!)).toContain('Run the commands as their own Bash call.')
   })
 })
 

@@ -14,6 +14,7 @@ import { addSessionHook, type SessionHooksState } from 'src/platform/lifecycleHo
 import { zodToJsonSchema } from 'src/shared/data/zodToJsonSchema.js'
 import type { AttachmentMessage } from 'src/shared/types/message.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
+import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { makePermissionContext, resetPermissionState } from 'src/tools/BashTool/__testutils__/permissionContext.js'
 import { checkMark, checksLead } from 'src/tools/GitTool/display.js'
 import { GIT_CHECKS_ENV, GitTool, type Output } from 'src/tools/GitTool/GitTool.js'
@@ -22,7 +23,7 @@ import { batchFailed, formatGitBatchResult } from 'src/tools/GitTool/run.js'
 import { renderToolUseMessage } from 'src/tools/GitTool/UI.js'
 import * as editThenModule from 'src/tools/shared/editThen/editThen.js'
 import { EDIT_THEN_ENV, type ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
-import type { ToolUseContext } from 'src/tools/Tool.js'
+import type { Tool, ToolUseContext } from 'src/tools/Tool.js'
 
 useIsolatedHooksConfig()
 
@@ -46,7 +47,7 @@ afterEach(() => {
 
 type Mode = 'default' | 'bypassPermissions'
 
-/** A context in `mode` whose rules allow `bun test` and git, deny `rm`, with the session hooks given. */
+/** A context with Bash, in `mode`, whose rules allow `bun test` and git, deny `rm`, with the session hooks given. */
 function contextIn(mode: Mode = 'default', hooks: Array<['PreToolUse' | 'PostToolUse', string]> = []): ToolUseContext {
   let state = {
     toolPermissionContext: {
@@ -66,13 +67,22 @@ function contextIn(mode: Mode = 'default', hooks: Array<['PreToolUse' | 'PostToo
     toolUseId: 'toolu_git_checks',
     getAppState: () => state,
     setAppState,
-    options: { tools: [] },
+    options: { tools: [BashTool as unknown as Tool] },
     messages: [],
   } as unknown as ToolUseContext
 }
 
 type Input = Parameters<typeof GitTool.call>[0]
 const COMMIT = ['git add a.ts', 'git commit -m "feat: a"']
+
+/** One of each shape a check takes, so a schema that drops a field fails the round trip. */
+const EVERY_RUN_FIELD: ThenRun[] = [
+  { command: 'bun test', ran: true, exitCode: 0, output: ' 3 pass\n' },
+  { command: 'git status', ran: true, exitCode: 0, output: 'clean\n', rewrittenTo: 'rtk git status' },
+  { command: 'make deploy', ran: false, exitCode: null, output: '', blocked: true, notRun: 'a PreToolUse hook denied it (no deploys)' },
+  { command: 'tsc', ran: false, exitCode: null, output: '' },
+  { command: 'lint', ran: false, exitCode: null, output: '', overLimit: true },
+]
 
 async function resolve(input: Record<string, unknown>, context = contextIn()) {
   return GitTool.resolveInput!(input as Input, context)
@@ -259,5 +269,12 @@ describe('how a call with checks is shown', () => {
   test('the result rows use that mark', () => {
     const src = readFileSync(join(import.meta.dir, 'UI.tsx'), 'utf8')
     expect(src).toContain('const { mark, color } = checkMark(run)')
+  })
+
+  test('the output schema keeps every field the rows read, so a resumed transcript still shows them', () => {
+    // The TUI renders a result through outputSchema.safeParse (UserToolSuccessMessage.tsx), which drops
+    // what the schema does not list.
+    const result: Output = { checks: EVERY_RUN_FIELD, outcomes: [], notRun: COMMIT }
+    expect(GitTool.outputSchema!.parse(result)).toEqual(result)
   })
 })

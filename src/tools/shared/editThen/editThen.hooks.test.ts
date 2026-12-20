@@ -33,6 +33,7 @@ import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
 import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
 import type { PermissionDecision, PermissionDecisionReason } from 'src/shared/types/permissions.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
+import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { makePermissionContext, resetPermissionState } from 'src/tools/BashTool/__testutils__/permissionContext.js'
 import {
   DEFAULT_EDIT_THEN_DEPS,
@@ -43,7 +44,7 @@ import {
   thenSkipReason,
 } from 'src/tools/shared/editThen/editThen.js'
 import { thenFailed } from 'src/tools/shared/editThen/editThenShape.js'
-import type { ToolUseContext } from 'src/tools/Tool.js'
+import type { Tool, ToolUseContext } from 'src/tools/Tool.js'
 
 const OLD_HOOK_REASON = 'a PreToolUse or PostToolUse hook is configured, and it would not see them'
 const OWN_TOOL_REASON = 'a PostToolUse hook runs after this Edit call, and the commands would run before it'
@@ -99,8 +100,9 @@ const FORMATTER = 'prettier --write .'
 const answers = (json: object): string => `printf '%s' '${JSON.stringify(json)}'`
 
 /**
- * A main-thread context in `mode` whose rules allow `bun test` and `tsc`, with
- * the session hooks of `hooks` — each `[event, matcher, command]` a command hook.
+ * A main-thread context with Bash, in `mode`, whose rules allow `bun test` and
+ * `tsc`, with the session hooks of `hooks` — each `[event, matcher, command]`
+ * a command hook.
  */
 function sessionWith(
   hooks: Array<[Event, string, string?]>,
@@ -120,7 +122,7 @@ function sessionWith(
   const context = {
     abortController: new AbortController(),
     readFileState: createFileStateCacheWithSizeLimit(10),
-    options: { isNonInteractiveSession: false, tools: [] },
+    options: { isNonInteractiveSession: false, tools: [BashTool as unknown as Tool] },
     messages: [],
     toolUseId: 'toolu_then',
     getAppState: () => state,

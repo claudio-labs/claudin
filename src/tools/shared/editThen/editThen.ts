@@ -10,12 +10,15 @@
  *
  * - `resolveThen` (the tool's resolveInput, with the session's real mode)
  *   drops `then` wherever running it would skip something the user relies on:
- *   a permission rule that denies one; a command that would need a prompt; or
- *   a PostToolUse hook on the call's own tool, which runs after the call and
- *   so after the commands (a formatter, whose output a test or a commit would
- *   miss). The Patch and Edit dialogs show the edit, not the commands, so a
- *   prompt is only acceptable where none opens — bypass and auto. The edit
- *   still applies, and its result says why the commands did not run.
+ *   an agent with no Bash tool, or a rule on Bash as a whole (a hook's `if`
+ *   resolves Bash in the agent's tool list, and bashToolHasPermission reads
+ *   content rules only); a permission rule that denies one; a command that
+ *   would need a prompt; or a PostToolUse hook on the call's own tool, which
+ *   runs after the call and so after the commands (a formatter, whose output
+ *   a test or a commit would miss). The Patch and Edit dialogs show the edit,
+ *   not the commands, so a prompt is only acceptable where none opens —
+ *   bypass and auto. The edit still applies, and its result says why the
+ *   commands did not run.
  * - `foldThenPermission` (checkPermissions) joins each command's Bash verdict
  *   to the edit's, the way GitTool does (`GitTool/permissions.ts`): deny wins,
  *   a command that asks makes the call ask, and the tool's OWN input is echoed
@@ -50,6 +53,7 @@ import type { PermissionDecision, PermissionDecisionReason, PermissionResult } f
 import { bashToolHasPermission } from 'src/tools/BashTool/bashPermissions.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { hasHookForEvent, hasHookMatchingTool } from 'src/platform/lifecycleHooks/matching.js'
+import { getAskRuleForTool, getDenyRuleForTool } from 'src/permissions/permissions/ruleLookup.js'
 import { getSessionId } from 'src/platform/bootstrap/state.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { errorMessage, ShellError } from 'src/shared/errors.js'
@@ -161,6 +165,11 @@ function promptsInAnyMode(decision: PermissionResult): boolean {
   return reason?.type === 'rule' && reason.rule.ruleBehavior === 'ask'
 }
 
+const NO_BASH_TOOL = 'this agent has no Bash tool'
+const BASH_DENIED = 'a permission rule denies Bash'
+/** Skip reasons where running the commands as a Bash call of their own fails too. */
+const BASH_OFF_LIMITS: ReadonlySet<string> = new Set([NO_BASH_TOOL, BASH_DENIED])
+
 /**
  * Whether the call's own permission judged the commands it carries: the
  * auto-mode classifier read them (thenClassifierInput), or a mode allowed the
@@ -201,6 +210,10 @@ export async function thenSkipReason(
     return `a PostToolUse hook runs after this ${ownTool} call, and the commands would run before it`
   }
   const permission = context.getAppState().toolPermissionContext
+  const tools = context.options?.tools
+  if (tools !== undefined && !tools.some(tool => tool.name === BASH_TOOL_NAME)) return NO_BASH_TOOL
+  if (getDenyRuleForTool(permission, { name: BASH_TOOL_NAME })) return BASH_DENIED
+  if (getAskRuleForTool(permission, { name: BASH_TOOL_NAME })) return 'a permission rule asks before every Bash call'
   const unattended =
     permission.mode === 'bypassPermissions' ||
     permission.mode === 'auto' ||
@@ -366,7 +379,8 @@ export function formatThen(runs: readonly ThenRun[] | undefined, skipNote: strin
     parts.push(`${head}\n${run.output.trim() || '(no output)'}${status}`)
   }
   if (skipNote) {
-    parts.push(`\`then\` did not run: ${skipNote}. Run the commands as their own Bash call.`)
+    const advice = BASH_OFF_LIMITS.has(skipNote) ? '' : ' Run the commands as their own Bash call.'
+    parts.push(`\`then\` did not run: ${skipNote}.${advice}`)
   }
   return parts.length > 0 ? `\n\n${parts.join('\n\n')}` : ''
 }
