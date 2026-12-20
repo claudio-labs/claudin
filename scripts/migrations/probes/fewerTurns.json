@@ -10,7 +10,9 @@
     "src/tools/ToolSearchTool/callForms.test.ts",
     "src/tools/FileReadTool/outlineView.test.ts",
     "src/tools/FileReadTool/autoOutlineOnElision.test.ts",
-    "src/agent/messages/normalizeToolInput.test.ts"
+    "src/agent/messages/normalizeToolInput.test.ts",
+    "scripts/bench/ab/decisionReplay.test.ts",
+    "scripts/bench/ab/wire-proxy.test.ts"
   ],
   "source": "src/tools/FileWriteTool/FileWriteTool.ts",
   "probes": [
@@ -328,6 +330,96 @@
       "source": "src/agent/messages/normalizeToolInput.ts",
       "find": "        // CLAUDIN_WRITE_THEN (FileWriteTool.ts): absent unless the flag put it in the schema.\n        ...(parsedInput.then != null && { then: parsedInput.then }),\n",
       "replace": ""
+    },
+    {
+      "name": "decision: a cd does not move the reads",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "      dir = args[0] === undefined ? '.' : posix.relative(root, posix.resolve(root, dir, args[0])) || '.'",
+      "replace": "      dir = '.'"
+    },
+    {
+      "name": "decision: a glob reads nothing",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    return listed.filter(path => glob.match(path))",
+      "replace": "    return []"
+    },
+    {
+      "name": "decision: a heredoc body counts as commands",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "command.replace(HEREDOC_RE, '').split(SEGMENT_SPLIT_RE)",
+      "replace": "command.split(SEGMENT_SPLIT_RE)"
+    },
+    {
+      "name": "decision: a redirect target counts as a read",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "      if (arg === '>' || arg === '>>' || arg === '<<' || arg === '2>') {\n        i++\n        continue\n      }\n",
+      "replace": ""
+    },
+    {
+      "name": "decision: a search and a count are reads",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "const READ_PROGRAMS = new Set(['cat', 'head', 'tail', 'sed', 'nl', 'less', 'more', 'bat'])",
+      "replace": "const READ_PROGRAMS = new Set(['cat', 'head', 'tail', 'sed', 'nl', 'less', 'more', 'bat', 'grep', 'wc', 'rg'])"
+    },
+    {
+      "name": "decision: a python write needs no test path",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "  return PY_WRITE_RE.test(command) && [...command.matchAll(QUOTED_PATH_RE)].some(m => isTestPath(m[1]!))",
+      "replace": "  return PY_WRITE_RE.test(command)"
+    },
+    {
+      "name": "decision: a then or checks never runs tests",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    if (chained.some(command => TEST_RUN_RE.test(command))) runsTests = true\n",
+      "replace": ""
+    },
+    {
+      "name": "decision: every src file is not required",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    wholeSrc: src.length > 0 && srcRead === src.length,",
+      "replace": "    wholeSrc: srcRead > 0,"
+    },
+    {
+      "name": "decision: a Read range suffix is kept",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "  const bare = path.replace(/:\\d+(?:-\\d+)?$/, '')",
+      "replace": "  const bare = path"
+    },
+    {
+      "name": "decision: listing tags are not stripped",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "        const m = PATH_LINE_RE.exec(line.replace(TAG_RE, '').trim())",
+      "replace": "        const m = PATH_LINE_RE.exec(line.trim())"
+    },
+    {
+      "name": "swap: a missing paragraph is a silent control",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "    if (kept.length === paragraphs.length) throw new Error(",
+      "replace": "    if (false) throw new Error("
+    },
+    {
+      "name": "gate: the control bound is gone",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": " && controlHits <= Math.floor(controlReplays * 0.25)",
+      "replace": ""
+    },
+    {
+      "name": "gate: 5 of 8 passes",
+      "source": "scripts/bench/ab/decisionReplay.ts",
+      "find": "hits >= Math.ceil(replays * 0.75)",
+      "replace": "hits >= Math.floor(replays * 0.6)"
+    },
+    {
+      "name": "reader: streamed input pieces are dropped",
+      "source": "scripts/bench/ab/wire-proxy.ts",
+      "find": "      if (tool && typeof parsed.delta.partial_json === 'string') tool.json += parsed.delta.partial_json",
+      "replace": ""
+    },
+    {
+      "name": "reader: a JSON body keeps no tool calls",
+      "source": "scripts/bench/ab/wire-proxy.ts",
+      "find": "    if (kind === 'tool_use') this.tools.set(index, { name: String(b.name ?? '?'), json: '', input: isRecord(b.input) ? b.input : {} })",
+      "replace": "    if (kind === 'tool_use' && this.sse) this.tools.set(index, { name: String(b.name ?? '?'), json: '', input: {} })"
     }
   ]
 }
