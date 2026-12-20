@@ -1,5 +1,46 @@
 # Changelog
 
+## v1.2.7 — 2026-12-20
+
+### ✨ Features
+
+- feat(images): probe kitty graphics, animate gifs and the robot (#414) (49f2ebba)
+- feat: port agy 1.6.0's wire and claude code 2.1.352's tool texts (#413) (e884e9cc)
+- feat(mcp): add a /config switch for claude.ai connectors (#412) (996d37b3)
+
+### 🐛 Bug Fixes
+
+- fix(tools): cut the 12-18 census tool errors and park the check tools (#417) (32a0aaa0)
+- fix(config): notify listeners when a test resets the global config (#415) (b230e11d)
+- fix(tui): make the pane, Option and newline keys work on macOS (#408) (7354bce8)
+
+### ⚡ Performance
+
+- perf(tools): carry the follow-up step in the same tool call (#418) (58b6c5e1)
+- perf(agent): stop five cache rewrites, trim context and tool calls (#416) (e3e9a451)
+
+### ♻️ Refactoring
+
+- refactor(arch): put files in their slices and split the hot giants (#407) (f40635e1)
+
+### 📦 Dependencies
+
+- chore(deps): bump the production-dependencies group across 1 directory with 18 updates (#410) (1cfacfcb)
+- chore(deps): bump the dev-dependencies group with 2 updates (#405) (d9d28df7)
+
+### 👷 CI/CD
+
+- ci(tests): run the PR suite in parallel, sized by cores and memory (#411) (d2a04b50)
+
+### 🧪 Tests
+
+- test(refactor): give the cargo check tests the 120 s timeout (#409) (eed86727)
+
+### 👥 Contributors
+
+- <a href="https://github.com/andersonviudes"><img src="https://github.com/andersonviudes.png?size=40" width="20" height="20" alt="@andersonviudes"></a> <a href="https://github.com/andersonviudes">@andersonviudes</a>
+
+
 ## v1.2.6 — 2026-12-13
 
 ### ✨ Features
