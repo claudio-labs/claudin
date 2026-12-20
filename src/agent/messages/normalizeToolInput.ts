@@ -107,6 +107,8 @@ export function normalizeToolInput<T extends Tool>(
         content: isMarkdown
           ? parsedInput.content
           : stripTrailingWhitespace(parsedInput.content),
+        // CLAUDIN_WRITE_THEN (FileWriteTool.ts): absent unless the flag put it in the schema.
+        ...(parsedInput.then != null && { then: parsedInput.then }),
       } as z.infer<T['inputSchema']>
     }
     case TASK_OUTPUT_TOOL_NAME: {
