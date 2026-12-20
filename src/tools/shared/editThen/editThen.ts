@@ -278,11 +278,12 @@ export async function foldThenPermission<I extends Record<string, unknown>>(
   if (editDecision.behavior === 'ask') return { ...editDecision, updatedInput: input }
   const needsUser = decisions.find(decision => decision.behavior !== 'allow')
   if (needsUser) {
+    // Without the command's suggestions: the dialog shows the call, and its
+    // "don't ask again" would save a Bash rule for a command it never showed.
     return {
       behavior: 'ask',
       message: needsUser.message ?? 'The commands in `then` need permission.',
       ...(needsUser.decisionReason && { decisionReason: needsUser.decisionReason }),
-      ...('suggestions' in needsUser && needsUser.suggestions && { suggestions: needsUser.suggestions }),
       updatedInput: input,
     }
   }
