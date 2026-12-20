@@ -53,3 +53,11 @@ Bash, Edit or Write also goes in `normalizeToolInput` (`.claudin/rules/typescrip
 
 **Evidence:** `scripts/bench/ab/response-chain-e2e.ts` 14-23 through the built CLI with a mock model;
 `scripts/migrations/probes/fewerTurns.json` and `editThen.json`; the tests beside each tool.
+
+**Live sessions, Sonnet 5.5, N=1 each (12-20), main vs this branch:** neither one saw a branch-only lever
+used, so neither measures them. `session-cache-ab` went 12 vs 14 requests: Sonnet edits by Bash heredoc
+there, and the extra turns were it fixing its own tests. `cli-search-edit-ab --wait` went 7 vs 5 requests
+(9 vs 6 calls, 143 s vs 76 s), both PASS. The gap came from main's first Patch missing a hunk (one re-read
+and one verifying grep): both used `then` on Patch, main's was skipped on the partial patch, and neither used
+Write, Git or a WaitFor `then`. A bench that shows the levers needs a new file (Write), a commit after
+the test (checks) and a log to read after the wait. The live answer stays the next census.
