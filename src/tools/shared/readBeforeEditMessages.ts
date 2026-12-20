@@ -281,5 +281,15 @@ export function wholeFileRequiredMessage(
   operation: string,
   state: FileState,
 ): string {
-  return `${subject} was only read in part (${seenRangeLabel(state)}). ${operation} replaces the whole file, so read all of it with view='full' first.`
+  const head = `${subject} was only read in part (${seenRangeLabel(state)}). ${operation} replaces the whole file, so`
+  // One run from line 1 is what a Read over the token cap returns, view='full'
+  // included, so sending the model back to view='full' returns the same page.
+  // The rest of the file joins that run (seenWholeFile): the line after it is
+  // the read that unblocks the write.
+  const segments = coveredSegments(state)
+  const first = segments[0]
+  if (segments.length === 1 && first !== undefined && first.offset === 1) {
+    return `${head} read the rest of it first: Read with offset=${first.offset + first.lines.length}.`
+  }
+  return `${head} read all of it with view='full' first.`
 }
