@@ -1,6 +1,6 @@
 ---
 name: auto-outline-dynamic-threshold
-description: Read's auto-outline trigger scales with the free window, 10k-20k chars, since 2026-12-19
+description: A Read body comes back whole up to 1% of the free window (10k floor, no ceiling but the token cap) since 2026-12-20
 type: project
 scope: tools/FileReadTool
 impact: functional
@@ -9,27 +9,32 @@ paths:
   - "src/tools/FileReadTool/readDispatch.ts"
 ---
 
-**Decision:** a vanilla whole-file Read pivots to the outline at
-`clamp(10_000, freeTokens × 0.75% × 4, 20_000)` chars, and the line trigger goes with it
-(chars / 40: 250 to 500 lines). `freeTokens` is the window autocompact works in
-(`getEffectiveContextWindowSize`: the main loop model's, capped by `CLAUDIN_AUTO_COMPACT_WINDOW`
-or /autocompact, less the summary's reserve) less `tokenCountWithEstimation(messages)`, the count
-autocompact reads. No count (a context with no messages) or a nearly full window keeps the 10k
-floor; `CLAUDIN_AUTO_OUTLINE_DYNAMIC=0` keeps it everywhere.
+**Decision:** one rule decides whether a body fits, `autoOutlineThresholdChars` in `outlineView.ts`:
+`max(10_000, freeTokens × 1% × 4)` chars, and the line trigger goes with it (chars / 40). Four places read
+it: the whole-file pivot to the outline, the pivot of a big `symbol=` to its own outline, the plain-text
+head/tail preview, and the refusal of a structure request a file cannot answer. `freeTokens` is the window
+autocompact works in (`getEffectiveContextWindowSize`, capped by `CLAUDIN_AUTO_COMPACT_WINDOW` or
+/autocompact) less `tokenCountWithEstimation(messages)`. No count, or a window nearly full, keeps the 10k
+floor; `CLAUDIN_AUTO_OUTLINE_DYNAMIC=0` keeps it everywhere. There is no ceiling of its own: the 25k-token
+cap is checked first and still bounds every body (a symbol over it comes back as its first page since the
+same branch).
 
-**Why:** the user asked for the trigger to follow the free window instead of a fixed raise
-(2026-12-19). In the 12-13..18 census auto outlines fired with ~90% of a 1M window free (p50
-903k | 865k free, main), and 25 | 25 of their follow-ups loaded most of the file anyway. The 10k
-floor's stated reason — a large literal body makes the model re-Read it in slices — did not show:
-of 122 whole bodies of 10-30k chars, none was followed by a ranged Read of the same file without an
-edit between. What-if at this setting: 7 | 19 main and 34 | 19 sub-agent outlines no longer fire,
-8 | 20 and 27 | 25 follow-up Reads saved, for +6k | +51k and +151k | +14k chars of body; none of the
-ones that stop firing had less than 25% of the window free.
+**Why:** 2026-12-19 (PR #417's round) made the file pivot follow the free window at 0.75%, capped at 20k
+chars. On 2026-12-20 (branch `perf/fewer-turns-tool-chains`) the user asked for a share of the window
+instead of a fixed limit. A replay of the 12-13..19 corpus (156 limit events, 103 follow-up calls that only
+read the same file again): the 12-19 rule removes 70 of those calls for +351k tokens a week; 1% removes 91
+for +560k; 2.5% removes 101 for +630k. 71-78% of the added tokens were fetched anyway by the follow-up. The
+limits fired with the window mostly empty (context/window p50 20.8% main, 5.4% sub) on bodies of
+2.9k-9.1k tokens. On a 200k window any share is stricter than the 10k floor, so the floor stays.
 
-**What changes for a teammate:** the threshold is no longer a constant to grep for:
-`autoOutlineThresholdChars` / `autoOutlineThresholdLines` in `outlineView.ts`. A test that wants
-the old trigger gives the Read a context without messages.
+**What changes for a teammate:** the threshold is not a constant to grep for. A test that wants the old
+trigger gives the Read a context without messages; one that wants a high threshold gives it a context
+whose last response used little of a 1M window (`autoOutlineOnElision.test.ts`, "the auto-outline trigger
+follows the free window").
 
-**Evidence:** `src/tools/FileReadTool/autoOutlineOnElision.test.ts` ("the auto-outline trigger
-follows the free window"), `outlineView.test.ts`, the what-if script and its output in the 12-19
-round's scratchpad (`repro/tools-census/outline-dynamic.ts`), `scripts/migrations/probes/census1218Context.json`.
+**Evidence:** `autoOutlineOnElision.test.ts`, `outlineView.test.ts`, `scripts/migrations/probes/fewerTurns.json`
+(`read-fit:` probes) and `census1218Context.json`. The next census reads two counters of
+`scripts/bench/tokens/feature-usage-census.ts`: the limit follow-ups (`== Follow-ups ==`; 87 of 102 auto
+outlines were followed by a read of the same file in 12-13..19), and the Read section's contiguous
+slice-walks, the loop the 10k floor was for (12-13..19: 7 paths, 23 calls, 192K). A rise in the second is
+the signal to lower the share.
