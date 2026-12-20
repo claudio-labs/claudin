@@ -431,20 +431,26 @@ export const FileReadTool = buildTool({
   onCacheHit(input, context, data) {
     try {
       if (data.type !== 'text') return
-      const { file_path, offset = 1, limit } = toSingleInput(input)
+      const { file_path } = toSingleInput(input)
       const fullFilePath = expandPath(file_path)
       if (context.readFileState.has(fullFilePath)) return
+      // The lines this result delivered, as call() recorded them — never the
+      // input's range. A symbol Read names none, and a view='full' Read over
+      // the token cap returned only its first page, so an entry built from
+      // the input called either one the whole file: Write then replaced a
+      // file the model had seen part of, and a plain Read of it got the
+      // unchanged stub. The result's own lines are normalized already (an
+      // offset of 0 starts at line 1, as call() takes it).
+      const { startLine, numLines, totalLines } = data.file
+      const whole = startLine <= 1 && numLines >= totalLines
       context.readFileState.set(fullFilePath, {
         content: data.file.content,
         // getCached only serves a Read whose file has not been modified since
         // it was stored, so the bytes above describe the file on disk now and
         // this mtime is the one they belong to.
         timestamp: getFileModificationTime(fullFilePath),
-        // Same normalization call() applies: offset 0 and 1 both start at the
-        // first line, and a 0 here would make the entry describe a range no
-        // Read can ask for again.
-        offset: offset === 0 ? 1 : offset,
-        limit,
+        offset: whole ? 1 : startLine,
+        limit: whole ? undefined : numLines,
         toolUseId: context.toolUseId,
       })
     } catch (e) {
