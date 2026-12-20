@@ -466,8 +466,8 @@
     {
       "name": "a created file is reported with other words",
       "comment": "FileWriteTool.cover: reported as created",
-      "find": "content: `File created successfully at: ${filePath}`,",
-      "replace": "content: `File created at: ${filePath}`,",
+      "find": "content: `File created successfully at: ${filePath}${tail}`,",
+      "replace": "content: `File created at: ${filePath}${tail}`,",
       "source": "src/tools/FileWriteTool/FileWriteTool.ts"
     },
     {

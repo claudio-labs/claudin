@@ -17,8 +17,8 @@
     {
       "name": "edit-then: the schema field is there with the flag off",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "return (isEditThenEnabled() ? { then: thenSchema() } : {}) as {",
-      "replace": "return ({ then: thenSchema() }) as {"
+      "find": "  return (on && isEditThenEnabled() ? { then: thenSchema(description) } : {}) as {",
+      "replace": "  return ({ then: thenSchema(description) }) as {"
     },
     {
       "name": "edit-then: off by default again",
@@ -41,8 +41,8 @@
     {
       "name": "edit-then: a command skipped after a failure counts as the failure",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "run.ran === true && run.exitCode !== 0",
-      "replace": "run.exitCode !== 0"
+      "find": "  return (run.ran && run.exitCode !== 0) || run.blocked === true",
+      "replace": "  return run.exitCode !== 0 || run.blocked === true"
     },
     {
       "name": "edit-then: a PostToolUse hook on the call's own tool does not drop the commands",
@@ -78,12 +78,6 @@
       "name": "edit-then: hook messages are dropped",
       "find": "    messages.push(...step.messages)\n",
       "replace": ""
-    },
-    {
-      "name": "edit-then: a blocked command is not a failed check",
-      "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "((run.ran === true && run.exitCode !== 0) || run.blocked === true)",
-      "replace": "(run.ran === true && run.exitCode !== 0)"
     },
     {
       "name": "edit-then: the result hides the rewrite",
@@ -226,8 +220,8 @@
     {
       "name": "limit: the schema caps the list again, and a long one refuses the edit",
       "source": "src/tools/shared/editThen/editThenShape.ts",
-      "find": "  z.array(z.string()).nullish().describe(THEN_DESCRIPTION)",
-      "replace": "  z.array(z.string()).max(MAX_THEN_COMMANDS).nullish().describe(THEN_DESCRIPTION)"
+      "find": "  z.array(z.string()).nullish().describe(description)",
+      "replace": "  z.array(z.string()).max(MAX_THEN_COMMANDS).nullish().describe(description)"
     },
     {
       "name": "limit: every command runs",

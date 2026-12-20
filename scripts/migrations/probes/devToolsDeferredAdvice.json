@@ -10,8 +10,8 @@
   "probes": [
     {
       "name": "WaitFor passes Bash's { command } through on allow",
-      "find": "    if (bashDecision.behavior === 'allow') {\n      return { behavior: 'allow', updatedInput: input }\n    }\n    return bashDecision\n  },\n\n  async validateInput",
-      "replace": "    return bashDecision\n  },\n\n  async validateInput"
+      "find": "    const decision = bashDecision.behavior === 'allow' ? { behavior: 'allow' as const, updatedInput: input } : bashDecision",
+      "replace": "    const decision = bashDecision"
     },
     {
       "name": "Monitor passes Bash's { command } through on allow",

@@ -173,8 +173,8 @@
     {
       "name": "WaitFor's read-only verdict ignores the setup",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": "  const command = shellCommandOf(input)",
-      "replace": "  const command = input.command"
+      "find": "  return readsOnly(shellCommandOf(input)) && thenCommands(input.then).every(readsOnly)",
+      "replace": "  return readsOnly(input.command) && thenCommands(input.then).every(readsOnly)"
     },
     {
       "name": "Background and resumed agents lose Git and WaitFor",

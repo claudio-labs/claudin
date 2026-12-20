@@ -6,8 +6,8 @@
   "probes": [
     {
       "name": "the classifier sees one command per line",
-      "find": "    return input.commands.join('\\n')\n",
-      "replace": "    return input.commands.join(' ')\n"
+      "find": "    const commands = input.commands.join('\\n')\n",
+      "replace": "    const commands = input.commands.join(' ')\n"
     },
     {
       "name": "a cwd that is a file is declined",
@@ -16,8 +16,8 @@
     },
     {
       "name": "call hands the batch's result back as data",
-      "find": "    return { data: result }\n",
-      "replace": "    return { data: { ...result, outcomes: [] } }\n"
+      "find": "      data: checks ? { checks: checks.runs, ...result } : result,\n",
+      "replace": "      data: checks ? { checks: checks.runs, ...result } : { ...result, outcomes: [] },\n"
     },
     {
       "name": "a failed batch is an error result",
