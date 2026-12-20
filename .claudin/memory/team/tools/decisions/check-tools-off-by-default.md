@@ -8,7 +8,7 @@ paths:
   - "src/tools/optionalToolsEnabled.ts"
 ---
 
-**Decision:** (user, 2026-12-19, branch `fix/census-12-18-tool-errors`) RunTests, Typecheck and Build leave
+**Decision:** (user, 2026-12-19, branch `fix/census-12-18-tool-errors`, PR #417) RunTests, Typecheck and Build leave
 the default toolset. The code stays, lazily loaded, and `CLAUDIN_CHECK_TOOLS=1` puts them back without a
 rebuild; `CLAUDIN_DISABLE_BUILD_TOOL` still drops Build with the switch on. A build flag was the first pick;
 the env won because under `bun test` every `feature()` reads false, which would leave the ON path untested,

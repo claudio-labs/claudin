@@ -8,7 +8,7 @@ expires: 2027-02-19
 **Why:** asked 2026-12-19 over the same files as [[census-2026-12-18-linux-mac-cache-rewrites]] (Linux 11,125
 calls / 118 errors, Mac 9,825 / 262). About half the errors were no tool defect: user rejections (17) and
 interruptions (16), MCP (50, 28 of them the amp server's own rate limit), network or auth (10), real red tests
-and tracebacks. Fixed on branch `fix/census-12-18-tool-errors`, red tests first (070e3abb), one commit per area:
+and tracebacks. Fixed on branch `fix/census-12-18-tool-errors` (PR #417), red tests first (070e3abb), one commit per area:
 
 - **zsh (Mac):** EQUALS, NOMATCH and BAD_PATTERN aborted model-written bash — `echo =====`,
   `grep --include=*.go` — 33 errors and 120 silent aborts. Turned off in `bashProvider.ts`; Git shares it.
