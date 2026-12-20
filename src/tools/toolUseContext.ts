@@ -304,6 +304,12 @@ export type ToolUseContext = {
    * own otherwise (editThen.ts).
    */
   permissionDecisionReason?: PermissionDecisionReason
+  /**
+   * The call that failed earlier in this response, when one did
+   * (responseChain.ts). The commands this call carries do not run after it,
+   * as a Bash call of their own in the same response would not.
+   */
+  responseFailure?: string
   criticalSystemReminder_EXPERIMENTAL?: string
   /** When true, preserve toolUseResult on messages even for subagents.
    * Used by in-process teammates whose transcripts are viewable by the user. */

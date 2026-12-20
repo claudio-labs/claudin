@@ -38,6 +38,9 @@
  *   call without them. A command its Bash rules do not allow is then judged
  *   as a Bash call of its own — in auto mode, by the classifier — and does not
  *   run unless that allows it.
+ * - After a call that failed earlier in the same response, none runs: the
+ *   response guard skips such a command sent as a Bash call of its own
+ *   (responseChain.ts), and the call carrying it still runs.
  *
  * Only the first MAX_THEN_COMMANDS run, so only those are judged — by the
  * skip check, the permission fold and the classifier. Any past them are kept
@@ -319,7 +322,12 @@ export async function runThen(
     )
   let failed = false
   let turnStopped = false
+  const held = context.responseFailure
   for (const command of commandsThatRun(commands)) {
+    if (held !== undefined) {
+      runs.push({ command, ran: false, exitCode: null, output: '', notRun: `${held} failed earlier in this response` })
+      continue
+    }
     if (failed || turnStopped) {
       runs.push({ command, ran: false, exitCode: null, output: '', ...(!failed && { notRun: 'a hook stopped the turn' }) })
       continue

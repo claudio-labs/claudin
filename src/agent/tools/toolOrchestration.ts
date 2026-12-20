@@ -101,6 +101,7 @@ export async function* runTools(
         canUseTool,
         currentContext,
         toolUseMessages,
+        chain?.failure ?? null,
       )) {
         if (chain && call) chain.observe(call, update.message)
         if (update.newContext) {
@@ -201,6 +202,7 @@ async function* runToolsSerially(
   canUseTool: CanUseToolFn,
   toolUseContext: ToolUseContext,
   responseToolUses: readonly ToolUseBlock[],
+  responseFailure: string | null,
 ): AsyncGenerator<MessageUpdate, void> {
   let currentContext = toolUseContext
 
@@ -221,9 +223,10 @@ async function* runToolsSerially(
           ),
         )!,
         canUseTool,
-        // The whole response, for `advise`; only on the context this call
-        // runs with, so the context handed back never carries it.
-        { ...currentContext, responseToolUses },
+        // The whole response, for `advise`, and its first failure, which holds
+        // the commands the call carries; only on the context this call runs
+        // with, so the context handed back never carries them.
+        { ...currentContext, responseToolUses, ...(responseFailure !== null && { responseFailure }) },
       )) {
         if (update.contextModifier) {
           currentContext = update.contextModifier.modifyContext(currentContext)

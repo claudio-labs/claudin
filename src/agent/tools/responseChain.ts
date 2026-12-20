@@ -23,7 +23,9 @@
  *   nothing.
  * - After a failure only the calls that run or ship code are skipped: Bash,
  *   PowerShell and Git when not read-only, and RunTests, Typecheck and Build.
- *   Reads, edits (usually independent fixes), Agent and MCP calls still run.
+ *   Reads, edits (usually independent fixes), Agent and MCP calls still run,
+ *   but not the commands an edit carries: runTools hands the call the failure
+ *   (`responseFailure`), and runThen holds them (editThen.ts).
  * - A skipped call gets a synthetic `is_error` result naming the failure, and
  *   never reaches permissions or hooks.
  *
