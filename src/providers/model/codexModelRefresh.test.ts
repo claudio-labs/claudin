@@ -296,7 +296,7 @@ describe('prefetchCodexAccountModels', () => {
     const calls = stubGlobalFetch(() => json(FREE_PLAN_RESPONSE))
     await prefetchCodexAccountModels()
     expect(calls).toHaveLength(0)
-    expect(getCodexAccountCatalog()).toHaveLength(11)
+    expect(getCodexAccountCatalog()).toHaveLength(12)
   })
 
   test('a switch to another profile drops the list and asks for the new one', async () => {
@@ -307,7 +307,7 @@ describe('prefetchCodexAccountModels', () => {
 
     // The config listener sees the switch: off the backend the list goes.
     useProfile(OPENAI)
-    expect(getCodexAccountCatalog()).toHaveLength(11)
+    expect(getCodexAccountCatalog()).toHaveLength(12)
 
     // And back on another Codex profile, its own list is asked for.
     useProfile(OTHER_CODEX)
@@ -331,7 +331,7 @@ describe('prefetchCodexAccountModels', () => {
     useProfile(OPENAI)
     release()
     await inFlight
-    expect(getCodexAccountCatalog()).toHaveLength(11)
+    expect(getCodexAccountCatalog()).toHaveLength(12)
   })
 
   test('a failed fetch is not retried on every config save', async () => {

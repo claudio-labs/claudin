@@ -75,6 +75,7 @@ describe('codexModelCatalog — the ChatGPT account snapshot', () => {
   test('codexplan names gpt-6-luna, and the snapshot lists the bundled models in priority order', () => {
     expect(CODEX_DEFAULT_MODEL).toBe('gpt-6-luna')
     expect(getCodexAccountCatalog().map(entry => entry.id)).toEqual([
+      'gpt-6.3-astra',
       'gpt-6.2-sol',
       'gpt-6.2-astra',
       'gpt-6.1-terra',
@@ -172,7 +173,7 @@ describe('codexModelCatalog — the account list as fetched', () => {
     setCodexAccountModels(FREE_PLAN)
     setCodexAccountModels(null)
     expect(getCodexAccountLimits('gpt-6.2-sol')?.contextWindow).toBe(500_000)
-    expect(getCodexAccountCatalog()).toHaveLength(11)
+    expect(getCodexAccountCatalog()).toHaveLength(12)
   })
 
   test('the API numbers stay the snapshot\'s, whatever the account lists', () => {

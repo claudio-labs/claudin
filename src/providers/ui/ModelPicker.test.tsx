@@ -155,10 +155,10 @@ async function mountPicker(
 const DEFAULT_HEADER =
   'Switch between Claude models. Applies to this session and future Claudin sessions. For other/previous model names, specify with --model.'
 
-describe('a model that supports effort (Opus 5.5 on Anthropic)', () => {
+describe('a model that supports effort (Opus 5.6 on Anthropic)', () => {
   test('the effort line names the default level and how to adjust it', async () => {
     useProfile(ANTHROPIC)
-    const ui = await mountPicker({ initial: 'claude-opus-5-5' })
+    const ui = await mountPicker({ initial: 'claude-opus-5-6' })
     try {
       const flat = ui.flat()
       expect(flat).toContain('Select model')
@@ -176,7 +176,7 @@ describe('a model that supports effort (Opus 5.5 on Anthropic)', () => {
 
   test('→ and ← step the effort for the focused model; off the default it drops "(default)"', async () => {
     useProfile(ANTHROPIC)
-    const ui = await mountPicker({ initial: 'claude-opus-5-5' })
+    const ui = await mountPicker({ initial: 'claude-opus-5-6' })
     try {
       await ui.press(RIGHT)
       expect(ui.flat()).toMatch(/● High effort ← → to adjust/)
@@ -189,11 +189,12 @@ describe('a model that supports effort (Opus 5.5 on Anthropic)', () => {
     }
   })
 
-  // `initial: 'claude-opus-5-5'` focuses the `opus` alias row (same canonical
-  // name), so that alias is what Enter reports.
+  // `initial: 'claude-opus-5-6'` focuses the `opus` alias row (same canonical
+  // name), so that alias is what Enter reports. Pinning the previous generation
+  // instead would focus the explicit `claude-opus-5-5` row and report that id.
   test('Enter after a toggle reports the model and effort, and pins the effort for the project', async () => {
     useProfile(ANTHROPIC)
-    const ui = await mountPicker({ initial: 'claude-opus-5-5' })
+    const ui = await mountPicker({ initial: 'claude-opus-5-6' })
     try {
       await ui.press(RIGHT)
       await ui.press(ENTER)
@@ -207,7 +208,7 @@ describe('a model that supports effort (Opus 5.5 on Anthropic)', () => {
 
   test('Enter without a toggle reports no effort', async () => {
     useProfile(ANTHROPIC)
-    const ui = await mountPicker({ initial: 'claude-opus-5-5' })
+    const ui = await mountPicker({ initial: 'claude-opus-5-6' })
     try {
       await ui.press(ENTER)
       expect(ui.selected).toEqual([{ model: 'opus', effort: undefined }])
@@ -218,7 +219,7 @@ describe('a model that supports effort (Opus 5.5 on Anthropic)', () => {
 
   test('skipSettingsWrite leaves the project pin and the app state alone', async () => {
     useProfile(ANTHROPIC)
-    const ui = await mountPicker({ initial: 'claude-opus-5-5', skipSettingsWrite: true })
+    const ui = await mountPicker({ initial: 'claude-opus-5-6', skipSettingsWrite: true })
     try {
       await ui.press(RIGHT)
       await ui.press(ENTER)

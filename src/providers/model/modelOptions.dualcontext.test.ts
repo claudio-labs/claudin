@@ -71,7 +71,7 @@ afterEach(() => {
   resetModelStringsForTestingOnly()
 })
 
-// Opus 5.5 is the default and is 1M-native (like Sonnet 5): it must appear as a
+// Opus 5.6 is the default and is 1M-native (like Sonnet 5): it must appear as a
 // SINGLE picker entry pinned to the 'opus' alias on first party, with no
 // separate [1m] variant and no 200k duplicate. Opus 5 is still listed beside it
 // as the previous generation, pinned to its explicit model string.
@@ -88,22 +88,24 @@ test('Opus 5.5 is a single 1M-native entry (value "opus", no [1m] pair)', async 
   // Exactly one Opus entry, and it advertises 1M context.
   const opus = options.filter((o: { value: string | null }) => o.value === 'opus')
   expect(opus).toHaveLength(1)
-  expect(opus[0].label).toBe('Opus 5.5')
+  expect(opus[0].label).toBe('Opus 5.6')
   expect(opus[0].description).toContain('1M context')
   // The previous generation stays selectable, and never as the alias.
-  expect(values).toContain('claude-opus-5')
-  expect(values).not.toContain('claude-opus-5[1m]')
+  expect(values).toContain('claude-opus-5-5')
+  expect(values).not.toContain('claude-opus-5-5[1m]')
+  // Two generations back is off the list now, still resolvable by string.
+  expect(values).not.toContain('claude-opus-5')
   // Legacy Opus/Sonnet generations are no longer listed.
   for (const legacy of REMOVED_LEGACY) {
     expect(values).not.toContain(legacy)
   }
 })
 
-// Sonnet 5.5 is the default Sonnet and is 1M-native: it must appear as a SINGLE
+// Sonnet 5.6 is the default Sonnet and is 1M-native: it must appear as a SINGLE
 // picker entry pinned to the 'sonnet' alias on first party, with no separate
-// [1m] variant. Sonnet 5 is still listed beside it as the previous generation,
+// [1m] variant. Sonnet 5.5 is still listed beside it as the previous generation,
 // pinned to its explicit model string, and the legacy Sonnet 4.6 pair is gone.
-test('Sonnet 5.5 is a single 1M-native entry (value "sonnet"), Sonnet 5 stays listed', async () => {
+test('Sonnet 5.6 is a single 1M-native entry (value "sonnet"), Sonnet 5.5 stays listed', async () => {
   const { getModelOptions } = await importMaxPicker({
     mergeEnabled: true,
     opusAccess: true,
@@ -113,14 +115,15 @@ test('Sonnet 5.5 is a single 1M-native entry (value "sonnet"), Sonnet 5 stays li
   const values = options.map((o: { value: string | null }) => o.value)
   const sonnet = options.filter((o: { value: string | null }) => o.value === 'sonnet')
   expect(sonnet).toHaveLength(1)
-  expect(sonnet[0].label).toBe('Sonnet 5.5')
+  expect(sonnet[0].label).toBe('Sonnet 5.6')
   expect(sonnet[0].description).toContain('1M context')
   expect(values).not.toContain('sonnet[1m]')
-  expect(values).not.toContain('claude-sonnet-5-5')
+  expect(values).not.toContain('claude-sonnet-5-6')
   // The previous generation stays selectable, and never as the alias.
-  expect(values).toContain('claude-sonnet-5')
-  expect(values).not.toContain('claude-sonnet-5[1m]')
-  expect(values.filter((v: string | null) => v === 'claude-sonnet-5')).toHaveLength(1)
+  expect(values).toContain('claude-sonnet-5-5')
+  expect(values).not.toContain('claude-sonnet-5-5[1m]')
+  expect(values.filter((v: string | null) => v === 'claude-sonnet-5-5')).toHaveLength(1)
+  expect(values).not.toContain('claude-sonnet-5')
   // The legacy Sonnet 4.6 pair and older Opus generations are gone.
   expect(values).not.toContain('claude-sonnet-4-6')
   expect(values).not.toContain('claude-sonnet-4-6[1m]')
@@ -230,10 +233,10 @@ test('a 3P Haiku default of 5.5 is listed once, as Haiku 5.5 — not as Haiku 3.
   expect(haiku[0]!.description).toContain('Haiku 5.5')
 })
 
-// Opus 5.5 is 1M by default (native), so unlike the old Opus 4.8 200k/[1m] pair
+// Opus 5.6 is 1M by default (native), so unlike the old Opus 4.8 200k/[1m] pair
 // it is NOT gated by the 1M-access / merge checks — it always shows as the
 // single 'opus' entry, even when both access checks are false and merge is off.
-test('Opus 5.5 entry is present regardless of 1M access checks', async () => {
+test('Opus 5.6 entry is present regardless of 1M access checks', async () => {
   const { getModelOptions } = await importMaxPicker({
     mergeEnabled: false,
     opusAccess: false,
@@ -244,6 +247,6 @@ test('Opus 5.5 entry is present regardless of 1M access checks', async () => {
   expect(values).toContain('opus')
   expect(values).not.toContain('opus[1m]')
   const opus = options.find((o: { value: string | null }) => o.value === 'opus')
-  expect(opus?.label).toBe('Opus 5.5')
+  expect(opus?.label).toBe('Opus 5.6')
   expect(opus?.description).toContain('1M context')
 })

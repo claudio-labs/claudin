@@ -225,6 +225,10 @@ export const OPENAI_CONTEXT_WINDOWS: Record<string, number> = {
   // published model card — all K2 tier share 256K context. Prefix matching
   // in lookupByKey catches variants like "kimi-k2.6-preview".
   'k3':                     1_048_576,
+  // The Moonshot API id for the same model. Prefix matching in lookupByKey
+  // tests the KEY as the prefix, so 'k3' above does not cover 'kimi-k3' — and
+  // without this row the preset's default model took the 128k fallback.
+  'kimi-k3':                1_048_576,
   'kimi-for-coding':          262_144,
   'kimi-for-coding-highspeed': 262_144,
   'kimi-k2.6':                262_144,
@@ -239,6 +243,17 @@ export const OPENAI_CONTEXT_WINDOWS: Record<string, number> = {
   // (November 2026). Without its own row glm-5.4 prefix-matches DashScope's
   // 'glm-5' above and gets 198K.
   'glm-5.4':                1_000_000,
+
+  // xAI Grok over the OpenAI-compatible endpoint (api.grok.com/v1). From
+  // docs.grok.com/developers/models: the 4.5–4.7 generation serves 500K and the
+  // 4.3 / 4.20 ids 1M. No row at all before, so every Grok session compacted
+  // against the conservative 128K fallback and logged the "not in context
+  // window table" warning.
+  'grok-4.7':                 500_000,
+  'grok-4.6':                 500_000,
+  'grok-4.5':                 500_000,
+  'grok-4.3':               1_000_000,
+  'grok-4.20':              1_000_000,
 }
 
 /**
@@ -402,6 +417,7 @@ export const OPENAI_MAX_OUTPUT_TOKENS: Record<string, number> = {
 
   // Moonshot AI direct API
   'k3':                        32_768,
+  'kimi-k3':                   32_768,
   'kimi-for-coding':           32_768,
   'kimi-for-coding-highspeed': 32_768,
   'kimi-k2.6':                 32_768,

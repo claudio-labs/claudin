@@ -16,12 +16,14 @@ import {
   CLAUDE_OPUS_4_8_CONFIG,
   CLAUDE_OPUS_5_CONFIG,
   CLAUDE_OPUS_5_5_CONFIG,
+  CLAUDE_OPUS_5_6_CONFIG,
   CLAUDE_OPUS_4_CONFIG,
   CLAUDE_SONNET_4_5_CONFIG,
   CLAUDE_SONNET_4_6_CONFIG,
   CLAUDE_SONNET_4_CONFIG,
   CLAUDE_SONNET_5_CONFIG,
   CLAUDE_SONNET_5_5_CONFIG,
+  CLAUDE_SONNET_5_6_CONFIG,
 } from 'src/providers/model/configs.js'
 import {
   firstPartyNameToCanonical,
@@ -236,6 +238,22 @@ export const NON_CLAUDE_MODEL_COSTS: ReadonlyArray<{
   label: string
   until?: number
 }> = [
+  // OpenAI GPT-6 family (developers.openai.com/api/docs/pricing). Cache reads
+  // are 0.05x the base input across the family, and there is no cache-WRITE
+  // charge, so promptCacheWriteTokens mirrors the input rate as it does for
+  // every other OpenAI row here. Astra and Sol switch to a higher tier above a
+  // 272k prompt — the same `longPrompt` mechanism the Gemini Pro rows use.
+  // Without these rows the whole gpt-6.x family fell through the table (the
+  // gpt-5 row does not match a 6) and reported an unknown cost.
+  { pattern: /gpt-6\.3-astra/i,  label: 'gpt-6.3-astra',  cost: { inputTokens: 8,    outputTokens: 40,   promptCacheWriteTokens: 8,    promptCacheReadTokens: 0.40,  webSearchRequests: 0, longPrompt: { abovePromptTokens: 272_000, inputTokens: 16, outputTokens: 60, promptCacheWriteTokens: 16, promptCacheReadTokens: 0.80 } } },
+  { pattern: /gpt-6\.2-cyber/i,  label: 'gpt-6.2-cyber',  cost: { inputTokens: 40,   outputTokens: 200,  promptCacheWriteTokens: 40,   promptCacheReadTokens: 2,     webSearchRequests: 0 } },
+  { pattern: /gpt-6\.2-astra/i,  label: 'gpt-6.2-astra',  cost: { inputTokens: 8,    outputTokens: 40,   promptCacheWriteTokens: 8,    promptCacheReadTokens: 0.40,  webSearchRequests: 0 } },
+  { pattern: /gpt-6\.2-sol/i,    label: 'gpt-6.2-sol',    cost: { inputTokens: 2,    outputTokens: 10,   promptCacheWriteTokens: 2,    promptCacheReadTokens: 0.10,  webSearchRequests: 0, longPrompt: { abovePromptTokens: 272_000, inputTokens: 4, outputTokens: 15, promptCacheWriteTokens: 4, promptCacheReadTokens: 0.20 } } },
+  { pattern: /gpt-6\.1-terra/i,  label: 'gpt-6.1-terra',  cost: { inputTokens: 1,    outputTokens: 5,    promptCacheWriteTokens: 1,    promptCacheReadTokens: 0.05,  webSearchRequests: 0 } },
+  { pattern: /gpt-6(?:\.1)?-sol/i, label: 'gpt-6-sol',    cost: { inputTokens: 2,    outputTokens: 10,   promptCacheWriteTokens: 2,    promptCacheReadTokens: 0.10,  webSearchRequests: 0 } },
+  { pattern: /gpt-6-rosalind/i,  label: 'gpt-6-rosalind', cost: { inputTokens: 10,   outputTokens: 50,   promptCacheWriteTokens: 10,   promptCacheReadTokens: 0.50,  webSearchRequests: 0 } },
+  { pattern: /gpt-6-astra/i,     label: 'gpt-6-astra',    cost: { inputTokens: 10,   outputTokens: 50,   promptCacheWriteTokens: 10,   promptCacheReadTokens: 0.50,  webSearchRequests: 0 } },
+  { pattern: /gpt-6-luna/i,      label: 'gpt-6-luna',     cost: { inputTokens: 0.10, outputTokens: 0.50, promptCacheWriteTokens: 0.10, promptCacheReadTokens: 0.005, webSearchRequests: 0 } },
   // OpenAI GPT-5 family — 90% cache discount
   { pattern: /gpt-5-nano/i,     label: 'gpt-5-nano',     cost: { inputTokens: 0.05, outputTokens: 0.40, promptCacheWriteTokens: 0.05, promptCacheReadTokens: 0.005, webSearchRequests: 0 } },
   { pattern: /gpt-5-mini/i,     label: 'gpt-5-mini',     cost: { inputTokens: 0.25, outputTokens: 2,    promptCacheWriteTokens: 0.25, promptCacheReadTokens: 0.025, webSearchRequests: 0 } },
@@ -254,6 +272,12 @@ export const NON_CLAUDE_MODEL_COSTS: ReadonlyArray<{
   // of 4 Argon (2026-12-01) and 3.6/3.8 Flash (2027-01-01).
   { pattern: /gemini-4-argon/i,           label: 'gemini-4-argon',        until: Date.UTC(2026, 11, 1), cost: { inputTokens: 2,    outputTokens: 10,   promptCacheWriteTokens: 2,    promptCacheReadTokens: 0.10,  webSearchRequests: 0 } },
   { pattern: /gemini-4-argon/i,           label: 'gemini-4-argon',        cost: { inputTokens: 4,    outputTokens: 20,   promptCacheWriteTokens: 4,    promptCacheReadTokens: 0.20,  webSearchRequests: 0 } },
+  // Gemini 4 Carbon/Neon and Helium (aistudio.google.com/docs/pricing). Named
+  // rather than matched by family: without a row each fell to the generic
+  // `gemini` row at the bottom and billed at Flash prices.
+  { pattern: /gemini-4-carbon/i,          label: 'gemini-4-carbon',       cost: { inputTokens: 4,    outputTokens: 20,   promptCacheWriteTokens: 4,    promptCacheReadTokens: 0.40,  webSearchRequests: 0 } },
+  { pattern: /gemini-4-neon/i,            label: 'gemini-4-neon',         cost: { inputTokens: 3,    outputTokens: 15,   promptCacheWriteTokens: 3,    promptCacheReadTokens: 0.30,  webSearchRequests: 0 } },
+  { pattern: /gemini-(?:4-)?helium/i,     label: 'gemini-helium',         cost: { inputTokens: 1.50, outputTokens: 7.50, promptCacheWriteTokens: 1.50, promptCacheReadTokens: 0.15,  webSearchRequests: 0 } },
   { pattern: /gemini-3(?:\.\d+)?-pro/i,   label: 'gemini-3-pro',          cost: { inputTokens: 2,    outputTokens: 12,   promptCacheWriteTokens: 2,    promptCacheReadTokens: 0.20,  webSearchRequests: 0, longPrompt: { abovePromptTokens: 200_000, inputTokens: 4, outputTokens: 18, promptCacheWriteTokens: 4, promptCacheReadTokens: 0.40 } } },
   { pattern: /gemini-3\.1-flash-lite/i,   label: 'gemini-3.1-flash-lite', cost: { inputTokens: 0.25, outputTokens: 1.50, promptCacheWriteTokens: 0.25, promptCacheReadTokens: 0.025, webSearchRequests: 0 } },
   { pattern: /gemini-3\.5-flash-lite/i,   label: 'gemini-3.5-flash-lite', cost: { inputTokens: 0.30, outputTokens: 2.50, promptCacheWriteTokens: 0.30, promptCacheReadTokens: 0.03,  webSearchRequests: 0 } },
@@ -270,9 +294,17 @@ export const NON_CLAUDE_MODEL_COSTS: ReadonlyArray<{
   { pattern: /deepseek/i,            label: 'deepseek',         cost: { inputTokens: 0.14, outputTokens: 0.28, promptCacheWriteTokens: 0.14, promptCacheReadTokens: 0.0028, webSearchRequests: 0 } },
   // Moonshot / Kimi — kimi-for-coding endpoint ~$1/$2; kimi-k2 ~$0.60/$2.50
   { pattern: /kimi-for-coding/i,     label: 'kimi-for-coding',  cost: { inputTokens: 1,    outputTokens: 2,    promptCacheWriteTokens: 1,    promptCacheReadTokens: 0.10, webSearchRequests: 0 } },
+  // K3 is the generation above K2 and costs 5x it (platform.moonshot.ai/docs/
+  // pricing/chat-k3). `\bk3\b` also catches the bare `k3` id the Moonshot
+  // endpoint uses, which no row matched before.
+  { pattern: /\bk3\b/i,              label: 'kimi-k3',          cost: { inputTokens: 3,    outputTokens: 15,   promptCacheWriteTokens: 3,    promptCacheReadTokens: 0.30, webSearchRequests: 0 } },
   { pattern: /kimi/i,                label: 'kimi',             cost: { inputTokens: 0.60, outputTokens: 2.50, promptCacheWriteTokens: 0.60, promptCacheReadTokens: 0.06, webSearchRequests: 0 } },
   { pattern: /moonshot/i,            label: 'moonshot',         cost: { inputTokens: 0.60, outputTokens: 2.50, promptCacheWriteTokens: 0.60, promptCacheReadTokens: 0.06, webSearchRequests: 0 } },
   // Mistral — sem cache discount publicado
+  // Mistral 5 Nano and Flash (public preview 2026-12-17) DO publish a cached
+  // input rate, unlike the older tiers below.
+  { pattern: /mistral-5(?:-0)?-nano/i,  label: 'mistral-5-nano',  cost: { inputTokens: 0.105, outputTokens: 0.30, promptCacheWriteTokens: 0.105, promptCacheReadTokens: 0.0125, webSearchRequests: 0 } },
+  { pattern: /mistral-5(?:-0)?-flash/i, label: 'mistral-5-flash', cost: { inputTokens: 0.21,  outputTokens: 0.60, promptCacheWriteTokens: 0.21,  promptCacheReadTokens: 0.025,  webSearchRequests: 0 } },
   { pattern: /devstral/i,            label: 'devstral',         cost: { inputTokens: 0.10, outputTokens: 0.30, promptCacheWriteTokens: 0.10, promptCacheReadTokens: 0.10, webSearchRequests: 0 } },
   { pattern: /mistral.*large.*3/i,   label: 'mistral-large-3',  cost: { inputTokens: 0.50, outputTokens: 1.50, promptCacheWriteTokens: 0.50, promptCacheReadTokens: 0.50, webSearchRequests: 0 } },
   { pattern: /mistral.*large/i,      label: 'mistral-large',    cost: { inputTokens: 2,    outputTokens: 6,    promptCacheWriteTokens: 2,    promptCacheReadTokens: 2,    webSearchRequests: 0 } },
@@ -287,9 +319,17 @@ export const NON_CLAUDE_MODEL_COSTS: ReadonlyArray<{
   // Outros providers OpenAI-compat
   { pattern: /qwen/i,                label: 'qwen',             cost: { inputTokens: 0.50, outputTokens: 1.50, promptCacheWriteTokens: 0.50, promptCacheReadTokens: 0.50, webSearchRequests: 0 } },
   { pattern: /minimax/i,             label: 'minimax',          cost: { inputTokens: 0.20, outputTokens: 1.10, promptCacheWriteTokens: 0.20, promptCacheReadTokens: 0.20, webSearchRequests: 0 } },
+  // Z.ai GLM (docs.z.ai) — 5.4 and the 5.3 Flash tier price well above the
+  // generic row below, which every GLM id used to take.
+  { pattern: /glm-5\.4/i,            label: 'glm-5.4',          cost: { inputTokens: 1.40, outputTokens: 4.40, promptCacheWriteTokens: 1.40, promptCacheReadTokens: 0.26, webSearchRequests: 0 } },
+  { pattern: /glm-5\.3-flash/i,      label: 'glm-5.3-flash',    cost: { inputTokens: 0.15, outputTokens: 0.50, promptCacheWriteTokens: 0.15, promptCacheReadTokens: 0.03, webSearchRequests: 0 } },
   { pattern: /\bglm/i,               label: 'glm',              cost: { inputTokens: 0.50, outputTokens: 1.50, promptCacheWriteTokens: 0.50, promptCacheReadTokens: 0.50, webSearchRequests: 0 } },
   // Grok (xAI) — fast variants 25% of flagship; ~75% cache discount on fast tier
   { pattern: /grok.*4.*fast/i,       label: 'grok-4-fast',      cost: { inputTokens: 0.20, outputTokens: 0.50, promptCacheWriteTokens: 0.20, promptCacheReadTokens: 0.05,  webSearchRequests: 0 } },
+  // Grok 4.5/4.6/4.7 share one price with a second tier above a 200k prompt
+  // (docs.grok.com/developers/grok-4-7). Before the generic grok-4 row, which
+  // would bill them at Grok 4's $3/$15.
+  { pattern: /grok-4\.[567]/i,       label: 'grok-4.7',         cost: { inputTokens: 2,    outputTokens: 6,    promptCacheWriteTokens: 2,    promptCacheReadTokens: 0.50,  webSearchRequests: 0, longPrompt: { abovePromptTokens: 200_000, inputTokens: 4, outputTokens: 12, promptCacheWriteTokens: 4, promptCacheReadTokens: 1 } } },
   { pattern: /grok.*4\.20/i,         label: 'grok-4.20',        cost: { inputTokens: 2,    outputTokens: 6,    promptCacheWriteTokens: 2,    promptCacheReadTokens: 0.50,  webSearchRequests: 0 } },
   { pattern: /grok.*4/i,             label: 'grok-4',           cost: { inputTokens: 3,    outputTokens: 15,   promptCacheWriteTokens: 3,    promptCacheReadTokens: 0.75,  webSearchRequests: 0 } },
   { pattern: /grok/i,                label: 'grok',             cost: { inputTokens: 2,    outputTokens: 6,    promptCacheWriteTokens: 2,    promptCacheReadTokens: 0.50,  webSearchRequests: 0 } },
@@ -358,6 +398,9 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
   // Sonnet 5.5 kept Sonnet 5's price, cache multipliers included.
   [firstPartyNameToCanonical(CLAUDE_SONNET_5_5_CONFIG.firstParty)]:
     COST_TIER_2_10,
+  // Sonnet 5.6 keeps it again — $2/$10 with the standard 0.1x cache read.
+  [firstPartyNameToCanonical(CLAUDE_SONNET_5_6_CONFIG.firstParty)]:
+    COST_TIER_2_10,
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_CONFIG.firstParty)]: COST_TIER_15_75,
   [firstPartyNameToCanonical(CLAUDE_OPUS_4_1_CONFIG.firstParty)]:
     COST_TIER_15_75,
@@ -374,6 +417,9 @@ export const MODEL_COSTS: Record<ModelShortName, ModelCosts> = {
   // Opus 5 pricing lands.
   [firstPartyNameToCanonical(CLAUDE_OPUS_5_CONFIG.firstParty)]: COST_TIER_5_25,
   [firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)]: COST_TIER_4_20,
+  // Opus 5.6 ships at Opus 5.5's published rates: $4/$20, cache write $5 (5m)
+  // and $8 (1h), cache read $0.20 — the same irregular 0.05x multiplier.
+  [firstPartyNameToCanonical(CLAUDE_OPUS_5_6_CONFIG.firstParty)]: COST_TIER_4_20,
   [firstPartyNameToCanonical(CLAUDE_FABLE_5_1_CONFIG.firstParty)]:
     COST_TIER_10_50,
   [firstPartyNameToCanonical(CLAUDE_FABLE_5_2_CONFIG.firstParty)]:
@@ -410,6 +456,22 @@ export function getOpus55CostTier(fastMode: boolean): ModelCosts {
   }
   return (
     MODEL_COSTS[firstPartyNameToCanonical(CLAUDE_OPUS_5_5_CONFIG.firstParty)] ??
+    COST_TIER_4_20
+  )
+}
+
+/**
+ * Opus 5.6's standard rate comes from MODEL_COSTS like 5.5's. Its FAST-mode
+ * rate is unpublished: $8/$40 is carried over from Opus 5.5, itself taken from
+ * that launch announcement rather than the pricing table. Correct both here
+ * when Anthropic publishes a fast-mode rate for 5.6.
+ */
+export function getOpus56CostTier(fastMode: boolean): ModelCosts {
+  if (isFastModeEnabled() && fastMode) {
+    return COST_TIER_8_40
+  }
+  return (
+    MODEL_COSTS[firstPartyNameToCanonical(CLAUDE_OPUS_5_6_CONFIG.firstParty)] ??
     COST_TIER_4_20
   )
 }

@@ -232,13 +232,17 @@ export function getModelMaxOutputTokens(model: string): {
 
   const m = getCanonicalName(model)
 
-  // Before the opus-5/sonnet-5/fable-5 branch: 'claude-opus-5-5',
-  // 'claude-sonnet-5-5' and 'claude-fable-5-2' contain those ids and would
+  // Before the opus-5/sonnet-5/fable-5 branch: 'claude-opus-5-5/-5-6',
+  // 'claude-sonnet-5-5/-5-6' and 'claude-fable-5-2' contain those ids and would
   // otherwise inherit their 64K DEFAULT. Claude Code sends max_tokens: 128000
   // for all three 5.5 models and Fable 5.2 — docs/tech/opus-5-5/
   // wire-capture.md and src/providers/model/__fixtures__/claude-code-wire/.
   // Haiku 5.5 would otherwise fall to Haiku 4.5's 32K/64K below.
+  // Opus/Sonnet 5.6 document the same 128K max output (no fixture: registered
+  // from the public docs, see CLAUDE_OPUS_5_6_CONFIG).
   if (
+    m.includes('opus-5-6') ||
+    m.includes('sonnet-5-6') ||
     m.includes('opus-5-5') ||
     m.includes('sonnet-5-5') ||
     m.includes('haiku-5-5') ||

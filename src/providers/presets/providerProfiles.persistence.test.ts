@@ -138,13 +138,13 @@ describe('getProviderPresetDefaults', () => {
   const OLLAMA = 'http://localhost:11434/v1'
   const table: Array<[ProviderPreset, string, string, string, string, boolean]> = [
     ['anthropic', 'anthropic', 'Anthropic', 'https://api.anthropic.com', '', true],
-    ['openai', 'openai', 'OpenAI', 'https://api.openai.com/v1', 'gpt-5.4', true],
-    ['moonshotai', 'openai', 'Moonshot AI - API', 'https://api.moonshot.ai/v1', 'kimi-k2.5', true],
+    ['openai', 'openai', 'OpenAI', 'https://api.openai.com/v1', 'gpt-6.2-sol', true],
+    ['moonshotai', 'openai', 'Moonshot AI - API', 'https://api.moonshot.ai/v1', 'kimi-k3', true],
     ['deepseek', 'openai', 'DeepSeek', 'https://api.deepseek.com/v1', 'deepseek-v4-flash, deepseek-v4-pro, deepseek-chat, deepseek-reasoner', true],
-    ['gemini', 'gemini', 'Google Gemini', GEMINI, 'gemini-3-flash-preview', true],
-    ['gemini-adc', 'gemini', 'Google Gemini (gcloud)', GEMINI, 'gemini-3-flash-preview', false],
+    ['gemini', 'gemini', 'Google Gemini', GEMINI, 'gemini-4-neon', true],
+    ['gemini-adc', 'gemini', 'Google Gemini (gcloud)', GEMINI, 'gemini-4-neon', false],
     ['gemini-vertex', 'gemini', 'Google Gemini (Vertex AI)', 'https://aiplatform.googleapis.com', 'gemini-3-flash-preview', false],
-    ['mistral', 'mistral', 'Mistral', 'https://api.mistral.ai/v1', 'devstral-latest', true],
+    ['mistral', 'mistral', 'Mistral', 'https://api.mistral.ai/v1', 'mistral-5-flash', true],
     ['together', 'openai', 'Together AI', 'https://api.together.xyz/v1', 'Qwen/Qwen3.5-9B', true],
     ['groq', 'openai', 'Groq', 'https://api.groq.com/openai/v1', 'llama-3.3-70b-versatile', true],
     ['azure-openai', 'openai', 'Azure OpenAI', 'https://YOUR-RESOURCE-NAME.openai.azure.com/openai/v1', 'YOUR-DEPLOYMENT-NAME', true],

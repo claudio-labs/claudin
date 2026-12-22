@@ -139,3 +139,23 @@ describe('getOpenAIContextWindow — an explicit CLAUDIN_OPENAI_CONTEXT_WINDOWS 
     mockDiscovered = undefined
   })
 })
+
+// Before these rows every Grok id fell to the conservative 128k fallback and
+// logged the "not in context window table" warning on the way — the windows are
+// docs.grok.com/developers/models.
+describe('getOpenAIContextWindow — xAI Grok', () => {
+  test('the 4.5-4.7 generation serves 500k and the 4.3/4.20 ids 1M', () => {
+    mockDiscovered = undefined
+    expect(getOpenAIContextWindow('grok-4.7')).toBe(500_000)
+    expect(getOpenAIContextWindow('grok-4.6')).toBe(500_000)
+    expect(getOpenAIContextWindow('grok-4.5')).toBe(500_000)
+    expect(getOpenAIContextWindow('grok-4.3')).toBe(1_000_000)
+    expect(getOpenAIContextWindow('grok-4.20-0309-reasoning')).toBe(1_000_000)
+  })
+
+  test('a window the provider reports still wins over the table', () => {
+    mockDiscovered = 131_072
+    expect(getOpenAIContextWindow('grok-4.7')).toBe(131_072)
+    mockDiscovered = undefined
+  })
+})

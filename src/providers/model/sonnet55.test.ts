@@ -79,18 +79,19 @@ test('config uses the dateless pinned-snapshot IDs', () => {
   expect(CLAUDE_SONNET_5_5_CONFIG.foundry).toBe('claude-sonnet-5-5')
 })
 
-test('is the first-party default Sonnet', () => {
-  expect(getDefaultSonnetModel()).toBe('claude-sonnet-5-5')
+// Sonnet 5.6 took the first-party default and the 'sonnet' alias on 2026-12-21
+// (sonnet56.test.ts covers both); 5.5 stays selectable by its explicit id.
+test('is no longer the first-party default Sonnet, but still resolves', () => {
+  expect(getDefaultSonnetModel()).toBe('claude-sonnet-5-6')
+  expect(parseUserSpecifiedModel('claude-sonnet-5-5')).toBe('claude-sonnet-5-5')
 })
 
-// Native-1M, so a [1m] tag on the alias must be dropped rather than producing a
-// phantom 'claude-sonnet-5-5[1m]' with no display-name case.
-test('resolves the sonnet alias and strips the meaningless [1m] tag', () => {
+// Native-1M: no 200k variant, hence one picker entry and no [1m] pair. The
+// 'sonnet' alias moved to 5.6, so 5.5 is reached by its explicit id.
+test('is native 1M and keeps its own display name', () => {
   expect(modelSupports1M('claude-sonnet-5-5')).toBe(true)
   expect(isNative1mModel('claude-sonnet-5-5')).toBe(true)
-  const parsed = parseUserSpecifiedModel('sonnet[1m]')
-  expect(parsed).toBe('claude-sonnet-5-5')
-  expect(getPublicModelDisplayName(parsed)).toBe('Sonnet 5.5')
+  expect(getPublicModelDisplayName('claude-sonnet-5-5')).toBe('Sonnet 5.5')
 })
 
 test('rejects non-default sampling params', () => {

@@ -88,6 +88,75 @@ describe('getModelCosts — non-Claude families', () => {
     expect(getModelCosts('google/gemini-3-flash-preview', usageOneM).inputTokens).toBe(0.50)
   })
 
+  // The gpt-6.x family had NO row: `/gpt-5/i` does not match a 6, so every
+  // Codex session reported an unknown cost. Prices from
+  // developers.openai.com/api/docs/pricing.
+  it.each([
+    ['gpt-6.3-astra', 8, 40, 0.40],
+    ['gpt-6.2-cyber', 40, 200, 2],
+    ['gpt-6.2-astra', 8, 40, 0.40],
+    ['gpt-6.2-sol', 2, 10, 0.10],
+    ['gpt-6.1-terra', 1, 5, 0.05],
+    ['gpt-6.1-sol', 2, 10, 0.10],
+    ['gpt-6-astra', 10, 50, 0.50],
+    ['gpt-6-rosalind', 10, 50, 0.50],
+    ['gpt-6-luna', 0.10, 0.50, 0.005],
+  ])('returns %s pricing', (model, input, output, cacheRead) => {
+    const cost = getModelCosts(model, usageOneM)
+    expect([cost.inputTokens, cost.outputTokens, cost.promptCacheReadTokens]).toEqual([
+      input,
+      output,
+      cacheRead,
+    ])
+  })
+
+  // A gpt-6-astra id must not take the 6.3/6.2 row by substring, and the
+  // `-law` variants bill as their base model.
+  it('keeps the gpt-6 generations apart and prices the -law variants with them', () => {
+    expect(getModelCosts('gpt-6.3-astra-law', usageOneM).inputTokens).toBe(8)
+    expect(getModelCosts('gpt-6-astra-law', usageOneM).inputTokens).toBe(10)
+  })
+
+  it('Astra and Sol switch tiers above a 272k prompt', () => {
+    const longPrompt = { input_tokens: 300_000, output_tokens: 0 } as Usage
+    const shortPrompt = { input_tokens: 100_000, output_tokens: 0 } as Usage
+    expect(calculateUSDCost('gpt-6.3-astra', longPrompt)).toBeCloseTo(0.3 * 16, 6)
+    expect(calculateUSDCost('gpt-6.3-astra', shortPrompt)).toBeCloseTo(0.1 * 8, 6)
+    expect(calculateUSDCost('gpt-6.2-sol', longPrompt)).toBeCloseTo(0.3 * 4, 6)
+  })
+
+  // Each of these used to fall through to a generic row: Carbon/Neon/Helium to
+  // `gemini` (Flash prices), Grok 4.5-4.7 to Grok 4's $3/$15, GLM 5.4 to the
+  // $0.50 generic, K3 to K2's $0.60, and Mistral 5 to nothing at all.
+  it.each([
+    ['gemini-4-carbon', 4, 20, 0.40],
+    ['gemini-4-neon', 3, 15, 0.30],
+    ['gemini-helium', 1.50, 7.50, 0.15],
+    ['grok-4.7', 2, 6, 0.50],
+    ['grok-4.5', 2, 6, 0.50],
+    ['glm-5.4', 1.40, 4.40, 0.26],
+    ['glm-5.3-flash', 0.15, 0.50, 0.03],
+    ['kimi-k3', 3, 15, 0.30],
+    ['k3', 3, 15, 0.30],
+    ['mistral-5-nano', 0.105, 0.30, 0.0125],
+    ['mistral-5-flash', 0.21, 0.60, 0.025],
+  ])('returns %s pricing instead of a generic fallback', (model, input, output, cacheRead) => {
+    const cost = getModelCosts(model, usageOneM)
+    expect([cost.inputTokens, cost.outputTokens, cost.promptCacheReadTokens]).toEqual([
+      input,
+      output,
+      cacheRead,
+    ])
+  })
+
+  it('Grok 4.7 doubles above a 200k prompt, and Grok 4 keeps its own price', () => {
+    const longPrompt = { input_tokens: 300_000, output_tokens: 0 } as Usage
+    expect(calculateUSDCost('grok-4.7', longPrompt)).toBeCloseTo(0.3 * 4, 6)
+    expect(getModelCosts('x-ai/grok-4', usageOneM).inputTokens).toBe(3)
+    // The fast variants are matched before the 4.5-4.7 row.
+    expect(getModelCosts('grok-4-fast-reasoning', usageOneM).inputTokens).toBe(0.20)
+  })
+
   it('returns GPT-5 pricing with 90% cache discount', () => {
     const cost = getModelCosts('gpt-5', usageOneM)
     expect(cost.inputTokens).toBe(1.25)

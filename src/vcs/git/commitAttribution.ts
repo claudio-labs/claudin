@@ -19,7 +19,8 @@ export function sanitizeModelName(shortName: string): string {
   if (shortName.includes('fable-5-2')) return 'claude-fable-5-2'
   if (shortName.includes('fable-5-1')) return 'claude-fable-5-1'
   if (shortName.includes('fable-5')) return 'claude-fable-5'
-  // Same containment trap one tier down: 'opus-5-5' contains 'opus-5'.
+  // Same containment trap one tier down: 'opus-5-6'/'opus-5-5' contain 'opus-5'.
+  if (shortName.includes('opus-5-6')) return 'claude-opus-5-6'
   if (shortName.includes('opus-5-5')) return 'claude-opus-5-5'
   if (shortName.includes('opus-5')) return 'claude-opus-5'
   if (shortName.includes('opus-4-8')) return 'claude-opus-4-8'
@@ -28,7 +29,8 @@ export function sanitizeModelName(shortName: string): string {
   if (shortName.includes('opus-4-5')) return 'claude-opus-4-5'
   if (shortName.includes('opus-4-1')) return 'claude-opus-4-1'
   if (shortName.includes('opus-4')) return 'claude-opus-4'
-  // Before the sonnet-5 branch: 'sonnet-5-5' contains 'sonnet-5'.
+  // Before the sonnet-5 branch: 'sonnet-5-6'/'sonnet-5-5' contain 'sonnet-5'.
+  if (shortName.includes('sonnet-5-6')) return 'claude-sonnet-5-6'
   if (shortName.includes('sonnet-5-5')) return 'claude-sonnet-5-5'
   if (shortName.includes('sonnet-5')) return 'claude-sonnet-5'
   if (shortName.includes('sonnet-4-6')) return 'claude-sonnet-4-6'

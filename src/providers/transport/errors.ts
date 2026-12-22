@@ -1049,8 +1049,11 @@ export function get3PModelFallbackSuggestion(model: string): string | undefined 
   if (m.includes('fable-5') || m.includes('fable_5')) {
     return getModelStrings().opus48
   }
-  // Opus 5.5 falls back one generation, to Opus 5. Must precede the opus-5
-  // branch, which matches 'opus-5-5' by substring.
+  // Each 5.x Opus falls back one generation. Must precede the opus-5 branch,
+  // which matches 'opus-5-6' and 'opus-5-5' by substring.
+  if (m.includes('opus-5-6') || m.includes('opus_5_6')) {
+    return getModelStrings().opus55
+  }
   if (m.includes('opus-5-5') || m.includes('opus_5_5')) {
     return getModelStrings().opus5
   }
@@ -1066,8 +1069,10 @@ export function get3PModelFallbackSuggestion(model: string): string | undefined 
   if (m.includes('opus-4-6') || m.includes('opus_4_6')) {
     return getModelStrings().opus41
   }
-  // Sonnet 5.5 falls back one generation, to Sonnet 5. Must precede the
-  // sonnet-5 branch, which matches 'sonnet-5-5' by substring.
+  // Same ladder for Sonnet, before the sonnet-5 branch that matches both.
+  if (m.includes('sonnet-5-6') || m.includes('sonnet_5_6')) {
+    return getModelStrings().sonnet55
+  }
   if (m.includes('sonnet-5-5') || m.includes('sonnet_5_5')) {
     return getModelStrings().sonnet5
   }
