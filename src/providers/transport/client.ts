@@ -440,17 +440,21 @@ async function buildAnthropicClient({
     const profileGcpProject = activeProvider?.extras?.gcpProject
     const googleAuth = isEnvTruthy(process.env.CLAUDIN_SKIP_VERTEX_AUTH)
       ? ({
-          // Mock GoogleAuth for testing/proxy scenarios. `getRequestHeaders`
-          // MUST return a `Headers` — @anthropic-ai/vertex-sdk calls `.get()`
-          // on the result and feeds it to `buildHeaders()`, so a plain object
-          // throws "googleAuthHeaders.get is not a function" on every request.
-          getClient: () => ({
+          // Mock GoogleAuth for testing/proxy scenarios. `getClient` MUST
+          // return a Promise, as the real one does — @anthropic-ai/vertex-sdk
+          // 1.2.2 chains `.catch()` on it in its constructor, so a plain object
+          // throws "this._authClientPromise.catch is not a function" before
+          // any request. `getRequestHeaders` MUST return a `Headers` — the SDK
+          // calls `.get()` on the result and feeds it to `buildHeaders()`, so a
+          // plain object throws "googleAuthHeaders.get is not a function" on
+          // every request.
+          getClient: async () => ({
             getRequestHeaders: () => new Headers(),
           }),
         } as {
-          getClient: () => {
+          getClient: () => Promise<{
             getRequestHeaders: () => Headers
-          }
+          }>
         })
       : new GoogleAuth({
           scopes: ['https://www.googleapis.com/auth/cloud-platform'],
