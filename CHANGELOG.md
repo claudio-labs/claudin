@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.2.8 — 2026-12-22
+
+### ✨ Features
+
+- feat(providers): register claude opus 5.6 and sonnet 5.6 as the latest tiers (#424) (7160bda3)
+
+### 📦 Dependencies
+
+- chore(deps): bump wrap-ansi from 10.0.2 to 11.0.0 (#421) (a9a4eceb)
+- chore(deps): bump the dev-dependencies group with 4 updates (#419) (f6bc5f88)
+- chore(deps): bump strip-ansi from 7.2.0 to 8.0.0 (#422) (aaa477b8)
+
+### 👥 Contributors
+
+- <a href="https://github.com/caielealdev"><img src="https://github.com/caielealdev.png?size=40" width="20" height="20" alt="@caielealdev"></a> <a href="https://github.com/caielealdev">@caielealdev</a>
+
+
 ## v1.2.7 — 2026-12-20
 
 ### ✨ Features
