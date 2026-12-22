@@ -18,7 +18,9 @@ branch build streamed the mock's answer.
 - Red on main but not from the bumps: `memory.pathScoped.test.ts` timed out (0.7–2.3 s per test on CI, 5.3–5.4 s
   on two runs, past bun's 5 s default; the same branch gave it `setDefaultTimeout(30_000)`), and
   `REPL.fullscreen.cover.test.tsx`'s `[ dumps … v renders` wrote an empty file, as it already had once on 12-16
-  ([[pr-ci-test-parallel]]). That one is not fixed.
+  ([[pr-ci-test-parallel]]). That was a product race: `v` exported REPL's `useDeferredValue` copy of the
+  messages, still a render behind right after a turn, so the file lacked the answer (locally) or came out empty
+  (CI). Run alone, the test failed 12 of 12. The same branch passes `messages` to `useTranscriptInput` instead.
 - strip-ansi 8 / ansi-regex 6.6: an unterminated OSC (`ESC]8;;URL`, no BEL/ST) now survives with its ESC, where
   7.2 removed `ESC]8;;h` or ate text up to the next BEL. The paste and typing paths (`PromptInput.tsx` onTextPaste,
   `useTextInput.ts`) have no control-character pass after it, unlike `sanitizePeerText`. Seven probe inputs did not

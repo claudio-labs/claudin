@@ -27,7 +27,7 @@ impact: structural
 
 **Rejected:** a process per test file (full isolation) was raised and not pursued. It is unmeasured, but the per-file startup over ~1625 files would likely eat most of the speed-up. A blanket `--timeout` bump for the workers was not chosen; slow tests get explicit per-test timeouts, following the repo convention.
 
-**Evidence:** PR #411. On 2026-12-16, 10 local `test:parallel` runs used 3-, 5- and 8-worker splits on a 16-core desktop, and 4 went red. The red runs were the transcript search (twice), `useReplExit` and `REPL.fullscreen … [ dumps … v renders`. The last one failed once on an empty file and was not investigated. After the fixes on 2026-12-17, all three splits ran green.
+**Evidence:** PR #411. On 2026-12-16, 10 local `test:parallel` runs used 3-, 5- and 8-worker splits on a 16-core desktop, and 4 went red. The red runs were the transcript search (twice), `useReplExit` and `REPL.fullscreen … [ dumps … v renders`. The last one failed once on an empty file and was not investigated then; it was a product race, fixed 2026-12-22 ([[dependabot-bumps-2026-12-22-audited]]). After the fixes on 2026-12-17, all three splits ran green.
 
 The same session found 12 of 138 test files that `mock.module` a module and never put the real one back. Eleven were fixed. `lsp/config.test.ts` keeps its `lspPluginIntegration` stub on purpose, as its own comment says. A 4-run A/B on the 8-worker split was green with the fixes and without them.
 
