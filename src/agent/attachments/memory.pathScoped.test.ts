@@ -8,7 +8,7 @@
  * override dir is not under a `.claudin/`, so the globs anchor at the original
  * cwd — this repository — and the trigger path is a real file in it.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join, sep } from 'path'
@@ -20,6 +20,11 @@ import { resetPathScopedMemoryCache } from 'src/memory/memdir/pathScopedMemories
 import { getNestedMemoryAttachmentsForFile } from 'src/agent/attachments/memory.js'
 
 const SENTINEL = 'ZZ_PATH_SCOPED_MEMORY_SENTINEL_5b2e_ZZ'
+
+// Each lookup reads this repository's rules and memory files: 0.7-2.3 s per
+// test on a CI runner, and 5.3-5.4 s on a loaded one, past bun's 5 s default
+// (main after #419 and #423, 2026-12-22).
+setDefaultTimeout(30_000)
 
 const savedEnv = {
   override: process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE,
