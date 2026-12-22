@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.2.9 — 2026-12-22
+
+### 🐛 Bug Fixes
+
+- fix(providers): return a promise from the vertex skip-auth stub (#425) (81090840)
+
+### 📦 Dependencies
+
+- chore(deps): bump the production-dependencies group across 1 directory with 16 updates (#423) (445102ad)
+
+### 👥 Contributors
+
+- <a href="https://github.com/andersonviudes"><img src="https://github.com/andersonviudes.png?size=40" width="20" height="20" alt="@andersonviudes"></a> <a href="https://github.com/andersonviudes">@andersonviudes</a>
+
+
 ## v1.2.8 — 2026-12-22
 
 ### ✨ Features
