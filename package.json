@@ -147,7 +147,7 @@
     "undici": "8.14.1",
     "usehooks-ts": "3.1.1",
     "vscode-languageserver-protocol": "3.18.7",
-    "wrap-ansi": "10.0.2",
+    "wrap-ansi": "11.0.0",
     "ws": "^8.21.0",
     "xss": "1.0.17",
     "yaml": "^2.9.0",
