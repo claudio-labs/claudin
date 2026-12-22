@@ -86,7 +86,10 @@ const PRICES: ReadonlyArray<{ pattern: RegExp; price: Price }> = [
   { pattern: /fable-5-1/, price: { input: 10, write5m: 12.5, write1h: 20, read: 0.25, output: 50 } },
   { pattern: /fable-5\b/, price: { input: 10, write5m: 12.5, write1h: 20, read: 1, output: 50 } },
   { pattern: /opus-4(-1)?(-\d{8})?$/, price: { input: 15, write5m: 18.75, write1h: 30, read: 1.5, output: 75 } },
-  // Opus 5.5's cache read is 0.05x its input, not the standard 0.1x.
+  // Opus 5.6 and 5.5 share a price, and their cache read is 0.05x the input
+  // rather than the standard 0.1x. Both before the `opus-(4-[5-8]|5)` row,
+  // which matches their ids too and would bill them at $5/$25.
+  { pattern: /opus-5-6/, price: { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 } },
   { pattern: /opus-5-5/, price: { input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 } },
   { pattern: /opus-(4-[5-8]|5)/, price: { input: 5, write5m: 6.25, write1h: 10, read: 0.5, output: 25 } },
   { pattern: /sonnet-5/, price: { input: 2, write5m: 2.5, write1h: 4, read: 0.2, output: 10 } },
