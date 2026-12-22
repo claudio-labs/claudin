@@ -25,7 +25,10 @@ type TranscriptInputDeps = {
   editorGenRef: React.RefObject<number>;
   editorTimerRef: React.RefObject<ReturnType<typeof setTimeout> | undefined>;
   setEditorStatus: React.Dispatch<React.SetStateAction<string>>;
-  deferredMessages: MessageType[];
+  // The live list, not REPL's useDeferredValue copy: that one can still be a
+  // render behind when v is pressed right after a turn, and the export then
+  // left out the answer.
+  messages: MessageType[];
   tools: Tools;
 };
 
@@ -40,7 +43,7 @@ export function useTranscriptInput({
   editorGenRef,
   editorTimerRef,
   setEditorStatus,
-  deferredMessages,
+  messages,
   tools
 }: TranscriptInputDeps) {
   // Transcript search state. Hooks must be unconditional so they live here
@@ -151,7 +154,7 @@ export function useTranscriptInput({
         clearTimeout(editorTimerRef.current);
         setEditorStatus(s);
       };
-      setStatus(`rendering ${deferredMessages.length} messages…`);
+      setStatus(`rendering ${messages.length} messages…`);
       void (async () => {
         try {
           // Width = terminal minus vim's line-number gutter (4 digits +
@@ -160,7 +163,7 @@ export function useTranscriptInput({
           // aligned timestamps still leave a flexbox spacer run at EOL.
           // eslint-disable-next-line custom-rules/prefer-use-terminal-size -- one-shot at keypress time, not a reactive render dep
           const w = Math.max(80, (process.stdout.columns ?? 80) - 6);
-          const raw = await renderMessagesToPlainText(deferredMessages, tools, w);
+          const raw = await renderMessagesToPlainText(messages, tools, w);
           const text = raw.replace(/[ \t]+$/gm, '');
           const path = join(tmpdir(), `cc-transcript-${Date.now()}.txt`);
           await writeFile(path, text);

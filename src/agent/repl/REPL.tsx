@@ -2076,7 +2076,7 @@ export function REPL({
     editorGenRef,
     editorTimerRef,
     setEditorStatus,
-    deferredMessages,
+    messages,
     tools
   });
   const globalKeybindingProps = {

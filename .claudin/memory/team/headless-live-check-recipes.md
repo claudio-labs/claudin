@@ -28,6 +28,10 @@ tool twice and 400ing on a resumed bad image, while the branch did neither.
 - **Reading `--output-format stream-json --verbose`:** the file mixes non-JSON lines in, so run
   `grep '^{' file | jq …` before `jq`. Dedupe tool results with `awk '!seen[$0]++'`, because events repeat
   ([[stream-json-duplicate-assistant-events]]).
+- **The Vertex lane without GCP credentials:** a config with one `provider: 'vertex'` profile, plus
+  `CLAUDIN_SKIP_VERTEX_AUTH=1`, `ANTHROPIC_VERTEX_BASE_URL=http://127.0.0.1:<port>/v1`,
+  `ANTHROPIC_VERTEX_PROJECT_ID` and `CLOUD_ML_REGION`. The profile's `baseUrl` is not what the SDK calls. A
+  `Bun.serve` mock answers `…:streamRawPredict` with Anthropic SSE events; used for #423's stub fix (2026-12-22).
 - **The compiled binary:** `bun run build:compile`, then run `dist/bin/<platform>/claudin` from a directory with
   no `node_modules` above it. That is what proves a lazily required dependency (e.g. iconv-lite) is embedded.
 - **Byte-exact checks:** compare the edited file with `iconv.encode(expected, label)` from the repo's
