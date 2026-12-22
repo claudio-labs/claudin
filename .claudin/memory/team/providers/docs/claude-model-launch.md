@@ -51,6 +51,24 @@ default Sonnet, 2026-09-29), and #348 (`b6d9c03e`, Fable 5.2, 2026-11-10, Claude
   binary for `migration_` before deciding whether Claudin needs one.
 - `claudeCodeParity.test.ts` lists the fixture models and the `TIERS` names by hand. A new
   fixture means editing both.
+- **Opus 5.6 + Sonnet 5.6 (2026-12-21) was the first launch registered WITHOUT a capture.**
+  Both ids came from `platform.claude.com/docs/en/models/{opus,sonnet}-5-6/overview`, so
+  there is no `__fixtures__/claude-code-wire/` entry and `claudeCodeParity.test.ts` does
+  not cover them — `opus56.test.ts` / `sonnet56.test.ts` assert against the docs instead.
+  What the docs give: 1M context, 128K output, `medium` default effort, $4/$20 (Opus) and
+  $2/$10 (Sonnet), adaptive thinking always on, cutoff October 2026 (stated for Opus,
+  INFERRED for Sonnet from the shared launch day). Three things were decided rather than
+  measured and are the first to revisit: `modelSupportsThinkingBlockBinding` lists both on
+  inheritance from 5.5, `getOpus56CostTier`'s fast-mode rate is 5.5's unpublished $8/$40,
+  and `progressUpdateHint` still hides the " · summarized" suffix for 5.5 only, since 5.6's
+  prompt bundle is unknown. No pin migration shipped: a user on 5.5 stays there.
+- The picker now carries TWO generations per tier, not three. Opus 5 and Sonnet 5 left the
+  first-party lists when 5.6 arrived (still resolvable by explicit id), which is what keeps
+  `getClaudeDualContextOptions` from growing by one row per launch.
+- Two suites fail on the DEFAULT moving, in a way the grep for the old id does not find:
+  `modelOptions.dualcontext.test.ts` asserts the alias row's LABEL, and
+  `ModelPicker.test.tsx` mounts with `initial: '<the current flagship id>'` so that the
+  `opus` alias row is the focused one. Re-pin the fixture id, don't relabel the row.
 
 **Start here when:** a new Claude model ships.
 

@@ -23,6 +23,7 @@ import {
   getOpus46CostTier,
   getOpus5CostTier,
   getOpus55CostTier,
+  getOpus56CostTier,
 } from 'src/providers/usage/modelCost.js'
 import { getInitialSettings } from 'src/platform/settings/settings.js'
 import type { PermissionMode } from 'src/permissions/PermissionMode.js'
@@ -97,7 +98,8 @@ export function isNonCustomOpusModel(model: ModelName): boolean {
     model === getModelStrings().opus47 ||
     model === getModelStrings().opus48 ||
     model === getModelStrings().opus5 ||
-    model === getModelStrings().opus55
+    model === getModelStrings().opus55 ||
+    model === getModelStrings().opus56
   )
 }
 
@@ -249,7 +251,7 @@ export function getDefaultOpusModel(): ModelName {
   if (getAPIProvider() !== 'firstParty') {
     return getModelStrings().opus46
   }
-  return getModelStrings().opus55
+  return getModelStrings().opus56
 }
 
 // @[MODEL LAUNCH]: Update the default Sonnet model (3P providers may lag so keep defaults unchanged).
@@ -292,7 +294,7 @@ export function getDefaultSonnetModel(): ModelName {
   if (getAPIProvider() !== 'firstParty') {
     return getModelStrings().sonnet45
   }
-  return getModelStrings().sonnet55
+  return getModelStrings().sonnet56
 }
 
 // @[MODEL LAUNCH]: Update the default Haiku model (3P providers may lag so keep defaults unchanged).
@@ -373,7 +375,7 @@ export function getRuntimeMainLoopModel(params: {
  *
  * This handles the built-in default:
  * - Opus for Max and Team Premium users
- * - Sonnet 5.5 for all other users (including Team Standard, Pro, Enterprise)
+ * - Sonnet 5.6 for all other users (including Team Standard, Pro, Enterprise)
  *
  * @returns The default model setting to use
  */
@@ -470,6 +472,13 @@ export function firstPartyNameToCanonical(name: ModelName): ModelShortName {
   // not 'claude-opus-5-5', and resolved to the previous generation's name and
   // knowledge cutoff. Plain includes() rather than a module-level regex: this
   // runs while modelCost.ts builds MODEL_COSTS, before this module's consts exist.
+  //
+  // Opus 5.6 goes above 5.5 for the same reason one tier down: 'claude-opus-5-6'
+  // contains neither 'claude-opus-5-5' nor its dotted form, but DOES contain
+  // 'claude-opus-5', so without its own branch it bills and renders as Opus 5.
+  if (name.includes('claude-opus-5-6') || name.includes('claude-opus-5.6')) {
+    return 'claude-opus-5-6'
+  }
   if (name.includes('claude-opus-5-5') || name.includes('claude-opus-5.5')) {
     return 'claude-opus-5-5'
   }
@@ -496,6 +505,9 @@ export function firstPartyNameToCanonical(name: ModelName): ModelShortName {
   }
   // Before the Sonnet 5 branch, which matches 'claude-sonnet-5-5' by substring
   // and would render Sonnet 5.5 as "Sonnet 5" with a January 2026 cutoff.
+  if (name.includes('claude-sonnet-5-6') || name.includes('claude-sonnet-5.6')) {
+    return 'claude-sonnet-5-6'
+  }
   if (name.includes('claude-sonnet-5-5') || name.includes('claude-sonnet-5.5')) {
     return 'claude-sonnet-5-5'
   }
@@ -565,17 +577,17 @@ export function getClaudeAiUserDefaultModelDescription(
   fastMode = false,
 ): string {
   if (isMaxSubscriber() || isTeamPremiumSubscriber()) {
-    // Opus 5.5 is native-1M — no 200k/merge distinction.
-    return `Opus 5.5 · Most capable for complex work${fastMode ? getOpus55PricingSuffix(true) : ''}`
+    // Opus 5.6 is native-1M — no 200k/merge distinction.
+    return `Opus 5.6 · Most capable for complex work${fastMode ? getOpus56PricingSuffix(true) : ''}`
   }
-  return 'Sonnet 5.5 · Best for everyday tasks'
+  return 'Sonnet 5.6 · Best for everyday tasks'
 }
 
 export function renderDefaultModelSetting(
   setting: ModelName | ModelAlias,
 ): string {
   if (setting === 'opusplan') {
-    return 'Opus 5.5 in plan mode, else Sonnet 5.5'
+    return 'Opus 5.6 in plan mode, else Sonnet 5.6'
   }
   return renderModelName(parseUserSpecifiedModel(setting))
 }
@@ -602,6 +614,14 @@ export function getOpus5PricingSuffix(fastMode: boolean): string {
 export function getOpus55PricingSuffix(fastMode: boolean): string {
   if (getAPIProvider() !== 'firstParty') return ''
   const pricing = formatModelPricing(getOpus55CostTier(fastMode))
+  const fastModeIndicator = fastMode ? ` (${LIGHTNING_BOLT})` : ''
+  return ` ·${fastModeIndicator} ${pricing}`
+}
+
+/** And again for Opus 5.6, the current default Opus. */
+export function getOpus56PricingSuffix(fastMode: boolean): string {
+  if (getAPIProvider() !== 'firstParty') return ''
+  const pricing = formatModelPricing(getOpus56CostTier(fastMode))
   const fastModeIndicator = fastMode ? ` (${LIGHTNING_BOLT})` : ''
   return ` ·${fastModeIndicator} ${pricing}`
 }
@@ -658,6 +678,9 @@ export function getPublicModelDisplayName(model: ModelName): string | null {
     case getModelStrings().fable51:
       // 1M context is the default on Fable 5.1 — no [1m] variant needed.
       return 'Fable 5.1'
+    case getModelStrings().opus56:
+      // 1M context is the default on Opus 5.6 — no [1m] variant needed.
+      return 'Opus 5.6'
     case getModelStrings().opus55:
       // 1M context is the default on Opus 5.5 — no [1m] variant needed.
       return 'Opus 5.5'
@@ -686,6 +709,9 @@ export function getPublicModelDisplayName(model: ModelName): string | null {
       return 'Opus 4.1'
     case getModelStrings().opus40:
       return 'Opus 4'
+    case getModelStrings().sonnet56:
+      // 1M context is the default on Sonnet 5.6 — no [1m] variant needed.
+      return 'Sonnet 5.6'
     case getModelStrings().sonnet55:
       // 1M context is the default on Sonnet 5.5 — no [1m] variant needed.
       return 'Sonnet 5.5'
@@ -905,6 +931,11 @@ export function getMarketingNameForModel(modelId: string): string | undefined {
   if (canonical.includes('claude-fable-5')) {
     return 'Fable 5'
   }
+  // Before the Opus 5.5 branch — see firstPartyNameToCanonical.
+  if (canonical.includes('claude-opus-5-6')) {
+    // 1M context is the default on Opus 5.6 — no [1m] variant.
+    return 'Opus 5.6'
+  }
   // Before the Opus 5 branch — see firstPartyNameToCanonical.
   if (canonical.includes('claude-opus-5-5')) {
     // 1M context is the default on Opus 5.5 — no [1m] variant.
@@ -931,6 +962,10 @@ export function getMarketingNameForModel(modelId: string): string | undefined {
   }
   if (canonical.includes('claude-opus-4')) {
     return 'Opus 4'
+  }
+  // Before the Sonnet 5.5 branch — see firstPartyNameToCanonical.
+  if (canonical.includes('claude-sonnet-5-6')) {
+    return 'Sonnet 5.6'
   }
   // Before the Sonnet 5 branch — see firstPartyNameToCanonical.
   if (canonical.includes('claude-sonnet-5-5')) {

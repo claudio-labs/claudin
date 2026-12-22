@@ -274,6 +274,40 @@ export const CLAUDE_OPUS_5_5_CONFIG = {
   mistral: 'devstral-latest',
 } as const satisfies ModelConfig
 
+// Claude Opus 5.6 (2026-12-21) — the default Opus tier, replacing Opus 5.5.
+// Carries 5.5's request shape and price wholesale: 1M context as both the
+// default and the maximum (no 200k variant, no opt-in header), 128K max output,
+// adaptive thinking always on — extended/budget thinking is not accepted on any
+// model after Opus/Sonnet 4.6 — non-default sampling params rejected (the API
+// removed temperature/top_p/top_k in version 2026-10-21), effort ladder low→max
+// with `medium` as the documented default, and $4/$20 with the irregular 0.05x
+// cache read (COST_TIER_4_20). Knowledge cutoff October 2026. Dateless ID is
+// itself the pinned snapshot; Bedrock uses the Messages-API endpoint id.
+//
+// Not captured from Claude Code: this launch was registered from
+// platform.claude.com/docs/en/models/opus-5-6/overview rather than from a
+// model-launch-capture run, so there is no fixture under
+// __fixtures__/claude-code-wire/ for it and claudeCodeParity.test.ts does not
+// cover it. Re-run scripts/bench/ab/model-launch-capture.ts when a Claude Code
+// build that knows 5.6 is installed.
+//
+// The ID CONTAINS 'claude-opus-5' AND 'claude-opus-5-5' is NOT a prefix of it,
+// so every `includes('opus-5')` capability gate matches it for free while each
+// site that RESOLVES a version needs a 5.6 branch placed BEFORE the 5.5 one.
+export const CLAUDE_OPUS_5_6_CONFIG = {
+  firstParty: 'claude-opus-5-6',
+  bedrock: 'anthropic.claude-opus-5-6',
+  vertex: 'claude-opus-5-6',
+  foundry: 'claude-opus-5-6',
+  openai: 'gpt-4o',
+  gemini: GEMINI_FLAGSHIP_MODEL,
+  github: 'github:copilot',
+  codex: CODEX_DEFAULT_MODEL,
+  'nvidia-nim': 'nvidia/llama-3.1-nemotron-70b-instruct',
+  minimax: 'MiniMax-M2.5',
+  mistral: 'devstral-latest',
+} as const satisfies ModelConfig
+
 // Claude Fable 5.1 (2026-09-01) — frontier tier above Opus, replacing Fable 5.
 // 1M context by default, 128K max output, new tokenizer (~30% more tokens than
 // Opus-tier), thinking always on (adaptive only — budget_tokens and explicit
@@ -384,6 +418,29 @@ export const CLAUDE_SONNET_5_5_CONFIG = {
   mistral: 'mistral-medium-latest',
 } as const satisfies ModelConfig
 
+// Claude Sonnet 5.6 (2026-12-21) — the default Sonnet tier, replacing Sonnet
+// 5.5, and launched the same day as Opus 5.6. Same request shape and the same
+// $2/$10 price (COST_TIER_2_10): 1M context as default and maximum, 128K max
+// output, adaptive thinking always on, sampling params rejected, effort ladder
+// low→max with a `medium` default. Like Opus 5.6 it was registered from the
+// public docs rather than a Claude Code capture — no wire fixture.
+//
+// Same containment trap: the ID contains 'claude-sonnet-5', so capability gates
+// match it for free and every version-resolving site needs a 5.6 branch first.
+export const CLAUDE_SONNET_5_6_CONFIG = {
+  firstParty: 'claude-sonnet-5-6',
+  bedrock: 'anthropic.claude-sonnet-5-6',
+  vertex: 'claude-sonnet-5-6',
+  foundry: 'claude-sonnet-5-6',
+  openai: 'gpt-4o',
+  gemini: GEMINI_FLASH_MODEL,
+  github: 'github:copilot',
+  codex: CODEX_DEFAULT_MODEL,
+  'nvidia-nim': 'nvidia/llama-3.1-nemotron-70b-instruct',
+  minimax: 'MiniMax-M2.5',
+  mistral: 'mistral-medium-latest',
+} as const satisfies ModelConfig
+
 // @[MODEL LAUNCH]: Register the new config here.
 export const ALL_MODEL_CONFIGS = {
   haiku35: CLAUDE_3_5_HAIKU_CONFIG,
@@ -396,6 +453,7 @@ export const ALL_MODEL_CONFIGS = {
   sonnet46: CLAUDE_SONNET_4_6_CONFIG,
   sonnet5: CLAUDE_SONNET_5_CONFIG,
   sonnet55: CLAUDE_SONNET_5_5_CONFIG,
+  sonnet56: CLAUDE_SONNET_5_6_CONFIG,
   opus40: CLAUDE_OPUS_4_CONFIG,
   opus41: CLAUDE_OPUS_4_1_CONFIG,
   opus45: CLAUDE_OPUS_4_5_CONFIG,
@@ -404,6 +462,7 @@ export const ALL_MODEL_CONFIGS = {
   opus48: CLAUDE_OPUS_4_8_CONFIG,
   opus5: CLAUDE_OPUS_5_CONFIG,
   opus55: CLAUDE_OPUS_5_5_CONFIG,
+  opus56: CLAUDE_OPUS_5_6_CONFIG,
   fable51: CLAUDE_FABLE_5_1_CONFIG,
   fable52: CLAUDE_FABLE_5_2_CONFIG,
 } as const satisfies Record<string, ModelConfig>

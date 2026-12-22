@@ -34,6 +34,21 @@ const originalEnv = {
   ANTHROPIC_CUSTOM_MODEL_OPTION: process.env.ANTHROPIC_CUSTOM_MODEL_OPTION,
 }
 
+// `process.env.X = saved` stores the literal string "undefined" when the
+// variable was unset, and every one of these is unset in a normal environment.
+// OPENAI_MODEL="undefined" leaked that way for the rest of the run and put a
+// model called `undefined` in the /model picker — codexModelSurface.test.ts
+// fails on it whenever it runs after this file (testing.md, "Process-global
+// state a test file must put back").
+function restoreEnv(name: keyof typeof originalEnv): void {
+  const saved = originalEnv[name]
+  if (saved === undefined) {
+    delete process.env[name]
+  } else {
+    process.env[name] = saved
+  }
+}
+
 beforeEach(() => {
   delete process.env.CLAUDIN_USE_GITHUB
   delete process.env.CLAUDIN_USE_OPENAI
@@ -48,16 +63,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  process.env.CLAUDIN_USE_GITHUB = originalEnv.CLAUDIN_USE_GITHUB
-  process.env.CLAUDIN_USE_OPENAI = originalEnv.CLAUDIN_USE_OPENAI
-  process.env.CLAUDIN_USE_GEMINI = originalEnv.CLAUDIN_USE_GEMINI
-  process.env.CLAUDIN_USE_BEDROCK = originalEnv.CLAUDIN_USE_BEDROCK
-  process.env.CLAUDIN_USE_VERTEX = originalEnv.CLAUDIN_USE_VERTEX
-  process.env.CLAUDIN_USE_FOUNDRY = originalEnv.CLAUDIN_USE_FOUNDRY
-  process.env.OPENAI_MODEL = originalEnv.OPENAI_MODEL
-  process.env.OPENAI_BASE_URL = originalEnv.OPENAI_BASE_URL
-  process.env.ANTHROPIC_CUSTOM_MODEL_OPTION =
-    originalEnv.ANTHROPIC_CUSTOM_MODEL_OPTION
+  for (const name of Object.keys(originalEnv) as (keyof typeof originalEnv)[]) {
+    restoreEnv(name)
+  }
   saveGlobalConfig(current => ({
     ...current,
     additionalModelOptionsCache: [],

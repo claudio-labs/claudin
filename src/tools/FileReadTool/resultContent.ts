@@ -50,6 +50,7 @@ const MITIGATION_EXEMPT_MODELS = new Set([
   'claude-opus-4-7',
   'claude-opus-5',
   'claude-opus-5-5',
+  'claude-opus-5-6',
   'claude-fable-5-1',
   // Claude Code 2.1.322 sends no cyber-risk read reminder to any model.
   'claude-fable-5-2',

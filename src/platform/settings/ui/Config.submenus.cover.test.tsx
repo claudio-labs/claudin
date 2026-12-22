@@ -482,7 +482,7 @@ describe('gated rows', () => {
     env.setGates({ fastMode: true })
     const ui = await mountConfig()
     try {
-      expect(rowValue(ui.frame(), 'Fast mode (Opus 5.5 only)')).toBe('false')
+      expect(rowValue(ui.frame(), 'Fast mode (Opus 5.6 only)')).toBe('false')
       await ui.press(KEY.down)
       await ui.focusRow('fast mode')
       await ui.press(KEY.space)
@@ -490,7 +490,7 @@ describe('gated rows', () => {
       expect(ui.appState().mainLoopModel).toBe(getFastModeModel())
       expect(ui.appState().mainLoopModelForSession).toBeNull()
       expect(env.userSettings()).toEqual({ fastMode: true })
-      expect(rowValue(ui.frame(), 'Fast mode (Opus 5.5 only)')).toBe('true')
+      expect(rowValue(ui.frame(), 'Fast mode (Opus 5.6 only)')).toBe('true')
       await ui.press(KEY.space)
       expect(ui.appState().fastMode).toBe(false)
       expect(ui.appState().mainLoopModel).toBe(getFastModeModel())

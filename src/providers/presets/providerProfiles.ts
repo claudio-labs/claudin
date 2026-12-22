@@ -238,7 +238,11 @@ export function getProviderPresetDefaults(
         provider: 'openai',
         name: 'OpenAI',
         baseUrl: 'https://api.openai.com/v1',
-        model: 'gpt-5.4',
+        // Sol is the go-to coding tier of the GPT-6 generation; Astra costs 4x
+        // for the same window. A new profile should not start two generations
+        // back, and the window and price of every gpt-6.x id are known
+        // (codexModelCatalog.ts, NON_CLAUDE_MODEL_COSTS).
+        model: 'gpt-6.2-sol',
         apiKey: '',
         requiresApiKey: true,
       }
@@ -247,7 +251,10 @@ export function getProviderPresetDefaults(
         provider: 'openai',
         name: 'Moonshot AI - API',
         baseUrl: 'https://api.moonshot.ai/v1',
-        model: 'kimi-k2.5',
+        // K3 is the current generation. It costs 5x K2.5 ($3/$15 against
+        // $0.60/$2.50), which is the trade a default carries here: the older
+        // id stays selectable in the picker.
+        model: 'kimi-k3',
         apiKey: '',
         requiresApiKey: true,
       }
@@ -265,7 +272,7 @@ export function getProviderPresetDefaults(
         provider: 'gemini',
         name: 'Google Gemini',
         baseUrl: DEFAULT_GEMINI_BASE_URL,
-        model: 'gemini-3-flash-preview',
+        model: 'gemini-4-neon',
         apiKey: '',
         requiresApiKey: true,
       }
@@ -274,7 +281,7 @@ export function getProviderPresetDefaults(
         provider: 'gemini',
         name: 'Google Gemini (gcloud)',
         baseUrl: DEFAULT_GEMINI_BASE_URL,
-        model: 'gemini-3-flash-preview',
+        model: 'gemini-4-neon',
         apiKey: '',
         requiresApiKey: false,
       }
@@ -283,6 +290,10 @@ export function getProviderPresetDefaults(
         provider: 'gemini',
         name: 'Google Gemini (Vertex AI)',
         baseUrl: 'https://aiplatform.googleapis.com',
+        // Left one generation back on purpose: the Gemini 4 ids are published
+        // for the Gemini API (aistudio.google.com/docs/models) and Vertex
+        // availability was not confirmed, where a wrong default is a 404 on the
+        // first request rather than a pricier answer.
         model: 'gemini-3-flash-preview',
         apiKey: '',
         requiresApiKey: false,
@@ -292,7 +303,11 @@ export function getProviderPresetDefaults(
         provider: 'mistral',
         name: 'Mistral',
         baseUrl: 'https://api.mistral.ai/v1',
-        model: 'devstral-latest',
+        // Mistral 5 Flash (public preview 2026-12-17). Its context window is
+        // not published, so it takes the conservative 128k fallback in
+        // getOpenAIContextWindow until Mistral documents one — add a row to
+        // openaiContextWindows.ts then.
+        model: 'mistral-5-flash',
         apiKey: '',
         requiresApiKey: true
       }

@@ -707,6 +707,14 @@ export function getDefaultEffortForModel(
     return 'medium'
   }
 
+  // Opus 5.6 ships `medium` as its own documented default
+  // (platform.claude.com/docs/en/models/opus-5-6/overview), so it keeps the
+  // same treatment as 5.5 rather than the flagship `high` below — which its
+  // includes('opus-5') would otherwise give it.
+  if (lowerModel.includes('opus-5-6') && getAPIProvider() === 'firstParty') {
+    return 'medium'
+  }
+
   // Fable 5.2 on the first-party provider defaults to medium too: Claude Code
   // 2.1.322's catalog moved it from 5.1's `high` (default_effort in
   // src/providers/model/__fixtures__/claude-code-wire/2.1.322/). Same placement

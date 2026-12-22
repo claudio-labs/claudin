@@ -75,6 +75,14 @@ export const CODEX_DEFAULT_MODEL = 'gpt-6-luna'
 // 1.05M input / 128k output.
 export const CODEX_MODEL_CATALOG: readonly CodexModelEntry[] = [
   {
+    id: 'gpt-6.3-astra',
+    label: 'gpt-6.3-astra',
+    description: 'GPT-6.3 Astra - most capable, for complex coding and professional work',
+    contextInput: 1_050_000,
+    contextOutput: 128_000,
+    account: chatgptAccount(272_000, 'low'),
+  },
+  {
     id: 'gpt-6.2-sol',
     label: 'gpt-6.2-sol',
     description: 'GPT-6.2 Sol - fast, go-to model for coding and everyday work',

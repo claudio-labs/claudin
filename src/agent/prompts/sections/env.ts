@@ -17,8 +17,8 @@ import { prependBullets } from 'src/agent/prompts/sections/bullets.js'
 // @[MODEL LAUNCH]: Update the model family IDs below to the latest in each tier.
 const CLAUDE_LATEST_MODEL_IDS = {
   fable: 'claude-fable-5-2',
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
+  opus: 'claude-opus-5-6',
+  sonnet: 'claude-sonnet-5-6',
   haiku: 'claude-haiku-5-5',
 }
 
@@ -114,7 +114,7 @@ export async function computeSimpleEnvInfo(
     // references. Family resolution depends on provider — hence the
     // provider-qualified section cache key at the call site.
     isAnthropicFamily
-      ? `The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: '${CLAUDE_LATEST_MODEL_IDS.fable}', Opus 5.5: '${CLAUDE_LATEST_MODEL_IDS.opus}', Sonnet 5.5: '${CLAUDE_LATEST_MODEL_IDS.sonnet}', Haiku 5.5: '${CLAUDE_LATEST_MODEL_IDS.haiku}'. When building AI applications, default to the latest and most capable Claude models.`
+      ? `The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: '${CLAUDE_LATEST_MODEL_IDS.fable}', Opus 5.6: '${CLAUDE_LATEST_MODEL_IDS.opus}', Sonnet 5.6: '${CLAUDE_LATEST_MODEL_IDS.sonnet}', Haiku 5.5: '${CLAUDE_LATEST_MODEL_IDS.haiku}'. When building AI applications, default to the latest and most capable Claude models.`
       : null,
     // @[MODEL LAUNCH]: Keep the fast-mode model list in sync with
     // isFastModeSupportedByModel / FAST_MODE_MODEL_DISPLAY (src/providers/fastMode.ts).
@@ -123,7 +123,7 @@ export async function computeSimpleEnvInfo(
     // interactive-only: /fast is a TUI toggle, so `-p` leaves it out, as
     // Claude Code does.
     isAnthropicFamily && getAPIProvider() === 'firstParty' && !getIsNonInteractiveSession()
-      ? `Fast mode for Claudin uses Claude Opus with faster output (it does not downgrade to a smaller model). It can be toggled with /fast and is available on Opus 5.5/5/4.7/4.6.`
+      ? `Fast mode for Claudin uses Claude Opus with faster output (it does not downgrade to a smaller model). It can be toggled with /fast and is available on Opus 5.6/5.5/5/4.7/4.6.`
       : null,
   ].filter(item => item !== null)
 
@@ -136,6 +136,12 @@ export function getKnowledgeCutoff(modelId: string): string | null {
   const canonical = getCanonicalName(modelId)
   // Before the Fable 5 branch: 'claude-fable-5-2' and 'claude-fable-5-1'
   // contain 'claude-fable-5'.
+  // Opus and Sonnet 5.6 both launched 2026-12-21 with an October 2026 cutoff.
+  // The docs state it for Opus 5.6; Sonnet 5.6 is INFERRED from the shared
+  // launch and generation — correct it if Anthropic publishes a different one.
+  if (canonical.includes('claude-opus-5-6') || canonical.includes('claude-sonnet-5-6')) {
+    return 'October 2026'
+  }
   if (canonical.includes('claude-fable-5-2') || canonical.includes('claude-fable-5-1')) {
     return 'June 2026'
   } else if (canonical.includes('claude-fable-5')) {

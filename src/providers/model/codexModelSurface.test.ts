@@ -97,6 +97,7 @@ describe('a Codex OAuth profile', () => {
     useProfile(CODEX_OAUTH)
     expect(getModelOptions(false).map(option => option.value)).toEqual([
       null,
+      'gpt-6.3-astra',
       'gpt-6.2-sol',
       'gpt-6.2-astra',
       'gpt-6.1-terra',

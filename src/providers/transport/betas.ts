@@ -215,6 +215,13 @@ export function modelSupportsThinkingBlockBinding(model: string): boolean {
   // predates preserved thinking, and its id is a prefix of the newer ones. Same
   // for Sonnet 5.5 against Sonnet 5.
   return (
+    // Opus/Sonnet 5.6 are listed on inheritance, not measurement: they carry
+    // 5.5's request shape, and the field is accepted where enforcement is
+    // absent, so sending it is the safe side of an unmeasured gate. Claudin
+    // rewrites its own prefix, so a model that DOES enforce and is missing here
+    // 400s on the next clip.
+    canonical.includes('claude-opus-5-6') ||
+    canonical.includes('claude-sonnet-5-6') ||
     canonical.includes('claude-opus-5-5') ||
     canonical.includes('claude-fable-5-1') ||
     canonical.includes('claude-fable-5-2') ||

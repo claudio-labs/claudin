@@ -33,6 +33,7 @@ import {
   getOpus46PricingSuffix,
   getOpus5PricingSuffix,
   getOpus55PricingSuffix,
+  getOpus56PricingSuffix,
   parseUserSpecifiedModel,
   renderDefaultModelSetting,
   type ModelSetting,
@@ -121,18 +122,31 @@ function getCustomSonnetOption(): ModelOption | undefined {
 
 // @[MODEL LAUNCH]: Update or add model option functions (getSonnetXXOption, getOpusXXOption, etc.)
 // with the new model's label and description. These appear in the /model picker.
-// Sonnet 5.5 — the default Sonnet tier. 1M context by default (single entry, no
-// [1m] pair). On 1P the 'sonnet' alias resolves to Sonnet 5.5, so pin to the
+// Sonnet 5.6 — the default Sonnet tier. 1M context by default (single entry, no
+// [1m] pair). On 1P the 'sonnet' alias resolves to Sonnet 5.6, so pin to the
 // alias; on 3P the alias still resolves to Sonnet 4.5, so pin the explicit
 // model string.
+function getSonnet56Option(): ModelOption {
+  const is3P = getAPIProvider() !== 'firstParty'
+  return {
+    value: is3P ? getModelStrings().sonnet56 : 'sonnet',
+    label: 'Sonnet',
+    description: `Sonnet 5.6 · Best for everyday tasks · 1M context${is3P ? '' : ` · ${formatModelPricing(COST_TIER_2_10)}`}`,
+    descriptionForModel:
+      'Sonnet 5.6 - best for everyday tasks. 1M context by default. Generally recommended for most coding tasks',
+  }
+}
+
+// Sonnet 5.5 — the previous Sonnet, pinned to the explicit model string on both
+// providers now that the 'sonnet' alias on 1P resolves to Sonnet 5.6.
 function getSonnet55Option(): ModelOption {
   const is3P = getAPIProvider() !== 'firstParty'
   return {
-    value: is3P ? getModelStrings().sonnet55 : 'sonnet',
-    label: 'Sonnet',
-    description: `Sonnet 5.5 · Best for everyday tasks · 1M context${is3P ? '' : ` · ${formatModelPricing(COST_TIER_2_10)}`}`,
+    value: getModelStrings().sonnet55,
+    label: 'Sonnet 5.5',
+    description: `Sonnet 5.5 · Previous Sonnet · 1M context${is3P ? '' : ` · ${formatModelPricing(COST_TIER_2_10)}`}`,
     descriptionForModel:
-      'Sonnet 5.5 - best for everyday tasks. 1M context by default. Generally recommended for most coding tasks',
+      'Sonnet 5.5 - previous Sonnet version. 1M context by default.',
   }
 }
 
@@ -188,18 +202,30 @@ function getOpus41Option(): ModelOption {
   }
 }
 
-// Claude Opus 5.5 — the default Opus tier. 1M context by default (single entry,
+// Claude Opus 5.6 — the default Opus tier. 1M context by default (single entry,
 // no [1m] pair, like Opus 5 / Sonnet 5 / Fable 5). On 1P the 'opus' alias
-// resolves to Opus 5.5, so pin to the alias; on 3P the alias still resolves to
+// resolves to Opus 5.6, so pin to the alias; on 3P the alias still resolves to
 // Opus 4.6, so pin the explicit model string.
-function getOpus55Option(fastMode = false): ModelOption {
+function getOpus56Option(fastMode = false): ModelOption {
   const is3P = getAPIProvider() !== 'firstParty'
   return {
-    value: is3P ? getModelStrings().opus55 : 'opus',
+    value: is3P ? getModelStrings().opus56 : 'opus',
     label: 'Opus',
-    description: `Opus 5.5 · Most capable for complex work · 1M context${getOpus55PricingSuffix(fastMode)}`,
+    description: `Opus 5.6 · Most capable for complex work · 1M context${getOpus56PricingSuffix(fastMode)}`,
     descriptionForModel:
-      'Opus 5.5 - most capable for complex work. 1M context by default.',
+      'Opus 5.6 - most capable for complex work. 1M context by default.',
+  }
+}
+
+// Opus 5.5 — the previous Opus, pinned to the explicit model string on both
+// providers now that the 'opus' alias on 1P resolves to Opus 5.6.
+function getOpus55Option(fastMode = false): ModelOption {
+  return {
+    value: getModelStrings().opus55,
+    label: 'Opus 5.5',
+    description: `Opus 5.5 · Previous Opus · 1M context${getOpus55PricingSuffix(fastMode)}`,
+    descriptionForModel:
+      'Opus 5.5 - previous Opus version. 1M context by default.',
   }
 }
 
@@ -365,7 +391,7 @@ function getMaxOpusOption(fastMode = false): ModelOption {
   return {
     value: 'opus',
     label: 'Opus',
-    description: `Opus 5.5 · Most capable for complex work · 1M context${fastMode ? getOpus55PricingSuffix(true) : ''}`,
+    description: `Opus 5.6 · Most capable for complex work · 1M context${fastMode ? getOpus56PricingSuffix(true) : ''}`,
   }
 }
 
@@ -397,18 +423,20 @@ function getClaudeDualContextOptions(fastMode = false): ModelOption[] {
   const ms = getModelStrings()
   const billing = isClaudeAISubscriber() ? ' · Billed as extra usage' : ''
   const opts: ModelOption[] = []
-  // Sonnet 5.5 is 1M by default — single entry, no [1m] pair. On 1P the
+  // Sonnet 5.6 is 1M by default — single entry, no [1m] pair. On 1P the
   // 'sonnet' alias resolves to it; on 3P pin the explicit string.
   opts.push({
-    value: getAPIProvider() !== 'firstParty' ? ms.sonnet55 : 'sonnet',
-    label: 'Sonnet 5.5',
-    description: `Sonnet 5.5 · Best for everyday tasks · 1M context${billing}${getAPIProvider() !== 'firstParty' ? '' : ` · ${formatModelPricing(COST_TIER_2_10)}`}`,
+    value: getAPIProvider() !== 'firstParty' ? ms.sonnet56 : 'sonnet',
+    label: 'Sonnet 5.6',
+    description: `Sonnet 5.6 · Best for everyday tasks · 1M context${billing}${getAPIProvider() !== 'firstParty' ? '' : ` · ${formatModelPricing(COST_TIER_2_10)}`}`,
   })
-  // Sonnet 5 stays listed as the previous generation, like Opus 5 below.
+  // Sonnet 5.5 stays listed as the previous generation, like Opus 5.5 below.
+  // Sonnet 5 and Opus 5 dropped off this list with the 5.6 launch — both stay
+  // resolvable by explicit model string, as Opus 4.6/4.7/4.8 already are.
   opts.push({
-    value: ms.sonnet5,
-    label: 'Sonnet 5',
-    description: `Sonnet 5 · Previous Sonnet · 1M context${billing}${getAPIProvider() !== 'firstParty' ? '' : ` · ${formatModelPricing(COST_TIER_2_10)}`}`,
+    value: ms.sonnet55,
+    label: 'Sonnet 5.5',
+    description: `Sonnet 5.5 · Previous Sonnet · 1M context${billing}${getAPIProvider() !== 'firstParty' ? '' : ` · ${formatModelPricing(COST_TIER_2_10)}`}`,
   })
   // Fable 5.2 and 5.1 are 1M by default — single entries, no [1m] pair. On 1P
   // the 'fable' alias resolves to 5.2; 5.1 stays listed as the previous
@@ -423,21 +451,19 @@ function getClaudeDualContextOptions(fastMode = false): ModelOption[] {
     label: 'Fable 5.1',
     description: `Fable 5.1 · Previous Fable · 1M context${billing}${getAPIProvider() !== 'firstParty' ? '' : ` · ${formatModelPricing(COST_TIER_10_50)}`}`,
   })
-  // Opus 5.5 is 1M by default — single entry, no [1m] pair (like Sonnet/Fable
-  // 5). On 1P the 'opus' alias resolves to Opus 5.5; on 3P (where the default
+  // Opus 5.6 is 1M by default — single entry, no [1m] pair (like Sonnet/Fable
+  // 5). On 1P the 'opus' alias resolves to Opus 5.6; on 3P (where the default
   // still lags at Opus 4.6) pin the explicit string so it stays selectable.
   opts.push({
-    value: getAPIProvider() !== 'firstParty' ? ms.opus55 : 'opus',
-    label: 'Opus 5.5',
-    description: `Opus 5.5 · Most capable for complex work · 1M context${billing}${getOpus55PricingSuffix(fastMode)}`,
+    value: getAPIProvider() !== 'firstParty' ? ms.opus56 : 'opus',
+    label: 'Opus 5.6',
+    description: `Opus 5.6 · Most capable for complex work · 1M context${billing}${getOpus56PricingSuffix(fastMode)}`,
   })
-  // Opus 5 stays listed as the previous generation, like Sonnet 5 above —
-  // unlike Opus 4.6/4.7/4.8 and Sonnet 4.5/4.6, which remain resolvable by
-  // explicit string but unlisted.
+  // Opus 5.5 stays listed as the previous generation, like Sonnet 5.5 above.
   opts.push({
-    value: ms.opus5,
-    label: 'Opus 5',
-    description: `Opus 5 · Previous Opus · 1M context${billing}${getOpus5PricingSuffix(fastMode)}`,
+    value: ms.opus55,
+    label: 'Opus 5.5',
+    description: `Opus 5.5 · Previous Opus · 1M context${billing}${getOpus55PricingSuffix(fastMode)}`,
   })
   return opts
 }
@@ -452,7 +478,7 @@ function getOpusPlanOption(): ModelOption {
   return {
     value: 'opusplan',
     label: 'Opus Plan Mode',
-    description: 'Use Opus 5 in plan mode, Sonnet 5 otherwise',
+    description: 'Use Opus 5.6 in plan mode, Sonnet 5.6 otherwise',
   }
 }
 
@@ -616,21 +642,21 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
     return [getDefaultOptionForUser(fastMode), ...getCodexModelOptions(), ...profileModelOptions]
   }
 
-  // PAYG 1P API: Default (Sonnet 5.5) + Sonnet 5.5 + Sonnet 5 + Fable 5.2 +
-  // Fable 5.1 + Opus 5.5 + Opus 5 + Haiku 5.5. The 5.x entries are 1M-native
+  // PAYG 1P API: Default (Sonnet 5.6) + Sonnet 5.6 + Sonnet 5.5 + Fable 5.2 +
+  // Fable 5.1 + Opus 5.6 + Opus 5.5 + Haiku 5.5. The 5.x entries are 1M-native
   // (no [1m] variant).
-  // Sonnet 5 and Opus 5 are the legacy generations still listed — both are
-  // current at Anthropic and only a generation old; the older ones (Opus
-  // 4.6/4.7/4.8, Sonnet 4.5/4.6, Haiku 4.5) remain resolvable by explicit
-  // string but are hidden here.
+  // Sonnet 5.5 and Opus 5.5 are the legacy generations still listed — one
+  // generation back each; the older ones (Sonnet 5, Opus 5, Opus 4.6/4.7/4.8,
+  // Sonnet 4.5/4.6, Haiku 4.5) remain resolvable by explicit string but are
+  // hidden here.
   if (getAPIProvider() === 'firstParty') {
     const payg1POptions = [getDefaultOptionForUser(fastMode)]
+    payg1POptions.push(getSonnet56Option())
     payg1POptions.push(getSonnet55Option())
-    payg1POptions.push(getSonnet5Option())
     payg1POptions.push(getFable52Option())
     payg1POptions.push(getFable51Option())
+    payg1POptions.push(getOpus56Option(fastMode))
     payg1POptions.push(getOpus55Option(fastMode))
-    payg1POptions.push(getOpus5Option(fastMode))
     payg1POptions.push(getHaiku55Option())
     payg1POptions.push(...profileModelOptions)
     return payg1POptions
@@ -650,9 +676,10 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
   if (customSonnet !== undefined) {
     payg3pOptions.push(customSonnet)
   } else {
-    // Add Sonnet 5.5 and Sonnet 5 (both 1M-native) + Sonnet 4.6 (200k + 1M)
+    // Add Sonnet 5.6/5.5 and Sonnet 5 (all 1M-native) + Sonnet 4.6 (200k + 1M)
     // since Sonnet 4.5 is the default. The 5.x entries may not be available on
     // every 3P provider yet — added as opt-in.
+    payg3pOptions.push(getSonnet56Option())
     payg3pOptions.push(getSonnet55Option())
     payg3pOptions.push(getSonnet5Option())
     payg3pOptions.push(getSonnet46Option())
@@ -666,7 +693,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
     payg3pOptions.push(customOpus)
   } else {
     // Add Opus 4.1, Opus 4.6 (current 3P default), Opus 4.7, Opus 4.8, Opus 5
-    // and Opus 5.5 (both 1M-native), plus Opus 4.6 1M. The 5.x entries may not
+    // and Opus 5.5/5.6 (all 1M-native), plus Opus 4.6 1M. The 5.x entries may not
     // be available on every 3P provider yet — added as opt-in.
     payg3pOptions.push(getOpus41Option()) // legacy
     payg3pOptions.push(getOpus46Option(fastMode))
@@ -674,6 +701,7 @@ function getModelOptionsBase(fastMode = false): ModelOption[] {
     payg3pOptions.push(getOpus48Option(fastMode))
     payg3pOptions.push(getOpus5Option(fastMode))
     payg3pOptions.push(getOpus55Option(fastMode))
+    payg3pOptions.push(getOpus56Option(fastMode))
     if (checkOpus1mAccess()) {
       payg3pOptions.push(getOpus46_1MOption(fastMode))
     }

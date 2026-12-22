@@ -158,15 +158,17 @@ test('gets the full 128k max-output default, not Opus 5’s 64k', () => {
   })
 })
 
-// Native-1M, so a [1m] tag on the alias must be dropped rather than producing a
-// phantom 'claude-opus-5-5[1m]' — which would push a context-1m beta header the
-// model never needs and has no display-name case (renders raw).
-test('resolves the opus alias and strips the meaningless [1m] tag', () => {
+// Native-1M: there is no 200k variant to opt out of, which is why the picker
+// offers one entry and the aliases drop a [1m] tag instead of producing a
+// phantom 'claude-opus-5-5[1m]' with no display-name case. The 'opus' alias
+// itself moved on to Opus 5.6 at that launch (opus56.test.ts covers it), so 5.5
+// is now reached by its explicit id — which keeps its own display name.
+test('is native 1M and keeps its own display name', () => {
   expect(isNative1mModel('claude-opus-5-5')).toBe(true)
-  const parsed = parseUserSpecifiedModel('opus[1m]')
-  expect(parsed).toBe('claude-opus-5-5')
-  expect(parsed).not.toContain('[1m]')
-  expect(getPublicModelDisplayName(parsed)).toBe('Opus 5.5')
+  expect(parseUserSpecifiedModel('claude-opus-5-5')).toBe('claude-opus-5-5')
+  expect(getPublicModelDisplayName('claude-opus-5-5')).toBe('Opus 5.5')
+  // And the alias no longer lands here — it resolves one generation forward.
+  expect(parseUserSpecifiedModel('opus')).toBe('claude-opus-5-6')
 })
 
 test('is eligible for fast mode', () => {

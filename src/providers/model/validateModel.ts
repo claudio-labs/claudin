@@ -211,8 +211,11 @@ export function get3PFallbackSuggestion(model: string): string | undefined {
   if (lowerModel.includes('fable-5') || lowerModel.includes('fable_5')) {
     return getModelStrings().opus48
   }
-  // Before the opus-5 branch — 'opus-5-5' contains it. One generation back is
-  // Opus 5, not Opus 4.8.
+  // Before the opus-5 branch — 'opus-5-6' and 'opus-5-5' contain it. Each falls
+  // back one generation, not to Opus 4.8.
+  if (lowerModel.includes('opus-5-6') || lowerModel.includes('opus_5_6')) {
+    return getModelStrings().opus55
+  }
   if (lowerModel.includes('opus-5-5') || lowerModel.includes('opus_5_5')) {
     return getModelStrings().opus5
   }
@@ -228,8 +231,11 @@ export function get3PFallbackSuggestion(model: string): string | undefined {
   if (lowerModel.includes('opus-4-6') || lowerModel.includes('opus_4_6')) {
     return getModelStrings().opus41
   }
-  // Before the sonnet-5 branch — 'sonnet-5-5' contains it. One generation back
-  // is Sonnet 5, which is also Claude Code's fallback_3p for Sonnet 5.5.
+  // Before the sonnet-5 branch — 'sonnet-5-6' and 'sonnet-5-5' contain it. One
+  // generation back each; Sonnet 5 is Claude Code's fallback_3p for 5.5.
+  if (lowerModel.includes('sonnet-5-6') || lowerModel.includes('sonnet_5_6')) {
+    return getModelStrings().sonnet55
+  }
   if (lowerModel.includes('sonnet-5-5') || lowerModel.includes('sonnet_5_5')) {
     return getModelStrings().sonnet5
   }
