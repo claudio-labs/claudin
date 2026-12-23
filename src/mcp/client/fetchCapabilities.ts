@@ -771,7 +771,7 @@ export async function getMcpToolsCommandsAndResources(
         (config.type === 'claudeai-proxy' ||
           config.type === 'http' ||
           config.type === 'sse') &&
-        ((await isMcpAuthCached(name)) ||
+        ((await isMcpAuthCached(name, config)) ||
           ((config.type === 'http' || config.type === 'sse') &&
             hasMcpDiscoveryButNoToken(name, config)))
       ) {

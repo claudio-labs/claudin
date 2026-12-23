@@ -44,6 +44,7 @@ function server(display_name: string, url = `https://${display_name.length}.exam
 }
 
 let axiosGet: ReturnType<typeof spyOn<typeof axios, 'get'>>
+let refresh: ReturnType<typeof spyOn<typeof auth, 'checkAndRefreshOAuthTokenIfNeeded'>>
 let clearAuthCache: ReturnType<typeof spyOn<typeof authCache, 'clearMcpAuthCache'>>
 
 beforeEach(() => {
@@ -54,6 +55,7 @@ beforeEach(() => {
   fetchClaudeAIMcpConfigsIfEligible.cache.clear?.()
   track(spyOn(providers, 'getAPIProvider').mockImplementation(() => 'firstParty'))
   track(spyOn(auth, 'getClaudeAIOAuthTokens').mockImplementation((() => tokens()) as typeof auth.getClaudeAIOAuthTokens))
+  refresh = track(spyOn(auth, 'checkAndRefreshOAuthTokenIfNeeded').mockImplementation(async () => false))
   axiosGet = track(
     spyOn(axios, 'get').mockImplementation((async () => ({
       data: { data: [server('Notion', 'https://mcp.notion.com/mcp')], has_more: false, next_page: null },
@@ -181,6 +183,25 @@ describe('fetchClaudeAIMcpConfigsIfEligible results', () => {
       },
       timeout: 5000,
     })
+  })
+
+  test('each names the account that listed it, whose token was refreshed first', async () => {
+    let accessToken = 'expired'
+    track(
+      spyOn(auth, 'getClaudeAIOAuthTokens').mockImplementation(
+        (() => ({ ...tokens(), accessToken, profileId: 'provider_work' })) as typeof auth.getClaudeAIOAuthTokens,
+      ),
+    )
+    refresh.mockImplementation(async () => {
+      accessToken = 'fresh'
+      return true
+    })
+
+    const configs = await fetchClaudeAIMcpConfigsIfEligible()
+
+    expect(configs['claude.ai Notion']).toMatchObject({ id: 'id-Notion', profileId: 'provider_work' })
+    expect(refresh).toHaveBeenCalledWith({ profileId: 'provider_work' })
+    expect(axiosGet.mock.calls[0]![1]!.headers).toMatchObject({ Authorization: 'Bearer fresh' })
   })
 
   test('suffixes a name whose normalized form is already taken', async () => {

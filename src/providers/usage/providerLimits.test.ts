@@ -137,6 +137,17 @@ describe('getLimitsFetcher', () => {
     expect(limits.message).toBeUndefined()
   })
 
+  test("Claude: asks for the profile's own login", async () => {
+    const fetchSpy = spyOn(usage, 'fetchUtilization').mockResolvedValue({})
+    const tokensSpy = spyOn(auth, 'getClaudeAIOAuthTokens').mockImplementation(
+      (() => tokensWith('pro')) as typeof auth.getClaudeAIOAuthTokens,
+    )
+    spies.push(fetchSpy, tokensSpy)
+    await getLimitsFetcher('firstParty')!(profile({ transport: 'anthropic', profileId: 'home' }))
+    expect(fetchSpy).toHaveBeenCalledWith('home')
+    expect(tokensSpy).toHaveBeenCalledWith('home')
+  })
+
   test('Claude: no subscription login → the explanation instead of rows', async () => {
     spies.push(
       spyOn(usage, 'fetchUtilization').mockResolvedValue({}),

@@ -125,12 +125,14 @@ export type ClaudeAILimits = {
   surpassedThreshold?: number
 }
 
-// Exported for testing only
-export let currentLimits: ClaudeAILimits = {
+const NO_LIMITS: ClaudeAILimits = {
   status: 'allowed',
   unifiedRateLimitFallbackAvailable: false,
   isUsingOverage: false,
 }
+
+// Exported for testing only
+export let currentLimits: ClaudeAILimits = NO_LIMITS
 
 /**
  * Raw per-window utilization from response headers, tracked on every API
@@ -178,6 +180,12 @@ export function emitStatusChange(limits: ClaudeAILimits) {
     (limits.resetsAt ? limits.resetsAt - Date.now() / 1000 : 0) / (60 * 60),
   )
 
+}
+
+/** Forget what the last responses said: they were about another account. */
+export function resetClaudeLimits(): void {
+  rawUtilization = {}
+  if (!isEqual(currentLimits, NO_LIMITS)) emitStatusChange(NO_LIMITS)
 }
 
 async function makeTestQuery() {
@@ -448,12 +456,7 @@ export function extractQuotaStatusFromHeaders(
     // If we have any rate limit state, clear it
     rawUtilization = {}
     if (currentLimits.status !== 'allowed' || currentLimits.resetsAt) {
-      const defaultLimits: ClaudeAILimits = {
-        status: 'allowed',
-        unifiedRateLimitFallbackAvailable: false,
-        isUsingOverage: false,
-      }
-      emitStatusChange(defaultLimits)
+      emitStatusChange(NO_LIMITS)
     }
     return
   }

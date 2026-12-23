@@ -316,7 +316,7 @@ describe('claude.ai', () => {
     useProfiles(WORK, ANTHROPIC)
     useAccounts('claudeAiOauth', login('work'), login('home'))
     asked = []
-    post = spyOn(axios, 'post').mockImplementation(async (_url, body) => {
+    post = spyOn(axios, 'post').mockImplementation((async (_url: string, body: unknown) => {
       const { refresh_token: refreshToken } = body as { refresh_token: string }
       asked.push(refreshToken)
       await Bun.sleep(10)
@@ -329,7 +329,7 @@ describe('claude.ai', () => {
           scope: 'user:inference user:profile',
         },
       }
-    })
+    }) as unknown as typeof axios.post)
   })
 
   afterEach(() => {

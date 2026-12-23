@@ -152,6 +152,11 @@ export const McpClaudeAIProxyServerConfigSchema = lazySchema(() =>
     type: z.literal('claudeai-proxy'),
     url: z.string(),
     id: z.string(),
+    /**
+     * The /provider profile whose claude.ai login listed it, and so the only
+     * one whose token it may be sent. Unset for a token from the environment.
+     */
+    profileId: z.string().optional(),
     ...extensionsField(),
   }),
 )

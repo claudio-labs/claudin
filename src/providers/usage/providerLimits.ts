@@ -86,12 +86,12 @@ type LimitsCapability = {
   appliesTo?: (baseUrl: string) => boolean
 }
 
-async function fetchClaudeLimits(): Promise<ProviderLimits> {
-  const util = await fetchUtilization()
+async function fetchClaudeLimits({ profileId }: ResolvedProvider): Promise<ProviderLimits> {
+  const util = await fetchUtilization(profileId)
   if (util === null) return { rows: [], message: SUBSCRIPTION_LOGIN_EXPIRED }
   // The stored login's plan: getSubscriptionType() answers null whenever the
   // active provider is not Anthropic.
-  const subscriptionType = getClaudeAIOAuthTokens()?.subscriptionType ?? null
+  const subscriptionType = getClaudeAIOAuthTokens(profileId)?.subscriptionType ?? null
   const rows = buildClaudeLimitRows(util, subscriptionType)
   return {
     plan: subscriptionType ? capitalize(subscriptionType) : undefined,

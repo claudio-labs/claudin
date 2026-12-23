@@ -4,6 +4,10 @@ import {
   getAuthVersion,
   onAuthChange,
 } from 'src/providers/auth/authChanged.js'
+import {
+  anthropicAccountInUse,
+  watchAnthropicAccount,
+} from 'src/providers/auth/accountSwitch.js'
 import type { Command } from 'src/commands/commands.js'
 import type { Tool } from 'src/tools/Tool.js'
 import {
@@ -54,7 +58,11 @@ import {
   markSessionDisconnected,
 } from 'src/mcp/sessionDisconnects.js'
 import { applyServerUpdate, type McpServerUpdate } from 'src/mcp/serverUpdate.js'
-import { excludeStalePluginClients } from 'src/mcp/serverUpdate.js'
+import {
+  excludeClients,
+  excludeStalePluginClients,
+  isConnectorOfAnotherAccount,
+} from 'src/mcp/serverUpdate.js'
 
 // Constants for reconnection with exponential backoff
 const MAX_RECONNECT_ATTEMPTS = 5
@@ -123,6 +131,8 @@ export function useManageMCPConnections(
   // that knows about the change is plain platform code with no setAppState in
   // scope — which is why the AppState field this replaces never had a writer.
   const _authVersion = useSyncExternalStore(onAuthChange, getAuthVersion)
+  // A /provider switch to another Anthropic account bumps it too.
+  useEffect(() => watchAnthropicAccount(), [])
   // Incremented by /reload-plugins (refreshActivePlugins) to pick up newly
   // enabled plugin MCP servers. getClaudeCodeMcpConfigs() reads loadAllPlugins()
   // which has been cleared by refreshActivePlugins, so the effects below see
@@ -132,6 +142,33 @@ export function useManageMCPConnections(
 
   // Track active reconnection attempts to allow cancellation
   const reconnectTimersRef = useRef<Map<string, NodeJS.Timeout>>(new Map())
+
+  // The last Anthropic account in use, whose claude.ai connectors these are.
+  const accountRef = useRef<string | undefined>(undefined)
+
+  // For servers just taken out of AppState. Fire-and-forget works in a state
+  // updater: all but the closing runs at once. Three hazards to defuse first:
+  //   1. Pending reconnect timer would fire with the OLD config.
+  //   2. onclose (set in onConnectionAttempt) starts reconnectWithBackoff with
+  //      the OLD config from its closure — it checks isMcpServerDisabled
+  //      but these servers aren't disabled, so it'd race the
+  //      fresh connection and last updateServer wins.
+  //   3. Only a connected server has something to clean up.
+  const disconnectServers = useCallback(async (clients: MCPServerConnection[]): Promise<void> => {
+    await Promise.all(
+      clients.map(async s => {
+        const timer = reconnectTimersRef.current.get(s.name)
+        if (timer) {
+          clearTimeout(timer)
+          reconnectTimersRef.current.delete(s.name)
+        }
+        if (s.type === 'connected') {
+          s.client.onclose = undefined
+          await clearServerCache(s.name, s.config).catch(() => {})
+        }
+      }),
+    )
+  }, [])
 
   // Batched MCP state updates: queue individual server updates and flush them
   // in a single setAppState call via setTimeout. Using a time-based window
@@ -143,9 +180,12 @@ export function useManageMCPConnections(
 
   const flushPendingUpdates = useCallback(() => {
     flushTimerRef.current = null
-    const updates = pendingUpdatesRef.current
-    if (updates.length === 0) return
+    // A connect started before an account switch can answer after it.
+    const updates = pendingUpdatesRef.current.filter(
+      ({ config }) => !isConnectorOfAnotherAccount(config, accountRef.current),
+    )
     pendingUpdatesRef.current = []
+    if (updates.length === 0) return
 
     setAppState(prevState => {
       let mcp = prevState.mcp
@@ -189,6 +229,10 @@ export function useManageMCPConnections(
       commands: Command[]
       resources?: ServerResource[]
     }) => {
+      if (isConnectorOfAnotherAccount(client.config, accountRef.current)) {
+        void disconnectServers([client])
+        return
+      }
       updateServer({ ...client, tools, commands, resources })
 
       // Handle side effects based on client state
@@ -448,7 +492,7 @@ export function useManageMCPConnections(
           break
       }
     },
-    [updateServer],
+    [updateServer, disconnectServers],
   )
 
   // Initialize all servers to pending state if they don't exist in appState.
@@ -477,28 +521,7 @@ export function useManageMCPConnections(
           prevState.mcp,
           configs,
         )
-        // Clean up stale connections. Fire-and-forget — state updaters must
-        // be synchronous. Three hazards to defuse before calling cleanup:
-        //   1. Pending reconnect timer would fire with the OLD config.
-        //   2. onclose (set at L254) starts reconnectWithBackoff with the
-        //      OLD config from its closure — it checks isMcpServerDisabled
-        //      but config-changed servers aren't disabled, so it'd race the
-        //      fresh connection and last updateServer wins.
-        //   3. clearServerCache internally calls connectToServer (memoized).
-        //      For never-connected servers (disabled/pending/failed) the
-        //      cache is empty → real connect attempt → spawn/OAuth just to
-        //      immediately kill it. Only connected servers need cleanup.
-        for (const s of stale) {
-          const timer = reconnectTimersRef.current.get(s.name)
-          if (timer) {
-            clearTimeout(timer)
-            reconnectTimersRef.current.delete(s.name)
-          }
-          if (s.type === 'connected') {
-            s.client.onclose = undefined
-            void clearServerCache(s.name, s.config).catch(() => {})
-          }
-        }
+        void disconnectServers(stale)
 
         const existingServerNames = new Set(
           mcpWithoutStale.clients.map(c => c.name),
@@ -540,6 +563,7 @@ export function useManageMCPConnections(
     setAppState,
     sessionId,
     _pluginReconnectKey,
+    disconnectServers,
   ])
 
   // Load MCP configs and connect to servers
@@ -547,7 +571,21 @@ export function useManageMCPConnections(
   useEffect(() => {
     let cancelled = false
 
+    /** Take out the claude.ai connectors of the account before a switch. */
+    async function dropOtherAccountsConnectors(): Promise<void> {
+      accountRef.current = anthropicAccountInUse() ?? accountRef.current
+      const isOther = (c: MCPServerConnection) => isConnectorOfAnotherAccount(c.config, accountRef.current)
+      const stale = store.getState().mcp.clients.filter(isOther)
+      if (stale.length === 0) return
+      setAppState(prevState => {
+        const { stale: _stale, ...mcp } = excludeClients(prevState.mcp, isOther)
+        return { ...prevState, mcp: { ...prevState.mcp, ...mcp } }
+      })
+      await disconnectServers(stale)
+    }
+
     async function loadAndConnectMcpConfigs() {
+      const dropped = dropOtherAccountsConnectors()
       // Clear claude.ai MCP cache so we fetch fresh configs with current auth
       // state. This is important when authVersion changes (e.g., after login/
       // logout). Kick off the fetch now so it overlaps with loadAllPlugins()
@@ -596,6 +634,9 @@ export function useManageMCPConnections(
         claudeaiConfigs = filterMcpServersByPolicy(
           await claudeaiPromise,
         ).allowed
+        // The tool lists are cached by server name, and two accounts can have
+        // a connector of the same name: the old one's go first.
+        await dropped
         if (cancelled) return
 
         // Suppress claude.ai connectors that duplicate an enabled manual server.
@@ -685,6 +726,8 @@ export function useManageMCPConnections(
     _authVersion,
     sessionId,
     _pluginReconnectKey,
+    store,
+    disconnectServers,
   ])
 
   // Cleanup all timers on unmount

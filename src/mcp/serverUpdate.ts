@@ -212,25 +212,43 @@ export function hashMcpConfig(config: ScopedMcpServerConfig): string {
  * Returns the stale clients so the caller can disconnect them (clearServerCache).
  */
 export function excludeStalePluginClients(
-  mcp: {
-    clients: MCPServerConnection[]
-    tools: Tool[]
-    commands: Command[]
-    resources: Record<string, ServerResource[]>
-  },
+  mcp: McpPool,
   configs: Record<string, ScopedMcpServerConfig>,
-): {
-  clients: MCPServerConnection[]
-  tools: Tool[]
-  commands: Command[]
-  resources: Record<string, ServerResource[]>
-  stale: MCPServerConnection[]
-} {
-  const stale = mcp.clients.filter(c => {
+): McpPool & { stale: MCPServerConnection[] } {
+  return excludeClients(mcp, c => {
     const fresh = configs[c.name]
     if (!fresh) return c.config.scope === 'dynamic'
     return hashMcpConfig(c.config) !== hashMcpConfig(fresh)
   })
+}
+
+/**
+ * A claude.ai connector listed by another account than the one in use. With no
+ * account in use (another provider is active) none is: the connectors already
+ * loaded go on with the login that listed them.
+ */
+export function isConnectorOfAnotherAccount(config: ScopedMcpServerConfig, account: string | undefined): boolean {
+  return (
+    config.type === 'claudeai-proxy' &&
+    config.profileId !== undefined &&
+    account !== undefined &&
+    config.profileId !== account
+  )
+}
+
+type McpPool = {
+  clients: MCPServerConnection[]
+  tools: Tool[]
+  commands: Command[]
+  resources: Record<string, ServerResource[]>
+}
+
+/** Remove the clients `isStale` picks, with their tools/commands/resources, and return them so the caller can disconnect them. */
+export function excludeClients(
+  mcp: McpPool,
+  isStale: (client: MCPServerConnection) => boolean,
+): McpPool & { stale: MCPServerConnection[] } {
+  const stale = mcp.clients.filter(isStale)
   if (stale.length === 0) {
     return { ...mcp, stale: [] }
   }

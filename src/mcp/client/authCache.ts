@@ -1,6 +1,7 @@
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
+import type { ScopedMcpServerConfig } from 'src/mcp/types.js'
 import { jsonParse, jsonStringify } from 'src/platform/slowOperations.js'
 
 const MCP_AUTH_CACHE_TTL_MS = 15 * 60 * 1000 // 15 min
@@ -26,9 +27,17 @@ function getMcpAuthCache(): Promise<McpAuthCacheData> {
   return authCachePromise
 }
 
-export async function isMcpAuthCached(serverId: string): Promise<boolean> {
+/**
+ * The file is one for every session, and two of them can be on two claude.ai
+ * accounts with a connector of the same name.
+ */
+function entryKey(name: string, config: ScopedMcpServerConfig): string {
+  return config.type === 'claudeai-proxy' && config.profileId ? `${name}@${config.profileId}` : name
+}
+
+export async function isMcpAuthCached(name: string, config: ScopedMcpServerConfig): Promise<boolean> {
   const cache = await getMcpAuthCache()
-  const entry = cache[serverId]
+  const entry = cache[entryKey(name, config)]
   if (!entry) {
     return false
   }
@@ -39,11 +48,11 @@ export async function isMcpAuthCached(serverId: string): Promise<boolean> {
 // read-modify-write races when multiple servers return 401 in the same batch
 let writeChain = Promise.resolve()
 
-export function setMcpAuthCacheEntry(serverId: string): void {
+export function setMcpAuthCacheEntry(name: string, config: ScopedMcpServerConfig): void {
   writeChain = writeChain
     .then(async () => {
       const cache = await getMcpAuthCache()
-      cache[serverId] = { timestamp: Date.now() }
+      cache[entryKey(name, config)] = { timestamp: Date.now() }
       const cachePath = getMcpAuthCachePath()
       await mkdir(dirname(cachePath), { recursive: true })
       await writeFile(cachePath, jsonStringify(cache))

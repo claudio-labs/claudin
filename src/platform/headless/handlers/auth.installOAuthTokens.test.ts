@@ -64,8 +64,8 @@ let post: ReturnType<typeof spyOn>
 
 function useProfiles(ids: string[], activeId: string | undefined = ids[0]): void {
   const profiles: ProviderProfile[] = ids.map(id => {
-    const { provider, baseUrl, model } = LOGIN_PROFILES.claudeAiOauth.defaults
-    return { id, name: id, provider, baseUrl, model }
+    const { baseUrl, model } = LOGIN_PROFILES.claudeAiOauth.defaults
+    return { id, name: id, provider: 'anthropic', baseUrl, model }
   })
   saveGlobalConfig(current => ({ ...current, providerProfiles: profiles, activeProviderProfileId: activeId }))
   invalidateActiveProviderCache()
