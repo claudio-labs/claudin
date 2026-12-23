@@ -3,8 +3,18 @@ import {
   checkAndRefreshOAuthTokenIfNeeded,
   getClaudeAIOAuthTokens,
   handleOAuth401Error,
+  type LoginTokens,
 } from 'src/providers/auth/auth.js'
 import { getMcpToolTimeoutMs } from 'src/mcp/client/serverOptions.js'
+
+/**
+ * The login a claude.ai connector goes out with: the one that listed it. When
+ * that account is gone there is none, even if another one is left.
+ */
+export function getConnectorTokens(profileId: string | undefined): LoginTokens | null {
+  const tokens = getClaudeAIOAuthTokens(profileId)
+  return profileId !== undefined && tokens?.profileId !== profileId ? null : tokens
+}
 
 /**
  * Fetch wrapper for claude.ai proxy connections. Attaches the OAuth bearer
@@ -16,11 +26,11 @@ import { getMcpToolTimeoutMs } from 'src/mcp/client/serverOptions.js'
  * stale token mass-401s every claude.ai connector and sticks them all in the
  * 15-min needs-auth cache.
  */
-export function createClaudeAiProxyFetch(innerFetch: FetchLike): FetchLike {
+export function createClaudeAiProxyFetch(innerFetch: FetchLike, profileId?: string): FetchLike {
   return async (url, init) => {
     const doRequest = async () => {
-      await checkAndRefreshOAuthTokenIfNeeded()
-      const currentTokens = getClaudeAIOAuthTokens()
+      await checkAndRefreshOAuthTokenIfNeeded({ profileId })
+      const currentTokens = getConnectorTokens(profileId)
       if (!currentTokens) {
         throw new Error('No claude.ai OAuth token available')
       }
@@ -46,10 +56,10 @@ export function createClaudeAiProxyFetch(innerFetch: FetchLike): FetchLike {
     // that — otherwise we double round-trip time for every connector whose
     // downstream service genuinely needs auth (the common case: 30+ servers
     // with "MCP server requires authentication but no OAuth token configured").
-    const tokenChanged = await handleOAuth401Error(sentToken).catch(() => false)
+    const tokenChanged = await handleOAuth401Error(sentToken, profileId).catch(() => false)
     if (!tokenChanged) {
       // ELOCKED contention: another connector may have won the lockfile and refreshed — check if token changed underneath us
-      const now = getClaudeAIOAuthTokens()?.accessToken
+      const now = getConnectorTokens(profileId)?.accessToken
       if (!now || now === sentToken) {
         return response
       }

@@ -1,7 +1,7 @@
 import axios from 'axios'
 import memoize from 'lodash-es/memoize.js'
 import { getOauthConfig } from 'src/shared/constants/oauth.js'
-import { getClaudeAIOAuthTokens } from 'src/providers/auth/auth.js'
+import { checkAndRefreshOAuthTokenIfNeeded, getClaudeAIOAuthTokens } from 'src/providers/auth/auth.js'
 import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
@@ -60,7 +60,11 @@ export const fetchClaudeAIMcpConfigsIfEligible = memoize(
         return {}
       }
 
-      const tokens = getClaudeAIOAuthTokens()
+      // An account not used for some hours has an expired token, which would
+      // read here as an account with no connectors.
+      const profileId = getClaudeAIOAuthTokens()?.profileId
+      await checkAndRefreshOAuthTokenIfNeeded({ profileId })
+      const tokens = getClaudeAIOAuthTokens(profileId)
       if (!tokens?.accessToken) {
         logForDebugging('[claudeai-mcp] No access token')
         return {}
@@ -119,6 +123,7 @@ export const fetchClaudeAIMcpConfigsIfEligible = memoize(
           url: server.url,
           id: server.id,
           scope: 'claudeai',
+          ...(tokens.profileId && { profileId: tokens.profileId }),
         }
       }
 

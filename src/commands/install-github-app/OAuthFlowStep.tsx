@@ -7,7 +7,6 @@ import type { KeyboardEvent } from 'src/terminal/ink/events/keyboard-event.js';
 import { setClipboard } from 'src/terminal/ink/termio/osc.js';
 import { Box, Link, Text } from 'src/terminal/ink.js';
 import { OAuthService } from 'src/providers/oauth/index.js';
-import { saveOAuthTokensIfNeeded } from 'src/providers/auth/auth.js';
 import { logError } from 'src/shared/log.js';
 interface OAuthFlowStepProps {
   onSuccess: (token: string) => void;
@@ -119,10 +118,8 @@ export function OAuthFlowStep({
         state: 'processing'
       });
 
-      // OAuthFlowStep creates inference-only tokens for GitHub Actions, not a
-      // replacement login. Use saveOAuthTokensIfNeeded directly: installOAuthTokens
-      // would destroy the user's existing auth session.
-      saveOAuthTokensIfNeeded(result);
+      // An inference-only token for GitHub Actions, not a login: it is not saved
+      // here, where it would replace the one of the account in use.
 
       // For OAuth flow, the access token can be used as an API key
       const timer1 = setTimeout((setOAuthStatus_0, accessToken, onSuccess_0, timersRef_0) => {

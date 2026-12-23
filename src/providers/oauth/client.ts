@@ -9,13 +9,16 @@ import {
 import {
   checkAndRefreshOAuthTokenIfNeeded,
   getClaudeAIOAuthTokens,
+  getStoredAccountInfo,
   hasProfileScope,
   isClaudeAISubscriber,
+  type LoginTokens,
   saveApiKey,
 } from 'src/providers/auth/auth.js'
 import type { AccountInfo } from 'src/platform/config/config.js'
-import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js'
+import { saveGlobalConfig } from 'src/platform/config/config.js'
 import { logForDebugging } from 'src/shared/debug.js'
+import { updateAnthropicAccount } from 'src/providers/oauth/anthropicCredentials.js'
 import { getOauthProfileFromOauthToken } from 'src/providers/oauth/getOauthProfile.js'
 import type {
   BillingType,
@@ -140,8 +143,15 @@ export async function exchangeCodeForTokens(
 
 export async function refreshOAuthToken(
   refreshToken: string,
-  { scopes: requestedScopes }: { scopes?: string[] } = {},
-): Promise<OAuthTokens> {
+  {
+    scopes: requestedScopes,
+    login,
+  }: {
+    scopes?: string[]
+    /** The stored login this token is from; unset for a token of an unknown account. */
+    login?: LoginTokens
+  } = {},
+): Promise<LoginTokens> {
   const requestBody = {
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
@@ -178,35 +188,25 @@ export async function refreshOAuthToken(
     const scopes = parseScopes(data.scope)
 
 
-    // Skip the extra /api/oauth/profile round-trip when we already have both
-    // the global-config profile fields AND the secure-storage subscription data.
-    // Routine refreshes satisfy both, so we cut ~7M req/day fleet-wide.
-    //
-    // Checking secure storage (not just config) matters for the
-    // CLAUDE_CODE_OAUTH_REFRESH_TOKEN re-login path: installOAuthTokens runs
-    // clearAnthropicAccount() AFTER we return, wiping the stored login. If we returned
-    // null for subscriptionType here, saveOAuthTokensIfNeeded would persist
-    // null ?? (wiped) ?? null = null, and every future refresh would see the
-    // config guard fields satisfied and skip again, permanently losing the
-    // subscription type for paying users. By passing through existing values,
-    // the re-login path writes cached ?? wiped ?? null = cached; and if secure
-    // storage was already empty we fall through to the fetch.
-    const config = getGlobalConfig()
-    const existing = getClaudeAIOAuthTokens()
+    // Skip the extra /api/oauth/profile round-trip when the login already has
+    // both its account's profile fields and its subscription. Routine
+    // refreshes satisfy both, so we cut ~7M req/day fleet-wide. A token of an
+    // unknown account (CLAUDE_CODE_OAUTH_REFRESH_TOKEN) always asks: another
+    // login's subscription says nothing about it.
     const haveProfileAlready =
-      config.oauthAccount?.billingType !== undefined &&
-      config.oauthAccount?.accountCreatedAt !== undefined &&
-      config.oauthAccount?.subscriptionCreatedAt !== undefined &&
-      existing?.subscriptionType != null &&
-      existing?.rateLimitTier != null
+      login?.account?.billingType !== undefined &&
+      login.account.accountCreatedAt !== undefined &&
+      login.account.subscriptionCreatedAt !== undefined &&
+      login.subscriptionType != null &&
+      login.rateLimitTier != null
 
     const profileInfo = haveProfileAlready
       ? null
       : await fetchProfileInfo(accessToken)
 
-    // Update the stored properties if they have changed
-    if (profileInfo && config.oauthAccount) {
-      const updates: Partial<AccountInfo> = {}
+    // Update the account's properties the profile brought
+    const updates: Partial<AccountInfo> = {}
+    if (profileInfo) {
       if (profileInfo.displayName !== undefined) {
         updates.displayName = profileInfo.displayName
       }
@@ -222,14 +222,6 @@ export async function refreshOAuthToken(
       if (profileInfo.subscriptionCreatedAt !== undefined) {
         updates.subscriptionCreatedAt = profileInfo.subscriptionCreatedAt
       }
-      if (Object.keys(updates).length > 0) {
-        saveGlobalConfig(current => ({
-          ...current,
-          oauthAccount: current.oauthAccount
-            ? { ...current.oauthAccount, ...updates }
-            : current.oauthAccount,
-        }))
-      }
     }
 
     return {
@@ -238,10 +230,11 @@ export async function refreshOAuthToken(
       expiresAt,
       scopes,
       subscriptionType:
-        profileInfo?.subscriptionType ?? existing?.subscriptionType ?? null,
+        profileInfo?.subscriptionType ?? login?.subscriptionType ?? null,
       rateLimitTier:
-        profileInfo?.rateLimitTier ?? existing?.rateLimitTier ?? null,
+        profileInfo?.rateLimitTier ?? login?.rateLimitTier ?? null,
       profile: profileInfo?.rawProfile,
+      account: login?.account && { ...login.account, ...updates },
       tokenAccount: data.account
         ? {
             uuid: data.account.uuid,
@@ -259,8 +252,28 @@ export async function refreshOAuthToken(
   }
 }
 
+/**
+ * Change what is known about an account: the one of the login stored under the
+ * profile, or the global config's for a sign-in that stores no login.
+ */
+function updateAccountInfo(
+  profileId: string | undefined,
+  update: (account: AccountInfo | undefined) => AccountInfo | undefined,
+): void {
+  if (profileId !== undefined) {
+    updateAnthropicAccount(profileId, update)
+    return
+  }
+  saveGlobalConfig(current => {
+    const oauthAccount = update(current.oauthAccount)
+    return oauthAccount === current.oauthAccount ? current : { ...current, oauthAccount }
+  })
+}
+
+/** Add the roles to the account of the login under this profile, or to the global config's. */
 export async function fetchAndStoreUserRoles(
   accessToken: string,
+  profileId: string | undefined,
 ): Promise<void> {
   const response = await axios.get(getOauthConfig().ROLES_URL, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -270,28 +283,23 @@ export async function fetchAndStoreUserRoles(
     throw new Error(`Failed to fetch user roles: ${response.statusText}`)
   }
   const data = response.data as UserRolesResponse
-  const config = getGlobalConfig()
 
-  if (!config.oauthAccount) {
-    throw new Error('OAuth account information not found in config')
-  }
-
-  saveGlobalConfig(current => ({
-    ...current,
-    oauthAccount: current.oauthAccount
-      ? {
-          ...current.oauthAccount,
-          organizationRole: data.organization_role,
-          workspaceRole: data.workspace_role,
-          organizationName: data.organization_name,
-        }
-      : current.oauthAccount,
-  }))
-
+  updateAccountInfo(profileId, account => {
+    if (!account) {
+      throw new Error('OAuth account information not found')
+    }
+    return {
+      ...account,
+      organizationRole: data.organization_role,
+      workspaceRole: data.workspace_role,
+      organizationName: data.organization_name,
+    }
+  })
 }
 
 export async function createAndStoreApiKey(
   accessToken: string,
+  profileId: string,
 ): Promise<string | null> {
   try {
     const response = await axios.post(getOauthConfig().API_KEY_URL, null, {
@@ -300,7 +308,7 @@ export async function createAndStoreApiKey(
 
     const apiKey = response.data?.raw_key
     if (apiKey) {
-      await saveApiKey(apiKey)
+      await saveApiKey(apiKey, profileId)
       return apiKey
     }
     return null
@@ -391,9 +399,8 @@ export async function fetchProfileInfo(accessToken: string): Promise<{
  * @returns The organization UUID or null if not authenticated
  */
 export async function getOrganizationUUID(): Promise<string | null> {
-  // Check global config first to avoid unnecessary API call
-  const globalConfig = getGlobalConfig()
-  const orgUUID = globalConfig.oauthAccount?.organizationUuid
+  // Check what is stored first to avoid unnecessary API call
+  const orgUUID = getStoredAccountInfo()?.organizationUuid
   if (orgUUID) {
     return orgUUID
   }
@@ -412,7 +419,7 @@ export async function getOrganizationUUID(): Promise<string | null> {
 }
 
 /**
- * Populate the OAuth account info if it has not already been cached in config.
+ * Populate the OAuth account info if it is not already stored.
  * @returns Whether or not the oauth account info was populated.
  */
 export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
@@ -428,8 +435,8 @@ export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
     envAccountUuid && envUserEmail && envOrganizationUuid,
   )
   if (envAccountUuid && envUserEmail && envOrganizationUuid) {
-    if (!getGlobalConfig().oauthAccount) {
-      storeOAuthAccountInfo({
+    if (!getStoredAccountInfo()) {
+      storeOAuthAccountInfo(getClaudeAIOAuthTokens()?.profileId, {
         accountUuid: envAccountUuid,
         emailAddress: envUserEmail,
         organizationUuid: envOrganizationUuid,
@@ -441,12 +448,12 @@ export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
   // refreshOAuthToken already fetches and stores profile info
   await checkAndRefreshOAuthTokenIfNeeded()
 
-  const config = getGlobalConfig()
+  const stored = getStoredAccountInfo()
   if (
-    (config.oauthAccount &&
-      config.oauthAccount.billingType !== undefined &&
-      config.oauthAccount.accountCreatedAt !== undefined &&
-      config.oauthAccount.subscriptionCreatedAt !== undefined) ||
+    (stored &&
+      stored.billingType !== undefined &&
+      stored.accountCreatedAt !== undefined &&
+      stored.subscriptionCreatedAt !== undefined) ||
     !isClaudeAISubscriber() ||
     !hasProfileScope()
   ) {
@@ -468,7 +475,7 @@ export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
           { level: 'info' },
         )
       }
-      storeOAuthAccountInfo({
+      storeOAuthAccountInfo(tokens.profileId, {
         accountUuid: account.uuid,
         emailAddress: account.email ?? '',
         organizationUuid: organization?.uuid,
@@ -485,53 +492,24 @@ export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
   return false
 }
 
-export function storeOAuthAccountInfo({
-  accountUuid,
-  emailAddress,
-  organizationUuid,
-  displayName,
-  hasExtraUsageEnabled,
-  billingType,
-  accountCreatedAt,
-  subscriptionCreatedAt,
-}: {
-  accountUuid: string
-  emailAddress: string
-  organizationUuid: string | undefined
-  displayName?: string
-  hasExtraUsageEnabled?: boolean
-  billingType?: BillingType
-  accountCreatedAt?: string
-  subscriptionCreatedAt?: string
-}): void {
-  const accountInfo: AccountInfo = {
-    accountUuid,
-    emailAddress,
-    organizationUuid,
-    hasExtraUsageEnabled,
-    billingType,
-    accountCreatedAt,
-    subscriptionCreatedAt,
-  }
-  if (displayName) {
-    accountInfo.displayName = displayName
-  }
-  saveGlobalConfig(current => {
-    // For oauthAccount we need to compare content since it's an object
-    if (
-      current.oauthAccount?.accountUuid === accountInfo.accountUuid &&
-      current.oauthAccount?.emailAddress === accountInfo.emailAddress &&
-      current.oauthAccount?.organizationUuid === accountInfo.organizationUuid &&
-      current.oauthAccount?.displayName === accountInfo.displayName &&
-      current.oauthAccount?.hasExtraUsageEnabled ===
-        accountInfo.hasExtraUsageEnabled &&
-      current.oauthAccount?.billingType === accountInfo.billingType &&
-      current.oauthAccount?.accountCreatedAt === accountInfo.accountCreatedAt &&
-      current.oauthAccount?.subscriptionCreatedAt ===
-        accountInfo.subscriptionCreatedAt
-    ) {
-      return current
-    }
-    return { ...current, oauthAccount: accountInfo }
-  })
+/** What the profile endpoint answers for; the roles come from another one. */
+const PROFILE_FIELDS = [
+  'accountUuid',
+  'emailAddress',
+  'organizationUuid',
+  'displayName',
+  'hasExtraUsageEnabled',
+  'billingType',
+  'accountCreatedAt',
+  'subscriptionCreatedAt',
+] as const satisfies ReadonlyArray<keyof AccountInfo>
+
+function storeOAuthAccountInfo(
+  profileId: string | undefined,
+  { displayName, ...info }: Pick<AccountInfo, (typeof PROFILE_FIELDS)[number]>,
+): void {
+  const accountInfo: AccountInfo = displayName ? { ...info, displayName } : info
+  updateAccountInfo(profileId, current =>
+    current && PROFILE_FIELDS.every(field => current[field] === accountInfo[field]) ? current : accountInfo,
+  )
 }

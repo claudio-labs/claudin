@@ -1,20 +1,10 @@
 import * as React from 'react'
 import { Select } from 'src/terminal/custom-select/index.js'
 import { Box, Text } from 'src/terminal/ink.js'
-import {
-  addProviderProfile,
-  getProviderPresetDefaults,
-  getProviderProfiles,
-  setActiveProviderProfile,
-  type ProviderPreset,
-  type ProviderProfileInput,
-  updateProviderProfile,
-} from 'src/providers/presets/providerProfiles.js'
-import { findAnthropicOAuthProfile } from 'src/providers/ui/providerLookups.js'
-import type {
-  ProviderManagerResult,
-  Screen,
-} from 'src/providers/ui/ProviderManager.types.js'
+import type { ProviderProfile } from 'src/platform/config/config.js'
+import type { OAuthTokens } from 'src/providers/oauth/types.js'
+import type { ProviderPreset } from 'src/providers/presets/providerProfiles.js'
+import type { Screen } from 'src/providers/ui/ProviderManager.types.js'
 
 // The "how do you want to sign in" pickers `/provider` shows for the presets
 // that offer more than one way in (Anthropic, Moonshot and Z.AI: OAuth or an
@@ -183,14 +173,9 @@ export function ZaiAuthChoiceScreen({
 }
 
 export type AnthropicOAuthScreenProps = {
-  mode: 'first-run' | 'manage'
-  onDone: (result?: ProviderManagerResult) => void
-  activeProfileId: string | undefined
-  setErrorMessage: (message: string | undefined) => void
-  setScreen: (screen: Screen) => void
-  setStatusMessage: (message: string | undefined) => void
-  refreshProfiles: () => void
-  returnToMenu: () => void
+  /** Save what the sign-in brought, and say in which profile. What it throws is shown, with a retry. */
+  install: (tokens: OAuthTokens) => Promise<ProviderProfile>
+  onSignedIn: (saved: ProviderProfile) => void
 }
 
 export type GoogleAuthChoiceScreenProps = {
@@ -275,16 +260,7 @@ export function GoogleAuthChoiceScreen({
   )
 }
 
-export function AnthropicOAuthScreen({
-  mode,
-  onDone,
-  activeProfileId,
-  setErrorMessage,
-  setScreen,
-  setStatusMessage,
-  refreshProfiles,
-  returnToMenu,
-}: AnthropicOAuthScreenProps): React.ReactNode {
+export function AnthropicOAuthScreen({ install, onSignedIn }: AnthropicOAuthScreenProps): React.ReactNode {
   // Lazy require to avoid circular import: ConsoleOAuthFlow imports
   // ProviderManager for its `platform_setup` fallback. Resolving the module
   // at render-time breaks the cycle without restructuring either side.
@@ -292,70 +268,22 @@ export function AnthropicOAuthScreen({
     .ConsoleOAuthFlow as React.ComponentType<{
     onDone: () => void
     mode?: 'login' | 'setup-token'
+    install?: (tokens: OAuthTokens) => Promise<string>
   }>
+  // The flow stays on its success message until Enter, then says it is done.
+  const savedRef = React.useRef<ProviderProfile | null>(null)
 
   return (
     <Box flexDirection="column" gap={1}>
       <ConsoleOAuthFlow
         mode="login"
+        install={async tokens => {
+          const saved = await install(tokens)
+          savedRef.current = saved
+          return saved.id
+        }}
         onDone={() => {
-          // OAuth tokens are persisted by ConsoleOAuthFlow / installOAuthTokens.
-          // We still want a profile entry so /provider can reference Anthropic
-          // explicitly. apiKey stays undefined — the client reads tokens from
-          // the credentials file when transport === 'anthropic'.
-          const defaults = getProviderPresetDefaults('anthropic')
-          const payload: ProviderProfileInput = {
-            provider: 'anthropic',
-            name: defaults.name,
-            baseUrl: defaults.baseUrl,
-            model: defaults.model,
-          }
-          // Update the existing keyless Anthropic profile on re-login instead of
-          // appending a duplicate.
-          const existing = findAnthropicOAuthProfile(
-            getProviderProfiles(),
-            defaults.baseUrl,
-          )
-          // Adding from the /provider menu must not hijack the global active
-          // pointer — only the first-run wizard activates what it creates.
-          const activateOnSave = mode === 'first-run'
-          const saved = existing
-            ? updateProviderProfile(existing.id, payload)
-            : addProviderProfile(payload, { makeActive: activateOnSave })
-          if (!saved) {
-            setErrorMessage(
-              'OAuth completed, but the Anthropic profile could not be saved.',
-            )
-            setScreen('select-preset')
-            return
-          }
-          // updateProviderProfile keeps the current active pointer, so make the
-          // (re-)configured Anthropic profile active explicitly when it isn't —
-          // but only when this flow is allowed to activate.
-          const active =
-            activateOnSave && existing && activeProfileId !== saved.id
-              ? setActiveProviderProfile(saved.id)
-              : saved
-          if (!active) {
-            setErrorMessage(
-              'OAuth completed, but the Anthropic profile could not be set as the startup provider.',
-            )
-            setScreen('select-preset')
-            return
-          }
-          const message = `Anthropic OAuth configured: ${active.name}`
-          refreshProfiles()
-          if (mode === 'first-run') {
-            onDone({
-              action: 'saved',
-              activeProfileId: active.id,
-              message,
-            })
-            return
-          }
-          setStatusMessage(message)
-          setErrorMessage(undefined)
-          returnToMenu()
+          if (savedRef.current) onSignedIn(savedRef.current)
         }}
       />
     </Box>

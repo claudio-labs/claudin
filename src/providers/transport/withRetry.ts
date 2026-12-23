@@ -345,9 +345,10 @@ export async function* withRetry<T>(
           (isSdkApiError(lastError) && lastError.status === 401) ||
           isOAuthTokenRevokedError(lastError)
         ) {
-          const failedAccessToken = getClaudeAIOAuthTokens()?.accessToken
-          if (failedAccessToken) {
-            await handleOAuth401Error(failedAccessToken)
+          // The account the request went out as: a switch can land in between.
+          const refused = getClaudeAIOAuthTokens(requestProvider?.profileId)
+          if (refused?.accessToken) {
+            await handleOAuth401Error(refused.accessToken, refused.profileId)
           }
           // For GitHub Copilot, refresh the short-lived Copilot token using the
           // stored OAuth token so the next getClient() picks up the fresh token.

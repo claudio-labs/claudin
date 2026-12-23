@@ -12,11 +12,13 @@ import {
 import {
   accountName,
   accountNameIssue,
+  accountNickname,
   clearProfileLogin,
   findProfilesByName,
   LOGIN_PROFILES,
   loginProfilesOf,
   readAccountEmails,
+  renamedAccount,
 } from 'src/providers/oauth/loginProfiles.js'
 
 const savedSimple = process.env.CLAUDIN_SIMPLE
@@ -90,6 +92,18 @@ describe('loginProfilesOf', () => {
     expect(loginProfilesOf('githubModels', [copilot, gemini])).toEqual([copilot])
     expect(loginProfilesOf('antigravity', [gemini, antigravity])).toEqual([antigravity])
   })
+
+  test('Anthropic: a keyless profile on its own URL, never one with an API key or behind a proxy', () => {
+    const account = loginProfile('claudeAiOauth')
+
+    expect(
+      loginProfilesOf('claudeAiOauth', [
+        loginProfile('claudeAiOauth', { id: 'key', apiKey: 'sk-ant' }),
+        loginProfile('claudeAiOauth', { id: 'proxy', baseUrl: 'https://proxy.example' }),
+        account,
+      ]),
+    ).toEqual([account])
+  })
 })
 
 describe('account names', () => {
@@ -97,6 +111,17 @@ describe('account names', () => {
     expect(accountName('codex', ' work ', [])).toBe('Codex · work')
     expect(accountName('codex', '', ['Codex OAuth'])).toBe('Codex 2')
     expect(accountName('codex', '', ['Codex OAuth', 'Codex 2', 'Codex 3'])).toBe('Codex 4')
+  })
+
+  test('another nickname takes the place of the old one; none gives the plain name back while it is free', () => {
+    expect(renamedAccount('claudeAiOauth', 'home', ['Anthropic'])).toBe('Anthropic · home')
+    expect(renamedAccount('claudeAiOauth', ' ', ['Codex OAuth'])).toBe('Anthropic')
+    expect(renamedAccount('claudeAiOauth', '', ['Anthropic'])).toBe('Anthropic 2')
+  })
+
+  test('the nickname is what follows the last dot, and a plain name has none', () => {
+    expect(accountNickname('Anthropic · work')).toBe('work')
+    expect(accountNickname('Anthropic 2')).toBe('')
   })
 
   test('a taken name is refused whatever its case', () => {
@@ -159,11 +184,22 @@ describe('the login of a profile', () => {
       codex: { accessToken: 'c', idToken: `h.${claims}.s`, profileId: 'codex' },
       antigravity: { accessToken: 'a', email: 'home@example.test', profileId: 'ag' },
       kimiCode: { accessToken: 'k', profileId: 'kimi' },
+      claudeAiOauth: {
+        accessToken: 'cl',
+        refreshToken: null,
+        expiresAt: null,
+        scopes: [],
+        subscriptionType: null,
+        rateLimitTier: null,
+        account: { accountUuid: 'u', emailAddress: 'claude@example.test' },
+        profileId: 'claude',
+      },
     })
 
     expect([...readAccountEmails()]).toEqual([
       ['codex', 'work@example.test'],
       ['ag', 'home@example.test'],
+      ['claude', 'claude@example.test'],
     ])
   })
 })

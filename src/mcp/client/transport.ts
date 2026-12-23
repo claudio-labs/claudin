@@ -13,7 +13,6 @@ import mapValues from 'lodash-es/mapValues.js'
 import { homedir } from 'os'
 import { getOriginalCwd, getSessionId } from 'src/platform/bootstrap/state.js'
 import { getOauthConfig } from 'src/shared/constants/oauth.js'
-import { getClaudeAIOAuthTokens } from 'src/providers/auth/auth.js'
 import { getMCPUserAgent } from 'src/shared/http.js'
 import { logMCPDebug } from 'src/shared/log.js'
 import { WebSocketTransport } from 'src/mcp/mcpWebSocketTransport.js'
@@ -28,6 +27,7 @@ import type { ScopedMcpServerConfig } from 'src/mcp/types.js'
 import { getMcpToolTimeoutMs, resolveStdioCwd } from 'src/mcp/client/serverOptions.js'
 import {
   createClaudeAiProxyFetch,
+  getConnectorTokens,
   MCP_REQUEST_TIMEOUT_MS,
   wrapFetchWithConfiguredAuthorization,
   wrapFetchWithEventName,
@@ -300,8 +300,7 @@ export async function createTransport(
       `Initializing claude.ai proxy transport for server ${serverRef.id}`,
     )
 
-    const tokens = getClaudeAIOAuthTokens()
-    if (!tokens) {
+    if (!getConnectorTokens(serverRef.profileId)) {
       throw new Error('No claude.ai OAuth token found')
     }
 
@@ -311,7 +310,7 @@ export async function createTransport(
     logMCPDebug(name, `Using claude.ai proxy at ${proxyUrl}`)
 
     // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
-    const fetchWithAuth = createClaudeAiProxyFetch(globalThis.fetch)
+    const fetchWithAuth = createClaudeAiProxyFetch(globalThis.fetch, serverRef.profileId)
 
     const proxyOptions = getProxyFetchOptions()
     const transportOptions: StreamableHTTPClientTransportOptions = {

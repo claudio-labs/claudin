@@ -12,11 +12,20 @@ import {
   preferThirdPartyAuthentication,
 } from 'src/platform/bootstrap/state.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
+import { getProviderPresetDefaults, getProviderProfiles } from 'src/providers/presets/providerProfiles.js'
 import {
   isOAuthTokenExpired,
   refreshOAuthToken,
   shouldUseClaudeAIAuth,
 } from 'src/providers/oauth/client.js'
+import { accountKindOf } from 'src/providers/oauth/accountStore.js'
+import {
+  type AnthropicLogin,
+  getAnthropicLoginsVersion,
+  readAnthropicLogin,
+  readAnthropicLoginAsync,
+  saveAnthropicLogin,
+} from 'src/providers/oauth/anthropicCredentials.js'
 import { getOauthProfileFromOauthToken } from 'src/providers/oauth/getOauthProfile.js'
 import type { OAuthTokens, SubscriptionType } from 'src/providers/oauth/types.js'
 import {
@@ -50,7 +59,6 @@ import { execSyncWithDefaults_DEPRECATED } from 'src/shared/proc/execFileNoThrow
 import * as lockfile from 'src/shared/fs/lockfile.js'
 import { logError } from 'src/shared/log.js'
 import { memoizeWithTTLAsync } from 'src/shared/data/memoize.js'
-import { getSecureStorage } from 'src/platform/secureStorage/index.js'
 import {
   clearLegacyApiKeyPrefetch,
   getLegacyApiKeyPrefetchResult,
@@ -330,7 +338,11 @@ export function getAnthropicApiKeyWithSource(
     }
   }
 
-  const apiKeyFromConfigOrMacOSKeychain = getApiKeyFromConfigOrMacOSKeychain()
+  // A profile with a claude.ai login of its own never runs on the Console key:
+  // that key is another account's.
+  const login = getClaudeAIOAuthTokens()
+  const hasOwnLogin = login?.profileId !== undefined && login.profileId === tryGetActiveProvider()?.profileId
+  const apiKeyFromConfigOrMacOSKeychain = hasOwnLogin ? null : getApiKeyFromConfigOrMacOSKeychain()
   if (apiKeyFromConfigOrMacOSKeychain) {
     return apiKeyFromConfigOrMacOSKeychain
   }
@@ -1081,7 +1093,8 @@ function isValidApiKey(apiKey: string): boolean {
   return /^[a-zA-Z0-9-_]+$/.test(apiKey)
 }
 
-export async function saveApiKey(apiKey: string): Promise<void> {
+/** Save the Console key, and which profile signed in to get it. */
+export async function saveApiKey(apiKey: string, profileId?: string): Promise<void> {
   if (!isValidApiKey(apiKey)) {
     throw new Error(
       'Invalid API key format. API key must contain only alphanumeric characters, dashes, and underscores.',
@@ -1125,6 +1138,7 @@ export async function saveApiKey(apiKey: string): Promise<void> {
       ...current,
       // Only save to config if keychain save failed or not on darwin
       primaryApiKey: savedToKeychain ? current.primaryApiKey : apiKey,
+      primaryApiKeyProfileId: profileId,
       customApiKeyResponses: {
         ...current.customApiKeyResponses,
         approved: approved.includes(normalizedKey)
@@ -1148,6 +1162,7 @@ export async function removeApiKey(): Promise<void> {
   saveGlobalConfig(current => ({
     ...current,
     primaryApiKey: undefined,
+    primaryApiKeyProfileId: undefined,
   }))
 
   // Clear memo cache
@@ -1163,8 +1178,17 @@ async function maybeRemoveApiKeyFromMacOSKeychain(): Promise<void> {
   }
 }
 
-// Function to store OAuth tokens in secure storage
-export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
+/**
+ * A claude.ai login as it is read: from storage it names the profile it is
+ * stored under and whose it is; from an env var or a descriptor, neither.
+ */
+export type LoginTokens = OAuthTokens & Partial<Pick<AnthropicLogin, 'profileId' | 'account'>>
+
+/** Save what a refresh brought under the profile it was for. */
+function saveOAuthTokensIfNeeded(
+  tokens: LoginTokens,
+  profileId: string | undefined,
+): {
   success: boolean
   warning?: string
 } {
@@ -1173,17 +1197,16 @@ export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
   }
 
   // Skip saving inference-only tokens (they come from env vars)
-  if (!tokens.refreshToken || !tokens.expiresAt) {
+  if (!tokens.refreshToken || !tokens.expiresAt || !profileId) {
     return { success: true }
   }
 
-  const secureStorage = getSecureStorage()
-
   try {
-    const storageData = secureStorage.read() || {}
-    const existingOauth = storageData.claudeAiOauth
+    const stored = readAnthropicLogin(profileId)
+    const existing = stored?.profileId === profileId ? stored : undefined
 
-    storageData.claudeAiOauth = {
+    const updateStatus = saveAnthropicLogin({
+      profileId,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,
@@ -1192,15 +1215,11 @@ export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
       // transient failures (network, 5xx, rate limit). Don't clobber a valid
       // stored subscription with null — fall back to the existing value.
       subscriptionType:
-        tokens.subscriptionType ?? existingOauth?.subscriptionType ?? null,
-      rateLimitTier:
-        tokens.rateLimitTier ?? existingOauth?.rateLimitTier ?? null,
-    }
+        tokens.subscriptionType ?? existing?.subscriptionType ?? null,
+      rateLimitTier: tokens.rateLimitTier ?? existing?.rateLimitTier ?? null,
+      account: tokens.account ?? existing?.account,
+    })
 
-    const updateStatus = secureStorage.update(storageData)
-
-
-    getClaudeAIOAuthTokens.cache?.clear?.()
     clearBetasCaches()
     clearToolSchemaCache()
     return updateStatus
@@ -1210,7 +1229,31 @@ export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
   }
 }
 
-export const getClaudeAIOAuthTokens = memoize((): OAuthTokens | null => {
+/**
+ * The profile that runs on the Console key: there is one key per machine. One
+ * saved before its profile was recorded is the first keyless Anthropic
+ * profile's that has no claude.ai login. Undefined with no key, or when the
+ * profile it was for is gone.
+ */
+export function consoleKeyOwner(): string | undefined {
+  if (getApiKeyFromConfigOrMacOSKeychain() === null) return undefined
+  const { baseUrl } = getProviderPresetDefaults('anthropic')
+  const keyless = getProviderProfiles().filter(
+    profile => profile.provider === 'anthropic' && profile.baseUrl === baseUrl && !profile.apiKey,
+  )
+  const recorded = getGlobalConfig().primaryApiKeyProfileId
+  return keyless.find(({ id }) => (recorded ? id === recorded : accountKindOf(id) === undefined))?.id
+}
+
+function loginFor(profileId: string | undefined, login: AnthropicLogin | undefined): LoginTokens | null {
+  if (!login) return null
+  const wanted = profileId ?? tryGetActiveProvider()?.profileId
+  // The Console profile has no login, and must not borrow another account's.
+  return login.profileId !== wanted && wanted !== undefined && consoleKeyOwner() === wanted ? null : login
+}
+
+/** The claude.ai login of a profile, the active one when none is named. Cached per profile until a write. */
+export const getClaudeAIOAuthTokens = memoize((profileId?: string): LoginTokens | null => {
   // --bare: API-key-only. No OAuth env tokens, no keychain, no credentials file.
   if (isBareMode()) return null
 
@@ -1242,20 +1285,16 @@ export const getClaudeAIOAuthTokens = memoize((): OAuthTokens | null => {
   }
 
   try {
-    const secureStorage = getSecureStorage()
-    const storageData = secureStorage.read()
-    const oauthData = storageData?.claudeAiOauth
-
-    if (!oauthData?.accessToken) {
-      return null
-    }
-
-    return oauthData
+    return loginFor(profileId, readAnthropicLogin(profileId))
   } catch (error) {
     logError(error)
     return null
   }
-})
+}, loginCacheKey)
+
+function loginCacheKey(profileId?: string): string {
+  return `${getAnthropicLoginsVersion()}:${profileId ?? tryGetActiveProvider()?.profileId ?? ''}`
+}
 
 /**
  * Clears all OAuth token caches. Call this on 401 errors to ensure
@@ -1313,15 +1352,17 @@ const pending401Handlers = new Map<string, Promise<boolean>>()
  * deduplicated to a single keychain read.
  *
  * @param failedAccessToken - The access token that was rejected with 401
+ * @param profileId - Whose token it is; the active profile's when unnamed
  * @returns true if we now have a valid token, false otherwise
  */
 export function handleOAuth401Error(
   failedAccessToken: string,
+  profileId?: string,
 ): Promise<boolean> {
   const pending = pending401Handlers.get(failedAccessToken)
   if (pending) return pending
 
-  const promise = handleOAuth401ErrorImpl(failedAccessToken).finally(() => {
+  const promise = handleOAuth401ErrorImpl(failedAccessToken, profileId).finally(() => {
     pending401Handlers.delete(failedAccessToken)
   })
   pending401Handlers.set(failedAccessToken, promise)
@@ -1330,10 +1371,11 @@ export function handleOAuth401Error(
 
 async function handleOAuth401ErrorImpl(
   failedAccessToken: string,
+  profileId?: string,
 ): Promise<boolean> {
   // Clear caches and re-read from keychain (async — sync read blocks ~100ms/call)
   clearOAuthTokenCache()
-  const currentTokens = await getClaudeAIOAuthTokensAsync()
+  const currentTokens = await getClaudeAIOAuthTokensAsync(profileId)
 
   if (!currentTokens?.refreshToken) {
     return false
@@ -1345,7 +1387,7 @@ async function handleOAuth401ErrorImpl(
   }
 
   // Same token that failed - force refresh, bypassing local expiration check
-  return checkAndRefreshOAuthTokenIfNeeded(0, true)
+  return checkAndRefreshOAuthTokenIfNeeded({ profileId: currentTokens.profileId, force: true })
 }
 
 /**
@@ -1353,7 +1395,7 @@ async function handleOAuth401ErrorImpl(
  * Delegates to the sync memoized version for env var / file descriptor tokens
  * (which don't hit the keychain), and only uses async for storage reads.
  */
-export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null> {
+export async function getClaudeAIOAuthTokensAsync(profileId?: string): Promise<LoginTokens | null> {
   if (isBareMode()) return null
 
   // Env var and FD tokens are sync and don't hit the keychain
@@ -1361,47 +1403,48 @@ export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null>
     process.env.CLAUDE_CODE_OAUTH_TOKEN ||
     getOAuthTokenFromFileDescriptor()
   ) {
-    return getClaudeAIOAuthTokens()
+    return getClaudeAIOAuthTokens(profileId)
   }
 
   try {
-    const secureStorage = getSecureStorage()
-    const storageData = await secureStorage.readAsync()
-    const oauthData = storageData?.claudeAiOauth
-    if (!oauthData?.accessToken) {
-      return null
-    }
-    return oauthData
+    return loginFor(profileId, await readAnthropicLoginAsync(profileId))
   } catch (error) {
     logError(error)
     return null
   }
 }
 
-// In-flight promise for deduplicating concurrent calls
-let pendingRefreshCheck: Promise<boolean> | null = null
+// In-flight promises for deduplicating concurrent calls, by profile id: one
+// account waiting on another's check would go on with its own expired token.
+const pendingRefreshChecks = new Map<string, Promise<boolean>>()
 
-export function checkAndRefreshOAuthTokenIfNeeded(
-  retryCount = 0,
+type RefreshOptions = {
+  /** Whose login to refresh; the active profile's when unnamed. */
+  profileId?: string
+  /** The server refused the token, whatever its expiry says. */
+  force?: boolean
+}
+
+export function checkAndRefreshOAuthTokenIfNeeded({
+  profileId = tryGetActiveProvider()?.profileId,
   force = false,
-): Promise<boolean> {
-  // Deduplicate concurrent non-retry, non-force calls
-  if (retryCount === 0 && !force) {
-    if (pendingRefreshCheck) {
-      return pendingRefreshCheck
-    }
+}: RefreshOptions = {}): Promise<boolean> {
+  if (force) return checkAndRefreshOAuthTokenIfNeededImpl(profileId, 0, true)
 
-    const promise = checkAndRefreshOAuthTokenIfNeededImpl(retryCount, force)
-    pendingRefreshCheck = promise.finally(() => {
-      pendingRefreshCheck = null
-    })
-    return pendingRefreshCheck
-  }
+  // Deduplicate concurrent non-force calls
+  const key = profileId ?? ''
+  const pending = pendingRefreshChecks.get(key)
+  if (pending) return pending
 
-  return checkAndRefreshOAuthTokenIfNeededImpl(retryCount, force)
+  const promise = checkAndRefreshOAuthTokenIfNeededImpl(profileId, 0, false).finally(() => {
+    pendingRefreshChecks.delete(key)
+  })
+  pendingRefreshChecks.set(key, promise)
+  return promise
 }
 
 async function checkAndRefreshOAuthTokenIfNeededImpl(
+  profileId: string | undefined,
   retryCount: number,
   force: boolean,
 ): Promise<boolean> {
@@ -1411,7 +1454,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
 
   // First check if token is expired with cached value
   // Skip this check if force=true (server already told us token is bad)
-  const tokens = getClaudeAIOAuthTokens()
+  const tokens = getClaudeAIOAuthTokens(profileId)
   if (!force) {
     if (!tokens?.refreshToken || !isOAuthTokenExpired(tokens.expiresAt)) {
       return false
@@ -1430,7 +1473,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
   // Another process might have refreshed them
   getClaudeAIOAuthTokens.cache?.clear?.()
   clearKeychainCache()
-  const freshTokens = await getClaudeAIOAuthTokensAsync()
+  const freshTokens = await getClaudeAIOAuthTokensAsync(profileId)
   if (
     !freshTokens?.refreshToken ||
     !isOAuthTokenExpired(freshTokens.expiresAt)
@@ -1451,7 +1494,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
       if (retryCount < MAX_RETRIES) {
         // Wait a bit before retrying
         await sleep(1000 + Math.random() * 1000)
-        return checkAndRefreshOAuthTokenIfNeededImpl(retryCount + 1, force)
+        return checkAndRefreshOAuthTokenIfNeededImpl(profileId, retryCount + 1, force)
       }
       return false
     }
@@ -1462,7 +1505,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
     // Check one more time after acquiring lock
     getClaudeAIOAuthTokens.cache?.clear?.()
     clearKeychainCache()
-    const lockedTokens = await getClaudeAIOAuthTokensAsync()
+    const lockedTokens = await getClaudeAIOAuthTokensAsync(profileId)
     if (
       !lockedTokens?.refreshToken ||
       !isOAuthTokenExpired(lockedTokens.expiresAt)
@@ -1477,8 +1520,9 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
       scopes: shouldUseClaudeAIAuth(lockedTokens.scopes)
         ? undefined
         : lockedTokens.scopes,
+      login: lockedTokens,
     })
-    saveOAuthTokensIfNeeded(refreshedTokens)
+    saveOAuthTokensIfNeeded(refreshedTokens, lockedTokens.profileId)
 
     // Clear the cache after refreshing token
     getClaudeAIOAuthTokens.cache?.clear?.()
@@ -1489,7 +1533,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
 
     getClaudeAIOAuthTokens.cache?.clear?.()
     clearKeychainCache()
-    const currentTokens = await getClaudeAIOAuthTokensAsync()
+    const currentTokens = await getClaudeAIOAuthTokensAsync(profileId)
     if (currentTokens && !isOAuthTokenExpired(currentTokens.expiresAt)) {
       return true
     }
@@ -1516,9 +1560,9 @@ export function isClaudeAISubscriber(): boolean {
  * to gate calls to profile-scoped endpoints so service key sessions don't
  * generate 403 storms against /api/oauth/profile, bootstrap, etc.
  */
-export function hasProfileScope(): boolean {
+export function hasProfileScope(profileId?: string): boolean {
   return (
-    getClaudeAIOAuthTokens()?.scopes?.includes(CLAUDE_AI_PROFILE_SCOPE) ?? false
+    getClaudeAIOAuthTokens(profileId)?.scopes?.includes(CLAUDE_AI_PROFILE_SCOPE) ?? false
   )
 }
 
@@ -1551,7 +1595,16 @@ export function is1PApiCustomer(): boolean {
  * Returns undefined when using external API keys or third-party services.
  */
 export function getOauthAccountInfo(): AccountInfo | undefined {
-  return isAnthropicAuthEnabled() ? getGlobalConfig().oauthAccount : undefined
+  return isAnthropicAuthEnabled() ? getStoredAccountInfo() : undefined
+}
+
+/**
+ * Whose login is in use: kept with the login for claude.ai, in the global
+ * config for the Console and for tokens from the environment.
+ */
+export function getStoredAccountInfo(): AccountInfo | undefined {
+  const login = getClaudeAIOAuthTokens()
+  return login?.profileId === undefined ? getGlobalConfig().oauthAccount : login.account
 }
 
 export function getSubscriptionType(): SubscriptionType | null {
@@ -1719,6 +1772,17 @@ export async function validateForceLoginOrg(): Promise<OrgValidationResult> {
   if (!tokens) {
     return { valid: true }
   }
+  return validateTokenOrg(tokens.accessToken, requiredOrgUuid)
+}
+
+/** The same check for a sign-in that is not saved yet, so that a refused one never is. */
+export async function validateNewLoginOrg(accessToken: string): Promise<OrgValidationResult> {
+  const requiredOrgUuid = getSettingsForSource('policySettings')?.forceLoginOrgUUID
+  if (process.env.ANTHROPIC_UNIX_SOCKET || !requiredOrgUuid) return { valid: true }
+  return validateTokenOrg(accessToken, requiredOrgUuid)
+}
+
+async function validateTokenOrg(accessToken: string, requiredOrgUuid: string): Promise<OrgValidationResult> {
 
   // Always fetch the authoritative org UUID from the profile endpoint.
   // Even keychain-sourced tokens verify server-side: the cached org UUID
@@ -1728,7 +1792,7 @@ export async function validateForceLoginOrg(): Promise<OrgValidationResult> {
     source === 'CLAUDE_CODE_OAUTH_TOKEN' ||
     source === 'CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR'
 
-  const profile = await getOauthProfileFromOauthToken(tokens.accessToken)
+  const profile = await getOauthProfileFromOauthToken(accessToken)
   if (!profile?.organization) {
     // Fail closed — we can't verify the org
     return {

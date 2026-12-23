@@ -11,6 +11,8 @@ import { permissionModeTitle, type PermissionMode } from 'src/permissions/Permis
 import { ThemePicker } from 'src/platform/ThemePicker.js';
 import { useAppState, useSetAppState, useAppStateStore } from 'src/terminal/state/AppState.js';
 import { ModelPicker } from 'src/providers/ui/ModelPicker.js';
+import { AccountNicknameScreen } from 'src/providers/ui/screens/Accounts.js';
+import { renameProviderProfile } from 'src/providers/presets/providerProfiles.js';
 import { modelDisplayString, isOpus1mMergeEnabled } from 'src/providers/model/model.js';
 import { isBilledAsExtraUsage } from 'src/providers/usage/extraUsage.js';
 import { ClaudeMdExternalIncludesDialog } from 'src/platform/ClaudeMdExternalIncludesDialog.js';
@@ -40,6 +42,7 @@ import { isFastModeAvailable, isFastModeEnabled, isFastModeSupportedByModel } fr
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js';
 import { buildDisplayRows, countSettingRows, firstSelectableIndex, isSelectableRow, lastSelectableIndex, nextSelectableIndex, sectionJumpIndex } from 'src/platform/settings/ui/configGroups.js';
 import { buildSettingsItems } from 'src/platform/settings/ui/configSettingsItems.js';
+import { readConfigAccount } from 'src/platform/settings/ui/configAccount.js';
 import { revertConfigChanges, summarizeConfigChanges } from 'src/platform/settings/ui/configCloseActions.js';
 import { teammateModelDisplayString, THEME_LABELS } from 'src/platform/settings/ui/configLabels.js';
 import { NotifChannelLabel } from 'src/platform/settings/ui/NotifChannelLabel.js';
@@ -52,7 +55,7 @@ type Props = {
   onIsSearchModeChange?: (inSearchMode: boolean) => void;
   contentHeight?: number;
 };
-type SubMenu = 'Theme' | 'Model' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'ChannelDowngrade' | 'Language' | 'EnableAutoUpdates' | 'CollapseEditTools';
+type SubMenu = 'Theme' | 'Model' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'ChannelDowngrade' | 'Language' | 'EnableAutoUpdates' | 'CollapseEditTools' | 'AccountNickname';
 export function Config({
   onClose,
   context,
@@ -172,6 +175,10 @@ export function Config({
   const memoryFiles = React.use(getMemoryFiles(true));
   const shouldShowExternalIncludesToggle = hasExternalClaudeMdIncludes(memoryFiles);
   const autoUpdaterDisabledReason = getAutoUpdaterDisabledReason();
+  const [anthropicAccount] = useState(readConfigAccount);
+  const accountProfile = globalConfig.providerProfiles?.find(({
+    id
+  }) => id === anthropicAccount.profileId);
   function onChangeMainModelConfig(value: string | null): void {
     const previousModel = mainLoopModel;
     setAppState(prev => ({
@@ -218,7 +225,9 @@ export function Config({
     mainLoopModel,
     onChangeMainModelConfig,
     isConnectedToIde,
-    shouldShowExternalIncludesToggle
+    shouldShowExternalIncludesToggle,
+    anthropicAccount,
+    accountProfile
   });
 
   // Filter settings based on search query
@@ -414,6 +423,14 @@ export function Config({
           return;
       }
     }
+    if (setting_0.id === 'anthropicAccount') {
+      // Without an account in use there is nothing to name.
+      if (accountProfile) {
+        setShowSubmenu('AccountNickname');
+        setTabsHidden(true);
+      }
+      return;
+    }
     if (setting_0.id === 'autoUpdatesChannel') {
       if (autoUpdaterDisabledReason) {
         // Auto-updates are disabled - show enable dialog instead
@@ -448,7 +465,7 @@ export function Config({
       setting_0.onChange(setting_0.options[nextIndex]!);
       return;
     }
-  }, [autoUpdaterDisabledReason, displayRows, selectedIndex, settingsData?.autoUpdatesChannel, setTabsHidden]);
+  }, [accountProfile, autoUpdaterDisabledReason, displayRows, selectedIndex, settingsData?.autoUpdatesChannel, setTabsHidden]);
   const moveSelection = (delta: -1 | 1): void => {
     setShowThinkingWarning(false);
     // Skips header/spacer rows in both directions and clamps at the ends.
@@ -704,7 +721,20 @@ export function Config({
               <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />
             </Byline>
           </Text>
-        </> : showSubmenu === 'EnableAutoUpdates' ? <Dialog title="Enable Auto-Updates" onCancel={() => {
+        </> : showSubmenu === 'AccountNickname' && accountProfile ? <AccountNicknameScreen kind="claudeAiOauth" name={accountProfile.name} taken={(globalConfig.providerProfiles ?? []).filter(({
+      id
+    }) => id !== accountProfile.id).map(({
+      name
+    }) => name)} onRename={name_0 => {
+      isDirty.current = true;
+      setShowSubmenu(null);
+      setTabsHidden(false);
+      renameProviderProfile(accountProfile.id, name_0);
+      setGlobalConfig(getGlobalConfig());
+    }} onBack={() => {
+      setShowSubmenu(null);
+      setTabsHidden(false);
+    }} /> : showSubmenu === 'EnableAutoUpdates' ? <Dialog title="Enable Auto-Updates" onCancel={() => {
       setShowSubmenu(null);
       setTabsHidden(false);
     }} hideBorder hideInputGuide>
@@ -829,6 +859,10 @@ export function Config({
                                 </Text>
                               </Text> : <Text color={isSelected ? 'suggestion' : undefined} wrap="truncate-end">
                                 {setting_2.value.toString()}
+                                {setting_2.type === 'managedEnum' && setting_2.note && <Text dimColor>
+                                    {' '}
+                                    ({setting_2.note})
+                                  </Text>}
                               </Text>}
                           </Box>
                         </Box>

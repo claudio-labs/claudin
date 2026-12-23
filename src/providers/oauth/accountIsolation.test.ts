@@ -2,7 +2,11 @@
 // the refresh state was one per provider, the second caller was handed the
 // first account's token.
 import { APIError } from '@anthropic-ai/sdk'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import axios from 'axios'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { saveGlobalConfig, type ProviderProfile } from 'src/platform/config/config.js'
 import {
@@ -15,6 +19,11 @@ import {
   createMemorySecureStorage,
   type MemorySecureStorage,
 } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+import {
+  checkAndRefreshOAuthTokenIfNeeded,
+  getClaudeAIOAuthTokens,
+  getOauthAccountInfo,
+} from 'src/providers/auth/auth.js'
 import {
   _resetAntigravityRefreshStateForTesting,
   refreshAntigravityAccessTokenIfNeeded,
@@ -50,6 +59,7 @@ import {
   publishProviderRateLimit,
 } from 'src/providers/rateLimitState.js'
 import { withRetry } from 'src/providers/transport/withRetry.js'
+import { withOAuth401Retry } from 'src/shared/http.js'
 
 const WORK = 'provider_work'
 const HOME = 'provider_home'
@@ -275,6 +285,112 @@ describe('a 401 on a request that was out when the user switched accounts', () =
     expect(step.value).toBe('ok')
     expect(asked).toEqual(['work'])
     expect([tokenOf(WORK), tokenOf(HOME)]).toEqual(['fresh:work', 'old:home'])
+  })
+})
+
+describe('claude.ai', () => {
+  const ANTHROPIC = { provider: 'anthropic' as const, baseUrl: 'https://api.anthropic.com', model: '' }
+  const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
+  let configDir: string
+  let post: ReturnType<typeof spyOn>
+  let asked: string[]
+
+  const login = (name: string) => ({
+    ...expired(name),
+    scopes: ['user:inference', 'user:profile'],
+    subscriptionType: 'max' as const,
+    rateLimitTier: 'default_claude_max_5x',
+    account: {
+      accountUuid: name,
+      emailAddress: `${name}@example.test`,
+      billingType: 'stripe_subscription',
+      accountCreatedAt: 'a',
+      subscriptionCreatedAt: 's',
+    },
+  })
+
+  beforeEach(() => {
+    // The refresh takes a lock on the config dir.
+    configDir = mkdtempSync(join(tmpdir(), 'claudin-isolation-'))
+    process.env.CLAUDIN_CONFIG_DIR = configDir
+    useProfiles(WORK, ANTHROPIC)
+    useAccounts('claudeAiOauth', login('work'), login('home'))
+    asked = []
+    post = spyOn(axios, 'post').mockImplementation((async (_url: string, body: unknown) => {
+      const { refresh_token: refreshToken } = body as { refresh_token: string }
+      asked.push(refreshToken)
+      await Bun.sleep(10)
+      return {
+        status: 200,
+        data: {
+          access_token: `fresh:${refreshToken}`,
+          refresh_token: `${refreshToken}+`,
+          expires_in: 28_800,
+          scope: 'user:inference user:profile',
+        },
+      }
+    }) as unknown as typeof axios.post)
+  })
+
+  afterEach(() => {
+    post.mockRestore()
+    if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+    else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
+    rmSync(configDir, { recursive: true, force: true })
+  })
+
+  test('two accounts refreshing at once each get their own token, and keep whose they are', async () => {
+    await Promise.all([WORK, HOME].map(profileId => checkAndRefreshOAuthTokenIfNeeded({ profileId })))
+
+    expect(asked.sort()).toEqual(['home', 'work'])
+    expect(getClaudeAIOAuthTokens(WORK)).toMatchObject({ accessToken: 'fresh:work', account: { accountUuid: 'work' } })
+    expect(getClaudeAIOAuthTokens(HOME)).toMatchObject({ accessToken: 'fresh:home', account: { accountUuid: 'home' } })
+  }, 15_000)
+
+  test('a switch during a refresh leaves the token with the account it was asked for', async () => {
+    const pending = checkAndRefreshOAuthTokenIfNeeded()
+    await Bun.sleep(2)
+    useProfiles(HOME, ANTHROPIC)
+    await pending
+
+    expect([tokenOf(WORK), tokenOf(HOME)]).toEqual(['fresh:work', 'old:home'])
+  })
+
+  test('the token and the account are those of the profile in use', () => {
+    expect([getClaudeAIOAuthTokens()?.accessToken, getOauthAccountInfo()?.emailAddress]).toEqual(['old:work', 'work@example.test'])
+    useProfiles(HOME, ANTHROPIC)
+    expect([getClaudeAIOAuthTokens()?.accessToken, getOauthAccountInfo()?.emailAddress]).toEqual(['old:home', 'home@example.test'])
+  })
+
+  test('a 401 that lands after a switch refreshes the account the request went out as', async () => {
+    let attempts = 0
+    const run = withRetry(
+      async () => ({}) as never,
+      async () => {
+        attempts++
+        if (attempts > 1) return 'ok'
+        useProfiles(HOME, ANTHROPIC)
+        throw new APIError(401, undefined, 'expired', new Headers({ 'retry-after-ms': '0' }))
+      },
+      { model: 'claude', thinkingConfig: { type: 'disabled' }, maxRetries: 2 },
+    )
+    let step = await run.next()
+    while (!step.done) step = await run.next()
+
+    expect(asked).toEqual(['work'])
+    expect([tokenOf(WORK), tokenOf(HOME)]).toEqual(['fresh:work', 'old:home'])
+  })
+
+  test('so does a 401 on the account endpoints', async () => {
+    let attempts = 0
+    await withOAuth401Retry(async () => {
+      attempts++
+      if (attempts > 1) return
+      useProfiles(HOME, ANTHROPIC)
+      throw new axios.AxiosError('expired', undefined, undefined, undefined, { status: 401 } as never)
+    })
+
+    expect(asked).toEqual(['work'])
   })
 })
 

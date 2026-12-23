@@ -34,7 +34,7 @@
  *   checkAndRefreshOAuthTokenIfNeeded, getClaudeAIOAuthTokensAsync,
  *   handleOAuth401Error, validateForceLoginOrg, getApiKeyFromApiKeyHelper,
  *   getApiKeyFromConfigOrMacOSKeychain, saveApiKey, removeApiKey,
- *   saveOAuthTokensIfNeeded, getAnthropicApiKey, getAnthropicApiKeyWithSource,
+ *   getAnthropicApiKey, getAnthropicApiKeyWithSource,
  *   getConfiguredApiKeyHelper, prefetchApiKeyFromApiKeyHelperIfSafe,
  *   prefetchGcpCredentialsIfSafe, prefetchAwsCredentialsAndBedRockInfoIfSafe
  *
@@ -650,6 +650,7 @@ describe('export surface', () => {
     'clearAwsCredentialsCache',
     'clearGcpCredentialsCache',
     'clearOAuthTokenCache',
+    'consoleKeyOwner',
     'getAccountInformation',
     'getAnthropicApiKey',
     'getAnthropicApiKeyWithSource',
@@ -663,6 +664,7 @@ describe('export surface', () => {
     'getConfiguredApiKeyHelper',
     'getOauthAccountInfo',
     'getRateLimitTier',
+    'getStoredAccountInfo',
     'getSubscriptionName',
     'getSubscriptionType',
     'handleOAuth401Error',
@@ -688,8 +690,8 @@ describe('export surface', () => {
     'refreshGcpCredentialsIfNeeded',
     'removeApiKey',
     'saveApiKey',
-    'saveOAuthTokensIfNeeded',
     'validateForceLoginOrg',
+    'validateNewLoginOrg',
   ]
 
   test('the module exports exactly the expected names', () => {

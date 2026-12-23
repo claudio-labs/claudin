@@ -14,6 +14,7 @@ import {
   readAccounts,
   type AccountWriteResult,
 } from 'src/providers/oauth/accountStore.js'
+import { clearAnthropicLogin } from 'src/providers/oauth/anthropicCredentials.js'
 import { clearAntigravityCredentials } from 'src/providers/oauth/antigravityCredentials.js'
 import { clearCodexCredentials } from 'src/providers/oauth/codexCredentials.js'
 import { clearGithubModelsToken } from 'src/providers/oauth/githubModelsCredentials.js'
@@ -26,6 +27,7 @@ import {
   DEFAULT_XAI_BASE_URL,
 } from 'src/providers/presets/providerConfig.js'
 import {
+  getProviderPresetDefaults,
   getProviderProfiles,
   type ProviderProfileInput,
 } from 'src/providers/presets/providerProfiles.js'
@@ -49,6 +51,8 @@ import { COMMON_HELP_ARGS, COMMON_INFO_ARGS } from 'src/shared/constants/xml.js'
 
 export const GITHUB_COPILOT_MODEL = 'github:copilot'
 export const GITHUB_COPILOT_BASE_URL = 'https://api.githubcopilot.com'
+
+const ANTHROPIC = getProviderPresetDefaults('anthropic')
 
 type LoginProfileSpec = {
   /** In front of a nickname, and of a number when there is none. */
@@ -137,6 +141,18 @@ export const LOGIN_PROFILES: Readonly<Record<AccountKind, LoginProfileSpec>> = {
     matches: profile => profile.provider === 'openai' && profile.extras?.githubToken !== undefined,
     clear: clearGithubModelsToken,
   },
+  claudeAiOauth: {
+    label: 'Anthropic',
+    defaults: {
+      provider: 'anthropic',
+      name: ANTHROPIC.name,
+      baseUrl: ANTHROPIC.baseUrl,
+      model: ANTHROPIC.model,
+      apiKey: '',
+    },
+    matches: profile => profile.provider === 'anthropic' && profile.baseUrl === ANTHROPIC.baseUrl && !profile.apiKey,
+    clear: clearAnthropicLogin,
+  },
 }
 
 /**
@@ -166,6 +182,7 @@ export function clearProfileLogin(profileId: string): AccountWriteResult {
 
 function emailOf(credentials: AccountCredentials[AccountKind]): string | undefined {
   if ('email' in credentials && credentials.email) return credentials.email
+  if ('account' in credentials && credentials.account?.emailAddress) return credentials.account.emailAddress
   const claim = 'idToken' in credentials && credentials.idToken ? decodeJwtPayload(credentials.idToken)?.email : undefined
   return typeof claim === 'string' && claim ? claim : undefined
 }
@@ -205,10 +222,21 @@ export function accountName(kind: AccountKind, nickname: string, taken: readonly
   return `${label} ${number}`
 }
 
+/** The name of an account given another nickname. Without one it is the provider's plain name, while that is free. */
+export function renamedAccount(kind: AccountKind, nickname: string, taken: readonly string[]): string {
+  const plain = LOGIN_PROFILES[kind].defaults.name
+  return nickname.trim() || taken.includes(plain) ? accountName(kind, nickname, taken) : plain
+}
+
+/** The nickname in an account's name, empty when it has none. */
+export function accountNickname(name: string): string {
+  const at = name.lastIndexOf(NICKNAME_SEPARATOR)
+  return at < 0 ? '' : name.slice(at + NICKNAME_SEPARATOR.length).trim()
+}
+
 /** The part of a profile's name after the provider, or the whole name when it has no nickname. */
 function nicknameOf(name: string): string {
-  const at = name.lastIndexOf(NICKNAME_SEPARATOR)
-  return (at < 0 ? name : name.slice(at + NICKNAME_SEPARATOR.length)).trim()
+  return accountNickname(name) || name.trim()
 }
 
 /**

@@ -13,6 +13,7 @@
 //     temp project dir set as the original cwd (local/project).
 //   - AppState: a real AppStateProvider whose every new state is recorded.
 //   - theme: a real ThemeProvider, saving through the (fake) global config.
+// The logins it reads are in memory, with none at first.
 //
 // The environment-dependent gates Config consults (fullscreen detection, IDE
 // terminal, fast mode, auto-updater, swarm CLI override, CLAUDE.md includes,
@@ -38,11 +39,15 @@ import { getOriginalCwd, setOriginalCwd } from 'src/platform/bootstrap/state.js'
 import * as configModule from 'src/platform/config/config.js'
 import type { GlobalConfig } from 'src/platform/config/config.js'
 import * as ide from 'src/platform/ide/ide.js'
+import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
 import { resetSettingsCache } from 'src/platform/settings/settingsCache.js'
 import { Config } from 'src/platform/settings/ui/Config.js'
 import { Settings } from 'src/platform/settings/ui/Settings.js'
 import * as status from 'src/platform/settings/ui/Status.js'
+import { clearOAuthTokenCache } from 'src/providers/auth/auth.js'
 import * as fastMode from 'src/providers/fastMode.js'
+import { claudeLogin } from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
+import { createMemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 import { lastFrame, mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { Tab, Tabs } from 'src/terminal/design-system/Tabs.js'
@@ -98,6 +103,7 @@ const ENV_KEYS = [
   'CLAUDIN_NERD_FONT',
   'CLAUDIN_NO_FLICKER',
   'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS',
+  'CLAUDE_CODE_OAUTH_TOKEN',
   'CLAUDE_CODE_USE_COWORK_PLUGINS',
 ] as const
 
@@ -139,6 +145,8 @@ export type ConfigScreenEnv = {
   globalConfig: () => GlobalConfig
   /** Seed the fake global config before mounting. */
   seedGlobalConfig: (patch: Partial<GlobalConfig>) => void
+  /** Sign in to a claude.ai account per profile, the first one in use. Its e-mail is `<id>@example.test`. */
+  signInToClaudeAi: (...profiles: Array<{ id: string; name: string }>) => void
   /** How many writes replaced the global config object. */
   globalConfigWrites: () => number
   /** Pin the environment-dependent gates before mounting. */
@@ -214,6 +222,8 @@ export function useConfigScreenEnv(): ConfigScreenEnv {
     writes = 0
     gates = { ...DEFAULT_GATES }
     clears = []
+    _setSecureStorageForTesting(createMemorySecureStorage())
+    clearOAuthTokenCache()
 
     track(spyOn(configModule, 'getGlobalConfig').mockImplementation(() => store))
     track(
@@ -270,6 +280,8 @@ export function useConfigScreenEnv(): ConfigScreenEnv {
 
   afterEach(() => {
     for (const spy of spies.splice(0)) spy.mockRestore()
+    _setSecureStorageForTesting(null)
+    clearOAuthTokenCache()
     invalidateActiveProviderCache()
     configModule.resetGlobalConfigForTests()
     configModule.resetProjectConfigForTests()
@@ -289,6 +301,23 @@ export function useConfigScreenEnv(): ConfigScreenEnv {
     globalConfig: () => store,
     seedGlobalConfig: patch => {
       store = { ...store, ...patch }
+    },
+    signInToClaudeAi: (...profiles) => {
+      _setSecureStorageForTesting(
+        createMemorySecureStorage({
+          accounts: Object.fromEntries(profiles.map(({ id }) => [id, { kind: 'claudeAiOauth', credentials: claudeLogin(id) }])),
+        }),
+      )
+      store = {
+        ...store,
+        providerProfiles: profiles.map(profile => ({
+          ...profile,
+          provider: 'anthropic',
+          baseUrl: 'https://api.anthropic.com',
+          model: '',
+        })),
+        activeProviderProfileId: profiles[0]?.id,
+      }
     },
     globalConfigWrites: () => writes,
     setGates: patch => {

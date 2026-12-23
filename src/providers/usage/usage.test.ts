@@ -12,6 +12,7 @@ import axios from 'axios'
 import * as auth from 'src/providers/auth/auth.js'
 import type { OAuthTokens } from 'src/providers/oauth/types.js'
 import { getOauthConfig, OAUTH_BETA_HEADER } from 'src/shared/constants/oauth.js'
+import { HOME, installAnthropicAccounts, WORK } from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
 import { fetchUtilization } from 'src/providers/usage/usage.js'
 
 // fetchUtilization reads the stored claude.ai login itself, whichever provider
@@ -33,10 +34,9 @@ let axiosData: unknown = {}
 
 const spies: Array<{ mockRestore: () => void }> = []
 
-beforeAll(() => {
-  savedMacro = macroHost.MACRO
-  macroHost.MACRO = { VERSION: '9.9.9-test' }
-  spies.push(
+/** First in `spies`, so a test can take just these out. */
+function spyOnAuth(): void {
+  spies.unshift(
     spyOn(auth, 'isClaudeAISubscriber').mockImplementation(() => subscriber),
     spyOn(auth, 'hasProfileScope').mockImplementation(() => profileScope),
     spyOn(auth, 'getClaudeAIOAuthTokens').mockImplementation(
@@ -49,6 +49,14 @@ beforeAll(() => {
       tokens = refreshTo
       return true
     }),
+  )
+}
+
+beforeAll(() => {
+  savedMacro = macroHost.MACRO
+  macroHost.MACRO = { VERSION: '9.9.9-test' }
+  spyOnAuth()
+  spies.push(
     spyOn(axios, 'get').mockImplementation((async (url: string, config: unknown) => {
       axiosCalls.push({ url, config })
       return { data: axiosData }
@@ -161,6 +169,20 @@ describe('fetchUtilization', () => {
     expect(config.headers['User-Agent']).toBe('claude-code/9.9.9-test')
     expect(config.headers.Authorization).toBe('Bearer oauth-access')
     expect(config.headers['anthropic-beta']).toBe(OAUTH_BETA_HEADER)
+  })
+
+  test('a named profile is asked about with its own login, active or not', async () => {
+    const accounts = installAnthropicAccounts(WORK)
+    for (const spy of spies.splice(0, 4)) spy.mockRestore()
+    try {
+      await fetchUtilization(HOME)
+      await fetchUtilization(WORK)
+    } finally {
+      accounts.restore()
+      spyOnAuth()
+    }
+    const sent = axiosCalls.map(({ config }) => (config as { headers: Record<string, string> }).headers.Authorization)
+    expect(sent).toEqual(['Bearer token:home', 'Bearer token:work'])
   })
 
   test('a token with no expiry is used as-is', async () => {

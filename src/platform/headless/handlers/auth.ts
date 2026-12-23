@@ -9,13 +9,14 @@ import {
   fetchAndStoreUserRoles,
   refreshOAuthToken,
   shouldUseClaudeAIAuth,
-  storeOAuthAccountInfo,
 } from 'src/providers/oauth/client.js'
+import { clearAnthropicLogin, saveAnthropicLogin } from 'src/providers/oauth/anthropicCredentials.js'
+import { anthropicSignInProfile, findAnthropicSignInProfile } from 'src/providers/oauth/anthropicSignIn.js'
 import { getOauthProfileFromOauthToken } from 'src/providers/oauth/getOauthProfile.js'
 import { OAuthService } from 'src/providers/oauth/index.js'
-import type { OAuthTokens } from 'src/providers/oauth/types.js'
+import type { OAuthProfileResponse, OAuthTokens } from 'src/providers/oauth/types.js'
 import {
-  clearOAuthTokenCache,
+  consoleKeyOwner,
   getAnthropicApiKeyWithSource,
   getAuthTokenSource,
   getClaudeAIOAuthTokens,
@@ -23,11 +24,10 @@ import {
   getSubscriptionType,
   isUsing3PServices,
   removeApiKey,
-  saveOAuthTokensIfNeeded,
-  validateForceLoginOrg,
+  validateNewLoginOrg,
 } from 'src/providers/auth/auth.js'
 import { clearBetasCaches } from 'src/providers/transport/betas.js'
-import { saveGlobalConfig } from 'src/platform/config/config.js'
+import { type AccountInfo, saveGlobalConfig } from 'src/platform/config/config.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { errorMessage } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
@@ -93,41 +93,11 @@ export async function clearAuthRelatedCaches(): Promise<void> {
   emitAuthChanged()
 }
 
-/**
- * Forget the stored Anthropic account before another one is saved. Unlike
- * performLogout, it leaves the rest of secure storage alone: the other
- * providers' logins, the MCP logins and the plugin secrets share that item.
- */
-async function clearAnthropicAccount(): Promise<void> {
-  await removeApiKey()
-
-  const secureStorage = getSecureStorage()
-  const stored = secureStorage.read()
-  // A failed read comes back empty; writing that back would erase the rest.
-  if (stored?.claudeAiOauth) {
-    const { claudeAiOauth: _replaced, ...others } = stored
-    secureStorage.update(others)
-  }
-
-  await clearAuthRelatedCaches()
-  saveGlobalConfig(current => ({ ...current, oauthAccount: undefined }))
-}
-
-/**
- * Shared post-token-acquisition logic. Saves tokens, fetches profile/roles,
- * and sets up the local auth state.
- */
-export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
-  // Clear old state before saving new credentials
-  await clearAnthropicAccount()
-
-  // Reuse pre-fetched profile if available, otherwise fetch fresh
-  const profile =
-    tokens.profile ?? (await getOauthProfileFromOauthToken(tokens.accessToken))
-  const account = profile?.account
-  const organization = profile?.organization
+/** Whose sign-in it is, as the profile endpoint says, else as the token exchange did. */
+function accountOf(profile: OAuthProfileResponse | undefined, tokens: OAuthTokens): AccountInfo | undefined {
+  const { account, organization } = profile ?? {}
   if (account) {
-    storeOAuthAccountInfo({
+    return {
       accountUuid: account.uuid,
       emailAddress: account.email ?? account.email_address ?? '',
       organizationUuid: organization?.uuid,
@@ -136,41 +106,112 @@ export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
       billingType: organization?.billing_type ?? undefined,
       subscriptionCreatedAt: organization?.subscription_created_at ?? undefined,
       accountCreatedAt: account.created_at,
-    })
-  } else if (tokens.tokenAccount) {
-    // Fallback to token exchange account data when profile endpoint fails
-    storeOAuthAccountInfo({
+    }
+  }
+  return (
+    tokens.tokenAccount && {
       accountUuid: tokens.tokenAccount.uuid,
       emailAddress: tokens.tokenAccount.emailAddress,
       organizationUuid: tokens.tokenAccount.organizationUuid,
-    })
+    }
+  )
+}
+
+/** One write replaces the profile's old login, so when it fails that one is still there. */
+async function saveClaudeAiSignIn(
+  tokens: OAuthTokens,
+  profileId: string,
+  account: AccountInfo | undefined,
+): Promise<void> {
+  // Asked before the login is there: who runs on the key can depend on it.
+  const keyOwner = consoleKeyOwner()
+  const { accessToken, refreshToken, expiresAt, scopes, subscriptionType, rateLimitTier } = tokens
+  const saved = saveAnthropicLogin({
+    profileId,
+    accessToken,
+    refreshToken,
+    expiresAt,
+    scopes,
+    subscriptionType,
+    rateLimitTier,
+    account,
+  })
+  if (!saved.success) {
+    throw new Error(`The login could not be saved: ${saved.warning ?? 'secure storage update failed'}`)
+  }
+  if (keyOwner === undefined || keyOwner === profileId) await removeApiKey()
+}
+
+/** The key comes first: when it cannot be created, the profile keeps what it had. */
+async function saveConsoleSignIn(
+  tokens: OAuthTokens,
+  profileId: string,
+  account: AccountInfo | undefined,
+): Promise<void> {
+  const apiKey = await createAndStoreApiKey(tokens.accessToken, profileId)
+  if (!apiKey) {
+    throw new Error(
+      'Unable to create API key. The server accepted the request but did not return a key.',
+    )
+  }
+  clearAnthropicLogin(profileId)
+  // It stores a key and no login: its account goes in the global config.
+  saveGlobalConfig(current => ({ ...current, oauthAccount: account }))
+}
+
+/**
+ * Shared post-token-acquisition logic. Saves tokens, fetches profile/roles,
+ * and sets up the local auth state. The rest of secure storage stays as it is:
+ * the other accounts, the MCP logins and the plugin secrets share that item.
+ *
+ * `profileId` is the /provider profile the sign-in is for, by default the
+ * Anthropic account in use. Returns the profile signed in to. When it throws,
+ * that profile still has the login it had: left without one it would run on
+ * another account's.
+ */
+export async function installOAuthTokens(
+  tokens: OAuthTokens,
+  { profileId = anthropicSignInProfile().id }: { profileId?: string } = {},
+): Promise<string> {
+  const isClaudeAi = shouldUseClaudeAIAuth(tokens.scopes)
+  const keyOwner = isClaudeAi ? undefined : consoleKeyOwner()
+  if (keyOwner !== undefined && keyOwner !== profileId) {
+    throw new Error(
+      'Another provider profile is signed in to the Anthropic Console, and only one can be. Sign in again to that one, or add this account with an API key.',
+    )
   }
 
-  const storageResult = saveOAuthTokensIfNeeded(tokens)
-  clearOAuthTokenCache()
-
+  // Reuse pre-fetched profile if available, otherwise fetch fresh
+  const profile =
+    tokens.profile ?? (await getOauthProfileFromOauthToken(tokens.accessToken))
+  const account = accountOf(profile, tokens)
+  await (isClaudeAi ? saveClaudeAiSignIn : saveConsoleSignIn)(tokens, profileId, account)
 
   // Roles and first-token-date may fail for limited-scope tokens (e.g.
   // inference-only from setup-token). They're not required for core auth.
-  await fetchAndStoreUserRoles(tokens.accessToken).catch(err =>
+  await fetchAndStoreUserRoles(tokens.accessToken, isClaudeAi ? profileId : undefined).catch(err =>
     logForDebugging(String(err), { level: 'error' }),
   )
-
-  if (shouldUseClaudeAIAuth(tokens.scopes)) {
+  if (isClaudeAi) {
     await fetchAndStoreClaudeCodeFirstTokenDate().catch(err =>
       logForDebugging(String(err), { level: 'error' }),
     )
-  } else {
-    // API key creation is critical for Console users — let it throw.
-    const apiKey = await createAndStoreApiKey(tokens.accessToken)
-    if (!apiKey) {
-      throw new Error(
-        'Unable to create API key. The server accepted the request but did not return a key.',
-      )
-    }
   }
 
   await clearAuthRelatedCaches()
+  return profileId
+}
+
+/** installOAuthTokens for the logins a person makes: one of an organization this machine does not allow is not saved. */
+export async function installAllowedOAuthTokens(
+  tokens: OAuthTokens,
+  options?: { profileId?: string },
+): Promise<string> {
+  if (shouldUseClaudeAIAuth(tokens.scopes)) {
+    const orgResult = await validateNewLoginOrg(tokens.accessToken)
+    if (!orgResult.valid) throw new Error(orgResult.message)
+  }
+  return installOAuthTokens(tokens, options)
 }
 
 export async function authLogin({
@@ -216,15 +257,10 @@ export async function authLogin({
     const scopes = envScopes.split(/\s+/).filter(Boolean)
 
     try {
-
+      // Refused before the exchange, which can spend the refresh token.
+      findAnthropicSignInProfile()
       const tokens = await refreshOAuthToken(envRefreshToken, { scopes })
-      await installOAuthTokens(tokens)
-
-      const orgResult = await validateForceLoginOrg()
-      if (!orgResult.valid) {
-        process.stderr.write(orgResult.message + '\n')
-        process.exit(1)
-      }
+      await installAllowedOAuthTokens(tokens)
 
       // Mark onboarding complete — interactive paths handle this via
       // the Onboarding component, but the env var path skips it.
@@ -250,7 +286,8 @@ export async function authLogin({
   const oauthService = new OAuthService()
 
   try {
-
+    // Refused before the browser opens, not after the person signed in.
+    findAnthropicSignInProfile()
     const result = await oauthService.startOAuthFlow(
       async url => {
         process.stdout.write('Opening browser to sign in…\n')
@@ -264,14 +301,7 @@ export async function authLogin({
       },
     )
 
-    await installOAuthTokens(result)
-
-    const orgResult = await validateForceLoginOrg()
-    if (!orgResult.valid) {
-      process.stderr.write(orgResult.message + '\n')
-      process.exit(1)
-    }
-
+    await installAllowedOAuthTokens(result)
 
     process.stdout.write('Login successful.\n')
     process.exit(0)

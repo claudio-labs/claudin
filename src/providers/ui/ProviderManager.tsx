@@ -19,6 +19,9 @@ import {
   loginProfilesOf,
   readAccountEmails,
 } from 'src/providers/oauth/loginProfiles.js'
+import { anthropicSignInEmail, findSameAnthropicAccount } from 'src/providers/oauth/anthropicSignIn.js'
+import type { OAuthTokens } from 'src/providers/oauth/types.js'
+import { installAllowedOAuthTokens } from 'src/platform/headless/handlers/auth.js'
 import { isBareMode } from 'src/shared/envUtils.js'
 import { getPrimaryModel } from 'src/providers/presets/providerModels.js'
 import { getDefaultMainLoopModel } from 'src/providers/model/model.js'
@@ -140,6 +143,7 @@ const LOGIN_SCREENS: Readonly<Record<AccountKind, { screen: Screen; back: Screen
   zaiCodingPlan: { screen: 'zai-oauth', back: 'zai-auth-choice' },
   antigravity: { screen: 'antigravity-oauth', back: 'google-auth-choice' },
   githubModels: { screen: 'github-onboard', back: 'select-preset' },
+  claudeAiOauth: { screen: 'anthropic-oauth', back: 'anthropic-auth-choice' },
 }
 
 /** The sign-in under way: into an existing profile, or a new one with this name. */
@@ -921,6 +925,45 @@ export function ProviderManager({ mode, onDone, switchTo }: Props): React.ReactN
     return saved
   }
 
+  /**
+   * An Anthropic sign-in is saved with what the account's endpoints answer, so
+   * it is awaited, and undone when it fails.
+   */
+  async function saveAnthropicSignIn(tokens: OAuthTokens): Promise<ProviderProfile> {
+    const existing = getProviderProfiles().find(({ id }) => id === loginTarget?.profileId)
+    const saved = saveLogin('claudeAiOauth', {
+      title: 'Anthropic sign-in',
+      model: existing?.model,
+      extras: existing?.extras,
+      persist: () => {},
+    })
+    if (!saved) throw new Error('The Anthropic profile could not be saved.')
+    try {
+      await installAllowedOAuthTokens(tokens, { profileId: saved.id })
+    } catch (error) {
+      // Left without its login, a new profile would run on the other account's.
+      if (!existing) {
+        deleteProviderProfile(saved.id)
+        clearProfileLogin(saved.id)
+      }
+      refreshProfiles()
+      throw error
+    }
+    // Now, not on Enter: Esc on the success message leaves the account there too.
+    refreshProfiles()
+    return saved
+  }
+
+  function anthropicSignInMessage(saved: ProviderProfile): string {
+    const email = anthropicSignInEmail(saved.id)
+    const same = findSameAnthropicAccount(saved.id)
+    return `${loginMessage(`Anthropic OAuth configured${email ? ` as ${email}` : ''}`, saved)}${
+      same
+        ? `. This is the same account as "${same.name}": to add another one, switch accounts on claude.ai in the browser first`
+        : ''
+    }`
+  }
+
   function loginMessage(prefix: string, saved: ProviderProfile): string {
     return mode === 'first-run'
       ? `${prefix}. Claudin switched to it for this session.`
@@ -1646,19 +1689,13 @@ export function ProviderManager({ mode, onDone, switchTo }: Props): React.ReactN
       )
       break
     case 'anthropic-auth-choice':
-      content = <AnthropicAuthChoiceScreen setScreen={setScreen} />
+      content = <AnthropicAuthChoiceScreen setScreen={openScreen} />
       break
     case 'anthropic-oauth':
       content = (
         <AnthropicOAuthScreen
-          mode={mode}
-          onDone={onDone}
-          activeProfileId={activeProfileId}
-          setErrorMessage={setErrorMessage}
-          setScreen={setScreen}
-          setStatusMessage={setStatusMessage}
-          refreshProfiles={refreshProfiles}
-          returnToMenu={returnToMenu}
+          install={saveAnthropicSignIn}
+          onSignedIn={saved => finishLogin(saved, anthropicSignInMessage(saved))}
         />
       )
       break

@@ -49,6 +49,7 @@ const SECTIONS = [
   'Updates & account',
 ]
 
+const NO_LOGIN = 'disabled (no claude.ai login, /provider signs in)'
 /** Default rows, in display order, with the value each shows at mount. */
 const DEFAULT_ROWS: Array<[label: string, value: string]> = [
   ['Model', 'Default (recommended)'],
@@ -84,10 +85,11 @@ const DEFAULT_ROWS: Array<[label: string, value: string]> = [
   ['Always copy full response (skip /copy)', 'false'],
   ['Notifications', 'Auto'],
   ['Auto-connect to IDE (external terminal)', 'false'],
-  ['claude.ai connectors', 'true'],
+  ['claude.ai connectors', NO_LOGIN],
   ['Thinking history redaction', 'true'],
   ['Narration history redaction', 'true'],
   ['Auto-update channel', 'latest'],
+  ['Anthropic account', NO_LOGIN],
 ]
 
 function expectInOrder(haystack: string, needles: string[]): void {
@@ -209,7 +211,7 @@ describe('moving through the list', () => {
     try {
       await ui.press(KEY.down)
       for (let i = 0; i < DEFAULT_ROWS.length + 2; i++) await ui.press(KEY.down)
-      expect(selectedLabel(ui.frame())).toBe('Auto-update channel')
+      expect(selectedLabel(ui.frame())).toBe('Anthropic account')
     } finally {
       await ui.cleanup()
     }
@@ -231,14 +233,14 @@ describe('moving through the list', () => {
   test('a short pane shows a window and counts the settings above and below it', async () => {
     const ui = await mountConfig({ contentHeight: 16 })
     try {
-      expect(ui.frame()).toContain('↓ 32 more below')
+      expect(ui.frame()).toContain('↓ 33 more below')
       expect(ui.frame()).not.toContain('more above')
       await ui.press(KEY.down)
       for (let i = 0; i < 7; i++) await ui.press(KEY.down)
       const frame = ui.frame()
       expect(selectedLabel(frame)).toBe('Messages from other sessions')
       expect(frame).toContain('↑ 4 more above')
-      expect(frame).toContain('↓ 29 more below')
+      expect(frame).toContain('↓ 30 more below')
       expect(frame).not.toContain('Thinking mode')
       // Back up past the window's top edge: it follows the cursor.
       for (let i = 0; i < 6; i++) await ui.press(KEY.up)
@@ -396,6 +398,7 @@ describe('search', () => {
 
 describe('changing a setting', () => {
   test('space flips each global-config boolean and the row shows the new value', async () => {
+    env.signInToClaudeAi({ id: 'work', name: 'Anthropic' })
     const ui = await mountConfig()
     const flips: Array<[query: string, label: string, key: string, before: boolean]> = [
       ['auto-compact', 'Auto-compact', 'autoCompactEnabled', true],
@@ -785,6 +788,7 @@ describe('Enter saves and closes', () => {
 
   test('the summary lists every change: tracked ones first, then each changed config key', async () => {
     env.writeUserSettings(JSON.stringify({}))
+    env.signInToClaudeAi({ id: 'work', name: 'Anthropic' })
     const ui = await mountConfig()
     const presses: Array<[query: string, times: number]> = [
       ['verbose', 1],

@@ -614,4 +614,25 @@ describe('an MCP tool', () => {
     const absent = { mcp: { clients: [other] } }
     expect(update(absent as never)).toBe(absent)
   })
+
+  test("an auth failure of another claude.ai account's connector leaves the one of that name alone", async () => {
+    const tool = makeTool('mcp__my_server__echo', {
+      isMcp: true,
+      async call() {
+        throw new McpAuthError('my server', 'token expired', 'work')
+      },
+    })
+    const updaters: ((prev: never) => unknown)[] = []
+    await run('mcp__my_server__echo', { mode: 'x' }, {
+      tools: [tool],
+      mcpClients: [connected],
+      setAppState: f => updaters.push(f),
+    })
+    const stateOf = (profileId: string) => ({
+      mcp: { clients: [{ ...connected, config: { type: 'claudeai-proxy', url: 'u', id: 'i', profileId } }] },
+    })
+    const home = stateOf('home')
+    expect(updaters[0]!(home as never)).toBe(home)
+    expect(updaters[0]!(stateOf('work') as never)).toMatchObject({ mcp: { clients: [{ type: 'needs-auth' }] } })
+  })
 })

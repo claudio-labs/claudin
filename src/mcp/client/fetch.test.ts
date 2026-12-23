@@ -11,6 +11,8 @@ import {
 } from 'src/mcp/client/fetch.js'
 import { clearOAuthTokenCache } from 'src/providers/auth/auth.js'
 import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
+import { HOME, installAnthropicAccounts, WORK } from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
+import { clearAnthropicLogin } from 'src/providers/oauth/anthropicCredentials.js'
 
 type Seen = { url: string; init?: RequestInit }
 
@@ -60,6 +62,31 @@ function recordingFetch(respond: (seen: Seen) => Response | Promise<Response> = 
   }
   return { seen, fetchLike }
 }
+
+describe('a claude.ai connector', () => {
+  test('goes out as the account that listed it, whichever is in use, and never as another', async () => {
+    const accounts = installAnthropicAccounts(WORK)
+    try {
+      const { seen, fetchLike } = recordingFetch()
+      const send = createClaudeAiProxyFetch(fetchLike, WORK)
+
+      await send('https://proxy.test/a')
+      accounts.switchTo(HOME)
+      await send('https://proxy.test/b')
+      expect(seen.map(({ init }) => new Headers(init?.headers).get('authorization'))).toEqual([
+        'Bearer token:work',
+        'Bearer token:work',
+      ])
+
+      // HOME is now the only login left, and the connector is not its.
+      clearAnthropicLogin(WORK)
+      await expect(send('https://proxy.test/c')).rejects.toThrow('No claude.ai OAuth token')
+      expect(seen).toHaveLength(2)
+    } finally {
+      accounts.restore()
+    }
+  })
+})
 
 describe('requestTimeoutMs', () => {
   const toolsCall = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 't' } })

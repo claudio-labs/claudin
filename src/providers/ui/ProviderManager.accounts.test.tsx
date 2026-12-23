@@ -1,8 +1,15 @@
 // ProviderManager — several accounts of one provider: adding one next to
 // another, its nickname, renaming, and switching between them by name.
-import { describe, expect, test } from 'bun:test'
+import axios from 'axios'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { saveCurrentProjectConfig, getCurrentProjectConfig } from 'src/platform/config/config/projectConfig.js'
+import { claudeLogin } from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
+import { OAuthService } from 'src/providers/oauth/index.js'
+import type { OAuthTokens } from 'src/providers/oauth/types.js'
 import { DEFAULT_XAI_BASE_URL } from 'src/providers/presets/providerConfig.js'
 import {
   flatten,
@@ -152,6 +159,160 @@ test('signing in again to one account leaves the other login as it was', async (
   } finally {
     await m.dispose()
   }
+})
+
+describe('Anthropic', () => {
+  const anthropic = (id: string, name: string) =>
+    profile(id, { name, provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: '', apiKey: undefined })
+  const first = { ...anthropic('claude-first', 'Anthropic'), extras: { customHeaders: { 'X-Team': 'a' } } }
+
+  const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
+  let configDir: string
+  let signedIn: OAuthTokens
+  let startFlow: ReturnType<typeof spyOn<OAuthService, 'startOAuthFlow'>>
+  const spies: Array<{ mockRestore: () => void }> = []
+
+  function signInAs(name: string, scopes = ['user:inference', 'user:profile']): void {
+    const { account, ...tokens } = claudeLogin(name)
+    signedIn = {
+      ...tokens,
+      scopes,
+      profile: { account: { uuid: account!.accountUuid, email: account!.emailAddress } },
+    }
+  }
+
+  beforeEach(() => {
+    // A sign-in clears account caches kept in the config dir.
+    configDir = mkdtempSync(join(tmpdir(), 'claudin-pm-anthropic-'))
+    process.env.CLAUDIN_CONFIG_DIR = configDir
+    startFlow = spyOn(OAuthService.prototype, 'startOAuthFlow').mockImplementation(async () => signedIn)
+    spies.push(
+      startFlow,
+      spyOn(axios, 'get').mockRejectedValue(new Error('offline')),
+    )
+    seedProfiles([keep, first], { activeId: first.id })
+    harness.storage.data = { accounts: { [first.id]: { kind: 'claudeAiOauth', credentials: claudeLogin('first') } } }
+  })
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore()
+    if (savedConfigDir === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+    else process.env.CLAUDIN_CONFIG_DIR = savedConfigDir
+    rmSync(configDir, { recursive: true, force: true })
+  })
+
+  async function openSignIn(m: MountedProviderManager): Promise<void> {
+    await openPresetList(m)
+    await selectRow(m, 'Anthropic')
+    await waitForText(m, 'Anthropic — choose authentication')
+    await selectRow(m, 'Sign in with web (OAuth)')
+    await waitForText(m, 'Anthropic — which account?')
+  }
+
+  async function addAccount(m: MountedProviderManager, nickname: string): Promise<void> {
+    await openSignIn(m)
+    await selectRow(m, 'Add another account')
+    await waitForText(m, 'Anthropic — new account')
+    await replaceInput(m, nickname)
+    await submitStep(m, has('Anthropic — new account'), has('Select login method'))
+    await selectRow(m, 'Claude account with subscription')
+  }
+
+  test('a second account gets its own profile and login, and the screen says who signed in', async () => {
+    signInAs('home')
+    const m = await mountProviderManager()
+    try {
+      await addAccount(m, 'home')
+      await waitForText(m, 'Logged in as home@example.test', 'Press Enter to continue')
+      await submitStep(m, has('Press Enter to continue'), has('Anthropic OAuth configured as home@example.test: Anthropic · home'))
+
+      const created = storedProfiles()[2]!
+      expect(created).toMatchObject({ name: 'Anthropic · home', provider: 'anthropic' })
+      expect(harness.storage.data?.accounts?.[first.id]?.credentials.accessToken).toBe('token:first')
+      expect(harness.storage.data?.accounts?.[created.id]?.credentials.accessToken).toBe('token:home')
+      expect(globalActiveId()).toBe(first.id)
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('adding the account the browser already had open says it is the same one', async () => {
+    signInAs('first')
+    const m = await mountProviderManager()
+    try {
+      await addAccount(m, 'home')
+      await waitForText(m, 'Press Enter to continue')
+      await submitStep(m, has('Press Enter to continue'), has('This is the same account as "Anthropic"'))
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('a sign-in that fails leaves no profile behind, and the first account as it was', async () => {
+    signInAs('home')
+    harness.storage.failUpdates = 'the vault is locked'
+    const m = await mountProviderManager()
+    try {
+      await addAccount(m, 'home')
+      await waitForText(m, 'The login could not be saved: the vault is locked')
+      expect(storedProfiles().map(({ id }) => id)).toEqual(['keep', first.id])
+      expect(harness.storage.data?.accounts?.[first.id]?.credentials.accessToken).toBe('token:first')
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('leaving with Esc while the browser finishes adds nothing', async () => {
+    signInAs('home')
+    let finish = (_tokens: OAuthTokens): void => {}
+    startFlow.mockImplementation(() => new Promise(resolve => (finish = resolve)))
+    const m = await mountProviderManager()
+    try {
+      await addAccount(m, 'home')
+      await waitForCondition(() => startFlow.mock.calls.length > 0, { label: 'the browser sign-in' })
+      await pressEscUntil(m, has('Choose provider preset'))
+      finish(signedIn)
+      await Bun.sleep(50)
+      expect(storedProfiles().map(({ id }) => id)).toEqual(['keep', first.id])
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('leaving with Esc on the success message still lists the account that was added', async () => {
+    signInAs('home')
+    const m = await mountProviderManager()
+    try {
+      await addAccount(m, 'home')
+      await waitForText(m, 'Press Enter to continue')
+      await pressEscUntil(m, has('Choose provider preset'))
+      await selectRow(m, 'Anthropic')
+      await waitForText(m, 'Anthropic — choose authentication')
+      await selectRow(m, 'Sign in with web (OAuth)')
+      await waitForText(m, 'Sign in again to Anthropic · home', 'Now home@example.test')
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('signing in again replaces the login and keeps the rest of the profile', async () => {
+    signInAs('other')
+    const m = await mountProviderManager()
+    try {
+      await openSignIn(m)
+      expect(flatten(m.frame())).toContain('Now first@example.test')
+      await signInAgain(m, 'Anthropic')
+      await waitForText(m, 'Select login method')
+      await selectRow(m, 'Claude account with subscription')
+      await waitForText(m, 'Logged in as other@example.test')
+      await submitStep(m, has('Press Enter to continue'), has('Anthropic OAuth configured as other@example.test: Anthropic'))
+
+      expect(storedProfiles()).toEqual([keep, first])
+      expect(harness.storage.data?.accounts?.[first.id]?.credentials.accessToken).toBe('token:other')
+    } finally {
+      await m.dispose()
+    }
+  })
 })
 
 test('renaming changes the name and nothing else of the profile', async () => {

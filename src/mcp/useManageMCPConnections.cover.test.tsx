@@ -22,6 +22,7 @@ import {
   failed,
   fakeCommand,
   fakeResource,
+  fakeSdkClient,
   fakeTool,
   httpConfig,
   installMcpFakes,
@@ -33,6 +34,13 @@ import {
   type Harness,
 } from 'src/mcp/__testutils__/mcpConnectionsHarness.js'
 import { isSessionDisconnected, markSessionDisconnected } from 'src/mcp/sessionDisconnects.js'
+import {
+  type AnthropicAccounts,
+  HOME,
+  installAnthropicAccounts,
+  OTHER,
+  WORK,
+} from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
 import type { ConnectedMCPServer, ScopedMcpServerConfig } from 'src/mcp/types.js'
 import type { PluginError } from 'src/shared/types/plugin.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
@@ -217,6 +225,120 @@ describe('initial load', () => {
       'Failed to get claude.ai MCP resources: proxy down',
     ])
     expect(clientTypes(ui.state())['claude.ai Drive']).toBe('pending')
+  })
+})
+
+describe('switching to another Anthropic account', () => {
+  let accounts: AnthropicAccounts
+  beforeEach(() => {
+    accounts = installAnthropicAccounts(WORK)
+  })
+  afterEach(async () => {
+    await ui?.cleanup()
+    ui = undefined
+    accounts.restore()
+  })
+
+  const connector = (id: string, profileId: string) =>
+    ({ type: 'claudeai-proxy', url: `https://${id}.test/mcp`, id, scope: 'claudeai', profileId }) as ScopedMcpServerConfig
+
+  const idOf = (s: AppState, name: string) => (client(s, name)?.config as { id?: string } | undefined)?.id
+
+  test("the old account's connectors leave with their tools, and the new one's come in", async () => {
+    const { fakes, spies } = installed
+    const calls: string[] = []
+    fakes.servers = { mine: stdioConfig('mine') }
+    fakes.claudeai = { 'claude.ai Slack': connector('work-slack', WORK), 'claude.ai Jira': connector('work-jira', WORK) }
+    fakes.connect = (name, config) => {
+      const id = 'id' in config ? config.id : name
+      calls.push(`connect ${id}`)
+      return connected(name, config, { tools: [fakeTool(name.replace('claude.ai ', 'claude_ai_'), id)] })
+    }
+    spies.clearServerCache.mockImplementation(async (name, config) => {
+      await Bun.sleep(5)
+      calls.push(`cleared ${'id' in config ? config.id : name}`)
+    })
+    ui = await mountConnections(undefined)
+    await ui.until(s => s.mcp.tools.length === 3, 'the work connectors')
+    const old = client(ui.state(), 'claude.ai Slack') as { client: { onclose?: unknown } }
+
+    fakes.claudeai = { 'claude.ai Slack': connector('home-slack', HOME) }
+    accounts.switchTo(HOME)
+    await ui.until(s => s.mcp.tools.some(t => t.name === 'mcp__claude_ai_Slack__home-slack'), 'the home connector')
+
+    expect(clientTypes(ui.state())).toEqual({ mine: 'connected', 'claude.ai Slack': 'connected' })
+    expect(ui.state().mcp.tools.map(t => t.name).sort()).toEqual(['mcp__claude_ai_Slack__home-slack', 'mcp__mine__mine'])
+    expect(old.client.onclose).toBeUndefined()
+    // The tool lists are cached by name: the old Slack is gone before the new one connects.
+    expect(calls.indexOf('cleared work-slack')).toBeGreaterThan(-1)
+    expect(calls.indexOf('cleared work-slack')).toBeLessThan(calls.indexOf('connect home-slack'))
+  })
+
+  test('they leave even when the new list cannot be fetched', async () => {
+    const { fakes } = installed
+    fakes.claudeai = { 'claude.ai Slack': connector('work-slack', WORK) }
+    ui = await mountConnections(undefined)
+    await ui.until(s => clientTypes(s)['claude.ai Slack'] === 'connected', 'the work connector')
+
+    fakes.claudeai = {}
+    accounts.switchTo(HOME)
+    await ui.until(s => s.mcp.clients.length === 0, 'no connector left')
+  })
+
+  test("a connect of the old account that answers late does not take the new one's place", async () => {
+    const { fakes, spies } = installed
+    const slow = deferred<ConnectionResult>()
+    fakes.claudeai = { 'claude.ai Slack': connector('work-slack', WORK) }
+    fakes.connect = (name, config) => ('id' in config && config.id === 'work-slack' ? slow.promise : connected(name, config))
+    ui = await mountConnections(undefined)
+    await ui.until(s => clientTypes(s)['claude.ai Slack'] === 'pending', 'the work connector pending')
+
+    fakes.claudeai = { 'claude.ai Slack': connector('home-slack', HOME) }
+    accounts.switchTo(HOME)
+    await ui.until(s => idOf(s, 'claude.ai Slack') === 'home-slack' && clientTypes(s)['claude.ai Slack'] === 'connected', 'the home one')
+
+    slow.resolve(connected('claude.ai Slack', connector('work-slack', WORK)))
+    await settle()
+    expect(idOf(ui.state(), 'claude.ai Slack')).toBe('home-slack')
+    expect(spies.clearServerCache).toHaveBeenCalledWith('claude.ai Slack', connector('work-slack', WORK))
+  })
+
+  test('one of the old account that was reconnecting stops trying', async () => {
+    const { fakes } = installed
+    fakes.claudeai = { 'claude.ai Slack': connector('work-slack', WORK) }
+    const sdk = fakeSdkClient()
+    fakes.connect = (name, config) =>
+      'id' in config && config.id === 'work-slack' ? connected(name, config, { sdk }) : connected(name, config)
+    ui = await mountConnections(undefined)
+    await ui.until(s => clientTypes(s)['claude.ai Slack'] === 'connected', 'the work connector')
+    const attempt = deferred<void>()
+    installed.spies.reconnectMcpServerImpl.mockImplementation((async (name: string, config: ScopedMcpServerConfig) => {
+      fakes.reconnectCalls.push([name, config])
+      await attempt.promise
+      return failed(name, config)
+    }) as never)
+    sdk.onclose!()
+    await ui.until(() => fakes.reconnectCalls.length === 1, 'the first attempt')
+
+    fakes.claudeai = { 'claude.ai Slack': connector('home-slack', HOME) }
+    accounts.switchTo(HOME)
+    await ui.until(s => idOf(s, 'claude.ai Slack') === 'home-slack' && clientTypes(s)['claude.ai Slack'] === 'connected', 'the home one')
+    attempt.resolve()
+    await settle()
+
+    expect(fakes.reconnectCalls).toHaveLength(1)
+    expect(idOf(ui.state(), 'claude.ai Slack')).toBe('home-slack')
+  })
+
+  test('leaving Anthropic keeps them', async () => {
+    const { fakes } = installed
+    fakes.claudeai = { 'claude.ai Slack': connector('work-slack', WORK) }
+    ui = await mountConnections(undefined)
+    await ui.until(s => clientTypes(s)['claude.ai Slack'] === 'connected', 'the work connector')
+
+    accounts.switchTo(OTHER)
+    await settle()
+    expect(clientTypes(ui.state())).toEqual({ 'claude.ai Slack': 'connected' })
   })
 })
 

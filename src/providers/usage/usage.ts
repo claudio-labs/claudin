@@ -33,7 +33,7 @@ export type Utilization = {
 }
 
 /**
- * The claude.ai login's usage windows, whichever provider is active: /usage
+ * The usage windows of a profile's claude.ai login, whichever is active: /usage
  * shows an Anthropic profile's limits while Codex answers, too. So this reads
  * the stored login itself rather than asking isClaudeAISubscriber(), which is
  * false whenever the active transport is not Anthropic's. `{}` with no
@@ -41,15 +41,15 @@ export type Utilization = {
  * is expired and could not be refreshed — a login not in use is not kept
  * fresh by the request path.
  */
-export async function fetchUtilization(): Promise<Utilization | null> {
-  let tokens = getClaudeAIOAuthTokens()
-  if (!tokens || !shouldUseClaudeAIAuth(tokens.scopes) || !hasProfileScope()) {
+export async function fetchUtilization(profileId?: string): Promise<Utilization | null> {
+  let tokens = getClaudeAIOAuthTokens(profileId)
+  if (!tokens || !shouldUseClaudeAIAuth(tokens.scopes) || !hasProfileScope(profileId)) {
     return {}
   }
 
   if (isOAuthTokenExpired(tokens.expiresAt)) {
-    await checkAndRefreshOAuthTokenIfNeeded()
-    tokens = getClaudeAIOAuthTokens()
+    await checkAndRefreshOAuthTokenIfNeeded({ profileId })
+    tokens = getClaudeAIOAuthTokens(profileId)
     // Skip the call with an expired token rather than earn a 401.
     if (!tokens || isOAuthTokenExpired(tokens.expiresAt)) return null
   }

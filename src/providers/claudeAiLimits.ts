@@ -9,6 +9,7 @@ import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js
 import { logError } from 'src/shared/log.js'
 import { getSmallFastModel } from 'src/providers/model/model.js'
 import { getAPIProvider } from 'src/providers/model/providers.js'
+import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import { isEssentialTrafficOnly } from 'src/platform/config/privacyLevel.js'
 import { getAPIMetadata } from 'src/providers/shims/claude.js'
 import { getAnthropicClient } from 'src/providers/transport/client.js'
@@ -125,12 +126,14 @@ export type ClaudeAILimits = {
   surpassedThreshold?: number
 }
 
-// Exported for testing only
-export let currentLimits: ClaudeAILimits = {
+const NO_LIMITS: ClaudeAILimits = {
   status: 'allowed',
   unifiedRateLimitFallbackAvailable: false,
   isUsingOverage: false,
 }
+
+// Exported for testing only
+export let currentLimits: ClaudeAILimits = NO_LIMITS
 
 /**
  * Raw per-window utilization from response headers, tracked on every API
@@ -178,6 +181,12 @@ export function emitStatusChange(limits: ClaudeAILimits) {
     (limits.resetsAt ? limits.resetsAt - Date.now() / 1000 : 0) / (60 * 60),
   )
 
+}
+
+/** Forget what the last responses said: they were about another account. */
+export function resetClaudeLimits(): void {
+  rawUtilization = {}
+  if (!isEqual(currentLimits, NO_LIMITS)) emitStatusChange(NO_LIMITS)
 }
 
 async function makeTestQuery() {
@@ -438,9 +447,17 @@ function cacheExtraUsageDisabledReason(headers: globalThis.Headers): void {
   }
 }
 
+/** A response that went out as one profile and ended after a switch says nothing about the one in use. */
+function isOfAnotherProfile(profileId: string | undefined): boolean {
+  return profileId !== undefined && profileId !== tryGetActiveProvider()?.profileId
+}
+
+/** `profileId` is the profile the request went out as. */
 export function extractQuotaStatusFromHeaders(
   headers: globalThis.Headers,
+  profileId?: string,
 ): void {
+  if (isOfAnotherProfile(profileId)) return
   // Check if we need to process rate limits
   const isSubscriber = isClaudeAISubscriber()
 
@@ -448,12 +465,7 @@ export function extractQuotaStatusFromHeaders(
     // If we have any rate limit state, clear it
     rawUtilization = {}
     if (currentLimits.status !== 'allowed' || currentLimits.resetsAt) {
-      const defaultLimits: ClaudeAILimits = {
-        status: 'allowed',
-        unifiedRateLimitFallbackAvailable: false,
-        isUsingOverage: false,
-      }
-      emitStatusChange(defaultLimits)
+      emitStatusChange(NO_LIMITS)
     }
     return
   }
@@ -469,8 +481,9 @@ export function extractQuotaStatusFromHeaders(
   }
 }
 
-export function extractQuotaStatusFromError(error: APIError): void {
+export function extractQuotaStatusFromError(error: APIError, profileId?: string): void {
   if (
+    isOfAnotherProfile(profileId) ||
     !isClaudeAISubscriber() ||
     error.status !== 429
   ) {

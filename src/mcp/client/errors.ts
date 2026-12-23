@@ -16,10 +16,13 @@ import { TelemetrySafeError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from 'src
  */
 export class McpAuthError extends Error {
   serverName: string
-  constructor(serverName: string, message: string) {
+  /** The account of a claude.ai connector: another one can have a server of the same name. */
+  profileId?: string
+  constructor(serverName: string, message: string, profileId?: string) {
     super(message)
     this.name = 'McpAuthError'
     this.serverName = serverName
+    this.profileId = profileId
   }
 }
 

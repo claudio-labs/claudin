@@ -150,7 +150,7 @@ function handleRemoteAuthFailure(
     name,
     `Authentication required for ${label[transportType]} server`,
   )
-  setMcpAuthCacheEntry(name)
+  setMcpAuthCacheEntry(name, serverRef)
   return { name, type: 'needs-auth', config: serverRef }
 }
 

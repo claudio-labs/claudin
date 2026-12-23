@@ -33,7 +33,7 @@ import { extractAgentMcpServers } from 'src/mcp/ui/agentMcpServers.js'
 import { getProjectMcpServerStatus } from 'src/mcp/projectServerApproval.js'
 import { describeMcpConfigFilePath, ensureConfigScope, ensureTransport, getScopeLabel, parseHeaders } from 'src/mcp/configScope.js'
 import { getLoggingSafeMcpBaseUrl, isMcpTool } from 'src/mcp/mcpStringUtils.js'
-import { excludeStalePluginClients, hashMcpConfig } from 'src/mcp/serverUpdate.js'
+import { excludeStalePluginClients, hashMcpConfig, isConnectorOfAnotherAccount } from 'src/mcp/serverUpdate.js'
 import { commandBelongsToServer, excludeCommandsByServer, excludeResourcesByServer, excludeToolsByServer, filterMcpPromptsByServer, filterToolsByServer } from 'src/mcp/serverLookup.js'
 import {
   getAllowedSettingSources,
@@ -231,6 +231,22 @@ describe('hashMcpConfig', () => {
     const base = hashMcpConfig({ command: 'node', args: ['a', 'b'], scope: 'user' })
     expect(hashMcpConfig({ command: 'node', args: ['b', 'a'], scope: 'user' })).not.toBe(base)
     expect(hashMcpConfig({ command: 'deno', args: ['a', 'b'], scope: 'user' })).not.toBe(base)
+  })
+})
+
+describe('isConnectorOfAnotherAccount', () => {
+  const connector = (profileId?: string) =>
+    ({ type: 'claudeai-proxy', url: 'u', id: 'i', scope: 'claudeai', profileId }) as ScopedMcpServerConfig
+
+  test('only a connector listed by an account other than the one in use', () => {
+    expect(isConnectorOfAnotherAccount(connector('work'), 'home')).toBe(true)
+    expect(isConnectorOfAnotherAccount(connector('work'), 'work')).toBe(false)
+  })
+
+  test('not with another provider active, with a token from the environment, or for any other server', () => {
+    expect(isConnectorOfAnotherAccount(connector('work'), undefined)).toBe(false)
+    expect(isConnectorOfAnotherAccount(connector(), 'home')).toBe(false)
+    expect(isConnectorOfAnotherAccount({ type: 'http', url: 'u', scope: 'user' }, 'home')).toBe(false)
   })
 })
 

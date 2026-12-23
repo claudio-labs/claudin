@@ -225,6 +225,13 @@ export async function migrateLegacyClaudeDir(
     report.tokens,
     warnings,
   )
+  // The copied login is in the format from before /provider accounts, which
+  // only a start moves; this session needs it now. A directory other than the
+  // config dir is not where this process reads its logins.
+  if (report.tokens > 0 && newDir === getClaudinConfigHomeDir()) {
+    const { migrateAccounts } = await import('src/providers/oauth/accountMigration.js')
+    await migrateAccounts()
+  }
 
   if (errors.length === 0) {
     const at = new Date().toISOString()

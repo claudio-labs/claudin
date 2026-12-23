@@ -15,6 +15,7 @@ paths:
 3. This one needs both the bundled binary and `/bin/bash` 3.2 as the shell. The rg/find/grep wrapper functions test `$BASHPID`, which bash 3.2 lacks (it arrived in 4.0), so `exec` replaces the shell mid-command (`ShellSnapshot.ts`, `createArgv0ShellFunction`). zsh, the macOS default, is unaffected.
 4. Extended key reporting is off unless `CLAUDIN_ENABLE_EXTENDED_KEYS=1` (`supportsExtendedKeys`). So every `ctrl+shift+…` and `cmd+…` binding is inert on Linux and macOS alike, including QUICK_SEARCH's global search and quick open (shipped, `build.ts`). Copy-on-select still copies.
 5. In fullscreen, PgUp/PgDn are fn+↑/↓ on a Mac laptop. Terminal.app keeps them for its own scrollback unless Shift is held. The wheel works.
+6. Added 2026-12-23, seen on a Mac: `loginCommand.e2e.test.ts` ("control: on a terminal it keeps waiting…") always fails there. It runs `script -qfec`, which is util-linux syntax; BSD `script` exits 1 with `illegal option -- f`.
 
 **Where:** the file named in each item.
 

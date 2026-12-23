@@ -8,7 +8,8 @@
  * - src/ path aliases
  */
 
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { pruneChunkGenerations } from './chunkGc'
 import { noTelemetryPlugin } from './no-telemetry-plugin'
@@ -808,13 +809,25 @@ if (!result.success) {
   // `node cli.mjs <name> --help` for each and save to `dist/help-<name>.txt`.
   // The entrypoint serves the matching snapshot whenever the user runs
   // `claudin <cmd> --help` (`args.length === 2`).
+  //
+  // Each capture is a real start, which moves the stored logins to the format
+  // of this build. On the developer's own config dir that signed the released
+  // Claudin out at every build (2026-12-23); the config dir names the Keychain
+  // item too, so an empty one keeps the build off both.
+  const captureConfigDir = mkdtempSync(join(tmpdir(), 'claudin-help-'))
+  const captureEnv = {
+    ...process.env,
+    NO_COLOR: '1',
+    CLAUDIN_HELP_CAPTURE: '1',
+    CLAUDIN_CONFIG_DIR: captureConfigDir,
+  }
   try {
     const { spawnSync } = await import('child_process')
     const cliPath = join(distDir, 'cli.mjs')
     const res = spawnSync('node', [cliPath, '--help'], {
       encoding: 'utf-8',
       timeout: 30_000,
-      env: { ...process.env, NO_COLOR: '1', CLAUDIN_HELP_CAPTURE: '1' },
+      env: captureEnv,
     })
     if (res.status === 0 && res.stdout.length > 100) {
       writeFileSync(join(distDir, 'help.txt'), res.stdout)
@@ -852,7 +865,7 @@ if (!result.success) {
         const sub = spawnSync('node', [cliPath, name, '--help'], {
           encoding: 'utf-8',
           timeout: 30_000,
-          env: { ...process.env, NO_COLOR: '1', CLAUDIN_HELP_CAPTURE: '1' },
+          env: captureEnv,
         })
         if (sub.status === 0 && sub.stdout.length > 50) {
           writeFileSync(join(distDir, `help-${name}.txt`), sub.stdout)
@@ -867,6 +880,8 @@ if (!result.success) {
     }
   } catch (e) {
     console.warn('  ⚠ --help capture errored; fast-path will fall through to full load')
+  } finally {
+    rmSync(captureConfigDir, { recursive: true, force: true })
   }
 }
 

@@ -81,9 +81,8 @@ export async function handleClaudeAuthenticate(
       },
     )
     .then(async tokens => {
-      // installOAuthTokens: clearAnthropicAccount (clear stale state) →
-      // store profile → saveOAuthTokensIfNeeded → clearOAuthTokenCache
-      // → clearAuthRelatedCaches. After this resolves, the memoized
+      // installOAuthTokens: save the login with its account →
+      // clearAuthRelatedCaches. After this resolves, the memoized
       // getClaudeAIOAuthTokens in this process is invalidated; the
       // next API call re-reads keychain/file and works. No respawn.
       await installOAuthTokens(tokens)

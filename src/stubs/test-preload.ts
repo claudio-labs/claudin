@@ -1,4 +1,17 @@
 import { mock } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// The config dir also names the Keychain item the logins are in, so on the
+// developer's own a suite that reaches the storage, or starts the CLI, changes
+// their real logins: bootSnapshot.test.ts signed the released Claudin out
+// (2026-12-23). The workers of test:parallel come with one of their own.
+if (!process.env.CLAUDIN_CONFIG_DIR) {
+  const configDir = mkdtempSync(join(tmpdir(), 'claudin-test-config-'))
+  process.env.CLAUDIN_CONFIG_DIR = configDir
+  process.on('exit', () => rmSync(configDir, { recursive: true, force: true }))
+}
 
 // Suites stub fetch to see what a Codex-backend request sends; with the Codex
 // WebSocket on (its runtime default) that request would open a real socket to

@@ -2,7 +2,7 @@
 import { feature } from 'bun:bundle';
 import type * as React from 'react';
 import { Text } from 'src/terminal/ink.js';
-import { type AutoUpdaterDisabledReason, type GlobalConfig, type OutputStyle, getCurrentProjectConfig, getGlobalConfig, getRemoteControlAtStartup, saveGlobalConfig } from 'src/platform/config/config.js';
+import { type AutoUpdaterDisabledReason, type GlobalConfig, type OutputStyle, type ProviderProfile, getCurrentProjectConfig, getGlobalConfig, getRemoteControlAtStartup, saveGlobalConfig } from 'src/platform/config/config.js';
 import { normalizeApiKeyForConfig } from 'src/providers/auth/authPortable.js';
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js';
 import { permissionModeFromString, toExternalPermissionMode, isExternalPermissionMode, EXTERNAL_PERMISSION_MODES, PERMISSION_MODES, type ExternalPermissionMode, type PermissionMode } from 'src/permissions/PermissionMode.js';
@@ -21,7 +21,9 @@ import { FRAME_RATE_OPTIONS, type FrameRateSetting, getEffectiveFrameRate, isFra
 import { hasNerdFontGlyphs, isNerdFontForcedByEnv, NERD_FONT_ICONS_OPTIONS, type NerdFontIconsSetting } from 'src/terminal/terminalFont.js';
 import type { AppState } from 'src/terminal/state/AppStateStore.js';
 import type { ThemeSetting } from 'src/terminal/theme/theme.js';
+import type { ConfigAccount } from 'src/platform/settings/ui/configAccount.js';
 import { teammateModelDisplayString } from 'src/platform/settings/ui/configLabels.js';
+const NO_CLAUDE_AI_LOGIN = 'no claude.ai login, /provider signs in';
 type SettingBase = {
   id: string;
   label: string;
@@ -45,6 +47,8 @@ type Setting = (SettingBase & {
   value: string;
   onChange(value: string): void;
   type: 'managedEnum';
+  /** Shown dim after the value, in parentheses. */
+  note?: string;
 });
 type SettingsItemsDeps = {
   globalConfig: GlobalConfig;
@@ -70,6 +74,9 @@ type SettingsItemsDeps = {
   onChangeMainModelConfig: (value: string | null) => void;
   isConnectedToIde: boolean;
   shouldShowExternalIncludesToggle: boolean;
+  anthropicAccount: ConfigAccount;
+  /** The profile of `anthropicAccount`, with the name it has now. */
+  accountProfile: ProviderProfile | undefined;
 };
 export function buildSettingsItems({
   globalConfig,
@@ -92,7 +99,9 @@ export function buildSettingsItems({
   mainLoopModel,
   onChangeMainModelConfig,
   isConnectedToIde,
-  shouldShowExternalIncludesToggle
+  shouldShowExternalIncludesToggle,
+  anthropicAccount,
+  accountProfile
 }: SettingsItemsDeps): Setting[] {
   function onChangeVerbose(value_0: boolean): void {
     // Update the global config to persist the setting
@@ -820,7 +829,9 @@ export function buildSettingsItems({
         autoInstallIdeExtension
       });
     }
-  }] : []), {
+  }] : []),
+  // Without a claude.ai login there are no connectors to turn on or off.
+  anthropicAccount.signedIn ? {
     id: 'claudeAiConnectorsEnabled',
     label: 'claude.ai connectors',
     searchText: 'claude.ai connectors mcp servers gmail drive calendar',
@@ -836,6 +847,30 @@ export function buildSettingsItems({
         claudeAiConnectorsEnabled
       });
     }
+  } : {
+    id: 'claudeAiConnectorsEnabled',
+    label: 'claude.ai connectors',
+    searchText: 'claude.ai connectors mcp servers gmail drive calendar',
+    value: 'disabled',
+    note: NO_CLAUDE_AI_LOGIN,
+    type: 'managedEnum' as const,
+    onChange() {}
+  }, {
+    id: 'anthropicAccount',
+    label: 'Anthropic account',
+    searchText: 'anthropic account nickname alias claude.ai login',
+    ...(!anthropicAccount.signedIn ? {
+      value: 'disabled',
+      note: NO_CLAUDE_AI_LOGIN
+    } : accountProfile ? {
+      value: accountProfile.name,
+      note: anthropicAccount.email
+    } : {
+      value: 'none',
+      note: 'this project uses no claude.ai login'
+    }),
+    type: 'managedEnum' as const,
+    onChange() {} // handled by the AccountNickname submenu
   },
   // Teammate mode (only shown when agent swarms are enabled)
   ...(isAgentSwarmsEnabled() ? (() => {

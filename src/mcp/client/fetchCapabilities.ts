@@ -74,6 +74,36 @@ import { recordListFetch } from 'src/mcp/client/listTtl.js'
 const MCP_FETCH_CACHE_SIZE = 20
 
 /**
+ * Memoize a list by server name, for as long as the connection it was read
+ * from: another SDK client lists again. The close and reconnect paths in
+ * connection.ts clear these too, but a name alone does not say whose list it
+ * is: two claude.ai accounts can each have a "Slack", and the tools of the old
+ * account's, still being listed at a switch, were handed to the new one's.
+ */
+function memoizeListByConnection<Client extends MCPServerConnection, Result>(
+  list: (client: Client) => Promise<Result>,
+  onFailure: (error: unknown) => Result,
+) {
+  const memoized = memoizeWithLRUExceptFailures(
+    list,
+    onFailure,
+    (client: Client) => client.name,
+    MCP_FETCH_CACHE_SIZE,
+  )
+  const listedBy = new Map<string, unknown>()
+  const listOnce = (client: Client): Promise<Result> => {
+    const sdkClient = client.type === 'connected' ? client.client : undefined
+    if (listedBy.get(client.name) !== sdkClient) {
+      memoized.cache.delete(client.name)
+      listedBy.set(client.name, sdkClient)
+    }
+    return memoized(client)
+  }
+  listOnce.cache = memoized.cache
+  return listOnce
+}
+
+/**
  * Encode MCP tool input for the auto-mode security classifier.
  * Exported so the auto-mode eval scripts can mirror production encoding
  * for `mcp__*` tool stubs without duplicating this logic.
@@ -91,7 +121,7 @@ export function mcpToolInputToAutoClassifierInput(
 // server (runAgent.ts) or a headless reconcile reads this memo without the
 // reconnect or list_changed that would clear it, and kept an empty server for
 // the rest of the session.
-export const fetchToolsForClient = memoizeWithLRUExceptFailures(
+export const fetchToolsForClient = memoizeListByConnection(
   async (client: MCPServerConnection): Promise<Tool[]> => {
     if (client.type !== 'connected') return []
 
@@ -360,11 +390,9 @@ export const fetchToolsForClient = memoizeWithLRUExceptFailures(
     }
   },
   (): Tool[] => [],
-  (client: MCPServerConnection) => client.name,
-  MCP_FETCH_CACHE_SIZE,
 )
 
-export const fetchResourcesForClient = memoizeWithLRUExceptFailures(
+export const fetchResourcesForClient = memoizeListByConnection(
   async (client: MCPServerConnection): Promise<ServerResource[]> => {
     if (client.type !== 'connected') return []
 
@@ -392,8 +420,6 @@ export const fetchResourcesForClient = memoizeWithLRUExceptFailures(
     }
   },
   (): ServerResource[] => [],
-  (client: MCPServerConnection) => client.name,
-  MCP_FETCH_CACHE_SIZE,
 )
 
 // Templates are optional and read only by ListMcpResourcesTool, never at
@@ -404,7 +430,7 @@ export const fetchResourcesForClient = memoizeWithLRUExceptFailures(
 // one that never answers from holding the tool for the SDK's 60 s.
 const RESOURCE_TEMPLATES_TIMEOUT_MS = 10_000
 
-export const fetchResourceTemplatesForClient = memoizeWithLRUExceptFailures(
+export const fetchResourceTemplatesForClient = memoizeListByConnection(
   async (client: MCPServerConnection): Promise<ServerResourceTemplate[]> => {
     if (client.type !== 'connected' || !client.capabilities?.resources) return []
 
@@ -424,8 +450,6 @@ export const fetchResourceTemplatesForClient = memoizeWithLRUExceptFailures(
     }
   },
   (): ServerResourceTemplate[] => [],
-  (client: MCPServerConnection) => client.name,
-  MCP_FETCH_CACHE_SIZE,
 )
 
 /**
@@ -449,7 +473,7 @@ function bindPromptArguments(
   return Object.fromEntries(specs.flatMap((spec, i) => (words[i] ? [[spec.name, words[i]]] : [])))
 }
 
-export const fetchCommandsForClient = memoizeWithLRUExceptFailures(
+export const fetchCommandsForClient = memoizeListByConnection(
   async (client: MCPServerConnection): Promise<Command[]> => {
     if (client.type !== 'connected') return []
 
@@ -533,8 +557,6 @@ export const fetchCommandsForClient = memoizeWithLRUExceptFailures(
     }
   },
   (): Command[] => [],
-  (client: MCPServerConnection) => client.name,
-  MCP_FETCH_CACHE_SIZE,
 )
 
 // The event types a server publishes (events.ts), asked by ListMcpResources
@@ -542,16 +564,19 @@ export const fetchCommandsForClient = memoizeWithLRUExceptFailures(
 // no list_changed, so a list lasts until the connection closes or is cleared
 // (connection.ts). A failure is not kept and still rejects: Monitor's refusal
 // and ListMcpResources' log quote it.
-export const fetchEventTypesForClient = memoizeWithLRUExceptFailures(
+export const fetchEventTypesForClient = memoizeListByConnection(
   (client: ConnectedMCPServer): Promise<McpEventType[]> => listEventTypes(client.client),
   (error: unknown): never => {
     throw error
   },
-  (client: ConnectedMCPServer) => client.name,
-  MCP_FETCH_CACHE_SIZE,
 )
 
-const fetchSkillsForConnection = memoizeWithLRUExceptFailures(
+/**
+ * The server's skills (src/mcp/mcpSkills.ts). They join its prompts in
+ * AppState's mcp.commands wherever those are set; the skills extension has no
+ * list_changed of its own, so resources/list_changed re-lists them.
+ */
+export const fetchSkillsForClient = memoizeListByConnection(
   async (client: MCPServerConnection): Promise<Command[]> => {
     if (client.type !== 'connected') return []
     try {
@@ -562,31 +587,7 @@ const fetchSkillsForConnection = memoizeWithLRUExceptFailures(
     }
   },
   (): Command[] => [],
-  (client: MCPServerConnection) => client.name,
-  MCP_FETCH_CACHE_SIZE,
 )
-
-// The SDK client each memoized skills list was read from, by server name.
-const skillsListedBy = new Map<string, unknown>()
-
-/**
- * The server's skills (src/mcp/mcpSkills.ts). They join its prompts in
- * AppState's mcp.commands wherever those are set; the skills extension has no
- * list_changed of its own, so resources/list_changed re-lists them.
- *
- * Memoized by server name like the other fetchers, but a list never outlives
- * the connection it came from: the close and reconnect paths in connection.ts
- * clear the other memos only, so a new SDK client lists again here.
- */
-export function fetchSkillsForClient(client: MCPServerConnection): Promise<Command[]> {
-  const sdkClient = client.type === 'connected' ? client.client : undefined
-  if (skillsListedBy.get(client.name) !== sdkClient) {
-    fetchSkillsForConnection.cache.delete(client.name)
-    skillsListedBy.set(client.name, sdkClient)
-  }
-  return fetchSkillsForConnection(client)
-}
-fetchSkillsForClient.cache = fetchSkillsForConnection.cache
 
 /** The server's slice of AppState's mcp.commands: its prompts, then its skills. */
 export async function fetchServerCommandsForClient(client: MCPServerConnection): Promise<Command[]> {
@@ -771,7 +772,7 @@ export async function getMcpToolsCommandsAndResources(
         (config.type === 'claudeai-proxy' ||
           config.type === 'http' ||
           config.type === 'sse') &&
-        ((await isMcpAuthCached(name)) ||
+        ((await isMcpAuthCached(name, config)) ||
           ((config.type === 'http' || config.type === 'sse') &&
             hasMcpDiscoveryButNoToken(name, config)))
       ) {
