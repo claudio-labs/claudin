@@ -139,6 +139,28 @@ function staticConnection(
 
 // --- tools/list → Tool -----------------------------------------------------
 
+// Two claude.ai accounts can each have a "Slack", and one can still be listing at a switch.
+test('two connections of the same name each get their own lists, even while both are listing', async () => {
+  const lists = (account: string) => ({
+    tools: [mcpTool(`${account}_tool`)],
+    prompts: [{ name: `${account}_prompt` }],
+    resources: [{ uri: `file:///${account}`, name: account }],
+  })
+  const work = staticConnection('cover-two', httpConfig(), lists('work'))
+  const home = staticConnection('cover-two', httpConfig(), lists('home'))
+  const listed = async (client: MCPServerConnection) => [
+    (await fetchToolsForClient(client)).map(t => t.mcpInfo?.toolName),
+    (await fetchCommandsForClient(client)).map(c => c.name),
+    (await fetchResourcesForClient(client)).map(r => r.uri),
+  ]
+  const only = (account: string) => [[`${account}_tool`], [`mcp__cover-two__${account}_prompt`], [`file:///${account}`]]
+
+  expect(await Promise.all([listed(work), listed(home)])).toEqual([only('work'), only('home')])
+  expect(await listed(work)).toEqual(only('work'))
+  // The same connection is not asked twice.
+  expect(await fetchToolsForClient(work)).toBe(await fetchToolsForClient(work))
+})
+
 describe('the Tool objects built from a server tools/list', () => {
   test('names the tool mcp__<server>__<tool> and keeps the raw names in mcpInfo', async () => {
     const [tool] = await toolsOf('cover-names', { tools: [mcpTool('do_thing')] })

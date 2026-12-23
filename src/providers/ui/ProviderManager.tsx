@@ -949,6 +949,8 @@ export function ProviderManager({ mode, onDone, switchTo }: Props): React.ReactN
       refreshProfiles()
       throw error
     }
+    // Now, not on Enter: Esc on the success message leaves the account there too.
+    refreshProfiles()
     return saved
   }
 

@@ -374,6 +374,18 @@ describe('emission and the subscriber gate', () => {
   })
 })
 
+test('a response that went out as another profile says nothing about the one in use', () => {
+  const rejected = unified({ status: 'rejected', '5h-utilization': '0.99', '5h-reset': String(NOW_S + HOUR) })
+
+  extractQuotaStatusFromHeaders(rejected, 'provider_before_the_switch')
+  extractQuotaStatusFromError(apiError(429, rejected), 'provider_before_the_switch')
+  expect(emitted).toEqual([])
+  expect(getRawUtilization()).toEqual({})
+
+  extractQuotaStatusFromHeaders(rejected)
+  expect(currentLimits.status).toBe('rejected')
+})
+
 describe('extractQuotaStatusFromError', () => {
   test('a 429 with headers is forced to rejected', () => {
     extractQuotaStatusFromError(

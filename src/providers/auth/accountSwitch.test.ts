@@ -2,15 +2,17 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import { saveCurrentProjectConfig, saveGlobalConfig } from 'src/platform/config/config.js'
 import { anthropicAccountInUse, watchAnthropicAccount } from 'src/providers/auth/accountSwitch.js'
-import { getAuthVersion } from 'src/providers/auth/authChanged.js'
+import { emitAuthChanged, getAuthVersion } from 'src/providers/auth/authChanged.js'
 import { currentLimits, emitStatusChange, resetClaudeLimits } from 'src/providers/claudeAiLimits.js'
 import {
   type AnthropicAccounts,
+  claudeLogin,
   HOME,
   installAnthropicAccounts,
   OTHER,
   WORK,
 } from 'src/providers/oauth/__testutils__/anthropicAccounts.js'
+import { clearAnthropicLogin, saveAnthropicLogin } from 'src/providers/oauth/anthropicCredentials.js'
 import { setActiveProviderProfileForProject } from 'src/providers/presets/providerProfiles.js'
 
 let accounts: AnthropicAccounts
@@ -72,6 +74,24 @@ describe('watchAnthropicAccount', () => {
   test('starting on another provider, the first Anthropic account is a switch', async () => {
     accounts.switchTo(OTHER)
     watch()
+    accounts.switchTo(WORK)
+    await settle()
+    expect(switches).toEqual([WORK])
+  })
+
+  test('after a sign-in gives the profile in use its own login, going back to the one it borrowed is a switch', async () => {
+    clearAnthropicLogin(HOME)
+    accounts.switchTo(HOME)
+    watch()
+    expect(anthropicAccountInUse()).toBe(WORK)
+    emitStatusChange({ status: 'rejected', unifiedRateLimitFallbackAvailable: false, resetsAt: 4_102_444_800 })
+
+    saveAnthropicLogin({ ...claudeLogin('home'), profileId: HOME })
+    emitAuthChanged()
+    // The limits were the borrowed account's; the sign-in announced the rest itself.
+    expect(currentLimits.resetsAt).toBeUndefined()
+    expect(switches).toEqual([])
+
     accounts.switchTo(WORK)
     await settle()
     expect(switches).toEqual([WORK])

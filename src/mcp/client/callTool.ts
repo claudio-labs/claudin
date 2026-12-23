@@ -424,6 +424,7 @@ export async function callMCPTool({
         throw new McpAuthError(
           name,
           `MCP server "${name}" requires re-authorization (token expired)`,
+          config.type === 'claudeai-proxy' ? config.profileId : undefined,
         )
       }
 

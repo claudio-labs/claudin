@@ -6,6 +6,7 @@
  */
 import type { AccountInfo } from 'src/platform/config/config.js'
 import type { AccountCredentials } from 'src/platform/secureStorage/index.js'
+import { clearKeychainCache } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
 import {
   readAccount,
   readAccountAsync,
@@ -47,6 +48,8 @@ export function updateAnthropicAccount(
   profileId: string,
   update: (account: AccountInfo | undefined) => AccountInfo | undefined,
 ): AccountWriteResult {
+  // A Keychain read is up to 30 s old, and another session may have rotated the token since.
+  clearKeychainCache()
   const login = readAnthropicLogin(profileId)
   if (login?.profileId !== profileId) return { success: false, warning: 'This profile has no claude.ai login.' }
   const account = update(login.account)

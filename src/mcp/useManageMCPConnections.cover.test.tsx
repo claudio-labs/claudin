@@ -22,6 +22,7 @@ import {
   failed,
   fakeCommand,
   fakeResource,
+  fakeSdkClient,
   fakeTool,
   httpConfig,
   installMcpFakes,
@@ -300,6 +301,33 @@ describe('switching to another Anthropic account', () => {
     await settle()
     expect(idOf(ui.state(), 'claude.ai Slack')).toBe('home-slack')
     expect(spies.clearServerCache).toHaveBeenCalledWith('claude.ai Slack', connector('work-slack', WORK))
+  })
+
+  test('one of the old account that was reconnecting stops trying', async () => {
+    const { fakes } = installed
+    fakes.claudeai = { 'claude.ai Slack': connector('work-slack', WORK) }
+    const sdk = fakeSdkClient()
+    fakes.connect = (name, config) =>
+      'id' in config && config.id === 'work-slack' ? connected(name, config, { sdk }) : connected(name, config)
+    ui = await mountConnections(undefined)
+    await ui.until(s => clientTypes(s)['claude.ai Slack'] === 'connected', 'the work connector')
+    const attempt = deferred<void>()
+    installed.spies.reconnectMcpServerImpl.mockImplementation((async (name: string, config: ScopedMcpServerConfig) => {
+      fakes.reconnectCalls.push([name, config])
+      await attempt.promise
+      return failed(name, config)
+    }) as never)
+    sdk.onclose!()
+    await ui.until(() => fakes.reconnectCalls.length === 1, 'the first attempt')
+
+    fakes.claudeai = { 'claude.ai Slack': connector('home-slack', HOME) }
+    accounts.switchTo(HOME)
+    await ui.until(s => idOf(s, 'claude.ai Slack') === 'home-slack' && clientTypes(s)['claude.ai Slack'] === 'connected', 'the home one')
+    attempt.resolve()
+    await settle()
+
+    expect(fakes.reconnectCalls).toHaveLength(1)
+    expect(idOf(ui.state(), 'claude.ai Slack')).toBe('home-slack')
   })
 
   test('leaving Anthropic keeps them', async () => {

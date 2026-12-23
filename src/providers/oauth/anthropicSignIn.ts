@@ -5,20 +5,26 @@ import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import { addProviderProfile } from 'src/providers/presets/providerProfiles.js'
 
 /**
- * The profile an Anthropic sign-in is for when none was chosen (`claudin auth
- * login`, an SDK host): the account this project uses, else the only one there
- * is, else a new one. With several and none in use it refuses, because it would
- * replace the login of an account nobody named.
+ * The account an Anthropic sign-in is for when none was chosen (`claudin auth
+ * login`, an SDK host): the one this project uses, else the only one there is.
+ * Undefined with none. With several and none in use it refuses, because it
+ * would replace the login of an account nobody named.
  */
-export function anthropicSignInProfile(): ProviderProfile {
+export function findAnthropicSignInProfile(): ProviderProfile | undefined {
   const accounts = loginProfilesOf('claudeAiOauth')
   const activeId = tryGetActiveProvider()?.profileId
   const known = accounts.find(({ id }) => id === activeId) ?? (accounts.length === 1 ? accounts[0] : undefined)
-  if (known) return known
-  if (accounts.length > 1) {
+  if (!known && accounts.length > 1) {
     const names = accounts.map(({ name }) => name).join(', ')
     throw new Error(`There are several Anthropic accounts (${names}). Switch to one with /provider, or sign in from there.`)
   }
+  return known
+}
+
+/** The same, or a new profile when there is no account yet. */
+export function anthropicSignInProfile(): ProviderProfile {
+  const known = findAnthropicSignInProfile()
+  if (known) return known
   const created = addProviderProfile(LOGIN_PROFILES.claudeAiOauth.defaults, { makeActive: false })
   if (!created) throw new Error('Could not create an Anthropic profile for the login.')
   return created

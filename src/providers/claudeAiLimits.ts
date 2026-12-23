@@ -9,6 +9,7 @@ import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js
 import { logError } from 'src/shared/log.js'
 import { getSmallFastModel } from 'src/providers/model/model.js'
 import { getAPIProvider } from 'src/providers/model/providers.js'
+import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import { isEssentialTrafficOnly } from 'src/platform/config/privacyLevel.js'
 import { getAPIMetadata } from 'src/providers/shims/claude.js'
 import { getAnthropicClient } from 'src/providers/transport/client.js'
@@ -446,9 +447,17 @@ function cacheExtraUsageDisabledReason(headers: globalThis.Headers): void {
   }
 }
 
+/** A response that went out as one profile and ended after a switch says nothing about the one in use. */
+function isOfAnotherProfile(profileId: string | undefined): boolean {
+  return profileId !== undefined && profileId !== tryGetActiveProvider()?.profileId
+}
+
+/** `profileId` is the profile the request went out as. */
 export function extractQuotaStatusFromHeaders(
   headers: globalThis.Headers,
+  profileId?: string,
 ): void {
+  if (isOfAnotherProfile(profileId)) return
   // Check if we need to process rate limits
   const isSubscriber = isClaudeAISubscriber()
 
@@ -472,8 +481,9 @@ export function extractQuotaStatusFromHeaders(
   }
 }
 
-export function extractQuotaStatusFromError(error: APIError): void {
+export function extractQuotaStatusFromError(error: APIError, profileId?: string): void {
   if (
+    isOfAnotherProfile(profileId) ||
     !isClaudeAISubscriber() ||
     error.status !== 429
   ) {

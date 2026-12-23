@@ -146,14 +146,19 @@ export function useManageMCPConnections(
   // The last Anthropic account in use, whose claude.ai connectors these are.
   const accountRef = useRef<string | undefined>(undefined)
 
-  // For servers just taken out of AppState. Fire-and-forget works in a state
-  // updater: all but the closing runs at once. Three hazards to defuse first:
-  //   1. Pending reconnect timer would fire with the OLD config.
-  //   2. onclose (set in onConnectionAttempt) starts reconnectWithBackoff with
-  //      the OLD config from its closure — it checks isMcpServerDisabled
-  //      but these servers aren't disabled, so it'd race the
-  //      fresh connection and last updateServer wins.
-  //   3. Only a connected server has something to clean up.
+  // onclose (set in onConnectionAttempt) starts reconnectWithBackoff with the
+  // OLD config from its closure — it checks isMcpServerDisabled but these
+  // servers aren't disabled, so it'd race the fresh connection and last
+  // updateServer wins. Only a connected server has something to clean up.
+  const closeConnection = useCallback(async (s: MCPServerConnection): Promise<void> => {
+    if (s.type !== 'connected') return
+    s.client.onclose = undefined
+    await clearServerCache(s.name, s.config).catch(() => {})
+  }, [])
+
+  // For servers just taken out of AppState: a pending reconnect timer would
+  // fire with the OLD config. Fire-and-forget works in a state updater: all but
+  // the closing runs at once.
   const disconnectServers = useCallback(async (clients: MCPServerConnection[]): Promise<void> => {
     await Promise.all(
       clients.map(async s => {
@@ -162,13 +167,10 @@ export function useManageMCPConnections(
           clearTimeout(timer)
           reconnectTimersRef.current.delete(s.name)
         }
-        if (s.type === 'connected') {
-          s.client.onclose = undefined
-          await clearServerCache(s.name, s.config).catch(() => {})
-        }
+        await closeConnection(s)
       }),
     )
-  }, [])
+  }, [closeConnection])
 
   // Batched MCP state updates: queue individual server updates and flush them
   // in a single setAppState call via setTimeout. Using a time-based window
@@ -230,7 +232,8 @@ export function useManageMCPConnections(
       resources?: ServerResource[]
     }) => {
       if (isConnectorOfAnotherAccount(client.config, accountRef.current)) {
-        void disconnectServers([client])
+        // Its reconnect timer, if any, is by now the new account's of that name.
+        void closeConnection(client)
         return
       }
       updateServer({ ...client, tools, commands, resources })
@@ -295,6 +298,10 @@ export function useManageMCPConnections(
                   attempt <= MAX_RECONNECT_ATTEMPTS;
                   attempt++
                 ) {
+                  // The account was switched while we waited: this server left,
+                  // and its name may be the new account's.
+                  if (isConnectorOfAnotherAccount(client.config, accountRef.current)) return
+
                   // Check if server was disabled while we were waiting
                   if (
                     isMcpServerDisabled(client.name) ||
@@ -373,6 +380,8 @@ export function useManageMCPConnections(
                       return
                     }
                   }
+
+                  if (isConnectorOfAnotherAccount(client.config, accountRef.current)) return
 
                   // Schedule next retry with exponential backoff
                   const backoffMs = Math.min(
@@ -492,7 +501,7 @@ export function useManageMCPConnections(
           break
       }
     },
-    [updateServer, disconnectServers],
+    [updateServer, closeConnection],
   )
 
   // Initialize all servers to pending state if they don't exist in appState.

@@ -100,6 +100,7 @@ export function ConsoleOAuthFlow({
   useLayoutEffect(() => {
     installRef.current = install;
   });
+  const leftRef = useRef(false);
   const settings = getInitialSettings() || {};
   const forceLoginMethod = forceLoginMethodProp ?? settings.forceLoginMethod;
   const orgUUID = settings.forceLoginOrgUUID;
@@ -249,6 +250,8 @@ export function ConsoleOAuthFlow({
           token: result.accessToken
         });
       } else {
+        // Left with Esc while the browser finished: nobody is waiting for this account.
+        if (leftRef.current) return;
         const profileId = await installRef.current(result);
         setOAuthStatus({
           state: 'success',
@@ -297,6 +300,7 @@ export function ConsoleOAuthFlow({
   // Cleanup OAuth service when component unmounts
   useEffect(() => {
     return () => {
+      leftRef.current = true;
       oauthService.cleanup();
     };
   }, [oauthService]);

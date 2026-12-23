@@ -169,6 +169,7 @@ describe('Anthropic', () => {
   const savedConfigDir = process.env.CLAUDIN_CONFIG_DIR
   let configDir: string
   let signedIn: OAuthTokens
+  let startFlow: ReturnType<typeof spyOn<OAuthService, 'startOAuthFlow'>>
   const spies: Array<{ mockRestore: () => void }> = []
 
   function signInAs(name: string, scopes = ['user:inference', 'user:profile']): void {
@@ -184,8 +185,9 @@ describe('Anthropic', () => {
     // A sign-in clears account caches kept in the config dir.
     configDir = mkdtempSync(join(tmpdir(), 'claudin-pm-anthropic-'))
     process.env.CLAUDIN_CONFIG_DIR = configDir
+    startFlow = spyOn(OAuthService.prototype, 'startOAuthFlow').mockImplementation(async () => signedIn)
     spies.push(
-      spyOn(OAuthService.prototype, 'startOAuthFlow').mockImplementation(async () => signedIn),
+      startFlow,
       spyOn(axios, 'get').mockRejectedValue(new Error('offline')),
     )
     seedProfiles([keep, first], { activeId: first.id })
@@ -255,6 +257,39 @@ describe('Anthropic', () => {
       await waitForText(m, 'The login could not be saved: the vault is locked')
       expect(storedProfiles().map(({ id }) => id)).toEqual(['keep', first.id])
       expect(harness.storage.data?.accounts?.[first.id]?.credentials.accessToken).toBe('token:first')
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('leaving with Esc while the browser finishes adds nothing', async () => {
+    signInAs('home')
+    let finish = (_tokens: OAuthTokens): void => {}
+    startFlow.mockImplementation(() => new Promise(resolve => (finish = resolve)))
+    const m = await mountProviderManager()
+    try {
+      await addAccount(m, 'home')
+      await waitForCondition(() => startFlow.mock.calls.length > 0, { label: 'the browser sign-in' })
+      await pressEscUntil(m, has('Choose provider preset'))
+      finish(signedIn)
+      await Bun.sleep(50)
+      expect(storedProfiles().map(({ id }) => id)).toEqual(['keep', first.id])
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('leaving with Esc on the success message still lists the account that was added', async () => {
+    signInAs('home')
+    const m = await mountProviderManager()
+    try {
+      await addAccount(m, 'home')
+      await waitForText(m, 'Press Enter to continue')
+      await pressEscUntil(m, has('Choose provider preset'))
+      await selectRow(m, 'Anthropic')
+      await waitForText(m, 'Anthropic — choose authentication')
+      await selectRow(m, 'Sign in with web (OAuth)')
+      await waitForText(m, 'Sign in again to Anthropic · home', 'Now home@example.test')
     } finally {
       await m.dispose()
     }

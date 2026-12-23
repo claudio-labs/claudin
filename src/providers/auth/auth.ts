@@ -12,12 +12,13 @@ import {
   preferThirdPartyAuthentication,
 } from 'src/platform/bootstrap/state.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
-import { getProviderProfiles } from 'src/providers/presets/providerProfiles.js'
+import { getProviderPresetDefaults, getProviderProfiles } from 'src/providers/presets/providerProfiles.js'
 import {
   isOAuthTokenExpired,
   refreshOAuthToken,
   shouldUseClaudeAIAuth,
 } from 'src/providers/oauth/client.js'
+import { accountKindOf } from 'src/providers/oauth/accountStore.js'
 import {
   type AnthropicLogin,
   getAnthropicLoginsVersion,
@@ -1092,7 +1093,8 @@ function isValidApiKey(apiKey: string): boolean {
   return /^[a-zA-Z0-9-_]+$/.test(apiKey)
 }
 
-export async function saveApiKey(apiKey: string): Promise<void> {
+/** Save the Console key, and which profile signed in to get it. */
+export async function saveApiKey(apiKey: string, profileId?: string): Promise<void> {
   if (!isValidApiKey(apiKey)) {
     throw new Error(
       'Invalid API key format. API key must contain only alphanumeric characters, dashes, and underscores.',
@@ -1136,6 +1138,7 @@ export async function saveApiKey(apiKey: string): Promise<void> {
       ...current,
       // Only save to config if keychain save failed or not on darwin
       primaryApiKey: savedToKeychain ? current.primaryApiKey : apiKey,
+      primaryApiKeyProfileId: profileId,
       customApiKeyResponses: {
         ...current.customApiKeyResponses,
         approved: approved.includes(normalizedKey)
@@ -1159,6 +1162,7 @@ export async function removeApiKey(): Promise<void> {
   saveGlobalConfig(current => ({
     ...current,
     primaryApiKey: undefined,
+    primaryApiKeyProfileId: undefined,
   }))
 
   // Clear memo cache
@@ -1180,10 +1184,10 @@ async function maybeRemoveApiKeyFromMacOSKeychain(): Promise<void> {
  */
 export type LoginTokens = OAuthTokens & Partial<Pick<AnthropicLogin, 'profileId' | 'account'>>
 
-/** Save a login under the profile, or under the one the login in use is stored under. */
-export function saveOAuthTokensIfNeeded(
+/** Save what a refresh brought under the profile it was for. */
+function saveOAuthTokensIfNeeded(
   tokens: LoginTokens,
-  profileId: string | undefined = getClaudeAIOAuthTokens()?.profileId,
+  profileId: string | undefined,
 ): {
   success: boolean
   warning?: string
@@ -1226,18 +1230,26 @@ export function saveOAuthTokensIfNeeded(
 }
 
 /**
- * A Console sign-in leaves a key and no login. Its profile runs on that key,
- * never on the only claude.ai login, which is another account's.
+ * The profile that runs on the Console key: there is one key per machine. One
+ * saved before its profile was recorded is the first keyless Anthropic
+ * profile's that has no claude.ai login. Undefined with no key, or when the
+ * profile it was for is gone.
  */
-function runsOnConsoleKey(profileId: string | undefined): boolean {
-  const profile = getProviderProfiles().find(({ id }) => id === profileId)
-  return profile?.provider === 'anthropic' && !profile.apiKey && getApiKeyFromConfigOrMacOSKeychain() !== null
+export function consoleKeyOwner(): string | undefined {
+  if (getApiKeyFromConfigOrMacOSKeychain() === null) return undefined
+  const { baseUrl } = getProviderPresetDefaults('anthropic')
+  const keyless = getProviderProfiles().filter(
+    profile => profile.provider === 'anthropic' && profile.baseUrl === baseUrl && !profile.apiKey,
+  )
+  const recorded = getGlobalConfig().primaryApiKeyProfileId
+  return keyless.find(({ id }) => (recorded ? id === recorded : accountKindOf(id) === undefined))?.id
 }
 
 function loginFor(profileId: string | undefined, login: AnthropicLogin | undefined): LoginTokens | null {
   if (!login) return null
   const wanted = profileId ?? tryGetActiveProvider()?.profileId
-  return login.profileId !== wanted && runsOnConsoleKey(wanted) ? null : login
+  // The Console profile has no login, and must not borrow another account's.
+  return login.profileId !== wanted && wanted !== undefined && consoleKeyOwner() === wanted ? null : login
 }
 
 /** The claude.ai login of a profile, the active one when none is named. Cached per profile until a write. */
@@ -1734,7 +1746,7 @@ export type OrgValidationResult =
  * Fails closed: if `forceLoginOrgUUID` is set and we cannot determine the
  * token's org (network error, missing profile data), validation fails.
  */
-export async function validateForceLoginOrg(profileId?: string): Promise<OrgValidationResult> {
+export async function validateForceLoginOrg(): Promise<OrgValidationResult> {
   // `claude ssh` remote: real auth lives on the local machine and is injected
   // by the proxy. The placeholder token can't be validated against the profile
   // endpoint. The local side already ran this check before establishing the session.
@@ -1742,8 +1754,7 @@ export async function validateForceLoginOrg(profileId?: string): Promise<OrgVali
     return { valid: true }
   }
 
-  // A named login was just signed in to: it is checked whatever is active.
-  if (profileId === undefined && !isAnthropicAuthEnabled()) {
+  if (!isAnthropicAuthEnabled()) {
     return { valid: true }
   }
 
@@ -1755,12 +1766,23 @@ export async function validateForceLoginOrg(profileId?: string): Promise<OrgVali
 
   // Ensure the access token is fresh before hitting the profile endpoint.
   // No-op for env-var tokens (refreshToken is null).
-  await checkAndRefreshOAuthTokenIfNeeded({ profileId })
+  await checkAndRefreshOAuthTokenIfNeeded()
 
-  const tokens = getClaudeAIOAuthTokens(profileId)
+  const tokens = getClaudeAIOAuthTokens()
   if (!tokens) {
     return { valid: true }
   }
+  return validateTokenOrg(tokens.accessToken, requiredOrgUuid)
+}
+
+/** The same check for a sign-in that is not saved yet, so that a refused one never is. */
+export async function validateNewLoginOrg(accessToken: string): Promise<OrgValidationResult> {
+  const requiredOrgUuid = getSettingsForSource('policySettings')?.forceLoginOrgUUID
+  if (process.env.ANTHROPIC_UNIX_SOCKET || !requiredOrgUuid) return { valid: true }
+  return validateTokenOrg(accessToken, requiredOrgUuid)
+}
+
+async function validateTokenOrg(accessToken: string, requiredOrgUuid: string): Promise<OrgValidationResult> {
 
   // Always fetch the authoritative org UUID from the profile endpoint.
   // Even keychain-sourced tokens verify server-side: the cached org UUID
@@ -1770,7 +1792,7 @@ export async function validateForceLoginOrg(profileId?: string): Promise<OrgVali
     source === 'CLAUDE_CODE_OAUTH_TOKEN' ||
     source === 'CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR'
 
-  const profile = await getOauthProfileFromOauthToken(tokens.accessToken)
+  const profile = await getOauthProfileFromOauthToken(accessToken)
   if (!profile?.organization) {
     // Fail closed — we can't verify the org
     return {

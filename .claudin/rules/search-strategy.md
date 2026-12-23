@@ -60,8 +60,8 @@ src/
 │   │                              codexShim.ts (ChatGPT OAuth), claude/ (native renderer → cache.md;
 │   │                              streaming.ts keeps queryModel over streamParams, streamUsage, lspDefer)
 │   ├── transport/ (55)          ← client.ts (SDK builder), withRetry.ts, errors.ts, proxy, h2Fallback
-│   ├── oauth/ (55)              ← per-provider OAuth + credential stores (codex, kimi, xai, gemini …)
-│   ├── model/ (63)              ← model.ts (getMainLoopModel, getSmallFastModel),
+│   ├── oauth/ (62)              ← per-provider OAuth + credential stores (codex, kimi, xai, gemini …)
+│   ├── model/ (70)              ← model.ts (getMainLoopModel, getSmallFastModel),
 │   │                              providers.ts (getAPIProvider), modelOptions, catalogs.
 │   │                              getPrimaryModel is presets/providerModels.ts and
 │   │                              getContextWindowForModel is agent/context/context.ts

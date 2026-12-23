@@ -283,6 +283,8 @@ export type GlobalConfig = {
     approved?: string[]
     rejected?: string[]
   }
+  /** The /provider profile the Console key belongs to, wherever the key is kept. */
+  primaryApiKeyProfileId?: string
   primaryApiKey?: string // Primary API key for the user when no environment variable is set, set via oauth (TODO: rename)
   hasAcknowledgedCostThreshold?: boolean
   hasSeenUndercoverAutoNotice?: boolean // internal-only: whether the one-time auto-undercover explainer has been shown

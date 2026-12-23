@@ -256,7 +256,7 @@ export async function refreshOAuthToken(
  * Change what is known about an account: the one of the login stored under the
  * profile, or the global config's for a sign-in that stores no login.
  */
-export function updateAccountInfo(
+function updateAccountInfo(
   profileId: string | undefined,
   update: (account: AccountInfo | undefined) => AccountInfo | undefined,
 ): void {
@@ -299,6 +299,7 @@ export async function fetchAndStoreUserRoles(
 
 export async function createAndStoreApiKey(
   accessToken: string,
+  profileId: string,
 ): Promise<string | null> {
   try {
     const response = await axios.post(getOauthConfig().API_KEY_URL, null, {
@@ -307,7 +308,7 @@ export async function createAndStoreApiKey(
 
     const apiKey = response.data?.raw_key
     if (apiKey) {
-      await saveApiKey(apiKey)
+      await saveApiKey(apiKey, profileId)
       return apiKey
     }
     return null
@@ -503,7 +504,7 @@ const PROFILE_FIELDS = [
   'subscriptionCreatedAt',
 ] as const satisfies ReadonlyArray<keyof AccountInfo>
 
-export function storeOAuthAccountInfo(
+function storeOAuthAccountInfo(
   profileId: string | undefined,
   { displayName, ...info }: Pick<AccountInfo, (typeof PROFILE_FIELDS)[number]>,
 ): void {

@@ -177,6 +177,7 @@ import {
   getPromptCachingEnabled,
 } from "src/providers/shims/claude/paramBuilders.js";
 import { getAPIMetadata } from "src/providers/shims/claude/metadata.js";
+import { tryGetActiveProvider } from "src/providers/presets/activeProvider.js";
 import {
   getPreviousMessageIdFromMessages,
   getPreviousRequestIdFromMessages,
@@ -253,6 +254,9 @@ export async function* queryModel(
   // Also naturally handles rollback/undo since removed messages won't be in the array.
   const previousRequestId = getPreviousRequestIdFromMessages(messages);
   const previousMessageId = getPreviousMessageIdFromMessages(messages);
+
+  // Whose limits the response reports: a /provider switch can land before it ends.
+  const requestProfileId = tryGetActiveProvider()?.profileId;
 
   const resolvedModel =
     getAPIProvider() === "bedrock" &&
@@ -1305,7 +1309,7 @@ export async function* queryModel(
       // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
       const resp = streamResponse as unknown as Response | undefined;
       if (resp) {
-        extractQuotaStatusFromHeaders(resp.headers);
+        extractQuotaStatusFromHeaders(resp.headers, requestProfileId);
         // Store headers for gateway detection
         responseHeaders = resp.headers;
       }
@@ -1559,7 +1563,7 @@ export async function* queryModel(
         }
 
         if (isSdkApiError(error)) {
-          extractQuotaStatusFromError(error);
+          extractQuotaStatusFromError(error, requestProfileId);
         }
 
         const requestId =
@@ -1613,7 +1617,7 @@ export async function* queryModel(
 
       // Extract quota status from error headers if it's a rate limit error
       if (isSdkApiError(error)) {
-        extractQuotaStatusFromError(error);
+        extractQuotaStatusFromError(error, requestProfileId);
       }
 
       // Extract requestId from stream, error header, or error body

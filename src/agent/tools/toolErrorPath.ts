@@ -12,6 +12,7 @@ import { createUserMessage } from 'src/agent/messages/messages.js'
 import { formatError } from 'src/agent/tools/toolErrors.js'
 import { getPersistenceThreshold, pageErrorText } from 'src/agent/tools/toolResultStorage.js'
 import { McpAuthError, McpToolCallError_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from 'src/mcp/client.js'
+import { isConnectorOfAnotherAccount } from 'src/mcp/serverUpdate.js'
 import type { getLoggingSafeMcpBaseUrl } from 'src/mcp/mcpStringUtils.js'
 import { runPostToolUseFailureHooks, runPostToolUseFailureHooksForUnits } from 'src/agent/tools/toolHooks.js'
 import { withRepeatedFailureHint } from 'src/agent/tools/toolHints.js'
@@ -81,6 +82,9 @@ export async function handleToolCallError(
       const existingClient = prevState.mcp.clients[existingClientIndex]
       // Only update if client was connected (don't overwrite other states)
       if (!existingClient || existingClient.type !== 'connected') {
+        return prevState
+      }
+      if (isConnectorOfAnotherAccount(existingClient.config, error.profileId)) {
         return prevState
       }
       const updatedClients = [...prevState.mcp.clients]
