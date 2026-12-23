@@ -1,17 +1,6 @@
 // Unit coverage for the pure lookup/diagnostic helpers behind ProviderManager.
-//
-// Written against ProviderManager.tsx as it stands, BEFORE the extraction
-// commit moves these out, so the suite is a real before/after rather than a
-// self-consistency check on the moved copy.
-//
-// The load-bearing assertions here are the NEAR-MISSES. Each `find*OAuthProfile`
-// matches a profile by id OR by a provider+baseUrl+keyless signature, and the
-// failure mode that matters is a widened predicate silently adopting somebody
-// else's profile — a re-login would then overwrite an unrelated API-key profile
-// instead of appending. A test that only checks the happy path cannot see that.
 
 import { describe, expect, test } from 'bun:test'
-import type { ProviderProfile } from 'src/platform/config/config.js'
 import type {
   AtomicChatReadiness,
   OllamaGenerationReadiness,
@@ -19,72 +8,7 @@ import type {
 import {
   describeAtomicChatSelectionIssue,
   describeOllamaSelectionIssue,
-  findAnthropicOAuthProfile,
 } from 'src/providers/ui/providerLookups.js'
-
-function profile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
-  return {
-    id: 'p1',
-    name: 'Some provider',
-    provider: 'openai',
-    baseUrl: 'https://api.example.com/v1',
-    model: 'gpt-5',
-    ...overrides,
-  }
-}
-
-const ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
-
-describe('findAnthropicOAuthProfile', () => {
-  const anthropic = (overrides: Partial<ProviderProfile> = {}) =>
-    profile({
-      id: 'anthropic-1',
-      provider: 'anthropic',
-      baseUrl: ANTHROPIC_BASE_URL,
-      ...overrides,
-    })
-
-  test('matches the keyless anthropic profile on the given base URL', () => {
-    const target = anthropic()
-    expect(findAnthropicOAuthProfile([target], ANTHROPIC_BASE_URL)).toBe(target)
-  })
-
-  test('an anthropic profile that carries an API key is NOT adopted', () => {
-    expect(
-      findAnthropicOAuthProfile(
-        [anthropic({ apiKey: 'sk-ant' })],
-        ANTHROPIC_BASE_URL,
-      ),
-    ).toBeUndefined()
-  })
-
-  test('a keyless profile on another base URL is NOT adopted', () => {
-    expect(
-      findAnthropicOAuthProfile(
-        [anthropic({ baseUrl: 'https://proxy.internal/anthropic' })],
-        ANTHROPIC_BASE_URL,
-      ),
-    ).toBeUndefined()
-  })
-
-  test('a keyless profile under another provider tag is NOT adopted', () => {
-    // bedrock/vertex/foundry also run Claude, so matching on anything looser
-    // than the exact tag would sweep them in.
-    for (const provider of ['bedrock', 'vertex', 'foundry', 'openai'] as const) {
-      expect(
-        findAnthropicOAuthProfile([anthropic({ provider })], ANTHROPIC_BASE_URL),
-      ).toBeUndefined()
-    }
-  })
-
-  test('returns the first match when several qualify', () => {
-    const first = anthropic({ id: 'a' })
-    const second = anthropic({ id: 'b' })
-    expect(
-      findAnthropicOAuthProfile([first, second], ANTHROPIC_BASE_URL),
-    ).toBe(first)
-  })
-})
 
 describe('describeAtomicChatSelectionIssue', () => {
   const BASE_URL = 'http://127.0.0.1:1337/v1'

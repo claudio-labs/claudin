@@ -1,4 +1,3 @@
-import type { ProviderProfile } from 'src/platform/config/config.js'
 import type {
   AtomicChatReadiness,
   OllamaGenerationReadiness,
@@ -41,21 +40,4 @@ export function describeOllamaSelectionIssue(
   }
 
   return ''
-}
-
-/**
- * Locate the existing Anthropic OAuth profile so a re-login UPDATES it instead of
- * appending a duplicate. Anthropic OAuth stores its tokens in the credentials file
- * (no per-profile id), so match the keyless anthropic profile by signature.
- */
-export function findAnthropicOAuthProfile(
-  profiles: ProviderProfile[],
-  baseUrl: string,
-): ProviderProfile | undefined {
-  return profiles.find(
-    profile =>
-      profile.provider === 'anthropic' &&
-      profile.baseUrl === baseUrl &&
-      !profile.apiKey,
-  )
 }

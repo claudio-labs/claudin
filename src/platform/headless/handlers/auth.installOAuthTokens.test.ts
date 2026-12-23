@@ -219,6 +219,15 @@ describe('beside a Console sign-in', () => {
     expect(getClaudeAIOAuthTokens(HOME)?.accessToken).toBe('new-access')
   })
 
+  test('a second Console account is refused instead of taking the key of the first', async () => {
+    await expect(
+      installOAuthTokens({ ...NEW_LOGIN, scopes: ['org:create_api_key'] }, { profileId: HOME }),
+    ).rejects.toThrow('only one can be')
+
+    expect(getGlobalConfig().primaryApiKey).toBe('sk-ant-console')
+    expect(post).not.toHaveBeenCalled()
+  })
+
   test('signing the Console profile in to claude.ai ends the use of the key', async () => {
     useProfiles([WORK])
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { installOAuthTokens } from 'src/platform/headless/handlers/auth.js';
+import { installAllowedOAuthTokens } from 'src/platform/headless/handlers/auth.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { setClipboard } from 'src/terminal/ink/termio/osc.js';
 import { useTerminalNotification } from 'src/terminal/ink/useTerminalNotification.js';
@@ -8,7 +8,8 @@ import { useKeybinding } from 'src/terminal/keybindings/useKeybinding.js';
 import { getSSLErrorHint } from 'src/providers/transport/errorUtils.js';
 import { sendNotification } from 'src/platform/notifications/notifier.js';
 import { OAuthService } from 'src/providers/oauth/index.js';
-import { getOauthAccountInfo, validateForceLoginOrg } from 'src/providers/auth/auth.js';
+import type { OAuthTokens } from 'src/providers/oauth/types.js';
+import { anthropicSignInEmail } from 'src/providers/oauth/anthropicSignIn.js';
 import { logError } from 'src/shared/log.js';
 import { getInitialSettings } from 'src/platform/settings/settings.js';
 import { Select } from 'src/terminal/custom-select/select.js';
@@ -27,6 +28,8 @@ type Props = {
   mode?: 'login' | 'setup-token';
   forceLoginMethod?: 'claudeai' | 'console';
   initialStatus?: OAuthStatus;
+  /** Saves the login and says in which profile; what it throws is shown. By default it goes to the account in use. */
+  install?: (tokens: OAuthTokens) => Promise<string>;
 };
 type OAuthStatus = {
   state: 'idle';
@@ -47,6 +50,8 @@ type OAuthStatus = {
 } | {
   state: 'success';
   token?: string;
+  /** Who signed in, which need not be the account in use. */
+  email?: string;
 } | {
   state: 'error';
   message: string;
@@ -87,8 +92,14 @@ export function ConsoleOAuthFlow({
   startingMessage,
   mode = 'login',
   forceLoginMethod: forceLoginMethodProp,
-  initialStatus
+  initialStatus,
+  install = installAllowedOAuthTokens
 }: Props): React.ReactNode {
+  // Through a ref: startOAuth starts a sign-in each time it changes.
+  const installRef = useRef(install);
+  useLayoutEffect(() => {
+    installRef.current = install;
+  });
   const settings = getInitialSettings() || {};
   const forceLoginMethod = forceLoginMethodProp ?? settings.forceLoginMethod;
   const orgUUID = settings.forceLoginOrgUUID;
@@ -238,13 +249,10 @@ export function ConsoleOAuthFlow({
           token: result.accessToken
         });
       } else {
-        await installOAuthTokens(result);
-        const orgResult = await validateForceLoginOrg();
-        if (!orgResult.valid) {
-          throw new Error(orgResult.message);
-        }
+        const profileId = await installRef.current(result);
         setOAuthStatus({
-          state: 'success'
+          state: 'success',
+          email: anthropicSignInEmail(profileId)
         });
         void sendNotification({
           message: 'Claudin login successful',
@@ -459,9 +467,9 @@ function OAuthStatusMessage({
         <Box flexDirection="column">
           {mode === 'setup-token' && oauthStatus.token ? null : (
             <>
-              {getOauthAccountInfo()?.emailAddress ? (
+              {oauthStatus.email ? (
                 <Text dimColor>
-                  Logged in as <Text>{getOauthAccountInfo()?.emailAddress}</Text>
+                  Logged in as <Text>{oauthStatus.email}</Text>
                 </Text>
               ) : null}
               <Text color="success">

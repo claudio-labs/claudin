@@ -1,4 +1,5 @@
-import type { ProviderProfile } from 'src/platform/config/config.js'
+import { getGlobalConfig, type ProviderProfile } from 'src/platform/config/config.js'
+import { type AnthropicLogin, readAnthropicLogin } from 'src/providers/oauth/anthropicCredentials.js'
 import { LOGIN_PROFILES, loginProfilesOf } from 'src/providers/oauth/loginProfiles.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import { addProviderProfile } from 'src/providers/presets/providerProfiles.js'
@@ -21,4 +22,29 @@ export function anthropicSignInProfile(): ProviderProfile {
   const created = addProviderProfile(LOGIN_PROFILES.claudeAiOauth.defaults, { makeActive: false })
   if (!created) throw new Error('Could not create an Anthropic profile for the login.')
   return created
+}
+
+function ownLogin(profileId: string): AnthropicLogin | undefined {
+  const login = readAnthropicLogin(profileId)
+  return login?.profileId === profileId ? login : undefined
+}
+
+/** The e-mail a profile just signed in with. A Console sign-in stores no login: its account is the global config's. */
+export function anthropicSignInEmail(profileId: string): string | undefined {
+  const login = ownLogin(profileId)
+  return (login ? login.account : getGlobalConfig().oauthAccount)?.emailAddress || undefined
+}
+
+/**
+ * Another profile signed in to the very same account and organization. The
+ * browser signs in to whichever account it already has open, so "add another
+ * account" easily adds the first one again.
+ */
+export function findSameAnthropicAccount(profileId: string): ProviderProfile | undefined {
+  const account = ownLogin(profileId)?.account
+  if (!account) return undefined
+  return loginProfilesOf('claudeAiOauth').find(({ id }) => {
+    const other = id === profileId ? undefined : ownLogin(id)?.account
+    return other?.accountUuid === account.accountUuid && other.organizationUuid === account.organizationUuid
+  })
 }

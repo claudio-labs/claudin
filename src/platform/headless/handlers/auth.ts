@@ -21,6 +21,7 @@ import type { OAuthTokens } from 'src/providers/oauth/types.js'
 import {
   clearOAuthTokenCache,
   getAnthropicApiKeyWithSource,
+  getApiKeyFromConfigOrMacOSKeychain,
   getAuthTokenSource,
   getClaudeAIOAuthTokens,
   getOauthAccountInfo,
@@ -130,6 +131,11 @@ export async function installOAuthTokens(
   { profileId = anthropicSignInProfile().id }: { profileId?: string } = {},
 ): Promise<string> {
   const isClaudeAi = shouldUseClaudeAIAuth(tokens.scopes)
+  if (!isClaudeAi && isConsoleKeyOfAnother(profileId) && getApiKeyFromConfigOrMacOSKeychain() !== null) {
+    throw new Error(
+      'Another provider profile is signed in to the Anthropic Console, and only one can be. Sign in again to that one, or add this account with an API key.',
+    )
+  }
 
   // Clear old state before saving new credentials
   await clearAnthropicAccount(profileId, !isClaudeAi)
@@ -190,6 +196,19 @@ export async function installOAuthTokens(
 
   await clearAuthRelatedCaches()
   return profileId
+}
+
+/** installOAuthTokens for the login screens: a login of an organization this machine does not allow is not kept. */
+export async function installAllowedOAuthTokens(
+  tokens: OAuthTokens,
+  options?: { profileId?: string },
+): Promise<string> {
+  const profileId = await installOAuthTokens(tokens, options)
+  const orgResult = await validateForceLoginOrg(profileId)
+  if (orgResult.valid) return profileId
+  clearAnthropicLogin(profileId)
+  await clearAuthRelatedCaches()
+  throw new Error(orgResult.message)
 }
 
 export async function authLogin({
