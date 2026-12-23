@@ -184,7 +184,7 @@ export async function refreshOAuthToken(
     //
     // Checking secure storage (not just config) matters for the
     // CLAUDE_CODE_OAUTH_REFRESH_TOKEN re-login path: installOAuthTokens runs
-    // performLogout() AFTER we return, wiping secure storage. If we returned
+    // clearAnthropicAccount() AFTER we return, wiping the stored login. If we returned
     // null for subscriptionType here, saveOAuthTokensIfNeeded would persist
     // null ?? (wiped) ?? null = null, and every future refresh would see the
     // config guard fields satisfied and skip again, permanently losing the
