@@ -78,6 +78,12 @@ export function summarizeConfigChanges({
   if (globalConfig.claudeAiConnectorsEnabled !== initialConfig.current.claudeAiConnectorsEnabled) {
     formattedChanges.push(`${globalConfig.claudeAiConnectorsEnabled !== false ? 'Enabled' : 'Disabled'} claude.ai connectors (applies on restart)`);
   }
+  for (const { id, name } of globalConfig.providerProfiles ?? []) {
+    const before = initialConfig.current.providerProfiles?.find(profile => profile.id === id);
+    if (before && before.name !== name) {
+      formattedChanges.push(`Renamed account ${before.name} to ${chalk.bold(name)}`);
+    }
+  }
   if (globalConfig.autoCompactEnabled !== initialConfig.current.autoCompactEnabled) {
     formattedChanges.push(`${globalConfig.autoCompactEnabled ? 'Enabled' : 'Disabled'} auto-compact`);
   }

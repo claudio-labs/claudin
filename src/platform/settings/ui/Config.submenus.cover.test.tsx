@@ -17,7 +17,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { getHardcodedTeammateModelFallback } from 'src/agent/coordinator/swarm/teammateModel.js'
 import type { MemoryFileInfo } from 'src/memory/instructions/claudemd.js'
-import { getCurrentProjectConfig, type ProviderProfile } from 'src/platform/config/config.js'
+import { getCurrentProjectConfig, type ProviderProfile, saveCurrentProjectConfig } from 'src/platform/config/config.js'
 import {
   type CloseCall,
   KEY,
@@ -301,6 +301,124 @@ describe('output style and language', () => {
       expect(ui.tabsHidden).toEqual([true, false])
       expect(env.userSettings()).toBeNull()
       expect(rowValue(ui.frame(), 'Language')).toBe('Default (English)')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+})
+
+describe('Anthropic account', () => {
+  const WORK = { id: 'work', name: 'Anthropic · work' }
+  const HOME = { id: 'home', name: 'Anthropic' }
+  const names = () => env.globalConfig().providerProfiles?.map(({ name }) => name)
+
+  test('without a claude.ai login the account and the connectors are disabled, and space does nothing', async () => {
+    const ui = await mountConfig()
+    try {
+      await ui.press(KEY.down)
+      for (const [query, label] of [['nickname', 'Anthropic account'], ['connectors', 'claude.ai connectors']] as const) {
+        await ui.focusRow(query)
+        expect(rowValue(ui.frame(), label)).toBe('disabled (no claude.ai login, /provider signs in)')
+        await ui.press(KEY.space)
+        expect(rowValue(ui.frame(), label)).toStartWith('disabled')
+      }
+      expect(ui.tabsHidden).toEqual([])
+      expect(env.globalConfigWrites()).toBe(0)
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('with several, it is the one this project uses', async () => {
+    env.signInToClaudeAi(HOME, WORK)
+    saveCurrentProjectConfig(current => ({ ...current, activeProviderProfileId: WORK.id }))
+    const ui = await mountConfig()
+    try {
+      expect(rowValue(ui.frame(), 'Anthropic account')).toBe('Anthropic · work (work@example.test)')
+      expect(rowValue(ui.frame(), 'claude.ai connectors')).toBe('true')
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('a project on another provider has none to name, and keeps the connectors switch', async () => {
+    env.signInToClaudeAi(WORK)
+    const other: ProviderProfile = { id: 'other', name: 'Other', provider: 'openai', baseUrl: 'https://other.test/v1', model: 'm' }
+    env.seedGlobalConfig({
+      providerProfiles: [...(env.globalConfig().providerProfiles ?? []), other],
+      activeProviderProfileId: other.id,
+    })
+    const ui = await mountConfig()
+    try {
+      expect(rowValue(ui.frame(), 'Anthropic account')).toBe('none (this project uses no claude.ai login)')
+      expect(rowValue(ui.frame(), 'claude.ai connectors')).toBe('true')
+      await ui.press(KEY.down)
+      await ui.focusRow('nickname')
+      await ui.press(KEY.space)
+      expect(ui.tabsHidden).toEqual([])
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('a typed nickname renames the account and is summarised', async () => {
+    env.signInToClaudeAi(HOME, WORK)
+    const ui = await mountConfig()
+    try {
+      await ui.press(KEY.down)
+      await ui.focusRow('nickname')
+      await ui.press(KEY.space)
+      expect(ui.frame()).toContain('Anthropic — nickname')
+      // The other account has it.
+      await ui.press('work')
+      await ui.press(KEY.enter)
+      expect(ui.frame()).toContain('There is already a provider named "Anthropic · work".')
+      for (let i = 0; i < 'work'.length; i++) await ui.press('\x7f')
+      await ui.press('home')
+      await ui.press(KEY.enter)
+      expect(ui.tabsHidden).toEqual([true, false])
+      expect(names()).toEqual(['Anthropic · home', 'Anthropic · work'])
+      expect(rowValue(ui.frame(), 'Anthropic account')).toBe('Anthropic · home (home@example.test)')
+      await ui.press(KEY.enter)
+      expect(plainSummary(ui.closes[0]!.result)).toEqual(['Renamed account Anthropic to Anthropic · home'])
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('an emptied nickname is taken off, and Esc on the list puts it back', async () => {
+    env.signInToClaudeAi(WORK)
+    const ui = await mountConfig()
+    try {
+      await ui.press(KEY.down)
+      await ui.focusRow('nickname')
+      await ui.press(KEY.space)
+      for (let i = 0; i < 'work'.length; i++) await ui.press('\x7f')
+      await ui.press(KEY.enter)
+      expect(names()).toEqual(['Anthropic'])
+      await ui.pressEscape()
+      expect(ui.closes).toEqual([DISMISSED])
+      expect(names()).toEqual(['Anthropic · work'])
+    } finally {
+      await ui.cleanup()
+    }
+  })
+
+  test('Esc in the prompt, or Enter on the same nickname, writes nothing', async () => {
+    // A name of the user's own has no nickname in it, and Enter must not replace it.
+    env.signInToClaudeAi({ id: 'mine', name: 'My Claude' })
+    const ui = await mountConfig()
+    try {
+      await ui.press(KEY.down)
+      await ui.focusRow('nickname')
+      await ui.press(KEY.space)
+      await ui.press(KEY.enter)
+      await ui.press(KEY.space)
+      await ui.press('work')
+      await ui.pressEscape()
+      expect(ui.tabsHidden).toEqual([true, false, true, false])
+      expect(names()).toEqual(['My Claude'])
+      expect(env.globalConfigWrites()).toBe(0)
     } finally {
       await ui.cleanup()
     }

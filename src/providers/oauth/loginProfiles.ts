@@ -222,10 +222,21 @@ export function accountName(kind: AccountKind, nickname: string, taken: readonly
   return `${label} ${number}`
 }
 
+/** The name of an account given another nickname. Without one it is the provider's plain name, while that is free. */
+export function renamedAccount(kind: AccountKind, nickname: string, taken: readonly string[]): string {
+  const plain = LOGIN_PROFILES[kind].defaults.name
+  return nickname.trim() || taken.includes(plain) ? accountName(kind, nickname, taken) : plain
+}
+
+/** The nickname in an account's name, empty when it has none. */
+export function accountNickname(name: string): string {
+  const at = name.lastIndexOf(NICKNAME_SEPARATOR)
+  return at < 0 ? '' : name.slice(at + NICKNAME_SEPARATOR.length).trim()
+}
+
 /** The part of a profile's name after the provider, or the whole name when it has no nickname. */
 function nicknameOf(name: string): string {
-  const at = name.lastIndexOf(NICKNAME_SEPARATOR)
-  return (at < 0 ? name : name.slice(at + NICKNAME_SEPARATOR.length)).trim()
+  return accountNickname(name) || name.trim()
 }
 
 /**

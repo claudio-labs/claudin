@@ -12,11 +12,13 @@ import {
 import {
   accountName,
   accountNameIssue,
+  accountNickname,
   clearProfileLogin,
   findProfilesByName,
   LOGIN_PROFILES,
   loginProfilesOf,
   readAccountEmails,
+  renamedAccount,
 } from 'src/providers/oauth/loginProfiles.js'
 
 const savedSimple = process.env.CLAUDIN_SIMPLE
@@ -109,6 +111,17 @@ describe('account names', () => {
     expect(accountName('codex', ' work ', [])).toBe('Codex · work')
     expect(accountName('codex', '', ['Codex OAuth'])).toBe('Codex 2')
     expect(accountName('codex', '', ['Codex OAuth', 'Codex 2', 'Codex 3'])).toBe('Codex 4')
+  })
+
+  test('another nickname takes the place of the old one; none gives the plain name back while it is free', () => {
+    expect(renamedAccount('claudeAiOauth', 'home', ['Anthropic'])).toBe('Anthropic · home')
+    expect(renamedAccount('claudeAiOauth', ' ', ['Codex OAuth'])).toBe('Anthropic')
+    expect(renamedAccount('claudeAiOauth', '', ['Anthropic'])).toBe('Anthropic 2')
+  })
+
+  test('the nickname is what follows the last dot, and a plain name has none', () => {
+    expect(accountNickname('Anthropic · work')).toBe('work')
+    expect(accountNickname('Anthropic 2')).toBe('')
   })
 
   test('a taken name is refused whatever its case', () => {

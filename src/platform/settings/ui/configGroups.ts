@@ -123,7 +123,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
   {
     id: 'updates',
     label: 'Updates & account',
-    settingIds: ['autoUpdatesChannel', 'apiKey'],
+    settingIds: ['autoUpdatesChannel', 'anthropicAccount', 'apiKey'],
   },
 ]
 
