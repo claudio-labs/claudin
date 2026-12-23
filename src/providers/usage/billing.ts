@@ -4,7 +4,7 @@ import {
   getSubscriptionType,
   isClaudeAISubscriber,
 } from 'src/providers/auth/auth.js'
-import { getGlobalConfig } from 'src/platform/config/config.js'
+import { claudeAccountInfo } from 'src/providers/auth/claudeAccount.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
 
 export function hasConsoleBillingAccess(): boolean {
@@ -28,9 +28,9 @@ export function hasConsoleBillingAccess(): boolean {
     return false
   }
 
-  const config = getGlobalConfig()
-  const orgRole = config.oauthAccount?.organizationRole
-  const workspaceRole = config.oauthAccount?.workspaceRole
+  const account = claudeAccountInfo()
+  const orgRole = account?.organizationRole
+  const workspaceRole = account?.workspaceRole
 
   if (!orgRole || !workspaceRole) {
     return false // hide cost for grandfathered users who have not re-authed since we've added roles
@@ -56,8 +56,7 @@ export function hasClaudeAiBillingAccess(): boolean {
   }
 
   // Team/Enterprise - check for admin or billing roles
-  const config = getGlobalConfig()
-  const orgRole = config.oauthAccount?.organizationRole
+  const orgRole = claudeAccountInfo()?.organizationRole
 
   return (
     !!orgRole &&

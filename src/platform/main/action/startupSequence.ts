@@ -43,6 +43,7 @@ import { isInBundledMode } from 'src/platform/install/bundledMode.js';
 import { createUserMessage } from 'src/agent/messages/messages.js';
 import { processSessionStartHooks } from 'src/sessions/sessionStart.js';
 import { prefetchCopilotModelCatalog } from 'src/providers/model/copilotModelCatalog.js';
+import { watchClaudeAccount } from 'src/providers/auth/claudeAccountWatch.js';
 import { prefetchCodexAccountModels } from 'src/providers/model/codexModelRefresh.js';
 import { prefetchOllamaModels } from 'src/providers/model/ollamaModels.js';
 import { prefetchOpenAICompatibleModels } from 'src/providers/model/openaiModelDiscovery.js';
@@ -137,6 +138,7 @@ export async function runPostHeadlessGuards(
   prefetchCopilotModelCatalog();
   // The ChatGPT account's own model list (no-op unless on the Codex backend)
   void prefetchCodexAccountModels();
+  watchClaudeAccount();
 
   if (!skipStartupPrefetches) {
     logForDebugging('Starting background startup prefetches');

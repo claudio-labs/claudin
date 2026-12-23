@@ -126,11 +126,13 @@ export type ClaudeAILimits = {
 }
 
 // Exported for testing only
-export let currentLimits: ClaudeAILimits = {
+const NO_LIMITS: ClaudeAILimits = {
   status: 'allowed',
   unifiedRateLimitFallbackAvailable: false,
   isUsingOverage: false,
 }
+
+export let currentLimits: ClaudeAILimits = NO_LIMITS
 
 /**
  * Raw per-window utilization from response headers, tracked on every API
@@ -438,6 +440,12 @@ function cacheExtraUsageDisabledReason(headers: globalThis.Headers): void {
   }
 }
 
+/** Forget what the last account's responses said about its limits. */
+export function resetClaudeAiLimits(): void {
+  rawUtilization = {}
+  if (currentLimits.status !== 'allowed' || currentLimits.resetsAt) emitStatusChange(NO_LIMITS)
+}
+
 export function extractQuotaStatusFromHeaders(
   headers: globalThis.Headers,
 ): void {
@@ -445,16 +453,7 @@ export function extractQuotaStatusFromHeaders(
   const isSubscriber = isClaudeAISubscriber()
 
   if (!isSubscriber) {
-    // If we have any rate limit state, clear it
-    rawUtilization = {}
-    if (currentLimits.status !== 'allowed' || currentLimits.resetsAt) {
-      const defaultLimits: ClaudeAILimits = {
-        status: 'allowed',
-        unifiedRateLimitFallbackAvailable: false,
-        isUsingOverage: false,
-      }
-      emitStatusChange(defaultLimits)
-    }
+    resetClaudeAiLimits()
     return
   }
 

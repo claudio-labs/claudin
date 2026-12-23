@@ -11,6 +11,7 @@ import {
   getClaudeAIOAuthTokens,
   getSubscriptionType,
 } from 'src/providers/auth/auth.js'
+import { claudeAccountOf } from 'src/providers/auth/claudeAccount.js'
 import { currentLimits, statusListeners } from 'src/providers/claudeAiLimits.js'
 import {
   codexLimitWindows,
@@ -86,12 +87,13 @@ type LimitsCapability = {
   appliesTo?: (baseUrl: string) => boolean
 }
 
-async function fetchClaudeLimits(): Promise<ProviderLimits> {
-  const util = await fetchUtilization()
+async function fetchClaudeLimits(profile: ResolvedProvider): Promise<ProviderLimits> {
+  const account = claudeAccountOf(profile.profileId)
+  const util = await fetchUtilization(account)
   if (util === null) return { rows: [], message: SUBSCRIPTION_LOGIN_EXPIRED }
   // The stored login's plan: getSubscriptionType() answers null whenever the
   // active provider is not Anthropic.
-  const subscriptionType = getClaudeAIOAuthTokens()?.subscriptionType ?? null
+  const subscriptionType = getClaudeAIOAuthTokens(account)?.subscriptionType ?? null
   const rows = buildClaudeLimitRows(util, subscriptionType)
   return {
     plan: subscriptionType ? capitalize(subscriptionType) : undefined,

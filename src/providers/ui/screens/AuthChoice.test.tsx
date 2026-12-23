@@ -316,7 +316,7 @@ async function runOAuthScreen(
 // a type error.
 function mockAdd() {
   return mock(
-    (_payload: unknown, _options?: { makeActive?: boolean }) => SAVED_PROFILE,
+    (_payload: unknown, _options?: { makeActive?: boolean; id?: string }) => SAVED_PROFILE,
   )
 }
 
@@ -359,7 +359,7 @@ describe('AnthropicOAuthScreen', () => {
           baseUrl: ANTHROPIC_DEFAULTS.baseUrl,
           model: ANTHROPIC_DEFAULTS.model,
         },
-        { makeActive: false },
+        { makeActive: false, id: expect.any(String) },
       ],
     ])
     expect(deps.setStatusMessage.mock.calls).toEqual([
@@ -376,7 +376,7 @@ describe('AnthropicOAuthScreen', () => {
 
     await runOAuthScreen(deps)
 
-    expect(addProviderProfile.mock.calls[0]?.[1]).toEqual({ makeActive: true })
+    expect(addProviderProfile.mock.calls[0]?.[1]).toMatchObject({ makeActive: true })
     expect(deps.onDone.mock.calls).toEqual([
       [
         {

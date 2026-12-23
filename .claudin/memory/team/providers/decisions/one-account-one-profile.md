@@ -27,6 +27,13 @@ login was one slot per provider, so a second sign-in replaced the first (user's 
 - A profile with no login uses the provider's only login when there is just one, and none when there
   are several.
 - A new OAuth provider is a row in `loginProfiles.ts` plus its kind in `AccountCredentials`.
+- **Claude is the exception** (`src/providers/auth/claudeAccount.ts`): the main claude.ai login stays in
+  `claudeAiOauth` + `oauthAccount`, and only further accounts go under a profile, in
+  `accounts[profileId]` + `oauthAccounts[profileId]`. On macOS that keychain item is Claude Code's too
+  (`Claude Code-credentials`), so moving the main login out of it would sign the user out there. A
+  Console login cannot be a second account: it ends in an API key, and there is one place for it.
+- Which Claude account is in use has one resolver, `claudeAccountInUse()`: the active Anthropic profile,
+  or the last one used while another provider is active (the claude.ai connectors read it).
 - The migration is one way: an older Claudin on the same config dir shows as signed out of the
   migrated logins. Test unreleased builds with their own `CLAUDIN_CONFIG_DIR`, which also scopes the
   keychain item.
@@ -37,4 +44,4 @@ login was one slot per provider, so a second sign-in replaced the first (user's 
 
 **Evidence:** the built CLI was driven in a pty on 2026-12-23 with every connection sent to a local
 server: migration, adding an account, `/provider <name>`, and one request per account, each with its
-own token. No real provider login was used.
+own token, for Grok and for Claude. No real provider login was used.

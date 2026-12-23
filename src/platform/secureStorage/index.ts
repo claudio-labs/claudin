@@ -56,6 +56,8 @@ export interface AccountCredentials {
     email?: string
     lastRefreshAt?: number
   }
+  /** A claude.ai account next to the main one (src/providers/auth/claudeAccount.ts). */
+  claudeAiOauth: OAuthTokens
   /** The GitHub Copilot sign-in. */
   githubModels: {
     accessToken: string
@@ -77,11 +79,11 @@ export type StoredAccount = {
  * shares the storage still writes it.
  */
 export type LegacyAccountSlots = {
-  [K in AccountKind]?: AccountCredentials[K] & { profileId?: string }
+  [K in Exclude<AccountKind, 'claudeAiOauth'>]?: AccountCredentials[K] & { profileId?: string }
 }
 
 export interface SecureStorageData extends LegacyAccountSlots {
-  /** The primary Anthropic web-login OAuth credentials. */
+  /** The main Anthropic web-login OAuth credentials, which Claude Code shares on macOS. */
   claudeAiOauth?: OAuthTokens
   /** The OAuth logins, by the id of the provider profile each belongs to. */
   accounts?: Record<string, StoredAccount>

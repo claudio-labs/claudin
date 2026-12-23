@@ -1,8 +1,11 @@
 // ProviderManager — several accounts of one provider: adding one next to
 // another, its nickname, renaming, and switching between them by name.
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import axios from 'axios'
 
 import { saveCurrentProjectConfig, getCurrentProjectConfig } from 'src/platform/config/config/projectConfig.js'
+import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config/globalConfig.js'
+import { OAuthService } from 'src/providers/oauth/index.js'
 import { DEFAULT_XAI_BASE_URL } from 'src/providers/presets/providerConfig.js'
 import {
   flatten,
@@ -130,6 +133,98 @@ describe('adding a second account', () => {
       await selectRow(m, 'xAI / Grok (OAuth)')
       const frame = await waitForText(m, 'which account?', 'Sign in again to Grok · work')
       expect(frame).toContain('Now dev@work.test')
+    } finally {
+      await m.dispose()
+    }
+  })
+})
+
+describe('a second Claude account', () => {
+  let start: ReturnType<typeof spyOn<OAuthService, 'startOAuthFlow'>>
+  let methods: unknown[] = []
+  const restores: Array<() => void> = []
+
+  const claude = (id: string, name: string) =>
+    profile(id, { name, provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: '', apiKey: undefined })
+
+  beforeEach(() => {
+    methods = []
+    start = spyOn(OAuthService.prototype, 'startOAuthFlow').mockImplementation(async (_open, options) => {
+      methods.push(options?.loginWithClaudeAi)
+      return {
+        accessToken: 'new-access',
+        refreshToken: 'new-refresh',
+        expiresAt: 4_102_444_800_000,
+        scopes: ['user:inference', 'user:profile'],
+        subscriptionType: 'max',
+        rateLimitTier: null,
+        profile: { account: { uuid: 'uuid-new', email: 'work@example.test' } },
+      }
+    })
+    const get = spyOn(axios, 'get').mockRejectedValue(new Error('offline'))
+    restores.push(() => start.mockRestore(), () => get.mockRestore())
+    saveGlobalConfig(current => ({
+      ...current,
+      oauthAccount: { accountUuid: 'uuid-home', emailAddress: 'home@example.test' },
+      claudeCodeFirstTokenDate: '2026-01-01',
+    }))
+    harness.storage.data = {
+      claudeAiOauth: { accessToken: 'home', refreshToken: 'r', expiresAt: 1, scopes: ['user:inference'], subscriptionType: null, rateLimitTier: null },
+    }
+  })
+
+  afterEach(() => {
+    for (const restore of restores.splice(0)) restore()
+    saveGlobalConfig(current => ({
+      ...current,
+      oauthAccount: undefined,
+      oauthAccounts: undefined,
+      claudeCodeFirstTokenDate: undefined,
+    }))
+  })
+
+  test('is added next to the first, whose login and e-mail stay', async () => {
+    seedProfiles([claude('claude', 'Anthropic')], { activeId: 'claude' })
+    const m = await mountProviderManager()
+    try {
+      await openPresetList(m)
+      await selectRow(m, 'Anthropic')
+      await waitForText(m, 'Anthropic — choose authentication')
+      await selectRow(m, 'Sign in with web (OAuth)')
+      expect(await waitForText(m, 'Claude — which account?', 'Sign in again to Anthropic')).toContain('Now home@example.test')
+      await selectRow(m, 'Add another account')
+      await waitForText(m, 'Claude — new account')
+      await replaceInput(m, 'work')
+      // The subscription sign-in starts at once: a Console account cannot be a second one.
+      await submitStep(m, has('Claude — new account'), has('Login successful'))
+      await submitStep(m, has('Login successful'), has('Anthropic OAuth configured: Claude · work'))
+
+      expect(methods).toEqual([true])
+      const added = storedProfiles()[1]!
+      expect(added).toMatchObject({ name: 'Claude · work', provider: 'anthropic' })
+      expect(harness.storage.data?.accounts?.[added.id]?.credentials.accessToken).toBe('new-access')
+      expect(harness.storage.data?.claudeAiOauth?.accessToken).toBe('home')
+      expect(getGlobalConfig().oauthAccounts?.[added.id]?.emailAddress).toBe('work@example.test')
+      expect(getGlobalConfig().oauthAccount?.emailAddress).toBe('home@example.test')
+    } finally {
+      await m.dispose()
+    }
+  })
+
+  test('deleting it keeps the first login', async () => {
+    seedProfiles([claude('claude', 'Anthropic'), claude('extra', 'Claude · work')], { activeId: 'claude' })
+    const main = harness.storage.data!.claudeAiOauth!
+    harness.storage.data = { claudeAiOauth: main, accounts: { extra: { kind: 'claudeAiOauth', credentials: main } } }
+    saveGlobalConfig(current => ({ ...current, oauthAccounts: { extra: { accountUuid: 'u', emailAddress: 'work@example.test' } } }))
+    const m = await mountProviderManager()
+    try {
+      await waitForText(m, 'Provider manager')
+      await selectRow(m, 'Delete provider')
+      expect(await waitForText(m, 'Search providers', 'Claude · work')).toContain('work@example.test')
+      await selectRow(m, 'Claude · work')
+      await waitForText(m, 'Provider deleted')
+      expect(harness.storage.data).toEqual({ claudeAiOauth: main, accounts: {} })
+      expect(getGlobalConfig().oauthAccounts).toEqual({})
     } finally {
       await m.dispose()
     }

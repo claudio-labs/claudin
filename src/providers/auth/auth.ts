@@ -47,6 +47,15 @@ import {
   isEnvTruthy,
 } from 'src/shared/envUtils.js'
 import { execSyncWithDefaults_DEPRECATED } from 'src/shared/proc/execFileNoThrow.js'
+import {
+  claudeAccountHolding,
+  claudeAccountInfo,
+  claudeAccountInUse,
+  claudeTokensIn,
+  MAIN_CLAUDE_ACCOUNT,
+  type ClaudeAccount,
+} from 'src/providers/auth/claudeAccount.js'
+import { readForWrite, writeAccount } from 'src/providers/oauth/accountStore.js'
 import * as lockfile from 'src/shared/fs/lockfile.js'
 import { logError } from 'src/shared/log.js'
 import { memoizeWithTTLAsync } from 'src/shared/data/memoize.js'
@@ -1164,7 +1173,10 @@ async function maybeRemoveApiKeyFromMacOSKeychain(): Promise<void> {
 }
 
 // Function to store OAuth tokens in secure storage
-export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
+export function saveOAuthTokensIfNeeded(
+  tokens: OAuthTokens,
+  account: ClaudeAccount = claudeAccountInUse(),
+): {
   success: boolean
   warning?: string
 } {
@@ -1180,10 +1192,10 @@ export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
   const secureStorage = getSecureStorage()
 
   try {
-    const storageData = secureStorage.read() || {}
-    const existingOauth = storageData.claudeAiOauth
+    const storageData = readForWrite(secureStorage)
+    const existingOauth = claudeTokensIn(storageData, account)
 
-    storageData.claudeAiOauth = {
+    const login: OAuthTokens = {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,
@@ -1197,8 +1209,10 @@ export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
         tokens.rateLimitTier ?? existingOauth?.rateLimitTier ?? null,
     }
 
-    const updateStatus = secureStorage.update(storageData)
-
+    const updateStatus =
+      account === MAIN_CLAUDE_ACCOUNT
+        ? secureStorage.update({ ...storageData, claudeAiOauth: login })
+        : writeAccount('claudeAiOauth', { ...login, profileId: account })
 
     getClaudeAIOAuthTokens.cache?.clear?.()
     clearBetasCaches()
@@ -1210,7 +1224,8 @@ export function saveOAuthTokensIfNeeded(tokens: OAuthTokens): {
   }
 }
 
-export const getClaudeAIOAuthTokens = memoize((): OAuthTokens | null => {
+/** The account's tokens; the one in use when none is named. Memoized per account. */
+export const getClaudeAIOAuthTokens = memoize((account: ClaudeAccount = claudeAccountInUse()): OAuthTokens | null => {
   // --bare: API-key-only. No OAuth env tokens, no keychain, no credentials file.
   if (isBareMode()) return null
 
@@ -1243,8 +1258,7 @@ export const getClaudeAIOAuthTokens = memoize((): OAuthTokens | null => {
 
   try {
     const secureStorage = getSecureStorage()
-    const storageData = secureStorage.read()
-    const oauthData = storageData?.claudeAiOauth
+    const oauthData = claudeTokensIn(secureStorage.read(), account)
 
     if (!oauthData?.accessToken) {
       return null
@@ -1255,7 +1269,7 @@ export const getClaudeAIOAuthTokens = memoize((): OAuthTokens | null => {
     logError(error)
     return null
   }
-})
+}, (account: ClaudeAccount = claudeAccountInUse()) => account)
 
 /**
  * Clears all OAuth token caches. Call this on 401 errors to ensure
@@ -1339,13 +1353,14 @@ async function handleOAuth401ErrorImpl(
     return false
   }
 
-  // If keychain has a different token, another tab already refreshed - use it
-  if (currentTokens.accessToken !== failedAccessToken) {
+  // No account holds it any more: another tab already refreshed - use that one
+  const account = claudeAccountHolding(await getSecureStorage().readAsync(), failedAccessToken)
+  if (account === undefined) {
     return true
   }
 
   // Same token that failed - force refresh, bypassing local expiration check
-  return checkAndRefreshOAuthTokenIfNeeded(0, true)
+  return checkAndRefreshOAuthTokenIfNeeded(0, true, account)
 }
 
 /**
@@ -1353,7 +1368,9 @@ async function handleOAuth401ErrorImpl(
  * Delegates to the sync memoized version for env var / file descriptor tokens
  * (which don't hit the keychain), and only uses async for storage reads.
  */
-export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null> {
+export async function getClaudeAIOAuthTokensAsync(
+  account: ClaudeAccount = claudeAccountInUse(),
+): Promise<OAuthTokens | null> {
   if (isBareMode()) return null
 
   // Env var and FD tokens are sync and don't hit the keychain
@@ -1366,8 +1383,7 @@ export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null>
 
   try {
     const secureStorage = getSecureStorage()
-    const storageData = await secureStorage.readAsync()
-    const oauthData = storageData?.claudeAiOauth
+    const oauthData = claudeTokensIn(await secureStorage.readAsync(), account)
     if (!oauthData?.accessToken) {
       return null
     }
@@ -1378,32 +1394,35 @@ export async function getClaudeAIOAuthTokensAsync(): Promise<OAuthTokens | null>
   }
 }
 
-// In-flight promise for deduplicating concurrent calls
-let pendingRefreshCheck: Promise<boolean> | null = null
+// In-flight promises for deduplicating concurrent calls, by account
+const pendingRefreshChecks = new Map<ClaudeAccount, Promise<boolean>>()
 
 export function checkAndRefreshOAuthTokenIfNeeded(
   retryCount = 0,
   force = false,
+  account: ClaudeAccount = claudeAccountInUse(),
 ): Promise<boolean> {
   // Deduplicate concurrent non-retry, non-force calls
   if (retryCount === 0 && !force) {
-    if (pendingRefreshCheck) {
-      return pendingRefreshCheck
+    const pending = pendingRefreshChecks.get(account)
+    if (pending) {
+      return pending
     }
 
-    const promise = checkAndRefreshOAuthTokenIfNeededImpl(retryCount, force)
-    pendingRefreshCheck = promise.finally(() => {
-      pendingRefreshCheck = null
+    const promise = checkAndRefreshOAuthTokenIfNeededImpl(retryCount, force, account).finally(() => {
+      pendingRefreshChecks.delete(account)
     })
-    return pendingRefreshCheck
+    pendingRefreshChecks.set(account, promise)
+    return promise
   }
 
-  return checkAndRefreshOAuthTokenIfNeededImpl(retryCount, force)
+  return checkAndRefreshOAuthTokenIfNeededImpl(retryCount, force, account)
 }
 
 async function checkAndRefreshOAuthTokenIfNeededImpl(
   retryCount: number,
   force: boolean,
+  account: ClaudeAccount,
 ): Promise<boolean> {
   const MAX_RETRIES = 5
 
@@ -1411,7 +1430,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
 
   // First check if token is expired with cached value
   // Skip this check if force=true (server already told us token is bad)
-  const tokens = getClaudeAIOAuthTokens()
+  const tokens = getClaudeAIOAuthTokens(account)
   if (!force) {
     if (!tokens?.refreshToken || !isOAuthTokenExpired(tokens.expiresAt)) {
       return false
@@ -1430,7 +1449,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
   // Another process might have refreshed them
   getClaudeAIOAuthTokens.cache?.clear?.()
   clearKeychainCache()
-  const freshTokens = await getClaudeAIOAuthTokensAsync()
+  const freshTokens = await getClaudeAIOAuthTokensAsync(account)
   if (
     !freshTokens?.refreshToken ||
     !isOAuthTokenExpired(freshTokens.expiresAt)
@@ -1451,7 +1470,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
       if (retryCount < MAX_RETRIES) {
         // Wait a bit before retrying
         await sleep(1000 + Math.random() * 1000)
-        return checkAndRefreshOAuthTokenIfNeededImpl(retryCount + 1, force)
+        return checkAndRefreshOAuthTokenIfNeededImpl(retryCount + 1, force, account)
       }
       return false
     }
@@ -1462,7 +1481,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
     // Check one more time after acquiring lock
     getClaudeAIOAuthTokens.cache?.clear?.()
     clearKeychainCache()
-    const lockedTokens = await getClaudeAIOAuthTokensAsync()
+    const lockedTokens = await getClaudeAIOAuthTokensAsync(account)
     if (
       !lockedTokens?.refreshToken ||
       !isOAuthTokenExpired(lockedTokens.expiresAt)
@@ -1477,8 +1496,9 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
       scopes: shouldUseClaudeAIAuth(lockedTokens.scopes)
         ? undefined
         : lockedTokens.scopes,
+      account,
     })
-    saveOAuthTokensIfNeeded(refreshedTokens)
+    saveOAuthTokensIfNeeded(refreshedTokens, account)
 
     // Clear the cache after refreshing token
     getClaudeAIOAuthTokens.cache?.clear?.()
@@ -1489,7 +1509,7 @@ async function checkAndRefreshOAuthTokenIfNeededImpl(
 
     getClaudeAIOAuthTokens.cache?.clear?.()
     clearKeychainCache()
-    const currentTokens = await getClaudeAIOAuthTokensAsync()
+    const currentTokens = await getClaudeAIOAuthTokensAsync(account)
     if (currentTokens && !isOAuthTokenExpired(currentTokens.expiresAt)) {
       return true
     }
@@ -1516,10 +1536,8 @@ export function isClaudeAISubscriber(): boolean {
  * to gate calls to profile-scoped endpoints so service key sessions don't
  * generate 403 storms against /api/oauth/profile, bootstrap, etc.
  */
-export function hasProfileScope(): boolean {
-  return (
-    getClaudeAIOAuthTokens()?.scopes?.includes(CLAUDE_AI_PROFILE_SCOPE) ?? false
-  )
+export function hasProfileScope(tokens = getClaudeAIOAuthTokens()): boolean {
+  return tokens?.scopes?.includes(CLAUDE_AI_PROFILE_SCOPE) ?? false
 }
 
 export function is1PApiCustomer(): boolean {
@@ -1551,7 +1569,7 @@ export function is1PApiCustomer(): boolean {
  * Returns undefined when using external API keys or third-party services.
  */
 export function getOauthAccountInfo(): AccountInfo | undefined {
-  return isAnthropicAuthEnabled() ? getGlobalConfig().oauthAccount : undefined
+  return isAnthropicAuthEnabled() ? claudeAccountInfo() : undefined
 }
 
 export function getSubscriptionType(): SubscriptionType | null {

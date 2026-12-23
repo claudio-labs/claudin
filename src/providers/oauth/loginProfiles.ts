@@ -14,6 +14,7 @@ import {
   readAccounts,
   type AccountWriteResult,
 } from 'src/providers/oauth/accountStore.js'
+import { claudeAccountInfo, claudeAccountOf, removeClaudeAccount } from 'src/providers/auth/claudeAccount.js'
 import { clearAntigravityCredentials } from 'src/providers/oauth/antigravityCredentials.js'
 import { clearCodexCredentials } from 'src/providers/oauth/codexCredentials.js'
 import { clearGithubModelsToken } from 'src/providers/oauth/githubModelsCredentials.js'
@@ -26,6 +27,7 @@ import {
   DEFAULT_XAI_BASE_URL,
 } from 'src/providers/presets/providerConfig.js'
 import {
+  getProviderPresetDefaults,
   getProviderProfiles,
   type ProviderProfileInput,
 } from 'src/providers/presets/providerProfiles.js'
@@ -63,6 +65,8 @@ type LoginProfileSpec = {
 function keylessOn(baseUrl: string): (profile: ProviderProfile) => boolean {
   return profile => profile.provider === 'openai' && profile.baseUrl === baseUrl && !profile.apiKey
 }
+
+const ANTHROPIC_DEFAULTS = getProviderPresetDefaults('anthropic')
 
 export const LOGIN_PROFILES: Readonly<Record<AccountKind, LoginProfileSpec>> = {
   codex: {
@@ -125,6 +129,18 @@ export const LOGIN_PROFILES: Readonly<Record<AccountKind, LoginProfileSpec>> = {
     matches: keylessOn(ZAI_OAUTH_BASE_URL),
     clear: clearZaiCredentials,
   },
+  claudeAiOauth: {
+    label: 'Claude',
+    defaults: {
+      provider: 'anthropic',
+      name: ANTHROPIC_DEFAULTS.name,
+      baseUrl: ANTHROPIC_DEFAULTS.baseUrl,
+      model: ANTHROPIC_DEFAULTS.model,
+    },
+    matches: profile =>
+      profile.provider === 'anthropic' && profile.baseUrl === ANTHROPIC_DEFAULTS.baseUrl && !profile.apiKey,
+    clear: removeClaudeAccount,
+  },
   githubModels: {
     label: 'Copilot',
     defaults: {
@@ -176,6 +192,11 @@ export function readAccountEmails(): ReadonlyMap<string, string> {
   for (const [profileId, account] of Object.entries(readAccounts())) {
     const email = emailOf(account.credentials)
     if (email) emails.set(profileId, email)
+  }
+  // Claude's is in the config, the main account's included.
+  for (const { id } of loginProfilesOf('claudeAiOauth')) {
+    const email = claudeAccountInfo(claudeAccountOf(id))?.emailAddress
+    if (email) emails.set(id, email)
   }
   return emails
 }

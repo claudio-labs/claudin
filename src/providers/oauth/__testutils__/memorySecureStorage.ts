@@ -4,7 +4,6 @@
  * makes every update fail the way an unavailable vault does.
  */
 import type {
-  AccountKind,
   LegacyAccountSlots,
   SecureStorage,
   SecureStorageData,
@@ -55,7 +54,7 @@ export function storedLogins(logins: LegacyAccountSlots): Pick<SecureStorageData
 }
 
 /** The one login of this kind in a storage, with its profile; undefined when there is none. */
-export function loginIn<K extends AccountKind>(
+export function loginIn<K extends keyof LegacyAccountSlots>(
   data: SecureStorageData | Record<string, unknown> | null | undefined,
   kind: K,
 ): LegacyAccountSlots[K] {

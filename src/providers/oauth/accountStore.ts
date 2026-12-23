@@ -86,7 +86,7 @@ export function accountKindOf(profileId: string): AccountKind | undefined {
  * session just rotated. A fresh read that fails comes back empty, and then the
  * cached copy is what keeps the other logins.
  */
-function readForWrite(store: SecureStorage): SecureStorageData {
+export function readForWrite(store: SecureStorage): SecureStorageData {
   const known = store.read() ?? {}
   clearKeychainCache()
   const fresh = store.read() ?? {}

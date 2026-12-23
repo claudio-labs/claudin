@@ -13,6 +13,12 @@ import {
   isClaudeAISubscriber,
   saveApiKey,
 } from 'src/providers/auth/auth.js'
+import {
+  claudeAccountInfo,
+  claudeAccountInUse,
+  updateClaudeAccountInfo,
+  type ClaudeAccount,
+} from 'src/providers/auth/claudeAccount.js'
 import type { AccountInfo } from 'src/platform/config/config.js'
 import { getGlobalConfig, saveGlobalConfig } from 'src/platform/config/config.js'
 import { logForDebugging } from 'src/shared/debug.js'
@@ -140,7 +146,10 @@ export async function exchangeCodeForTokens(
 
 export async function refreshOAuthToken(
   refreshToken: string,
-  { scopes: requestedScopes }: { scopes?: string[] } = {},
+  {
+    scopes: requestedScopes,
+    account = claudeAccountInUse(),
+  }: { scopes?: string[]; account?: ClaudeAccount } = {},
 ): Promise<OAuthTokens> {
   const requestBody = {
     grant_type: 'refresh_token',
@@ -191,12 +200,12 @@ export async function refreshOAuthToken(
     // subscription type for paying users. By passing through existing values,
     // the re-login path writes cached ?? wiped ?? null = cached; and if secure
     // storage was already empty we fall through to the fetch.
-    const config = getGlobalConfig()
-    const existing = getClaudeAIOAuthTokens()
+    const accountInfo = claudeAccountInfo(account)
+    const existing = getClaudeAIOAuthTokens(account)
     const haveProfileAlready =
-      config.oauthAccount?.billingType !== undefined &&
-      config.oauthAccount?.accountCreatedAt !== undefined &&
-      config.oauthAccount?.subscriptionCreatedAt !== undefined &&
+      accountInfo?.billingType !== undefined &&
+      accountInfo.accountCreatedAt !== undefined &&
+      accountInfo.subscriptionCreatedAt !== undefined &&
       existing?.subscriptionType != null &&
       existing?.rateLimitTier != null
 
@@ -205,7 +214,7 @@ export async function refreshOAuthToken(
       : await fetchProfileInfo(accessToken)
 
     // Update the stored properties if they have changed
-    if (profileInfo && config.oauthAccount) {
+    if (profileInfo && accountInfo) {
       const updates: Partial<AccountInfo> = {}
       if (profileInfo.displayName !== undefined) {
         updates.displayName = profileInfo.displayName
@@ -223,12 +232,7 @@ export async function refreshOAuthToken(
         updates.subscriptionCreatedAt = profileInfo.subscriptionCreatedAt
       }
       if (Object.keys(updates).length > 0) {
-        saveGlobalConfig(current => ({
-          ...current,
-          oauthAccount: current.oauthAccount
-            ? { ...current.oauthAccount, ...updates }
-            : current.oauthAccount,
-        }))
+        updateClaudeAccountInfo(current => current && { ...current, ...updates }, account)
       }
     }
 
@@ -261,6 +265,7 @@ export async function refreshOAuthToken(
 
 export async function fetchAndStoreUserRoles(
   accessToken: string,
+  account: ClaudeAccount = claudeAccountInUse(),
 ): Promise<void> {
   const response = await axios.get(getOauthConfig().ROLES_URL, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -270,24 +275,20 @@ export async function fetchAndStoreUserRoles(
     throw new Error(`Failed to fetch user roles: ${response.statusText}`)
   }
   const data = response.data as UserRolesResponse
-  const config = getGlobalConfig()
-
-  if (!config.oauthAccount) {
+  if (!claudeAccountInfo(account)) {
     throw new Error('OAuth account information not found in config')
   }
 
-  saveGlobalConfig(current => ({
-    ...current,
-    oauthAccount: current.oauthAccount
-      ? {
-          ...current.oauthAccount,
-          organizationRole: data.organization_role,
-          workspaceRole: data.workspace_role,
-          organizationName: data.organization_name,
-        }
-      : current.oauthAccount,
-  }))
-
+  updateClaudeAccountInfo(
+    current =>
+      current && {
+        ...current,
+        organizationRole: data.organization_role,
+        workspaceRole: data.workspace_role,
+        organizationName: data.organization_name,
+      },
+    account,
+  )
 }
 
 export async function createAndStoreApiKey(
@@ -392,8 +393,7 @@ export async function fetchProfileInfo(accessToken: string): Promise<{
  */
 export async function getOrganizationUUID(): Promise<string | null> {
   // Check global config first to avoid unnecessary API call
-  const globalConfig = getGlobalConfig()
-  const orgUUID = globalConfig.oauthAccount?.organizationUuid
+  const orgUUID = claudeAccountInfo()?.organizationUuid
   if (orgUUID) {
     return orgUUID
   }
@@ -428,7 +428,7 @@ export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
     envAccountUuid && envUserEmail && envOrganizationUuid,
   )
   if (envAccountUuid && envUserEmail && envOrganizationUuid) {
-    if (!getGlobalConfig().oauthAccount) {
+    if (!claudeAccountInfo()) {
       storeOAuthAccountInfo({
         accountUuid: envAccountUuid,
         emailAddress: envUserEmail,
@@ -441,12 +441,11 @@ export async function populateOAuthAccountInfoIfNeeded(): Promise<boolean> {
   // refreshOAuthToken already fetches and stores profile info
   await checkAndRefreshOAuthTokenIfNeeded()
 
-  const config = getGlobalConfig()
+  const known = claudeAccountInfo()
   if (
-    (config.oauthAccount &&
-      config.oauthAccount.billingType !== undefined &&
-      config.oauthAccount.accountCreatedAt !== undefined &&
-      config.oauthAccount.subscriptionCreatedAt !== undefined) ||
+    (known?.billingType !== undefined &&
+      known.accountCreatedAt !== undefined &&
+      known.subscriptionCreatedAt !== undefined) ||
     !isClaudeAISubscriber() ||
     !hasProfileScope()
   ) {
@@ -503,7 +502,7 @@ export function storeOAuthAccountInfo({
   billingType?: BillingType
   accountCreatedAt?: string
   subscriptionCreatedAt?: string
-}): void {
+}, account: ClaudeAccount = claudeAccountInUse()): void {
   const accountInfo: AccountInfo = {
     accountUuid,
     emailAddress,
@@ -516,22 +515,20 @@ export function storeOAuthAccountInfo({
   if (displayName) {
     accountInfo.displayName = displayName
   }
-  saveGlobalConfig(current => {
-    // For oauthAccount we need to compare content since it's an object
+  updateClaudeAccountInfo(current => {
+    // Compare the content: a new object with the same values is no change.
     if (
-      current.oauthAccount?.accountUuid === accountInfo.accountUuid &&
-      current.oauthAccount?.emailAddress === accountInfo.emailAddress &&
-      current.oauthAccount?.organizationUuid === accountInfo.organizationUuid &&
-      current.oauthAccount?.displayName === accountInfo.displayName &&
-      current.oauthAccount?.hasExtraUsageEnabled ===
-        accountInfo.hasExtraUsageEnabled &&
-      current.oauthAccount?.billingType === accountInfo.billingType &&
-      current.oauthAccount?.accountCreatedAt === accountInfo.accountCreatedAt &&
-      current.oauthAccount?.subscriptionCreatedAt ===
-        accountInfo.subscriptionCreatedAt
+      current?.accountUuid === accountInfo.accountUuid &&
+      current?.emailAddress === accountInfo.emailAddress &&
+      current?.organizationUuid === accountInfo.organizationUuid &&
+      current?.displayName === accountInfo.displayName &&
+      current?.hasExtraUsageEnabled === accountInfo.hasExtraUsageEnabled &&
+      current?.billingType === accountInfo.billingType &&
+      current?.accountCreatedAt === accountInfo.accountCreatedAt &&
+      current?.subscriptionCreatedAt === accountInfo.subscriptionCreatedAt
     ) {
       return current
     }
-    return { ...current, oauthAccount: accountInfo }
-  })
+    return accountInfo
+  }, account)
 }

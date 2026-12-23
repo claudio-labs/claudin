@@ -20,6 +20,7 @@ import {
   getSecureStorage,
   type AccountCredentials,
   type AccountKind,
+  type LegacyAccountSlots,
   type SecureStorageData,
   type StoredAccount,
 } from 'src/platform/secureStorage/index.js'
@@ -35,19 +36,24 @@ import { getClaudinConfigHomeDir, isBareMode } from 'src/shared/envUtils.js'
 import * as lockfile from 'src/shared/fs/lockfile.js'
 import { logError } from 'src/shared/log.js'
 
-const ACCOUNT_KINDS = Object.keys(LOGIN_PROFILES) as AccountKind[]
+type LegacyKind = keyof LegacyAccountSlots
+
+/** Claude's main login is not one of them: it stays where it is (claudeAccount.ts). */
+const LEGACY_KINDS = (Object.keys(LOGIN_PROFILES) as AccountKind[]).filter(
+  (kind): kind is LegacyKind => kind !== 'claudeAiOauth',
+)
 
 type LegacyLogin = {
-  [K in AccountKind]: {
+  [K in LegacyKind]: {
     kind: K
     credentials: AccountCredentials[K]
     /** The profile it goes to; unset when one has to be created. */
     profileId?: string
   }
-}[AccountKind]
+}[LegacyKind]
 
 function hasLegacySlot(data: SecureStorageData | null): boolean {
-  return ACCOUNT_KINDS.some(kind => data?.[kind] !== undefined)
+  return LEGACY_KINDS.some(kind => data?.[kind] !== undefined)
 }
 
 /**
@@ -56,7 +62,7 @@ function hasLegacySlot(data: SecureStorageData | null): boolean {
  * last resort. A Codex profile linked to the CLI's file has its login there.
  */
 function findLegacyLogins(data: SecureStorageData, profiles: readonly ProviderProfile[]): LegacyLogin[] {
-  return ACCOUNT_KINDS.flatMap(kind => {
+  return LEGACY_KINDS.flatMap(kind => {
     const slot = data[kind]
     if (!slot) return []
     const { profileId: namedId, ...credentials } = slot
@@ -82,7 +88,7 @@ function newProfileFor({ kind, credentials }: LegacyLogin): ProviderProfileInput
 /** `data` with each login under its profile and the old slots gone. An old slot was written last, so it wins. */
 function withAccounts(data: SecureStorageData, moved: ReadonlyMap<string, StoredAccount>): SecureStorageData {
   const next: SecureStorageData = { ...data, accounts: { ...data.accounts, ...Object.fromEntries(moved) } }
-  for (const kind of ACCOUNT_KINDS) delete next[kind]
+  for (const kind of LEGACY_KINDS) delete next[kind]
   return next
 }
 

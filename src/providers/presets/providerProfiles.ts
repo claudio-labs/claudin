@@ -194,7 +194,8 @@ function sanitizeProfiles(profiles: ProviderProfile[] | undefined): ProviderProf
   return sanitized
 }
 
-function nextProfileId(): string {
+/** An id for a profile that is saved later: its sign-in is stored under it first. */
+export function nextProfileId(): string {
   return `provider_${randomBytes(6).toString('hex')}`
 }
 
@@ -588,9 +589,9 @@ export function getGlobalActiveProviderProfileId(): string | undefined {
 
 export function addProviderProfile(
   input: ProviderProfileInput,
-  options?: { makeActive?: boolean },
+  options?: { makeActive?: boolean; id?: string },
 ): ProviderProfile | null {
-  const profile = toProfile(input)
+  const profile = toProfile(input, options?.id)
   if (!profile) {
     return null
   }

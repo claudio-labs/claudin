@@ -26,6 +26,13 @@ import {
   saveOAuthTokensIfNeeded,
   validateForceLoginOrg,
 } from 'src/providers/auth/auth.js'
+import {
+  claudeAccountInUse,
+  MAIN_CLAUDE_ACCOUNT,
+  removeClaudeAccount,
+  type ClaudeAccount,
+} from 'src/providers/auth/claudeAccount.js'
+import { resetClaudeAiLimits } from 'src/providers/claudeAiLimits.js'
 import { clearBetasCaches } from 'src/providers/transport/betas.js'
 import { saveGlobalConfig } from 'src/platform/config/config.js'
 import { logForDebugging } from 'src/shared/debug.js'
@@ -68,6 +75,7 @@ export async function performLogout({
       }
     }
     updated.oauthAccount = undefined
+    updated.oauthAccounts = undefined
     return updated
   })
 }
@@ -79,6 +87,7 @@ export async function clearAuthRelatedCaches(): Promise<void> {
   clearBetasCaches()
   clearToolSchemaCache()
   resetUserCache()
+  resetClaudeAiLimits()
 
   // Clear remotely managed settings cache
   await clearRemoteManagedSettingsCache()
@@ -98,7 +107,13 @@ export async function clearAuthRelatedCaches(): Promise<void> {
  * performLogout, it leaves the rest of secure storage alone: the other
  * providers' logins, the MCP logins and the plugin secrets share that item.
  */
-async function clearAnthropicAccount(): Promise<void> {
+async function clearAnthropicAccount(account: ClaudeAccount): Promise<void> {
+  if (account !== MAIN_CLAUDE_ACCOUNT) {
+    removeClaudeAccount(account)
+    await clearAuthRelatedCaches()
+    return
+  }
+
   await removeApiKey()
 
   const secureStorage = getSecureStorage()
@@ -115,44 +130,62 @@ async function clearAnthropicAccount(): Promise<void> {
 
 /**
  * Shared post-token-acquisition logic. Saves tokens, fetches profile/roles,
- * and sets up the local auth state.
+ * and sets up the local auth state. The login replaces `account`, the one in
+ * use when none is named.
  */
-export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
+export async function installOAuthTokens(
+  tokens: OAuthTokens,
+  account: ClaudeAccount = claudeAccountInUse(),
+): Promise<void> {
+  if (account !== MAIN_CLAUDE_ACCOUNT && !shouldUseClaudeAIAuth(tokens.scopes)) {
+    // A Console login ends in an API key, and there is one place for it.
+    throw new Error(
+      'Only a claude.ai subscription can be a second account. For another Console account, add Anthropic with its API key.',
+    )
+  }
+
   // Clear old state before saving new credentials
-  await clearAnthropicAccount()
+  await clearAnthropicAccount(account)
 
   // Reuse pre-fetched profile if available, otherwise fetch fresh
   const profile =
     tokens.profile ?? (await getOauthProfileFromOauthToken(tokens.accessToken))
-  const account = profile?.account
+  const profileAccount = profile?.account
   const organization = profile?.organization
-  if (account) {
+  if (profileAccount) {
     storeOAuthAccountInfo({
-      accountUuid: account.uuid,
-      emailAddress: account.email ?? account.email_address ?? '',
+      accountUuid: profileAccount.uuid,
+      emailAddress: profileAccount.email ?? profileAccount.email_address ?? '',
       organizationUuid: organization?.uuid,
-      displayName: account.display_name || undefined,
+      displayName: profileAccount.display_name || undefined,
       hasExtraUsageEnabled: organization?.has_extra_usage_enabled ?? undefined,
       billingType: organization?.billing_type ?? undefined,
       subscriptionCreatedAt: organization?.subscription_created_at ?? undefined,
-      accountCreatedAt: account.created_at,
-    })
+      accountCreatedAt: profileAccount.created_at,
+    }, account)
   } else if (tokens.tokenAccount) {
     // Fallback to token exchange account data when profile endpoint fails
     storeOAuthAccountInfo({
       accountUuid: tokens.tokenAccount.uuid,
       emailAddress: tokens.tokenAccount.emailAddress,
       organizationUuid: tokens.tokenAccount.organizationUuid,
-    })
+    }, account)
+  } else if (account !== MAIN_CLAUDE_ACCOUNT) {
+    // The entry is what makes the profile an account of its own.
+    storeOAuthAccountInfo({ accountUuid: '', emailAddress: '', organizationUuid: undefined }, account)
   }
 
-  const storageResult = saveOAuthTokensIfNeeded(tokens)
+  const storageResult = saveOAuthTokensIfNeeded(tokens, account)
+  if (!storageResult.success && account !== MAIN_CLAUDE_ACCOUNT) {
+    removeClaudeAccount(account)
+    throw new Error(storageResult.warning ?? 'The login could not be saved securely.')
+  }
   clearOAuthTokenCache()
 
 
   // Roles and first-token-date may fail for limited-scope tokens (e.g.
   // inference-only from setup-token). They're not required for core auth.
-  await fetchAndStoreUserRoles(tokens.accessToken).catch(err =>
+  await fetchAndStoreUserRoles(tokens.accessToken, account).catch(err =>
     logForDebugging(String(err), { level: 'error' }),
   )
 

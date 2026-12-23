@@ -5,6 +5,7 @@ import {
   getClaudeAIOAuthTokens,
   hasProfileScope,
 } from 'src/providers/auth/auth.js'
+import { claudeAccountInUse, type ClaudeAccount } from 'src/providers/auth/claudeAccount.js'
 import { getClaudeCodeUserAgent } from 'src/providers/transport/userAgent.js'
 import {
   isOAuthTokenExpired,
@@ -41,15 +42,17 @@ export type Utilization = {
  * is expired and could not be refreshed — a login not in use is not kept
  * fresh by the request path.
  */
-export async function fetchUtilization(): Promise<Utilization | null> {
-  let tokens = getClaudeAIOAuthTokens()
-  if (!tokens || !shouldUseClaudeAIAuth(tokens.scopes) || !hasProfileScope()) {
+export async function fetchUtilization(
+  account: ClaudeAccount = claudeAccountInUse(),
+): Promise<Utilization | null> {
+  let tokens = getClaudeAIOAuthTokens(account)
+  if (!tokens || !shouldUseClaudeAIAuth(tokens.scopes) || !hasProfileScope(tokens)) {
     return {}
   }
 
   if (isOAuthTokenExpired(tokens.expiresAt)) {
-    await checkAndRefreshOAuthTokenIfNeeded()
-    tokens = getClaudeAIOAuthTokens()
+    await checkAndRefreshOAuthTokenIfNeeded(0, false, account)
+    tokens = getClaudeAIOAuthTokens(account)
     // Skip the call with an expired token rather than earn a 401.
     if (!tokens || isOAuthTokenExpired(tokens.expiresAt)) return null
   }

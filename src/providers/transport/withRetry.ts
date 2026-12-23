@@ -309,6 +309,7 @@ export async function* withRetry<T>(
   // Whose credentials the last request went out with: a 401 is that account's to
   // refresh, also when the user switched to another one while it was in flight.
   let requestProvider = tryGetActiveProvider()
+  let requestClaudeToken = getClaudeAIOAuthTokens()?.accessToken
   let consecutive529Errors = options.initialConsecutive529Errors ?? 0
   let lastError: unknown
   for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
@@ -345,9 +346,8 @@ export async function* withRetry<T>(
           (isSdkApiError(lastError) && lastError.status === 401) ||
           isOAuthTokenRevokedError(lastError)
         ) {
-          const failedAccessToken = getClaudeAIOAuthTokens()?.accessToken
-          if (failedAccessToken) {
-            await handleOAuth401Error(failedAccessToken)
+          if (requestClaudeToken) {
+            await handleOAuth401Error(requestClaudeToken)
           }
           // For GitHub Copilot, refresh the short-lived Copilot token using the
           // stored OAuth token so the next getClient() picks up the fresh token.
@@ -381,6 +381,7 @@ export async function* withRetry<T>(
       }
 
       requestProvider = tryGetActiveProvider()
+      requestClaudeToken = getClaudeAIOAuthTokens()?.accessToken
       const result = await operation(client, attempt, retryContext)
       // A limit can lift before the reset the provider reported. Drop the
       // recorded one on the first request of that model that gets through, so

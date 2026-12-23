@@ -66,12 +66,14 @@ export function resetGlobalConfigForTests(): void {
  */
 export function wouldLoseAuthState(fresh: {
   oauthAccount?: unknown
+  oauthAccounts?: unknown
   hasCompletedOnboarding?: boolean
 }): boolean {
   const cached = globalConfigCache.config
   if (!cached) return false
   const lostOauth =
-    cached.oauthAccount !== undefined && fresh.oauthAccount === undefined
+    (cached.oauthAccount !== undefined && fresh.oauthAccount === undefined) ||
+    (cached.oauthAccounts !== undefined && fresh.oauthAccounts === undefined)
   const lostOnboarding =
     cached.hasCompletedOnboarding === true &&
     fresh.hasCompletedOnboarding !== true

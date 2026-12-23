@@ -5,11 +5,18 @@ import {
   addProviderProfile,
   getProviderPresetDefaults,
   getProviderProfiles,
+  nextProfileId,
   setActiveProviderProfile,
   type ProviderPreset,
   type ProviderProfileInput,
   updateProviderProfile,
 } from 'src/providers/presets/providerProfiles.js'
+import {
+  claudeAccountOf,
+  MAIN_CLAUDE_ACCOUNT,
+  removeClaudeAccount,
+  type ClaudeAccount,
+} from 'src/providers/auth/claudeAccount.js'
 import { findAnthropicOAuthProfile } from 'src/providers/ui/providerLookups.js'
 import type {
   ProviderManagerResult,
@@ -191,6 +198,8 @@ export type AnthropicOAuthScreenProps = {
   setStatusMessage: (message: string | undefined) => void
   refreshProfiles: () => void
   returnToMenu: () => void
+  /** The account signed in again, or the name of a new one; neither for the first. */
+  target?: { profileId?: string; name?: string }
 }
 
 export type GoogleAuthChoiceScreenProps = {
@@ -284,7 +293,11 @@ export function AnthropicOAuthScreen({
   setStatusMessage,
   refreshProfiles,
   returnToMenu,
+  target,
 }: AnthropicOAuthScreenProps): React.ReactNode {
+  // A new account is stored under its profile before the profile is saved.
+  const [newProfileId] = React.useState(nextProfileId)
+  const account = target?.name ? newProfileId : claudeAccountOf(target?.profileId)
   // Lazy require to avoid circular import: ConsoleOAuthFlow imports
   // ProviderManager for its `platform_setup` fallback. Resolving the module
   // at render-time breaks the cycle without restructuring either side.
@@ -292,37 +305,45 @@ export function AnthropicOAuthScreen({
     .ConsoleOAuthFlow as React.ComponentType<{
     onDone: () => void
     mode?: 'login' | 'setup-token'
+    forceLoginMethod?: 'claudeai'
+    account?: ClaudeAccount
   }>
 
   return (
     <Box flexDirection="column" gap={1}>
       <ConsoleOAuthFlow
         mode="login"
+        account={account}
+        // A Console login ends in an API key, and there is one place for it.
+        forceLoginMethod={account === MAIN_CLAUDE_ACCOUNT ? undefined : 'claudeai'}
         onDone={() => {
           // OAuth tokens are persisted by ConsoleOAuthFlow / installOAuthTokens.
           // We still want a profile entry so /provider can reference Anthropic
           // explicitly. apiKey stays undefined — the client reads tokens from
           // the credentials file when transport === 'anthropic'.
           const defaults = getProviderPresetDefaults('anthropic')
+          // Update the profile signed in again, or without one named the keyless
+          // Anthropic profile there is, instead of appending a duplicate.
+          const profiles = getProviderProfiles()
+          const existing = target?.name
+            ? undefined
+            : (profiles.find(({ id }) => id === target?.profileId) ??
+              findAnthropicOAuthProfile(profiles, defaults.baseUrl))
           const payload: ProviderProfileInput = {
             provider: 'anthropic',
-            name: defaults.name,
+            // Signing in again never renames: the name may be the account's nickname.
+            name: existing?.name ?? target?.name ?? defaults.name,
             baseUrl: defaults.baseUrl,
             model: defaults.model,
           }
-          // Update the existing keyless Anthropic profile on re-login instead of
-          // appending a duplicate.
-          const existing = findAnthropicOAuthProfile(
-            getProviderProfiles(),
-            defaults.baseUrl,
-          )
           // Adding from the /provider menu must not hijack the global active
           // pointer — only the first-run wizard activates what it creates.
           const activateOnSave = mode === 'first-run'
           const saved = existing
             ? updateProviderProfile(existing.id, payload)
-            : addProviderProfile(payload, { makeActive: activateOnSave })
+            : addProviderProfile(payload, { makeActive: activateOnSave, id: newProfileId })
           if (!saved) {
+            if (target?.name) removeClaudeAccount(newProfileId)
             setErrorMessage(
               'OAuth completed, but the Anthropic profile could not be saved.',
             )

@@ -82,6 +82,8 @@ function buildCacheKey(params: ClientParams): string {
     // differs from the active provider's) is the discriminator and takes
     // precedence over the provider's stored key.
     params.apiKey ?? provider?.apiKey ?? 'none',
+    // Two logins of one provider differ in nothing else here.
+    provider?.profileId ?? 'none',
     provider?.baseUrl ?? 'default',
     params.model ?? 'default',
     `r${params.maxRetries}`,

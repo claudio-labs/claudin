@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ClaudeAccount } from 'src/providers/auth/claudeAccount.js';
 import { installOAuthTokens } from 'src/platform/headless/handlers/auth.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { setClipboard } from 'src/terminal/ink/termio/osc.js';
@@ -26,6 +27,8 @@ type Props = {
   startingMessage?: string;
   mode?: 'login' | 'setup-token';
   forceLoginMethod?: 'claudeai' | 'console';
+  /** Which claude.ai account the login is for; the one in use when unset. */
+  account?: ClaudeAccount;
   initialStatus?: OAuthStatus;
 };
 type OAuthStatus = {
@@ -87,7 +90,8 @@ export function ConsoleOAuthFlow({
   startingMessage,
   mode = 'login',
   forceLoginMethod: forceLoginMethodProp,
-  initialStatus
+  initialStatus,
+  account
 }: Props): React.ReactNode {
   const settings = getInitialSettings() || {};
   const forceLoginMethod = forceLoginMethodProp ?? settings.forceLoginMethod;
@@ -238,7 +242,7 @@ export function ConsoleOAuthFlow({
           token: result.accessToken
         });
       } else {
-        await installOAuthTokens(result);
+        await installOAuthTokens(result, account);
         const orgResult = await validateForceLoginOrg();
         if (!orgResult.valid) {
           throw new Error(orgResult.message);
@@ -262,7 +266,7 @@ export function ConsoleOAuthFlow({
         }
       });
     }
-  }, [oauthService, setShowPastePrompt, loginWithClaudeAi, mode, orgUUID]);
+  }, [oauthService, setShowPastePrompt, loginWithClaudeAi, mode, orgUUID, account]);
   const pendingOAuthStartRef = useRef(false);
   useEffect(() => {
     if (oauthStatus.state === 'ready_to_start' && !pendingOAuthStartRef.current) {

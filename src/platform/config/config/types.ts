@@ -288,6 +288,10 @@ export type GlobalConfig = {
   hasSeenUndercoverAutoNotice?: boolean // internal-only: whether the one-time auto-undercover explainer has been shown
   hasResetAutoModeOptInForDefaultOffer?: boolean // internal-only: one-shot migration guard, re-prompts churned auto-mode users
   oauthAccount?: AccountInfo
+  /** The claude.ai accounts next to the main one, by profile id (src/providers/auth/claudeAccount.ts). */
+  oauthAccounts?: Record<string, AccountInfo>
+  /** The Anthropic profile last used, for what needs claude.ai while another provider is active. */
+  lastClaudeProfileId?: string
   iterm2KeyBindingInstalled?: boolean // Legacy - keeping for backward compatibility
   editorMode?: EditorMode
   bypassPermissionsModeAccepted?: boolean

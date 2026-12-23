@@ -140,6 +140,7 @@ const LOGIN_SCREENS: Readonly<Record<AccountKind, { screen: Screen; back: Screen
   zaiCodingPlan: { screen: 'zai-oauth', back: 'zai-auth-choice' },
   antigravity: { screen: 'antigravity-oauth', back: 'google-auth-choice' },
   githubModels: { screen: 'github-onboard', back: 'select-preset' },
+  claudeAiOauth: { screen: 'anthropic-oauth', back: 'anthropic-auth-choice' },
 }
 
 /** The sign-in under way: into an existing profile, or a new one with this name. */
@@ -1646,7 +1647,7 @@ export function ProviderManager({ mode, onDone, switchTo }: Props): React.ReactN
       )
       break
     case 'anthropic-auth-choice':
-      content = <AnthropicAuthChoiceScreen setScreen={setScreen} />
+      content = <AnthropicAuthChoiceScreen setScreen={openScreen} />
       break
     case 'anthropic-oauth':
       content = (
@@ -1659,6 +1660,7 @@ export function ProviderManager({ mode, onDone, switchTo }: Props): React.ReactN
           setStatusMessage={setStatusMessage}
           refreshProfiles={refreshProfiles}
           returnToMenu={returnToMenu}
+          target={loginTarget?.kind === 'claudeAiOauth' ? loginTarget : undefined}
         />
       )
       break
