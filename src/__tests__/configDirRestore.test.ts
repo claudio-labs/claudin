@@ -1,16 +1,22 @@
 // A test file that clears CLAUDIN_CONFIG_DIR must put back the value it found.
 //
-// Deleting it is harmless while it was unset, which it is in a plain `bun
-// test`. Under `bun run test:parallel` every worker sets it to a temp dir, and
-// a suite that deleted it sent every later file in that worker to the
-// developer's real ~/.claudin: a REPL suite read the user's effort setting
-// and timed out waiting for "◐ medium" (2026-12-16). A whole-env snapshot
+// Every run has it set to a temp dir, by the preload or by the worker of `bun
+// run test:parallel`, and a suite that deleted it sent every later file in
+// that process to the developer's real ~/.claudin: a REPL suite read the
+// user's effort setting and timed out waiting for "◐ medium" (2026-12-16). A whole-env snapshot
 // (`{ ...process.env }`) counts as putting it back, and so does the usual
 // `else process.env.CLAUDIN_CONFIG_DIR = saved` after a list of saved keys.
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'fs'
+import { homedir } from 'os'
 import { join, relative } from 'path'
+
+import {
+  CREDENTIALS_SERVICE_SUFFIX,
+  getSecureStorageServiceName,
+} from 'src/platform/secureStorage/macOsKeychainHelpers.js'
+import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
 
 const REPO_ROOT = join(import.meta.dir, '..', '..')
 const TEST_FILE_RE = /(\.|_)(test|spec)\.(ts|tsx)$/
@@ -38,4 +44,9 @@ describe('CLAUDIN_CONFIG_DIR is put back', () => {
     const offenders = clearing.filter(file => !RESTORES_RE.test(readFileSync(file, 'utf8')))
     expect(offenders.map(file => relative(REPO_ROOT, file))).toEqual([])
   })
+})
+
+test("a test run is off the developer's config dir and the Keychain item of their logins", () => {
+  expect(getClaudinConfigHomeDir()).not.toBe(join(homedir(), '.claudin'))
+  expect(getSecureStorageServiceName(CREDENTIALS_SERVICE_SUFFIX)).not.toBe('Claude Code-credentials')
 })

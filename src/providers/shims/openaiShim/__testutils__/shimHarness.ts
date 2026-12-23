@@ -27,6 +27,9 @@
 
 import { afterAll, afterEach, beforeEach, mock } from 'bun:test'
 
+import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
+import { createMemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+
 ;(globalThis as Record<string, unknown>).MACRO = {
   VERSION: '99.0.0',
   DISPLAY_VERSION: '0.0.0-test',
@@ -215,6 +218,8 @@ export function makeStreamChunks(chunks: unknown[]): string[] {
 export function useShimHarness(): void {
   beforeEach(() => {
     envProfileResolverArmed = true
+    // A Kimi request stores the device id it sends.
+    _setSecureStorageForTesting(createMemorySecureStorage())
     for (const key of MANAGED_ENV) delete process.env[key]
     process.env.OPENAI_BASE_URL = 'http://example.test/v1'
     process.env.OPENAI_API_KEY = 'test-key'
@@ -227,5 +232,6 @@ export function useShimHarness(): void {
 
   afterAll(() => {
     envProfileResolverArmed = false
+    _setSecureStorageForTesting(null)
   })
 }

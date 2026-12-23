@@ -186,6 +186,11 @@ suites stub `fetch` to see what a Codex-backend request sends, and with the
 socket on (its runtime default) that request would open a real connection to
 chatgpt.com. A test of the socket path sets it to `1` itself.
 
+It also points `CLAUDIN_CONFIG_DIR` at a temp dir when nothing set it, for the
+run and for every CLI a test starts. That variable names the Keychain item too:
+without it, a suite that booted the bundle moved the developer's real logins to
+the new format and signed their released Claudin out (2026-12-23).
+
 ## Coverage Targets
 
 | Area | Target | Notes |
@@ -288,10 +293,10 @@ active provider, effort — must pin it in `beforeAll` and restore in `afterAll`
 the way `cacheProfile.test.ts` does. And when a suite is green in CI but red on
 one machine, suspect the machine's config before the code.
 
-The developer's settings file is **written**, not only read: nothing points the config dir at a
-temp dir under `bun test` (the preload does not), so a test that reaches
-`updateSettingsForSource('userSettings', …)` for real edits the developer's own
-`~/.claudin/settings.json`. Code that saves user settings takes the store as a
+The user settings file is **written**, not only read, and the whole run shares it: a test that
+reaches `updateSettingsForSource('userSettings', …)` for real changes what every later file
+reads. Until 2026-12-23 it was the developer's own `~/.claudin/settings.json`, because the
+preload set no config dir. Code that saves user settings takes the store as a
 parameter so its tests can hand in a fake one: `UserSettingsStore` in
 `src/commands/autocompact/setting.ts` (`read` + `save`) is the worked example.
 Hand the fake in even on a path that is not supposed to save: a break-probe
