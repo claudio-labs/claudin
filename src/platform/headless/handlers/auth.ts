@@ -94,12 +94,32 @@ export async function clearAuthRelatedCaches(): Promise<void> {
 }
 
 /**
+ * Forget the stored Anthropic account before another one is saved. Unlike
+ * performLogout, it leaves the rest of secure storage alone: the other
+ * providers' logins, the MCP logins and the plugin secrets share that item.
+ */
+async function clearAnthropicAccount(): Promise<void> {
+  await removeApiKey()
+
+  const secureStorage = getSecureStorage()
+  const stored = secureStorage.read()
+  // A failed read comes back empty; writing that back would erase the rest.
+  if (stored?.claudeAiOauth) {
+    const { claudeAiOauth: _replaced, ...others } = stored
+    secureStorage.update(others)
+  }
+
+  await clearAuthRelatedCaches()
+  saveGlobalConfig(current => ({ ...current, oauthAccount: undefined }))
+}
+
+/**
  * Shared post-token-acquisition logic. Saves tokens, fetches profile/roles,
  * and sets up the local auth state.
  */
 export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
   // Clear old state before saving new credentials
-  await performLogout({ clearOnboarding: false })
+  await clearAnthropicAccount()
 
   // Reuse pre-fetched profile if available, otherwise fetch fresh
   const profile =

@@ -81,7 +81,7 @@ export async function handleClaudeAuthenticate(
       },
     )
     .then(async tokens => {
-      // installOAuthTokens: performLogout (clear stale state) →
+      // installOAuthTokens: clearAnthropicAccount (clear stale state) →
       // store profile → saveOAuthTokensIfNeeded → clearOAuthTokenCache
       // → clearAuthRelatedCaches. After this resolves, the memoized
       // getClaudeAIOAuthTokens in this process is invalidated; the
