@@ -90,6 +90,18 @@ describe('loginProfilesOf', () => {
     expect(loginProfilesOf('githubModels', [copilot, gemini])).toEqual([copilot])
     expect(loginProfilesOf('antigravity', [gemini, antigravity])).toEqual([antigravity])
   })
+
+  test('Anthropic: a keyless profile on its own URL, never one with an API key or behind a proxy', () => {
+    const account = loginProfile('claudeAiOauth')
+
+    expect(
+      loginProfilesOf('claudeAiOauth', [
+        loginProfile('claudeAiOauth', { id: 'key', apiKey: 'sk-ant' }),
+        loginProfile('claudeAiOauth', { id: 'proxy', baseUrl: 'https://proxy.example' }),
+        account,
+      ]),
+    ).toEqual([account])
+  })
 })
 
 describe('account names', () => {
@@ -159,11 +171,22 @@ describe('the login of a profile', () => {
       codex: { accessToken: 'c', idToken: `h.${claims}.s`, profileId: 'codex' },
       antigravity: { accessToken: 'a', email: 'home@example.test', profileId: 'ag' },
       kimiCode: { accessToken: 'k', profileId: 'kimi' },
+      claudeAiOauth: {
+        accessToken: 'cl',
+        refreshToken: null,
+        expiresAt: null,
+        scopes: [],
+        subscriptionType: null,
+        rateLimitTier: null,
+        account: { accountUuid: 'u', emailAddress: 'claude@example.test' },
+        profileId: 'claude',
+      },
     })
 
     expect([...readAccountEmails()]).toEqual([
       ['codex', 'work@example.test'],
       ['ag', 'home@example.test'],
+      ['claude', 'claude@example.test'],
     ])
   })
 })

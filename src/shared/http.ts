@@ -114,6 +114,8 @@ export async function withOAuth401Retry<T>(
   request: () => Promise<T>,
   opts?: { also403Revoked?: boolean },
 ): Promise<T> {
+  // Whose token the request goes out with: a switch can land in between.
+  const profileId = getClaudeAIOAuthTokens()?.profileId
   try {
     return await request()
   } catch (err) {
@@ -126,9 +128,9 @@ export async function withOAuth401Retry<T>(
         typeof err.response?.data === 'string' &&
         err.response.data.includes('OAuth token has been revoked'))
     if (!isAuthError) throw err
-    const failedAccessToken = getClaudeAIOAuthTokens()?.accessToken
+    const failedAccessToken = getClaudeAIOAuthTokens(profileId)?.accessToken
     if (!failedAccessToken) throw err
-    await handleOAuth401Error(failedAccessToken)
+    await handleOAuth401Error(failedAccessToken, profileId)
     return await request()
   }
 }

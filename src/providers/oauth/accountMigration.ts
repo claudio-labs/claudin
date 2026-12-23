@@ -14,7 +14,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { ProviderProfile } from 'src/platform/config/config.js'
+import { getGlobalConfig, type ProviderProfile } from 'src/platform/config/config.js'
 import { clearKeychainCache } from 'src/platform/secureStorage/macOsKeychainHelpers.js'
 import {
   getSecureStorage,
@@ -67,8 +67,17 @@ function findLegacyLogins(data: SecureStorageData, profiles: readonly ProviderPr
       (named && matches(named) ? named : undefined) ??
       profiles.find(profile => matches(profile) && !profile.extras?.codexAuthPath) ??
       named
-    return [{ kind, credentials, profileId: owner?.id } as LegacyLogin]
+    return [{ kind, credentials: withOwner(kind, credentials), profileId: owner?.id } as LegacyLogin]
   })
+}
+
+/**
+ * Whose the old claude.ai login is was in the global config. It is copied, not
+ * moved: the companion's looks are drawn from that account.
+ */
+function withOwner(kind: AccountKind, credentials: object): object {
+  const account = kind === 'claudeAiOauth' ? getGlobalConfig().oauthAccount : undefined
+  return account ? { ...credentials, account } : credentials
 }
 
 function newProfileFor({ kind, credentials }: LegacyLogin): ProviderProfileInput {

@@ -125,6 +125,42 @@ describe('migrateAccounts', () => {
     expect(storage.updates).toBe(1)
   })
 
+  describe('the claude.ai login', () => {
+    const login = {
+      accessToken: 'a',
+      refreshToken: 'r',
+      expiresAt: 1,
+      scopes: ['user:inference'],
+      subscriptionType: 'max' as const,
+      rateLimitTier: null,
+    }
+    const account = { accountUuid: 'acct', emailAddress: 'work@example.test' }
+    const anthropic = (id: string, overrides: Partial<ProviderProfile> = {}): ProviderProfile =>
+      profile(id, { ...LOGIN_PROFILES.claudeAiOauth.defaults, name: id, ...overrides })
+
+    afterEach(() => saveGlobalConfig(current => ({ ...current, oauthAccount: undefined })))
+
+    test('goes to the keyless Anthropic profile, with whose it is, and leaves the global account', async () => {
+      start({ claudeAiOauth: login }, [anthropic('key', { apiKey: 'sk-ant' }), anthropic('sub')])
+      saveGlobalConfig(current => ({ ...current, oauthAccount: account }))
+
+      expect(await migrateAccounts()).toEqual([])
+
+      expect(storage.data).toEqual({ accounts: { sub: { kind: 'claudeAiOauth', credentials: { ...login, account } } } })
+      expect(getGlobalConfig().oauthAccount).toEqual(account)
+    })
+
+    test('with no Anthropic profile, one is created', async () => {
+      start({ claudeAiOauth: login }, [profile('grok')])
+
+      expect(await migrateAccounts()).toEqual(['added "Anthropic" to /provider for the login already stored'])
+
+      const created = profiles()[1]!
+      expect(created).toMatchObject({ provider: 'anthropic', baseUrl: 'https://api.anthropic.com' })
+      expect(storage.data.accounts?.[created.id]).toEqual({ kind: 'claudeAiOauth', credentials: login })
+    })
+  })
+
   test('a login an older Claudin wrote later replaces the one of that profile only', async () => {
     start(
       {

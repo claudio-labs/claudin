@@ -663,6 +663,7 @@ describe('export surface', () => {
     'getConfiguredApiKeyHelper',
     'getOauthAccountInfo',
     'getRateLimitTier',
+    'getStoredAccountInfo',
     'getSubscriptionName',
     'getSubscriptionType',
     'handleOAuth401Error',

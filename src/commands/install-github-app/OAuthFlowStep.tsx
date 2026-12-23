@@ -121,7 +121,7 @@ export function OAuthFlowStep({
 
       // OAuthFlowStep creates inference-only tokens for GitHub Actions, not a
       // replacement login. Use saveOAuthTokensIfNeeded directly: installOAuthTokens
-      // would destroy the user's existing auth session.
+      // would destroy the user's existing auth session. It goes to the account in use.
       saveOAuthTokensIfNeeded(result);
 
       // For OAuth flow, the access token can be used as an API key

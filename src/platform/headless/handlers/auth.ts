@@ -11,8 +11,12 @@ import {
   shouldUseClaudeAIAuth,
   storeOAuthAccountInfo,
 } from 'src/providers/oauth/client.js'
+import { accountKindOf } from 'src/providers/oauth/accountStore.js'
+import { clearAnthropicLogin } from 'src/providers/oauth/anthropicCredentials.js'
+import { anthropicSignInProfile } from 'src/providers/oauth/anthropicSignIn.js'
 import { getOauthProfileFromOauthToken } from 'src/providers/oauth/getOauthProfile.js'
 import { OAuthService } from 'src/providers/oauth/index.js'
+import { loginProfilesOf } from 'src/providers/oauth/loginProfiles.js'
 import type { OAuthTokens } from 'src/providers/oauth/types.js'
 import {
   clearOAuthTokenCache,
@@ -94,40 +98,58 @@ export async function clearAuthRelatedCaches(): Promise<void> {
 }
 
 /**
- * Forget the stored Anthropic account before another one is saved. Unlike
- * performLogout, it leaves the rest of secure storage alone: the other
- * providers' logins, the MCP logins and the plugin secrets share that item.
+ * Forget what this profile was signed in with before its new login is saved.
+ * Unlike performLogout, it leaves the rest of secure storage alone: the other
+ * accounts, the MCP logins and the plugin secrets share that item.
  */
-async function clearAnthropicAccount(): Promise<void> {
-  await removeApiKey()
+async function clearAnthropicAccount(profileId: string, isConsoleSignIn: boolean): Promise<void> {
+  // There is one Console key. A claude.ai sign-in ends its use by this
+  // profile, and by no other.
+  if (isConsoleSignIn || !isConsoleKeyOfAnother(profileId)) await removeApiKey()
 
-  const secureStorage = getSecureStorage()
-  const stored = secureStorage.read()
-  // A failed read comes back empty; writing that back would erase the rest.
-  if (stored?.claudeAiOauth) {
-    const { claudeAiOauth: _replaced, ...others } = stored
-    secureStorage.update(others)
-  }
+  clearAnthropicLogin(profileId)
 
   await clearAuthRelatedCaches()
-  saveGlobalConfig(current => ({ ...current, oauthAccount: undefined }))
+  if (isConsoleSignIn) saveGlobalConfig(current => ({ ...current, oauthAccount: undefined }))
+}
+
+/** A keyless Anthropic profile with no claude.ai login is the one on the Console key. */
+function isConsoleKeyOfAnother(profileId: string): boolean {
+  return loginProfilesOf('claudeAiOauth').some(({ id }) => id !== profileId && accountKindOf(id) === undefined)
 }
 
 /**
  * Shared post-token-acquisition logic. Saves tokens, fetches profile/roles,
  * and sets up the local auth state.
+ *
+ * `profileId` is the /provider profile the sign-in is for, by default the
+ * Anthropic account in use. Returns the profile signed in to.
  */
-export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
+export async function installOAuthTokens(
+  tokens: OAuthTokens,
+  { profileId = anthropicSignInProfile().id }: { profileId?: string } = {},
+): Promise<string> {
+  const isClaudeAi = shouldUseClaudeAIAuth(tokens.scopes)
+
   // Clear old state before saving new credentials
-  await clearAnthropicAccount()
+  await clearAnthropicAccount(profileId, !isClaudeAi)
 
   // Reuse pre-fetched profile if available, otherwise fetch fresh
   const profile =
     tokens.profile ?? (await getOauthProfileFromOauthToken(tokens.accessToken))
+
+  const storageResult = saveOAuthTokensIfNeeded(tokens, profileId)
+  clearOAuthTokenCache()
+  if (!storageResult.success) {
+    throw new Error(`The login could not be saved: ${storageResult.warning ?? 'secure storage update failed'}`)
+  }
+
+  // A Console sign-in stores a key and no login: its account goes in the global config.
+  const accountProfileId = isClaudeAi ? profileId : undefined
   const account = profile?.account
   const organization = profile?.organization
   if (account) {
-    storeOAuthAccountInfo({
+    storeOAuthAccountInfo(accountProfileId, {
       accountUuid: account.uuid,
       emailAddress: account.email ?? account.email_address ?? '',
       organizationUuid: organization?.uuid,
@@ -139,24 +161,20 @@ export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
     })
   } else if (tokens.tokenAccount) {
     // Fallback to token exchange account data when profile endpoint fails
-    storeOAuthAccountInfo({
+    storeOAuthAccountInfo(accountProfileId, {
       accountUuid: tokens.tokenAccount.uuid,
       emailAddress: tokens.tokenAccount.emailAddress,
       organizationUuid: tokens.tokenAccount.organizationUuid,
     })
   }
 
-  const storageResult = saveOAuthTokensIfNeeded(tokens)
-  clearOAuthTokenCache()
-
-
   // Roles and first-token-date may fail for limited-scope tokens (e.g.
   // inference-only from setup-token). They're not required for core auth.
-  await fetchAndStoreUserRoles(tokens.accessToken).catch(err =>
+  await fetchAndStoreUserRoles(tokens.accessToken, accountProfileId).catch(err =>
     logForDebugging(String(err), { level: 'error' }),
   )
 
-  if (shouldUseClaudeAIAuth(tokens.scopes)) {
+  if (isClaudeAi) {
     await fetchAndStoreClaudeCodeFirstTokenDate().catch(err =>
       logForDebugging(String(err), { level: 'error' }),
     )
@@ -171,6 +189,7 @@ export async function installOAuthTokens(tokens: OAuthTokens): Promise<void> {
   }
 
   await clearAuthRelatedCaches()
+  return profileId
 }
 
 export async function authLogin({
@@ -218,9 +237,9 @@ export async function authLogin({
     try {
 
       const tokens = await refreshOAuthToken(envRefreshToken, { scopes })
-      await installOAuthTokens(tokens)
+      const profileId = await installOAuthTokens(tokens)
 
-      const orgResult = await validateForceLoginOrg()
+      const orgResult = await validateForceLoginOrg(profileId)
       if (!orgResult.valid) {
         process.stderr.write(orgResult.message + '\n')
         process.exit(1)
@@ -264,9 +283,9 @@ export async function authLogin({
       },
     )
 
-    await installOAuthTokens(result)
+    const profileId = await installOAuthTokens(result)
 
-    const orgResult = await validateForceLoginOrg()
+    const orgResult = await validateForceLoginOrg(profileId)
     if (!orgResult.valid) {
       process.stderr.write(orgResult.message + '\n')
       process.exit(1)

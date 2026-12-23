@@ -3,6 +3,7 @@ import { macOsKeychainStorage } from 'src/platform/secureStorage/macOsKeychainSt
 import { linuxSecretStorage } from 'src/platform/secureStorage/linuxSecretStorage.js'
 import { windowsCredentialStorage } from 'src/platform/secureStorage/windowsCredentialStorage.js'
 import { plainTextStorage } from 'src/platform/secureStorage/plainTextStorage.js'
+import type { AccountInfo } from 'src/platform/config/config.js'
 import type { OAuthTokens } from 'src/providers/oauth/types.js'
 
 /** What a login of each kind keeps (src/providers/oauth/*Credentials.ts). */
@@ -63,6 +64,8 @@ export interface AccountCredentials {
     /** GitHub Enterprise domain the OAuth token belongs to; unset = github.com. */
     enterpriseDomain?: string
   }
+  /** The claude.ai login, and whose it is. */
+  claudeAiOauth: OAuthTokens & { account?: AccountInfo }
 }
 
 export type AccountKind = keyof AccountCredentials
@@ -81,8 +84,6 @@ export type LegacyAccountSlots = {
 }
 
 export interface SecureStorageData extends LegacyAccountSlots {
-  /** The primary Anthropic web-login OAuth credentials. */
-  claudeAiOauth?: OAuthTokens
   /** The OAuth logins, by the id of the provider profile each belongs to. */
   accounts?: Record<string, StoredAccount>
   /**

@@ -140,6 +140,7 @@ const LOGIN_SCREENS: Readonly<Record<AccountKind, { screen: Screen; back: Screen
   zaiCodingPlan: { screen: 'zai-oauth', back: 'zai-auth-choice' },
   antigravity: { screen: 'antigravity-oauth', back: 'google-auth-choice' },
   githubModels: { screen: 'github-onboard', back: 'select-preset' },
+  claudeAiOauth: { screen: 'anthropic-oauth', back: 'anthropic-auth-choice' },
 }
 
 /** The sign-in under way: into an existing profile, or a new one with this name. */
