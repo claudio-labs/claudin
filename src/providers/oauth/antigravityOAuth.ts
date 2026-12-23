@@ -8,7 +8,7 @@
 import { AuthCodeListener } from 'src/providers/oauth/auth-code-listener.js'
 import {
   credentialsFromTokenResponse,
-  type AntigravityCredentialBlob,
+  type AntigravityTokens,
 } from 'src/providers/oauth/antigravityCredentials.js'
 import {
   ANTIGRAVITY_NO_OAUTH_CLIENT,
@@ -134,7 +134,7 @@ export class AntigravityOAuthService {
    * `client` is the pair the caller resolved (the profile's, the env's, or
    * the one typed at the client step).
    */
-  async startOAuthFlow(openUrl: (url: string) => Promise<void>, client: AntigravityOAuthClient): Promise<AntigravityCredentialBlob> {
+  async startOAuthFlow(openUrl: (url: string) => Promise<void>, client: AntigravityOAuthClient): Promise<AntigravityTokens> {
     // Before the listener: without a client there is nothing to sign in with.
     if (!client.clientId.trim() || !client.clientSecret.trim()) throw new ClaudeError(ANTIGRAVITY_NO_OAUTH_CLIENT)
     const verifier = generateCodeVerifier()

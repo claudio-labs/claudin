@@ -24,7 +24,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import * as React from 'react'
 
-import type { AntigravityCredentialBlob } from 'src/providers/oauth/antigravityCredentials.js'
+import type { AntigravityTokens } from 'src/providers/oauth/antigravityCredentials.js'
 import type { AntigravityOAuthClient } from 'src/providers/oauth/antigravityOAuthShared.js'
 import type { CodexCliLogin } from 'src/providers/oauth/codexCliAuth.js'
 import type { AntigravityAccount } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
@@ -286,7 +286,7 @@ describe('CodexOAuthSetup with a Codex CLI login', () => {
   test('linking hands the CLI tokens and auth path to onConfigured, with a no-op persist', async () => {
     installFetch({})
     const onConfigured = mock(
-      async (_tokens: unknown, _persist: (options?: { profileId?: string }) => void) => {},
+      async (_tokens: unknown, _persist: (options: { profileId: string }) => void) => {},
     )
     const ui = await mountScreen(
       <CodexOAuthSetup onBack={() => {}} onConfigured={onConfigured} readCliLogin={() => CLI_LOGIN} />,
@@ -458,7 +458,7 @@ describe('CodexOAuthSetup browser flow', () => {
         json({ access_token: 'codex-access', refresh_token: 'codex-refresh' }),
     })
     const onConfigured = mock(
-      async (_tokens: unknown, _persist: (options?: { profileId?: string }) => void) => {},
+      async (_tokens: unknown, _persist: (options: { profileId: string }) => void) => {},
     )
     const ui = await mountScreen(
       <CodexOAuthSetup onBack={() => {}} onConfigured={onConfigured} readCliLogin={() => undefined} />,
@@ -759,7 +759,7 @@ for (const c of DEVICE_FLOW_CASES) {
         [c.tokenUrl]: () => json(c.tokenResponse),
       })
       const onConfigured = mock(
-        async (_tokens: unknown, _persist: (options?: { profileId?: string }) => void) => {},
+        async (_tokens: unknown, _persist: (options: { profileId: string }) => void) => {},
       )
       const ui = await mountScreen(<c.Component onBack={() => {}} onConfigured={onConfigured} />)
       try {
@@ -863,7 +863,7 @@ for (const c of DEVICE_FLOW_CASES) {
 // save and loadCodeAssist are all stand-ins: no listener, no browser, no store.
 describe('AntigravityOAuthSetup', () => {
   const AUTH_URL = 'https://accounts.google.test/auth?state=s'
-  const LOGIN: AntigravityCredentialBlob = { accessToken: 'ya29.a', refreshToken: '1//r', email: 'dev@example.test' }
+  const LOGIN: AntigravityTokens = { accessToken: 'ya29.a', refreshToken: '1//r', email: 'dev@example.test' }
   const ACCOUNT: AntigravityAccount = { project: 'aicode-consumers', tierName: 'Antigravity Free' }
   // The pair ProviderManager hands in when the profile (or the env) has one.
   const CLIENT: AntigravityOAuthClient = { clientId: 'known.apps.googleusercontent.com', clientSecret: 'known-secret' }
@@ -871,16 +871,16 @@ describe('AntigravityOAuthSetup', () => {
   type Control = {
     deps: AntigravityOAuthFlowDependencies
     started: Promise<(url: string) => Promise<void>>
-    finish: { resolve: (login: AntigravityCredentialBlob) => void; reject: (error: unknown) => void }
+    finish: { resolve: (login: AntigravityTokens) => void; reject: (error: unknown) => void }
     account: Deferred<AntigravityAccount>
     clients: AntigravityOAuthClient[]
   }
 
   function control(options?: { browserOpened?: boolean | 'pending'; bare?: boolean }): Control {
     const started = deferred<(url: string) => Promise<void>>()
-    let resolveLogin!: (login: AntigravityCredentialBlob) => void
+    let resolveLogin!: (login: AntigravityTokens) => void
     let rejectLogin!: (error: unknown) => void
-    const login = new Promise<AntigravityCredentialBlob>((res, rej) => {
+    const login = new Promise<AntigravityTokens>((res, rej) => {
       resolveLogin = res
       rejectLogin = rej
     })
@@ -1259,7 +1259,7 @@ describe('ZaiOAuthSetup', () => {
 
   test('a finished login reaches onConfigured, whose persist stores it under the profile id', async () => {
     const c = control()
-    const onConfigured = mock(async (_session: ZaiSession, persist: (o?: { profileId?: string }) => void) => {
+    const onConfigured = mock(async (_session: ZaiSession, persist: (o: { profileId: string }) => void) => {
       persist({ profileId: 'profile-zai' })
     })
     const ui = await mountScreen(<ZaiOAuthSetup onBack={() => {}} onConfigured={onConfigured} deps={c.deps} />)
@@ -1277,7 +1277,7 @@ describe('ZaiOAuthSetup', () => {
   test('a session the vault refuses lands on the failure screen with its warning', async () => {
     const c = control({ saveFails: true })
     const ui = await mountScreen(
-      <ZaiOAuthSetup onBack={() => {}} onConfigured={async (_s, persist) => persist()} deps={c.deps} />,
+      <ZaiOAuthSetup onBack={() => {}} onConfigured={async (_s, persist) => persist({ profileId: 'p1' })} deps={c.deps} />,
     )
     try {
       await (await c.started)(AUTH_URL)

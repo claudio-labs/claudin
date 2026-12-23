@@ -4,6 +4,8 @@ import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js
 import {
   createMemorySecureStorage,
   type MemorySecureStorage,
+  loginIn,
+  storedLogins,
 } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
   clearZaiCredentials,
@@ -60,35 +62,35 @@ afterEach(() => {
 })
 
 describe('the session store', () => {
-  test('saves under zaiCodingPlan beside what is already stored, and reads it back', () => {
+  test('saves under its profile beside what is already stored, and reads it back', () => {
     storage.data = { kimiDeviceId: 'kimi' }
 
     expect(saveZaiCredentials(session()).success).toBe(true)
 
     expect(storage.data.kimiDeviceId).toBe('kimi')
     expect(readZaiCredentials()).toMatchObject({ apiKeyId: 'key-1', profileId: 'profile-zai' })
-    expect(storage.data.zaiCodingPlan?.lastRefreshAt).toBeNumber()
+    expect(loginIn(storage.data, 'zaiCodingPlan')?.lastRefreshAt).toBeNumber()
   })
 
   test('refuses a session missing the business token', () => {
     const result = saveZaiCredentials({ ...session(), businessToken: ' ' })
 
     expect(result).toEqual({ success: false, warning: 'The Z.ai session is incomplete.' })
-    expect(storage.data.zaiCodingPlan).toBeUndefined()
+    expect(loginIn(storage.data, 'zaiCodingPlan')).toBeUndefined()
   })
 
-  test('keeps the stored profile id when a save does not name one', () => {
+  test('refuses a session that names no profile', () => {
     saveZaiCredentials(session())
-    saveZaiCredentials({ ...session(), profileId: undefined, accessToken: 'access-2' })
 
-    expect(readZaiCredentials()).toMatchObject({ accessToken: 'access-2', profileId: 'profile-zai' })
+    expect(saveZaiCredentials({ ...session(), profileId: ' ', accessToken: 'access-2' }).success).toBe(false)
+    expect(readZaiCredentials()).toMatchObject({ accessToken: 'access-old', profileId: 'profile-zai' })
   })
 
   test('the async read is cached until a write', async () => {
     saveZaiCredentials(session())
     expect((await readZaiCredentialsAsync())?.accessToken).toBe('access-old')
 
-    storage.data = { zaiCodingPlan: { ...session(), accessToken: 'changed-behind' } }
+    storage.data = storedLogins({ zaiCodingPlan: { ...session(), accessToken: 'changed-behind' } })
     expect((await readZaiCredentialsAsync())?.accessToken).toBe('access-old')
 
     saveZaiCredentials({ ...session(), accessToken: 'access-3' })
@@ -102,7 +104,7 @@ describe('the session store', () => {
     try {
       saveZaiCredentials(session())
       await readZaiCredentialsAsync()
-      storage.data = { zaiCodingPlan: { ...session(), accessToken: 'changed-behind' } }
+      storage.data = storedLogins({ zaiCodingPlan: { ...session(), accessToken: 'changed-behind' } })
 
       now += 29_000
       expect((await readZaiCredentialsAsync())?.accessToken).toBe('access-old')
@@ -114,19 +116,19 @@ describe('the session store', () => {
   })
 
   test('clear removes only the Z.ai session', () => {
-    storage.data = { kimiDeviceId: 'kimi', zaiDeviceMid: 'mid', zaiCodingPlan: session() }
+    storage.data = { kimiDeviceId: 'kimi', zaiDeviceMid: 'mid', ...storedLogins({ zaiCodingPlan: session()  })}
 
-    expect(clearZaiCredentials().success).toBe(true)
+    expect(clearZaiCredentials('profile-zai').success).toBe(true)
 
-    expect(storage.data).toEqual({ kimiDeviceId: 'kimi', zaiDeviceMid: 'mid' })
+    expect(storage.data).toEqual({ kimiDeviceId: 'kimi', zaiDeviceMid: 'mid', accounts: {} })
     expect(readZaiCredentials()).toBeUndefined()
   })
 
   test('a clear the vault refuses reports why', () => {
-    storage.data = { zaiCodingPlan: session() }
+    storage.data = storedLogins({ zaiCodingPlan: session()  })
     storage.failUpdates = true
 
-    expect(clearZaiCredentials()).toEqual({ success: false, warning: 'memory store refused the update' })
+    expect(clearZaiCredentials('profile-zai')).toEqual({ success: false, warning: 'memory store refused the update' })
   })
 
   test('bare mode stores and reads nothing', async () => {

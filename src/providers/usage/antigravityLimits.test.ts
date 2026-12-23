@@ -74,7 +74,7 @@ describe('fetchAntigravityLimits', () => {
 
   test('not signed in → the explanation, nothing asked', async () => {
     const fake = deps(undefined)
-    expect(await fetchAntigravityLimits(fake.d)).toEqual({
+    expect(await fetchAntigravityLimits({ profileId: 'p1' }, fake.d)).toEqual({
       rows: [],
       message: 'Not signed in to Antigravity: run /provider to sign in with Google.',
     })
@@ -83,8 +83,8 @@ describe('fetchAntigravityLimits', () => {
   })
 
   test('the stored project is asked, the tier name is the plan', async () => {
-    const fake = deps({ accessToken: 'a', project: 'aicode-consumers', tierName: 'Antigravity Starter Quota' })
-    const limits = await fetchAntigravityLimits(fake.d)
+    const fake = deps({ profileId: 'p1', accessToken: 'a', project: 'aicode-consumers', tierName: 'Antigravity Starter Quota' })
+    const limits = await fetchAntigravityLimits({ profileId: 'p1' }, fake.d)
     expect(fake.asked).toEqual(['aicode-consumers'])
     expect(fake.loads()).toBe(0)
     expect(limits.plan).toBe('Antigravity Starter Quota')
@@ -93,8 +93,8 @@ describe('fetchAntigravityLimits', () => {
   })
 
   test('no stored project → loaded first', async () => {
-    const fake = deps({ accessToken: 'a' })
-    const limits = await fetchAntigravityLimits(fake.d)
+    const fake = deps({ profileId: 'p1', accessToken: 'a' })
+    const limits = await fetchAntigravityLimits({ profileId: 'p1' }, fake.d)
     expect(fake.loads()).toBe(1)
     expect(fake.asked).toEqual(['loaded-project'])
     expect(limits.plan).toBeUndefined()

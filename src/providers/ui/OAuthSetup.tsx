@@ -24,6 +24,7 @@ import {
   useAntigravityOAuthFlow,
   type AntigravityLogin,
   type AntigravityOAuthFlowDependencies,
+  type PersistAntigravityLogin,
 } from 'src/providers/ui/useAntigravityOAuthFlow.js'
 import { getDisplayPath } from 'src/shared/fs/file.js'
 
@@ -47,7 +48,13 @@ type CodexSetupTokens = {
 
 type CodexConfiguredHandler = (
   tokens: CodexSetupTokens,
-  persistCredentials: (options?: { profileId?: string }) => void,
+  persistCredentials: (login: { profileId: string }) => void,
+) => void | Promise<void>
+
+type AntigravityConfiguredHandler = (
+  login: AntigravityLogin,
+  client: AntigravityOAuthClient,
+  persistLogin: PersistAntigravityLogin,
 ) => void | Promise<void>
 
 function CodexOAuthFailed({
@@ -168,7 +175,7 @@ export function AntigravityOAuthSetup({
 }: {
   client?: AntigravityOAuthClient
   onBack: () => void
-  onConfigured: (login: AntigravityLogin, client: AntigravityOAuthClient) => void | Promise<void>
+  onConfigured: AntigravityConfiguredHandler
   deps?: AntigravityOAuthFlowDependencies
 }): React.ReactNode {
   const [entered, setEntered] = React.useState(client)
@@ -277,10 +284,10 @@ function AntigravitySignIn({
 }: {
   client: AntigravityOAuthClient
   onBack: () => void
-  onConfigured: (login: AntigravityLogin, client: AntigravityOAuthClient) => void | Promise<void>
+  onConfigured: AntigravityConfiguredHandler
   deps?: AntigravityOAuthFlowDependencies
 }): React.ReactNode {
-  const status = useAntigravityOAuthFlow({ client, onAuthenticated: login => onConfigured(login, client), deps })
+  const status = useAntigravityOAuthFlow({ client, onAuthenticated: (login, persist) => onConfigured(login, client, persist), deps })
   // A Select, not a Global keybinding: confirm:no is not bound in Global, so
   // only a focused Select hears Esc on this screen.
   const back = (
@@ -399,7 +406,7 @@ export function XaiOAuthSetup({
       refreshToken: string
       idToken?: string
     },
-    persistCredentials: (options?: { profileId?: string }) => void,
+    persistCredentials: (login: { profileId: string }) => void,
   ) => void | Promise<void>
 }): React.ReactNode {
   const handleAuthenticated = React.useCallback(
@@ -409,7 +416,7 @@ export function XaiOAuthSetup({
         refreshToken: string
         idToken?: string
       },
-      persistCredentials: (options?: { profileId?: string }) => void,
+      persistCredentials: (login: { profileId: string }) => void,
     ) => {
       await onConfigured(tokens, persistCredentials)
     },
@@ -484,7 +491,7 @@ export function ZaiOAuthSetup({
   onBack: () => void
   onConfigured: (
     session: ZaiSession,
-    persistCredentials: (options?: { profileId?: string }) => void,
+    persistCredentials: (login: { profileId: string }) => void,
   ) => void | Promise<void>
   deps?: ZaiOAuthFlowDependencies
 }): React.ReactNode {
@@ -544,13 +551,13 @@ export function KimiOAuthSetup({
   onBack: () => void
   onConfigured: (
     tokens: { accessToken: string; refreshToken: string },
-    persistCredentials: (options?: { profileId?: string }) => void,
+    persistCredentials: (login: { profileId: string }) => void,
   ) => void | Promise<void>
 }): React.ReactNode {
   const handleAuthenticated = React.useCallback(
     async (
       tokens: { accessToken: string; refreshToken: string },
-      persistCredentials: (options?: { profileId?: string }) => void,
+      persistCredentials: (login: { profileId: string }) => void,
     ) => {
       await onConfigured(tokens, persistCredentials)
     },

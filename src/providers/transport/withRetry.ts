@@ -126,12 +126,13 @@ function shouldRetry529(querySource: QuerySource | undefined): boolean {
  * resume when it clears. The user-facing wording is built later, from the same
  * error, by getAssistantMessageFromError.
  */
-function noteRateLimit(error: unknown, model: string): void {
+function noteRateLimit(error: unknown, model: string, profileId: string | undefined): void {
   const info = extractRateLimitInfo(error)
   if (!info) return
   publishProviderRateLimit({
     ...info,
     providerLabel: getActiveProviderLabel(),
+    profileId,
     model,
     observedAtMs: Date.now(),
   })
@@ -305,6 +306,9 @@ export async function* withRetry<T>(
     ...(isFastModeEnabled() && { fastMode: options.fastMode }),
   }
   let client: Anthropic | null = null
+  // Whose credentials the last request went out with: a 401 is that account's to
+  // refresh, also when the user switched to another one while it was in flight.
+  let requestProvider = tryGetActiveProvider()
   let consecutive529Errors = options.initialConsecutive529Errors ?? 0
   let lastError: unknown
   for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
@@ -347,13 +351,13 @@ export async function* withRetry<T>(
           }
           // For GitHub Copilot, refresh the short-lived Copilot token using the
           // stored OAuth token so the next getClient() picks up the fresh token.
-          if (transport === 'github_copilot') {
-            await refreshGithubModelsTokenIfNeeded()
+          if (requestProvider?.transport === 'github_copilot') {
+            await refreshGithubModelsTokenIfNeeded(requestProvider)
           }
           // For Codex OAuth, force-refresh on 401 even if the JWT clock says the
           // token is still valid — server-side revocation won't match the clock.
-          if (transport === 'codex_responses') {
-            await refreshCodexAccessTokenIfNeeded({ force: true }).catch(e => {
+          if (requestProvider?.transport === 'codex_responses') {
+            await refreshCodexAccessTokenIfNeeded({ force: true, profile: requestProvider }).catch(e => {
               logForDebugging(
                 `[codex] force-refresh on 401 failed: ${e instanceof Error ? e.message : String(e)}`,
                 { level: 'warn' },
@@ -361,13 +365,12 @@ export async function* withRetry<T>(
             })
           }
           // xAI / Grok and Kimi Code OAuth both use the openai_compat transport;
-          // dispatch by the active profile's baseUrl via the OAuth-web registry.
-          if (transport === 'openai_compat') {
-            const oauthWebProfile = tryGetActiveProvider()
+          // dispatch by the profile's baseUrl via the OAuth-web registry.
+          if (requestProvider?.transport === 'openai_compat') {
             const refreshResult =
-              await forceRefreshOAuthWebTokenOn401(oauthWebProfile)
+              await forceRefreshOAuthWebTokenOn401(requestProvider)
             if (refreshResult === 'failed') {
-              throw new OAuthWebSessionExpiredError(oauthWebProfile?.baseUrl)
+              throw new OAuthWebSessionExpiredError(requestProvider?.baseUrl)
             }
           }
         }
@@ -377,11 +380,12 @@ export async function* withRetry<T>(
         client = await getClient()
       }
 
+      requestProvider = tryGetActiveProvider()
       const result = await operation(client, attempt, retryContext)
       // A limit can lift before the reset the provider reported. Drop the
       // recorded one on the first request of that model that gets through, so
       // the countdown and the pending resume don't outlive it.
-      clearProviderRateLimitForModel(options.model)
+      clearProviderRateLimitForModel(options.model, requestProvider?.profileId)
       return result
     } catch (error) {
       lastError = error
@@ -393,7 +397,7 @@ export async function* withRetry<T>(
           throw new CannotRetryError(error, retryContext)
         }
         if (isSdkApiError(error) && error.status === 429) {
-          noteRateLimit(error, options.model)
+          noteRateLimit(error, options.model, requestProvider?.profileId)
           // Billing exhaustion has no reset to wait for, so it never reaches
           // the retry logic below. The original error is what propagates —
           // wrapping it in a bare Error would drop the 429 that

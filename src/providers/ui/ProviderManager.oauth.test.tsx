@@ -19,6 +19,7 @@ import {
   profile,
   seedProfiles,
   selectRow,
+  signInAgain,
   storedProfiles,
   useProviderManagerHarness,
   waitForCondition,
@@ -28,6 +29,7 @@ import {
   KIMI_OAUTH_BASE_URL,
   KIMI_OAUTH_PROVIDER_MODEL,
 } from 'src/providers/ui/providerManagerConstants.js'
+import { loginIn } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const harness = useProviderManagerHarness()
 
@@ -89,7 +91,7 @@ describe('ProviderManager Codex CLI link', () => {
       })
       expect(globalActiveId()).toBe('keep')
       // The CLI path persists nothing of its own in secure storage.
-      expect(harness.storage.data?.codex).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'codex')).toBeUndefined()
       expect(m.onDone).not.toHaveBeenCalled()
     } finally {
       await m.dispose()
@@ -115,6 +117,7 @@ describe('ProviderManager Codex CLI link', () => {
     try {
       await waitForText(m, 'Set up provider')
       await selectRow(m, 'Codex OAuth')
+      await signInAgain(m, 'Old Codex')
       await waitForText(m, 'Found a Codex CLI login')
       await selectRow(m, 'Use Codex CLI login', 'k', () => m.onDone.mock.calls.length > 0)
       expect(m.onDone.mock.calls[0]?.[0]).toEqual({
@@ -123,7 +126,7 @@ describe('ProviderManager Codex CLI link', () => {
         message: 'Codex CLI login linked. Claudin switched to it for this session.',
       })
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'linked'])
-      expect(storedProfiles()[1]?.name).toBe('Codex OAuth')
+      expect(storedProfiles()[1]?.name).toBe('Old Codex')
       expect(globalActiveId()).toBe('linked')
     } finally {
       await m.dispose()
@@ -178,7 +181,7 @@ describe('ProviderManager xAI OAuth', () => {
       const xai = storedProfiles().find(p => p.baseUrl === DEFAULT_XAI_BASE_URL)!
       expect(xai).toMatchObject({ name: 'xAI / Grok (OAuth)', model: 'grok-4' })
       expect(xai.apiKey).toBeUndefined()
-      expect(harness.storage.data?.xai).toMatchObject({
+      expect(loginIn(harness.storage.data, 'xai')).toMatchObject({
         accessToken: 'oauth-access',
         refreshToken: 'oauth-refresh',
         profileId: xai.id,
@@ -206,7 +209,8 @@ describe('ProviderManager xAI OAuth', () => {
     const m = await mountProviderManager({ mode: 'first-run' })
     try {
       await waitForText(m, 'Set up provider')
-      await selectRow(m, 'xAI / Grok (OAuth)', 'j', () => m.onDone.mock.calls.length > 0)
+      await selectRow(m, 'xAI / Grok (OAuth)')
+      await signInAgain(m, 'Old Grok', () => m.onDone.mock.calls.length > 0)
       await waitForCondition(() => m.onDone.mock.calls.length > 0)
       expect(m.onDone.mock.calls[0]?.[0]).toEqual({
         action: 'saved',
@@ -214,27 +218,24 @@ describe('ProviderManager xAI OAuth', () => {
         message: 'xAI / Grok configured. Claudin switched to it for this session.',
       })
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'xai-old'])
-      expect(storedProfiles()[1]).toMatchObject({ name: 'xAI / Grok (OAuth)', model: 'grok-4' })
+      expect(storedProfiles()[1]).toMatchObject({ name: 'Old Grok', model: 'grok-4' })
       expect(globalActiveId()).toBe('xai-old')
-      expect(harness.storage.data?.xai?.profileId).toBe('xai-old')
+      expect(loginIn(harness.storage.data, 'xai')?.profileId).toBe('xai-old')
     } finally {
       await m.dispose()
     }
   })
 
-  test('a store that refuses the tokens keeps the profile but not the session', async () => {
+  test('a store that refuses the tokens says why and leaves no profile without a login', async () => {
     routeDeviceFlow('https://auth.x.ai')
     harness.storage.failUpdates = 'keyring locked'
     const m = await mountProviderManager()
     try {
       await openPresetList(m)
       await selectRow(m, 'xAI / Grok (OAuth)')
-      await waitForCondition(() => storedProfiles().length > 0)
-      const menu = await waitForText(m, 'Provider manager', 'Add provider')
-      // The thrown warning becomes errorMessage, which the menu never shows.
-      expect(menu).not.toContain('keyring locked')
+      const menu = await waitForText(m, 'Provider manager', 'keyring locked')
       expect(menu).not.toContain('xAI / Grok configured')
-      expect(storedProfiles()[0]?.baseUrl).toBe(DEFAULT_XAI_BASE_URL)
+      expect(storedProfiles()).toEqual([])
       expect(harness.storage.data).toBeNull()
     } finally {
       await m.dispose()
@@ -274,7 +275,7 @@ describe('ProviderManager Kimi Code OAuth', () => {
       )
       const kimi = storedProfiles().find(p => p.baseUrl === KIMI_OAUTH_BASE_URL)!
       expect(kimi).toMatchObject({ name: 'Moonshot AI', model: KIMI_OAUTH_PROVIDER_MODEL })
-      expect(harness.storage.data?.kimiCode).toMatchObject({
+      expect(loginIn(harness.storage.data, 'kimiCode')).toMatchObject({
         accessToken: 'oauth-access',
         profileId: kimi.id,
       })
@@ -303,21 +304,22 @@ describe('ProviderManager Kimi Code OAuth', () => {
       await waitForText(m, 'Set up provider')
       await selectRow(m, 'Moonshot AI')
       await waitForText(m, 'Sign in with web (OAuth)')
-      await selectRow(m, 'Sign in with web (OAuth)', 'k', () => m.onDone.mock.calls.length > 0)
+      await selectRow(m, 'Sign in with web (OAuth)', 'k')
+      await signInAgain(m, 'Old Kimi', () => m.onDone.mock.calls.length > 0)
       await waitForCondition(() => m.onDone.mock.calls.length > 0)
       expect(m.onDone.mock.calls[0]?.[0]).toEqual({
         action: 'saved',
         activeProfileId: 'kimi-old',
         message: 'Kimi Code configured. Claudin switched to it for this session.',
       })
-      expect(storedProfiles()[1]).toMatchObject({ id: 'kimi-old', name: 'Moonshot AI' })
+      expect(storedProfiles()[1]).toMatchObject({ id: 'kimi-old', name: 'Old Kimi', model: KIMI_OAUTH_PROVIDER_MODEL })
       expect(globalActiveId()).toBe('kimi-old')
     } finally {
       await m.dispose()
     }
   })
 
-  test('a store that refuses the tokens keeps the profile but not the session', async () => {
+  test('a store that refuses the tokens says why and leaves no profile without a login', async () => {
     routeDeviceFlow('https://auth.kimi.com')
     const m = await mountProviderManager()
     try {
@@ -326,11 +328,10 @@ describe('ProviderManager Kimi Code OAuth', () => {
       await waitForText(m, 'Sign in with web (OAuth)')
       harness.storage.failUpdates = 'vault offline'
       await selectRow(m, 'Sign in with web (OAuth)')
-      await waitForCondition(() => storedProfiles().length > 0)
-      const menu = await waitForText(m, 'Provider manager', 'Add provider')
-      expect(menu).not.toContain('vault offline')
+      const menu = await waitForText(m, 'Provider manager', 'vault offline')
       expect(menu).not.toContain('Kimi Code configured')
-      expect(harness.storage.data?.kimiCode).toBeUndefined()
+      expect(storedProfiles()).toEqual([])
+      expect(loginIn(harness.storage.data, 'kimiCode')).toBeUndefined()
     } finally {
       await m.dispose()
     }

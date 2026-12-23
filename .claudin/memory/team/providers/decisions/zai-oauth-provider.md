@@ -49,7 +49,5 @@ credential, and ZCode never sends it to api.z.ai.
   `/api/tags` with axios and no token, and gets 401s, as it does for every keyless OAuth profile.
 - BigModel (China) login is not ported.
 - Side queries are attributed `main_turn`, since ZCode's names for them were not captured.
-- The Kimi and xAI login hooks still keep `onAuthenticated` in their effect deps while ProviderManager
-  passes an inline `onConfigured`: the restart-on-re-render bug #377 fixed for Antigravity and this
-  branch fixed for Z.ai (`useZaiOAuthFlow.test.tsx`). The review saw the same shape there; not
-  reproduced or fixed on those two hooks.
+- The restart-on-re-render bug this branch fixed for Z.ai was also in the Kimi, xAI and Codex hooks;
+  reproduced and fixed there on 2026-12-23 (`oauthFlowRestart.test.tsx`).

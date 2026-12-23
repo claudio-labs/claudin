@@ -65,6 +65,9 @@ type CheckResult = {
   detail?: string
 }
 
+/** The checked profile: its URL, and whose stored login to use. */
+type LoginProfile = { baseUrl: string; profileId?: string }
+
 function pass(label: string, detail?: string): CheckResult {
   return { ok: true, label, detail }
 }
@@ -118,14 +121,14 @@ async function checkOllamaProfile(baseUrl: string, model: string): Promise<Check
   return out
 }
 
-async function checkXaiOAuthProfile(baseUrl: string): Promise<CheckResult[]> {
+async function checkXaiOAuthProfile({ baseUrl, profileId }: LoginProfile): Promise<CheckResult[]> {
   const out: CheckResult[] = []
   // Refresh first so the probe uses a non-stale Bearer; treat refresh
   // failure as a soft warning (the probe may still succeed if the cached
   // token is fresh enough) instead of a hard fail.
   let accessToken: string | undefined
   try {
-    const refresh = await refreshXaiAccessTokenIfNeeded()
+    const refresh = await refreshXaiAccessTokenIfNeeded({ profileId })
     accessToken = refresh.credentials?.accessToken
   } catch (e) {
     out.push(
@@ -134,7 +137,7 @@ async function checkXaiOAuthProfile(baseUrl: string): Promise<CheckResult[]> {
         `Refresh failed: ${e instanceof Error ? e.message : String(e)}`,
       ),
     )
-    const stored = await readXaiCredentialsAsync()
+    const stored = await readXaiCredentialsAsync(profileId)
     accessToken = stored?.accessToken
   }
   if (!accessToken) {
@@ -203,11 +206,11 @@ async function checkXaiOAuthProfile(baseUrl: string): Promise<CheckResult[]> {
   return out
 }
 
-async function checkKimiOAuthProfile(baseUrl: string): Promise<CheckResult[]> {
+async function checkKimiOAuthProfile({ baseUrl, profileId }: LoginProfile): Promise<CheckResult[]> {
   const out: CheckResult[] = []
   let accessToken: string | undefined
   try {
-    const refresh = await refreshKimiAccessTokenIfNeeded()
+    const refresh = await refreshKimiAccessTokenIfNeeded({ profileId })
     accessToken = refresh.credentials?.accessToken
   } catch (e) {
     out.push(
@@ -216,7 +219,7 @@ async function checkKimiOAuthProfile(baseUrl: string): Promise<CheckResult[]> {
         `Refresh failed: ${e instanceof Error ? e.message : String(e)}`,
       ),
     )
-    const stored = await readKimiCredentialsAsync()
+    const stored = await readKimiCredentialsAsync(profileId)
     accessToken = stored?.accessToken
   }
   if (!accessToken) {
@@ -497,11 +500,11 @@ export async function runProviderDoctor(
       if (baseUrl.includes('localhost:11434') || baseUrl.includes('localhost:11435')) {
         results.push(...(await checkOllamaProfile(profile.baseUrl, profile.model)))
       } else if (isXaiOAuthBaseUrl(profile.baseUrl)) {
-        results.push(...(await checkXaiOAuthProfile(profile.baseUrl)))
+        results.push(...(await checkXaiOAuthProfile(profile)))
       } else if (isKimiCodeBaseUrl(profile.baseUrl)) {
-        results.push(...(await checkKimiOAuthProfile(profile.baseUrl)))
+        results.push(...(await checkKimiOAuthProfile(profile)))
       } else if (isZaiCodingPlanBaseUrl(profile.baseUrl) && !profile.apiKey) {
-        results.push(...(await checkZaiOAuthProfile(deps.zai ?? zaiDoctorDeps)))
+        results.push(...(await checkZaiOAuthProfile(deps.zai ?? zaiDoctorDeps, profile.profileId)))
       } else {
         results.push(...(await checkOpenAICompat(profile.baseUrl, profile.apiKey)))
       }
@@ -613,14 +616,14 @@ async function checkAntigravityProfile(
 }
 
 /** The Z.ai login: the session (refreshed), how long it lasts, then the quota call. */
-async function checkZaiOAuthProfile(deps: ZaiDoctorDeps): Promise<CheckResult[]> {
+async function checkZaiOAuthProfile(deps: ZaiDoctorDeps, profileId?: string): Promise<CheckResult[]> {
   const results: CheckResult[] = []
   let session: ZaiCredentialBlob | undefined
   try {
-    session = (await deps.refresh()).credentials
+    session = (await deps.refresh({ profileId })).credentials
   } catch (error) {
     results.push(fail('Z.ai login refresh', error instanceof Error ? error.message : String(error)))
-    session = await deps.readCredentials()
+    session = await deps.readCredentials(profileId)
   }
   if (!session) {
     results.push(fail('Z.ai login', 'Not logged in: run /provider → Z.AI → Log in with Z.ai (browser).'))

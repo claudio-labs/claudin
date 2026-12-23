@@ -28,7 +28,7 @@ function accountDeps(project: string, token: string): CodeAssistDeps & { methods
       if (method === 'fetchAvailableModels') return Response.json({ models: {} })
       return Response.json({})
     },
-    refresh: async () => ({ refreshed: false, credentials: { accessToken: token } }),
+    refresh: async () => ({ refreshed: false, credentials: { profileId: 'p1', accessToken: token } }),
     readCredentials: readAntigravityCredentialsAsync,
     saveCredentials: saveAntigravityCredentials,
   }
@@ -45,19 +45,19 @@ afterEach(() => {
 })
 
 test('a new sign-in in the same process is used with its own project', async () => {
-  replaceAntigravityLogin({ accessToken: 'ya29.a', refreshToken: '1//a', project: 'project-a' })
+  replaceAntigravityLogin({ profileId: 'p1', accessToken: 'ya29.a', refreshToken: '1//a', project: 'project-a' })
   expect((await ensureAntigravityAccount(accountDeps('project-a', 'ya29.a'))).project).toBe('project-a')
 
-  replaceAntigravityLogin({ accessToken: 'ya29.b', refreshToken: '1//b', project: 'project-b' })
+  replaceAntigravityLogin({ profileId: 'p1', accessToken: 'ya29.b', refreshToken: '1//b', project: 'project-b' })
   const second = accountDeps('project-b', 'ya29.b')
   expect((await ensureAntigravityAccount(second)).project).toBe('project-b')
   expect(second.methods.slice(0, 2)).toEqual(['loadCodeAssist', 'fetchAvailableModels'])
 })
 
 test('a deleted login is not served from the cache', async () => {
-  replaceAntigravityLogin({ accessToken: 'ya29.a', refreshToken: '1//a' })
+  replaceAntigravityLogin({ profileId: 'p1', accessToken: 'ya29.a', refreshToken: '1//a' })
   await ensureAntigravityAccount(accountDeps('project-a', 'ya29.a'))
-  clearAntigravityCredentials()
+  clearAntigravityCredentials('p1')
 
   const again = accountDeps('project-c', 'ya29.c')
   expect((await ensureAntigravityAccount(again)).project).toBe('project-c')
@@ -65,9 +65,9 @@ test('a deleted login is not served from the cache', async () => {
 })
 
 test('a token refresh keeps the cached account', async () => {
-  replaceAntigravityLogin({ accessToken: 'ya29.a', refreshToken: '1//a' })
+  replaceAntigravityLogin({ profileId: 'p1', accessToken: 'ya29.a', refreshToken: '1//a' })
   await ensureAntigravityAccount(accountDeps('project-a', 'ya29.a'))
-  saveAntigravityCredentials({ accessToken: 'ya29.a2', expiresAt: 1 })
+  saveAntigravityCredentials({ profileId: 'p1', accessToken: 'ya29.a2', expiresAt: 1 })
 
   const after = accountDeps('project-other', 'ya29.a2')
   expect((await ensureAntigravityAccount(after)).project).toBe('project-a')

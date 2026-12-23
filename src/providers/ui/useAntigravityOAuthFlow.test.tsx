@@ -8,7 +8,7 @@
 import { describe, expect, mock, test } from 'bun:test'
 import * as React from 'react'
 
-import type { AntigravityCredentialBlob } from 'src/providers/oauth/antigravityCredentials.js'
+import type { AntigravityTokens } from 'src/providers/oauth/antigravityCredentials.js'
 import type { AntigravityAccount } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import { mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import {
@@ -16,12 +16,13 @@ import {
   type AntigravityLogin,
   type AntigravityOAuthFlowDependencies,
   type AntigravityOAuthFlowStatus,
+  type PersistAntigravityLogin,
 } from 'src/providers/ui/useAntigravityOAuthFlow.js'
 import { Text } from 'src/terminal/ink.js'
 
 const AUTH_URL = 'https://accounts.google.test/o/oauth2/auth?state=s'
 
-const CREDS: AntigravityCredentialBlob = {
+const CREDS: AntigravityTokens = {
   accessToken: 'ya29.access',
   refreshToken: '1//refresh',
   expiresAt: 1_900_000_000_000,
@@ -46,13 +47,13 @@ function deferred<T>(): Deferred<T> {
 type ServiceControl = {
   /** Resolves once startOAuthFlow was called, with the openUrl it got. */
   started: Promise<(url: string) => Promise<void>>
-  finish: Deferred<AntigravityCredentialBlob>
+  finish: Deferred<AntigravityTokens>
   startOAuthFlow: ReturnType<typeof mock>
   cleanup: ReturnType<typeof mock>
 }
 
 function fakeService(): ServiceControl {
-  const finish = deferred<AntigravityCredentialBlob>()
+  const finish = deferred<AntigravityTokens>()
   const started = deferred<(url: string) => Promise<void>>()
   const startOAuthFlow = mock(async (openUrl: (url: string) => Promise<void>) => {
     started.resolve(openUrl)
@@ -75,7 +76,7 @@ function makeDeps(
   }))
   const deps: AntigravityOAuthFlowDependencies = {
     createOAuthService,
-    saveCredentials: mock((blob: AntigravityCredentialBlob) => {
+    saveCredentials: mock((blob: AntigravityTokens) => {
       calls.events.push(`save:${blob.project ?? '-'}`)
       return { success: true }
     }),
@@ -92,7 +93,7 @@ function makeDeps(
 
 async function mountFlow(
   deps: AntigravityOAuthFlowDependencies,
-  onAuthenticated: (login: AntigravityLogin) => void | Promise<void> = () => {},
+  onAuthenticated: (login: AntigravityLogin, persistLogin: PersistAntigravityLogin) => void | Promise<void> = () => {},
 ): Promise<{
   statuses: AntigravityOAuthFlowStatus[]
   latest: () => AntigravityOAuthFlowStatus | undefined
@@ -187,20 +188,21 @@ describe('useAntigravityOAuthFlow', () => {
     }
   })
 
-  test('checking: the account is read with the new tokens, then the login is saved once, with it', async () => {
+  test('checking: the account is read with the new tokens, then the login is handed over, and saved under the profile the caller names', async () => {
     const service = fakeService()
     const account = deferred<AntigravityAccount & { defaultModel?: string }>()
     const events: string[] = []
-    const saveCredentials = mock((blob: AntigravityCredentialBlob) => {
+    const saveCredentials = mock((blob: AntigravityTokens & { profileId: string }) => {
       events.push(`save:${blob.project ?? '-'}`)
       return { success: true }
     })
-    const loadAccount = mock((_credentials: AntigravityCredentialBlob) => {
+    const loadAccount = mock((_credentials: AntigravityTokens) => {
       events.push('loadAccount')
       return account.promise
     })
-    const onAuthenticated = mock(async (_login: AntigravityLogin) => {
+    const onAuthenticated = mock(async (_login: AntigravityLogin, persistLogin: PersistAntigravityLogin) => {
       events.push('onAuthenticated')
+      persistLogin({ profileId: 'profile-ag' })
     })
     const { deps } = makeDeps(service, { saveCredentials, loadAccount })
     const flow = await mountFlow(deps, onAuthenticated)
@@ -220,24 +222,21 @@ describe('useAntigravityOAuthFlow', () => {
     } finally {
       await flow.cleanup()
     }
-    expect(events).toEqual(['loadAccount', `save:${ACCOUNT.project}`, 'onAuthenticated'])
+    expect(events).toEqual(['loadAccount', 'onAuthenticated', `save:${ACCOUNT.project}`])
     // The list's default goes to the caller, not into the stored login.
-    expect(saveCredentials.mock.calls[0]?.[0]).toEqual({ ...CREDS, ...ACCOUNT })
+    expect(saveCredentials.mock.calls).toEqual([[{ ...CREDS, ...ACCOUNT, profileId: 'profile-ag' }]])
     expect(onAuthenticated).toHaveBeenCalledTimes(1)
     expect(onAuthenticated.mock.calls[0]?.[0]).toEqual({ ...CREDS, ...ACCOUNT, defaultModel: 'gemini-3.8-flash' })
     // A success leaves the checking screen up; the caller navigates away.
     expect(flow.latest()).toEqual({ state: 'checking' })
   })
 
-  test('a refused save shows the store warning, and onAuthenticated is not called', async () => {
+  test('a refused save shows the store warning', async () => {
     const service = fakeService()
-    const loadAccount = mock(async () => ACCOUNT)
-    const onAuthenticated = mock(() => {})
     const { deps } = makeDeps(service, {
       saveCredentials: mock(() => ({ success: false, warning: 'keyring locked' })),
-      loadAccount,
     })
-    const flow = await mountFlow(deps, onAuthenticated)
+    const flow = await mountFlow(deps, (_login, persistLogin) => persistLogin({ profileId: 'p1' }))
     try {
       await service.started
       service.finish.resolve(CREDS)
@@ -246,14 +245,12 @@ describe('useAntigravityOAuthFlow', () => {
     } finally {
       await flow.cleanup()
     }
-    expect(loadAccount).toHaveBeenCalledTimes(1)
-    expect(onAuthenticated).not.toHaveBeenCalled()
   })
 
   test('a refused save without a warning gets the fallback message', async () => {
     const service = fakeService()
     const { deps } = makeDeps(service, { saveCredentials: mock(() => ({ success: false })) })
-    const flow = await mountFlow(deps)
+    const flow = await mountFlow(deps, (_login, persistLogin) => persistLogin({ profileId: 'p1' }))
     try {
       await service.started
       service.finish.resolve(CREDS)
@@ -401,7 +398,7 @@ describe('useAntigravityOAuthFlow', () => {
     const service = fakeService()
     const account = deferred<AntigravityAccount>()
     const onAuthenticated = mock(() => {})
-    const saveCredentials = mock((_blob: AntigravityCredentialBlob) => ({ success: true }))
+    const saveCredentials = mock((_blob: AntigravityTokens) => ({ success: true }))
     const loadAccount = mock(() => account.promise)
     const { deps } = makeDeps(service, { saveCredentials, loadAccount })
     const flow = await mountFlow(deps, onAuthenticated)

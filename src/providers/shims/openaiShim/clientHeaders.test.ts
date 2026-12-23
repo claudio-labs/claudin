@@ -11,6 +11,7 @@ import {
   type FetchType,
   type OpenAIShimClient,
 } from 'src/providers/shims/openaiShim/__testutils__/shimHarness.js'
+import { storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 useShimHarness()
 
@@ -354,7 +355,7 @@ test('a Z.ai login sends its access token and ZCode headers in place of Claudin 
   _setSecureStorageForTesting(
     createMemorySecureStorage({
       zaiDeviceMid: 'mid',
-      zaiCodingPlan: {
+      ...storedLogins({ zaiCodingPlan: {
         businessToken: 'business',
         businessExpiresAt: Date.now() + 86_400_000,
         organizationId: 'org',
@@ -362,7 +363,7 @@ test('a Z.ai login sends its access token and ZCode headers in place of Claudin 
         apiKeyId: 'key',
         accessToken: 'zai-access',
         expiresAt: Date.now() + 3_600_000,
-      },
+      } }),
     }),
   )
   invalidateZaiCredentialCache()

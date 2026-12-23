@@ -5,7 +5,10 @@ import {
   type ProviderProfile,
 } from 'src/platform/config/config.js'
 import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
-import { createMemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+import {
+  createMemorySecureStorage,
+  storedLogins,
+} from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
 import { DEFAULT_CODEX_BASE_URL } from 'src/providers/presets/providerConfig.js'
 import {
@@ -121,7 +124,7 @@ describe('Antigravity', () => {
     await expect(
       getProviderValidationError(process.env, {
         resolveGeminiCredential: noGeminiCredential,
-        readAntigravityCredentials: async () => ({ accessToken: 'a', refreshToken: 'r' }),
+        readAntigravityCredentials: async () => ({ profileId: 'p1', accessToken: 'a', refreshToken: 'r' }),
       }),
     ).resolves.toBeNull()
   })
@@ -139,7 +142,7 @@ describe('Antigravity', () => {
   test('the default reader is the stored login', async () => {
     useProfile(ANTIGRAVITY)
     await expect(getProviderValidationError()).resolves.toContain('Sign in to Antigravity')
-    _setSecureStorageForTesting(createMemorySecureStorage({ antigravity: { accessToken: 'a' } }))
+    _setSecureStorageForTesting(createMemorySecureStorage(storedLogins({ antigravity: { accessToken: 'a' } })))
     await expect(getProviderValidationError()).resolves.toBeNull()
   })
 
@@ -151,7 +154,7 @@ describe('Antigravity', () => {
         resolveGeminiCredential: async () => ({ kind: 'none' }),
         readAntigravityCredentials: async () => {
           antigravityRead = true
-          return { accessToken: 'a' }
+          return { profileId: 'p1', accessToken: 'a' }
         },
       }),
     ).resolves.toContain('Configure Gemini auth')

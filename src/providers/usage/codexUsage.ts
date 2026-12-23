@@ -445,7 +445,7 @@ export async function fetchCodexUsage(
       )
       return {
         refreshed: false,
-        credentials: await readCodexCredentialsAsync(),
+        credentials: await readCodexCredentialsAsync(options.profile?.profileId),
       }
     },
   )

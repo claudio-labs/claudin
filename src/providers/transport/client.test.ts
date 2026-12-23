@@ -12,6 +12,7 @@ import {
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 type FetchType = typeof globalThis.fetch
 
@@ -962,7 +963,7 @@ describe('vendor Anthropic wire', () => {
     _setSecureStorageForTesting(
       createMemorySecureStorage({
         zaiDeviceMid: 'mid',
-        zaiCodingPlan: {
+        ...storedLogins({ zaiCodingPlan: {
           businessToken: 'business',
           businessExpiresAt: Date.now() + 86_400_000,
           organizationId: 'org',
@@ -970,7 +971,7 @@ describe('vendor Anthropic wire', () => {
           apiKeyId: 'key',
           accessToken: 'zai-access',
           expiresAt: Date.now() + 3_600_000,
-        },
+        } }),
       }),
     )
     invalidateZaiCredentialCache()

@@ -1,15 +1,15 @@
 // A new sign-in replaces the stored login whole: the previous account's
-// project, tier and e-mail must not survive next to the new tokens. Only the
-// profile the login belongs to carries over, so a re-login updates that
-// profile. Replacing or clearing the login also moves the login epoch, which
+// project, tier and e-mail must not survive next to the new tokens. Replacing or clearing the login also moves the login epoch, which
 // tells the cached Code Assist account (codeAssist.ts) to load again.
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
-import { createMemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+import {
+  createMemorySecureStorage,
+  storedLogins,
+} from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
   _resetAntigravityRefreshStateForTesting,
-  ANTIGRAVITY_STORAGE_KEY,
   clearAntigravityCredentials,
   credentialsFromTokenResponse,
   getAntigravityLoginEpoch,
@@ -33,7 +33,7 @@ const OLD = {
 beforeEach(() => {
   delete process.env.CLAUDIN_SIMPLE
   _resetAntigravityRefreshStateForTesting()
-  _setSecureStorageForTesting(createMemorySecureStorage({ [ANTIGRAVITY_STORAGE_KEY]: OLD }))
+  _setSecureStorageForTesting(createMemorySecureStorage(storedLogins({ antigravity: OLD  })))
 })
 
 afterEach(() => {
@@ -43,9 +43,9 @@ afterEach(() => {
   _resetAntigravityRefreshStateForTesting()
 })
 
-test('a fresh login replaces the old account: no project, tier or e-mail carried over; the profile id kept', () => {
+test('a fresh login replaces the old account: no project, tier or e-mail carried over', () => {
   const fresh = credentialsFromTokenResponse({ access_token: 'ya29.new', refresh_token: '1//new', expires_in: 3600 })
-  expect(replaceAntigravityLogin({ ...fresh, project: 'project-b' }).success).toBe(true)
+  expect(replaceAntigravityLogin({ profileId: 'profile-old', ...fresh, project: 'project-b' }).success).toBe(true)
 
   const stored = readAntigravityCredentials()!
   expect(stored.accessToken).toBe('ya29.new')
@@ -59,16 +59,16 @@ test('a fresh login replaces the old account: no project, tier or e-mail carried
 })
 
 test('a refresh-style save still merges over the stored login', () => {
-  saveAntigravityCredentials({ accessToken: 'ya29.refreshed', expiresAt: 1 })
+  saveAntigravityCredentials({ profileId: 'profile-old', accessToken: 'ya29.refreshed', expiresAt: 1 })
   expect(readAntigravityCredentials()).toMatchObject({ ...OLD, accessToken: 'ya29.refreshed' })
 })
 
 test('replacing or clearing the login moves the epoch; a merge does not', () => {
   const start = getAntigravityLoginEpoch()
-  saveAntigravityCredentials({ accessToken: 'ya29.refreshed' })
+  saveAntigravityCredentials({ profileId: 'profile-old', accessToken: 'ya29.refreshed' })
   expect(getAntigravityLoginEpoch()).toBe(start)
-  replaceAntigravityLogin({ accessToken: 'ya29.new', refreshToken: '1//new' })
+  replaceAntigravityLogin({ profileId: 'profile-old', accessToken: 'ya29.new', refreshToken: '1//new' })
   expect(getAntigravityLoginEpoch()).toBe(start + 1)
-  clearAntigravityCredentials()
+  clearAntigravityCredentials('profile-old')
   expect(getAntigravityLoginEpoch()).toBe(start + 2)
 })

@@ -3,6 +3,7 @@
  * codexCredentials is first loaded.
  */
 import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test'
+import { loginIn, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const realSecureStorage = { ...(await import('src/platform/secureStorage/index.js')) }
 const realDebug = { ...(await import('src/shared/debug.js')) }
@@ -49,6 +50,7 @@ describe('codexCredentials', () => {
     )
 
     const result = saveCodexCredentials({
+      profileId: 'p1',
       accessToken: 'token',
       accountId: 'acct_123',
     })
@@ -82,13 +84,14 @@ describe('codexCredentials', () => {
     )
 
     const result = saveCodexCredentials({
+      profileId: 'p1',
       accessToken: 'token',
       accountId: 'acct_123',
     })
 
     expect(result.success).toBe(true)
     expect(result.warning).toBeUndefined()
-    expect((lastWritten as Record<string, unknown>)?.codex).toBeDefined()
+    expect(loginIn(lastWritten as Record<string, unknown>, 'codex')).toBeDefined()
   })
 
   test('readCodexCredentials and clearCodexCredentials both request plaintext fallback', async () => {
@@ -113,7 +116,7 @@ describe('codexCredentials', () => {
     )
 
     readCodexCredentials()
-    clearCodexCredentials()
+    clearCodexCredentials('p1')
 
     expect(flagCalls.length).toBeGreaterThanOrEqual(2)
     for (const flag of flagCalls) {
@@ -141,11 +144,11 @@ describe('codexCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
         accountId: 'acct_old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -227,11 +230,11 @@ describe('codexCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
         accountId: 'acct_old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -297,11 +300,11 @@ describe('codexCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
         accountId: 'acct_old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -371,12 +374,12 @@ describe('codexCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         apiKey: 'stale-api-key',
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
         accountId: 'acct_old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -461,12 +464,12 @@ describe('codexCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         apiKey: 'stale-api-key',
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
         accountId: 'acct_old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -555,11 +558,11 @@ describe('codexCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
         accountId: 'acct_old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -638,81 +641,6 @@ describe('codexCredentials', () => {
     expect(firstResult.credentials?.accessToken).toBe(freshAccessToken)
   })
 
-  test('saveCodexCredentials preserves an existing linked profile id', async () => {
-    delete process.env.CLAUDIN_SIMPLE
-
-    let storageState: Record<string, unknown> = {
-      codex: {
-        accessToken: 'access-old',
-        refreshToken: 'refresh-old',
-        accountId: 'acct_old',
-        profileId: 'profile_codex_oauth',
-      },
-    }
-
-    mock.module('src/platform/secureStorage/index.js', () => ({
-      getSecureStorage: () => ({
-        read: () => storageState,
-        readAsync: async () => storageState,
-        update: (next: Record<string, unknown>) => {
-          storageState = next
-          return { success: true }
-        },
-      }),
-    }))
-
-    const { readCodexCredentials, saveCodexCredentials } = await import(
-      // @ts-expect-error cache-busting query string for Bun module mocks
-      './codexCredentials.js?preserve-profile-id'
-    )
-
-    const saved = saveCodexCredentials({
-      accessToken: 'access-new',
-      refreshToken: 'refresh-new',
-      accountId: 'acct_new',
-    })
-
-    expect(saved.success).toBe(true)
-    expect(readCodexCredentials()?.profileId).toBe('profile_codex_oauth')
-  })
-
-  test('attachCodexProfileIdToStoredCredentials links the saved profile id', async () => {
-    delete process.env.CLAUDIN_SIMPLE
-
-    let storageState: Record<string, unknown> = {
-      codex: {
-        accessToken: 'access-old',
-        refreshToken: 'refresh-old',
-        accountId: 'acct_old',
-      },
-    }
-
-    mock.module('src/platform/secureStorage/index.js', () => ({
-      getSecureStorage: () => ({
-        read: () => storageState,
-        readAsync: async () => storageState,
-        update: (next: Record<string, unknown>) => {
-          storageState = next
-          return { success: true }
-        },
-      }),
-    }))
-
-    const {
-      attachCodexProfileIdToStoredCredentials,
-      readCodexCredentials,
-    } = await import(
-      // @ts-expect-error cache-busting query string for Bun module mocks
-      './codexCredentials.js?attach-profile-id'
-    )
-
-    const result =
-      attachCodexProfileIdToStoredCredentials('profile_codex_oauth')
-
-    expect(result.success).toBe(true)
-    expect(readCodexCredentials()?.profileId).toBe('profile_codex_oauth')
-  })
-
   test('refreshCodexAccessTokenIfNeeded uses async secure-storage reads in its request path', async () => {
     delete process.env.CLAUDIN_SIMPLE
     delete process.env.CODEX_API_KEY
@@ -723,11 +651,11 @@ describe('codexCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         accessToken: freshToken,
         refreshToken: 'refresh-async',
         accountId: 'acct_async',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -765,11 +693,11 @@ describe('codexCredentials', () => {
     })
 
     const storageState: Record<string, unknown> = {
-      codex: {
+      ...storedLogins({ codex: {
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
         accountId: 'acct_old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({

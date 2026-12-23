@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test'
+import { storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 // This file used to run against whatever backend getSecureStorage() picked for
 // the machine, which left it a hostage to both the environment and the rest of
@@ -98,8 +99,8 @@ test('save + read round-trips the blob', () => {
 })
 
 test('clear removes the blob', () => {
-  saveKimiCredentials({ accessToken: 'acc-1', refreshToken: 'ref-1' })
-  expect(clearKimiCredentials().success).toBe(true)
+  saveKimiCredentials({ profileId: 'p1', accessToken: 'acc-1', refreshToken: 'ref-1' })
+  expect(clearKimiCredentials('p1').success).toBe(true)
   expect(readKimiCredentials()).toBeUndefined()
 })
 
@@ -111,6 +112,7 @@ test('refresh is a no-op when nothing is stored', async () => {
 
 test('refresh does not fire when the token is still fresh', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-fresh',
     refreshToken: 'ref-1',
     expiresAt: Date.now() + 900_000,
@@ -123,7 +125,7 @@ test('refresh does not fire when the token is still fresh', async () => {
 test('refresh derives expiry from the JWT when expiresAt is absent (future exp → no refresh)', async () => {
   // No expiresAt stored → shouldRefreshKimiToken falls back to parseJwtExpiryMs.
   const jwt = fakeJwt({ exp: Math.floor((Date.now() + 900_000) / 1000) })
-  saveKimiCredentials({ accessToken: jwt, refreshToken: 'ref-1' })
+  saveKimiCredentials({ profileId: 'p1', accessToken: jwt, refreshToken: 'ref-1' })
   // fetch left real: a correct future-exp read makes no network call. A regression
   // that decided to refresh would attempt fetch and fail the assertion.
   const result = await refreshKimiAccessTokenIfNeeded()
@@ -133,7 +135,7 @@ test('refresh derives expiry from the JWT when expiresAt is absent (future exp �
 
 test('refresh does not fire for an opaque (non-JWT) token with no expiresAt', async () => {
   // parseJwtExpiryMs returns undefined → shouldRefreshKimiToken returns false.
-  saveKimiCredentials({ accessToken: 'opaque-token', refreshToken: 'ref-1' })
+  saveKimiCredentials({ profileId: 'p1', accessToken: 'opaque-token', refreshToken: 'ref-1' })
   const result = await refreshKimiAccessTokenIfNeeded()
   expect(result.refreshed).toBe(false)
   expect(result.credentials?.accessToken).toBe('opaque-token')
@@ -141,6 +143,7 @@ test('refresh does not fire for an opaque (non-JWT) token with no expiresAt', as
 
 test('readAsync caches within the TTL and re-reads after invalidation', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-1',
     refreshToken: 'ref-1',
     expiresAt: Date.now() + 900_000,
@@ -152,11 +155,11 @@ test('readAsync caches within the TTL and re-reads after invalidation', async ()
   // NOT invalidated). A cached read must not observe it within the TTL.
   storageState = {
     ...storageState,
-    kimiCode: {
+    ...storedLogins({ kimiCode: {
       accessToken: 'acc-2',
       refreshToken: 'ref-2',
       expiresAt: Date.now() + 900_000,
-    },
+    } }),
   }
   expect((await readKimiCredentialsAsync())?.accessToken).toBe('acc-1')
 
@@ -167,12 +170,14 @@ test('readAsync caches within the TTL and re-reads after invalidation', async ()
 
 test('saveKimiCredentials invalidates the cache so the next read is fresh', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-1',
     refreshToken: 'ref-1',
     expiresAt: Date.now() + 900_000,
   })
   expect((await readKimiCredentialsAsync())?.accessToken).toBe('acc-1')
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-2',
     refreshToken: 'ref-1',
     expiresAt: Date.now() + 900_000,
@@ -182,6 +187,7 @@ test('saveKimiCredentials invalidates the cache so the next read is fresh', asyn
 
 test('refresh rotates the token, persists it, and updates expiry', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-old',
     refreshToken: 'ref-old',
     expiresAt: Date.now() - 1_000, // already expired → should refresh
@@ -212,6 +218,7 @@ test('refresh rotates the token, persists it, and updates expiry', async () => {
 
 test('force refresh fires even when the token is still fresh and keeps the old refresh token', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-fresh',
     refreshToken: 'ref-keep',
     expiresAt: Date.now() + 900_000,
@@ -232,6 +239,7 @@ test('force refresh fires even when the token is still fresh and keeps the old r
 
 test('a failed refresh persists a cooldown that blocks the next non-forced attempt', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-old',
     refreshToken: 'ref-old',
     expiresAt: Date.now() - 1_000,
@@ -253,6 +261,7 @@ test('a failed refresh persists a cooldown that blocks the next non-forced attem
 
 test('force refresh bypasses the failure cooldown', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-old',
     refreshToken: 'ref-old',
     expiresAt: Date.now() - 1_000,
@@ -269,6 +278,7 @@ test('force refresh bypasses the failure cooldown', async () => {
 
 test('concurrent refreshes share a single in-flight request', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'acc-old',
     refreshToken: 'ref-old',
     expiresAt: Date.now() - 1_000,

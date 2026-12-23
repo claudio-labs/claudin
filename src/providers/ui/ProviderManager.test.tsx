@@ -1,4 +1,6 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
+import { createMemorySecureStorage, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -303,8 +305,6 @@ function mockProviderManagerDependencies(
       probeModel?: string
       detail?: string
     }>
-    codexSyncRead?: () => unknown
-    codexAsyncRead?: () => Promise<unknown>
     updateProviderProfile?: (...args: unknown[]) => unknown
     setActiveProviderProfile?: (...args: unknown[]) => unknown
     useCodexOAuthFlow?: (options: {
@@ -314,7 +314,7 @@ function mockProviderManagerDependencies(
         accountId?: string
         idToken?: string
         apiKey?: string
-      }, persistCredentials: (options?: { profileId?: string }) => void) =>
+      }, persistCredentials: (login: { profileId: string }) => void) =>
         void | Promise<void>
     }) => {
       state: 'starting' | 'waiting' | 'error'
@@ -324,6 +324,8 @@ function mockProviderManagerDependencies(
     }
   },
 ): void {
+  // The stored accounts are read from the storage itself, never the developer's.
+  _setSecureStorageForTesting(createMemorySecureStorage())
   mockProviderProfilesModule({
     addProviderProfile: options?.addProviderProfile,
     getActiveProviderProfile: options?.getActiveProviderProfile,
@@ -353,13 +355,10 @@ function mockProviderManagerDependencies(
   }))
 
   mock.module('src/providers/oauth/codexCredentials.js', () => ({
-    attachCodexProfileIdToStoredCredentials: () => ({ success: true }),
     clearCodexCredentials:
       options?.clearCodexCredentials ?? (() => ({ success: true })),
-    readCodexCredentials:
-      options?.codexSyncRead ?? (() => undefined),
-    readCodexCredentialsAsync:
-      options?.codexAsyncRead ?? (async () => undefined),
+    readCodexCredentials: () => undefined,
+    readCodexCredentialsAsync: async () => undefined,
   }))
 
   mock.module('src/providers/presets/providerProfile.js', () => ({
@@ -591,6 +590,7 @@ afterAll(() => {
   if (REAL_BROWSER === undefined) delete process.env.BROWSER
   else process.env.BROWSER = REAL_BROWSER
   // Restore module mocks so they don't bleed into other test files.
+  _setSecureStorageForTesting(null)
   // mock.restore() does not reset mock.module() calls.
   mock.module('src/platform/config/claudinMigration.js', () => realClaudinMigrationForPm)
   mock.module('src/providers/presets/providerProfiles.js', () => realProviderProfilesForPm)
@@ -1457,18 +1457,15 @@ test('ProviderManager resolves Codex OAuth state from async storage without sync
   delete process.env.GITHUB_TOKEN
   delete process.env.GH_TOKEN
 
-  const codexSyncRead = mock(() => {
-    throw new Error('sync codex credential read should not run in ProviderManager render flow')
+  mockProviderManagerDependencies()
+  const storage = createMemorySecureStorage(
+    storedLogins({ codex: { accessToken: 'codex-access-token', refreshToken: 'codex-refresh-token' } }),
+  )
+  const syncRead = mock(() => {
+    throw new Error('sync credential read should not run in ProviderManager render flow')
   })
-  const codexAsyncRead = mock(async () => ({
-    accessToken: 'codex-access-token',
-    refreshToken: 'codex-refresh-token',
-  }))
-
-  mockProviderManagerDependencies({
-    codexSyncRead,
-    codexAsyncRead,
-  })
+  const asyncRead = mock(storage.readAsync)
+  _setSecureStorageForTesting({ ...storage, read: syncRead, readAsync: asyncRead })
 
   const nonce = `${Date.now()}-${Math.random()}`
   const { ProviderManager } = await import(`./ProviderManager.js?ts=${nonce}`)
@@ -1480,8 +1477,8 @@ test('ProviderManager resolves Codex OAuth state from async storage without sync
 
   expect(output).toContain('Provider manager')
   expect(output).toContain('Log out Codex OAuth')
-  expect(codexSyncRead).not.toHaveBeenCalled()
-  expect(codexAsyncRead).toHaveBeenCalled()
+  expect(syncRead).not.toHaveBeenCalled()
+  expect(asyncRead).toHaveBeenCalled()
 })
 
 // Points CODEX_HOME at a temp dir holding a Codex CLI ChatGPT login (or none),
@@ -1621,6 +1618,9 @@ test('ProviderManager re-linking a Codex CLI login updates the linked profile in
 
   try {
     await openCodexOAuthSetup(mounted)
+    await waitForFrameOutput(mounted.getOutput, frame => frame.includes('which account?'))
+    await pressUntilFocused(mounted.stdin, mounted.getOutput, 'j', 'Sign in again to Codex OAuth')
+    mounted.stdin.write('\r')
     await waitForFrameOutput(
       mounted.getOutput,
       frame => frame.includes('Found a Codex CLI login'),

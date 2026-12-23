@@ -170,7 +170,7 @@ test('persists credentials with profile linkage after downstream setup succeeds'
   const onAuthenticated = mock(
     async (
       _tokens: typeof TOKENS,
-      persistCredentials: (options?: { profileId?: string }) => void,
+      persistCredentials: (options: { profileId: string }) => void,
     ) => {
       persistCredentials({ profileId: 'profile_xai_oauth' })
     },

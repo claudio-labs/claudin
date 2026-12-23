@@ -1,24 +1,31 @@
 import * as React from 'react'
 import { GithubDeviceFlowStep } from 'src/commands/provider/GithubDeviceFlowStep.js'
-import {
-  DEFAULT_CODEX_BASE_URL,
-  DEFAULT_XAI_BASE_URL,
-} from 'src/providers/presets/providerConfig.js'
 import { Box, Text } from 'src/terminal/ink.js'
 import { useKeybinding } from 'src/terminal/keybindings/useKeybinding.js'
-import { useSetAppState } from 'src/terminal/state/AppState.js'
+import { useAppStateStore, useSetAppState } from 'src/terminal/state/AppState.js'
 import { suppressNextMainLoopModelPersist } from 'src/terminal/state/onChangeAppState.js'
-import type { ProviderProfile } from 'src/platform/config/config.js'
+import { getCurrentProjectConfig, type ProviderProfile } from 'src/platform/config/config.js'
+import type { AccountKind } from 'src/platform/secureStorage/index.js'
+import { accountKindOf, accountProfileIdsAsync } from 'src/providers/oauth/accountStore.js'
 import {
   clearCodexCredentials,
   readCodexCredentialsAsync,
 } from 'src/providers/oauth/codexCredentials.js'
+import {
+  accountName,
+  accountNameIssue,
+  clearProfileLogin,
+  LOGIN_PROFILES,
+  loginProfilesOf,
+  readAccountEmails,
+} from 'src/providers/oauth/loginProfiles.js'
 import { isBareMode } from 'src/shared/envUtils.js'
 import { getPrimaryModel } from 'src/providers/presets/providerModels.js'
 import { getDefaultMainLoopModel } from 'src/providers/model/model.js'
 import { deleteProfileFile } from 'src/providers/presets/providerProfile.js'
 import {
   addProviderProfile,
+  carryProjectModelChoice,
   deleteProviderProfile,
   getActiveProviderProfile,
   getGlobalActiveProviderProfileId,
@@ -30,9 +37,9 @@ import {
   setActiveProviderProfileForProject,
   type ProviderPreset,
   type ProviderProfileInput,
+  renameProviderProfile,
   updateProviderProfile,
 } from 'src/providers/presets/providerProfiles.js'
-import { clearGithubModelsToken } from 'src/providers/oauth/githubModelsCredentials.js'
 import {
   buildDiscoveredModelOptions,
   describeDiscoveryFailure,
@@ -58,27 +65,9 @@ import {
   ZaiOAuthSetup,
 } from 'src/providers/ui/OAuthSetup.js'
 import {
-  clearXaiCredentials,
-  readXaiCredentials,
-} from 'src/providers/oauth/xaiCredentials.js'
-import {
-  clearAntigravityCredentials,
-  readAntigravityCredentials,
-  saveAntigravityCredentials,
-} from 'src/providers/oauth/antigravityCredentials.js'
-import {
   antigravityClientFromEnv,
   antigravityClientFromExtras,
 } from 'src/providers/oauth/antigravityOAuthShared.js'
-import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/identity.js'
-import {
-  clearKimiCredentials,
-  readKimiCredentials,
-} from 'src/providers/oauth/kimiCredentials.js'
-import {
-  clearZaiCredentials,
-  readZaiCredentials,
-} from 'src/providers/oauth/zaiCredentials.js'
 import {
   legacyClaudeDirExists,
   shouldShowMigrationBanner,
@@ -94,23 +83,11 @@ import type {
   Screen,
 } from 'src/providers/ui/ProviderManager.types.js'
 import {
-  ANTIGRAVITY_PROVIDER_MODEL,
-  ANTIGRAVITY_PROVIDER_NAME,
-  CODEX_OAUTH_PROVIDER_MODEL,
-  CODEX_OAUTH_PROVIDER_NAME,
   FORM_STEPS,
-  KIMI_OAUTH_BASE_URL,
-  KIMI_OAUTH_PROVIDER_MODEL,
-  KIMI_OAUTH_PROVIDER_NAME,
   MODEL_DISCOVERY_EXCLUDED_PROVIDERS,
   PROFILE_FAVORITES,
-  XAI_OAUTH_PROVIDER_MODEL,
-  XAI_OAUTH_PROVIDER_NAME,
-  ZAI_OAUTH_BASE_URL,
-  ZAI_OAUTH_PROVIDER_MODEL,
-  ZAI_OAUTH_PROVIDER_NAME,
 } from 'src/providers/ui/providerManagerConstants.js'
-import { isAntigravityBaseUrl, isVertexGeminiBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
+import { isVertexGeminiBaseUrl } from 'src/providers/shims/gemini/endpoints.js'
 import {
   buildExtrasFromDrafts,
   customHeadersToText,
@@ -122,14 +99,8 @@ import {
 import {
   describeAtomicChatSelectionIssue,
   describeOllamaSelectionIssue,
-  findAntigravityLoginProfile,
-  findCodexCliLinkedProfile,
-  findCodexOAuthProfile,
-  findKimiOAuthProfile,
-  findXaiOAuthProfile,
-  findZaiOAuthProfile,
-  isCodexOAuthProfile,
 } from 'src/providers/ui/providerLookups.js'
+import { LoginAccountScreen, NameScreen } from 'src/providers/ui/screens/Accounts.js'
 import {
   AnthropicAuthChoiceScreen,
   AnthropicOAuthScreen,
@@ -157,10 +128,39 @@ export type { ProviderManagerResult }
 type Props = {
   mode: 'first-run' | 'manage'
   onDone: (result?: ProviderManagerResult) => void
+  /** `/provider <name>`: the profiles it means. One is switched to, several are offered. */
+  switchTo?: readonly string[]
 }
 
-export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
+/** The sign-in screen of each kind of login, and where Esc goes from it. */
+const LOGIN_SCREENS: Readonly<Record<AccountKind, { screen: Screen; back: Screen }>> = {
+  codex: { screen: 'codex-oauth', back: 'select-preset' },
+  xai: { screen: 'xai-oauth', back: 'select-preset' },
+  kimiCode: { screen: 'kimi-oauth', back: 'kimi-auth-choice' },
+  zaiCodingPlan: { screen: 'zai-oauth', back: 'zai-auth-choice' },
+  antigravity: { screen: 'antigravity-oauth', back: 'google-auth-choice' },
+  githubModels: { screen: 'github-onboard', back: 'select-preset' },
+}
+
+/** The sign-in under way: into an existing profile, or a new one with this name. */
+type LoginTarget = { kind: AccountKind; profileId?: string; name?: string }
+
+const LOGOUT_CODEX_PREFIX = 'logout-codex-oauth:'
+
+/** Two profiles that differ only in the account: a switch between them keeps the model in use. */
+function runSameModels(from: ProviderProfile | undefined, to: ProviderProfile): boolean {
+  return (
+    !!from &&
+    from.id !== to.id &&
+    from.provider === to.provider &&
+    from.baseUrl === to.baseUrl &&
+    from.model === to.model
+  )
+}
+
+export function ProviderManager({ mode, onDone, switchTo }: Props): React.ReactNode {
   const setAppState = useSetAppState()
+  const appStateStore = useAppStateStore()
 
   // Deferred initialization: useState initializers run synchronously during
   // render, so getProviderProfiles() and getActiveProviderProfile() would block
@@ -200,10 +200,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   const [statusMessage, setStatusMessage] = React.useState<string | undefined>()
   const [errorMessage, setErrorMessage] = React.useState<string | undefined>()
   const [menuFocusValue, setMenuFocusValue] = React.useState<string | undefined>()
-  const [hasStoredCodexOAuthCredentials, setHasStoredCodexOAuthCredentials] =
-    React.useState(false)
-  const [storedCodexOAuthProfileId, setStoredCodexOAuthProfileId] =
-    React.useState<string | undefined>()
+  /** The profiles with a Codex login of their own. */
+  const [codexAccountIds, setCodexAccountIds] = React.useState<readonly string[]>([])
+  const [loginTarget, setLoginTarget] = React.useState<LoginTarget | null>(null)
+  const [renamingProfileId, setRenamingProfileId] = React.useState<string | undefined>()
   const [ollamaSelection, setOllamaSelection] = React.useState<OllamaSelectionState>({
     state: 'idle',
   })
@@ -254,6 +254,20 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     })
   }, [])
 
+  // `/provider <name>` changes what this project uses: its override when it has
+  // one, else the global default.
+  const switchedRef = React.useRef(false)
+  React.useEffect(() => {
+    if (!switchTo || switchTo.length === 0 || isInitializing || switchedRef.current) return
+    switchedRef.current = true
+    const forProject = hasProjectProviderProfileOverride()
+    if (switchTo.length > 1) {
+      setScreen(forProject ? 'select-active-project' : 'select-active')
+      return
+    }
+    void (forProject ? activateSelectedProviderForProject(switchTo[0]!) : activateSelectedProvider(switchTo[0]!))
+  })
+
   const currentStep = FORM_STEPS[formStepIndex] ?? FORM_STEPS[0]
   const currentStepKey = currentStep.key
 
@@ -262,14 +276,13 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   // array reference, causing Select to re-render and feel sluggish.
   const hasProfiles = profiles.length > 0
   const hasSelectableProviders = hasProfiles
-  // Read once per visit of the Antigravity sign-in (a keychain read is a
-  // process spawn on macOS): the profile the stored login names, whose OAuth
-  // client skips the client step.
-  const antigravityLoginProfile = React.useMemo(
+  // Read once per visit of the lists that show it (a keychain read is a
+  // process spawn on macOS): which account each profile signs in with.
+  const accountEmails = React.useMemo(
     () =>
-      screen === 'antigravity-oauth'
-        ? findAntigravityLoginProfile(getProviderProfiles(), readAntigravityCredentials()?.profileId)
-        : undefined,
+      screen === 'login-account' || screen.startsWith('select-active') || screen === 'select-delete' || screen === 'select-rename'
+        ? readAccountEmails()
+        : new Map<string, string>(),
     [screen],
   )
   const menuOptions = React.useMemo(
@@ -313,20 +326,25 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         disabled: !hasProfiles,
       },
       {
+        value: 'rename',
+        label: 'Rename provider',
+        description: 'Change only the name, or the nickname of an account',
+        disabled: !hasProfiles,
+      },
+      {
         value: 'delete',
         label: 'Delete provider',
         description: 'Remove a provider profile',
         disabled: !hasSelectableProviders,
       },
-      ...(hasStoredCodexOAuthCredentials
-        ? [
-            {
-              value: 'logout-codex-oauth',
-              label: 'Log out Codex OAuth',
-              description: 'Clear securely stored Codex OAuth credentials',
-            },
-          ]
-        : []),
+      ...codexAccountIds.map(id => {
+        const name = profiles.find(p => p.id === id)?.name
+        return {
+          value: `${LOGOUT_CODEX_PREFIX}${id}`,
+          label: codexAccountIds.length === 1 || !name ? 'Log out Codex OAuth' : `Log out ${name}`,
+          description: 'Clear securely stored Codex OAuth credentials',
+        }
+      }),
       {
         value: 'done',
         label: 'Done',
@@ -336,7 +354,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     [
       hasSelectableProviders,
       hasProfiles,
-      hasStoredCodexOAuthCredentials,
+      codexAccountIds,
       globalActiveProfileId,
       projectActiveProfileId,
       profiles,
@@ -346,27 +364,18 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   const refreshCodexOAuthCredentialState = React.useCallback((): void => {
     if (isBareMode()) {
       codexRefreshEpochRef.current += 1
-      setHasStoredCodexOAuthCredentials(false)
-      setStoredCodexOAuthProfileId(undefined)
+      setCodexAccountIds([])
       return
     }
 
     const refreshEpoch = ++codexRefreshEpochRef.current
     void (async () => {
-      const credentials = await readCodexCredentialsAsync()
+      const ids = await accountProfileIdsAsync('codex')
       if (refreshEpoch !== codexRefreshEpochRef.current) {
         return
       }
 
-      setHasStoredCodexOAuthCredentials(
-        Boolean(
-          credentials?.apiKey ||
-            credentials?.accessToken ||
-            credentials?.refreshToken ||
-            credentials?.idToken,
-        ),
-      )
-      setStoredCodexOAuthProfileId(credentials?.profileId)
+      setCodexAccountIds(ids)
     })()
   }, [])
 
@@ -541,7 +550,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     return `${options.prefix}. Claudin switched to it for this session.`
   }
 
-  async function activateCodexOAuthSession(tokens?: {
+  async function activateCodexOAuthSession(profileId: string, tokens?: {
     accessToken: string
     refreshToken?: string
     accountId?: string
@@ -556,7 +565,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       return null
     }
 
-    const storedCredentials = await readCodexCredentialsAsync()
+    const storedCredentials = await readCodexCredentialsAsync(profileId)
     if (!storedCredentials) {
       return 'stored Codex OAuth credentials could not be loaded'
     }
@@ -570,6 +579,22 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     // Removes the legacy .claudin-profile.json sidecar if present;
     // current profiles live in providerProfiles[] inside settings.
     deleteProfileFile()
+  }
+
+  /**
+   * The model in use, kept because the switch only changes the account. The
+   * project's /model choice names the profile it was made on, so it moves too;
+   * the project override drops it, hence `choice` read before the switch.
+   */
+  function keepModelFor(
+    previous: ProviderProfile | undefined,
+    next: ProviderProfile,
+    choice = getCurrentProjectConfig(),
+  ): string | undefined {
+    if (!runSameModels(previous, next)) return undefined
+    const model = appStateStore.getState().mainLoopModel
+    if (model) carryProjectModelChoice(choice, previous!.id, next.id)
+    return model ?? undefined
   }
 
   async function activateSelectedProvider(profileId: string): Promise<void> {
@@ -593,6 +618,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       // returns the override profile, and we must not push a session model
       // sourced from the new global default (would mismatch transport).
       const overrideActive = hasProjectProviderProfileOverride()
+      const previous = getActiveProviderProfile()
 
       const active = setActiveProviderProfile(profileId)
       if (!active) {
@@ -613,9 +639,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       // resolved dynamically) must fall back to the provider's default model,
       // not leave mainLoopModel empty — an empty value inherits the previous
       // provider's stale model (e.g. keeping gpt-4o after switching to Anthropic).
+      const keptModel = !overrideActive && keepModelFor(previous, effectiveProfile)
       const newModel =
-        getPrimaryModel(effectiveProfile.model) || getDefaultMainLoopModel()
-      if (!overrideActive) {
+        keptModel || getPrimaryModel(effectiveProfile.model) || getDefaultMainLoopModel()
+      if (!overrideActive && !keptModel) {
         setAppState(prev => ({
           ...prev,
           mainLoopModel: newModel,
@@ -625,12 +652,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       providerLabel = active.name
       const settingsOverrideError =
         clearStartupProviderOverrideFromUserSettings()
-      const isActiveCodexOAuth = isCodexOAuthProfile(
-        active,
-        storedCodexOAuthProfileId,
-      )
+      const isActiveCodexOAuth = codexAccountIds.includes(active.id) || accountKindOf(active.id) === 'codex'
       const activationWarning = isActiveCodexOAuth
-        ? await activateCodexOAuthSession()
+        ? await activateCodexOAuthSession(active.id)
         : null
 
       refreshProfiles()
@@ -751,6 +775,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       // user's /model for the new profile) or fail to suppress on a same-id
       // re-election (clobbering the preserved activeModelForProject).
       const previousProjectProfileId = getProjectActiveProviderProfileId()
+      const previous = getActiveProviderProfile()
+      const previousChoice = getCurrentProjectConfig()
       const active = setActiveProviderProfileForProject(profileId)
       if (!active) {
         setErrorMessage('Could not set project provider override.')
@@ -759,8 +785,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         return
       }
 
+      const keptModel = keepModelFor(previous, active, previousChoice)
       const newModel =
-        getPrimaryModel(active.model) || getDefaultMainLoopModel()
+        keptModel || getPrimaryModel(active.model) || getDefaultMainLoopModel()
       // Re-selecting the same project profile preserves `activeModelForProject`
       // inside setActiveProviderProfileForProject; suppress the persist side of
       // the upcoming setAppState so onChangeAppState's project-scoped branch
@@ -768,20 +795,19 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       if (previousProjectProfileId === active.id) {
         suppressNextMainLoopModelPersist()
       }
-      setAppState(prev => ({
-        ...prev,
-        mainLoopModel: newModel,
-        mainLoopModelForSession: null,
-      }))
+      if (!keptModel) {
+        setAppState(prev => ({
+          ...prev,
+          mainLoopModel: newModel,
+          mainLoopModelForSession: null,
+        }))
+      }
       providerLabel = active.name
       const settingsOverrideError =
         clearStartupProviderOverrideFromUserSettings()
-      const isActiveCodexOAuth = isCodexOAuthProfile(
-        active,
-        storedCodexOAuthProfileId,
-      )
+      const isActiveCodexOAuth = codexAccountIds.includes(active.id) || accountKindOf(active.id) === 'codex'
       const activationWarning = isActiveCodexOAuth
-        ? await activateCodexOAuthSession()
+        ? await activateCodexOAuthSession(active.id)
         : null
 
       refreshProfiles()
@@ -825,6 +851,91 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
   function returnToMenu(): void {
     setMenuFocusValue('done')
     setScreen('menu')
+  }
+
+  /** A sign-in screen first asks which account it is for, when there is one already. */
+  function openScreen(next: Screen): void {
+    const kind = (Object.keys(LOGIN_SCREENS) as AccountKind[]).find(key => LOGIN_SCREENS[key].screen === next)
+    if (!kind) {
+      setScreen(next)
+      return
+    }
+    setLoginTarget({ kind })
+    setScreen(loginProfilesOf(kind).length > 0 ? 'login-account' : next)
+  }
+
+  /**
+   * Save what a finished sign-in brought: the profile it was started for, or a
+   * new one, and the login under that profile. Null once the reason it could
+   * not be saved is on screen.
+   */
+  function saveLogin(
+    kind: AccountKind,
+    options: {
+      /** What finished, for the error messages: `xAI OAuth login`. */
+      title: string
+      model?: string
+      extras?: ProviderProfileInput['extras']
+      persist: (login: { profileId: string }) => void
+    },
+  ): ProviderProfile | null {
+    const failed = (reason: string): null => {
+      setErrorMessage(reason)
+      returnToMenu()
+      return null
+    }
+    const target = loginTarget?.kind === kind ? loginTarget : undefined
+    const existing = target?.profileId
+      ? getProviderProfiles().find(profile => profile.id === target.profileId)
+      : undefined
+    const { defaults } = LOGIN_PROFILES[kind]
+    const payload: ProviderProfileInput = {
+      ...defaults,
+      // Signing in again never renames: the name may be the account's nickname.
+      name: existing?.name ?? target?.name ?? defaults.name,
+      model: options.model ?? defaults.model,
+      extras: options.extras,
+    }
+    // Adding from the /provider menu must not hijack the global active
+    // pointer — only the first-run wizard activates what it creates.
+    const activateOnSave = mode === 'first-run'
+    const saved = existing
+      ? updateProviderProfile(existing.id, payload)
+      : addProviderProfile(payload, { makeActive: activateOnSave })
+    if (!saved) {
+      return failed(`${options.title} finished, but the provider profile could not be saved.`)
+    }
+    // updateProviderProfile keeps the current active pointer, so make the
+    // (re-)configured profile active explicitly when it isn't already — but
+    // only when this flow is allowed to activate.
+    if (activateOnSave && existing && activeProfileId !== saved.id && !setActiveProviderProfile(saved.id)) {
+      return failed(`${options.title} finished, but the provider could not be set as the startup provider.`)
+    }
+    try {
+      options.persist({ profileId: saved.id })
+    } catch (error) {
+      // Left without its login, a new profile would run on the other account's.
+      if (!existing) deleteProviderProfile(saved.id)
+      return failed(error instanceof Error ? error.message : String(error))
+    }
+    return saved
+  }
+
+  function loginMessage(prefix: string, saved: ProviderProfile): string {
+    return mode === 'first-run'
+      ? `${prefix}. Claudin switched to it for this session.`
+      : `${prefix}: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
+  }
+
+  function finishLogin(saved: ProviderProfile, message: string): void {
+    refreshProfiles()
+    if (mode === 'first-run') {
+      onDone({ action: 'saved', activeProfileId: saved.id, message })
+      return
+    }
+    setStatusMessage(message)
+    setErrorMessage(undefined)
+    returnToMenu()
   }
 
   function closeWithCancelled(message: string): void {
@@ -1142,6 +1253,25 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     isActive: screen === 'kimi-oauth',
   })
 
+  function logOutCodex(profileId: string): void {
+    const cleared = clearCodexCredentials(profileId)
+    if (!cleared.success) {
+      setErrorMessage(cleared.warning ?? 'Could not clear Codex OAuth credentials.')
+      return
+    }
+    setCodexAccountIds(ids => ids.filter(id => id !== profileId))
+    if (getProviderProfiles().some(profile => profile.id === profileId)) {
+      if (!deleteProviderProfile(profileId).removed) {
+        setErrorMessage('Codex OAuth credentials were cleared, but the Codex profile could not be removed.')
+        refreshProfiles()
+        return
+      }
+      clearPersistedCodexOAuthProfile()
+    }
+    refreshProfiles()
+    setStatusMessage('Codex OAuth logged out.')
+  }
+
   function renderMenu(): React.ReactNode {
     // Use memoized menuOptions from component scope
     const hasProfiles = profiles.length > 0
@@ -1155,7 +1285,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         <Text dimColor>
           Active profile controls base URL, model, and API key used by this session.
         </Text>
-        {statusMessage && <Text>{statusMessage}</Text>}
+        {errorMessage ? <Text color="error">{errorMessage}</Text> : statusMessage && <Text>{statusMessage}</Text>}
         <Box flexDirection="column">
           {profiles.length === 0 ? (
             <Text dimColor>No provider profiles configured yet.</Text>
@@ -1171,6 +1301,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
           options={menuOptions}
           onChange={(value: string) => {
             setErrorMessage(undefined)
+            if (value.startsWith(LOGOUT_CODEX_PREFIX)) {
+              logOutCodex(value.slice(LOGOUT_CODEX_PREFIX.length))
+              return
+            }
             switch (value) {
               case 'add':
                 setScreen('select-preset')
@@ -1193,52 +1327,16 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
                   setScreen('select-edit')
                 }
                 break
+              case 'rename':
+                if (hasProfiles) {
+                  setScreen('select-rename')
+                }
+                break
               case 'delete':
                 if (hasSelectableProviders) {
                   setScreen('select-delete')
                 }
                 break
-              case 'logout-codex-oauth': {
-                const cleared = clearCodexCredentials()
-                if (!cleared.success) {
-                  setErrorMessage(
-                    cleared.warning ??
-                      'Could not clear Codex OAuth credentials.',
-                  )
-                  break
-                }
-
-                setHasStoredCodexOAuthCredentials(false)
-                setStoredCodexOAuthProfileId(undefined)
-                const codexProfile = findCodexOAuthProfile(
-                  getProviderProfiles(),
-                  storedCodexOAuthProfileId,
-                )
-                let settingsOverrideError: string | null = null
-                if (codexProfile) {
-                  const result = deleteProviderProfile(codexProfile.id)
-                  if (!result.removed) {
-                    setErrorMessage(
-                      'Codex OAuth credentials were cleared, but the Codex profile could not be removed.',
-                    )
-                    refreshProfiles()
-                    break
-                  }
-
-                  clearPersistedCodexOAuthProfile()
-                  settingsOverrideError = result.activeProfileId
-                    ? clearStartupProviderOverrideFromUserSettings()
-                    : null
-                }
-
-                refreshProfiles()
-                setStatusMessage(
-                  settingsOverrideError
-                    ? `Codex OAuth logged out. Warning: could not clear startup provider override (${settingsOverrideError}).`
-                    : 'Codex OAuth logged out.',
-                )
-                break
-              }
               default:
                 closeWithCancelled('Provider manager closed')
                 break
@@ -1256,8 +1354,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     title: string,
     emptyMessage: string,
     onSelect: (profileId: string) => void,
+    offered: readonly string[] = [],
   ): React.ReactNode {
-    const selectOptions = profiles.map(profile => {
+    const listed = offered.length > 0 ? profiles.filter(({ id }) => offered.includes(id)) : profiles
+    const selectOptions = listed.map(profile => {
       const labelTags: string[] = []
       if (profile.id === activeProfileId) labelTags.push('active')
       // Always surface "this project" when an override is set, so the user
@@ -1269,10 +1369,11 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         labelTags.push('global default')
       }
       const suffix = labelTags.length > 0 ? ` (${labelTags.join(', ')})` : ''
+      const email = accountEmails.get(profile.id)
       return {
         value: profile.id,
         label: `${profile.name}${suffix}`,
-        description: `${profile.provider === 'anthropic' ? 'anthropic' : 'openai-compatible'} · ${profile.baseUrl} · ${profile.model}`,
+        description: `${email ? `${email} · ` : ''}${profile.provider === 'anthropic' ? 'anthropic' : 'openai-compatible'} · ${profile.baseUrl} · ${profile.model}`,
       }
     })
 
@@ -1325,7 +1426,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
           mode={mode}
           onDone={onDone}
           canImportLegacyClaude={canImportLegacyClaude}
-          setScreen={setScreen}
+          setScreen={openScreen}
           setCanImportLegacyClaude={setCanImportLegacyClaude}
           setErrorMessage={setErrorMessage}
           setStatusMessage={setStatusMessage}
@@ -1374,95 +1475,68 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         />
       )
       break
+    case 'login-account': {
+      const kind = loginTarget?.kind ?? 'codex'
+      content = (
+        <LoginAccountScreen
+          label={LOGIN_PROFILES[kind].label}
+          accounts={loginProfilesOf(kind, profiles).map(({ id, name }) => ({ id, name, email: accountEmails.get(id) }))}
+          onSignInAgain={profileId => {
+            setLoginTarget({ kind, profileId })
+            setScreen(LOGIN_SCREENS[kind].screen)
+          }}
+          onAddAccount={() => setScreen('login-nickname')}
+          onBack={() => setScreen(LOGIN_SCREENS[kind].back)}
+        />
+      )
+      break
+    }
+    case 'login-nickname': {
+      const kind = loginTarget?.kind ?? 'codex'
+      const taken = profiles.map(profile => profile.name)
+      content = (
+        <NameScreen
+          title={`${LOGIN_PROFILES[kind].label} — new account`}
+          help={`A nickname to tell this account apart, shown in the footer and in /usage. Left empty, it is named ${accountName(kind, '', taken)}.`}
+          label="Nickname"
+          placeholder="e.g. work"
+          validate={nickname => accountNameIssue(accountName(kind, nickname, taken), taken)}
+          onSubmit={nickname => {
+            setLoginTarget({ kind, name: accountName(kind, nickname, taken) })
+            setScreen(LOGIN_SCREENS[kind].screen)
+          }}
+          onBack={() => setScreen('login-account')}
+        />
+      )
+      break
+    }
     case 'codex-oauth':
       content = (
         <CodexOAuthSetup
           onBack={() => setScreen('select-preset')}
           onConfigured={async (tokens, persistCredentials) => {
             const linkedAuthPath = tokens.authPath
-            const payload: ProviderProfileInput = {
-              provider: 'openai',
-              name: CODEX_OAUTH_PROVIDER_NAME,
-              baseUrl: DEFAULT_CODEX_BASE_URL,
-              model: CODEX_OAUTH_PROVIDER_MODEL,
-              apiKey: '',
-              extras: linkedAuthPath
-                ? { codexAuthPath: linkedAuthPath }
-                : undefined,
-            }
+            const saved = saveLogin('codex', {
+              title: 'Codex OAuth login',
+              extras: linkedAuthPath ? { codexAuthPath: linkedAuthPath } : undefined,
+              persist: persistCredentials,
+            })
+            if (!saved) return
 
-            const currentProfiles = getProviderProfiles()
-            const existing =
-              findCodexOAuthProfile(currentProfiles, storedCodexOAuthProfileId) ??
-              findCodexCliLinkedProfile(currentProfiles)
-            // Adding from the /provider menu must not hijack the global active
-            // pointer — only the first-run wizard activates what it creates.
-            const activateOnSave = mode === 'first-run'
-            const saved = existing
-              ? updateProviderProfile(existing.id, payload)
-              : addProviderProfile(payload, { makeActive: activateOnSave })
-
-            if (!saved) {
-              setErrorMessage(
-                'Codex OAuth login finished, but the provider profile could not be saved.',
-              )
-              returnToMenu()
+            const prefix = linkedAuthPath ? 'Codex CLI login linked' : 'Codex OAuth configured'
+            if (mode !== 'first-run') {
+              finishLogin(saved, loginMessage(prefix, saved))
               return
             }
-
-            const active =
-              activateOnSave && existing && activeProfileId !== saved.id
-                ? setActiveProviderProfile(saved.id)
-                : saved
-            if (!active) {
-              setErrorMessage(
-                'Codex OAuth login finished, but the provider could not be set as the startup provider.',
-              )
-              returnToMenu()
-              return
-            }
-
-            persistCredentials({ profileId: saved.id })
-            setHasStoredCodexOAuthCredentials(true)
-            setStoredCodexOAuthProfileId(saved.id)
-            refreshProfiles()
-            const configuredPrefix = linkedAuthPath
-              ? 'Codex CLI login linked'
-              : 'Codex OAuth configured'
-            let message: string
-            if (!activateOnSave) {
-              // Manage mode saved the profile without activating it — no
-              // session switch happened, so don't claim one.
-              message = `${configuredPrefix}: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
-            } else {
-              const settingsOverrideError =
-                clearStartupProviderOverrideFromUserSettings()
-              const activationWarning = await activateCodexOAuthSession(tokens)
-              const warnings = [
+            const activationWarning = await activateCodexOAuthSession(saved.id, tokens)
+            finishLogin(
+              saved,
+              buildCodexOAuthActivationMessage({
+                prefix,
                 activationWarning,
-                settingsOverrideError
-                  ? `could not clear startup provider override (${settingsOverrideError})`
-                  : null,
-              ].filter((warning): warning is string => Boolean(warning))
-              message = buildCodexOAuthActivationMessage({
-                prefix: configuredPrefix,
-                activationWarning,
-                warnings,
-              })
-            }
-
-            if (mode === 'first-run') {
-              onDone({
-                action: 'saved',
-                activeProfileId: active.id,
-                message,
-              })
-              return
-            }
-
-            setStatusMessage(message)
-            setErrorMessage(undefined)
-            returnToMenu()
+                warnings: activationWarning ? [activationWarning] : [],
+              }),
+            )
           }}
         />
       )
@@ -1471,80 +1545,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       content = (
         <XaiOAuthSetup
           onBack={() => setScreen('select-preset')}
-          onConfigured={async (_tokens, persistCredentials) => {
-            const payload: ProviderProfileInput = {
-              provider: 'openai',
-              name: XAI_OAUTH_PROVIDER_NAME,
-              baseUrl: DEFAULT_XAI_BASE_URL,
-              model: XAI_OAUTH_PROVIDER_MODEL,
-              apiKey: '',
-            }
-
-            // Update the existing xAI profile on re-login instead of appending a
-            // duplicate.
-            const existing = findXaiOAuthProfile(
-              getProviderProfiles(),
-              readXaiCredentials()?.profileId,
-            )
-            // Adding from the /provider menu must not hijack the global active
-            // pointer — only the first-run wizard activates what it creates.
-            const activateOnSave = mode === 'first-run'
-            const saved = existing
-              ? updateProviderProfile(existing.id, payload)
-              : addProviderProfile(payload, { makeActive: activateOnSave })
-
-            if (!saved) {
-              setErrorMessage(
-                'xAI OAuth login finished, but the provider profile could not be saved.',
-              )
-              returnToMenu()
-              return
-            }
-
-            // updateProviderProfile keeps the current active pointer, so make the
-            // (re-)configured xAI profile active explicitly when it isn't
-            // already — but only when this flow is allowed to activate.
-            const active =
-              activateOnSave && existing && activeProfileId !== saved.id
-                ? setActiveProviderProfile(saved.id)
-                : saved
-            if (!active) {
-              setErrorMessage(
-                'xAI OAuth login finished, but the provider could not be set as the startup provider.',
-              )
-              returnToMenu()
-              return
-            }
-
-            try {
-              persistCredentials({ profileId: saved.id })
-            } catch (error) {
-              setErrorMessage(
-                error instanceof Error ? error.message : String(error),
-              )
-              returnToMenu()
-              return
-            }
-
-            // Refresh menu state so the new profile shows up and becomes
-            // selectable as the active one.
-            refreshProfiles()
-            const message = activateOnSave
-              ? `xAI / Grok configured. Claudin switched to it for this session.`
-              : `xAI / Grok configured: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
-
-            if (mode === 'first-run') {
-              onDone({
-                action: 'saved',
-                activeProfileId: active.id,
-                message,
-              })
-              return
-            }
-
-            setStatusMessage(message)
-            setErrorMessage(undefined)
-            returnToMenu()
+          onConfigured={(_tokens, persist) => {
+            const saved = saveLogin('xai', { title: 'xAI OAuth login', persist })
+            if (saved) finishLogin(saved, loginMessage('xAI / Grok configured', saved))
           }}
         />
       )
@@ -1552,72 +1555,42 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     case 'kimi-auth-choice':
       content = (
         <KimiAuthChoiceScreen
-          setScreen={setScreen}
+          setScreen={openScreen}
           startCreateFromPreset={startCreateFromPreset}
         />
       )
       break
-    case 'antigravity-oauth':
+    case 'antigravity-oauth': {
+      // The client the profile signed in with; a new account reuses the one
+      // another account already has.
+      const logins = loginProfilesOf('antigravity', profiles)
+      const current = logins.find(({ id }) => id === loginTarget?.profileId)
+      const known = current ? [current] : logins
       content = (
         <AntigravityOAuthSetup
-          client={antigravityClientFromExtras(antigravityLoginProfile?.extras) ?? antigravityClientFromEnv()}
+          client={
+            known.map(({ extras }) => antigravityClientFromExtras(extras)).find(Boolean) ?? antigravityClientFromEnv()
+          }
           onBack={() => setScreen('google-auth-choice')}
-          onConfigured={async (login, client) => {
-            // A new sign-in updates the profile the stored login belongs to.
-            const existing = findAntigravityLoginProfile(getProviderProfiles(), readAntigravityCredentials()?.profileId)
-            const payload: ProviderProfileInput = {
-              provider: 'gemini',
-              name: ANTIGRAVITY_PROVIDER_NAME,
-              baseUrl: ANTIGRAVITY_BASE_URL,
-              model: login.defaultModel ?? ANTIGRAVITY_PROVIDER_MODEL,
-              apiKey: '',
+          onConfigured={(login, client, persist) => {
+            const saved = saveLogin('antigravity', {
+              title: 'Antigravity sign-in',
+              model: login.defaultModel,
               // The pair that signed in is the login's client: every refresh uses it.
-              extras: { ...existing?.extras, oauthClientId: client.clientId, oauthClientSecret: client.clientSecret },
-            }
-            const activateOnSave = mode === 'first-run'
-            const saved = existing
-              ? updateProviderProfile(existing.id, payload)
-              : addProviderProfile(payload, { makeActive: activateOnSave })
-            if (!saved) {
-              setErrorMessage('Antigravity sign-in finished, but the provider profile could not be saved.')
-              returnToMenu()
-              return
-            }
-            const active =
-              activateOnSave && existing && activeProfileId !== saved.id
-                ? setActiveProviderProfile(saved.id)
-                : saved
-            if (!active) {
-              setErrorMessage('Antigravity sign-in finished, but the provider could not be set as the startup provider.')
-              returnToMenu()
-              return
-            }
-            const stored = saveAntigravityCredentials({ ...login, profileId: saved.id })
-            if (!stored.success) {
-              setErrorMessage(stored.warning ?? 'Antigravity sign-in finished, but the login could not be saved securely.')
-              returnToMenu()
-              return
-            }
-            refreshProfiles()
+              extras: { ...current?.extras, oauthClientId: client.clientId, oauthClientSecret: client.clientSecret },
+              persist,
+            })
             const account = login.email ? ` as ${login.email}` : ''
-            const message = activateOnSave
-              ? `Google Antigravity configured${account}. Claudin switched to it for this session.`
-              : `Google Antigravity configured${account}: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
-            if (mode === 'first-run') {
-              onDone({ action: 'saved', activeProfileId: active.id, message })
-              return
-            }
-            setStatusMessage(message)
-            setErrorMessage(undefined)
-            returnToMenu()
+            if (saved) finishLogin(saved, loginMessage(`Google Antigravity configured${account}`, saved))
           }}
         />
       )
       break
+    }
     case 'google-auth-choice':
       content = (
         <GoogleAuthChoiceScreen
-          setScreen={setScreen}
+          setScreen={openScreen}
           startCreateFromPreset={startCreateFromPreset}
         />
       )
@@ -1625,7 +1598,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
     case 'zai-auth-choice':
       content = (
         <ZaiAuthChoiceScreen
-          setScreen={setScreen}
+          setScreen={openScreen}
           startCreateFromPreset={startCreateFromPreset}
         />
       )
@@ -1634,56 +1607,10 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       content = (
         <ZaiOAuthSetup
           onBack={() => setScreen('zai-auth-choice')}
-          onConfigured={async (session, persistCredentials) => {
-            const payload: ProviderProfileInput = {
-              provider: 'openai',
-              name: ZAI_OAUTH_PROVIDER_NAME,
-              baseUrl: ZAI_OAUTH_BASE_URL,
-              model: ZAI_OAUTH_PROVIDER_MODEL,
-              apiKey: '',
-            }
-            // A re-login updates the profile the stored session belongs to.
-            const existing = findZaiOAuthProfile(
-              getProviderProfiles(),
-              readZaiCredentials()?.profileId,
-            )
-            const activateOnSave = mode === 'first-run'
-            const saved = existing
-              ? updateProviderProfile(existing.id, payload)
-              : addProviderProfile(payload, { makeActive: activateOnSave })
-            if (!saved) {
-              setErrorMessage('Z.ai login finished, but the provider profile could not be saved.')
-              returnToMenu()
-              return
-            }
-            const active =
-              activateOnSave && existing && activeProfileId !== saved.id
-                ? setActiveProviderProfile(saved.id)
-                : saved
-            if (!active) {
-              setErrorMessage('Z.ai login finished, but the provider could not be set as the startup provider.')
-              returnToMenu()
-              return
-            }
-            try {
-              persistCredentials({ profileId: saved.id })
-            } catch (error) {
-              setErrorMessage(error instanceof Error ? error.message : String(error))
-              returnToMenu()
-              return
-            }
-            refreshProfiles()
+          onConfigured={(session, persist) => {
+            const saved = saveLogin('zaiCodingPlan', { title: 'Z.ai login', persist })
             const account = session.email ? ` as ${session.email}` : ''
-            const message = activateOnSave
-              ? `Z.AI Coding Plan configured${account}. Claudin switched to it for this session.`
-              : `Z.AI Coding Plan configured${account}: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
-            if (mode === 'first-run') {
-              onDone({ action: 'saved', activeProfileId: active.id, message })
-              return
-            }
-            setStatusMessage(message)
-            setErrorMessage(undefined)
-            returnToMenu()
+            if (saved) finishLogin(saved, loginMessage(`Z.AI Coding Plan configured${account}`, saved))
           }}
         />
       )
@@ -1692,78 +1619,9 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       content = (
         <KimiOAuthSetup
           onBack={() => setScreen('kimi-auth-choice')}
-          onConfigured={async (_tokens, persistCredentials) => {
-            const payload: ProviderProfileInput = {
-              provider: 'openai',
-              name: KIMI_OAUTH_PROVIDER_NAME,
-              baseUrl: KIMI_OAUTH_BASE_URL,
-              model: KIMI_OAUTH_PROVIDER_MODEL,
-              apiKey: '',
-            }
-
-            // Update the existing Kimi profile on re-login (refreshes the model
-            // list) instead of appending a duplicate.
-            const existing = findKimiOAuthProfile(
-              getProviderProfiles(),
-              readKimiCredentials()?.profileId,
-            )
-            // Adding from the /provider menu must not hijack the global active
-            // pointer — only the first-run wizard activates what it creates.
-            const activateOnSave = mode === 'first-run'
-            const saved = existing
-              ? updateProviderProfile(existing.id, payload)
-              : addProviderProfile(payload, { makeActive: activateOnSave })
-
-            if (!saved) {
-              setErrorMessage(
-                'Kimi Code OAuth login finished, but the provider profile could not be saved.',
-              )
-              returnToMenu()
-              return
-            }
-
-            // updateProviderProfile keeps the current active pointer, so make the
-            // (re-)configured Kimi profile active explicitly when it isn't
-            // already — but only when this flow is allowed to activate.
-            const active =
-              activateOnSave && existing && activeProfileId !== saved.id
-                ? setActiveProviderProfile(saved.id)
-                : saved
-            if (!active) {
-              setErrorMessage(
-                'Kimi Code OAuth login finished, but the provider could not be set as the startup provider.',
-              )
-              returnToMenu()
-              return
-            }
-
-            try {
-              persistCredentials({ profileId: saved.id })
-            } catch (error) {
-              setErrorMessage(
-                error instanceof Error ? error.message : String(error),
-              )
-              returnToMenu()
-              return
-            }
-
-            refreshProfiles()
-            const message = activateOnSave
-              ? `Kimi Code configured. Claudin switched to it for this session.`
-              : `Kimi Code configured: ${saved.name} (active provider unchanged — activate it from "Set active provider")`
-
-            if (mode === 'first-run') {
-              onDone({
-                action: 'saved',
-                activeProfileId: active.id,
-                message,
-              })
-              return
-            }
-
-            setStatusMessage(message)
-            setErrorMessage(undefined)
-            returnToMenu()
+          onConfigured={(_tokens, persist) => {
+            const saved = saveLogin('kimiCode', { title: 'Kimi Code OAuth login', persist })
+            if (saved) finishLogin(saved, loginMessage('Kimi Code configured', saved))
           }}
         />
       )
@@ -1772,6 +1630,8 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
       content = (
         <GithubDeviceFlowStep
           activateOnSave={mode === 'first-run'}
+          profileId={loginTarget?.profileId}
+          profileName={loginTarget?.name}
           onDone={message => {
             if (message) {
               setStatusMessage(message)
@@ -1853,6 +1713,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         profileId => {
           void activateSelectedProvider(profileId)
         },
+        switchTo,
       )
       break
     case 'select-active-project':
@@ -1862,6 +1723,7 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         profileId => {
           void activateSelectedProviderForProject(profileId)
         },
+        switchTo,
       )
       break
     case 'select-edit':
@@ -1873,106 +1735,55 @@ export function ProviderManager({ mode, onDone }: Props): React.ReactNode {
         },
       )
       break
+    case 'select-rename':
+      content = renderProfileSelection('Rename provider', 'No providers available. Add one first.', profileId => {
+        setRenamingProfileId(profileId)
+        setScreen('rename')
+      })
+      break
+    case 'rename': {
+      const renaming = profiles.find(({ id }) => id === renamingProfileId)
+      const others = profiles.filter(({ id }) => id !== renamingProfileId).map(({ name }) => name)
+      content = (
+        <NameScreen
+          title="Rename provider"
+          help="Only the name changes. /provider <name> switches to it, and so does the part after the dot."
+          label="Name"
+          initialValue={renaming?.name}
+          placeholder="e.g. Codex · work"
+          validate={name => (name ? accountNameIssue(name, others) : 'Name is required.')}
+          onSubmit={name => {
+            const renamed = renamingProfileId ? renameProviderProfile(renamingProfileId, name) : null
+            if (renamed) setStatusMessage(`Renamed to ${renamed.name}`)
+            else setErrorMessage('Could not rename provider.')
+            refreshProfiles()
+            returnToMenu()
+          }}
+          onBack={() => setScreen('select-rename')}
+        />
+      )
+      break
+    }
     case 'select-delete':
       content = renderProfileSelection(
         'Delete provider',
         'No providers available. Add one first.',
         profileId => {
-          const targetProfile = profiles.find(p => p.id === profileId)
-          const deletedCopilotProfile =
-            targetProfile?.provider === 'openai' &&
-            targetProfile?.extras?.githubToken !== undefined
-          const deletedCodexOAuthProfile =
-            findCodexOAuthProfile(
-              profiles,
-              storedCodexOAuthProfileId,
-            )?.id === profileId
-          // Only treat this as an OAuth deletion when (a) the profile points at
-          // xAI, (b) it has no static API key (OAuth profiles persist apiKey as
-          // undefined), and (c) the stored OAuth profileId matches. Otherwise
-          // deleting a static-key xAI profile would wipe an unrelated OAuth
-          // session's `.credentials.json` entry.
-          const storedXaiOAuthProfileId = readXaiCredentials()?.profileId
-          const deletedXaiOAuthProfile =
-            targetProfile?.provider === 'openai' &&
-            targetProfile.baseUrl === DEFAULT_XAI_BASE_URL &&
-            !targetProfile.apiKey &&
-            storedXaiOAuthProfileId === profileId
-          const storedKimiOAuthProfileId = readKimiCredentials()?.profileId
-          const deletedKimiOAuthProfile =
-            targetProfile?.provider === 'openai' &&
-            targetProfile.baseUrl === KIMI_OAUTH_BASE_URL &&
-            !targetProfile.apiKey &&
-            storedKimiOAuthProfileId === profileId
-          const deletedAntigravityProfile =
-            targetProfile?.provider === 'gemini' &&
-            isAntigravityBaseUrl(targetProfile.baseUrl) &&
-            readAntigravityCredentials()?.profileId === profileId
-          const deletedZaiOAuthProfile =
-            targetProfile?.provider === 'openai' &&
-            targetProfile.baseUrl === ZAI_OAUTH_BASE_URL &&
-            !targetProfile.apiKey &&
-            readZaiCredentials()?.profileId === profileId
           // Snapshot whether the deletion will change the resolved active
           // profile for this session — used below to push a fresh
           // mainLoopModel so the next request doesn't go out with a
           // wrong-transport model string left over from the deleted profile.
           const wasActiveForSession =
             getActiveProviderProfile()?.id === profileId
+          const loginKind = accountKindOf(profileId)
           const result = deleteProviderProfile(profileId)
           if (!result.removed) {
             setErrorMessage('Could not delete provider.')
           } else {
             const warnings: string[] = []
-            if (deletedCodexOAuthProfile) {
-              const cleared = clearCodexCredentials()
-              if (!cleared.success) {
-                warnings.push(
-                  cleared.warning ??
-                    'could not clear Codex OAuth credentials',
-                )
-              } else {
-                setStoredCodexOAuthProfileId(undefined)
-              }
-              clearPersistedCodexOAuthProfile()
-            }
-            if (deletedCopilotProfile) {
-              const cleared = clearGithubModelsToken()
-              if (!cleared.success) {
-                warnings.push(
-                  cleared.warning ??
-                    'could not clear GitHub Copilot token',
-                )
-              }
-            }
-            if (deletedXaiOAuthProfile) {
-              const cleared = clearXaiCredentials()
-              if (!cleared.success) {
-                warnings.push(
-                  cleared.warning ?? 'could not clear xAI OAuth credentials',
-                )
-              }
-            }
-            if (deletedKimiOAuthProfile) {
-              const cleared = clearKimiCredentials()
-              if (!cleared.success) {
-                warnings.push(
-                  cleared.warning ?? 'could not clear Kimi Code OAuth credentials',
-                )
-              }
-            }
-            if (deletedAntigravityProfile) {
-              const cleared = clearAntigravityCredentials()
-              if (!cleared.success) {
-                warnings.push(cleared.warning ?? 'could not clear the Antigravity sign-in')
-              }
-            }
-            if (deletedZaiOAuthProfile) {
-              const cleared = clearZaiCredentials()
-              if (!cleared.success) {
-                warnings.push(cleared.warning ?? 'could not clear the Z.ai login')
-              }
-            }
+            const cleared = clearProfileLogin(profileId)
+            if (cleared.warning) warnings.push(cleared.warning)
+            if (loginKind === 'codex') clearPersistedCodexOAuthProfile()
             const settingsOverrideError = result.activeProfileId
               ? clearStartupProviderOverrideFromUserSettings()
               : null

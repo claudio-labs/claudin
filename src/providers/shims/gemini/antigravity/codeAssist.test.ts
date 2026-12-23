@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { APIError } from '@anthropic-ai/sdk'
 
 import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
-import { createMemorySecureStorage, type MemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+import {
+  createMemorySecureStorage,
+  type MemorySecureStorage,
+  loginIn,
+  storedLogins,
+} from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
   AntigravityTokenRefreshError,
   readAntigravityCredentialsAsync,
@@ -71,7 +76,7 @@ function fakeCodeAssist(
   handlers: Record<string, Handler | Handler[]>,
   refresh: (options?: { force?: boolean }) => Promise<AntigravityRefreshResult> = async options => ({
     refreshed: Boolean(options?.force),
-    credentials: { accessToken: options?.force ? 'forced-token' : 'token' },
+    credentials: { profileId: 'p1', accessToken: options?.force ? 'forced-token' : 'token' },
   }),
 ) {
   const requests: AntigravityHttpRequest[] = []
@@ -152,7 +157,7 @@ describe('postCodeAssist', () => {
   function forcedRefreshFails(error: Error) {
     return fakeCodeAssist({ m: () => new Response('', { status: 401 }) }, async options => {
       if (options?.force) throw error
-      return { refreshed: false, credentials: { accessToken: 'token' } }
+      return { refreshed: false, credentials: { profileId: 'p1', accessToken: 'token' } }
     })
   }
 
@@ -184,7 +189,7 @@ describe('postCodeAssist', () => {
   })
 
   test('an unforced refresh that fails falls back to the stored token', async () => {
-    store.data = { antigravity: { accessToken: 'stored-token' } }
+    store.data = storedLogins({ antigravity: { accessToken: 'stored-token' } })
     const fake = fakeCodeAssist({ m: () => json({}) }, async () => {
       throw new Error('network down')
     })
@@ -377,7 +382,7 @@ describe('retrieveUserQuotaSummary', () => {
 
 describe('loadAntigravityLogin', () => {
   test("a new sign-in's account and default model, read with its own token; nothing stored", async () => {
-    store.data = { antigravity: { accessToken: 'old', project: 'old-project' } }
+    store.data = storedLogins({ antigravity: { accessToken: 'old', project: 'old-project' } })
     const requests: AntigravityHttpRequest[] = []
     const login = await loadAntigravityLogin(
       { accessToken: 'ya29.new', refreshToken: '1//new' },
@@ -421,7 +426,7 @@ describe('ensureAntigravityAccount', () => {
   }
 
   test('loads the account and its catalog once per login; no limits go to the process-wide table', async () => {
-    store.data = { antigravity: { accessToken: 'a', refreshToken: 'r' } }
+    store.data = storedLogins({ antigravity: { accessToken: 'a', refreshToken: 'r' } })
     const fake = account()
     const [first, second] = await Promise.all([ensureAntigravityAccount(fake.deps), ensureAntigravityAccount(fake.deps)])
     const third = await ensureAntigravityAccount(fake.deps)
@@ -448,9 +453,9 @@ describe('ensureAntigravityAccount', () => {
   })
 
   test('the project and tier are saved into the stored login', async () => {
-    store.data = { antigravity: { accessToken: 'a', refreshToken: 'r', email: 'user@example.com' } }
+    store.data = storedLogins({ antigravity: { accessToken: 'a', refreshToken: 'r', email: 'user@example.com' } })
     await ensureAntigravityAccount(account().deps)
-    expect(store.data.antigravity).toMatchObject({
+    expect(loginIn(store.data, 'antigravity')).toMatchObject({
       accessToken: 'a',
       refreshToken: 'r',
       email: 'user@example.com',
@@ -461,7 +466,7 @@ describe('ensureAntigravityAccount', () => {
   })
 
   test('nothing is written when the stored project and tier already match, or nothing is stored', async () => {
-    store.data = { antigravity: { accessToken: 'a', project: 'aicode-consumers', tierId: 'free-tier' } }
+    store.data = storedLogins({ antigravity: { accessToken: 'a', project: 'aicode-consumers', tierId: 'free-tier' } })
     await ensureAntigravityAccount(account().deps)
     expect(store.updates).toBe(0)
     _resetAntigravityAccountForTesting()
@@ -471,16 +476,16 @@ describe('ensureAntigravityAccount', () => {
   })
 
   test("a load that ends after a new sign-in does not write the old account's project into it", async () => {
-    store.data = { antigravity: { accessToken: 'a', refreshToken: 'r-old', email: 'a@example.com' } }
+    store.data = storedLogins({ antigravity: { accessToken: 'a', refreshToken: 'r-old', email: 'a@example.com' } })
     const fake = account({
       loadCodeAssist: () => {
-        replaceAntigravityLogin({ accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' })
+        replaceAntigravityLogin({ profileId: 'p1', accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' })
         return json(loadCodeAssistFixture)
       },
     })
     await ensureAntigravityAccount(fake.deps)
-    expect(store.data.antigravity).toMatchObject({ accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' })
-    expect((store.data.antigravity as Record<string, unknown>).project).toBeUndefined()
+    expect(loginIn(store.data, 'antigravity')).toMatchObject({ accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' })
+    expect((loginIn(store.data, 'antigravity') as Record<string, unknown>).project).toBeUndefined()
   })
 
   test('a failure is not kept: the next call loads again', async () => {

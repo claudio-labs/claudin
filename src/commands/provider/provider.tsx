@@ -6,6 +6,11 @@ import {
 } from 'src/providers/ui/ProviderManager.js'
 import { runProviderDoctor } from 'src/commands/provider/doctor.js'
 import { runProviderMigrate } from 'src/commands/provider/migrate.js'
+import { findProfilesByName } from 'src/providers/oauth/loginProfiles.js'
+import {
+  getActiveProviderProfile,
+  getProviderProfiles,
+} from 'src/providers/presets/providerProfiles.js'
 
 export function buildProviderManagerCompletion(result?: ProviderManagerResult): {
   message: string
@@ -42,7 +47,7 @@ export const call: LocalJSXCommandCall = async (onDone, _context, args) => {
     trimmedArgs === '-h'
   ) {
     onDone(
-      'Run /provider to add, edit, delete, or activate provider profiles. The active provider controls base URL, model, and API key. Subcommands: `migrate [--force]` to copy ~/.claude/ -> ~/.claudin/, `doctor` to probe the active profile.',
+      'Run /provider to add, edit, delete, or activate provider profiles. The active provider controls base URL, model, and API key. `/provider work` switches to the provider or account with that name. Subcommands: `migrate [--force]` to copy ~/.claude/ -> ~/.claudin/, `doctor` to probe the active profile.',
       { display: 'system' },
     )
     return
@@ -61,9 +66,25 @@ export const call: LocalJSXCommandCall = async (onDone, _context, args) => {
     return
   }
 
+  const profiles = raw ? getProviderProfiles() : []
+  const matches = findProfilesByName(profiles, raw)
+  if (raw && matches.length === 0) {
+    const names = profiles.map(({ name }) => name).join(', ')
+    onDone(
+      `No provider matches "${raw}".${names ? ` You have: ${names}.` : ''} Run /provider to add one.`,
+      { display: 'system' },
+    )
+    return
+  }
+  if (matches.length === 1 && matches[0]!.id === getActiveProviderProfile()?.id) {
+    onDone(`Already using ${matches[0]!.name}.`, { display: 'system' })
+    return
+  }
+
   return (
     <ProviderManager
       mode="manage"
+      switchTo={matches.map(({ id }) => id)}
       onDone={result => {
         const { message, metaMessages } = buildProviderManagerCompletion(result)
         onDone(message, { display: 'system', metaMessages })

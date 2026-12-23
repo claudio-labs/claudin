@@ -5,12 +5,14 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import * as React from 'react'
 
 import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
-import { createMemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+import {
+  createMemorySecureStorage,
+  storedLogins,
+} from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
   _resetAntigravityRefreshStateForTesting,
-  ANTIGRAVITY_STORAGE_KEY,
   readAntigravityCredentials,
-  type AntigravityCredentialBlob,
+  type AntigravityTokens,
 } from 'src/providers/oauth/antigravityCredentials.js'
 import { mountHook, waitForCondition } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { useAntigravityOAuthFlow, type AntigravityOAuthFlowStatus } from 'src/providers/ui/useAntigravityOAuthFlow.js'
@@ -33,7 +35,7 @@ beforeEach(() => {
   delete process.env.CLAUDIN_SIMPLE
   process.env.BROWSER = 'true'
   _resetAntigravityRefreshStateForTesting()
-  _setSecureStorageForTesting(createMemorySecureStorage({ [ANTIGRAVITY_STORAGE_KEY]: OLD }))
+  _setSecureStorageForTesting(createMemorySecureStorage(storedLogins({ antigravity: OLD  })))
 })
 
 afterEach(() => {
@@ -46,7 +48,7 @@ afterEach(() => {
 })
 
 test('a failed re-login leaves the previous login intact', async () => {
-  const fresh: AntigravityCredentialBlob = { accessToken: 'ya29.new', refreshToken: '1//new', expiresAt: 1_900_000_000_000 }
+  const fresh: AntigravityTokens = { accessToken: 'ya29.new', refreshToken: '1//new', expiresAt: 1_900_000_000_000 }
   const deps = {
     createOAuthService: () => ({ startOAuthFlow: async () => fresh, cleanup: () => {} }),
     // real saveAntigravityCredentials (the default)
@@ -60,7 +62,7 @@ test('a failed re-login leaves the previous login intact', async () => {
   function Harness(): React.ReactNode {
     const status = useAntigravityOAuthFlow({
       client: { clientId: 'test-client.apps.googleusercontent.com', clientSecret: 'test-secret' },
-      onAuthenticated: () => {},
+      onAuthenticated: (_login, persistLogin) => persistLogin({ profileId: OLD.profileId }),
       deps,
     })
     statuses.push(status)

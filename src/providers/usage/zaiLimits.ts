@@ -92,19 +92,20 @@ const defaultDeps: ZaiLimitsDeps = {
 }
 
 export async function fetchZaiLimits(
-  profile: Pick<ResolvedProvider, 'apiKey'>,
+  profile: Pick<ResolvedProvider, 'apiKey' | 'profileId'>,
   deps: ZaiLimitsDeps = defaultDeps,
 ): Promise<ProviderLimits> {
   if (profile.apiKey) {
     return { rows: [], message: 'Log in with Z.ai in /provider to see the Coding Plan quota.' }
   }
   let session: ZaiCredentialBlob | undefined
+  const { profileId } = profile
   try {
-    session = (await deps.refresh()).credentials ?? (await deps.readCredentials())
+    session = (await deps.refresh({ profileId })).credentials ?? (await deps.readCredentials(profileId))
   } catch (error) {
     if (error instanceof ZaiSessionExpiredError) return { rows: [], message: error.message }
     // A mint that failed for another reason leaves the stored token to try.
-    session = await deps.readCredentials()
+    session = await deps.readCredentials(profileId)
   }
   if (!session) {
     return { rows: [], message: 'Not logged in to Z.ai: run /provider → Z.AI → Log in with Z.ai.' }

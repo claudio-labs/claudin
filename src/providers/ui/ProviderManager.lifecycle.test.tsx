@@ -31,6 +31,7 @@ import {
   waitForFrame,
   waitForText,
 } from 'src/providers/ui/__testutils__/providerManagerHarness.js'
+import { loginIn, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const harness = useProviderManagerHarness()
 
@@ -137,9 +138,7 @@ describe('ProviderManager mount', () => {
 describe('ProviderManager Codex credential refresh', () => {
   test('the logout entry appears once a slow credential read lands after mount', async () => {
     seedProfiles([profile('p1', { name: 'Alpha' })], { activeId: 'p1' })
-    harness.storage.data = {
-      codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct', profileId: 'codex' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct', profileId: 'codex' } })
     harness.storage.readAsyncDelayMs = 250
     const m = await mountProviderManager()
     try {
@@ -155,13 +154,13 @@ describe('ProviderManager Codex credential refresh', () => {
   test('a stored blob with a blank access token is not a login', async () => {
     seedProfiles([profile('p1', { name: 'Alpha' })], { activeId: 'p1' })
     harness.storage.data = {
-      codex: {
+      ...storedLogins({ codex: {
         accessToken: '   ',
         refreshToken: 'rt',
         idToken: 'id',
         accountId: 'acct',
         profileId: 'codex',
-      },
+      } }),
     }
     const m = await mountProviderManager()
     try {
@@ -174,9 +173,7 @@ describe('ProviderManager Codex credential refresh', () => {
   })
 
   test('unmounting while the credential read is pending does not throw', async () => {
-    harness.storage.data = {
-      codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct' } })
     harness.storage.readAsyncDelayMs = 150
     const m = await mountProviderManager()
     await waitForText(m, 'Provider manager')
@@ -187,9 +184,7 @@ describe('ProviderManager Codex credential refresh', () => {
 
   test('a Codex profile that cannot be removed keeps the profile but the credentials go', async () => {
     seedProfiles([profile('p1', { name: 'Alpha' }), codexProfile], { activeId: 'p1' })
-    harness.storage.data = {
-      codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct', profileId: 'codex' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct', profileId: 'codex' } })
     const deleteSpy = spyOn(providerProfiles, 'deleteProviderProfile').mockReturnValue({
       removed: false,
     })
@@ -203,7 +198,7 @@ describe('ProviderManager Codex credential refresh', () => {
       // success status must not show.
       expect(m.frame()).not.toContain('Codex OAuth logged out.')
       expect(deleteSpy).toHaveBeenCalledWith('codex')
-      expect(harness.storage.data?.codex).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'codex')).toBeUndefined()
       expect(storedProfiles().map(p => p.id)).toEqual(['p1', 'codex'])
       expect(m.frame()).toContain('- Codex OAuth')
     } finally {
@@ -296,9 +291,7 @@ describe('ProviderManager global activation', () => {
 
   test('the stored Codex profile switches the session; another profile gets the plain message', async () => {
     seedProfiles([profile('p1', { name: 'Alpha' }), codexProfile], { activeId: 'codex' })
-    harness.storage.data = {
-      codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct', profileId: 'codex' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'at', refreshToken: 'rt', accountId: 'acct', profileId: 'codex' } })
     const m = await mountProviderManager()
     try {
       await waitForText(m, 'Provider manager', 'Log out Codex OAuth')
@@ -325,9 +318,7 @@ describe('ProviderManager global activation', () => {
 describe('ProviderManager project activation and override', () => {
   test('a Codex login missing its account id is saved for next startup with a warning', async () => {
     seedProfiles([profile('p1', { name: 'Alpha' }), codexProfile], { activeId: 'p1' })
-    harness.storage.data = {
-      codex: { accessToken: 'opaque-token', refreshToken: 'rt', profileId: 'codex' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'opaque-token', refreshToken: 'rt', profileId: 'codex' } })
     const m = await mountProviderManager()
     try {
       await waitForText(m, 'Provider manager', 'Log out Codex OAuth')

@@ -99,6 +99,7 @@ const future = () => Date.now() + 900_000
 
 test('xAI OAuth profile → OAuth token + xAI UA, no device headers', async () => {
   saveXaiCredentials({
+    profileId: 'p1',
     accessToken: 'xai-tok',
     refreshToken: 'xai-ref',
     expiresAt: future(),
@@ -127,6 +128,7 @@ test('xAI host with a static apiKey → empty auth (no OAuth swap, no UA)', asyn
 
 test('Kimi OAuth profile → OAuth token + Kimi UA + X-Msh-* device headers', async () => {
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'kimi-tok',
     refreshToken: 'kimi-ref',
     expiresAt: future(),
@@ -155,6 +157,7 @@ test('Kimi OAuth: a throwing preflight refresh falls back to the stored token', 
   // Guards the .catch resilience path in resolveOAuthProviderAuth — a failed
   // refresh must reuse the stored (stale) credentials, not drop the request.
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'kimi-stale',
     refreshToken: 'ref',
     expiresAt: Date.now() - 1_000, // expired → triggers a refresh attempt
@@ -190,6 +193,7 @@ const ZAI_CODING_PLAN = 'https://api.z.ai/api/coding/paas/v4'
 
 function saveZaiSession(): void {
   saveZaiCredentials({
+    profileId: 'p1',
     businessToken: 'business',
     businessExpiresAt: future(),
     organizationId: 'org',
@@ -288,6 +292,7 @@ test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
   // Guards the withRetry short-circuit: a dead refresh token must surface as
   // 'failed', not swallow the error and report success.
   saveKimiCredentials({
+    profileId: 'p1',
     accessToken: 'kimi-stale',
     refreshToken: 'ref',
     expiresAt: Date.now() - 1_000,
@@ -310,6 +315,7 @@ test('forceRefreshOAuthWebTokenOn401: refresh throws → failed', async () => {
 // and a live one would mint a token on the account for nothing.
 test('forceRefreshOAuthWebTokenOn401: a dead stored Z.ai login fails the login profile, not a key profile', async () => {
   saveZaiCredentials({
+    profileId: 'p1',
     businessToken: 'business',
     businessExpiresAt: Date.now() - 1,
     organizationId: 'org',

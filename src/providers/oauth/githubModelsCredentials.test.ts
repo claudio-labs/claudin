@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test'
+import { storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const realSecureStorage = { ...(await import('src/platform/secureStorage/index.js')) }
 const realActiveProvider = { ...(await import('src/providers/presets/activeProvider.js')) }
@@ -122,10 +123,10 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
     )
 
     let storageState: Record<string, unknown> = {
-      githubModels: {
+      ...storedLogins({ githubModels: {
         accessToken: validToken,
         oauthAccessToken: 'oauth-token-123',
-      },
+      } }),
     }
 
     mock.module('src/providers/presets/activeProvider.js', () => ({
@@ -162,10 +163,10 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
     )
 
     let storageState: Record<string, unknown> = {
-      githubModels: {
+      ...storedLogins({ githubModels: {
         accessToken: expiredToken,
         oauthAccessToken: 'oauth-token-123',
-      },
+      } }),
     }
 
     const updatedProfiles: Array<Record<string, unknown>> = []
@@ -258,10 +259,10 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
     )
 
     let storageState: Record<string, unknown> = {
-      githubModels: {
+      ...storedLogins({ githubModels: {
         accessToken: expiredToken,
         oauthAccessToken: 'oauth-token-123',
-      },
+      } }),
     }
 
     let exchangeAttempts = 0
@@ -336,10 +337,10 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
     )
 
     let storageState: Record<string, unknown> = {
-      githubModels: {
+      ...storedLogins({ githubModels: {
         accessToken: expiredToken,
         oauthAccessToken: 'oauth-token-123',
-      },
+      } }),
     }
 
     let exchangeCalls = 0
@@ -385,10 +386,10 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
 
     // After completion, reset storage to expired again to trigger another refresh
     storageState = {
-      githubModels: {
+      ...storedLogins({ githubModels: {
         accessToken: expiredToken,
         oauthAccessToken: 'oauth-token-123',
-      },
+      } }),
     }
 
     // Second refresh should make a new HTTP call (in-flight was cleared)

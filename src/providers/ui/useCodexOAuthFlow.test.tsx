@@ -160,7 +160,7 @@ async function renderStatus(
   deps: Record<string, unknown>,
   onAuthenticated: (
     tokens: CodexOAuthTokens,
-    persistCredentials: (options?: { profileId?: string }) => void,
+    persistCredentials: (options: { profileId: string }) => void,
   ) => Promise<void>,
 ): Promise<{ frame: () => string; close: () => Promise<void> }> {
   const { useCodexOAuthFlow } = await import('src/providers/ui/useCodexOAuthFlow.js')
@@ -241,7 +241,7 @@ test('persists credentials with profile linkage after downstream setup succeeds'
   const onAuthenticated = mock(
     async (
       _tokens: typeof TOKENS,
-      persistCredentials: (options?: { profileId?: string }) => void,
+      persistCredentials: (options: { profileId: string }) => void,
     ) => {
       persistCredentials({ profileId: 'profile_codex_oauth' })
     },

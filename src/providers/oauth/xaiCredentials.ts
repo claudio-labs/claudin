@@ -2,7 +2,13 @@ import { logForDebugging } from 'src/shared/debug.js'
 import { isBareMode } from 'src/shared/envUtils.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
-import { getSecureStorage } from 'src/platform/secureStorage/index.js'
+import type { AccountCredentials } from 'src/platform/secureStorage/index.js'
+import {
+  readAccount,
+  readAccountAsync,
+  removeAccount,
+  writeAccount,
+} from 'src/providers/oauth/accountStore.js'
 import { getXaiUserAgent } from 'src/providers/oauth/xaiUserAgent.js'
 import {
   asTrimmedString,
@@ -11,26 +17,19 @@ import {
   XAI_OAUTH_TOKEN_URL,
 } from 'src/providers/oauth/xaiOAuthShared.js'
 
-export const XAI_STORAGE_KEY = 'xai' as const
 // 120s skew mirrors opencode `plugin/xai.ts:45-46` (ACCESS_TOKEN_REFRESH_SKEW_MS).
 // Codex uses 60s; xAI's xAI/Grok client refreshes more eagerly.
 const XAI_TOKEN_REFRESH_SKEW_MS = 120_000
 const XAI_TOKEN_REFRESH_RETRY_COOLDOWN_MS = 60_000
 
-export type XaiCredentialBlob = {
-  accessToken: string
-  refreshToken?: string
-  idToken?: string
-  profileId?: string
-  /**
-   * Absolute epoch-ms when the access token expires. Computed from the
-   * token endpoint's `expires_in` (server clock) and persisted on every
-   * exchange/refresh so opaque (non-JWT) access tokens still drive
-   * proactive refresh — `parseJwtExpiryMs` only works for JWTs.
-   */
-  expiresAt?: number
-  lastRefreshAt?: number
-  lastRefreshFailureAt?: number
+/**
+ * `expiresAt` is computed from the token endpoint's `expires_in` (server
+ * clock) and persisted on every exchange/refresh so opaque (non-JWT) access
+ * tokens still drive proactive refresh — `parseJwtExpiryMs` only works for JWTs.
+ */
+export type XaiCredentialBlob = AccountCredentials['xai'] & {
+  /** The /provider profile this login belongs to. */
+  profileId: string
 }
 
 type XaiTokenRefreshResponse = {
@@ -40,17 +39,15 @@ type XaiTokenRefreshResponse = {
   expires_in?: number
 }
 
-let inFlightXaiRefresh:
-  | Promise<{
-      refreshed: boolean
-      credentials?: XaiCredentialBlob
-    }>
-  | null = null
-let inMemoryLastRefreshFailureAt: number | null = null
-
-function getXaiSecureStorage() {
-  return getSecureStorage({ allowPlainTextFallback: true })
-}
+// By profile id: two accounts refresh, and fail, on their own.
+const inFlightXaiRefreshes = new Map<
+  string,
+  Promise<{
+    refreshed: boolean
+    credentials?: XaiCredentialBlob
+  }>
+>()
+const inMemoryLastRefreshFailureAt = new Map<string, number>()
 
 function parseJwtExpiryMs(token: string | undefined): number | undefined {
   if (!token) return undefined
@@ -69,11 +66,11 @@ function normalizeXaiCredentialBlob(
 
   const record = value as Record<string, unknown>
   const accessToken = asTrimmedString(record.accessToken)
-  if (!accessToken) return undefined
+  const profileId = asTrimmedString(record.profileId)
+  if (!accessToken || !profileId) return undefined
 
   const refreshToken = asTrimmedString(record.refreshToken)
   const idToken = asTrimmedString(record.idToken)
-  const profileId = asTrimmedString(record.profileId)
 
   const lastRefreshAt =
     typeof record.lastRefreshAt === 'number' &&
@@ -121,7 +118,7 @@ function isWithinRefreshFailureCooldown(
 ): boolean {
   const lastRefreshFailureAt = Math.max(
     blob.lastRefreshFailureAt ?? 0,
-    inMemoryLastRefreshFailureAt ?? 0,
+    inMemoryLastRefreshFailureAt.get(blob.profileId) ?? 0,
   )
 
   if (!lastRefreshFailureAt) {
@@ -154,12 +151,14 @@ function getRefreshErrorMessage(status: number, bodyText: string): string {
   }
 }
 
-export function readXaiCredentials(): XaiCredentialBlob | undefined {
+/** The profile's xAI login; the active profile's when none is named. */
+export function readXaiCredentials(
+  profileId?: string,
+): XaiCredentialBlob | undefined {
   if (isBareMode()) return undefined
 
   try {
-    const data = getXaiSecureStorage().read()
-    return normalizeXaiCredentialBlob(data?.[XAI_STORAGE_KEY])
+    return normalizeXaiCredentialBlob(readAccount('xai', profileId))
   } catch (e) {
     // ENOENT is expected on first-run / when the user has never logged in.
     // Anything else (corrupt JSON, EACCES, keychain unlock failure) is real
@@ -169,14 +168,13 @@ export function readXaiCredentials(): XaiCredentialBlob | undefined {
   }
 }
 
-export async function readXaiCredentialsAsync(): Promise<
-  XaiCredentialBlob | undefined
-> {
+export async function readXaiCredentialsAsync(
+  profileId?: string,
+): Promise<XaiCredentialBlob | undefined> {
   if (isBareMode()) return undefined
 
   try {
-    const data = await getXaiSecureStorage().readAsync()
-    return normalizeXaiCredentialBlob(data?.[XAI_STORAGE_KEY])
+    return normalizeXaiCredentialBlob(await readAccountAsync('xai', profileId))
   } catch (e) {
     if (!isENOENT(e)) logError(e)
     return undefined
@@ -195,22 +193,13 @@ export function saveXaiCredentials(
     return { success: false, warning: 'xAI credentials are incomplete.' }
   }
 
-  const secureStorage = getXaiSecureStorage()
-  const previous = secureStorage.read() || {}
-  const previousXai = normalizeXaiCredentialBlob(previous[XAI_STORAGE_KEY])
-  const next = {
-    ...(previous as Record<string, unknown>),
-    [XAI_STORAGE_KEY]: {
-      ...normalized,
-      profileId: normalized.profileId ?? previousXai?.profileId,
-      expiresAt: normalized.expiresAt ?? previousXai?.expiresAt,
-      lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
-    },
-  }
-  const result = secureStorage.update(next as typeof previous)
+  const result = writeAccount('xai', {
+    ...normalized,
+    lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
+  })
   if (result.success) {
-    const storedXai = normalizeXaiCredentialBlob(next[XAI_STORAGE_KEY])
-    inMemoryLastRefreshFailureAt = storedXai?.lastRefreshFailureAt ?? null
+    // The stored blob carries the failure time from here on.
+    inMemoryLastRefreshFailureAt.delete(normalized.profileId)
   }
   return result
 }
@@ -224,11 +213,11 @@ function persistXaiRefreshFailure(
     lastRefreshFailureAt: occurredAt,
   })
   if (!result.success) {
-    inMemoryLastRefreshFailureAt = occurredAt
+    inMemoryLastRefreshFailureAt.set(credentials.profileId, occurredAt)
   }
 }
 
-export function clearXaiCredentials(): {
+export function clearXaiCredentials(profileId: string): {
   success: boolean
   warning?: string
 } {
@@ -236,13 +225,9 @@ export function clearXaiCredentials(): {
     return { success: true }
   }
 
-  const secureStorage = getXaiSecureStorage()
-  const previous = secureStorage.read() || {}
-  const next = { ...(previous as Record<string, unknown>) }
-  delete next[XAI_STORAGE_KEY]
-  const result = secureStorage.update(next as typeof previous)
+  const result = removeAccount('xai', profileId)
   if (result.success) {
-    inMemoryLastRefreshFailureAt = null
+    inMemoryLastRefreshFailureAt.delete(profileId)
   } else {
     // Surface the underlying cause: callers (e.g. ProviderManager) only
     // display `result.warning`, which the secure-storage layer may leave
@@ -256,6 +241,8 @@ export function clearXaiCredentials(): {
 
 export async function refreshXaiAccessTokenIfNeeded(options?: {
   force?: boolean
+  /** Whose login to refresh; the active profile's when unnamed. */
+  profileId?: string
 }): Promise<{
   refreshed: boolean
   credentials?: XaiCredentialBlob
@@ -264,7 +251,7 @@ export async function refreshXaiAccessTokenIfNeeded(options?: {
     return { refreshed: false }
   }
 
-  const current = await readXaiCredentialsAsync()
+  const current = await readXaiCredentialsAsync(options?.profileId)
   if (!current) {
     return { refreshed: false }
   }
@@ -286,11 +273,13 @@ export async function refreshXaiAccessTokenIfNeeded(options?: {
     return { refreshed: false, credentials: current }
   }
 
-  if (inFlightXaiRefresh) {
-    return inFlightXaiRefresh
+  const { profileId } = current
+  const inFlight = inFlightXaiRefreshes.get(profileId)
+  if (inFlight) {
+    return inFlight
   }
 
-  inFlightXaiRefresh = (async () => {
+  const refresh = (async () => {
     const refreshAttemptedAt = Date.now()
 
     try {
@@ -335,7 +324,7 @@ export async function refreshXaiAccessTokenIfNeeded(options?: {
         refreshToken:
           asTrimmedString(payload.refresh_token) ?? current.refreshToken,
         idToken: asTrimmedString(payload.id_token) ?? current.idToken,
-        profileId: current.profileId,
+        profileId,
         expiresAt: Date.now() + expiresInSec * 1000,
         lastRefreshAt: Date.now(),
       }
@@ -359,9 +348,10 @@ export async function refreshXaiAccessTokenIfNeeded(options?: {
       persistXaiRefreshFailure(current, refreshAttemptedAt)
       throw error
     } finally {
-      inFlightXaiRefresh = null
+      inFlightXaiRefreshes.delete(profileId)
     }
   })()
+  inFlightXaiRefreshes.set(profileId, refresh)
 
-  return inFlightXaiRefresh
+  return refresh
 }

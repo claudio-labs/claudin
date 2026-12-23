@@ -1,6 +1,6 @@
 ---
 name: antigravity-login-followups
-description: "Antigravity login edge cases from the 2026-12-01 review: four open; #382 and #383 fixed"
+description: "Antigravity login edge cases from the 2026-12-01 review: three open; the rest fixed"
 type: project
 scope: src/providers/oauth/antigravity*, src/providers/shims/gemini/antigravity, providers/ui
 impact: functional
@@ -20,9 +20,9 @@ source, pulled back to env-only before the push — was judged correct.
   so an account with no project fails in the TUI after the browser said done.
 - **Another running process keeps the old account's project and catalog**: the login epoch is per
   process. Harmless on the free tier both sides (`aicode-consumers`); a paid tier likely 403s.
-- **A re-login resets the profile's name and model**: `ProviderManager.tsx` calls
-  `updateProviderProfile` with the default name and `login.defaultModel`, which replaces both. Maybe on
-  purpose — a new account's catalog can differ.
+- **A re-login resets the profile's model** to `login.defaultModel`. Maybe on purpose — a new
+  account's catalog can differ. (It kept resetting the name too until 2026-12-23,
+  [[one-account-one-profile]].)
 
 **Where:** none recorded.
 

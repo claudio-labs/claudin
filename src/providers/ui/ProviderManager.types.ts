@@ -38,7 +38,11 @@ export type Screen =
   | 'select-active'
   | 'select-active-project'
   | 'select-edit'
+  | 'select-rename'
+  | 'rename'
   | 'select-delete'
+  | 'login-account'
+  | 'login-nickname'
 
 export type DraftField = 'name' | 'baseUrl' | 'model' | 'apiKey'
 

@@ -21,8 +21,8 @@ describe('argumentHint on commands that take arguments', () => {
   test.each([
     // commands/plugin/parseArgs.ts
     ['plugin', plugin, '[install|manage|uninstall|enable|disable|validate|marketplace]'],
-    // commands/provider/provider.tsx: `migrate`, `doctor`, help aliases
-    ['provider', provider, '[migrate [--force]|doctor|help]'],
+    // commands/provider/provider.tsx: a profile's name, `migrate`, `doctor`, help aliases
+    ['provider', provider, '[<name>|migrate [--force]|doctor|help]'],
     // commands/memory/tidy.ts SUBCOMMANDS
     ['memory', memory, '[tidy|sort|global|private|team]'],
     // commands/copy/copy.tsx: `/copy N`

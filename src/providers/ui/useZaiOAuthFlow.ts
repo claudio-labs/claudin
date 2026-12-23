@@ -15,7 +15,7 @@ export type ZaiOAuthFlowStatus =
     }
   | { state: 'error'; message: string }
 
-type PersistZaiOAuthCredentials = (options?: { profileId?: string }) => void
+type PersistZaiOAuthCredentials = (login: { profileId: string }) => void
 
 type ZaiOAuthServiceLike = Pick<ZaiOAuthService, 'startLogin' | 'cleanup'>
 
@@ -72,8 +72,8 @@ export function useZaiOAuthFlow(options: {
       })
       .then(async session => {
         if (cancelled) return
-        const persistCredentials: PersistZaiOAuthCredentials = persistOptions => {
-          const saved = saveCredentials({ ...session, profileId: persistOptions?.profileId })
+        const persistCredentials: PersistZaiOAuthCredentials = ({ profileId }) => {
+          const saved = saveCredentials({ ...session, profileId })
           if (!saved.success) {
             throw new Error(saved.warning ?? 'Z.ai login succeeded, but the session could not be saved securely.')
           }

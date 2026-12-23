@@ -12,7 +12,6 @@
 
 import { describe, expect, test } from 'bun:test'
 import type { ProviderProfile } from 'src/platform/config/config.js'
-import { DEFAULT_XAI_BASE_URL } from 'src/providers/presets/providerConfig.js'
 import type {
   AtomicChatReadiness,
   OllamaGenerationReadiness,
@@ -21,16 +20,7 @@ import {
   describeAtomicChatSelectionIssue,
   describeOllamaSelectionIssue,
   findAnthropicOAuthProfile,
-  findCodexOAuthProfile,
-  findKimiOAuthProfile,
-  findXaiOAuthProfile,
-  findZaiOAuthProfile,
-  isCodexOAuthProfile,
 } from 'src/providers/ui/providerLookups.js'
-import {
-  KIMI_OAUTH_BASE_URL,
-  ZAI_OAUTH_BASE_URL,
-} from 'src/providers/ui/providerManagerConstants.js'
 
 function profile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
   return {
@@ -44,156 +34,6 @@ function profile(overrides: Partial<ProviderProfile> = {}): ProviderProfile {
 }
 
 const ANTHROPIC_BASE_URL = 'https://api.anthropic.com'
-
-describe('findCodexOAuthProfile', () => {
-  test('returns the profile whose id matches', () => {
-    const target = profile({ id: 'codex-1' })
-    expect(
-      findCodexOAuthProfile([profile({ id: 'other' }), target], 'codex-1'),
-    ).toBe(target)
-  })
-
-  test('a near-miss id does not match', () => {
-    expect(
-      findCodexOAuthProfile([profile({ id: 'codex-1' })], 'codex-10'),
-    ).toBeUndefined()
-  })
-
-  test('with no stored id it refuses to guess a profile', () => {
-    // Codex has no signature fallback: without the id from the credentials
-    // there is nothing to safely update, so the caller must append instead.
-    expect(findCodexOAuthProfile([profile({ id: 'codex-1' })])).toBeUndefined()
-  })
-
-  test('an empty profile list yields undefined', () => {
-    expect(findCodexOAuthProfile([], 'codex-1')).toBeUndefined()
-  })
-})
-
-describe('isCodexOAuthProfile', () => {
-  test('true only when both ids are present and equal', () => {
-    expect(isCodexOAuthProfile(profile({ id: 'codex-1' }), 'codex-1')).toBe(true)
-  })
-
-  test('a different id is not the Codex profile', () => {
-    expect(isCodexOAuthProfile(profile({ id: 'codex-1' }), 'other')).toBe(false)
-  })
-
-  test('a null or undefined profile is never the Codex profile', () => {
-    expect(isCodexOAuthProfile(null, 'codex-1')).toBe(false)
-    expect(isCodexOAuthProfile(undefined, 'codex-1')).toBe(false)
-  })
-
-  test('without a stored id nothing is the Codex profile', () => {
-    expect(isCodexOAuthProfile(profile({ id: 'codex-1' }))).toBe(false)
-  })
-
-  test('returns a boolean, never the id string', () => {
-    // The body is a Boolean(...) wrap over a `&&` chain, which would otherwise
-    // leak `undefined` to a `=== true` caller.
-    expect(isCodexOAuthProfile(null, undefined)).toBe(false)
-  })
-})
-
-describe('findKimiOAuthProfile', () => {
-  const kimi = (overrides: Partial<ProviderProfile> = {}) =>
-    profile({
-      id: 'kimi-1',
-      provider: 'openai',
-      baseUrl: KIMI_OAUTH_BASE_URL,
-      ...overrides,
-    })
-
-  test('the OAuth base URL is the Kimi coding host', () => {
-    expect(KIMI_OAUTH_BASE_URL).toBe('https://api.kimi.com/coding/v1')
-  })
-
-  test('the stored id wins over the signature match', () => {
-    const byId = profile({ id: 'stored', baseUrl: 'https://elsewhere/v1' })
-    const bySignature = kimi({ id: 'kimi-2' })
-    expect(findKimiOAuthProfile([bySignature, byId], 'stored')).toBe(byId)
-  })
-
-  test('falls back to the signature when the stored id matches nothing', () => {
-    const bySignature = kimi({ id: 'kimi-2' })
-    expect(findKimiOAuthProfile([bySignature], 'gone')).toBe(bySignature)
-  })
-
-  test('matches by signature when no id is stored at all', () => {
-    const bySignature = kimi()
-    expect(findKimiOAuthProfile([bySignature])).toBe(bySignature)
-  })
-
-  test('a Kimi-hosted profile that carries an API key is NOT adopted', () => {
-    // The key-bearing profile is the user's own API-key profile on the same
-    // host; overwriting it on re-login would destroy their credential.
-    expect(findKimiOAuthProfile([kimi({ apiKey: 'sk-user' })])).toBeUndefined()
-  })
-
-  test('a keyless profile on a different host is NOT adopted', () => {
-    expect(
-      findKimiOAuthProfile([kimi({ baseUrl: 'https://api.moonshot.ai/v1' })]),
-    ).toBeUndefined()
-  })
-
-  test('a keyless Kimi-hosted profile under another provider tag is NOT adopted', () => {
-    expect(
-      findKimiOAuthProfile([kimi({ provider: 'anthropic' })]),
-    ).toBeUndefined()
-  })
-
-  test('does not adopt the xAI OAuth profile', () => {
-    expect(
-      findKimiOAuthProfile([kimi({ baseUrl: DEFAULT_XAI_BASE_URL })]),
-    ).toBeUndefined()
-  })
-})
-
-describe('findXaiOAuthProfile', () => {
-  const xai = (overrides: Partial<ProviderProfile> = {}) =>
-    profile({
-      id: 'xai-1',
-      provider: 'openai',
-      baseUrl: DEFAULT_XAI_BASE_URL,
-      ...overrides,
-    })
-
-  test('the stored id wins over the signature match', () => {
-    const byId = profile({ id: 'stored', baseUrl: 'https://elsewhere/v1' })
-    const bySignature = xai({ id: 'xai-2' })
-    expect(findXaiOAuthProfile([bySignature, byId], 'stored')).toBe(byId)
-  })
-
-  test('falls back to the signature when the stored id matches nothing', () => {
-    const bySignature = xai({ id: 'xai-2' })
-    expect(findXaiOAuthProfile([bySignature], 'gone')).toBe(bySignature)
-  })
-
-  test('matches by signature when no id is stored at all', () => {
-    const bySignature = xai()
-    expect(findXaiOAuthProfile([bySignature])).toBe(bySignature)
-  })
-
-  test('an xAI-hosted profile that carries an API key is NOT adopted', () => {
-    expect(findXaiOAuthProfile([xai({ apiKey: 'xai-key' })])).toBeUndefined()
-  })
-
-  test('a keyless profile on a different host is NOT adopted', () => {
-    expect(
-      findXaiOAuthProfile([xai({ baseUrl: 'https://api.x.ai/v2' })]),
-    ).toBeUndefined()
-  })
-
-  test('a keyless xAI-hosted profile under another provider tag is NOT adopted', () => {
-    expect(findXaiOAuthProfile([xai({ provider: 'gemini' })])).toBeUndefined()
-  })
-
-  test('does not adopt the Kimi OAuth profile', () => {
-    expect(
-      findXaiOAuthProfile([xai({ baseUrl: KIMI_OAUTH_BASE_URL })]),
-    ).toBeUndefined()
-  })
-})
 
 describe('findAnthropicOAuthProfile', () => {
   const anthropic = (overrides: Partial<ProviderProfile> = {}) =>
@@ -360,37 +200,5 @@ describe('describeOllamaSelectionIssue', () => {
     )
     expect(message).not.toContain('sekret')
     expect(message).toContain('redacted')
-  })
-})
-
-describe('findZaiOAuthProfile', () => {
-  const login = (overrides: Partial<ProviderProfile> = {}) =>
-    profile({ id: 'zai-1', baseUrl: ZAI_OAUTH_BASE_URL, apiKey: undefined, ...overrides })
-
-  test('the login profile sits on the Coding Plan URL the key preset uses', () => {
-    expect(ZAI_OAUTH_BASE_URL).toBe('https://api.z.ai/api/coding/paas/v4')
-  })
-
-  test('the stored id wins over the signature match', () => {
-    const byId = login({ id: 'stored' })
-    expect(findZaiOAuthProfile([login({ id: 'zai-2' }), byId], 'stored')).toBe(byId)
-  })
-
-  test('a stored id naming the key profile is ignored, and the signature decides', () => {
-    // The key preset shares the URL; taking it over would wipe the user's key.
-    const keyed = login({ id: 'stored', apiKey: 'zai-static' })
-    const bySignature = login({ id: 'zai-2' })
-    expect(findZaiOAuthProfile([keyed, bySignature], 'stored')).toBe(bySignature)
-    expect(findZaiOAuthProfile([keyed], 'stored')).toBeUndefined()
-  })
-
-  test('matches by signature when no id is stored', () => {
-    const bySignature = login()
-    expect(findZaiOAuthProfile([bySignature])).toBe(bySignature)
-  })
-
-  test('another URL or provider is not the login profile', () => {
-    expect(findZaiOAuthProfile([login({ baseUrl: 'https://api.z.ai/api/paas/v4' })])).toBeUndefined()
-    expect(findZaiOAuthProfile([login({ provider: 'anthropic' })])).toBeUndefined()
   })
 })

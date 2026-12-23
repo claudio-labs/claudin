@@ -5,38 +5,34 @@ import { windowsCredentialStorage } from 'src/platform/secureStorage/windowsCred
 import { plainTextStorage } from 'src/platform/secureStorage/plainTextStorage.js'
 import type { OAuthTokens } from 'src/providers/oauth/types.js'
 
-export interface SecureStorageData {
-  /** The primary Anthropic web-login OAuth credentials. */
-  claudeAiOauth?: OAuthTokens
-  codex?: {
+/** What a login of each kind keeps (src/providers/oauth/*Credentials.ts). */
+export interface AccountCredentials {
+  codex: {
     apiKey?: string
     accessToken: string
     refreshToken?: string
     idToken?: string
     accountId?: string
-    profileId?: string
     lastRefreshAt?: number
     lastRefreshFailureAt?: number
   }
-  xai?: {
+  xai: {
     accessToken: string
     refreshToken?: string
     idToken?: string
-    profileId?: string
     expiresAt?: number
     lastRefreshAt?: number
     lastRefreshFailureAt?: number
   }
-  kimiCode?: {
+  kimiCode: {
     accessToken: string
     refreshToken?: string
-    profileId?: string
     expiresAt?: number
     lastRefreshAt?: number
     lastRefreshFailureAt?: number
   }
-  /** The Antigravity Google login (src/providers/oauth/antigravityCredentials.ts). */
-  antigravity?: {
+  /** The Antigravity Google login. */
+  antigravity: {
     accessToken: string
     refreshToken?: string
     expiresAt?: number
@@ -44,19 +40,11 @@ export interface SecureStorageData {
     project?: string
     tierId?: string
     tierName?: string
-    profileId?: string
     lastRefreshAt?: number
     lastRefreshFailureAt?: number
   }
-  /**
-   * Stable per-install device identifier for Kimi Code's `X-Msh-Device-Id`
-   * header. Generated once (before first login) and reused across logins so the
-   * backend sees a consistent device. Not a secret, but stored here to survive
-   * logout and share the credential store's lifecycle.
-   */
-  kimiDeviceId?: string
-  /** The Z.ai Coding Plan session (src/providers/oauth/zaiCredentials.ts). */
-  zaiCodingPlan?: {
+  /** The Z.ai Coding Plan session. */
+  zaiCodingPlan: {
     businessToken: string
     businessExpiresAt: number
     organizationId: string
@@ -66,9 +54,44 @@ export interface SecureStorageData {
     expiresAt: number
     userId?: string
     email?: string
-    profileId?: string
     lastRefreshAt?: number
   }
+  /** The GitHub Copilot sign-in. */
+  githubModels: {
+    accessToken: string
+    oauthAccessToken?: string
+    /** GitHub Enterprise domain the OAuth token belongs to; unset = github.com. */
+    enterpriseDomain?: string
+  }
+}
+
+export type AccountKind = keyof AccountCredentials
+
+export type StoredAccount = {
+  [K in AccountKind]: { kind: K; credentials: AccountCredentials[K] }
+}[AccountKind]
+
+/**
+ * One login per provider, the format before `accounts`. Only the migration
+ * (src/providers/oauth/accountMigration.ts) reads it; an older Claudin that
+ * shares the storage still writes it.
+ */
+export type LegacyAccountSlots = {
+  [K in AccountKind]?: AccountCredentials[K] & { profileId?: string }
+}
+
+export interface SecureStorageData extends LegacyAccountSlots {
+  /** The primary Anthropic web-login OAuth credentials. */
+  claudeAiOauth?: OAuthTokens
+  /** The OAuth logins, by the id of the provider profile each belongs to. */
+  accounts?: Record<string, StoredAccount>
+  /**
+   * Stable per-install device identifier for Kimi Code's `X-Msh-Device-Id`
+   * header. Generated once (before first login) and reused across logins so the
+   * backend sees a consistent device. Not a secret, but stored here to survive
+   * logout and share the credential store's lifecycle.
+   */
+  kimiDeviceId?: string
   /** ZCode's per-install `X-Device-Mid`, kept across logins like `kimiDeviceId`. */
   zaiDeviceMid?: string
   mcpOAuth?: Record<

@@ -1,8 +1,14 @@
+import {
+  readAccount,
+  readAccountAsync,
+  removeAccount,
+  writeAccount,
+} from 'src/providers/oauth/accountStore.js'
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import type { CodexCredentialProfile } from 'src/providers/presets/providerConfig.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isBareMode } from 'src/shared/envUtils.js'
-import { getSecureStorage } from 'src/platform/secureStorage/index.js'
+import type { AccountCredentials } from 'src/platform/secureStorage/index.js'
 import { refreshCodexAuthFileIfNeeded } from 'src/providers/oauth/codexCliAuth.js'
 import {
   asTrimmedString,
@@ -12,32 +18,23 @@ import {
   requestCodexTokenRefresh,
 } from 'src/providers/oauth/codexOAuthShared.js'
 
-export const CODEX_STORAGE_KEY = 'codex' as const
 const CODEX_TOKEN_REFRESH_SKEW_MS = 60_000
 const CODEX_TOKEN_REFRESH_RETRY_COOLDOWN_MS = 60_000
 
-export type CodexCredentialBlob = {
-  apiKey?: string
-  accessToken: string
-  refreshToken?: string
-  idToken?: string
-  accountId?: string
-  profileId?: string
-  lastRefreshAt?: number
-  lastRefreshFailureAt?: number
+export type CodexCredentialBlob = AccountCredentials['codex'] & {
+  /** The /provider profile this login belongs to. */
+  profileId: string
 }
 
-let inFlightCodexRefresh:
-  | Promise<{
-      refreshed: boolean
-      credentials?: CodexCredentialBlob
-    }>
-  | null = null
-let inMemoryLastRefreshFailureAt: number | null = null
-
-function getCodexSecureStorage() {
-  return getSecureStorage({ allowPlainTextFallback: true })
-}
+// By profile id: two accounts refresh, and fail, on their own.
+const inFlightCodexRefreshes = new Map<
+  string,
+  Promise<{
+    refreshed: boolean
+    credentials?: CodexCredentialBlob
+  }>
+>()
+const inMemoryLastRefreshFailureAt = new Map<string, number>()
 
 function normalizeCodexCredentialBlob(
   value: unknown,
@@ -47,7 +44,8 @@ function normalizeCodexCredentialBlob(
   const record = value as Record<string, unknown>
   const apiKey = asTrimmedString(record.apiKey)
   const accessToken = asTrimmedString(record.accessToken)
-  if (!accessToken) return undefined
+  const profileId = asTrimmedString(record.profileId)
+  if (!accessToken || !profileId) return undefined
 
   const refreshToken = asTrimmedString(record.refreshToken)
   const idToken = asTrimmedString(record.idToken)
@@ -55,7 +53,6 @@ function normalizeCodexCredentialBlob(
     asTrimmedString(record.accountId) ??
     parseChatgptAccountId(idToken) ??
     parseChatgptAccountId(accessToken)
-  const profileId = asTrimmedString(record.profileId)
 
   const lastRefreshAt =
     typeof record.lastRefreshAt === 'number' &&
@@ -90,12 +87,12 @@ function shouldRefreshCodexToken(blob: CodexCredentialBlob): boolean {
 }
 
 function isWithinRefreshFailureCooldown(
-  blob: CodexCredentialBlob,
+  blob: Pick<CodexCredentialBlob, 'lastRefreshFailureAt' | 'profileId'>,
   now = Date.now(),
 ): boolean {
   const lastRefreshFailureAt = Math.max(
     blob.lastRefreshFailureAt ?? 0,
-    inMemoryLastRefreshFailureAt ?? 0,
+    inMemoryLastRefreshFailureAt.get(blob.profileId) ?? 0,
   )
 
   if (!lastRefreshFailureAt) {
@@ -107,38 +104,38 @@ function isWithinRefreshFailureCooldown(
   )
 }
 
-export function readCodexCredentials(): CodexCredentialBlob | undefined {
+/** The profile's Codex login; the active profile's when none is named. */
+export function readCodexCredentials(
+  profileId?: string,
+): CodexCredentialBlob | undefined {
   if (isBareMode()) return undefined
 
   try {
-    const data = getCodexSecureStorage().read()
-    return normalizeCodexCredentialBlob(data?.codex)
+    return normalizeCodexCredentialBlob(readAccount('codex', profileId))
   } catch {
     return undefined
   }
 }
 
-export async function readCodexCredentialsAsync(): Promise<
-  CodexCredentialBlob | undefined
-> {
+export async function readCodexCredentialsAsync(
+  profileId?: string,
+): Promise<CodexCredentialBlob | undefined> {
   if (isBareMode()) return undefined
 
   try {
-    const data = await getCodexSecureStorage().readAsync()
-    return normalizeCodexCredentialBlob(data?.codex)
+    return normalizeCodexCredentialBlob(
+      await readAccountAsync('codex', profileId),
+    )
   } catch {
     return undefined
   }
 }
 
 export function isCodexRefreshFailureCoolingDown(
-  blob: Pick<CodexCredentialBlob, 'lastRefreshFailureAt'>,
+  blob: Pick<CodexCredentialBlob, 'lastRefreshFailureAt' | 'profileId'>,
   now = Date.now(),
 ): boolean {
-  return isWithinRefreshFailureCooldown(
-    blob as CodexCredentialBlob,
-    now,
-  )
+  return isWithinRefreshFailureCooldown(blob, now)
 }
 
 export function saveCodexCredentials(
@@ -153,45 +150,15 @@ export function saveCodexCredentials(
     return { success: false, warning: 'Codex credentials are incomplete.' }
   }
 
-  const secureStorage = getCodexSecureStorage()
-  const previous = secureStorage.read() || {}
-  const previousCodex = normalizeCodexCredentialBlob(previous[CODEX_STORAGE_KEY])
-  const next = {
-    ...(previous as Record<string, unknown>),
-    [CODEX_STORAGE_KEY]: {
-      ...normalized,
-      profileId: normalized.profileId ?? previousCodex?.profileId,
-      lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
-    },
-  }
-  const result = secureStorage.update(next as typeof previous)
+  const result = writeAccount('codex', {
+    ...normalized,
+    lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
+  })
   if (result.success) {
-    const storedCodex = normalizeCodexCredentialBlob(next[CODEX_STORAGE_KEY])
-    inMemoryLastRefreshFailureAt = storedCodex?.lastRefreshFailureAt ?? null
+    // The stored blob carries the failure time from here on.
+    inMemoryLastRefreshFailureAt.delete(normalized.profileId)
   }
   return result
-}
-
-export function attachCodexProfileIdToStoredCredentials(profileId: string): {
-  success: boolean
-  warning?: string
-} {
-  if (isBareMode()) {
-    return { success: false, warning: 'Bare mode: secure storage is disabled.' }
-  }
-
-  const current = readCodexCredentials()
-  if (!current) {
-    return {
-      success: false,
-      warning: 'Codex credentials are not stored securely yet.',
-    }
-  }
-
-  return saveCodexCredentials({
-    ...current,
-    profileId,
-  })
 }
 
 function persistCodexRefreshFailure(
@@ -203,11 +170,11 @@ function persistCodexRefreshFailure(
     lastRefreshFailureAt: occurredAt,
   })
   if (!result.success) {
-    inMemoryLastRefreshFailureAt = occurredAt
+    inMemoryLastRefreshFailureAt.set(credentials.profileId, occurredAt)
   }
 }
 
-export function clearCodexCredentials(): {
+export function clearCodexCredentials(profileId: string): {
   success: boolean
   warning?: string
 } {
@@ -215,13 +182,9 @@ export function clearCodexCredentials(): {
     return { success: true }
   }
 
-  const secureStorage = getCodexSecureStorage()
-  const previous = secureStorage.read() || {}
-  const next = { ...(previous as Record<string, unknown>) }
-  delete next[CODEX_STORAGE_KEY]
-  const result = secureStorage.update(next as typeof previous)
+  const result = removeAccount('codex', profileId)
   if (result.success) {
-    inMemoryLastRefreshFailureAt = null
+    inMemoryLastRefreshFailureAt.delete(profileId)
   }
   return result
 }
@@ -253,7 +216,7 @@ export async function refreshCodexAccessTokenIfNeeded(options?: {
     }
   }
 
-  const current = await readCodexCredentialsAsync()
+  const current = await readCodexCredentialsAsync(profile?.profileId)
   if (!current) {
     return { refreshed: false }
   }
@@ -276,17 +239,20 @@ export async function refreshCodexAccessTokenIfNeeded(options?: {
     return { refreshed: false, credentials: current }
   }
 
-  if (inFlightCodexRefresh) {
-    return inFlightCodexRefresh
+  const { profileId } = current
+  const inFlight = inFlightCodexRefreshes.get(profileId)
+  if (inFlight) {
+    return inFlight
   }
 
-  inFlightCodexRefresh = (async () => {
+  const refresh = (async () => {
     const refreshAttemptedAt = Date.now()
 
     try {
       const payload = await requestCodexTokenRefresh(refreshToken)
 
       const next: CodexCredentialBlob = {
+        profileId,
         accessToken: payload.access_token,
         refreshToken: payload.refresh_token ?? current.refreshToken,
         idToken: payload.id_token ?? current.idToken,
@@ -332,9 +298,10 @@ export async function refreshCodexAccessTokenIfNeeded(options?: {
       persistCodexRefreshFailure(current, refreshAttemptedAt)
       throw error
     } finally {
-      inFlightCodexRefresh = null
+      inFlightCodexRefreshes.delete(profileId)
     }
   })()
+  inFlightCodexRefreshes.set(profileId, refresh)
 
-  return inFlightCodexRefresh
+  return refresh
 }
