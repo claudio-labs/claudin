@@ -40,7 +40,7 @@ export function fakeCodeAssist(options: {
 } = {}): { deps: CodeAssistDeps; calls: CodeAssistCall[]; generations: () => CodeAssistCall[] } {
   const calls: CodeAssistCall[] = []
   let generated = 0
-  let stored: AntigravityCredentialBlob | undefined = { accessToken: options.token ?? 'ya29.test' }
+  let stored: AntigravityCredentialBlob | undefined = { profileId: 'p1', accessToken: options.token ?? 'ya29.test' }
   const deps: CodeAssistDeps = {
     fetch: async request => {
       const method = /:(\w+)(?:\?|$)/.exec(request.url)?.[1] ?? ''

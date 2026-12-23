@@ -290,7 +290,7 @@ test('persisting links the credentials to the profile that asked for them', asyn
   const onAuthenticated = mock(
     async (
       _tokens: KimiOAuthTokens,
-      persistCredentials: (options?: { profileId?: string }) => void,
+      persistCredentials: (options: { profileId: string }) => void,
     ) => {
       persistCredentials({ profileId: 'profile_kimi_oauth' })
     },
@@ -375,10 +375,10 @@ test('a refused save raises the storage warning, not a generic failure', async (
   const onAuthenticated = mock(
     async (
       _tokens: KimiOAuthTokens,
-      persistCredentials: (options?: { profileId?: string }) => void,
+      persistCredentials: (options: { profileId: string }) => void,
     ) => {
       try {
-        persistCredentials()
+        persistCredentials({ profileId: 'p1' })
       } catch (error) {
         thrown = error
       }
@@ -416,10 +416,10 @@ test('a refused save with no warning still says the credentials were not stored'
   const onAuthenticated = mock(
     async (
       _tokens: KimiOAuthTokens,
-      persistCredentials: (options?: { profileId?: string }) => void,
+      persistCredentials: (options: { profileId: string }) => void,
     ) => {
       try {
-        persistCredentials()
+        persistCredentials({ profileId: 'p1' })
       } catch (error) {
         thrown = error
       }

@@ -6,11 +6,13 @@
  */
 import { readAntigravityCredentialsAsync } from 'src/providers/oauth/antigravityCredentials.js'
 import {
+  codeAssistDeps,
   loadCodeAssist,
   retrieveUserQuotaSummary,
   type QuotaBucket,
 } from 'src/providers/shims/gemini/antigravity/codeAssist.js'
 import type { ProviderLimits, UsageLimitRow } from 'src/providers/usage/limitRows.js'
+import type { ResolvedProvider } from 'src/providers/presets/activeProvider.js'
 
 const WINDOW_LABELS: Readonly<Record<string, string>> = { weekly: 'weekly', '5h': '5h', daily: 'daily' }
 
@@ -26,18 +28,24 @@ export function buildAntigravityLimitRows(buckets: readonly QuotaBucket[]): Usag
 }
 
 export type AntigravityLimitsDeps = {
-  readCredentials: typeof readAntigravityCredentialsAsync
+  readCredentials: () => ReturnType<typeof readAntigravityCredentialsAsync>
   loadProject: () => Promise<string>
   retrieveQuota: (project: string) => Promise<QuotaBucket[]>
 }
 
-const defaultDeps: AntigravityLimitsDeps = {
-  readCredentials: readAntigravityCredentialsAsync,
-  loadProject: async () => (await loadCodeAssist()).project,
-  retrieveQuota: project => retrieveUserQuotaSummary(project),
+function depsFor(profileId?: string): AntigravityLimitsDeps {
+  const calls = codeAssistDeps(profileId)
+  return {
+    readCredentials: () => readAntigravityCredentialsAsync(profileId),
+    loadProject: async () => (await loadCodeAssist(calls)).project,
+    retrieveQuota: project => retrieveUserQuotaSummary(project, calls),
+  }
 }
 
-export async function fetchAntigravityLimits(deps: AntigravityLimitsDeps = defaultDeps): Promise<ProviderLimits> {
+export async function fetchAntigravityLimits(
+  profile: Pick<ResolvedProvider, 'profileId'>,
+  deps: AntigravityLimitsDeps = depsFor(profile.profileId),
+): Promise<ProviderLimits> {
   const stored = await deps.readCredentials()
   if (!stored) return { rows: [], message: 'Not signed in to Antigravity: run /provider to sign in with Google.' }
   const project = stored.project ?? (await deps.loadProject())

@@ -1,5 +1,5 @@
 /**
- * The Z.ai Coding Plan session in secure storage (`zaiCodingPlan`), and the refresh
+ * The Z.ai Coding Plan session of a profile (accountStore.ts), and the refresh
  * that keeps its access token fresh.
  *
  * The login's own Z.ai token lasts an hour and has no refresh token, so the session
@@ -9,7 +9,12 @@
  * again; a 404 means the key was deleted, so it is looked up (or created) once more.
  */
 
-import { getSecureStorage } from 'src/platform/secureStorage/index.js'
+import {
+  readAccount,
+  readAccountAsync,
+  removeAccount,
+  writeAccount,
+} from 'src/providers/oauth/accountStore.js'
 import {
   mintZaiAccessToken,
   resolveZaiProjectKey,
@@ -17,18 +22,19 @@ import {
   type ZaiSession,
 } from 'src/providers/oauth/zaiOAuth.js'
 import { asTrimmedString } from 'src/providers/oauth/zaiOAuthShared.js'
+import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isBareMode } from 'src/shared/envUtils.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 
-const ZAI_STORAGE_KEY = 'zaiCodingPlan' as const
 const ZAI_TOKEN_REFRESH_SKEW_MS = 120_000
 // Each request reads the session; on Linux a secure-storage read spawns `secret-tool`.
 const ZAI_CREDENTIAL_CACHE_TTL_MS = 30_000
 
 export type ZaiCredentialBlob = ZaiSession & {
-  profileId?: string
+  /** The /provider profile this login belongs to. */
+  profileId: string
   lastRefreshAt?: number
 }
 
@@ -40,16 +46,14 @@ export class ZaiSessionExpiredError extends Error {
   }
 }
 
-let inFlightZaiRefresh: Promise<{ refreshed: boolean; credentials?: ZaiCredentialBlob }> | null = null
-let cachedZaiCredentials: { blob: ZaiCredentialBlob | undefined; expiresAt: number } | null = null
+// By profile id: two accounts refresh on their own. The cache is keyed by the
+// profile asked for, so a switch never reads the previous account.
+const inFlightZaiRefreshes = new Map<string, Promise<{ refreshed: boolean; credentials?: ZaiCredentialBlob }>>()
+const cachedZaiCredentials = new Map<string | undefined, { blob: ZaiCredentialBlob | undefined; expiresAt: number }>()
 
 /** Drop the in-process session cache. Exported for tests + explicit resets. */
 export function invalidateZaiCredentialCache(): void {
-  cachedZaiCredentials = null
-}
-
-function getZaiSecureStorage() {
-  return getSecureStorage({ allowPlainTextFallback: true })
+  cachedZaiCredentials.clear()
 }
 
 function normalizeZaiCredentialBlob(value: unknown): ZaiCredentialBlob | undefined {
@@ -64,7 +68,9 @@ function normalizeZaiCredentialBlob(value: unknown): ZaiCredentialBlob | undefin
   const accessToken = asTrimmedString(record.accessToken)
   const businessExpiresAt = num(record.businessExpiresAt)
   const expiresAt = num(record.expiresAt)
+  const profileId = asTrimmedString(record.profileId)
   if (
+    !profileId ||
     !businessToken ||
     !organizationId ||
     !projectId ||
@@ -85,31 +91,34 @@ function normalizeZaiCredentialBlob(value: unknown): ZaiCredentialBlob | undefin
     expiresAt,
     userId: asTrimmedString(record.userId),
     email: asTrimmedString(record.email),
-    profileId: asTrimmedString(record.profileId),
+    profileId,
     lastRefreshAt: num(record.lastRefreshAt),
   }
 }
 
-export function readZaiCredentials(): ZaiCredentialBlob | undefined {
+/** The profile's Z.ai session; the active profile's when none is named. */
+export function readZaiCredentials(profileId?: string): ZaiCredentialBlob | undefined {
   if (isBareMode()) return undefined
   try {
-    return normalizeZaiCredentialBlob(getZaiSecureStorage().read()?.[ZAI_STORAGE_KEY])
+    return normalizeZaiCredentialBlob(readAccount('zaiCodingPlan', profileId))
   } catch (e) {
     if (!isENOENT(e)) logError(e)
     return undefined
   }
 }
 
-export async function readZaiCredentialsAsync(): Promise<ZaiCredentialBlob | undefined> {
+export async function readZaiCredentialsAsync(
+  profileId = tryGetActiveProvider()?.profileId,
+): Promise<ZaiCredentialBlob | undefined> {
   if (isBareMode()) return undefined
   const now = Date.now()
-  if (cachedZaiCredentials && cachedZaiCredentials.expiresAt > now) {
-    return cachedZaiCredentials.blob
+  const cached = cachedZaiCredentials.get(profileId)
+  if (cached && cached.expiresAt > now) {
+    return cached.blob
   }
   try {
-    const data = await getZaiSecureStorage().readAsync()
-    const blob = normalizeZaiCredentialBlob(data?.[ZAI_STORAGE_KEY])
-    cachedZaiCredentials = { blob, expiresAt: now + ZAI_CREDENTIAL_CACHE_TTL_MS }
+    const blob = normalizeZaiCredentialBlob(await readAccountAsync('zaiCodingPlan', profileId))
+    cachedZaiCredentials.set(profileId, { blob, expiresAt: now + ZAI_CREDENTIAL_CACHE_TTL_MS })
     return blob
   } catch (e) {
     if (!isENOENT(e)) logError(e)
@@ -125,27 +134,17 @@ export function saveZaiCredentials(credentials: ZaiCredentialBlob): { success: b
   if (!normalized) {
     return { success: false, warning: 'The Z.ai session is incomplete.' }
   }
-  const secureStorage = getZaiSecureStorage()
-  const previous = secureStorage.read() || {}
-  const previousZai = normalizeZaiCredentialBlob(previous[ZAI_STORAGE_KEY])
-  const result = secureStorage.update({
-    ...previous,
-    [ZAI_STORAGE_KEY]: {
-      ...normalized,
-      profileId: normalized.profileId ?? previousZai?.profileId,
-      lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
-    },
+  const result = writeAccount('zaiCodingPlan', {
+    ...normalized,
+    lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
   })
   invalidateZaiCredentialCache()
   return result
 }
 
-export function clearZaiCredentials(): { success: boolean; warning?: string } {
+export function clearZaiCredentials(profileId: string): { success: boolean; warning?: string } {
   if (isBareMode()) return { success: true }
-  const secureStorage = getZaiSecureStorage()
-  const next = { ...(secureStorage.read() || {}) }
-  delete next[ZAI_STORAGE_KEY]
-  const result = secureStorage.update(next)
+  const result = removeAccount('zaiCodingPlan', profileId)
   invalidateZaiCredentialCache()
   if (!result.success) {
     const cause = result.warning ?? 'secure storage update failed'
@@ -181,18 +180,22 @@ async function mintForSession(
  */
 export async function refreshZaiAccessTokenIfNeeded(options?: {
   force?: boolean
+  /** Whose session to refresh; the active profile's when unnamed. */
+  profileId?: string
   fetchImpl?: typeof fetch
 }): Promise<{ refreshed: boolean; credentials?: ZaiCredentialBlob }> {
   if (isBareMode()) return { refreshed: false }
-  const current = await readZaiCredentialsAsync()
+  const current = await readZaiCredentialsAsync(options?.profileId)
   if (!current) return { refreshed: false }
   if (current.businessExpiresAt <= Date.now()) throw new ZaiSessionExpiredError()
   if (!options?.force && current.expiresAt > Date.now() + ZAI_TOKEN_REFRESH_SKEW_MS) {
     return { refreshed: false, credentials: current }
   }
-  if (inFlightZaiRefresh) return inFlightZaiRefresh
+  const { profileId } = current
+  const inFlight = inFlightZaiRefreshes.get(profileId)
+  if (inFlight) return inFlight
 
-  inFlightZaiRefresh = (async () => {
+  const refresh = (async () => {
     try {
       const next = await mintForSession(current, options?.fetchImpl)
       const saved = saveZaiCredentials(next)
@@ -204,8 +207,9 @@ export async function refreshZaiAccessTokenIfNeeded(options?: {
       }
       return { refreshed: true, credentials: next }
     } finally {
-      inFlightZaiRefresh = null
+      inFlightZaiRefreshes.delete(profileId)
     }
   })()
-  return inFlightZaiRefresh
+  inFlightZaiRefreshes.set(profileId, refresh)
+  return refresh
 }

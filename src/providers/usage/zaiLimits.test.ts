@@ -9,6 +9,7 @@ import {
 } from 'src/providers/usage/zaiLimits.js'
 
 const SESSION: ZaiCredentialBlob = {
+  profileId: 'p1',
   businessToken: 'b',
   businessExpiresAt: 2_000_000_000_000,
   organizationId: 'org',

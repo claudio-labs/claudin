@@ -3,6 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { _setSecureStorageForTesting } from 'src/platform/secureStorage/index.js'
+import { createMemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+
 // Plain-object copies, not the live `import * as` namespace: `mock.module()`
 // rewrites a namespace in place, so restoring to one re-applies the stub.
 const realOs = { ...(await import('node:os')) }
@@ -233,6 +236,42 @@ describe('resolveCodexApiCredentials with secure storage', () => {
       expect(credentials.apiKey).toBe('auth-json-access-token')
       expect(credentials.accountId).toBe('acct_stored')
     } finally {
+      rmSync(tempHomeDir, { force: true, recursive: true })
+    }
+  })
+
+  test.each([
+    ['the account it holds', 'acct_cli', 'auth.json'],
+    ['another account', 'acct_other', 'secure-storage'],
+  ])('with several accounts stored, the default auth.json for %s → %s', async (_label, accountId, source) => {
+    const tempHomeDir = mkdtempSync(join(tmpdir(), 'claudin-codex-home-'))
+    mkdirSync(join(tempHomeDir, '.codex'), { recursive: true })
+    writeFileSync(
+      join(tempHomeDir, '.codex', 'auth.json'),
+      JSON.stringify({ tokens: { access_token: 'cli-token', account_id: 'acct_cli' } }),
+      'utf8',
+    )
+    mock.module('node:os', () => ({ ...realOs, homedir: () => tempHomeDir }))
+    mock.module('src/providers/oauth/codexCredentials.js', () => ({
+      isCodexRefreshFailureCoolingDown: () => true,
+      readCodexCredentials: () => ({ accessToken: 'stored-token', accountId, profileId: 'p1' }),
+    }))
+    _setSecureStorageForTesting(
+      createMemorySecureStorage({
+        accounts: {
+          p1: { kind: 'codex', credentials: { accessToken: 'stored-token', accountId } },
+          p2: { kind: 'codex', credentials: { accessToken: 'second' } },
+        },
+      }),
+    )
+
+    try {
+      const { resolveCodexApiCredentials } = await import(
+        `./providerConfig.js?codex-several-accounts-${accountId}`
+      )
+      expect(resolveCodexApiCredentials({} as NodeJS.ProcessEnv).source).toBe(source)
+    } finally {
+      _setSecureStorageForTesting(null)
       rmSync(tempHomeDir, { force: true, recursive: true })
     }
   })

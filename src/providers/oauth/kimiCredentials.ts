@@ -3,7 +3,14 @@ import { isBareMode } from 'src/shared/envUtils.js'
 import { isENOENT } from 'src/shared/errors.js'
 import { getKimiDeviceHeaders } from 'src/providers/oauth/kimiDeviceHeaders.js'
 import { logError } from 'src/shared/log.js'
-import { getSecureStorage } from 'src/platform/secureStorage/index.js'
+import type { AccountCredentials } from 'src/platform/secureStorage/index.js'
+import {
+  readAccount,
+  readAccountAsync,
+  removeAccount,
+  writeAccount,
+} from 'src/providers/oauth/accountStore.js'
+import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import {
   asTrimmedString,
   decodeJwtPayload,
@@ -12,19 +19,14 @@ import {
   KIMI_OAUTH_TOKEN_URL,
 } from 'src/providers/oauth/kimiOAuthShared.js'
 
-export const KIMI_STORAGE_KEY = 'kimiCode' as const
 // Access tokens live only ~900s; refresh 60s ahead of expiry.
 const KIMI_TOKEN_REFRESH_SKEW_MS = 60_000
 const KIMI_TOKEN_REFRESH_RETRY_COOLDOWN_MS = 60_000
 
-export type KimiCredentialBlob = {
-  accessToken: string
-  refreshToken?: string
-  profileId?: string
-  /** Absolute epoch-ms when the access token expires (persisted from `expires_in`). */
-  expiresAt?: number
-  lastRefreshAt?: number
-  lastRefreshFailureAt?: number
+/** `expiresAt` is absolute epoch-ms, persisted from the token's `expires_in`. */
+export type KimiCredentialBlob = AccountCredentials['kimiCode'] & {
+  /** The /provider profile this login belongs to. */
+  profileId: string
 }
 
 type KimiTokenRefreshResponse = {
@@ -33,29 +35,28 @@ type KimiTokenRefreshResponse = {
   expires_in?: number
 }
 
-let inFlightKimiRefresh:
-  | Promise<{ refreshed: boolean; credentials?: KimiCredentialBlob }>
-  | null = null
-let inMemoryLastRefreshFailureAt: number | null = null
+// By profile id: two accounts refresh, and fail, on their own.
+const inFlightKimiRefreshes = new Map<
+  string,
+  Promise<{ refreshed: boolean; credentials?: KimiCredentialBlob }>
+>()
+const inMemoryLastRefreshFailureAt = new Map<string, number>()
 
 // Every Kimi request preflights the credential blob (freshness check) before the
 // in-memory expiry test, and on Linux/libsecret each `readAsync()` is a blocking
 // `secret-tool` subprocess spawn with no cache of its own. Cache the parsed blob
 // in-process for a short TTL so a steady stream of requests doesn't spawn a
-// subprocess per request; invalidated on every write (save/clear/refresh).
+// subprocess per request; invalidated on every write (save/clear/refresh). Keyed
+// by the profile asked for, so a switch never reads the previous account.
 const KIMI_CREDENTIAL_CACHE_TTL_MS = 30_000
-let cachedKimiCredentials: {
-  blob: KimiCredentialBlob | undefined
-  expiresAt: number
-} | null = null
+const cachedKimiCredentials = new Map<
+  string | undefined,
+  { blob: KimiCredentialBlob | undefined; expiresAt: number }
+>()
 
 /** Drop the in-process credential cache. Exported for tests + explicit resets. */
 export function invalidateKimiCredentialCache(): void {
-  cachedKimiCredentials = null
-}
-
-function getKimiSecureStorage() {
-  return getSecureStorage({ allowPlainTextFallback: true })
+  cachedKimiCredentials.clear()
 }
 
 function parseJwtExpiryMs(token: string | undefined): number | undefined {
@@ -70,7 +71,8 @@ function normalizeKimiCredentialBlob(
   if (!value || typeof value !== 'object') return undefined
   const record = value as Record<string, unknown>
   const accessToken = asTrimmedString(record.accessToken)
-  if (!accessToken) return undefined
+  const profileId = asTrimmedString(record.profileId)
+  if (!accessToken || !profileId) return undefined
 
   const num = (v: unknown): number | undefined =>
     typeof v === 'number' && Number.isFinite(v) ? v : undefined
@@ -78,7 +80,7 @@ function normalizeKimiCredentialBlob(
   return {
     accessToken,
     refreshToken: asTrimmedString(record.refreshToken),
-    profileId: asTrimmedString(record.profileId),
+    profileId,
     expiresAt: num(record.expiresAt),
     lastRefreshAt: num(record.lastRefreshAt),
     lastRefreshFailureAt: num(record.lastRefreshFailureAt),
@@ -97,7 +99,7 @@ function isWithinRefreshFailureCooldown(
 ): boolean {
   const lastRefreshFailureAt = Math.max(
     blob.lastRefreshFailureAt ?? 0,
-    inMemoryLastRefreshFailureAt ?? 0,
+    inMemoryLastRefreshFailureAt.get(blob.profileId) ?? 0,
   )
   if (!lastRefreshFailureAt) return false
   return now - lastRefreshFailureAt < KIMI_TOKEN_REFRESH_RETRY_COOLDOWN_MS
@@ -119,29 +121,33 @@ function getRefreshErrorMessage(status: number, bodyText: string): string {
   }
 }
 
-export function readKimiCredentials(): KimiCredentialBlob | undefined {
+/** The profile's Kimi Code login; the active profile's when none is named. */
+export function readKimiCredentials(
+  profileId?: string,
+): KimiCredentialBlob | undefined {
   if (isBareMode()) return undefined
   try {
-    const data = getKimiSecureStorage().read()
-    return normalizeKimiCredentialBlob(data?.[KIMI_STORAGE_KEY])
+    return normalizeKimiCredentialBlob(readAccount('kimiCode', profileId))
   } catch (e) {
     if (!isENOENT(e)) logError(e)
     return undefined
   }
 }
 
-export async function readKimiCredentialsAsync(): Promise<
-  KimiCredentialBlob | undefined
-> {
+export async function readKimiCredentialsAsync(
+  profileId = tryGetActiveProvider()?.profileId,
+): Promise<KimiCredentialBlob | undefined> {
   if (isBareMode()) return undefined
   const now = Date.now()
-  if (cachedKimiCredentials && cachedKimiCredentials.expiresAt > now) {
-    return cachedKimiCredentials.blob
+  const cached = cachedKimiCredentials.get(profileId)
+  if (cached && cached.expiresAt > now) {
+    return cached.blob
   }
   try {
-    const data = await getKimiSecureStorage().readAsync()
-    const blob = normalizeKimiCredentialBlob(data?.[KIMI_STORAGE_KEY])
-    cachedKimiCredentials = { blob, expiresAt: now + KIMI_CREDENTIAL_CACHE_TTL_MS }
+    const blob = normalizeKimiCredentialBlob(
+      await readAccountAsync('kimiCode', profileId),
+    )
+    cachedKimiCredentials.set(profileId, { blob, expiresAt: now + KIMI_CREDENTIAL_CACHE_TTL_MS })
     return blob
   } catch (e) {
     if (!isENOENT(e)) logError(e)
@@ -159,23 +165,14 @@ export function saveKimiCredentials(
   if (!normalized) {
     return { success: false, warning: 'Kimi credentials are incomplete.' }
   }
-  const secureStorage = getKimiSecureStorage()
-  const previous = secureStorage.read() || {}
-  const previousKimi = normalizeKimiCredentialBlob(previous[KIMI_STORAGE_KEY])
-  const next = {
-    ...(previous as Record<string, unknown>),
-    [KIMI_STORAGE_KEY]: {
-      ...normalized,
-      profileId: normalized.profileId ?? previousKimi?.profileId,
-      expiresAt: normalized.expiresAt ?? previousKimi?.expiresAt,
-      lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
-    },
-  }
-  const result = secureStorage.update(next as typeof previous)
+  const result = writeAccount('kimiCode', {
+    ...normalized,
+    lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
+  })
   invalidateKimiCredentialCache()
   if (result.success) {
-    const stored = normalizeKimiCredentialBlob(next[KIMI_STORAGE_KEY])
-    inMemoryLastRefreshFailureAt = stored?.lastRefreshFailureAt ?? null
+    // The stored blob carries the failure time from here on.
+    inMemoryLastRefreshFailureAt.delete(normalized.profileId)
   }
   return result
 }
@@ -189,20 +186,16 @@ function persistKimiRefreshFailure(
     lastRefreshFailureAt: occurredAt,
   })
   if (!result.success) {
-    inMemoryLastRefreshFailureAt = occurredAt
+    inMemoryLastRefreshFailureAt.set(credentials.profileId, occurredAt)
   }
 }
 
-export function clearKimiCredentials(): { success: boolean; warning?: string } {
+export function clearKimiCredentials(profileId: string): { success: boolean; warning?: string } {
   if (isBareMode()) return { success: true }
-  const secureStorage = getKimiSecureStorage()
-  const previous = secureStorage.read() || {}
-  const next = { ...(previous as Record<string, unknown>) }
-  delete next[KIMI_STORAGE_KEY]
-  const result = secureStorage.update(next as typeof previous)
+  const result = removeAccount('kimiCode', profileId)
   invalidateKimiCredentialCache()
   if (result.success) {
-    inMemoryLastRefreshFailureAt = null
+    inMemoryLastRefreshFailureAt.delete(profileId)
   } else {
     const cause = result.warning ?? 'secure storage update failed'
     logError(`clearKimiCredentials: failed to remove Kimi entry (${cause})`)
@@ -213,10 +206,12 @@ export function clearKimiCredentials(): { success: boolean; warning?: string } {
 
 export async function refreshKimiAccessTokenIfNeeded(options?: {
   force?: boolean
+  /** Whose login to refresh; the active profile's when unnamed. */
+  profileId?: string
 }): Promise<{ refreshed: boolean; credentials?: KimiCredentialBlob }> {
   if (isBareMode()) return { refreshed: false }
 
-  const current = await readKimiCredentialsAsync()
+  const current = await readKimiCredentialsAsync(options?.profileId)
   if (!current) return { refreshed: false }
   if (!current.refreshToken) return { refreshed: false, credentials: current }
 
@@ -230,9 +225,11 @@ export async function refreshKimiAccessTokenIfNeeded(options?: {
     return { refreshed: false, credentials: current }
   }
 
-  if (inFlightKimiRefresh) return inFlightKimiRefresh
+  const { profileId } = current
+  const inFlight = inFlightKimiRefreshes.get(profileId)
+  if (inFlight) return inFlight
 
-  inFlightKimiRefresh = (async () => {
+  const refresh = (async () => {
     const refreshAttemptedAt = Date.now()
     try {
       const response = await fetch(KIMI_OAUTH_TOKEN_URL, {
@@ -271,7 +268,7 @@ export async function refreshKimiAccessTokenIfNeeded(options?: {
         accessToken,
         refreshToken:
           asTrimmedString(payload.refresh_token) ?? current.refreshToken,
-        profileId: current.profileId,
+        profileId,
         expiresAt: Date.now() + expiresInSec * 1000,
         lastRefreshAt: Date.now(),
       }
@@ -288,9 +285,10 @@ export async function refreshKimiAccessTokenIfNeeded(options?: {
       persistKimiRefreshFailure(current, refreshAttemptedAt)
       throw error
     } finally {
-      inFlightKimiRefresh = null
+      inFlightKimiRefreshes.delete(profileId)
     }
   })()
+  inFlightKimiRefreshes.set(profileId, refresh)
 
-  return inFlightKimiRefresh
+  return refresh
 }

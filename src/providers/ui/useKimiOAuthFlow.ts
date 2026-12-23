@@ -22,7 +22,7 @@ export type KimiOAuthFlowStatus =
       message: string
     }
 
-type PersistKimiOAuthCredentials = (options?: { profileId?: string }) => void
+type PersistKimiOAuthCredentials = (login: { profileId: string }) => void
 
 type KimiOAuthServiceLike = Pick<KimiOAuthService, 'startDeviceFlow' | 'cleanup'>
 
@@ -56,6 +56,12 @@ export function useKimiOAuthFlow(options: {
   })
   const openedBrowserRef = React.useRef(false)
 
+  // ProviderManager passes an inline callback, a new one on each of its renders.
+  // Read through a ref so a re-render does not restart the sign-in, which would
+  // end in a second account.
+  const onAuthenticatedRef = React.useRef(onAuthenticated)
+  onAuthenticatedRef.current = onAuthenticated
+
   React.useEffect(() => {
     if (isBareModeFn()) {
       setStatus({
@@ -82,12 +88,12 @@ export function useKimiOAuthFlow(options: {
       .then(async tokens => {
         if (cancelled) return
 
-        const persistCredentials: PersistKimiOAuthCredentials = options => {
+        const persistCredentials: PersistKimiOAuthCredentials = ({ profileId }) => {
           const saved = saveCredentials({
             accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken,
             expiresAt: tokens.expiresAt,
-            profileId: options?.profileId,
+            profileId,
           })
           if (!saved.success) {
             throw new Error(
@@ -97,7 +103,7 @@ export function useKimiOAuthFlow(options: {
           }
         }
 
-        await onAuthenticated(tokens, persistCredentials)
+        await onAuthenticatedRef.current(tokens, persistCredentials)
       })
       .catch(error => {
         if (cancelled) return
@@ -111,7 +117,7 @@ export function useKimiOAuthFlow(options: {
       cancelled = true
       oauthService.cleanup()
     }
-  }, [createOAuthService, isBareModeFn, onAuthenticated, saveCredentials])
+  }, [createOAuthService, isBareModeFn, saveCredentials])
 
   // Open the pre-filled verification URL automatically when available. The
   // user can still authorize manually on another device because we keep the

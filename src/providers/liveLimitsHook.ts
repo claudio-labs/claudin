@@ -1,14 +1,15 @@
 import { useEffect, useReducer } from 'react'
 
-import { getAPIProvider, type APIProvider } from 'src/providers/model/providers.js'
+import { getAPIProvider } from 'src/providers/model/providers.js'
+import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import { getActiveProviderLabel } from 'src/providers/providerLabel.js'
 import {
   getLiveLimits,
   type LiveLimitsReading,
 } from 'src/providers/usage/providerLimits.js'
 
-/** The reading, and whose it is: a warning is announced once per provider. */
-export type ActiveLiveLimits = LiveLimitsReading & { provider: APIProvider }
+/** The reading, and whose it is: a warning is announced once per account. */
+export type ActiveLiveLimits = LiveLimitsReading & { account: string }
 
 /**
  * What the active provider's own responses say about its limits, re-read
@@ -28,5 +29,5 @@ export function useLiveLimits(): ActiveLiveLimits {
     return unsubscribe
   }, [live])
   const reading = live ? live.read(getActiveProviderLabel(), Date.now()) : {}
-  return { ...reading, provider }
+  return { ...reading, account: tryGetActiveProvider()?.profileId ?? provider }
 }

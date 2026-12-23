@@ -6,9 +6,12 @@
  *
  * The store also runs the warning policy, so a threshold is announced once
  * however many renders read it: the Codex CLI's 75/90/95%, once per window.
+ *
+ * Each account has its own: what is recorded and read is the active profile's.
  */
 import isEqual from 'lodash-es/isEqual.js'
 
+import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import {
   type CodexUsageData,
   type CodexUsageWindow,
@@ -20,11 +23,19 @@ import {
   type ThresholdState,
 } from 'src/providers/usageWarnings.js'
 
-let current: CodexUsageData | undefined
-let thresholds: ThresholdState = {}
-let announced: { id: number; window: LimitWindow } | undefined
+type AccountLimits = {
+  current: CodexUsageData
+  thresholds: ThresholdState
+  announced?: { id: number; window: LimitWindow }
+}
+
+const byProfile = new Map<string | undefined, AccountLimits>()
 let announcements = 0
 const listeners = new Set<() => void>()
+
+function activeLimits(): AccountLimits | undefined {
+  return byProfile.get(tryGetActiveProvider()?.profileId)
+}
 
 function toLimitWindow(
   key: string,
@@ -51,21 +62,24 @@ export function codexLimitWindows(data: CodexUsageData): LimitWindow[] {
 
 /** What the last Codex response said; a repeat of it notifies nobody. */
 export function recordCodexLimits(data: CodexUsageData | undefined): void {
-  if (!data || data.snapshots.length === 0 || isEqual(data, current)) return
-  current = data
-  const crossed = crossedThreshold(codexLimitWindows(data), thresholds)
-  thresholds = crossed.state
-  if (crossed.window) announced = { id: ++announcements, window: crossed.window }
+  const previous = activeLimits()
+  if (!data || data.snapshots.length === 0 || isEqual(data, previous?.current)) return
+  const crossed = crossedThreshold(codexLimitWindows(data), previous?.thresholds ?? {})
+  byProfile.set(tryGetActiveProvider()?.profileId, {
+    current: data,
+    thresholds: crossed.state,
+    announced: crossed.window ? { id: ++announcements, window: crossed.window } : previous?.announced,
+  })
   for (const listener of listeners) listener()
 }
 
 export function getCodexLimits(): CodexUsageData | undefined {
-  return current
+  return activeLimits()?.current
 }
 
 /** The last threshold crossing, with an id that changes once per crossing. */
 export function getCodexAnnouncement(): { id: number; window: LimitWindow } | undefined {
-  return announced
+  return activeLimits()?.announced
 }
 
 export function subscribeCodexLimits(listener: () => void): () => void {
@@ -74,8 +88,6 @@ export function subscribeCodexLimits(listener: () => void): () => void {
 }
 
 export function resetCodexLimitsForTesting(): void {
-  current = undefined
-  thresholds = {}
-  announced = undefined
+  byProfile.clear()
   listeners.clear()
 }

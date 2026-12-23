@@ -21,9 +21,7 @@ export type CodexOAuthFlowStatus =
       message: string
     }
 
-type PersistCodexOAuthCredentials = (options?: {
-  profileId?: string
-}) => void
+type PersistCodexOAuthCredentials = (login: { profileId: string }) => void
 
 type CodexOAuthFlowDependencies = {
   createOAuthService?: () => Pick<
@@ -63,6 +61,12 @@ export function useCodexOAuthFlow(options: {
     state: 'starting',
   })
 
+  // ProviderManager passes an inline callback, a new one on each of its renders.
+  // Read through a ref so a re-render does not restart the sign-in, which would
+  // end in a second account.
+  const onAuthenticatedRef = React.useRef(onAuthenticated)
+  onAuthenticatedRef.current = onAuthenticated
+
   React.useEffect(() => {
     if (isBareModeFn()) {
       setStatus({
@@ -95,14 +99,14 @@ export function useCodexOAuthFlow(options: {
       .then(async tokens => {
         if (cancelled) return
 
-        const persistCredentials: PersistCodexOAuthCredentials = options => {
+        const persistCredentials: PersistCodexOAuthCredentials = ({ profileId }) => {
           const saved = saveCredentials({
             apiKey: tokens.apiKey,
             accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken,
             idToken: tokens.idToken,
             accountId: tokens.accountId,
-            profileId: options?.profileId,
+            profileId,
           })
           if (!saved.success) {
             throw new Error(
@@ -112,7 +116,7 @@ export function useCodexOAuthFlow(options: {
           }
         }
 
-        await onAuthenticated(tokens, persistCredentials)
+        await onAuthenticatedRef.current(tokens, persistCredentials)
         // The account may differ from the one the list was fetched for.
         void prefetchAccountModels({ force: true })
       })
@@ -131,7 +135,6 @@ export function useCodexOAuthFlow(options: {
   }, [
     createOAuthService,
     isBareModeFn,
-    onAuthenticated,
     openBrowserFn,
     prefetchAccountModels,
     saveCredentials,

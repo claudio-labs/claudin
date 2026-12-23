@@ -16,36 +16,39 @@ import {
   readGithubModelsToken,
   saveGithubModelsToken,
 } from 'src/providers/oauth/githubModelsCredentials.js'
+import {
+  GITHUB_COPILOT_BASE_URL,
+  GITHUB_COPILOT_MODEL,
+} from 'src/providers/oauth/loginProfiles.js'
 import { prefetchCopilotModelCatalog } from 'src/providers/model/copilotModelCatalog.js'
 import {
   addProviderProfile,
+  deleteProviderProfile,
   getProviderProfiles,
   setActiveProviderProfile,
   updateProviderProfile,
 } from 'src/providers/presets/providerProfiles.js'
 
-const GITHUB_DEFAULT_MODEL = 'github:copilot'
-const GITHUB_DEFAULT_BASE_URL = 'https://api.githubcopilot.com'
-
-// Match across all profiles, not just the active one — re-signing in while a
-// non-Copilot profile is active would otherwise create a duplicate. Refreshing
-// in place also keeps `extras.githubToken` (consumed by the shim) in sync with
-// the secure-storage token after a token refresh.
+// The profile a sign-in goes to: the one named (`profileId`), a new one
+// (`name`), or else the Copilot profile there is — across all profiles, not just
+// the active one, so re-signing in while another provider is active does not
+// create a duplicate.
 // `activate` controls whether saving also repoints the global active profile.
 // The /provider menu passes false — signing in there must not hijack the
 // active provider; activation stays an explicit menu action. Defaults to true
 // so the standalone onboarding path keeps its historical behavior.
 export function persistCopilotProfile(
   token: string,
-  model: string = GITHUB_DEFAULT_MODEL,
+  model: string = GITHUB_COPILOT_MODEL,
   baseUrl?: string,
-  options?: { activate?: boolean },
-): { mode: 'updated' | 'created' | 'failed' } {
+  options?: { activate?: boolean; profileId?: string; name?: string },
+): { mode: 'updated' | 'created'; profileId: string } | { mode: 'failed' } {
   const activate = options?.activate ?? true
   const existing = getProviderProfiles().find(
     profile =>
       profile.provider === 'openai' &&
-      profile.extras?.githubToken !== undefined,
+      profile.extras?.githubToken !== undefined &&
+      (options?.profileId ? profile.id === options.profileId : !options?.name),
   )
   if (existing) {
     const saved = updateProviderProfile(existing.id, {
@@ -65,13 +68,13 @@ export function persistCopilotProfile(
     // error and the profile stays as-is rather than silently half-configured.
     if (!saved) return { mode: 'failed' }
     if (activate) setActiveProviderProfile(existing.id)
-    return { mode: 'updated' }
+    return { mode: 'updated', profileId: existing.id }
   }
   const saved = addProviderProfile(
     {
       provider: 'openai',
-      name: 'GitHub Copilot',
-      baseUrl: baseUrl || GITHUB_DEFAULT_BASE_URL,
+      name: options?.name ?? 'GitHub Copilot',
+      baseUrl: baseUrl || GITHUB_COPILOT_BASE_URL,
       model,
       apiKey: token,
       extras: {
@@ -81,7 +84,7 @@ export function persistCopilotProfile(
     { makeActive: activate },
   )
   if (!saved) return { mode: 'failed' }
-  return { mode: 'created' }
+  return { mode: 'created', profileId: saved.id }
 }
 
 type Step =
@@ -99,6 +102,10 @@ type Props = {
   // global active provider (the /provider menu case). Defaults to true for the
   // standalone onboarding path.
   activateOnSave?: boolean
+  /** The account signed in again; unset for a new one. */
+  profileId?: string
+  /** The name of a new account next to the ones there are. */
+  profileName?: string
 }
 
 export function GithubDeviceFlowStep({
@@ -106,8 +113,10 @@ export function GithubDeviceFlowStep({
   onBack,
   onChangeAPIKey,
   activateOnSave = true,
+  profileId,
+  profileName,
 }: Props): React.ReactNode {
-  const initialStep: Step = readGithubModelsToken()?.trim() ? 'already-authed' : 'menu'
+  const initialStep: Step = !profileName && readGithubModelsToken(profileId) ? 'already-authed' : 'menu'
   const [step, setStep] = useState<Step>(initialStep)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [enterpriseDomainInput, setEnterpriseDomainInput] = useState('')
@@ -120,25 +129,30 @@ export function GithubDeviceFlowStep({
   const finalize = useCallback(
     async (
       token: string,
-      model: string = GITHUB_DEFAULT_MODEL,
+      model: string = GITHUB_COPILOT_MODEL,
       oauthToken?: string,
       options?: { baseUrl?: string; enterpriseDomain?: string },
     ) => {
+      const persisted = persistCopilotProfile(token, model, options?.baseUrl, {
+        activate: activateOnSave,
+        profileId,
+        name: profileName,
+      })
+      if (persisted.mode === 'failed') {
+        setErrorMsg('Could not save the GitHub Copilot provider profile.')
+        setStep('error')
+        return
+      }
       const saved = saveGithubModelsToken(
+        persisted.profileId,
         token,
         oauthToken,
         options?.enterpriseDomain,
       )
       if (!saved.success) {
+        // Its token could never be refreshed.
+        if (persisted.mode === 'created') deleteProviderProfile(persisted.profileId)
         setErrorMsg(saved.warning ?? 'Could not save token to secure storage.')
-        setStep('error')
-        return
-      }
-      const persisted = persistCopilotProfile(token, model, options?.baseUrl, {
-        activate: activateOnSave,
-      })
-      if (persisted.mode === 'failed') {
-        setErrorMsg('Could not save the GitHub Copilot provider profile.')
         setStep('error')
         return
       }
@@ -154,7 +168,7 @@ export function GithubDeviceFlowStep({
         { display: 'user' },
       )
     },
-    [activateOnSave, onChangeAPIKey, onDone],
+    [activateOnSave, onChangeAPIKey, onDone, profileId, profileName],
   )
 
   const runDeviceFlow = useCallback(
@@ -177,7 +191,7 @@ export function GithubDeviceFlowStep({
         const copilotToken = await exchangeForCopilotToken(oauthToken, {
           domain: enterpriseDomain,
         })
-        await finalize(copilotToken.token, GITHUB_DEFAULT_MODEL, oauthToken, {
+        await finalize(copilotToken.token, GITHUB_COPILOT_MODEL, oauthToken, {
           // The exchange reports the account's Copilot inference endpoint —
           // on GHE deployments it differs from api.githubcopilot.com.
           baseUrl: copilotToken.endpoints.api?.replace(/\/+$/, '') || undefined,

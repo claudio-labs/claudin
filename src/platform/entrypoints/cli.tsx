@@ -217,6 +217,15 @@ async function main(): Promise<void> {
     await runStartupUpdateCheck(args)
   })()
 
+  // Before anything reads a stored login. It overlaps the main import, and
+  // costs one secure-storage read when there is nothing to move.
+  {
+    const { migrateAccounts } = await import('src/providers/oauth/accountMigration.js')
+    for (const notice of await migrateAccounts()) {
+      process.stderr.write(`\x1b[33m${notice}\x1b[0m\n`)
+    }
+  }
+
   // Resolve the active provider once — it gates the GitHub Copilot token
   // refresh below and the clear-on-start logic further down. enableConfigs()
   // already ran above, so profile reads are safe here.

@@ -8,8 +8,8 @@
  *   `listExperiments` take `{project}`.
  *
  * The account is loaded once per login, before its first request, as agy
- * does at startup; a new sign-in or a cleared login (the login epoch,
- * antigravityCredentials.ts) loads it again. `fetchUserInfo` and
+ * does at startup; another profile's login, a new sign-in or a cleared login
+ * (the login epoch, antigravityCredentials.ts) loads it again. `fetchUserInfo` and
  * `listExperiments` follow it without being waited for, and what they answer
  * is not used. An account Google has not set up for Antigravity has no
  * project: it is sent to agy, whose onboarding this client does not do.
@@ -27,7 +27,9 @@ import {
   saveAntigravityCredentials,
   type AntigravityCredentialBlob,
   type AntigravityRefreshResult,
+  type AntigravityTokens,
 } from 'src/providers/oauth/antigravityCredentials.js'
+import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
 import { antigravityFetch, type AntigravityHttpRequest } from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
 import {
   getAntigravityCatalog,
@@ -74,17 +76,23 @@ const NO_PROJECT =
   'This Google account has no Antigravity project yet. Open the official agy CLI once to set it up, then try again.'
 
 export type CodeAssistDeps = {
+  /** Whose login these calls use. */
+  profileId?: string
   fetch: (req: AntigravityHttpRequest) => Promise<Response>
   refresh: (options?: { force?: boolean }) => Promise<AntigravityRefreshResult>
   readCredentials: () => Promise<AntigravityCredentialBlob | undefined>
   saveCredentials: (credentials: AntigravityCredentialBlob) => { success: boolean; warning?: string }
 }
 
-const defaultDeps: CodeAssistDeps = {
-  fetch: req => antigravityFetch(req),
-  refresh: options => refreshAntigravityAccessTokenIfNeeded(options),
-  readCredentials: readAntigravityCredentialsAsync,
-  saveCredentials: saveAntigravityCredentials,
+/** Calls made with one profile's login, the active profile's now when none is named. */
+export function codeAssistDeps(profileId = tryGetActiveProvider()?.profileId): CodeAssistDeps {
+  return {
+    profileId,
+    fetch: req => antigravityFetch(req),
+    refresh: options => refreshAntigravityAccessTokenIfNeeded({ ...options, profileId }),
+    readCredentials: () => readAntigravityCredentialsAsync(profileId),
+    saveCredentials: saveAntigravityCredentials,
+  }
 }
 
 async function accessToken(deps: CodeAssistDeps, force: boolean): Promise<string> {
@@ -126,7 +134,7 @@ export async function postCodeAssist(
   method: string,
   body: string,
   options: { signal?: AbortSignal; query?: string } = {},
-  deps: CodeAssistDeps = defaultDeps,
+  deps: CodeAssistDeps = codeAssistDeps(),
 ): Promise<Response> {
   const send = async (force: boolean) =>
     deps.fetch({
@@ -236,7 +244,7 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
-export async function loadCodeAssist(deps: CodeAssistDeps = defaultDeps): Promise<AntigravityAccount> {
+export async function loadCodeAssist(deps: CodeAssistDeps = codeAssistDeps()): Promise<AntigravityAccount> {
   const data = await codeAssistJson<LoadCodeAssistResponse>('loadCodeAssist', { metadata: { ideType: ANTIGRAVITY_IDE_TYPE } }, deps)
   const project = text(data.cloudaicompanionProject)
   if (!project) throw new AntigravityAuthError(NO_PROJECT)
@@ -244,13 +252,13 @@ export async function loadCodeAssist(deps: CodeAssistDeps = defaultDeps): Promis
   return { project, ...(text(tier?.id) && { tierId: text(tier?.id) }), ...(text(tier?.name) && { tierName: text(tier?.name) }) }
 }
 
-export async function fetchAntigravityCatalog(project: string, deps: CodeAssistDeps = defaultDeps): Promise<AntigravityCatalog> {
+export async function fetchAntigravityCatalog(project: string, deps: CodeAssistDeps = codeAssistDeps()): Promise<AntigravityCatalog> {
   return parseAntigravityCatalog(await codeAssistJson<unknown>('fetchAvailableModels', { project }, deps))
 }
 
 export type QuotaBucket = { group: string; window?: string; remainingFraction?: number; resetTime?: string }
 
-export async function retrieveUserQuotaSummary(project: string, deps: CodeAssistDeps = defaultDeps): Promise<QuotaBucket[]> {
+export async function retrieveUserQuotaSummary(project: string, deps: CodeAssistDeps = codeAssistDeps()): Promise<QuotaBucket[]> {
   const data = await codeAssistJson<{ groups?: Array<{ displayName?: unknown; buckets?: Array<Record<string, unknown>> }> }>(
     'retrieveUserQuotaSummary',
     { project },
@@ -272,9 +280,11 @@ export async function retrieveUserQuotaSummary(project: string, deps: CodeAssist
  * that worked stays. The catalog names the model a new profile starts on.
  */
 export async function loadAntigravityLogin(
-  credentials: AntigravityCredentialBlob,
-  deps: Pick<CodeAssistDeps, 'fetch'> = defaultDeps,
+  tokens: AntigravityTokens,
+  deps: Pick<CodeAssistDeps, 'fetch'> = codeAssistDeps(),
 ): Promise<AntigravityAccount & { defaultModel?: string }> {
+  // Never stored under this id: the profile is only chosen once the sign-in works.
+  const credentials: AntigravityCredentialBlob = { ...tokens, profileId: 'new-login' }
   const loginDeps: CodeAssistDeps = {
     fetch: deps.fetch,
     refresh: async () => ({ refreshed: false, credentials }),
@@ -288,7 +298,7 @@ export async function loadAntigravityLogin(
 
 const CATALOG_FRESH_MS = 60_000
 let accountPromise: Promise<AntigravityAccount> | null = null
-let accountEpoch = -1
+let accountKey: string | null = null
 let catalogLoadedAt = 0
 
 /**
@@ -296,19 +306,22 @@ let catalogLoadedAt = 0
  * login, as agy loads them at startup. A failure is not kept: the next call
  * tries again.
  */
-export function ensureAntigravityAccount(deps: CodeAssistDeps = defaultDeps): Promise<AntigravityAccount> {
-  const epoch = getAntigravityLoginEpoch()
-  if (epoch !== accountEpoch) {
+export function ensureAntigravityAccount(deps: CodeAssistDeps = codeAssistDeps()): Promise<AntigravityAccount> {
+  const key = `${deps.profileId ?? ''}#${getAntigravityLoginEpoch()}`
+  if (key !== accountKey) {
     accountPromise = null
-    accountEpoch = epoch
+    accountKey = key
     setAntigravityCatalog(null)
   }
   accountPromise ??= (async () => {
     const login = await deps.readCredentials()
     const account = await loadCodeAssist(deps)
     const catalog = await fetchAntigravityCatalog(account.project, deps)
-    setAntigravityCatalog(catalog)
-    catalogLoadedAt = Date.now()
+    // Another login took over during the load: its catalog is the one to keep.
+    if (accountKey === key) {
+      setAntigravityCatalog(catalog)
+      catalogLoadedAt = Date.now()
+    }
     const stored = await deps.readCredentials()
     // Only into the login it was loaded for: a sign-in or a sign-out during
     // the load (here or in another process) changed the stored refresh token.
@@ -327,7 +340,7 @@ export function ensureAntigravityAccount(deps: CodeAssistDeps = defaultDeps): Pr
     }
     return account
   })().catch(error => {
-    accountPromise = null
+    if (accountKey === key) accountPromise = null
     throw error
   })
   return accountPromise
@@ -337,7 +350,7 @@ export function ensureAntigravityAccount(deps: CodeAssistDeps = defaultDeps): Pr
  * The catalog for /model: the one the account load just fetched, or a new
  * fetch when that one is more than a minute old.
  */
-export async function refreshAntigravityCatalog(deps: CodeAssistDeps = defaultDeps): Promise<AntigravityCatalog> {
+export async function refreshAntigravityCatalog(deps: CodeAssistDeps = codeAssistDeps()): Promise<AntigravityCatalog> {
   const loading = accountPromise === null
   const account = await ensureAntigravityAccount(deps)
   const current = getAntigravityCatalog()
@@ -350,7 +363,7 @@ export async function refreshAntigravityCatalog(deps: CodeAssistDeps = defaultDe
 
 export function _resetAntigravityAccountForTesting(): void {
   accountPromise = null
-  accountEpoch = -1
+  accountKey = null
   catalogLoadedAt = 0
   setAntigravityCatalog(null)
 }

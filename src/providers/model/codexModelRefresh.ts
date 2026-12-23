@@ -22,7 +22,7 @@ import {
   readCodexCredentialsAsync,
   refreshCodexAccessTokenIfNeeded,
 } from 'src/providers/oauth/codexCredentials.js'
-import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
+import { tryGetActiveProvider, type ResolvedProvider } from 'src/providers/presets/activeProvider.js'
 import {
   resolveRuntimeCodexCredentials,
   type ReasoningEffort,
@@ -62,7 +62,7 @@ type CodexApiModel = z.infer<typeof CodexModelsResponseSchema>['models'][number]
 export type CodexModelsDeps = {
   fetch: (url: string, init: RequestInit) => Promise<Response>
   /** The bearer and the ChatGPT account id the request goes out with. */
-  credentials: () => Promise<{ apiKey: string; accountId?: string }>
+  credentials: (profile: ResolvedProvider) => Promise<{ apiKey: string; accountId?: string }>
 }
 
 function isAccountEffort(value: string | null | undefined): value is ReasoningEffort {
@@ -98,20 +98,20 @@ export function toCodexAccountModels(models: readonly CodexApiModel[]): CodexMod
     })
 }
 
-async function activeCodexCredentials(): Promise<{ apiKey: string; accountId?: string }> {
-  const refreshResult = await refreshCodexAccessTokenIfNeeded().catch(async error => {
+async function codexCredentialsFor(profile: ResolvedProvider): Promise<{ apiKey: string; accountId?: string }> {
+  const refreshResult = await refreshCodexAccessTokenIfNeeded({ profile }).catch(async error => {
     logForDebugging(
       `[codex] access token refresh failed before the models fetch: ${error instanceof Error ? error.message : String(error)}`,
       { level: 'warn' },
     )
-    return { refreshed: false, credentials: await readCodexCredentialsAsync() }
+    return { refreshed: false, credentials: await readCodexCredentialsAsync(profile.profileId) }
   })
-  return resolveRuntimeCodexCredentials({ storedCredentials: refreshResult.credentials })
+  return resolveRuntimeCodexCredentials({ storedCredentials: refreshResult.credentials, profile })
 }
 
 const DEFAULT_DEPS: CodexModelsDeps = {
   fetch: (input, init) => globalThis.fetch(input, init),
-  credentials: activeCodexCredentials,
+  credentials: codexCredentialsFor,
 }
 
 /** The active Codex profile's list, or null when it is not on the backend or the backend did not answer one. */
@@ -121,7 +121,7 @@ export async function fetchCodexAccountModels(
   const provider = tryGetActiveProvider()
   if (!provider || !activeSessionOnCodexBackend()) return null
   try {
-    const credentials = await deps.credentials()
+    const credentials = await deps.credentials(provider)
     if (!credentials.apiKey || !credentials.accountId) return null
     const url = new URL('/backend-api/codex/models', provider.baseUrl)
     url.searchParams.set('client_version', CODEX_MODELS_CLIENT_VERSION)

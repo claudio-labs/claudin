@@ -39,6 +39,7 @@ afterAll(() => {
 })
 
 import { invalidateActiveProviderCache } from 'src/providers/presets/activeProvider.js'
+import { loginIn, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 function mockActiveProvider(transport: 'github_copilot' | 'anthropic' = 'github_copilot') {
   // github_copilot transport requires provider:'openai' + extras.githubToken
@@ -79,10 +80,10 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
 
     const futureExp = Math.floor(Date.now() / 1000) + 3600
     let store: Record<string, unknown> = {
-      githubModels: {
+      ...storedLogins({ githubModels: {
         accessToken: 'tid=stale;exp=1;sku=free',
         oauthAccessToken: 'ghu_oauth_secret',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -110,7 +111,7 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
     const refreshed = await refreshGithubModelsTokenIfNeeded()
     expect(refreshed).toBe(true)
 
-    const githubModels = (store.githubModels ?? {}) as {
+    const githubModels = (loginIn(store, 'githubModels') ?? {}) as {
       accessToken?: string
       oauthAccessToken?: string
     }
@@ -133,10 +134,10 @@ describe('refreshGithubModelsTokenIfNeeded', () => {
     mock.module('src/platform/secureStorage/index.js', () => ({
       getSecureStorage: () => ({
         read: () => ({
-          githubModels: {
+          ...storedLogins({ githubModels: {
             accessToken: `tid=already-valid;exp=${futureExp};sku=free`,
             oauthAccessToken: 'ghu_oauth_secret',
-          },
+          } }),
         }),
         update: () => ({ success: true }),
       }),

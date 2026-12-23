@@ -682,6 +682,41 @@ export function updateProviderProfile(
   return updatedProfile
 }
 
+/** Change only the profile's name. The edit form rebuilds its extras, so a login linked there would be lost. */
+export function renameProviderProfile(profileId: string, name: string): ProviderProfile | null {
+  const nextName = trimOrUndefined(name)
+  if (!nextName) return null
+  let renamed: ProviderProfile | null = null
+  saveGlobalConfig(current => ({
+    ...current,
+    providerProfiles: (current.providerProfiles ?? []).map(profile => {
+      if (profile.id !== profileId) return profile
+      renamed = { ...profile, name: nextName }
+      return renamed
+    }),
+  }))
+  return renamed
+}
+
+/**
+ * Keep this project's /model choice across a switch between two accounts of one
+ * provider: it only counts for the profile it names, so it has to name the new
+ * one. `choice` is the project config from before the switch.
+ */
+export function carryProjectModelChoice(
+  choice: Pick<ProjectConfig, 'activeModelForProject' | 'activeModelForProjectProfileId'>,
+  fromProfileId: string,
+  toProfileId: string,
+): void {
+  const { activeModelForProject, activeModelForProjectProfileId: madeOn } = choice
+  if (!activeModelForProject || (madeOn !== undefined && madeOn !== fromProfileId)) return
+  saveCurrentProjectConfig(current => ({
+    ...current,
+    activeModelForProject,
+    activeModelForProjectProfileId: toProfileId,
+  }))
+}
+
 export function persistActiveProviderProfileModel(
   model: string,
 ): ProviderProfile | null {

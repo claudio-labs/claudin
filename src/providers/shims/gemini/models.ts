@@ -210,6 +210,8 @@ export async function refreshGeminiModelOptions(
   if (profile && isGeminiNativeRequest(profile.baseUrl) && isAntigravityBaseUrl(profile.baseUrl)) {
     try {
       const options = antigravityModelOptions(await refreshCatalog())
+      // The options are saved for the active profile, which may be another by now.
+      if (tryGetActiveProvider()?.profileId !== profile.profileId) return
       if (options.length > 0 && !sameOptions(options, getActiveOpenAIModelOptionsCache())) {
         setActiveOpenAIModelOptionsCache(options)
       }

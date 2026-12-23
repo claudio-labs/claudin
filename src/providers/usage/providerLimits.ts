@@ -207,7 +207,7 @@ const PROVIDER_LIMITS: Partial<Record<APIProvider, LimitsCapability>> = {
   codex: { fetch: fetchCodexLimits, live: codexLive },
   minimax: { fetch: fetchMiniMaxLimits },
   // A Gemini API key has no plan; an Antigravity login does.
-  gemini: { fetch: () => fetchAntigravityLimits(), appliesTo: isAntigravityBaseUrl },
+  gemini: { fetch: profile => fetchAntigravityLimits(profile), appliesTo: isAntigravityBaseUrl },
   // Of the OpenAI-compatible endpoints, only the Z.ai Coding Plan reports a plan.
   openai: { fetch: profile => fetchZaiLimits(profile), appliesTo: isZaiCodingPlanBaseUrl },
 }

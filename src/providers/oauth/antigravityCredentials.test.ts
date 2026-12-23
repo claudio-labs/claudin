@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { resetGlobalConfigForTests, saveGlobalConfig } from 'src/platform/config/config.js'
-import { _setSecureStorageForTesting, type SecureStorage } from 'src/platform/secureStorage/index.js'
-import { createMemorySecureStorage, type MemorySecureStorage } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
+import {
+  _setSecureStorageForTesting,
+  type LegacyAccountSlots,
+  type SecureStorage,
+} from 'src/platform/secureStorage/index.js'
+import {
+  createMemorySecureStorage,
+  type MemorySecureStorage,
+  loginIn,
+  storedLogins,
+} from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 import {
   _resetAntigravityRefreshStateForTesting,
-  ANTIGRAVITY_STORAGE_KEY,
   AntigravityTokenRefreshError,
   clearAntigravityCredentials,
   credentialsFromTokenResponse,
@@ -23,17 +31,16 @@ import { ANTIGRAVITY_BASE_URL } from 'src/providers/shims/gemini/antigravity/ide
 const originalSimple = process.env.CLAUDIN_SIMPLE
 let store: MemorySecureStorage
 
-function useStore(blob?: Record<string, unknown>, extra: Record<string, unknown> = {}): MemorySecureStorage {
-  store = createMemorySecureStorage({
-    ...extra,
-    ...(blob && { [ANTIGRAVITY_STORAGE_KEY]: blob as AntigravityCredentialBlob }),
-  })
+function useStore(blob?: Record<string, unknown>, others: LegacyAccountSlots = {}): MemorySecureStorage {
+  store = createMemorySecureStorage(
+    storedLogins({ ...others, ...(blob && { antigravity: blob as AntigravityCredentialBlob }) }),
+  )
   _setSecureStorageForTesting(store)
   return store
 }
 
 function stored(): Record<string, unknown> | undefined {
-  return store.data[ANTIGRAVITY_STORAGE_KEY] as Record<string, unknown> | undefined
+  return loginIn(store.data, 'antigravity')
 }
 
 function throwingStore(error: unknown): SecureStorage {
@@ -85,7 +92,7 @@ describe('read', () => {
 
   test('numbers that are finite are kept', () => {
     useStore({ accessToken: 't', expiresAt: 10, lastRefreshAt: 20, lastRefreshFailureAt: 30 })
-    expect(readAntigravityCredentials()).toEqual({ accessToken: 't', expiresAt: 10, lastRefreshAt: 20, lastRefreshFailureAt: 30 })
+    expect(readAntigravityCredentials()).toEqual({ profileId: 'p1', accessToken: 't', expiresAt: 10, lastRefreshAt: 20, lastRefreshFailureAt: 30 })
   })
 
   test('no access token, no blob, or not an object → undefined', async () => {
@@ -120,10 +127,11 @@ describe('save', () => {
   test('merges over the stored blob and keeps the other providers', () => {
     useStore(
       { accessToken: 'old', refreshToken: 'r', email: 'user@example.com', project: 'p', lastRefreshFailureAt: 5 },
-      { xai: { accessToken: 'xai-token' } },
+      { xai: { profileId: 'p-xai', accessToken: 'xai-token' } },
     )
-    expect(saveAntigravityCredentials({ accessToken: 'new', lastRefreshAt: 10 })).toEqual({ success: true })
+    expect(saveAntigravityCredentials({ profileId: 'p1', accessToken: 'new', lastRefreshAt: 10 })).toEqual({ success: true })
     expect(stored()).toEqual({
+      profileId: 'p1',
       accessToken: 'new',
       refreshToken: 'r',
       email: 'user@example.com',
@@ -131,25 +139,25 @@ describe('save', () => {
       lastRefreshAt: 10,
       lastRefreshFailureAt: undefined,
     })
-    expect(store.data.xai).toEqual({ accessToken: 'xai-token' })
+    expect(loginIn(store.data, 'xai')).toEqual({ profileId: 'p-xai', accessToken: 'xai-token' })
   })
 
   test('the refresh failure comes only from the new blob', () => {
     useStore({ accessToken: 'a' })
-    saveAntigravityCredentials({ accessToken: 'a', lastRefreshFailureAt: 42 })
+    saveAntigravityCredentials({ profileId: 'p1', accessToken: 'a', lastRefreshFailureAt: 42 })
     expect(stored()?.lastRefreshFailureAt).toBe(42)
-    saveAntigravityCredentials({ accessToken: 'b' })
+    saveAntigravityCredentials({ profileId: 'p1', accessToken: 'b' })
     expect(stored()?.lastRefreshFailureAt).toBeUndefined()
   })
 
   test('lastRefreshAt defaults to now', () => {
     const before = Date.now()
-    saveAntigravityCredentials({ accessToken: 'a' })
+    saveAntigravityCredentials({ profileId: 'p1', accessToken: 'a' })
     expect(stored()?.lastRefreshAt as number).toBeGreaterThanOrEqual(before)
   })
 
   test('incomplete credentials are refused without writing', () => {
-    expect(saveAntigravityCredentials({ accessToken: '  ' })).toEqual({
+    expect(saveAntigravityCredentials({ profileId: 'p1', accessToken: '  ' })).toEqual({
       success: false,
       warning: 'Antigravity credentials are incomplete.',
     })
@@ -158,7 +166,7 @@ describe('save', () => {
 
   test('a failed update is returned as is', () => {
     store.failUpdates = true
-    expect(saveAntigravityCredentials({ accessToken: 'a' })).toEqual({
+    expect(saveAntigravityCredentials({ profileId: 'p1', accessToken: 'a' })).toEqual({
       success: false,
       warning: 'memory store refused the update',
     })
@@ -166,7 +174,7 @@ describe('save', () => {
 
   test('bare mode does not write', () => {
     process.env.CLAUDIN_SIMPLE = '1'
-    expect(saveAntigravityCredentials({ accessToken: 'a' })).toEqual({
+    expect(saveAntigravityCredentials({ profileId: 'p1', accessToken: 'a' })).toEqual({
       success: false,
       warning: 'Bare mode: secure storage is disabled.',
     })
@@ -176,34 +184,34 @@ describe('save', () => {
 
 describe('clear', () => {
   test('removes only the Antigravity entry', () => {
-    useStore({ accessToken: 'a' }, { xai: { accessToken: 'x' } })
-    expect(clearAntigravityCredentials()).toEqual({ success: true })
+    useStore({ accessToken: 'a' }, { xai: { profileId: 'p-xai', accessToken: 'x' } })
+    expect(clearAntigravityCredentials('p1')).toEqual({ success: true })
     expect(stored()).toBeUndefined()
-    expect(store.data.xai).toEqual({ accessToken: 'x' })
+    expect(loginIn(store.data, 'xai')).toEqual({ profileId: 'p-xai', accessToken: 'x' })
   })
 
   test('a failed update says why', () => {
     useStore({ accessToken: 'a' })
     store.failUpdates = true
-    expect(clearAntigravityCredentials()).toEqual({ success: false, warning: 'memory store refused the update' })
-    expect(stored()).toEqual({ accessToken: 'a' })
+    expect(clearAntigravityCredentials('p1')).toEqual({ success: false, warning: 'memory store refused the update' })
+    expect(stored()).toEqual({ profileId: 'p1', accessToken: 'a' })
   })
 
   test('a failed update with no warning gets a generic one', () => {
     _setSecureStorageForTesting({
       name: 'silent-failure',
-      read: () => ({}),
+      read: () => storedLogins({ antigravity: { accessToken: 'a' } }),
       readAsync: async () => ({}),
       update: () => ({ success: false }),
       delete: () => true,
     })
-    expect(clearAntigravityCredentials()).toEqual({ success: false, warning: 'secure storage update failed' })
+    expect(clearAntigravityCredentials('p1')).toEqual({ success: false, warning: 'secure storage update failed' })
   })
 
   test('bare mode succeeds without touching storage', () => {
     useStore({ accessToken: 'a' })
     process.env.CLAUDIN_SIMPLE = '1'
-    expect(clearAntigravityCredentials()).toEqual({ success: true })
+    expect(clearAntigravityCredentials('p1')).toEqual({ success: true })
     expect(store.updates).toBe(0)
   })
 })
@@ -268,7 +276,7 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
     const d = deps(ok)
     expect(await refreshAntigravityAccessTokenIfNeeded({ force: true }, d.deps)).toEqual({
       refreshed: false,
-      credentials: { accessToken: 'a', expiresAt: 0 },
+      credentials: { profileId: 'p1', accessToken: 'a', expiresAt: 0 },
     })
     expect(d.calls).toEqual([])
   })
@@ -372,7 +380,7 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
       refreshAntigravityAccessTokenIfNeeded({}, { requestRefresh: async () => Promise.reject(new Error('x')) }),
     ).rejects.toThrow('x')
     store.failUpdates = false
-    saveAntigravityCredentials({ accessToken: 'a', refreshToken: 'r', expiresAt: 0 })
+    saveAntigravityCredentials({ profileId: 'p1', accessToken: 'a', refreshToken: 'r', expiresAt: 0 })
     const d = deps(ok)
     expect(await refreshAntigravityAccessTokenIfNeeded({}, d.deps)).toMatchObject({ refreshed: true })
   })
@@ -443,7 +451,7 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
   // token that comes back belongs to the login that was replaced, so it must
   // not be written over the new one, nor bring a cleared one back.
   describe('the login changes while the request is out', () => {
-    const NEW_LOGIN = { accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' }
+    const NEW_LOGIN = { profileId: 'p1', accessToken: 'new', refreshToken: 'r-new', email: 'b@example.com' }
 
     beforeEach(() => {
       useStore({ accessToken: 'old', refreshToken: 'r-old', email: 'a@example.com', project: 'p-a', expiresAt: 0 })
@@ -463,7 +471,7 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
 
     test('a sign-out is not undone', async () => {
       const d = deps(async () => {
-        clearAntigravityCredentials()
+        clearAntigravityCredentials('p1')
         return { access_token: 'old-fresh', expires_in: 3600 }
       })
       const result = await refreshAntigravityAccessTokenIfNeeded({ force: true }, d.deps)
@@ -481,7 +489,7 @@ describe('refreshAntigravityAccessTokenIfNeeded', () => {
       expect(stored()?.lastRefreshFailureAt).toBeUndefined()
       expect(result.credentials).toMatchObject(NEW_LOGIN)
       // Written straight to the store, so nothing resets the in-memory cooldown.
-      store.data[ANTIGRAVITY_STORAGE_KEY] = { ...NEW_LOGIN, expiresAt: 0 }
+      store.data = storedLogins({ antigravity: { ...NEW_LOGIN, expiresAt: 0 } })
       expect(await refreshAntigravityAccessTokenIfNeeded({}, deps(ok).deps)).toMatchObject({ refreshed: true })
     })
   })

@@ -26,6 +26,7 @@ import {
 } from 'src/providers/shims/gemini/antigravity/catalog.js'
 import {
   antigravityApiError,
+  codeAssistDeps,
   ensureAntigravityAccount,
   postCodeAssist,
   type CodeAssistDeps,
@@ -61,7 +62,8 @@ export async function performAntigravityRequest(
     params: ShimCreateParams
     signal?: AbortSignal
   },
-  deps?: CodeAssistDeps,
+  // Built once, so the whole request stays on one account.
+  deps: CodeAssistDeps = codeAssistDeps(),
 ): Promise<{ response: Response; requestKey: string }> {
   const { request, params } = options
   const account = await ensureAntigravityAccount(deps)

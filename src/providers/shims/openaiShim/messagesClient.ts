@@ -370,7 +370,9 @@ class OpenAIShimMessages {
     }
 
     if (request.transport === 'codex_responses' && !isGithubMode) {
-      const refreshResult = await refreshCodexAccessTokenIfNeeded().catch(
+      // Held across the refresh: a switch meanwhile must not mix two accounts.
+      const profile = tryGetActiveProvider() ?? undefined
+      const refreshResult = await refreshCodexAccessTokenIfNeeded({ profile }).catch(
         async error => {
           logForDebugging(
             `[codex] access token refresh failed before request: ${error instanceof Error ? error.message : String(error)}`,
@@ -378,12 +380,13 @@ class OpenAIShimMessages {
           )
           return {
             refreshed: false,
-            credentials: await readCodexCredentialsAsync(),
+            credentials: await readCodexCredentialsAsync(profile?.profileId),
           }
         },
       )
       const credentials = resolveRuntimeCodexCredentials({
         storedCredentials: refreshResult.credentials,
+        profile,
       })
       if (!credentials.apiKey) {
         const oauthHint = isBareMode() ? '' : ', choose Codex OAuth in /provider'

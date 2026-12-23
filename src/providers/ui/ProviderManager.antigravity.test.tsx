@@ -14,7 +14,7 @@
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
-import type { AntigravityCredentialBlob } from 'src/providers/oauth/antigravityCredentials.js'
+import type { AntigravityTokens } from 'src/providers/oauth/antigravityCredentials.js'
 import { AntigravityOAuthService } from 'src/providers/oauth/antigravityOAuth.js'
 import type { AntigravityOAuthClient } from 'src/providers/oauth/antigravityOAuthShared.js'
 import * as antigravityHttp from 'src/providers/shims/gemini/antigravity/antigravityHttp.js'
@@ -34,6 +34,7 @@ import {
   replaceInput,
   seedProfiles,
   selectRow,
+  signInAgain,
   storedProfiles,
   submitStep,
   useProviderManagerHarness,
@@ -45,13 +46,14 @@ import {
   ANTIGRAVITY_PROVIDER_MODEL,
   ANTIGRAVITY_PROVIDER_NAME,
 } from 'src/providers/ui/providerManagerConstants.js'
+import { loginIn, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const harness = useProviderManagerHarness()
 
 const has = (text: string) => (frame: string) => flatten(frame).includes(text)
 
 const AUTH_URL = 'https://accounts.google.test/o/oauth2/auth?state=s'
-const LOGIN: AntigravityCredentialBlob = {
+const LOGIN: AntigravityTokens = {
   accessToken: 'ya29.access',
   refreshToken: '1//refresh',
   expiresAt: 1_900_000_000_000,
@@ -68,7 +70,7 @@ const ENV_CLIENT: AntigravityOAuthClient = { clientId: 'env-id.apps.googleuserco
 const PROFILE_CLIENT: AntigravityOAuthClient = { clientId: 'profile-id.apps.googleusercontent.com', clientSecret: 'profile-secret' }
 const savedClientEnv = CLIENT_KEYS.map(key => [key, process.env[key]] as const)
 
-let login: AntigravityCredentialBlob = LOGIN
+let login: AntigravityTokens = LOGIN
 let defaultModel: string | undefined
 let beforeAccount: () => void = () => {}
 let clients: AntigravityOAuthClient[] = []
@@ -152,7 +154,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
         message: 'Google Antigravity configured as dev@example.test. Claudin switched to it for this session.',
       })
       expect(globalActiveId()).toBe(saved[0]!.id)
-      expect(harness.storage.data?.antigravity).toMatchObject({
+      expect(loginIn(harness.storage.data, 'antigravity')).toMatchObject({
         accessToken: LOGIN.accessToken,
         refreshToken: LOGIN.refreshToken,
         email: LOGIN.email,
@@ -180,7 +182,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       await waitForCondition(() => m.onDone.mock.calls.length > 0, { label: 'onDone' })
       expect(storedProfiles()[0]?.model).toBe('gemini-3.8-flash')
       // The list's default is the profile's, not part of the stored login.
-      expect(harness.storage.data?.antigravity).not.toHaveProperty('defaultModel')
+      expect(loginIn(harness.storage.data, 'antigravity')).not.toHaveProperty('defaultModel')
     } finally {
       await m.dispose()
     }
@@ -203,7 +205,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       expect(clients).toEqual([ENV_CLIENT])
       expect(created.extras).toEqual({ oauthClientId: ENV_CLIENT.clientId, oauthClientSecret: ENV_CLIENT.clientSecret })
       expect(globalActiveId()).toBe('keep')
-      expect(harness.storage.data?.antigravity?.profileId).toBe(created.id)
+      expect(loginIn(harness.storage.data, 'antigravity')?.profileId).toBe(created.id)
       expect(m.onDone).not.toHaveBeenCalled()
     } finally {
       await m.dispose()
@@ -228,19 +230,20 @@ describe('ProviderManager Google Antigravity sign-in', () => {
     seedProfiles([keep, antigravity('ag-old', { name: 'Old Antigravity', model: 'gemini-old' })], {
       activeId: 'keep',
     })
-    harness.storage.data = { antigravity: { accessToken: 'old-token', profileId: 'ag-old' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'old-token', profileId: 'ag-old' } })
     const m = await mountProviderManager({ mode: 'first-run' })
     try {
       await waitForText(m, 'Set up provider')
       await selectRow(m, 'Google')
       await waitForText(m, 'Google — choose authentication', SIGN_IN)
-      await selectRow(m, SIGN_IN, 'j', () => m.onDone.mock.calls.length > 0)
+      await selectRow(m, SIGN_IN)
+      await signInAgain(m, 'Old Antigravity', () => m.onDone.mock.calls.length > 0)
       await waitForCondition(() => m.onDone.mock.calls.length > 0, { label: 'onDone' })
       expect(m.onDone.mock.calls[0]?.[0]).toMatchObject({ action: 'saved', activeProfileId: 'ag-old' })
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'ag-old'])
-      expect(storedProfiles()[1]).toMatchObject({ name: ANTIGRAVITY_PROVIDER_NAME, model: ANTIGRAVITY_PROVIDER_MODEL })
+      expect(storedProfiles()[1]).toMatchObject({ name: 'Old Antigravity', model: ANTIGRAVITY_PROVIDER_MODEL })
       expect(globalActiveId()).toBe('ag-old')
-      expect(harness.storage.data?.antigravity).toMatchObject({ accessToken: LOGIN.accessToken, profileId: 'ag-old' })
+      expect(loginIn(harness.storage.data, 'antigravity')).toMatchObject({ accessToken: LOGIN.accessToken, profileId: 'ag-old' })
     } finally {
       await m.dispose()
     }
@@ -248,16 +251,17 @@ describe('ProviderManager Google Antigravity sign-in', () => {
 
   test('manage-mode re-login updates the existing profile and leaves the active one alone', async () => {
     seedProfiles([keep, antigravity('ag-old', { name: 'Old Antigravity' })], { activeId: 'keep' })
-    harness.storage.data = { antigravity: { accessToken: 'old-token', profileId: 'ag-old' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'old-token', profileId: 'ag-old' } })
     const m = await mountProviderManager()
     try {
       await openAntigravityFromMenu(m)
       await selectRow(m, SIGN_IN)
-      await waitForText(m, 'Google Antigravity configured as dev@example.test: Google Antigravity')
+      await signInAgain(m, 'Old Antigravity')
+      await waitForText(m, 'Google Antigravity configured as dev@example.test: Old Antigravity')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'ag-old'])
-      expect(storedProfiles()[1]?.name).toBe(ANTIGRAVITY_PROVIDER_NAME)
+      expect(storedProfiles()[1]?.name).toBe('Old Antigravity')
       expect(globalActiveId()).toBe('keep')
-      expect(harness.storage.data?.antigravity?.profileId).toBe('ag-old')
+      expect(loginIn(harness.storage.data, 'antigravity')?.profileId).toBe('ag-old')
     } finally {
       await m.dispose()
     }
@@ -270,11 +274,12 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       customHeaders: { 'x-team': 'core' },
     }
     seedProfiles([keep, antigravity('ag-old', { extras })], { activeId: 'keep' })
-    harness.storage.data = { antigravity: { accessToken: 'old-token', profileId: 'ag-old' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'old-token', profileId: 'ag-old' } })
     const m = await mountProviderManager()
     try {
       await openAntigravityFromMenu(m)
       await selectRow(m, SIGN_IN)
+      await signInAgain(m, ANTIGRAVITY_PROVIDER_NAME)
       await waitForText(m, 'Google Antigravity configured as dev@example.test: Google Antigravity')
       expect(clients).toEqual([PROFILE_CLIENT])
       expect(storedProfiles()[1]).toMatchObject({ id: 'ag-old', extras })
@@ -304,7 +309,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       expect(clients).toEqual([typed])
       const created = storedProfiles().find(p => p.baseUrl === ANTIGRAVITY_BASE_URL)!
       expect(created.extras).toEqual({ oauthClientId: typed.clientId, oauthClientSecret: typed.clientSecret })
-      expect(harness.storage.data?.antigravity?.profileId).toBe(created.id)
+      expect(loginIn(harness.storage.data, 'antigravity')?.profileId).toBe(created.id)
     } finally {
       await m.dispose()
     }
@@ -352,7 +357,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
 
   test('a stored login naming a non-Antigravity profile adds a new profile instead', async () => {
     seedProfiles([keep], { activeId: 'keep' })
-    harness.storage.data = { antigravity: { accessToken: 'old-token', profileId: 'keep' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'old-token', profileId: 'keep' } })
     const m = await mountProviderManager()
     try {
       await openAntigravityFromMenu(m)
@@ -362,41 +367,33 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       expect(storedProfiles()[0]).toMatchObject({ id: 'keep', name: 'Keeper' })
       const created = storedProfiles()[1]!
       expect(created.baseUrl).toBe(ANTIGRAVITY_BASE_URL)
-      expect(harness.storage.data?.antigravity?.profileId).toBe(created.id)
+      expect(harness.storage.data?.accounts?.[created.id]).toMatchObject({
+        kind: 'antigravity',
+        credentials: { accessToken: LOGIN.accessToken },
+      })
     } finally {
       await m.dispose()
     }
   })
 
-  test('a store that refuses the final save keeps the profile but not the profile id', async () => {
-    // The hook's save succeeds; the store breaks as the profile is written,
-    // so ProviderManager's save with the profile id is the one refused.
-    const addProfile = providerProfiles.addProviderProfile
-    const addSpy = spyOn(providerProfiles, 'addProviderProfile').mockImplementation((...args) => {
-      harness.storage.failUpdates = 'vault offline'
-      return addProfile(...args)
-    })
+  test('a store that refuses the login says why and leaves no profile without a login', async () => {
+    harness.storage.failUpdates = 'vault offline'
     const m = await mountProviderManager()
     try {
       await openAntigravityFromMenu(m)
       await selectRow(m, SIGN_IN)
-      await waitForCondition(() => storedProfiles().length > 0, { label: 'profile saved' })
-      const menu = await waitForText(m, 'Provider manager', 'Add provider')
-      // The warning becomes errorMessage, which the menu never shows.
-      expect(menu).not.toContain('vault offline')
+      const menu = await waitForText(m, 'Provider manager', 'vault offline')
       expect(menu).not.toContain('Google Antigravity configured')
-      expect(storedProfiles()[0]?.baseUrl).toBe(ANTIGRAVITY_BASE_URL)
-      expect(harness.storage.data?.antigravity?.accessToken).toBe(LOGIN.accessToken)
-      expect(harness.storage.data?.antigravity?.profileId).toBeUndefined()
+      expect(storedProfiles()).toEqual([])
+      expect(loginIn(harness.storage.data, 'antigravity')).toBeUndefined()
     } finally {
-      addSpy.mockRestore()
       await m.dispose()
     }
   })
 
   // The two guards below cannot be reached with real profiles (the profile was
   // just found or written), so the store functions are spied to refuse.
-  test('a profile that cannot be saved returns to the menu and stores no profile id', async () => {
+  test('a profile that cannot be saved returns to the menu and stores no login', async () => {
     const addSpy = spyOn(providerProfiles, 'addProviderProfile').mockReturnValue(null)
     const m = await mountProviderManager()
     try {
@@ -407,9 +404,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       expect(menu).not.toContain('Google Antigravity configured')
       expect(storedProfiles()).toEqual([])
       expect(addSpy.mock.calls[0]?.[1]).toEqual({ makeActive: false })
-      // The hook's own save already ran; ProviderManager's, with the id, did not.
-      expect(harness.storage.data?.antigravity?.accessToken).toBe(LOGIN.accessToken)
-      expect(harness.storage.data?.antigravity?.profileId).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'antigravity')).toBeUndefined()
     } finally {
       addSpy.mockRestore()
       await m.dispose()
@@ -418,7 +413,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
 
   test('a first-run re-login that cannot be activated lands on the manage menu and stores no new login', async () => {
     seedProfiles([keep, antigravity('ag-old')], { activeId: 'keep' })
-    harness.storage.data = { antigravity: { accessToken: 'old-token', profileId: 'ag-old' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'old-token', profileId: 'ag-old' } })
     const activateSpy = spyOn(providerProfiles, 'setActiveProviderProfile').mockReturnValue(null)
     const m = await mountProviderManager({ mode: 'first-run' })
     try {
@@ -426,6 +421,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       await selectRow(m, 'Google')
       await waitForText(m, 'Google — choose authentication', SIGN_IN)
       await selectRow(m, SIGN_IN)
+      await signInAgain(m, ANTIGRAVITY_PROVIDER_NAME)
       await waitForCondition(() => activateSpy.mock.calls.length > 0, { label: 'setActiveProviderProfile' })
       // Pinned as written: returnToMenu sends first-run to the manage menu.
       const menu = await waitForText(m, 'Provider manager', 'Add provider')
@@ -435,13 +431,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
       expect(globalActiveId()).toBe('keep')
       // The profile was updated before the activation failed.
       expect(storedProfiles()[1]).toMatchObject({ id: 'ag-old', name: ANTIGRAVITY_PROVIDER_NAME })
-      // ProviderManager's save never ran; the hook's own saves did, so the
-      // new tokens sit under the old profile id.
-      expect(harness.storage.data?.antigravity).toMatchObject({
-        accessToken: LOGIN.accessToken,
-        project: ACCOUNT.project,
-        profileId: 'ag-old',
-      })
+      expect(loginIn(harness.storage.data, 'antigravity')).toEqual({ accessToken: 'old-token', profileId: 'ag-old' })
     } finally {
       activateSpy.mockRestore()
       await m.dispose()
@@ -468,7 +458,7 @@ describe('ProviderManager Google Antigravity sign-in', () => {
   test('Esc while waiting returns to the Google choices', async () => {
     startSpy.mockImplementation(async openUrl => {
       await openUrl(AUTH_URL)
-      return new Promise<AntigravityCredentialBlob>(() => {})
+      return new Promise<AntigravityTokens>(() => {})
     })
     const m = await mountProviderManager()
     try {
@@ -495,18 +485,15 @@ async function deleteByName(m: MountedProviderManager, name: string): Promise<st
 describe('ProviderManager delete of the Antigravity profile', () => {
   test('the profile the stored login names takes the login with it', async () => {
     seedProfiles([keep, antigravity('ag')], { activeId: 'keep' })
-    harness.storage.data = {
-      antigravity: { accessToken: 'a', refreshToken: 'r', profileId: 'ag' },
-      xai: { accessToken: 'x', profileId: 'xai' },
-    }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'a', refreshToken: 'r', profileId: 'ag' }, xai: { accessToken: 'x', profileId: 'xai' } })
     const m = await mountProviderManager()
     try {
       const menu = await deleteByName(m, ANTIGRAVITY_PROVIDER_NAME)
       expect(menu).toContain('Provider deleted')
       expect(menu).not.toContain('Warning')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data?.antigravity).toBeUndefined()
-      expect(harness.storage.data?.xai).toEqual({ accessToken: 'x', profileId: 'xai' })
+      expect(loginIn(harness.storage.data, 'antigravity')).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'xai')).toEqual({ accessToken: 'x', profileId: 'xai' })
     } finally {
       await m.dispose()
     }
@@ -514,19 +501,19 @@ describe('ProviderManager delete of the Antigravity profile', () => {
 
   test('a profile the stored login does not name keeps the login', async () => {
     seedProfiles([keep, antigravity('ag')], { activeId: 'keep' })
-    harness.storage.data = { antigravity: { accessToken: 'a', profileId: 'someone-else' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'a', profileId: 'someone-else' } })
     const m = await mountProviderManager()
     try {
       await deleteByName(m, ANTIGRAVITY_PROVIDER_NAME)
       expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data?.antigravity).toEqual({ accessToken: 'a', profileId: 'someone-else' })
+      expect(loginIn(harness.storage.data, 'antigravity')).toEqual({ accessToken: 'a', profileId: 'someone-else' })
     } finally {
       await m.dispose()
     }
   })
 
-  test('a plain Gemini profile the login names keeps the login', async () => {
-    // Same provider tag; only the base URL tells it from Antigravity.
+  test("a login left under a profile that is not Antigravity's goes with it too", async () => {
+    // Nothing else can use it: the store is per profile, and this one is gone.
     const gemini = profile('doomed', {
       name: 'Doomed',
       provider: 'gemini',
@@ -534,11 +521,11 @@ describe('ProviderManager delete of the Antigravity profile', () => {
       model: 'gemini-3.8-flash',
     })
     seedProfiles([keep, gemini], { activeId: 'keep' })
-    harness.storage.data = { antigravity: { accessToken: 'a', profileId: 'doomed' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'a', profileId: 'doomed' } })
     const m = await mountProviderManager()
     try {
       await deleteByName(m, 'Doomed')
-      expect(harness.storage.data?.antigravity).toEqual({ accessToken: 'a', profileId: 'doomed' })
+      expect(loginIn(harness.storage.data, 'antigravity')).toBeUndefined()
     } finally {
       await m.dispose()
     }
@@ -546,7 +533,7 @@ describe('ProviderManager delete of the Antigravity profile', () => {
 
   test('a store that refuses the clear turns it into a warning', async () => {
     seedProfiles([keep, antigravity('ag')], { activeId: 'keep' })
-    harness.storage.data = { antigravity: { accessToken: 'a', profileId: 'ag' } }
+    harness.storage.data = storedLogins({ antigravity: { accessToken: 'a', profileId: 'ag' } })
     const m = await mountProviderManager()
     try {
       await waitForText(m, 'Provider manager', 'Delete provider')
@@ -554,7 +541,7 @@ describe('ProviderManager delete of the Antigravity profile', () => {
       const menu = await deleteByName(m, ANTIGRAVITY_PROVIDER_NAME)
       expect(menu).toContain('secure storage update failed')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data?.antigravity).toEqual({ accessToken: 'a', profileId: 'ag' })
+      expect(loginIn(harness.storage.data, 'antigravity')).toEqual({ accessToken: 'a', profileId: 'ag' })
     } finally {
       await m.dispose()
     }

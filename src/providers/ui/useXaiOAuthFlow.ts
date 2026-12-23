@@ -21,9 +21,7 @@ export type XaiOAuthFlowStatus =
       message: string
     }
 
-type PersistXaiOAuthCredentials = (options?: {
-  profileId?: string
-}) => void
+type PersistXaiOAuthCredentials = (login: { profileId: string }) => void
 
 type XaiOAuthServiceLike = Pick<
   XaiOAuthService,
@@ -57,6 +55,12 @@ export function useXaiOAuthFlow(options: {
     state: 'starting',
   })
 
+  // ProviderManager passes an inline callback, a new one on each of its renders.
+  // Read through a ref so a re-render does not restart the sign-in, which would
+  // end in a second account.
+  const onAuthenticatedRef = React.useRef(onAuthenticated)
+  onAuthenticatedRef.current = onAuthenticated
+
   React.useEffect(() => {
     if (isBareModeFn()) {
       setStatus({
@@ -83,13 +87,13 @@ export function useXaiOAuthFlow(options: {
       .then(async tokens => {
         if (cancelled) return
 
-        const persistCredentials: PersistXaiOAuthCredentials = options => {
+        const persistCredentials: PersistXaiOAuthCredentials = ({ profileId }) => {
           const saved = saveCredentials({
             accessToken: tokens.accessToken,
             refreshToken: tokens.refreshToken,
             idToken: tokens.idToken,
             expiresAt: tokens.expiresAt,
-            profileId: options?.profileId,
+            profileId,
           })
           if (!saved.success) {
             throw new Error(
@@ -99,7 +103,7 @@ export function useXaiOAuthFlow(options: {
           }
         }
 
-        await onAuthenticated(tokens, persistCredentials)
+        await onAuthenticatedRef.current(tokens, persistCredentials)
       })
       .catch(error => {
         if (cancelled) return
@@ -113,7 +117,7 @@ export function useXaiOAuthFlow(options: {
       cancelled = true
       oauthService.cleanup()
     }
-  }, [createOAuthService, isBareModeFn, onAuthenticated, saveCredentials])
+  }, [createOAuthService, isBareModeFn, saveCredentials])
 
   return status
 }

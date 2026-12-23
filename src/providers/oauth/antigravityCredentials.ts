@@ -1,9 +1,9 @@
 /**
- * The Antigravity login in secure storage (`antigravity`): the Google tokens,
+ * The Antigravity login of a profile (accountStore.ts): the Google tokens,
  * the account's e-mail, and the Code Assist project and tier `loadCodeAssist`
  * named. Refresh mirrors xaiCredentials.ts — refreshed a minute before
- * expiry, one refresh in flight, a minute's cooldown after a failure that
- * `{ force: true }` (a 401) skips — over the agy HTTP client with Go's
+ * expiry, one refresh in flight per account, a minute's cooldown after a failure
+ * that `{ force: true }` (a 401) skips — over the agy HTTP client with Go's
  * oauth2 request shape.
  *
  * A sign-in replaces the login whole (`replaceAntigravityLogin`); a refresh
@@ -15,7 +15,13 @@
  * A refresh uses the OAuth client the login's profile keeps, the env pair
  * only as the fallback (antigravityOAuthShared.ts).
  */
-import { getSecureStorage } from 'src/platform/secureStorage/index.js'
+import type { AccountCredentials } from 'src/platform/secureStorage/index.js'
+import {
+  readAccount,
+  readAccountAsync,
+  removeAccount,
+  writeAccount,
+} from 'src/providers/oauth/accountStore.js'
 import {
   ANTIGRAVITY_OAUTH_TOKEN_URL,
   ANTIGRAVITY_OAUTH_USER_AGENT,
@@ -32,23 +38,16 @@ import { isBareMode } from 'src/shared/envUtils.js'
 import { ClaudeError, isENOENT } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
 
-export const ANTIGRAVITY_STORAGE_KEY = 'antigravity' as const
 const REFRESH_SKEW_MS = 60_000
 const REFRESH_RETRY_COOLDOWN_MS = 60_000
 const DEFAULT_EXPIRES_IN_SEC = 3600
 
-export type AntigravityCredentialBlob = {
-  accessToken: string
-  refreshToken?: string
-  expiresAt?: number
-  email?: string
-  project?: string
-  tierId?: string
-  tierName?: string
+/** A login as Google answers it, before it has a profile. */
+export type AntigravityTokens = AccountCredentials['antigravity']
+
+export type AntigravityCredentialBlob = AntigravityTokens & {
   /** The /provider profile this login belongs to. */
-  profileId?: string
-  lastRefreshAt?: number
-  lastRefreshFailureAt?: number
+  profileId: string
 }
 
 export type AntigravityRefreshResult = { refreshed: boolean; credentials?: AntigravityCredentialBlob }
@@ -63,17 +62,14 @@ export class AntigravityTokenRefreshError extends ClaudeError {
   }
 }
 
-let inFlightRefresh: Promise<AntigravityRefreshResult> | null = null
-let inMemoryLastRefreshFailureAt: number | null = null
+// By profile id: two accounts refresh, and fail, on their own.
+const inFlightRefreshes = new Map<string, Promise<AntigravityRefreshResult>>()
+const inMemoryLastRefreshFailureAt = new Map<string, number>()
 let loginEpoch = 0
 
-/** Moves each time this process replaces or clears the login. */
+/** Moves each time this process replaces or clears a login. */
 export function getAntigravityLoginEpoch(): number {
   return loginEpoch
-}
-
-function storage() {
-  return getSecureStorage({ allowPlainTextFallback: true })
 }
 
 function finite(value: unknown): number | undefined {
@@ -84,9 +80,10 @@ function normalize(value: unknown): AntigravityCredentialBlob | undefined {
   if (!value || typeof value !== 'object') return undefined
   const record = value as Record<string, unknown>
   const accessToken = asTrimmedString(record.accessToken)
-  if (!accessToken) return undefined
-  const blob: AntigravityCredentialBlob = { accessToken }
-  for (const key of ['refreshToken', 'email', 'project', 'tierId', 'tierName', 'profileId'] as const) {
+  const profileId = asTrimmedString(record.profileId)
+  if (!accessToken || !profileId) return undefined
+  const blob: AntigravityCredentialBlob = { accessToken, profileId }
+  for (const key of ['refreshToken', 'email', 'project', 'tierId', 'tierName'] as const) {
     const text = asTrimmedString(record[key])
     if (text) blob[key] = text
   }
@@ -97,20 +94,23 @@ function normalize(value: unknown): AntigravityCredentialBlob | undefined {
   return blob
 }
 
-export function readAntigravityCredentials(): AntigravityCredentialBlob | undefined {
+/** The profile's Antigravity login; the active profile's when none is named. */
+export function readAntigravityCredentials(profileId?: string): AntigravityCredentialBlob | undefined {
   if (isBareMode()) return undefined
   try {
-    return normalize(storage().read()?.[ANTIGRAVITY_STORAGE_KEY])
+    return normalize(readAccount('antigravity', profileId))
   } catch (e) {
     if (!isENOENT(e)) logError(e)
     return undefined
   }
 }
 
-export async function readAntigravityCredentialsAsync(): Promise<AntigravityCredentialBlob | undefined> {
+export async function readAntigravityCredentialsAsync(
+  profileId?: string,
+): Promise<AntigravityCredentialBlob | undefined> {
   if (isBareMode()) return undefined
   try {
-    return normalize((await storage().readAsync())?.[ANTIGRAVITY_STORAGE_KEY])
+    return normalize(await readAccountAsync('antigravity', profileId))
   } catch (e) {
     if (!isENOENT(e)) logError(e)
     return undefined
@@ -127,27 +127,22 @@ export function saveAntigravityCredentials(
   if (isBareMode()) return { success: false, warning: 'Bare mode: secure storage is disabled.' }
   const normalized = normalize(credentials)
   if (!normalized) return { success: false, warning: 'Antigravity credentials are incomplete.' }
-  const store = storage()
-  const previous = store.read() || {}
-  const stored = normalize(previous[ANTIGRAVITY_STORAGE_KEY])
-  const next = {
-    ...previous,
-    [ANTIGRAVITY_STORAGE_KEY]: {
-      ...stored,
-      ...normalized,
-      lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
-      lastRefreshFailureAt: normalized.lastRefreshFailureAt,
-    },
-  }
-  const result = store.update(next)
-  if (result.success) inMemoryLastRefreshFailureAt = normalized.lastRefreshFailureAt ?? null
+  const stored = readAntigravityCredentials(normalized.profileId)
+  const result = writeAccount('antigravity', {
+    // A profile with no login yet reads the only other one there is.
+    ...(stored?.profileId === normalized.profileId && stored),
+    ...normalized,
+    lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
+    lastRefreshFailureAt: normalized.lastRefreshFailureAt,
+  })
+  // The stored blob carries the failure time from here on.
+  if (result.success) inMemoryLastRefreshFailureAt.delete(normalized.profileId)
   return result
 }
 
 /**
- * A new sign-in: the stored login is replaced, not merged, so nothing of the
- * previous account survives next to the new tokens. Only the profile it
- * belongs to carries over, so a re-login updates that profile.
+ * A new sign-in: the profile's stored login is replaced, not merged, so nothing
+ * of the previous account survives next to the new tokens.
  */
 export function replaceAntigravityLogin(
   credentials: AntigravityCredentialBlob,
@@ -155,37 +150,27 @@ export function replaceAntigravityLogin(
   if (isBareMode()) return { success: false, warning: 'Bare mode: secure storage is disabled.' }
   const normalized = normalize(credentials)
   if (!normalized) return { success: false, warning: 'Antigravity credentials are incomplete.' }
-  const store = storage()
-  const previous = store.read() || {}
-  const profileId = normalized.profileId ?? normalize(previous[ANTIGRAVITY_STORAGE_KEY])?.profileId
-  const result = store.update({
-    ...previous,
-    [ANTIGRAVITY_STORAGE_KEY]: {
-      ...normalized,
-      ...(profileId && { profileId }),
-      lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
-      lastRefreshFailureAt: undefined,
-    },
+  const result = writeAccount('antigravity', {
+    ...normalized,
+    lastRefreshAt: normalized.lastRefreshAt ?? Date.now(),
+    lastRefreshFailureAt: undefined,
   })
   if (result.success) {
-    inMemoryLastRefreshFailureAt = null
+    inMemoryLastRefreshFailureAt.delete(normalized.profileId)
     loginEpoch++
   }
   return result
 }
 
-export function clearAntigravityCredentials(): { success: boolean; warning?: string } {
+export function clearAntigravityCredentials(profileId: string): { success: boolean; warning?: string } {
   if (isBareMode()) return { success: true }
-  const store = storage()
-  const next = { ...(store.read() || {}) }
-  delete next[ANTIGRAVITY_STORAGE_KEY]
-  const result = store.update(next)
+  const result = removeAccount('antigravity', profileId)
   if (!result.success) {
     const cause = result.warning ?? 'secure storage update failed'
     logError(`clearAntigravityCredentials: failed to remove the Antigravity entry (${cause})`)
     return { success: false, warning: cause }
   }
-  inMemoryLastRefreshFailureAt = null
+  inMemoryLastRefreshFailureAt.delete(profileId)
   loginEpoch++
   return result
 }
@@ -195,20 +180,20 @@ function needsRefresh(blob: AntigravityCredentialBlob, now: number): boolean {
 }
 
 function inCooldown(blob: AntigravityCredentialBlob, now: number): boolean {
-  const last = Math.max(blob.lastRefreshFailureAt ?? 0, inMemoryLastRefreshFailureAt ?? 0)
+  const last = Math.max(blob.lastRefreshFailureAt ?? 0, inMemoryLastRefreshFailureAt.get(blob.profileId) ?? 0)
   return last > 0 && now - last < REFRESH_RETRY_COOLDOWN_MS
 }
 
 function isStoredLogin(blob: AntigravityCredentialBlob): boolean {
-  return readAntigravityCredentials()?.refreshToken === blob.refreshToken
+  return readAntigravityCredentials(blob.profileId)?.refreshToken === blob.refreshToken
 }
 
 /** The token response as a blob; the refresh token and account fields carry over from `previous`. */
 export function credentialsFromTokenResponse(
   payload: GoogleTokenResponse,
-  previous: Partial<AntigravityCredentialBlob> = {},
+  previous: Partial<AntigravityTokens> = {},
   now = Date.now(),
-): AntigravityCredentialBlob {
+): AntigravityTokens {
   const accessToken = asTrimmedString(payload.access_token)
   if (!accessToken) throw new Error('Antigravity sign-in returned no access token.')
   const expiresIn = finite(payload.expires_in)
@@ -252,23 +237,26 @@ export type AntigravityRefreshDeps = {
  * `{ force: true }` (after a 401) whatever the clock says.
  */
 export async function refreshAntigravityAccessTokenIfNeeded(
-  options: { force?: boolean } = {},
+  options: { force?: boolean; profileId?: string } = {},
   deps: AntigravityRefreshDeps = { requestRefresh },
 ): Promise<AntigravityRefreshResult> {
   if (isBareMode()) return { refreshed: false }
-  const current = await readAntigravityCredentialsAsync()
+  const current = await readAntigravityCredentialsAsync(options.profileId)
   if (!current) return { refreshed: false }
   const now = Date.now()
   if (!current.refreshToken) return { refreshed: false, credentials: current }
   if (!options.force && (!needsRefresh(current, now) || inCooldown(current, now))) {
     return { refreshed: false, credentials: current }
   }
-  if (inFlightRefresh) return inFlightRefresh
+  const { profileId } = current
+  const inFlight = inFlightRefreshes.get(profileId)
+  if (inFlight) return inFlight
 
-  inFlightRefresh = (async () => {
+  const refresh = (async () => {
     try {
-      const next = credentialsFromTokenResponse(await deps.requestRefresh(current.refreshToken!, current.profileId), current)
-      if (!isStoredLogin(current)) return { refreshed: false, credentials: readAntigravityCredentials() }
+      const answer = await deps.requestRefresh(current.refreshToken!, profileId)
+      const next = { ...credentialsFromTokenResponse(answer, current), profileId }
+      if (!isStoredLogin(current)) return { refreshed: false, credentials: readAntigravityCredentials(profileId) }
       const saved = saveAntigravityCredentials(next)
       if (!saved.success) {
         logForDebugging(
@@ -280,21 +268,22 @@ export async function refreshAntigravityAccessTokenIfNeeded(
     } catch (error) {
       if (!isStoredLogin(current)) {
         logForDebugging(`[antigravity] a replaced login's refresh failed: ${error instanceof Error ? error.message : String(error)}`)
-        return { refreshed: false, credentials: readAntigravityCredentials() }
+        return { refreshed: false, credentials: readAntigravityCredentials(profileId) }
       }
       const failedAt = Date.now()
       if (!saveAntigravityCredentials({ ...current, lastRefreshFailureAt: failedAt }).success) {
-        inMemoryLastRefreshFailureAt = failedAt
+        inMemoryLastRefreshFailureAt.set(profileId, failedAt)
       }
       throw error
     } finally {
-      inFlightRefresh = null
+      inFlightRefreshes.delete(profileId)
     }
   })()
-  return inFlightRefresh
+  inFlightRefreshes.set(profileId, refresh)
+  return refresh
 }
 
 export function _resetAntigravityRefreshStateForTesting(): void {
-  inFlightRefresh = null
-  inMemoryLastRefreshFailureAt = null
+  inFlightRefreshes.clear()
+  inMemoryLastRefreshFailureAt.clear()
 }

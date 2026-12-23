@@ -62,12 +62,12 @@ type OAuthWebProvider = {
   id: string
   /** Does the active profile's base URL belong to this provider? */
   matches(baseUrl: string | undefined): boolean
-  /** Proactive token refresh; `{ force: true }` bypasses the clock on a 401. */
-  refresh(opts?: { force?: boolean }): Promise<{
+  /** Proactive refresh of the profile's token; `{ force: true }` bypasses the clock on a 401. */
+  refresh(opts?: { force?: boolean; profileId?: string }): Promise<{
     credentials?: { accessToken?: string } | null
   }>
-  /** Read the stored blob without refreshing (fallback when a refresh throws). */
-  readCredentials(): Promise<{ accessToken?: string } | null | undefined>
+  /** Read the profile's stored blob without refreshing (fallback when a refresh throws). */
+  readCredentials(profileId?: string): Promise<{ accessToken?: string } | null | undefined>
   userAgent(): string
   deviceHeaders?(): Promise<Record<string, string>>
   /** Claudin's own headers this provider's official client does not send. */
@@ -135,12 +135,12 @@ export async function resolveOAuthProviderAuth(
 
   let accessToken: string | undefined
   if (!profile?.apiKey) {
-    const result = await provider.refresh().catch(async error => {
+    const result = await provider.refresh({ profileId: profile?.profileId }).catch(async error => {
       logForDebugging(
         `[${provider.id}] access token refresh failed before request: ${error instanceof Error ? error.message : String(error)}`,
         { level: 'warn' },
       )
-      return { credentials: await provider.readCredentials() }
+      return { credentials: await provider.readCredentials(profile?.profileId) }
     })
     accessToken = result.credentials?.accessToken ?? undefined
   }
@@ -210,11 +210,11 @@ export function withOAuthWebAuth(
  *   token, so the caller should stop and surface a reauth prompt instead.
  */
 export async function forceRefreshOAuthWebTokenOn401(
-  profile: Pick<ResolvedProvider, 'baseUrl' | 'apiKey'> | null | undefined,
+  profile: Pick<ResolvedProvider, 'baseUrl' | 'apiKey' | 'profileId'> | null | undefined,
 ): Promise<'no-match' | 'refreshed' | 'failed'> {
   const provider = findOAuthWebProvider(profile?.baseUrl)
   if (!provider || profile?.apiKey) return 'no-match'
-  const refreshed = await provider.refresh({ force: true }).then(
+  const refreshed = await provider.refresh({ force: true, profileId: profile?.profileId }).then(
     () => true,
     error => {
       logForDebugging(

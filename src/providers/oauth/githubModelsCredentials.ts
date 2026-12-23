@@ -1,26 +1,24 @@
-import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js'
+import { tryGetActiveProvider, type ResolvedProvider } from 'src/providers/presets/activeProvider.js'
 import { isBareMode } from 'src/shared/envUtils.js'
-import { getSecureStorage } from 'src/platform/secureStorage/index.js'
+import type { AccountCredentials } from 'src/platform/secureStorage/index.js'
+import {
+  readAccount,
+  removeAccount,
+  writeAccount,
+} from 'src/providers/oauth/accountStore.js'
 import { exchangeForCopilotToken } from 'src/platform/github/deviceFlow.js'
 import { getProviderProfiles, updateProviderProfile } from 'src/providers/presets/providerProfiles.js'
 
-function isGithubCopilotProfileActive(): boolean {
-  return tryGetActiveProvider()?.transport === 'github_copilot'
-}
-
-/** JSON key in the shared Claudin secure storage blob. */
-export const GITHUB_MODELS_STORAGE_KEY = 'githubModels' as const
 export const GITHUB_MODELS_HYDRATED_ENV_MARKER =
   'CLAUDE_CODE_GITHUB_TOKEN_HYDRATED' as const
 
-// Single-flight dedup: concurrent callers share the same in-flight refresh
-let inFlightGithubRefresh: Promise<boolean> | null = null
+// Single-flight dedup by profile id: concurrent callers share the same
+// in-flight refresh, and two accounts refresh on their own.
+const inFlightGithubRefreshes = new Map<string, Promise<boolean>>()
 
-export type GithubModelsCredentialBlob = {
-  accessToken: string
-  oauthAccessToken?: string
-  /** GitHub Enterprise domain the OAuth token belongs to; unset = github.com. */
-  enterpriseDomain?: string
+export type GithubModelsCredentialBlob = AccountCredentials['githubModels'] & {
+  /** The /provider profile this sign-in belongs to. */
+  profileId: string
 }
 
 type GithubTokenStatus = 'valid' | 'expired' | 'invalid_format'
@@ -54,30 +52,29 @@ function checkGithubTokenStatus(token: string): GithubTokenStatus {
   return 'invalid_format'
 }
 
-export function readGithubModelsToken(): string | undefined {
+/** The profile's Copilot sign-in; the active profile's when none is named. */
+export function readGithubModelsCredentials(
+  profileId?: string,
+): GithubModelsCredentialBlob | undefined {
   if (isBareMode()) return undefined
   try {
-    const data = getSecureStorage().read() as
-      | ({ githubModels?: GithubModelsCredentialBlob } & Record<string, unknown>)
-      | null
-    const t = data?.githubModels?.accessToken?.trim()
-    return t || undefined
+    const record = readAccount('githubModels', profileId)
+    if (!record) return undefined
+    const text = (value: unknown): string | undefined =>
+      typeof value === 'string' && value.trim() ? value.trim() : undefined
+    return {
+      profileId: record.profileId,
+      accessToken: text(record.accessToken) ?? '',
+      oauthAccessToken: text(record.oauthAccessToken),
+      enterpriseDomain: text(record.enterpriseDomain),
+    }
   } catch {
     return undefined
   }
 }
 
-export async function readGithubModelsTokenAsync(): Promise<string | undefined> {
-  if (isBareMode()) return undefined
-  try {
-    const data = (await getSecureStorage().readAsync()) as
-      | ({ githubModels?: GithubModelsCredentialBlob } & Record<string, unknown>)
-      | null
-    const t = data?.githubModels?.accessToken?.trim()
-    return t || undefined
-  } catch {
-    return undefined
-  }
+export function readGithubModelsToken(profileId?: string): string | undefined {
+  return readGithubModelsCredentials(profileId)?.accessToken || undefined
 }
 
 /**
@@ -87,7 +84,7 @@ export async function readGithubModelsTokenAsync(): Promise<string | undefined> 
  * a stable signal that the secure-storage token was visible at startup.
  */
 export function hydrateGithubModelsTokenFromSecureStorage(): void {
-  if (!isGithubCopilotProfileActive()) return
+  if (tryGetActiveProvider()?.transport !== 'github_copilot') return
   if (isBareMode()) return
   if (readGithubModelsToken()) {
     return
@@ -100,58 +97,56 @@ export function hydrateGithubModelsTokenFromSecureStorage(): void {
  * If a stored Copilot token is expired/invalid and an OAuth token is present,
  * exchange the OAuth token for a fresh Copilot token and persist it.
  */
-export async function refreshGithubModelsTokenIfNeeded(): Promise<boolean> {
-  if (!isGithubCopilotProfileActive()) {
+export async function refreshGithubModelsTokenIfNeeded(
+  profile: ResolvedProvider | null = tryGetActiveProvider(),
+): Promise<boolean> {
+  if (profile?.transport !== 'github_copilot') {
     return false
   }
   if (isBareMode()) {
     return false
   }
 
-  // Single-flight dedup: if a refresh is already in flight, return the
-  // same promise so concurrent callers don't fire duplicate HTTP requests.
-  if (inFlightGithubRefresh) {
-    return inFlightGithubRefresh
+  const current = readGithubModelsCredentials(profile.profileId)
+  if (!current) {
+    return false
   }
 
-  inFlightGithubRefresh = (async () => {
+  // Single-flight dedup: if a refresh is already in flight, return the
+  // same promise so concurrent callers don't fire duplicate HTTP requests.
+  const { profileId } = current
+  const inFlight = inFlightGithubRefreshes.get(profileId)
+  if (inFlight) {
+    return inFlight
+  }
+
+  const refresh = (async () => {
     try {
-      const secureStorage = getSecureStorage()
-      const data = secureStorage.read() as
-        | ({ githubModels?: GithubModelsCredentialBlob } & Record<string, unknown>)
-        | null
-      const blob = data?.githubModels
-      const accessToken = blob?.accessToken?.trim() || ''
-      const oauthToken = blob?.oauthAccessToken?.trim() || ''
-
-      if (!accessToken && !oauthToken) {
-        return false
-      }
-
+      const { accessToken, oauthAccessToken, enterpriseDomain } = current
       const status = accessToken ? checkGithubTokenStatus(accessToken) : 'expired'
       if (status === 'valid') {
         return false
       }
 
-      if (!oauthToken) {
+      if (!oauthAccessToken) {
         return false
       }
 
-      const enterpriseDomain = blob?.enterpriseDomain?.trim() || undefined
-      const refreshed = await exchangeForCopilotToken(oauthToken, {
+      const refreshed = await exchangeForCopilotToken(oauthAccessToken, {
         domain: enterpriseDomain,
       })
-      const saved = saveGithubModelsToken(refreshed.token, oauthToken, enterpriseDomain)
+      const saved = saveGithubModelsToken(profileId, refreshed.token, oauthAccessToken, enterpriseDomain)
       if (!saved.success) {
         return false
       }
 
-      // Update the active Copilot profile's extras.githubToken so the API shim
-      // picks up the fresh token on the next request without requiring a reconnect.
-      const copilotProfile = getProviderProfiles().find(
-        p => p.provider === 'openai' && p.extras?.githubToken !== undefined,
-      )
-      if (copilotProfile) {
+      // The shim reads the token from the profile. Every profile on this
+      // account gets the fresh one: the one asking, and any other still
+      // holding the token it replaces.
+      for (const copilotProfile of getProviderProfiles()) {
+        const heldToken = copilotProfile.extras?.githubToken
+        if (heldToken === undefined) continue
+        if (copilotProfile.id !== profile.profileId && heldToken !== accessToken) continue
         updateProviderProfile(copilotProfile.id, {
           provider: 'openai',
           name: copilotProfile.name,
@@ -166,14 +161,16 @@ export async function refreshGithubModelsTokenIfNeeded(): Promise<boolean> {
     } catch {
       return false
     } finally {
-      inFlightGithubRefresh = null
+      inFlightGithubRefreshes.delete(profileId)
     }
   })()
+  inFlightGithubRefreshes.set(profileId, refresh)
 
-  return inFlightGithubRefresh
+  return refresh
 }
 
 export function saveGithubModelsToken(
+  profileId: string,
   token: string,
   oauthToken?: string,
   enterpriseDomain?: string,
@@ -188,47 +185,27 @@ export function saveGithubModelsToken(
   if (!trimmed) {
     return { success: false, warning: 'Token is empty.' }
   }
-  const secureStorage = getSecureStorage()
-  const prev = secureStorage.read() || {}
-  const prevGithubModels = (prev as Record<string, unknown>)[
-    GITHUB_MODELS_STORAGE_KEY
-  ] as GithubModelsCredentialBlob | undefined
+  const stored = readGithubModelsCredentials(profileId)
+  // A profile with no sign-in yet reads the only other one there is.
+  const previous = stored?.profileId === profileId ? stored : undefined
   const oauthTrimmed = oauthToken?.trim()
-  const mergedBlob: GithubModelsCredentialBlob = {
+  // The domain travels with the OAuth token it belongs to: set it when a
+  // fresh OAuth token is provided (undefined = github.com), preserve it
+  // when only the Copilot token is being rotated.
+  const domain =
+    enterpriseDomain?.trim() || (oauthTrimmed ? undefined : previous?.enterpriseDomain)
+  const oauthAccessToken = oauthTrimmed || previous?.oauthAccessToken
+  return writeAccount('githubModels', {
+    profileId,
     accessToken: trimmed,
-  }
-  if (oauthTrimmed) {
-    mergedBlob.oauthAccessToken = oauthTrimmed
-    // The domain travels with the OAuth token it belongs to: set it when a
-    // fresh OAuth token is provided (undefined = github.com), preserve it
-    // when only the Copilot token is being rotated.
-    if (enterpriseDomain?.trim()) {
-      mergedBlob.enterpriseDomain = enterpriseDomain.trim()
-    }
-  } else {
-    if (prevGithubModels?.oauthAccessToken?.trim()) {
-      mergedBlob.oauthAccessToken = prevGithubModels.oauthAccessToken.trim()
-    }
-    const preservedDomain =
-      enterpriseDomain?.trim() || prevGithubModels?.enterpriseDomain?.trim()
-    if (preservedDomain) {
-      mergedBlob.enterpriseDomain = preservedDomain
-    }
-  }
-  const merged = {
-    ...(prev as Record<string, unknown>),
-    [GITHUB_MODELS_STORAGE_KEY]: mergedBlob,
-  }
-  return secureStorage.update(merged as typeof prev)
+    ...(oauthAccessToken && { oauthAccessToken }),
+    ...(domain && { enterpriseDomain: domain }),
+  })
 }
 
-export function clearGithubModelsToken(): { success: boolean; warning?: string } {
+export function clearGithubModelsToken(profileId: string): { success: boolean; warning?: string } {
   if (isBareMode()) {
     return { success: true }
   }
-  const secureStorage = getSecureStorage()
-  const prev = secureStorage.read() || {}
-  const next = { ...(prev as Record<string, unknown>) }
-  delete next[GITHUB_MODELS_STORAGE_KEY]
-  return secureStorage.update(next as typeof prev)
+  return removeAccount('githubModels', profileId)
 }

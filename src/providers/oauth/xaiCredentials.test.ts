@@ -3,6 +3,7 @@
  * xaiCredentials is first loaded.
  */
 import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test'
+import { loginIn, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const realSecureStorage = { ...(await import('src/platform/secureStorage/index.js')) }
 
@@ -39,6 +40,7 @@ describe('xaiCredentials', () => {
     const { saveXaiCredentials } = await import('./xaiCredentials.js?save-bare-mode')
 
     const result = saveXaiCredentials({
+      profileId: 'p1',
       accessToken: 'token',
     })
 
@@ -69,13 +71,14 @@ describe('xaiCredentials', () => {
     const { saveXaiCredentials } = await import('./xaiCredentials.js?save-with-plaintext-fallback')
 
     const result = saveXaiCredentials({
+      profileId: 'p1',
       accessToken: 'token',
       refreshToken: 'refresh-token',
     })
 
     expect(result.success).toBe(true)
     expect(result.warning).toBeUndefined()
-    expect((lastWritten as Record<string, unknown>)?.xai).toBeDefined()
+    expect(loginIn(lastWritten as Record<string, unknown>, 'xai')).toBeDefined()
   })
 
   test('refreshXaiAccessTokenIfNeeded refreshes expired stored credentials', async () => {
@@ -89,10 +92,10 @@ describe('xaiCredentials', () => {
     })
 
     let storageState: Record<string, unknown> = {
-      xai: {
+      ...storedLogins({ xai: {
         accessToken: expiredToken,
         refreshToken: 'refresh-old',
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -150,10 +153,10 @@ describe('xaiCredentials', () => {
     mock.module('src/platform/secureStorage/index.js', () => ({
       getSecureStorage: () => ({
         read: () => ({
-          xai: { accessToken: freshToken, refreshToken: 'refresh' },
+          ...storedLogins({ xai: { accessToken: freshToken, refreshToken: 'refresh' } }),
         }),
         readAsync: async () => ({
-          xai: { accessToken: freshToken, refreshToken: 'refresh' },
+          ...storedLogins({ xai: { accessToken: freshToken, refreshToken: 'refresh' } }),
         }),
         update: () => ({ success: true }),
       }),
@@ -179,11 +182,11 @@ describe('xaiCredentials', () => {
     // Opaque (non-JWT) tokens — parseJwtExpiryMs returns undefined for both;
     // refresh must fire purely from the persisted expiresAt (within 120s skew).
     let storageState: Record<string, unknown> = {
-      xai: {
+      ...storedLogins({ xai: {
         accessToken: 'opaque-old',
         refreshToken: 'refresh-old',
         expiresAt: Date.now() + 30_000, // 30s — inside 120s skew
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -225,12 +228,12 @@ describe('xaiCredentials', () => {
     delete process.env.CLAUDIN_SIMPLE
 
     let storageState: Record<string, unknown> = {
-      xai: {
+      ...storedLogins({ xai: {
         accessToken: 'opaque-old',
         refreshToken: 'refresh-old',
         expiresAt: Date.now() + 30_000,
         lastRefreshFailureAt: Date.now() - 5_000, // inside 60s cooldown
-      },
+      } }),
     }
 
     mock.module('src/platform/secureStorage/index.js', () => ({
@@ -296,8 +299,8 @@ describe('xaiCredentials', () => {
 
     mock.module('src/platform/secureStorage/index.js', () => ({
       getSecureStorage: () => ({
-        read: () => ({ xai: { accessToken: 'token' } }),
-        readAsync: async () => ({ xai: { accessToken: 'token' } }),
+        read: () => ({ ...storedLogins({ xai: { accessToken: 'token' } }) }),
+        readAsync: async () => ({ ...storedLogins({ xai: { accessToken: 'token' } }) }),
         update: () => ({ success: false, warning: 'keychain locked' }),
       }),
     }))
@@ -305,7 +308,7 @@ describe('xaiCredentials', () => {
     // @ts-ignore — bun cache-bust query string, not recognized by tsc
     const { clearXaiCredentials } = await import('./xaiCredentials.js?clear-write-fail')
 
-    const result = clearXaiCredentials()
+    const result = clearXaiCredentials('p1')
     expect(result.success).toBe(false)
     expect(result.warning).toContain('keychain locked')
   })
@@ -314,7 +317,7 @@ describe('xaiCredentials', () => {
     delete process.env.CLAUDIN_SIMPLE
 
     let storageState: Record<string, unknown> = {
-      xai: { accessToken: 'token', refreshToken: 'refresh' },
+      ...storedLogins({ xai: { accessToken: 'token', refreshToken: 'refresh' } }),
       other: { keep: true },
     }
 
@@ -332,9 +335,9 @@ describe('xaiCredentials', () => {
     // @ts-ignore — bun cache-bust query string, not recognized by tsc
     const { clearXaiCredentials } = await import('./xaiCredentials.js?clear-entry')
 
-    const result = clearXaiCredentials()
+    const result = clearXaiCredentials('p1')
     expect(result.success).toBe(true)
-    expect(storageState.xai).toBeUndefined()
+    expect(loginIn(storageState, 'xai')).toBeUndefined()
     expect(storageState.other).toEqual({ keep: true })
   })
 })

@@ -34,6 +34,7 @@ import {
   profile,
   seedProfiles,
   selectRow,
+  signInAgain,
   storedProfiles,
   useProviderManagerHarness,
   waitForCondition,
@@ -43,6 +44,7 @@ import {
   KIMI_OAUTH_BASE_URL,
   KIMI_OAUTH_PROVIDER_MODEL,
 } from 'src/providers/ui/providerManagerConstants.js'
+import { loginIn, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const harness = useProviderManagerHarness()
 
@@ -154,7 +156,7 @@ describe('ProviderManager Codex browser sign-in', () => {
       expect(codex.apiKey).toBeFalsy()
       // A browser login links no CLI auth file.
       expect(codex.extras?.codexAuthPath).toBeUndefined()
-      expect(harness.storage.data?.codex).toMatchObject({
+      expect(loginIn(harness.storage.data, 'codex')).toMatchObject({
         accessToken: 'codex-access',
         refreshToken: 'codex-refresh',
         accountId: 'acct_browser',
@@ -172,19 +174,18 @@ describe('ProviderManager Codex browser sign-in', () => {
 
   test('a re-login updates the profile the stored login names instead of appending', async () => {
     seedProfiles([keep, codexProfile('codex-old')], { activeId: 'keep' })
-    harness.storage.data = {
-      codex: { accessToken: 'old-access', accountId: 'acct_old', profileId: 'codex-old' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'old-access', accountId: 'acct_old', profileId: 'codex-old' } })
     const m = await mountProviderManager()
     try {
       await waitForText(m, 'Log out Codex OAuth')
       await openPresetList(m)
       await selectRow(m, 'Codex OAuth')
-      await waitForText(m, 'Codex OAuth configured: Codex OAuth (active provider unchanged')
+      await signInAgain(m, 'Old Codex')
+      await waitForText(m, 'Codex OAuth configured: Old Codex (active provider unchanged')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'codex-old'])
-      expect(storedProfiles()[1]?.name).toBe('Codex OAuth')
+      expect(storedProfiles()[1]?.name).toBe('Old Codex')
       expect(globalActiveId()).toBe('keep')
-      expect(harness.storage.data?.codex).toMatchObject({
+      expect(loginIn(harness.storage.data, 'codex')).toMatchObject({
         accessToken: 'codex-access',
         accountId: 'acct_browser',
         profileId: 'codex-old',
@@ -207,7 +208,7 @@ describe('ProviderManager Codex browser sign-in', () => {
         message: 'Codex OAuth configured. Claudin switched to it for this session.',
       })
       expect(globalActiveId()).toBe(saved.id)
-      expect(harness.storage.data?.codex?.profileId).toBe(saved.id)
+      expect(loginIn(harness.storage.data, 'codex')?.profileId).toBe(saved.id)
     } finally {
       await m.dispose()
     }
@@ -246,7 +247,7 @@ describe('ProviderManager Codex browser sign-in', () => {
       expect(menu).not.toContain('Log out Codex OAuth')
       expect(addSpy.mock.calls[0]?.[1]).toEqual({ makeActive: false })
       expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data?.codex).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'codex')).toBeUndefined()
     } finally {
       addSpy.mockRestore()
       await m.dispose()
@@ -255,14 +256,13 @@ describe('ProviderManager Codex browser sign-in', () => {
 
   test('a first-run re-login that cannot be activated keeps the old login and the old pointer', async () => {
     seedProfiles([keep, codexProfile('codex-old')], { activeId: 'keep' })
-    harness.storage.data = {
-      codex: { accessToken: 'old-access', accountId: 'acct_old', profileId: 'codex-old' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'old-access', accountId: 'acct_old', profileId: 'codex-old' } })
     const activateSpy = spyOn(providerProfiles, 'setActiveProviderProfile').mockReturnValue(null)
     const m = await mountProviderManager({ mode: 'first-run' })
     try {
       await waitForText(m, 'Set up provider')
       await selectRow(m, 'Codex OAuth')
+      await signInAgain(m, 'Old Codex')
       await waitForCondition(() => activateSpy.mock.calls.length > 0, {
         label: 'setActiveProviderProfile',
       })
@@ -272,8 +272,8 @@ describe('ProviderManager Codex browser sign-in', () => {
       expect(m.onDone).not.toHaveBeenCalled()
       expect(globalActiveId()).toBe('keep')
       // The profile was updated before the activation failed; the login was not.
-      expect(storedProfiles()[1]).toMatchObject({ id: 'codex-old', name: 'Codex OAuth' })
-      expect(harness.storage.data?.codex).toEqual({
+      expect(storedProfiles()[1]).toMatchObject({ id: 'codex-old', name: 'Old Codex' })
+      expect(loginIn(harness.storage.data, 'codex')).toEqual({
         accessToken: 'old-access',
         accountId: 'acct_old',
         profileId: 'codex-old',
@@ -292,19 +292,20 @@ describe('ProviderManager Codex browser sign-in', () => {
 describe('ProviderManager xAI OAuth re-login and guards', () => {
   test('manage-mode re-login updates the profile the stored session names and keeps the pointer', async () => {
     routeDeviceFlow('https://auth.x.ai')
-    // Two keyless xAI profiles: only the stored id tells which one to update.
-    seedProfiles([keep, xaiProfile('xai-a'), xaiProfile('xai-b')], { activeId: 'keep' })
-    harness.storage.data = { xai: { accessToken: 'old', profileId: 'xai-b' } }
+    // Two keyless xAI profiles: the one picked is the one updated.
+    seedProfiles([keep, xaiProfile('xai-a'), xaiProfile('xai-b', { name: 'Grok · work' })], { activeId: 'keep' })
+    harness.storage.data = storedLogins({ xai: { accessToken: 'old', profileId: 'xai-b' } })
     const m = await mountProviderManager()
     try {
       await openPresetList(m)
       await selectRow(m, 'xAI / Grok (OAuth)')
-      await waitForText(m, 'xAI / Grok configured: xAI / Grok (OAuth) (active provider unchanged')
+      await signInAgain(m, 'Grok · work')
+      await waitForText(m, 'xAI / Grok configured: Grok · work (active provider unchanged')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'xai-a', 'xai-b'])
       expect(storedProfiles()[1]).toMatchObject({ name: 'Old Grok', model: 'grok-3' })
-      expect(storedProfiles()[2]).toMatchObject({ name: 'xAI / Grok (OAuth)', model: 'grok-4' })
+      expect(storedProfiles()[2]).toMatchObject({ name: 'Grok · work', model: 'grok-4' })
       expect(globalActiveId()).toBe('keep')
-      expect(harness.storage.data?.xai).toMatchObject({
+      expect(loginIn(harness.storage.data, 'xai')).toMatchObject({
         accessToken: 'oauth-access',
         profileId: 'xai-b',
       })
@@ -329,7 +330,7 @@ describe('ProviderManager xAI OAuth re-login and guards', () => {
       })
       const created = storedProfiles()[2]!
       expect(created.apiKey).toBeFalsy()
-      expect(harness.storage.data?.xai?.profileId).toBe(created.id)
+      expect(loginIn(harness.storage.data, 'xai')?.profileId).toBe(created.id)
     } finally {
       await m.dispose()
     }
@@ -342,7 +343,8 @@ describe('ProviderManager xAI OAuth re-login and guards', () => {
     const m = await mountProviderManager({ mode: 'first-run' })
     try {
       await waitForText(m, 'Set up provider')
-      await selectRow(m, 'xAI / Grok (OAuth)', 'j', () => m.onDone.mock.calls.length > 0)
+      await selectRow(m, 'xAI / Grok (OAuth)')
+      await signInAgain(m, 'Old Grok', () => m.onDone.mock.calls.length > 0)
       await waitForCondition(() => m.onDone.mock.calls.length > 0, { label: 'onDone' })
       expect(m.onDone.mock.calls[0]?.[0]).toMatchObject({
         action: 'saved',
@@ -350,7 +352,7 @@ describe('ProviderManager xAI OAuth re-login and guards', () => {
       })
       expect(activateSpy).not.toHaveBeenCalled()
       expect(globalActiveId()).toBe('xai-old')
-      expect(harness.storage.data?.xai?.profileId).toBe('xai-old')
+      expect(loginIn(harness.storage.data, 'xai')?.profileId).toBe('xai-old')
     } finally {
       activateSpy.mockRestore()
       await m.dispose()
@@ -369,7 +371,7 @@ describe('ProviderManager xAI OAuth re-login and guards', () => {
       expect(menu).not.toContain('xAI / Grok configured')
       expect(addSpy.mock.calls[0]?.[1]).toEqual({ makeActive: false })
       expect(storedProfiles()).toEqual([])
-      expect(harness.storage.data?.xai).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'xai')).toBeUndefined()
     } finally {
       addSpy.mockRestore()
       await m.dispose()
@@ -384,6 +386,7 @@ describe('ProviderManager xAI OAuth re-login and guards', () => {
     try {
       await waitForText(m, 'Set up provider')
       await selectRow(m, 'xAI / Grok (OAuth)')
+      await signInAgain(m, 'Old Grok')
       await waitForCondition(() => activateSpy.mock.calls.length > 0, {
         label: 'setActiveProviderProfile',
       })
@@ -392,8 +395,8 @@ describe('ProviderManager xAI OAuth re-login and guards', () => {
       expect(activateSpy).toHaveBeenCalledWith('xai-old')
       expect(m.onDone).not.toHaveBeenCalled()
       expect(globalActiveId()).toBe('keep')
-      expect(storedProfiles()[1]).toMatchObject({ id: 'xai-old', name: 'xAI / Grok (OAuth)' })
-      expect(harness.storage.data?.xai).toBeUndefined()
+      expect(storedProfiles()[1]).toMatchObject({ id: 'xai-old', name: 'Old Grok' })
+      expect(loginIn(harness.storage.data, 'xai')).toBeUndefined()
     } finally {
       activateSpy.mockRestore()
       await m.dispose()
@@ -408,21 +411,22 @@ describe('ProviderManager xAI OAuth re-login and guards', () => {
 describe('ProviderManager Kimi Code OAuth re-login and guards', () => {
   test('manage-mode re-login updates the profile the stored session names and keeps the pointer', async () => {
     routeDeviceFlow('https://auth.kimi.com')
-    seedProfiles([keep, kimiProfile('kimi-a'), kimiProfile('kimi-b')], { activeId: 'keep' })
-    harness.storage.data = { kimiCode: { accessToken: 'old', profileId: 'kimi-b' } }
+    seedProfiles([keep, kimiProfile('kimi-a'), kimiProfile('kimi-b', { name: 'Kimi · work' })], { activeId: 'keep' })
+    harness.storage.data = storedLogins({ kimiCode: { accessToken: 'old', profileId: 'kimi-b' } })
     const m = await mountProviderManager()
     try {
       await openKimiOAuth(m)
       await selectRow(m, 'Sign in with web (OAuth)')
-      await waitForText(m, 'Kimi Code configured: Moonshot AI (active provider unchanged')
+      await signInAgain(m, 'Kimi · work')
+      await waitForText(m, 'Kimi Code configured: Kimi · work (active provider unchanged')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'kimi-a', 'kimi-b'])
       expect(storedProfiles()[1]).toMatchObject({ name: 'Old Kimi', model: 'kimi-old' })
       expect(storedProfiles()[2]).toMatchObject({
-        name: 'Moonshot AI',
+        name: 'Kimi · work',
         model: KIMI_OAUTH_PROVIDER_MODEL,
       })
       expect(globalActiveId()).toBe('keep')
-      expect(harness.storage.data?.kimiCode).toMatchObject({
+      expect(loginIn(harness.storage.data, 'kimiCode')).toMatchObject({
         accessToken: 'oauth-access',
         profileId: 'kimi-b',
       })
@@ -443,7 +447,7 @@ describe('ProviderManager Kimi Code OAuth re-login and guards', () => {
       expect(storedProfiles()[1]).toMatchObject({ id: 'kimi-key', apiKey: 'sk-kimi' })
       const created = storedProfiles()[2]!
       expect(created.apiKey).toBeFalsy()
-      expect(harness.storage.data?.kimiCode?.profileId).toBe(created.id)
+      expect(loginIn(harness.storage.data, 'kimiCode')?.profileId).toBe(created.id)
     } finally {
       await m.dispose()
     }
@@ -464,7 +468,7 @@ describe('ProviderManager Kimi Code OAuth re-login and guards', () => {
         message: 'Kimi Code configured. Claudin switched to it for this session.',
       })
       expect(globalActiveId()).toBe(saved.id)
-      expect(harness.storage.data?.kimiCode?.profileId).toBe(saved.id)
+      expect(loginIn(harness.storage.data, 'kimiCode')?.profileId).toBe(saved.id)
     } finally {
       await m.dispose()
     }
@@ -481,7 +485,7 @@ describe('ProviderManager Kimi Code OAuth re-login and guards', () => {
       const menu = await menuAfterGuard(m)
       expect(menu).not.toContain('Kimi Code configured')
       expect(storedProfiles()).toEqual([])
-      expect(harness.storage.data?.kimiCode).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'kimiCode')).toBeUndefined()
     } finally {
       addSpy.mockRestore()
       await m.dispose()
@@ -496,6 +500,7 @@ describe('ProviderManager Kimi Code OAuth re-login and guards', () => {
     try {
       await openKimiOAuth(m, true)
       await selectRow(m, 'Sign in with web (OAuth)', 'k')
+      await signInAgain(m, 'Old Kimi')
       await waitForCondition(() => activateSpy.mock.calls.length > 0, {
         label: 'setActiveProviderProfile',
       })
@@ -504,8 +509,8 @@ describe('ProviderManager Kimi Code OAuth re-login and guards', () => {
       expect(activateSpy).toHaveBeenCalledWith('kimi-old')
       expect(m.onDone).not.toHaveBeenCalled()
       expect(globalActiveId()).toBe('keep')
-      expect(storedProfiles()[1]).toMatchObject({ id: 'kimi-old', name: 'Moonshot AI' })
-      expect(harness.storage.data?.kimiCode).toBeUndefined()
+      expect(storedProfiles()[1]).toMatchObject({ id: 'kimi-old', name: 'Old Kimi' })
+      expect(loginIn(harness.storage.data, 'kimiCode')).toBeUndefined()
     } finally {
       activateSpy.mockRestore()
       await m.dispose()
@@ -529,9 +534,7 @@ async function deleteByName(m: MountedProviderManager, name: string): Promise<st
 describe('ProviderManager delete of OAuth profiles', () => {
   test('a Codex profile the stored login does not name keeps the login and the logout entry', async () => {
     seedProfiles([keep, codexProfile('codex', { name: 'Codex OAuth' })], { activeId: 'keep' })
-    harness.storage.data = {
-      codex: { accessToken: 'at', accountId: 'acct', profileId: 'someone-else' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'at', accountId: 'acct', profileId: 'someone-else' } })
     const m = await mountProviderManager()
     try {
       await waitForText(m, 'Log out Codex OAuth')
@@ -539,7 +542,7 @@ describe('ProviderManager delete of OAuth profiles', () => {
       expect(menu).toContain('Provider deleted')
       expect(menu).not.toContain('Warning')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data?.codex).toEqual({
+      expect(loginIn(harness.storage.data, 'codex')).toEqual({
         accessToken: 'at',
         accountId: 'acct',
         profileId: 'someone-else',
@@ -552,12 +555,12 @@ describe('ProviderManager delete of OAuth profiles', () => {
 
   test('a Kimi OAuth profile the stored session does not name keeps the session', async () => {
     seedProfiles([keep, kimiProfile('kimi', { name: 'Moonshot AI' })], { activeId: 'keep' })
-    harness.storage.data = { kimiCode: { accessToken: 'k', profileId: 'someone-else' } }
+    harness.storage.data = storedLogins({ kimiCode: { accessToken: 'k', profileId: 'someone-else' } })
     const m = await mountProviderManager()
     try {
       await deleteByName(m, 'Moonshot AI')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data?.kimiCode).toEqual({
+      expect(loginIn(harness.storage.data, 'kimiCode')).toEqual({
         accessToken: 'k',
         profileId: 'someone-else',
       })
@@ -566,25 +569,23 @@ describe('ProviderManager delete of OAuth profiles', () => {
     }
   })
 
-  test('only the blob of the deleted kind goes when several name the same id', async () => {
-    // The Kimi and Antigravity blobs name the xAI profile's id too, but their
-    // base-URL checks keep them: only the xAI session belongs to it.
-    seedProfiles([keep, xaiProfile('shared', { name: 'Grok OAuth' })], { activeId: 'keep' })
+  test('the other account of the same provider keeps its login', async () => {
+    seedProfiles([keep, xaiProfile('xai-a', { name: 'Grok · work' }), xaiProfile('xai-b', { name: 'Grok · home' })], {
+      activeId: 'keep',
+    })
     harness.storage.data = {
-      xai: { accessToken: 'x', profileId: 'shared' },
-      kimiCode: { accessToken: 'k', profileId: 'shared' },
-      antigravity: { accessToken: 'a', profileId: 'shared' },
-      codex: { accessToken: 'c', accountId: 'acct', profileId: 'codex-elsewhere' },
+      accounts: {
+        'xai-a': { kind: 'xai', credentials: { accessToken: 'work' } },
+        'xai-b': { kind: 'xai', credentials: { accessToken: 'home' } },
+        codex: { kind: 'codex', credentials: { accessToken: 'c' } },
+      },
     }
     const m = await mountProviderManager()
     try {
-      const menu = await deleteByName(m, 'Grok OAuth')
+      const menu = await deleteByName(m, 'Grok · work')
       expect(menu).toContain('Provider deleted')
       expect(menu).not.toContain('Warning')
-      expect(harness.storage.data?.xai).toBeUndefined()
-      expect(harness.storage.data?.kimiCode).toEqual({ accessToken: 'k', profileId: 'shared' })
-      expect(harness.storage.data?.antigravity).toEqual({ accessToken: 'a', profileId: 'shared' })
-      expect(harness.storage.data?.codex?.profileId).toBe('codex-elsewhere')
+      expect(Object.keys(harness.storage.data?.accounts ?? {})).toEqual(['xai-b', 'codex'])
     } finally {
       await m.dispose()
     }
@@ -592,12 +593,12 @@ describe('ProviderManager delete of OAuth profiles', () => {
 
   test('deleting the active Kimi OAuth profile clears its session and moves the session model', async () => {
     seedProfiles([kimiProfile('kimi', { name: 'Moonshot AI' }), keep], { activeId: 'kimi' })
-    harness.storage.data = { kimiCode: { accessToken: 'k', profileId: 'kimi' } }
+    harness.storage.data = storedLogins({ kimiCode: { accessToken: 'k', profileId: 'kimi' } })
     const m = await mountProviderManager()
     try {
       const menu = await deleteByName(m, 'Moonshot AI')
       expect(menu).toContain('Provider deleted')
-      expect(harness.storage.data?.kimiCode).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'kimiCode')).toBeUndefined()
       expect(globalActiveId()).toBe('keep')
       expect(modelChanges(m)).toEqual(['keep-1'])
     } finally {
@@ -607,16 +608,13 @@ describe('ProviderManager delete of OAuth profiles', () => {
 
   test('the stored Codex login goes with its profile even when another profile is active', async () => {
     seedProfiles([keep, codexProfile('codex', { name: 'Codex OAuth' })], { activeId: 'keep' })
-    harness.storage.data = {
-      codex: { accessToken: 'at', accountId: 'acct', profileId: 'codex' },
-      xai: { accessToken: 'x', profileId: 'xai' },
-    }
+    harness.storage.data = storedLogins({ codex: { accessToken: 'at', accountId: 'acct', profileId: 'codex' }, xai: { accessToken: 'x', profileId: 'xai' } })
     const m = await mountProviderManager()
     try {
       await waitForText(m, 'Log out Codex OAuth')
       const menu = await deleteByName(m, 'Codex OAuth')
-      expect(harness.storage.data?.codex).toBeUndefined()
-      expect(harness.storage.data?.xai).toEqual({ accessToken: 'x', profileId: 'xai' })
+      expect(loginIn(harness.storage.data, 'codex')).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'xai')).toEqual({ accessToken: 'x', profileId: 'xai' })
       expect(globalActiveId()).toBe('keep')
       expect(modelChanges(m)).toEqual([])
       await waitForCondition(() => !m.frame().includes('Log out Codex OAuth'))

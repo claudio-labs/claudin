@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import type { ZaiDoctorDeps } from 'src/commands/provider/doctor.js'
 import type { ResolvedProvider } from 'src/providers/presets/activeProvider.js'
+import { storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 // Capture real modules first so the mock spreads carry every export. Following
 // CLAUDE.md mock.module rules — never narrow the namespace shape and restore
@@ -743,7 +744,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('a fresh token lists models with a Bearer and the xAI user agent', async () => {
       state.activeProvider = xai()
-      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } })))
       const calls = routeFetch(() => Response.json({ data: [{ id: 'a' }, { id: 'b' }] }))
       const out = await runProviderDoctor()
       expect(out).toContain('[OK] xAI /v1/models — OK (2 models)')
@@ -756,7 +757,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('one model is singular', async () => {
       state.activeProvider = xai()
-      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } })))
       routeFetch(() => Response.json({ data: [{ id: 'a' }] }))
       const out = await runProviderDoctor()
       expect(out).toContain('[OK] xAI /v1/models — OK (1 model)\n')
@@ -764,7 +765,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('a body without a data array passes with a bare OK', async () => {
       state.activeProvider = xai()
-      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } })))
       routeFetch(() => Response.json({ models: [] }))
       const out = await runProviderDoctor()
       expect(out).toContain('[OK] xAI /v1/models — OK\n')
@@ -772,7 +773,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('a failing count fetch still passes with a bare OK', async () => {
       state.activeProvider = xai()
-      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } })))
       routeFetch((url, n) => {
         if (n === 2) throw new Error('second call down')
         return makeOkResponse()
@@ -784,7 +785,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
     test('401 and 403 say the token may be revoked', async () => {
       for (const status of [401, 403]) {
         state.activeProvider = xai()
-        _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+        _setSecureStorageForTesting(memoryStorage(storedLogins({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } })))
         routeFetch(() => makeStatusResponse(status))
         const out = await runProviderDoctor()
         expect(out).toContain(`[FAIL] xAI /v1/models — Got ${status} — token may be revoked. Re-run /provider.`)
@@ -793,7 +794,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('another status is reported as unexpected', async () => {
       state.activeProvider = xai()
-      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } })))
       routeFetch(() => makeStatusResponse(500))
       const out = await runProviderDoctor()
       expect(out).toContain('[FAIL] xAI /v1/models — Unexpected status 500.')
@@ -801,7 +802,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('a network error names api.x.ai', async () => {
       state.activeProvider = xai()
-      _setSecureStorageForTesting(memoryStorage({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ xai: { accessToken: 'xai-tok', expiresAt: FAR_FUTURE } })))
       routeFetch(() => {
         throw new Error('socket hang up')
       })
@@ -812,7 +813,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
     test('a failed refresh is a FAIL but the stored token still probes', async () => {
       state.activeProvider = xai()
       _setSecureStorageForTesting(
-        memoryStorage({ xai: { accessToken: 'stale-tok', refreshToken: 'r', expiresAt: Date.now() - 1000 } }),
+        memoryStorage({ ...storedLogins({ xai: { accessToken: 'stale-tok', refreshToken: 'r', expiresAt: Date.now() - 1000 } }) }),
       )
       const calls = routeFetch(url =>
         url.startsWith('https://auth.x.ai/') ? makeStatusResponse(400, '') : Response.json({ data: [] }),
@@ -840,7 +841,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('a fresh token lists models with Bearer, UA and the X-Msh device headers', async () => {
       state.activeProvider = kimi()
-      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } })))
       const calls = routeFetch(() => Response.json({ data: [{ id: 'k1' }, { id: 'k2' }, { id: 'k3' }] }))
       const out = await runProviderDoctor()
       expect(out).toContain('[OK] Kimi Code /v1/models — OK (3 models)')
@@ -852,7 +853,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('one model is singular, a missing data array is a bare OK', async () => {
       state.activeProvider = kimi()
-      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } })))
       routeFetch(() => Response.json({ data: [{ id: 'k1' }] }))
       expect(await runProviderDoctor()).toContain('[OK] Kimi Code /v1/models — OK (1 model)\n')
 
@@ -862,7 +863,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
 
     test('a failing count fetch still passes with a bare OK', async () => {
       state.activeProvider = kimi()
-      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } })))
       routeFetch((_url, n) => {
         if (n === 2) throw new Error('down')
         return makeOkResponse()
@@ -871,7 +872,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
     })
 
     test('401/403, other status and network errors', async () => {
-      _setSecureStorageForTesting(memoryStorage({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } }))
+      _setSecureStorageForTesting(memoryStorage(storedLogins({ kimiCode: { accessToken: 'kimi-tok', expiresAt: FAR_FUTURE } })))
       state.activeProvider = kimi()
 
       routeFetch(() => makeStatusResponse(403))
@@ -893,7 +894,7 @@ describe('runProviderDoctor — characterization: uncovered branches', () => {
     test('a failed refresh is a FAIL but the stored token still probes', async () => {
       state.activeProvider = kimi()
       _setSecureStorageForTesting(
-        memoryStorage({ kimiCode: { accessToken: 'stale-kimi', refreshToken: 'r', expiresAt: Date.now() - 1000 } }),
+        memoryStorage({ ...storedLogins({ kimiCode: { accessToken: 'stale-kimi', refreshToken: 'r', expiresAt: Date.now() - 1000 } }) }),
       )
       const calls = routeFetch(url =>
         url.startsWith('https://auth.kimi.com/') ? makeStatusResponse(500, '') : makeOkResponse(),
@@ -1049,7 +1050,7 @@ describe('runProviderDoctor — Antigravity profile', () => {
   const antigravity = () =>
     profile({ transport: 'gemini', baseUrl: ANTIGRAVITY_BASE_URL, model: 'gemini-4-hydrogen' })
   const signedIn = (extra: Record<string, string> = {}) => {
-    stored = { accessToken: 'ya29.a', expiresAt: FAR_FUTURE, ...extra }
+    stored = { profileId: 'p1', accessToken: 'ya29.a', expiresAt: FAR_FUTURE, ...extra }
   }
 
   beforeEach(() => {
@@ -1193,6 +1194,7 @@ describe('runProviderDoctor — Antigravity profile', () => {
 
 describe('runProviderDoctor — Z.ai login', () => {
   const SESSION = {
+    profileId: 'p1',
     businessToken: 'b',
     businessExpiresAt: Date.now() + 100.5 * 86_400_000,
     organizationId: 'org',

@@ -232,7 +232,7 @@ test('persistCopilotProfile updates existing Copilot profile when re-signing in 
 
   const result = persistCopilotProfile('new-token', 'github:copilot')
 
-  expect(result).toEqual({ mode: 'updated' })
+  expect(result).toEqual({ mode: 'updated', profileId: 'profile_copilot' })
   expect(mocks.addProviderProfile).not.toHaveBeenCalled()
   expect(mocks.updateProviderProfile).toHaveBeenCalledTimes(1)
   expect(mocks.updateProviderProfile).toHaveBeenCalledWith(
@@ -337,7 +337,7 @@ test('persistCopilotProfile does not touch the active pointer when activate is f
     activate: false,
   })
 
-  expect(updated).toEqual({ mode: 'updated' })
+  expect(updated).toEqual({ mode: 'updated', profileId: 'profile_copilot' })
   expect(mocks.updateProviderProfile).toHaveBeenCalledTimes(1)
   expect(mocks.setActiveProviderProfile).not.toHaveBeenCalled()
 
@@ -354,7 +354,7 @@ test('persistCopilotProfile does not touch the active pointer when activate is f
     activate: false,
   })
 
-  expect(created).toEqual({ mode: 'created' })
+  expect(created).toMatchObject({ mode: 'created' })
   expect(createMocks.addProviderProfile).toHaveBeenCalledTimes(1)
   expect(createMocks.addProviderProfile.mock.calls[0]?.[1]).toEqual({
     makeActive: false,

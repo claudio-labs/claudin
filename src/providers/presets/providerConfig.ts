@@ -12,6 +12,7 @@ import {
   asTrimmedString,
   parseChatgptAccountId,
 } from 'src/providers/oauth/codexOAuthShared.js'
+import { accountProfileIds } from 'src/providers/oauth/accountStore.js'
 import { CODEX_DEFAULT_MODEL } from 'src/providers/model/codexModelCatalog.js'
 import { resolveCompatWire } from 'src/providers/presets/compatWires.js'
 export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com/v1'
@@ -790,6 +791,8 @@ export function resolveCodexAuthPath(
  * provider is active — and the active one answers otherwise.
  */
 export type CodexCredentialProfile = {
+  /** Whose stored login to read; the active profile's when unset. */
+  profileId?: string
   apiKey?: string
   extras?: { codexAuthPath?: string; codexAccountId?: string }
 }
@@ -1036,7 +1039,7 @@ export function resolveCodexApiCredentials(
     return envOrExplicitAuthJsonCredentials
   }
 
-  const storedCredentials = readCodexCredentials()
+  const storedCredentials = readCodexCredentials(profile?.profileId)
   if (storedCredentials?.accessToken) {
     const resolvedStoredCredentials = resolveStoredCodexCredentials({
       storedCredentials,
@@ -1059,7 +1062,12 @@ export function resolveCodexApiCredentials(
       envAccountId,
     })
 
-    if (resolvedAuthJsonCredentials.apiKey) {
+    // With several accounts stored, the CLI's file may hold one the user did
+    // not pick for this profile: it only stands in for the same account.
+    const isAnotherAccount =
+      accountProfileIds('codex').length > 1 &&
+      resolvedAuthJsonCredentials.accountId !== resolvedStoredCredentials.accountId
+    if (resolvedAuthJsonCredentials.apiKey && !isAnotherAccount) {
       return {
         ...resolvedAuthJsonCredentials,
         accountId:

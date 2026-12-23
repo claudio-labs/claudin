@@ -326,6 +326,7 @@ export async function mountProviderManager(options?: {
   onDone?: (result?: ProviderManagerResult) => void
   /** Session model the AppState starts with (the default state has none). */
   mainLoopModel?: string
+  switchTo?: readonly string[]
 }): Promise<MountedProviderManager> {
   const { stdout, stdin, getOutput } = createTestStreams()
   const root = await createRoot({
@@ -350,7 +351,7 @@ export async function mountProviderManager(options?: {
       }}
     >
       <KeybindingSetup>
-        <ProviderManager mode={options?.mode ?? 'manage'} onDone={onDone} />
+        <ProviderManager mode={options?.mode ?? 'manage'} onDone={onDone} switchTo={options?.switchTo} />
       </KeybindingSetup>
     </AppStateProvider>,
   )
@@ -416,6 +417,16 @@ export async function waitForText(
     texts.join(' + '),
   )
   return flatten(frame)
+}
+
+/** On the "which account?" screen, sign in again to the account named `name`. */
+export async function signInAgain(
+  mounted: MountedProviderManager,
+  name: string,
+  done?: () => boolean,
+): Promise<void> {
+  await waitForText(mounted, 'which account?')
+  await selectRow(mounted, `Sign in again to ${name}`, 'j', done)
 }
 
 /** The session-model values pushed into AppState, in order. */

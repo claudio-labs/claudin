@@ -22,6 +22,7 @@ import {
   profile,
   seedProfiles,
   selectRow,
+  signInAgain,
   storedProfiles,
   useProviderManagerHarness,
   waitForCondition,
@@ -31,6 +32,7 @@ import {
   ZAI_OAUTH_BASE_URL,
   ZAI_OAUTH_PROVIDER_MODEL,
 } from 'src/providers/ui/providerManagerConstants.js'
+import { loginIn, storedLogins } from 'src/providers/oauth/__testutils__/memorySecureStorage.js'
 
 const harness = useProviderManagerHarness()
 
@@ -138,7 +140,7 @@ describe('ProviderManager Z.ai login', () => {
       })
       expect(created.apiKey).toBeFalsy()
       expect(globalActiveId()).toBe('keep')
-      expect(harness.storage.data?.zaiCodingPlan).toMatchObject({
+      expect(loginIn(harness.storage.data, 'zaiCodingPlan')).toMatchObject({
         businessToken: 'business',
         apiKeyId: 'key-1',
         accessToken: 'access-1',
@@ -151,17 +153,18 @@ describe('ProviderManager Z.ai login', () => {
 
   test('a re-login updates the login profile the stored session names', async () => {
     routeZaiLogin()
-    seedProfiles([keep, zaiLogin('zai-a'), zaiLogin('zai-b')], { activeId: 'keep' })
-    harness.storage.data = { zaiCodingPlan: { ...SESSION, profileId: 'zai-b' } }
+    seedProfiles([keep, zaiLogin('zai-a'), zaiLogin('zai-b', { name: 'Z.AI · work' })], { activeId: 'keep' })
+    harness.storage.data = storedLogins({ zaiCodingPlan: { ...SESSION, profileId: 'zai-b' } })
     const m = await mountProviderManager()
     try {
       await openZaiChoice(m)
       await selectRow(m, 'Log in with Z.ai (browser)')
+      await signInAgain(m, 'Z.AI · work')
       await waitForText(m, 'Z.AI Coding Plan configured')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'zai-a', 'zai-b'])
       expect(storedProfiles()[1]).toMatchObject({ name: 'Old Z.AI login', model: 'glm-old' })
-      expect(storedProfiles()[2]).toMatchObject({ name: 'Z.AI (GLM Coding Plan)', model: ZAI_OAUTH_PROVIDER_MODEL })
-      expect(harness.storage.data?.zaiCodingPlan).toMatchObject({ accessToken: 'access-1', profileId: 'zai-b' })
+      expect(storedProfiles()[2]).toMatchObject({ name: 'Z.AI · work', model: ZAI_OAUTH_PROVIDER_MODEL })
+      expect(loginIn(harness.storage.data, 'zaiCodingPlan')).toMatchObject({ accessToken: 'access-1', profileId: 'zai-b' })
     } finally {
       await m.dispose()
     }
@@ -170,7 +173,7 @@ describe('ProviderManager Z.ai login', () => {
   test('the API-key profile on the same URL is never taken over, even when the session names it', async () => {
     routeZaiLogin()
     seedProfiles([keep, zaiKey('zai-key')], { activeId: 'keep' })
-    harness.storage.data = { zaiCodingPlan: { ...SESSION, profileId: 'zai-key' } }
+    harness.storage.data = storedLogins({ zaiCodingPlan: { ...SESSION, profileId: 'zai-key' } })
     const m = await mountProviderManager()
     try {
       await openZaiChoice(m)
@@ -180,7 +183,7 @@ describe('ProviderManager Z.ai login', () => {
       expect(storedProfiles()[1]).toMatchObject({ id: 'zai-key', apiKey: 'zai-static', model: 'glm-5.2' })
       const created = storedProfiles()[2]!
       expect(created.apiKey).toBeFalsy()
-      expect(harness.storage.data?.zaiCodingPlan?.profileId).toBe(created.id)
+      expect(harness.storage.data?.accounts?.[created.id]).toMatchObject({ kind: 'zaiCodingPlan', credentials: { accessToken: 'access-1' } })
     } finally {
       await m.dispose()
     }
@@ -200,7 +203,7 @@ describe('ProviderManager Z.ai login', () => {
         message: 'Z.AI Coding Plan configured as dev@z.test. Claudin switched to it for this session.',
       })
       expect(globalActiveId()).toBe(saved.id)
-      expect(harness.storage.data?.zaiCodingPlan?.profileId).toBe(saved.id)
+      expect(loginIn(harness.storage.data, 'zaiCodingPlan')?.profileId).toBe(saved.id)
     } finally {
       await m.dispose()
     }
@@ -217,7 +220,7 @@ describe('ProviderManager Z.ai login', () => {
       const menu = await waitForText(m, 'Provider manager', 'Add provider')
       expect(menu).not.toContain('Z.AI Coding Plan configured')
       expect(storedProfiles()).toEqual([])
-      expect(harness.storage.data?.zaiCodingPlan).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'zaiCodingPlan')).toBeUndefined()
     } finally {
       addSpy.mockRestore()
       await m.dispose()
@@ -232,13 +235,14 @@ describe('ProviderManager Z.ai login', () => {
     try {
       await openZaiChoice(m, true)
       await selectRow(m, 'Log in with Z.ai (browser)')
+      await signInAgain(m, 'Old Z.AI login')
       await waitForCondition(() => activateSpy.mock.calls.length > 0, { label: 'setActiveProviderProfile' })
       const menu = await waitForText(m, 'Provider manager', 'Add provider')
       expect(menu).not.toContain('Z.AI Coding Plan configured')
       expect(globalActiveId()).toBe('keep')
       expect(activateSpy).toHaveBeenCalledWith('zai-old')
       expect(m.onDone).not.toHaveBeenCalled()
-      expect(harness.storage.data?.zaiCodingPlan).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'zaiCodingPlan')).toBeUndefined()
     } finally {
       activateSpy.mockRestore()
       await m.dispose()
@@ -254,8 +258,8 @@ describe('ProviderManager Z.ai login', () => {
     try {
       await openZaiChoice(m)
       await selectRow(m, 'Log in with Z.ai (browser)')
-      await waitForCondition(() => storedProfiles().length === 2, { label: 'login profile saved' })
-      const menu = await waitForText(m, 'Provider manager', 'Add provider')
+      const menu = await waitForText(m, 'Provider manager', 'vault locked')
+      expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
       expect(menu).not.toContain('Z.AI Coding Plan configured')
       expect(harness.storage.data).toEqual({ zaiDeviceMid: 'mid' })
     } finally {
@@ -273,7 +277,7 @@ describe('ProviderManager Z.ai login', () => {
       await selectRow(m, 'Log in with Z.ai (browser)')
       await waitForText(m, 'Z.ai login failed', 'provider not supported')
       expect(storedProfiles()).toEqual([])
-      expect(harness.storage.data?.zaiCodingPlan).toBeUndefined()
+      expect(loginIn(harness.storage.data, 'zaiCodingPlan')).toBeUndefined()
     } finally {
       await m.dispose()
     }
@@ -292,25 +296,25 @@ async function deleteByName(m: MountedProviderManager, name: string): Promise<vo
 describe('ProviderManager delete of Z.AI profiles', () => {
   test('deleting the login profile clears the session', async () => {
     seedProfiles([keep, zaiLogin('zai', { name: 'Z.AI login' })], { activeId: 'keep' })
-    harness.storage.data = { zaiDeviceMid: 'mid', zaiCodingPlan: { ...SESSION, profileId: 'zai' } }
+    harness.storage.data = { zaiDeviceMid: 'mid', ...storedLogins({ zaiCodingPlan: { ...SESSION, profileId: 'zai' } }) }
     const m = await mountProviderManager()
     try {
       await deleteByName(m, 'Z.AI login')
       expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data).toEqual({ zaiDeviceMid: 'mid' })
+      expect(harness.storage.data).toEqual({ zaiDeviceMid: 'mid', accounts: {} })
     } finally {
       await m.dispose()
     }
   })
 
-  test('deleting the API-key profile on the same URL keeps the session', async () => {
-    seedProfiles([keep, zaiKey('zai-key')], { activeId: 'keep' })
-    harness.storage.data = { zaiCodingPlan: { ...SESSION, profileId: 'zai-key' } }
+  test('deleting the API-key profile keeps the session of the login profile', async () => {
+    seedProfiles([keep, zaiKey('zai-key'), zaiLogin('zai')], { activeId: 'keep' })
+    harness.storage.data = storedLogins({ zaiCodingPlan: { ...SESSION, profileId: 'zai' } })
     const m = await mountProviderManager()
     try {
       await deleteByName(m, 'Z.AI key')
-      expect(storedProfiles().map(p => p.id)).toEqual(['keep'])
-      expect(harness.storage.data?.zaiCodingPlan?.profileId).toBe('zai-key')
+      expect(storedProfiles().map(p => p.id)).toEqual(['keep', 'zai'])
+      expect(loginIn(harness.storage.data, 'zaiCodingPlan')?.profileId).toBe('zai')
     } finally {
       await m.dispose()
     }

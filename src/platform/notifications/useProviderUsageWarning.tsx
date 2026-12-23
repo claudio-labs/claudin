@@ -2,7 +2,6 @@ import * as React from 'react'
 import { useEffect, useRef } from 'react'
 
 import { useLiveLimits } from 'src/providers/liveLimitsHook.js'
-import type { APIProvider } from 'src/providers/model/providers.js'
 import { useNotifications } from 'src/terminal/contexts/notifications.js'
 import { Text } from 'src/terminal/ink.js'
 
@@ -18,17 +17,17 @@ import { Text } from 'src/terminal/ink.js'
  */
 export function useProviderUsageWarning(): void {
   const { addNotification } = useNotifications()
-  const { announcement, overage, provider } = useLiveLimits()
-  // Per provider: a /provider round trip must not repeat what was said.
-  const announcedRef = useRef(new Map<APIProvider, string>())
+  const { announcement, overage, account } = useLiveLimits()
+  // Per account: a /provider round trip must not repeat what was said.
+  const announcedRef = useRef(new Map<string, string>())
   const overageShownRef = useRef(false)
 
   const announcementId = announcement?.id
   const announcementText = announcement?.text
   useEffect(() => {
     if (announcementId === undefined || announcementText === undefined) return
-    if (announcedRef.current.get(provider) === announcementId) return
-    announcedRef.current.set(provider, announcementId)
+    if (announcedRef.current.get(account) === announcementId) return
+    announcedRef.current.set(account, announcementId)
     addNotification({
       key: 'rate-limit-warning',
       jsx: <Text color="warning">{announcementText}</Text>,
@@ -37,7 +36,7 @@ export function useProviderUsageWarning(): void {
       // it, rather than being dropped as a duplicate key.
       fold: (_current, next) => next,
     })
-  }, [provider, announcementId, announcementText, addNotification])
+  }, [account, announcementId, announcementText, addNotification])
 
   useEffect(() => {
     if (!overage) {
