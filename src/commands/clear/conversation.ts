@@ -39,6 +39,7 @@ import {
   getAgentTranscriptPath,
   resetSessionFilePointer,
   saveWorktreeState,
+  stampSessionMetadata,
 } from 'src/sessions/sessionStorage.js'
 import {
   evictTaskOutput,
@@ -178,7 +179,9 @@ export async function clearConversation({
   clearAllPlanSlugs()
 
   // Clear cached session metadata (title, tag, agent name/color)
-  // so the new session doesn't inherit the previous session's identity
+  // so the new session doesn't inherit the previous session's identity,
+  // once the previous one has it at the end of its transcript
+  await stampSessionMetadata()
   clearSessionMetadata()
 
   // A pending /loop wakeup and the sentinel first-fire memory are

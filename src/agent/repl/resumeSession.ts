@@ -43,6 +43,7 @@ import {
   resetSessionFilePointer,
   restoreSessionMetadata,
   saveWorktreeState,
+  stampSessionMetadata,
 } from 'src/sessions/sessionStorage.js'
 import { restoreRemoteAgentTasks } from 'src/agent/tasks/RemoteAgentTask/RemoteAgentTask.js'
 import { relinkRunningAgentOutputs } from 'src/agent/tasks/LocalAgentTask/LocalAgentTask.js'
@@ -252,7 +253,9 @@ export async function resumeSession(
     // (saveCurrentSessionCosts overwrites the config, so we need to read first)
     const targetSessionCosts = getStoredSessionCosts(sessionId)
 
-    // Save current session's costs before switching to avoid losing accumulated costs
+    // Stamp the session being left the way its exit would, title and tag then
+    // costs, before switching away from it
+    await stampSessionMetadata()
     saveCurrentSessionCosts()
 
     // Reset cost state for clean slate before restoring target session
