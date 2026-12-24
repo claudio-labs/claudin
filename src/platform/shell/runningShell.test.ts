@@ -59,6 +59,19 @@ describe('describeShell', () => {
   test('no shell at all is said, not guessed', () => {
     expect(describeShell(null, '/bin/ash', 'linux')).toBe('none found (commands need bash or zsh)')
   })
+
+  test('zsh says how it is set, unless a prefix runs the command in its own shell', () => {
+    const saved = process.env.CLAUDIN_SHELL_PREFIX
+    try {
+      delete process.env.CLAUDIN_SHELL_PREFIX
+      expect(describeShell('/bin/zsh', '/bin/zsh', 'darwin')).toStartWith('zsh (set to run bash syntax: ')
+      process.env.CLAUDIN_SHELL_PREFIX = '/bin/bash -c'
+      expect(describeShell('/bin/zsh', '/bin/zsh', 'darwin')).toBe('zsh')
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDIN_SHELL_PREFIX
+      else process.env.CLAUDIN_SHELL_PREFIX = saved
+    }
+  })
 })
 
 describe('findSuitableShell', () => {

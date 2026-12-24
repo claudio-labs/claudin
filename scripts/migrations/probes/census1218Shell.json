@@ -43,7 +43,7 @@
     {
       "name": "zsh without a prefix gets the whole option list",
       "source": "src/platform/shell/bashProvider.ts",
-      "find": "return `${ZSH_SETOPT_OFF} 2>/dev/null || true`",
+      "find": "return `${ZSH_SETOPT_AS_BASH} 2>/dev/null || true`",
       "replace": "return 'setopt NO_EXTENDED_GLOB 2>/dev/null || true'"
     },
     {

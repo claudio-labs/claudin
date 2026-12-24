@@ -117,6 +117,13 @@ export function describeShell(
     name = 'bash 3.2'
     notes.push('no mapfile, associative arrays, ${x^^} or globstar')
   }
+  // bashProvider.ts ZSH_OPTIONS_ON, which a prefix's own shell does not get.
+  if (kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX) {
+    notes.push(
+      'set to run bash syntax: $VAR splits into words, arrays start at 0; ' +
+        'still no mapfile, read -a, ${!x} or ${x^^}, and never name a variable path or status',
+    )
+  }
   if (loginShell && shellKindOf(loginShell) === null) {
     notes.push(`the user's login shell is ${loginShell}`)
   }
