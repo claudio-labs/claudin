@@ -20,6 +20,7 @@ const CTRL_A = '\x01'
 const CTRL_D = '\x04'
 const CTRL_G = '\x07'
 const CTRL_R = '\x12'
+const CTRL_S = '\x13'
 const BACKSPACE = '\x7f'
 const DEL = '\x1B[3~'
 const TAB = '\t'
@@ -378,8 +379,7 @@ describe('SessionsScreen', () => {
       readFileSync(transcript, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line).tag)
 
     test('sets the topic of the focused session; Esc leaves it', async () => {
-      let changed = 0
-      const screen = await mount({ logs: [log('cur', 0, 'This one'), other()], onLogsChanged: () => changed++ })
+      const screen = await mount({ logs: [log('cur', 0, 'This one'), other()] })
       try {
         await screen.press(CTRL_G, () => screen.frame().includes('Topic:'), 'the topic input')
         await screen.press(ESC, () => screen.frame().includes('↑↓ select'), 'the cancel')
@@ -388,22 +388,24 @@ describe('SessionsScreen', () => {
         await screen.press(CTRL_G, () => screen.frame().includes('Topic:'), 'the topic input')
         screen.write('login')
         await waitFor(screen.frame, f => f.includes('Topic: login'), 'the typed topic')
-        await screen.press(ENTER, () => changed > 0, 'the save')
+        await screen.press(ENTER, () => saved().length > 0, 'the save')
         expect(saved()).toEqual(['login'])
+        // On screen at once, before the logs are read again.
+        await screen.press(TAB, () => screen.frame().includes('── login (1)'), 'the topic view')
       } finally {
         screen.unmount()
       }
     }, 30_000)
 
     test('starts from the topic there is; an empty one removes it', async () => {
-      let changed = 0
-      const screen = await mount({ logs: [log('cur', 0, 'This one'), other('ab')], onLogsChanged: () => changed++ })
+      const screen = await mount({ logs: [log('cur', 0, 'This one'), other('ab')] })
       try {
         await screen.press(CTRL_G, () => screen.frame().includes('Topic: ab'), 'the topic there is')
         await screen.press(BACKSPACE, () => !screen.frame().includes('Topic: ab'), 'one letter less')
         await screen.press(BACKSPACE, () => screen.frame().includes('What it is about'), 'the empty input')
-        await screen.press(ENTER, () => changed > 0, 'the save')
+        await screen.press(ENTER, () => saved().length > 0, 'the save')
         expect(saved()).toEqual([''])
+        await screen.press(TAB, () => screen.frame().includes('── No topic (1)'), 'the topic view')
       } finally {
         screen.unmount()
       }
@@ -420,6 +422,150 @@ describe('SessionsScreen', () => {
         await waitFor(screen.frame, f => f.includes('Topic: login'), 'the typed topic')
         await screen.press(ENTER, () => screen.frame().includes('Quit it there to set its topic.'), 'the refusal')
         expect(saved()).toEqual([])
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+  })
+
+  describe('Ctrl+S, in the topic view', () => {
+    let dir: string
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'sessions-screen-suggest-'))
+    })
+    afterEach(() => rmSync(dir, { recursive: true, force: true }))
+    const session = (id: string, minutesAgo: number, title: string, tag?: string): LogOption => {
+      const fullPath = join(dir, `${id}.jsonl`)
+      writeFileSync(fullPath, '')
+      return { ...log(id, minutesAgo, title), fullPath, tag }
+    }
+    const saved = (id: string): unknown[] =>
+      readFileSync(join(dir, `${id}.jsonl`), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line).tag)
+    const logs = (): LogOption[] => [
+      log('cur', 0, 'This one'),
+      session('a', 5, 'Two accounts'),
+      session('b', 10, 'Signed out'),
+      session('c', 15, 'Zebra crossing'),
+      session('d', 20, 'First login', 'login'),
+    ]
+    const topics = new Map([['a', 'login'], ['b', 'login']])
+
+    test('shows what it would save and nothing else; Enter saves it', async () => {
+      const asked: string[][] = []
+      const screen = await mount({
+        logs: logs(),
+        maxHeight: 40,
+        suggestTopics: async rows => {
+          asked.push(rows.map(row => row.sessionId))
+          return topics
+        },
+      })
+      try {
+        await screen.press(TAB, () => screen.frame().includes('Ctrl+S suggest topics'), 'the topic view')
+        await screen.press(CTRL_S, () => screen.frame().includes('Suggested topics for 2 sessions.'), 'the review')
+        // Every session goes in: the ones with a topic name those in use.
+        expect(asked).toEqual([['cur', 'a', 'b', 'c', 'd']])
+        expect(screen.frame()).toContain('── login (2)')
+        for (const other of ['This one', 'Zebra crossing', 'First login']) expect(screen.frame()).not.toContain(other)
+        expect([...saved('a'), ...saved('b')]).toEqual([])
+
+        await screen.press(ENTER, () => screen.frame().includes('── login (3)'), 'the saved topics')
+        expect([saved('a'), saved('b'), saved('c'), saved('d')]).toEqual([['login'], ['login'], [], []])
+        expect(screen.selected).toEqual([])
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+
+    test('Esc drops the suggestions, and stops a request under way', async () => {
+      let signal: AbortSignal | undefined
+      let answer: ((topics: ReadonlyMap<string, string>) => void) | undefined
+      const screen = await mount({
+        logs: logs(),
+        maxHeight: 40,
+        suggestTopics: (_rows, given) => {
+          signal = given
+          return new Promise(resolve => {
+            answer = resolve
+          })
+        },
+      })
+      try {
+        await screen.press(TAB, () => screen.frame().includes('by topic'), 'the topic view')
+        await screen.press(CTRL_S, () => screen.frame().includes('Asking for topics…'), 'the request')
+        await screen.press(ESC, () => screen.frame().includes('↑↓ select'), 'the list again')
+        expect(signal?.aborted).toBe(true)
+        answer!(topics)
+        await Bun.sleep(100)
+        expect(screen.frame()).not.toContain('Suggested topics')
+
+        await screen.press(CTRL_S, () => screen.frame().includes('Asking for topics…'), 'another request')
+        answer!(topics)
+        await waitFor(screen.frame, f => f.includes('Suggested topics'), 'the review')
+        await screen.press(ESC, () => screen.frame().includes('↑↓ select'), 'the list again')
+        expect(screen.frame()).toContain('── No topic (3)')
+        expect([...saved('a'), ...saved('b')]).toEqual([])
+        expect(screen.cancelled()).toBe(0)
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+
+    test('a session another claudin opened during the review is left out', async () => {
+      let opened = false
+      const screen = await mount({
+        logs: logs(),
+        maxHeight: 40,
+        // Opened right before the Enter: the review still lists it.
+        loadLiveSessions: async () => (opened ? [{ sessionId: 'b', pid: 4242, cwd: '/elsewhere' }] : []),
+        suggestTopics: async () => topics,
+      })
+      try {
+        await screen.press(TAB, () => screen.frame().includes('by topic'), 'the topic view')
+        await screen.press(CTRL_S, () => screen.frame().includes('Suggested topics for 2 sessions.'), 'the review')
+        opened = true
+        await screen.press(ENTER, () => saved('a').length > 0, 'the save')
+        await Bun.sleep(100)
+        expect(saved('a')).toEqual(['login'])
+        expect(saved('b')).toEqual([])
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+
+    test('says why there is nothing to review', async () => {
+      const screen = await mount({
+        logs: logs(),
+        suggestTopics: async () => {
+          throw new Error('the model did not answer with topics')
+        },
+      })
+      try {
+        await screen.press(TAB, () => screen.frame().includes('by topic'), 'the topic view')
+        await screen.press(
+          CTRL_S,
+          () => screen.frame().includes('Could not suggest topics: the model did not answer with topics'),
+          'the failure notice',
+        )
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+
+    test('asks nothing with all projects on the list', async () => {
+      let asked = 0
+      const screen = await mount({
+        logs: logs(),
+        showAllProjects: true,
+        suggestTopics: async () => {
+          asked++
+          return topics
+        },
+      })
+      try {
+        await screen.press(TAB, () => screen.frame().includes('by topic'), 'the topic view')
+        await screen.press(CTRL_S, () => screen.frame().includes('for this project only'), 'the refusal')
+        expect(asked).toBe(0)
       } finally {
         screen.unmount()
       }

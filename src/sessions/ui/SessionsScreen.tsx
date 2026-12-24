@@ -5,6 +5,7 @@ import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { type LiveSession, listLiveSessions } from 'src/sessions/concurrentSessions.js'
 import { deleteSessionFiles } from 'src/sessions/deleteSession.js'
 import { saveCustomTitle, saveTag } from 'src/sessions/sessionStorage.js'
+import { suggestTopics as askForTopics } from 'src/sessions/topicSuggestions.js'
 import { SessionPreview } from 'src/sessions/ui/SessionPreview.js'
 import {
   buildSessionRows,
@@ -47,7 +48,26 @@ const readIdle = (): CurrentSession => IDLE
 const NO_SESSIONS: readonly string[] = []
 const listOwnWorktrees = (): Promise<Worktree[]> => listWorktrees(getOriginalCwd())
 
-type Mode = 'list' | 'search' | 'rename' | 'topic' | 'preview' | 'confirm' | 'delete'
+/** `suggesting` waits for the topics asked for, `review` shows them unsaved. */
+type Mode =
+  | 'list'
+  | 'search'
+  | 'rename'
+  | 'topic'
+  | 'preview'
+  | 'confirm'
+  | 'delete'
+  | 'suggesting'
+  | 'review'
+
+/** The keys of the modes that have their own; the others show the list's. */
+const MODE_HINTS: Partial<Record<Mode, string>> = {
+  search: 'Type to search · Enter/↓ to the list · Esc clear',
+  rename: 'Enter save · Esc cancel',
+  topic: 'Enter save, empty for none · Esc cancel',
+  suggesting: 'Esc stop',
+  review: '↑↓ look through · Enter save all · Esc drop',
+}
 
 function heldElsewhere(holder: { pid: number; cwd: string }, then: string): string {
   return `Open in another claudin (pid ${holder.pid}, ${holder.cwd}). Quit it there to ${then}.`
@@ -85,6 +105,8 @@ export type SessionsScreenProps = {
   loadWorktrees?: () => Promise<Worktree[]>
   /** Removes a session's files; the list drops its row once this resolves. */
   deleteSession?: (sessionId: string, transcriptPath: string | undefined) => Promise<void>
+  /** Topics for the sessions without one, by session id; the user reviews them. */
+  suggestTopics?: (rows: readonly SessionRow[], signal: AbortSignal) => Promise<ReadonlyMap<string, string>>
 }
 
 /**
@@ -110,6 +132,7 @@ export function SessionsScreen({
   loadLiveSessions = listLiveSessions,
   loadWorktrees = listOwnWorktrees,
   deleteSession = deleteSessionFiles,
+  suggestTopics = askForTopics,
 }: SessionsScreenProps): React.ReactNode {
   useRegisterOverlay('sessions-screen')
   const size = useModalOrTerminalSize(useTerminalSize())
@@ -129,6 +152,10 @@ export function SessionsScreen({
   const [pending, setPending] = React.useState<{ log: LogOption; work: string }>()
   const [pendingDelete, setPendingDelete] = React.useState<SessionRow>()
   const [deleted, setDeleted] = React.useState<ReadonlySet<string>>(() => new Set())
+  /** Topics saved from here, newer than the ones in `logs`; an empty one was removed. */
+  const [savedTopics, setSavedTopics] = React.useState<ReadonlyMap<string, string>>(() => new Map())
+  const [suggested, setSuggested] = React.useState<ReadonlyMap<string, string>>()
+  const suggestion = React.useRef<AbortController | undefined>(undefined)
   const [branch, setBranch] = React.useState<string>()
   const [worktrees, setWorktrees] = React.useState<readonly Worktree[]>([])
   const [branchOnly, setBranchOnly] = React.useState(false)
@@ -172,6 +199,7 @@ export function SessionsScreen({
     // Outside a repo there are none, and git says so by failing.
     void loadWorktrees().then(setWorktrees, () => {})
   }, [loadWorktrees])
+  React.useEffect(() => () => suggestion.current?.abort(), [])
 
   const typing = mode === 'rename' || mode === 'topic'
   const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, !typing)
@@ -198,12 +226,30 @@ export function SessionsScreen({
       }),
     [logs, currentSessionId, instanceSessionIds, liveElsewhere, releasedCostUSD, current, branch, worktrees],
   )
+  const kept = React.useMemo(
+    () =>
+      allRows
+        .filter(row => !deleted.has(row.sessionId))
+        .map(row => {
+          const topic = savedTopics.get(row.sessionId)
+          return topic === undefined ? row : { ...row, topic: topic || undefined }
+        }),
+    [allRows, deleted, savedTopics],
+  )
   const rows = React.useMemo(() => {
-    const kept = deleted.size > 0 ? allRows.filter(row => !deleted.has(row.sessionId)) : allRows
+    // Only what Enter saves, whatever the search and the branch filter say.
+    if (suggested) {
+      return groupSessionRows(
+        kept.flatMap(row => {
+          const topic = suggested.get(row.sessionId)
+          return topic && row.status === 'inactive' ? [{ ...row, topic }] : []
+        }),
+      )
+    }
     const onBranch = branchOnly && branch ? kept.filter(row => row.branch === branch) : kept
     const matching = filterSessionRows(onBranch, query)
     return byTopic ? groupSessionRows(matching) : matching
-  }, [allRows, deleted, branchOnly, branch, query, byTopic])
+  }, [kept, suggested, branchOnly, branch, query, byTopic])
   const lines = React.useMemo(
     () => (byTopic ? layoutTopicLines(rows) : layoutSessionLines(rows)),
     [rows, byTopic],
@@ -233,13 +279,13 @@ export function SessionsScreen({
   }, [logs, byTopic, focusedIndex, rows.length, visibleLines, onLoadMore])
 
   /**
-   * The claudin that has a session open, re-read at the moment of acting on
-   * it: another one may have opened it since the list was drawn.
+   * The sessions other claudins have open, by id, re-read at the moment of
+   * acting on one: it may have been opened since the list was drawn.
    */
-  async function holderNow(sessionId: string): Promise<LiveSession | undefined> {
+  async function holdersNow(): Promise<ReadonlyMap<string, LiveSession>> {
     const live = await loadLiveSessions()
     setLiveElsewhere(live)
-    return live.find(session => session.sessionId === sessionId)
+    return new Map(live.map(session => [session.sessionId, session]))
   }
 
   async function choose(row: SessionRow): Promise<void> {
@@ -248,7 +294,7 @@ export function SessionsScreen({
       return
     }
     if (!row.log) return
-    const holder = await holderNow(row.sessionId)
+    const holder = (await holdersNow()).get(row.sessionId)
     if (holder) {
       setNotice(heldElsewhere(holder, 'continue here'))
       return
@@ -278,7 +324,7 @@ export function SessionsScreen({
     setMode('list')
     const index = rows.findIndex(candidate => candidate.sessionId === row.sessionId)
     const next = rows[index + 1] ?? rows[index - 1]
-    const holder = await holderNow(row.sessionId)
+    const holder = (await holdersNow()).get(row.sessionId)
     if (holder) {
       setNotice(heldElsewhere(holder, 'delete it'))
       return
@@ -311,6 +357,30 @@ export function SessionsScreen({
     setMode('list')
   }
 
+  async function saveTopics(topics: ReadonlyArray<{ row: SessionRow; topic: string }>): Promise<void> {
+    const holders = await holdersNow()
+    const held = topics.flatMap(({ row }) => holders.get(row.sessionId) ?? [])
+    if (held.length > 0) {
+      setNotice(
+        held.length === 1
+          ? heldElsewhere(held[0]!, 'set its topic')
+          : `${held.length} sessions are open in another claudin: their topics were not saved.`,
+      )
+    }
+    const saved = new Map<string, string>()
+    try {
+      for (const { row, topic } of topics) {
+        if (!row.log || holders.has(row.sessionId)) continue
+        await saveTag(row.sessionId as UUID, topic, row.log.fullPath)
+        saved.set(row.sessionId, topic)
+      }
+    } catch (error) {
+      logError(error)
+      setNotice(`Could not save: ${errorMessage(error)}`)
+    }
+    setSavedTopics(known => new Map([...known, ...saved]))
+  }
+
   async function submitTopic(value: string): Promise<void> {
     setDraft('')
     setMode('list')
@@ -318,13 +388,38 @@ export function SessionsScreen({
     if (!focused?.log || topic === (focused.topic ?? '')) return
     // It moves to another group: the focus goes with it.
     setFocusedId(focused.sessionId)
-    const holder = await holderNow(focused.sessionId)
-    if (holder) {
-      setNotice(heldElsewhere(holder, 'set its topic'))
+    await saveTopics([{ row: focused, topic }])
+  }
+
+  async function requestTopics(): Promise<void> {
+    // One project's prompts do not go to the account another one is used with.
+    if (showAllProjects) {
+      setNotice('Topics are suggested for this project only. Press Ctrl+A to go back to it.')
       return
     }
-    await saveTag(focused.sessionId as UUID, topic, focused.log.fullPath)
-    onLogsChanged?.()
+    const controller = new AbortController()
+    suggestion.current = controller
+    setMode('suggesting')
+    try {
+      const topics = await suggestTopics(kept, controller.signal)
+      if (controller.signal.aborted) return
+      if (topics.size > 0) {
+        setSuggested(topics)
+        setMode('review')
+        return
+      }
+      setNotice('No topics to suggest.')
+    } catch (error) {
+      if (controller.signal.aborted) return
+      logError(error)
+      setNotice(`Could not suggest topics: ${errorMessage(error)}`)
+    }
+    setMode('list')
+  }
+
+  function closeReview(): void {
+    setSuggested(undefined)
+    setMode('list')
   }
 
   function move(delta: number): void {
@@ -358,6 +453,22 @@ export function SessionsScreen({
         }
         return
       }
+      if (mode === 'suggesting') {
+        if (key.escape) {
+          suggestion.current?.abort()
+          setMode('list')
+        }
+        return
+      }
+      if (mode === 'review') {
+        if (key.upArrow) move(-1)
+        else if (key.downArrow) move(1)
+        else if (key.return) {
+          closeReview()
+          void saveTopics(rows.map(row => ({ row, topic: row.topic! })))
+        } else if (key.escape) closeReview()
+        return
+      }
       setNotice(undefined)
       if (key.upArrow) move(-1)
       else if (key.downArrow) move(1)
@@ -374,13 +485,14 @@ export function SessionsScreen({
         else if (letter === 'v' && focused?.log) setMode('preview')
         else if (letter === 'r' && focused?.log) startTyping('rename', '')
         else if (letter === 'g' && focused?.log) startTyping('topic', focused.topic ?? '')
+        else if (letter === 's' && byTopic) void requestTopics()
       } else if (input === '/') setMode('search')
       else if (input && !key.meta) {
         setQuery(query + input)
         setMode('search')
       }
     },
-    { isActive: mode === 'list' || mode === 'confirm' || mode === 'delete' || typing },
+    { isActive: mode !== 'search' && mode !== 'preview' },
   )
 
   if (mode === 'preview' && focused?.log) {
@@ -421,6 +533,12 @@ export function SessionsScreen({
       <Text color="warning">Switching stops {pending.work} in this session. Enter to stop it and switch · B to keep it running · Esc to stay</Text>
     ) : mode === 'delete' && pendingDelete ? (
       <Text color="warning">Delete "{pendingDelete.title}" for good? Enter to delete · Esc to keep</Text>
+    ) : mode === 'suggesting' ? (
+      <Text dimColor>Asking for topics…</Text>
+    ) : mode === 'review' ? (
+      <Text color="warning">
+        Suggested topics for {rows.length} {rows.length === 1 ? 'session' : 'sessions'}. Enter to save · Esc to drop
+      </Text>
     ) : notice ? (
       <Text color="warning">{notice}</Text>
     ) : loading ? (
@@ -433,22 +551,17 @@ export function SessionsScreen({
 
   const hints = exitState.pending
     ? `Press ${exitState.keyName} again to exit`
-    : mode === 'search'
-      ? 'Type to search · Enter/↓ to the list · Esc clear'
-      : mode === 'rename'
-        ? 'Enter save · Esc cancel'
-        : mode === 'topic'
-          ? 'Enter save, empty for none · Esc cancel'
-          : byTopic
-            ? '↑↓ select · Enter open · type to search · Tab list · Ctrl+G topic · Esc close'
-            : [
-                '↑↓ select · Enter open · type to search · Tab topics',
-                onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
-                branch ? 'Ctrl+B branch' : undefined,
-                'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
-              ]
-                .filter(Boolean)
-                .join(' · ')
+    : (MODE_HINTS[mode] ??
+      (byTopic
+        ? '↑↓ select · Enter open · type to search · Tab list · Ctrl+G topic · Ctrl+S suggest topics · Esc close'
+        : [
+            '↑↓ select · Enter open · type to search · Tab topics',
+            onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
+            branch ? 'Ctrl+B branch' : undefined,
+            'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
+          ]
+            .filter(Boolean)
+            .join(' · ')))
 
   return (
     <Pane color="suggestion">

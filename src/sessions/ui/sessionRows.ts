@@ -207,7 +207,7 @@ export function buildSessionRows(input: SessionRowsInput): SessionRow[] {
 
 /**
  * Rows matching every whitespace-separated term of `query`, case-insensitive,
- * over the title, the place and the first prompt, tag and PR behind them.
+ * over the title, the topic, the place and the first prompt and PR behind them.
  */
 export function filterSessionRows(
   rows: readonly SessionRow[],
@@ -219,10 +219,10 @@ export function filterSessionRows(
     const log = row.log
     const haystack = [
       row.title,
+      row.topic,
       row.where,
       row.branch,
       log?.firstPrompt,
-      log?.tag,
       log?.prRepository && log.prNumber ? `${log.prRepository}#${log.prNumber}` : undefined,
       row.sessionId,
     ]
