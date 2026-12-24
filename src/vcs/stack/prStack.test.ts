@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 import { setCwdState } from 'src/platform/bootstrap/state.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import {
+  fetchPrStack,
   getKnownStack,
   mapStackJson,
   needsRebase,
@@ -105,6 +106,55 @@ describe('mapStackJson', () => {
     expect(mapStackJson({ data: { repository: { pullRequest: { stackEntry: null, stack: null } } } })).toBeNull()
     expect(mapStackJson({ data: { repository: { pullRequest: null } } })).toBeNull()
     expect(mapStackJson({})).toBeNull()
+  })
+})
+
+// Through the real spawn: the first query had newlines in it, which
+// execFileNoThrow refuses, and every test of the mapping alone was green.
+describe.skipIf(process.platform === 'win32')('fetchPrStack, through a `gh` on PATH', () => {
+  let bin: string
+  let savedPath: string | undefined
+
+  beforeEach(() => {
+    savedPath = process.env.PATH
+    bin = realpathSync(mkdtempSync(join(tmpdir(), 'stack-gh-')))
+    process.env.PATH = `${bin}${delimiter}${savedPath}`
+  })
+  afterEach(() => {
+    if (savedPath === undefined) delete process.env.PATH
+    else process.env.PATH = savedPath
+    rmSync(bin, { recursive: true, force: true })
+  })
+
+  function fakeGh(script: string): void {
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$@" >> "${bin}/args"\n${script}\n`)
+    chmodSync(join(bin, 'gh'), 0o755)
+  }
+
+  test('asks the host and the repository the PR is in', async () => {
+    writeFileSync(join(bin, 'answer.json'), JSON.stringify(RESPONSE))
+    fakeGh(`cat "${bin}/answer.json"`)
+    expect((await fetchPrStack('https://ghe.example.com/github/gh-stack/pull/579'))?.position).toBe(2)
+    const args = readFileSync(join(bin, 'args'), 'utf8').split('\n')
+    expect(args.slice(0, 4)).toEqual(['api', 'graphql', '--hostname', 'ghe.example.com'])
+    expect(args).toContain('owner=github')
+    expect(args).toContain('name=gh-stack')
+    expect(args).toContain('number=579')
+  })
+
+  test('no answer is not "no stack"; a host without stacks is asked once', async () => {
+    fakeGh('exit 1')
+    expect(await fetchPrStack('https://github.com/o/r/pull/1')).toBeUndefined()
+    fakeGh(`echo '{"errors":[{"message":"Field '"'"'stack'"'"' doesn'"'"'t exist on type '"'"'PullRequest'"'"'"}]}'; exit 1`)
+    expect(await fetchPrStack('https://old.example.com/o/r/pull/1')).toBeNull()
+    fakeGh('exit 1')
+    expect(await fetchPrStack('https://old.example.com/o/r/pull/2')).toBeNull()
+  })
+
+  test('a URL that is no GitHub pull request asks nothing', async () => {
+    fakeGh('exit 1')
+    expect(await fetchPrStack('https://gitlab.com/o/r/-/merge_requests/1')).toBeNull()
+    expect(existsSync(join(bin, 'args'))).toBe(false)
   })
 })
 

@@ -31,21 +31,16 @@ export type PrStack = {
   entries: StackEntry[]
 }
 
-const QUERY = `query($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      stackEntry { position }
-      stack {
-        number
-        size
-        baseRefName
-        entries(first: 50) {
-          nodes { position pullRequest { number state isDraft headRefName title url } }
-        }
-      }
-    }
-  }
-}`
+// One line: execFileNoThrow refuses an argument with a newline in it.
+const QUERY = [
+  'query($owner: String!, $name: String!, $number: Int!) {',
+  'repository(owner: $owner, name: $name) { pullRequest(number: $number) {',
+  'stackEntry { position }',
+  'stack { number size baseRefName entries(first: 50) { nodes {',
+  'position pullRequest { number state isDraft headRefName title url }',
+  '} } }',
+  '} } }',
+].join(' ')
 
 const GH_TIMEOUT_MS = 5000
 const PR_URL_RE = /^https?:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/(\d+)/
