@@ -4,7 +4,7 @@ import React from 'react'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { type LiveSession, listLiveSessions } from 'src/sessions/concurrentSessions.js'
 import { deleteSessionFiles } from 'src/sessions/deleteSession.js'
-import { saveCustomTitle } from 'src/sessions/sessionStorage.js'
+import { saveCustomTitle, saveTag } from 'src/sessions/sessionStorage.js'
 import { SessionPreview } from 'src/sessions/ui/SessionPreview.js'
 import {
   buildSessionRows,
@@ -47,7 +47,7 @@ const readIdle = (): CurrentSession => IDLE
 const NO_SESSIONS: readonly string[] = []
 const listOwnWorktrees = (): Promise<Worktree[]> => listWorktrees(getOriginalCwd())
 
-type Mode = 'list' | 'search' | 'rename' | 'preview' | 'confirm' | 'delete'
+type Mode = 'list' | 'search' | 'rename' | 'topic' | 'preview' | 'confirm' | 'delete'
 
 function heldElsewhere(holder: { pid: number; cwd: string }, then: string): string {
   return `Open in another claudin (pid ${holder.pid}, ${holder.cwd}). Quit it there to ${then}.`
@@ -133,8 +133,9 @@ export function SessionsScreen({
   const [worktrees, setWorktrees] = React.useState<readonly Worktree[]>([])
   const [branchOnly, setBranchOnly] = React.useState(false)
   const [byTopic, setByTopic] = React.useState(false)
-  const [renameValue, setRenameValue] = React.useState('')
-  const [renameCursor, setRenameCursor] = React.useState(0)
+  /** What is being typed as the focused session's new title or topic. */
+  const [draft, setDraft] = React.useState('')
+  const [draftCursor, setDraftCursor] = React.useState(0)
   const [focusedId, setFocusedId] = React.useState<string>()
   const [current, setCurrent] = React.useState(readCurrent)
   const startRef = React.useRef(0)
@@ -172,7 +173,8 @@ export function SessionsScreen({
     void loadWorktrees().then(setWorktrees, () => {})
   }, [loadWorktrees])
 
-  const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename')
+  const typing = mode === 'rename' || mode === 'topic'
+  const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, !typing)
   const { query, setQuery, cursorOffset } = useSearchInput({
     isActive: mode === 'search',
     onExit: () => setMode('list'),
@@ -230,17 +232,23 @@ export function SessionsScreen({
     else if (focusedIndex + visibleLines * 2 >= rows.length) onLoadMore(visibleLines * 3)
   }, [logs, byTopic, focusedIndex, rows.length, visibleLines, onLoadMore])
 
+  /**
+   * The claudin that has a session open, re-read at the moment of acting on
+   * it: another one may have opened it since the list was drawn.
+   */
+  async function holderNow(sessionId: string): Promise<LiveSession | undefined> {
+    const live = await loadLiveSessions()
+    setLiveElsewhere(live)
+    return live.find(session => session.sessionId === sessionId)
+  }
+
   async function choose(row: SessionRow): Promise<void> {
     if (row.status === 'current') {
       onCancel()
       return
     }
     if (!row.log) return
-    // Re-read at the moment of choosing: another claudin may have opened it
-    // since the list was drawn.
-    const live = await loadLiveSessions()
-    setLiveElsewhere(live)
-    const holder = live.find(session => session.sessionId === row.sessionId)
+    const holder = await holderNow(row.sessionId)
     if (holder) {
       setNotice(heldElsewhere(holder, 'continue here'))
       return
@@ -270,11 +278,7 @@ export function SessionsScreen({
     setMode('list')
     const index = rows.findIndex(candidate => candidate.sessionId === row.sessionId)
     const next = rows[index + 1] ?? rows[index - 1]
-    // Re-read at the moment of deleting: another claudin may have opened it
-    // since the list was drawn.
-    const live = await loadLiveSessions()
-    setLiveElsewhere(live)
-    const holder = live.find(session => session.sessionId === row.sessionId)
+    const holder = await holderNow(row.sessionId)
     if (holder) {
       setNotice(heldElsewhere(holder, 'delete it'))
       return
@@ -291,14 +295,36 @@ export function SessionsScreen({
     onLogsChanged?.()
   }
 
+  function startTyping(next: 'rename' | 'topic', text: string): void {
+    setDraft(text)
+    setDraftCursor(text.length)
+    setMode(next)
+  }
+
   async function submitRename(value: string): Promise<void> {
     const title = value.trim()
     if (focused?.log && title) {
       await saveCustomTitle(focused.sessionId as UUID, title, focused.log.fullPath)
       onLogsChanged?.()
     }
-    setRenameValue('')
+    setDraft('')
     setMode('list')
+  }
+
+  async function submitTopic(value: string): Promise<void> {
+    setDraft('')
+    setMode('list')
+    const topic = value.trim()
+    if (!focused?.log || topic === (focused.topic ?? '')) return
+    // It moves to another group: the focus goes with it.
+    setFocusedId(focused.sessionId)
+    const holder = await holderNow(focused.sessionId)
+    if (holder) {
+      setNotice(heldElsewhere(holder, 'set its topic'))
+      return
+    }
+    await saveTag(focused.sessionId as UUID, topic, focused.log.fullPath)
+    onLogsChanged?.()
   }
 
   function move(delta: number): void {
@@ -325,9 +351,9 @@ export function SessionsScreen({
         }
         return
       }
-      if (mode === 'rename') {
+      if (typing) {
         if (key.escape) {
-          setRenameValue('')
+          setDraft('')
           setMode('list')
         }
         return
@@ -346,18 +372,15 @@ export function SessionsScreen({
         if (letter === 'a') onToggleAllProjects?.()
         else if (letter === 'b' && branch) setBranchOnly(on => !on)
         else if (letter === 'v' && focused?.log) setMode('preview')
-        else if (letter === 'r' && focused?.log) {
-          setRenameValue('')
-          setRenameCursor(0)
-          setMode('rename')
-        }
+        else if (letter === 'r' && focused?.log) startTyping('rename', '')
+        else if (letter === 'g' && focused?.log) startTyping('topic', focused.topic ?? '')
       } else if (input === '/') setMode('search')
       else if (input && !key.meta) {
         setQuery(query + input)
         setMode('search')
       }
     },
-    { isActive: mode === 'list' || mode === 'confirm' || mode === 'delete' || mode === 'rename' },
+    { isActive: mode === 'list' || mode === 'confirm' || mode === 'delete' || typing },
   )
 
   if (mode === 'preview' && focused?.log) {
@@ -380,17 +403,17 @@ export function SessionsScreen({
   ].filter(Boolean)
 
   const status =
-    mode === 'rename' && focused ? (
+    typing && focused ? (
       <Box flexDirection="row">
-        <Text>Rename: </Text>
+        <Text>{mode === 'topic' ? 'Topic: ' : 'Rename: '}</Text>
         <TextInput
-          value={renameValue}
-          onChange={setRenameValue}
-          onSubmit={value => void submitRename(value)}
-          placeholder={focused.title}
+          value={draft}
+          onChange={setDraft}
+          onSubmit={value => void (mode === 'topic' ? submitTopic(value) : submitRename(value))}
+          placeholder={mode === 'topic' ? 'What it is about, in a few words' : focused.title}
           columns={Math.max(10, width - 8)}
-          cursorOffset={renameCursor}
-          onChangeCursorOffset={setRenameCursor}
+          cursorOffset={draftCursor}
+          onChangeCursorOffset={setDraftCursor}
           showCursor
         />
       </Box>
@@ -414,16 +437,18 @@ export function SessionsScreen({
       ? 'Type to search · Enter/↓ to the list · Esc clear'
       : mode === 'rename'
         ? 'Enter save · Esc cancel'
-        : byTopic
-          ? '↑↓ select · Enter open · type to search · Tab list · Esc close'
-          : [
-              '↑↓ select · Enter open · type to search · Tab topics',
-              onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
-              branch ? 'Ctrl+B branch' : undefined,
-              'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
-            ]
-              .filter(Boolean)
-              .join(' · ')
+        : mode === 'topic'
+          ? 'Enter save, empty for none · Esc cancel'
+          : byTopic
+            ? '↑↓ select · Enter open · type to search · Tab list · Ctrl+G topic · Esc close'
+            : [
+                '↑↓ select · Enter open · type to search · Tab topics',
+                onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
+                branch ? 'Ctrl+B branch' : undefined,
+                'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
+              ]
+                .filter(Boolean)
+                .join(' · ')
 
   return (
     <Pane color="suggestion">

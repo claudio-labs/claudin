@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -18,6 +18,7 @@ const UP = '\x1B[A'
 const DOWN = '\x1B[B'
 const CTRL_A = '\x01'
 const CTRL_D = '\x04'
+const CTRL_G = '\x07'
 const CTRL_R = '\x12'
 const BACKSPACE = '\x7f'
 const DEL = '\x1B[3~'
@@ -362,6 +363,68 @@ describe('SessionsScreen', () => {
       all.unmount()
     }
   }, 30_000)
+
+  describe('Ctrl+G', () => {
+    let dir: string
+    let transcript: string
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'sessions-screen-topic-'))
+      transcript = join(dir, 'other.jsonl')
+      writeFileSync(transcript, '')
+    })
+    afterEach(() => rmSync(dir, { recursive: true, force: true }))
+    const other = (tag?: string): LogOption => ({ ...log('other', 5, 'Another session'), fullPath: transcript, tag })
+    const saved = (): unknown[] =>
+      readFileSync(transcript, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line).tag)
+
+    test('sets the topic of the focused session; Esc leaves it', async () => {
+      let changed = 0
+      const screen = await mount({ logs: [log('cur', 0, 'This one'), other()], onLogsChanged: () => changed++ })
+      try {
+        await screen.press(CTRL_G, () => screen.frame().includes('Topic:'), 'the topic input')
+        await screen.press(ESC, () => screen.frame().includes('↑↓ select'), 'the cancel')
+        expect(saved()).toEqual([])
+
+        await screen.press(CTRL_G, () => screen.frame().includes('Topic:'), 'the topic input')
+        screen.write('login')
+        await waitFor(screen.frame, f => f.includes('Topic: login'), 'the typed topic')
+        await screen.press(ENTER, () => changed > 0, 'the save')
+        expect(saved()).toEqual(['login'])
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+
+    test('starts from the topic there is; an empty one removes it', async () => {
+      let changed = 0
+      const screen = await mount({ logs: [log('cur', 0, 'This one'), other('ab')], onLogsChanged: () => changed++ })
+      try {
+        await screen.press(CTRL_G, () => screen.frame().includes('Topic: ab'), 'the topic there is')
+        await screen.press(BACKSPACE, () => !screen.frame().includes('Topic: ab'), 'one letter less')
+        await screen.press(BACKSPACE, () => screen.frame().includes('What it is about'), 'the empty input')
+        await screen.press(ENTER, () => changed > 0, 'the save')
+        expect(saved()).toEqual([''])
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+
+    test('does not write to a session another claudin holds', async () => {
+      const screen = await mount({
+        logs: [log('cur', 0, 'This one'), other()],
+        loadLiveSessions: async () => [{ sessionId: 'other', pid: 4242, cwd: '/elsewhere' }],
+      })
+      try {
+        await screen.press(CTRL_G, () => screen.frame().includes('Topic:'), 'the topic input')
+        screen.write('login')
+        await waitFor(screen.frame, f => f.includes('Topic: login'), 'the typed topic')
+        await screen.press(ENTER, () => screen.frame().includes('Quit it there to set its topic.'), 'the refusal')
+        expect(saved()).toEqual([])
+      } finally {
+        screen.unmount()
+      }
+    }, 30_000)
+  })
 
   test('asks for more rows when the focus nears the end of the list', async () => {
     const requested: number[] = []
