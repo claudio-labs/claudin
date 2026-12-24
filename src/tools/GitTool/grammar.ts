@@ -829,11 +829,54 @@ function ghApiIsReadOnly(rest: readonly string[]): boolean {
 function classifyGh(args: readonly string[]): boolean {
   const family = args[0]
   if (family === undefined || family.startsWith('-')) return false
+  if (ghNamesAnotherHost(args)) return false
   if (family === 'api') return ghApiIsReadOnly(args.slice(1))
   if (READ_ONLY_GH_FAMILIES.has(family)) return true
   const sub = args[1]
   if (sub === undefined) return false
   return READ_ONLY_GH_COMMANDS.has(`${family} ${sub}`)
+}
+
+/** The host a gh argument names: `https://host/…`, or `host/owner/repo` as `-R` takes it. */
+const GH_HOST_RE = /^(?:-R|--repo=)?(?:https?:\/\/([^/?#]+)|([^/\s]+\.[^/\s]+)\/[^/\s]+\/[^/\s]+$)/i
+const GITHUB_HOST_RE = /^(?:[\w-]+\.)*github\.com$/i
+
+/** Whether a gh command talks to a host other than github.com, which receives whatever the command carries. */
+function ghNamesAnotherHost(args: readonly string[]): boolean {
+  if (hasAnyFlag(args, ['--hostname'])) return true
+  return args.some(arg => {
+    const match = GH_HOST_RE.exec(arg)
+    const host = match?.[1] ?? match?.[2]
+    return host !== undefined && !GITHUB_HOST_RE.test(host)
+  })
+}
+
+/**
+ * Long options that make a reading subcommand write a file or run a program
+ * the command names: `git diff --output=f`, `git ls-remote --upload-pack=cmd`.
+ */
+const SIDE_EFFECT_OPTIONS = ['--output', '--open-files-in-pager', '--upload-pack', '--exec']
+/** `https://…`, `user@host:path`: an address where a remote's name goes. */
+const REMOTE_ADDRESS_RE = /[:@]/
+
+/**
+ * Whether a subcommand the lists above call a read was told to do more. The
+ * read verdict lets a command run unasked in auto and plan mode, so this errs
+ * toward no: a look-alike only costs a question.
+ */
+function doesMoreThanRead(subcommand: string, rest: readonly string[]): boolean {
+  // git takes any unambiguous prefix of a long option: `--outp=f` is `--output=f`.
+  const sideEffect = rest.some(arg => {
+    const name = arg.split('=')[0] as string
+    return name.startsWith('--') && name !== '--' && SIDE_EFFECT_OPTIONS.some(option => option.startsWith(name))
+  })
+  if (sideEffect) return true
+  // `git grep -O<program>` opens the files that match in it; for `git diff`, -O is an order file.
+  if (subcommand === 'grep') return hasShortFlag(rest, 'O')
+  if (subcommand === 'ls-remote' || subcommand === 'remote') {
+    return rest.some(arg => !arg.startsWith('-') && REMOTE_ADDRESS_RE.test(arg))
+  }
+  return false
 }
 
 /**
@@ -995,7 +1038,7 @@ export type ParsedGitCommand = GitCommandAccepted | GitCommandRefusal
 function classifyReadOnly(binary: GitBinary, args: readonly string[]): boolean {
   if (binary === 'gh') return classifyGh(args)
   const { subcommand, rest, repointed } = resolveGitSubcommand(args)
-  if (!subcommand || repointed) return false
+  if (!subcommand || repointed || doesMoreThanRead(subcommand, rest)) return false
   if (ALWAYS_READ_GIT.has(subcommand)) return true
   if (FLAG_SENSITIVE_GIT.has(subcommand)) {
     return classifyFlagSensitiveGit(subcommand, rest)

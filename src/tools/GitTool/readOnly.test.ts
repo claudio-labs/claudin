@@ -64,6 +64,62 @@ describe('isReadOnlyGitCommand', () => {
     }
   })
 
+  test('a reading subcommand told to write a file or run a program is no read', () => {
+    for (const cmd of [
+      'git diff --output=out.txt HEAD',
+      'git log -p --output out.txt',
+      'git show --outp=out.txt HEAD',
+      'git stash show -p --output=out.txt',
+      'git reflog show --output=out.txt',
+      'git grep -O./run.sh foo',
+      'git grep -nO./run.sh foo',
+      'git grep --open-files-in-pager=./run.sh foo',
+      'git grep --open=./run.sh foo',
+      'git ls-remote --upload-pack=./run.sh origin',
+      'git ls-remote --up=./run.sh origin',
+      'git ls-remote --exec=./run.sh origin',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('a read sent to an address in the command is no read', () => {
+    for (const cmd of [
+      'git ls-remote https://example.com/some-text',
+      'git ls-remote git@example.com:some/text',
+      'git remote show https://example.com/some-text',
+      'gh api https://example.com/some-text',
+      'gh api --hostname example.com some/text',
+      'gh api --hostname=example.com some/text',
+      'gh pr view https://example.com/o/r/pull/1',
+      'gh pr view https://github.com:x@example.com/o/r/pull/1',
+      'gh pr list -R example.com/o/r',
+      'gh pr list --repo=example.com/o/r',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('the options and arguments that only look like those stay reads', () => {
+    for (const cmd of [
+      'git diff --output-indicator-new=+ HEAD',
+      'git ls-files -o --exclude-standard',
+      'git grep -n -o -e foo --extended-regexp',
+      'git diff -Oorder.txt HEAD',
+      'git log --oneline --since=2026-12-20T10:00',
+      'git show HEAD:src/a.ts',
+      'git ls-remote origin refs/heads/main',
+      'git remote show origin',
+      "gh api repos/o/r/pulls/1/comments --jq '.[].html_url'",
+      'gh api https://api.github.com/repos/o/r',
+      'gh pr view https://github.com/o/r/pull/1',
+      'gh pr list -R o/r',
+      'gh pr list -R github.com/o/r',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: true })
+    }
+  })
+
   test('a batch is read-only only when every element is', () => {
     expect(isReadOnlyGitBatch(['git status', 'git log | grep x'])).toBe(true)
     expect(isReadOnlyGitBatch(['git status', 'git log | sort -o f'])).toBe(false)
