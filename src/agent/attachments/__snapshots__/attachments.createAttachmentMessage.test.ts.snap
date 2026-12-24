@@ -61,6 +61,7 @@ exports[`Attachment union exhaustiveness snapshot of all attachment type discrim
   "selected_lines_in_ide",
   "skill_discovery",
   "skill_listing",
+  "stack_delta",
   "structured_output",
   "task_reconcile",
   "task_reminder",

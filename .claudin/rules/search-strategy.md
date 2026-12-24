@@ -196,10 +196,14 @@ src/
 ├── sessions/ (104)              ← persistence/, resume/, indexing/, conversationRecovery, ui/,
 │                                  peers/ (the cross-session inbox SendMessage and ListAgents
 │                                  reach other local sessions through; docs/features/cross-session-messaging.md)
-├── vcs/ (85)                    ← git/ (wrapper, gh PR status) + diff/ (the /diff reviewer).
+├── vcs/ (112)                   ← git/ (wrapper, gh PR status) + diff/ (the /diff reviewer) +
+│                                  stack/ (stacked pull requests: the badge, /stack).
 │                                  git/worktree.ts is a BARREL over worktree/ (slugNaming,
 │                                  session, mutationLock, tmuxSession, createWorktree,
-│                                  includeFiles, postCreationSetup, sessionLifecycle)
+│                                  includeFiles, postCreationSetup, sessionLifecycle); beside
+│                                  them followWorktree (does a `cd` move the session?),
+│                                  listWorktrees and ui/ (/worktree). The moves themselves are
+│                                  sessions/enterWorktree.ts over sessions/rerootSession.ts
 ├── plugins/ (54)                ← plugin discovery, install, marketplace, dxt/, hooks/ (4)
 ├── memory/ (114)                ← auto-memory: memdir/ (project-local <repo>/.claudin/memory/),
 │                                  extract/, autoDream/, ui/, and instructions/ —

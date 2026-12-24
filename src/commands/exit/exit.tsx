@@ -9,7 +9,9 @@ function getRandomGoodbyeMessage(): string {
   return sample(GOODBYE_MESSAGES) ?? 'Goodbye!';
 }
 export async function call(onDone: LocalJSXCommandOnDone): Promise<React.ReactNode> {
-  const showWorktree = getCurrentWorktreeSession() !== null;
+  // Only a worktree this session made has a keep-or-remove to ask about.
+  const worktree = getCurrentWorktreeSession();
+  const showWorktree = worktree !== null && !worktree.attached;
   if (showWorktree) {
     return <ExitFlow showWorktree={showWorktree} onDone={onDone} onCancel={() => onDone()} />;
   }

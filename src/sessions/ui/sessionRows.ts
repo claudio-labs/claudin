@@ -3,13 +3,14 @@
  * open here, open in another claudin, or inactive, in what order, and what
  * each column says. SessionsScreen only lays these out.
  */
-import { basename } from 'path'
+import { basename, sep } from 'path'
 import type { LiveSession } from 'src/sessions/concurrentSessions.js'
 import { getSessionIdFromLog } from 'src/sessions/indexing/liteMetadata.js'
 import type { SessionPresence } from 'src/sessions/sessionPresence.js'
 import { getLogDisplayTitle } from 'src/shared/log.js'
 import { formatRelativeTimeAgo, formatTokens } from 'src/shared/text/format.js'
 import type { LogOption } from 'src/shared/types/logs.js'
+import type { Worktree } from 'src/vcs/git/worktree/listWorktrees.js'
 
 /**
  * `current` is this conversation; `open` another session visited in this
@@ -31,6 +32,8 @@ export type SessionRow = {
   /** The project or worktree the session ran in, and its branch. */
   where: string
   branch: string
+  /** Set when `where` is a worktree; `gone` once its directory is. */
+  worktree?: 'present' | 'gone'
   tokens: string
   cost: string
   when: string
@@ -54,6 +57,9 @@ export type SessionRowsInput = {
   current: CurrentSession
   cwd: string
   now: Date
+  /** The checkouts of this repo, as git lists them now. */
+  worktrees: readonly Worktree[]
+  pathExists: (path: string) => boolean
 }
 
 export type CurrentSession = SessionPresence & {
@@ -78,9 +84,46 @@ function costLabel(costUSD: number | undefined): string {
   return `$${(costUSD ?? 0).toFixed(2)}`
 }
 
-/** A worktree by its name, anything else by its folder: `claudin`, `ui-test`. */
-function whereLabel(log: LogOption, cwd: string): string {
-  return log.worktreeSession?.worktreeName ?? basename(log.projectPath ?? cwd)
+type Place = Pick<SessionRow, 'where' | 'branch' | 'worktree'>
+
+const OWN_WORKTREES_DIR = `${sep}.claudin${sep}worktrees${sep}`
+
+/** The worktree `dir` is in: one git lists, or by its place under `.claudin/worktrees`. */
+function worktreeRootOf(dir: string, worktrees: readonly Worktree[]): string | undefined {
+  // The deepest wins: a worktree under `.claudin/worktrees` is inside the main one.
+  const listed = worktrees
+    .filter(w => dir === w.path || dir.startsWith(w.path + sep))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+  if (listed && !listed.main) return listed.path
+  const mark = dir.indexOf(OWN_WORKTREES_DIR)
+  if (mark < 0) return undefined
+  const nameEnd = dir.indexOf(sep, mark + OWN_WORKTREES_DIR.length)
+  return nameEnd < 0 ? dir : dir.slice(0, nameEnd)
+}
+
+/**
+ * Where a session ended: a worktree by its name, anything else by the folder
+ * it started in, with the branch it was on.
+ */
+function placeOf(log: LogOption, { cwd, worktrees, pathExists }: SessionRowsInput): Place {
+  const session = log.worktreeSession
+  const root =
+    session?.worktreePath ??
+    // null: it left the worktree, whatever its last entries say.
+    (session === undefined && log.lastCwd ? worktreeRootOf(log.lastCwd, worktrees) : undefined)
+  const recorded = log.gitBranch ?? ''
+  if (!root) return { where: basename(log.projectPath ?? cwd), branch: recorded }
+
+  const live = worktrees.find(w => w.path === root)
+  // Two checkouts never have the same branch, so one that is checked out
+  // elsewhere was recorded wrong: until 2026-12 a session in a worktree wrote
+  // down the main checkout's.
+  const elsewhere = worktrees.some(w => w !== live && w.branch === recorded)
+  return {
+    where: session?.worktreeName ?? basename(root),
+    branch: elsewhere ? (live?.branch ?? session?.worktreeBranch ?? '') : recorded,
+    worktree: pathExists(root) ? 'present' : 'gone',
+  }
 }
 
 export function buildSessionRows(input: SessionRowsInput): SessionRow[] {
@@ -121,8 +164,7 @@ export function buildSessionRows(input: SessionRowsInput): SessionRow[] {
         (isCurrent ? current.title : undefined) ?? getLogDisplayTitle(log)
       ).replace(NEWLINES_RE, ' '),
       agents: String(runningAgents),
-      where: whereLabel(log, cwd),
-      branch: log.gitBranch ?? '',
+      ...placeOf(log, input),
       tokens: contextTokens ? formatTokens(contextTokens) : '',
       cost: costLabel(
         presence?.costUSD ??

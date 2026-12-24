@@ -1,11 +1,14 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
+import { getIsGit } from 'src/vcs/git/git.js'
 import {
   buildAddedFileHunks,
   chooseDiffStatScope,
+  fetchDiffStatSummary,
   fetchGitDiff,
   fetchGitDiffHunks,
   parseGitDiff,
@@ -428,6 +431,50 @@ describe('fetchGitDiff', () => {
     expect(result!.stats.filesCount).toBe(50)
     const untracked = [...result!.perFileStats.values()].filter(s => s.isUntracked)
     expect(untracked).toHaveLength(5)
+  })
+})
+
+describe('fetchDiffStatSummary in a stack', () => {
+  // main ← model (+2) ← api (+1), and nothing uncommitted.
+  async function summaryOnApi(parent: string | undefined, prepare: (git: (...args: string[]) => string) => void = () => {}) {
+    const { root, git } = makeRepo({ 'a.txt': 'a\n' })
+    git('checkout', '-q', '-b', 'model')
+    writeFileSync(join(root, 'model.txt'), '1\n2\n')
+    git('add', '-A')
+    git('commit', '-q', '-m', 'model')
+    git('checkout', '-q', '-b', 'api')
+    writeFileSync(join(root, 'api.txt'), '1\n')
+    git('add', '-A')
+    git('commit', '-q', '-m', 'api')
+    prepare(git)
+    const saved = getCwdState()
+    setCwdState(realpathSync(root))
+    // Remembered for the process: another file may have asked outside a repo.
+    getIsGit.cache.clear?.()
+    try {
+      const { branch, branchBase } = await fetchDiffStatSummary(async () => parent)
+      return { added: branch?.linesAdded, base: branchBase }
+    } finally {
+      setCwdState(saved)
+      getIsGit.cache.clear?.()
+    }
+  }
+
+  test('counts what this branch adds over the one below', async () => {
+    expect(await summaryOnApi('model')).toEqual({ added: 1, base: 'model' })
+    expect(await summaryOnApi(undefined)).toEqual({ added: 3, base: 'main' })
+  })
+
+  test('against the remote branch when the one below was never checked out here', async () => {
+    const onlyRemote = (git: (...args: string[]) => string): void => {
+      git('update-ref', 'refs/remotes/origin/model', 'model')
+      git('branch', '-q', '-D', 'model')
+    }
+    expect(await summaryOnApi('model', onlyRemote)).toEqual({ added: 1, base: 'model' })
+  })
+
+  test('over the default branch when the one below is nowhere to be found', async () => {
+    expect(await summaryOnApi('gone')).toEqual({ added: 3, base: 'main' })
   })
 })
 

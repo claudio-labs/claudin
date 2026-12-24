@@ -61,6 +61,7 @@ import {
   getMemoryIndexAttachment,
   getGitStatusDeltaAttachment,
   getEnvDeltaAttachment,
+  getStackDeltaAttachment,
   getCriticalSystemReminderAttachment,
   getOutputStyleAttachment,
   getTeamContextAttachment,
@@ -376,6 +377,7 @@ export async function getAttachments(
         maybe('env_delta', async () =>
           Promise.resolve(getEnvDeltaAttachment(messages, toolUseContext)),
         ),
+        maybe('stack_delta', () => getStackDeltaAttachment(messages)),
         maybe('diagnostics', async () =>
           getDiagnosticAttachments(toolUseContext),
         ),

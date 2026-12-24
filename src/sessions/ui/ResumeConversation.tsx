@@ -257,7 +257,8 @@ export function ResumeConversation({
         worktreeSession: undefined
       } : result_3);
       if (!forkSession) {
-        restoreWorktreeForResume(result_3.worktreeSession);
+        const worktreeWarning = restoreWorktreeForResume(result_3.worktreeSession);
+        if (worktreeWarning) result_3.messages.push(createSystemMessage(worktreeWarning, 'warning'));
         if (result_3.sessionId) {
           adoptResumedSessionFile();
         }

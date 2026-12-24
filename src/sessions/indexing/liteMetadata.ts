@@ -14,7 +14,11 @@ import type { Dirent } from 'fs'
 import { readdir, readFile, stat } from 'fs/promises'
 import { basename, join } from 'path'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
-import type { AttributionSnapshotMessage } from 'src/shared/types/logs.js'
+import type {
+  AttributionSnapshotMessage,
+  PersistedWorktreeSession,
+  WorktreeStateEntry,
+} from 'src/shared/types/logs.js'
 import {
   type LogOption,
   sortLogs,
@@ -682,6 +686,8 @@ export const INITIAL_ENRICH_COUNT = 50
 
 type LiteMetadata = {
   firstPrompt: string
+  lastCwd?: string
+  worktreeSession?: PersistedWorktreeSession | null
   gitBranch?: string
   isSidechain: boolean
   projectPath?: string
@@ -832,12 +838,34 @@ export async function getLogsWithoutIndex(
   return logs
 }
 
+const WORKTREE_STATE_MARK = '"type":"worktree-state"'
+
+/**
+ * The last worktree-state entry in a transcript's tail: the worktree, null
+ * once the session left it, undefined when the tail has none.
+ */
+export function extractLastWorktreeState(
+  tail: string,
+): PersistedWorktreeSession | null | undefined {
+  const mark = tail.lastIndexOf(WORKTREE_STATE_MARK)
+  if (mark < 0) return undefined
+  const start = tail.lastIndexOf('\n', mark) + 1
+  const end = tail.indexOf('\n', mark)
+  try {
+    const entry = jsonParse(tail.slice(start, end < 0 ? undefined : end)) as WorktreeStateEntry
+    return entry.type === 'worktree-state' ? entry.worktreeSession : undefined
+  } catch {
+    // Cut by the head of the window, or the text of a message about one.
+    return undefined
+  }
+}
+
 /**
  * Reads the first and last ~64KB of a JSONL file and extracts lite metadata.
  *
  * Head (first 64KB): isSidechain, projectPath, teamName, firstPrompt.
- * Tail (last 64KB): customTitle, tag, PR link, latest gitBranch, context
- * tokens, cost.
+ * Tail (last 64KB): customTitle, tag, PR link, latest gitBranch, last cwd,
+ * worktree state, context tokens, cost.
  *
  * Accepts a shared buffer to avoid per-file allocation overhead.
  */
@@ -883,6 +911,10 @@ async function readLiteMetadata(
     extractLastJsonStringField(tail, 'gitBranch') ??
     extractJsonStringField(head, 'gitBranch')
 
+  // Every entry is stamped with the directory after its message, so the last
+  // `cwd` in the tail is an entry's own, not one inside a tool's input.
+  const lastCwd = extractLastJsonStringField(tail, 'cwd')
+
   // PR link fields — prNumber is a number not a string, so try both
   const prUrl = extractLastJsonStringField(tail, 'prUrl')
   const prRepository = extractLastJsonStringField(tail, 'prRepository')
@@ -903,6 +935,8 @@ async function readLiteMetadata(
   return {
     firstPrompt,
     gitBranch,
+    lastCwd,
+    worktreeSession: extractLastWorktreeState(tail),
     isSidechain,
     projectPath,
     teamName,
@@ -1036,6 +1070,8 @@ async function enrichLog(
     isLite: false,
     firstPrompt: meta.firstPrompt,
     gitBranch: meta.gitBranch,
+    lastCwd: meta.lastCwd,
+    worktreeSession: meta.worktreeSession,
     isSidechain: meta.isSidechain,
     teamName: meta.teamName,
     customTitle: meta.customTitle,

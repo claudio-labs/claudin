@@ -126,6 +126,7 @@ async function mount(props: Partial<SessionsScreenProps> & Pick<SessionsScreenPr
           }}
           onCancel={() => cancelled++}
           loadLiveSessions={async () => []}
+          loadWorktrees={async () => []}
           deleteSession={async (sessionId, transcriptPath) => {
             deletions.push([sessionId, transcriptPath])
           }}

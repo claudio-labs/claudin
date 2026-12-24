@@ -1,5 +1,6 @@
 import { execFileNoThrow } from 'src/shared/proc/execFileNoThrow.js'
 import { logError } from 'src/shared/log.js'
+import { fetchPrStatus, getKnownParentBranch } from 'src/vcs/git/ghPrStatus.js'
 import { findRemoteBase, getIsGit, gitExe } from 'src/vcs/git/git.js'
 
 /**
@@ -193,6 +194,22 @@ async function untrackedFiles(): Promise<ScopeFile[]> {
 }
 
 /**
+ * In a stack, the branch below: a review of one layer must not re-read the
+ * layers under it. Asked of GitHub here, since a headless review has no badge
+ * that already did.
+ */
+async function reviewBase(): Promise<string | null> {
+  const parent = (await getKnownParentBranch()) ?? (await fetchParentBranch())
+  if (parent && (await revExists(`origin/${parent}`))) return `origin/${parent}`
+  return findRemoteBase()
+}
+
+async function fetchParentBranch(): Promise<string | undefined> {
+  await fetchPrStatus()
+  return getKnownParentBranch()
+}
+
+/**
  * Resolve the committed range plus tracked working-tree changes. Returns `null`
  * when there is no repo, no usable base, or nothing changed — all cases the
  * prompt's fallback wording handles better than an empty file list would.
@@ -201,7 +218,7 @@ export async function resolveReviewScope(): Promise<ReviewScope | null> {
   try {
     if (!(await getIsGit())) return null
 
-    const base = await findRemoteBase()
+    const base = await reviewBase()
     let range = ''
     if (base && (await revExists(base))) {
       range = `${base}...HEAD`

@@ -1,4 +1,5 @@
 import type { UUID } from 'crypto'
+import { existsSync } from 'fs'
 import React from 'react'
 import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { type LiveSession, listLiveSessions } from 'src/sessions/concurrentSessions.js'
@@ -27,6 +28,7 @@ import { Box, Text, useInput, useTerminalFocus } from 'src/terminal/ink.js'
 import { SearchBox } from 'src/terminal/SearchBox.js'
 import TextInput from 'src/terminal/text-input/TextInput.js'
 import { getBranch } from 'src/vcs/git/git.js'
+import { listWorktrees, type Worktree } from 'src/vcs/git/worktree/listWorktrees.js'
 
 /** Header, search box, column header, the gap and status line, the hints. */
 const CHROME_ROWS = 8
@@ -39,6 +41,7 @@ const REFRESH_MS = 1500
 const IDLE: CurrentSession = { turnActive: false, runningAgents: 0, costUSD: 0 }
 const readIdle = (): CurrentSession => IDLE
 const NO_SESSIONS: readonly string[] = []
+const listOwnWorktrees = (): Promise<Worktree[]> => listWorktrees(getOriginalCwd())
 
 type Mode = 'list' | 'search' | 'rename' | 'preview' | 'confirm' | 'delete'
 
@@ -75,6 +78,7 @@ export type SessionsScreenProps = {
   initialSearchQuery?: string
   maxHeight?: number
   loadLiveSessions?: () => Promise<LiveSession[]>
+  loadWorktrees?: () => Promise<Worktree[]>
   /** Removes a session's files; the list drops its row once this resolves. */
   deleteSession?: (sessionId: string, transcriptPath: string | undefined) => Promise<void>
 }
@@ -100,6 +104,7 @@ export function SessionsScreen({
   initialSearchQuery,
   maxHeight,
   loadLiveSessions = listLiveSessions,
+  loadWorktrees = listOwnWorktrees,
   deleteSession = deleteSessionFiles,
 }: SessionsScreenProps): React.ReactNode {
   useRegisterOverlay('sessions-screen')
@@ -121,6 +126,7 @@ export function SessionsScreen({
   const [pendingDelete, setPendingDelete] = React.useState<SessionRow>()
   const [deleted, setDeleted] = React.useState<ReadonlySet<string>>(() => new Set())
   const [branch, setBranch] = React.useState<string>()
+  const [worktrees, setWorktrees] = React.useState<readonly Worktree[]>([])
   const [branchOnly, setBranchOnly] = React.useState(false)
   const [renameValue, setRenameValue] = React.useState('')
   const [renameCursor, setRenameCursor] = React.useState(0)
@@ -157,7 +163,9 @@ export function SessionsScreen({
   }, [loadLiveSessions, readCurrent])
   React.useEffect(() => {
     void getBranch().then(setBranch, logError)
-  }, [])
+    // Outside a repo there are none, and git says so by failing.
+    void loadWorktrees().then(setWorktrees, () => {})
+  }, [loadWorktrees])
 
   const exitState = useExitOnCtrlCDWithKeybindings(onCancel, undefined, mode !== 'rename')
   const { query, setQuery, cursorOffset } = useSearchInput({
@@ -178,12 +186,14 @@ export function SessionsScreen({
         current: branch ? { ...current, branch } : current,
         cwd: getOriginalCwd(),
         now: new Date(),
+        worktrees,
+        pathExists: existsSync,
       }),
-    [logs, currentSessionId, instanceSessionIds, liveElsewhere, releasedCostUSD, current, branch],
+    [logs, currentSessionId, instanceSessionIds, liveElsewhere, releasedCostUSD, current, branch, worktrees],
   )
   const rows = React.useMemo(() => {
     const kept = deleted.size > 0 ? allRows.filter(row => !deleted.has(row.sessionId)) : allRows
-    const onBranch = branchOnly && branch ? kept.filter(row => row.log?.gitBranch === branch) : kept
+    const onBranch = branchOnly && branch ? kept.filter(row => row.branch === branch) : kept
     return filterSessionRows(onBranch, query)
   }, [allRows, deleted, branchOnly, branch, query])
   const lines = React.useMemo(() => layoutSessionLines(rows), [rows])

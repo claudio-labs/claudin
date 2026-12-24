@@ -347,6 +347,11 @@ export const ATTACHMENT_FIXTURES: AttachmentFixtures = {
     isWorktree: true,
     additionalDirectories: ['/tmp/shared'],
   },
+  stack_delta: {
+    type: 'stack_delta',
+    content:
+      'The current branch is in a stack of pull requests, bottom first: main ← card-model #430 ← card-api #431 (current). Its base is card-model: diff against that, and open or retarget its pull request onto it.',
+  },
   companion_intro: { type: 'companion_intro', name: 'Pip', species: 'otter' },
   bagel_console: { type: 'bagel_console', errorCount: 1, warningCount: 0, sample: 'TypeError: x is undefined' },
 }

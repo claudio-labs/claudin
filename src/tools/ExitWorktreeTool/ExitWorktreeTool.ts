@@ -1,21 +1,11 @@
 import { z } from 'zod/v4'
-import {
-  getOriginalCwd,
-  getProjectRoot,
-  setOriginalCwd,
-  setProjectRoot,
-} from 'src/platform/bootstrap/state.js'
 import type { Tool } from 'src/tools/Tool.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { count } from 'src/shared/data/array.js'
-import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
 import { execFileNoThrow } from 'src/shared/proc/execFileNoThrow.js'
-import { updateHooksConfigSnapshot } from 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { getPlansDirectory } from 'src/agent/plans/plans.js'
-import { setCwd } from 'src/platform/shell/Shell.js'
-import { listLiveSessions, updateSessionCwd } from 'src/sessions/concurrentSessions.js'
-import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
+import { leaveWorktree } from 'src/sessions/enterWorktree.js'
+import { listLiveSessions } from 'src/sessions/concurrentSessions.js'
 import {
   cleanupWorktree,
   getCurrentWorktreeSession,
@@ -119,41 +109,6 @@ async function countWorktreeChanges(
   return { changedFiles, commits }
 }
 
-/**
- * Restore session state to reflect the original directory.
- * This is the inverse of the session-level mutations in EnterWorktreeTool.call().
- *
- * keepWorktree()/cleanupWorktree() handle process.chdir and currentWorktreeSession;
- * this handles everything above the worktree utility layer.
- */
-function restoreSessionToOriginalCwd(
-  originalCwd: string,
-  projectRootIsWorktree: boolean,
-): void {
-  setCwd(originalCwd)
-  // EnterWorktree sets originalCwd to the *worktree* path (intentional — see
-  // state.ts getProjectRoot comment). Reset to the real original.
-  setOriginalCwd(originalCwd)
-  void updateSessionCwd(originalCwd)
-  // --worktree startup sets projectRoot to the worktree; mid-session
-  // EnterWorktreeTool does not. Only restore when it was actually changed —
-  // otherwise we'd move projectRoot to wherever the user had cd'd before
-  // entering the worktree (session.originalCwd), breaking the "stable project
-  // identity" contract.
-  if (projectRootIsWorktree) {
-    setProjectRoot(originalCwd)
-    // setup.ts's --worktree block called updateHooksConfigSnapshot() to re-read
-    // hooks from the worktree. Restore symmetrically. (Mid-session
-    // EnterWorktreeTool never touched the snapshot, so no-op there.)
-    updateHooksConfigSnapshot()
-  }
-  saveWorktreeState(null)
-  // The system prompt is not re-rendered: the return is announced at the tail
-  // (env_delta), the cached prefix stays.
-  clearMemoryFileCaches()
-  getPlansDirectory.cache.clear?.()
-}
-
 export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
   name: EXIT_WORKTREE_TOOL_NAME,
   searchHint: 'exit a worktree session and return to the original directory',
@@ -174,8 +129,10 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
     return 'Exiting worktree'
   },
   shouldDefer: true,
+  // The notice that puts a shell back in its worktree names this call.
+  callForm: `${EXIT_WORKTREE_TOOL_NAME}({"action": "keep"})`,
   isDestructive(input) {
-    // An attached worktree (entered via `path`) is never removed — call()
+    // An attached worktree (not created by this session) is never removed — call()
     // coerces remove → keep — so it is not destructive. Reporting it as
     // destructive would surface a spurious "this discards work" confirmation.
     if (getCurrentWorktreeSession()?.attached) return false
@@ -185,22 +142,20 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
     return input.action
   },
   async validateInput(input, context) {
-    // Scope guard: getCurrentWorktreeSession() is null unless EnterWorktree
-    // (specifically createWorktreeForSession) ran in THIS session. Worktrees
-    // created by `git worktree add`, or by EnterWorktree in a previous
-    // session, do not populate it. This is the sole entry gate — everything
-    // past this point operates on a path EnterWorktree created.
+    // Scope guard: getCurrentWorktreeSession() is null unless this session is
+    // in a worktree. It says which kind: `attached` for one that was there
+    // before, which nothing below may remove.
     const session = getCurrentWorktreeSession()
     if (!session) {
       return {
         result: false,
         message:
-          'No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made.',
+          'No-op: this session is not in a worktree, so there is none to leave. No filesystem changes were made.',
         errorCode: 1,
       }
     }
 
-    // Attached worktrees (entered via EnterWorktree `path`) are never removed —
+    // Attached worktrees (not created by this session) are never removed —
     // call() (below) coerces them to keep — so skip the remove safety gate here.
     // Another session holds the worktree even against discard_changes.
     if (input.action === 'remove' && !session.attached) {
@@ -278,14 +233,6 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
       hookBased,
     } = session
 
-    // --worktree startup calls setOriginalCwd(getCwd()) and
-    // setProjectRoot(getCwd()) back-to-back right after setCwd(worktreePath)
-    // (setup.ts:235/239), so both hold the same realpath'd value and BashTool
-    // cd never touches either. Mid-session EnterWorktreeTool sets originalCwd
-    // but NOT projectRoot. (Can't use getCwd() — BashTool mutates it on every
-    // cd. Can't use session.worktreePath — it's join()'d, not realpath'd.)
-    const projectRootIsWorktree = getProjectRoot() === getOriginalCwd()
-
     // Re-count at execution time for accurate analytics and output — the
     // worktree state at validateInput time may not match now. Null (git
     // failure) falls back to 0/0; safety gating already happened in
@@ -295,11 +242,13 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
       originalHeadCommit,
     )) ?? { changedFiles: 0, commits: 0 }
 
-    // Attached worktrees (entered via EnterWorktree `path`) are never removed:
+    // Attached worktrees (not created by this session) are never removed:
     // we only created the session, not the worktree, so coerce remove → keep.
     if (input.action === 'keep' || session.attached) {
       await keepWorktree()
-      restoreSessionToOriginalCwd(originalCwd, projectRootIsWorktree)
+      // The system prompt is not re-rendered: the return is announced at the
+      // tail (env_delta), the cached prefix stays.
+      leaveWorktree(originalCwd)
 
 
       const tmuxNote = tmuxSessionName
@@ -307,7 +256,7 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
         : ''
       const coercedNote =
         input.action === 'remove' && session.attached
-          ? ` This worktree was entered via \`path\`; ExitWorktree does not remove an externally-managed worktree, so it was left intact.`
+          ? ` This session did not create the worktree, so it was left on disk; \`git worktree remove\` deletes it.`
           : ''
       return {
         data: {
@@ -326,7 +275,7 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
       await killTmuxSession(tmuxSessionName)
     }
     const cleanup = await cleanupWorktree()
-    restoreSessionToOriginalCwd(originalCwd, projectRootIsWorktree)
+    leaveWorktree(originalCwd)
 
 
     const discardParts: string[] = []

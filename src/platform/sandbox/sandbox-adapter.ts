@@ -56,6 +56,8 @@ import { errorMessage } from 'src/shared/errors.js'
 import { getClaudeTempDir } from 'src/platform/tmpdir.js'
 import type { PermissionRuleValue } from 'src/permissions/PermissionRule.js'
 import { ripgrepCommand } from 'src/shared/fs/ripgrep.js'
+import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
+import { getCurrentWorktreeSession } from 'src/vcs/git/worktree/session.js'
 
 // Local copies to avoid circular dependency
 // (permissions.ts imports SandboxManager, bashPermissions.ts imports permissions.ts)
@@ -278,12 +280,16 @@ export function convertToSandboxRuntimeConfig(
     }
   }
 
-  // If we detected a git worktree during initialize(), the main repo path is
-  // cached in worktreeMainRepoPath. Git operations in a worktree need write
-  // access to the main repo's .git directory for index.lock etc.
-  // This is resolved once at init time (worktree status doesn't change mid-session).
-  if (worktreeMainRepoPath && worktreeMainRepoPath !== cwd) {
-    allowWrite.push(worktreeMainRepoPath)
+  // Git operations in a worktree need write access to the main repo's .git
+  // directory for index.lock etc. A session that started in one has the main
+  // repo cached in worktreeMainRepoPath, by initialize(); one that moved into
+  // it since (EnterWorktree, a `cd`) has the worktree session to ask.
+  const enteredWorktree = getCurrentWorktreeSession()
+  const mainRepoPath =
+    (enteredWorktree && findCanonicalGitRoot(enteredWorktree.worktreePath)) ??
+    worktreeMainRepoPath
+  if (mainRepoPath && mainRepoPath !== cwd) {
+    allowWrite.push(mainRepoPath)
   }
 
   // Include directories added via --add-dir CLI flag or /add-dir command.
@@ -386,7 +392,8 @@ export function convertToSandboxRuntimeConfig(
 let initializationPromise: Promise<void> | undefined
 let settingsSubscriptionCleanup: (() => void) | undefined
 
-// Cached main repo path for git worktrees, resolved once during initialize().
+// Main repo path when the session STARTED in a worktree, resolved once during
+// initialize().
 // In a worktree, .git is a file containing "gitdir: /path/to/main/repo/.git/worktrees/name".
 // undefined = not yet resolved; null = not a worktree or detection failed.
 let worktreeMainRepoPath: string | null | undefined
@@ -767,9 +774,9 @@ async function initialize(
   initializationPromise = (async () => {
     try {
       // Resolve worktree main repo path once before building config.
-      // Worktree status doesn't change mid-session, so this is cached for all
-      // subsequent refreshConfig() calls (which must be synchronous to avoid
-      // race conditions where pending requests slip through with stale config).
+      // It is cached for all subsequent refreshConfig() calls (which must be
+      // synchronous to avoid race conditions where pending requests slip
+      // through with stale config).
       if (worktreeMainRepoPath === undefined) {
         worktreeMainRepoPath = await detectWorktreeMainRepoPath(getCwdState())
       }

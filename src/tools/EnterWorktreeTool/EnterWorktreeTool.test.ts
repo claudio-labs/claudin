@@ -4,11 +4,11 @@ import { EnterWorktreeTool } from 'src/tools/EnterWorktreeTool/EnterWorktreeTool
 import { getEnterWorktreeToolPrompt } from 'src/tools/EnterWorktreeTool/prompt.js'
 
 describe('EnterWorktreeTool', () => {
-  // call() refuses only a worktree session; from a worktree the user made it
-  // re-roots to the main repository.
-  test('the prompt refuses only an active worktree session', () => {
+  // call() refuses only a worktree it created; from any other it re-roots to
+  // the main repository.
+  test('the prompt refuses only a worktree this session created', () => {
     const prompt = getEnterWorktreeToolPrompt()
-    expect(prompt).toContain('Must not already be in a worktree session (one this session entered)')
+    expect(prompt).toContain('Must not already be in a worktree this session created with this tool')
     expect(prompt).not.toContain('Must not already be in a worktree\n')
   })
 

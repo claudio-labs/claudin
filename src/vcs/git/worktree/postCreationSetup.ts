@@ -23,6 +23,38 @@ import {
 } from 'src/vcs/git/worktree/includeFiles.js'
 
 /**
+ * Copy settings.local.json to the worktree's .claudin directory.
+ * This propagates local settings (which may contain secrets) to the worktree.
+ * `COPYFILE_EXCL` keeps the one a worktree already has.
+ */
+export async function copyLocalSettings(
+  repoRoot: string,
+  worktreePath: string,
+  copyMode = 0,
+): Promise<void> {
+  const localSettingsRelativePath =
+    getRelativeSettingsFilePathForSource('localSettings')
+  const sourceSettingsLocal = join(repoRoot, localSettingsRelativePath)
+  try {
+    await stat(sourceSettingsLocal)
+    const destSettingsLocal = join(worktreePath, localSettingsRelativePath)
+    await mkdirRecursive(dirname(destSettingsLocal))
+    await copyFile(sourceSettingsLocal, destSettingsLocal, copyMode)
+    logForDebugging(
+      `Copied settings.local.json to worktree: ${destSettingsLocal}`,
+    )
+  } catch (e: unknown) {
+    const code = getErrnoCode(e)
+    if (code !== 'ENOENT' && code !== 'EEXIST') {
+      logForDebugging(
+        `Failed to copy settings.local.json: ${(e as Error).message}`,
+        { level: 'warn' },
+      )
+    }
+  }
+}
+
+/**
  * Post-creation setup for a newly created worktree.
  * Propagates settings.local.json, configures git hooks, and symlinks directories.
  */
@@ -30,27 +62,7 @@ export async function performPostCreationSetup(
   repoRoot: string,
   worktreePath: string,
 ): Promise<void> {
-  // Copy settings.local.json to the worktree's .claudin directory
-  // This propagates local settings (which may contain secrets) to the worktree
-  const localSettingsRelativePath =
-    getRelativeSettingsFilePathForSource('localSettings')
-  const sourceSettingsLocal = join(repoRoot, localSettingsRelativePath)
-  try {
-    const destSettingsLocal = join(worktreePath, localSettingsRelativePath)
-    await mkdirRecursive(dirname(destSettingsLocal))
-    await copyFile(sourceSettingsLocal, destSettingsLocal)
-    logForDebugging(
-      `Copied settings.local.json to worktree: ${destSettingsLocal}`,
-    )
-  } catch (e: unknown) {
-    const code = getErrnoCode(e)
-    if (code !== 'ENOENT') {
-      logForDebugging(
-        `Failed to copy settings.local.json: ${(e as Error).message}`,
-        { level: 'warn' },
-      )
-    }
-  }
+  await copyLocalSettings(repoRoot, worktreePath)
 
   // Configure the worktree to use hooks from the main repository
   // This solves issues with .husky and other git hooks that use relative paths

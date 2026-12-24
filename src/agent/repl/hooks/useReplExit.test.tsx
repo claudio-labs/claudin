@@ -198,6 +198,21 @@ describe('useReplExit', () => {
     }
   })
 
+  // It was there before the session, so there is no keep-or-remove to ask.
+  test('a worktree the session only entered exits without the dialog', async () => {
+    resetMocks()
+    mocks.currentWorktreeSession = { name: 'wt-1', attached: true }
+    mocks.exitCallResult = null
+    const h = await mountHarness()
+    try {
+      await h.getResult().handleExit()
+      await new Promise<void>((r) => setTimeout(r, 10))
+      expect(h.getResult().exitFlow).toBeNull()
+    } finally {
+      h.unmount()
+    }
+  })
+
   test('exit completes when call() returns null', async () => {
     resetMocks()
     // No worktree — falls through to exit.load().call().

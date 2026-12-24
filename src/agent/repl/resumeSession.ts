@@ -301,7 +301,8 @@ export async function resumeSession(
     // fork materializes its own file via recordTranscript on REPL mount.
     if (entrypoint !== 'fork') {
       exitRestoredWorktree()
-      restoreWorktreeForResume(log.worktreeSession)
+      const worktreeWarning = restoreWorktreeForResume(log.worktreeSession)
+      if (worktreeWarning) messages.push(createSystemMessage(worktreeWarning, 'warning'))
       adoptResumedSessionFile()
       void restoreRemoteAgentTasks({
         abortController: new AbortController(),

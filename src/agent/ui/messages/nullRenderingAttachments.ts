@@ -62,6 +62,8 @@ const NULL_RENDERING_TYPES = [
   'task_reconcile',
   // The tool result or command that moved the environment already says so.
   'env_delta',
+  // The prompt's badge shows the user the same stack.
+  'stack_delta',
   // The footer's containers group already shows the user this state, live and
   // in place. The attachment exists to tell the MODEL, so painting it in the
   // transcript too would say the same thing twice.

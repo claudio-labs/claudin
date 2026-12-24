@@ -1173,6 +1173,15 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },
+  // gh stack view (the gh-stack extension) is read-only — prints the stack
+  'gh stack view': {
+    safeFlags: {
+      '--json': 'none', // Output as JSON
+      '--short': 'none',
+      '-s': 'none',
+    },
+    additionalCommandIsDangerousCallback: ghIsDangerousCallback,
+  },
   // gh workflow list is read-only — lists workflow files
   'gh workflow list': {
     safeFlags: {

@@ -47,6 +47,7 @@ export type LogOption = {
   prRepository?: string // Repository in "owner/repo" format
   mode?: 'coordinator' | 'normal' // Session mode for coordinator/normal detection
   worktreeSession?: PersistedWorktreeSession | null // Worktree state at session end (null = exited, undefined = never entered)
+  lastCwd?: string // Where the shell stood at the session's end (lite logs: from the tail)
   costState?: CostStateEntry // Last-wins — the session's running cost, restored on resume
   clipState?: ClipStateEntry // Last-wins — the main thread's clipped set, restored on resume
   contextTokens?: number // Tokens in context at the last model response (lite logs: from the tail)

@@ -798,6 +798,9 @@ const READ_ONLY_GH_COMMANDS: ReadonlySet<string> = new Set([
   // line it classified as a mutation and was barred from plan mode.
   'run watch',
   'secret list',
+  // The gh-stack extension. With no terminal it prints and exits, whatever
+  // the flags.
+  'stack view',
   'variable list',
   'workflow list',
   'workflow view',

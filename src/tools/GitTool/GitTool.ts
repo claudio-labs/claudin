@@ -23,6 +23,7 @@ import {
 import type { GitBatchResult, GitProgress } from 'src/tools/GitTool/types.js'
 import type { PermissionDecision } from 'src/shared/types/permissions.js'
 import { foldThenPermission, runThen, thenSkipReason } from 'src/tools/shared/editThen/editThen.js'
+import { releaseRemovedWorktree } from 'src/tools/shared/settleShellCwd.js'
 import {
   isEditThenEnabled,
   MAX_THEN_COMMANDS,
@@ -345,6 +346,9 @@ export const GitTool = buildTool({
         ? data => onProgress({ toolUseID: `git-progress-${progressCounter++}`, data })
         : undefined,
     })
+    // `git worktree remove` of the worktree the session is in, with `cwd` or
+    // without: the shell has no directory left to run the next command from.
+    if (!context.agentId) releaseRemovedWorktree()
     return {
       data: checks ? { checks: checks.runs, ...result } : result,
       ...(newMessages.length > 0 && { newMessages }),

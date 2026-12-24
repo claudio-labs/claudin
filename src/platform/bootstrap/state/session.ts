@@ -4,7 +4,8 @@
  * `sessionId` and `sessionProjectDir` are only ever written together, through
  * switchSession/regenerateSessionId, so they cannot drift apart. Both routes
  * funnel through emitSessionSwitched, which is where conversation-scoped state
- * gets dropped — see the comment on it.
+ * gets dropped — see the comment on it. pinSessionProjectDir is the one
+ * exception: it writes down the directory the null already stands for.
  */
 import { randomUUID } from 'src/shared/data/crypto.js'
 import { clearBetaHeaderLatches } from 'src/platform/bootstrap/state/latches.js'
@@ -113,4 +114,14 @@ export const onSessionSwitch = sessionSwitched.subscribe
  */
 export function getSessionProjectDir(): string | null {
   return STATE.sessionProjectDir
+}
+
+/**
+ * Keep this session's transcript where it is while originalCwd moves under it.
+ * Not switchSession: entering a worktree happens mid-turn, in the same
+ * conversation, so the /loop wakeup, the beta latches and the open sockets
+ * that a switch drops all stay. A directory already set wins.
+ */
+export function pinSessionProjectDir(projectDir: string): void {
+  STATE.sessionProjectDir ??= projectDir
 }

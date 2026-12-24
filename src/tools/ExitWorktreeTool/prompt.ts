@@ -1,19 +1,16 @@
 export function getExitWorktreeToolPrompt(): string {
-  return `Exit a worktree session created by EnterWorktree and return the session to the original working directory.
+  return `Leave the worktree this session is in and return the session to the original working directory.
 
 ## Scope
 
-This tool ONLY operates on worktrees created by EnterWorktree in this session. It will NOT touch:
-- Worktrees you created manually with \`git worktree add\`
-- Worktrees from a previous session (even if created by EnterWorktree then)
-- The directory you're in if EnterWorktree was never called
+The session is in a worktree after EnterWorktree, or after a shell \`cd\` into one of the repository's worktrees. Only a worktree EnterWorktree created in this session can be removed. One you made with \`git worktree add\`, or that was there before, is left on disk whatever the \`action\`.
 
-If called outside an EnterWorktree session, the tool is a **no-op**: it reports that no worktree session is active and takes no action. Filesystem state is unchanged.
+If the session is in no worktree, the tool is a **no-op**: it says so and takes no action. Filesystem state is unchanged.
 
 ## When to Use
 
-- The user explicitly asks to "exit the worktree", "leave the worktree", "go back", or otherwise end the worktree session
-- Do NOT call this proactively — only when the user asks
+- The user asks to "exit the worktree", "leave the worktree", "go back", or otherwise end the work there
+- The rest of the task is in the main checkout. For one command there, \`cd\` in that command is enough: the shell comes back
 
 ## Parameters
 
@@ -24,7 +21,7 @@ If called outside an EnterWorktree session, the tool is a **no-op**: it reports 
 
 ## Behavior
 
-- Restores the session's working directory to where it was before EnterWorktree
+- Restores the session's working directory to where it was before it entered the worktree
 - Clears CWD-dependent caches (system prompt sections, memory files, plans directory) so the session state reflects the original directory
 - If a tmux session was attached to the worktree: killed on \`remove\`, left running on \`keep\` (its name is returned so the user can reattach)
 - Once exited, EnterWorktree can be called again to create a fresh worktree

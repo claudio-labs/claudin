@@ -184,3 +184,9 @@ export function wrapText(text: string, width: number): string[] {
   if (currentLine) lines.push(currentLine)
   return lines
 }
+
+/** Cut or fill `text` to exactly `width` columns: one cell of a table. */
+export function padToWidth(text: string, width: number): string {
+  const cut = truncateToWidth(text, width)
+  return cut + ' '.repeat(Math.max(0, width - stringWidth(cut)))
+}

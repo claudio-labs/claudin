@@ -6,18 +6,24 @@ import { loadMarkdownFilesForSubdir } from 'src/memory/instructions/markdownConf
 import { getPrivateMemPath } from 'src/memory/memdir/paths.js'
 import {
   getOriginalCwd,
+  getProjectRoot,
   getSessionId,
   getSessionProjectDir,
+  pinSessionProjectDir,
   setOriginalCwd,
   setProjectRoot,
   switchSession,
 } from 'src/platform/bootstrap/state.js'
 import { updateHooksConfigSnapshot } from 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
+import { SandboxManager } from 'src/platform/sandbox/sandbox-adapter.js'
+import { updateSessionCwd } from 'src/sessions/concurrentSessions.js'
+import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
 import { getProjectDir } from 'src/sessions/sessionStoragePortable.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { setCwd } from 'src/platform/shell/Shell.js'
-import { getIsGit } from 'src/vcs/git/git.js'
-import { resetGitFileWatcher } from 'src/vcs/git/gitFilesystem.js'
+import { findGitRoot, getIsGit } from 'src/vcs/git/git.js'
+import { clearResolveGitDirCache } from 'src/vcs/git/gitFilesystem.js'
+import { restoreWorktreeSession, type WorktreeSession } from 'src/vcs/git/worktree.js'
 
 export type RerootResult = {
   previousCwd: string
@@ -33,17 +39,13 @@ export function getPreviousSessionDir(): string | null {
 }
 
 /**
- * Move the whole session to `targetDir`: the process cwd, the session root
- * (permissions, plans) and the project identity (skills, history, auto-memory).
- *
- * A Bash `cd` moves only getCwd(); this is the re-root. Everything derived
- * from a directory is cached somewhere, so the caller gets a directory that
- * is consistent with the caches only because of clearRerootedCaches() below.
+ * Move the process cwd, the shell cwd and the session root (permissions,
+ * plans, project settings) together. Returns the resolved path.
  *
  * Throws if the target does not exist (setCwd) or cannot be entered (chdir);
- * in both cases no session state has moved.
+ * in both cases nothing has moved.
  */
-export function rerootSession(targetDir: string): RerootResult {
+function moveSessionRoot(targetDir: string): string {
   const previousCwd = getCwd()
 
   // setCwd first: it realpaths (matching `pwd -P`) and throws a friendly
@@ -57,33 +59,96 @@ export function rerootSession(targetDir: string): RerootResult {
     setCwd(previousCwd)
     throw e
   }
-
-  // Pin the transcript to the project dir it is already being written to,
-  // BEFORE originalCwd moves: getTranscriptPath() derives from originalCwd
-  // whenever sessionProjectDir is null, so moving originalCwd without this
-  // splits the session's .jsonl across two project dirs (gh-30217 class).
-  // switchSession is the only setter — sessionId and sessionProjectDir move
-  // atomically (CC-34) — so the current session id goes back in unchanged.
-  // Its sessionSwitched emit drops a pending /loop wakeup; callers surface
-  // that to the user.
-  switchSession(
-    getSessionId(),
-    getSessionProjectDir() ?? getProjectDir(getOriginalCwd()),
-  )
-
   setOriginalCwd(newCwd)
+  return newCwd
+}
+
+/**
+ * /cd: move the whole session to `targetDir`, the project identity (skills,
+ * history, auto-memory, hooks) included.
+ *
+ * A Bash `cd` moves only getCwd(); this is the re-root. Everything derived
+ * from a directory is cached somewhere, so the caller gets a directory that
+ * is consistent with the caches only because of clearRerootedCaches() below.
+ *
+ * Throws, with no session state moved, if the target cannot be entered.
+ */
+export function rerootSession(targetDir: string): RerootResult {
+  const previousCwd = getCwd()
+  // The project dir the transcript is already being written to, read BEFORE
+  // originalCwd moves: getTranscriptPath() derives from originalCwd whenever
+  // sessionProjectDir is null, so moving originalCwd without pinning it
+  // splits the session's .jsonl across two project dirs (gh-30217 class).
+  const transcriptDir = getSessionProjectDir() ?? getProjectDir(getOriginalCwd())
+  const newCwd = moveSessionRoot(targetDir)
+
+  // The current session id goes back in unchanged. The sessionSwitched emit
+  // drops a pending /loop wakeup; callers surface that to the user.
+  switchSession(getSessionId(), transcriptDir)
   setProjectRoot(newCwd)
   previousSessionDir = previousCwd
 
   clearRerootedCaches()
+  // Re-read hooks from the new directory's .claudin/settings.json.
+  updateHooksConfigSnapshot()
 
   return { previousCwd, newCwd }
 }
 
 /**
+ * Move the session into `session`'s worktree and record it there: this
+ * process, the transcript (--resume goes back in) and the PID file other
+ * sessions read. `cwd` is where the shell stands inside it, the worktree's
+ * root by default.
+ *
+ * The project identity and its hooks stay with the project the session
+ * started in; only /cd and --worktree move those.
+ *
+ * Throws, with no session state moved, if the worktree cannot be entered.
+ */
+export function enterWorktreeRoot(session: WorktreeSession, cwd?: string): void {
+  const transcriptDir = getProjectDir(getOriginalCwd())
+  moveSessionRoot(session.worktreePath)
+  pinSessionProjectDir(transcriptDir)
+  if (cwd !== undefined) setCwd(cwd)
+  restoreWorktreeSession(session)
+  saveWorktreeState(session)
+  void updateSessionCwd(getCwd())
+  clearRerootedCaches()
+  SandboxManager.refreshConfig()
+}
+
+/**
+ * Move the session out of its worktree, back to `originalCwd`. The transcript
+ * is left alone: whether --resume should forget the worktree is the caller's
+ * (a mid-session /resume has already loaded the next session's).
+ *
+ * Throws if `originalCwd` is gone; the session has left the worktree anyway.
+ */
+export function leaveWorktreeRoot(originalCwd: string): void {
+  // --worktree made the worktree the project too, and read its hooks (both in
+  // setup.ts); entering one mid-session did neither. Putting back what was not
+  // moved would take the project to wherever the session had been started.
+  const projectIsWorktree = getProjectRoot() === getOriginalCwd()
+  restoreWorktreeSession(null)
+  try {
+    const cwd = moveSessionRoot(originalCwd)
+    void updateSessionCwd(cwd)
+    if (projectIsWorktree) {
+      setProjectRoot(cwd)
+      updateHooksConfigSnapshot()
+    }
+  } finally {
+    clearRerootedCaches()
+    SandboxManager.refreshConfig()
+  }
+}
+
+/**
  * Every cache that keys on — or was computed from — the directory the session
- * just left. The first four are what the worktree paths already clear; the
- * rest are the ones a *full* re-root additionally invalidates.
+ * just left. One list for /cd and the worktree paths: while each had its own,
+ * EnterWorktree cleared two of these, and the model was told the worktree's
+ * directory under the main checkout's branch and commits.
  */
 function clearRerootedCaches(): void {
   // Not the system prompt sections: the Environment section stays as
@@ -93,9 +158,7 @@ function clearRerootedCaches(): void {
   clearMemoryFileCaches()
   getPlansDirectory.cache.clear?.()
   // The read-only tool-result cache (Read/Glob/Grep/LSP) keys relative paths
-  // with no cwd component. cacheInvalidation.ts only reaches it for the
-  // worktree TOOLS, so a slash-command chdir has to invalidate it here or
-  // stale hits resolve against the old directory.
+  // with no cwd component, so a stale hit resolves against the old directory.
   invalidateToolResultCache()
   // clearMemoryFileCaches() covers getMemoryFiles but not the subdir loader.
   loadMarkdownFilesForSubdir.cache?.clear?.()
@@ -104,13 +167,10 @@ function clearRerootedCaches(): void {
   // Memoized with no key at all: without this, moving between a repo and a
   // non-repo keeps the old answer for the rest of the process.
   getIsGit.cache?.clear?.()
-  // The watcher behind getBranch, getHead, the remote URL and the default
-  // branch is started once, on the repo of the directory it was first asked
-  // in, and re-reads only when that repo's files change: the new directory's
-  // git status was announced under the old one's branch, and the footer's
-  // branch and PR pills kept it. Before the snapshot below is dropped, so the
-  // next one is built from the new repo.
-  resetGitFileWatcher()
+  // Both remember the repo a path was in when it was first asked about, which
+  // for a path `git worktree add` has since filled is the checkout above it.
+  findGitRoot.cache.clear?.()
+  clearResolveGitDirCache()
   // The git status snapshot of the directory left behind. Both are stripped
   // from the system prompt and the first message (api.ts,
   // filterStaticDedupKeys) and reach the model as a git_status_delta at the
@@ -119,6 +179,4 @@ function clearRerootedCaches(): void {
   // files again on its own.
   getGitStatus.cache.clear?.()
   getSystemContext.cache.clear?.()
-  // Re-read hooks from the new directory's .claudin/settings.json.
-  updateHooksConfigSnapshot()
 }

@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import chalk from 'chalk'
 import { stringWidth } from 'src/terminal/ink/stringWidth.js'
 import {
+  buildBranchPill,
   buildDiffStatSegment,
   buildModeRuleLead,
+  buildPrPill,
   buildWorktreePill,
   resolveBranchBg,
   resolveWorktreeBg,
@@ -247,7 +249,7 @@ describe('buildWorktreePill', () => {
 
   test('is a git-merge-icon Powerline segment with a trailing arrow', () => {
     expect(withNerdFont(true, () => buildWorktreePill('footer-pills', theme))).toBe(
-      ' \uE727 footer-pills \uE0B0',
+      ' \u{F0645} footer-pills \uE0B0',
     )
   })
 
@@ -259,4 +261,45 @@ describe('buildWorktreePill', () => {
     expect(bg).not.toBe(resolveBranchBg(t))
     expect(bg).not.toBe(t.suggestion)
   })
+})
+
+describe('a pull request in a stack', () => {
+  const place = { position: 2, size: 4, needsRebase: false }
+
+  test('has its place in a pill of its own under a Nerd Font', () => {
+    expect(withNerdFont(true, () => buildPrPill(431, 'pending', theme, 'PR', undefined, place))).toBe(
+      ' \uE726 #431 \uE0B0 \uF51E 2/4 \uE0B0',
+    )
+    expect(withNerdFont(true, () => buildPrPill(431, 'pending', theme))).toBe(' \uE726 #431 \uE0B0')
+  })
+
+  test('has it inside the brackets without one', () => {
+    expect(withNerdFont(false, () => buildPrPill(431, 'pending', theme, 'PR', undefined, place))).toBe('[ PR #431 2/4 ]')
+  })
+
+  test('is in the warning colour when the branch below moved', () => {
+    const level = chalk.level
+    chalk.level = 3
+    try {
+      for (const nerdFont of [true, false]) {
+        const draw = (needsRebase: boolean): string =>
+          withNerdFont(nerdFont, () => buildPrPill(431, 'approved', theme, 'PR', undefined, { ...place, needsRebase }))
+        const warning = (/\d+,\s?\d+,\s?\d+/.exec(theme.warning)?.[0] ?? '').replaceAll(',', ';').replaceAll(' ', '')
+        expect(warning).not.toBe('')
+        expect(draw(true)).toContain(warning)
+        expect(draw(false)).not.toContain(warning)
+      }
+    } finally {
+      chalk.level = level
+    }
+  })
+})
+
+test('a worktree named after its branch is one pill, with the counts', () => {
+  expect(withNerdFont(true, () => buildBranchPill('card-api', 2, 0, theme, undefined, true))).toBe(
+    ' \u{F0645} card-api (↑2) \uE0B0',
+  )
+  expect(withNerdFont(false, () => buildBranchPill('card-api', 2, 0, theme, undefined, true))).toBe(
+    '[ worktree card-api (↑2) ]',
+  )
 })

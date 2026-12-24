@@ -4,6 +4,7 @@ import { renderToString } from 'src/terminal/render/staticRender.js'
 import { buildSessionRows, layoutSessionLines } from 'src/sessions/ui/sessionRows.js'
 import { fitPlace, SessionsTable, sessionColumns } from 'src/sessions/ui/SessionsTable.js'
 import type { LogOption } from 'src/shared/types/logs.js'
+import { BRANCH_ICON, WORKTREE_ICON } from 'src/vcs/git/format-branch.js'
 
 const NOW = new Date('2026-09-27T12:00:00Z')
 
@@ -41,6 +42,8 @@ const rows = buildSessionRows({
   current: { turnActive: false, runningAgents: 0, costUSD: 0.19 },
   cwd: '/repo',
   now: NOW,
+  worktrees: [],
+  pathExists: () => true,
 })
 const lines = layoutSessionLines(rows)
 
@@ -109,6 +112,53 @@ describe('SessionsTable', () => {
       const header = lines.find(l => l.includes('Description'))!
       expect(header.trimEnd().length).toBe(width)
       expect(lines.find(l => l.includes('1d ago'))!.trimEnd().length).toBe(width)
+    }
+  })
+
+  test('a worktree: with its icon under a Nerd Font, once when named after its branch, and gone when it is', async () => {
+    const worktreeSession = (name: string) => ({
+      originalCwd: '/repo',
+      worktreePath: `/repo/.claudin/worktrees/${name}`,
+      worktreeName: name,
+      sessionId: name,
+    })
+    const placed = buildSessionRows({
+      logs: [
+        log('a', 1, { customTitle: 'Apart', worktreeSession: worktreeSession('saved'), gitBranch: 'card-api' }),
+        log('b', 2, { customTitle: 'Same', worktreeSession: worktreeSession('card-model'), gitBranch: 'card-model' }),
+        log('c', 3, { customTitle: 'Lost', worktreeSession: worktreeSession('old'), gitBranch: 'old-branch' }),
+      ],
+      currentSessionId: undefined,
+      instanceSessionIds: [],
+      liveElsewhere: [],
+      current: { turnActive: false, runningAgents: 0, costUSD: 0 },
+      cwd: '/repo',
+      now: NOW,
+      worktrees: [],
+      pathExists: path => !path.endsWith('/old'),
+    })
+    const saved = process.env.CLAUDIN_NERD_FONT
+    const draw = async (nerdFont: 'on' | 'off'): Promise<string[]> => {
+      process.env.CLAUDIN_NERD_FONT = nerdFont
+      const output = await renderToString(
+        <SessionsTable rows={placed} lines={layoutSessionLines(placed)} focusedIndex={0} start={0} height={10} width={120} />,
+        120,
+      )
+      return ['Apart', 'Same', 'Lost'].map(title => output.split('\n').find(l => l.includes(title))!)
+    }
+    try {
+      const [apart, same, lost] = await draw('on')
+      expect(apart).toContain(`${WORKTREE_ICON} saved ${BRANCH_ICON} card-api `)
+      expect(same).toContain(`${WORKTREE_ICON} card-model  `)
+      expect(same).not.toContain(BRANCH_ICON)
+      expect(lost).toContain(`${WORKTREE_ICON} old (gone) `)
+      const [plainApart, , plainLost] = await draw('off')
+      expect(plainApart).toContain(' saved ⎇ card-api ')
+      expect(plainLost).toContain(' old (gone) ')
+      expect(plainApart + plainLost).not.toContain(WORKTREE_ICON)
+    } finally {
+      if (saved === undefined) delete process.env.CLAUDIN_NERD_FONT
+      else process.env.CLAUDIN_NERD_FONT = saved
     }
   })
 

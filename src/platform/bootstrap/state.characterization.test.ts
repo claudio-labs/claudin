@@ -136,8 +136,12 @@ describe('the module export surface', () => {
   //
   // 198 since `getIsRemoteMode` went: with `setIsRemoteMode` gone, it read a
   // flag that was always false.
-  test('still exports 198 runtime symbols', () => {
-    expect(Object.keys(stateModule)).toHaveLength(198)
+  //
+  // 199 with `pinSessionProjectDir`: a session that enters a worktree mid-turn
+  // keeps its transcript where it is, which switchSession could only do by
+  // dropping the conversation's state.
+  test('still exports 199 runtime symbols', () => {
+    expect(Object.keys(stateModule)).toHaveLength(199)
   })
 
   test('exports at least one symbol from every planned cluster', () => {

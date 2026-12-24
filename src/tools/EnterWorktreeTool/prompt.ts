@@ -14,7 +14,7 @@ export function getEnterWorktreeToolPrompt(): string {
 ## Requirements
 
 - Must be in a git repository, OR have WorktreeCreate/WorktreeRemove hooks configured in settings.json
-- Must not already be in a worktree session (one this session entered); a session started inside a worktree you created yourself is fine — the new worktree is made from the main repository
+- Must not already be in a worktree this session created with this tool; from any other worktree it is fine — the new worktree is made from the main repository
 
 ## Behavior
 
@@ -24,6 +24,8 @@ export function getEnterWorktreeToolPrompt(): string {
 - Use ExitWorktree to leave the worktree mid-session (keep or remove). On session exit, if still in the worktree, the user will be prompted to keep or remove it
 
 ## Entering an existing worktree
+
+A shell \`cd\` into a worktree of the current repository already moves the session into it, as if entered with \`path\`; from then on a \`cd\` to the main checkout lasts one command.
 
 Pass \`path\` instead of \`name\` to switch the session into a worktree that already exists (e.g., one you just created with \`git worktree add\`). The path must appear in \`git worktree list\` for the current repository — paths that are not registered worktrees of this repo, and the main worktree itself, are rejected. ExitWorktree will NOT remove a worktree entered this way; an \`action: "remove"\` is coerced to \`keep\`, returning the session to the original directory without deleting anything.
 

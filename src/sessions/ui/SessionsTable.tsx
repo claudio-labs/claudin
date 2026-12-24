@@ -4,8 +4,10 @@ import { Box, Text } from 'src/terminal/ink.js'
 import { stringWidth } from 'src/terminal/ink/stringWidth.js'
 import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import { useBlink } from 'src/terminal/hooks/useBlink.js'
-import { truncateToWidth } from 'src/shared/text/truncate.js'
+import { padToWidth, truncateToWidth } from 'src/shared/text/truncate.js'
 import type { Theme } from 'src/terminal/theme/theme.js'
+import { isNamedAfterBranch } from 'src/vcs/git/cwdLocation.js'
+import { BRANCH_ICON, WORKTREE_ICON } from 'src/vcs/git/format-branch.js'
 import type {
   SessionLine,
   SessionRow,
@@ -24,8 +26,6 @@ const MIN_FIGURES_WIDTH =
   MIN_AGENTS_WIDTH + MIN_TOKENS_WIDTH + MIN_COST_WIDTH + MIN_WHEN_WIDTH
 const MIN_TITLE_WIDTH = 12
 const CURRENT_SUFFIX = ' (current)'
-/** Nerd Font devicon git-branch, as on the prompt's branch pill (format-branch.ts). */
-const BRANCH_ICON = '\uE725'
 /** Terminal rows per table line: the line, then a blank one to breathe. */
 export const SESSION_LINE_ROWS = 2
 
@@ -76,11 +76,6 @@ export function sessionColumns(width: number): SessionColumns {
   }
 }
 
-function padEnd(text: string, width: number): string {
-  const cut = truncateToWidth(text, width)
-  return cut + ' '.repeat(Math.max(0, width - stringWidth(cut)))
-}
-
 function padStart(text: string, width: number): string {
   const cut = truncateToWidth(text, width)
   return ' '.repeat(Math.max(0, width - stringWidth(cut))) + cut
@@ -105,18 +100,27 @@ export function fitPlace(
   return { where: '', branch: truncateToWidth(branch, inner - 2) }
 }
 
-/** `claudin  feat/x` on the prompt's branch-pill background. */
+/**
+ * `claudin  feat/x` on the prompt's branch-pill background. A worktree has its
+ * icon, is said to be gone when it is, and named after its branch says it once.
+ */
 function PlaceCell({
-  where,
-  branch,
+  row,
   width,
 }: {
-  where: string
-  branch: string
+  row: SessionRow
   width: number
 }): React.ReactNode {
-  const icon = hasNerdFontGlyphs() ? BRANCH_ICON : '⎇'
-  const fit = fitPlace(where, branch, width)
+  const nerd = hasNerdFontGlyphs()
+  const icon = nerd ? BRANCH_ICON : '⎇'
+  const label =
+    (row.worktree && nerd ? `${WORKTREE_ICON} ` : '') +
+    row.where +
+    (row.worktree === 'gone' ? ' (gone)' : '')
+  // fitPlace drops the name before the branch, and "(gone)" with it.
+  const saysItAll =
+    row.worktree === 'gone' || (row.worktree && isNamedAfterBranch(row.where, row.branch))
+  const fit = fitPlace(label, saysItAll ? '' : row.branch, width)
   const branchText = fit.branch ? `${icon} ${fit.branch}` : ''
   const pill = ` ${fit.where}${fit.where && branchText ? ' ' : ''}${branchText} `
   const trailing = ' '.repeat(Math.max(0, width - stringWidth(pill)))
@@ -160,7 +164,7 @@ function SessionTableRow({
       </Text>
       <Text dimColor={row.agents === '0'}>{padStart(row.agents, columns.agents)}</Text>
       {GAP}
-      <PlaceCell where={row.where} branch={row.branch} width={columns.place} />
+      <PlaceCell row={row} width={columns.place} />
       <Text dimColor>
         {GAP}
         {padStart(row.tokens, columns.tokens)}
@@ -203,11 +207,11 @@ export function SessionsTable({
   const columns = sessionColumns(width)
   const header =
     ' '.repeat(LEAD_WIDTH) +
-    padEnd('Description', columns.title) +
+    padToWidth('Description', columns.title) +
     GAP +
     padStart('Agents', columns.agents) +
     GAP +
-    padEnd('Branch/worktree', columns.place) +
+    padToWidth('Branch/worktree', columns.place) +
     GAP +
     padStart('Tokens', columns.tokens) +
     GAP +
