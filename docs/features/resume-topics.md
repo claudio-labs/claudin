@@ -28,10 +28,17 @@ suggests. Enter saves them all and Esc drops them. To fix one, save and use
 Ctrl+G.
 
 Suggestions cover the current project only: with all projects on the list
-(Ctrl+A), Ctrl+S does nothing but say so.
+(Ctrl+A), Ctrl+S does nothing but say so. The project is its folder and its
+worktrees. The list can also show sessions of a folder beside it whose name
+starts the same, `app-secrets` next to `app`; those are never sent, and Ctrl+G
+still names them.
 
 ## Where a topic lives
 
 A topic is a `tag` entry in the session's own transcript, so it goes away with
 the session. Setting one does not change the session's date or its place in the
 list, and a session open in another claudin is left alone.
+
+Naming a session, with a topic or with Ctrl+R, does not count as using it. Old
+sessions are still removed `cleanupPeriodDays` after their last use, 30 days
+unless you set it.

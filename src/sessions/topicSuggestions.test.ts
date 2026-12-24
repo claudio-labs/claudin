@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { suggestTopics } from 'src/sessions/topicSuggestions.js'
+import { sessionsIn, suggestTopics } from 'src/sessions/topicSuggestions.js'
 import type { SessionRow } from 'src/sessions/ui/sessionRows.js'
 import type { LogOption } from 'src/shared/types/logs.js'
 
@@ -115,6 +115,19 @@ describe('what its answer becomes', () => {
     expect(suggested).toEqual([['a', 'Login']])
   })
 
+  test('of two spellings in use, the newest', async () => {
+    const spelled = [row('new', { topic: 'OAuth' }), row('old', { topic: 'oauth' }), row('a')]
+    expect((await run(spelled, answerOf(['oauth', [1]]))).suggested).toEqual([['a', 'OAuth']])
+  })
+
+  test('a topic in use is reused whole; only a new one is cut to size', async () => {
+    const long = 'login and accounts of the second provider we sell'
+    const reused = await run([row('b', { topic: long }), row('a')], answerOf([long, [1]]))
+    expect(reused.suggested).toEqual([['a', long]])
+    const made = await run([row('a')], answerOf([long, [1]]))
+    expect(made.suggested).toEqual([['a', 'login and accounts of the second provide']])
+  })
+
   test('JSON in a fence or after reasoning is read; anything else is an error', async () => {
     const fenced = `<think>{maybe}</think>Here it is:\n\`\`\`json\n${answerOf(['login', [1]])}\n\`\`\``
     expect((await run(rows, fenced)).suggested).toEqual([['a', 'Login']])
@@ -122,4 +135,35 @@ describe('what its answer becomes', () => {
       await expect(run(rows, answer)).rejects.toThrow('the model did not answer with topics')
     }
   })
+})
+
+test('a model that takes too long is said to, and the request is stopped', async () => {
+  let stopped = false
+  const asking = suggestTopics([row('a')], new AbortController().signal, {
+    ask: (_system, _prompt, signal) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => {
+          stopped = true
+          reject(new Error('Request was aborted.'))
+        })
+      }),
+    readFirstPrompt: async () => '',
+    readBranchStacks: async () => new Map(),
+    timeoutMs: 20,
+  })
+  await expect(asking).rejects.toThrow('the model took too long')
+  expect(stopped).toBe(true)
+})
+
+test('the sessions of a project are the ones started inside it', () => {
+  const at = (id: string, projectPath: string | undefined) => row(id, { log: { projectPath } })
+  const rows = [
+    at('root', '/w/app'),
+    at('inside', '/w/app/packages/api'),
+    at('worktree', '/w/app-fix'),
+    // Listed beside /w/app because its name starts the same.
+    at('sibling', '/w/app-secrets'),
+    at('unknown', undefined),
+  ]
+  expect(sessionsIn(rows, ['/w/app', '/w/app-fix']).map(r => r.sessionId)).toEqual(['root', 'inside', 'worktree'])
 })

@@ -7,6 +7,7 @@ import { basename, sep } from 'path'
 import type { LiveSession } from 'src/sessions/concurrentSessions.js'
 import { getSessionIdFromLog } from 'src/sessions/indexing/liteMetadata.js'
 import type { SessionPresence } from 'src/sessions/sessionPresence.js'
+import { normalizeTopic, topicKey } from 'src/sessions/topics.js'
 import { getLogDisplayTitle } from 'src/shared/log.js'
 import { formatRelativeTimeAgo, formatTokens } from 'src/shared/text/format.js'
 import type { LogOption } from 'src/shared/types/logs.js'
@@ -165,7 +166,7 @@ export function buildSessionRows(input: SessionRowsInput): SessionRow[] {
       title: (
         (isCurrent ? current.title : undefined) ?? getLogDisplayTitle(log)
       ).replace(NEWLINES_RE, ' '),
-      topic: log.tag?.replace(NEWLINES_RE, ' ').trim() || undefined,
+      topic: normalizeTopic(log.tag ?? '') || undefined,
       agents: String(runningAgents),
       ...placeOf(log, input),
       tokens: contextTokens ? formatTokens(contextTokens) : '',
@@ -233,9 +234,6 @@ export function filterSessionRows(
   })
 }
 
-/** Topics are the same whatever their case; undefined is a session without one. */
-const topicKey = (topic: string | undefined): string => topic?.toLowerCase() ?? ''
-
 /**
  * The rows of the topic view: the open sessions where they were, then the
  * inactive ones by topic, the topic last worked on first and the sessions
@@ -272,7 +270,7 @@ export function layoutTopicLines(rows: readonly SessionRow[]): SessionLine[] {
   let header: Extract<SessionLine, { kind: 'topic' }> | undefined
   rows.forEach((row, index) => {
     if (row.status === 'inactive') {
-      if (!header || topicKey(header.topic) !== topicKey(row.topic)) {
+      if (!header || topicKey(header.topic ?? '') !== topicKey(row.topic ?? '')) {
         // The newest session's spelling names the topic.
         header = { kind: 'topic', topic: row.topic, count: 0 }
         lines.push(header)

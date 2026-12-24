@@ -11,7 +11,10 @@ import { stripThinkTags } from 'src/providers/shims/thinkTagSanitizer.js'
 import { extractFirstPromptFromChunk } from 'src/sessions/pure/firstPrompt.js'
 import { LITE_READ_BUF_SIZE, readHeadAndTail } from 'src/sessions/sessionStoragePortable.js'
 import { FAILED_TITLE } from 'src/sessions/sessionTitle.js'
+import { normalizeTopic, topicKey } from 'src/sessions/topics.js'
 import type { SessionRow } from 'src/sessions/ui/sessionRows.js'
+import { pathInWorkingPath } from 'src/permissions/filePermissions.js'
+import { createCombinedAbortSignal } from 'src/shared/combinedAbortSignal.js'
 import { safeParseJSON } from 'src/shared/data/json.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { ClaudeError } from 'src/shared/errors.js'
@@ -22,7 +25,6 @@ const MAX_SESSIONS = 100
 const MAX_TEXT_CHARS = 200
 const MAX_TOPIC_CHARS = 40
 const TIMEOUT_MS = 60_000
-const SPACES_RE = /\s+/g
 
 const SYSTEM_PROMPT = `You sort coding sessions by topic, for a list where the user looks for an old session.
 
@@ -67,6 +69,7 @@ type Deps = {
   /** The first prompt of a transcript, empty when it cannot be read. */
   readFirstPrompt: (transcriptPath: string) => Promise<string>
   readBranchStacks: () => Promise<ReadonlyMap<string, number>>
+  timeoutMs?: number
 }
 
 async function askSmallModel(systemPrompt: string, userPrompt: string, signal: AbortSignal): Promise<string> {
@@ -94,8 +97,7 @@ const REAL_DEPS: Deps = {
   readBranchStacks: fetchBranchStacks,
 }
 
-const oneLine = (text: string, max: number): string =>
-  text.replace(SPACES_RE, ' ').trim().slice(0, max).trim()
+const oneLine = (text: string, max: number): string => normalizeTopic(text).slice(0, max).trim()
 
 /** `Fix login (branch fix/login, PR #12, stack 3)`; no title when it has none of its own. */
 function describeSession(row: SessionRow, stacks: ReadonlyMap<string, number>): string {
@@ -119,6 +121,19 @@ function parseAnswer(answer: string): Array<{ topic: string; sessions: number[] 
 }
 
 /**
+ * The sessions started inside one of `roots`. The list also has those of a
+ * folder beside the project whose name starts the same, `app-secrets` next to
+ * `app`: project directories are told apart by name there. Their prompts are
+ * another project's.
+ */
+export function sessionsIn(rows: readonly SessionRow[], roots: readonly string[]): SessionRow[] {
+  return rows.filter(row => {
+    const startedIn = row.log?.projectPath
+    return startedIn !== undefined && roots.some(root => pathInWorkingPath(startedIn, root))
+  })
+}
+
+/**
  * A topic for each inactive session without one, by session id; a session the
  * model could not place is left out. `rows` are all the sessions of one
  * project, newest first in each status: those with a topic show the names in
@@ -127,7 +142,7 @@ function parseAnswer(answer: string): Array<{ topic: string; sessions: number[] 
 export async function suggestTopics(
   rows: readonly SessionRow[],
   signal: AbortSignal,
-  { ask, readFirstPrompt, readBranchStacks }: Deps = REAL_DEPS,
+  { ask, readFirstPrompt, readBranchStacks, timeoutMs = TIMEOUT_MS }: Deps = REAL_DEPS,
 ): Promise<ReadonlyMap<string, string>> {
   const suggested = new Map<string, string>()
   const unsorted = rows
@@ -151,16 +166,28 @@ export async function suggestTopics(
     }),
   ].join('\n')
 
-  const answer = await ask(SYSTEM_PROMPT, userPrompt, AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]))
-  const inUse = new Map(sorted.map(row => [row.topic!.toLowerCase(), row.topic!]))
+  const bounded = createCombinedAbortSignal(signal, { timeoutMs })
+  let answer: string
+  try {
+    answer = await ask(SYSTEM_PROMPT, userPrompt, bounded.signal)
+  } catch (error) {
+    if (bounded.signal.aborted && !signal.aborted) throw new ClaudeError('the model took too long')
+    throw error
+  } finally {
+    bounded.cleanup()
+  }
+
+  // The newest session's spelling names a topic, as in the list's headers.
+  const inUse = new Map<string, string>()
+  for (const { topic } of sorted) {
+    if (topic && !inUse.has(topicKey(topic))) inUse.set(topicKey(topic), topic)
+  }
   for (const { topic, sessions } of parseAnswer(answer)) {
-    const name = oneLine(topic, MAX_TOPIC_CHARS)
+    const name = inUse.get(topicKey(normalizeTopic(topic))) ?? oneLine(topic, MAX_TOPIC_CHARS)
     if (!name) continue
     for (const number of sessions) {
       const row = unsorted[number - 1]
-      if (row && !suggested.has(row.sessionId)) {
-        suggested.set(row.sessionId, inUse.get(name.toLowerCase()) ?? name)
-      }
+      if (row && !suggested.has(row.sessionId)) suggested.set(row.sessionId, name)
     }
   }
   return suggested

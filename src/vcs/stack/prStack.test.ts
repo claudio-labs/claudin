@@ -166,6 +166,8 @@ describe.skipIf(process.platform === 'win32')('through a `gh` on PATH', () => {
       null,
       // An older pull request from a branch of the same name.
       { headRefName: 'api', stack: { number: 3 } },
+      // Reused since by a pull request in no stack.
+      { headRefName: 'docs', stack: { number: 2 } },
     ]
     writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { repository: { pullRequests: { nodes } } } }))
     fakeGh(`cat "${bin}/answer.json"`)

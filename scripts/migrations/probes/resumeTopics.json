@@ -6,7 +6,8 @@
     "src/sessions/topicSuggestions.test.ts",
     "src/sessions/ui/sessionRows.test.ts",
     "src/sessions/ui/SessionsScreen.test.tsx",
-    "src/vcs/stack/prStack.test.ts"
+    "src/vcs/stack/prStack.test.ts",
+    "src/agent/repl/resumeSession.test.ts"
   ],
   "source": "src/sessions/ui/SessionsScreen.tsx",
   "probes": [
@@ -19,26 +20,26 @@
     {
       "name": "naming another session moves it to now",
       "source": "src/sessions/persistence/metadata.ts",
-      "find": "  if (before) utimesSync(path, before.atime, before.mtime)\n",
+      "find": "  utimesSync(path, before.atime, before.mtime)\n",
       "replace": ""
     },
     {
       "name": "two reads at once start from the same place",
       "source": "src/sessions/hooks/useSessionLogs.ts",
-      "find": "    reads.current = reads.current\n",
-      "replace": "    reads.current = Promise.resolve()\n"
+      "find": "      reads.current = reads.current\n",
+      "replace": "      reads.current = Promise.resolve()\n"
     },
     {
       "name": "a reload goes back to the first 50",
       "source": "src/sessions/hooks/useSessionLogs.ts",
-      "find": "Math.max(INITIAL_ENRICH_COUNT, listed)",
+      "find": "Math.max(INITIAL_ENRICH_COUNT, listing.current.logs.length)",
       "replace": "INITIAL_ENRICH_COUNT"
     },
     {
       "name": "topics differ by case",
-      "source": "src/sessions/ui/sessionRows.ts",
-      "find": "topic?.toLowerCase() ?? ''",
-      "replace": "topic ?? ''"
+      "source": "src/sessions/topics.ts",
+      "find": "  return topic.toLowerCase()",
+      "replace": "  return topic"
     },
     {
       "name": "the topic view reads no further than the list",
@@ -47,13 +48,13 @@
     },
     {
       "name": "the review lists sessions it will not save",
-      "find": "          return topic && row.status === 'inactive' ? [{ ...row, topic }] : []",
+      "find": "          return topic && !row.topic && row.status === 'inactive' ? [{ ...row, topic }] : []",
       "replace": "          return [{ ...row, topic: topic ?? row.topic }]"
     },
     {
       "name": "a topic is written to a session another claudin has open",
-      "find": "        if (!row.log || holders.has(row.sessionId)) continue",
-      "replace": "        if (!row.log) continue"
+      "find": "      if (holder || !log) continue",
+      "replace": "      if (!log) continue"
     },
     {
       "name": "a stopped request still opens the review",
@@ -80,13 +81,101 @@
     {
       "name": "a topic in use gets a second spelling",
       "source": "src/sessions/topicSuggestions.ts",
-      "find": "inUse.get(name.toLowerCase()) ?? name",
-      "replace": "name"
+      "find": "inUse.get(topicKey(normalizeTopic(topic))) ?? oneLine(topic, MAX_TOPIC_CHARS)",
+      "replace": "oneLine(topic, MAX_TOPIC_CHARS)"
     },
     {
       "name": "an older pull request names the stack of a branch",
       "source": "src/vcs/stack/prStack.ts",
-      "find": " && !stacks.has(pr.headRefName)",
+      "find": "      if (!pr?.headRefName || seen.has(pr.headRefName)) continue",
+      "replace": "      if (!pr?.headRefName) continue"
+    },
+    {
+      "name": "a topic goes to the session focused at Enter",
+      "find": "submitTopic(named, value)",
+      "replace": "submitTopic(focused!, value)"
+    },
+    {
+      "name": "a new name goes to the session focused at Enter",
+      "find": "submitRename(named, value)",
+      "replace": "submitRename(focused!, value)"
+    },
+    {
+      "name": "a second Enter opens the session",
+      "find": "      if (key.return && isLeftoverEnter()) return\n",
+      "replace": ""
+    },
+    {
+      "name": "an Enter on its way saves a review as it opens",
+      "find": "      if (topics.size > 0) {\n        enterMovedAt.current = Date.now()\n",
+      "replace": "      if (topics.size > 0) {\n"
+    },
+    {
+      "name": "a review replaces a topic set since the request",
+      "find": "topic && !row.topic && row.status",
+      "replace": "topic && row.status"
+    },
+    {
+      "name": "a topic set here hides the one read later",
+      "find": "saved && saved.log === row.log ?",
+      "replace": "saved ?"
+    },
+    {
+      "name": "a folder with a similar name is sent to the model",
+      "find": "sessionsIn(kept, [getOriginalCwd(), ...worktrees.map(w => w.path)])",
+      "replace": "kept"
+    },
+    {
+      "name": "a session of unknown origin counts as this project's",
+      "source": "src/sessions/topicSuggestions.ts",
+      "find": "startedIn !== undefined && roots",
+      "replace": "startedIn === undefined || roots"
+    },
+    {
+      "name": "the hints push the table past the screen",
+      "find": "CHROME_ROWS - hintRows -",
+      "replace": "CHROME_ROWS - 1 -"
+    },
+    {
+      "name": "the scope flips before its sessions are listed",
+      "source": "src/sessions/hooks/useSessionLogs.ts",
+      "find": "      wantsAllProjects.current = allProjects\n",
+      "replace": "      wantsAllProjects.current = allProjects\n      setListed(l => ({ ...l, allProjects }))\n"
+    },
+    {
+      "name": "a cleared list fills again",
+      "source": "src/sessions/hooks/useSessionLogs.ts",
+      "find": "          if (current !== listing.current) return\n",
+      "replace": ""
+    },
+    {
+      "name": "the oldest spelling of a topic wins",
+      "source": "src/sessions/topicSuggestions.ts",
+      "find": "topic && !inUse.has(topicKey(topic))",
+      "replace": "topic"
+    },
+    {
+      "name": "a timeout reads as a cancel",
+      "source": "src/sessions/topicSuggestions.ts",
+      "find": "    if (bounded.signal.aborted && !signal.aborted) throw new ClaudeError('the model took too long')\n",
+      "replace": ""
+    },
+    {
+      "name": "naming a deleted session brings its file back",
+      "source": "src/sessions/persistence/metadata.ts",
+      "find": "  if (!before) throw new ClaudeError('its transcript is gone')\n  appendEntryToFile(path, entry)\n  utimesSync",
+      "replace": "  appendEntryToFile(path, entry)\n  if (before) utimesSync"
+    },
+    {
+      "name": "/clear leaves the topic out of the tail",
+      "source": "src/commands/clear/conversation.ts",
+      "find": "  await stampSessionMetadata()\n",
+      "replace": ""
+    },
+    {
+      "name": "/resume leaves the topic out of the tail",
+      "source": "src/agent/repl/resumeSession.ts",
+      "find": "    await stampSessionMetadata()\n",
       "replace": ""
     }
   ]

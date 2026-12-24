@@ -224,9 +224,9 @@ describe('the topic view', () => {
   })
 
   test('a topic is one whatever its case, spelled as in its newest session', () => {
-    expect(grouped([log('cur', 1), log('a', 2, { tag: 'Login' }), log('b', 3, { tag: 'login ' })])).toEqual([
+    expect(grouped([log('cur', 1), log('a', 2, { tag: 'Login  page' }), log('b', 3, { tag: 'login\npage ' })])).toEqual([
       'cur',
-      'Login (2)',
+      'Login page (2)',
       'a',
       'b',
     ])

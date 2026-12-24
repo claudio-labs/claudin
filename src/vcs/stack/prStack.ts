@@ -176,6 +176,7 @@ type BranchStacksJson = {
  */
 export async function fetchBranchStacks(): Promise<ReadonlyMap<string, number>> {
   const stacks = new Map<string, number>()
+  const seen = new Set<string>()
   const { stdout, code } = await execFileNoThrow(
     'gh',
     ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${BRANCHES_QUERY}`],
@@ -185,10 +186,11 @@ export async function fetchBranchStacks(): Promise<ReadonlyMap<string, number>> 
   try {
     const json = jsonParse(stdout) as BranchStacksJson
     for (const pr of json.data?.repository?.pullRequests?.nodes ?? []) {
-      // A branch name used twice belongs to its latest pull request.
-      if (pr?.headRefName && typeof pr.stack?.number === 'number' && !stacks.has(pr.headRefName)) {
-        stacks.set(pr.headRefName, pr.stack.number)
-      }
+      // A branch name used twice belongs to its latest pull request, which may
+      // be in no stack.
+      if (!pr?.headRefName || seen.has(pr.headRefName)) continue
+      seen.add(pr.headRefName)
+      if (typeof pr.stack?.number === 'number') stacks.set(pr.headRefName, pr.stack.number)
     }
   } catch (e) {
     logForDebugging(`prStack: failed to parse gh JSON: ${e}`)

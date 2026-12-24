@@ -5,7 +5,8 @@ import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { type LiveSession, listLiveSessions } from 'src/sessions/concurrentSessions.js'
 import { deleteSessionFiles } from 'src/sessions/deleteSession.js'
 import { saveCustomTitle, saveTag } from 'src/sessions/sessionStorage.js'
-import { suggestTopics as askForTopics } from 'src/sessions/topicSuggestions.js'
+import { normalizeTopic } from 'src/sessions/topics.js'
+import { sessionsIn, suggestTopics as askForTopics } from 'src/sessions/topicSuggestions.js'
 import { SessionPreview } from 'src/sessions/ui/SessionPreview.js'
 import {
   buildSessionRows,
@@ -29,18 +30,21 @@ import { useSearchInput } from 'src/terminal/hooks/useSearchInput.js'
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js'
 import { Box, Text, useInput, useTerminalFocus } from 'src/terminal/ink.js'
 import { SearchBox } from 'src/terminal/SearchBox.js'
+import wrapText from 'src/terminal/ink/wrap-text.js'
 import TextInput from 'src/terminal/text-input/TextInput.js'
 import { getBranch } from 'src/vcs/git/git.js'
 import { listWorktrees, type Worktree } from 'src/vcs/git/worktree/listWorktrees.js'
 
-/** Header, search box, column header, the gap and status line, the hints. */
-const CHROME_ROWS = 8
+/** Header, search box, column header, the gap and status line. */
+const CHROME_ROWS = 7
 /** The Pane's own divider and the gap above it, drawn only outside the modal slot. */
 const PANE_ROWS = 2
 /** How often the list re-reads what runs here and in other instances. */
 const REFRESH_MS = 1500
 /** The topic view reads every session, this many at a time: a group is only right whole. */
 const TOPIC_LOAD_COUNT = 200
+/** An Enter this soon after a save, or a review opening, was not meant for what is there now. */
+const ENTER_SETTLE_MS = 400
 
 // Stable defaults: fresh literals would recompute the rows on every render.
 const IDLE: CurrentSession = { turnActive: false, runningAgents: 0, costUSD: 0 }
@@ -140,8 +144,6 @@ export function SessionsScreen({
   const isTerminalFocused = useTerminalFocus()
   const height = maxHeight ?? size.rows
   const width = size.columns - (insideModal ? 2 : 4)
-  const tableRows = height - CHROME_ROWS - (insideModal ? 0 : PANE_ROWS)
-  const visibleLines = Math.max(2, Math.floor(tableRows / SESSION_LINE_ROWS))
 
   const [mode, setMode] = React.useState<Mode>('list')
   const [liveElsewhere, setLiveElsewhere] = React.useState<LiveSession[]>([])
@@ -152,20 +154,44 @@ export function SessionsScreen({
   const [pending, setPending] = React.useState<{ log: LogOption; work: string }>()
   const [pendingDelete, setPendingDelete] = React.useState<SessionRow>()
   const [deleted, setDeleted] = React.useState<ReadonlySet<string>>(() => new Set())
-  /** Topics saved from here, newer than the ones in `logs`; an empty one was removed. */
-  const [savedTopics, setSavedTopics] = React.useState<ReadonlyMap<string, string>>(() => new Map())
+  /**
+   * Topics saved from here, by session id; an empty one was removed. Each
+   * stands in for the tag of the `log` it was saved over, until that session
+   * is read again.
+   */
+  const [savedTopics, setSavedTopics] = React.useState<
+    ReadonlyMap<string, { log: LogOption; topic: string }>
+  >(() => new Map())
   const [suggested, setSuggested] = React.useState<ReadonlyMap<string, string>>()
   const suggestion = React.useRef<AbortController | undefined>(undefined)
   const [branch, setBranch] = React.useState<string>()
   const [worktrees, setWorktrees] = React.useState<readonly Worktree[]>([])
   const [branchOnly, setBranchOnly] = React.useState(false)
   const [byTopic, setByTopic] = React.useState(false)
-  /** What is being typed as the focused session's new title or topic. */
+  /** The session being named, and what is typed as its new title or topic. */
+  const [named, setNamed] = React.useState<SessionRow>()
   const [draft, setDraft] = React.useState('')
   const [draftCursor, setDraftCursor] = React.useState(0)
   const [focusedId, setFocusedId] = React.useState<string>()
   const [current, setCurrent] = React.useState(readCurrent)
   const startRef = React.useRef(0)
+  const enterMovedAt = React.useRef(0)
+
+  const listHints = byTopic
+    ? '↑↓ select · Enter open · type to search · Tab list · Ctrl+G topic · Ctrl+S suggest · Esc close'
+    : [
+        '↑↓ select · Enter open · type to search · Tab topics',
+        onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
+        branch ? 'Ctrl+B branch' : undefined,
+        'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+  // The list's own hints even while a mode shows shorter ones, so the table
+  // keeps its height.
+  const hintRows = wrapText(listHints, width, 'wrap').split('\n').length
+  const tableRows = height - CHROME_ROWS - hintRows - (insideModal ? 0 : PANE_ROWS)
+  const visibleLines = Math.max(2, Math.floor(tableRows / SESSION_LINE_ROWS))
 
   // Re-read while open, so a turn that ends or an instance that goes idle
   // stops blinking, and costs keep up.
@@ -231,18 +257,19 @@ export function SessionsScreen({
       allRows
         .filter(row => !deleted.has(row.sessionId))
         .map(row => {
-          const topic = savedTopics.get(row.sessionId)
-          return topic === undefined ? row : { ...row, topic: topic || undefined }
+          const saved = savedTopics.get(row.sessionId)
+          return saved && saved.log === row.log ? { ...row, topic: saved.topic || undefined } : row
         }),
     [allRows, deleted, savedTopics],
   )
   const rows = React.useMemo(() => {
-    // Only what Enter saves, whatever the search and the branch filter say.
+    // Only what Enter saves, whatever the search and the branch filter say; a
+    // session that got a topic since the request keeps it.
     if (suggested) {
       return groupSessionRows(
         kept.flatMap(row => {
           const topic = suggested.get(row.sessionId)
-          return topic && row.status === 'inactive' ? [{ ...row, topic }] : []
+          return topic && !row.topic && row.status === 'inactive' ? [{ ...row, topic }] : []
         }),
       )
     }
@@ -320,6 +347,7 @@ export function SessionsScreen({
   }
 
   async function confirmDelete(row: SessionRow): Promise<void> {
+    enterMovedAt.current = Date.now()
     setPendingDelete(undefined)
     setMode('list')
     const index = rows.findIndex(candidate => candidate.sessionId === row.sessionId)
@@ -341,54 +369,68 @@ export function SessionsScreen({
     onLogsChanged?.()
   }
 
-  function startTyping(next: 'rename' | 'topic', text: string): void {
+  // The row as it is now, not the one focused at Enter: a refresh can move
+  // another session under the focus while the name is typed.
+  function startTyping(next: 'rename' | 'topic', row: SessionRow, text: string): void {
+    setNamed(row)
+    setFocusedId(row.sessionId)
     setDraft(text)
     setDraftCursor(text.length)
     setMode(next)
   }
 
-  async function submitRename(value: string): Promise<void> {
-    const title = value.trim()
-    if (focused?.log && title) {
-      await saveCustomTitle(focused.sessionId as UUID, title, focused.log.fullPath)
-      onLogsChanged?.()
-    }
+  function stopTyping(): void {
+    setNamed(undefined)
     setDraft('')
     setMode('list')
+  }
+
+  async function submitRename({ sessionId, log }: SessionRow, value: string): Promise<void> {
+    enterMovedAt.current = Date.now()
+    stopTyping()
+    const title = value.trim()
+    if (!log || !title) return
+    try {
+      await saveCustomTitle(sessionId as UUID, title, log.fullPath)
+    } catch (error) {
+      logError(error)
+      setNotice(`Could not rename: ${errorMessage(error)}`)
+      return
+    }
+    onLogsChanged?.()
   }
 
   async function saveTopics(topics: ReadonlyArray<{ row: SessionRow; topic: string }>): Promise<void> {
     const holders = await holdersNow()
-    const held = topics.flatMap(({ row }) => holders.get(row.sessionId) ?? [])
-    if (held.length > 0) {
-      setNotice(
-        held.length === 1
-          ? heldElsewhere(held[0]!, 'set its topic')
-          : `${held.length} sessions are open in another claudin: their topics were not saved.`,
-      )
-    }
-    const saved = new Map<string, string>()
-    try {
-      for (const { row, topic } of topics) {
-        if (!row.log || holders.has(row.sessionId)) continue
-        await saveTag(row.sessionId as UUID, topic, row.log.fullPath)
-        saved.set(row.sessionId, topic)
+    const held: LiveSession[] = []
+    const saved = new Map<string, { log: LogOption; topic: string }>()
+    let failure: unknown
+    for (const { row, topic } of topics) {
+      const { sessionId, log } = row
+      const holder = holders.get(sessionId)
+      if (holder) held.push(holder)
+      if (holder || !log) continue
+      try {
+        await saveTag(sessionId as UUID, topic, log.fullPath)
+        saved.set(sessionId, { log, topic })
+      } catch (error) {
+        logError(error)
+        failure = error
       }
-    } catch (error) {
-      logError(error)
-      setNotice(`Could not save: ${errorMessage(error)}`)
     }
     setSavedTopics(known => new Map([...known, ...saved]))
+    if (failure) setNotice(`Could not save the topic: ${errorMessage(failure)}`)
+    else if (held.length === 1) setNotice(heldElsewhere(held[0]!, 'set its topic'))
+    else if (held.length > 1) {
+      setNotice(`${held.length} sessions are open in another claudin: their topics were not saved.`)
+    }
   }
 
-  async function submitTopic(value: string): Promise<void> {
-    setDraft('')
-    setMode('list')
-    const topic = value.trim()
-    if (!focused?.log || topic === (focused.topic ?? '')) return
-    // It moves to another group: the focus goes with it.
-    setFocusedId(focused.sessionId)
-    await saveTopics([{ row: focused, topic }])
+  async function submitTopic(row: SessionRow, value: string): Promise<void> {
+    enterMovedAt.current = Date.now()
+    stopTyping()
+    const topic = normalizeTopic(value)
+    if (row.log && topic !== (row.topic ?? '')) await saveTopics([{ row, topic }])
   }
 
   async function requestTopics(): Promise<void> {
@@ -401,9 +443,11 @@ export function SessionsScreen({
     suggestion.current = controller
     setMode('suggesting')
     try {
-      const topics = await suggestTopics(kept, controller.signal)
+      const own = sessionsIn(kept, [getOriginalCwd(), ...worktrees.map(w => w.path)])
+      const topics = await suggestTopics(own, controller.signal)
       if (controller.signal.aborted) return
       if (topics.size > 0) {
+        enterMovedAt.current = Date.now()
         setSuggested(topics)
         setMode('review')
         return
@@ -418,8 +462,20 @@ export function SessionsScreen({
   }
 
   function closeReview(): void {
+    enterMovedAt.current = Date.now()
     setSuggested(undefined)
     setMode('list')
+  }
+
+  /**
+   * Whether an Enter is left over from before what it does changed: pressed
+   * twice, held down, or on its way as a review opened. One that is keeps the
+   * wait going, so a held key never gets through.
+   */
+  function isLeftoverEnter(): boolean {
+    if (Date.now() - enterMovedAt.current >= ENTER_SETTLE_MS) return false
+    enterMovedAt.current = Date.now()
+    return true
   }
 
   function move(delta: number): void {
@@ -447,10 +503,7 @@ export function SessionsScreen({
         return
       }
       if (typing) {
-        if (key.escape) {
-          setDraft('')
-          setMode('list')
-        }
+        if (key.escape) stopTyping()
         return
       }
       if (mode === 'suggesting') {
@@ -460,6 +513,7 @@ export function SessionsScreen({
         }
         return
       }
+      if (key.return && isLeftoverEnter()) return
       if (mode === 'review') {
         if (key.upArrow) move(-1)
         else if (key.downArrow) move(1)
@@ -483,8 +537,8 @@ export function SessionsScreen({
         if (letter === 'a') onToggleAllProjects?.()
         else if (letter === 'b' && branch) setBranchOnly(on => !on)
         else if (letter === 'v' && focused?.log) setMode('preview')
-        else if (letter === 'r' && focused?.log) startTyping('rename', '')
-        else if (letter === 'g' && focused?.log) startTyping('topic', focused.topic ?? '')
+        else if (letter === 'r' && focused?.log) startTyping('rename', focused, '')
+        else if (letter === 'g' && focused?.log) startTyping('topic', focused, focused.topic ?? '')
         else if (letter === 's' && byTopic) void requestTopics()
       } else if (input === '/') setMode('search')
       else if (input && !key.meta) {
@@ -515,14 +569,14 @@ export function SessionsScreen({
   ].filter(Boolean)
 
   const status =
-    typing && focused ? (
+    typing && named ? (
       <Box flexDirection="row">
         <Text>{mode === 'topic' ? 'Topic: ' : 'Rename: '}</Text>
         <TextInput
           value={draft}
           onChange={setDraft}
-          onSubmit={value => void (mode === 'topic' ? submitTopic(value) : submitRename(value))}
-          placeholder={mode === 'topic' ? 'What it is about, in a few words' : focused.title}
+          onSubmit={value => void (mode === 'topic' ? submitTopic(named, value) : submitRename(named, value))}
+          placeholder={mode === 'topic' ? 'What it is about, in a few words' : named.title}
           columns={Math.max(10, width - 8)}
           cursorOffset={draftCursor}
           onChangeCursorOffset={setDraftCursor}
@@ -551,17 +605,7 @@ export function SessionsScreen({
 
   const hints = exitState.pending
     ? `Press ${exitState.keyName} again to exit`
-    : (MODE_HINTS[mode] ??
-      (byTopic
-        ? '↑↓ select · Enter open · type to search · Tab list · Ctrl+G topic · Ctrl+S suggest · Esc close'
-        : [
-            '↑↓ select · Enter open · type to search · Tab topics',
-            onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
-            branch ? 'Ctrl+B branch' : undefined,
-            'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
-          ]
-            .filter(Boolean)
-            .join(' · ')))
+    : (MODE_HINTS[mode] ?? listHints)
 
   return (
     <Pane color="suggestion">
