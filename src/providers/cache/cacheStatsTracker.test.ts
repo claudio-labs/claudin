@@ -34,7 +34,7 @@ describe('cacheStatsTracker — aggregation', () => {
   // A turn cancelled with Esc prints no `[Cache:]` line. On 2026-12-24 the
   // largest rewrite of the week (606k) was in one, and nothing recorded why.
   test('a reset that keeps the causes clears the counters and leaves the labels for the next line', () => {
-    recordRequest(makeMetrics({ read: 10, created: 600, total: 610 }))
+    recordRequest(makeMetrics({ read: 10, created: 600, total: 610 }), 'model')
     recordPrefixRewrite('idle-gap clip (3 tool results after 90min)')
     recordCacheBreak('account changed — read 507k→0, rewrote 490k')
 
