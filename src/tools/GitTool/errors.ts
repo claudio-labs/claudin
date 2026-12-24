@@ -129,6 +129,8 @@ const EXECUTABLE_NOT_FOUND_RE = /executable file not found/
 const GH_NO_PR_RE = /no pull requests found|Could not resolve to a PullRequest/i
 /** `gh pr checks` before GitHub registered any run for the branch. */
 const GH_NO_CHECKS_RE = /^no checks reported on the '.+' branch/m
+const GH_NO_REQUIRED_CHECKS_RE = /^no required checks reported on the '.+' branch/m
+const GH_NOT_IN_STACK_RE = /^✗ .* is not part of a stack$/m
 const NO_UPSTREAM_RE = /^fatal: no upstream configured for branch '([^']+)'/m
 /** What git prints when a query failed rather than found nothing. */
 const GIT_FAILURE_LINE_RE = /^(?:fatal|error):/m
@@ -139,6 +141,7 @@ const DIFF_CONDITION_FLAGS: ReadonlySet<string> = new Set(['--quiet', '--exit-co
 const GH_ACTIONS_RUN_RE = /\/actions\/runs\/(\d+)/
 /** What `gh pr checks` exits with when a check failed — and when it found none. */
 const GH_CHECKS_FAILED_EXIT = 1
+const GH_NOT_IN_STACK_EXIT = 2
 /** A pipeline stage that exits 1 when it matched no line. */
 const MATCHING_FILTER_RE = /^(?:grep|rg)(?:\s|$)/
 /** `gh` failures every later `gh` command in a batch would repeat. */
@@ -428,6 +431,11 @@ function exitOneAnswer(command: string, exitCode: number, output: string): ReadO
       if (!args.includes('--is-ancestor') || ancestor === undefined || descendant === undefined) return null
       return { text: `No: \`${ancestor}\` is not an ancestor of \`${descendant}\`.`, stopsWrites: true }
     }
+    case 'merge-tree':
+      // It exits 1 for a revision it cannot read too, and lists no conflict then.
+      return HAS_CONFLICT_RE.test(output)
+        ? { text: 'They do not merge cleanly: `merge-tree` exits 1 on a conflict.', stopsWrites: true }
+        : null
     default:
       return null
   }
@@ -444,6 +452,7 @@ function ghChecksAnswer(command: string, exitCode: number, output: string): stri
   if (GH_NO_CHECKS_RE.test(output)) {
     return 'No checks are registered for this branch yet. After a push they usually appear within seconds — a `--watch` waits up to 90s for them — and if they never do, no workflow runs on this branch.'
   }
+  if (GH_NO_REQUIRED_CHECKS_RE.test(output)) return 'No check is required on this branch.'
   // Rows are name, state, elapsed, URL, description, tab-separated. A watch
   // prints one table per refresh, hence the sets.
   const names = new Set<string>()
@@ -455,11 +464,28 @@ function ghChecksAnswer(command: string, exitCode: number, output: string): stri
     const run = url === undefined ? undefined : GH_ACTIONS_RUN_RE.exec(url)?.[1]
     if (run !== undefined) runs.add(run)
   }
-  if (names.size === 0) return null
+  if (names.size === 0) {
+    return keepsOnlyRows(command, output)
+      ? 'A check failed, and the filter left its row out: `gh pr checks` without the filter names it.'
+      : null
+  }
   const failed = `${names.size} check${names.size === 1 ? '' : 's'} failed: ${[...names].join(', ')}.`
   if (runs.size === 0) return failed
   const views = [...runs].map(run => `\`gh run view ${run} --log-failed\``).join(' and ')
   return `${failed} ${views} ${runs.size === 1 ? 'shows the failing step' : 'show the failing steps'}.`
+}
+
+/** Whether a filtered `gh pr checks` printed rows or nothing. gh's own failure is a message, with no tab in it. */
+function keepsOnlyRows(command: string, output: string): boolean {
+  const parsed = parseGitCommand(command)
+  if (!parsed.ok || parsed.filters.length === 0) return false
+  return output.split('\n').every(line => line === '' || line.includes('\t'))
+}
+
+/** `gh stack view` exits 2 outside a stack, which is what it was asked: 8 of the 56 Git errors of 2026-12-20..24. */
+function ghStackAnswer(command: string, exitCode: number, output: string): string | null {
+  if (exitCode !== GH_NOT_IN_STACK_EXIT || ghCommandPair(command) !== 'stack view') return null
+  return GH_NOT_IN_STACK_RE.test(output) ? 'This branch is not part of a stack.' : null
 }
 
 /**
@@ -480,8 +506,8 @@ export function readOnlyAnswer(command: string, exitCode: number, output: string
   if (upstream !== null) return { text: upstream, stopsWrites: false }
   const exitOne = exitOneAnswer(command, exitCode, output)
   if (exitOne !== null) return exitOne
-  const checks = ghChecksAnswer(command, exitCode, output)
-  return checks === null ? null : { text: checks, stopsWrites: true }
+  const gh = ghChecksAnswer(command, exitCode, output) ?? ghStackAnswer(command, exitCode, output)
+  return gh === null ? null : { text: gh, stopsWrites: true }
 }
 
 /**

@@ -102,6 +102,7 @@ describe('isReadOnlyGitCommand', () => {
 
   test('the options and arguments that only look like those stay reads', () => {
     for (const cmd of [
+      'git merge-tree --write-tree --name-only a b',
       'git diff --output-indicator-new=+ HEAD',
       'git ls-files -o --exclude-standard',
       'git grep -n -o -e foo --extended-regexp',

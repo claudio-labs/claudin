@@ -591,6 +591,8 @@ const ALWAYS_READ_GIT: ReadonlySet<string> = new Set([
   'ls-remote',
   'ls-tree',
   'merge-base',
+  // Writes only unreferenced objects: no ref, index or file moves.
+  'merge-tree',
   'name-rev',
   'range-diff',
   'rev-list',

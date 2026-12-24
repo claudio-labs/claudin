@@ -139,3 +139,26 @@ describe('census 12-18: a filtered read comes back as the pipeline printed it', 
     }, 60_000)
   })
 })
+
+// 2026-12-20..24 census: 14 of 56 Git errors also cancelled the reads behind them.
+describe('census 12-24: an answer with a non-zero exit lets the reads behind it run', () => {
+  test('`git merge-tree` over a conflict', async () => {
+    const root = repoWithCommits(1)
+    const trunk = git(root, ['branch', '--show-current']).trim()
+    git(root, ['switch', '-q', '-c', 'theirs'])
+    writeRepoFile(root, 'shared.txt', 'theirs\n')
+    git(root, ['add', '-A'])
+    git(root, ['commit', '-q', '-m', 'theirs'])
+    git(root, ['switch', '-q', trunk])
+    writeRepoFile(root, 'shared.txt', 'ours\n')
+    git(root, ['add', '-A'])
+    git(root, ['commit', '-q', '-m', 'ours'])
+
+    const result = await runIn(root, [`git merge-tree --write-tree --name-only ${trunk} theirs`, 'git log --oneline -1'])
+    expect(batchFailed(result)).toBe(false)
+    expect(result.outcomes).toHaveLength(2)
+    const shown = formatGitBatchResult(result)
+    expect(shown).toContain('CONFLICT (add/add): Merge conflict in shared.txt')
+    expect(shown).toContain('They do not merge cleanly')
+  })
+})

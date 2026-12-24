@@ -540,6 +540,51 @@ describe('read-only answers', () => {
     expect(readOnlyAnswer('gh pr checks 5', 1, output)?.text).toContain('No checks are registered for this branch yet')
   })
 
+  test('no required checks is an answer too', () => {
+    expect(readOnlyAnswer('gh pr checks 5 --required', 1, "no required checks reported on the 'feat/x' branch\n")).toEqual({
+      text: 'No check is required on this branch.',
+      stopsWrites: true,
+    })
+  })
+
+  test('a failed check whose row a filter left out is still an answer', () => {
+    // 2026-12-20..24 census: gh exited 1 over a row the filter dropped, and
+    // the rows it kept were all pending.
+    for (const [command, output] of [
+      ["gh pr checks 4 | grep -v -E 'skipping|lint' | cut -f1,2", 'build\tpending\ndocs\tpending\n'],
+      ['gh pr checks 4 | grep -v fail', ''],
+    ] as const) {
+      expect({ command, answer: readOnlyAnswer(command, 1, output) }).toEqual({
+        command,
+        answer: { text: expect.stringContaining('A check failed'), stopsWrites: true },
+      })
+    }
+    // gh failing on its own prints a message, not rows, and with no filter no row was left out.
+    expect(readOnlyAnswer('gh pr checks 4 | grep -v lint', 1, 'HTTP 502: Bad Gateway\n')).toBeNull()
+    expect(readOnlyAnswer('gh pr checks 4', 1, 'build\tpending\n')).toBeNull()
+  })
+
+  test('a branch outside any stack is an answer', () => {
+    const output =
+      '✗ current branch "main" is not part of a stack\n' +
+      'Checkout an existing stack using `gh stack checkout` or create a new stack using `gh stack init`\n'
+    expect(readOnlyAnswer('gh stack view --short', 2, output)).toEqual({
+      text: 'This branch is not part of a stack.',
+      stopsWrites: true,
+    })
+    expect(readOnlyAnswer('gh stack view --short', 2, 'not a git repository\n')).toBeNull()
+    expect(readOnlyAnswer('gh stack rebase', 2, output)).toBeNull()
+  })
+
+  test('a merge that conflicts is the answer of merge-tree, and a revision it cannot read is not', () => {
+    const conflict = '5687b06e\na.txt\n\nAuto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\n'
+    expect(readOnlyAnswer('git merge-tree --write-tree --name-only a b', 1, conflict)).toEqual({
+      text: 'They do not merge cleanly: `merge-tree` exits 1 on a conflict.',
+      stopsWrites: true,
+    })
+    expect(readOnlyAnswer('git merge-tree --write-tree a nope', 1, 'merge-tree: nope - not something we can merge\n')).toBeNull()
+  })
+
   test('no upstream is an answer', () => {
     const answer = readOnlyAnswer('git rev-parse --abbrev-ref @{u}', 128, "fatal: no upstream configured for branch 'feat/x'\n")
     expect(answer?.text).toContain('`feat/x` has no upstream')
