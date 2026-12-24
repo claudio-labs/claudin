@@ -18,6 +18,7 @@ import { getPlatform } from 'src/shared/proc/platform.js'
 import { ripgrepCommand } from 'src/shared/fs/ripgrep.js'
 import { subprocessEnv } from 'src/shared/proc/subprocessEnv.js'
 import { quote } from 'src/platform/bash/shellQuote.js'
+import { shellKindOf } from 'src/platform/shell/runningShell.js'
 
 const LITERAL_BACKSLASH = '\\'
 const SNAPSHOT_CREATION_TIMEOUT = 10000 // 10 seconds
@@ -178,11 +179,8 @@ export function createFindGrepShellIntegration(): string | null {
 }
 
 function getConfigFile(shellPath: string): string {
-  const fileName = shellPath.includes('zsh')
-    ? '.zshrc'
-    : shellPath.includes('bash')
-      ? '.bashrc'
-      : '.profile'
+  const kind = shellKindOf(shellPath)
+  const fileName = kind === 'zsh' ? '.zshrc' : kind === 'bash' ? '.bashrc' : '.profile'
 
   const configPath = join(os.homedir(), fileName)
 
@@ -412,11 +410,7 @@ async function getSnapshotScript(
 export const createAndSaveSnapshot = async (
   binShell: string,
 ): Promise<string | undefined> => {
-  const shellType = binShell.includes('zsh')
-    ? 'zsh'
-    : binShell.includes('bash')
-      ? 'bash'
-      : 'sh'
+  const shellType = shellKindOf(binShell) ?? 'sh'
 
   logForDebugging(`Creating shell snapshot for ${shellType} (${binShell})`)
 

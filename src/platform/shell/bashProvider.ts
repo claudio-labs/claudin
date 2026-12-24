@@ -20,6 +20,7 @@ import { getPlatform } from 'src/shared/proc/platform.js'
 import { getSessionEnvironmentScript } from 'src/sessions/sessionEnvironment.js'
 import { getSessionEnvVars } from 'src/sessions/sessionEnvVars.js'
 import { windowsPathToPosixPath } from 'src/shared/fs/windowsPaths.js'
+import { shellKindOf } from 'src/platform/shell/runningShell.js'
 import type { ShellProvider } from 'src/platform/shell/shellProvider.js'
 
 /**
@@ -67,9 +68,10 @@ function getShellCompatCommand(shellPath: string): string | null {
   }
 
   // No shell prefix - use shell-specific command
-  if (shellPath.includes('bash')) {
+  const kind = shellKindOf(shellPath)
+  if (kind === 'bash') {
     return 'shopt -u extglob 2>/dev/null || true'
-  } else if (shellPath.includes('zsh')) {
+  } else if (kind === 'zsh') {
     return `${ZSH_SETOPT_OFF} 2>/dev/null || true`
   }
   // Unknown shell - do nothing, we don't know the right command
@@ -90,9 +92,10 @@ function getDisableJobControlCommand(shellPath: string): string | null {
   if (process.env.CLAUDIN_SHELL_PREFIX) {
     return '{ set +m || unsetopt MONITOR; } >/dev/null 2>&1 || true'
   }
-  if (shellPath.includes('bash')) {
+  const kind = shellKindOf(shellPath)
+  if (kind === 'bash') {
     return 'set +m 2>/dev/null || true'
-  } else if (shellPath.includes('zsh')) {
+  } else if (kind === 'zsh') {
     return 'unsetopt MONITOR 2>/dev/null || true'
   }
   return null

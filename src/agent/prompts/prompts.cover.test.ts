@@ -24,6 +24,7 @@ import { getIsNonInteractiveSession, setIsInteractive } from 'src/platform/boots
 import { getCurrentWorktreeSession, restoreWorktreeSession } from 'src/vcs/git/worktree.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { env } from 'src/shared/env.js'
+import { describeShell } from 'src/platform/shell/runningShell.js'
 import { getSessionStartDate } from 'src/shared/constants/common.js'
 import { getScratchpadDir } from 'src/agent/scratchpad.js'
 import { getMarketingNameForModel } from 'src/providers/model/model.js'
@@ -505,7 +506,8 @@ describe('computeEnvInfo (sub-agent env block)', () => {
     expect(text).toStartWith('Here is useful information about the environment you are running in:\n<env>\n')
     expect(text).toContain(`Working directory: ${getCwd()}\n`)
     expect(text).toContain('Is directory a git repo: Yes\n')
-    expect(text).toContain(`Platform: ${env.platform}\nShell: bash\nOS Version: ${getUnameSR()}\n</env>\n`)
+    const shell = describeShell('/bin/bash', '/bin/bash', env.platform)
+    expect(text).toContain(`Platform: ${env.platform}\nShell: ${shell}\nOS Version: ${getUnameSR()}\n</env>\n`)
     expect(text).not.toContain('Additional working directories')
   })
 
@@ -536,20 +538,23 @@ describe('computeEnvInfo (sub-agent env block)', () => {
 })
 
 describe('shell and OS lines', () => {
-  test('zsh and bash are named by family, anything else by path, unset as unknown', async () => {
-    process.env.SHELL = '/usr/local/bin/zsh'
-    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: zsh\n')
-    process.env.SHELL = '/opt/bash5/bin/bash'
+  test('the line names the shell commands run in, not a login shell they do not', async () => {
+    env.platform = 'linux'
     expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: bash\n')
     process.env.SHELL = '/usr/bin/fish'
-    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: /usr/bin/fish\n')
+    expect(await computeEnvInfo(FULL_MODEL)).toContain(
+      "\nShell: bash (the user's login shell is /usr/bin/fish)\n",
+    )
+    expect(await computeSimpleEnvInfo(FULL_MODEL)).toContain(
+      "\n - Shell: bash (the user's login shell is /usr/bin/fish)\n",
+    )
     delete process.env.SHELL
-    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: unknown\n')
+    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: bash\n')
   })
 
   test('on Windows the shell line asks for Unix syntax', async () => {
     env.platform = 'win32'
-    process.env.SHELL = '/usr/bin/bash'
+    process.env.SHELL = '/bin/bash'
     expect(await computeEnvInfo(FULL_MODEL)).toContain(
       '\nShell: bash (use Unix shell syntax, not Windows — e.g., /dev/null not NUL, forward slashes in paths)\n',
     )

@@ -5,7 +5,7 @@ import {
   tryParseShellCommand,
 } from 'src/platform/bash/shellQuote.js'
 import { logForDebugging } from 'src/shared/debug.js'
-import { getShellType } from 'src/platform/install/localInstaller.js'
+import { findSuitableShell, shellKindOf, type ShellKind } from 'src/platform/shell/runningShell.js'
 import * as Shell from 'src/platform/shell/Shell.js'
 
 // Constants
@@ -182,21 +182,15 @@ function getZshCompletionCommand(
  * Get completions for the given shell type
  */
 async function getCompletionsForShell(
-  shellType: 'bash' | 'zsh',
+  shellType: ShellKind,
   prefix: string,
   completionType: ShellCompletionType,
   abortSignal: AbortSignal,
 ): Promise<SuggestionItem[]> {
-  let command: string
-
-  if (shellType === 'bash') {
-    command = getBashCompletionCommand(prefix, completionType)
-  } else if (shellType === 'zsh') {
-    command = getZshCompletionCommand(prefix, completionType)
-  } else {
-    // Unsupported shell type
-    return []
-  }
+  const command =
+    shellType === 'bash'
+      ? getBashCompletionCommand(prefix, completionType)
+      : getZshCompletionCommand(prefix, completionType)
 
   const shellCommand = await Shell.exec(command, abortSignal, 'bash', {
     timeout: SHELL_COMPLETION_TIMEOUT_MS,
@@ -216,21 +210,17 @@ async function getCompletionsForShell(
 
 /**
  * Get shell completions for the given input
- * Supports bash and zsh shells (matches Shell.ts execution support)
+ * from the shell that will run it (runningShell.ts), not the login shell
  */
 export async function getShellCompletions(
   input: string,
   cursorOffset: number,
   abortSignal: AbortSignal,
 ): Promise<SuggestionItem[]> {
-  const shellType = getShellType()
-
-  // Only support bash/zsh (matches Shell.ts execution support)
-  if (shellType !== 'bash' && shellType !== 'zsh') {
-    return []
-  }
-
   try {
+    const shellType = shellKindOf(await findSuitableShell())
+    if (shellType === null) return []
+
     const { prefix, completionType } = parseInputContext(input, cursorOffset)
 
     if (!prefix) {
