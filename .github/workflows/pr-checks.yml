@@ -115,5 +115,10 @@ jobs:
       - name: Build
         run: bun run build
 
+      # The zsh suites skip themselves where there is no zsh, and most Macs
+      # run every command in it.
+      - name: Install zsh
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+
       - name: Run tests
         run: bun run test:parallel

@@ -5,6 +5,7 @@ import { getIsGit } from 'src/vcs/git/git.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { getIsNonInteractiveSession } from 'src/platform/bootstrap/state.js'
 import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
+import { describeShell, findSuitableShell } from 'src/platform/shell/runningShell.js'
 import {
   getCanonicalName,
   getMarketingNameForModel,
@@ -34,7 +35,7 @@ export async function computeEnvInfo(
   modelId: string,
   additionalWorkingDirectories?: string[],
 ): Promise<string> {
-  const [isGit, unameSR] = await Promise.all([getIsGit(), getUnameSR()])
+  const [isGit, unameSR, shellInfo] = await Promise.all([getIsGit(), getUnameSR(), getShellInfoLine()])
 
   const marketingName = getMarketingNameForModel(modelId)
   const modelDescription = marketingName
@@ -56,7 +57,7 @@ export async function computeEnvInfo(
 Working directory: ${getCwd()}
 Is directory a git repo: ${isGit ? 'Yes' : 'No'}
 ${additionalDirsInfo}Platform: ${env.platform}
-${getShellInfoLine()}
+${shellInfo}
 OS Version: ${unameSR}
 </env>
 ${modelDescription}${knowledgeCutoffMessage}`
@@ -66,7 +67,7 @@ export async function computeSimpleEnvInfo(
   modelId: string,
   additionalWorkingDirectories?: string[],
 ): Promise<string> {
-  const [isGit, unameSR] = await Promise.all([getIsGit(), getUnameSR()])
+  const [isGit, unameSR, shellInfo] = await Promise.all([getIsGit(), getUnameSR(), getShellInfoLine()])
 
   const marketingName = getMarketingNameForModel(modelId)
   const modelDescription: string | null = marketingName
@@ -102,7 +103,7 @@ export async function computeSimpleEnvInfo(
       ? additionalWorkingDirectories
       : null,
     `Platform: ${env.platform}`,
-    getShellInfoLine(),
+    shellInfo,
     `OS Version: ${unameSR}`,
     UNTRUSTED_DOWNLOADS_ENV_ITEM,
     CURL_FORM_STRING_ENV_ITEM,
@@ -179,13 +180,10 @@ export function getKnowledgeCutoff(modelId: string): string | null {
   return null
 }
 
-function getShellInfoLine(): string {
-  const shell = process.env.SHELL || 'unknown'
-  const shellName = shell.includes('zsh')
-    ? 'zsh'
-    : shell.includes('bash')
-      ? 'bash'
-      : shell
+async function getShellInfoLine(): Promise<string> {
+  // It rejects, already logged, when there is no shell; the prompt says so.
+  const shellPath = await findSuitableShell().catch(() => null)
+  const shellName = describeShell(shellPath, process.env.SHELL, env.platform)
   if (env.platform === 'win32') {
     return `Shell: ${shellName} (use Unix shell syntax, not Windows — e.g., /dev/null not NUL, forward slashes in paths)`
   }

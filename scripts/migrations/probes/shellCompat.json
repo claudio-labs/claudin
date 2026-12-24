@@ -1,0 +1,244 @@
+{
+  "test": [
+    "src/platform/shell/runningShell.test.ts",
+    "src/platform/shell/bashProvider.test.ts",
+    "src/platform/shell/shellIdioms.test.ts",
+    "src/platform/shell/shellMessages.test.ts",
+    "src/platform/bash/ShellSnapshot.test.ts",
+    "src/tools/shared/outputFilter/Bash/cutShape.test.ts",
+    "src/tools/shared/outputFilter/Bash/floor.test.ts",
+    "src/tools/shared/outputFilter/Bash/filters/ls.test.ts",
+    "src/tools/GitTool/errors.test.ts"
+  ],
+  "source": "src/platform/shell/bashProvider.ts",
+  "probes": [
+    {
+      "name": "a shell is known by its whole path again",
+      "source": "src/platform/shell/runningShell.ts",
+      "find": "shellPath?.split(PATH_SEPARATOR_RE).at(-1) ?? ''",
+      "replace": "shellPath ?? ''"
+    },
+    {
+      "name": "any other login shell runs commands in zsh first",
+      "source": "src/platform/shell/runningShell.ts",
+      "find": "loginKind ?? 'bash'",
+      "replace": "loginKind ?? 'zsh'"
+    },
+    {
+      "name": "the prompt does not name the login shell",
+      "source": "src/platform/shell/runningShell.ts",
+      "find": "if (loginShell && shellKindOf(loginShell) === null)",
+      "replace": "if (false)"
+    },
+    {
+      "name": "the prompt takes macOS's bash for a new one",
+      "source": "src/platform/shell/runningShell.ts",
+      "find": "platform === 'darwin' && shellPath === MACOS_SYSTEM_BASH",
+      "replace": "false"
+    },
+    {
+      "name": "the ! completion reads the login shell",
+      "source": "src/platform/bash/shellCompletion.ts",
+      "find": "shellKindOf(await findSuitableShell())",
+      "replace": "shellKindOf(process.env.SHELL)"
+    },
+    {
+      "name": "a comment ends the session env script and the command",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "`${sessionEnvScript}\\n`",
+      "replace": "`${sessionEnvScript}; `"
+    },
+    {
+      "name": "ZDOTDIR is not read",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "'${ZDOTDIR:-$HOME}/.zshrc'",
+      "replace": "'$HOME/.zshrc'"
+    },
+    {
+      "name": "one bad bash function takes the rest",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "aliases extglob\"",
+      "replace": "aliases\""
+    },
+    {
+      "name": "du's 0B is not a path line",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "[\\d.,]*[BKMGTP]?\\s+(\\S+)$/;",
+      "replace": "[\\d.,]*[KMGTP]?\\s+(\\S+)$/;"
+    },
+    {
+      "name": "macOS's 352B row stays long",
+      "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
+      "find": "[\\d.,]*[BKMGTP]?",
+      "replace": "[\\d.,]*[KMGTP]?"
+    },
+    {
+      "name": "rm -i comes over",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "(-[A-Za-z]*[iI][A-Za-z]*|--interactive)",
+      "replace": "(-NEVER)"
+    },
+    {
+      "name": "an alias to another command is dropped with rm -i",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "(nocorrect |command )?([^ ]*/)?g?(rm|cp|mv|ln) (.* )?",
+      "replace": "(.* )?"
+    },
+    {
+      "name": "nocorrect rm -i comes over",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "(nocorrect |command )?",
+      "replace": ""
+    },
+    {
+      "name": "a two-line alias loses its closing quote",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "( .*)?'$|",
+      "replace": "|"
+    },
+    {
+      "name": "a timed-out command leaves its children",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "$late = 1; kill TERM => -$pid",
+      "replace": "$late = 1; kill TERM => $pid"
+    },
+    {
+      "name": "kill $! leaves the command running",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": " || getppid != $shell",
+      "replace": ""
+    },
+    {
+      "name": "exec ends the subshell after rg",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "`    (exec -a ${argv0} ${quotedPath} ${argSuffix})`",
+      "replace": "`    exec -a ${argv0} ${quotedPath} ${argSuffix}`"
+    },
+    {
+      "name": "the cut drops what the shell says",
+      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
+      "find": "NAMED_EXCEPTION_REGEX.test(line) || isShellMessage(line)",
+      "replace": "NAMED_EXCEPTION_REGEX.test(line)"
+    },
+    {
+      "name": "the cut drops a named exception",
+      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
+      "find": "NAMED_EXCEPTION_REGEX.test(line) || isShellMessage(line)",
+      "replace": "isShellMessage(line)"
+    },
+    {
+      "name": "a shell message takes an error's window",
+      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
+      "find": "[errors[0], errors.at(-1), said[0], said.at(-1)]",
+      "replace": "[said[0], said.at(-1), errors[0], errors.at(-1)]"
+    },
+    {
+      "name": "any word ending in sh is a shell",
+      "source": "src/platform/shell/shellMessages.ts",
+      "find": "(?:r?ba|da|z|k|a)?sh(?:: (?:line",
+      "replace": "\\S*sh(?:: (?:line"
+    },
+    {
+      "name": "a missing gh is not environmental",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "(isGhMissing(output) || GH_ENVIRONMENT_RES.some(re => re.test(output)))",
+      "replace": "GH_ENVIRONMENT_RES.some(re => re.test(output))"
+    },
+    {
+      "name": "zsh without BSD_ECHO",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON: string[] = []"
+    },
+    {
+      "name": "zsh with SH_WORD_SPLIT: a list's elements split",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO', 'SH_WORD_SPLIT']"
+    },
+    {
+      "name": "zsh with GLOB_SUBST: a file name runs code",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO', 'GLOB_SUBST']"
+    },
+    {
+      "name": "zsh with KSH_ARRAYS: a list is its first element",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO', 'KSH_ARRAYS']"
+    },
+    {
+      "name": "zsh drops the user's options",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "      setopt | grep -vxE 'noclobber|nounset|errexit' | sed 's/^/setopt /' >> \"$SNAPSHOT_FILE\"`",
+      "replace": "`"
+    },
+    {
+      "name": "zsh replays noclobber",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "grep -vxE 'noclobber|nounset|errexit'",
+      "replace": "cat"
+    },
+    {
+      "name": "bash replays noclobber",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "/^(noclobber|nounset|",
+      "replace": "/^("
+    },
+    {
+      "name": "the distro's missing-command handler comes over",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "|command_not_found_handler?$)",
+      "replace": ")"
+    },
+    {
+      "name": "no timeout stand-in",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "if ! command -v timeout",
+      "replace": "if false && ! command -v timeout"
+    },
+    {
+      "name": "a timeout alias ends the snapshot",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "\nfunction timeout {\n",
+      "replace": "\ntimeout() {\n"
+    },
+    {
+      "name": "the eval is back in an && list",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "return process.env.CLAUDIN_SHELL_PREFIX\n    ?",
+      "replace": "return true\n    ?"
+    },
+    {
+      "name": "the command's status is lost",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "(exit $__cs)`",
+      "replace": "(exit 0)`"
+    },
+    {
+      "name": "the exit builtin runs .bash_logout",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "(exit $__cs)`",
+      "replace": "exit $__cs`"
+    },
+    {
+      "name": "the ERR trap fires twice",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": " trap - ERR;",
+      "replace": ""
+    },
+    {
+      "name": "the cwd is recorded after a failure",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "[ $__cs -eq 0 ] && ${recordCwd}",
+      "replace": "${recordCwd}"
+    },
+    {
+      "name": "set -x traces how the status is kept",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "|| :; } 2>/dev/null; (exit",
+      "replace": "|| :; }; (exit"
+    }
+  ]
+}

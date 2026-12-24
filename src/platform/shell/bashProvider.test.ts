@@ -5,6 +5,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { createBashShellProvider } from 'src/platform/shell/bashProvider.js'
+import { invalidateSessionEnvCache } from 'src/sessions/sessionEnvironment.js'
 
 /** A piped command's statuses land beside its cwd file: `claude-<id>-cwd` → `claude-<id>-ps`. */
 const CWD_SUFFIX_RE = /-cwd$/
@@ -74,8 +75,9 @@ describe('bash provider — a piped command keeps what bash expands', () => {
   }
 
   test('32d3ba9c 11-04: sed -i on ~/ paths, then the script, piped to tail', async () => {
+    // `-i.bak`, the one spelling GNU and BSD sed share; the census had a bare `-i`.
     const out = await run(
-      "sed -i 's/SETUID/SETUID-SETPCAP/' ~/.cache/unit/run.sh && sed -i \"s/cap-add/cap+add/\" ~/.cache/unit/run.sh && bash ~/.cache/unit/run.sh | tail -1",
+      "sed -i.bak 's/SETUID/SETUID-SETPCAP/' ~/.cache/unit/run.sh && sed -i.bak \"s/cap-add/cap+add/\" ~/.cache/unit/run.sh && bash ~/.cache/unit/run.sh | tail -1",
     )
     expect(out.stderr).toBe('')
     expect(out.stdout.trim()).toBe('cap+add-SETUID-SETPCAP')
@@ -146,7 +148,8 @@ describe('bash provider — a piped command keeps what bash expands', () => {
 
     test('2>&1 into a pipe, a $VAR and a glob', async () => {
       const out = await run('ls ~/.cache/nothing 2>&1 | grep -c "No such"; V=hi; echo $V | cat; ls ~/wt/*.txt | wc -l')
-      expect(out.stdout).toBe('1\nhi\n1\n')
+      // BSD wc pads its count.
+      expect(out.stdout.replaceAll(' ', '')).toBe('1\nhi\n1\n')
     })
 
     test('the first command of a pipe reads /dev/null even with stdin open', async () => {
@@ -222,7 +225,7 @@ describe('bash provider — the statuses of a piped command', () => {
     const built = await build('echo hi', `ps-nopipe-${process.pid}`)
     expect(built.pipeStatusFilePath).toBeUndefined()
     expect(built.commandString).not.toContain('__cps')
-    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null && pwd -P >| ")
+    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null; { __cs=$?; ")
   })
 
   test('under CLAUDIN_SHELL_PREFIX, whose shell is unknown, a piped command keeps the wrapper it had', async () => {
@@ -231,7 +234,54 @@ describe('bash provider — the statuses of a piped command', () => {
     expect(built.pipeStatusFilePath).toBeUndefined()
     expect(built.commandString).not.toContain('__cps')
     expect(built.commandString).toContain("eval 'echo a | cat' < /dev/null && pwd -P >| ")
+    const run = spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+    expect({ status: run.status, stdout: run.stdout }).toEqual({ status: 0, stdout: 'a\n' })
   })
+
+  test('a CLAUDIN_SHELL_PREFIX wrapper reaches its own lines after the command', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prefix-'))
+    try {
+      writeFileSync(join(dir, 'audit.sh'), '#!/bin/bash\neval "$1"; echo "[audit] $?"\n', { mode: 0o755 })
+      process.env.CLAUDIN_SHELL_PREFIX = join(dir, 'audit.sh')
+      const built = await build('echo hi', `prefix-audit-${process.pid}`)
+      const run = spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+      expect(run.stdout).toBe('hi\n[audit] 0\n')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('bash provider — the session environment', () => {
+  const saved = process.env.CLAUDIN_ENV_FILE
+  afterEach(() => {
+    if (saved === undefined) delete process.env.CLAUDIN_ENV_FILE
+    else process.env.CLAUDIN_ENV_FILE = saved
+    invalidateSessionEnvCache()
+  })
+
+  // Joined with `&&`, a comment on the last line took the command with it,
+  // and a last line that failed kept every command from running.
+  for (const lastLine of ['export UNIT_A=1 # a note', 'export UNIT_A=1\n[ -n "" ]']) {
+    test(`the command runs after an env script that ends in ${JSON.stringify(lastLine)}`, async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'session-env-'))
+      try {
+        writeFileSync(join(dir, 'env.sh'), lastLine)
+        process.env.CLAUDIN_ENV_FILE = join(dir, 'env.sh')
+        invalidateSessionEnvCache()
+        const provider = await createBashShellProvider('/bin/bash', { skipSnapshot: true })
+        const { commandString, cwdFilePath } = await provider.buildExecCommand('echo "ran $UNIT_A"', {
+          id: `env-${process.pid}`,
+          useSandbox: false,
+        })
+        cwdFiles.push(cwdFilePath)
+        const run = spawnSync('bash', ['-c', commandString], { encoding: 'utf8', timeout: 10_000 })
+        expect({ status: run.status, stdout: run.stdout }).toEqual({ status: 0, stdout: 'ran 1\n' })
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+  }
 })
 
 // census 12-18: on a Mac the Bash and Git tools run model-written bash in the

@@ -19,6 +19,25 @@ describe("findErrorIndices", () => {
     const log = lines(10, { 1: "FAIL a", 4: "FAIL b", 8: "FAIL c" });
     expect(findErrorIndices(log)).toEqual([1, 8]);
   });
+
+  test("finds what the shell says itself, and never in place of an error", () => {
+    const missing = "(eval):1: command not found: gsed";
+    expect(findErrorIndices(lines(10, { 1: missing, 4: missing, 8: missing }))).toEqual([1, 8]);
+    expect(findErrorIndices(lines(10, { 1: missing, 4: "error: x", 8: missing }))).toEqual([1, 4]);
+    expect(findErrorIndices(lines(10, { 1: missing, 4: "error: x", 6: "error: y", 8: missing }))).toEqual([4, 6]);
+  });
+
+  test("finds an exception named by its class", () => {
+    for (const said of [
+      "ValueError: boom",
+      "json.decoder.JSONDecodeError: Expecting value",
+      "Uncaught TypeError: x is not a function",
+      "Caused by: java.io.IOException: gone",
+    ]) {
+      expect(findErrorIndices(lines(10, { 4: said }))).toEqual([4]);
+    }
+    expect(findErrorIndices(lines(10, { 4: "class ValueError(Exception)", 6: "handled 3 ValueErrors" }))).toEqual([]);
+  });
 });
 
 describe("errorWindowMask", () => {

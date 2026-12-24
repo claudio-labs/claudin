@@ -43,13 +43,13 @@
     {
       "name": "zsh without a prefix gets the whole option list",
       "source": "src/platform/shell/bashProvider.ts",
-      "find": "return `${ZSH_SETOPT_OFF} 2>/dev/null || true`",
-      "replace": "return 'setopt NO_EXTENDED_GLOB 2>/dev/null || true'"
+      "find": "? `${ZSH_SETOPT} 2>/dev/null || true`",
+      "replace": "? 'setopt NO_EXTENDED_GLOB 2>/dev/null || true'"
     },
     {
       "name": "the CLAUDIN_SHELL_PREFIX both-shells form gets the whole option list",
       "source": "src/platform/shell/bashProvider.ts",
-      "find": "return `{ shopt -u extglob || ${ZSH_SETOPT_OFF}; } >/dev/null 2>&1 || true`",
+      "find": "return `{ shopt -u extglob || ${ZSH_SETOPT}; } >/dev/null 2>&1 || true`",
       "replace": "return '{ shopt -u extglob || setopt NO_EXTENDED_GLOB; } >/dev/null 2>&1 || true'"
     },
     {

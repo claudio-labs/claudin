@@ -24,6 +24,7 @@ import { getIsNonInteractiveSession, setIsInteractive } from 'src/platform/boots
 import { getCurrentWorktreeSession, restoreWorktreeSession } from 'src/vcs/git/worktree.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { env } from 'src/shared/env.js'
+import { findSuitableShell } from 'src/platform/shell/runningShell.js'
 import { getSessionStartDate } from 'src/shared/constants/common.js'
 import { getScratchpadDir } from 'src/agent/scratchpad.js'
 import { getMarketingNameForModel } from 'src/providers/model/model.js'
@@ -137,6 +138,7 @@ function pinEnv(): void {
   // Pinned, not trusted: an earlier file in the full run leaves it 'win32',
   // which adds the Windows note to the shell line.
   env.platform = 'linux'
+  findSuitableShell.cache.clear?.()
 }
 
 beforeAll(() => {
@@ -164,6 +166,7 @@ beforeEach(() => {
 
 afterEach(() => {
   restoreEnv()
+  findSuitableShell.cache.clear?.()
   env.platform = savedPlatform
   setIsInteractive(savedInteractive)
   restoreWorktreeSession(savedWorktree)
@@ -536,20 +539,19 @@ describe('computeEnvInfo (sub-agent env block)', () => {
 })
 
 describe('shell and OS lines', () => {
-  test('zsh and bash are named by family, anything else by path, unset as unknown', async () => {
-    process.env.SHELL = '/usr/local/bin/zsh'
-    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: zsh\n')
-    process.env.SHELL = '/opt/bash5/bin/bash'
-    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: bash\n')
+  test('the line names the shell commands run in, not a login shell they do not', async () => {
     process.env.SHELL = '/usr/bin/fish'
-    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: /usr/bin/fish\n')
-    delete process.env.SHELL
-    expect(await computeEnvInfo(FULL_MODEL)).toContain('\nShell: unknown\n')
+    expect(await computeEnvInfo(FULL_MODEL)).toContain(
+      "\nShell: bash (the user's login shell is /usr/bin/fish)\n",
+    )
+    expect(await computeSimpleEnvInfo(FULL_MODEL)).toContain(
+      "\n - Shell: bash (the user's login shell is /usr/bin/fish)\n",
+    )
   })
 
   test('on Windows the shell line asks for Unix syntax', async () => {
     env.platform = 'win32'
-    process.env.SHELL = '/usr/bin/bash'
+    process.env.SHELL = '/bin/bash'
     expect(await computeEnvInfo(FULL_MODEL)).toContain(
       '\nShell: bash (use Unix shell syntax, not Windows — e.g., /dev/null not NUL, forward slashes in paths)\n',
     )

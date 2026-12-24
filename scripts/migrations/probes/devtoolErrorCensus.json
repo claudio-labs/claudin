@@ -10,7 +10,8 @@
     "src/tools/GitTool/families.test.ts",
     "src/tools/GitTool/watch.test.ts",
     "src/tools/WaitForTool/WaitForTool.test.ts",
-    "src/tools/AgentTool/agentToolUtils.test.ts"
+    "src/tools/AgentTool/agentToolUtils.test.ts",
+    "src/platform/shell/shellMessages.test.ts"
   ],
   "source": "src/tools/BuildTool/noOp.ts",
   "probes": [
@@ -64,21 +65,21 @@
     },
     {
       "name": "bash and sh's not-found wording goes unrecognised",
-      "source": "src/tools/shared/diagnostics/launcherFailure.ts",
-      "find": "  { re: /^\\S*sh(?:: line \\d+|: \\d+)?: ([^\\s:]+): (?:command )?not found$/m, reason: notOnPath },",
-      "replace": "  { re: /(?!)/, reason: notOnPath },"
+      "source": "src/platform/shell/shellMessages.ts",
+      "find": "(?:command )?not found|",
+      "replace": "(?!)|"
     },
     {
       "name": "The not-found wording matches without the shell's prefix",
-      "source": "src/tools/shared/diagnostics/launcherFailure.ts",
-      "find": "  { re: /^\\S*sh(?:: line \\d+|: \\d+)?: ([^\\s:]+): (?:command )?not found$/m, reason: notOnPath },",
-      "replace": "  { re: /(?:^|: )([^\\s:]+): (?:command )?not found$/m, reason: notOnPath },"
+      "source": "src/platform/shell/shellMessages.ts",
+      "find": "  `^(?:${SH_PREFIX}([^\\\\s:]+)",
+      "replace": "  `(?:([^\\\\s:]+)"
     },
     {
       "name": "zsh's not-found wording goes unrecognised",
-      "source": "src/tools/shared/diagnostics/launcherFailure.ts",
-      "find": "  { re: /^\\S*zsh(?::\\d+)?: command not found: (\\S+)$/m, reason: notOnPath },",
-      "replace": "  { re: /(?!)/, reason: notOnPath },"
+      "source": "src/platform/shell/shellMessages.ts",
+      "find": "(?:\\S+:\\d+|zsh): command not found: ",
+      "replace": "(?!)"
     },
     {
       "name": "A mise/asdf shim with no version goes unrecognised",

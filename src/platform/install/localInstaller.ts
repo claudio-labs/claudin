@@ -12,6 +12,7 @@ import { getErrnoCode } from 'src/shared/errors.js'
 import { execFileNoThrowWithCwd } from 'src/shared/proc/execFileNoThrow.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { logError } from 'src/shared/log.js'
+import { shellKindOf } from 'src/platform/shell/runningShell.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 
 // Lazy getters: getClaudinConfigHomeDir() is memoized and reads process.env.
@@ -202,12 +203,10 @@ export async function getDetectedLocalInstallDir(): Promise<string | null> {
 }
 
 /**
- * Get shell type to determine appropriate path setup
+ * The user's login shell, to name the rc file their PATH line goes in. Which
+ * shell runs commands is another question: platform/shell/runningShell.ts.
  */
 export function getShellType(): string {
-  const shellPath = process.env.SHELL || ''
-  if (shellPath.includes('zsh')) return 'zsh'
-  if (shellPath.includes('bash')) return 'bash'
-  if (shellPath.includes('fish')) return 'fish'
-  return 'unknown'
+  const shellPath = process.env.SHELL
+  return shellKindOf(shellPath) ?? (shellPath?.endsWith('fish') ? 'fish' : 'unknown')
 }
