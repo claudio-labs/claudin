@@ -21,6 +21,7 @@ const CTRL_D = '\x04'
 const CTRL_R = '\x12'
 const BACKSPACE = '\x7f'
 const DEL = '\x1B[3~'
+const TAB = '\t'
 
 function log(sessionId: string, minutesAgo: number, title: string): LogOption {
   const modified = new Date(Date.now() - minutesAgo * 60_000)
@@ -251,6 +252,42 @@ describe('SessionsScreen', () => {
     try {
       await screen.press(ESC, () => screen.cancelled() > 0, 'the close')
       expect(screen.selected).toEqual([])
+    } finally {
+      screen.unmount()
+    }
+  }, 30_000)
+
+  test('Tab groups the sessions by topic and back; the arrows skip the headers', async () => {
+    const requested: number[] = []
+    const screen = await mount({
+      logs: [
+        log('cur', 0, 'This one'),
+        log('a', 5, 'Loose session'),
+        { ...log('b', 10, 'Two accounts'), tag: 'login' },
+        { ...log('c', 15, 'Signed out'), tag: 'login' },
+      ],
+      onLoadMore: count => requested.push(count),
+      maxHeight: 40,
+    })
+    const order = (...fragments: string[]): number[] => fragments.map(f => screen.frame().indexOf(f))
+    try {
+      expect(screen.frame()).toContain('Tab topics')
+      await screen.press(TAB, () => screen.frame().includes('· by topic'), 'the topic view')
+      const at = order('This one', '── login (2)', 'Two accounts', 'Signed out', '── No topic (1)', 'Loose session')
+      expect(at).toEqual([...at].sort((x, y) => x - y))
+      expect(at[0]).toBeGreaterThan(0)
+      // Every session is read, however few fit the screen.
+      await waitFor(() => String(Math.max(...requested)), n => Number(n) >= 200, 'the request for the rest')
+
+      expect(screen.frame()).toContain('(2 of 4)')
+      await screen.press(DOWN, () => screen.frame().includes('(3 of 4)'), 'the second of the topic')
+      await screen.press(DOWN, () => screen.frame().includes('(4 of 4)'), 'the move over the header')
+      await screen.press(ENTER, () => screen.selected.length > 0, 'the switch')
+      expect(screen.selected[0]?.sessionId).toBe('a')
+
+      // The focus stays on its session, which the list has second.
+      await screen.press(TAB, () => screen.frame().includes('── inactive'), 'the list again')
+      expect(screen.frame()).toContain('(2 of 4)')
     } finally {
       screen.unmount()
     }

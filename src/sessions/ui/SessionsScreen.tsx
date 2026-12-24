@@ -10,7 +10,9 @@ import {
   buildSessionRows,
   type CurrentSession,
   filterSessionRows,
+  groupSessionRows,
   layoutSessionLines,
+  layoutTopicLines,
   scrollStartFor,
   type SessionRow,
 } from 'src/sessions/ui/sessionRows.js'
@@ -36,6 +38,8 @@ const CHROME_ROWS = 8
 const PANE_ROWS = 2
 /** How often the list re-reads what runs here and in other instances. */
 const REFRESH_MS = 1500
+/** The topic view reads every session, this many at a time: a group is only right whole. */
+const TOPIC_LOAD_COUNT = 200
 
 // Stable defaults: fresh literals would recompute the rows on every render.
 const IDLE: CurrentSession = { turnActive: false, runningAgents: 0, costUSD: 0 }
@@ -128,6 +132,7 @@ export function SessionsScreen({
   const [branch, setBranch] = React.useState<string>()
   const [worktrees, setWorktrees] = React.useState<readonly Worktree[]>([])
   const [branchOnly, setBranchOnly] = React.useState(false)
+  const [byTopic, setByTopic] = React.useState(false)
   const [renameValue, setRenameValue] = React.useState('')
   const [renameCursor, setRenameCursor] = React.useState(0)
   const [focusedId, setFocusedId] = React.useState<string>()
@@ -194,9 +199,13 @@ export function SessionsScreen({
   const rows = React.useMemo(() => {
     const kept = deleted.size > 0 ? allRows.filter(row => !deleted.has(row.sessionId)) : allRows
     const onBranch = branchOnly && branch ? kept.filter(row => row.branch === branch) : kept
-    return filterSessionRows(onBranch, query)
-  }, [allRows, deleted, branchOnly, branch, query])
-  const lines = React.useMemo(() => layoutSessionLines(rows), [rows])
+    const matching = filterSessionRows(onBranch, query)
+    return byTopic ? groupSessionRows(matching) : matching
+  }, [allRows, deleted, branchOnly, branch, query, byTopic])
+  const lines = React.useMemo(
+    () => (byTopic ? layoutTopicLines(rows) : layoutSessionLines(rows)),
+    [rows, byTopic],
+  )
 
   // Focus follows a session, not a position, so rows loading in or a filter
   // changing does not move it; it starts on the first session to switch to.
@@ -205,14 +214,21 @@ export function SessionsScreen({
   const focusedIndex = byId >= 0 ? byId : fallback
   const focused: SessionRow | undefined = rows[focusedIndex]
   const focusLine = lines.findIndex(line => line.kind === 'row' && line.index === focusedIndex)
-  const start = scrollStartFor(startRef.current, Math.max(0, focusLine), visibleLines, lines.length)
+  // A topic's first session brings the header above it along.
+  const underTopic = lines[focusLine - 1]?.kind === 'topic'
+  const start = Math.min(
+    scrollStartFor(startRef.current, Math.max(0, focusLine), visibleLines, lines.length),
+    underTopic ? focusLine - 1 : Number.POSITIVE_INFINITY,
+  )
   startRef.current = start
 
+  // `logs`, so that each batch asks for the next one: a search or a topic with
+  // few rows on screen still has older sessions to look through.
   React.useEffect(() => {
-    if (onLoadMore && focusedIndex + visibleLines * 2 >= rows.length) {
-      onLoadMore(visibleLines * 3)
-    }
-  }, [focusedIndex, rows.length, visibleLines, onLoadMore])
+    if (!onLoadMore) return
+    if (byTopic) onLoadMore(TOPIC_LOAD_COUNT)
+    else if (focusedIndex + visibleLines * 2 >= rows.length) onLoadMore(visibleLines * 3)
+  }, [logs, byTopic, focusedIndex, rows.length, visibleLines, onLoadMore])
 
   async function choose(row: SessionRow): Promise<void> {
     if (row.status === 'current') {
@@ -324,7 +340,8 @@ export function SessionsScreen({
       } else if (key.escape) onCancel()
       else if (key.backspace || key.delete) {
         if (focused) requestDelete(focused)
-      } else if (key.ctrl) {
+      } else if (key.tab) setByTopic(on => !on)
+      else if (key.ctrl) {
         const letter = input.toLowerCase()
         if (letter === 'a') onToggleAllProjects?.()
         else if (letter === 'b' && branch) setBranchOnly(on => !on)
@@ -335,7 +352,7 @@ export function SessionsScreen({
           setMode('rename')
         }
       } else if (input === '/') setMode('search')
-      else if (input && !key.meta && !key.tab) {
+      else if (input && !key.meta) {
         setQuery(query + input)
         setMode('search')
       }
@@ -357,6 +374,7 @@ export function SessionsScreen({
   }
 
   const filters = [
+    byTopic ? 'by topic' : undefined,
     showAllProjects ? 'all projects' : undefined,
     branchOnly && branch ? `branch ${branch}` : undefined,
   ].filter(Boolean)
@@ -396,14 +414,16 @@ export function SessionsScreen({
       ? 'Type to search · Enter/↓ to the list · Esc clear'
       : mode === 'rename'
         ? 'Enter save · Esc cancel'
-        : [
-            '↑↓ select · Enter open · type to search',
-            onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
-            branch ? 'Ctrl+B branch' : undefined,
-            'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
-          ]
-            .filter(Boolean)
-            .join(' · ')
+        : byTopic
+          ? '↑↓ select · Enter open · type to search · Tab list · Esc close'
+          : [
+              '↑↓ select · Enter open · type to search · Tab topics',
+              onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,
+              branch ? 'Ctrl+B branch' : undefined,
+              'Ctrl+V preview · Ctrl+R rename · Backspace/Del delete · Esc close',
+            ]
+              .filter(Boolean)
+              .join(' · ')
 
   return (
     <Pane color="suggestion">

@@ -27,6 +27,8 @@ export type SessionRow = {
   /** A turn or background agents running there now: its dot blinks. */
   running: boolean
   title: string
+  /** What the session is about, once someone said so. */
+  topic?: string
   /** Background agents running now; an inactive session has none. */
   agents: string
   /** The project or worktree the session ran in, and its branch. */
@@ -163,6 +165,7 @@ export function buildSessionRows(input: SessionRowsInput): SessionRow[] {
       title: (
         (isCurrent ? current.title : undefined) ?? getLogDisplayTitle(log)
       ).replace(NEWLINES_RE, ' '),
+      topic: log.tag?.replace(NEWLINES_RE, ' ').trim() || undefined,
       agents: String(runningAgents),
       ...placeOf(log, input),
       tokens: contextTokens ? formatTokens(contextTokens) : '',
@@ -230,8 +233,56 @@ export function filterSessionRows(
   })
 }
 
-/** A table line: a session, or the rule above the first inactive one. */
-export type SessionLine = { kind: 'row'; index: number } | { kind: 'divider' }
+/** Topics are the same whatever their case; undefined is a session without one. */
+const topicKey = (topic: string | undefined): string => topic?.toLowerCase() ?? ''
+
+/**
+ * The rows of the topic view: the open sessions where they were, then the
+ * inactive ones by topic, the topic last worked on first and the sessions
+ * without one at the end.
+ */
+export function groupSessionRows(rows: readonly SessionRow[]): SessionRow[] {
+  const open: SessionRow[] = []
+  const topics = new Map<string, SessionRow[]>()
+  const none: SessionRow[] = []
+  for (const row of rows) {
+    if (row.status !== 'inactive') open.push(row)
+    else if (!row.topic) none.push(row)
+    else {
+      const group = topics.get(topicKey(row.topic))
+      if (group) group.push(row)
+      else topics.set(topicKey(row.topic), [row])
+    }
+  }
+  return [...open, ...[...topics.values()].flat(), ...none]
+}
+
+/**
+ * A table line: a session, the rule above the first inactive one, or in the
+ * topic view the header above a topic's sessions (undefined: those without).
+ */
+export type SessionLine =
+  | { kind: 'row'; index: number }
+  | { kind: 'divider' }
+  | { kind: 'topic'; topic: string | undefined; count: number }
+
+/** The lines of rows in `groupSessionRows` order, a header above each topic. */
+export function layoutTopicLines(rows: readonly SessionRow[]): SessionLine[] {
+  const lines: SessionLine[] = []
+  let header: Extract<SessionLine, { kind: 'topic' }> | undefined
+  rows.forEach((row, index) => {
+    if (row.status === 'inactive') {
+      if (!header || topicKey(header.topic) !== topicKey(row.topic)) {
+        // The newest session's spelling names the topic.
+        header = { kind: 'topic', topic: row.topic, count: 0 }
+        lines.push(header)
+      }
+      header.count++
+    }
+    lines.push({ kind: 'row', index })
+  })
+  return lines
+}
 
 /** The rule only separates: it shows when an open session sits above it. */
 export function layoutSessionLines(rows: readonly SessionRow[]): SessionLine[] {

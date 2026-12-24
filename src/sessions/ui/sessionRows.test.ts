@@ -3,7 +3,9 @@ import {
   buildSessionRows,
   describeRunningWork,
   filterSessionRows,
+  groupSessionRows,
   layoutSessionLines,
+  layoutTopicLines,
   scrollStartFor,
   type SessionRowsInput,
 } from 'src/sessions/ui/sessionRows.js'
@@ -197,6 +199,37 @@ describe('layoutSessionLines', () => {
     const rows = buildSessionRows(input({ logs: [log('a', 2)], currentSessionId: 'a' }))
     const inactiveOnly = rows.map(row => ({ ...row, status: 'inactive' as const }))
     expect(layoutSessionLines(inactiveOnly)).toEqual([{ kind: 'row', index: 0 }])
+  })
+})
+
+describe('the topic view', () => {
+  const grouped = (logs: LogOption[]) => {
+    const rows = groupSessionRows(buildSessionRows(input({ logs })))
+    return layoutTopicLines(rows).map(line =>
+      line.kind === 'row' ? rows[line.index]!.sessionId : line.kind === 'topic' ? `${line.topic ?? '-'} (${line.count})` : line.kind,
+    )
+  }
+
+  test('open sessions stay on top; topics by their newest session, those without one last', () => {
+    expect(
+      grouped([
+        log('cur', 1, { tag: 'login' }),
+        log('none', 2),
+        log('w1', 3, { tag: 'worktree' }),
+        log('l1', 4, { tag: 'login' }),
+        log('w2', 5, { tag: 'worktree' }),
+        log('blank', 6, { tag: ' ' }),
+      ]),
+    ).toEqual(['cur', 'worktree (2)', 'w1', 'w2', 'login (1)', 'l1', '- (2)', 'none', 'blank'])
+  })
+
+  test('a topic is one whatever its case, spelled as in its newest session', () => {
+    expect(grouped([log('cur', 1), log('a', 2, { tag: 'Login' }), log('b', 3, { tag: 'login ' })])).toEqual([
+      'cur',
+      'Login (2)',
+      'a',
+      'b',
+    ])
   })
 })
 
