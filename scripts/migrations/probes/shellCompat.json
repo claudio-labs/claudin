@@ -81,13 +81,7 @@
     {
       "name": "zsh without BASH_REMATCH",
       "source": "src/platform/shell/bashProvider.ts",
-      "find": "'BASH_REMATCH', ",
-      "replace": ""
-    },
-    {
-      "name": "zsh without CLOBBER",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": ", 'CLOBBER'",
+      "find": ", 'BASH_REMATCH'",
       "replace": ""
     },
     {

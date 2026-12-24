@@ -1,6 +1,6 @@
 ---
 name: bash-silent-exit-1-when-tmp-full
-description: Bash answers any command with a bare "Exit code 1" when /tmp is full (cwd-file write fails)
+description: With /tmp full a Bash command's output is lost without a word; its exit status is right since 12-24
 type: project
 paths:
   - "src/platform/shell/bashProvider.ts"
@@ -21,8 +21,10 @@ cwd read with a `logError`. Nothing in `src/` maps `ENOSPC` on this path.
 else, which is the wrapper's shape with both writes failing. An in-process repro needs a full tmpfs,
 which needs root, or a seam for the free-space check.
 
-**Status:** open, 2026-12-09. Left out of the census 12-09 fixes by the user: 1 incident since
-11-01.
+**Status:** half fixed on `fix/shell-compat`, 2026-12-24. The wrapper no longer joins with `&&`: it
+keeps the command's own status whatever the cwd write does, so `true` exits 0 on a full tmpfs
+(checked in a container with a 4k tmpfs). The output is still lost, since it goes to a file on the
+same tmpfs, and nothing says the disk is full.
 
-**Why not fixed:** one incident. The cheap fix found then: on a non-zero exit with empty output,
-check the tmp dir with `statfsSync` (Bun supports it) and say the disk is full.
+**Why the rest is not fixed:** one incident since 11-01, left out by the user on 2026-12-09. The cheap
+fix found then: on empty output, check the tmp dir with `statfsSync` (Bun supports it) and say so.

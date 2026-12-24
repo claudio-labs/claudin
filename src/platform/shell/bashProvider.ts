@@ -60,9 +60,8 @@ const ZSH_SETOPT_OFF = `setopt ${ZSH_OPTIONS_OFF.map(option => `NO_${option}`).j
  *   text, not a modifier.
  * - BSD_ECHO: `echo` prints `\n` as two characters.
  * - BASH_REMATCH: `=~` fills the array of that name.
- * - CLOBBER: `>` replaces a file, whatever the user's rc file says.
  */
-const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'GLOB_SUBST', 'KSH_ARRAYS', 'BSD_ECHO', 'BASH_REMATCH', 'CLOBBER']
+const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'GLOB_SUBST', 'KSH_ARRAYS', 'BSD_ECHO', 'BASH_REMATCH']
 const ZSH_SETOPT_AS_BASH = `${ZSH_SETOPT_OFF} ${ZSH_OPTIONS_ON.join(' ')}`
 
 /**
