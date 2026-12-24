@@ -1,26 +1,22 @@
-import { execFile } from 'child_process'
 import { execa } from 'execa'
 import { mkdir, stat } from 'fs/promises'
-import * as os from 'os'
 import { join } from 'path'
 import { registerCleanup } from 'src/shared/cleanupRegistry.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import {
   embeddedSearchToolsBinaryPath,
   hasEmbeddedSearchTools,
 } from 'src/agent/tools/embeddedTools.js'
 import { getClaudinConfigHomeDir } from 'src/shared/envUtils.js'
-import { pathExists } from 'src/shared/fs/file.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { logError } from 'src/shared/log.js'
 import { getPlatform } from 'src/shared/proc/platform.js'
+import { signalProcessGroup } from 'src/shared/proc/processGroup.js'
 import { ripgrepCommand } from 'src/shared/fs/ripgrep.js'
 import { subprocessEnv } from 'src/shared/proc/subprocessEnv.js'
 import { quote } from 'src/platform/bash/shellQuote.js'
-import { shellKindOf } from 'src/platform/shell/runningShell.js'
+import { type ShellKind, shellKindOf } from 'src/platform/shell/runningShell.js'
 
-const LITERAL_BACKSLASH = '\\'
 const SNAPSHOT_CREATION_TIMEOUT = 10000 // 10 seconds
 
 /**
@@ -32,7 +28,7 @@ const SNAPSHOT_CREATION_TIMEOUT = 10000 // 10 seconds
  *   default flags). Injected literally; each element must be a valid shell
  *   word (no spaces/special chars).
  */
-function createArgv0ShellFunction(
+export function createArgv0ShellFunction(
   funcName: string,
   argv0: string,
   binaryPath: string,
@@ -49,7 +45,9 @@ function createArgv0ShellFunction(
     // On Windows (git bash), exec -a does not work, so use ARGV0 env var instead
     // The bun binary reads from ARGV0 natively to set argv[0]
     `    ARGV0=${argv0} ${quotedPath} ${argSuffix}`,
-    '  elif [[ $BASHPID != $$ ]]; then',
+    // In a subshell already. The bash macOS ships has no BASHPID, and an exec
+    // in the shell itself would end the command there.
+    '  elif [[ -n $BASHPID && $BASHPID != $$ ]]; then',
     `    exec -a ${argv0} ${quotedPath} ${argSuffix}`,
     '  else',
     `    (exec -a ${argv0} ${quotedPath} ${argSuffix})`,
@@ -178,86 +176,80 @@ export function createFindGrepShellIntegration(): string | null {
   ].join('\n')
 }
 
-function getConfigFile(shellPath: string): string {
-  const kind = shellKindOf(shellPath)
-  const fileName = kind === 'zsh' ? '.zshrc' : kind === 'bash' ? '.bashrc' : '.profile'
-
-  const configPath = join(os.homedir(), fileName)
-
-  return configPath
+/**
+ * The rc file, as the shell that reads it spells it: $HOME, and a ZDOTDIR that
+ * a ~/.zshenv may set without exporting it, are the shell's to know.
+ */
+const RC_FILE: Record<ShellKind, string> = {
+  bash: '$HOME/.bashrc',
+  zsh: '${ZDOTDIR:-$HOME}/.zshrc',
 }
 
 /**
- * Generates user-specific snapshot content (functions, options, aliases)
- * This content is derived from the user's shell configuration file
+ * Writes the user's functions. Completion functions (one leading underscore)
+ * stay out; double-underscore helpers (`__zsh_like_cd` from mise,
+ * `__pyenv_init`) come. In bash each one is an `eval` of its own, so one that
+ * bash cannot read back does not take the rest of the file with it, and costs
+ * no process: the snapshot is sourced before every command.
  */
-function getUserSnapshotContent(configFile: string): string {
-  const isZsh = configFile.endsWith('.zshrc')
-
-  let content = ''
-
-  // User functions
-  if (isZsh) {
-    content += `
-      echo "# Functions" >> "$SNAPSHOT_FILE"
-
-      # Force autoload all functions first
-      typeset -f > /dev/null 2>&1
-
-      # Now get user function names - filter completion functions (single underscore prefix)
-      # but keep double-underscore helpers (e.g. __zsh_like_cd from mise, __pyenv_init)
+const WRITE_FUNCTIONS: Record<ShellKind, string> = {
+  bash: `
+      echo "shopt -s expand_aliases extglob" >> "$SNAPSHOT_FILE"
+      declare -F | cut -d' ' -f3 | grep -vE '^_[^_]' | while read func; do
+        printf 'eval %q 2>/dev/null\\n' "$(declare -f "$func")" >> "$SNAPSHOT_FILE"
+      done`,
+  zsh: `
       typeset +f | grep -vE '^_[^_]' | while read func; do
         typeset -f "$func" >> "$SNAPSHOT_FILE"
-      done
-    `
-  } else {
-    content += `
-      echo "# Functions" >> "$SNAPSHOT_FILE"
-
-      # Force autoload all functions first
-      declare -f > /dev/null 2>&1
-
-      # Now get user function names - filter completion functions (single underscore prefix)
-      # but keep double-underscore helpers (e.g. __zsh_like_cd from mise, __pyenv_init)
-      declare -F | cut -d' ' -f3 | grep -vE '^_[^_]' | while read func; do
-        # Encode the function to base64, preserving all special characters
-        encoded_func=$(declare -f "$func" | base64 )
-        # Write the function definition to the snapshot
-        echo "eval ${LITERAL_BACKSLASH}"${LITERAL_BACKSLASH}$(echo '$encoded_func' | base64 -d)${LITERAL_BACKSLASH}" > /dev/null 2>&1" >> "$SNAPSHOT_FILE"
-      done
-    `
-  }
-
-  // Shell options
-  if (isZsh) {
-    content += `
-      echo "# Shell Options" >> "$SNAPSHOT_FILE"
-      setopt | sed 's/^/setopt /' | head -n 1000 >> "$SNAPSHOT_FILE"
-    `
-  } else {
-    content += `
-      echo "# Shell Options" >> "$SNAPSHOT_FILE"
-      shopt -p | head -n 1000 >> "$SNAPSHOT_FILE"
-      set -o | grep "on" | awk '{print "set -o " $1}' | head -n 1000 >> "$SNAPSHOT_FILE"
-      echo "shopt -s expand_aliases" >> "$SNAPSHOT_FILE"
-    `
-  }
-
-  // User aliases
-  content += `
-      echo "# Aliases" >> "$SNAPSHOT_FILE"
-      # Filter out winpty aliases on Windows to avoid "stdin is not a tty" errors
-      # Git Bash automatically creates aliases like "alias node='winpty node.exe'" for
-      # programs that need Win32 Console in mintty, but winpty fails when there's no TTY
-      if [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "cygwin" ]]; then
-        alias | grep -v "='winpty " | sed 's/^alias //g' | sed 's/^/alias -- /' | head -n 1000 >> "$SNAPSHOT_FILE"
-      else
-        alias | sed 's/^alias //g' | sed 's/^/alias -- /' | head -n 1000 >> "$SNAPSHOT_FILE"
-      fi
-  `
-
-  return content
+      done`,
 }
+
+/**
+ * Aliases that cannot work where stdin is /dev/null. `rm -i` asks, reads no
+ * answer, keeps the file and exits 0 (Fedora ships it for root, with cp and
+ * mv); an alias to another command, `rm=trash`, is the user's choice and
+ * stays. Git Bash makes `node='winpty node.exe'` ones, which need a console.
+ */
+const UNUSABLE_ALIAS_RE =
+  "^(rm|cp|mv|ln)='([^ ]*/)?g?(rm|cp|mv|ln) (.* )?(-[A-Za-z]*[iI][A-Za-z]*|--interactive)|='winpty "
+
+/**
+ * The user's functions and aliases. Not their shell options: the model writes
+ * for a shell set as it comes, and a `noclobber` or a `nounset` from an rc
+ * file fails commands that are right. The aliases are read and dropped first,
+ * so the script's own `grep` is not the user's.
+ */
+function getUserSnapshotScript(kind: ShellKind): string {
+  return `
+      ALIASES=$(alias)
+      unalias -a
+      echo "# Functions" >> "$SNAPSHOT_FILE"${WRITE_FUNCTIONS[kind]}
+      echo "# Aliases" >> "$SNAPSHOT_FILE"
+      [ -n "$ALIASES" ] && printf '%s\\n' "$ALIASES" | sed 's/^alias //' | grep -vE "${UNUSABLE_ALIAS_RE}" | sed 's/^/alias -- /' | head -n 1000 >> "$SNAPSHOT_FILE"
+  `
+}
+
+/**
+ * macOS has no `timeout`, and the model reaches for it. Defined only where it
+ * is missing, over the perl macOS has: DURATION COMMAND, exit 124 at the
+ * limit, the command's own status before it. The command gets a process group
+ * so that what it started is stopped with it, as GNU timeout does.
+ */
+const TIMEOUT_FALLBACK = String.raw`if ! command -v timeout >/dev/null 2>&1 && command -v perl >/dev/null 2>&1; then
+timeout() {
+  perl -e '
+    use Time::HiRes "alarm";
+    shift =~ /^([\d.]+)([smhd]?)$/ or die "timeout: this stand-in takes only DURATION COMMAND\n";
+    my $limit = $1 * {"" => 1, s => 1, m => 60, h => 3600, d => 86400}->{$2};
+    my $pid = fork // die "timeout: $!\n";
+    if (!$pid) { setpgrp; exec { $ARGV[0] } @ARGV; print STDERR "timeout: $ARGV[0]: $!\n"; exit 127 }
+    $SIG{ALRM} = sub { kill TERM => -$pid; exit 124 };
+    alarm $limit;
+    waitpid $pid, 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+  ' -- "$@"
+}
+fi`
 
 /**
  * Generates Claude Code specific snapshot content
@@ -311,6 +303,12 @@ RIPGREP_FUNC_END
       echo "fi" >> "$SNAPSHOT_FILE"
   `
 
+  content += `
+      cat >> "$SNAPSHOT_FILE" << 'TIMEOUT_FUNC_END'
+${TIMEOUT_FALLBACK}
+TIMEOUT_FUNC_END
+  `
+
   // For ant-native builds, shadow find/grep with bfs/ugrep embedded in the bun
   // binary. Unlike rg (which only activates if system rg is absent), we always
   // shadow find/grep since bfs/ugrep are drop-in replacements and we want
@@ -339,25 +337,10 @@ FIND_GREP_FUNC_END
 /**
  * Creates the appropriate shell script for capturing environment
  */
-async function getSnapshotScript(
-  shellPath: string,
-  snapshotFilePath: string,
-  configFileExists: boolean,
-): Promise<string> {
-  const configFile = getConfigFile(shellPath)
-  const isZsh = configFile.endsWith('.zshrc')
-
-  // Generate the user content and Claude Code content
-  const userContent = configFileExists
-    ? getUserSnapshotContent(configFile)
-    : !isZsh
-      ? // we need to manually force alias expansion in bash - normally `getUserSnapshotContent` takes care of this
-        'echo "shopt -s expand_aliases" >> "$SNAPSHOT_FILE"'
-      : ''
-  const claudeCodeContent = await getClaudeCodeSnapshotContent()
-
-  const script = `SNAPSHOT_FILE=${quote([snapshotFilePath])}
-      ${configFileExists ? `source "${configFile}" < /dev/null` : '# No user config file to source'}
+async function getSnapshotScript(kind: ShellKind, snapshotFilePath: string): Promise<string> {
+  return `SNAPSHOT_FILE=${quote([snapshotFilePath])}
+      RC_FILE="${RC_FILE[kind]}"
+      [ -f "$RC_FILE" ] && source "$RC_FILE" < /dev/null
 
       # First, create/clear the snapshot file
       echo "# Snapshot file" >| "$SNAPSHOT_FILE"
@@ -367,201 +350,90 @@ async function getSnapshotScript(
       # which can cause unexpected behavior when functions use commands that conflict with aliases
       echo "# Unset all aliases to avoid conflicts with functions" >> "$SNAPSHOT_FILE"
       echo "unalias -a 2>/dev/null || true" >> "$SNAPSHOT_FILE"
-
-      ${userContent}
-
-      ${claudeCodeContent}
-
-      # Exit silently on success, only report errors
-      if [ ! -f "$SNAPSHOT_FILE" ]; then
-        echo "Error: Snapshot file was not created at $SNAPSHOT_FILE" >&2
-        exit 1
-      fi
+      ${getUserSnapshotScript(kind)}
+      ${await getClaudeCodeSnapshotContent()}
     `
-
-  return script
 }
 
 /**
  * Creates and saves the shell environment snapshot by loading the user's shell configuration
  *
- * This function is a critical part of Claude CLI's shell integration strategy. It:
+ * The user's rc file is sourced once, and the functions and aliases it leaves
+ * are written to a file every later command sources, so commands run as in
+ * the user's terminal without the cost of a login shell each time.
  *
- * 1. Identifies the user's shell config file (.zshrc, .bashrc, etc.)
- * 2. Creates a temporary script that sources this configuration file
- * 3. Captures the resulting shell environment state including:
- *    - Functions defined in the user's shell configuration
- *    - Shell options and settings that affect command behavior
- *    - Aliases that the user has defined
+ * bash is started interactive: the .bashrc of Ubuntu, Debian and Arch returns
+ * at its first lines otherwise, before anything the user added. The shell gets
+ * a session of its own, so an interactive one cannot take the terminal from
+ * the TUI, and no output is read, so a daemon an rc file starts cannot hold it
+ * open.
  *
- * The snapshot is saved to a temporary file that can be sourced by subsequent shell
- * commands, ensuring they run with the user's expected environment, aliases, and functions.
- *
- * This approach allows Claude CLI to execute commands as if they were run in the user's
- * interactive shell, while avoiding the overhead of creating a new login shell for each command.
- * It handles both Bash and Zsh shells with their different syntax for functions, options, and aliases.
- *
- * If the snapshot creation fails (e.g., timeout, permissions issues), the CLI will still
- * function but without the user's custom shell environment, potentially missing aliases
- * and functions the user relies on.
- *
- * @returns Promise that resolves to the snapshot file path or undefined if creation failed
+ * @returns the snapshot path, or undefined when there is none — the shell
+ * failed, or its rc file handed over to another one (`exec fish`). The
+ * provider then runs each command in a login shell.
  */
 export const createAndSaveSnapshot = async (
   binShell: string,
 ): Promise<string | undefined> => {
-  const shellType = shellKindOf(binShell) ?? 'sh'
+  const kind = shellKindOf(binShell) ?? 'bash'
+  const isWindows = getPlatform() === 'windows'
+  try {
+    // Unique per session: timestamp and random ID
+    const randomId = Math.random().toString(36).substring(2, 8)
+    const snapshotsDir = join(getClaudinConfigHomeDir(), 'shell-snapshots')
+    const snapshotPath = join(snapshotsDir, `snapshot-${kind}-${Date.now()}-${randomId}.sh`)
+    await mkdir(snapshotsDir, { recursive: true })
 
-  logForDebugging(`Creating shell snapshot for ${shellType} (${binShell})`)
-
-  return new Promise(async resolve => {
-    try {
-      const configFile = getConfigFile(binShell)
-      logForDebugging(`Looking for shell config file: ${configFile}`)
-      const configFileExists = await pathExists(configFile)
-
-      if (!configFileExists) {
-        logForDebugging(
-          `Shell config file not found: ${configFile}, creating snapshot with Claude Code defaults only`,
-        )
-      }
-
-      // Create unique snapshot path with timestamp and random ID
-      const timestamp = Date.now()
-      const randomId = Math.random().toString(36).substring(2, 8)
-      const snapshotsDir = join(getClaudinConfigHomeDir(), 'shell-snapshots')
-      logForDebugging(`Snapshots directory: ${snapshotsDir}`)
-      const shellSnapshotPath = join(
-        snapshotsDir,
-        `snapshot-${shellType}-${timestamp}-${randomId}.sh`,
+    const script = await getSnapshotScript(kind, snapshotPath)
+    const args = [...(kind === 'bash' && !isWindows ? ['-i'] : []), '-l', '-c', script]
+    logForDebugging(`Creating ${kind} snapshot with ${binShell} at ${snapshotPath}`)
+    const subprocess = execa(binShell, args, {
+      env: {
+        ...(process.env.CLAUDIN_DONT_INHERIT_ENV ? {} : subprocessEnv()),
+        SHELL: binShell,
+        // An interactive bash cuts this file to an rc file's HISTFILESIZE.
+        HISTFILE: '/dev/null',
+        GIT_EDITOR: 'true',
+        CLAUDECODE: '1',
+      },
+      extendEnv: false,
+      stdio: 'ignore',
+      detached: !isWindows,
+      timeout: SNAPSHOT_CREATION_TIMEOUT,
+      // An interactive shell ignores SIGTERM.
+      killSignal: 'SIGKILL',
+      reject: false,
+    })
+    const result = await subprocess
+    if (result.failed) {
+      if (result.timedOut && subprocess.pid !== undefined) signalProcessGroup(subprocess.pid, 'SIGKILL')
+      logForDebugging(`Full snapshot script:\n${script}`)
+      logError(
+        new Error(
+          `Failed to create shell snapshot: ${binShell} ${result.timedOut ? 'timed out' : `exited ${result.exitCode ?? result.signal}`}`,
+        ),
       )
-
-      // Ensure snapshots directory exists
-      await mkdir(snapshotsDir, { recursive: true })
-
-      const snapshotScript = await getSnapshotScript(
-        binShell,
-        shellSnapshotPath,
-        configFileExists,
-      )
-      logForDebugging(`Creating snapshot at: ${shellSnapshotPath}`)
-      logForDebugging(`Execution timeout: ${SNAPSHOT_CREATION_TIMEOUT}ms`)
-      execFile(
-        binShell,
-        ['-c', '-l', snapshotScript],
-        {
-          env: {
-            ...((process.env.CLAUDIN_DONT_INHERIT_ENV
-              ? {}
-              : subprocessEnv()) as typeof process.env),
-            SHELL: binShell,
-            GIT_EDITOR: 'true',
-            CLAUDECODE: '1',
-          },
-          timeout: SNAPSHOT_CREATION_TIMEOUT,
-          maxBuffer: 1024 * 1024, // 1MB buffer
-          encoding: 'utf8',
-        },
-        async (error, stdout, stderr) => {
-          if (error) {
-            const execError = error as Error & {
-              killed?: boolean
-              signal?: string
-              code?: number
-            }
-            logForDebugging(`Shell snapshot creation failed: ${error.message}`)
-            logForDebugging(`Error details:`)
-            logForDebugging(`  - Error code: ${execError?.code}`)
-            logForDebugging(`  - Error signal: ${execError?.signal}`)
-            logForDebugging(`  - Error killed: ${execError?.killed}`)
-            logForDebugging(`  - Shell path: ${binShell}`)
-            logForDebugging(`  - Config file: ${getConfigFile(binShell)}`)
-            logForDebugging(`  - Config file exists: ${configFileExists}`)
-            logForDebugging(`  - Working directory: ${getCwd()}`)
-            logForDebugging(`  - Claude home: ${getClaudinConfigHomeDir()}`)
-            logForDebugging(`Full snapshot script:\n${snapshotScript}`)
-            if (stdout) {
-              logForDebugging(
-                `stdout output (${stdout.length} chars):\n${stdout}`,
-              )
-            } else {
-              logForDebugging(`No stdout output captured`)
-            }
-            if (stderr) {
-              logForDebugging(
-                `stderr output (${stderr.length} chars): ${stderr}`,
-              )
-            } else {
-              logForDebugging(`No stderr output captured`)
-            }
-            logError(
-              new Error(`Failed to create shell snapshot: ${error.message}`),
-            )
-            // Convert signal name to number if present
-            const signalNumber = execError?.signal
-              ? os.constants.signals[
-                  execError.signal as keyof typeof os.constants.signals
-                ]
-              : undefined
-            resolve(undefined)
-          } else {
-            let snapshotSize: number | undefined
-            try {
-              snapshotSize = (await stat(shellSnapshotPath)).size
-            } catch {
-              // Snapshot file not found
-            }
-
-            if (snapshotSize !== undefined) {
-              logForDebugging(
-                `Shell snapshot created successfully (${snapshotSize} bytes)`,
-              )
-
-              // Register cleanup to remove snapshot on graceful shutdown
-              registerCleanup(async () => {
-                try {
-                  await getFsImplementation().unlink(shellSnapshotPath)
-                  logForDebugging(
-                    `Cleaned up session snapshot: ${shellSnapshotPath}`,
-                  )
-                } catch (error) {
-                  logForDebugging(
-                    `Error cleaning up session snapshot: ${error}`,
-                  )
-                }
-              })
-
-              resolve(shellSnapshotPath)
-            } else {
-              logForDebugging(
-                `Shell snapshot file not found after creation: ${shellSnapshotPath}`,
-              )
-              logForDebugging(
-                `Checking if parent directory still exists: ${snapshotsDir}`,
-              )
-              try {
-                const dirContents =
-                  await getFsImplementation().readdir(snapshotsDir)
-                logForDebugging(
-                  `Directory contains ${dirContents.length} files`,
-                )
-              } catch {
-                logForDebugging(
-                  `Parent directory does not exist or is not accessible: ${snapshotsDir}`,
-                )
-              }
-              resolve(undefined)
-            }
-          }
-        },
-      )
-    } catch (error) {
-      logForDebugging(`Unexpected error during snapshot creation: ${error}`)
-      if (error instanceof Error) {
-        logForDebugging(`Error stack trace: ${error.stack}`)
-      }
-      logError(error)
-      resolve(undefined)
+      return undefined
     }
-  })
+
+    try {
+      logForDebugging(`Shell snapshot created (${(await stat(snapshotPath)).size} bytes)`)
+    } catch {
+      logForDebugging(`No shell snapshot at ${snapshotPath}: the rc file ended the shell before it was written`)
+      return undefined
+    }
+
+    // Register cleanup to remove snapshot on graceful shutdown
+    registerCleanup(async () => {
+      try {
+        await getFsImplementation().unlink(snapshotPath)
+      } catch (error) {
+        logForDebugging(`Error cleaning up session snapshot: ${error}`)
+      }
+    })
+    return snapshotPath
+  } catch (error) {
+    logError(error)
+    return undefined
+  }
 }
