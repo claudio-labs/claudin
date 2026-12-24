@@ -98,6 +98,39 @@ describe('isReadOnlyGitCommand', () => {
     }
   })
 
+  // The verdict is about the arguments git gets, and bash still edits these on the way.
+  test('an argument bash would write itself is not vouched for', () => {
+    for (const cmd of [
+      'git diff --\\\noutput=/tmp/x HEAD',
+      'git diff "--\\\noutput=/tmp/x" HEAD',
+      'git diff {--output=/tmp/x,HEAD}',
+      'git diff --outpu{t=/tmp/x,t-indicator-new=+} HEAD',
+      'git diff {-..-}-output=/tmp/x HEAD',
+      'git diff {a,--output=/tmp/x{}}',
+      'git diff * HEAD',
+      "git diff '-'* HEAD",
+      'git diff --outpu* HEAD',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('a glob or a brace that cannot become a flag stays a read', () => {
+    for (const cmd of [
+      'git log \\\n  --oneline -5',
+      'git log --oneline -- *.md',
+      'git diff main -- {a,b}.ts',
+      'git diff main src/{a,b}.ts',
+      'git diff HEAD@{1}..HEAD@{0} --stat',
+      'git log @{u}..HEAD --grep=fix*',
+      "git log --format='{%h,*}'",
+      'gh api repos/{owner}/{repo}/pulls',
+      'gh api repos/o/r/issues?state=open',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: true })
+    }
+  })
+
   test('a read sent to an address in the command is no read', () => {
     for (const cmd of [
       'git ls-remote https://example.com/some-text',

@@ -189,6 +189,17 @@ function pastQuoting(command: string, at: number): number {
   return at
 }
 
+/** Each run `pastQuoting` skips, for a closed quote. */
+const QUOTED_RUN_RE = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]/g
+const ESCAPED_PAIR_RE = /\\([\s\S])/g
+
+/** `command` without the backslash-newline pairs bash drops, anywhere but inside `'…'`. */
+function joinContinuedLines(command: string): string {
+  return command.replace(QUOTED_RUN_RE, run =>
+    run.startsWith("'") ? run : run.replace(ESCAPED_PAIR_RE, (pair, next) => (next === '\n' ? '' : pair)),
+  )
+}
+
 /**
  * The words bash splits `command` into: a blank outside quotes ends one, a
  * quote or escape runs as `pastQuoting` says. `quoted` is any quote or
@@ -1019,8 +1030,9 @@ export type GitCommandRefusal = {
 export type GitCommandAccepted = {
   ok: true
   /**
-   * The element as it runs: as sent, with `quoteLiteralWords`' quotes around
-   * any plain argument bash would have misread.
+   * The element as it runs: as sent, on one line where a backslash continued
+   * it, and with `quoteLiteralWords`' quotes around any plain argument bash
+   * would have misread.
    */
   command: string
   /** The git/gh command in front: `command` without its filters and `2>&1`. */
@@ -1047,8 +1059,22 @@ export type GitCommandAccepted = {
 
 export type ParsedGitCommand = GitCommandAccepted | GitCommandRefusal
 
+/** A word bash may expand into a flag: `{--output=f,a}`, a `*` that takes in a file named like one, `--outpu*`. */
+const MAY_BECOME_FLAG_RE = /^(?:[-'][^=]*)?[*?[{~]/
+
+/**
+ * Whether bash may hand the command a flag that `resolveArgs` did not see.
+ * None of the 1,420 distinct reads on record by 2026-12-24 has such a word.
+ */
+function mayGainFlag(core: string): boolean {
+  const words = core.replace(QUOTED_RUN_RE, "'").split(WHITESPACE_RE)
+  const paths = words.indexOf('--')
+  return words.slice(0, paths === -1 ? undefined : paths).some(word => MAY_BECOME_FLAG_RE.test(word))
+}
+
 /** Classify an already-accepted command. */
-function classifyReadOnly(binary: GitBinary, args: readonly string[]): boolean {
+function classifyReadOnly(binary: GitBinary, args: readonly string[], core: string): boolean {
+  if (mayGainFlag(core)) return false
   if (binary === 'gh') return classifyGh(args)
   const { subcommand, rest, repointed } = resolveGitSubcommand(args)
   if (!subcommand || repointed || doesMoreThanRead(subcommand, rest)) return false
@@ -1085,7 +1111,7 @@ function filterVerbRefusal(filter: string, sent: string): string | null {
 
 export function parseGitCommand(raw: string): ParsedGitCommand {
   const sent = raw.trim()
-  const command = quoteLiteralWords(sent)
+  const command = quoteLiteralWords(joinContinuedLines(sent))
   if (!command) {
     return { ok: false, reason: 'Empty command.' }
   }
@@ -1147,7 +1173,7 @@ export function parseGitCommand(raw: string): ParsedGitCommand {
     raw: filters.some(filter => !TRIM_VERBS.has(filterVerb(filter) ?? '')),
     binary: typedBinary,
     args,
-    readOnly: classifyReadOnly(typedBinary, args),
+    readOnly: classifyReadOnly(typedBinary, args, core),
     watch,
   }
 }
