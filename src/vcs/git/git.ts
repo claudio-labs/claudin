@@ -207,6 +207,19 @@ function createFindCanonicalGitRoot(): {
 }
 
 /**
+ * Whether `dir` is the root of a checkout, main or linked, of the repository
+ * `startPath` is in. A directory below a root is not one, so nothing planted
+ * in the project passes for it. `dir` is read from disk each time, because a
+ * permission rests on the answer: a path may become a worktree, or stop being
+ * one, while the session runs.
+ */
+export function isCheckoutRootOf(dir: string, startPath: string): boolean {
+  const own = findCanonicalGitRoot(startPath)
+  resolveCanonicalRoot.cache.delete(dir)
+  return own !== null && resolveCanonicalRoot(dir) === own
+}
+
+/**
  * Dedupe a list of (possibly null) git roots, dropping nulls and keeping the
  * first occurrence of each canonical path. Pure — unit-tested.
  */

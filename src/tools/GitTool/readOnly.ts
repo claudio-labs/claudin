@@ -3,8 +3,10 @@
  * classifier's fast path (`permissions/classifierDecision.ts`) and the batch
  * runner's "a failed read does not stop the reads after it" all trust.
  *
- * Two halves, each owned elsewhere: the git/gh command in front of any pipe is
- * the grammar's allowlist (`GitCommandAccepted.readOnly`), and every filter
+ * Three parts, each owned elsewhere: the git/gh command in front of any pipe is
+ * the grammar's allowlist (`GitCommandAccepted.readOnly`), a directory it is
+ * pointed at has to be a checkout of this repository (`isCheckoutRootOf`) —
+ * another one's config can make `git status` run a program — and every filter
  * after it is Bash's own read-only validator, segment by segment — the same
  * test Bash applies to `git log | grep x`, so there is no second allowlist to
  * keep in step. `grep`, `wc -l`, `sed -n 1,40p` pass; `sed -i`, `sort -o f`
@@ -15,23 +17,40 @@
  * validator there would close the cycle `readOnly.test.ts` guards against.
  */
 
+import { resolve } from 'path'
+import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { getCwd } from 'src/shared/fs/cwd.js'
 import { isReadOnlyCommandSegment } from 'src/tools/BashTool/readOnlyValidation.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 import { type GitCommandAccepted, parseGitCommand } from 'src/tools/GitTool/grammar.js'
+import { isCheckoutRootOf } from 'src/vcs/git/git.js'
 
-/** Fail-closed: anything unparsed or unrecognised counts as mutating. */
-export function isReadOnlyGitCommand(raw: string): boolean {
+/**
+ * Fail-closed: anything unparsed or unrecognised counts as mutating. `cwd` is
+ * where the command runs, for a relative `-C`; the verdict does not vouch for it.
+ */
+export function isReadOnlyGitCommand(raw: string, cwd: string = getCwd()): boolean {
   const parsed = parseGitCommand(raw)
-  return parsed.ok && parsed.readOnly && parsed.filters.every(isReadOnlyCommandSegment)
+  return (
+    parsed.ok &&
+    parsed.readOnly &&
+    (parsed.dir === undefined || isCheckoutRootOf(resolve(cwd, parsed.dir), getProjectRoot())) &&
+    parsed.filters.every(isReadOnlyCommandSegment)
+  )
 }
 
 /**
  * A batch is read-only only when EVERY element is, so a mixed batch is refused
  * in plan mode rather than half-executed. An empty list is not read-only —
- * there is nothing to vouch for.
+ * there is nothing to vouch for. A `cwd` of its own has to be a checkout of
+ * this repository, like the directory of a `-C`.
  */
-export function isReadOnlyGitBatch(commands: readonly string[]): boolean {
-  return commands.length > 0 && commands.every(isReadOnlyGitCommand)
+export function isReadOnlyGitBatch(commands: readonly string[], cwd?: string): boolean {
+  return (
+    commands.length > 0 &&
+    (cwd === undefined || isCheckoutRootOf(resolve(cwd), getProjectRoot())) &&
+    commands.every(command => isReadOnlyGitCommand(command, cwd))
+  )
 }
 
 /**

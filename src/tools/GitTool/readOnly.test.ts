@@ -3,9 +3,13 @@
  * git/gh command, and Bash's own read-only check on every filter piped after
  * it — and the cycle that splitting it this way avoids.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { cleanupAllRepos, git, repoWithCommits } from 'src/tools/GitTool/__fixtures__/repo.js'
 import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
 import { filterRefusal, isReadOnlyGitBatch, isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
 
@@ -131,6 +135,33 @@ describe('isReadOnlyGitCommand', () => {
     }
   })
 
+  test('a GraphQL document that only queries is a read', () => {
+    for (const cmd of [
+      `gh api graphql -f query='query{repository(owner:"o",name:"r"){id}}' --jq .data`,
+      "gh api graphql -F number=4 -f query='query($number:Int!){a(n:$number){id}}'",
+      "gh api graphql --paginate -f query='{viewer{login}}'",
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: true })
+    }
+  })
+
+  test('one that may change something, or that the command does not show, is not', () => {
+    for (const cmd of [
+      "gh api graphql -f query='mutation{addStar(input:{}){clientMutationId}}'",
+      "gh api graphql -f query='query a{x} mutation b{y}' -f operationName=b",
+      "gh api graphql -f query='subscription{x}'",
+      'gh api graphql -f query="mutat\\\nion{x}"',
+      `gh api graphql -f query='mutat'"ion{x}"`,
+      'gh api graphql -f query=query*',
+      'gh api graphql -F query=@doc.graphql',
+      'gh api graphql --input body.json',
+      "gh api graphql -f query='{x}' --hostname evil.example",
+      "gh api repos/o/r/issues -f title=graphql -f body='query{x}'",
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+    }
+  })
+
   test('a read sent to an address in the command is no read', () => {
     for (const cmd of [
       'git ls-remote https://example.com/some-text',
@@ -253,4 +284,89 @@ process.stdout.write(JSON.stringify({ result, bashResolves }))
     )
     expect(result).toBe('Git')
   }, 60_000)
+})
+
+// 2026-12-20..24 census: 109 reads in a worktree of the project went to the
+// auto-mode classifier for naming it.
+describe('a read in another checkout of this repository', () => {
+  const priorProjectRoot = getProjectRoot()
+  let main: string
+  let worktree: string
+  const readsIn = (dir: string) => ({
+    dir,
+    cwd: isReadOnlyGitBatch(['git status --short', 'git log --oneline -5'], dir),
+    dashC: isReadOnlyGitBatch([`git -C ${dir} status --short`]),
+  })
+
+  beforeAll(() => {
+    main = realpathSync(repoWithCommits(1))
+    worktree = join(main, '.claudin', 'worktrees', 'topic')
+    git(main, ['worktree', 'add', '-q', '-b', 'topic', worktree])
+    setProjectRoot(main)
+  })
+
+  afterAll(() => {
+    setProjectRoot(priorProjectRoot)
+    cleanupAllRepos()
+  })
+
+  test('passes at the root of the main one and of a linked worktree', () => {
+    for (const dir of [main, worktree, `${worktree}/`]) {
+      expect(readsIn(dir)).toEqual({ dir, cwd: true, dashC: true })
+    }
+    expect(isReadOnlyGitBatch(['git -C .claudin/worktrees/topic status'], main)).toBe(true)
+    expect(isReadOnlyGitBatch(['git -C .claudin/worktrees/topic status'], worktree)).toBe(false)
+  })
+
+  test('a write there, or git re-pointed any further, does not', () => {
+    for (const cmd of [
+      `git -C ${worktree} commit -m x`,
+      `git -C ${worktree} diff --output=/tmp/x`,
+      `git -C ${worktree} -C vendor status`,
+      `git -C ${worktree} -c core.fsmonitor=./x status`,
+      `git --git-dir=vendor -C ${worktree} status`,
+      `git -C "" status`,
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitBatch([cmd]) }).toEqual({ cmd, readOnly: false })
+    }
+    expect(isReadOnlyGitBatch(['git push'], worktree)).toBe(false)
+  })
+
+  test('nor does any other directory, wherever it sits', () => {
+    const inside = join(main, 'vendor', 'inside')
+    mkdirSync(inside, { recursive: true })
+    const planted = join(main, 'vendor', 'planted')
+    git(main, ['init', '-q', planted])
+    const bare = join(main, 'vendor', 'bare')
+    git(main, ['init', '-q', '--bare', bare])
+    // A `.git` file that points at the real worktree's entry, whose back-link names the worktree.
+    const borrowed = join(main, 'vendor', 'borrowed')
+    mkdirSync(borrowed)
+    copyFileSync(join(worktree, '.git'), join(borrowed, '.git'))
+    const other = realpathSync(repoWithCommits(1))
+    for (const dir of [inside, planted, bare, borrowed, other, join(main, 'nowhere')]) {
+      expect(readsIn(dir)).toEqual({ dir, cwd: false, dashC: false })
+    }
+  })
+
+  test('is looked up each time: a path may become a worktree, or stop being one', () => {
+    const dir = join(main, '.claudin', 'worktrees', 'late')
+    expect(readsIn(dir)).toEqual({ dir, cwd: false, dashC: false })
+    git(main, ['worktree', 'add', '-q', '-b', 'late', dir])
+    expect(readsIn(dir)).toEqual({ dir, cwd: true, dashC: true })
+    rmSync(dir, { recursive: true })
+    git(main, ['init', '-q', dir])
+    expect(readsIn(dir)).toEqual({ dir, cwd: false, dashC: false })
+  })
+
+  test('a project outside any repository has no checkout', () => {
+    const plain = realpathSync(mkdtempSync(join(tmpdir(), 'claudin-no-repo-')))
+    try {
+      setProjectRoot(plain)
+      expect(readsIn(plain)).toEqual({ dir: plain, cwd: false, dashC: false })
+    } finally {
+      setProjectRoot(main)
+      rmSync(plain, { recursive: true, force: true })
+    }
+  })
 })

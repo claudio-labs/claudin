@@ -387,10 +387,15 @@ async function runSettingAsideRuleMap(
  * pre-PR read four times in the 2026-10-05..11 census. An abort still stops
  * it, and so does an environmental failure, which the rest would repeat.
  */
-function failureStopsBatch(commandsFromHere: readonly string[], run: CommandRun, output: string): boolean {
+function failureStopsBatch(
+  commandsFromHere: readonly string[],
+  cwd: string | undefined,
+  run: CommandRun,
+  output: string,
+): boolean {
   return (
     run.interrupted ||
-    !commandsFromHere.every(isReadOnlyGitCommand) ||
+    !commandsFromHere.every(command => isReadOnlyGitCommand(command, cwd)) ||
     isEnvironmentalFailure(commandsFromHere[0] ?? '', run.code, output)
   )
 }
@@ -483,7 +488,7 @@ export async function runGitBatch(
           ? null
           : run.byFilter
             ? filterNoMatchAnswer(command, run.code)
-            : isReadOnlyGitCommand(command)
+            : isReadOnlyGitCommand(command, opts.cwd)
               ? readOnlyAnswer(command, run.code, rawStdout)
               : null
       const isError = !stall && answer === null && (run.code !== 0 || run.interrupted)
@@ -520,7 +525,7 @@ export async function runGitBatch(
       // --watch", "gh pr view"]` still delivers the second one.
       stopsBatch =
         (isError || answer?.stopsWrites === true) &&
-        failureStopsBatch(opts.commands.slice(index), run, filtered)
+        failureStopsBatch(opts.commands.slice(index), opts.cwd, run, filtered)
     } catch (e) {
       logError(`Git: exec failed for \`${command}\` — ${String(e)}`)
       return {
