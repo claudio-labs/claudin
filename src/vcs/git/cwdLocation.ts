@@ -1,4 +1,5 @@
 import { basename } from 'path'
+import { worktreeBranchName } from 'src/vcs/git/worktree/slugNaming.js'
 
 export interface CwdLocation {
   /** Folder name of the project root — the main checkout's, even from a worktree. */
@@ -24,4 +25,12 @@ export function describeCwdLocation(
     project: home && projectRoot === home ? '~' : basename(projectRoot) || projectRoot,
     worktree: gitRoot && canonicalRoot && gitRoot !== canonicalRoot ? basename(gitRoot) : '',
   }
+}
+
+/**
+ * Whether a worktree and the branch in it have one name: the user's own, or
+ * the `worktree-<name>` EnterWorktree gives its branches.
+ */
+export function isNamedAfterBranch(worktree: string, branch: string): boolean {
+  return worktree !== '' && (branch === worktree || branch === worktreeBranchName(worktree))
 }

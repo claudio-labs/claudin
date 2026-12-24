@@ -6,6 +6,7 @@ import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import { useBlink } from 'src/terminal/hooks/useBlink.js'
 import { truncateToWidth } from 'src/shared/text/truncate.js'
 import type { Theme } from 'src/terminal/theme/theme.js'
+import { isNamedAfterBranch } from 'src/vcs/git/cwdLocation.js'
 import { BRANCH_ICON, WORKTREE_ICON } from 'src/vcs/git/format-branch.js'
 import type {
   SessionLine,
@@ -122,7 +123,8 @@ function PlaceCell({
     row.where +
     (row.worktree === 'gone' ? ' (gone)' : '')
   // fitPlace drops the name before the branch, and "(gone)" with it.
-  const saysItAll = row.worktree === 'gone' || (row.worktree && row.branch === row.where)
+  const saysItAll =
+    row.worktree === 'gone' || (row.worktree && isNamedAfterBranch(row.where, row.branch))
   const fit = fitPlace(label, saysItAll ? '' : row.branch, width)
   const branchText = fit.branch ? `${icon} ${fit.branch}` : ''
   const pill = ` ${fit.where}${fit.where && branchText ? ' ' : ''}${branchText} `

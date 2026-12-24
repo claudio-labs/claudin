@@ -21,6 +21,8 @@ export type PrStatus = {
   url: string
   reviewState: PrReviewState
   label: PrLabel
+  /** The branch it merges into; another PR's branch in a stack. GitHub only. */
+  baseBranch?: string
 }
 
 /** Which platform's CLI resolves a given host's PR/MR status. */
@@ -114,6 +116,7 @@ interface GhJson {
   reviewDecision?: string
   isDraft?: boolean
   headRefName?: string
+  baseRefName?: string
   state?: string
 }
 
@@ -135,6 +138,7 @@ export function mapGhJson(data: GhJson, defaultBranch: string): PrStatus | null 
     url: data.url,
     reviewState: deriveReviewState(!!data.isDraft, data.reviewDecision ?? ''),
     label: 'PR',
+    ...(data.baseRefName && { baseBranch: data.baseRefName }),
   }
 }
 
@@ -264,7 +268,7 @@ async function fetchGh(defaultBranch: string): Promise<PrStatus | null> {
     'pr',
     'view',
     '--json',
-    'number,url,reviewDecision,isDraft,headRefName,state',
+    'number,url,reviewDecision,isDraft,headRefName,baseRefName,state',
   ])
   return data ? mapGhJson(data as GhJson, defaultBranch) : null
 }
@@ -390,12 +394,41 @@ function detectKind(
   return probe.finally(() => inFlight.delete(bareHost))
 }
 
+// The base branch each branch's PR had when last read, so that what only
+// needs the base (the diff-stat poll) spawns nothing for it.
+const prBases = new Map<string, string>()
+
+const prBaseKey = (remoteUrl: string | null, branch: string): string => `${remoteUrl}\n${branch}`
+
+/**
+ * The branch below the current one: its PR's base, when that is not the
+ * default branch. Undefined outside a stack, and until fetchPrStatus has run.
+ */
+export async function getKnownParentBranch(): Promise<string | undefined> {
+  const [branch, defaultBranch, remoteUrl] = await Promise.all([
+    getBranch(),
+    getDefaultBranch(),
+    getRemoteUrl(),
+  ])
+  const base = prBases.get(prBaseKey(remoteUrl, branch))
+  return base === defaultBranch ? undefined : base
+}
+
 /**
  * Fetch PR/MR status for the current branch, dispatching to the right host CLI
  * (`gh`/`glab`/`tea`) based on the git remote. Returns null on any failure
  * (CLI not installed, no PR, not a git repo, default branch, etc).
  */
 export async function fetchPrStatus(): Promise<PrStatus | null> {
+  const [branch, remoteUrl] = await Promise.all([getBranch(), getRemoteUrl()])
+  const status = await fetchStatusFromHost()
+  const key = prBaseKey(remoteUrl, branch)
+  if (status?.baseBranch) prBases.set(key, status.baseBranch)
+  else prBases.delete(key)
+  return status
+}
+
+async function fetchStatusFromHost(): Promise<PrStatus | null> {
   const isGit = await getIsGit()
   if (!isGit) return null
 

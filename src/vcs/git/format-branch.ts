@@ -12,6 +12,7 @@ export const WORKTREE_ICON = '\u{F0645}'
 const COMPARE_ICON = '\uE728' // Nerd Font devicon git-compare — diff-stat against a base branch
 const COMMIT_ICON = '\uE729'  // Nerd Font devicon git-commit — diff-stat against HEAD
 const TERMINAL_ICON = '\uF489' // Nerd Font octicon terminal — prompt-mode label
+const STACK_ICON = '\uF51E' // Nerd Font octicon stack — a PR's place in its stack
 const PR_ICON = ''     // Nerd Font octicon git-pull-request
 const RGB_REGEX = /^rgb\(\s?(\d+),\s?(\d+),\s?(\d+)\s?\)$/
 /** How far the worktree pill's bg moves from the branch bg toward the cwd pill's. */
@@ -409,11 +410,13 @@ export function buildBranchPill(
   behind: number,
   theme: Theme,
   nextBg?: string,
+  /** `branch` also names the worktree it is checked out in: one pill for both. */
+  isWorktree = false,
 ): string {
   if (!branch) return ''
   if (!hasNerdFontGlyphs()) {
     const fg = applyColor(chalk, theme.suggestion, 'fg')
-    let inner = fg(branch)
+    let inner = (isWorktree ? `${applyColor(chalk, theme.inactive, 'fg')('worktree')} ` : '') + fg(branch)
     if (ahead > 0 || behind > 0) {
       inner += ' ('
       if (ahead > 0) inner += applyColor(chalk, theme.success, 'fg')(`↑${ahead}`)
@@ -435,7 +438,7 @@ export function buildBranchPill(
 
   // Square (flat) left edge — start the colored block directly; pointed
   // (arrow) right edge.
-  let seg = branchChalk(` ${BRANCH_ICON} ${branch}`)
+  let seg = branchChalk(` ${isWorktree ? WORKTREE_ICON : BRANCH_ICON} ${branch}`)
   if (ahead > 0 || behind > 0) {
     seg += branchChalk(' (')
     if (ahead > 0)
@@ -470,11 +473,22 @@ function linkify(text: string, url: string | undefined): string {
   return `${OSC8_START}${url}${OSC8_END}${text}${OSC8_START}${OSC8_END}`
 }
 
+/** A pull request's place in its stack: `2/4`, 1 being the bottom. */
+export type StackPlace = {
+  position: number
+  size: number
+  /** The branch below has commits this one lacks. */
+  needsRebase: boolean
+}
+
 /**
  * Standalone PR/MR Powerline pill: `[◄ PR #n ►]`. Shares the branch pill's
  * background for visual cohesion; the `#n` is coloured by review state. The
  * `labelText` varies by host ("PR" for GitHub/Gitea, "MR" for GitLab). When a
  * `url` is given, the `#n` becomes a clickable OSC 8 hyperlink.
+ *
+ * In a stack its place follows, in a pill of its own under a Nerd Font and
+ * inside the brackets otherwise, in the warning colour when it needs a rebase.
  */
 export function buildPrPill(
   prNumber: number,
@@ -482,7 +496,9 @@ export function buildPrPill(
   theme: Theme,
   labelText: 'PR' | 'MR' = 'PR',
   url?: string,
+  stack?: StackPlace,
 ): string {
+  const placeText = stack ? `${stack.position}/${stack.size}` : ''
   if (!hasNerdFontGlyphs()) {
     const numberFg =
       state === 'approved'
@@ -496,7 +512,10 @@ export function buildPrPill(
               : theme.inactive
     const num = linkify(applyColor(chalk, numberFg, 'fg')(`#${prNumber}`), url)
     const label = applyColor(chalk, theme.inactive, 'fg')(labelText)
-    return `[ ${label} ${num} ]`
+    const place = stack
+      ? ` ${applyColor(chalk, stack.needsRebase ? theme.warning : theme.inactive, 'fg')(placeText)}`
+      : ''
+    return `[ ${label} ${num}${place} ]`
   }
   const prBg = resolvePrBg(theme)
   const numberFg =
@@ -511,16 +530,22 @@ export function buildPrPill(
             : theme.inactive
   const labelChalk = applyColor(applyColor(chalk, prBg, 'bg'), theme.inactive, 'fg')
   const numChalk = applyColor(applyColor(chalk, prBg, 'bg'), numberFg, 'fg')
-  const capChalk = applyColor(chalk, prBg, 'fg')
+  const stackBg = resolveBranchBg(theme)
+  const capChalk = stack
+    ? applyColor(applyColor(chalk, stackBg, 'bg'), prBg, 'fg')
+    : applyColor(chalk, prBg, 'fg')
 
   // Square (flat) left edge — start the colored block directly; pointed
   // (arrow) right edge.
-  return (
+  const prPill =
     labelChalk(` ${PR_ICON} `) +
     linkify(numChalk(`#${prNumber}`), url) +
     labelChalk(' ') +
     capChalk(SEP)
-  )
+  if (!stack) return prPill
+  const stackFg = stack.needsRebase ? theme.warning : theme.suggestion
+  const stackChalk = applyColor(applyColor(chalk, stackBg, 'bg'), stackFg, 'fg')
+  return prPill + stackChalk(` ${STACK_ICON} ${placeText} `) + applyColor(chalk, stackBg, 'fg')(SEP)
 }
 
 /**

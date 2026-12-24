@@ -62,6 +62,35 @@ const GH_PR = JSON.stringify({
   state: 'OPEN',
 })
 
+describe('the branch below', () => {
+  const withBase = (baseRefName: string) => ({
+    exec: () => ({ stdout: JSON.stringify({ ...JSON.parse(GH_PR), baseRefName }) }),
+  })
+
+  test('is the base of the PR, once read, and none when that is the default branch', async () => {
+    setup(withBase('feature/below'))
+    const stacked = await importFresh()
+    expect(await stacked.getKnownParentBranch()).toBeUndefined()
+    expect((await stacked.fetchPrStatus())?.baseBranch).toBe('feature/below')
+    expect(await stacked.getKnownParentBranch()).toBe('feature/below')
+
+    setup(withBase('main'))
+    const plain = await importFresh()
+    await plain.fetchPrStatus()
+    expect(await plain.getKnownParentBranch()).toBeUndefined()
+  })
+
+  test('is forgotten when the PR is gone', async () => {
+    let open = true
+    setup({ exec: () => (open ? withBase('feature/below').exec() : { stdout: '', code: 1 }) })
+    const module = await importFresh()
+    await module.fetchPrStatus()
+    open = false
+    await module.fetchPrStatus()
+    expect(await module.getKnownParentBranch()).toBeUndefined()
+  })
+})
+
 describe('fetchPrStatus', () => {
   test('shows the pill when the CLI prints valid JSON but exits nonzero', async () => {
     // glab/tea (and gh) can exit nonzero on auth nags/warnings while emitting JSON.

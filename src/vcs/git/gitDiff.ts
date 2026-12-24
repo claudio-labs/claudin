@@ -11,6 +11,7 @@ import {
   getIsGit,
   gitExe,
 } from 'src/vcs/git/git.js'
+import { getKnownParentBranch } from 'src/vcs/git/ghPrStatus.js'
 
 export type GitDiffStats = {
   filesCount: number
@@ -463,7 +464,8 @@ export type DiffStatSummary = {
    */
   uncommitted: GitDiffStats | null
   /**
-   * Merge-base with the default branch → working tree, i.e. everything this
+   * Merge-base with the branch's base (the default branch, or the one below in
+   * a stack) → working tree, i.e. everything this
    * branch carries over its base, committed and not. Null while HEAD sits on
    * the base branch, where merge-base IS HEAD and this would only repeat
    * `uncommitted`; the two are mutually exclusive, never both set.
@@ -515,27 +517,32 @@ export function chooseDiffStatScope(
  * Fails open: every git failure degrades to reporting less, never to throwing
  * on the render path.
  */
-export async function fetchDiffStatSummary(): Promise<DiffStatSummary> {
+export async function fetchDiffStatSummary(
+  readParentBranch: () => Promise<string | undefined> = getKnownParentBranch,
+): Promise<DiffStatSummary> {
   if (!(await getIsGit())) return EMPTY_DIFF_STAT_SUMMARY
   const gitRoot = findGitRoot(getCwd())
   if (!gitRoot) return EMPTY_DIFF_STAT_SUMMARY
 
-  // The branch base: CLAUDIN_BASE_REF when set externally, else the default
-  // branch.
-  const base = process.env.CLAUDIN_BASE_REF || (await getDefaultBranch())
-  const [head, mergeBase] = await Promise.all([
-    getHead(),
-    runGit(
-      ['--no-optional-locks', 'merge-base', 'HEAD', base],
+  // The branch base: CLAUDIN_BASE_REF when set externally, else the branch
+  // below in a stack, else the default branch.
+  const external = process.env.CLAUDIN_BASE_REF
+  const parent = external ? undefined : await readParentBranch()
+  const mergeBaseWith = async (ref: string): Promise<string | null> => {
+    const { code, stdout } = await runGit(
+      ['--no-optional-locks', 'merge-base', 'HEAD', ref],
       gitRoot,
       SHORTSTAT_TIMEOUT_MS,
-    ),
-  ])
-  const scope = chooseDiffStatScope(
-    head.trim(),
-    mergeBase.code === 0 ? mergeBase.stdout.trim() : null,
-    base,
-  )
+    )
+    return code === 0 ? stdout.trim() : null
+  }
+  const head = (await getHead()).trim()
+  // A teammate's branch below may exist only on the remote.
+  const parentMergeBase = parent
+    ? ((await mergeBaseWith(parent)) ?? (await mergeBaseWith(`origin/${parent}`)))
+    : null
+  const base = parentMergeBase && parent ? parent : external || (await getDefaultBranch())
+  const scope = chooseDiffStatScope(head, parentMergeBase ?? (await mergeBaseWith(base)), base)
 
   const diff = await runGit(
     [

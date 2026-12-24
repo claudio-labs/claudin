@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { describeCwdLocation } from 'src/vcs/git/cwdLocation.js'
+import { describeCwdLocation, isNamedAfterBranch } from 'src/vcs/git/cwdLocation.js'
 
 const HOME = '/home/dev'
 
@@ -33,4 +33,11 @@ describe('describeCwdLocation', () => {
     expect(describeCwdLocation(null, null, HOME, HOME).project).toBe('~')
     expect(describeCwdLocation(null, null, '/', HOME).project).toBe('/')
   })
+})
+
+test('a worktree is named after its branch by the user or by EnterWorktree', () => {
+  expect(isNamedAfterBranch('card-api', 'card-api')).toBe(true)
+  expect(isNamedAfterBranch('card-api', 'worktree-card-api')).toBe(true)
+  expect(isNamedAfterBranch('saved-card', 'card-api')).toBe(false)
+  expect(isNamedAfterBranch('', '')).toBe(false)
 })

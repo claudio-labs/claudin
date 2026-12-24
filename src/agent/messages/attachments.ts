@@ -914,6 +914,11 @@ You have exited auto mode. The user may now want to interact more directly. You 
         createUserMessage({ content: renderEnvDelta(attachment), isMeta: true }),
       ])
     }
+    case 'stack_delta': {
+      return wrapMessagesInSystemReminder([
+        createUserMessage({ content: attachment.content, isMeta: true }),
+      ])
+    }
     case 'todo_reminder_delta': {
       const parts: string[] = []
       if (attachment.isInitial && attachment.added.length > 0) {

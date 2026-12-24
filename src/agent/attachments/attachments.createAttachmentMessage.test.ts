@@ -76,6 +76,7 @@ const ALL_ATTACHMENT_TYPES = [
   'todo_reminder_delta',
   'task_reconcile',
   'env_delta',
+  'stack_delta',
   'companion_intro',
   'bagel_console',
 ] as const satisfies readonly Attachment['type'][]

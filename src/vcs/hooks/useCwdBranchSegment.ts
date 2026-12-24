@@ -17,6 +17,8 @@ import {
 import { type PrReviewState } from 'src/vcs/git/ghPrStatus.js'
 import { findCanonicalGitRoot, findGitRoot, getAheadBehind, getBranch } from 'src/vcs/git/git.js'
 import { getTheme } from 'src/terminal/theme/theme.js'
+import { isNamedAfterBranch } from 'src/vcs/git/cwdLocation.js'
+import { usePrStack } from 'src/vcs/hooks/usePrStack.js'
 import { usePrStatus } from 'src/vcs/hooks/usePrStatus.js'
 
 export interface UseCwdBranchSegmentOptions {
@@ -35,7 +37,10 @@ export interface CwdBranchSegments {
   worktree: string
   /** Standalone branch pill `[◄ ⎇ branch (↑N) ►]`. Empty if no branch. */
   branch: string
-  /** Standalone PR pill `[◄ PR #n ►]`. Empty if no PR or `withPr: false`. */
+  /**
+   * Standalone PR pill `[◄ PR #n ►]`, with its place in a stack when it has
+   * one. Empty if no PR or `withPr: false`.
+   */
   pr: string
   /**
    * Legacy combined segment: cwd + branch + (PR text appended). Kept for
@@ -82,6 +87,7 @@ export function useCwdBranchSegment(opts: UseCwdBranchSegmentOptions = {}): CwdB
     behind: 0,
   })
   const pr = usePrStatus(isLoading, withPr && enabled)
+  const inStack = usePrStack(withPr && enabled ? pr.url : null, branch, isLoading)
 
   useEffect(() => {
     if (!enabled) return
@@ -126,23 +132,30 @@ export function useCwdBranchSegment(opts: UseCwdBranchSegmentOptions = {}): CwdB
   )
   const theme = getTheme(themeName)
 
+  const place = inStack
+    ? { position: inStack.stack.position, size: inStack.stack.size, needsRebase: inStack.needsRebase }
+    : undefined
   const prPill =
     withPr && branch && pr.number !== null && pr.url !== null
-      ? buildPrPill(pr.number, pr.reviewState, theme, pr.label ?? 'PR', pr.url)
+      ? buildPrPill(pr.number, pr.reviewState, theme, pr.label ?? 'PR', pr.url, place)
       : ''
+  // One name for both the worktree and its branch: one pill, with the
+  // worktree's icon and the branch's counts.
+  const isOneName = isNamedAfterBranch(worktree, branch)
   // When a branch pill follows, join the cwd's trailing arrow into the branch
   // pill's background (resolveBranchBg) so the two pills connect seamlessly —
   // or into the worktree pill's when one sits between them; likewise join the
   // branch's trailing arrow into the PR pill's gray bg (resolvePrBg) when present.
   const branchPill = buildBranchPill(
-    branch,
+    isOneName ? worktree : branch,
     aheadBehind.ahead,
     aheadBehind.behind,
     theme,
     prPill ? resolvePrBg(theme) : undefined,
+    isOneName,
   )
   const worktreePill = buildWorktreePill(
-    worktree,
+    isOneName ? '' : worktree,
     theme,
     branchPill ? resolveBranchBg(theme) : undefined,
   )
@@ -162,6 +175,9 @@ export function useCwdBranchSegment(opts: UseCwdBranchSegmentOptions = {}): CwdB
   if (withPr && pr.number !== null && pr.url !== null) {
     const colorize = colorizePrNumber(pr.reviewState)
     combined += '  ' + chalk.dim(pr.label ?? 'PR') + ' ' + colorize('#' + pr.number)
+    if (place) {
+      combined += ' ' + (place.needsRebase ? chalk.yellow : chalk.dim)(`${place.position}/${place.size}`)
+    }
   }
 
   return { cwd: cwdPill, worktree: worktreePill, branch: branchPill, pr: prPill, combined }

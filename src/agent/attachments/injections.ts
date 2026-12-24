@@ -61,7 +61,10 @@ import type { MemoryType } from 'src/memory/memdir/types.js'
 import { getGitStatusDelta } from 'src/vcs/git/gitStatusDelta.js'
 import { getEnvDelta, getPromptEnv } from 'src/agent/prompts/envDelta.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
+import { getBranch } from 'src/vcs/git/git.js'
 import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
+import { getKnownStack } from 'src/vcs/stack/prStack.js'
+import { getStackDelta } from 'src/vcs/stack/stackDelta.js'
 import { getSystemContext, loadClaudeMdBlocks } from 'src/agent/context.js'
 import {
   getAgentName,
@@ -422,6 +425,20 @@ export function getEnvDeltaAttachment(
     messages ?? [],
   )
   return delta ? [{ type: 'env_delta', ...delta }] : []
+}
+
+/**
+ * The stack of pull requests the branch is in, when it is news. Read from what
+ * the prompt's badge last fetched; see src/vcs/stack/stackDelta.ts.
+ */
+export async function getStackDeltaAttachment(
+  messages: Message[] | undefined,
+): Promise<Attachment[]> {
+  const delta = getStackDelta(
+    getKnownStack(await getBranch()),
+    (messages ?? []) as Parameters<typeof getStackDelta>[1],
+  )
+  return delta ? [{ type: 'stack_delta', ...delta }] : []
 }
 
 export function getCriticalSystemReminderAttachment(

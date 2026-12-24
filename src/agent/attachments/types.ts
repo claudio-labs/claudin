@@ -589,6 +589,12 @@ export type Attachment =
       additionalDirectories: string[]
     }
   | {
+      // The stack of pull requests the current branch is in, or that it left
+      // one. See src/vcs/stack/stackDelta.ts.
+      type: 'stack_delta'
+      content: string
+    }
+  | {
       type: 'companion_intro'
       name: string
       species: string

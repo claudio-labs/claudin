@@ -91,6 +91,7 @@ export const ATTACHMENT_PERSISTENCE: Readonly<Record<Attachment['type'], 'persis
   todo_reminder_delta: 'persist',
   task_reconcile: 'persist',
   env_delta: 'persist',
+  stack_delta: 'persist',
   companion_intro: 'persist',
   bagel_console: 'skip',
 }
