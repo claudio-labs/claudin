@@ -77,7 +77,9 @@ export function useReplExit(): UseReplExitResult {
       process.kill(process.pid, 'SIGKILL')
     }, EXIT_FAILSAFE_MS)
     setIsExiting(true)
-    const showWorktree = getCurrentWorktreeSession() !== null
+    // Only a worktree this session made has a keep-or-remove to ask about.
+    const worktree = getCurrentWorktreeSession()
+    const showWorktree = worktree !== null && !worktree.attached
     if (showWorktree) {
       setExitFlow(
         <ExitFlow

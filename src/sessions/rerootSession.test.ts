@@ -4,10 +4,10 @@
 // bootstrap-state fields — and this suite shares one process with every other
 // test file, so each test restores exactly what it moved.
 
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,11 +16,14 @@ import { getGitStatus, getSystemContext, getUserContext } from 'src/agent/contex
 import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
 import type { Message } from 'src/shared/types/message.js'
 import {
+  clearPendingSessionWakeup,
   getOriginalCwd,
+  getPendingSessionWakeup,
   getProjectRoot,
   getSessionId,
   getSessionProjectDir,
   setOriginalCwd,
+  setPendingSessionWakeup,
   setProjectRoot,
   switchSession,
 } from 'src/platform/bootstrap/state.js'
@@ -31,13 +34,20 @@ import {
 } from 'src/agent/tools/toolResultCache.js'
 import { getProjectDir, getTranscriptPath } from 'src/sessions/pure/paths.js'
 import {
+  enterWorktreeRoot,
   getPreviousSessionDir,
+  leaveWorktreeRoot,
   rerootSession,
 } from 'src/sessions/rerootSession.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { setCwd } from 'src/platform/shell/Shell.js'
-import { getBranch } from 'src/vcs/git/git.js'
-import { resetGitFileWatcher } from 'src/vcs/git/gitFilesystem.js'
+import { findGitRoot, getBranch } from 'src/vcs/git/git.js'
+import { stopGitFileWatchers } from 'src/vcs/git/gitFilesystem.js'
+import {
+  getCurrentWorktreeSession,
+  restoreWorktreeSession,
+  type WorktreeSession,
+} from 'src/vcs/git/worktree.js'
 
 let target: string
 let restore: () => void
@@ -166,9 +176,9 @@ test('the git status snapshot is dropped with the directory it described', async
   expect(getGitStatus.cache.has(undefined)).toBe(false)
 })
 
-// The watcher caches the branch, HEAD, remote and default branch of the repo
-// it started on, and re-reads only when THAT repo's files change. After a /cd
-// the new directory's git status was announced under the old one's branch
+// One watcher used to cache the branch, HEAD, remote and default branch of the
+// repo it started on, re-reading only when THAT repo's files changed. After a
+// /cd the new directory's git status was announced under the old one's branch
 // (live, 2026-11-11: "BRAVO, alpha-branch"), and the footer kept it too.
 test('the branch is the new directory’s after the move', async () => {
   const other = realpathSync(await mkdtemp(join(tmpdir(), 'reroot-other-')))
@@ -183,7 +193,135 @@ test('the branch is the new directory’s after the move', async () => {
     expect(await getBranch()).toBe('bravo-branch')
   } finally {
     // Not left on a directory this test deletes.
-    resetGitFileWatcher()
+    stopGitFileWatchers()
     await rm(other, { recursive: true, force: true })
   }
+})
+
+describe('worktrees', () => {
+  let repo: string
+  let session: WorktreeSession
+
+  function git(cwd: string, ...args: string[]): void {
+    const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`)
+  }
+
+  beforeEach(async () => {
+    repo = join(target, 'repo')
+    git(target, 'init', '-q', '-b', 'main', repo)
+    git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init')
+    await mkdir(join(repo, 'packages'))
+    session = {
+      originalCwd: repo,
+      worktreePath: join(repo, '.claudin', 'worktrees', 'feature'),
+      worktreeName: 'feature',
+      worktreeBranch: 'feature-branch',
+      sessionId: getSessionId(),
+      attached: true,
+    }
+    rerootSession(repo)
+    // As at startup: the transcript's directory follows the session root.
+    switchSession(getSessionId(), null)
+  })
+
+  afterEach(() => {
+    restoreWorktreeSession(null)
+    stopGitFileWatchers()
+  })
+
+  function addWorktree(): void {
+    git(repo, 'worktree', 'add', '-q', '-b', 'feature-branch', session.worktreePath)
+  }
+
+  test('entering moves the session, not the project, and keeps the transcript in place', () => {
+    addWorktree()
+    const transcript = getTranscriptPath()
+
+    enterWorktreeRoot(session)
+
+    expect(getCwd()).toBe(session.worktreePath)
+    expect(getOriginalCwd()).toBe(session.worktreePath)
+    expect(realpathSync(process.cwd())).toBe(session.worktreePath)
+    expect(getProjectRoot()).toBe(repo)
+    expect(getCurrentWorktreeSession()).toBe(session)
+    expect(getTranscriptPath()).toBe(transcript)
+  })
+
+  // The move happens in the middle of a turn of the same conversation.
+  test('entering is not a session switch: a pending /loop wakeup survives', () => {
+    addWorktree()
+    const wakeup = { prompt: 'again', dueAt: 1 } as unknown as Parameters<typeof setPendingSessionWakeup>[0]
+    setPendingSessionWakeup(wakeup)
+
+    enterWorktreeRoot(session)
+
+    expect(getPendingSessionWakeup()).toBe(wakeup)
+    clearPendingSessionWakeup()
+  })
+
+  test('the shell can stand below the root of the worktree it entered', async () => {
+    addWorktree()
+    const below = join(session.worktreePath, 'ai')
+    await mkdir(below)
+
+    enterWorktreeRoot(session, below)
+
+    expect(getCwd()).toBe(below)
+    expect(getOriginalCwd()).toBe(session.worktreePath)
+  })
+
+  // Asked about before `git worktree add` ran, the path was remembered as part
+  // of the main checkout, and the branch read there was `main`.
+  test('the branch is the worktree’s, there and back', async () => {
+    findGitRoot(session.worktreePath)
+    expect(await getBranch()).toBe('main')
+    addWorktree()
+
+    enterWorktreeRoot(session)
+    expect(await getBranch()).toBe('feature-branch')
+
+    leaveWorktreeRoot(repo)
+    expect(await getBranch()).toBe('main')
+    expect(getCurrentWorktreeSession()).toBeNull()
+  })
+
+  // The directory change alone re-announces the snapshot, so one kept from
+  // the main checkout reached the model as the worktree's.
+  test('the git status snapshot is taken again on the way in and on the way out', async () => {
+    addWorktree()
+    await getSystemContext()
+    enterWorktreeRoot(session)
+    expect(getGitStatus.cache.has(undefined)).toBe(false)
+    expect(getSystemContext.cache.has(undefined)).toBe(false)
+
+    await getSystemContext()
+    leaveWorktreeRoot(repo)
+    expect(getGitStatus.cache.has(undefined)).toBe(false)
+    expect(getSystemContext.cache.has(undefined)).toBe(false)
+  })
+
+  // What a Bash `cd` does: only the shell's directory moves.
+  test('the branch follows a bare cd between two checkouts', async () => {
+    addWorktree()
+    expect(await getBranch()).toBe('main')
+    setCwd(session.worktreePath)
+    expect(await getBranch()).toBe('feature-branch')
+    setCwd(join(repo, 'packages'))
+    expect(await getBranch()).toBe('main')
+  })
+
+  test('a worktree that is gone throws and moves nothing', () => {
+    expect(() => enterWorktreeRoot(session)).toThrow(/does not exist/)
+    expect(getCwd()).toBe(repo)
+    expect(getOriginalCwd()).toBe(repo)
+    expect(getCurrentWorktreeSession()).toBeNull()
+  })
+
+  test('leaving for a directory that is gone still ends the worktree session', () => {
+    addWorktree()
+    enterWorktreeRoot(session)
+    expect(() => leaveWorktreeRoot(join(target, 'nope'))).toThrow(/does not exist/)
+    expect(getCurrentWorktreeSession()).toBeNull()
+  })
 })

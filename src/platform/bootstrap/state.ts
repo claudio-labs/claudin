@@ -80,6 +80,7 @@ export {
   getSessionId,
   getSessionProjectDir,
   onSessionSwitch,
+  pinSessionProjectDir,
   regenerateSessionId,
   switchSession,
 } from 'src/platform/bootstrap/state/session.js'

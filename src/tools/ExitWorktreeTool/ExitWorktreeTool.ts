@@ -2,19 +2,16 @@ import { z } from 'zod/v4'
 import {
   getOriginalCwd,
   getProjectRoot,
-  setOriginalCwd,
   setProjectRoot,
 } from 'src/platform/bootstrap/state.js'
 import type { Tool } from 'src/tools/Tool.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { count } from 'src/shared/data/array.js'
-import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
 import { execFileNoThrow } from 'src/shared/proc/execFileNoThrow.js'
 import { updateHooksConfigSnapshot } from 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { getPlansDirectory } from 'src/agent/plans/plans.js'
-import { setCwd } from 'src/platform/shell/Shell.js'
-import { listLiveSessions, updateSessionCwd } from 'src/sessions/concurrentSessions.js'
+import { leaveWorktreeRoot } from 'src/sessions/rerootSession.js'
+import { listLiveSessions } from 'src/sessions/concurrentSessions.js'
 import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
 import {
   cleanupWorktree,
@@ -130,11 +127,9 @@ function restoreSessionToOriginalCwd(
   originalCwd: string,
   projectRootIsWorktree: boolean,
 ): void {
-  setCwd(originalCwd)
-  // EnterWorktree sets originalCwd to the *worktree* path (intentional — see
-  // state.ts getProjectRoot comment). Reset to the real original.
-  setOriginalCwd(originalCwd)
-  void updateSessionCwd(originalCwd)
+  // The system prompt is not re-rendered: the return is announced at the tail
+  // (env_delta), the cached prefix stays.
+  leaveWorktreeRoot(originalCwd)
   // --worktree startup sets projectRoot to the worktree; mid-session
   // EnterWorktreeTool does not. Only restore when it was actually changed —
   // otherwise we'd move projectRoot to wherever the user had cd'd before
@@ -148,10 +143,6 @@ function restoreSessionToOriginalCwd(
     updateHooksConfigSnapshot()
   }
   saveWorktreeState(null)
-  // The system prompt is not re-rendered: the return is announced at the tail
-  // (env_delta), the cached prefix stays.
-  clearMemoryFileCaches()
-  getPlansDirectory.cache.clear?.()
 }
 
 export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({

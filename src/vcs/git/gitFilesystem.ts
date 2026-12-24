@@ -309,9 +309,15 @@ export async function readRawSymref(
 }
 
 // ---------------------------------------------------------------------------
-// GitFileWatcher — watches git files and caches derived values.
+// GitFileWatcher — watches one checkout's git files and caches derived values.
 // Lazily initialized on first cache access. Invalidates all cached
 // values when any watched file changes.
+//
+// One per git dir, picked by the current directory on every read. A single
+// one stayed on the repo it was first asked in, so a session that moved into
+// a worktree kept the main checkout's branch in the footer, in /resume and in
+// its own transcript: half the entries written inside a worktree said `main`
+// (216 transcripts, 2026-12-23).
 //
 // Watches:
 //   .git/HEAD          — branch switches, detached HEAD
@@ -325,19 +331,20 @@ export async function readRawSymref(
 type CacheEntry<T> = {
   value: T
   dirty: boolean
-  compute: () => Promise<T>
 }
 
 const WATCH_INTERVAL_MS = process.env.NODE_ENV === 'test' ? 10 : 1000
 
 class GitFileWatcher {
-  private gitDir: string | null = null
   private commonDir: string | null = null
   private initialized = false
+  private stopped = false
   private initPromise: Promise<void> | null = null
   private watchedPaths: string[] = []
   private branchRefPath: string | null = null
   private cache = new Map<string, CacheEntry<unknown>>()
+
+  constructor(private readonly gitDir: string) {}
 
   async ensureStarted(): Promise<void> {
     if (this.initialized) {
@@ -351,11 +358,7 @@ class GitFileWatcher {
   }
 
   private async start(): Promise<void> {
-    this.gitDir = await resolveGitDir()
     this.initialized = true
-    if (!this.gitDir) {
-      return
-    }
 
     // In a worktree, branch refs and the main config are shared and live in
     // commonDir, not the per-worktree gitDir. Resolve once so we don't
@@ -373,13 +376,11 @@ class GitFileWatcher {
 
     // Watch the current branch's ref file for commit changes
     await this.watchCurrentBranchRef()
-
-    registerCleanup(async () => {
-      this.stopWatching()
-    })
   }
 
   private watchPath(path: string, callback: () => void): void {
+    // Dropped while a start or a branch switch was still reading HEAD.
+    if (this.stopped) return
     this.watchedPaths.push(path)
     watchFile(path, { interval: WATCH_INTERVAL_MS }, callback)
   }
@@ -389,10 +390,6 @@ class GitFileWatcher {
    * Called on startup and whenever HEAD changes (branch switch).
    */
   private async watchCurrentBranchRef(): Promise<void> {
-    if (!this.gitDir) {
-      return
-    }
-
     const head = await readGitHead(this.gitDir)
     // Branch refs live in commonDir for worktrees (gitDir for regular repos)
     const refsDir = this.commonDir ?? this.gitDir
@@ -443,7 +440,8 @@ class GitFileWatcher {
     }
   }
 
-  private stopWatching(): void {
+  stopWatching(): void {
+    this.stopped = true
     for (const path of this.watchedPaths) {
       unwatchFile(path)
     }
@@ -460,7 +458,7 @@ class GitFileWatcher {
    * If a file change arrives during compute, it re-sets dirty, so the next
    * get() will re-read again rather than serving a stale value.
    */
-  async get<T>(key: string, compute: () => Promise<T>): Promise<T> {
+  async get<T>(key: string, compute: (gitDir: string) => Promise<T>): Promise<T> {
     await this.ensureStarted()
     const existing = this.cache.get(key)
     if (existing && !existing.dirty) {
@@ -472,36 +470,58 @@ class GitFileWatcher {
     if (existing) {
       existing.dirty = false
     }
-    const value = await compute()
+    const value = await compute(this.gitDir)
     // Only update the cached value if no new invalidation arrived during compute
     const entry = this.cache.get(key)
     if (entry && !entry.dirty) {
       entry.value = value
     }
     if (!entry) {
-      this.cache.set(key, { value, dirty: false, compute })
+      this.cache.set(key, { value, dirty: false })
     }
     return value
   }
-
-  /** Reset all state. Stops file watchers. For testing only. */
-  reset(): void {
-    this.stopWatching()
-    this.cache.clear()
-    this.initialized = false
-    this.initPromise = null
-    this.gitDir = null
-    this.commonDir = null
-  }
 }
 
-const gitWatcher = new GitFileWatcher()
+// The checkouts a session moves between, sub-agents in worktrees included.
+// Each one polls up to three files a second, so the least recently read goes.
+const MAX_WATCHED_CHECKOUTS = 8
+const watchers = new Map<string, GitFileWatcher>()
+let watcherCleanupRegistered = false
 
-async function computeBranch(): Promise<string> {
-  const gitDir = await resolveGitDir()
-  if (!gitDir) {
-    return 'HEAD'
+function watcherFor(gitDir: string): GitFileWatcher {
+  const watcher = watchers.get(gitDir) ?? new GitFileWatcher(gitDir)
+  watchers.delete(gitDir)
+  watchers.set(gitDir, watcher)
+  for (const [dir, oldest] of watchers) {
+    if (watchers.size <= MAX_WATCHED_CHECKOUTS) break
+    oldest.stopWatching()
+    watchers.delete(dir)
   }
+  if (!watcherCleanupRegistered) {
+    watcherCleanupRegistered = true
+    registerCleanup(async () => stopGitFileWatchers())
+  }
+  return watcher
+}
+
+/** Stop watching every checkout. The next read starts its watcher again. */
+export function stopGitFileWatchers(): void {
+  for (const watcher of watchers.values()) watcher.stopWatching()
+  watchers.clear()
+}
+
+/** A value derived from the current directory's checkout, `outside` a repo. */
+async function cachedInCwd<T>(
+  key: string,
+  compute: (gitDir: string) => Promise<T>,
+  outside: T,
+): Promise<T> {
+  const gitDir = await resolveGitDir()
+  return gitDir ? watcherFor(gitDir).get(key, compute) : outside
+}
+
+async function computeBranch(gitDir: string): Promise<string> {
   const head = await readGitHead(gitDir)
   if (!head) {
     return 'HEAD'
@@ -509,11 +529,7 @@ async function computeBranch(): Promise<string> {
   return head.type === 'branch' ? head.name : 'HEAD'
 }
 
-async function computeHead(): Promise<string> {
-  const gitDir = await resolveGitDir()
-  if (!gitDir) {
-    return ''
-  }
+async function computeHead(gitDir: string): Promise<string> {
   const head = await readGitHead(gitDir)
   if (!head) {
     return ''
@@ -524,11 +540,7 @@ async function computeHead(): Promise<string> {
   return head.sha
 }
 
-async function computeRemoteUrl(): Promise<string | null> {
-  const gitDir = await resolveGitDir()
-  if (!gitDir) {
-    return null
-  }
+async function computeRemoteUrl(gitDir: string): Promise<string | null> {
   const url = await parseGitConfigValue(gitDir, 'remote', 'origin', 'url')
   if (url) {
     return url
@@ -541,11 +553,7 @@ async function computeRemoteUrl(): Promise<string | null> {
   return null
 }
 
-async function computeDefaultBranch(): Promise<string> {
-  const gitDir = await resolveGitDir()
-  if (!gitDir) {
-    return 'main'
-  }
+async function computeDefaultBranch(gitDir: string): Promise<string> {
   // refs/remotes/ lives in commonDir, not the per-worktree gitDir
   const commonDir = (await getCommonDir(gitDir)) ?? gitDir
   const branchFromSymref = await readRawSymref(
@@ -566,30 +574,20 @@ async function computeDefaultBranch(): Promise<string> {
 }
 
 export function getCachedBranch(): Promise<string> {
-  return gitWatcher.get('branch', computeBranch)
+  return cachedInCwd('branch', computeBranch, 'HEAD')
 }
 
 export function getCachedHead(): Promise<string> {
-  return gitWatcher.get('head', computeHead)
+  return cachedInCwd('head', computeHead, '')
 }
 
 export function getCachedRemoteUrl(): Promise<string | null> {
-  return gitWatcher.get('remoteUrl', computeRemoteUrl)
+  return cachedInCwd('remoteUrl', computeRemoteUrl, null)
 }
 
 export function getCachedDefaultBranch(): Promise<string> {
-  return gitWatcher.get('defaultBranch', computeDefaultBranch)
+  return cachedInCwd('defaultBranch', computeDefaultBranch, 'main')
 }
-
-/**
- * Forget the repo the watcher was started on: its watched files and the
- * branch, HEAD, remote and default branch it cached. The next read starts it
- * again on the repo of the current directory.
- */
-export function resetGitFileWatcher(): void {
-  gitWatcher.reset()
-}
-
 
 /**
  * Read the HEAD SHA for an arbitrary directory (not using the watcher).

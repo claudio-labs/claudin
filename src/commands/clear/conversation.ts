@@ -9,6 +9,8 @@ import {
   getLastMainRequestId,
   getOriginalCwd,
   getSessionId,
+  getSessionProjectDir,
+  pinSessionProjectDir,
   regenerateSessionId,
 } from 'src/platform/bootstrap/state.js'
 import type { AppState } from 'src/terminal/state/AppState.js'
@@ -210,9 +212,16 @@ export async function clearConversation({
   // id exists, which makes them the new session's (saveCostsAndStartNewSession).
   // resetCostState also clears the cache-stats tracker (wrt/rd) via its wrapper.
   const oldSessionId = getSessionId()
+  const transcriptDir = getSessionProjectDir()
   saveCostsAndStartNewSession(() =>
     regenerateSessionId({ setCurrentAsParent: true }),
   )
+  // In a worktree the session entered, the new transcript stays beside the old
+  // one: derived from the session root it would land in the worktree's own
+  // project dir, which /resume stops listing once the worktree is removed.
+  if (transcriptDir && getCurrentWorktreeSession()) {
+    pinSessionProjectDir(transcriptDir)
+  }
   // Fire-and-log: the unlink should never block /clear, and the helper
   // already swallows errors internally.
   void unlinkSessionSpillDir(oldSessionId)

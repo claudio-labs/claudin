@@ -192,6 +192,14 @@ export async function cleanupWorktree(): Promise<WorktreeCleanup> {
   if (!currentSession) {
     return outcome
   }
+  // Not ours to delete, whoever asks: ExitWorktree turns a remove of an
+  // attached worktree into a keep, and the exit dialog did not. Leaving the
+  // CLI from a clean one ran `worktree remove --force` and `branch -D` on a
+  // checkout that was there before the session.
+  if (currentSession.attached) {
+    await keepWorktree()
+    return { ...outcome, removeError: 'this session did not create it' }
+  }
 
   try {
     const { worktreePath, originalCwd, worktreeBranch, hookBased } =

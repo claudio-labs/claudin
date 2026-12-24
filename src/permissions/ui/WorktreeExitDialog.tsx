@@ -115,8 +115,9 @@ export function WorktreeExitDialog({
         setCwd(worktreeSession.originalCwd);
       } finally {
         // keepWorktree chdir's back internally first, so the cwd has moved
-        // even if the chdir above throws — always invalidate.
-        recordWorktreeExit();
+        // even if the chdir above throws — always invalidate. The transcript
+        // keeps the worktree: it is still there, and --resume goes back in.
+        invalidateToolResultCache();
       }
       getPlansDirectory.cache.clear?.();
       if (hasTmux) {
@@ -135,7 +136,7 @@ export function WorktreeExitDialog({
         process.chdir(worktreeSession.originalCwd);
         setCwd(worktreeSession.originalCwd);
       } finally {
-        recordWorktreeExit();
+        invalidateToolResultCache();
       }
       getPlansDirectory.cache.clear?.();
       setResultMessage(`Worktree kept at ${worktreeSession.worktreePath} on branch ${worktreeSession.worktreeBranch}. Tmux session terminated.`);

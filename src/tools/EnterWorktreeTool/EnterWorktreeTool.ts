@@ -1,15 +1,13 @@
 import { z } from 'zod/v4'
-import { getSessionId, setOriginalCwd } from 'src/platform/bootstrap/state.js'
+import { getSessionId } from 'src/platform/bootstrap/state.js'
 import type { Tool } from 'src/tools/Tool.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
-import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { getPlanSlug, getPlansDirectory } from 'src/agent/plans/plans.js'
+import { getPlanSlug } from 'src/agent/plans/plans.js'
 import { setCwd } from 'src/platform/shell/Shell.js'
-import { updateSessionCwd } from 'src/sessions/concurrentSessions.js'
-import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
+import { enterWorktreeRoot } from 'src/sessions/rerootSession.js'
 import {
   attachExistingWorktree,
   createWorktreeForSession,
@@ -113,18 +111,10 @@ export const EnterWorktreeTool: Tool<InputSchema, Output> = buildTool({
             input.name ?? getPlanSlug(),
           )
 
-    process.chdir(worktreeSession.worktreePath)
-    setCwd(worktreeSession.worktreePath)
-    setOriginalCwd(getCwd())
-    void updateSessionCwd(getCwd())
-    saveWorktreeState(worktreeSession)
     // The system prompt's Environment section stays as rendered: clearing it
     // here rewrote the whole cached prefix. The next request announces the
     // worktree at the tail instead (env_delta, src/agent/prompts/envDelta.ts).
-    // Clear memoized caches that depend on CWD
-    clearMemoryFileCaches()
-    getPlansDirectory.cache.clear?.()
-
+    enterWorktreeRoot(worktreeSession)
 
     const branchInfo = worktreeSession.worktreeBranch
       ? ` on branch ${worktreeSession.worktreeBranch}`

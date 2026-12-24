@@ -6,7 +6,6 @@ import {
   getSessionId,
   setMainLoopModelOverride,
   setMainThreadAgentType,
-  setOriginalCwd,
   switchSession,
 } from 'src/platform/bootstrap/state.js'
 import { clearSystemPromptSections } from 'src/agent/prompts/systemPromptSections.js'
@@ -32,22 +31,18 @@ import type {
 } from 'src/shared/types/logs.js'
 import type { Message } from 'src/shared/types/message.js'
 import { renameRecordingForSession } from 'src/terminal/image/asciicast.js'
-import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
 import {
   type AttributionState,
   attributionRestoreStateFromLog,
   restoreAttributionStateFromSnapshots,
 } from 'src/vcs/git/commitAttribution.js'
 import { updateSessionName } from 'src/sessions/concurrentSessions.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import type { FileHistorySnapshot } from 'src/shared/fs/fileHistory.js'
 import { fileHistoryRestoreStateFromLog } from 'src/shared/fs/fileHistory.js'
 import { createSystemMessage } from 'src/agent/messages/messages.js'
 import { parseUserSpecifiedModel } from 'src/providers/model/model.js'
-import { getPlansDirectory } from 'src/agent/plans/plans.js'
-import { invalidateAll as invalidateToolResultCache } from 'src/agent/tools/toolResultCache.js'
-import { setCwd } from 'src/platform/shell/Shell.js'
+import { enterWorktreeRoot, leaveWorktreeRoot } from 'src/sessions/rerootSession.js'
 import {
   adoptResumedSessionFile,
   resetSessionFilePointer,
@@ -58,10 +53,7 @@ import {
 import { isTodoV2Enabled } from 'src/agent/tasks/tasks.js'
 import type { TodoList } from 'src/tools/TodoWriteTool/types.js'
 import { TodoListSchema } from 'src/tools/TodoWriteTool/types.js'
-import {
-  getCurrentWorktreeSession,
-  restoreWorktreeSession,
-} from 'src/vcs/git/worktree.js'
+import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
 
 type ResumeResult = {
   messages?: Message[]
@@ -288,9 +280,9 @@ type ResumeLoadResult = {
  * the last worktree enter/exit; if the session crashed while inside a
  * worktree (last entry = session object, not null), cd back into it.
  *
- * process.chdir is the TOCTOU-safe existence check — it throws ENOENT if
- * the /exit dialog removed the directory, or if the user deleted it
- * manually between sessions.
+ * Entering is the TOCTOU-safe existence check — it throws if the /exit
+ * dialog removed the directory, or if the user deleted it manually between
+ * sessions.
  *
  * When --worktree already created a fresh worktree, that takes precedence
  * over the resumed session's state. restoreSessionMetadata just overwrote
@@ -309,7 +301,12 @@ export function restoreWorktreeForResume(
   if (!worktreeSession) return
 
   try {
-    process.chdir(worktreeSession.worktreePath)
+    // projectRoot is intentionally NOT moved. The transcript doesn't record
+    // whether the worktree was entered via --worktree (which sets projectRoot)
+    // or EnterWorktreeTool (which doesn't). Leaving projectRoot stable matches
+    // EnterWorktreeTool's behavior — skills/history stay anchored to the
+    // original project.
+    enterWorktreeRoot(worktreeSession)
   } catch {
     // Directory is gone. Override the stale cache so the next
     // reAppendSessionMetadata records "exited" instead of re-persisting
@@ -318,23 +315,8 @@ export function restoreWorktreeForResume(
     return
   }
 
-  setCwd(worktreeSession.worktreePath)
-  setOriginalCwd(getCwd())
-  // projectRoot is intentionally NOT set here. The transcript doesn't record
-  // whether the worktree was entered via --worktree (which sets projectRoot)
-  // or EnterWorktreeTool (which doesn't). Leaving projectRoot stable matches
-  // EnterWorktreeTool's behavior — skills/history stay anchored to the
-  // original project.
-  restoreWorktreeSession(worktreeSession)
-  // The /resume slash command calls this mid-session after caches have been
-  // populated against the old cwd. Cheap no-ops for the CLI-flag path
-  // (caches aren't populated yet there). The read-only tool-result cache
-  // (Read/Glob/Grep/LSP) keys relative paths with no cwd component, so the
-  // chdir above silently repoints them at the wrong dir — clear it too.
-  clearMemoryFileCaches()
+  // The conversation is another one, so its system prompt is rendered afresh.
   clearSystemPromptSections()
-  getPlansDirectory.cache.clear?.()
-  invalidateToolResultCache()
 }
 
 /**
@@ -353,24 +335,15 @@ export function exitRestoredWorktree(): void {
   const current = getCurrentWorktreeSession()
   if (!current) return
 
-  restoreWorktreeSession(null)
   // Worktree state changed, so cached prompt sections that reference it are
-  // stale whether or not chdir succeeds below. The tool-result cache keys
-  // relative paths with no cwd component, so the chdir below repoints them.
-  clearMemoryFileCaches()
+  // stale whether or not the move below succeeds.
   clearSystemPromptSections()
-  getPlansDirectory.cache.clear?.()
-  invalidateToolResultCache()
-
   try {
-    process.chdir(current.originalCwd)
+    leaveWorktreeRoot(current.originalCwd)
   } catch {
     // Original dir is gone (rare). Stay put — restoreWorktreeForResume
     // will cd into the target worktree next if there is one.
-    return
   }
-  setCwd(current.originalCwd)
-  setOriginalCwd(getCwd())
 }
 
 /**
