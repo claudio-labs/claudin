@@ -14,18 +14,23 @@
  *   layout   after an effort change, does the cache read the whole previous
  *            prefix when the top-level effort stays at the first turn's (A, the
  *            docs' advice) or when it follows the turn (B, what Claude Code
- *            2.1.321 sends)? Efforts medium → low → xhigh → low. The control
- *            (C) changes the top-level effort with no system message and no
- *            beta — today's wire, and the case the docs say restarts the cache.
+ *            2.1.321 sends)? The control (C) changes the top-level effort with
+ *            no system message and no beta — today's wire, and the case the docs
+ *            say restarts the cache. Each sequence of efforts is a run of its
+ *            own; one goes to `max` and back.
  *
  * How: `claude -p` runs once through wire-proxy.ts so its headers (the OAuth
  * login) and its system blocks are captured; every probe request is a replay
- * with those headers and the arm's beta list. Each layout run puts a fresh
- * nonce in its system prompt, so no run reads another's cache.
+ * with those headers and the arm's beta list. Each layout run opens its first
+ * message with a fresh nonce and a long text. The text was in the system prompt
+ * until 2026-12-24, and the run of 11-09 found no arm that lost the cache: what
+ * an effort change drops is the messages, which held a few words.
  *
  *   bun scripts/bench/tokens/per-turn-effort-probe.ts [--out=DIR] [--bin=claude]
  *       [--models=claude-opus-5-5,…] [--layout-models=claude-sonnet-5-5,claude-opus-5-5] [--arms=A,B,C]
- *   (`--models=` with nothing skips the acceptance matrix.)
+ *       [--sequences=xhigh,max,xhigh,max;medium,low,xhigh,low]
+ *   (`--models=` with nothing skips the acceptance matrix. The `claude -p` run
+ *   is on the first layout model.)
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -42,9 +47,9 @@ const PER_TURN_BETAS = new Set([DOCS_BETA, ALIAS_BETA])
 const HOST_ENV_RE = /^(CLAUDECODE$|CLAUDE_CODE_|CLAUDIN_)/
 const DEFAULT_MODELS = ['claude-opus-5-5', 'claude-opus-5', 'claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-5-5']
 const DEFAULT_LAYOUT_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5']
-export const LAYOUT_EFFORTS = ['medium', 'low', 'xhigh', 'low'] as const
+const DEFAULT_SEQUENCES = 'xhigh,max,xhigh,max;medium,low,xhigh,low'
 const WORDS = ['one', 'two', 'three', 'four']
-// ~5k tokens, over every model's minimum cacheable prefix.
+// Over every model's minimum cacheable prefix.
 const FILLER = Array.from({ length: 700 }, (_, i) => `Reference line ${i}: the probe reads nothing from this text.`).join('\n')
 
 const flag = (name: string): string | undefined =>
@@ -54,6 +59,8 @@ const flag = (name: string): string | undefined =>
 export function layoutRequest(
   layout: 'A' | 'B' | 'C',
   turn: number,
+  efforts: readonly string[],
+  opening: string,
 ): { topEffort: string; messages: Json[] } {
   const messages: Json[] = []
   for (let i = 0; i <= turn; i++) {
@@ -61,6 +68,7 @@ export function layoutRequest(
     messages.push({
       role: 'user',
       content: [
+        ...(i === 0 ? [{ type: 'text', text: opening }] : []),
         {
           type: 'text',
           text: `Turn ${i + 1}: reply with the single word ${WORDS[i]}.`,
@@ -68,22 +76,22 @@ export function layoutRequest(
         },
       ],
     })
-    if (layout !== 'C' && i > 0 && LAYOUT_EFFORTS[i] !== LAYOUT_EFFORTS[i - 1]) {
-      messages.push({ role: 'system', content: [], output_config: { effort: LAYOUT_EFFORTS[i] } })
+    if (layout !== 'C' && i > 0 && efforts[i] !== efforts[i - 1]) {
+      messages.push({ role: 'system', content: [], output_config: { effort: efforts[i] } })
     }
     if (!last) messages.push({ role: 'assistant', content: [{ type: 'text', text: WORDS[i] }] })
   }
-  return { topEffort: layout === 'A' ? LAYOUT_EFFORTS[0] : LAYOUT_EFFORTS[turn]!, messages }
+  return { topEffort: efforts[layout === 'A' ? 0 : turn]!, messages }
 }
 
-function runSeed(bin: string, url: string): Promise<number | null> {
+function runSeed(bin: string, url: string, model: string): Promise<number | null> {
   const cwd = mkdtempSync(join(tmpdir(), 'per-turn-seed-'))
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !HOST_ENV_RE.test(k)) env[k] = v
   Object.assign(env, proxyEnv(url))
   // Asynchronous on purpose: spawnSync would block the event loop hosting the proxy.
   return new Promise(done => {
-    const child = spawn(bin, ['-p', 'Reply with the single word ok.', '--model', 'claude-haiku-5-5'], { cwd, env, stdio: 'ignore' })
+    const child = spawn(bin, ['-p', 'Reply with the single word ok.', '--model', model], { cwd, env, stdio: 'ignore' })
     const timer = setTimeout(() => child.kill('SIGTERM'), 120_000)
     child.on('close', code => {
       clearTimeout(timer)
@@ -113,7 +121,7 @@ async function main(): Promise<void> {
   const proxyDir = join(out, 'proxy')
   const proxy = await startWireProxy(proxyDir)
   try {
-    const code = await runSeed(flag('bin') ?? 'claude', proxy.url('seed'))
+    const code = await runSeed(flag('bin') ?? 'claude', proxy.url('seed'), layoutModels[0]!)
     const seedRecord = readProxyRecords(proxyDir, 'seed').find(r => r.reqFile && r.headers['anthropic-beta'])
     if (!seedRecord || !proxy.hasHeaders('seed')) throw new Error(`the seed run (exit ${code}) sent no /v1/messages request`)
     const seedBody = readBody(proxyDir, 'seed', seedRecord.reqFile!)
@@ -142,30 +150,31 @@ async function main(): Promise<void> {
 
     const layout: Json[] = []
     const arms = (flag('arms')?.split(',') ?? ['A', 'B', 'C']) as Array<'A' | 'B' | 'C'>
-    for (const model of layoutModels) {
-      for (const arm of arms) {
-        const nonce = randomUUID()
-        const runSystem = [...system, { type: 'text', text: `Probe ${nonce}.\n${FILLER}`, cache_control: { type: 'ephemeral' } }]
-        for (let turn = 0; turn < LAYOUT_EFFORTS.length; turn++) {
-          const { topEffort, messages } = layoutRequest(arm, turn)
-          const body = { model, max_tokens: 512, system: runSystem, thinking: { type: 'adaptive' }, output_config: { effort: topEffort }, messages }
-          const outcome = await send(proxy, `layout.${model}.${arm}`, body, arm === 'C' ? baseBetas : [...baseBetas, DOCS_BETA])
-          const usage = outcome.usage ?? {}
-          const row = {
-            model,
-            arm,
-            turn: turn + 1,
-            effort: LAYOUT_EFFORTS[turn],
-            topEffort,
-            status: outcome.status,
-            error: outcome.error,
-            input: usage.input_tokens,
-            cacheRead: usage.cache_read_input_tokens,
-            cacheWrite: usage.cache_creation_input_tokens,
-          }
-          layout.push(row)
-          console.error(`[layout] ${model} ${arm} turn ${turn + 1} (${LAYOUT_EFFORTS[turn]}, top ${topEffort}): ${outcome.status} read=${row.cacheRead} write=${row.cacheWrite} in=${row.input}${outcome.error ? ` ${outcome.error.slice(0, 120)}` : ''}`)
+    const runs = (flag('sequences') ?? DEFAULT_SEQUENCES)
+      .split(';')
+      .flatMap(sequence => layoutModels.flatMap(model => arms.map(arm => ({ efforts: sequence.split(','), model, arm }))))
+    for (const { efforts, model, arm } of runs) {
+      const opening = `Probe ${randomUUID()}.\n${FILLER}`
+      for (const [turn, effort] of efforts.entries()) {
+        const { topEffort, messages } = layoutRequest(arm, turn, efforts, opening)
+        const body = { model, max_tokens: 512, system, thinking: { type: 'adaptive' }, output_config: { effort: topEffort }, messages }
+        const outcome = await send(proxy, `layout.${model}.${arm}`, body, arm === 'C' ? baseBetas : [...baseBetas, DOCS_BETA])
+        const usage = outcome.usage ?? {}
+        const row = {
+          model,
+          arm,
+          efforts: efforts.join(','),
+          turn: turn + 1,
+          effort,
+          topEffort,
+          status: outcome.status,
+          error: outcome.error,
+          input: usage.input_tokens,
+          cacheRead: usage.cache_read_input_tokens,
+          cacheWrite: usage.cache_creation_input_tokens,
         }
+        layout.push(row)
+        console.error(`[layout] ${model} ${arm} turn ${turn + 1} (${effort}, top ${topEffort}): ${outcome.status} read=${row.cacheRead} write=${row.cacheWrite} in=${row.input}${outcome.error ? ` ${outcome.error.slice(0, 120)}` : ''}`)
       }
     }
 
