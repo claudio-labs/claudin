@@ -150,6 +150,52 @@ export async function fetchPrStack(prUrl: string): Promise<PrStack | null | unde
   }
 }
 
+const BRANCHES_QUERY = [
+  'query($owner: String!, $name: String!) {',
+  'repository(owner: $owner, name: $name) {',
+  'pullRequests(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {',
+  'nodes { headRefName stack { number } }',
+  '} } }',
+].join(' ')
+
+type BranchStacksJson = {
+  data?: {
+    repository?: {
+      pullRequests?: {
+        nodes?: Array<{ headRefName?: string; stack?: { number?: number } | null } | null>
+      }
+    } | null
+  }
+}
+
+/**
+ * The stack each branch of this repository is in, by its number, over the 100
+ * pull requests that moved last. By branch, since a session records the branch
+ * it ended on but only the pull request `gh pr create` made. Empty when GitHub
+ * does not answer, or knows no stacks.
+ */
+export async function fetchBranchStacks(): Promise<ReadonlyMap<string, number>> {
+  const stacks = new Map<string, number>()
+  const { stdout, code } = await execFileNoThrow(
+    'gh',
+    ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${BRANCHES_QUERY}`],
+    { timeout: GH_TIMEOUT_MS, preserveOutputOnError: false, useCwd: true },
+  )
+  if (code !== 0) return stacks
+  try {
+    const json = jsonParse(stdout) as BranchStacksJson
+    for (const pr of json.data?.repository?.pullRequests?.nodes ?? []) {
+      // A branch name used twice belongs to its latest pull request.
+      if (pr?.headRefName && typeof pr.stack?.number === 'number' && !stacks.has(pr.headRefName)) {
+        stacks.set(pr.headRefName, pr.stack.number)
+      }
+    }
+  } catch (e) {
+    logForDebugging(`prStack: failed to parse gh JSON: ${e}`)
+  }
+  return stacks
+}
+
 /** The open entry `stack`'s current one sits on, or null at the bottom. */
 export function parentEntry(stack: PrStack): StackEntry | null {
   const below = stack.entries.slice(0, stack.position - 1)

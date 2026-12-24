@@ -7,6 +7,7 @@ import { delimiter, join } from 'node:path'
 import { setCwdState } from 'src/platform/bootstrap/state.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import {
+  fetchBranchStacks,
   fetchPrStack,
   getKnownStack,
   mapStackJson,
@@ -111,7 +112,7 @@ describe('mapStackJson', () => {
 
 // Through the real spawn: the first query had newlines in it, which
 // execFileNoThrow refuses, and every test of the mapping alone was green.
-describe.skipIf(process.platform === 'win32')('fetchPrStack, through a `gh` on PATH', () => {
+describe.skipIf(process.platform === 'win32')('through a `gh` on PATH', () => {
   let bin: string
   let savedPath: string | undefined
 
@@ -155,6 +156,31 @@ describe.skipIf(process.platform === 'win32')('fetchPrStack, through a `gh` on P
     fakeGh('exit 1')
     expect(await fetchPrStack('https://gitlab.com/o/r/-/merge_requests/1')).toBeNull()
     expect(existsSync(join(bin, 'args'))).toBe(false)
+  })
+
+  test('the stack of each branch, in one request for this repository', async () => {
+    const nodes = [
+      { headRefName: 'api', stack: { number: 7 } },
+      { headRefName: 'model', stack: { number: 7 } },
+      { headRefName: 'docs', stack: null },
+      null,
+      // An older pull request from a branch of the same name.
+      { headRefName: 'api', stack: { number: 3 } },
+    ]
+    writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { repository: { pullRequests: { nodes } } } }))
+    fakeGh(`cat "${bin}/answer.json"`)
+    expect([...(await fetchBranchStacks())]).toEqual([['api', 7], ['model', 7]])
+    const args = readFileSync(join(bin, 'args'), 'utf8').split('\n')
+    expect(args.filter(arg => arg === 'graphql')).toHaveLength(1)
+    expect(args).toContain('owner={owner}')
+    expect(args).toContain('name={repo}')
+  })
+
+  test('no stacks when gh fails or answers something else', async () => {
+    fakeGh('exit 1')
+    expect((await fetchBranchStacks()).size).toBe(0)
+    fakeGh('echo not json')
+    expect((await fetchBranchStacks()).size).toBe(0)
   })
 })
 
