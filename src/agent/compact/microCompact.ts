@@ -9,6 +9,7 @@ import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
 import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
 import { WEB_FETCH_TOOL_NAME } from 'src/tools/WebFetchTool/prompt.js'
 import { WEB_SEARCH_TOOL_NAME } from 'src/tools/WebSearchTool/prompt.js'
+import { SYNTHETIC_MODEL } from 'src/agent/messages/constants.js'
 import type { Message } from 'src/shared/types/message.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { estimateImageTokens } from 'src/agent/context/imageTokenEstimator.js'
@@ -556,7 +557,12 @@ export function evaluateTimeBasedTrigger(
   if (!config.enabled || !querySource || !isMainThreadSource(querySource)) {
     return null
   }
-  const lastAssistant = messages.findLast(m => m.type === 'assistant')
+  // The model's last answer. A message the client writes itself — an API
+  // error, the sentinel a resume appends — is stamped now and touched no
+  // cache, so counting from it hid the gap.
+  const lastAssistant = messages.findLast(
+    m => m.type === 'assistant' && m.message.model !== SYNTHETIC_MODEL,
+  )
   if (!lastAssistant) {
     return null
   }

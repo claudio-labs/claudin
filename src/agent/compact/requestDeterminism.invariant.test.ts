@@ -81,7 +81,8 @@ function exchange(
     content: [{ type: 'tool_result' as const, tool_use_id: id, content: body }],
   })
   return [
-    { ...a, timestamp: aged(ageMinutes) } as Message,
+    // The factory stamps its own `<synthetic>` model; this stands for the model's answer.
+    { ...a, timestamp: aged(ageMinutes), message: { ...a.message, model: 'claude-sonnet-4' } } as Message,
     { ...u, timestamp: aged(ageMinutes) } as Message,
   ]
 }

@@ -20,9 +20,12 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 import type { Message } from 'src/shared/types/message.js'
-const { createAssistantMessage, createUserMessage } = await import(
-  'src/agent/messages/messages.js'
-)
+const {
+  createAssistantAPIErrorMessage,
+  createAssistantMessage,
+  createUserMessage,
+  NO_RESPONSE_REQUESTED,
+} = await import('src/agent/messages/messages.js')
 
 // Force the 'retain' cache profile BEFORE anything reads it: it is the
 // profile with timeBasedClipEnabled=true, gap=60min, keepRecent=5
@@ -80,7 +83,12 @@ function assistantWithToolUse(
   const m = createAssistantMessage({
     content: [{ type: 'tool_use' as const, id: toolId, name: 'Read', input: {} }],
   })
-  return { ...m, timestamp: agedTimestamp(ageMinutes) } as Message
+  // The factory stamps its own `<synthetic>` model; these stand for the model's answers.
+  return {
+    ...m,
+    timestamp: agedTimestamp(ageMinutes),
+    message: { ...m.message, model: 'claude-sonnet-4' },
+  } as Message
 }
 
 function userWithToolResult(
@@ -266,6 +274,27 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     for (let i = 0; i < NUM_EXCHANGES; i++) {
       expect(sent.get(`toolu_${i}`)).toBe(RESULT_BODY(i))
     }
+  })
+
+  // Session 24b45a46, 2026-12-22: 113 min after the last answer, an error
+  // message written 1 min before the request read as a 1-min gap, and 435k
+  // tokens were written again whole.
+  test.each([
+    ['an API error', () => createAssistantAPIErrorMessage({ content: 'API Error: Connection refused' })],
+    ['the sentinel a resume appends', () => createAssistantMessage({ content: NO_RESPONSE_REQUESTED })],
+  ])('%s written just now does not hide the gap', async (_name, clientMessage) => {
+    const messages = [...buildIdleConversation(90), clientMessage()]
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
+    expect([...getClippedIds()].sort()).toEqual(['toolu_0', 'toolu_1', 'toolu_2'])
+  })
+
+  test('control: a client message after a recent answer clips nothing', async () => {
+    const messages = [
+      ...buildIdleConversation(30),
+      createAssistantAPIErrorMessage({ content: 'API Error: Connection refused' }),
+    ]
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
+    expect(getClippedIds().size).toBe(0)
   })
 })
 
