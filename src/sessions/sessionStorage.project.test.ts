@@ -11,7 +11,7 @@
 // persistence opt-in dance.
 
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test'
-import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { appendFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -453,6 +453,23 @@ test('saveTag + getCurrentSessionTag: writes tag entry and updates cache', async
   expect(getCurrentSessionTag(sid)).toBe('wip')
   const entries = await readJsonl()
   expect(entries.find(e => e.type === 'tag')!.tag).toBe('wip')
+})
+
+test('a title or tag written to another session keeps its modified time', async () => {
+  // The list's order, its "When" and the session `claudin -c` opens read it.
+  const other = randomUUID() as UUID
+  const path = join(tmpDir, `${other}.jsonl`)
+  const old = new Date('2026-01-02T03:04:05.000Z')
+  await writeFile(path, '{"type":"user"}\n')
+  await utimes(path, old, old)
+
+  await saveTag(other, 'login', path)
+  expect((await stat(path)).mtime).toEqual(old)
+  await saveCustomTitle(other, 'Sign in twice', path)
+  expect((await stat(path)).mtime).toEqual(old)
+
+  const written = (await readFile(path, 'utf8')).trim().split('\n').slice(1).map(line => JSON.parse(line).type)
+  expect(written).toEqual(['tag', 'custom-title'])
 })
 
 // TODO(11c): full-suite pollution — passes in isolation, fails when
