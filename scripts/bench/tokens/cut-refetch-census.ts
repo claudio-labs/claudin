@@ -41,9 +41,9 @@
  *
  * Run it with the test preload, which stubs what the imports reach outside
  * the bundle, and NODE_ENV=test, which lets getGlobalConfig() run outside the
- * app's boot:
+ * app's boot. The preload sets an empty config dir unless the command names one:
  *
- *   NODE_ENV=test bun --preload ./src/stubs/test-preload.ts \
+ *   CLAUDIN_CONFIG_DIR=~/.claudin NODE_ENV=test bun --preload ./src/stubs/test-preload.ts \
  *     scripts/bench/tokens/cut-refetch-census.ts --since=2026-09-14 --bound
  */
 import { readFileSync } from 'fs'
@@ -285,6 +285,12 @@ const laned: Laned[] = []
 
 const root = join(configDir(), 'projects')
 const files = transcriptFiles([root]).filter(f => f.mtimeMs >= since && !f.path.slice(root.length + 1).startsWith('-tmp'))
+// A table of zeros reads like a clean window: the preload pointed the 12-24
+// census at an empty config dir, and that is what this printed.
+if (files.length === 0) {
+  console.error(`no transcripts modified since ${new Date(since).toISOString().slice(0, 10)} under ${root}`)
+  process.exit(1)
+}
 for (const file of files) {
   const t = parseThread(file.path, file.isSubagent)
   const kind = t.isSubagent ? 'sub' : 'main'

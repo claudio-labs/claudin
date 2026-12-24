@@ -15,9 +15,10 @@
  * The pages are saved under a throwaway config dir, never the real one. Run
  * it with the test preload, which stubs what the imports reach outside the
  * bundle, and NODE_ENV=test, which lets getGlobalConfig() run outside the
- * app's boot:
+ * app's boot. The transcripts come from the config dir the command names, since
+ * the preload sets an empty one:
  *
- *   NODE_ENV=test bun --preload ./src/stubs/test-preload.ts \
+ *   CLAUDIN_CONFIG_DIR=~/.claudin NODE_ENV=test bun --preload ./src/stubs/test-preload.ts \
  *     scripts/bench/tokens/former-cuts-replay.ts [--days=14] [--with-benches]
  *
  * `--with-benches` keeps the /tmp projects the A/B benches run in, left out by

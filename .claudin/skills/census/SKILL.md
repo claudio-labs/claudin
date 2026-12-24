@@ -26,12 +26,12 @@ eight runs beside it in the response were skipped).
    `/tmp` are already left out.
 2. **Run the five in one response**, each into the scratchpad. None of them
    writes to the tree.
-   - `NODE_ENV=test bun --preload ./src/stubs/test-preload.ts scripts/bench/tokens/request-census.ts --since=$since --exclude-session=…`
+   - `CLAUDIN_CONFIG_DIR=~/.claudin NODE_ENV=test bun --preload ./src/stubs/test-preload.ts scripts/bench/tokens/request-census.ts --since=$since --exclude-session=…`
      answers which requests could have shared an earlier response, by lever.
    - `bun scripts/bench/tokens/reread-census.ts --since=$since --exclude=…`
      answers which files were read again and why: auto or asked outline, Bash
      cut, duplicate, paging.
-   - `NODE_ENV=test bun --preload ./src/stubs/test-preload.ts scripts/bench/tokens/cut-refetch-census.ts --since=$since --lane`
+   - `CLAUDIN_CONFIG_DIR=~/.claudin NODE_ENV=test bun --preload ./src/stubs/test-preload.ts scripts/bench/tokens/cut-refetch-census.ts --since=$since --lane`
      answers whether the Bash filter's cuts cost re-runs, and which cut shapes
      the read lane would now pass.
    - `bun scripts/bench/tokens/session-census.ts --since=$since --project=<slug>`
@@ -76,6 +76,9 @@ eight runs beside it in the response were skipped).
 - `request-census.ts` bounds sessions by file mtime, so a session active in the
   window counts whole. `reread-census.ts` bounds records by timestamp, so the
   two totals differ.
+- The test preload points `CLAUDIN_CONFIG_DIR` at an empty directory unless the
+  command sets it. The two scripts that run under it need the real one, or they
+  find no transcripts and exit with an error.
 - `feature-usage-census.ts` walks only the project of the cwd unless
   `--project` names another, and `--until` defaults to today.
   `session-census.ts` does the same with `--project`.
