@@ -5,6 +5,9 @@
 // once the same permanent error repeats. Timeouts here are tiny so the red run
 // stays fast.
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
 import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
@@ -55,19 +58,24 @@ describe('B4 WaitFor and a poll that can never succeed', () => {
     expect((WaitForTool.outputSchema!.parse(data) as { exitCode?: number }).exitCode).toBe(3)
   }, 15_000)
 
-  test('B4 control: a connection refused keeps polling to the timeout — the server may come up', async () => {
-    const { data } = await waitFor({
-      command: "echo 'curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn'\\''t connect to server' >&2; exit 7",
-      until: '^ok',
-      interval_s: 0.2,
-      // Room for more polls than the three that end a permanent failure, even
-      // at CI's ~630 ms a poll.
-      timeout_s: 4,
-      description: 'server to come up',
-    })
-    expect(data.reason).toBe('timeout')
-    expect(data.polls).toBeGreaterThan(3)
-  }, 15_000)
+  test('B4 control: a connection refused keeps polling past three — the server may come up', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'waitfor-refused-'))
+    try {
+      const { data } = await waitFor({
+        // Refused three times, which ends a permanent failure, then up. Counted
+        // by the command: how many polls fit in a budget depends on the runner.
+        command: `echo x >> '${dir}/polls'; [ $(wc -l < '${dir}/polls') -gt 3 ] && echo ok && exit 0; echo 'curl: (7) Failed to connect to localhost port 8080 after 0 ms: Couldn'\\''t connect to server' >&2; exit 7`,
+        until: '^ok',
+        interval_s: 0.2,
+        timeout_s: 20,
+        description: 'server to come up',
+      })
+      expect(data.reason).toBe('match')
+      expect(data.polls).toBe(4)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 30_000)
 
   test('B4 control: a poll that matches ends at once with reason match', async () => {
     const { data } = await waitFor({ command: 'echo completed', until: '^completed', interval_s: 0.2, timeout_s: 3, description: 'd' })
