@@ -15,7 +15,9 @@ command is `cat`, `head`, `tail`, `wc`, `ls` or `grep` and the glob's word
 starts with a literal that is not `-` or `{`, with a `/` before the glob
 (`src/*.ts`, `./*.ts`, `/repo/src/*.ts`). On by default since 2026-09-25
 (branch perf/request-count-levers, commit 6b9b18ab). `CLAUDIN_READONLY_GLOBS=0`
-restores the old verdict, where any unquoted glob costs it.
+restores the old verdict, where any unquoted glob costs it. Since 2026-12-24 it
+also spares the glob of grep's `--include=`, `--exclude=` and `--exclude-dir=`:
+76 classifier verdicts in the window of [[census-2026-12-24-mac-sleep-git-reads]].
 
 **Why:** in auto mode, every session's first call (`git ls-files && … && cat
 src/*.ts`) went to the classifier because of the glob, at ~$0.035 a request

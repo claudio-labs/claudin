@@ -47,7 +47,9 @@ When touching the tool, read the four traps before changing behaviour.
 - **`isReadOnly` is per command and fails closed**, which is what lets
   `git diff` run inside plan mode while `git commit` does not. `git fetch` is a
   WRITE (it moves refs); `gh pr checkout` is a write despite the family;
-  `git -C`/`git -c` are never read-only.
+  `git -c` is never read-only. Since 2026-12-24 a `git -C` or a `cwd` is, when it
+  names the root of a checkout of the same repository (`isCheckoutRootOf`), and so
+  is a `gh api graphql` whose document only queries.
 
 ## What to cite (and what not to)
 
