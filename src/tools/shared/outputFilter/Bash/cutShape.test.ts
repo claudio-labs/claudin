@@ -20,16 +20,11 @@ describe("findErrorIndices", () => {
     expect(findErrorIndices(log)).toEqual([1, 8]);
   });
 
-  test("finds what the shell says itself, in bash's words and in zsh's", () => {
-    for (const said of [
-      "/bin/bash: line 1: protoc: command not found",
-      "/bin/bash: line 1: 63354 Segmentation fault: 11  ./a.out",
-      "(eval):1: command not found: protoc",
-      "(eval):1: bad substitution",
-    ]) {
-      expect(findErrorIndices(lines(10, { 4: said }))).toEqual([4]);
-    }
-    expect(findErrorIndices(lines(10, { 4: "hash: 9f2c", 6: "refresh: 12 items" }))).toEqual([]);
+  test("finds what the shell says itself, and never in place of an error", () => {
+    const missing = "(eval):1: command not found: gsed";
+    expect(findErrorIndices(lines(10, { 1: missing, 4: missing, 8: missing }))).toEqual([1, 8]);
+    expect(findErrorIndices(lines(10, { 1: missing, 4: "error: x", 8: missing }))).toEqual([1, 4]);
+    expect(findErrorIndices(lines(10, { 1: missing, 4: "error: x", 6: "error: y", 8: missing }))).toEqual([4, 6]);
   });
 
   test("finds an exception named by its class", () => {

@@ -2,9 +2,8 @@
  * Which shell runs the model's commands. Everything that depends on it asks
  * here: the provider and the snapshot, the prompt's `Shell:` line
  * (agent/prompts/sections/env.ts) and the `!` completion
- * (platform/bash/shellCompletion.ts). $SHELL is the user's LOGIN shell, which
- * may be fish while the command runs in bash; read it only to find the
- * user's own rc files (install/localInstaller.ts `getShellType`).
+ * (platform/bash/shellCompletion.ts). Do not infer it from $SHELL, which is
+ * the user's LOGIN shell and may be fish while the command runs in bash.
  */
 import { execFileSync } from 'child_process'
 import { accessSync, constants as fsConstants } from 'fs'
@@ -94,11 +93,12 @@ async function findSuitableShellImpl(): Promise<string> {
   return shellPath
 }
 
-/** The path of the shell that runs commands. Rejects when there is neither bash nor zsh. */
-export const findSuitableShell = memoize(
-  findSuitableShellImpl,
-  () => `${process.env.CLAUDIN_SHELL ?? ''}\n${process.env.SHELL ?? ''}`,
-)
+/**
+ * The path of the shell that runs commands, settled once per session like the
+ * provider built on it (Shell.ts `getShellConfig`). Rejects when there is
+ * neither bash nor zsh.
+ */
+export const findSuitableShell = memoize(findSuitableShellImpl)
 
 /** The one macOS ships is 3.2, the last under GPLv2. */
 const MACOS_SYSTEM_BASH = '/bin/bash'
@@ -117,11 +117,11 @@ export function describeShell(
     name = 'bash 3.2'
     notes.push('no mapfile, associative arrays, ${x^^} or globstar')
   }
-  // bashProvider.ts ZSH_OPTIONS_ON, which a prefix's own shell does not get.
-  if (kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX) {
+  if (kind === 'zsh') {
     notes.push(
-      'set to run bash syntax: $VAR splits into words, arrays start at 0; ' +
-        'still no mapfile, read -a, ${!x} or ${x^^}, and never name a variable path or status',
+      'an unquoted $VAR splits into words, as in bash, but arrays start at 1; ' +
+        'write "${V}:x", since $V:x is a modifier; no mapfile, read -a, ${!x} or ${x^^}; ' +
+        'never name a variable path or status',
     )
   }
   if (loginShell && shellKindOf(loginShell) === null) {

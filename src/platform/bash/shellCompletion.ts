@@ -218,8 +218,7 @@ export async function getShellCompletions(
   abortSignal: AbortSignal,
 ): Promise<SuggestionItem[]> {
   try {
-    const shellType = shellKindOf(await findSuitableShell())
-    if (shellType === null) return []
+    const shellType = shellKindOf(await findSuitableShell()) ?? 'bash'
 
     const { prefix, completionType } = parseInputContext(input, cursorOffset)
 

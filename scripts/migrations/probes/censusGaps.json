@@ -142,8 +142,8 @@
     {
       "name": "shell: job control stays on",
       "source": "src/platform/shell/bashProvider.ts",
-      "find": "      const disableJobControlCmd = getDisableJobControlCommand(shellPath)\n      if (disableJobControlCmd) {\n",
-      "replace": "      const disableJobControlCmd = getDisableJobControlCommand(shellPath)\n      if (false) {\n"
+      "find": "commandParts.push(`${getDisableJobControlCommand(kind)}; `)",
+      "replace": "void getDisableJobControlCommand"
     },
     {
       "name": "leftovers: the flag is ignored",

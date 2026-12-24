@@ -45,10 +45,6 @@ export function createArgv0ShellFunction(
     // On Windows (git bash), exec -a does not work, so use ARGV0 env var instead
     // The bun binary reads from ARGV0 natively to set argv[0]
     `    ARGV0=${argv0} ${quotedPath} ${argSuffix}`,
-    // In a subshell already. The bash macOS ships has no BASHPID, and an exec
-    // in the shell itself would end the command there.
-    '  elif [[ -n $BASHPID && $BASHPID != $$ ]]; then',
-    `    exec -a ${argv0} ${quotedPath} ${argSuffix}`,
     '  else',
     `    (exec -a ${argv0} ${quotedPath} ${argSuffix})`,
     '  fi',
@@ -186,38 +182,47 @@ const RC_FILE: Record<ShellKind, string> = {
 }
 
 /**
- * Writes the user's functions. Completion functions (one leading underscore)
- * stay out; double-underscore helpers (`__zsh_like_cd` from mise,
- * `__pyenv_init`) come. In bash each one is an `eval` of its own, so one that
- * bash cannot read back does not take the rest of the file with it, and costs
- * no process: the snapshot is sourced before every command.
+ * Writes the user's functions, with the shell options they were written under.
+ * Completion functions (one leading underscore) stay out; double-underscore
+ * helpers (`__zsh_like_cd` from mise, `__pyenv_init`) come.
+ *
+ * zsh ties the options to the functions: `emulate … -c` gives every function
+ * defined inside it those options whenever it runs, and leaves the command its
+ * own (bashProvider.ts ZSH_OPTIONS_ON), under which `$dir` in a function would
+ * split. bash has one set for both, so the ones that fail a command the model
+ * got right, or belong to a terminal, stay out. There each function is an
+ * `eval` of its own: one that bash cannot read back does not take the rest of
+ * the file with it, and none costs a process before every command.
  */
 const WRITE_FUNCTIONS: Record<ShellKind, string> = {
   bash: `
       echo "shopt -s expand_aliases extglob" >> "$SNAPSHOT_FILE"
       declare -F | cut -d' ' -f3 | grep -vE '^_[^_]' | while read func; do
         printf 'eval %q 2>/dev/null\\n' "$(declare -f "$func")" >> "$SNAPSHOT_FILE"
-      done`,
+      done
+      shopt -p >> "$SNAPSHOT_FILE"
+      set -o | awk '$2 == "on" && $1 !~ /^(noclobber|nounset|errexit|monitor|history|histexpand|emacs|vi)$/ { print "set -o " $1 }' >> "$SNAPSHOT_FILE"
+      echo "shopt -s expand_aliases" >> "$SNAPSHOT_FILE"`,
   zsh: `
-      typeset +f | grep -vE '^_[^_]' | while read func; do
-        typeset -f "$func" >> "$SNAPSHOT_FILE"
-      done`,
+      FUNCTIONS=$(typeset +f | grep -vE '^_[^_]' | while read func; do typeset -f "$func"; done)
+      OPTIONS=$(setopt | grep -vE '^(interactive|login|monitor|privileged|restricted|shinstdin|singlecommand|zle)$' | sed 's/^/-o /' | tr '\\n' ' ')
+      print -r -- "emulate zsh $OPTIONS-c \${(qq)FUNCTIONS} 2>/dev/null || true" >> "$SNAPSHOT_FILE"`,
 }
 
 /**
  * Aliases that cannot work where stdin is /dev/null. `rm -i` asks, reads no
  * answer, keeps the file and exits 0 (Fedora ships it for root, with cp and
  * mv); an alias to another command, `rm=trash`, is the user's choice and
- * stays. Git Bash makes `node='winpty node.exe'` ones, which need a console.
+ * stays, and so does one bash prints over several lines, which `grep` would
+ * leave without its closing quote. Git Bash makes `node='winpty node.exe'`
+ * ones, which need a console.
  */
 const UNUSABLE_ALIAS_RE =
-  "^(rm|cp|mv|ln)='([^ ]*/)?g?(rm|cp|mv|ln) (.* )?(-[A-Za-z]*[iI][A-Za-z]*|--interactive)|='winpty "
+  "^(rm|cp|mv|ln)='(nocorrect |command )?([^ ]*/)?g?(rm|cp|mv|ln) (.* )?(-[A-Za-z]*[iI][A-Za-z]*|--interactive)( .*)?'$|='winpty "
 
 /**
- * The user's functions and aliases. Not their shell options: the model writes
- * for a shell set as it comes, and a `noclobber` or a `nounset` from an rc
- * file fails commands that are right. The aliases are read and dropped first,
- * so the script's own `grep` is not the user's.
+ * The user's functions and aliases. The aliases are read and dropped first, so
+ * the script's own `grep` is not the user's.
  */
 function getUserSnapshotScript(kind: ShellKind): string {
   return `
@@ -232,21 +237,27 @@ function getUserSnapshotScript(kind: ShellKind): string {
 /**
  * macOS has no `timeout`, and the model reaches for it. Defined only where it
  * is missing, over the perl macOS has: DURATION COMMAND, exit 124 at the
- * limit, the command's own status before it. The command gets a process group
- * so that what it started is stopped with it, as GNU timeout does.
+ * limit, the command's own status before it. As GNU timeout does, it gives the
+ * command a process group, so what the command started is stopped with it, and
+ * passes on a signal it gets itself. A function has one more end to watch for:
+ * `timeout 60 server & kill $!` kills the subshell around perl, not perl.
  */
 const TIMEOUT_FALLBACK = String.raw`if ! command -v timeout >/dev/null 2>&1 && command -v perl >/dev/null 2>&1; then
 timeout() {
   perl -e '
-    use Time::HiRes "alarm";
+    use Time::HiRes qw(time sleep);
     shift =~ /^([\d.]+)([smhd]?)$/ or die "timeout: this stand-in takes only DURATION COMMAND\n";
     my $limit = $1 * {"" => 1, s => 1, m => 60, h => 3600, d => 86400}->{$2};
+    my ($shell, $end, $late) = (getppid, time + $limit, 0);
     my $pid = fork // die "timeout: $!\n";
     if (!$pid) { setpgrp; exec { $ARGV[0] } @ARGV; print STDERR "timeout: $ARGV[0]: $!\n"; exit 127 }
-    $SIG{ALRM} = sub { kill TERM => -$pid; exit 124 };
-    alarm $limit;
-    waitpid $pid, 0;
-    exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+    for my $name (qw(TERM INT HUP)) { $SIG{$name} = sub { kill $name => -$pid } }
+    $SIG{CHLD} = sub {};
+    until (waitpid $pid, 1) {
+      if (!$late && ($limit && time >= $end || getppid != $shell)) { $late = 1; kill TERM => -$pid }
+      sleep 0.05;
+    }
+    exit($late ? 124 : $? & 127 ? 128 + ($? & 127) : $? >> 8);
   ' -- "$@"
 }
 fi`
@@ -355,28 +366,57 @@ async function getSnapshotScript(kind: ShellKind, snapshotFilePath: string): Pro
     `
 }
 
+/** Runs the snapshot script, and says why it failed, or null. */
+async function runSnapshotScript(binShell: string, flags: string[], script: string): Promise<string | null> {
+  const subprocess = execa(binShell, [...flags, '-l', '-c', script], {
+    env: {
+      ...(process.env.CLAUDIN_DONT_INHERIT_ENV ? {} : subprocessEnv()),
+      SHELL: binShell,
+      // An interactive bash cuts this file to an rc file's HISTFILESIZE.
+      HISTFILE: '/dev/null',
+      GIT_EDITOR: 'true',
+      CLAUDECODE: '1',
+    },
+    extendEnv: false,
+    // A session of its own, so an interactive shell cannot take the terminal
+    // from the TUI, and no output to read, so a daemon an rc file starts
+    // cannot hold it open.
+    detached: getPlatform() !== 'windows',
+    stdio: 'ignore',
+    timeout: SNAPSHOT_CREATION_TIMEOUT,
+    // An interactive shell ignores SIGTERM.
+    killSignal: 'SIGKILL',
+    reject: false,
+  })
+  const result = await subprocess
+  if (!result.failed) return null
+  if (!result.timedOut) return `exited ${result.exitCode ?? result.signal}`
+  // The shell is gone; what it was waiting for is still in its group.
+  if (subprocess.pid !== undefined) signalProcessGroup(subprocess.pid, 'SIGKILL')
+  return 'timed out'
+}
+
 /**
  * Creates and saves the shell environment snapshot by loading the user's shell configuration
  *
- * The user's rc file is sourced once, and the functions and aliases it leaves
- * are written to a file every later command sources, so commands run as in
- * the user's terminal without the cost of a login shell each time.
+ * The rc files are read when the session starts, and the functions and aliases
+ * they leave are written to a file every later command sources, without the
+ * cost of a login shell each time.
  *
- * bash is started interactive: the .bashrc of Ubuntu, Debian and Arch returns
- * at its first lines otherwise, before anything the user added. The shell gets
- * a session of its own, so an interactive one cannot take the terminal from
- * the TUI, and no output is read, so a daemon an rc file starts cannot hold it
- * open.
+ * bash is tried interactive first: the .bashrc of Ubuntu, Debian and Arch
+ * returns at its first lines otherwise, before anything the user added. What
+ * follows may be slow or hand over to another shell (`exec fish`), so a try
+ * that leaves no snapshot is followed by a plain one. Git Bash on Windows gets
+ * only the plain one, as it always has.
  *
- * @returns the snapshot path, or undefined when there is none — the shell
- * failed, or its rc file handed over to another one (`exec fish`). The
- * provider then runs each command in a login shell.
+ * @returns the snapshot path, or undefined when there is none; the provider
+ * then runs each command in a login shell.
  */
 export const createAndSaveSnapshot = async (
   binShell: string,
 ): Promise<string | undefined> => {
   const kind = shellKindOf(binShell) ?? 'bash'
-  const isWindows = getPlatform() === 'windows'
+  const attempts = kind === 'bash' && getPlatform() !== 'windows' ? [['-i'], []] : [[]]
   try {
     // Unique per session: timestamp and random ID
     const randomId = Math.random().toString(36).substring(2, 8)
@@ -385,55 +425,29 @@ export const createAndSaveSnapshot = async (
     await mkdir(snapshotsDir, { recursive: true })
 
     const script = await getSnapshotScript(kind, snapshotPath)
-    const args = [...(kind === 'bash' && !isWindows ? ['-i'] : []), '-l', '-c', script]
-    logForDebugging(`Creating ${kind} snapshot with ${binShell} at ${snapshotPath}`)
-    const subprocess = execa(binShell, args, {
-      env: {
-        ...(process.env.CLAUDIN_DONT_INHERIT_ENV ? {} : subprocessEnv()),
-        SHELL: binShell,
-        // An interactive bash cuts this file to an rc file's HISTFILESIZE.
-        HISTFILE: '/dev/null',
-        GIT_EDITOR: 'true',
-        CLAUDECODE: '1',
-      },
-      extendEnv: false,
-      stdio: 'ignore',
-      detached: !isWindows,
-      timeout: SNAPSHOT_CREATION_TIMEOUT,
-      // An interactive shell ignores SIGTERM.
-      killSignal: 'SIGKILL',
-      reject: false,
-    })
-    const result = await subprocess
-    if (result.failed) {
-      if (result.timedOut && subprocess.pid !== undefined) signalProcessGroup(subprocess.pid, 'SIGKILL')
-      logForDebugging(`Full snapshot script:\n${script}`)
-      logError(
-        new Error(
-          `Failed to create shell snapshot: ${binShell} ${result.timedOut ? 'timed out' : `exited ${result.exitCode ?? result.signal}`}`,
-        ),
-      )
-      return undefined
-    }
-
-    try {
-      logForDebugging(`Shell snapshot created (${(await stat(snapshotPath)).size} bytes)`)
-    } catch {
-      logForDebugging(`No shell snapshot at ${snapshotPath}: the rc file ended the shell before it was written`)
-      return undefined
-    }
-
-    // Register cleanup to remove snapshot on graceful shutdown
-    registerCleanup(async () => {
-      try {
-        await getFsImplementation().unlink(snapshotPath)
-      } catch (error) {
-        logForDebugging(`Error cleaning up session snapshot: ${error}`)
+    for (const flags of attempts) {
+      const failure = await runSnapshotScript(binShell, flags, script)
+      const size = failure === null ? await stat(snapshotPath).then(s => s.size, () => null) : null
+      if (size === null) {
+        const why = failure ?? 'an rc file ended the shell before it was written'
+        logForDebugging(`No shell snapshot from ${[binShell, ...flags].join(' ')}: ${why}`)
+        continue
       }
-    })
-    return snapshotPath
+      logForDebugging(`Shell snapshot created at ${snapshotPath} (${size} bytes)`)
+      // Register cleanup to remove snapshot on graceful shutdown
+      registerCleanup(async () => {
+        try {
+          await getFsImplementation().unlink(snapshotPath)
+        } catch (error) {
+          logForDebugging(`Error cleaning up session snapshot: ${error}`)
+        }
+      })
+      return snapshotPath
+    }
+    logForDebugging(`Full snapshot script:\n${script}`)
+    logError(new Error(`Failed to create shell snapshot with ${binShell}`))
   } catch (error) {
     logError(error)
-    return undefined
   }
+  return undefined
 }

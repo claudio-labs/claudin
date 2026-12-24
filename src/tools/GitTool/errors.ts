@@ -126,7 +126,6 @@ const NO_CHANGES_ADDED_RE = /^no changes added to commit/m
 const GH_NOT_AUTHENTICATED_RE = /gh auth login|not logged (?:in )?to any GitHub hosts/
 const GH_RATE_LIMIT_RE = /API rate limit exceeded/
 const EXECUTABLE_NOT_FOUND_RE = /executable file not found/
-const GH_NAME_RE = /^gh\b/
 const GH_NO_PR_RE = /no pull requests found|Could not resolve to a PullRequest/i
 /** `gh pr checks` before GitHub registered any run for the branch. */
 const GH_NO_CHECKS_RE = /^no checks reported on the '.+' branch/m
@@ -367,7 +366,7 @@ export function isEnvironmentalFailure(command: string, exitCode: number, output
 
 /** Whether `gh` itself is absent: the shell says so, in bash's words or in zsh's. */
 function isGhMissing(output: string): boolean {
-  return GH_NAME_RE.test(commandNotFound(output) ?? '') || EXECUTABLE_NOT_FOUND_RE.test(output)
+  return commandNotFound(output) === 'gh' || EXECUTABLE_NOT_FOUND_RE.test(output)
 }
 
 /** `gh pr checks` before GitHub registered any run for the branch — `run.ts` waits on it in a watch. */

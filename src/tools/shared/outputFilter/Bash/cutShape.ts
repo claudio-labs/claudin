@@ -43,28 +43,25 @@ const ERROR_REGEX_LOOSE =
 const NAMED_EXCEPTION_REGEX =
   /^\s*(?:Uncaught |Caused by: )?(?:[\w$]+\.)*[A-Z]\w*(?:Error|Exception):/;
 
-/**
- * A line that says something failed. The shell's own messages count: a
- * `command not found` inside a loop leaves the command's exit at 0, so the cut
- * was the only thing between it and the model.
- */
-function isErrorLine(line: string): boolean {
-  return (
-    ERROR_REGEX_STRICT.test(line) ||
-    ERROR_REGEX_LOOSE.test(line) ||
-    NAMED_EXCEPTION_REGEX.test(line) ||
-    isShellMessage(line)
-  );
-}
+const MAX_ERROR_WINDOWS = 2;
 
-/** The first and last error lines, by index: two windows at most, so a log of errors cannot keep itself whole. */
+/**
+ * The lines to keep a window around, by index: two at most, so a log of errors
+ * cannot keep itself whole. The first and last error lines come first. What is
+ * left goes to an exception named by its class or to the shell's own message:
+ * a `command not found` inside a loop leaves the exit at 0, so the cut was the
+ * only thing between it and the model, but it may be noise beside a real error.
+ */
 export function findErrorIndices(lines: readonly string[]): number[] {
-  const out: number[] = [];
+  const errors: number[] = [];
+  const said: number[] = [];
   for (let i = 0; i < lines.length; i++) {
-    if (isErrorLine(lines[i] ?? "")) out.push(i);
+    const line = lines[i] ?? "";
+    if (ERROR_REGEX_STRICT.test(line) || ERROR_REGEX_LOOSE.test(line)) errors.push(i);
+    else if (NAMED_EXCEPTION_REGEX.test(line) || isShellMessage(line)) said.push(i);
   }
-  if (out.length <= 2) return out;
-  return [out[0]!, out[out.length - 1]!];
+  const ranked = [errors[0], errors.at(-1), said[0], said.at(-1)].filter(i => i !== undefined);
+  return [...new Set(ranked)].slice(0, MAX_ERROR_WINDOWS).sort((a, b) => a - b);
 }
 
 /** Which lines fall inside an error window. */

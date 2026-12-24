@@ -9,8 +9,8 @@
  *   dash  /bin/sh: 1: protoc: not found          (`1: eval: protoc:` in an eval)
  */
 
-/** bash, dash, busybox: the shell or the script, maybe a line. A script needs its line. */
-const SH_PREFIX = String.raw`(?:(?:\S*/)?(?:ba|da|z|k|a)?sh(?:: line \d+|: \d+)?|\S+\.(?:ba|z)?sh: line \d+): (?:eval: )?`
+/** bash, dash, busybox: the shell (`-bash` when it is a login one), maybe a line, or a script and its line. */
+const SH_PREFIX = String.raw`(?:-?(?:\S*/)?(?:r?ba|da|z|k|a)?sh(?:: (?:line )?\d+)?|\S+\.(?:ba|z)?sh: (?:line )?\d+): (?:eval: )?`
 /** zsh: the eval the Bash tool runs in, or the shell, then maybe the builtin, then the line. */
 const ZSH_PREFIX = String.raw`(?:\(eval\)|zsh)(?::[\w.[-]+)?:\d+: `
 /** zsh again, whose message is the same behind a function's name or none. */

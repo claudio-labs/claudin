@@ -18,6 +18,8 @@ describe('commandNotFound', () => {
 
   test('reads the forms a script, a function and an interactive shell use', () => {
     expect(commandNotFound('./run.sh: line 12: protoc: command not found')).toBe('protoc')
+    expect(commandNotFound('./gen.sh: 2: protoc: not found')).toBe('protoc')
+    expect(commandNotFound('-bash: protoc: command not found')).toBe('protoc')
     expect(commandNotFound('/bin/sh: 1: protoc: not found')).toBe('protoc')
     expect(commandNotFound('build:3: command not found: protoc')).toBe('protoc')
     expect(commandNotFound('zsh: command not found: protoc')).toBe('protoc')

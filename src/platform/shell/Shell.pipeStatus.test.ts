@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { findSuitableShell } from 'src/platform/shell/runningShell.js'
 import { exec, getShellConfig, setCwd } from 'src/platform/shell/Shell.js'
 import { pwd } from 'src/shared/fs/cwd.js'
 import type { ExecResult } from 'src/shared/proc/ShellCommand.js'
@@ -47,6 +48,7 @@ function statusFiles(): string[] {
 function useShell(path: string | undefined): void {
   if (path === undefined) delete process.env.CLAUDIN_SHELL
   else process.env.CLAUDIN_SHELL = path
+  findSuitableShell.cache.clear?.()
   getShellConfig.cache.clear?.()
 }
 

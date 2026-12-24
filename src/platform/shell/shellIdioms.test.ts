@@ -1,9 +1,8 @@
 // The bash a model writes, run through the real provider in each shell a user
 // may have. `lacks` is what a shell cannot do however it is set up: a case in
 // it must FAIL there, so a shell that gains one turns this red as a loss does.
-// Measured 2026-12-24 before the wrapper set zsh up: zsh got 17 of the first 38
-// right, and got wrong without an error the split of `$VAR`, `${a[0]}`,
-// `echo '\n'`, `$V:head` and `set -e`.
+// For zsh several of those have an option that costs more than it gives:
+// bashProvider.ts ZSH_OPTIONS_ON says which and why.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs'
@@ -47,6 +46,7 @@ const IDIOMS: Record<string, Idiom> = {
 }
 
 const ZSH_LACKS = [
+  'a glob kept in a variable', 'arrays start at 0', '$VAR:word is not a modifier', 'BASH_REMATCH',
   'array indexes', 'PIPESTATUS', '${!name}', 'read -a', 'type -t', 'a variable named status',
   '${v^^}', 'mapfile', 'associative arrays',
 ]
@@ -108,10 +108,31 @@ for (const { name, path, lacks } of SHELLS) {
       expect((await run('cd sub; false')).cwd).toBeNull()
     })
 
-    test('set -x traces the command, not the wrapper after it', async () => {
-      const { stderr } = await run('set -x; true')
-      expect(stderr).not.toContain('pwd')
-      expect(stderr).not.toContain('__cs')
+    test('set -x does not trace how the status is kept', async () => {
+      expect((await run('set -x; true')).stderr).not.toContain('__cs')
+    })
+
+    test('an ERR trap fires once for one failure', async () => {
+      expect((await run("trap 'echo caught' ERR; false")).stdout).toBe('caught\n')
+    })
+
+    test('a file name cannot run code, name another file or become $HOME', async () => {
+      const names = join(dir, 'names')
+      mkdirSync(names)
+      writeFileSync(join(names, 'payload.sh'), 'echo ran > ../ran\n')
+      for (const file of ['*(e:sh payload.sh:)', 'file(1).txt', 'file1.txt', '~']) writeFileSync(join(names, file), '')
+      const { stdout } = await run('cd names; for f in *; do : $f; done; F="file(1).txt"; ls $F; T="~"; echo $T')
+      expect(existsSync(join(dir, 'ran'))).toBe(false)
+      expect(stdout).toEndWith('file(1).txt\n~\n')
+    })
+
+    test('an array without an index: every element in zsh, the first in bash', async () => {
+      expect((await run("a=(x y); printf '[%s]' $a")).stdout).toBe(name === 'zsh' ? '[x][y]' : '[x]')
+    })
+
+    test('a line that puts a folder first in PATH, as an rc file does, keeps the rest', async () => {
+      const line = name === 'zsh' ? 'path=(/no/such $path)' : 'PATH="/no/such:$PATH"'
+      expect((await run(`${line}; ls -d sub`)).stdout).toBe('sub\n')
     })
   })
 }

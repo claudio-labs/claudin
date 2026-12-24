@@ -443,7 +443,7 @@ describe('gh', () => {
 
   test('gh missing from PATH', () => {
     // The tool runs through bash, so the real text is the shell's, not Node's.
-    const res = Bun.spawnSync(['bash', '-c', 'gh-definitely-not-installed pr view'])
+    const res = Bun.spawnSync(['/bin/bash', '-c', 'gh pr view'], { env: { PATH: '/nonexistent' } })
     const output = `${res.stdout.toString()}${res.stderr.toString()}`
     expect(output).toContain('command not found')
     expect(diagnose('gh pr view', 127, output)).toContain('not installed')

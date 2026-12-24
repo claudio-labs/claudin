@@ -60,17 +60,10 @@ describe('describeShell', () => {
     expect(describeShell(null, '/bin/ash', 'linux')).toBe('none found (commands need bash or zsh)')
   })
 
-  test('zsh says how it is set, unless a prefix runs the command in its own shell', () => {
-    const saved = process.env.CLAUDIN_SHELL_PREFIX
-    try {
-      delete process.env.CLAUDIN_SHELL_PREFIX
-      expect(describeShell('/bin/zsh', '/bin/zsh', 'darwin')).toStartWith('zsh (set to run bash syntax: ')
-      process.env.CLAUDIN_SHELL_PREFIX = '/bin/bash -c'
-      expect(describeShell('/bin/zsh', '/bin/zsh', 'darwin')).toBe('zsh')
-    } finally {
-      if (saved === undefined) delete process.env.CLAUDIN_SHELL_PREFIX
-      else process.env.CLAUDIN_SHELL_PREFIX = saved
-    }
+  test('zsh says where it is not bash', () => {
+    const text = describeShell('/bin/zsh', '/bin/zsh', 'darwin')
+    expect(text).toStartWith('zsh (an unquoted $VAR splits into words, as in bash, but arrays start at 1; ')
+    expect(text).toContain('write "${V}:x"')
   })
 })
 
@@ -80,6 +73,7 @@ describe('findSuitableShell', () => {
   function set(name: 'SHELL' | 'CLAUDIN_SHELL', value: string | undefined): void {
     if (value === undefined) delete process.env[name]
     else process.env[name] = value
+    findSuitableShell.cache.clear?.()
   }
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'running-shell-'))
@@ -101,12 +95,12 @@ describe('findSuitableShell', () => {
     expect(await findSuitableShell()).not.toStartWith(dir)
   })
 
-  test('CLAUDIN_SHELL wins over SHELL, and a change of either is seen', async () => {
+  test('CLAUDIN_SHELL wins over SHELL, and the answer holds for the session', async () => {
     set('SHELL', '/bin/sh')
     set('CLAUDIN_SHELL', join(dir, 'bash'))
     expect(await findSuitableShell()).toBe(join(dir, 'bash'))
-    set('CLAUDIN_SHELL', undefined)
-    expect(await findSuitableShell()).not.toStartWith(dir)
+    delete process.env.CLAUDIN_SHELL
+    expect(await findSuitableShell()).toBe(join(dir, 'bash'))
   })
 
   test('the ! completion asks the shell that runs, whatever SHELL says', async () => {

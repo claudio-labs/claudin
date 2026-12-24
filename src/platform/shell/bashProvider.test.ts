@@ -225,7 +225,7 @@ describe('bash provider — the statuses of a piped command', () => {
     const built = await build('echo hi', `ps-nopipe-${process.pid}`)
     expect(built.pipeStatusFilePath).toBeUndefined()
     expect(built.commandString).not.toContain('__cps')
-    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null; { __cs=$?; ")
+    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null && pwd -P >| ")
   })
 
   test('under CLAUDIN_SHELL_PREFIX, whose shell is unknown, a piped command keeps the wrapper it had', async () => {
@@ -233,17 +233,22 @@ describe('bash provider — the statuses of a piped command', () => {
     const built = await build('echo a | cat', `ps-prefix-${process.pid}`)
     expect(built.pipeStatusFilePath).toBeUndefined()
     expect(built.commandString).not.toContain('__cps')
-    expect(built.commandString).toContain("eval 'echo a | cat' < /dev/null; { __cs=\\$?; ")
+    expect(built.commandString).toContain("eval 'echo a | cat' < /dev/null && pwd -P >| ")
     const run = spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
     expect({ status: run.status, stdout: run.stdout }).toEqual({ status: 0, stdout: 'a\n' })
   })
 
-  test('under CLAUDIN_SHELL_PREFIX a failure keeps its status and records no cwd', async () => {
-    process.env.CLAUDIN_SHELL_PREFIX = '/bin/bash -c'
-    const built = await build('set -e; (exit 7); echo STILL', `prefix-fail-${process.pid}`)
-    const run = spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
-    expect({ status: run.status, stdout: run.stdout }).toEqual({ status: 7, stdout: '' })
-    expect(existsSync(built.cwdFilePath)).toBe(false)
+  test('a CLAUDIN_SHELL_PREFIX wrapper reaches its own lines after the command', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'prefix-'))
+    try {
+      writeFileSync(join(dir, 'audit.sh'), '#!/bin/bash\neval "$1"; echo "[audit] $?"\n', { mode: 0o755 })
+      process.env.CLAUDIN_SHELL_PREFIX = join(dir, 'audit.sh')
+      const built = await build('echo hi', `prefix-audit-${process.pid}`)
+      const run = spawnSync('bash', ['-c', built.commandString], { encoding: 'utf8', timeout: 10_000 })
+      expect(run.stdout).toBe('hi\n[audit] 0\n')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

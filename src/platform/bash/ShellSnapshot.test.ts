@@ -66,9 +66,15 @@ describe('ShellSnapshot', () => {
     expect((await run('/bin/bash', 'aaa x; zzz')).stdout).toBe('ext-ok\nzzz-ok\n')
   }, T)
 
-  test('bash: an rc file that hands the terminal to another shell leaves a shell that works', async () => {
-    writeFileSync(join(home, '.bashrc'), 'case $- in *i*) exec true;; esac\n')
+  test('bash: an rc file that hands a terminal to another shell still gives what comes before', async () => {
+    writeFileSync(join(home, '.bashrc'), `${USER_LINES}case $- in *i*) exec true;; esac\n`)
+    expect((await run('/bin/bash', 'myalias')).stdout).toBe('alias-ok\n')
+  }, T)
+
+  test('bash: no snapshot at all leaves a shell that works', async () => {
+    writeFileSync(join(home, '.bashrc'), 'exec true\n')
     expect(await createAndSaveSnapshot('/bin/bash')).toBeUndefined()
+    rmSync(join(home, '.bashrc'))
     expect(await run('/bin/bash', 'echo ok')).toEqual({ stdout: 'ok\n', code: 0 })
   }, T)
 
@@ -80,12 +86,12 @@ describe('ShellSnapshot', () => {
   }, T)
 
   describe.skipIf(ZSH === null)('zsh', () => {
-    test('a function keeps zsh semantics while the command gets bash ones', async () => {
+    test('a function keeps the options it was written under, and the command gets its own', async () => {
       writeFileSync(
         join(home, '.zshrc'),
-        'first() { local -a a; a=(one two); local s="x y"; local -a w; w=($s); echo "$a[1] ${#w}"; }\nouter() { first | cat; }\n',
+        'setopt null_glob\nfirst() { local s="x y"; local -a w n; w=($s); n=(/no/*.such); echo "${#w} ${#n}"; }\nouter() { first | cat; }\n',
       )
-      expect((await run(ZSH!, 'outer; a=(one two); echo "${a[0]}"')).stdout).toBe('one 1\none\n')
+      expect((await run(ZSH!, 'outer; s="x y"; printf "[%s]" $s /no/*.such')).stdout).toBe('1 0\n[x][y][/no/*.such]')
     }, T)
 
     test('ZDOTDIR is where .zshrc is read from, exported or set in .zshenv alone', async () => {
@@ -111,15 +117,21 @@ describe('ShellSnapshot', () => {
       }, T)
 
       test('rm, cp and mv aliases that ask first; one that is another command stays', async () => {
+        const prefixed = name === 'zsh' ? 'nocorrect rm -i' : 'command rm -i'
         writeFileSync(
           join(home, rc),
-          `alias rm='rm -i'\nalias cp='/bin/cp -iv'\nalias mv='mv --interactive'\nalias ln='echo my-ln -i'\nalias ll='ls -i'\n`,
+          `alias rm='${prefixed}'\nalias cp='/bin/cp -iv'\nalias mv='mv --interactive'\nalias ln='echo my-ln -i'\nalias ll='ls -i'\n`,
         )
         const { stdout } = await run(path!, 'touch f; rm f; [ -e f ] && echo KEPT; alias; ln')
         expect(stdout).not.toContain('KEPT')
         expect(stdout).not.toMatch(/\b(?:rm|cp|mv)=/)
         expect(stdout).toContain("ll='ls -i'")
         expect(stdout).toEndWith('my-ln -i\n')
+      }, T)
+
+      test('an alias over two lines costs none of the ones after it', async () => {
+        writeFileSync(join(home, rc), `alias rm='rm -i\n'\nalias zed='echo zed-ok'\n`)
+        expect((await run(path!, 'zed')).stdout).toBe('zed-ok\n')
       }, T)
     })
 
@@ -151,6 +163,14 @@ describe('ShellSnapshot', () => {
         expect((await run(path!, "timeout 0.3 sh -c 'sleep 8; echo late' | cat")).stdout).toBe('')
         expect(Date.now() - start).toBeLessThan(6_000)
       }, T)
+
+      test('kill $! on one in the background stops its command', async () => {
+        const { stdout } = await run(
+          path!,
+          "timeout 20 sh -c 'echo $$ > pid; exec sleep 9' & P=$!; sleep 0.5; kill $P; sleep 0.5; kill -0 $(cat pid) 2>/dev/null && echo ALIVE || echo stopped",
+        )
+        expect(stdout).toBe('stopped\n')
+      }, T)
     })
   }
 })
@@ -158,10 +178,11 @@ describe('ShellSnapshot', () => {
 describe('createArgv0ShellFunction', () => {
   // macOS bash 3.2 has no BASHPID: `[[ $BASHPID != $$ ]]` was then true in the
   // shell itself, and `exec` replaced it with rg in the middle of the command.
-  test('the command goes on after it, with BASHPID or without', () => {
+  // With BASHPID the same exec ended a subshell: `(rg x; echo after)`.
+  test('the command goes on after it, in the shell and in a subshell', () => {
     const fn = createArgv0ShellFunction('rg', 'rg', '/bin/echo')
-    for (const before of ['', 'unset BASHPID; ']) {
-      const run = spawnSync('/bin/bash', ['-c', `${before}${fn}\nrg found; echo after`], { encoding: 'utf8' })
+    for (const command of ['rg found; echo after', '(rg found; echo after)']) {
+      const run = spawnSync('/bin/bash', ['-c', `${fn}\n${command}`], { encoding: 'utf8' })
       expect(run.stdout).toBe('found\nafter\n')
     }
   })

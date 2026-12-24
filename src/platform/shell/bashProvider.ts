@@ -20,7 +20,7 @@ import { getPlatform } from 'src/shared/proc/platform.js'
 import { getSessionEnvironmentScript } from 'src/sessions/sessionEnvironment.js'
 import { getSessionEnvVars } from 'src/sessions/sessionEnvVars.js'
 import { windowsPathToPosixPath } from 'src/shared/fs/windowsPaths.js'
-import { shellKindOf } from 'src/platform/shell/runningShell.js'
+import { type ShellKind, shellKindOf } from 'src/platform/shell/runningShell.js'
 import type { ShellProvider } from 'src/platform/shell/shellProvider.js'
 
 /**
@@ -45,24 +45,24 @@ import type { ShellProvider } from 'src/platform/shell/shellProvider.js'
  *   rejects it before that.
  */
 const ZSH_OPTIONS_OFF = ['EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS']
-const ZSH_SETOPT_OFF = `setopt ${ZSH_OPTIONS_OFF.map(option => `NO_${option}`).join(' ')}`
 
 /**
  * The zsh options turned on, for bash's meaning of what zsh runs without an
- * error and gets wrong. `emulate ksh` is not the short way to them: under it
- * `${!v}` answers `v` and `[[ x =~ (y) ]]` does not parse. What no option
- * gives (mapfile, `${!v}`, `${v^^}`) is in shellIdioms.test.ts, and the
- * prompt's `Shell:` line says so (runningShell.ts).
+ * error and gets wrong: an unquoted `$VAR` splits into words, and `echo`
+ * prints `\n` as two characters. The user's own functions do not run under
+ * them (ShellSnapshot.ts).
  *
- * - SH_WORD_SPLIT, GLOB_SUBST: an unquoted `$VAR` splits into words, and a
- *   glob in it expands.
- * - KSH_ARRAYS: `${a[0]}` is the first element, and `$V:head` is `$V` and
- *   text, not a modifier.
- * - BSD_ECHO: `echo` prints `\n` as two characters.
- * - BASH_REMATCH: `=~` fills the array of that name.
+ * Tried and left out, 2026-12-24:
+ * - GLOB_SUBST runs code: over a file named `*(e:make:)`, `for f in *; do wc
+ *   -c $f; done` runs `make`, and a value of `~` becomes $HOME.
+ * - KSH_ARRAYS makes `$files` its first element, so a check over a list looks
+ *   at one file and passes (21 unquoted lists against 3 `${a[0]}` in a month
+ *   of calls), and `source ~/.zshrc` loses PATH at `path=(dir $path)`.
+ * - BASH_REMATCH without it counts from 1, which is wrong without an error.
+ * - `emulate ksh` brings all of these, and `${!v}` answers `v`.
  */
-const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'GLOB_SUBST', 'KSH_ARRAYS', 'BSD_ECHO', 'BASH_REMATCH']
-const ZSH_SETOPT_AS_BASH = `${ZSH_SETOPT_OFF} ${ZSH_OPTIONS_ON.join(' ')}`
+const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']
+const ZSH_SETOPT = `setopt ${[...ZSH_OPTIONS_OFF.map(option => `NO_${option}`), ...ZSH_OPTIONS_ON].join(' ')}`
 
 /**
  * Returns a shell command that makes the shell parse the command as bash
@@ -72,76 +72,60 @@ const ZSH_SETOPT_AS_BASH = `${ZSH_SETOPT_OFF} ${ZSH_OPTIONS_ON.join(' ')}`
  * from shellPath (e.g., shellPath is zsh but the wrapper runs bash). In this
  * case, we include commands for BOTH shells. We redirect both stdout and stderr
  * to /dev/null because zsh's command_not_found_handler writes to STDOUT.
- * ZSH_OPTIONS_ON stays out of that form: the snapshot is sourced plainly
- * there, and its functions would run under them (sourceSnapshotCommand).
  *
  * When no shell prefix is set, we use the appropriate command for the detected shell.
  */
-function getShellCompatCommand(shellPath: string): string | null {
+function getShellCompatCommand(kind: ShellKind): string {
   // When CLAUDIN_SHELL_PREFIX is set, the wrapper may use a different shell
   // than shellPath, so we include both bash and zsh commands
   if (process.env.CLAUDIN_SHELL_PREFIX) {
     // Redirect both stdout and stderr because zsh's command_not_found_handler
     // writes to stdout instead of stderr
-    return `{ shopt -u extglob || ${ZSH_SETOPT_OFF}; } >/dev/null 2>&1 || true`
+    return `{ shopt -u extglob || ${ZSH_SETOPT}; } >/dev/null 2>&1 || true`
   }
-
-  // No shell prefix - use shell-specific command
-  const kind = shellKindOf(shellPath)
-  if (kind === 'bash') {
-    return 'shopt -u extglob 2>/dev/null || true'
-  } else if (kind === 'zsh') {
-    return `${ZSH_SETOPT_AS_BASH} 2>/dev/null || true`
-  }
-  // Unknown shell - do nothing, we don't know the right command
-  return null
+  return kind === 'zsh'
+    ? `${ZSH_SETOPT} 2>/dev/null || true`
+    : 'shopt -u extglob 2>/dev/null || true'
 }
 
 /**
- * Returns a shell command that turns job control off. A snapshot taken from an
- * interactive shell replays `set -o monitor` (ShellSnapshot.ts copies every
- * option that is on), and with job control on every `&` and every pipeline
+ * Returns a shell command that turns job control off, for a startup file or a
+ * snapshot that turned it on: with job control every `&` and every pipeline
  * gets a process group of its own. The shell is spawned detached and leads its
  * group; only with job control off does that group hold everything the
  * command starts, so stopping the command (ShellCommand's group signal) and
  * finding what it left running (processGroup.ts) reach all of it. A plain
  * `bash -c` runs without job control anyway; this restores that.
  */
-function getDisableJobControlCommand(shellPath: string): string | null {
+function getDisableJobControlCommand(kind: ShellKind): string {
   if (process.env.CLAUDIN_SHELL_PREFIX) {
     return '{ set +m || unsetopt MONITOR; } >/dev/null 2>&1 || true'
   }
-  const kind = shellKindOf(shellPath)
-  if (kind === 'bash') {
-    return 'set +m 2>/dev/null || true'
-  } else if (kind === 'zsh') {
-    return 'unsetopt MONITOR 2>/dev/null || true'
-  }
-  return null
+  return kind === 'zsh' ? 'unsetopt MONITOR 2>/dev/null || true' : 'set +m 2>/dev/null || true'
 }
 
 /**
- * Returns the command that loads the user's snapshot. In zsh it goes through
- * `emulate zsh -c`, which gives every function defined inside it zsh's own
- * options whenever it runs: a function from ~/.zshrc counts arrays from 1 and
- * would break under ZSH_OPTIONS_ON.
+ * Returns the command itself, then the record of the cwd it succeeded in, with
+ * `pwd -P` for the physical path `process.cwd()` gives.
  *
- * The `|| true` guards the race between the access() check in
- * buildExecCommand and the spawned shell's `source`.
+ * zsh turns `set -e` and an ERR trap off inside an `&&` list, so a script ran
+ * on past its failure and exited 0; there the eval stands alone and its status
+ * is kept by hand, in a group whose `2>/dev/null` hides it from a `set -x`.
+ * Not under CLAUDIN_SHELL_PREFIX, whose wrapper may have lines of its own
+ * after the command that an `exit` would skip.
  */
-function sourceSnapshotCommand(shellPath: string, snapshotPath: string): string {
-  const source = `source ${quote([snapshotPath])}`
-  const load =
-    shellKindOf(shellPath) === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX
-      ? `emulate zsh -c ${quote([source])}`
-      : source
-  return `${load} 2>/dev/null || true`
+function runAndRecordCwd(kind: ShellKind, quotedCommand: string, shellCwdFilePath: string): string {
+  const recordCwd = `pwd -P >| ${quote([shellCwdFilePath])}`
+  return kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX
+    ? `eval ${quotedCommand}; { __cs=$?; [ $__cs -eq 0 ] && ${recordCwd} || :; } 2>/dev/null; exit $__cs`
+    : `eval ${quotedCommand} && ${recordCwd}`
 }
 
 export async function createBashShellProvider(
   shellPath: string,
   options?: { skipSnapshot?: boolean },
 ): Promise<ShellProvider> {
+  const kind = shellKindOf(shellPath) ?? 'bash'
   let currentSandboxTmpDir: string | undefined
   const snapshotPromise: Promise<string | undefined> = options?.skipSnapshot
     ? Promise.resolve(undefined)
@@ -243,16 +227,19 @@ export async function createBashShellProvider(
         quotedCommand = rearrangePipeCommand(evalText)
       }
 
-      // Each part carries its own end: `; `, or a newline after the session
-      // environment, whose last line may be a comment.
+      // Each part carries its own end. The session environment's is a newline:
+      // its last line may be a comment, and with `&&` one that failed kept the
+      // command from running.
       const commandParts: string[] = []
 
+      // Source the snapshot file. The `|| true` guards the race between the
+      // access() check above and the spawned shell's `source`.
       if (snapshotFilePath) {
         const finalPath =
           getPlatform() === 'windows'
             ? windowsPathToPosixPath(snapshotFilePath)
             : snapshotFilePath
-        commandParts.push(`${sourceSnapshotCommand(shellPath, finalPath)}; `)
+        commandParts.push(`source ${quote([finalPath])} 2>/dev/null || true; `)
       }
 
       // Source session environment variables captured from session start hooks
@@ -263,31 +250,13 @@ export async function createBashShellProvider(
 
       // Bash parsing rules, after sourcing the user's config so they override
       // the options it sets
-      const shellCompatCmd = getShellCompatCommand(shellPath)
-      if (shellCompatCmd) {
-        commandParts.push(`${shellCompatCmd}; `)
-      }
-
-      const disableJobControlCmd = getDisableJobControlCommand(shellPath)
-      if (disableJobControlCmd) {
-        commandParts.push(`${disableJobControlCmd}; `)
-      }
+      commandParts.push(`${getShellCompatCommand(kind)}; `)
+      commandParts.push(`${getDisableJobControlCommand(kind)}; `)
 
       // When sourcing a file with aliases, they won't be expanded in the same command line
       // because the shell parses the entire line before execution. Using eval after
       // sourcing causes a second parsing pass where aliases are now available for expansion.
-      //
-      // The eval is a command of its own, never part of an `&&` list: zsh
-      // turns `set -e` and an ERR trap off inside one, so a script ran on past
-      // its failure and exited 0.
-      commandParts.push(`eval ${quotedCommand}; `)
-      // The cwd is recorded only after a success, with `pwd -P` for the
-      // physical path `process.cwd()` gives. The group's `2>/dev/null` keeps
-      // the command's `set -x` out of it, and a write that fails (a full tmp)
-      // leaves the command's own status.
-      commandParts.push(
-        `{ __cs=$?; [ $__cs -eq 0 ] && pwd -P >| ${quote([shellCwdFilePath])} || :; } 2>/dev/null; exit $__cs`,
-      )
+      commandParts.push(runAndRecordCwd(kind, quotedCommand, shellCwdFilePath))
       let commandString = commandParts.join('')
 
       // Apply CLAUDIN_SHELL_PREFIX if set

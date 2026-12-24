@@ -25,12 +25,6 @@
       "replace": "loginKind ?? 'zsh'"
     },
     {
-      "name": "a change of CLAUDIN_SHELL is not seen",
-      "source": "src/platform/shell/runningShell.ts",
-      "find": "`${process.env.CLAUDIN_SHELL ?? ''}\\n${process.env.SHELL ?? ''}`",
-      "replace": "''"
-    },
-    {
       "name": "the prompt does not name the login shell",
       "source": "src/platform/shell/runningShell.ts",
       "find": "if (loginShell && shellKindOf(loginShell) === null)",
@@ -43,70 +37,10 @@
       "replace": "false"
     },
     {
-      "name": "the prompt promises zsh options under a prefix",
-      "source": "src/platform/shell/runningShell.ts",
-      "find": "kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX",
-      "replace": "kind === 'zsh'"
-    },
-    {
       "name": "the ! completion reads the login shell",
       "source": "src/platform/bash/shellCompletion.ts",
       "find": "shellKindOf(await findSuitableShell())",
       "replace": "shellKindOf(process.env.SHELL)"
-    },
-    {
-      "name": "zsh without SH_WORD_SPLIT",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "'SH_WORD_SPLIT', ",
-      "replace": ""
-    },
-    {
-      "name": "zsh without GLOB_SUBST",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "'GLOB_SUBST', ",
-      "replace": ""
-    },
-    {
-      "name": "zsh without KSH_ARRAYS",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "'KSH_ARRAYS', ",
-      "replace": ""
-    },
-    {
-      "name": "zsh without BSD_ECHO",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "'BSD_ECHO', ",
-      "replace": ""
-    },
-    {
-      "name": "zsh without BASH_REMATCH",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": ", 'BASH_REMATCH'",
-      "replace": ""
-    },
-    {
-      "name": "the eval is back in an && list",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "`eval ${quotedCommand}; `",
-      "replace": "`eval ${quotedCommand} && true; `"
-    },
-    {
-      "name": "the command's status is lost",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "exit $__cs`",
-      "replace": "exit 0`"
-    },
-    {
-      "name": "the cwd is recorded after a failure",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "[ $__cs -eq 0 ] && pwd",
-      "replace": "pwd"
-    },
-    {
-      "name": "set -x traces the wrapper",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "|| :; } 2>/dev/null; exit",
-      "replace": "|| :; }; exit"
     },
     {
       "name": "a comment ends the session env script and the command",
@@ -115,21 +49,9 @@
       "replace": "`${sessionEnvScript}; `"
     },
     {
-      "name": "the user's zsh functions run under bash options",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "`emulate zsh -c ${quote([source])}`",
-      "replace": "source"
-    },
-    {
-      "name": "bash takes its snapshot non-interactive",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "...(kind === 'bash' && !isWindows ? ['-i'] : []), ",
-      "replace": ""
-    },
-    {
       "name": "the snapshot shell may cut the history file",
       "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "        HISTFILE: '/dev/null',\n",
+      "find": "      HISTFILE: '/dev/null',\n",
       "replace": ""
     },
     {
@@ -145,52 +67,10 @@
       "replace": "aliases\""
     },
     {
-      "name": "rm -i comes over",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "(-[A-Za-z]*[iI][A-Za-z]*|--interactive)",
-      "replace": "(-NEVER)"
-    },
-    {
-      "name": "an alias to another command is dropped with rm -i",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "='([^ ]*/)?g?(rm|cp|mv|ln) (.* )?",
-      "replace": "='(.* )?"
-    },
-    {
       "name": "no timeout stand-in",
       "source": "src/platform/bash/ShellSnapshot.ts",
       "find": "if ! command -v timeout",
       "replace": "if false && ! command -v timeout"
-    },
-    {
-      "name": "a timed-out command leaves its children",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "kill TERM => -$pid",
-      "replace": "kill TERM => $pid"
-    },
-    {
-      "name": "bash 3.2: exec replaces the shell",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "[[ -n $BASHPID && $BASHPID != $$ ]]",
-      "replace": "[[ $BASHPID != $$ ]]"
-    },
-    {
-      "name": "the cut drops what the shell says",
-      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
-      "find": "NAMED_EXCEPTION_REGEX.test(line) ||\n    isShellMessage(line)",
-      "replace": "NAMED_EXCEPTION_REGEX.test(line)"
-    },
-    {
-      "name": "the cut drops a named exception",
-      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
-      "find": "    NAMED_EXCEPTION_REGEX.test(line) ||\n",
-      "replace": ""
-    },
-    {
-      "name": "any word ending in sh is a shell",
-      "source": "src/platform/shell/shellMessages.ts",
-      "find": "(?:ba|da|z|k|a)?sh(?:: line",
-      "replace": "\\S*sh(?:: line"
     },
     {
       "name": "du's 0B is not a path line",
@@ -203,6 +83,156 @@
       "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
       "find": "[\\d.,]*[BKMGTP]?",
       "replace": "[\\d.,]*[KMGTP]?"
+    },
+    {
+      "name": "zsh without SH_WORD_SPLIT",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO']"
+    },
+    {
+      "name": "zsh without BSD_ECHO",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT']"
+    },
+    {
+      "name": "zsh with GLOB_SUBST: a file name runs code",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO', 'GLOB_SUBST']"
+    },
+    {
+      "name": "zsh with KSH_ARRAYS: a list is its first element",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO', 'KSH_ARRAYS']"
+    },
+    {
+      "name": "zsh's eval is back in an && list",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX",
+      "replace": "false"
+    },
+    {
+      "name": "a prefix wrapper is cut short by the exit",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX",
+      "replace": "true"
+    },
+    {
+      "name": "the command's status is lost",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "exit $__cs`",
+      "replace": "exit 0`"
+    },
+    {
+      "name": "the cwd is recorded after a failure",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "[ $__cs -eq 0 ] && ${recordCwd}",
+      "replace": "${recordCwd}"
+    },
+    {
+      "name": "set -x traces how the status is kept",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "|| :; } 2>/dev/null; exit",
+      "replace": "|| :; }; exit"
+    },
+    {
+      "name": "bash takes its snapshot non-interactive",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "? [['-i'], []] : [[]]",
+      "replace": "? [[]] : [[]]"
+    },
+    {
+      "name": "bash does not try again without -i",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "? [['-i'], []] : [[]]",
+      "replace": "? [['-i']] : [[]]"
+    },
+    {
+      "name": "the user's zsh functions run under the command's options",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "emulate zsh $OPTIONS-c \\${(qq)FUNCTIONS}",
+      "replace": "eval \\${(qq)FUNCTIONS}"
+    },
+    {
+      "name": "the user's zsh functions lose the user's options",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "emulate zsh $OPTIONS-c",
+      "replace": "emulate zsh -c"
+    },
+    {
+      "name": "bash replays noclobber",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "/^(noclobber|nounset|",
+      "replace": "/^("
+    },
+    {
+      "name": "rm -i comes over",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "(-[A-Za-z]*[iI][A-Za-z]*|--interactive)",
+      "replace": "(-NEVER)"
+    },
+    {
+      "name": "an alias to another command is dropped with rm -i",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "(nocorrect |command )?([^ ]*/)?g?(rm|cp|mv|ln) (.* )?",
+      "replace": "(.* )?"
+    },
+    {
+      "name": "nocorrect rm -i comes over",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "(nocorrect |command )?",
+      "replace": ""
+    },
+    {
+      "name": "a two-line alias loses its closing quote",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "( .*)?'$|",
+      "replace": "|"
+    },
+    {
+      "name": "a timed-out command leaves its children",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "$late = 1; kill TERM => -$pid",
+      "replace": "$late = 1; kill TERM => $pid"
+    },
+    {
+      "name": "kill $! leaves the command running",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": " || getppid != $shell",
+      "replace": ""
+    },
+    {
+      "name": "exec ends the subshell after rg",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "`    (exec -a ${argv0} ${quotedPath} ${argSuffix})`",
+      "replace": "`    exec -a ${argv0} ${quotedPath} ${argSuffix}`"
+    },
+    {
+      "name": "the cut drops what the shell says",
+      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
+      "find": "NAMED_EXCEPTION_REGEX.test(line) || isShellMessage(line)",
+      "replace": "NAMED_EXCEPTION_REGEX.test(line)"
+    },
+    {
+      "name": "the cut drops a named exception",
+      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
+      "find": "NAMED_EXCEPTION_REGEX.test(line) || isShellMessage(line)",
+      "replace": "isShellMessage(line)"
+    },
+    {
+      "name": "a shell message takes an error's window",
+      "source": "src/tools/shared/outputFilter/Bash/cutShape.ts",
+      "find": "[errors[0], errors.at(-1), said[0], said.at(-1)]",
+      "replace": "[said[0], said.at(-1), errors[0], errors.at(-1)]"
+    },
+    {
+      "name": "any word ending in sh is a shell",
+      "source": "src/platform/shell/shellMessages.ts",
+      "find": "(?:r?ba|da|z|k|a)?sh(?:: (?:line",
+      "replace": "\\S*sh(?:: (?:line"
     },
     {
       "name": "a missing gh is not environmental",
