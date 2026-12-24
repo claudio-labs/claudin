@@ -839,6 +839,20 @@ export async function getLogsWithoutIndex(
 }
 
 const WORKTREE_STATE_MARK = '"type":"worktree-state"'
+const TAG_ENTRY_START = '{"type":"tag",'
+
+/**
+ * The tag of the last tag entry in a transcript's tail, undefined when there
+ * is none or the last one clears it. Only a line that starts as an entry
+ * counts: a tool input with a `tag` field sits inside a message's line.
+ */
+export function extractLastTag(tail: string): string | undefined {
+  const mark = tail.lastIndexOf(`\n${TAG_ENTRY_START}`)
+  const start = mark >= 0 ? mark + 1 : tail.startsWith(TAG_ENTRY_START) ? 0 : -1
+  if (start < 0) return undefined
+  const end = tail.indexOf('\n', start)
+  return extractJsonStringField(tail.slice(start, end < 0 ? undefined : end), 'tag') || undefined
+}
 
 /**
  * The last worktree-state entry in a transcript's tail: the worktree, null
@@ -906,7 +920,7 @@ async function readLiteMetadata(
     extractLastJsonStringField(head, 'customTitle') ??
     extractLastJsonStringField(tail, 'aiTitle') ??
     extractLastJsonStringField(head, 'aiTitle')
-  const tag = extractLastJsonStringField(tail, 'tag')
+  const tag = extractLastTag(tail)
   const gitBranch =
     extractLastJsonStringField(tail, 'gitBranch') ??
     extractJsonStringField(head, 'gitBranch')
