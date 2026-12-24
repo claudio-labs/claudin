@@ -3,14 +3,13 @@ import React from 'react'
 import { type LiveSession, listLiveSessions } from 'src/sessions/concurrentSessions.js'
 import { errorMessage } from 'src/shared/errors.js'
 import { logError } from 'src/shared/log.js'
-import { truncateToWidth } from 'src/shared/text/truncate.js'
+import { padToWidth } from 'src/shared/text/truncate.js'
 import { useIsInsideModal, useModalOrTerminalSize } from 'src/terminal/contexts/modalContext.js'
 import { useRegisterOverlay } from 'src/terminal/contexts/overlayContext.js'
 import { Pane } from 'src/terminal/design-system/Pane.js'
 import { useExitOnCtrlCDWithKeybindings } from 'src/terminal/hooks/useExitOnCtrlCDWithKeybindings.js'
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js'
 import { Box, Text, useInput } from 'src/terminal/ink.js'
-import { stringWidth } from 'src/terminal/ink/stringWidth.js'
 import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import TextInput from 'src/terminal/text-input/TextInput.js'
 import { BRANCH_ICON, WORKTREE_ICON } from 'src/vcs/git/format-branch.js'
@@ -45,11 +44,6 @@ export type WorktreesScreenProps = {
   maxHeight?: number
   loadLiveSessions?: () => Promise<LiveSession[]>
   readChanges?: (path: string) => Promise<WorktreeChanges | null>
-}
-
-function pad(text: string, width: number): string {
-  const cut = truncateToWidth(text, width)
-  return cut + ' '.repeat(Math.max(0, width - stringWidth(cut)))
 }
 
 /**
@@ -237,7 +231,7 @@ export function WorktreesScreen({
         </Text>
         <Text dimColor bold>
           {' '.repeat(LEAD_WIDTH) +
-            [pad('Worktree', nameWidth), pad('Branch', branchWidth), pad('Changes', STATE_WIDTH), pad('Remote', SYNC_WIDTH)].join(GAP)}
+            [padToWidth('Worktree', nameWidth), padToWidth('Branch', branchWidth), padToWidth('Changes', STATE_WIDTH), padToWidth('Remote', SYNC_WIDTH)].join(GAP)}
         </Text>
         <Box flexDirection="column" minHeight={Math.min(visible, Math.max(3, rows.length))}>
           {rows.slice(start, start + visible).map((row, i) => (
@@ -288,16 +282,16 @@ function WorktreeLine({
       <Text color="suggestion">{focused ? `${figures.pointer} ` : '  '}</Text>
       <Text color={dot}>● </Text>
       <Text color={focused ? 'suggestion' : undefined} bold={focused}>
-        {pad(`${icon}${row.name}`, nameWidth)}
+        {padToWidth(`${icon}${row.name}`, nameWidth)}
       </Text>
       {GAP}
-      <Text color="suggestion">{pad(branch, branchWidth)}</Text>
+      <Text color="suggestion">{padToWidth(branch, branchWidth)}</Text>
       {GAP}
       <Text color={row.state === 'gone' ? 'error' : undefined} dimColor={row.state === 'clean'}>
-        {pad(row.state, STATE_WIDTH)}
+        {padToWidth(row.state, STATE_WIDTH)}
       </Text>
       {GAP}
-      {pad(row.sync, SYNC_WIDTH)}
+      {padToWidth(row.sync, SYNC_WIDTH)}
       <Text dimColor>
         {GAP}
         {held}

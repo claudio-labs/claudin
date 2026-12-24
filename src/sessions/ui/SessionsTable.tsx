@@ -4,7 +4,7 @@ import { Box, Text } from 'src/terminal/ink.js'
 import { stringWidth } from 'src/terminal/ink/stringWidth.js'
 import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import { useBlink } from 'src/terminal/hooks/useBlink.js'
-import { truncateToWidth } from 'src/shared/text/truncate.js'
+import { padToWidth, truncateToWidth } from 'src/shared/text/truncate.js'
 import type { Theme } from 'src/terminal/theme/theme.js'
 import { isNamedAfterBranch } from 'src/vcs/git/cwdLocation.js'
 import { BRANCH_ICON, WORKTREE_ICON } from 'src/vcs/git/format-branch.js'
@@ -74,11 +74,6 @@ export function sessionColumns(width: number): SessionColumns {
     // The remainder too, so the last column ends on the edge.
     when: MIN_WHEN_WIDTH + spare - share * 3,
   }
-}
-
-function padEnd(text: string, width: number): string {
-  const cut = truncateToWidth(text, width)
-  return cut + ' '.repeat(Math.max(0, width - stringWidth(cut)))
 }
 
 function padStart(text: string, width: number): string {
@@ -212,11 +207,11 @@ export function SessionsTable({
   const columns = sessionColumns(width)
   const header =
     ' '.repeat(LEAD_WIDTH) +
-    padEnd('Description', columns.title) +
+    padToWidth('Description', columns.title) +
     GAP +
     padStart('Agents', columns.agents) +
     GAP +
-    padEnd('Branch/worktree', columns.place) +
+    padToWidth('Branch/worktree', columns.place) +
     GAP +
     padStart('Tokens', columns.tokens) +
     GAP +

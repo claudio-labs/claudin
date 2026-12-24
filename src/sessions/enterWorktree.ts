@@ -18,6 +18,7 @@ import {
   getCurrentWorktreeSession,
   type WorktreeSession,
 } from 'src/vcs/git/worktree.js'
+import type { Worktree } from 'src/vcs/git/worktree/listWorktrees.js'
 
 function sessionHome(): string {
   return getCurrentWorktreeSession()?.originalCwd ?? getOriginalCwd()
@@ -50,6 +51,22 @@ export async function enterExistingWorktree(path: string, cwd?: string): Promise
   const session = await attachExistingWorktree(resolve(getCwd(), path), getSessionId(), sessionHome())
   enterWorktreeRoot(session, cwd)
   return session
+}
+
+/**
+ * Move the session to a checkout `git worktree list` named: into a linked one,
+ * or back to the main one. Returns what to tell the user.
+ */
+export async function goToCheckout(checkout: Worktree): Promise<string> {
+  if (!checkout.main) {
+    const { worktreeName, worktreeBranch } = await enterExistingWorktree(checkout.path)
+    return `This session now works in the worktree ${worktreeName}${worktreeBranch ? ` (branch ${worktreeBranch})` : ''}`
+  }
+  if (!getCurrentWorktreeSession()) {
+    throw new Error('This session was started in a worktree. /cd moves it to the main checkout.')
+  }
+  leaveWorktree()
+  return `This session is back in ${getOriginalCwd()}`
 }
 
 /** Move the session out of its worktree, which stays on disk. */
