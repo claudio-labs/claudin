@@ -187,12 +187,18 @@ export function recordCacheBreak(label: string): void {
   state.currentTurnCacheBreaks = [...state.currentTurnCacheBreaks, label]
 }
 
-/** Clear turn-level counters at the start of a new user turn. */
-export function resetCurrentTurn(): void {
+/**
+ * Clear turn-level counters at the start of a new user turn. `keepCauses`
+ * leaves the rewrites and breaks for the next `[Cache: …]` line: a cancelled
+ * turn prints none, and they are recorded nowhere else.
+ */
+export function resetCurrentTurn({ keepCauses = false }: { keepCauses?: boolean } = {}): void {
   state.currentTurn = EMPTY_METRICS
   state.currentTurnServerClears = EMPTY_SERVER_CLEARS
-  state.currentTurnPrefixRewrites = []
-  state.currentTurnCacheBreaks = []
+  if (!keepCauses) {
+    state.currentTurnPrefixRewrites = []
+    state.currentTurnCacheBreaks = []
+  }
   state.turnSerial++
 }
 

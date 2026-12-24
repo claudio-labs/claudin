@@ -4,8 +4,10 @@ import {
   getCacheStatsHistory,
   getCurrentTurnCacheBreaks,
   getCurrentTurnCacheMetrics,
+  getCurrentTurnPrefixRewrites,
   getSessionCacheMetrics,
   recordCacheBreak,
+  recordPrefixRewrite,
   recordRequest,
   resetCurrentTurn,
   resetSessionCacheStats,
@@ -29,6 +31,24 @@ beforeEach(() => {
 })
 
 describe('cacheStatsTracker — aggregation', () => {
+  // A turn cancelled with Esc prints no `[Cache:]` line. On 2026-12-24 the
+  // largest rewrite of the week (606k) was in one, and nothing recorded why.
+  test('a reset that keeps the causes clears the counters and leaves the labels for the next line', () => {
+    recordRequest(makeMetrics({ read: 10, created: 600, total: 610 }))
+    recordPrefixRewrite('idle-gap clip (3 tool results after 90min)')
+    recordCacheBreak('account changed — read 507k→0, rewrote 490k')
+
+    resetCurrentTurn({ keepCauses: true })
+    expect(getCurrentTurnCacheMetrics().total).toBe(0)
+    expect(getCurrentTurnPrefixRewrites()).toEqual(['idle-gap clip (3 tool results after 90min)'])
+    expect(getCurrentTurnCacheBreaks()).toEqual(['account changed — read 507k→0, rewrote 490k'])
+
+    // Printed on that line, they are done.
+    resetCurrentTurn()
+    expect(getCurrentTurnPrefixRewrites()).toEqual([])
+    expect(getCurrentTurnCacheBreaks()).toEqual([])
+  })
+
   test('currentTurn and session both start empty and unsupported', () => {
     expect(getCurrentTurnCacheMetrics().supported).toBe(false)
     expect(getSessionCacheMetrics().supported).toBe(false)

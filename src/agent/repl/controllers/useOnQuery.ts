@@ -505,8 +505,8 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       // so a turn that never reaches end-of-turn (crash, unhandled
       // rejection, process exit) still starts clean on the next one.
       // Idempotent with respect to the end-of-turn reset — double-reset
-      // is a no-op.
-      resetCurrentTurn();
+      // is a no-op. The causes a cancelled turn left unprinted stay.
+      resetCurrentTurn({ keepCauses: true });
       setMessages(oldMessages => [...oldMessages, ...newMessages]);
       responseLengthRef.current = 0;
       if (feature('TOKEN_BUDGET')) {
@@ -636,7 +636,7 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
         // !aborted, the in-flight turn's metrics would leak into the
         // next turn's aggregate. Proactive turns also need the reset so
         // their metrics don't pile onto the following user turn.
-        resetCurrentTurn();
+        resetCurrentTurn({ keepCauses: abortController.signal.aborted });
         // Clear the controller so CancelRequestHandler's canCancelRunningTask
         // reads false at the idle prompt. Without this, the stale non-aborted
         // controller makes ctrl+c fire onCancel() (aborting nothing) instead of

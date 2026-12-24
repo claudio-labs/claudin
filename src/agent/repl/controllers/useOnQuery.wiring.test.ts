@@ -140,6 +140,23 @@ describe('useOnQuery — a turn handed to a background task', () => {
   })
 })
 
+// The counters' side is cacheStatsTracker.test.ts. Esc frees the guard, so the
+// end-of-turn block is skipped and the start of the next turn is what finds
+// the causes of the cancelled one; an abort that does reach it prints no line.
+describe('useOnQuery — the causes of a turn with no [Cache:] line wait for the next one', () => {
+  const onQuery = body('const onQuery = useCallback(', '}, [onQueryImpl,')
+
+  test('a turn starts without dropping them, and only a printed line does', () => {
+    const start = onQuery.indexOf('resetCurrentTurn({ keepCauses: true })')
+    const line = onQuery.indexOf('formatCacheMetricsCompact(')
+    const end = onQuery.indexOf('resetCurrentTurn({ keepCauses: abortController.signal.aborted })')
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(line).toBeGreaterThan(start)
+    expect(end).toBeGreaterThan(line)
+    expect(onQuery.match(/resetCurrentTurn\(/g)).toHaveLength(2)
+  })
+})
+
 // A compaction in the middle of a turn clears the memos the prompt is
 // rendered from; the loop renders it again through the callback the REPL
 // hands it, and that callback must be the turn's own render — or the next
