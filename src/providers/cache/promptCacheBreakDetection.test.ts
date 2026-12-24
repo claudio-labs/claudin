@@ -46,6 +46,7 @@ function changes(
     overageChanged: false,
     effortChanged: false,
     extraBodyChanged: false,
+    accountChanged: false,
     addedToolCount: 0,
     removedToolCount: 0,
     systemCharDelta: 0,
