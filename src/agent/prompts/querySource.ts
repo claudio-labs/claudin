@@ -65,6 +65,7 @@ type InternalQuerySource =
   | 'sdk'
   | 'session_memory'
   | 'session_search'
+  | 'session_topics'
   | 'side_question'
   | 'speculation'
   | 'teleport_generate_title'

@@ -23,6 +23,9 @@ import { asSystemPrompt } from 'src/agent/systemPromptType.js'
 
 const MAX_CONVERSATION_TEXT = 1000
 
+/** The title a session gets when generating one failed: it says nothing about it. */
+export const FAILED_TITLE = 'Claudin'
+
 /**
  * Flatten a message array into a single text string for Haiku title input.
  * Skips meta/non-human messages. Tail-slices to the last 1000 chars so
@@ -118,6 +121,6 @@ export async function generateSessionTitle(
 
     // Fallback: When using 3P providers without a compatible schema,
     // default to the application name.
-    return 'Claudin'
+    return FAILED_TITLE
   }
 }
