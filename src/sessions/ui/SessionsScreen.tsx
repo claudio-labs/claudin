@@ -553,7 +553,7 @@ export function SessionsScreen({
     ? `Press ${exitState.keyName} again to exit`
     : (MODE_HINTS[mode] ??
       (byTopic
-        ? '↑↓ select · Enter open · type to search · Tab list · Ctrl+G topic · Ctrl+S suggest topics · Esc close'
+        ? '↑↓ select · Enter open · type to search · Tab list · Ctrl+G topic · Ctrl+S suggest · Esc close'
         : [
             '↑↓ select · Enter open · type to search · Tab topics',
             onToggleAllProjects ? `Ctrl+A ${showAllProjects ? 'this project' : 'all projects'}` : undefined,

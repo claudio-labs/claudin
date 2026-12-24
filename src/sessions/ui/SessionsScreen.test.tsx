@@ -461,7 +461,7 @@ describe('SessionsScreen', () => {
         },
       })
       try {
-        await screen.press(TAB, () => screen.frame().includes('Ctrl+S suggest topics'), 'the topic view')
+        await screen.press(TAB, () => screen.frame().includes('Ctrl+S suggest'), 'the topic view')
         await screen.press(CTRL_S, () => screen.frame().includes('Suggested topics for 2 sessions.'), 'the review')
         // Every session goes in: the ones with a topic name those in use.
         expect(asked).toEqual([['cur', 'a', 'b', 'c', 'd']])

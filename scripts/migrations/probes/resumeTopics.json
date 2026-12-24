@@ -1,0 +1,93 @@
+{
+  "test": [
+    "src/sessions/indexing/lastTag.test.ts",
+    "src/sessions/sessionStorage.project.test.ts",
+    "src/sessions/hooks/useSessionLogs.test.tsx",
+    "src/sessions/topicSuggestions.test.ts",
+    "src/sessions/ui/sessionRows.test.ts",
+    "src/sessions/ui/SessionsScreen.test.tsx",
+    "src/vcs/stack/prStack.test.ts"
+  ],
+  "source": "src/sessions/ui/SessionsScreen.tsx",
+  "probes": [
+    {
+      "name": "the list reads a tag out of a tool input",
+      "source": "src/sessions/indexing/liteMetadata.ts",
+      "find": "  const tag = extractLastTag(tail)",
+      "replace": "  const tag = extractLastJsonStringField(tail, 'tag')"
+    },
+    {
+      "name": "naming another session moves it to now",
+      "source": "src/sessions/persistence/metadata.ts",
+      "find": "  if (before) utimesSync(path, before.atime, before.mtime)\n",
+      "replace": ""
+    },
+    {
+      "name": "two reads at once start from the same place",
+      "source": "src/sessions/hooks/useSessionLogs.ts",
+      "find": "    reads.current = reads.current\n",
+      "replace": "    reads.current = Promise.resolve()\n"
+    },
+    {
+      "name": "a reload goes back to the first 50",
+      "source": "src/sessions/hooks/useSessionLogs.ts",
+      "find": "Math.max(INITIAL_ENRICH_COUNT, listed)",
+      "replace": "INITIAL_ENRICH_COUNT"
+    },
+    {
+      "name": "topics differ by case",
+      "source": "src/sessions/ui/sessionRows.ts",
+      "find": "topic?.toLowerCase() ?? ''",
+      "replace": "topic ?? ''"
+    },
+    {
+      "name": "the topic view reads no further than the list",
+      "find": "    if (byTopic) onLoadMore(TOPIC_LOAD_COUNT)\n    else if",
+      "replace": "    if"
+    },
+    {
+      "name": "the review lists sessions it will not save",
+      "find": "          return topic && row.status === 'inactive' ? [{ ...row, topic }] : []",
+      "replace": "          return [{ ...row, topic: topic ?? row.topic }]"
+    },
+    {
+      "name": "a topic is written to a session another claudin has open",
+      "find": "        if (!row.log || holders.has(row.sessionId)) continue",
+      "replace": "        if (!row.log) continue"
+    },
+    {
+      "name": "a stopped request still opens the review",
+      "find": "      if (controller.signal.aborted) return\n      if (topics.size > 0) {",
+      "replace": "      if (topics.size > 0) {"
+    },
+    {
+      "name": "suggestions are asked for with all projects listed",
+      "find": "    if (showAllProjects) {\n      setNotice(",
+      "replace": "    if (showAllProjects && !kept) {\n      setNotice("
+    },
+    {
+      "name": "an open session is sent to be sorted",
+      "source": "src/sessions/topicSuggestions.ts",
+      "find": "row.status === 'inactive' && !row.topic",
+      "replace": "!row.topic"
+    },
+    {
+      "name": "the stack does not reach the model",
+      "source": "src/sessions/topicSuggestions.ts",
+      "find": "    stack !== undefined && `stack ${stack}`,\n",
+      "replace": ""
+    },
+    {
+      "name": "a topic in use gets a second spelling",
+      "source": "src/sessions/topicSuggestions.ts",
+      "find": "inUse.get(name.toLowerCase()) ?? name",
+      "replace": "name"
+    },
+    {
+      "name": "an older pull request names the stack of a branch",
+      "source": "src/vcs/stack/prStack.ts",
+      "find": " && !stacks.has(pr.headRefName)",
+      "replace": ""
+    }
+  ]
+}
