@@ -19,6 +19,11 @@
       "name": "a function gets the rm -i its file aliases",
       "find": "kind === 'bash' ? 'shopt -u expand_aliases' : ''",
       "replace": "''"
+    },
+    {
+      "name": "the snapshot shell may cut the history file",
+      "find": "      HISTFILE: '/dev/null',\n",
+      "replace": ""
     }
   ]
 }

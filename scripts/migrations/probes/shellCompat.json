@@ -49,12 +49,6 @@
       "replace": "`${sessionEnvScript}; `"
     },
     {
-      "name": "the snapshot shell may cut the history file",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "      HISTFILE: '/dev/null',\n",
-      "replace": ""
-    },
-    {
       "name": "ZDOTDIR is not read",
       "source": "src/platform/bash/ShellSnapshot.ts",
       "find": "'${ZDOTDIR:-$HOME}/.zshrc'",

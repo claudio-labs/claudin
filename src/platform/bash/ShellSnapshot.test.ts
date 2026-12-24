@@ -178,6 +178,8 @@ describe('ShellSnapshot', () => {
 
       test('a user alias of that name wins, and costs nothing after it', async () => {
         writeFileSync(join(home, rc), "alias timeout='echo mine'\n")
+        // The PATH the snapshot ends with is what puts this one right.
+        writeFileSync(join(home, '.zshenv'), 'export PATH=/usr/bin:/bin\n')
         expect((await run(path!, 'timeout 1; echo $PATH')).stdout).toBe(`mine 1\n${process.env.PATH}\n`)
       }, T)
 
