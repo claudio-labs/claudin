@@ -224,7 +224,7 @@ describe('resumeAgentBackground', () => {
   test('metadata from before the tool filter was recorded resumes with the background one', async () => {
     const agentId = await seedAgent(FIRST_RUN(), { agentType: 'Code' })
     await resume({ agentId })
-    expect(await readAgentMetadata(agentId)).toEqual({ agentType: 'Code', toolFilter: 'async' })
+    expect(await metadataOnce(agentId, meta => meta?.toolFilter !== undefined)).toEqual({ agentType: 'Code', toolFilter: 'async' })
   })
 
   test("a non-fork resume assembles its own pool: MCP tools in, the parent's own tools out", async () => {
@@ -330,6 +330,21 @@ function wroteNotes(): Message[] {
   ]
 }
 
+// runAgent writes the metadata without waiting for it, so the run can end
+// first: read right after it, 8 of 40 runs saw what was there before.
+async function metadataOnce(
+  agentId: Parameters<typeof readAgentMetadata>[0],
+  done: (meta: Awaited<ReturnType<typeof readAgentMetadata>>) => boolean,
+): ReturnType<typeof readAgentMetadata> {
+  const deadline = Date.now() + 2000
+  let meta = await readAgentMetadata(agentId)
+  while (!done(meta) && Date.now() < deadline) {
+    await Bun.sleep(5)
+    meta = await readAgentMetadata(agentId)
+  }
+  return meta
+}
+
 describe('a resumed worktree', () => {
   async function makeWorktree(): Promise<string> {
     const dir = join(env.tmpRoot(), 'worktree')
@@ -389,7 +404,7 @@ describe('a resumed worktree', () => {
     const { notification } = await resume({ agentId, beforeRequest: cwd.beforeRequest })
     expect(cwd.seen).toEqual([env.projectDir()])
     expect(notification).not.toContain('worktreePath')
-    expect((await readAgentMetadata(agentId))?.worktreePath).toBeUndefined()
+    expect((await metadataOnce(agentId, meta => meta?.worktreePath === undefined))?.worktreePath).toBeUndefined()
   })
 
   test('a file where the worktree was is no worktree either', async () => {

@@ -4,6 +4,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { getCwdState, setCwdState } from 'src/platform/bootstrap/state.js'
+import { getIsGit } from 'src/vcs/git/git.js'
 import {
   buildAddedFileHunks,
   chooseDiffStatScope,
@@ -448,11 +449,14 @@ describe('fetchDiffStatSummary in a stack', () => {
     prepare(git)
     const saved = getCwdState()
     setCwdState(realpathSync(root))
+    // Remembered for the process: another file may have asked outside a repo.
+    getIsGit.cache.clear?.()
     try {
       const { branch, branchBase } = await fetchDiffStatSummary(async () => parent)
       return { added: branch?.linesAdded, base: branchBase }
     } finally {
       setCwdState(saved)
+      getIsGit.cache.clear?.()
     }
   }
 
