@@ -6,6 +6,7 @@ import { loadMarkdownFilesForSubdir } from 'src/memory/instructions/markdownConf
 import { getPrivateMemPath } from 'src/memory/memdir/paths.js'
 import {
   getOriginalCwd,
+  getProjectRoot,
   getSessionId,
   getSessionProjectDir,
   pinSessionProjectDir,
@@ -125,9 +126,18 @@ export function enterWorktreeRoot(session: WorktreeSession, cwd?: string): void 
  * Throws if `originalCwd` is gone; the session has left the worktree anyway.
  */
 export function leaveWorktreeRoot(originalCwd: string): void {
+  // --worktree made the worktree the project too, and read its hooks (both in
+  // setup.ts); entering one mid-session did neither. Putting back what was not
+  // moved would take the project to wherever the session had been started.
+  const projectIsWorktree = getProjectRoot() === getOriginalCwd()
   restoreWorktreeSession(null)
   try {
-    void updateSessionCwd(moveSessionRoot(originalCwd))
+    const cwd = moveSessionRoot(originalCwd)
+    void updateSessionCwd(cwd)
+    if (projectIsWorktree) {
+      setProjectRoot(cwd)
+      updateHooksConfigSnapshot()
+    }
   } finally {
     clearRerootedCaches()
     SandboxManager.refreshConfig()

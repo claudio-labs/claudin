@@ -80,6 +80,7 @@ exports[`slash-command registry — characterization the registered bindings mat
   "usageReport",
   "vim",
   "wiki",
+  "worktree",
 ]
 `;
 

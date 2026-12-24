@@ -6,16 +6,15 @@
  */
 import { existsSync } from 'fs'
 import { pathInAllowedWorkingPath } from 'src/permissions/filePermissions.js'
-import { getOriginalCwd, getSessionId } from 'src/platform/bootstrap/state.js'
+import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
 import { setCwd } from 'src/platform/shell/Shell.js'
-import { enterWorktreeRoot, leaveWorktreeRoot } from 'src/sessions/rerootSession.js'
-import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
+import { enterExistingWorktree, leaveWorktree } from 'src/sessions/enterWorktree.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { shouldMaintainProjectWorkingDir } from 'src/shared/envUtils.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
 import { findGitRoot } from 'src/vcs/git/git.js'
-import { attachExistingWorktree, getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
+import { getCurrentWorktreeSession } from 'src/vcs/git/worktree.js'
 import { decideWorktreeFollow, locateCheckout } from 'src/vcs/git/worktree/followWorktree.js'
 
 /**
@@ -26,9 +25,8 @@ import { decideWorktreeFollow, locateCheckout } from 'src/vcs/git/worktree/follo
 export function releaseRemovedWorktree(): string | null {
   const worktree = getCurrentWorktreeSession()
   if (!worktree || existsSync(worktree.worktreePath)) return null
-  saveWorktreeState(null)
   try {
-    leaveWorktreeRoot(worktree.originalCwd)
+    leaveWorktree()
   } catch (e) {
     logForDebugging(`the directory the session came from is gone too: ${e}`, { level: 'warn' })
     return null
@@ -65,14 +63,7 @@ export async function settleShellCwd(
   })
   try {
     if (step.kind === 'adopt' && !keepsProjectDir) {
-      enterWorktreeRoot(
-        await attachExistingWorktree(
-          step.worktreePath,
-          getSessionId(),
-          worktree?.originalCwd ?? getOriginalCwd(),
-        ),
-        cwd,
-      )
+      await enterExistingWorktree(step.worktreePath, cwd)
       return ''
     }
     if (step.kind === 'return' && worktree && !keepsProjectDir) {

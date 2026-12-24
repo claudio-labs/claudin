@@ -1,16 +1,10 @@
 import { z } from 'zod/v4'
-import { getSessionId } from 'src/platform/bootstrap/state.js'
 import type { Tool } from 'src/tools/Tool.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
-import { findCanonicalGitRoot } from 'src/vcs/git/git.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { getPlanSlug } from 'src/agent/plans/plans.js'
-import { setCwd } from 'src/platform/shell/Shell.js'
-import { enterWorktreeRoot } from 'src/sessions/rerootSession.js'
+import { enterExistingWorktree, enterNewWorktree } from 'src/sessions/enterWorktree.js'
 import {
-  attachExistingWorktree,
-  createWorktreeForSession,
   getCurrentWorktreeSession,
   validateWorktreeSlug,
 } from 'src/vcs/git/worktree.js'
@@ -96,27 +90,14 @@ export const EnterWorktreeTool: Tool<InputSchema, Output> = buildTool({
       throw new Error('Already in a worktree session')
     }
 
-    // Resolve to main repo root so worktree creation / listing works from
-    // within a worktree.
-    const mainRepoRoot = findCanonicalGitRoot(getCwd())
-    if (mainRepoRoot && mainRepoRoot !== getCwd()) {
-      process.chdir(mainRepoRoot)
-      setCwd(mainRepoRoot)
-    }
-
     // `path` enters a pre-existing worktree (attach); otherwise create a new one.
-    const worktreeSession =
-      input.path !== undefined
-        ? await attachExistingWorktree(input.path, getSessionId())
-        : await createWorktreeForSession(
-            getSessionId(),
-            input.name ?? getPlanSlug(),
-          )
-
     // The system prompt's Environment section stays as rendered: clearing it
     // here rewrote the whole cached prefix. The next request announces the
     // worktree at the tail instead (env_delta, src/agent/prompts/envDelta.ts).
-    enterWorktreeRoot(worktreeSession)
+    const worktreeSession =
+      input.path !== undefined
+        ? await enterExistingWorktree(input.path)
+        : await enterNewWorktree(input.name ?? getPlanSlug())
 
     const branchInfo = worktreeSession.worktreeBranch
       ? ` on branch ${worktreeSession.worktreeBranch}`

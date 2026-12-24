@@ -1,18 +1,11 @@
 import { z } from 'zod/v4'
-import {
-  getOriginalCwd,
-  getProjectRoot,
-  setProjectRoot,
-} from 'src/platform/bootstrap/state.js'
 import type { Tool } from 'src/tools/Tool.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { count } from 'src/shared/data/array.js'
 import { execFileNoThrow } from 'src/shared/proc/execFileNoThrow.js'
-import { updateHooksConfigSnapshot } from 'src/platform/lifecycleHooks/hooksConfigSnapshot.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
-import { leaveWorktreeRoot } from 'src/sessions/rerootSession.js'
+import { leaveWorktree } from 'src/sessions/enterWorktree.js'
 import { listLiveSessions } from 'src/sessions/concurrentSessions.js'
-import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
 import {
   cleanupWorktree,
   getCurrentWorktreeSession,
@@ -114,35 +107,6 @@ async function countWorktreeChanges(
   const commits = parseInt(revList.stdout.trim(), 10) || 0
 
   return { changedFiles, commits }
-}
-
-/**
- * Restore session state to reflect the original directory.
- * This is the inverse of the session-level mutations in EnterWorktreeTool.call().
- *
- * keepWorktree()/cleanupWorktree() handle process.chdir and currentWorktreeSession;
- * this handles everything above the worktree utility layer.
- */
-function restoreSessionToOriginalCwd(
-  originalCwd: string,
-  projectRootIsWorktree: boolean,
-): void {
-  // The system prompt is not re-rendered: the return is announced at the tail
-  // (env_delta), the cached prefix stays.
-  leaveWorktreeRoot(originalCwd)
-  // --worktree startup sets projectRoot to the worktree; mid-session
-  // EnterWorktreeTool does not. Only restore when it was actually changed —
-  // otherwise we'd move projectRoot to wherever the user had cd'd before
-  // entering the worktree (session.originalCwd), breaking the "stable project
-  // identity" contract.
-  if (projectRootIsWorktree) {
-    setProjectRoot(originalCwd)
-    // setup.ts's --worktree block called updateHooksConfigSnapshot() to re-read
-    // hooks from the worktree. Restore symmetrically. (Mid-session
-    // EnterWorktreeTool never touched the snapshot, so no-op there.)
-    updateHooksConfigSnapshot()
-  }
-  saveWorktreeState(null)
 }
 
 export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
@@ -269,14 +233,6 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
       hookBased,
     } = session
 
-    // --worktree startup calls setOriginalCwd(getCwd()) and
-    // setProjectRoot(getCwd()) back-to-back right after setCwd(worktreePath)
-    // (setup.ts:235/239), so both hold the same realpath'd value and BashTool
-    // cd never touches either. Mid-session EnterWorktreeTool sets originalCwd
-    // but NOT projectRoot. (Can't use getCwd() — BashTool mutates it on every
-    // cd. Can't use session.worktreePath — it's join()'d, not realpath'd.)
-    const projectRootIsWorktree = getProjectRoot() === getOriginalCwd()
-
     // Re-count at execution time for accurate analytics and output — the
     // worktree state at validateInput time may not match now. Null (git
     // failure) falls back to 0/0; safety gating already happened in
@@ -290,7 +246,9 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
     // we only created the session, not the worktree, so coerce remove → keep.
     if (input.action === 'keep' || session.attached) {
       await keepWorktree()
-      restoreSessionToOriginalCwd(originalCwd, projectRootIsWorktree)
+      // The system prompt is not re-rendered: the return is announced at the
+      // tail (env_delta), the cached prefix stays.
+      leaveWorktree(originalCwd)
 
 
       const tmuxNote = tmuxSessionName
@@ -317,7 +275,7 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
       await killTmuxSession(tmuxSessionName)
     }
     const cleanup = await cleanupWorktree()
-    restoreSessionToOriginalCwd(originalCwd, projectRootIsWorktree)
+    leaveWorktree(originalCwd)
 
 
     const discardParts: string[] = []

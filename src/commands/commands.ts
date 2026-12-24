@@ -47,6 +47,7 @@ import mcp from 'src/commands/mcp/index.js'
 import releaseNotes from 'src/commands/release-notes/index.js'
 import rename from 'src/commands/rename/index.js'
 import resume from 'src/commands/resume/index.js'
+import worktree from 'src/commands/worktree/index.js'
 import review from 'src/commands/review.js'
 import skills from 'src/commands/skills/index.js'
 import status from 'src/commands/status/index.js'
@@ -229,6 +230,7 @@ const COMMANDS = memoize((): Command[] => [
   reloadPlugins,
   rename,
   resume,
+  worktree,
   skills,
   stats,
   status,
