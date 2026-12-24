@@ -52,6 +52,10 @@ const SPARED = [
   'cat /repo/src/*.ts',
   "cat 'src/'*.ts",
   'cat "src/"*.ts',
+  // grep's file filters: whatever the glob takes in, it is still that filter.
+  'grep -rn foo src --include=*.ts',
+  'grep -rn foo . --include=*.ts --include=*.tsx --exclude=*.test.ts',
+  'grep -rn foo --exclude-dir=node_* .',
 ]
 
 /**
@@ -87,6 +91,13 @@ const REFUSED = [
   'cat "\\-x"/*',
   // The `/` of an earlier word does not count for this one.
   'cat src/a.ts README*',
+  // Nor does its filter, nor one the glob is part of, nor a flag that is not one.
+  'grep -rn foo --include=*.ts src *',
+  'grep -rn foo --incl*=x src',
+  'grep -rn foo --include*=x src',
+  'grep -f=* src',
+  'grep --file=* src',
+  'grep -rn foo --include=$X* src',
   // xargs's value slots take literals only today (`-I {}`, `-E EOF`), which is
   // what refuses the shift above; this pins xargs itself as never spared.
   'xargs echo src/*.ts',
