@@ -6,6 +6,7 @@ import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { getOriginalCwd, switchSession } from 'src/platform/bootstrap/state.js';
 import type { Command } from 'src/commands/commands.js';
 import { SessionsScreen } from 'src/sessions/ui/SessionsScreen.js';
+import { useSessionLogs } from 'src/sessions/hooks/useSessionLogs.js';
 import { Spinner } from 'src/terminal/spinner/Spinner.js';
 import { restoreCostStateForResume } from 'src/agent/cost-tracker.js';
 import { restoreClippedState } from 'src/agent/compact/stableStubState.js';
@@ -29,7 +30,7 @@ import type { FileHistorySnapshot } from 'src/shared/fs/fileHistory.js';
 import { logError } from 'src/shared/log.js';
 import { createSystemMessage } from 'src/agent/messages/messages.js';
 import { computeStandaloneAgentContext, restoreAgentFromSession, restoreWorktreeForResume } from 'src/sessions/sessionRestore.js';
-import { adoptResumedSessionFile, enrichLogs, isCustomTitleEnabled, loadAllProjectsMessageLogsProgressive, loadSameRepoMessageLogsProgressive, resetSessionFilePointer, restoreSessionMetadata, type SessionLogResult } from 'src/sessions/sessionStorage.js';
+import { adoptResumedSessionFile, isCustomTitleEnabled, resetSessionFilePointer, restoreSessionMetadata } from 'src/sessions/sessionStorage.js';
 import type { ThinkingConfig } from 'src/agent/context/thinking.js';
 import { REPL } from 'src/agent/repl/REPL.js';
 function parsePrIdentifier(value: string): number | null {
@@ -88,10 +89,8 @@ export function ResumeConversation({
   } = useTerminalSize();
   const agentDefinitions = useAppState(s => s.agentDefinitions);
   const setAppState = useSetAppState();
-  const [logs, setLogs] = React.useState<LogOption[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const { logs, loading, showAllProjects, toggleAllProjects, loadMore, reload } = useSessionLogs(worktreePaths);
   const [resuming, setResuming] = React.useState(false);
-  const [showAllProjects, setShowAllProjects] = React.useState(false);
   const [resumeData, setResumeData] = React.useState<{
     messages: Message[];
     fileHistorySnapshots?: FileHistorySnapshot[];
@@ -101,10 +100,6 @@ export function ResumeConversation({
   } | null>(null);
   const [resumeError, setResumeError] = React.useState<string | null>(null);
   const [crossProjectCommand, setCrossProjectCommand] = React.useState<string | null>(null);
-  const sessionLogResultRef = React.useRef<SessionLogResult | null>(null);
-  // Mirror of logs.length so loadMoreLogs can compute value indices outside
-  // the setLogs updater (keeping it pure per React's contract).
-  const logCountRef = React.useRef(0);
   const filteredLogs = React.useMemo(() => {
     let result = logs.filter(l => !l.isSidechain);
     if (filterByPr !== undefined) {
@@ -122,54 +117,6 @@ export function ResumeConversation({
     return result;
   }, [logs, filterByPr]);
   const isResumeWithRenameEnabled = isCustomTitleEnabled();
-  React.useEffect(() => {
-    loadSameRepoMessageLogsProgressive(worktreePaths).then(result_0 => {
-      sessionLogResultRef.current = result_0;
-      logCountRef.current = result_0.logs.length;
-      setLogs(result_0.logs);
-      setLoading(false);
-    }).catch(error => {
-      logError(error);
-      setLoading(false);
-    });
-  }, [worktreePaths]);
-  const loadMoreLogs = React.useCallback((count: number) => {
-    const ref = sessionLogResultRef.current;
-    if (!ref || ref.nextIndex >= ref.allStatLogs.length) return;
-    void enrichLogs(ref.allStatLogs, ref.nextIndex, count).then(result_1 => {
-      ref.nextIndex = result_1.nextIndex;
-      if (result_1.logs.length > 0) {
-        // enrichLogs returns fresh unshared objects — safe to mutate in place.
-        // Offset comes from logCountRef so the setLogs updater stays pure.
-        const offset = logCountRef.current;
-        result_1.logs.forEach((log, i) => {
-          log.value = offset + i;
-        });
-        setLogs(prev => prev.concat(result_1.logs));
-        logCountRef.current += result_1.logs.length;
-      } else if (ref.nextIndex < ref.allStatLogs.length) {
-        loadMoreLogs(count);
-      }
-    });
-  }, []);
-  const loadLogs = React.useCallback((allProjects: boolean) => {
-    setLoading(true);
-    const promise = allProjects ? loadAllProjectsMessageLogsProgressive() : loadSameRepoMessageLogsProgressive(worktreePaths);
-    promise.then(result_2 => {
-      sessionLogResultRef.current = result_2;
-      logCountRef.current = result_2.logs.length;
-      setLogs(result_2.logs);
-    }).catch(error_0 => {
-      logError(error_0);
-    }).finally(() => {
-      setLoading(false);
-    });
-  }, [worktreePaths]);
-  const handleToggleAllProjects = React.useCallback(() => {
-    const newValue = !showAllProjects;
-    setShowAllProjects(newValue);
-    loadLogs(newValue);
-  }, [showAllProjects, loadLogs]);
   function onCancel() {
     // eslint-disable-next-line custom-rules/no-process-exit
     process.exit(1);
@@ -263,7 +210,6 @@ export function ResumeConversation({
           adoptResumedSessionFile();
         }
       }
-      setLogs([]);
       setResumeData({
         messages: result_3.messages,
         fileHistorySnapshots: result_3.fileHistorySnapshots,
@@ -283,7 +229,8 @@ export function ResumeConversation({
   if (resumeData) {
     return <REPL debug={debug} commands={commands} initialTools={initialTools} initialMessages={resumeData.messages} initialFileHistorySnapshots={resumeData.fileHistorySnapshots} initialAgentName={resumeData.agentName} initialAgentColor={resumeData.agentColor} mcpClients={mcpClients} dynamicMcpConfig={dynamicMcpConfig} strictMcpConfig={strictMcpConfig} systemPrompt={systemPrompt} appendSystemPrompt={appendSystemPrompt} mainThreadAgentDefinition={resumeData.mainThreadAgentDefinition} autoConnectIdeFlag={autoConnectIdeFlag} disableSlashCommands={disableSlashCommands} taskListId={taskListId} thinkingConfig={thinkingConfig} onTurnComplete={onTurnComplete} />;
   }
-  if (loading) {
+  // Only the first load: a reload keeps the list up, and the screen's state.
+  if (loading && logs.length === 0) {
     return <Box>
         <Spinner />
         <Text> Loading conversations…</Text>
@@ -305,7 +252,7 @@ export function ResumeConversation({
   }
   return <Box flexDirection="column">
       {resumeErrorBanner}
-      <SessionsScreen logs={filteredLogs} maxHeight={rows} onCancel={onCancel} onSelect={log => void onSelect(log)} onLogsChanged={isResumeWithRenameEnabled ? () => loadLogs(showAllProjects) : undefined} onLoadMore={loadMoreLogs} initialSearchQuery={initialSearchQuery} showAllProjects={showAllProjects} onToggleAllProjects={handleToggleAllProjects} />
+      <SessionsScreen logs={filteredLogs} loading={loading} maxHeight={rows} onCancel={onCancel} onSelect={log => void onSelect(log)} onLogsChanged={isResumeWithRenameEnabled ? reload : undefined} onLoadMore={loadMore} initialSearchQuery={initialSearchQuery} showAllProjects={showAllProjects} onToggleAllProjects={toggleAllProjects} />
     </Box>;
 }
 function NoConversationsMessage() {
