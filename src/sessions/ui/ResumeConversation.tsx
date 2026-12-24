@@ -89,7 +89,7 @@ export function ResumeConversation({
   } = useTerminalSize();
   const agentDefinitions = useAppState(s => s.agentDefinitions);
   const setAppState = useSetAppState();
-  const { logs, loading, showAllProjects, toggleAllProjects, loadMore, reload } = useSessionLogs(worktreePaths);
+  const { logs, loading, showAllProjects, toggleAllProjects, loadMore, reload, clear } = useSessionLogs(worktreePaths);
   const [resuming, setResuming] = React.useState(false);
   const [resumeData, setResumeData] = React.useState<{
     messages: Message[];
@@ -210,6 +210,8 @@ export function ResumeConversation({
           adoptResumedSessionFile();
         }
       }
+      // This component stays mounted around the REPL it resumes into.
+      clear();
       setResumeData({
         messages: result_3.messages,
         fileHistorySnapshots: result_3.fileHistorySnapshots,

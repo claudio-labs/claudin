@@ -839,6 +839,14 @@ export async function getLogsWithoutIndex(
 }
 
 const WORKTREE_STATE_MARK = '"type":"worktree-state"'
+
+/**
+ * `text` on its own. One cut out of a transcript's head or tail keeps all
+ * 64 KB of it in memory, and the session list holds every session's.
+ */
+const detach = <T extends string | undefined>(text: T): T =>
+  (text === undefined ? text : Buffer.from(text).toString()) as T
+
 const TAG_ENTRY_START = '{"type":"tag",'
 
 /**
@@ -947,19 +955,19 @@ async function readLiteMetadata(
   }
 
   return {
-    firstPrompt,
-    gitBranch,
-    lastCwd,
+    firstPrompt: detach(firstPrompt),
+    gitBranch: detach(gitBranch),
+    lastCwd: detach(lastCwd),
     worktreeSession: extractLastWorktreeState(tail),
     isSidechain,
-    projectPath,
-    teamName,
-    customTitle,
-    tag,
-    agentSetting,
+    projectPath: detach(projectPath),
+    teamName: detach(teamName),
+    customTitle: detach(customTitle),
+    tag: detach(tag),
+    agentSetting: detach(agentSetting),
     prNumber,
-    prUrl,
-    prRepository,
+    prUrl: detach(prUrl),
+    prRepository: detach(prRepository),
     ...extractTailStats(tail),
   }
 }
