@@ -67,12 +67,6 @@
       "replace": "aliases\""
     },
     {
-      "name": "no timeout stand-in",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "if ! command -v timeout",
-      "replace": "if false && ! command -v timeout"
-    },
-    {
       "name": "du's 0B is not a path line",
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
       "find": "[\\d.,]*[BKMGTP]?\\s+(\\S+)$/;",
@@ -83,90 +77,6 @@
       "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
       "find": "[\\d.,]*[BKMGTP]?",
       "replace": "[\\d.,]*[KMGTP]?"
-    },
-    {
-      "name": "zsh without SH_WORD_SPLIT",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
-      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO']"
-    },
-    {
-      "name": "zsh without BSD_ECHO",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
-      "replace": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT']"
-    },
-    {
-      "name": "zsh with GLOB_SUBST: a file name runs code",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
-      "replace": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO', 'GLOB_SUBST']"
-    },
-    {
-      "name": "zsh with KSH_ARRAYS: a list is its first element",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']",
-      "replace": "const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO', 'KSH_ARRAYS']"
-    },
-    {
-      "name": "zsh's eval is back in an && list",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX",
-      "replace": "false"
-    },
-    {
-      "name": "a prefix wrapper is cut short by the exit",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX",
-      "replace": "true"
-    },
-    {
-      "name": "the command's status is lost",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "exit $__cs`",
-      "replace": "exit 0`"
-    },
-    {
-      "name": "the cwd is recorded after a failure",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "[ $__cs -eq 0 ] && ${recordCwd}",
-      "replace": "${recordCwd}"
-    },
-    {
-      "name": "set -x traces how the status is kept",
-      "source": "src/platform/shell/bashProvider.ts",
-      "find": "|| :; } 2>/dev/null; exit",
-      "replace": "|| :; }; exit"
-    },
-    {
-      "name": "bash takes its snapshot non-interactive",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "? [['-i'], []] : [[]]",
-      "replace": "? [[]] : [[]]"
-    },
-    {
-      "name": "bash does not try again without -i",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "? [['-i'], []] : [[]]",
-      "replace": "? [['-i']] : [[]]"
-    },
-    {
-      "name": "the user's zsh functions run under the command's options",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "emulate zsh $OPTIONS-c \\${(qq)FUNCTIONS}",
-      "replace": "eval \\${(qq)FUNCTIONS}"
-    },
-    {
-      "name": "the user's zsh functions lose the user's options",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "emulate zsh $OPTIONS-c",
-      "replace": "emulate zsh -c"
-    },
-    {
-      "name": "bash replays noclobber",
-      "source": "src/platform/bash/ShellSnapshot.ts",
-      "find": "/^(noclobber|nounset|",
-      "replace": "/^("
     },
     {
       "name": "rm -i comes over",
@@ -239,6 +149,102 @@
       "source": "src/tools/GitTool/errors.ts",
       "find": "(isGhMissing(output) || GH_ENVIRONMENT_RES.some(re => re.test(output)))",
       "replace": "GH_ENVIRONMENT_RES.some(re => re.test(output))"
+    },
+    {
+      "name": "zsh without BSD_ECHO",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON: string[] = []"
+    },
+    {
+      "name": "zsh with SH_WORD_SPLIT: a list's elements split",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO', 'SH_WORD_SPLIT']"
+    },
+    {
+      "name": "zsh with GLOB_SUBST: a file name runs code",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO', 'GLOB_SUBST']"
+    },
+    {
+      "name": "zsh with KSH_ARRAYS: a list is its first element",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "const ZSH_OPTIONS_ON = ['BSD_ECHO']",
+      "replace": "const ZSH_OPTIONS_ON = ['BSD_ECHO', 'KSH_ARRAYS']"
+    },
+    {
+      "name": "zsh drops the user's options",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "      setopt | grep -vxE 'noclobber|nounset|errexit' | sed 's/^/setopt /' >> \"$SNAPSHOT_FILE\"`",
+      "replace": "`"
+    },
+    {
+      "name": "zsh replays noclobber",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "grep -vxE 'noclobber|nounset|errexit'",
+      "replace": "cat"
+    },
+    {
+      "name": "bash replays noclobber",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "/^(noclobber|nounset|",
+      "replace": "/^("
+    },
+    {
+      "name": "the distro's missing-command handler comes over",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "|command_not_found_handler?$)",
+      "replace": ")"
+    },
+    {
+      "name": "no timeout stand-in",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "if ! command -v timeout",
+      "replace": "if false && ! command -v timeout"
+    },
+    {
+      "name": "a timeout alias ends the snapshot",
+      "source": "src/platform/bash/ShellSnapshot.ts",
+      "find": "\nfunction timeout {\n",
+      "replace": "\ntimeout() {\n"
+    },
+    {
+      "name": "the eval is back in an && list",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "return process.env.CLAUDIN_SHELL_PREFIX\n    ?",
+      "replace": "return true\n    ?"
+    },
+    {
+      "name": "the command's status is lost",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "(exit $__cs)`",
+      "replace": "(exit 0)`"
+    },
+    {
+      "name": "the exit builtin runs .bash_logout",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "(exit $__cs)`",
+      "replace": "exit $__cs`"
+    },
+    {
+      "name": "the ERR trap fires twice",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": " trap - ERR;",
+      "replace": ""
+    },
+    {
+      "name": "the cwd is recorded after a failure",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "[ $__cs -eq 0 ] && ${recordCwd}",
+      "replace": "${recordCwd}"
+    },
+    {
+      "name": "set -x traces how the status is kept",
+      "source": "src/platform/shell/bashProvider.ts",
+      "find": "|| :; } 2>/dev/null; (exit",
+      "replace": "|| :; }; (exit"
     }
   ]
 }

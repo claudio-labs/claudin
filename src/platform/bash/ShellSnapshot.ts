@@ -18,6 +18,7 @@ import { quote } from 'src/platform/bash/shellQuote.js'
 import { type ShellKind, shellKindOf } from 'src/platform/shell/runningShell.js'
 
 const SNAPSHOT_CREATION_TIMEOUT = 10000 // 10 seconds
+const LINUX_PLATFORMS: ReadonlySet<string> = new Set(['linux', 'wsl'])
 
 /**
  * Creates a shell function that invokes `binaryPath` with a specific argv[0].
@@ -182,31 +183,36 @@ const RC_FILE: Record<ShellKind, string> = {
 }
 
 /**
- * Writes the user's functions, with the shell options they were written under.
- * Completion functions (one leading underscore) stay out; double-underscore
- * helpers (`__zsh_like_cd` from mise, `__pyenv_init`) come.
+ * Functions that stay out: completion ones (one leading underscore; helpers
+ * like `__zsh_like_cd` from mise or `__pyenv_init` come), and the distro's
+ * handler for a missing command, whose wording no reader of the output knows
+ * (shell/shellMessages.ts).
+ */
+const SKIPPED_FUNCTIONS_RE = '^(_[^_]|command_not_found_handler?$)'
+
+/**
+ * Writes the user's functions, then the shell options they were written
+ * under. The options reach the command too, so the ones that fail a command
+ * the model got right stay out, and in bash the ones of a terminal.
  *
- * zsh ties the options to the functions: `emulate … -c` gives every function
- * defined inside it those options whenever it runs, and leaves the command its
- * own (bashProvider.ts ZSH_OPTIONS_ON), under which `$dir` in a function would
- * split. bash has one set for both, so the ones that fail a command the model
- * got right, or belong to a terminal, stay out. There each function is an
- * `eval` of its own: one that bash cannot read back does not take the rest of
- * the file with it, and none costs a process before every command.
+ * In bash each function is an `eval` of its own: one that bash cannot read
+ * back does not take the rest of the file with it, and none costs a process
+ * before every command.
  */
 const WRITE_FUNCTIONS: Record<ShellKind, string> = {
   bash: `
       echo "shopt -s expand_aliases extglob" >> "$SNAPSHOT_FILE"
-      declare -F | cut -d' ' -f3 | grep -vE '^_[^_]' | while read func; do
+      declare -F | cut -d' ' -f3 | grep -vE '${SKIPPED_FUNCTIONS_RE}' | while read func; do
         printf 'eval %q 2>/dev/null\\n' "$(declare -f "$func")" >> "$SNAPSHOT_FILE"
       done
       shopt -p >> "$SNAPSHOT_FILE"
       set -o | awk '$2 == "on" && $1 !~ /^(noclobber|nounset|errexit|monitor|history|histexpand|emacs|vi)$/ { print "set -o " $1 }' >> "$SNAPSHOT_FILE"
       echo "shopt -s expand_aliases" >> "$SNAPSHOT_FILE"`,
   zsh: `
-      FUNCTIONS=$(typeset +f | grep -vE '^_[^_]' | while read func; do typeset -f "$func"; done)
-      OPTIONS=$(setopt | grep -vE '^(interactive|login|monitor|privileged|restricted|shinstdin|singlecommand|zle)$' | sed 's/^/-o /' | tr '\\n' ' ')
-      print -r -- "emulate zsh $OPTIONS-c \${(qq)FUNCTIONS} 2>/dev/null || true" >> "$SNAPSHOT_FILE"`,
+      typeset +f | grep -vE '${SKIPPED_FUNCTIONS_RE}' | while read func; do
+        typeset -f "$func" >> "$SNAPSHOT_FILE"
+      done
+      setopt | grep -vxE 'noclobber|nounset|errexit' | sed 's/^/setopt /' >> "$SNAPSHOT_FILE"`,
 }
 
 /**
@@ -241,9 +247,11 @@ function getUserSnapshotScript(kind: ShellKind): string {
  * command a process group, so what the command started is stopped with it, and
  * passes on a signal it gets itself. A function has one more end to watch for:
  * `timeout 60 server & kill $!` kills the subshell around perl, not perl.
+ * Spelled `function`, since `timeout()` ends the file where the user has an
+ * alias of that name.
  */
 const TIMEOUT_FALLBACK = String.raw`if ! command -v timeout >/dev/null 2>&1 && command -v perl >/dev/null 2>&1; then
-timeout() {
+function timeout {
   perl -e '
     use Time::HiRes qw(time sleep);
     shift =~ /^([\d.]+)([smhd]?)$/ or die "timeout: this stand-in takes only DURATION COMMAND\n";
@@ -349,7 +357,12 @@ FIND_GREP_FUNC_END
  * Creates the appropriate shell script for capturing environment
  */
 async function getSnapshotScript(kind: ShellKind, snapshotFilePath: string): Promise<string> {
+  // An interactive bash writes aliases into the functions it reads, and an
+  // `rm -i` in one would come over with it: read again with that off, the
+  // functions are as the user wrote them.
+  const aliasesOff = kind === 'bash' ? 'shopt -u expand_aliases' : ''
   return `SNAPSHOT_FILE=${quote([snapshotFilePath])}
+      ${aliasesOff}
       RC_FILE="${RC_FILE[kind]}"
       [ -f "$RC_FILE" ] && source "$RC_FILE" < /dev/null
 
@@ -403,11 +416,12 @@ async function runSnapshotScript(binShell: string, flags: string[], script: stri
  * they leave are written to a file every later command sources, without the
  * cost of a login shell each time.
  *
- * bash is tried interactive first: the .bashrc of Ubuntu, Debian and Arch
- * returns at its first lines otherwise, before anything the user added. What
- * follows may be slow or hand over to another shell (`exec fish`), so a try
- * that leaves no snapshot is followed by a plain one. Git Bash on Windows gets
- * only the plain one, as it always has.
+ * On Linux bash is tried interactive first: the .bashrc of Ubuntu, Debian and
+ * Arch returns at its first lines otherwise, before anything the user added.
+ * What follows may be slow or hand over to another shell (`exec fish`), so a
+ * try that leaves no snapshot is followed by a plain one. Not on macOS, which
+ * ships no such .bashrc and whose Terminal keeps each window's history through
+ * the interactive startup files, and would lose it to this shell.
  *
  * @returns the snapshot path, or undefined when there is none; the provider
  * then runs each command in a login shell.
@@ -416,7 +430,7 @@ export const createAndSaveSnapshot = async (
   binShell: string,
 ): Promise<string | undefined> => {
   const kind = shellKindOf(binShell) ?? 'bash'
-  const attempts = kind === 'bash' && getPlatform() !== 'windows' ? [['-i'], []] : [[]]
+  const attempts = kind === 'bash' && LINUX_PLATFORMS.has(getPlatform()) ? [['-i'], []] : [[]]
   try {
     // Unique per session: timestamp and random ID
     const randomId = Math.random().toString(36).substring(2, 8)

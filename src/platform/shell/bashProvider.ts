@@ -47,21 +47,22 @@ import type { ShellProvider } from 'src/platform/shell/shellProvider.js'
 const ZSH_OPTIONS_OFF = ['EXTENDED_GLOB', 'NOMATCH', 'BAD_PATTERN', 'EQUALS']
 
 /**
- * The zsh options turned on, for bash's meaning of what zsh runs without an
- * error and gets wrong: an unquoted `$VAR` splits into words, and `echo`
- * prints `\n` as two characters. The user's own functions do not run under
- * them (ShellSnapshot.ts).
+ * The one zsh option turned on: `echo` prints `\n` as two characters, as bash
+ * does, where zsh's own turned `echo "$json" > f` into broken JSON.
  *
- * Tried and left out, 2026-12-24:
+ * zsh is otherwise left to be zsh, which the model writes well once told
+ * (runningShell.ts `describeShell`). Each option towards bash was tried on
+ * 2026-12-24, and gets something wrong without an error:
+ * - SH_WORD_SPLIT also splits the elements of a list: `F=("a b"); rm $F`
+ *   removes `a` and `b`.
  * - GLOB_SUBST runs code: over a file named `*(e:make:)`, `for f in *; do wc
  *   -c $f; done` runs `make`, and a value of `~` becomes $HOME.
  * - KSH_ARRAYS makes `$files` its first element, so a check over a list looks
- *   at one file and passes (21 unquoted lists against 3 `${a[0]}` in a month
- *   of calls), and `source ~/.zshrc` loses PATH at `path=(dir $path)`.
- * - BASH_REMATCH without it counts from 1, which is wrong without an error.
- * - `emulate ksh` brings all of these, and `${!v}` answers `v`.
+ *   at one file and passes, and `source ~/.zshrc` loses PATH at
+ *   `path=(dir $path)`.
+ * - `emulate ksh` brings all three, and `${!v}` answers `v`.
  */
-const ZSH_OPTIONS_ON = ['SH_WORD_SPLIT', 'BSD_ECHO']
+const ZSH_OPTIONS_ON = ['BSD_ECHO']
 const ZSH_SETOPT = `setopt ${[...ZSH_OPTIONS_OFF.map(option => `NO_${option}`), ...ZSH_OPTIONS_ON].join(' ')}`
 
 /**
@@ -108,17 +109,20 @@ function getDisableJobControlCommand(kind: ShellKind): string {
  * Returns the command itself, then the record of the cwd it succeeded in, with
  * `pwd -P` for the physical path `process.cwd()` gives.
  *
- * zsh turns `set -e` and an ERR trap off inside an `&&` list, so a script ran
- * on past its failure and exited 0; there the eval stands alone and its status
- * is kept by hand, in a group whose `2>/dev/null` hides it from a `set -x`.
- * Not under CLAUDIN_SHELL_PREFIX, whose wrapper may have lines of its own
- * after the command that an `exit` would skip.
+ * The eval stands alone. Inside an `&&` list zsh and bash 4 and later turn
+ * `set -e` and an ERR trap off, so a script ran on past its failure and exited
+ * 0. Its status is kept by hand, in a group whose `2>/dev/null` hides it from
+ * a `set -x`, and handed on by a subshell: the `exit` builtin would run
+ * ~/.bash_logout in a login shell. The ERR trap goes first, or that subshell
+ * would fire it again.
+ *
+ * Under CLAUDIN_SHELL_PREFIX the list stays: the shell there is unknown.
  */
-function runAndRecordCwd(kind: ShellKind, quotedCommand: string, shellCwdFilePath: string): string {
+function runAndRecordCwd(quotedCommand: string, shellCwdFilePath: string): string {
   const recordCwd = `pwd -P >| ${quote([shellCwdFilePath])}`
-  return kind === 'zsh' && !process.env.CLAUDIN_SHELL_PREFIX
-    ? `eval ${quotedCommand}; { __cs=$?; [ $__cs -eq 0 ] && ${recordCwd} || :; } 2>/dev/null; exit $__cs`
-    : `eval ${quotedCommand} && ${recordCwd}`
+  return process.env.CLAUDIN_SHELL_PREFIX
+    ? `eval ${quotedCommand} && ${recordCwd}`
+    : `eval ${quotedCommand}; { __cs=$?; trap - ERR; [ $__cs -eq 0 ] && ${recordCwd} || :; } 2>/dev/null; (exit $__cs)`
 }
 
 export async function createBashShellProvider(
@@ -256,7 +260,7 @@ export async function createBashShellProvider(
       // When sourcing a file with aliases, they won't be expanded in the same command line
       // because the shell parses the entire line before execution. Using eval after
       // sourcing causes a second parsing pass where aliases are now available for expansion.
-      commandParts.push(runAndRecordCwd(kind, quotedCommand, shellCwdFilePath))
+      commandParts.push(runAndRecordCwd(quotedCommand, shellCwdFilePath))
       let commandString = commandParts.join('')
 
       // Apply CLAUDIN_SHELL_PREFIX if set

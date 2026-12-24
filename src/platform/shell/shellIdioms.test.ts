@@ -46,7 +46,7 @@ const IDIOMS: Record<string, Idiom> = {
 }
 
 const ZSH_LACKS = [
-  'a glob kept in a variable', 'arrays start at 0', '$VAR:word is not a modifier', 'BASH_REMATCH',
+  'an unquoted $VAR splits', 'a command kept in a variable', 'a glob kept in a variable', 'arrays start at 0', '$VAR:word is not a modifier', 'BASH_REMATCH',
   'array indexes', 'PIPESTATUS', '${!name}', 'read -a', 'type -t', 'a variable named status',
   '${v^^}', 'mapfile', 'associative arrays',
 ]
@@ -108,12 +108,19 @@ for (const { name, path, lacks } of SHELLS) {
       expect((await run('cd sub; false')).cwd).toBeNull()
     })
 
+    test('the wrapper ends a login shell without its logout file', async () => {
+      writeFileSync(join(dir, '.bash_logout'), 'echo LOGOUT\n')
+      expect((await run('echo ok; false')).stdout).toBe('ok\n')
+      rmSync(join(dir, '.bash_logout'))
+    })
+
     test('set -x does not trace how the status is kept', async () => {
       expect((await run('set -x; true')).stderr).not.toContain('__cs')
     })
 
     test('an ERR trap fires once for one failure', async () => {
-      expect((await run("trap 'echo caught' ERR; false")).stdout).toBe('caught\n')
+      const { stdout, status } = await run("trap 'echo caught' ERR; false")
+      expect({ stdout, status }).toEqual({ stdout: 'caught\n', status: 1 })
     })
 
     test('a file name cannot run code, name another file or become $HOME', async () => {
@@ -127,7 +134,7 @@ for (const { name, path, lacks } of SHELLS) {
     })
 
     test('an array without an index: every element in zsh, the first in bash', async () => {
-      expect((await run("a=(x y); printf '[%s]' $a")).stdout).toBe(name === 'zsh' ? '[x][y]' : '[x]')
+      expect((await run("a=('x y' z); printf '[%s]' $a")).stdout).toBe(name === 'zsh' ? '[x y][z]' : '[x][y]')
     })
 
     test('a line that puts a folder first in PATH, as an rc file does, keeps the rest', async () => {

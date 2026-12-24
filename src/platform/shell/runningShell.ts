@@ -119,8 +119,8 @@ export function describeShell(
   }
   if (kind === 'zsh') {
     notes.push(
-      'an unquoted $VAR splits into words, as in bash, but arrays start at 1; ' +
-        'write "${V}:x", since $V:x is a modifier; no mapfile, read -a, ${!x} or ${x^^}; ' +
+      'not bash: an unquoted $VAR does not split, use ${=VAR} or an array; arrays start at 1; ' +
+        'write "${V}:x", since $V:x is a modifier; no mapfile, read -a, ${!x}, ${x^^} or BASH_REMATCH; ' +
         'never name a variable path or status',
     )
   }

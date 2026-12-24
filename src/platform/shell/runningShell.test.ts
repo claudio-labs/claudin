@@ -62,7 +62,7 @@ describe('describeShell', () => {
 
   test('zsh says where it is not bash', () => {
     const text = describeShell('/bin/zsh', '/bin/zsh', 'darwin')
-    expect(text).toStartWith('zsh (an unquoted $VAR splits into words, as in bash, but arrays start at 1; ')
+    expect(text).toStartWith('zsh (not bash: an unquoted $VAR does not split, ')
     expect(text).toContain('write "${V}:x"')
   })
 })

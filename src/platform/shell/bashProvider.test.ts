@@ -225,7 +225,7 @@ describe('bash provider — the statuses of a piped command', () => {
     const built = await build('echo hi', `ps-nopipe-${process.pid}`)
     expect(built.pipeStatusFilePath).toBeUndefined()
     expect(built.commandString).not.toContain('__cps')
-    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null && pwd -P >| ")
+    expect(built.commandString).toContain("eval 'echo hi' \\< /dev/null; { __cs=$?; ")
   })
 
   test('under CLAUDIN_SHELL_PREFIX, whose shell is unknown, a piped command keeps the wrapper it had', async () => {

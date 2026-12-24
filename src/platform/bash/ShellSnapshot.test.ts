@@ -11,6 +11,7 @@ import { createBashShellProvider } from 'src/platform/shell/bashProvider.js'
 
 const ZSH = Bun.which('zsh')
 const T = 30_000
+const LINUX = process.platform === 'linux'
 
 /** The first lines of the .bashrc Ubuntu and Debian ship; Arch has the same in one line. */
 const DISTRO_GUARD = 'case $- in\n    *i*) ;;\n      *) return;;\nesac\n'
@@ -56,7 +57,7 @@ describe('ShellSnapshot', () => {
     return { stdout: result.stdout, code: result.status }
   }
 
-  test('bash: a .bashrc that returns unless interactive still gives its functions and aliases', async () => {
+  test.skipIf(!LINUX)('bash: a .bashrc that returns unless interactive still gives its functions and aliases', async () => {
     writeFileSync(join(home, '.bashrc'), DISTRO_GUARD + USER_LINES)
     expect((await run('/bin/bash', 'myalias; myfunc x')).stdout).toBe(`alias-ok\nfunc-ok 'q' "d" $1\n`)
   }, T)
@@ -69,6 +70,11 @@ describe('ShellSnapshot', () => {
   test('bash: an rc file that hands a terminal to another shell still gives what comes before', async () => {
     writeFileSync(join(home, '.bashrc'), `${USER_LINES}case $- in *i*) exec true;; esac\n`)
     expect((await run('/bin/bash', 'myalias')).stdout).toBe('alias-ok\n')
+  }, T)
+
+  test.skipIf(!LINUX)('bash: a function does not get the rm -i its file aliases', async () => {
+    writeFileSync(join(home, '.bashrc'), `${DISTRO_GUARD}alias rm='rm -i'\nclean() { rm "$@"; }\n`)
+    expect((await run('/bin/bash', 'touch f; clean f; ls')).stdout).toBe('')
   }, T)
 
   test('bash: no snapshot at all leaves a shell that works', async () => {
@@ -86,12 +92,12 @@ describe('ShellSnapshot', () => {
   }, T)
 
   describe.skipIf(ZSH === null)('zsh', () => {
-    test('a function keeps the options it was written under, and the command gets its own', async () => {
+    test('a function keeps the options it was written under', async () => {
       writeFileSync(
         join(home, '.zshrc'),
-        'setopt null_glob\nfirst() { local s="x y"; local -a w n; w=($s); n=(/no/*.such); echo "${#w} ${#n}"; }\nouter() { first | cat; }\n',
+        "setopt null_glob rc_quotes\nfirst() { local s='x y'; local -a w n; w=($s); n=(/no/*.such); echo \"${#w} ${#n}\"; }\nouter() { first | cat; }\n",
       )
-      expect((await run(ZSH!, 'outer; s="x y"; printf "[%s]" $s /no/*.such')).stdout).toBe('1 0\n[x][y][/no/*.such]')
+      expect((await run(ZSH!, 'outer')).stdout).toBe('1 0\n')
     }, T)
 
     test('ZDOTDIR is where .zshrc is read from, exported or set in .zshenv alone', async () => {
@@ -129,6 +135,12 @@ describe('ShellSnapshot', () => {
         expect(stdout).toEndWith('my-ln -i\n')
       }, T)
 
+      test('a handler for a missing command: the shell says it itself', async () => {
+        const handler = name === 'zsh' ? 'command_not_found_handler' : 'command_not_found_handle'
+        writeFileSync(join(home, rc), `${handler}() { echo "try apt install $1"; }\n`)
+        expect((await run(path!, 'no-such-x 2>/dev/null; echo $?')).stdout).toBe('127\n')
+      }, T)
+
       test('an alias over two lines costs none of the ones after it', async () => {
         writeFileSync(join(home, rc), `alias rm='rm -i\n'\nalias zed='echo zed-ok'\n`)
         expect((await run(path!, 'zed')).stdout).toBe('zed-ok\n')
@@ -162,6 +174,11 @@ describe('ShellSnapshot', () => {
         const start = Date.now()
         expect((await run(path!, "timeout 0.3 sh -c 'sleep 8; echo late' | cat")).stdout).toBe('')
         expect(Date.now() - start).toBeLessThan(6_000)
+      }, T)
+
+      test('a user alias of that name wins, and costs nothing after it', async () => {
+        writeFileSync(join(home, rc), "alias timeout='echo mine'\n")
+        expect((await run(path!, 'timeout 1; echo $PATH')).stdout).toBe(`mine 1\n${process.env.PATH}\n`)
       }, T)
 
       test('kill $! on one in the background stops its command', async () => {

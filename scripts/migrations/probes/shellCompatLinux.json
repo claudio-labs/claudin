@@ -1,0 +1,24 @@
+{
+  "test": [
+    "src/platform/bash/ShellSnapshot.test.ts"
+  ],
+  "source": "src/platform/bash/ShellSnapshot.ts",
+  "probes": [
+    {
+      "name": "bash takes its snapshot non-interactive",
+      "find": "? [['-i'], []] : [[]]",
+      "replace": "? [[]] : [[]]",
+      "comment": "Linux only: run this spec there. The suites it breaks skip themselves on macOS, where bash is never started interactive."
+    },
+    {
+      "name": "bash does not try again without -i",
+      "find": "? [['-i'], []] : [[]]",
+      "replace": "? [['-i']] : [[]]"
+    },
+    {
+      "name": "a function gets the rm -i its file aliases",
+      "find": "kind === 'bash' ? 'shopt -u expand_aliases' : ''",
+      "replace": "''"
+    }
+  ]
+}
