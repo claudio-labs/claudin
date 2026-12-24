@@ -23,9 +23,10 @@ export type WorktreeSession = {
   /** True if git sparse-checkout was applied via settings.worktree.sparsePaths. */
   usedSparsePaths?: boolean
   /**
-   * True when the session entered a PRE-EXISTING worktree via EnterWorktree's
-   * `path` parameter (not one we created). ExitWorktree must NOT remove an
-   * attached worktree — it only chdir's back to the original directory.
+   * True when the session entered a PRE-EXISTING worktree (not one we created):
+   * the shell went there with a `cd`, or EnterWorktree got its `path`. Nothing
+   * may remove an attached worktree — ExitWorktree and the exit of the CLI only
+   * go back to the original directory, which stays a working directory.
    */
   attached?: boolean
 }

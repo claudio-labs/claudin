@@ -4,12 +4,6 @@ import type {
   ToolResultBlockParam,
 } from '@anthropic-ai/sdk/resources/index.mjs'
 import { readFile, stat } from 'fs/promises'
-import { getOriginalCwd } from 'src/platform/bootstrap/state.js'
-import type { ToolPermissionContext } from 'src/tools/Tool.js'
-import { getCwd } from 'src/shared/fs/cwd.js'
-import { pathInAllowedWorkingPath } from 'src/permissions/filePermissions.js'
-import { setCwd } from 'src/platform/shell/Shell.js'
-import { shouldMaintainProjectWorkingDir } from 'src/shared/envUtils.js'
 import {
   ImageResizeError,
   maybeResizeAndDownsampleImageBuffer,
@@ -171,31 +165,5 @@ export function formatOutput(content: string): {
     truncatedContent: truncated,
     isImage,
   }
-}
-
-export const stdErrAppendShellResetMessage = (stderr: string): string =>
-  `${stderr.trim()}\nShell cwd was reset to ${getOriginalCwd()}`
-
-export function resetCwdIfOutsideProject(
-  toolPermissionContext: ToolPermissionContext,
-): boolean {
-  const cwd = getCwd()
-  const originalCwd = getOriginalCwd()
-  const shouldMaintain = shouldMaintainProjectWorkingDir()
-  if (
-    shouldMaintain ||
-    // Fast path: originalCwd is unconditionally in allWorkingDirectories
-    // (filesystem.ts), so when cwd hasn't moved, pathInAllowedWorkingPath is
-    // trivially true — skip its syscalls for the no-cd common case.
-    (cwd !== originalCwd &&
-      !pathInAllowedWorkingPath(cwd, toolPermissionContext))
-  ) {
-    // Reset to original directory if maintaining project dir OR outside allowed working directory
-    setCwd(originalCwd)
-    if (!shouldMaintain) {
-      return true
-    }
-  }
-  return false
 }
 

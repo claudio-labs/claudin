@@ -9,12 +9,18 @@ import {
   relativePath,
 } from 'src/shared/fs/path.js'
 import type { ToolPermissionContext } from 'src/tools/Tool.js'
+import { getCurrentWorktreeSession } from 'src/vcs/git/worktree/session.js'
 
 export function allWorkingDirectories(
   context: ToolPermissionContext,
 ): Set<string> {
+  // A session that followed its shell into a worktree keeps the directory it
+  // was started in: the user granted that one, and nobody asked to give it up.
+  // One created by EnterWorktree or --worktree is there to keep work out of it.
+  const worktree = getCurrentWorktreeSession()
   return new Set([
     getOriginalCwd(),
+    ...(worktree?.attached ? [worktree.originalCwd] : []),
     ...context.additionalWorkingDirectories.keys(),
   ])
 }

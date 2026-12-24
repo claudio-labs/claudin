@@ -22,8 +22,10 @@ import {
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { logError } from 'src/shared/log.js'
 import type { LocalCommandResult } from 'src/shared/types/command.js'
+import { saveWorktreeState } from 'src/sessions/sessionStorage.js'
 import {
   getCurrentWorktreeSession,
+  restoreWorktreeSession,
   type WorktreeSession,
 } from 'src/vcs/git/worktree.js'
 
@@ -67,6 +69,7 @@ export type CdDeps = {
   hasPendingWakeup: () => boolean
   currentCwd: () => string
   refreshSandbox: () => void
+  forgetWorktree: () => void
 }
 
 const defaultDeps: CdDeps = {
@@ -77,6 +80,10 @@ const defaultDeps: CdDeps = {
   hasPendingWakeup: () => getPendingSessionWakeup() !== null,
   currentCwd: getCwd,
   refreshSandbox: () => SandboxManager.refreshConfig(),
+  forgetWorktree: () => {
+    restoreWorktreeSession(null)
+    saveWorktreeState(null)
+  },
 }
 
 function text(value: string): LocalCommandResult {
@@ -95,10 +102,10 @@ export async function call(
     )
   }
 
-  // A worktree session owns its own enter/exit bookkeeping (and the sandbox
-  // resolves the main repo once, assuming it cannot change mid-session), so
-  // leaving one sideways would strand both.
-  if (deps.currentWorktreeSession()) {
+  // A worktree this session created has a keep-or-remove to answer, so leaving
+  // it sideways would strand it. One it only entered has nothing to settle.
+  const worktree = deps.currentWorktreeSession()
+  if (worktree && !worktree.attached) {
     return text(
       `This session is inside a worktree. Use ${chalk.bold('ExitWorktree')} to leave it first, then ${chalk.bold('/cd')}.`,
     )
@@ -143,6 +150,8 @@ export async function call(
       `Could not move to ${chalk.bold(resolved.absolutePath)}: ${message}`,
     )
   }
+
+  if (worktree) deps.forgetWorktree()
 
   // The move re-rooted permissions onto the new directory, so keep the old one
   // reachable for the rest of the session — paths the conversation already

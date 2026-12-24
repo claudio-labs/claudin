@@ -42,7 +42,8 @@ import { parseSedEditCommand } from 'src/tools/BashTool/sedEditParser.js';
 import { shouldUseSandbox } from 'src/tools/BashTool/shouldUseSandbox.js';
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js';
 import { BackgroundHint, renderToolResultMessage, renderToolUseErrorMessage, renderToolUseMessage, renderToolUseProgressMessage, renderToolUseQueuedMessage } from 'src/tools/BashTool/UI.js';
-import { isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, stdErrAppendShellResetMessage, stripEmptyLines } from 'src/tools/BashTool/utils.js';
+import { isImageOutput, resizeShellImageOutput, stripEmptyLines } from 'src/tools/BashTool/utils.js';
+import { settleShellCwd } from 'src/tools/shared/settleShellCwd.js';
 import { mapShellResultToToolResultBlockParam, pageFailedShellRun, saveSpilledRun } from 'src/tools/shellToolResultMappers.js';
 import { applyBashOutputFilter, planBashFilterForExecution, runShellCommand, shouldFilterOutput } from 'src/tools/BashTool/runShellCommand.js';
 const EOL = '\n';
@@ -308,7 +309,7 @@ export const BashTool = buildTool({
     // Where the command starts, which is where the paths it names resolve
     // (fileReadShape.ts carries a `cd` in it from here). Once it has run,
     // getCwd() is wherever such a `cd` left the shell — the main thread keeps
-    // it (Shell.ts) unless resetCwdIfOutsideProject puts it back.
+    // it (Shell.ts) unless settleShellCwd puts it back.
     const commandStartCwd = getCwd();
     // A pure read cut back to its whole files (fitOverBudgetRead).
     let fitted: FittedRead | undefined;
@@ -417,14 +418,13 @@ export const BashTool = buildTool({
         }
       }
       if (!preventCwdChanges) {
-        const appState = getAppState();
-        if (resetCwdIfOutsideProject(appState.toolPermissionContext)) {
-          stderrForShellReset = stdErrAppendShellResetMessage('');
-        }
+        stderrForShellReset = await settleShellCwd(commandStartCwd, getAppState().toolPermissionContext);
       }
 
       if (result.preSpawnError) {
-        throw new Error(result.preSpawnError);
+        // The session's directory is gone. Settled just above, the next
+        // command has one again; its own advice is to restart.
+        throw new Error(stderrForShellReset ? `The command did not run.${stderrForShellReset}` : result.preSpawnError);
       }
       if (interpretationResult.isError && !isInterrupt) {
         // stderr is merged into stdout (merged fd), so the whole output goes

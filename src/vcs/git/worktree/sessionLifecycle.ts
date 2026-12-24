@@ -7,6 +7,7 @@
  * the "which tree am I in" answer single-valued on the removal path.
  */
 
+import { constants } from 'fs'
 import { readdir, realpath, stat } from 'fs/promises'
 import { basename, join } from 'path'
 import { saveCurrentProjectConfig } from 'src/platform/config/config.js'
@@ -18,17 +19,18 @@ import { sleep } from 'src/shared/sleep.js'
 import {
   findCanonicalGitRoot,
   findGitRoot,
-  getBranch,
   gitExe,
 } from 'src/vcs/git/git.js'
-import { readWorktreeHeadSha } from 'src/vcs/git/gitFilesystem.js'
+import { readGitHead, readWorktreeHeadSha, resolveGitDir } from 'src/vcs/git/gitFilesystem.js'
 import { removeAgentWorktree } from 'src/vcs/git/worktree/createWorktree.js'
 import {
   getCurrentWorktreeSession,
   restoreWorktreeSession,
   type WorktreeSession,
 } from 'src/vcs/git/worktree/session.js'
+import { copyLocalSettings } from 'src/vcs/git/worktree/postCreationSetup.js'
 import {
+  isEphemeralWorktreeSlug,
   worktreeBranchName,
   worktreesDir,
 } from 'src/vcs/git/worktree/slugNaming.js'
@@ -51,10 +53,14 @@ async function normalizePath(p: string): Promise<string> {
  * current repository (it must appear in `git worktree list`); the main worktree
  * itself is rejected. The resulting session is marked `attached: true` so
  * ExitWorktree never removes it.
+ *
+ * `originalCwd` is where leaving it goes back to: a shell that `cd`ed into the
+ * worktree is already standing in it.
  */
 export async function attachExistingWorktree(
   path: string,
   sessionId: string,
+  originalCwd: string = getCwd(),
 ): Promise<WorktreeSession> {
   const gitRoot = findGitRoot(getCwd())
   if (!gitRoot) {
@@ -100,26 +106,31 @@ export async function attachExistingWorktree(
     )
   }
 
-  const [originalBranch, worktreeHead, branchResult] = await Promise.all([
-    getBranch(),
+  const originalGitDir = await resolveGitDir(originalCwd)
+  const [originalHead, worktreeHead, branchResult] = await Promise.all([
+    originalGitDir ? readGitHead(originalGitDir) : null,
     readWorktreeHeadSha(targetPath),
     execFileNoThrowWithCwd(
       gitExe(),
       ['rev-parse', '--abbrev-ref', 'HEAD'],
       { cwd: targetPath },
     ),
+    // The session reads its local settings (the permission rules the user
+    // allowed, say) from the worktree from now on, and this file is ignored by
+    // git: one made with a plain `git worktree add` has none.
+    copyLocalSettings(normalizedListed[0]!, targetPath, constants.COPYFILE_EXCL),
   ])
   const worktreeBranch =
     branchResult.code === 0 ? branchResult.stdout.trim() : undefined
 
   const session: WorktreeSession = {
-    originalCwd: getCwd(),
+    originalCwd,
     worktreePath: targetPath,
     worktreeName: basename(targetPath),
     worktreeBranch: worktreeBranch && worktreeBranch !== 'HEAD'
       ? worktreeBranch
       : undefined,
-    originalBranch,
+    originalBranch: originalHead?.type === 'branch' ? originalHead.name : 'HEAD',
     // NOTE: for created worktrees this is the BASE commit (diff origin for
     // countWorktreeChanges). For an attached worktree there is no base — it's
     // the worktree's current HEAD. Harmless: attached sessions always coerce to
@@ -289,27 +300,6 @@ export async function cleanupWorktree(): Promise<WorktreeCleanup> {
 }
 
 /**
- * Slug patterns for throwaway worktrees created by AgentTool (`agent-a<7hex>`,
- * from earlyAgentId.slice(0,8)), WorkflowTool (`wf_<runId>-<idx>` where runId
- * is randomUUID().slice(0,12) = 8 hex + `-` + 3 hex), and bridgeMain
- * (`bridge-<safeFilenameId>`). These leak when the parent process is killed
- * (Ctrl+C, ESC, crash) before their in-process cleanup runs. Exact-shape
- * patterns avoid sweeping user-named EnterWorktree slugs like `wf-myfeature`.
- */
-const EPHEMERAL_WORKTREE_PATTERNS = [
-  /^agent-a[0-9a-f]{7}$/,
-  /^wf_[0-9a-f]{8}-[0-9a-f]{3}-\d+$/,
-  // Legacy wf-<idx> slugs from before workflowRunId disambiguation — kept so
-  // the 30-day sweep still cleans up worktrees leaked by older builds.
-  /^wf-\d+$/,
-  // Real bridge slugs are `bridge-${safeFilenameId(sessionId)}`.
-  /^bridge-[A-Za-z0-9_]+(-[A-Za-z0-9_]+)*$/,
-  // Template job worktrees: job-<templateName>-<8hex>. Prefix distinguishes
-  // from user-named EnterWorktree slugs that happen to end in 8 hex.
-  /^job-[a-zA-Z0-9._-]{1,55}-[0-9a-f]{8}$/,
-]
-
-/**
  * Remove stale agent/workflow worktrees older than cutoffDate.
  *
  * Safety:
@@ -345,7 +335,7 @@ export async function cleanupStaleAgentWorktrees(
   let removed = 0
 
   for (const slug of entries) {
-    if (!EPHEMERAL_WORKTREE_PATTERNS.some(p => p.test(slug))) {
+    if (!isEphemeralWorktreeSlug(slug)) {
       continue
     }
 

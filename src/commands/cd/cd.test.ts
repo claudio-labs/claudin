@@ -25,6 +25,7 @@ function makeDeps(overrides: Partial<CdDeps> = {}): CdDeps {
     hasPendingWakeup: () => false,
     currentCwd: () => OLD_DIR,
     refreshSandbox: () => {},
+    forgetWorktree: () => {},
     ...overrides,
   }
 }
@@ -110,6 +111,25 @@ test('refuses to move a session that is inside a worktree', async () => {
 
   expect(value(result)).toContain('ExitWorktree')
   expect(rerooted).toBe(false)
+})
+
+test('leaves a worktree the session only entered, and forgets it', async () => {
+  const { context } = makeContext()
+  let forgotten = 0
+
+  const result = await call(
+    NEW_DIR,
+    context,
+    makeDeps({
+      currentWorktreeSession: () => ({ attached: true }) as WorktreeSession,
+      forgetWorktree: () => {
+        forgotten++
+      },
+    }),
+  )
+
+  expect(value(result)).toContain(NEW_DIR)
+  expect(forgotten).toBe(1)
 })
 
 test('reports the resolver error for a path that does not exist', async () => {

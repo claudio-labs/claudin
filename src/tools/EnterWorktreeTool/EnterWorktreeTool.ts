@@ -89,8 +89,10 @@ export const EnterWorktreeTool: Tool<InputSchema, Output> = buildTool({
   renderToolUseMessage,
   renderToolResultMessage,
   async call(input) {
-    // Validate not already in a worktree created by this session
-    if (getCurrentWorktreeSession()) {
+    // One this session created has a keep-or-remove to settle first. One it
+    // only followed its shell into is left where it is.
+    const current = getCurrentWorktreeSession()
+    if (current && !current.attached) {
       throw new Error('Already in a worktree session')
     }
 

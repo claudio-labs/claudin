@@ -165,8 +165,10 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
     return 'Exiting worktree'
   },
   shouldDefer: true,
+  // The notice that puts a shell back in its worktree names this call.
+  callForm: `${EXIT_WORKTREE_TOOL_NAME}({"action": "keep"})`,
   isDestructive(input) {
-    // An attached worktree (entered via `path`) is never removed — call()
+    // An attached worktree (not created by this session) is never removed — call()
     // coerces remove → keep — so it is not destructive. Reporting it as
     // destructive would surface a spurious "this discards work" confirmation.
     if (getCurrentWorktreeSession()?.attached) return false
@@ -176,22 +178,20 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
     return input.action
   },
   async validateInput(input, context) {
-    // Scope guard: getCurrentWorktreeSession() is null unless EnterWorktree
-    // (specifically createWorktreeForSession) ran in THIS session. Worktrees
-    // created by `git worktree add`, or by EnterWorktree in a previous
-    // session, do not populate it. This is the sole entry gate — everything
-    // past this point operates on a path EnterWorktree created.
+    // Scope guard: getCurrentWorktreeSession() is null unless this session is
+    // in a worktree. It says which kind: `attached` for one that was there
+    // before, which nothing below may remove.
     const session = getCurrentWorktreeSession()
     if (!session) {
       return {
         result: false,
         message:
-          'No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made.',
+          'No-op: this session is not in a worktree, so there is none to leave. No filesystem changes were made.',
         errorCode: 1,
       }
     }
 
-    // Attached worktrees (entered via EnterWorktree `path`) are never removed —
+    // Attached worktrees (not created by this session) are never removed —
     // call() (below) coerces them to keep — so skip the remove safety gate here.
     // Another session holds the worktree even against discard_changes.
     if (input.action === 'remove' && !session.attached) {
@@ -286,7 +286,7 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
       originalHeadCommit,
     )) ?? { changedFiles: 0, commits: 0 }
 
-    // Attached worktrees (entered via EnterWorktree `path`) are never removed:
+    // Attached worktrees (not created by this session) are never removed:
     // we only created the session, not the worktree, so coerce remove → keep.
     if (input.action === 'keep' || session.attached) {
       await keepWorktree()
@@ -298,7 +298,7 @@ export const ExitWorktreeTool: Tool<InputSchema, Output> = buildTool({
         : ''
       const coercedNote =
         input.action === 'remove' && session.attached
-          ? ` This worktree was entered via \`path\`; ExitWorktree does not remove an externally-managed worktree, so it was left intact.`
+          ? ` This session did not create the worktree, so it was left on disk; \`git worktree remove\` deletes it.`
           : ''
       return {
         data: {

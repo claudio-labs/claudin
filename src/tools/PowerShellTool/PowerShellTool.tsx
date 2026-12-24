@@ -29,7 +29,9 @@ import { TaskOutput } from 'src/agent/tasks/TaskOutput.js';
 import { isOutputLineTruncated } from 'src/terminal/terminal.js';
 import { shouldUseSandbox } from 'src/tools/BashTool/shouldUseSandbox.js';
 import { BackgroundHint } from 'src/tools/BashTool/UI.js';
-import { isImageOutput, resetCwdIfOutsideProject, resizeShellImageOutput, stdErrAppendShellResetMessage, stripEmptyLines } from 'src/tools/BashTool/utils.js';
+import { isImageOutput, resizeShellImageOutput, stripEmptyLines } from 'src/tools/BashTool/utils.js';
+import { getCwd } from 'src/shared/fs/cwd.js';
+import { settleShellCwd } from 'src/tools/shared/settleShellCwd.js';
 import { trackGitOperations } from 'src/tools/shared/gitOperationTracking.js';
 import { mapShellResultToToolResultBlockParam, pageFailedShellRun, saveSpilledRun } from 'src/tools/shellToolResultMappers.js';
 import { interpretCommandResult } from 'src/tools/PowerShellTool/commandSemantics.js';
@@ -398,6 +400,7 @@ export const PowerShellTool = buildTool({
       setToolJSX
     } = toolUseContext;
     const isMainThread = !toolUseContext.agentId;
+    const commandStartCwd = getCwd();
     let progressCounter = 0;
     try {
       const commandGenerator = runPowerShellCommand({
@@ -464,13 +467,10 @@ export const PowerShellTool = buildTool({
       // Runs before the backgroundTaskId early-return: a command may change
       // CWD before being backgrounded (e.g. `Set-Location C:\temp;
       // Start-Sleep 60`), and BashTool has no such early return — its
-      // backgrounded results flow through resetCwdIfOutsideProject at :945.
+      // backgrounded results flow through settleShellCwd too.
       let stderrForShellReset = '';
       if (isMainThread) {
-        const appState = toolUseContext.getAppState();
-        if (resetCwdIfOutsideProject(appState.toolPermissionContext)) {
-          stderrForShellReset = stdErrAppendShellResetMessage('');
-        }
+        stderrForShellReset = await settleShellCwd(commandStartCwd, toolUseContext.getAppState().toolPermissionContext);
       }
 
       // If backgrounded, return immediately with task ID. Strip hints first
