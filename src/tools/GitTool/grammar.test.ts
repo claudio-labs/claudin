@@ -178,6 +178,9 @@ describe('accept / refuse', () => {
       'git stash push -m "wip -p thing"',
       'git branch --list "-D x"',
       `gh pr create --title t --body '## Summary\n- fixes \`foo()\`'`,
+      // A backslash continues the line, except inside single quotes.
+      'git diff --\\\noutput=f --st\\\nat "--grep=a\\\nb"',
+      "git commit -m 'a\\\nb'",
     ]) {
       const parsed = parseGitCommand(command)
       expect(parsed.ok).toBe(true)

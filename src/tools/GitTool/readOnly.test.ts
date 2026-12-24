@@ -330,6 +330,8 @@ describe('a read in another checkout of this repository', () => {
       expect({ cmd, readOnly: isReadOnlyGitBatch([cmd]) }).toEqual({ cmd, readOnly: false })
     }
     expect(isReadOnlyGitBatch(['git push'], worktree)).toBe(false)
+    // git resolves the second -C from the first, so it is not the worktree it reads like.
+    expect(isReadOnlyGitBatch(['git -C vendor -C .claudin/worktrees/topic status'], main)).toBe(false)
   })
 
   test('nor does any other directory, wherever it sits', () => {
