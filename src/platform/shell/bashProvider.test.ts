@@ -75,8 +75,9 @@ describe('bash provider — a piped command keeps what bash expands', () => {
   }
 
   test('32d3ba9c 11-04: sed -i on ~/ paths, then the script, piped to tail', async () => {
+    // `-i.bak`, the one spelling GNU and BSD sed share; the census had a bare `-i`.
     const out = await run(
-      "sed -i 's/SETUID/SETUID-SETPCAP/' ~/.cache/unit/run.sh && sed -i \"s/cap-add/cap+add/\" ~/.cache/unit/run.sh && bash ~/.cache/unit/run.sh | tail -1",
+      "sed -i.bak 's/SETUID/SETUID-SETPCAP/' ~/.cache/unit/run.sh && sed -i.bak \"s/cap-add/cap+add/\" ~/.cache/unit/run.sh && bash ~/.cache/unit/run.sh | tail -1",
     )
     expect(out.stderr).toBe('')
     expect(out.stdout.trim()).toBe('cap+add-SETUID-SETPCAP')
@@ -147,7 +148,8 @@ describe('bash provider — a piped command keeps what bash expands', () => {
 
     test('2>&1 into a pipe, a $VAR and a glob', async () => {
       const out = await run('ls ~/.cache/nothing 2>&1 | grep -c "No such"; V=hi; echo $V | cat; ls ~/wt/*.txt | wc -l')
-      expect(out.stdout).toBe('1\nhi\n1\n')
+      // BSD wc pads its count.
+      expect(out.stdout.replaceAll(' ', '')).toBe('1\nhi\n1\n')
     })
 
     test('the first command of a pipe reads /dev/null even with stdin open', async () => {

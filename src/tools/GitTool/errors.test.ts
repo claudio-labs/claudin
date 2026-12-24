@@ -38,6 +38,7 @@ import {
   diagnoseGitFailure,
   filesGitWouldOverwrite,
   filterNoMatchAnswer,
+  isEnvironmentalFailure,
   readOnlyAnswer,
 } from 'src/tools/GitTool/errors.js'
 
@@ -446,6 +447,12 @@ describe('gh', () => {
     const output = `${res.stdout.toString()}${res.stderr.toString()}`
     expect(output).toContain('command not found')
     expect(diagnose('gh pr view', 127, output)).toContain('not installed')
+  })
+
+  test('gh missing from PATH, as zsh says it', () => {
+    const output = '(eval):1: command not found: gh\n'
+    expect(diagnose('gh pr view', 127, output)).toContain('not installed')
+    expect(isEnvironmentalFailure('gh pr view', 127, output)).toBe(true)
   })
 
   test('no pull request for the branch', () => {

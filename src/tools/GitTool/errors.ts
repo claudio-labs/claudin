@@ -24,6 +24,7 @@
  */
 
 import { ghCommandPair, parseGitCommand } from 'src/tools/GitTool/grammar.js'
+import { commandNotFound } from 'src/platform/shell/shellMessages.js'
 
 /** Show at most this many conflicted paths before collapsing the rest. */
 const MAX_LISTED_PATHS = 10
@@ -124,8 +125,8 @@ const NO_CHANGES_ADDED_RE = /^no changes added to commit/m
 
 const GH_NOT_AUTHENTICATED_RE = /gh auth login|not logged (?:in )?to any GitHub hosts/
 const GH_RATE_LIMIT_RE = /API rate limit exceeded/
-/** The shell's own message when `gh` is absent — `exec()` runs through bash. */
-const GH_NOT_FOUND_RE = /gh[^\n]*: command not found|executable file not found/
+const EXECUTABLE_NOT_FOUND_RE = /executable file not found/
+const GH_NAME_RE = /^gh\b/
 const GH_NO_PR_RE = /no pull requests found|Could not resolve to a PullRequest/i
 /** `gh pr checks` before GitHub registered any run for the branch. */
 const GH_NO_CHECKS_RE = /^no checks reported on the '.+' branch/m
@@ -142,7 +143,7 @@ const GH_CHECKS_FAILED_EXIT = 1
 /** A pipeline stage that exits 1 when it matched no line. */
 const MATCHING_FILTER_RE = /^(?:grep|rg)(?:\s|$)/
 /** `gh` failures every later `gh` command in a batch would repeat. */
-const GH_ENVIRONMENT_RES: readonly RegExp[] = [GH_NOT_AUTHENTICATED_RE, GH_RATE_LIMIT_RE, GH_NOT_FOUND_RE]
+const GH_ENVIRONMENT_RES: readonly RegExp[] = [GH_NOT_AUTHENTICATED_RE, GH_RATE_LIMIT_RE]
 
 /** Global git flags that take a value, so the subcommand is not the next token. */
 const GLOBAL_FLAGS_WITH_VALUE: ReadonlySet<string> = new Set([
@@ -361,7 +362,12 @@ export function diagnoseGitFailure(
  */
 export function isEnvironmentalFailure(command: string, exitCode: number, output: string): boolean {
   if (exitCode === SIGTERM_EXIT || NOT_A_REPO_RE.test(output)) return true
-  return isGh(command) && GH_ENVIRONMENT_RES.some(re => re.test(output))
+  return isGh(command) && (isGhMissing(output) || GH_ENVIRONMENT_RES.some(re => re.test(output)))
+}
+
+/** Whether `gh` itself is absent: the shell says so, in bash's words or in zsh's. */
+function isGhMissing(output: string): boolean {
+  return GH_NAME_RE.test(commandNotFound(output) ?? '') || EXECUTABLE_NOT_FOUND_RE.test(output)
 }
 
 /** `gh pr checks` before GitHub registered any run for the branch — `run.ts` waits on it in a watch. */
@@ -610,7 +616,7 @@ function diagnoseGh(output: string): string | null {
   if (GH_NO_PR_RE.test(output)) {
     return 'No pull request matches. Check the number or branch with `gh pr list`.'
   }
-  if (GH_NOT_FOUND_RE.test(output)) {
+  if (isGhMissing(output)) {
     return '`gh` is not installed or not on PATH. Install the GitHub CLI, or use the git remote directly.'
   }
   if (NOT_A_REPO_RE.test(output)) {

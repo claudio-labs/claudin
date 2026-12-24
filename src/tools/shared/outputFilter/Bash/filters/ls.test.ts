@@ -26,9 +26,10 @@ describe("phase 6.1.2 — lsLa", () => {
       "drwxr-xr-x. 2 dev dev 4.0K May  5 14:20 src",
       "-rw-r--r--@ 1 dev dev 1.2M May  5 14:20 bundle.js",
       "-rw-r--r--  1 dev dev  512 May  5 14:20 a.ts",
+      "drwxr-xr-x@  11 root   wheel   352B Mar 20  2026 lib",
     ].join("\n");
     const body = runFilterBody("ls-la", "ls -lah", raw);
-    expect(body).toBe(["total 1.2M", "[d] src", "[-] bundle.js", "[-] a.ts"].join("\n"));
+    expect(body).toBe(["total 1.2M", "[d] src", "[-] bundle.js", "[-] a.ts", "[d] lib"].join("\n"));
   });
 
   test("match: ls -la ✓, ls -al ✓; plain ls ✗", () => {

@@ -15,14 +15,14 @@
     {
       "name": "ls: the size reads a device's major, as itself again",
       "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
-      "find": "\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?",
-      "replace": "\\s+[\\d.,]+[KMGTP]?"
+      "find": "\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[BKMGTP]?",
+      "replace": "\\s+[\\d.,]+[BKMGTP]?"
     },
     {
       "name": "ls: the size loses its decimal and grouping separators",
       "source": "src/tools/shared/outputFilter/Bash/filters/ls.ts",
-      "find": "\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[KMGTP]?",
-      "replace": "\\s+(?:\\d+,\\s+)?\\d+[KMGTP]?"
+      "find": "\\s+(?:\\d+,\\s+)?\\d[\\d.,]*[BKMGTP]?",
+      "replace": "\\s+(?:\\d+,\\s+)?\\d+[BKMGTP]?"
     },
     {
       "name": "Grep: an empty page claims every file has one",

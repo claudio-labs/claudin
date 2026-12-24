@@ -159,7 +159,7 @@ function isCapKeepPathsEnabled(): boolean {
 /** Past this many path lines — a `find` over a big tree — the plain cut. */
 export const MAX_KEPT_PATH_LINES = 200;
 
-const COUNTED_PATH_RE = /^\s*\d[\d.,]*[KMGTP]?\s+(\S+)$/;
+const COUNTED_PATH_RE = /^\s*\d[\d.,]*[BKMGTP]?\s+(\S+)$/;
 const PATH_CHARS_RE = /^[\w.@+~/-]+$/;
 const PATH_SHAPE_RE = /\/|(?:^|[\w-])\.[A-Za-z][\w-]*$/;
 /**

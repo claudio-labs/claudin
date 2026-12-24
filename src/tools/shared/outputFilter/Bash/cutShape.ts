@@ -5,6 +5,7 @@
  * survives it. The windows are the ones the tool-result summarizer kept before
  * it stopped cutting (2026-10-10).
  */
+import { isShellMessage } from "src/platform/shell/shellMessages.js";
 
 /** Lines kept before and after each error line, as the summarizer did. */
 export const ERROR_WINDOW_BEFORE = 5;
@@ -36,14 +37,31 @@ const ERROR_REGEX_STRICT = /^Exit code: [1-9]\d*$|\bFAIL(?:ED)?\b|\bFATAL\b/m;
 const ERROR_REGEX_LOOSE =
   /\b(?:error|exception|fatal|panic)(?:\[[^\]]+\])?:|Traceback \(most recent call last\):|panicked at|undefined reference to/i;
 
+// An exception a program names itself: `ValueError: boom`,
+// `java.io.IOException: gone`, `Uncaught TypeError: …`. The loose pass wants
+// the word on its own and misses all three.
+const NAMED_EXCEPTION_REGEX =
+  /^\s*(?:Uncaught |Caused by: )?(?:[\w$]+\.)*[A-Z]\w*(?:Error|Exception):/;
+
+/**
+ * A line that says something failed. The shell's own messages count: a
+ * `command not found` inside a loop leaves the command's exit at 0, so the cut
+ * was the only thing between it and the model.
+ */
+function isErrorLine(line: string): boolean {
+  return (
+    ERROR_REGEX_STRICT.test(line) ||
+    ERROR_REGEX_LOOSE.test(line) ||
+    NAMED_EXCEPTION_REGEX.test(line) ||
+    isShellMessage(line)
+  );
+}
+
 /** The first and last error lines, by index: two windows at most, so a log of errors cannot keep itself whole. */
 export function findErrorIndices(lines: readonly string[]): number[] {
   const out: number[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (ERROR_REGEX_STRICT.test(line) || ERROR_REGEX_LOOSE.test(line)) {
-      out.push(i);
-    }
+    if (isErrorLine(lines[i] ?? "")) out.push(i);
   }
   if (out.length <= 2) return out;
   return [out[0]!, out[out.length - 1]!];

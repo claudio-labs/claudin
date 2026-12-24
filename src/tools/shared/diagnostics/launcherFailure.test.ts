@@ -24,6 +24,11 @@ describe('detectLauncherFailure', () => {
     expect(detectLauncherFailure(run)).toBe('`pyright-definitely-not-installed` is not installed or not on PATH')
   })
 
+  test.skipIf(!Bun.which('zsh'))('the same through zsh in the eval every tool command runs in', () => {
+    const run = shell("eval 'pyright-definitely-not-installed'", 'zsh')
+    expect(detectLauncherFailure(run)).toBe('`pyright-definitely-not-installed` is not installed or not on PATH')
+  })
+
   test("dash's wording, as a Makefile recipe meets a missing tool", () => {
     const stderr = '/bin/sh: 1: protoc: not found\nmake: *** [Makefile:3: all] Error 127\n'
     expect(detectLauncherFailure({ stdout: '', stderr, exitCode: 2 })).toBe('`protoc` is not installed or not on PATH')

@@ -1,4 +1,5 @@
 import type { ParseInput } from 'src/tools/shared/diagnostics/types.js'
+import { commandNotFound } from 'src/platform/shell/shellMessages.js'
 
 /**
  * Did the tool fail to START, as opposed to running and failing?
@@ -18,17 +19,11 @@ import type { ParseInput } from 'src/tools/shared/diagnostics/types.js'
 
 type Signature = { re: RegExp; reason: (match: RegExpExecArray) => string }
 
-const notOnPath = (m: RegExpExecArray): string => `\`${m[1]}\` is not installed or not on PATH`
+const notOnPath = (name: string): string => `\`${name}\` is not installed or not on PATH`
 
 const SIGNATURES: readonly Signature[] = [
-  // bash: "/bin/bash: line 4: pyright: command not found", or under `bash -c`
-  // "bash: pyright: command not found"; dash, as a Makefile recipe meets it:
-  // "/bin/sh: 1: protoc: not found".
-  { re: /^\S*sh(?:: line \d+|: \d+)?: ([^\s:]+): (?:command )?not found$/m, reason: notOnPath },
-  // zsh, which exec() prefers when it is the login shell: "zsh:1: command not found: pyright".
-  { re: /^\S*zsh(?::\d+)?: command not found: (\S+)$/m, reason: notOnPath },
   // pyenv/rbenv/nodenv shims: "pyenv: pyright: command not found".
-  { re: /^(?:pyenv|rbenv|nodenv): ([^\s:]+): command not found$/m, reason: notOnPath },
+  { re: /^(?:pyenv|rbenv|nodenv): ([^\s:]+): command not found$/m, reason: m => notOnPath(m[1]!) },
   // mise: "mise ERROR No version is set for shim: pyright"; asdf: "No version is set for command pyright".
   {
     re: /No version is set for (?:shim:|command) (\S+)/,
@@ -43,6 +38,8 @@ const COMMAND_NOT_FOUND_EXIT = 127
 export function detectLauncherFailure(input: ParseInput): string | null {
   if (input.exitCode === 0) return null
   const text = `${input.stdout}\n${input.stderr}`
+  const missing = commandNotFound(text)
+  if (missing !== null) return notOnPath(missing)
   for (const { re, reason } of SIGNATURES) {
     const match = re.exec(text)
     if (match) return reason(match)

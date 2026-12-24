@@ -19,6 +19,30 @@ describe("findErrorIndices", () => {
     const log = lines(10, { 1: "FAIL a", 4: "FAIL b", 8: "FAIL c" });
     expect(findErrorIndices(log)).toEqual([1, 8]);
   });
+
+  test("finds what the shell says itself, in bash's words and in zsh's", () => {
+    for (const said of [
+      "/bin/bash: line 1: protoc: command not found",
+      "/bin/bash: line 1: 63354 Segmentation fault: 11  ./a.out",
+      "(eval):1: command not found: protoc",
+      "(eval):1: bad substitution",
+    ]) {
+      expect(findErrorIndices(lines(10, { 4: said }))).toEqual([4]);
+    }
+    expect(findErrorIndices(lines(10, { 4: "hash: 9f2c", 6: "refresh: 12 items" }))).toEqual([]);
+  });
+
+  test("finds an exception named by its class", () => {
+    for (const said of [
+      "ValueError: boom",
+      "json.decoder.JSONDecodeError: Expecting value",
+      "Uncaught TypeError: x is not a function",
+      "Caused by: java.io.IOException: gone",
+    ]) {
+      expect(findErrorIndices(lines(10, { 4: said }))).toEqual([4]);
+    }
+    expect(findErrorIndices(lines(10, { 4: "class ValueError(Exception)", 6: "handled 3 ValueErrors" }))).toEqual([]);
+  });
 });
 
 describe("errorWindowMask", () => {

@@ -371,6 +371,7 @@ describe("isPathLine", () => {
       "data/carts/basic-us.json",
       "   54 src/regions.ts",
       "4.0K\tsrc/",
+      "  0B\t./empty/",
     ]) {
       expect(isPathLine(line)).toBe(true);
     }
