@@ -162,6 +162,9 @@ mock.module('src/sessions/sessionStorage.js', () => ({
   saveWorktreeState: mock(() => {
     calls.push('saveWorktreeState')
   }),
+  stampSessionMetadata: mock(async () => {
+    calls.push('stampSessionMetadata')
+  }),
 }))
 
 mock.module('src/agent/tasks/RemoteAgentTask/RemoteAgentTask.js', () => ({
@@ -477,6 +480,8 @@ describe('resumeSession — the cost swap', () => {
     expect(restore!.resumed.messages).toEqual(log.messages)
     // The session being left is saved first; the restore lands on the target.
     expect(calls.indexOf('saveCurrentSessionCosts')).toBeLessThan(calls.indexOf('switchSession'))
+    expect(calls).toContain('stampSessionMetadata')
+    expect(calls.indexOf('stampSessionMetadata')).toBeLessThan(calls.indexOf('switchSession'))
     expect(calls.indexOf('switchSession')).toBeLessThan(calls.indexOf('restoreCostStateForResume'))
     // No slot for the target: that tier falls through to the replay.
     expect(restore!.deps?.restoreFromProjectConfig(SESSION_ID)).toBe(false)

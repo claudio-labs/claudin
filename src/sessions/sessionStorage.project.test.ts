@@ -11,20 +11,22 @@
 // persistence opt-in dance.
 
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test'
-import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { appendFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { randomUUID } from 'crypto'
 import type { UUID } from 'crypto'
 
 import {
   getOriginalCwd,
+  getSessionId,
   resetStateForTests,
   setOriginalCwd,
   switchSession,
 } from 'src/platform/bootstrap/state.js'
 import { asSessionId } from 'src/shared/types/ids.js'
+import { clearConversation } from 'src/commands/clear/conversation.js'
 import { resetGlobalConfigForTests } from 'src/platform/config/config.js'
 import {
   adoptResumedSessionFile,
@@ -32,10 +34,12 @@ import {
   cacheSessionTitle,
   clearSessionMessagesCache,
   clearSessionMetadata,
+  enrichLogs,
   flushSessionStorage,
   getAgentTranscriptPath,
   getCurrentSessionTag,
   getCurrentSessionTitle,
+  getSessionFilesLite,
   getTranscriptPath,
   loadTranscriptFile,
   reAppendSessionMetadata,
@@ -51,6 +55,7 @@ import {
   stripPersistedToolUseResultsFromJSONLBuffer,
   getProjectDir,
 } from 'src/sessions/sessionStorage.js'
+import { createFileStateCacheWithSizeLimit } from 'src/shared/fs/fileStateCache.js'
 import { asAgentId } from 'src/shared/types/ids.js'
 import type { TranscriptMessage } from 'src/shared/types/logs.js'
 
@@ -453,6 +458,51 @@ test('saveTag + getCurrentSessionTag: writes tag entry and updates cache', async
   expect(getCurrentSessionTag(sid)).toBe('wip')
   const entries = await readJsonl()
   expect(entries.find(e => e.type === 'tag')!.tag).toBe('wip')
+})
+
+test('a title or tag written to another session keeps its modified time', async () => {
+  // The list's order, its "When" and the session `claudin -c` opens read it.
+  const other = randomUUID() as UUID
+  const path = join(tmpDir, `${other}.jsonl`)
+  const old = new Date('2026-01-02T03:04:05.000Z')
+  await writeFile(path, '{"type":"user"}\n')
+  await utimes(path, old, old)
+
+  await saveTag(other, 'login', path)
+  expect((await stat(path)).mtime).toEqual(old)
+  await saveCustomTitle(other, 'Sign in twice', path)
+  expect((await stat(path)).mtime).toEqual(old)
+
+  const written = (await readFile(path, 'utf8')).trim().split('\n').slice(1).map(line => JSON.parse(line).type)
+  expect(written).toEqual(['tag', 'custom-title'])
+})
+
+test('naming another session whose transcript is gone does not bring the file back', async () => {
+  const other = randomUUID() as UUID
+  const path = join(tmpDir, `${other}.jsonl`)
+  await expect(saveTag(other, 'login', path)).rejects.toThrow('its transcript is gone')
+  await expect(stat(path)).rejects.toThrow('ENOENT')
+})
+
+test('a topic stays in the list after /clear, however much was said since it was set', async () => {
+  const sessionId = getSessionId()
+  const path = getTranscriptPath()
+  await recordTranscript([mkUser(dUuid(230), null, 'q')])
+  await flushSessionStorage()
+  await saveTag(sessionId as UUID, 'login')
+  // The list reads titles and tags from the last 64 KB alone.
+  const long = mkUser(dUuid(231), dUuid(230), 'x'.repeat(100_000))
+  await recordTranscript([mkUser(dUuid(230), null, 'q'), long])
+  await flushSessionStorage()
+
+  await clearConversation({
+    setMessages: () => {},
+    readFileState: createFileStateCacheWithSizeLimit(10),
+  })
+
+  expect(getSessionId()).not.toBe(sessionId)
+  const { logs } = await enrichLogs(await getSessionFilesLite(dirname(path)), 0, 10)
+  expect(logs.find(log => log.sessionId === sessionId)?.tag).toBe('login')
 })
 
 // TODO(11c): full-suite pollution — passes in isolation, fails when

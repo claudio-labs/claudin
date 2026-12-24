@@ -7,6 +7,7 @@
  * Extracted in Wave 3 of the 11c sessionStorage split.
  */
 import type { UUID } from 'crypto'
+import { statSync, utimesSync } from 'fs'
 import { getSessionId } from 'src/platform/bootstrap/state.js'
 import type { SessionId } from 'src/shared/types/ids.js'
 import type { PersistedWorktreeSession } from 'src/shared/types/logs.js'
@@ -14,6 +15,32 @@ import { updateSessionName } from 'src/sessions/concurrentSessions.js'
 import { appendEntryToFile } from 'src/sessions/persistence/_helpers.js'
 import { getProject } from 'src/sessions/persistence/project.js'
 import { getTranscriptPathForSession } from 'src/sessions/pure/paths.js'
+import { ClaudeError } from 'src/shared/errors.js'
+import { logError } from 'src/shared/log.js'
+
+/**
+ * Append an entry to a session's transcript. One that is not the current
+ * session keeps its modified time: the session list's order and "When", and
+ * the session `claudin -c` opens, come from it, and naming an old session is
+ * not working in it. Throws when that session's transcript is gone: writing
+ * the entry would leave a session with nothing in it.
+ */
+function appendSessionEntry(
+  sessionId: UUID,
+  fullPath: string | undefined,
+  entry: Record<string, unknown>,
+): void {
+  // Fall back to computed path if fullPath is not provided
+  const path = fullPath ?? getTranscriptPathForSession(sessionId)
+  if (sessionId === getSessionId()) {
+    appendEntryToFile(path, entry)
+    return
+  }
+  const before = statSync(path, { throwIfNoEntry: false })
+  if (!before) throw new ClaudeError('its transcript is gone')
+  appendEntryToFile(path, entry)
+  utimesSync(path, before.atime, before.mtime)
+}
 
 export async function saveCustomTitle(
   sessionId: UUID,
@@ -21,9 +48,7 @@ export async function saveCustomTitle(
   fullPath?: string,
   source: 'user' | 'auto' = 'user',
 ) {
-  // Fall back to computed path if fullPath is not provided
-  const resolvedPath = fullPath ?? getTranscriptPathForSession(sessionId)
-  appendEntryToFile(resolvedPath, {
+  appendSessionEntry(sessionId, fullPath, {
     type: 'custom-title',
     customTitle,
     sessionId,
@@ -83,10 +108,9 @@ export function saveTaskSummary(sessionId: UUID, summary: string): void {
   })
 }
 
+/** The session's topic in the session list; an empty tag clears it. */
 export async function saveTag(sessionId: UUID, tag: string, fullPath?: string) {
-  // Fall back to computed path if fullPath is not provided
-  const resolvedPath = fullPath ?? getTranscriptPathForSession(sessionId)
-  appendEntryToFile(resolvedPath, { type: 'tag', tag, sessionId })
+  appendSessionEntry(sessionId, fullPath, { type: 'tag', tag, sessionId })
   // Cache for current session only (for immediate visibility)
   if (sessionId === getSessionId()) {
     getProject().currentSessionTag = tag
@@ -208,6 +232,22 @@ export function clearSessionMetadata(): void {
  */
 export function reAppendSessionMetadata(): void {
   getProject().reAppendSessionMetadata()
+}
+
+/**
+ * Put the title and tag of the session being left at the end of its
+ * transcript, as the exit cleanup does. For /clear and /resume, before the
+ * session id changes: the session list reads them from the last 64 KB, and
+ * the next session clears the cache they are re-appended from.
+ */
+export async function stampSessionMetadata(): Promise<void> {
+  try {
+    await getProject().flush()
+    getProject().reAppendSessionMetadata()
+  } catch (error) {
+    // The switch goes on: they are still in the transcript, further up.
+    logError(error)
+  }
 }
 
 export async function saveAgentName(

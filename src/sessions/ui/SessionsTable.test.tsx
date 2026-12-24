@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import React from 'react'
 import { renderToString } from 'src/terminal/render/staticRender.js'
-import { buildSessionRows, layoutSessionLines } from 'src/sessions/ui/sessionRows.js'
+import { buildSessionRows, layoutSessionLines, type SessionLine } from 'src/sessions/ui/sessionRows.js'
 import { fitPlace, SessionsTable, sessionColumns } from 'src/sessions/ui/SessionsTable.js'
 import type { LogOption } from 'src/shared/types/logs.js'
 import { BRANCH_ICON, WORKTREE_ICON } from 'src/vcs/git/format-branch.js'
@@ -94,6 +94,27 @@ describe('SessionsTable', () => {
     expect(at('Fix pihole') - at('Redesign')).toBe(2)
     expect(at('── inactive') - at('Fix pihole')).toBe(2)
     expect(lines[at('Redesign') + 1]!.trim()).toBe('')
+  })
+
+  test('a topic header is one line that ends where the table does, however long its name', async () => {
+    const topics: SessionLine[] = [
+      { kind: 'topic', topic: 'login', count: 2 },
+      { kind: 'topic', topic: 'a topic whose name goes on '.repeat(8).trim(), count: 1 },
+      { kind: 'topic', topic: undefined, count: 12 },
+    ]
+    for (const width of [80, 120]) {
+      const output = await renderToString(
+        <SessionsTable rows={rows} lines={topics} focusedIndex={0} start={0} height={10} width={width} />,
+        width,
+      )
+      expectOnOneLine(output, '── login', ['── login (2) ───'])
+      expectOnOneLine(output, '── a topic', ['…', ' (1)'])
+      expectOnOneLine(output, '── No topic', ['── No topic (12) ───'])
+      const ends = output.split('\n').filter(l => l.includes('── ')).map(l => l.trimEnd().length)
+      expect(ends).toHaveLength(3)
+      expect(ends[0]).toBe(width)
+      expect(Math.max(...ends)).toBe(width)
+    }
   })
 
   test('the columns add up to the width, the description to two fifths of it', () => {

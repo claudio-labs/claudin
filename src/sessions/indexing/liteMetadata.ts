@@ -841,6 +841,28 @@ export async function getLogsWithoutIndex(
 const WORKTREE_STATE_MARK = '"type":"worktree-state"'
 
 /**
+ * `text` on its own. One cut out of a transcript's head or tail keeps all
+ * 64 KB of it in memory, and the session list holds every session's.
+ */
+const detach = <T extends string | undefined>(text: T): T =>
+  (text === undefined ? text : Buffer.from(text).toString()) as T
+
+const TAG_ENTRY_START = '{"type":"tag",'
+
+/**
+ * The tag of the last tag entry in a transcript's tail, undefined when there
+ * is none or the last one clears it. Only a line that starts as an entry
+ * counts: a tool input with a `tag` field sits inside a message's line.
+ */
+export function extractLastTag(tail: string): string | undefined {
+  const mark = tail.lastIndexOf(`\n${TAG_ENTRY_START}`)
+  const start = mark >= 0 ? mark + 1 : tail.startsWith(TAG_ENTRY_START) ? 0 : -1
+  if (start < 0) return undefined
+  const end = tail.indexOf('\n', start)
+  return extractJsonStringField(tail.slice(start, end < 0 ? undefined : end), 'tag') || undefined
+}
+
+/**
  * The last worktree-state entry in a transcript's tail: the worktree, null
  * once the session left it, undefined when the tail has none.
  */
@@ -906,7 +928,7 @@ async function readLiteMetadata(
     extractLastJsonStringField(head, 'customTitle') ??
     extractLastJsonStringField(tail, 'aiTitle') ??
     extractLastJsonStringField(head, 'aiTitle')
-  const tag = extractLastJsonStringField(tail, 'tag')
+  const tag = extractLastTag(tail)
   const gitBranch =
     extractLastJsonStringField(tail, 'gitBranch') ??
     extractJsonStringField(head, 'gitBranch')
@@ -933,19 +955,19 @@ async function readLiteMetadata(
   }
 
   return {
-    firstPrompt,
-    gitBranch,
-    lastCwd,
+    firstPrompt: detach(firstPrompt),
+    gitBranch: detach(gitBranch),
+    lastCwd: detach(lastCwd),
     worktreeSession: extractLastWorktreeState(tail),
     isSidechain,
-    projectPath,
-    teamName,
-    customTitle,
-    tag,
-    agentSetting,
+    projectPath: detach(projectPath),
+    teamName: detach(teamName),
+    customTitle: detach(customTitle),
+    tag: detach(tag),
+    agentSetting: detach(agentSetting),
     prNumber,
-    prUrl,
-    prRepository,
+    prUrl: detach(prUrl),
+    prRepository: detach(prRepository),
     ...extractTailStats(tail),
   }
 }

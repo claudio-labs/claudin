@@ -14,13 +14,14 @@ import type { LogOption } from 'src/shared/types/logs.js';
 import { tokenCountFromLastAPIResponse } from 'src/agent/context/tokens.js';
 import { listLiveSessions } from 'src/sessions/concurrentSessions.js';
 import { checkCrossProjectResume } from 'src/sessions/crossProjectResume.js';
+import { useSessionLogs } from 'src/sessions/hooks/useSessionLogs.js';
 import { getInstanceSessionIds } from 'src/sessions/instanceSessions.js';
 import { readSessionPresence } from 'src/sessions/sessionPresence.js';
 import { describeRunningWork } from 'src/sessions/ui/sessionRows.js';
 import { SessionsScreen, type SessionsScreenProps } from 'src/sessions/ui/SessionsScreen.js';
 import { getWorktreePaths } from 'src/vcs/git/getWorktreePaths.js';
 import { logError } from 'src/shared/log.js';
-import { getCurrentSessionTitle, getLastSessionLog, getSessionIdFromLog, isCustomTitleEnabled, isLiteLog, loadAllProjectsMessageLogs, loadFullLog, loadSameRepoMessageLogs, searchSessionsByCustomTitle } from 'src/sessions/sessionStorage.js';
+import { getCurrentSessionTitle, getLastSessionLog, getSessionIdFromLog, isCustomTitleEnabled, isLiteLog, loadFullLog, loadSameRepoMessageLogs, searchSessionsByCustomTitle } from 'src/sessions/sessionStorage.js';
 import { validateUuid } from 'src/shared/data/uuid.js';
 type ResumeResult = {
   resultType: 'sessionNotFound';
@@ -102,37 +103,16 @@ function ResumeCommand({
   readCurrent: NonNullable<SessionsScreenProps['readCurrent']>;
   getRunningWork: () => string | undefined;
 }): React.ReactNode {
-  const [logs, setLogs] = React.useState<LogOption[]>([]);
-  const [worktreePaths, setWorktreePaths] = React.useState<string[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const [worktreePaths, setWorktreePaths] = React.useState<string[]>();
   const [resuming, setResuming] = React.useState(false);
-  const [showAllProjects, setShowAllProjects] = React.useState(false);
   const [instanceSessionIds] = React.useState(getInstanceSessionIds);
-  const loadLogs = React.useCallback(async (allProjects: boolean, paths: string[]) => {
-    setLoading(true);
-    try {
-      const allLogs = allProjects ? await loadAllProjectsMessageLogs() : await loadSameRepoMessageLogs(paths);
-      setLogs(allLogs.filter(l => !l.isSidechain));
-    } catch (_err) {
-      logError(_err);
-      onDone('Failed to load conversations');
-    } finally {
-      setLoading(false);
-    }
-  }, [onDone]);
+  const { logs, loading, failed, showAllProjects, toggleAllProjects, loadMore, reload } = useSessionLogs(worktreePaths);
   React.useEffect(() => {
-    async function init() {
-      const paths_0 = await getWorktreePaths(getOriginalCwd());
-      setWorktreePaths(paths_0);
-      void loadLogs(false, paths_0);
-    }
-    void init();
-  }, [loadLogs]);
-  const handleToggleAllProjects = React.useCallback(() => {
-    const newValue = !showAllProjects;
-    setShowAllProjects(newValue);
-    void loadLogs(newValue, worktreePaths);
-  }, [showAllProjects, loadLogs, worktreePaths]);
+    void getWorktreePaths(getOriginalCwd()).then(setWorktreePaths);
+  }, []);
+  React.useEffect(() => {
+    if (failed) onDone('Failed to load conversations');
+  }, [failed, onDone]);
   async function handleSelect(log: LogOption, keepRunning = false) {
     const sessionId = validateUuid(getSessionIdFromLog(log));
     if (!sessionId) {
@@ -144,7 +124,7 @@ function ResumeCommand({
     const fullLog = isLiteLog(log) ? await loadFullLog(log) : log;
 
     // Check if this conversation is from a different directory
-    const crossProjectCheck = checkCrossProjectResume(fullLog, showAllProjects, worktreePaths);
+    const crossProjectCheck = checkCrossProjectResume(fullLog, showAllProjects, worktreePaths ?? []);
     if (crossProjectCheck.isCrossProject) {
       if (crossProjectCheck.isSameRepoWorktree) {
         // Same repo worktree - can resume directly
@@ -189,7 +169,7 @@ function ResumeCommand({
         <Text> Resuming conversation…</Text>
       </Box>;
   }
-  return <SessionsScreen logs={logs} loading={loading} currentSessionId={getSessionId()} readCurrent={readCurrent} instanceSessionIds={instanceSessionIds} getRunningWork={getRunningWork} onSelect={(log, keepRunning) => void handleSelect(log, keepRunning)} onCancel={handleCancel} onLogsChanged={() => void loadLogs(showAllProjects, worktreePaths)} showAllProjects={showAllProjects} onToggleAllProjects={handleToggleAllProjects} />;
+  return <SessionsScreen logs={logs} loading={loading} currentSessionId={getSessionId()} readCurrent={readCurrent} instanceSessionIds={instanceSessionIds} getRunningWork={getRunningWork} onSelect={(log, keepRunning) => void handleSelect(log, keepRunning)} onCancel={handleCancel} onLogsChanged={reload} onLoadMore={loadMore} showAllProjects={showAllProjects} onToggleAllProjects={toggleAllProjects} />;
 }
 
 /** What switching away from this conversation would stop right now. */

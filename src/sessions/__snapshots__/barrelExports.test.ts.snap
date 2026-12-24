@@ -102,6 +102,7 @@ exports[`sessionStorage barrel exports a stable, known set of runtime symbols 1`
   "setInternalEventWriter",
   "setRemoteIngressUrlForTesting",
   "setSessionFileForTesting",
+  "stampSessionMetadata",
   "stripPersistedToolUseResultsFromJSONLBuffer",
   "writeAgentMetadata",
   "writeRemoteAgentMetadata",

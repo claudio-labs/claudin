@@ -179,6 +179,34 @@ function SessionTableRow({
   )
 }
 
+const RULE_LEAD = '── '
+
+/** `── label (2) ─────`, across the table; the label stands out when `strong`. */
+function RuleLine({
+  label,
+  suffix = '',
+  width,
+  strong = false,
+}: {
+  label: string
+  suffix?: string
+  width: number
+  strong?: boolean
+}): React.ReactNode {
+  const room = width - stringWidth(RULE_LEAD) - stringWidth(suffix) - 1
+  const name = truncateToWidth(label, Math.max(1, room))
+  return (
+    <Text dimColor>
+      {' '.repeat(LEAD_WIDTH)}
+      {RULE_LEAD}
+      <Text bold={strong} color={strong ? 'suggestion' : undefined}>
+        {name}
+      </Text>
+      {suffix} {'─'.repeat(Math.max(0, room - stringWidth(name)))}
+    </Text>
+  )
+}
+
 type Props = {
   rows: readonly SessionRow[]
   lines: readonly SessionLine[]
@@ -219,8 +247,7 @@ export function SessionsTable({
     GAP +
     padStart('When', columns.when)
   const tableWidth = stringWidth(header)
-  const ruleLabel = '── inactive '
-  const rule = ruleLabel + '─'.repeat(Math.max(0, tableWidth - LEAD_WIDTH - stringWidth(ruleLabel)))
+  const ruleWidth = tableWidth - LEAD_WIDTH
   return (
     <Box ref={blinkRef} flexDirection="column" flexShrink={0}>
       <Text dimColor bold>
@@ -231,10 +258,16 @@ export function SessionsTable({
         {lines.slice(start, start + height).map(line =>
           line.kind === 'divider' ? (
             <Box key="divider" marginBottom={SESSION_LINE_ROWS - 1}>
-              <Text dimColor>
-                {' '.repeat(LEAD_WIDTH)}
-                {rule}
-              </Text>
+              <RuleLine label="inactive" width={ruleWidth} />
+            </Box>
+          ) : line.kind === 'topic' ? (
+            <Box key={`topic:${line.topic ?? ''}`} marginBottom={SESSION_LINE_ROWS - 1}>
+              <RuleLine
+                label={line.topic ?? 'No topic'}
+                suffix={` (${line.count})`}
+                width={ruleWidth}
+                strong={line.topic !== undefined}
+              />
             </Box>
           ) : (
             <Box key={rows[line.index]!.sessionId} marginBottom={SESSION_LINE_ROWS - 1}>

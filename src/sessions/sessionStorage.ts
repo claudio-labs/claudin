@@ -112,6 +112,7 @@ export {
   saveTag,
   saveTaskSummary,
   saveWorktreeState,
+  stampSessionMetadata,
 } from 'src/sessions/persistence/metadata.js'
 
 export { flushSessionStorage } from 'src/sessions/persistence/flush.js'
