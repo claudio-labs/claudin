@@ -28,6 +28,7 @@ import {
   restoreWorktreeSession,
   type WorktreeSession,
 } from 'src/vcs/git/worktree/session.js'
+import { listWorktrees } from 'src/vcs/git/worktree/listWorktrees.js'
 import { copyLocalSettings } from 'src/vcs/git/worktree/postCreationSetup.js'
 import {
   isEphemeralWorktreeSlug,
@@ -69,27 +70,8 @@ export async function attachExistingWorktree(
 
   const targetPath = await normalizePath(path)
 
-  // Enumerate registered worktrees of this repo. Use `-z` (NUL-delimited): the
-  // plain `--porcelain` form does NOT quote paths, so a path containing a
-  // newline would be split mid-value. With `-z` every attribute line is
-  // NUL-terminated, so a `worktree <path>` value can hold any byte except NUL.
-  // The FIRST `worktree` entry is always the main worktree.
-  const { code, stdout, stderr } = await execFileNoThrowWithCwd(
-    gitExe(),
-    ['worktree', 'list', '--porcelain', '-z'],
-    { cwd: gitRoot },
-  )
-  if (code !== 0) {
-    throw new Error(`Failed to list worktrees: ${stderr.trim()}`)
-  }
-
-  // Don't trim the path value — a leading/trailing space can be a real path
-  // char, and the NUL split already stripped the terminator.
-  const listedPaths = stdout
-    .split('\0')
-    .filter(field => field.startsWith('worktree '))
-    .map(field => field.slice('worktree '.length))
-  const normalizedListed = await Promise.all(listedPaths.map(normalizePath))
+  const listed = await listWorktrees(gitRoot)
+  const normalizedListed = await Promise.all(listed.map(w => normalizePath(w.path)))
 
   const matchIdx = normalizedListed.findIndex(p => p === targetPath)
   if (matchIdx === -1) {

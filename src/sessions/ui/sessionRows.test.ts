@@ -38,6 +38,8 @@ function input(overrides: Partial<SessionRowsInput>): SessionRowsInput {
     current: IDLE,
     cwd: '/repo',
     now: NOW,
+    worktrees: [],
+    pathExists: () => true,
     ...overrides,
   }
 }
@@ -217,5 +219,60 @@ describe('describeRunningWork', () => {
     expect(describeRunningWork({ busy: true, runningAgents: 2 })).toBe('the running turn and 2 background agents')
     expect(describeRunningWork({ busy: false, runningAgents: 1 })).toBe('1 background agent')
     expect(describeRunningWork({ busy: false, runningAgents: 0 })).toBeUndefined()
+  })
+})
+
+describe('where a session was', () => {
+  const WT = '/repo/.claudin/worktrees/saved-card'
+  const worktrees = [
+    { path: '/repo', main: true, bare: false, branch: 'main' },
+    { path: WT, main: false, bare: false, branch: 'card-api' },
+    { path: '/elsewhere/hotfix', main: false, bare: false, branch: 'fix/pix' },
+  ]
+  const place = (extra: Partial<LogOption>, overrides: Partial<SessionRowsInput> = {}) => {
+    const [row] = buildSessionRows(input({ logs: [log('a', 1, extra)], currentSessionId: undefined, worktrees, ...overrides }))
+    return { where: row!.where, branch: row!.branch, worktree: row!.worktree }
+  }
+  const session = { originalCwd: '/repo', worktreePath: WT, worktreeName: 'saved-card', worktreeBranch: 'card-api', sessionId: 'a' }
+
+  test('the worktree it entered, on the branch it recorded', () => {
+    expect(place({ worktreeSession: session, gitBranch: 'card-model' })).toEqual({
+      where: 'saved-card',
+      branch: 'card-model',
+      worktree: 'present',
+    })
+  })
+
+  // Before 2026-12 no state was saved for a `cd`, and the branch was main's.
+  test('the worktree its shell ended in, on the branch that is there now', () => {
+    expect(place({ lastCwd: `${WT}/ai`, gitBranch: 'main' })).toEqual({
+      where: 'saved-card',
+      branch: 'card-api',
+      worktree: 'present',
+    })
+    expect(place({ lastCwd: '/elsewhere/hotfix', gitBranch: 'main' })).toEqual({
+      where: 'hotfix',
+      branch: 'fix/pix',
+      worktree: 'present',
+    })
+  })
+
+  test('a worktree that is gone says so, and does not claim the main checkout’s branch', () => {
+    const gone = { worktrees: worktrees.slice(0, 1), pathExists: () => false }
+    expect(place({ worktreeSession: session, gitBranch: 'main' }, gone)).toEqual({
+      where: 'saved-card',
+      branch: 'card-api',
+      worktree: 'gone',
+    })
+    expect(place({ lastCwd: WT, gitBranch: 'main' }, gone)).toEqual({ where: 'saved-card', branch: '', worktree: 'gone' })
+  })
+
+  test('a session that left its worktree, or never had one, by its project', () => {
+    expect(place({ worktreeSession: null, lastCwd: WT, gitBranch: 'main' })).toEqual({
+      where: 'repo',
+      branch: 'main',
+      worktree: undefined,
+    })
+    expect(place({ lastCwd: '/repo/src', gitBranch: 'main' })).toEqual({ where: 'repo', branch: 'main', worktree: undefined })
   })
 })

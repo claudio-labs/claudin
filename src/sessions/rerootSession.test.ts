@@ -39,6 +39,7 @@ import {
   leaveWorktreeRoot,
   rerootSession,
 } from 'src/sessions/rerootSession.js'
+import { exitRestoredWorktree, restoreWorktreeForResume } from 'src/sessions/sessionRestore.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { setCwd } from 'src/platform/shell/Shell.js'
 import { findGitRoot, getBranch } from 'src/vcs/git/git.js'
@@ -315,6 +316,19 @@ describe('worktrees', () => {
     expect(() => enterWorktreeRoot(session)).toThrow(/does not exist/)
     expect(getCwd()).toBe(repo)
     expect(getOriginalCwd()).toBe(repo)
+    expect(getCurrentWorktreeSession()).toBeNull()
+  })
+
+  test('--resume goes back into the worktree, and says so when it is gone', () => {
+    expect(restoreWorktreeForResume(session)).toBe(
+      `This session worked in the worktree feature (branch feature-branch), which is gone. It resumes in ${repo}.`,
+    )
+    expect(getCwd()).toBe(repo)
+    addWorktree()
+    expect(restoreWorktreeForResume(session)).toBeUndefined()
+    expect(getCwd()).toBe(session.worktreePath)
+    exitRestoredWorktree()
+    expect(getCwd()).toBe(repo)
     expect(getCurrentWorktreeSession()).toBeNull()
   })
 

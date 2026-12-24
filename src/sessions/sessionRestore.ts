@@ -3,6 +3,7 @@ import type { UUID } from 'crypto'
 import { dirname } from 'path'
 import {
   getMainLoopModelOverride,
+  getOriginalCwd,
   getSessionId,
   setMainLoopModelOverride,
   setMainThreadAgentType,
@@ -289,16 +290,19 @@ type ResumeLoadResult = {
  * project.currentSessionWorktree with the stale transcript value, so
  * re-assert the fresh worktree here before adoptResumedSessionFile writes
  * it back to disk.
+ *
+ * Returns what to tell the user when the worktree is gone: the conversation
+ * goes on in another directory than the one it is about.
  */
 export function restoreWorktreeForResume(
   worktreeSession: PersistedWorktreeSession | null | undefined,
-): void {
+): string | undefined {
   const fresh = getCurrentWorktreeSession()
   if (fresh) {
     saveWorktreeState(fresh)
-    return
+    return undefined
   }
-  if (!worktreeSession) return
+  if (!worktreeSession) return undefined
 
   try {
     // projectRoot is intentionally NOT moved. The transcript doesn't record
@@ -312,11 +316,13 @@ export function restoreWorktreeForResume(
     // reAppendSessionMetadata records "exited" instead of re-persisting
     // a path that no longer exists.
     saveWorktreeState(null)
-    return
+    const { worktreeName, worktreeBranch } = worktreeSession
+    return `This session worked in the worktree ${worktreeName}${worktreeBranch ? ` (branch ${worktreeBranch})` : ''}, which is gone. It resumes in ${getOriginalCwd()}.`
   }
 
   // The conversation is another one, so its system prompt is rendered afresh.
   clearSystemPromptSections()
+  return undefined
 }
 
 /**
@@ -421,7 +427,10 @@ export async function processResumedConversation(
     // Done after restoreSessionMetadata (which caches the worktree state
     // from the transcript) so if the directory is gone we can override
     // the cache before adoptResumedSessionFile writes it.
-    restoreWorktreeForResume(result.worktreeSession)
+    const worktreeWarning = restoreWorktreeForResume(result.worktreeSession)
+    if (worktreeWarning) {
+      result.messages.push(createSystemMessage(worktreeWarning, 'warning'))
+    }
 
     // Point sessionFile at the resumed transcript and re-append metadata
     // now. resetSessionFilePointer above nulled it (so the old fresh-session

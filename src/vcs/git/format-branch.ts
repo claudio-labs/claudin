@@ -5,8 +5,10 @@ import { hasNerdFontGlyphs } from 'src/terminal/terminalFont.js'
 import type { Theme } from 'src/terminal/theme/theme.js'
 
 const SEP = '\uE0B0'         // Powerline right-arrow filled — closes path segment as cap
-const BRANCH_ICON = '\uE725' // Nerd Font devicon git-branch (pairs with PR_ICON)
-const WORKTREE_ICON = '\uE727' // Nerd Font devicon git-merge (same family as BRANCH_ICON)
+export const BRANCH_ICON = '\uE725' // Nerd Font devicon git-branch (pairs with PR_ICON)
+// Nerd Font md-file_tree. codicon has a `worktree`, but only since Nerd Fonts
+// 3.5.0, and an older font draws a box for it; git-merge read as a merge.
+export const WORKTREE_ICON = '\u{F0645}'
 const COMPARE_ICON = '\uE728' // Nerd Font devicon git-compare — diff-stat against a base branch
 const COMMIT_ICON = '\uE729'  // Nerd Font devicon git-commit — diff-stat against HEAD
 const TERMINAL_ICON = '\uF489' // Nerd Font octicon terminal — prompt-mode label
@@ -163,7 +165,7 @@ export function buildCwdPill(displayCwd: string, theme: Theme, nextBg?: string):
 }
 
 /**
- * Worktree Powerline pill: `[ <merge icon> name ►]`, placed between the cwd and branch
+ * Worktree Powerline pill: `[ <tree icon> name ►]`, placed between the cwd and branch
  * pills when the cwd is a linked worktree.
  */
 export function buildWorktreePill(name: string, theme: Theme, nextBg?: string): string {
