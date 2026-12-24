@@ -502,6 +502,20 @@ function hasAnyFlag(args: readonly string[], flags: readonly string[]): boolean 
 }
 
 /**
+ * hasAnyFlag for the options that make a read write. git and gh take more
+ * spellings of one than the list has: a short one bundled or with its value
+ * attached (`-iftitle=x`, `-uorigin/main`), and in git any unambiguous prefix
+ * of a long one (`--outp=f`). A look-alike only costs a question.
+ */
+function mayHaveFlag(args: readonly string[], flags: readonly string[]): boolean {
+  return args.some(arg => {
+    const name = arg.split('=')[0] as string
+    if (name.startsWith('--')) return name !== '--' && flags.some(flag => flag.startsWith(name))
+    return flags.some(flag => !flag.startsWith('--') && hasShortFlag([arg], flag.slice(1)))
+  })
+}
+
+/**
  * Git's own global options, split by whether they consume the next token.
  * Resolving through the value-less ones is what makes `git --no-pager log`
  * classify like `git log`.
@@ -724,11 +738,11 @@ function positionals(args: readonly string[]): string[] {
 function classifyFlagSensitiveGit(sub: string, rest: readonly string[]): boolean {
   switch (sub) {
     case 'branch':
-      if (hasAnyFlag(rest, BRANCH_WRITE_FLAGS)) return false
+      if (mayHaveFlag(rest, BRANCH_WRITE_FLAGS)) return false
       if (hasAnyFlag(rest, BRANCH_QUERY_FLAGS)) return true
       return positionals(rest).length === 0
     case 'tag':
-      if (hasAnyFlag(rest, TAG_WRITE_FLAGS)) return false
+      if (mayHaveFlag(rest, TAG_WRITE_FLAGS)) return false
       if (hasAnyFlag(rest, TAG_QUERY_FLAGS)) return true
       // `-n`, `-n5` list annotations.
       if (hasShortFlag(rest, 'n')) return true
@@ -738,7 +752,7 @@ function classifyFlagSensitiveGit(sub: string, rest: readonly string[]): boolean
     case 'worktree':
       return rest[0] === 'list'
     case 'config':
-      if (hasAnyFlag(rest, CONFIG_WRITE_FLAGS)) return false
+      if (mayHaveFlag(rest, CONFIG_WRITE_FLAGS)) return false
       return hasAnyFlag(rest, CONFIG_READ_FLAGS)
     case 'remote':
       if (rest.length === 0) return true
@@ -813,16 +827,19 @@ const READ_ONLY_GH_FAMILIES: ReadonlySet<string> = new Set(['search', 'status'])
 
 /** Fields on `gh api` that imply a POST even without an explicit method. */
 const GH_API_WRITE_FLAGS = ['-f', '-F', '--field', '--raw-field', '--input']
+/** `-X DELETE`, `-XDELETE`, `-X=DELETE`, and any of them bundled behind another short flag. */
+const GH_SHORT_METHOD_RE = /^-[A-Za-z]*?X=?(.*)$/
 
 /** `gh api` defaults to GET; a method or a field body makes it a write. */
 function ghApiIsReadOnly(rest: readonly string[]): boolean {
-  if (hasAnyFlag(rest, GH_API_WRITE_FLAGS)) return false
+  if (mayHaveFlag(rest, GH_API_WRITE_FLAGS)) return false
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] as string
     let method: string | undefined
-    if (arg === '-X' || arg === '--method') method = rest[i + 1]
+    const short = GH_SHORT_METHOD_RE.exec(arg)
+    if (arg === '--method') method = rest[i + 1]
     else if (arg.startsWith('--method=')) method = arg.slice('--method='.length)
-    else if (arg.startsWith('-X') && arg.length > 2) method = arg.slice(2)
+    else if (short) method = short[1] || rest[i + 1]
     if (method !== undefined && method.toUpperCase() !== 'GET') return false
   }
   return true
@@ -863,16 +880,10 @@ const REMOTE_ADDRESS_RE = /[:@]/
 
 /**
  * Whether a subcommand the lists above call a read was told to do more. The
- * read verdict lets a command run unasked in auto and plan mode, so this errs
- * toward no: a look-alike only costs a question.
+ * read verdict lets a command run unasked in auto and plan mode.
  */
 function doesMoreThanRead(subcommand: string, rest: readonly string[]): boolean {
-  // git takes any unambiguous prefix of a long option: `--outp=f` is `--output=f`.
-  const sideEffect = rest.some(arg => {
-    const name = arg.split('=')[0] as string
-    return name.startsWith('--') && name !== '--' && SIDE_EFFECT_OPTIONS.some(option => option.startsWith(name))
-  })
-  if (sideEffect) return true
+  if (mayHaveFlag(rest, SIDE_EFFECT_OPTIONS)) return true
   // `git grep -O<program>` opens the files that match in it; for `git diff`, -O is an order file.
   if (subcommand === 'grep') return hasShortFlag(rest, 'O')
   if (subcommand === 'ls-remote' || subcommand === 'remote') {

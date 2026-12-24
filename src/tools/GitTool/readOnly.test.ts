@@ -83,6 +83,21 @@ describe('isReadOnlyGitCommand', () => {
     }
   })
 
+  test('a write flag counts with its value attached, bundled or abbreviated', () => {
+    for (const cmd of [
+      'gh api repos/o/r/issues -ftitle=x',
+      'gh api repos/o/r/issues -Fbody=x',
+      'gh api -iftitle=x repos/o/r/issues',
+      'gh api -iXDELETE repos/o/r/issues/1',
+      'gh api -iX DELETE repos/o/r/issues/1',
+      'git branch -uorigin/main',
+      'git branch --set-up=origin/main',
+      'git branch --unset-up',
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
+    }
+  })
+
   test('a read sent to an address in the command is no read', () => {
     for (const cmd of [
       'git ls-remote https://example.com/some-text',
@@ -107,6 +122,11 @@ describe('isReadOnlyGitCommand', () => {
       'git ls-files -o --exclude-standard',
       'git grep -n -o -e foo --extended-regexp',
       'git diff -Oorder.txt HEAD',
+      'git branch -avv',
+      'git branch --contains HEAD --format=%(refname)',
+      'gh api -i repos/o/r',
+      'gh api -XGET repos/o/r/issues',
+      'gh api -iX GET repos/o/r/issues',
       'git log --oneline --since=2026-12-20T10:00',
       'git show HEAD:src/a.ts',
       'git ls-remote origin refs/heads/main',
