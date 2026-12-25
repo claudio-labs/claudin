@@ -525,6 +525,33 @@ describe('sleep-poll redirect', () => {
     expect(detectSleepPoll('cat f | sleep 5')).toBeNull()
   })
 
+  // Census 12-07..25: 156 of 193 notes cut a loop in two and suggested
+  // `"command":"done; ls …"`. `do sleep 2` above is one segment, so it never
+  // reached the split; a sleep further down the body is a segment of its own.
+  test.each([
+    ['a retry loop', 'for i in 1 2 3; do go build ./... && break; sleep 10; done; tail -5 build.log'],
+    ['a loop in a subshell', '(for i in 1 2 3; do uv sync && break; sleep 5; done); wc -l uv.log'],
+    ['a function body', 'retry() { for i in 1 2; do "$@" && return 0; sleep 6; done; return 1; }; retry gh pr view'],
+    ['an if branch', 'if test -f pid; then stop; sleep 3; rm pid; fi'],
+    ['a case arm', 'case $1 in up) start; sleep 3; probe;; esac'],
+    ['a loop after a background job', '( make test ) > t.log 2>&1 &\nfor i in 1 2 3; do curl -sf :80 && break; sleep 5; done; cat t.log'],
+  ])('a sleep inside %s is not a poll', (_where, command) => {
+    expect(detectSleepPoll(command)).toBeNull()
+  })
+
+  test('a whole block on either side of the sleep is still a poll', () => {
+    expect(detectSleepPoll('sleep 5; for f in a b; do cat $f; done')).toEqual({
+      secs: 5,
+      setup: '',
+      command: 'for f in a b; do cat $f; done',
+    })
+    expect(detectSleepPoll('for i in 1 2; do make $i; done; sleep 5; echo $(cat log)')).toEqual({
+      secs: 5,
+      setup: 'for i in 1 2; do make $i; done',
+      command: 'echo $(cat log)',
+    })
+  })
+
   test('refusal is one-shot: the identical resend runs', () => {
     const cmd = 'sleep 5; cat /tmp/out'
     expect(shouldRedirectSleepPoll(cmd)).toBe(true)

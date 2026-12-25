@@ -195,11 +195,12 @@ export function renderGitRedirect(command: string): string {
 
 /**
  * The advise-mode note (BashTool/redirectLanes.ts): the read has already run
- * in Bash, so this only names the tool and the call that does it better.
+ * in Bash, so this only names the tool and the call that does it better. The
+ * command is in the call and nowhere else: the model has just written it.
  */
 export function renderGitAdvice(command: string): string {
   const split = splitCdPrefix(command.trim())
   const core = stripOutputTrimTail((split?.rest ?? command).trim())
   const args = split === null ? { commands: [core] } : { cwd: split.cwd, commands: [core] }
-  return `\`${core}\` has a dedicated tool: ${GIT_TOOL_NAME} runs it and returns a budgeted result instead of the raw dump, and takes a LIST, so a burst of reads is one call: ${GIT_TOOL_NAME}(${JSON.stringify(args)}).`
+  return `That read has a dedicated tool: ${GIT_TOOL_NAME} runs it and returns a budgeted result instead of the raw dump, and takes a LIST, so a burst of reads is one call: ${GIT_TOOL_NAME}(${JSON.stringify(args)}).`
 }

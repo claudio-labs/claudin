@@ -30,9 +30,12 @@ import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
  * identical resend runs — so a genuine sleep is never walled off.
  *
  * Only a TOP-LEVEL `sleep N` segment (integer N ≥ 2) with commands after it
- * counts as a poll: a sleep inside a pipeline, a subshell or a `for` body is
- * not a segment of its own and stays untouched. Sub-2s and fractional sleeps
- * are pacing, not polling, and are not redirected either.
+ * counts as a poll. A sleep in a pipeline is not a segment of its own, and one
+ * inside a loop, an `if`, a subshell or a function body is left alone: a retry
+ * loop is one call already, and cut at its sleep it makes two halves no shell
+ * runs. Until 2026-12-25 only a sleep right after the `do` was, and 156 of the
+ * 193 notes of the 12-07..25 census suggested `"command":"done; …"`. Sub-2s
+ * and fractional sleeps are pacing, not polling, and are not redirected either.
  */
 
 export type SleepPoll = {
@@ -49,6 +52,27 @@ const SLEEP_SEGMENT_RE = /^sleep\s+(\d+)\s*$/
 const RAW_SLEEP_SPLIT_RE = /(?:^|&&|;|\|\|)\s*sleep\s+\d+\s*(?:&&|;)\s*/
 const TRAILING_OPERATOR_RE = /\s*(?:&&|;|\|\|)\s*$/
 const SEQUENCE_OPERATORS: ReadonlySet<string> = new Set(['&&', ';', '||'])
+const WHITESPACE_RE = /\s+/
+/** What opens a compound command and what closes it, as the first word of a part. */
+const BLOCK_OPENERS: ReadonlySet<string> = new Set(['for', 'while', 'until', 'select', 'if', 'case', '{', '('])
+const BLOCK_CLOSERS: ReadonlySet<string> = new Set(['done', 'fi', 'esac', '}', ')'])
+
+/**
+ * Whether `parts` close a block they did not open, so that whatever came
+ * before them sits inside it. Asked of what FOLLOWS the sleep because the
+ * tokenizer can hide an opener (the `for` after a `&` and a newline): missed
+ * here it costs a note, missed in front of the sleep it would hand back half
+ * a loop.
+ */
+function closesOuterBlock(parts: readonly string[]): boolean {
+  let open = 0
+  for (const part of parts) {
+    const word = part.trim().split(WHITESPACE_RE, 1)[0] ?? ''
+    if (BLOCK_OPENERS.has(word)) open++
+    else if (BLOCK_CLOSERS.has(word) && --open < 0) return true
+  }
+  return false
+}
 
 export function detectSleepPoll(command: string): SleepPoll | null {
   const parts = splitCommandWithOperators(command)
@@ -66,6 +90,9 @@ export function detectSleepPoll(command: string): SleepPoll | null {
     const after = parts[i + 1]
     if (after === undefined || !SEQUENCE_OPERATORS.has(after)) continue
     if (parts[i + 2] === undefined) continue
+    // Not `continue`: the raw split below cuts at the first sleep in the text,
+    // so a later one would still be handed back cut at this one.
+    if (closesOuterBlock(parts.slice(i + 2))) return null
     return { secs, ...splitRaw(command, parts, i) }
   }
   return null
