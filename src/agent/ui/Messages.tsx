@@ -157,6 +157,9 @@ type Props = {
    *  (start === 0); later chunks are mid-stream continuations.
    *  Measured Mar 2026: 538-msg session, 20 slices → −55% plateau RSS. */
   renderRange?: readonly [start: number, end: number];
+  /** False gives every call its own row. For text that leaves the terminal,
+   *  where "Ran 3 shell commands (ctrl+o to expand)" has nothing to expand. */
+  foldTools?: boolean;
 };
 const MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE = 30;
 
@@ -191,7 +194,8 @@ const MessagesImpl = ({
   cursor = null,
   setCursor,
   cursorNavRef,
-  renderRange
+  renderRange,
+  foldTools = true
 }: Props): React.ReactNode => {
   const {
     columns
@@ -336,7 +340,8 @@ const MessagesImpl = ({
     const {
       messages: groupedMessages
     } = applyGrouping(messagesToShow, tools, verbose);
-    const collapsed = collapseBackgroundBashNotifications(collapseHookSummaries(collapseTeammateShutdowns(collapseNestedMemory(collapseReadSearchGroups(groupedMessages, tools)))), verbose);
+    const foldedMessages = foldTools ? collapseReadSearchGroups(groupedMessages, tools) : groupedMessages;
+    const collapsed = collapseBackgroundBashNotifications(collapseHookSummaries(collapseTeammateShutdowns(collapseNestedMemory(foldedMessages))), verbose);
     const lookups = buildMessageLookups(normalizedMessages, messagesToShow);
     const hiddenMessageCount = messagesToShowNotTruncated.length - MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE;
     return {
@@ -345,7 +350,7 @@ const MessagesImpl = ({
       hasTruncatedMessages,
       hiddenMessageCount
     };
-  }, [verbose, normalizedMessages, isTranscriptMode, syntheticStreamingToolUseMessages, shouldTruncate, tools, isBriefOnly]);
+  }, [verbose, normalizedMessages, isTranscriptMode, syntheticStreamingToolUseMessages, shouldTruncate, tools, isBriefOnly, foldTools]);
 
   // Cheap slice — only runs when scroll range or slice config changes.
   const renderableMessages = useMemo(() => {

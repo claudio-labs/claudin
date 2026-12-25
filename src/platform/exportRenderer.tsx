@@ -68,7 +68,7 @@ export async function streamRenderedMessages(messages: Message[], tools: Tools, 
   const renderChunk = (range: readonly [number, number]) => renderToAnsiString(<AppStateProvider>
         <StaticKeybindingProvider>
           <NerdFontGlyphsContext.Provider value={plainGlyphs ? false : undefined}>
-            <Messages messages={messages} tools={tools} commands={[]} verbose={verbose} toolJSX={null} toolUseConfirmQueue={[]} inProgressToolUseIDs={new Set()} isMessageSelectorVisible={false} conversationId="export" screen="prompt" streamingToolUses={[]} showAllInTranscript={true} isLoading={false} renderRange={range} />
+            <Messages messages={messages} tools={tools} commands={[]} verbose={verbose} toolJSX={null} toolUseConfirmQueue={[]} inProgressToolUseIDs={new Set()} isMessageSelectorVisible={false} conversationId="export" screen="prompt" streamingToolUses={[]} showAllInTranscript={true} isLoading={false} renderRange={range} foldTools={false} />
           </NerdFontGlyphsContext.Provider>
         </StaticKeybindingProvider>
       </AppStateProvider>, columns);
@@ -91,7 +91,8 @@ export async function streamRenderedMessages(messages: Message[], tools: Tools, 
 /**
  * Renders messages to a plain text string suitable for export.
  * Uses the same React rendering logic as the interactive UI, minus the Nerd
- * Font icons: whatever opens the file has no reason to have the font.
+ * Font icons: whatever opens the file has no reason to have the font. Every
+ * tool call keeps its own row, since a file has nothing to expand a group with.
  */
 export async function renderMessagesToPlainText(messages: Message[], tools: Tools = [], columns?: number): Promise<string> {
   const parts: string[] = [];
