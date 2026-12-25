@@ -14,7 +14,9 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const MODEL = 'claude-sonnet-5-6'
 const SESSION = '11111111-1111-4111-8111-111111111111'
 
-const dayAgo = (days: number): string => toDateString(new Date(Date.now() - days * DAY_MS))
+// Read once: a test that runs over midnight would name two days.
+const NOW = Date.now()
+const dayAgo = (days: number): string => toDateString(new Date(NOW - days * DAY_MS))
 
 /** One transcript entry: a content block of response `id`, three days ago. */
 function block(id: string, outputTokens: number, isSidechain = false): Record<string, unknown> {

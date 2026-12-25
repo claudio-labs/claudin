@@ -89,7 +89,8 @@ type UsageEntry = Owner & {
 async function* linesOf(filePath: string): AsyncGenerator<string> {
   let rest = ''
   for await (const chunk of createReadStream(filePath, 'utf8')) {
-    const lines = (rest + chunk).split('\n')
+    const lines = (chunk as string).split('\n')
+    lines[0] = rest + lines[0]
     rest = lines.pop()!
     yield* lines
   }
