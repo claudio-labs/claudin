@@ -72,6 +72,11 @@ export type PowerShellProgress = ShellProgressBase & {
  */
 export type ShellProgress = BashProgress | PowerShellProgress
 
+/** What a WaitFor reports between polls: how long it has waited, and the tail of what it last read. */
+export type WaitProgress = Pick<ShellProgressBase, 'output' | 'elapsedTimeSeconds'> & {
+  type: 'wait_progress'
+}
+
 /**
  * One message from a running sub-agent, forwarded so the parent can render the
  * agent's transcript inline.
@@ -177,6 +182,7 @@ export type ToolProgressData =
   | SkillToolProgress
   | BashProgress
   | PowerShellProgress
+  | WaitProgress
   | MCPProgress
   | WebSearchProgress
   | TaskOutputProgress
