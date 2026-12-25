@@ -266,6 +266,13 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     expect([...getClippedIds()].sort()).toEqual(['toolu_0', 'toolu_2'])
   })
 
+  test('the answer Esc cut short counts: its request read the cache', async () => {
+    // useOnCancel.ts keeps the text that had streamed in, under the client's own model id.
+    const messages = [...buildIdleConversation(90), createAssistantMessage({ content: 'Partly answ' })]
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
+    expect(getClippedIds().size).toBe(0)
+  })
+
   test('control: no trigger when gap < threshold (nothing clipped)', async () => {
     const messages = buildIdleConversation(30) // 30min < 60min
     const result = await microcompactMessages(messages, undefined, MAIN_THREAD)
