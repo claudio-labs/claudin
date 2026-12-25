@@ -550,17 +550,15 @@ describe('read-only answers', () => {
   test('a failed check whose row a filter left out is still an answer', () => {
     // 2026-12-20..24 census: gh exited 1 over a row the filter dropped, and
     // the rows it kept were all pending.
-    for (const [command, output] of [
-      ["gh pr checks 4 | grep -v -E 'skipping|lint' | cut -f1,2", 'build\tpending\ndocs\tpending\n'],
-      ['gh pr checks 4 | grep -v fail', ''],
-    ] as const) {
-      expect({ command, answer: readOnlyAnswer(command, 1, output) }).toEqual({
-        command,
-        answer: { text: expect.stringContaining('A check failed'), stopsWrites: true },
-      })
-    }
-    // gh failing on its own prints a message, not rows, and with no filter no row was left out.
+    const command = "gh pr checks 4 | grep -v -E 'skipping|lint' | cut -f1,2"
+    expect(readOnlyAnswer(command, 1, 'build\tpending\ndocs\tpending\n')).toEqual({
+      text: expect.stringContaining('A check failed'),
+      stopsWrites: true,
+    })
+    // gh failing on its own prints a message, not rows, which a filter may leave out as well.
     expect(readOnlyAnswer('gh pr checks 4 | grep -v lint', 1, 'HTTP 502: Bad Gateway\n')).toBeNull()
+    expect(readOnlyAnswer('gh pr checks 4 | grep pass', 1, '')).toBeNull()
+    // With no filter no row was left out.
     expect(readOnlyAnswer('gh pr checks 4', 1, 'build\tpending\n')).toBeNull()
   })
 

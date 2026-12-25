@@ -465,7 +465,7 @@ function ghChecksAnswer(command: string, exitCode: number, output: string): stri
     if (run !== undefined) runs.add(run)
   }
   if (names.size === 0) {
-    return keepsOnlyRows(command, output)
+    return filterHidFailedRow(command, output)
       ? 'A check failed, and the filter left its row out: `gh pr checks` without the filter names it.'
       : null
   }
@@ -475,11 +475,11 @@ function ghChecksAnswer(command: string, exitCode: number, output: string): stri
   return `${failed} ${views} ${runs.size === 1 ? 'shows the failing step' : 'show the failing steps'}.`
 }
 
-/** Whether a filtered `gh pr checks` printed rows or nothing. gh's own failure is a message, with no tab in it. */
-function keepsOnlyRows(command: string, output: string): boolean {
+/** Whether a filter left out the failed check's row: other rows came back. gh's own failure is a message, with no tab in it. */
+function filterHidFailedRow(command: string, output: string): boolean {
   const parsed = parseGitCommand(command)
-  if (!parsed.ok || parsed.filters.length === 0) return false
-  return output.split('\n').every(line => line === '' || line.includes('\t'))
+  const lines = output.split('\n').filter(line => line !== '')
+  return parsed.ok && parsed.filters.length > 0 && lines.length > 0 && lines.every(line => line.includes('\t'))
 }
 
 /** `gh stack view` exits 2 outside a stack, which is what it was asked: 8 of the 56 Git errors of 2026-12-20..24. */
