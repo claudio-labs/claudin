@@ -146,14 +146,14 @@
     {
       "name": "F6: a bare number is a path",
       "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
-      "find": "  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);\n",
-      "replace": "  return !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);\n"
+      "find": "    NAMES_A_FILE_RE.test(path) &&\n",
+      "replace": "\n"
     },
     {
       "name": "F6: a path may hold spaces, quotes and braces",
       "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
-      "find": "  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);\n",
-      "replace": "  return NAMES_A_FILE_RE.test(path) && !isClockSplit(path, rest);\n"
+      "find": "    !NOT_A_PATH_RE.test(path) &&\n",
+      "replace": "\n"
     },
     {
       "name": "F7: every rewrite marker is exempt again",

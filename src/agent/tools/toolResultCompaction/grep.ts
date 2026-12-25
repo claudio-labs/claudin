@@ -15,9 +15,6 @@ import type { StrategyResult } from 'src/agent/tools/toolResultCompaction/types.
 // at the true boundary, so every candidate is enumerated and the whole result
 // votes on which one is real (see chooseGrepSplits).
 const GREP_PREFIX_RE = /([:-])(\d+)\1/g
-// The same line with the filename omitted (`-H false`, i.e. a content search
-// scoped to one file): a leading line number and ONE separator, not two.
-const GREP_PATHLESS_RE = /^(\d+)([:-])/
 // rg prints this between non-contiguous context blocks; the regroup keeps it.
 const GREP_BLOCK_SEPARATOR = '--'
 
@@ -35,13 +32,6 @@ type GrepEntry = {
 type GrepSplit = { file: string } & GrepEntry
 
 /**
- * The file key for a body rg emitted without any path — a content search scoped
- * to a single file, where every line is `NN:text`. There is no path to group
- * under, so the regroup leaves such a body as it is.
- */
-const GREP_NO_PATH = ''
-
-/**
  * Whether what stands before a line number is a file's path; `rest` is the
  * line from the number on. Every line of a Grep result is rg's, so the tool
  * takes them all. A Bash result holds lines of any program, and its caller
@@ -54,25 +44,9 @@ const ACCEPT_ANY: AcceptsPath = () => true
  * Every way one ripgrep line could be split into `path`, line number and text,
  * left to right. A line usually has more than one: the code text can contain
  * `:9:`, and the path itself can contain `-2026-`.
- *
- * `allowPathless` admits the `NN:text` form, whose "path" is the empty string.
- * It is off for the first pass because a normal result's literal bucket is full
- * of lines that would parse that way by accident.
  */
-function grepLineSplits(line: string, allowPathless: boolean, accepts: AcceptsPath): GrepSplit[] {
+function grepLineSplits(line: string, accepts: AcceptsPath): GrepSplit[] {
   const out: GrepSplit[] = []
-  if (allowPathless) {
-    const m = GREP_PATHLESS_RE.exec(line)
-    if (m) {
-      out.push({
-        file: GREP_NO_PATH,
-        n: Number(m[1]),
-        raw: m[1]!,
-        body: line.slice(m[0].length),
-        isMatch: m[2] === ':',
-      })
-    }
-  }
   for (const m of line.matchAll(GREP_PREFIX_RE)) {
     const cut = m.index
     if (cut === 0 || !accepts(line.slice(0, cut), line.slice(cut + 1))) continue
@@ -104,23 +78,9 @@ function grepLineSplits(line: string, allowPathless: boolean, accepts: AcceptsPa
  * So rank by distinct line numbers, then by lines covered, and keep the
  * leftmost on a tie — which is what a single-line result gets, i.e. the old
  * behavior, and it degrades to the literal bucket rather than to a wrong path.
- *
- * A body where fewer than half the lines carry a path is retried as pathless —
- * a content search scoped to one file, where rg omits the filename entirely and
- * no line would otherwise parse. The retry is purely additive (a line starting
- * with a path has no pathless reading), and gating it on the majority keeps a
- * stray `117:text` line in a NORMAL result from being read as a numbered one.
  */
 function chooseGrepSplits(lines: string[], accepts: AcceptsPath): Array<GrepSplit | null> {
-  const pathed = rankGrepSplits(lines.map(l => grepLineSplits(l, false, accepts)))
-  const parsed = pathed.reduce((n, s) => (s === null ? n : n + 1), 0)
-  if (parsed * 2 >= lines.length) return pathed
-  const pathless = rankGrepSplits(lines.map(l => grepLineSplits(l, true, accepts)))
-  const parsedPathless = pathless.reduce((n, s) => (s === null ? n : n + 1), 0)
-  return parsedPathless > parsed ? pathless : pathed
-}
-
-function rankGrepSplits(perLine: GrepSplit[][]): Array<GrepSplit | null> {
+  const perLine = lines.map(l => grepLineSplits(l, accepts))
   const numbers: Record<string, Set<number>> = Object.create(null)
   const covered: Record<string, number> = Object.create(null)
   for (const splits of perLine) {
@@ -151,7 +111,8 @@ function rankGrepSplits(perLine: GrepSplit[][]): Array<GrepSplit | null> {
 }
 
 const GREP_HEADER_RE = /^--- .* ---$/
-const GREP_NUMBERED_RE = /^\d+[:-]/
+/** `12:text` with no path, or `cat -n`'s `    12⇥text`, which Bash can print right behind a group. */
+const GREP_NUMBERED_RE = /^(?:\d+[:-]|\s*\d+\t)/
 /** What a header line costs beyond the path it names: `--- `, ` ---` and its newline. */
 const GREP_HEADER_OVERHEAD = 9
 
@@ -178,7 +139,7 @@ export function compactGrepOutput(text: string, accepts: AcceptsPath = ACCEPT_AN
   const splits = chooseGrepSplits(lines, accepts)
   const matched = new Set<string>()
   for (const split of splits) {
-    if (split?.isMatch && split.file !== GREP_NO_PATH) matched.add(split.file)
+    if (split?.isMatch) matched.add(split.file)
   }
   /** The file line `i` would be grouped under, or null when it ships as printed. */
   const fileOf = (i: number): string | null => {

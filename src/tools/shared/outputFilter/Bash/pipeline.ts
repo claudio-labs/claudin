@@ -981,19 +981,21 @@ export function applyPipeline(
     }
 
     text = lines.join("\n");
-
-    // 11c. regroup — it drops no line, so it comes after everything that does.
-    const regrouped = filter.regroup?.(text) ?? null;
-    if (regrouped !== null) {
-      text = regrouped;
-      applied.push("regroup");
-    }
   }
 
   // 12. onEmpty
   if (text.trim() === "" && filter.onEmpty) {
     text = filter.onEmpty;
     applied.push("onEmpty");
+  }
+
+  // 13. regroup — it drops no line, so it comes after everything that does, and
+  // after the count: its headers are not lines the command printed.
+  const bodyLines = countLines(text);
+  const regrouped = filter.regroup?.(text) ?? null;
+  if (regrouped !== null) {
+    text = regrouped;
+    applied.push("regroup");
   }
 
   // Clamped at 0: a matchOutput/onEmpty message can be longer than a tiny
@@ -1014,6 +1016,6 @@ export function applyPipeline(
     shortCircuited,
     reductionPct,
     originalLines: countLines(raw),
-    bodyLines: countLines(text),
+    bodyLines,
   };
 }

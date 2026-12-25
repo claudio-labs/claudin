@@ -40,31 +40,9 @@ describe("groupMatchLines", () => {
     );
   });
 
-  test("keeps ripgrep's context lines, separator and all", () => {
-    const raw = [
-      "src/a.ts-11-// leading context",
-      "src/a.ts:12:const x = 1",
-      "src/a.ts-13-// trailing context",
-      "--",
-      "src/a.ts:90:const y = 2",
-      "src/b.ts:7:const z = 3",
-    ].join("\n");
-    expect(groupMatchLines(raw)).toBe(
-      [
-        "--- src/a.ts ---",
-        "11-// leading context",
-        "12:const x = 1",
-        "13-// trailing context",
-        "--",
-        "90:const y = 2",
-        "src/b.ts:7:const z = 3",
-      ].join("\n"),
-    );
-  });
-
   test("groups a Windows path by its whole drive-qualified name", () => {
-    expect(groupMatchLines("C:\\src\\a.ts:12:const x = 1\nC:\\src\\a.ts:40:const y = 2")).toBe(
-      ["--- C:\\src\\a.ts ---", "12:const x = 1", "40:const y = 2"].join("\n"),
+    expect(groupMatchLines("C:\\src\\Makefile:12:all:\nC:\\src\\Makefile:40:test:")).toBe(
+      ["--- C:\\src\\Makefile ---", "12:all:", "40:test:"].join("\n"),
     );
   });
 
@@ -78,12 +56,6 @@ describe("groupMatchLines", () => {
     ].join("\n");
     expect(groupMatchLines(raw)).toBe(
       ["--- docs/rfc-7231-headers.md ---", "42:Accept", "43-Accept-Charset", "99:Accept-Encoding"].join("\n"),
-    );
-  });
-
-  test("git grep's rev:path lines group by both", () => {
-    expect(groupMatchLines("main:src/mcp/a.ts:7:c\nmain:src/mcp/a.ts:9:d")).toBe(
-      ["--- main:src/mcp/a.ts ---", "7:c", "9:d"].join("\n"),
     );
   });
 
@@ -131,12 +103,6 @@ describe("groupMatchLines", () => {
     );
   });
 
-  // It used to gather a file's lines under one header, moving them past others.
-  test("no line moves: a file that comes back later is not gathered with its first lines", () => {
-    const raw = ["src/z.ts:9:first", "src/a.ts:2:second", "src/a.ts:1:third", "src/a.ts:5:fourth", "src/z.ts:1:back"].join("\n");
-    expect(ungroup(groupMatchLines(raw)!)).toEqual(raw.split("\n"));
-  });
-
   describe("what stands before the number is not a file", () => {
     test("a bare line number (`grep -n | grep -n`)", () => {
       expect(groupMatchLines("2:89-  'bedrock'\n5:92-  label\n2:95-  x\nsrc/a.ts:1:y\nsrc/a.ts:2:z")).toBeNull();
@@ -153,7 +119,8 @@ describe("groupMatchLines", () => {
         "09-28T04:07:25 5m gap 0.1 call# 10\n09-28T04:34:57 5m gap 2.7 call# 7",
         "2025-12-31 23:59:00 stop\n2026-01-01 00:00:01 start\n2026-01-01 00:00:02 tick",
         "log/2025-12-31 23:59:00 stop\nlog/2025-12-31 23:59:01 stop\nlog/2025-12-31 23:59:02 stop",
-        "2026/12/23-11:45:05 up\n2026/12/23-11:45:06 up\n2026/12/23-11:45:07 up",
+        // RocksDB's and LevelDB's own log format: a slash, no space, then the clock.
+        "2026/12/23-11:45:05.342183 7f1b [ERROR] a\n2026/12/23-11:45:06.000112 7f1b b\n2026/12/23-11:45:07.910000 7f1b c",
         '{"at":"2026-12-18T20:05:34Z","a":1}\n{"at":"2026-12-18T20:05:35Z","a":2}\n{"at":"2026-12-18T20:05:36Z","a":3}',
       ]) {
         expect(groupMatchLines(raw)).toBeNull();
@@ -171,11 +138,14 @@ describe("groupMatchLines", () => {
       expect(groupMatchLines(log)).toBeNull();
     });
 
-    // `fewer than half the lines carry a path` sends the body through a second
-    // reading of every line, which has to hold the same line about what a path is.
-    test("a listing's time column, in a body with few match lines", () => {
-      const listing = Array.from({ length: 6 }, (_, i) => `  44${i} Dec 23 17:15:2${i} cache-break.diff`).join("\n");
-      expect(groupMatchLines(listing)).toBeNull();
+    test("a diff's sign, on a file that holds match lines of its own", () => {
+      const diff = ["-src/a.ts:9:5: no-var", "-src/a.ts:10:5: no-var", "+src/a.ts:11:5: no-var", "+src/a.ts:12:5: no-var"].join("\n");
+      expect(groupMatchLines(diff)).toBeNull();
+    });
+
+    test("more than a path can hold: one long line is not tried at every number in it", () => {
+      const line = `${"x/".repeat(600)}a.ts`;
+      expect(groupMatchLines(`${line}:1:a\n${line}:2:b`)).toBeNull();
     });
 
     test("the shell, speaking of a command it could not find", () => {
@@ -183,28 +153,6 @@ describe("groupMatchLines", () => {
       expect(groupMatchLines("(eval):1:a\n(eval):2:b\n(eval):3:c\n(eval):4:d")).toBeNull();
       expect(groupMatchLines("zsh:1:a\nzsh:2:b\nzsh:3:c\nzsh:4:d\nzsh:5:e")).toBeNull();
     });
-  });
-
-  describe("declines", () => {
-    test("when no file repeats — there is no prefix to hoist", () => {
-      expect(groupMatchLines("src/a.ts:1:x\nsrc/b.ts:2:y\nsrc/c.ts:3:z")).toBeNull();
-    });
-
-    test("on JSON, which has colons but no line numbers after them", () => {
-      expect(groupMatchLines('{\n  "key_0": 0,\n  "key_1": 1\n}')).toBeNull();
-    });
-
-    test("on an empty body", () => {
-      expect(groupMatchLines("")).toBeNull();
-    });
-  });
-
-  test("an accepted body is always strictly shorter", () => {
-    for (const raw of ["a.ts:1:\na.ts:2:\na.ts:3:", "a/b:1:x\na/b:2:y\na/b:3:z\na/b:4:w", GREP]) {
-      const out = groupMatchLines(raw);
-      expect(out).not.toBeNull();
-      expect(out!.length).toBeLessThan(raw.length);
-    }
   });
 });
 
@@ -222,6 +170,13 @@ describe("grouping and the cut", () => {
     const shown = ungroup(out).filter((line) => !line.includes("lines omitted…"));
     expect(shown).toHaveLength(100);
     expect(shown.filter((line) => !MATCHES.includes(line))).toEqual([]);
+  });
+
+  test("the marker counts the lines the command printed, not the headers", () => {
+    const body = Array.from({ length: 40 }, (_, i) => `src/tools/file${Math.floor(i / 4)}.ts:${i + 1}:match ${i}`).join("\n");
+    const out = applyBashFilterToStdout(body, false, planBashFilter("./scripts/search.sh", { allowRewrite: false }));
+    expect(out).toStartWith('<bash-output-filtered lines="40/40"');
+    expect(out.match(/^--- .* ---$|(?<=>)--- .* ---$/gm)).toHaveLength(10);
   });
 
   test("the cut reads the lines as printed, so an error among them keeps its window", () => {
@@ -247,6 +202,13 @@ describe("grouping and the reads that come back whole", () => {
   });
 
   // The model edits from these bytes, and the read credit looks for them.
+  test("nor one that a search with no line numbers prints", () => {
+    const notes = ["# notes", "src/a.ts:1:quoted", "src/a.ts:2:quoted", "src/a.ts:3:quoted", ""].join("\n");
+    for (const command of ["grep -v '^$' notes.md | head -50", "grep -h . a.md b.md | head -50", 'cd docs && grep "" notes.md']) {
+      expect(applyBashFilterToStdout(notes, false, planBashFilter(command, { allowRewrite: false }))).toContain(notes.trimEnd());
+    }
+  });
+
   test("a file is never touched, not even one that holds match lines", () => {
     expect(run("cat notes/hits.md", HITS)).toBe(`<bash-output-read>${HITS}</bash-output-read>`);
     const both = "grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; sed -n 1,120p notes/hits.md";

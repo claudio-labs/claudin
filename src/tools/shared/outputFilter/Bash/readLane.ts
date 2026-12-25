@@ -76,7 +76,13 @@ import {
   type ReadWord,
   wordsOf,
 } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
-import { isStdinLineCount, pipelineBound, type Scope } from "src/tools/shared/outputFilter/Bash/lineBound.js";
+import {
+  isNumberedSearch,
+  isStdinLineCount,
+  pipelineBound,
+  type Scope,
+  type Shown,
+} from "src/tools/shared/outputFilter/Bash/lineBound.js";
 
 /** Command substitution, which survives shell-quote's parse as plain text. */
 const SUBSTITUTION_RE = /\$\(|`/;
@@ -88,16 +94,13 @@ const RECURSIVE_LONG_FLAGS_RE = /^--(?:recursive|dereference-recursive|directori
 /** The searches that read only the files they are given; `rg` recurses by default. */
 const FILE_SEARCHERS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep"]);
 
-/** A file's own text, the matches of a search, or neither. */
-type Verdict = "print" | "match" | "glue";
-
 /**
  * What a read shows: a file's own text somewhere in it, or matches alone. The
  * model edits from a file's text and the read credit looks for it, so that
  * comes back byte for byte. A match carries its path and line, and may go
  * under a header that names the path once (`groupMatchLines`).
  */
-export type ReadKind = "files" | "matches";
+export type ReadKind = Exclude<Shown, "glue">;
 
 /** `cat` with no argument: what it reads from the pipe, it prints unchanged. */
 function isBareCat(words: readonly ReadWord[]): boolean {
@@ -127,7 +130,7 @@ function isFileSearch(head: string, args: readonly ReadWord[], loops: readonly L
 }
 
 /** What one unpiped segment is, or null when it is not part of a read. */
-function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scope: Scope): Verdict | null {
+function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scope: Scope): Shown | null {
   const [head, ...args] = words;
   if (!head) return null;
   if (isStatusGlue(words)) return "glue";
@@ -135,7 +138,7 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
     case "cat":
     case "head":
     case "tail":
-      return printedBy(head.text, args, loops) ? "print" : null;
+      return printedBy(head.text, args, loops) ? "files" : null;
     case "echo":
     case "printf":
       return "glue";
@@ -147,13 +150,11 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
       return isListing(head.text, args) ? "glue" : null;
     case "git":
       if (isListing(head.text, args)) return "glue";
-      return isScopedGitDiff(words) ? "print" : null;
+      return isScopedGitDiff(words) ? "files" : null;
   }
-  if (isFileSearch(head.text, args, loops)) return "match";
+  if (isFileSearch(head.text, args, loops)) return isNumberedSearch(words) ? "matches" : "files";
   // `sed -n`, awk NR ranges; and the glue lineBound knows: `wc`, `grep -c`, `true`, `X=1`.
-  const bound = pipelineBound([words], scope);
-  if (bound) return bound.read ? "print" : "glue";
-  return null;
+  return pipelineBound([words], scope)?.shows ?? null;
 }
 
 /** Whether `command` only shows what the model asked to read — see the module comment. */
@@ -169,8 +170,7 @@ export function modelDirectedRead(command: string): ReadKind | null {
 
   const loops: Loop[] = [];
   let awaitingDo = false;
-  let printed = false;
-  let searched = false;
+  let kind: ReadKind | null = null;
   let stages: ReadWord[][] = [];
   const closePipeline = (): boolean => {
     const pipeline = stages;
@@ -185,17 +185,11 @@ export function modelDirectedRead(command: string): ReadKind | null {
       // A listing cut by a line count: less of what the listing alone prints.
       const [first, ...rest] = pipeline;
       if (isListing(first![0]!.text, first!.slice(1)) && rest.every(isStdinLineCount)) return true;
-      // Piped, only into a bound: `cat f | head -40`, `grep -n X f | head`.
-      const bound = pipelineBound(pipeline, scope);
-      if (!bound?.read) return false;
-      if (bound.matches) searched = true;
-      else printed = true;
-      return true;
     }
-    const verdict = segmentVerdict(pipeline[0]!, loops, scope);
-    if (verdict === null) return false;
-    if (verdict === "print") printed = true;
-    if (verdict === "match") searched = true;
+    // Piped, only into a bound: `cat f | head -40`, `grep -n X f | head`.
+    const shows = pipeline.length > 1 ? pipelineBound(pipeline, scope)?.shows : segmentVerdict(pipeline[0]!, loops, scope);
+    if (!shows) return false;
+    if (shows !== "glue" && kind !== "files") kind = shows;
     return true;
   };
 
@@ -228,6 +222,5 @@ export function modelDirectedRead(command: string): ReadKind | null {
     stages.push(words);
   }
   if (!closePipeline() || awaitingDo || loops.length > 0) return null;
-  if (printed) return "files";
-  return searched ? "matches" : null;
+  return kind;
 }

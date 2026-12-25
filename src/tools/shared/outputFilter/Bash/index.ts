@@ -28,7 +28,7 @@ import {
   type ReadWord,
 } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
 import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
-import { isModelDirectedRead, modelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
+import { modelDirectedRead, type ReadKind } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import type { PipelineResult, PreExecPlan } from "src/tools/shared/outputFilter/Bash/types.js";
@@ -53,9 +53,9 @@ function safeApply<T>(label: string, fn: () => T, fallback: T): T {
  * The read lane, on by default since 2026-10-09; `CLAUDIN_BASH_READ_LANE=0`
  * turns it off, and every read takes the cut again. A read the model directed
  * (readLane.ts) — whole files, slices it bounded, matches in files it named —
- * comes back whole, byte for byte, instead of capped; a pure
- * print of files too long for that keeps the whole files that fit
- * (`overBudgetFileRead`). Read once at module load, like the cap's own
+ * comes back whole instead of capped, a file byte for byte and matches grouped
+ * by file; a pure print of files too long for that keeps the whole files that
+ * fit (`overBudgetFileRead`). Read once at module load, like the cap's own
  * kill-switch in floor.ts.
  *
  * It replaced two rules that each refused the other's reads: the pass-through
@@ -86,17 +86,13 @@ export const FILE_READ_PASSTHROUGH_MAX_CHARS = 28_000;
  * the model cannot infer from the output, and the read's own wrapper would
  * replace it. Nor for a caller that budgets the result itself (`GitTool`).
  */
-function isUncutFileRead(rawStdout: string, plan: PreExecPlan): boolean {
-  return (
-    READ_LANE &&
-    rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS &&
-    plan.rewrite === null &&
-    plan.callerBudgets !== true &&
-    isModelDirectedRead(plan.effectiveCommand) &&
-    // A matched spec keeps its say over a mixed read, as it had over a
-    // bounded one; a pure print of files was never a spec's to cut.
-    (plan.filter === null || parsePureFileRead(plan.effectiveCommand) !== null)
-  );
+function uncutRead(rawStdout: string, plan: PreExecPlan): ReadKind | null {
+  if (!READ_LANE || rawStdout.length > FILE_READ_PASSTHROUGH_MAX_CHARS) return null;
+  if (plan.rewrite !== null || plan.callerBudgets === true) return null;
+  // A matched spec keeps its say over a mixed read, as it had over a
+  // bounded one; a pure print of files was never a spec's to cut.
+  if (plan.filter !== null && parsePureFileRead(plan.effectiveCommand) === null) return null;
+  return modelDirectedRead(plan.effectiveCommand);
 }
 
 /**
@@ -326,11 +322,9 @@ export function applyBashFilterToStdout(
       // that is not the file, and one the read credit cannot find.
       //
       // Matches alone are no file's text, and grouping them loses no line.
-      if (isUncutFileRead(rawStdout, plan)) {
-        const onlyMatches = modelDirectedRead(plan.effectiveCommand) === "matches";
-        const grouped = onlyMatches ? groupMatchLines(rawStdout) : null;
-        return wrapFileRead(grouped ?? rawStdout);
-      }
+      const read = uncutRead(rawStdout, plan);
+      if (read === "files") return wrapFileRead(rawStdout);
+      if (read === "matches") return wrapFileRead(groupMatchLines(rawStdout) ?? rawStdout);
 
       // Ahead of the pipeline rather than a stage of it: from here on the
       // output is what is left, for the cut, for the marker's line counts and

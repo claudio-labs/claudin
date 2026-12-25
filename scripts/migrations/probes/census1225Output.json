@@ -6,34 +6,34 @@
   "source": "src/tools/shared/outputFilter/Bash/noise.ts",
   "probes": [
     {
-      "name": "redraw: one that reads as an error goes too",
+      "name": "count: one with more to say goes",
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": " || findErrorIndices([draw]).length > 0",
-      "replace": ""
+      "find": "    count === draw.trimEnd() &&\n",
+      "replace": "\n"
     },
     {
-      "name": "redraw: only the last draw is kept, as on a terminal",
+      "name": "count: of another thing goes",
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": "!next.startsWith(templates[i]!)",
-      "replace": "false"
+      "find": "    label?.trimEnd() === nextLabel?.trimEnd() &&\n",
+      "replace": "\n"
     },
     {
-      "name": "redraw: a new number makes a new draw",
+      "name": "count: out of another total goes",
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": "draw.replace(DIGITS_RE, \"#\").replace",
-      "replace": "draw.replace"
+      "find": "    total === nextTotal &&\n",
+      "replace": "\n"
     },
     {
-      "name": "redraw: new padding makes a new draw",
+      "name": "count: one the next falls short of goes",
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": ".replace(BLANKS_RE, \" \")",
-      "replace": ""
+      "find": "    Number(done) <= Number(nextDone)\n",
+      "replace": "    nextDone !== undefined\n"
     },
     {
-      "name": "redraw: a CRLF line end is one",
+      "name": "count: new padding makes another label",
       "source": "src/tools/shared/outputFilter/Bash/noise.ts",
-      "find": "const REDRAWN_RE = /\\r(?=[^\\r\\n])/;\n",
-      "replace": "const REDRAWN_RE = /\\r/;\n"
+      "find": "label?.trimEnd() === nextLabel?.trimEnd()",
+      "replace": "label === nextLabel"
     },
     {
       "name": "hint: any list behind the command is taken for its bullets",
@@ -78,58 +78,94 @@
       "replace": "applyPipeline(ERROR_FLOOR, dropNoise(rawStdout), {"
     },
     {
-      "name": "noise: a file the model reads loses it too",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "        return wrapFileRead(grouped ?? rawStdout);\n",
-      "replace": "        return wrapFileRead(grouped ?? dropNoise(rawStdout));\n"
-    },
-    {
-      "name": "group: a file that holds match lines is grouped",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "        const grouped = onlyMatches ? groupMatchLines(rawStdout) : null;\n",
-      "replace": "        const grouped = groupMatchLines(rawStdout);\n"
-    },
-    {
-      "name": "group: matches that come back whole are not",
-      "source": "src/tools/shared/outputFilter/Bash/index.ts",
-      "find": "        const grouped = onlyMatches ? groupMatchLines(rawStdout) : null;\n",
-      "replace": "        const grouped = null;\n"
-    },
-    {
       "name": "group: before the cut again",
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
       "find": "{ regroup: groupMatchLines }",
       "replace": "{ renderBody: groupMatchLines }"
     },
     {
+      "name": "noise: a file the model reads loses it too",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      if (read === \"files\") return wrapFileRead(rawStdout);\n",
+      "replace": "      if (read === \"files\") return wrapFileRead(dropNoise(rawStdout));\n"
+    },
+    {
+      "name": "group: a file that holds match lines is grouped",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      if (read === \"files\") return wrapFileRead(rawStdout);\n",
+      "replace": "      if (read === \"files\") return wrapFileRead(groupMatchLines(rawStdout) ?? rawStdout);\n"
+    },
+    {
+      "name": "group: matches that come back whole are not",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      if (read === \"matches\") return wrapFileRead(groupMatchLines(rawStdout) ?? rawStdout);\n",
+      "replace": "      if (read === \"matches\") return wrapFileRead(rawStdout);\n"
+    },
+    {
       "name": "group: the stage is not recorded, so the raw output ships",
       "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "      applied.push(\"regroup\");\n",
+      "find": "    applied.push(\"regroup\");\n",
       "replace": "\n"
     },
     {
-      "name": "group: the first reading takes anything for a path",
-      "source": "src/agent/tools/toolResultCompaction/grep.ts",
-      "find": "grepLineSplits(l, false, accepts)",
-      "replace": "grepLineSplits(l, false, ACCEPT_ANY)"
+      "name": "group: the marker counts the headers",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "    bodyLines,\n",
+      "replace": "    bodyLines: countLines(text),\n"
     },
     {
-      "name": "group: the second reading takes anything for a path",
+      "name": "group: anything is taken for a path",
       "source": "src/agent/tools/toolResultCompaction/grep.ts",
-      "find": "grepLineSplits(l, true, accepts)",
-      "replace": "grepLineSplits(l, true, ACCEPT_ANY)"
+      "find": "grepLineSplits(l, accepts)",
+      "replace": "grepLineSplits(l, ACCEPT_ANY)"
+    },
+    {
+      "name": "group: the lines of a cat -n may follow",
+      "source": "src/agent/tools/toolResultCompaction/grep.ts",
+      "find": "|\\s*\\d+\\t",
+      "replace": ""
+    },
+    {
+      "name": "group: a diff's sign may open a path",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "/^[-+]|[\\s",
+      "replace": "/[\\s"
+    },
+    {
+      "name": "group: a path of any length",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "    path.length <= MAX_PATH_CHARS &&\n",
+      "replace": "\n"
     },
     {
       "name": "lane: what opens with a search shows matches, whatever it feeds",
       "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
-      "find": "stages.slice(0, at).every(isSearch)",
-      "replace": "isSearch(stages[0]!)"
+      "find": "stages.slice(1, at).every(isSearch)",
+      "replace": "true"
     },
     {
       "name": "lane: a file printed beside a search is forgotten",
       "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
-      "find": "  if (printed) return \"files\";\n",
-      "replace": "  if (printed && !searched) return \"files\";\n"
+      "find": "    if (shows !== \"glue\" && kind !== \"files\") kind = shows;\n",
+      "replace": "    if (shows !== \"glue\") kind = shows;\n"
+    },
+    {
+      "name": "lane: a search with no line numbers shows matches",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "return isNumberedSearch(words) ? \"matches\" : \"files\";",
+      "replace": "return \"matches\";"
+    },
+    {
+      "name": "lane: a piped search with no line numbers shows matches",
+      "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
+      "find": "isNumberedSearch(stages[0]!) &&",
+      "replace": "isSearch(stages[0]!) &&"
+    },
+    {
+      "name": "lane: only -n asks for line numbers",
+      "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
+      "find": "/^(?:-\\w*n|--line-number$)/",
+      "replace": "/^-\\w*n/"
     }
   ]
 }

@@ -50,36 +50,35 @@ describe("gh's hint to agents", () => {
   });
 });
 
-describe("a line redrawn with \\r", () => {
-  test("keeps the last of the draws that differ only in their numbers", () => {
+describe("a count redrawn with \\r", () => {
+  test("only its last draw is kept", () => {
     expect(dropNoise(`Preparing worktree\n${CHECKOUT}\nHEAD is now at a7e313de\n`)).toBe(
       "Preparing worktree\nUpdating files: 100% (22600/22600), done.\nHEAD is now at a7e313de\n",
     );
+    expect(dropNoise("Rebasing (1/2)\rRebasing (2/2)\rSuccessfully rebased.")).toBe("Rebasing (2/2)\rSuccessfully rebased.");
   });
 
-  test("drops the blank draws that clear the line", () => {
-    expect(dropNoise("Rebasing (1/2)\rRebasing (2/2)\r\r          \rSuccessfully rebased.")).toBe(
-      "Rebasing (2/2)\rSuccessfully rebased.",
-    );
-  });
-
-  test("keeps an error printed between two draws, which a terminal would lose", () => {
+  test("an error printed between two draws stays, which a terminal would lose", () => {
     const line = "Updating files:  45% (9/20)\rerror: unable to write file src/a.ts\rUpdating files:  46% (10/20)";
     expect(dropNoise(line)).toBe(line);
   });
 
-  test("keeps every draw that reads as an error, however alike they are", () => {
-    const line = "test 1 FAILED\rtest 2 FAILED\r(eval):1: command not found: a\r(eval):2: command not found: a\rdone";
+  // Matching draws that look alike, numbers aside, took all of these.
+  test.each([
+    ["rows of a file whose lines end in a carriage return alone", "id,qty\r1,10\r2,20\r3,30"],
+    ["results with no count", "shard 1: 3 failed\rshard 2: 0 failed\rshard 3: 0 failed"],
+    ["errors", "Segmentation fault: 11\rSegmentation fault: 11"],
+    ["a count with something to say", "api (1/3): 3 failed\rapi (2/3): 0 failed\rapi (3/3): 0 failed"],
+    ["counts of different things", "lint (1/2)\rtypes (2/2)\rsuite 1 (3/5)\rsuite 2 (5/5)"],
+    ["counts out of different totals", "passed (3/5)\rpassed (4/9)"],
+    ["a count that goes back", "score (5/5)\rscore (2/5)"],
+  ])("%s all stay", (_, line) => {
     expect(dropNoise(line)).toBe(line);
   });
 
-  test("keeps draws that say different things", () => {
-    expect(dropNoise("resolving\rfetching\rlinking")).toBe("resolving\rfetching\rlinking");
-  });
-
-  test("leaves CRLF line ends alone", () => {
+  test("CRLF line ends are left alone", () => {
     expect(dropNoise("one\r\n\r\ntwo\r\n")).toBe("one\r\n\r\ntwo\r\n");
-    expect(dropNoise("get 1%\rget 2%\r\n")).toBe("get 2%\r\n");
+    expect(dropNoise("Rebasing (1/2)\rRebasing (2/2)\r\n")).toBe("Rebasing (2/2)\r\n");
   });
 });
 

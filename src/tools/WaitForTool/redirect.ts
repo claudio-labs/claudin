@@ -1,4 +1,4 @@
-import { splitCommandWithOperators } from 'src/platform/bash/commands.js'
+import { LEFTOVER_NEW_LINE_RE, splitCommandWithOperators } from 'src/platform/bash/commands.js'
 import { createOneShotMemo, MEMO_LIMIT } from 'src/tools/shared/redirect.js'
 import { STATED_MAX_TIMEOUT_S } from 'src/tools/WaitForTool/limits.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
@@ -47,15 +47,16 @@ export type SleepPoll = {
 }
 
 const SLEEP_SEGMENT_RE = /^sleep\s+(\d+)\s*$/
-// Locates the same sleep in the RAW text so pipes, redirections and quoting
-// survive into the suggestion; the tokenized split is only the top-level gate.
-const RAW_SLEEP_SPLIT_RE = /(?:^|&&|;|\|\|)\s*sleep\s+\d+\s*(?:&&|;)\s*/
-const TRAILING_OPERATOR_RE = /\s*(?:&&|;|\|\|)\s*$/
+// Every such sleep in the RAW text, so pipes, redirections and quoting survive
+// into the suggestion; the tokenized split says which of them is the poll.
+const RAW_SLEEP_RE = /(?:^|&&|;|\|\|)\s*sleep\s+\d+\s*(?=&&|;)/g
+const LEADING_OPERATOR_RE = /^(?:&&|;)\s*/
 const SEQUENCE_OPERATORS: ReadonlySet<string> = new Set(['&&', ';', '||'])
 const WHITESPACE_RE = /\s+/
-/** What opens a compound command and what closes it, as the first word of a part. */
+/** What opens a compound command and what closes it, and the words that may stand before one. */
 const BLOCK_OPENERS: ReadonlySet<string> = new Set(['for', 'while', 'until', 'select', 'if', 'case', '{', '('])
 const BLOCK_CLOSERS: ReadonlySet<string> = new Set(['done', 'fi', 'esac', '}', ')'])
+const BLOCK_LINKS: ReadonlySet<string> = new Set(['do', 'then', 'else', '!', 'time'])
 
 /**
  * Whether `parts` close a block they did not open, so that whatever came
@@ -67,9 +68,14 @@ const BLOCK_CLOSERS: ReadonlySet<string> = new Set(['done', 'fi', 'esac', '}', '
 function closesOuterBlock(parts: readonly string[]): boolean {
   let open = 0
   for (const part of parts) {
-    const word = part.trim().split(WHITESPACE_RE, 1)[0] ?? ''
-    if (BLOCK_OPENERS.has(word)) open++
-    else if (BLOCK_CLOSERS.has(word) && --open < 0) return true
+    // The tokenizer takes a comment to the end of the input, other lines and all.
+    if (part.startsWith('#') && part.includes('\n')) return true
+    for (const word of part.replace(LEFTOVER_NEW_LINE_RE, '').trim().split(WHITESPACE_RE)) {
+      if (BLOCK_OPENERS.has(word)) open++
+      else if (BLOCK_CLOSERS.has(word)) {
+        if (--open < 0) return true
+      } else if (!BLOCK_LINKS.has(word)) break
+    }
   }
   return false
 }
@@ -87,34 +93,27 @@ export function detectSleepPoll(command: string): SleepPoll | null {
     // sequencing operator, and followed by a sequencing operator and a command.
     const before = i > 0 ? parts[i - 1] : undefined
     if (before !== undefined && !SEQUENCE_OPERATORS.has(before)) continue
-    const after = parts[i + 1]
-    if (after === undefined || !SEQUENCE_OPERATORS.has(after)) continue
-    if (parts[i + 2] === undefined) continue
-    // Not `continue`: the raw split below cuts at the first sleep in the text,
-    // so a later one would still be handed back cut at this one.
-    if (closesOuterBlock(parts.slice(i + 2))) return null
-    return { secs, ...splitRaw(command, parts, i) }
+    const operator = parts[i + 1]
+    if (operator === undefined || !SEQUENCE_OPERATORS.has(operator)) continue
+    const after = parts.slice(i + 2)
+    if (after.length === 0 || closesOuterBlock(after)) continue
+    const split = splitRaw(command, after.length)
+    return split && { secs, ...split }
   }
   return null
 }
 
-function splitRaw(
-  command: string,
-  parts: string[],
-  sleepIndex: number,
-): { setup: string; command: string } {
-  const m = RAW_SLEEP_SPLIT_RE.exec(command)
-  if (m) {
-    const setup = command.slice(0, m.index).replace(TRAILING_OPERATOR_RE, '').trim()
-    const rest = command.slice(m.index + m[0].length).trim()
-    if (rest) return { setup, command: rest }
+/**
+ * The raw text around the sleep that `partsAfter` parts follow. Any sleep
+ * before it, a quoted one included, has more behind it. Null when none does:
+ * no note then, rather than a call that may not be shell.
+ */
+function splitRaw(command: string, partsAfter: number): { setup: string; command: string } | null {
+  for (const m of command.matchAll(RAW_SLEEP_RE)) {
+    const rest = command.slice(m.index + m[0].length).replace(LEADING_OPERATOR_RE, '').trim()
+    if (splitCommandWithOperators(rest).length === partsAfter) return { setup: command.slice(0, m.index).trim(), command: rest }
   }
-  // Raw text did not split cleanly (unusual quoting): fall back to the
-  // tokenized segments, which lose pipes but still name the check.
-  return {
-    setup: parts.slice(0, sleepIndex).join(' ').replace(TRAILING_OPERATOR_RE, '').trim(),
-    command: parts.slice(sleepIndex + 2).join(' ').trim(),
-  }
+  return null
 }
 
 /**

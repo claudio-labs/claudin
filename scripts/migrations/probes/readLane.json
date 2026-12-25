@@ -7,18 +7,18 @@
   "probes": [
     {
       "name": "lane: a slice the command bounds is no read",
-      "find": "  if (bound) return bound.read ? \"print\" : \"glue\";\n",
-      "replace": "  if (bound && !bound.read) return \"glue\";\n"
+      "find": "  return pipelineBound([words], scope)?.shows ?? null;\n",
+      "replace": "  return pipelineBound([words], scope)?.shows === \"glue\" ? \"glue\" : null;\n"
     },
     {
       "name": "lane: any program is glue",
-      "find": "  if (bound) return bound.read ? \"print\" : \"glue\";\n  return null;\n",
-      "replace": "  if (bound) return bound.read ? \"print\" : \"glue\";\n  return \"glue\";\n"
+      "find": "  return pipelineBound([words], scope)?.shows ?? null;\n",
+      "replace": "  return pipelineBound([words], scope)?.shows ?? \"glue\";\n"
     },
     {
       "name": "lane: a pipe into anything is a read",
-      "find": "      if (!bound?.read) return false;\n",
-      "replace": "      if (false) return false;\n"
+      "find": "pipelineBound(pipeline, scope)?.shows :",
+      "replace": "(pipelineBound(pipeline, scope)?.shows ?? \"files\") :"
     },
     {
       "name": "lane: a recursive grep is a file search",
@@ -42,8 +42,8 @@
     },
     {
       "name": "lane: echo alone is a read",
-      "find": "  return searched ? \"matches\" : null;\n",
-      "replace": "  return \"matches\";\n"
+      "find": "  return kind;\n",
+      "replace": "  return kind ?? \"files\";\n"
     },
     {
       "name": "lane: a cd in a loop body is glue",
@@ -67,7 +67,7 @@
     },
     {
       "name": "lane: a file print is no print",
-      "find": "      return printedBy(head.text, args, loops) ? \"print\" : null;\n",
+      "find": "      return printedBy(head.text, args, loops) ? \"files\" : null;\n",
       "replace": "      return printedBy(head.text, args, loops) ? \"glue\" : null;\n"
     }
   ]

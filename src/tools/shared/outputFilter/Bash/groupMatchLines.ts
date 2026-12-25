@@ -32,8 +32,7 @@
  * all-or-nothing had left. It also gathered a file's lines under one header,
  * past the lines between them, and dropped the blank ones.
  *
- * It runs after the cut (`FilterSpec.regroup`). Before it, a cut could take a
- * header and leave its lines to be read under another file's.
+ * It runs after the cut; `FilterSpec.regroup` says why.
  */
 import { compactGrepOutput } from "src/agent/tools/toolResultCompaction/grep.js";
 
@@ -44,11 +43,16 @@ import { compactGrepOutput } from "src/agent/tools/toolResultCompaction/grep.js"
  * neither too, and is left as it was printed.
  */
 const NAMES_A_FILE_RE = /[/\\]|\.[A-Za-z][\w-]*$/;
-/** A space, a quote or a brace before the number is prose or JSON: `2026/12/23 11:45:05 ERROR`, `{"at":"…T20:05:34Z"`. */
-const NOT_A_PATH_CHAR_RE = /[\s"'`{}]/;
+/**
+ * A space, a quote or a brace before the number is prose or JSON: `2026/12/23 11:45:05 ERROR`,
+ * `{"at":"…T20:05:34Z"`. A sign in front is a diff's, and belongs on its line.
+ */
+const NOT_A_PATH_RE = /^[-+]|[\s"'`{}]/;
+/** More than a path holds. It also keeps one long line from being read again at every number in it. */
+const MAX_PATH_CHARS = 1024;
 
 /**
- * A clock is not a path and a line number, even behind a slash: `2026/12/23-11:45:05`
+ * RocksDB and LevelDB open a log line with `2026/12/23-11:45:05.342183`, which
  * offers the file `2026/12/23-11` at line 45. A split whose path ends in the
  * hour and whose "line" is the minute is dropped, while a match line in a log
  * file keeps its real `app.log:12:`. A date needs no such rule: split at its
@@ -62,7 +66,12 @@ function isClockSplit(path: string, rest: string): boolean {
 }
 
 function isMatchPath(path: string, rest: string): boolean {
-  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);
+  return (
+    path.length <= MAX_PATH_CHARS &&
+    NAMES_A_FILE_RE.test(path) &&
+    !NOT_A_PATH_RE.test(path) &&
+    !isClockSplit(path, rest)
+  );
 }
 
 /** The body with each run of one file's lines under a `--- path ---` header, or null when no run pays for one. */

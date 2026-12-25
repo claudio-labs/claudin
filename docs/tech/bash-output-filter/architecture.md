@@ -848,7 +848,7 @@ When you write a new filter (built-in or PR):
 v1 ran a pipeline only when a spec matched. Two layers now run around the registry, each documented at the top of its module:
 
 - **The generic floor** (`floor.ts`) — what every result gets when no spec matched: ANSI strip, identical-run collapse, one head/tail cut (40 + 60 lines, error windows spared, path lines spared up to 200) and, on what the cut left, `path:` grouping of match lines (`groupMatchLines.ts`). The cut is fenced off structured bodies, diagnostics under 8k chars, and callers that budget the result themselves.
-- **The read lane** (`readLane.ts`) — a command that only shows what the model asked to read (whole files, slices it bounded, searches of named files, glue) comes back whole in `<bash-output-read>`, up to 28k chars. A file's text is byte for byte; matches alone are grouped by file.
+- **The read lane** (`readLane.ts`) — a command that only shows what the model asked to read (whole files, slices it bounded, searches of named files, glue) comes back whole in `<bash-output-read>`, up to 28k chars. A file's text is byte for byte. The matches of a search that numbers its lines are grouped by file; without `-n` a `path:12:` in the output is the file's own text.
 
 The 2026-11-29..12-01 census found both cutting what they should not, and the model fetching the same thing again afterwards. What changed (`census1201.test.ts` holds one red-on-main case per item):
 
@@ -866,7 +866,7 @@ The 2026-12-07..25 census (one Mac, 8,083 Bash and 1,219 Git calls, 22.8M chars)
 
 | | Before | Now |
 |---|---|---|
-| Progress redrawn with `\r` | Every draw of git's `Updating files:  12%` reached the model, about 3k chars for each `git worktree add` | `noise.ts` drops a draw when the next one starts with the same text, numbers and spacing aside, and never one that reads as an error |
+| Counts redrawn with `\r` | Every draw of git's `Updating files:  12% (34/567)` reached the model, about 3k chars for each `git worktree add` | `noise.ts` drops a draw that is a count and nothing else when the same count, by label and total, comes next. Every other draw stays: to a looser rule the rows of a CSV whose lines end in `\r` alone are redraws too |
 | gh's hint to agents | 730 chars about `gh event listen` for every open pull request, printed because commands run with `CLAUDECODE=1` | One line with the command; the rest is in its `--help`. A wording the rule does not know comes back whole |
 | Match grouping | All or nothing, and before the cut: one line that was no match left the whole body as it was, and a cut could part a header from its lines | One run of a file at a time, after the cut, with every line where it was printed. A path needs a slash or an extension, so a clock and `(eval):1: command not found` are not one |
 | Searches in the read lane | Whole, with the path on every line | Grouped, when the command prints no file |

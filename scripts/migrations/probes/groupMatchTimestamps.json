@@ -4,8 +4,8 @@
   "probes": [
     {
       "name": "timestamps: the check is applied to every reading",
-      "find": "  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);\n",
-      "replace": "  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path);\n"
+      "find": "    !isClockSplit(path, rest)\n",
+      "replace": "    true\n"
     },
     {
       "name": "timestamps: the clock rule does not swallow a real line number",

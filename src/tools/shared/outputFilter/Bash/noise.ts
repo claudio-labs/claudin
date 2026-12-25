@@ -4,45 +4,40 @@
  * cut and the marker are sized on what is left, and there is no marker for it:
  * nothing the model asked for is missing.
  *
- * Deleting text is what the rest of the floor does not do (`floor.ts`), so
- * each rule is as narrow as the case it was written for. Census of
- * 2026-12-07..25 on a Mac, 8,083 Bash and 1,219 Git calls:
+ * Deleting text is what the rest of the floor does not do (`floor.ts`), so a
+ * rule takes only what the output says again, or a text it knows word for word.
+ * Census of 2026-12-07..25 on a Mac, 8,083 Bash and 1,219 Git calls:
  *
- * - progress a program redraws with `\r`: 79k chars, nearly all of it git's
- *   `Updating files:  12% (2715/22627)`, about 3k for each `git worktree add`.
+ * - counts git redraws with `\r`, `Updating files:  12% (2715/22627)`: 79k
+ *   chars, about 3k for each `git worktree add`.
  * - gh's hint to agents: 730 chars, 529 times, up to 34 in one session.
- *
- * Over that corpus nothing either rule deleted read as an error.
  */
-import { findErrorIndices } from "src/tools/shared/outputFilter/Bash/cutShape.js";
 
-/** A `\r` with text after it on the line; one that ends the line is a CRLF. */
-const REDRAWN_RE = /\r(?=[^\r\n])/;
-const DIGITS_RE = /\d+/g;
-const BLANKS_RE = /\s+/g;
-
-/** A draw without what changes from one to the next: its numbers and its padding. */
-function drawTemplate(draw: string): string {
-  return draw.replace(DIGITS_RE, "#").replace(BLANKS_RE, " ").trim();
-}
+/** A label and how far its count has come: `Updating files:  12% (34/567)`, `Rebasing (1/5)`. */
+const COUNT_RE = /^(\D*)(?:\d+% )?\((\d+)\/(\d+)\)/;
 
 /**
- * The line without the draws the next one repeats, numbers and spacing aside.
+ * Whether `draw` is a count and nothing else, and `next` the same count at
+ * least as far on, which then says all that `draw` said.
  *
- * A terminal keeps only the last draw, and so do the Build and Container tools
- * (`stripProgressRewrites`, `stripCarriageRewrites`). Here an error printed
- * between two redraws would go with them, so a draw is dropped only when the
- * next one starts with the same text, and never when it reads as an error.
+ * Anything looser takes data with it. To a rule that compares draws with their
+ * numbers aside, the rows of a CSV whose lines end in `\r` alone are redraws,
+ * and so is `shard 1: 3 failed` in front of `shard 2: 0 failed`.
  */
-function dropRedraws(line: string): string {
+function isOvertaken(draw: string, next = ""): boolean {
+  const [count, label, done, total] = COUNT_RE.exec(draw) ?? [];
+  const [, nextLabel, nextDone, nextTotal] = COUNT_RE.exec(next) ?? [];
+  return (
+    count === draw.trimEnd() &&
+    label?.trimEnd() === nextLabel?.trimEnd() &&
+    total === nextTotal &&
+    Number(done) <= Number(nextDone)
+  );
+}
+
+function dropOvertakenCounts(line: string): string {
   const draws = line.split("\r");
-  const templates = draws.map(drawTemplate);
-  return draws
-    .filter((draw, i) => {
-      const next = templates[i + 1];
-      return next === undefined || !next.startsWith(templates[i]!) || findErrorIndices([draw]).length > 0;
-    })
-    .join("\r");
+  return draws.filter((draw, i) => !isOvertaken(draw, draws[i + 1])).join("\r");
 }
 
 /**
@@ -61,11 +56,5 @@ const LISTEN_HINT_RE =
 const LISTEN_HINT = "hint: to wait for this pull request instead of polling: $1 (details in its --help)";
 
 export function dropNoise(text: string): string {
-  const drawn = REDRAWN_RE.test(text)
-    ? text
-        .split("\n")
-        .map((line) => (REDRAWN_RE.test(line) ? dropRedraws(line) : line))
-        .join("\n")
-    : text;
-  return drawn.replace(LISTEN_HINT_RE, LISTEN_HINT);
+  return text.split("\n").map(dropOvertakenCounts).join("\n").replace(LISTEN_HINT_RE, LISTEN_HINT);
 }

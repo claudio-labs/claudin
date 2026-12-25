@@ -537,8 +537,8 @@ describe('sleep-poll redirect', () => {
     ['a subshell', '(start; sleep 5; probe); wc -l out.log'],
     ['a group', '{ start; sleep 5; probe; }; wc -l out.log'],
     ['a loop after a background job', '( make test ) > t.log 2>&1 &\nfor i in 1 2 3; do curl -sf :80 && break; sleep 5; done; cat t.log'],
-    // The later sleep is a poll, but the split would cut at the first one.
-    ['a loop, with a poll after it', 'for i in 1 2; do a && break; sleep 3; done; sleep 10; cat log'],
+    ['a loop that ends on the next line', 'for i in 1 2; do a && break; sleep 5;\ndone; cat log'],
+    ['a loop whose end a comment hides', 'for i in 1 2; do a && break; sleep 5; # again\ndone; cat log'],
   ])('a sleep inside %s is not a poll', (_where, command) => {
     expect(detectSleepPoll(command)).toBeNull()
   })
@@ -554,6 +554,22 @@ describe('sleep-poll redirect', () => {
       setup: 'for i in 1 2; do make $i; done',
       command: 'echo $(cat log)',
     })
+  })
+
+  // The split used to look for the first sleep in the text.
+  test.each([
+    ['one inside quotes', "tmux send-keys -t w 'make; sleep 5; make test' Enter", 20, 'cat log'],
+    ['one in a loop', 'for i in 1 2; do a && break; sleep 3; done', 10, 'cat log'],
+    ['a short one in a loop', 'for i in 1 2; do curl x; sleep 1; done', 10, 'cat log | tail -5'],
+    ['a short one just before', 'start; sleep 1', 4, 'cat log'],
+  ])('the split is made at the sleep that polls, not at %s', (_which, setup, secs, command) => {
+    expect(detectSleepPoll(`${setup}; sleep ${secs}; ${command}`)).toEqual({ secs, setup, command })
+  })
+
+  test('a block inside a block after the sleep is still a poll', () => {
+    for (const command of ['for r in a b; do if t $r; then e; fi; done', '{ if t; then e; fi; }', 'if ! { a; }; then b; fi']) {
+      expect(detectSleepPoll(`sleep 30; ${command}`)).toEqual({ secs: 30, setup: '', command })
+    }
   })
 
   test('refusal is one-shot: the identical resend runs', () => {
