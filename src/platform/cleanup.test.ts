@@ -11,6 +11,8 @@ import {
 import { tmpdir } from 'os'
 import { join } from 'path'
 
+import { cleanupOldCompileCache } from 'src/platform/cleanup.js'
+
 // cleanupOldPlanFiles() reads the current plans dir via ./plans.js and the
 // cutoff period via ./settings/settings.js. Both are mocked at the module
 // boundary (they're config sources, covered by their own dedicated tests —
@@ -262,6 +264,7 @@ describe('cleanupOldCompileCache', () => {
 
   beforeEach(() => {
     configDir = mkdtempSync(join(tmpdir(), 'claudin-cleanup-v8cache-'))
+    process.env.CLAUDIN_CONFIG_DIR = configDir
   })
 
   afterEach(() => {
@@ -278,9 +281,8 @@ describe('cleanupOldCompileCache', () => {
     for (const dir of [running, replaced, justMade]) mkdirSync(dir, { recursive: true })
     const fresh = writeAgedPlanFile(running, 'fresh', 1)
     const stale = [writeAgedPlanFile(running, 'stale', 40), writeAgedPlanFile(replaced, 'stale', 40)]
-    const mod = await importFreshCleanupModule({ plansDir: join(configDir, 'plans'), legacyHomeConfigDir: configDir })
 
-    const result = await mod.cleanupOldCompileCache()
+    const result = await cleanupOldCompileCache()
 
     expect(result).toEqual({ messages: 2, errors: 0 })
     expect(stale.map(existsSync)).toEqual([false, false])
@@ -288,9 +290,7 @@ describe('cleanupOldCompileCache', () => {
   })
 
   test('is a no-op when nothing ever turned the cache on', async () => {
-    const mod = await importFreshCleanupModule({ plansDir: join(configDir, 'plans'), legacyHomeConfigDir: configDir })
-
-    expect(await mod.cleanupOldCompileCache()).toEqual({ messages: 0, errors: 0 })
+    expect(await cleanupOldCompileCache()).toEqual({ messages: 0, errors: 0 })
   })
 
   // The background run also prunes this repo's agent worktrees, so the call is
