@@ -27,7 +27,6 @@ import {
 } from 'src/shared/fs/fsOperations.js'
 import {
   type ApplyPatchOutput,
-  applyPatchCacheInvalidationPaths,
   runApplyPatch,
   summarizeApplyPatch,
   thenSkippedFor,
@@ -944,24 +943,6 @@ describe('helpers', () => {
     cleanup()
   })
 
-  test('applyPatchCacheInvalidationPaths emits raw + resolved forms', () => {
-    // A relative envelope path: the raw string AND the cwd-resolved absolute
-    // form must both be returned so the read-only cache invalidates whether a
-    // prior Read/Grep keyed on the relative or the absolute path.
-    const raw = resolveApplyPatchPaths({
-      patchText: envelope('*** Add File: rel/new.ts\n+x'),
-    })[0]
-    const out = applyPatchCacheInvalidationPaths({
-      patchText: envelope('*** Add File: rel/new.ts\n+x'),
-    })
-    expect(out).toContain('rel/new.ts') // raw, as the model wrote it
-    expect(out).toContain(raw) // resolved absolute
-  })
-
-  test('applyPatchCacheInvalidationPaths returns [] for an unparseable patch', () => {
-    expect(applyPatchCacheInvalidationPaths({ patchText: 'not a patch' })).toEqual([])
-  })
-
   test('summarizeApplyPatch lists A/M/D per file', () => {
     const summary = summarizeApplyPatch({
       files: [
@@ -1339,23 +1320,6 @@ describe('a root-relative path after the shell moved', () => {
     expect(existsSync(join(shellDir, 'nope'))).toBe(false)
   })
 
-  test('the cache-invalidation paths cover the root path after a Delete', async () => {
-    // Invalidation runs after the write, when the file is gone and nothing on
-    // disk says which reading the patch took: both are dropped.
-    const p = join(shellDir, 'a.css')
-    writeFileSync(p, 'a { color: red }\n')
-    markRead(p)
-    const body = '*** Delete File: web/static/a.css'
-    await run(body)
-    expect(existsSync(p)).toBe(false)
-
-    const paths = applyPatchCacheInvalidationPaths({ patchText: envelope(body) })
-
-    expect(paths).toContain(p)
-    expect(paths).toContain(join(shellDir, 'web', 'static', 'a.css'))
-    expect(paths).toContain('web/static/a.css') // raw, as the model wrote it
-  })
-
   test('a Move of a root-resolved file lands under the root', async () => {
     // The destination follows its source: read from the shell cwd it would
     // land in web/static/web/static/.
@@ -1374,8 +1338,6 @@ describe('a root-relative path after the shell moved', () => {
     expect(existsSync(join(shellDir, 'web'))).toBe(false)
     expect(output.files[0]).toMatchObject({ absPath: p, type: 'move', movePath: moved })
     expect(output.resolvedFromRoot).toEqual([join('web', 'static', 'a.css')])
-    // The source is gone now: the destination is still among the paths dropped.
-    expect(applyPatchCacheInvalidationPaths({ patchText: envelope(body) })).toContain(moved)
   })
 
   test('a Move of a file under the shell cwd keeps its destination there', async () => {

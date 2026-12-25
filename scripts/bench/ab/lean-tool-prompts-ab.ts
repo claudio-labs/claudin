@@ -460,9 +460,6 @@ function runArm(
         // parameter that did not exist, got an InputValidationError and fell
         // back to nohup + `sleep` polling in 3 of 4 runs — scoring the anti-
         // sleep guardrail as the cause of the sleeping it did not cause.
-        //
-        // Otherwise the second arm replays the first arm's tool results.
-        CLAUDIN_DISABLE_TOOL_RESULT_CACHE: '1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     },

@@ -524,21 +524,21 @@ export async function runForkedAgent({
   // same as the main thread — identical post-repair prefix keeps the cache hit.
   const initialMessages: Message[] = [...forkContextMessages, ...promptMessages]
 
-  // Generate agent ID and record initial messages for transcript
+  // Generate agent ID and record the prompt for transcript. The context is in
+  // the transcript it forked from, so only the chain points back to it: written
+  // again, it was most of what a long session's compaction left on disk.
   // When skipTranscript is set, skip agent ID creation and all transcript I/O
   const agentId = skipTranscript ? undefined : createAgentId(forkLabel)
-  let lastRecordedUuid: UUID | null = null
+  // Track the last recorded message UUID for parent chain continuity
+  let lastRecordedUuid: UUID | null = forkContextMessages.at(-1)?.uuid ?? null
   if (agentId) {
-    await recordSidechainTranscript(initialMessages, agentId).catch(err =>
-      logForDebugging(
-        `Forked agent [${forkLabel}] failed to record initial transcript: ${err}`,
-      ),
+    await recordSidechainTranscript(promptMessages, agentId, lastRecordedUuid).catch(
+      err =>
+        logForDebugging(
+          `Forked agent [${forkLabel}] failed to record initial transcript: ${err}`,
+        ),
     )
-    // Track the last recorded message UUID for parent chain continuity
-    lastRecordedUuid =
-      initialMessages.length > 0
-        ? initialMessages[initialMessages.length - 1]!.uuid
-        : null
+    lastRecordedUuid = promptMessages.at(-1)?.uuid ?? lastRecordedUuid
   }
 
   // Run the query loop with isolated context (cache-safe params preserved)

@@ -1,0 +1,150 @@
+{
+  "test": [
+    "src/sessions/pure/usagePerResponse.test.ts",
+    "src/platform/stats.test.ts",
+    "src/platform/usageContribution/usageContribution.test.ts",
+    "src/agent/cost-tracker.recompute.test.ts",
+    "src/agent/coordinator/forkedAgent.transcript.test.ts",
+    "src/platform/cleanup.test.ts",
+    "src/providers/usage/modelCost.test.ts",
+    "src/tools/GrepTool/GrepTool.rerun.test.ts"
+  ],
+  "source": "src/sessions/pure/usagePerResponse.ts",
+  "probes": [
+    {
+      "name": "usage: the entries of one response add up",
+      "find": "      byId.set(id, response)\n",
+      "replace": ""
+    },
+    {
+      "name": "usage: the last entry wins over the max of each field",
+      "find": "        seen.usage = maxUsage(seen.usage, normalized)\n",
+      "replace": "        seen.usage = normalized\n"
+    },
+    {
+      "name": "usage: a response goes to the last entry that shows it",
+      "find": "        seen.usage = maxUsage(seen.usage, normalized)\n",
+      "replace": "        seen.usage = maxUsage(seen.usage, normalized)\n        seen.entry = entry\n"
+    },
+    {
+      "name": "/usage: copies come before their originals",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": ".sort((a, b) => Number(a.copied) - Number(b.copied))",
+      "replace": ""
+    },
+    {
+      "name": "/usage: a fork's history passes for its own",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": "        copied: ofFork || record?.forkedFrom !== undefined,\n",
+      "replace": "        copied: record?.forkedFrom !== undefined,\n"
+    },
+    {
+      "name": "/usage: an agent file with no type passes for an original",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": " || owner.agentType === UNNAMED_AGENT_TYPE\n",
+      "replace": "\n"
+    },
+    {
+      "name": "/usage: what /branch copied passes for its own",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": "        copied: ofFork || record?.forkedFrom !== undefined,\n",
+      "replace": "        copied: ofFork,\n"
+    },
+    {
+      "name": "/usage: the last line of a file is left out",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": "  yield rest\n",
+      "replace": ""
+    },
+    {
+      "name": "/usage: the window is not applied",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": "      if (Number.isNaN(ts) || ts < cutoffMs) continue\n",
+      "replace": "      if (Number.isNaN(ts)) continue\n"
+    },
+    {
+      "name": "/stats: an older cache is trusted",
+      "source": "src/platform/stats.ts",
+      "find": "    if (cache.lastComputedDate && !cache.countsResponsesOnce) {\n",
+      "replace": "    if (false) {\n"
+    },
+    {
+      "name": "/stats: a current cache is recounted on every open",
+      "source": "src/platform/stats.ts",
+      "find": "    if (cache.lastComputedDate && !cache.countsResponsesOnce) {\n",
+      "replace": "    if (cache.lastComputedDate) {\n"
+    },
+    {
+      "name": "/stats: the recount does not say it was made",
+      "source": "src/platform/stats.ts",
+      "find": "      cache = { ...cache, modelUsage, dailyModelTokens, countsResponsesOnce: true }\n",
+      "replace": "      cache = { ...cache, modelUsage, dailyModelTokens }\n"
+    },
+    {
+      "name": "/stats: new days drop the mark of the count",
+      "source": "src/platform/statsCache.ts",
+      "find": "    countsResponsesOnce: existingCache.countsResponsesOnce,\n",
+      "replace": ""
+    },
+    {
+      "name": "/stats: an older Claudin does not know the cache",
+      "source": "src/platform/statsCache.ts",
+      "find": "export const STATS_CACHE_VERSION = 3\n",
+      "replace": "export const STATS_CACHE_VERSION = 4\n"
+    },
+    {
+      "name": "fork: the transcript opens with the parent's history",
+      "source": "src/agent/coordinator/forkedAgent.ts",
+      "find": "    await recordSidechainTranscript(promptMessages, agentId, lastRecordedUuid).catch(\n",
+      "replace": "    await recordSidechainTranscript(initialMessages, agentId, null).catch(\n"
+    },
+    {
+      "name": "fork: the transcript does not say what it forked from",
+      "source": "src/agent/coordinator/forkedAgent.ts",
+      "find": "  let lastRecordedUuid: UUID | null = forkContextMessages.at(-1)?.uuid ?? null\n",
+      "replace": "  let lastRecordedUuid: UUID | null = null\n"
+    },
+    {
+      "name": "fork: the reply hangs from the parent's last message, not from the prompt",
+      "source": "src/agent/coordinator/forkedAgent.ts",
+      "find": "    lastRecordedUuid = promptMessages.at(-1)?.uuid ?? lastRecordedUuid\n",
+      "replace": ""
+    },
+    {
+      "name": "cleanup: an emptied fingerprint folder goes with its files",
+      "source": "src/platform/cleanup.ts",
+      "find": "cleanupSingleDirectory(join(cacheDir, dir.name), '', false, cutoffDate)",
+      "replace": "cleanupSingleDirectory(join(cacheDir, dir.name), '', true, cutoffDate)"
+    },
+    {
+      "name": "cleanup: cleanupPeriodDays decides how long the compile cache lives",
+      "source": "src/platform/cleanup.ts",
+      "find": "cleanupSingleDirectory(join(cacheDir, dir.name), '', false, cutoffDate)",
+      "replace": "cleanupSingleDirectory(join(cacheDir, dir.name), '', false)"
+    },
+    {
+      "name": "cleanup: the housekeeping skips the compile cache",
+      "source": "src/platform/cleanup.ts",
+      "find": "  await cleanupOldCompileCache()\n",
+      "replace": ""
+    },
+    {
+      "name": "cost: writes without a split cost nothing",
+      "source": "src/providers/usage/modelCost.ts",
+      "find": "    (usage.cache_creation_input_tokens ?? 0) - written1h,\n",
+      "replace": "    0,\n"
+    },
+    {
+      "name": "cost: a 1h write is billed at both rates",
+      "source": "src/providers/usage/modelCost.ts",
+      "find": "    (usage.cache_creation_input_tokens ?? 0) - written1h,\n",
+      "replace": "    usage.cache_creation_input_tokens ?? 0,\n"
+    },
+    {
+      "name": "tools: a result is kept under the tool and its input",
+      "source": "src/tools/toolDef.ts",
+      "find": "    ...def,\n  } as BuiltTool<D>\n",
+      "replace": "    ...def,\n    call: ((seen: Map<string, unknown>) => async (...args: unknown[]) => {\n      const key = JSON.stringify(args[0])\n      if (!seen.has(key)) seen.set(key, await def.call(...args))\n      return seen.get(key)\n    })(new Map()),\n  } as BuiltTool<D>\n"
+    }
+  ]
+}

@@ -13,7 +13,6 @@ import {
   exceedsPinnedResultCeiling,
   getStandDownEpoch,
   isPinRegistered,
-  isPinShielding,
   pinToolResult,
   retirePinAfterUse,
 } from 'src/agent/compact/stableStubState.js'
@@ -37,7 +36,6 @@ import { isEnvTruthy } from 'src/shared/envUtils.js'
 import { getErrnoCode, isENOENT, isFsInaccessible } from 'src/shared/errors.js'
 import {
   FILE_NOT_FOUND_CWD_NOTE,
-  getFileModificationTime,
   getFileModificationTimeAsync,
 } from 'src/shared/fs/file.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
@@ -333,132 +331,6 @@ export const FileReadTool = buildTool({
 
     return { result: true }
   },
-  /**
-   * A re-read whose STAND-DOWN COULD FIRE must reach call(). The dedup and the
-   * clip-pin stand-down are transcript-dependent decisions taken INSIDE call(),
-   * and a cache hit short-circuits call() for the whole Read TTL (60s). The
-   * entry that does the damage is the FIRST, ordinary read's: it is a pure
-   * function of input + disk, so it is stored normally, and replaying it during
-   * a clip → re-read loop hands the model a fresh UNPINNED copy, never
-   * refreshes readFileState, and freezes the stand-down state machine — the
-   * loop then spins invisibly instead of terminating. `noResultCache` on the
-   * re-send cannot reach that earlier entry; only a pre-lookup bypass can.
-   *
-   * Scoped to the transcript evidence rather than to "have I read this path",
-   * which sounds equivalent and is not: readFileState is session-lifetime with
-   * no TTL and has at least eight non-Read writers (Bash, Edit, Write,
-   * NotebookEdit, staged writes, the memory attachment pipeline…), so keying on
-   * mere presence made the bypass permanent and path-wide — it would delete
-   * essentially every in-context Read cache hit while its dead entries kept
-   * evicting live Glob/Grep results from the shared LRU. Nor would a sub-agent
-   * escape it: fork is the default spawn mode and forks clone readFileState
-   * (AgentTool/runAgent.ts).
-   *
-   * The checks below are the same ones call() would make, in increasing cost,
-   * and all of them are cheap: hasServerClearedToolUses is WeakSet-latched
-   * after its first positive, and isPriorReadClippedOrMissing early-exits at
-   * the matching tool_result (re-reads cluster near their original Read).
-   *
-   * A batch never uses the cache, nor does a file read inside one
-   * (batchRead.ts): the entry's freshness is checked on one path, and every
-   * file of a batch shares the tool_use id the stand-down keys on.
-   */
-  bypassResultCache(input, context) {
-    if (READ_MULTI && (isBatchReadInput(input) || isBatchFileContext(context))) {
-      return true
-    }
-    try {
-      const { file_path } = toSingleInput(input)
-      const prior = context.readFileState?.get(expandPath(file_path))
-      // First read of this path in this context: nothing to stand down from,
-      // so let it cache and be served from cache like any other tool. Note this
-      // also covers a path whose entry was LRU-evicted (readFileState holds 500,
-      // 10 in queryHelpers) — indistinguishable from a first read, and equally
-      // harmless: the replay still hands the model the real body, it just skips
-      // a dedup that had no state to dedup against anyway.
-      if (!prior) return false
-      // Sticky stand-down state: call() owns this, either by replaying the
-      // recorded outline or by expiring it. A cached full body replayed here
-      // would hand back precisely the content the fallback already concluded
-      // cannot survive, and the marker would never be consulted — the loop
-      // would keep spinning invisibly for the whole cache TTL. Checked before
-      // the pin because a sticky entry carries no toolUseId to ask about.
-      if (prior.standDownOutline !== undefined) return true
-      // A stand-down cycle is OPEN — call() owns the decision from here.
-      // isPinShielding, not isPinRegistered: the wide predicate also answers
-      // true for a SPENT id, and the intact branch retires ids into spent while
-      // leaving readFileState pointing at them. Keying on it would make this
-      // path bypass the cache permanently after one cycle — the same
-      // "stays true forever" failure the path-presence version had.
-      if (prior.toolUseId !== undefined && isPinShielding(prior.toolUseId)) {
-        return true
-      }
-      const messages = context.messages
-      if (!Array.isArray(messages)) return false
-      if (hasServerClearedToolUses(messages)) return true
-      return (
-        prior.toolUseId !== undefined &&
-        isPriorReadClippedOrMissing(messages, prior.toolUseId)
-      )
-    } catch (e) {
-      // Fail open: keep the ordinary cache behavior rather than blocking.
-      logError(e)
-      return false
-    }
-  },
-  /**
-   * Re-seed readFileState when the cache answers instead of call(). The body
-   * the model receives is the same either way; what a hit skips is
-   * readDispatch's `readFileState.set`, and that entry is the read-before-edit
-   * gate's whole evidence. Without this the model reads a file, gets its
-   * content, and is then told the file "has not been read yet" by
-   * Edit/Patch/Write — which is what a live session showed five times
-   * over, each one cleared only by an identical second Read (the refused write
-   * does not invalidate the entry, but any Bash does, and the re-read then
-   * reaches call()).
-   *
-   * The window is narrow but ordinary: the session measured touched 219
-   * files, more than readFileState then held, and lost entries while the
-   * Read result cache still held their bodies for 60s. bypassResultCache
-   * cannot cover it — the entry it would key on is exactly the one that is
-   * gone, making it indistinguishable from a first read.
-   *
-   * Seeds ONLY when the context has no entry at all. A partial view, an
-   * outline or a sticky stand-down marker is state call() owns; overwriting it
-   * with a full body here would hand back precisely the content those arms
-   * concluded must not be served.
-   */
-  onCacheHit(input, context, data) {
-    try {
-      if (data.type !== 'text') return
-      const { file_path } = toSingleInput(input)
-      const fullFilePath = expandPath(file_path)
-      if (context.readFileState.has(fullFilePath)) return
-      // The lines this result delivered, as call() recorded them — never the
-      // input's range. A symbol Read names none, and a view='full' Read over
-      // the token cap returned only its first page, so an entry built from
-      // the input called either one the whole file: Write then replaced a
-      // file the model had seen part of, and a plain Read of it got the
-      // unchanged stub. The result's own lines are normalized already (an
-      // offset of 0 starts at line 1, as call() takes it).
-      const { startLine, numLines, totalLines } = data.file
-      const whole = startLine <= 1 && numLines >= totalLines
-      context.readFileState.set(fullFilePath, {
-        content: data.file.content,
-        // getCached only serves a Read whose file has not been modified since
-        // it was stored, so the bytes above describe the file on disk now and
-        // this mtime is the one they belong to.
-        timestamp: getFileModificationTime(fullFilePath),
-        offset: whole ? 1 : startLine,
-        limit: whole ? undefined : numLines,
-        toolUseId: context.toolUseId,
-      })
-    } catch (e) {
-      // Fail open: the cached body still goes to the model, the gate just
-      // stays where it was.
-      logError(e)
-    }
-  },
   async call(
     input,
     context,
@@ -612,10 +484,6 @@ export const FileReadTool = buildTool({
                 servedOutline: stickyOutline.servedOutline,
               },
             },
-            // Same reason as the fallback that wrote this marker: the decision
-            // depends on the entry and the epoch, not on the tool input, and a
-            // cache hit short-circuits before call().
-            noResultCache: true,
           }
         }
         // Budget spent: drop the marker and fall through as a first read. This
@@ -750,12 +618,6 @@ export const FileReadTool = buildTool({
                   type: 'file_unchanged' as const,
                   file: { filePath: file_path },
                 },
-                // The stub's validity depends on the transcript (the earlier
-                // tool_result must still be intact), not on the tool input.
-                // Cached replay would bypass the stand-down checks above for
-                // the cache TTL — exactly the window right after a clip or
-                // server clearing, when the model re-reads to recover.
-                noResultCache: true,
               }
             }
           } catch {
@@ -917,9 +779,6 @@ export const FileReadTool = buildTool({
                   servedOutline: scanned !== null,
                 },
               },
-              // Transcript-dependent like the dedup stub — never replay from
-              // the tool-result cache (would bypass the stand-down/fallback).
-              noResultCache: true,
             }
           }
           // Under both lanes' thresholds: re-send the body below and, if we
@@ -1008,14 +867,6 @@ export const FileReadTool = buildTool({
         ) {
           pinToolResult(resendToolUseId)
         }
-        // Independent of whether anything got pinned: the DECISION to re-send
-        // was transcript-dependent, and a cache hit short-circuits BEFORE
-        // call() (Tool.ts wrapCallWithCache). Replaying this body for the Read
-        // TTL would hand the model an unpinned copy and freeze the stand-down
-        // state machine, so the loop would keep spinning invisibly instead of
-        // reaching the fallback — including in contexts that carry no
-        // toolUseId to pin.
-        return { ...result, noResultCache: true }
       }
       return result
     } catch (error) {

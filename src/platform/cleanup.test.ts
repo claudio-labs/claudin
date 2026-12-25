@@ -1,14 +1,17 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   utimesSync,
   writeFileSync,
 } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+
+import { cleanupOldCompileCache } from 'src/platform/cleanup.js'
 
 // cleanupOldPlanFiles() reads the current plans dir via ./plans.js and the
 // cutoff period via ./settings/settings.js. Both are mocked at the module
@@ -252,5 +255,64 @@ describe('cleanupOldSessionFiles', () => {
     // A cursor lives beside its transcript (extractionCursor.ts) and goes with it
     expect(existsSync(oldCursor)).toBe(false)
     expect(existsSync(recentCursor)).toBe(true)
+  })
+})
+
+describe('cleanupOldCompileCache', () => {
+  const originalConfigDirEnv = process.env.CLAUDIN_CONFIG_DIR
+  let configDir = ''
+
+  beforeEach(() => {
+    configDir = mkdtempSync(join(tmpdir(), 'claudin-cleanup-v8cache-'))
+    process.env.CLAUDIN_CONFIG_DIR = configDir
+  })
+
+  afterEach(() => {
+    if (originalConfigDirEnv === undefined) delete process.env.CLAUDIN_CONFIG_DIR
+    else process.env.CLAUDIN_CONFIG_DIR = originalConfigDirEnv
+    rmSync(configDir, { recursive: true, force: true })
+  })
+
+  test('sweeps old entries and keeps every fingerprint dir', async () => {
+    const running = join(configDir, 'v8cache', 'v26-arm64-new')
+    const replaced = join(configDir, 'v8cache', 'v25-arm64-old')
+    // Node has made this one and fills it when the process exits.
+    const justMade = join(configDir, 'v8cache', 'v27-arm64-now')
+    for (const dir of [running, replaced, justMade]) mkdirSync(dir, { recursive: true })
+    const fresh = writeAgedPlanFile(running, 'fresh', 1)
+    const stale = [writeAgedPlanFile(running, 'stale', 40), writeAgedPlanFile(replaced, 'stale', 40)]
+
+    const result = await cleanupOldCompileCache()
+
+    expect(result).toEqual({ messages: 2, errors: 0 })
+    expect(stale.map(existsSync)).toEqual([false, false])
+    expect([fresh, justMade].map(existsSync)).toEqual([true, true])
+  })
+
+  test('is a no-op when nothing ever turned the cache on', async () => {
+    expect(await cleanupOldCompileCache()).toEqual({ messages: 0, errors: 0 })
+  })
+
+  test.each([0, 99_999])('keeps to its own 14 days when cleanupPeriodDays is %i', async cleanupPeriodDays => {
+    mock.module('src/platform/settings/settings.js', () => ({
+      ...realSettings,
+      getInitialSettings: () => ({ cleanupPeriodDays }),
+    }))
+    const dir = join(configDir, 'v8cache', 'v26-arm64')
+    mkdirSync(dir, { recursive: true })
+    const entries = [writeAgedPlanFile(dir, 'kept', 13), writeAgedPlanFile(dir, 'swept', 15)]
+
+    await cleanupOldCompileCache()
+
+    expect(entries.map(existsSync)).toEqual([true, false])
+  })
+
+  // The background run also prunes this repo's agent worktrees, so the call is
+  // pinned on the source instead of made.
+  test('runs with the rest of the housekeeping', () => {
+    const source = readFileSync(join(import.meta.dir, 'cleanup.ts'), 'utf8')
+    const background = source.slice(source.indexOf('function cleanupOldMessageFilesInBackground'))
+
+    expect(background).toContain('await cleanupOldCompileCache()')
   })
 })

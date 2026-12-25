@@ -2,21 +2,19 @@
 paths:
   - "src/agent/cache/**"
   - "src/providers/shims/claude/**"
-  - "src/agent/tools/toolResultCache.ts"
-  - "src/agent/tools/cacheInvalidation.ts"
   - "src/sessions/pure/attachmentPersistence.ts"
   - "src/sessions/pure/logging.ts"
   - "src/sessions/resume/chain.ts"
   - "src/agent/attachments/renderedSnapshot.ts"
   - "src/agent/query/toolResultMessages.ts"
 ---
-# Prompt Cache & Tool-Result Cache — Claudin Development Rules
+# Prompt Cache — Claudin Development Rules
 
 Architecture: `src/agent/cache/README.md` + `docs/tech/cache/clip-frontier-breakpoint.md`.
 This rule captures the **invariants** that are easy to break silently — verify
 file:line against current code.
 
-Scoped companions — each loads on its own paths, beside this core: `cache-loop.md` (`src/agent/cache/**`, `src/agent/query/toolResultMessages.ts`, `src/agent/promptInputs.ts`, `src/agent/repl/queryMessages.ts`, `src/agent/repl/whenTurnEnds.ts`, `src/agent/repl/controllers/useOnSubmit.ts`); `cache-claude-shim.md` (`src/providers/shims/claude/**`); `cache-read-gate.md` (`src/agent/tools/toolResultCache.ts`, `src/agent/tools/cacheInvalidation.ts`); `cache-relief.md` (`src/agent/cache/**`); `cache-subagents.md` (`src/agent/cache/**`); `cache-sessions.md` (`src/sessions/pure/attachmentPersistence.ts`, `src/sessions/pure/logging.ts`, `src/sessions/resume/chain.ts`, `src/agent/attachments/renderedSnapshot.ts`).
+Scoped companions — each loads on its own paths, beside this core: `cache-loop.md` (`src/agent/cache/**`, `src/agent/query/toolResultMessages.ts`, `src/agent/promptInputs.ts`, `src/agent/repl/queryMessages.ts`, `src/agent/repl/whenTurnEnds.ts`, `src/agent/repl/controllers/useOnSubmit.ts`); `cache-claude-shim.md` (`src/providers/shims/claude/**`); `cache-read-gate.md` (`src/tools/FileReadTool/**`); `cache-relief.md` (`src/agent/cache/**`); `cache-subagents.md` (`src/agent/cache/**`); `cache-sessions.md` (`src/sessions/pure/attachmentPersistence.ts`, `src/sessions/pure/logging.ts`, `src/sessions/resume/chain.ts`, `src/agent/attachments/renderedSnapshot.ts`).
 
 ## 1. The cross-cutting invariant (never break this)
 
@@ -75,21 +73,14 @@ invalidates the whole prefix and silently rebills `cache_creation`.
 
 In `cache-claude-shim.md`, which loads on `src/providers/shims/claude/**`; why the deferral defaults to 0 is in `docs/tech/cache/reference.md`.
 
-## 3. toolResultCache keys omit cwd — invalidate on any chdir
+## 3. A tool call always runs — there is no local cache of results
 
-`src/agent/tools/toolResultCache.ts` keys entries as
-`tool::stableStringify(input)` — **no cwd component**. A relative-path arg maps to
-the same key before and after `process.chdir()`, serving a stale hit against the
-wrong directory. The Read mtime guard is NOT a backstop; Glob/Grep/LSP have none.
-
-- Any mid-session `process.chdir()` MUST call `invalidateAll()` after the chdir.
-  Existing homes: worktree enter/exit (`cacheInvalidation.ts`), `WorktreeExitDialog`
-  (`recordWorktreeExit()`), `/resume` slash command (`sessionRestore.ts`).
-- **The `/resume` slash command is NOT a session boundary** — it reuses the warm
-  process, so it must invalidate. EXEMPT only: true boundaries where the cache is
-  still empty (`setup.ts` startup, the `--resume`/`--continue` CLI flag in
-  `resume.ts`). Encoding cwd into the key was deliberately NOT done (broad
-  semantic change).
+One existed until 2026-12-25, keyed on the tool and its input. It answered
+searches from before an edit, a `git checkout` or a worktree move
+(`GrepTool.rerun.test.ts`), and over 17 days it saved about 7 ms. What may stand
+in for a result is a pointer to one still in the transcript: Read's is in
+`cache-read-gate.md`, which loads on `src/tools/FileReadTool/**`, and pins are in
+`cache-relief.md`.
 
 ## 4. Cache TTL tiers — new query sources default to the expensive 1h
 

@@ -244,7 +244,8 @@ const distPath = join(__dirname, '..', 'dist', 'cli.mjs')
 // enabled before the dynamic import below so V8 reuses cached bytecode for
 // the bundle. NODE_COMPILE_CACHE env var only applies at process startup, so
 // we use the programmatic API (Node ≥22.8 / ≥20.18). Pre-existing env var
-// or NODE_DISABLE_COMPILE_CACHE=1 are respected.
+// or NODE_DISABLE_COMPILE_CACHE=1 are respected. The app's housekeeping
+// reclaims stale entries (src/platform/cleanup.ts).
 if (
   typeof module.enableCompileCache === 'function' &&
   process.env.NODE_DISABLE_COMPILE_CACHE !== '1' &&
@@ -257,21 +258,6 @@ if (
     module.enableCompileCache(v8Cache)
   } catch {
     // Non-fatal: launcher continues without cache.
-  }
-
-  // Lazy GC of stale entries. Node's enableCompileCache never reclaims old
-  // entries, and after code-splitting the cache accumulates hundreds of
-  // chunks per build. Sweep async after enabling cache (V8 only touches
-  // entries matching current bundle hash; stale ones are orphans).
-  // Opt out via CLAUDIN_V8CACHE_GC=0; tune via CLAUDIN_V8CACHE_TTL_DAYS.
-  if (process.env.CLAUDIN_V8CACHE_GC !== '0') {
-    const ttlDays = Number(process.env.CLAUDIN_V8CACHE_TTL_DAYS) || 14
-    if (ttlDays > 0) {
-      const gcUrl = pathToFileURL(join(__dirname, '..', 'scripts', 'v8cache-gc.mjs')).href
-      import(gcUrl)
-        .then(m => m.gcV8Cache(v8Cache, { ttlDays }))
-        .catch(() => {}) // Non-fatal.
-    }
   }
 }
 

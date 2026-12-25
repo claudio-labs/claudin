@@ -52,12 +52,6 @@
       "replace": "  const movePath = expandPath(hunk.movePath)\n"
     },
     {
-      "name": "Patch: the root reading of a path is not invalidated",
-      "source": "src/tools/ApplyPatchTool/applyPatch.ts",
-      "find": "      const bases = hunk.type === 'add' ? [getCwd()] : [getCwd(), getSessionRootCwd()]\n",
-      "replace": "      const bases = [getCwd()]\n"
-    },
-    {
       "name": "Patch: the result does not name what resolved from the root",
       "source": "src/tools/ApplyPatchTool/applyPatch.ts",
       "find": "        if (plan.group.fromRoot) resolvedFromRoot.push(relative(getSessionRootCwd(), plan.group.absPath))\n",

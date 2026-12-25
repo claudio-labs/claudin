@@ -385,8 +385,6 @@ function runArm(
         ANTHROPIC_MODEL: MODEL,
         // Headless -p drains auto-backgrounded sub-agents non-deterministically.
         CLAUDIN_DISABLE_BACKGROUND_TASKS: '1',
-        // Otherwise arm B replays arm A's tool results and reads nothing.
-        CLAUDIN_DISABLE_TOOL_RESULT_CACHE: '1',
         ...extraEnv,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

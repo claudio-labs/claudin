@@ -43,8 +43,6 @@ function testEnv(): Record<string, string | undefined> {
   return {
     // Bare mode: no skill discovery around the read.
     CLAUDIN_SIMPLE: '1',
-    // Every Read reaches call().
-    CLAUDIN_DISABLE_TOOL_RESULT_CACHE: '1',
     // The outline gate as the bundle has it (every feature() reads false here).
     CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION: '1',
     // Token-count cassettes are read from, and written to, the temp dir.

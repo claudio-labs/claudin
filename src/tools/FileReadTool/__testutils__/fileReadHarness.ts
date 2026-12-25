@@ -4,18 +4,15 @@
 // `FileReadTool.test.ts`, above 10 describes. That file is now eight
 // topic-scoped siblings (baseline, outlineView, lineNumbering, dedup, the
 // three clipPin* files, encoding) and the helpers moved here unchanged — the
-// only thing that changed SHAPE is the environment pair.
+// only thing that changed SHAPE is the environment.
 //
-// `CLAUDIN_SIMPLE` and `CLAUDIN_DISABLE_TOOL_RESULT_CACHE` were set at module
-// scope and restored in a module-scope `afterAll`. That is correct in one
-// file and wrong in eight: `bun test` runs every file in one process, so
-// whichever suite finishes FIRST runs that `afterAll` and hands the
-// tool-result cache back to the other seven — which then short-circuit
-// `call()` on identical inputs and silently stop exercising the in-call dedup
-// paths they exist to test. `.claudin/rules/testing.md` records this exact
-// pair as a past incident. So the assignment lives in `useFileReadEnv()`,
-// which each suite calls at its own top level and which arms and restores in
-// that file's scope.
+// `CLAUDIN_SIMPLE` was set at module scope and restored in a module-scope
+// `afterAll`. That is correct in one file and wrong in eight: `bun test` runs
+// every file in one process, so whichever suite finishes FIRST runs that
+// `afterAll` and takes bare mode away from the other seven.
+// `docs/tech/testing/reference.md` records this as a past incident. So the
+// assignment lives in `useFileReadEnv()`, which each suite calls at its own
+// top level and which arms and restores in that file's scope.
 //
 // This is NOT a `*.test.ts` file: it declares no tests and bun does not
 // collect it. It is only ever imported.
@@ -45,33 +42,29 @@ export function fixtureDir(): string {
   return dir
 }
 
-const priorEnv: Record<string, string | undefined> = {}
-const MANAGED_ENV = ['CLAUDIN_SIMPLE', 'CLAUDIN_DISABLE_TOOL_RESULT_CACHE'] as const
+let priorSimple: string | undefined
 
 /**
  * Call once at the top level of each FileReadTool suite.
  *
- * Registers the hooks in THAT file's scope, which is the whole point: the env
- * pair below is process-global and read per call, so setting it at module
- * scope — as the pre-split file did — means the first suite to finish hands
- * the tool-result cache back to the other seven and silently masks the dedup
- * paths they assert on.
+ * Registers the hooks in THAT file's scope, which is the whole point:
+ * CLAUDIN_SIMPLE is process-global and read per call, so setting it at module
+ * scope — as the pre-split file did — means the first suite to finish takes it
+ * from the other seven.
  *
  * Skill discovery touches the real filesystem and is irrelevant here, which is
- * what CLAUDIN_SIMPLE suppresses. The cache is disabled because it
- * short-circuits call() on identical inputs.
+ * what CLAUDIN_SIMPLE suppresses.
  */
 export function useFileReadEnv(): void {
   beforeAll(() => {
-    for (const key of MANAGED_ENV) priorEnv[key] = process.env[key]
+    priorSimple = process.env.CLAUDIN_SIMPLE
     process.env.CLAUDIN_SIMPLE = '1'
-    process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
     dir = mkdtempSync(join(tmpdir(), 'fileread-regression-'))
   })
 
   afterAll(() => {
     rmSync(dir, { recursive: true, force: true })
-    for (const key of MANAGED_ENV) restoreEnv(key, priorEnv[key])
+    restoreEnv('CLAUDIN_SIMPLE', priorSimple)
   })
 }
 
@@ -247,7 +240,7 @@ export function longestRun<T>(xs: readonly T[], value: T): number {
 /** Read `p` with the transcript showing the PRIOR Read's result clipped to a
  *  stub — the exact condition the client-clipping stand-down detects. Each call
  *  gets its own tool_use id, like a real turn, so pins never conflate two
- *  reads. Returns the full call result so callers can inspect `noResultCache`. */
+ *  reads. */
 export async function readWithPriorClipped(
   p: string,
   ctx: ToolUseContext,

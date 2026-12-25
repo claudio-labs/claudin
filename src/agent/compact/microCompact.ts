@@ -65,7 +65,10 @@ import {
 // sizing is out of scope.
 const DOCUMENT_TOKEN_FALLBACK = 2000
 
-// Only compact these built-in tools (MCP tools are also compactable via prefix match)
+// Only compact these built-in tools (MCP tools are also compactable via prefix match).
+// Git stays out, though it sets `clearableResult`: the reply to a commit or a
+// `gh pr create` is the only record of it, and a `git diff` elides the hunks of an
+// earlier one after checking only that the last delivery was not clipped.
 export const COMPACTABLE_TOOLS = new Set<string>([
   FILE_READ_TOOL_NAME,
   ...SHELL_TOOL_NAMES,

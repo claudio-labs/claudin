@@ -66,11 +66,6 @@ const PROBES: Probe[] = [
     description: 'Logger.',
   },
   {
-    name: 'src/agent/tools/toolResultCache',
-    importExpr: `await import('./src/agent/tools/toolResultCache.ts')`,
-    description: 'Imported directly by Tool.ts.',
-  },
-  {
     name: 'tools.ts (full registry)',
     importExpr: `await import('./src/tools/tools.ts')`,
     description: '~30 statically-imported tools.',

@@ -60,6 +60,12 @@ export type PersistedStatsCache = {
   dailyModelTokens: DailyModelTokens[]
   // Model usage aggregated (bounded by number of models)
   modelUsage: { [modelName: string]: ModelUsage }
+  // The two token totals above count each API response once. Without it they
+  // come from a Claudin that counted one per content block, about 3× in all,
+  // and aggregateClaudeCodeStats recounts them from the transcripts on disk.
+  // Not a new version: an older Claudin starts over on one it does not know,
+  // and loses the days whose transcripts are gone.
+  countsResponsesOnce?: true
   // Session aggregates (replaces unbounded sessionStats array)
   totalSessions: number
   totalMessages: number
@@ -85,6 +91,7 @@ function getEmptyCache(): PersistedStatsCache {
     dailyActivity: [],
     dailyModelTokens: [],
     modelUsage: {},
+    countsResponsesOnce: true,
     totalSessions: 0,
     totalMessages: 0,
     longestSession: null,
@@ -371,6 +378,7 @@ export function mergeCacheWithNewStats(
       .map(([date, tokensByModel]) => ({ date, tokensByModel }))
       .sort((a, b) => a.date.localeCompare(b.date)),
     modelUsage,
+    countsResponsesOnce: existingCache.countsResponsesOnce,
     totalSessions,
     totalMessages,
     longestSession,

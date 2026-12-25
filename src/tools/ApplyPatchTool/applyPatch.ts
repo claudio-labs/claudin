@@ -442,43 +442,6 @@ export function resolveApplyPatchPaths(input: ApplyPatchInput): string[] {
   return [...paths]
 }
 
-/**
- * Paths to drop from the read-only tool-result cache after a patch lands.
- * Emits both the raw envelope path strings — to match a Read cached under the
- * same model-written string, the way FileEdit invalidates `callInput.file_path`
- * — and their resolved absolute forms, to match a Grep/Glob cached on an
- * absolute directory. Best-effort: a patch that no longer parses yields nothing
- * (the tool will already have errored before any write).
- */
-export function applyPatchCacheInvalidationPaths(
-  input: ApplyPatchInput,
-): string[] {
-  let hunks: Hunk[]
-  try {
-    hunks = parsePatch(input.patchText).hunks
-  } catch {
-    return []
-  }
-  const paths = new Set<string>()
-  for (const hunk of hunks) {
-    paths.add(hunk.path)
-    if (hunk.type === 'update' && hunk.movePath) paths.add(hunk.movePath)
-    try {
-      // Not hunkTargets: this runs after the write, when a deleted or moved
-      // source is gone and the root fallback (resolveHunkPath) would answer
-      // the shell's directory. An Update or Delete drops both readings.
-      const bases = hunk.type === 'add' ? [getCwd()] : [getCwd(), getSessionRootCwd()]
-      for (const base of bases) {
-        paths.add(expandPath(hunk.path, base))
-        if (hunk.type === 'update' && hunk.movePath) paths.add(expandPath(hunk.movePath, base))
-      }
-    } catch {
-      // Resolution can throw on a malformed path; the raw form still helps.
-    }
-  }
-  return [...paths]
-}
-
 export function checkApplyPatchPermissions(
   input: ApplyPatchInput,
   context: ToolUseContext,

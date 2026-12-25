@@ -53,7 +53,6 @@ export function useFileBytesEnv(prefix: string): FileBytesEnv {
   const saved = {
     CLAUDIN_DISABLE_FILE_CHECKPOINTING: process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING,
     CLAUDIN_SIMPLE: process.env.CLAUDIN_SIMPLE,
-    CLAUDIN_DISABLE_TOOL_RESULT_CACHE: process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE,
   }
   let dir = ''
   let ctx: ToolUseContext
@@ -63,9 +62,8 @@ export function useFileBytesEnv(prefix: string): FileBytesEnv {
     setOriginalFsImplementation()
     // call() would back the file up under the config dir otherwise.
     process.env.CLAUDIN_DISABLE_FILE_CHECKPOINTING = '1'
-    // Skill discovery walks the real tree; the result cache short-circuits Read.
+    // Skill discovery walks the real tree.
     process.env.CLAUDIN_SIMPLE = '1'
-    process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
     dir = mkdtempSync(join(tmpdir(), prefix))
   })
 

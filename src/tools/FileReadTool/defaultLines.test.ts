@@ -35,8 +35,6 @@ function testEnv(): Record<string, string | undefined> {
   return {
     // Bare mode: no skill discovery around the read.
     CLAUDIN_SIMPLE: '1',
-    // Every Read reaches call().
-    CLAUDIN_DISABLE_TOOL_RESULT_CACHE: '1',
     // The outline and preview gates as the bundle has them.
     CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION: '1',
     // Belt and braces, see the header: nothing here asks for a token count.

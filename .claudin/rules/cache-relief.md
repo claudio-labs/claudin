@@ -4,7 +4,7 @@ paths:
 ---
 # Prompt cache — clipping and context relief (split from cache.md §3, §4, §5)
 
-## 3. toolResultCache keys omit cwd — invalidate on any chdir
+## 3. A pinned result and the clip frontier
 
 - **A pinned tool_result stalls the clip frontier by design.** `pinShieldsBlock`
   exempts a block from the clip paths, but `isToolResultBlockMutable` still
@@ -30,6 +30,27 @@ paths:
 
 ## 5. The `tools` array is part of the prefix — deferred tools included
 
+- A new tool whose result is disposable (read-only, re-runnable) sets
+  `clearableResult: true` on the Tool; `clear_tool_inputs` is derived from the
+  pool (`clearableToolNamesFromPool`). Don't add names to the fallback
+  constant `TOOLS_CLEARABLE_RESULTS` — the flag is the source of truth. The
+  client-side clips keep their own list, `COMPACTABLE_TOOLS` in
+  `microCompact.ts`. Reading the flag there was tried and undone (2026-12-25):
+  it answers for a tool, not for a call, so a clip took the only record of a
+  commit or a `gh pr create`, and Git's delta pointed at hunks that were gone.
+- A tool whose INPUT carries a body the model never re-reads (a patch, a
+  file's content, a sub-agent brief) sets `clearableInputFields: ['…']`;
+  `applyStableInputStubs` (`stableStubState/applyInputStubs.ts`) rewrites
+  those fields at the wire, byte-stable under `${id}#${field}` in the same
+  first-write-wins registry. It is WIRE-ONLY — never substitute it into
+  `QueryEngine.mutableMessages` (the TUI, the plan dossier and persistence
+  keep the full call), and an input-only id never enters the result set,
+  which stubs whatever it is given. Added 2026-09-20 after a 958k session
+  whose transcript was 40% tool_use inputs no clip could reach. "Never
+  re-reads" stops at the tail (2026-10-19): an input is no candidate while
+  its result is among the 10 newest user messages (`KEEP_RECENT_INPUT_RESULTS`,
+  `clipFrontier.ts`). With the result window of 2, a clip stubbed patches 30 s
+  old and the model's next Patch sent the placeholder as its patchText.
 - **Context relief is ONE decision, and it never drops a message.**
   `src/agent/compact/reliefPolicy.ts` (`decideRelief`, window + rss lanes)
   is the only thing that decides to clip; it runs pre-request from

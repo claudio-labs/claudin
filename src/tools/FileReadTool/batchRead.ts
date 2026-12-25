@@ -21,9 +21,8 @@
  * - An entry's own line range (`src/a.ts:120-180`, readMulti.ts) is a ranged
  *   Read of that file; a file named again for another range shows each under
  *   its one header, and a file also named whole is read whole.
- * - No result cache and no clip pin: cache freshness and the pin both key on
- *   the tool_use id, which every file of a batch shares (toolResultCache.ts
- *   checks one path; a pin shields the whole block).
+ * - No clip pin: a pin keys on the tool_use id, which every file of a batch
+ *   shares, and shields the whole block.
  * - To hooks, the batch is those single Reads (batchHookUnits, Tool.hookUnits):
  *   each file and symbol gets the PreToolUse, PermissionRequest, PostToolUse
  *   and PostToolUseFailure runs a Read of it would, and no hook ever sees
@@ -77,8 +76,8 @@ type NewMessages = NonNullable<ToolResult<Output>['newMessages']>
 /**
  * The contexts the files of a batch are read under — a copy of the call's,
  * so the single-file path can tell a batch file from a Read of its own: it
- * skips the result cache and never pins (FileReadTool.ts). A copy rather than
- * the call's context itself, which a concurrent single Read may share.
+ * never pins (FileReadTool.ts). A copy rather than the call's context itself,
+ * which a concurrent single Read may share.
  */
 const batchFileContexts = new WeakSet<ToolUseContext>()
 
@@ -426,7 +425,6 @@ export async function readBatch(
   return {
     data: { type: 'batch', files, notShown, content },
     ...(newMessages.length > 0 && { newMessages }),
-    noResultCache: true,
     unitResults,
   }
 }

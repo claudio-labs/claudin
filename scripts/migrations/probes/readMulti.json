@@ -66,12 +66,6 @@
       "replace": "\n"
     },
     {
-      "name": "B6: a batch file reaches the result cache",
-      "source": "src/tools/FileReadTool/FileReadTool.ts",
-      "find": "    if (READ_MULTI && (isBatchReadInput(input) || isBatchFileContext(context))) {\n",
-      "replace": "    if (READ_MULTI && isBatchReadInput(input)) {\n"
-    },
-    {
       "name": "B4: a batch goes through the single-path check",
       "source": "src/tools/FileReadTool/FileReadTool.ts",
       "find": "    if (READ_MULTI && input.file_paths !== undefined) {\n      return checkBatchReadPermission(",
@@ -238,12 +232,6 @@
       "source": "src/tools/FileReadTool/FileReadTool.ts",
       "find": "    return paths.length > 1 ? paths.join('\\n') : input.file_path",
       "replace": "    return paths[0] ?? input.file_path"
-    },
-    {
-      "name": "B6: a symbol-list batch reaches the result cache",
-      "source": "src/tools/FileReadTool/FileReadTool.ts",
-      "find": "    if (READ_MULTI && (isBatchReadInput(input) || isBatchFileContext(context))) {\n",
-      "replace": "    if (READ_MULTI && isBatchFileContext(context)) {\n"
     },
     {
       "name": "B4: the permission dialog path of a batch is the cwd",
@@ -442,11 +430,6 @@
       "name": "B2: the media note loses its shape",
       "find": "      ? `Not read — images, PDFs and notebooks need a Read of their own: ${ownRead.join(', ')}.`",
       "replace": "      ? `Skipped: ${ownRead.join(', ')}.`"
-    },
-    {
-      "name": "B6: the batch result is cacheable",
-      "find": "    noResultCache: true,\n",
-      "replace": "\n"
     },
     {
       "name": "B9: every batch file reports 0 lines",

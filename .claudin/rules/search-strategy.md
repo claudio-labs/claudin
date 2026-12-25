@@ -29,7 +29,7 @@ src/
 │   ├── repl/ (69)               ← REPL.tsx (main loop) over controllers/ and hooks/ (each called
 │   │                              where its block stood, so the hook order holds), ui/ (8), replLauncher
 │   ├── ui/ (183)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
-│   ├── tools/ (61)              ← toolExecution, toolResultCache (→ cache.md); toolResultSummarizer.ts
+│   ├── tools/ (60)              ← toolExecution, toolResultStorage; toolResultSummarizer.ts
 │   │                              is a BARREL over toolResultSummarizer/ — one module per strategy
 │   │                              (bash, grep, webFetch, glob, headTail, structural) plus types,
 │   │                              thresholds, markers, contentShape, and decisionRecord, which is

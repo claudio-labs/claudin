@@ -58,10 +58,6 @@ import {
  *  - `isReadOnly` is computed per command and fails closed, which is what lets
  *    `git diff` run inside plan mode while `git commit` does not.
  *
- * NOT added to `isCacheableTool`'s whitelist in
- * `src/agent/tools/toolResultCache.ts`: git state changes faster than that
- * cache's 30s TTL, and a replayed `git status` is a wrong answer.
- *
  * The rest of the subsystem, and the two killswitches that do not live here:
  *
  *  - `grammar.ts`  — what is accepted, and read vs mutate for the git/gh

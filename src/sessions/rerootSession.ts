@@ -1,6 +1,5 @@
 import { getGitStatus, getSystemContext } from 'src/agent/context.js'
 import { getPlansDirectory } from 'src/agent/plans/plans.js'
-import { invalidateAll as invalidateToolResultCache } from 'src/agent/tools/toolResultCache.js'
 import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
 import { loadMarkdownFilesForSubdir } from 'src/memory/instructions/markdownConfigLoader.js'
 import { getPrivateMemPath } from 'src/memory/memdir/paths.js'
@@ -157,9 +156,6 @@ function clearRerootedCaches(): void {
   // prefix on every /cd.
   clearMemoryFileCaches()
   getPlansDirectory.cache.clear?.()
-  // The read-only tool-result cache (Read/Glob/Grep/LSP) keys relative paths
-  // with no cwd component, so a stale hit resolves against the old directory.
-  invalidateToolResultCache()
   // clearMemoryFileCaches() covers getMemoryFiles but not the subdir loader.
   loadMarkdownFilesForSubdir.cache?.clear?.()
   // Keyed on getProjectRoot(), which just moved.

@@ -1,6 +1,8 @@
 import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import { describe, expect, it } from 'bun:test'
 
+import { updateUsage } from 'src/providers/shims/claude/streamUsage.js'
+import { EMPTY_USAGE } from 'src/providers/usage/emptyUsage.js'
 import {
   COST_TIER_3_15,
   COST_TIER_5_25,
@@ -350,6 +352,33 @@ describe('calculateUSDCost — TTL cache breakdown (1h vs 5m)', () => {
     const cost = calculateUSDCost(sonnet, usage)
     // Pre-fix behavior preserved for shims/replay paths without TTL split.
     expect(cost).toBeCloseTo(3.75, 5)
+  })
+
+  // An OpenAI-compat relay, or a vendor's /anthropic endpoint, may report the
+  // tokens written and no split; updateUsage hands a zeroed one over then.
+  it('bills a streamed reply that reports its writes without a split at the 5m rate', () => {
+    const streamed = updateUsage(EMPTY_USAGE, {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_creation_input_tokens: 1_000_000,
+      cache_read_input_tokens: 0,
+    } as Usage)
+    expect(streamed.cache_creation).toEqual({ ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 })
+    expect(calculateUSDCost(sonnet, streamed as unknown as Usage)).toBeCloseTo(3.75, 5)
+  })
+
+  it('bills writes that come with both the split and their total once', () => {
+    const usage = {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_creation_input_tokens: 1_000_000,
+      cache_creation: {
+        ephemeral_1h_input_tokens: 600_000,
+        ephemeral_5m_input_tokens: 400_000,
+      },
+    } as unknown as Usage
+    // 0.6 * 6 + 0.4 * 3.75 = 3.6 + 1.5 = 5.1
+    expect(calculateUSDCost(sonnet, usage)).toBeCloseTo(5.1, 5)
   })
 
   it('non-Anthropic models bill 1h bucket at the 5m fallback price (no 1h product)', () => {

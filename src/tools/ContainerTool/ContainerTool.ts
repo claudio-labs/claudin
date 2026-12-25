@@ -49,10 +49,6 @@ import {
  *    permission namespace. `prune`/`rm`/`rmi`/`down --volumes` never auto-allow.
  *  - A FAILURE is never budgeted or elided — it keeps its raw text with a
  *    one-line diagnosis prepended (`format.ts`).
- *  - NOT added to `CACHE_WHITELIST` in `src/agent/tools/toolResultCache.ts`:
- *    container state changes far faster than that cache's 30s TTL, and a
- *    replayed `ps` or `logs` is a wrong answer that would quietly destroy the
- *    real-time property the panel and this tool both exist for.
  *
  * The rest of the subsystem:
  *

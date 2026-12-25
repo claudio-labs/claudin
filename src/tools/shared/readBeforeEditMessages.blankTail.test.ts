@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { __resetForTests } from 'src/agent/tools/toolResultCache.js'
 import { createFileStateCacheWithSizeLimit, READ_FILE_STATE_CACHE_SIZE } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
@@ -20,7 +19,6 @@ import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/To
 let dir = ''
 const saved: Record<string, string | undefined> = {}
 const ENV: Record<string, string | undefined> = {
-  CLAUDIN_DISABLE_TOOL_RESULT_CACHE: '1',
   CLAUDIN_DISABLE_READ_COVERAGE_GATE: undefined,
   CLAUDIN_SIMPLE: '1',
 }
@@ -33,14 +31,12 @@ beforeAll(() => {
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
   }
-  __resetForTests()
 })
 afterAll(() => {
   for (const [k, v] of Object.entries(saved)) {
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
   }
-  __resetForTests()
   rmSync(dir, { recursive: true, force: true })
 })
 

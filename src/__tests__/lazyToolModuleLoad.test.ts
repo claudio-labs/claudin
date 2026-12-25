@@ -31,6 +31,10 @@ import { describe, expect, test } from 'bun:test'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..')
 const TOOLS_TS = resolve(REPO_ROOT, 'src', 'tools', 'tools.ts')
 
+// What the probe may take, and so each test: with the other CI workers busy,
+// loading the registry alone passes bun's 5 s default.
+const PROBE_TIMEOUT_MS = 60_000
+
 /**
  * The probe that runs in the child subprocess. Returns JSON on stdout.
  * Inline (template-literal) so the test file is single-source — no extra
@@ -62,7 +66,7 @@ function probeLoadedSubdirs(): { toolCount: number; loadedSubdirs: string[] } {
     cwd: REPO_ROOT,
     encoding: 'utf8',
     env: { ...process.env, NODE_ENV: 'test', NODE_NO_WARNINGS: '1' },
-    timeout: 60_000,
+    timeout: PROBE_TIMEOUT_MS,
   })
   if (r.status !== 0) {
     throw new Error(
@@ -157,14 +161,14 @@ describe('tool registry module-load measurement', () => {
     const { toolCount, loadedSubdirs } = probeLoadedSubdirs()
     expect(toolCount).toBeGreaterThan(0)
     expect(loadedSubdirs).toEqual(CURRENT_BASELINE)
-  })
+  }, PROBE_TIMEOUT_MS)
 
   test('hot-path floor is loaded (post-refactor invariant)', () => {
     const { loadedSubdirs } = probeLoadedSubdirs()
     for (const required of HOT_PATH_FLOOR) {
       expect(loadedSubdirs).toContain(required)
     }
-  })
+  }, PROBE_TIMEOUT_MS)
 
   // After ROADMAP 5.9, the candidates from `lazyToolImports.test.ts` should
   // NO LONGER appear in the loaded set unless their identity is invoked.

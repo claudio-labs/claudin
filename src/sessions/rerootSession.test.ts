@@ -27,11 +27,6 @@ import {
   setProjectRoot,
   switchSession,
 } from 'src/platform/bootstrap/state.js'
-import {
-  __resetForTests as resetToolResultCache,
-  getCached,
-  setCached,
-} from 'src/agent/tools/toolResultCache.js'
 import { getProjectDir, getTranscriptPath } from 'src/sessions/pure/paths.js'
 import {
   enterWorktreeRoot,
@@ -75,20 +70,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   restore()
-  resetToolResultCache()
   await rm(target, { recursive: true, force: true })
-})
-
-test('drops tool results that were cached against the old directory', () => {
-  // Cache keys are `tool::input` with no cwd component, so a relative-path
-  // Glob/Grep/Read would otherwise serve a hit resolved against the old dir.
-  resetToolResultCache()
-  setCached('Glob', { pattern: '*.md' }, ['README.md'])
-  expect(getCached('Glob', { pattern: '*.md' })).toBeDefined()
-
-  rerootSession(target)
-
-  expect(getCached('Glob', { pattern: '*.md' })).toBeUndefined()
 })
 
 test('moves the process cwd, the session root and the project identity', () => {

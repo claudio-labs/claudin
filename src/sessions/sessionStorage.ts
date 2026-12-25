@@ -51,7 +51,6 @@ export {
   getProjectsDir,
   getTranscriptPath,
   getTranscriptPathForSession,
-  MAX_TRANSCRIPT_READ_BYTES,
   setAgentTranscriptSubdir,
 } from 'src/sessions/pure/paths.js'
 

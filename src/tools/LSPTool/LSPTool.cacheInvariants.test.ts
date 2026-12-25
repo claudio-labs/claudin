@@ -11,7 +11,7 @@
  * so they can drive both the no-manager and no-server branches without the
  * fixture/state bleed that the shared regression-baseline harness is prone to.
  */
-import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test'
+import { afterAll, describe, expect, mock, test } from 'bun:test'
 
 import type { ToolUseContext } from 'src/tools/Tool.js'
 
@@ -112,23 +112,6 @@ async function runOp(operation: string): Promise<string> {
 }
 
 describe('LSPTool cache invariants', () => {
-  // The tool wraps call() in the input-keyed result cache (wrapCallWithCache),
-  // which short-circuits before call() on a repeat input. Disable it so each
-  // run reflects the manager state we set, rather than replaying an earlier
-  // identical-input result.
-  let prevCacheEnv: string | undefined
-  beforeAll(() => {
-    prevCacheEnv = process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
-    process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
-  })
-  afterAll(() => {
-    if (prevCacheEnv === undefined) {
-      delete process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
-    } else {
-      process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = prevCacheEnv
-    }
-  })
-
   test('is always enabled and never flagged isLsp (static tool presence)', () => {
     // Presence must not depend on LSP connectivity — a toggling definition
     // mutates the tool list and busts the cached prompt prefix.

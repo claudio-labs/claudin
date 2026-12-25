@@ -47,9 +47,7 @@ import {
 // owns them for the rest of the run — bare mode leaking out of here makes
 // every credential save in a later file short-circuit to {success:false}.
 const priorSimple = process.env.CLAUDIN_SIMPLE
-const priorDisableToolResultCache = process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
 process.env.CLAUDIN_SIMPLE = '1'
-process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
 
 let dir: string
 
@@ -61,7 +59,6 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true })
   restoreEnv('CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION', priorForceAutoOutline)
   restoreEnv('CLAUDIN_SIMPLE', priorSimple)
-  restoreEnv('CLAUDIN_DISABLE_TOOL_RESULT_CACHE', priorDisableToolResultCache)
 })
 
 function restoreEnv(name: string, prior: string | undefined): void {

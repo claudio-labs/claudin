@@ -46,17 +46,6 @@ export type ToolResult<T> = {
     _meta?: Record<string, unknown>
     structuredContent?: Record<string, unknown>
   }
-  /** When true, wrapCallWithCache must not store this result in the local
-   * tool-result cache. Set it ONLY on results whose validity depends on a
-   * specific prior tool_result staying intact in the transcript — e.g.
-   * Read's file_unchanged dedup stub, which is only honest while the
-   * earlier Read's tool_result is visible. Replaying such a result from
-   * cache would bypass the freshness checks that live inside call()
-   * (Read's server-clearing / client-clipping stand-downs) for the TTL
-   * window. Do NOT set it broadly "to be safe": results that are a pure
-   * function of tool input + disk state are exactly what the cache exists
-   * for, and a blanket opt-out silently kills its value. */
-  noResultCache?: boolean
   /**
    * For a call its tool split into hookUnits: each unit call it ran and
    * showed, with what that call alone returned — or the error it failed
