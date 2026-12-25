@@ -1,5 +1,30 @@
 # Changelog
 
+## v1.2.10 — 2026-12-25
+
+### ✨ Features
+
+- feat(sessions): group /resume by topic, with suggestions (#433) (d484ce5b)
+- feat(worktree): keep sessions in worktrees, support stacked PRs (#431) (cd18f56b)
+- feat(providers): sign in to several Anthropic accounts (#429) (191b3f32)
+- feat(providers): sign in to several accounts of one provider (#427) (945ab6f5)
+
+### 🐛 Bug Fixes
+
+- fix(agent): stop mid-turn sleep, cache rewrites and false git errors (#435) (22eb1888)
+- fix(shell): make set -e hold and stop hiding errors from the model (#434) (e34e1b92)
+- fix(test): count the WaitFor polls instead of timing them (#430) (06760043)
+- fix(auth): keep the other logins when signing in to Anthropic (#426) (361a816a)
+
+### 📚 Documentation
+
+- docs(sessions): plan for grouping /resume by topic (#432) (e32402a4)
+
+### 👥 Contributors
+
+- <a href="https://github.com/andersonviudes"><img src="https://github.com/andersonviudes.png?size=40" width="20" height="20" alt="@andersonviudes"></a> <a href="https://github.com/andersonviudes">@andersonviudes</a>
+
+
 ## v1.2.9 — 2026-12-22
 
 ### 🐛 Bug Fixes
