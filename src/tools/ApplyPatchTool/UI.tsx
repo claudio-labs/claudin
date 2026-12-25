@@ -6,6 +6,19 @@ import {
   FileChangesSummaryMessage,
 } from 'src/tools/shared/stagedWrite/ui/FileChanges.js'
 import { thenLabel } from 'src/tools/shared/editThen/editThenShape.js'
+import { getDisplayPath } from 'src/shared/fs/file.js'
+
+/** What a patch touches: the file it names, or how many. Null while it streams in, or when it is no patch. */
+export function patchSubject(patchText: unknown): string | null {
+  if (typeof patchText !== 'string' || isResubmitSentinel(patchText)) return null
+  try {
+    const { hunks } = parsePatch(patchText)
+    if (hunks.length === 0) return null
+    return hunks.length === 1 ? getDisplayPath(hunks[0]!.path) : `${hunks.length} files`
+  } catch {
+    return null
+  }
+}
 
 export function renderToolUseMessage(
   input: Partial<{ patchText: string; then: readonly string[] | null }>,

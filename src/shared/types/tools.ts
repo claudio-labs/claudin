@@ -71,9 +71,11 @@ export type PowerShellProgress = ShellProgressBase & {
  */
 export type ShellProgress = BashProgress | PowerShellProgress
 
-/** What a WaitFor reports between polls: how long it has waited, and the tail of what it last read. */
-export type WaitProgress = Pick<ShellProgressBase, 'output' | 'elapsedTimeSeconds'> & {
+/** What a WaitFor reports between polls: how long it has waited, and the last line it read. */
+export type WaitProgress = {
   type: 'wait_progress'
+  elapsedTimeSeconds: number
+  lastLine?: string
 }
 
 /**

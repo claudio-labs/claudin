@@ -1,13 +1,9 @@
-// What callers outside the group ask about one tool use — does it fold, and is it a search, a read or a
-// write — answered from its lane; moved from collapseReadSearch.ts.
+// What a sub-agent's progress line asks about one tool use — is it a search, a read or a write —
+// answered from its lane, whatever `/config` folds in the transcript; moved from collapseReadSearch.ts.
 import type { Tools } from 'src/tools/Tool.js'
 import { isWriteLane, laneFor } from 'src/agent/tools/collapseReadSearch/lanes.js'
 
-/**
- * Result of checking if a tool use is a search or read operation.
- */
-export type SearchOrReadResult = {
-  isCollapsible: boolean
+type SearchOrReadResult = {
   isSearch: boolean
   isRead: boolean
   /** True for Write/Edit/Patch/Refactor outside the memory dir */
@@ -21,25 +17,20 @@ export function getToolSearchOrReadInfo(
 ): SearchOrReadResult {
   const found = laneFor(toolName, toolInput, tools)
   // An MCP call folds under its server, and still reads as the search or the
-  // read it is in a sub-agent's progress line.
+  // read it is.
   const own = found?.tool?.isSearchOrReadCommand?.(toolInput as { [x: string]: unknown })
   return {
-    isCollapsible: found !== null,
     isSearch: own?.isSearch ?? false,
     isRead: own?.isRead ?? false,
     isWrite: found !== null && isWriteLane(found.lane),
   }
 }
 
-/**
- * Check if a tool_use content block is a search/read operation.
- * Returns { isSearch, isRead, … } if it folds into a group, null otherwise.
- */
+/** The same for a content block; null when it is no tool use. */
 export function getSearchOrReadFromContent(
   content: { type: string; name?: string; input?: unknown } | undefined,
   tools: Tools,
 ): SearchOrReadResult | null {
   if (content?.type !== 'tool_use' || !content.name) return null
-  const info = getToolSearchOrReadInfo(content.name, content.input, tools)
-  return info.isCollapsible ? info : null
+  return getToolSearchOrReadInfo(content.name, content.input, tools)
 }

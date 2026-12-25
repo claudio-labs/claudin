@@ -71,3 +71,23 @@ const IDE_CONTEXT_TAGS_PATTERN =
 export function stripIdeContextTags(text: string): string {
   return text.replace(IDE_CONTEXT_TAGS_PATTERN, '').trim()
 }
+
+const SYSTEM_REMINDER_OPEN = '<system-reminder>'
+const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
+
+/**
+ * Text without its <system-reminder> blocks, wherever they are: they are notes
+ * from the harness to the model, not something the user said or a tool printed.
+ * One left open is kept, so nothing after it is lost.
+ */
+export function withoutSystemReminders(text: string): string {
+  let rest = text
+  let open = rest.indexOf(SYSTEM_REMINDER_OPEN)
+  while (open >= 0) {
+    const close = rest.indexOf(SYSTEM_REMINDER_CLOSE, open)
+    if (close < 0) break
+    rest = rest.slice(0, open) + rest.slice(close + SYSTEM_REMINDER_CLOSE.length)
+    open = rest.indexOf(SYSTEM_REMINDER_OPEN)
+  }
+  return rest
+}

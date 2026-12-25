@@ -37,37 +37,22 @@ type CollapseConfig = Pick<
  * The kinds left out of the group. The keys "Collapse edits" saved are read
  * until the picker's first save drops them: a list of the edit tools that fold
  * (a tool's old name, `Rename`, reads as its new one), and before it a boolean
- * where false meant none.
+ * where false meant none. A list that is no list (a hand edit) counts as absent:
+ * this runs while the transcript renders, where a throw takes the screen down.
  */
 function uncollapsed(config: CollapseConfig): ReadonlySet<string> {
-  if (config.uncollapsedTools) return new Set(config.uncollapsedTools)
-  if (config.collapseEditTools) {
+  if (Array.isArray(config.uncollapsedTools)) return new Set(config.uncollapsedTools)
+  if (Array.isArray(config.collapseEditTools)) {
     const folded = new Set(config.collapseEditTools.map(normalizeLegacyToolName))
     return new Set(EDIT_TOOL_IDS.filter(id => !folded.has(id)))
   }
   return new Set(config.collapseFileWritesEnabled === false ? EDIT_TOOL_IDS : [])
 }
 
-let resolved: { from: CollapseConfig; tools: ReadonlySet<CollapseToolId> } | undefined
-
-/**
- * The kinds that fold: all of them, minus the ones left out. Asked once per
- * tool call of the transcript on every render, so the answer is kept until one
- * of the keys it reads changes.
- */
+/** The kinds that fold: all of them, minus the ones left out. */
 export function collapsedTools(config: CollapseConfig): ReadonlySet<CollapseToolId> {
-  const { uncollapsedTools, collapseEditTools, collapseFileWritesEnabled } = config
-  if (
-    resolved === undefined ||
-    resolved.from.uncollapsedTools !== uncollapsedTools ||
-    resolved.from.collapseEditTools !== collapseEditTools ||
-    resolved.from.collapseFileWritesEnabled !== collapseFileWritesEnabled
-  ) {
-    const from = { uncollapsedTools, collapseEditTools, collapseFileWritesEnabled }
-    const out = uncollapsed(from)
-    resolved = { from, tools: new Set(COLLAPSE_TOOL_IDS.filter(id => !out.has(id))) }
-  }
-  return resolved.tools
+  const out = uncollapsed(config)
+  return new Set(COLLAPSE_TOOL_IDS.filter(id => !out.has(id)))
 }
 
 /** The value column of the /config row: `all`, `none`, or whichever list is shorter. */

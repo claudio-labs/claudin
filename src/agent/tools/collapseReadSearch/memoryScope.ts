@@ -15,16 +15,19 @@ import {
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { writtenPaths } from 'src/tools/shared/writtenPaths.js'
 
+/** The fields of a search that say where it looks. The input is the model's, so one can be of the wrong type. */
+type SearchInput = { path?: string; glob?: string; command?: string }
+
+function searchInput(toolInput: unknown): SearchInput {
+  const { path, glob, command } = (toolInput ?? {}) as Record<string, unknown>
+  const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
+  return { path: text(path), glob: text(glob), command: text(command) }
+}
+
 /**
- * Check if a search tool use targets memory files by examining its path, pattern, and glob.
+ * Check if a search targets memory files by examining its path, glob and command.
  */
-function isMemorySearch(toolInput: unknown): boolean {
-  const input = toolInput as
-    | { path?: string; pattern?: string; glob?: string; command?: string }
-    | undefined
-  if (!input) {
-    return false
-  }
+function isMemorySearch(input: SearchInput): boolean {
   // Check if the search path targets a memory file or directory (Grep/Glob tools)
   if (input.path) {
     if (isAutoManagedMemoryFile(input.path) || isMemoryDirectory(input.path)) {
@@ -80,14 +83,14 @@ export function memoryFileScope(filePath: string): MemoryScope {
  * the bare team directory (`…/memory/team`) is inside the private one.
  */
 export function memorySearchScope(toolInput: unknown): MemoryScope | null {
-  const path = (toolInput as { path?: string } | undefined)?.path
-  if (path) {
-    const abs = resolve(path)
+  const input = searchInput(toolInput)
+  if (input.path) {
+    const abs = resolve(input.path)
     const exact = getMemoryDirs().find(dir => withoutTrailingSep(dir.root) === abs)
     const scope = exact?.scope ?? memoryScopeOf(abs)
     if (scope) return scope
   }
-  return isMemorySearch(toolInput) ? 'private' : null
+  return isMemorySearch(input) ? 'private' : null
 }
 
 /** What a group accumulates for one memory directory. */

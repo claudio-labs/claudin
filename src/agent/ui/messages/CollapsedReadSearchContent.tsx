@@ -1,30 +1,23 @@
-import { c as _c } from "react-compiler-runtime";
 import React, { useRef } from 'react';
 import { useMinDisplayTime } from 'src/terminal/hooks/useMinDisplayTime.js';
-import { Box, Text, useTheme } from 'src/terminal/ink.js';
-import { findToolByName, type Tools } from 'src/tools/Tool.js';
-import { getReplPrimitiveTools } from 'src/agent/tools/primitiveTools.js';
-import type { CollapsedReadSearchGroup, NormalizedAssistantMessage } from 'src/shared/types/message.js';
-import type { WriteFileStat, WriteKind } from 'src/shared/types/message.js';
-import { isSilentTool } from 'src/agent/tools/collapseReadSearch/lanes.js';
+import { Box, Text } from 'src/terminal/ink.js';
+import type { Tools } from 'src/tools/Tool.js';
+import type { CollapsedReadSearchGroup, WriteFileStat, WriteKind } from 'src/shared/types/message.js';
 import { toolUsesOf } from 'src/agent/tools/collapseReadSearch/messageGuards.js';
 import { getDisplayPath } from 'src/shared/fs/file.js';
 import { formatSecondsShort } from 'src/shared/text/format.js';
 import type { buildMessageLookups } from 'src/agent/messages/messages.js';
-import type { ThemeName } from 'src/terminal/theme/theme.js';
 import { CtrlOToExpand } from 'src/terminal/CtrlOToExpand.js';
 import { useSelectedMessageBg } from 'src/agent/ui/messageActions.js';
 import { PrBadge } from 'src/platform/status/PrBadge.js';
 import { McpGroupElapsedTime, mcpBatchSpan, type McpCallTiming } from 'src/tools/MCPTool/McpElapsedTime.js';
-import { renderMcpCallLine } from 'src/tools/MCPTool/UI.js';
 import { ToolUseLoader } from 'src/agent/ui/ToolUseLoader.js';
-import { ToolResultBody } from 'src/agent/ui/MessageResponse.js';
-import { ToolStatusGlyph, ToolStatusIcon, toolIconStatus, type ToolIconStatus } from 'src/agent/ui/ToolStatusIcon.js';
+import { ToolStatusGlyph, type ToolIconStatus } from 'src/agent/ui/ToolStatusIcon.js';
 import { formatMemoryRecallCounts } from 'src/agent/ui/messages/memoryRecallLine.js';
 import { HintRow, LiveCallBlock } from 'src/agent/ui/messages/LiveCallBlock.js';
 import { liveCall } from 'src/agent/ui/messages/liveCall.js';
 import { type CollapsedPart, collapsedParts, type PartText } from 'src/agent/ui/messages/collapsedParts.js';
-import { type CollapsedPartKind, getCollapsedPartIcons, getToolRowIcons } from 'src/agent/ui/messages/toolRowIcons.js';
+import { type CollapsedPartKind, getCollapsedPartIcons } from 'src/agent/ui/messages/toolRowIcons.js';
 import { useNerdFontGlyphs } from 'src/terminal/terminalFont.js';
 import { capitalize } from 'src/shared/text/stringUtils.js';
 
@@ -48,148 +41,12 @@ const ROW_LETTER: Record<WriteKind, string> = {
 type Props = {
   message: CollapsedReadSearchGroup;
   inProgressToolUseIDs: Set<string>;
-  shouldAnimate: boolean;
-  verbose: boolean;
   tools: Tools;
   lookups: ReturnType<typeof buildMessageLookups>;
-  /** True if this is the currently active collapsed group (last one, still loading) */
+  /** True while a call of the group is unfinished, and between calls of a turn still going. */
   isActiveGroup?: boolean;
 };
 
-type VerboseToolUseProps = {
-  content: Extract<NormalizedAssistantMessage['message']['content'][number], {
-    type: 'tool_use';
-  }>;
-  tools: Tools;
-  lookups: ReturnType<typeof buildMessageLookups>;
-  inProgressToolUseIDs: Set<string>;
-  shouldAnimate: boolean;
-  theme: ThemeName;
-};
-
-/** Render a single tool use in verbose mode */
-function VerboseToolUse(t0: VerboseToolUseProps) {
-  // Slots 24-25 were added by hand (rules/ink-tui.md §6): the loader's dep on
-  // the Nerd Font tool icon, and the row's on useNerdFontGlyphs().
-  const $ = _c(26);
-  const {
-    content,
-    tools,
-    lookups,
-    inProgressToolUseIDs,
-    shouldAnimate,
-    theme
-  } = t0;
-  const bg = useSelectedMessageBg();
-  const nerdFont = useNerdFontGlyphs();
-  let t1;
-  let t2;
-  if ($[0] !== bg || $[1] !== content.id || $[2] !== content.input || $[3] !== content.name || $[4] !== inProgressToolUseIDs || $[5] !== lookups || $[6] !== shouldAnimate || $[7] !== theme || $[8] !== tools || $[25] !== nerdFont) {
-    t2 = Symbol.for("react.early_return_sentinel");
-    bb0: {
-      const tool = findToolByName(tools, content.name) ?? findToolByName(getReplPrimitiveTools(), content.name);
-      if (!tool) {
-        t2 = null;
-        break bb0;
-      }
-      let t3;
-      if ($[11] !== content.id || $[12] !== lookups.resolvedToolUseIDs) {
-        t3 = lookups.resolvedToolUseIDs.has(content.id);
-        $[11] = content.id;
-        $[12] = lookups.resolvedToolUseIDs;
-        $[13] = t3;
-      } else {
-        t3 = $[13];
-      }
-      const isResolved = t3;
-      let t4;
-      if ($[14] !== content.id || $[15] !== lookups.erroredToolUseIDs) {
-        t4 = lookups.erroredToolUseIDs.has(content.id);
-        $[14] = content.id;
-        $[15] = lookups.erroredToolUseIDs;
-        $[16] = t4;
-      } else {
-        t4 = $[16];
-      }
-      const isError = t4;
-      let t5;
-      if ($[17] !== content.id || $[18] !== inProgressToolUseIDs) {
-        t5 = inProgressToolUseIDs.has(content.id);
-        $[17] = content.id;
-        $[18] = inProgressToolUseIDs;
-        $[19] = t5;
-      } else {
-        t5 = $[19];
-      }
-      const isInProgress = t5;
-      const resultMsg = lookups.toolResultByToolUseID.get(content.id);
-      const rawToolResult = resultMsg?.type === "user" ? resultMsg.toolUseResult : undefined;
-      const parsedOutput = tool.outputSchema?.safeParse(rawToolResult);
-      // Mirrors UserToolSuccessMessage: a tool with no outputSchema (Patch,
-      // Refactor) still renders its result — only a FAILED parse is dropped. Without
-      // this, those two render nothing at all inside a collapsed group.
-      const toolResult = parsedOutput ? parsedOutput.success ? parsedOutput.data : undefined : rawToolResult;
-      const parsedInput = tool.inputSchema.safeParse(content.input);
-      const input = parsedInput.success ? parsedInput.data : undefined;
-      const userFacingName = tool.userFacingName(input);
-      const toolUseMessage = input ? tool.renderToolUseMessage(input, {
-        theme,
-        verbose: true
-      }) : null;
-      // A call that draws no row on its own (TaskUpdate) draws none here either.
-      if (input && toolUseMessage === null && !tool.mcpInfo) {
-        t2 = null;
-        break bb0;
-      }
-      const t6 = shouldAnimate && isInProgress;
-      const t7 = !isResolved;
-      // The same Nerd Font icons as a standalone tool row (AssistantToolUseMessage),
-      // since most Read/Grep/Edit/Write rows are only ever seen here, under ctrl+o.
-      // The tool icon takes the loader's dot and its status.
-      const rowIcons = getToolRowIcons(tool, input, nerdFont);
-      let t8;
-      if ($[20] !== isError || $[21] !== t6 || $[22] !== t7 || $[24] !== rowIcons.toolIcon) {
-        t8 = rowIcons.toolIcon ? <ToolStatusIcon icon={rowIcons.toolIcon} status={toolIconStatus({
-          isError,
-          isUnresolved: t7,
-          shouldAnimate: t6
-        })} /> : <ToolUseLoader shouldAnimate={t6} isUnresolved={t7} isError={isError} />;
-        $[20] = isError;
-        $[21] = t6;
-        $[22] = t7;
-        $[24] = rowIcons.toolIcon;
-        $[23] = t8;
-      } else {
-        t8 = $[23];
-      }
-      const header = tool.mcpInfo && input ? renderMcpCallLine(tool.mcpInfo, input, isResolved) : <Text><Text bold={true}>{userFacingName}</Text>{toolUseMessage && <Text>({rowIcons.fileIcon && <Text color={rowIcons.fileIcon.color}>{rowIcons.fileIcon.glyph} </Text>}{toolUseMessage})</Text>}</Text>;
-      t1 = <Box key={content.id} flexDirection="column" marginTop={1} backgroundColor={bg}><Box flexDirection="row">{t8}{header}{input && tool.renderToolUseTag?.(input)}</Box>{isResolved && !isError && toolResult !== undefined && <Box><ToolResultBody>{tool.renderToolResultMessage?.(toolResult, [], {
-            verbose: true,
-            tools,
-            theme
-          })}</ToolResultBody></Box>}</Box>;
-    }
-    $[0] = bg;
-    $[1] = content.id;
-    $[2] = content.input;
-    $[3] = content.name;
-    $[4] = inProgressToolUseIDs;
-    $[5] = lookups;
-    $[6] = shouldAnimate;
-    $[7] = theme;
-    $[8] = tools;
-    $[25] = nerdFont;
-    $[9] = t1;
-    $[10] = t2;
-  } else {
-    t1 = $[9];
-    t2 = $[10];
-  }
-  if (t2 !== Symbol.for("react.early_return_sentinel")) {
-    return t2;
-  }
-  return t1;
-}
 /**
  * The widest counts seen while the group runs: the debounce timer causes extra
  * re-renders at arbitrary times, and during a brief "invisible window" in the
@@ -217,19 +74,13 @@ function PartBody({
 export function CollapsedReadSearchContent({
   message,
   inProgressToolUseIDs,
-  shouldAnimate,
-  verbose,
   tools,
   lookups,
   isActiveGroup
 }: Props): React.ReactNode {
   const bg = useSelectedMessageBg();
-  const {
-    messages: groupMessages
-  } = message;
-  const [theme] = useTheme();
   const nerdFont = useNerdFontGlyphs();
-  const uses = groupMessages.flatMap(toolUsesOf).filter(use => !isSilentTool(use.name));
+  const uses = message.messages.flatMap(toolUsesOf);
   // The call the group is showing: the oldest with no result yet, whether it
   // runs, waits its turn or is still streaming in. It stays up for a moment
   // once it ends, so a fast one can be read.
@@ -268,55 +119,16 @@ export function CollapsedReadSearchContent({
     writeAdditions += stat.additions;
     writeDeletions += stat.deletions;
   }
-  const readPaths = message.readFilePaths;
-  const searchArgs = message.searchArgs;
-  let incomingHint = message.latestDisplayHint;
-  if (incomingHint === undefined) {
-    const lastSearchRaw = searchArgs?.at(-1);
-    const lastSearch = lastSearchRaw !== undefined ? `"${lastSearchRaw}"` : undefined;
-    const lastRead = readPaths?.at(-1);
-    incomingHint = lastRead !== undefined ? getDisplayPath(lastRead) : lastSearch;
-  }
 
   // While a write is the group's latest operation, the ⎿ line is that file's
   // row instead of a hint — one line replaced in place, never a growing list.
   // Both go through one throttle so a read→write→read can't flicker; the row's
   // +/− is looked up live, so it fills in when the result lands.
-  const incomingLine = message.latestWriteFile !== undefined ? WRITE_LINE_KEY + message.latestWriteFile : incomingHint;
+  const incomingLine = message.latestWriteFile !== undefined ? WRITE_LINE_KEY + message.latestWriteFile : message.latestDisplayHint;
   const displayedLine = useMinDisplayTime(incomingLine, MIN_HINT_DISPLAY_MS);
   const isWriteLine = displayedLine?.startsWith(WRITE_LINE_KEY) === true;
   const displayedHint = isWriteLine ? undefined : displayedLine;
   const displayedWrite = isWriteLine ? writeStats.find(stat => stat.path === displayedLine!.slice(WRITE_LINE_KEY.length)) : undefined;
-
-  // In verbose mode, render each tool use with its 1-line result summary
-  if (verbose) {
-    const toolUses: NormalizedAssistantMessage[] = [];
-    for (const msg of groupMessages) {
-      if (msg.type === 'assistant') {
-        toolUses.push(msg);
-      } else if (msg.type === 'grouped_tool_use') {
-        toolUses.push(...msg.messages);
-      }
-    }
-    return <Box flexDirection="column">
-        {toolUses.map(msg_0 => {
-        const content = msg_0.message.content[0];
-        if (content?.type !== 'tool_use') return null;
-        return <VerboseToolUse key={content.id} content={content} tools={tools} lookups={lookups} inProgressToolUseIDs={inProgressToolUseIDs} shouldAnimate={shouldAnimate} theme={theme} />;
-      })}
-        {message.hookInfos && message.hookInfos.length > 0 && <>
-            <Text dimColor>
-              {'  ⎿ '}Ran {message.hookCount} PreToolUse{' '}
-              {message.hookCount === 1 ? 'hook' : 'hooks'} (
-              {formatSecondsShort(message.hookTotalMs ?? 0)})
-            </Text>
-            {message.hookInfos.map((info, idx) => <Text key={`hook-${idx}`} dimColor>
-                {'     ⎿ '}
-                {info.command} ({formatSecondsShort(info.durationMs ?? 0)})
-              </Text>)}
-          </>}
-      </Box>;
-  }
 
   // While a call runs, the group says what it is doing. Between calls and once
   // it is finished, it says what has been done.

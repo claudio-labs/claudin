@@ -67,8 +67,6 @@ const EMPTY_GROUP = {
   searchCount: 0,
   readCount: 0,
   listCount: 0,
-  readFilePaths: [],
-  searchArgs: [],
   latestDisplayHint: undefined,
   messages: [],
   displayMessage: undefined,
@@ -83,32 +81,19 @@ const groupLookups = {
   toolUseByToolUseID: new Map(),
 } as unknown as React.ComponentProps<typeof CollapsedReadSearchContent>['lookups']
 
-function renderGroup(overrides: object, { verbose, active, tools, columns }: { verbose: boolean; active: boolean; tools: Tool[]; columns: number }): Promise<string> {
+function renderGroup(overrides: object, { active, columns }: { active: boolean; columns: number }): Promise<string> {
   return renderToAnsiString(
     <AppStateProvider>
       <CollapsedReadSearchContent
         message={{ ...EMPTY_GROUP, ...overrides } as unknown as React.ComponentProps<typeof CollapsedReadSearchContent>['message']}
         inProgressToolUseIDs={new Set()}
-        shouldAnimate={false}
-        verbose={verbose}
-        tools={tools as Tools}
+        tools={[]}
         lookups={groupLookups}
         isActiveGroup={active}
       />
     </AppStateProvider>,
     columns,
   )
-}
-
-const editUse = {
-  type: 'assistant',
-  uuid: 'msg-n1',
-  timestamp: '2026-11-24T00:00:00.000Z',
-  message: {
-    role: 'assistant',
-    id: 'api-n1',
-    content: [{ type: 'tool_use', id: 'n1', name: 'Edit', input: { file_path: '/repo/src/a.ts' } }],
-  },
 }
 
 describe.each([100, 30])('without a Nerd Font, at %i columns', columns => {
@@ -123,11 +108,7 @@ describe.each([100, 30])('without a Nerd Font, at %i columns', columns => {
   })
 
   test('the collapsed badge is the old one, finished and running', async () => {
-    expect(await renderGroup({ searchCount: 2, readCount: 3 }, { verbose: false, active: false, tools: [], columns })).toMatchSnapshot()
-    expect(await renderGroup({ readCount: 1 }, { verbose: false, active: true, tools: [], columns })).toMatchSnapshot()
-  })
-
-  test('a row in the ctrl+o detail is the old one', async () => {
-    expect(await renderGroup({ messages: [editUse] }, { verbose: true, active: false, tools: [EDIT], columns })).toMatchSnapshot()
+    expect(await renderGroup({ searchCount: 2, readCount: 3 }, { active: false, columns })).toMatchSnapshot()
+    expect(await renderGroup({ readCount: 1 }, { active: true, columns })).toMatchSnapshot()
   })
 })

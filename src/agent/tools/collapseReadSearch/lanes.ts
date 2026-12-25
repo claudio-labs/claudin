@@ -2,6 +2,7 @@
 // line says about it, how its result lands. The loop in groupCollapse.ts knows none of them by name;
 // what the finished line reads is the other table, src/agent/ui/messages/collapsedParts.ts.
 import { findToolByName, type Tool, type Tools } from 'src/tools/Tool.js'
+import { LIST_WORKFLOWS_TOOL_NAME } from 'src/tools/AgentWorkflow/constants.js'
 import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
 import { extractBashCommentLabel } from 'src/tools/BashTool/commentLabel.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
@@ -13,6 +14,7 @@ import {
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
+import type { GitCommandOutcome } from 'src/tools/GitTool/types.js'
 import { patternsOf } from 'src/tools/GrepTool/grepQueries.js'
 import { mcpCallText } from 'src/tools/MCPTool/callLabel.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
@@ -23,10 +25,10 @@ import { TASK_UPDATE_TOOL_NAME } from 'src/tools/TaskUpdateTool/constants.js'
 import { TODO_WRITE_TOOL_NAME } from 'src/tools/TodoWriteTool/constants.js'
 import { TOOL_SEARCH_TOOL_NAME } from 'src/tools/ToolSearchTool/constants.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
+import { waitEnding } from 'src/tools/WaitForTool/waitEnding.js'
 import { waitObject } from 'src/tools/WaitForTool/waitObject.js'
-import { collapsedTools, type CollapseToolId } from 'src/agent/tools/collapseTools.js'
+import type { CollapseToolId } from 'src/agent/tools/collapseTools.js'
 import { getReplPrimitiveTools } from 'src/agent/tools/primitiveTools.js'
-import { getGlobalConfig } from 'src/platform/config/config.js'
 import type { RenderableMessage } from 'src/shared/types/message.js'
 import { getDisplayPath } from 'src/shared/fs/file.js'
 import { isAutoManagedMemoryFile } from 'src/memory/memdir/memoryFileDetection.js'
@@ -41,11 +43,12 @@ import {
   memorySearchScope,
   memoryWritePaths,
 } from 'src/agent/tools/collapseReadSearch/memoryScope.js'
-import { type ToolUse, toolUsesOf } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
+import { type ToolOutcome, type ToolUse, toolUsesOf } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
 import { getWriteTargets } from 'src/agent/tools/collapseReadSearch/writeTargets.js'
 
-// ~5 lines × ~60 cols. Generous static cap — the renderer lets Ink wrap.
+// The renderer lets Ink wrap, so the cap is on both: a heredoc is sixty short lines.
 const MAX_HINT_CHARS = 300
+const MAX_HINT_LINES = 2
 const WHITESPACE_RUN_RE = /\s+/g
 
 function capHint(hint: string): string {
@@ -56,32 +59,28 @@ function capHint(hint: string): string {
 
 /**
  * Format a bash command for the ⎿ hint. Drops blank lines, collapses runs of
- * inline whitespace, then caps total length. Newlines are preserved so the
- * renderer can indent continuation lines under ⎿.
+ * inline whitespace, then caps it. Newlines are preserved so the renderer can
+ * indent continuation lines under ⎿.
  */
 function commandAsHint(command: string): string {
-  const cleaned =
-    '$ ' +
-    command
-      .split('\n')
-      .map(l => l.replace(WHITESPACE_RUN_RE, ' ').trim())
-      .filter(l => l !== '')
-      .join('\n')
-  return capHint(cleaned)
+  const lines = command
+    .split('\n')
+    .map(l => l.replace(WHITESPACE_RUN_RE, ' ').trim())
+    .filter(l => l !== '')
+  const shown = lines.slice(0, MAX_HINT_LINES).join('\n')
+  return capHint(`$ ${shown}${lines.length > MAX_HINT_LINES ? ' …' : ''}`)
 }
 
 /** The hint of a call that names a command and nothing better: a lookup through Bash, a wait's poll. */
 function commandHint(input: unknown): string | undefined {
-  const command = (input as { command?: string } | undefined)?.command
-  return command ? commandAsHint(command) : undefined
+  const command = (input as { command?: unknown } | null | undefined)?.command
+  return typeof command === 'string' && command !== '' ? commandAsHint(command) : undefined
 }
 
-/** One tool call, as the lanes see it. */
-export type LaneCall = ToolUse & {
-  /** Set when the tool's own isSearchOrReadCommand picked the lane. */
-  tool?: Tool
-}
+/** One tool call, as the lanes see it: with its tool, when this session has it. */
+export type LaneCall = ToolUse & { tool?: Tool }
 
+/** An input reaches a lane as the model wrote it: half-streamed, or of the wrong shape until its error arrives. */
 export type CollapseLane = {
   /** Its `/config` → "Collapse tools" checkbox; absent on what always folds. */
   id?: CollapseToolId
@@ -91,10 +90,10 @@ export type CollapseLane = {
   add(group: GroupAccumulator, call: LaneCall): void
   /** What the ⎿ line says about the call, when there is something to say. */
   hint?(call: LaneCall): string | undefined
-  /** Folds the call's result in: a write's +/−, a commit's sha. */
-  result?(group: GroupAccumulator, call: LaneCall, result: unknown): void
-  /** Whether a result that is no error still did not get what the call went for. */
-  failed?(result: unknown): boolean
+  /** Folds in how the call ended: a write's +/−, a commit's sha. */
+  result?(group: GroupAccumulator, call: LaneCall, outcome: ToolOutcome): void
+  /** Whether a call that did not fail ended in a way the folded line would hide: it gave up, or it is still running. */
+  keepsRow?(outcome: ToolOutcome): boolean
 }
 
 /** Memory file writes, one per file, counted for the directory each lands in (a Patch can write more than one). */
@@ -109,11 +108,13 @@ const MEMORY_WRITE_LANE: CollapseLane = {
 /**
  * Tools that draw neither the call nor its result: the task list, which has a
  * panel of its own, and the loading of tool schemas. On its own such a call
- * was invisible and still split the group around it in two.
+ * was invisible and still split the group around it in two. By name, because a
+ * resumed transcript can hold calls of a tool this session does not have.
  */
 const SILENT_LANE: CollapseLane = { silent: true, add() {} }
 
-const SILENT_TOOLS: ReadonlySet<string> = new Set([
+export const SILENT_TOOLS: ReadonlySet<string> = new Set([
+  LIST_WORKFLOWS_TOOL_NAME,
   TASK_CREATE_TOOL_NAME,
   TASK_GET_TOOL_NAME,
   TASK_LIST_TOOL_NAME,
@@ -132,13 +133,12 @@ function writeLane(id: CollapseToolId): CollapseLane {
   return {
     id,
     add(group, call) {
-      group.latestIsWrite = true
       group.latestWritePath = undefined
       for (const target of getWriteTargets(call.name, call.input) ?? []) {
         recordWriteFile(group, target.path, target.kind)
       }
     },
-    result(group, call, result) {
+    result(group, call, { result }) {
       applyWriteResult(group, call.name, result)
     },
   }
@@ -177,23 +177,26 @@ function shellLane(id: CollapseToolId, shell: {
   /** Only called with at least one command, like `outputs`. */
   hint(commands: string[]): string
   outputs(commands: string[], result: unknown): { command: string; output: string }[]
+  keepsRow(result: unknown): boolean
 }): CollapseLane {
   return {
     id,
+    // A call still streaming in has no command yet, and is not counted: it can
+    // turn out to be a `cat`, which is a read.
     add(group, call) {
-      // A call still streaming in has no command yet; it counts as the one it will be.
-      group.bashCount += Math.max(shell.commands(call.input).length, 1)
+      group.bashCount += shell.commands(call.input).length
     },
     hint(call) {
       const commands = shell.commands(call.input)
       return commands.length > 0 ? shell.hint(commands) : undefined
     },
-    result(group, call, result) {
+    result(group, call, { result }) {
       const commands = shell.commands(call.input)
       if (commands.length > 0) {
         recordGitOps(group, commands.length, shell.outputs(commands, result))
       }
     },
+    keepsRow: ({ result }) => shell.keepsRow(result),
   }
 }
 
@@ -212,6 +215,8 @@ const BASH_LANE = shellLane('Bash', {
     const combined = (out.stdout ?? '') + '\n' + (out.stderr ?? '')
     return [{ command: command!, output: combined }]
   },
+  // Its row says it runs in the background, and how to get to it.
+  keepsRow: result => (result as { backgroundTaskId?: string } | undefined)?.backgroundTaskId !== undefined,
 })
 
 /**
@@ -235,9 +240,15 @@ const GIT_LANE = shellLane('Git', {
       ? outcomes.map(o => ({ command: o.command, output: o.output }))
       : []
   },
+  // A watch that stopped before what it watched did. `pending` is no such stop:
+  // it is `gh pr checks` answering that the checks still run.
+  keepsRow(result) {
+    const outcomes = (result as { outcomes?: Pick<GitCommandOutcome, 'stall'>[] } | undefined)?.outcomes
+    return Array.isArray(outcomes) && outcomes.some(o => o.stall && o.stall.reason !== 'pending')
+  },
 })
 
-/** Waits, each named by what it waits for. One that gave up is a failed call: its row says after how long. */
+/** Waits, each named by what it waits for. The row of one that gave up says why, and after how long. */
 const WAIT_LANE: CollapseLane = {
   id: 'Wait',
   add(group, call) {
@@ -245,14 +256,16 @@ const WAIT_LANE: CollapseLane = {
     group.waits.set(call.id, { object: waitObject(description), elapsedMs: 0 })
   },
   hint: call => commandHint(call.input),
-  result(group, call, result) {
-    const { elapsedMs } = (result ?? {}) as { elapsedMs?: unknown }
+  result(group, call, { result, text }) {
     const wait = group.waits.get(call.id)
-    if (wait && typeof elapsedMs === 'number') wait.elapsedMs = elapsedMs
+    if (!wait) return
+    const { reason, elapsedMs } = waitEnding(result, text)
+    wait.elapsedMs = elapsedMs
+    wait.cutShort = reason === 'notified'
   },
-  failed(result) {
-    const { reason } = (result ?? {}) as { reason?: unknown }
-    return reason === 'timeout' || reason === 'failing'
+  keepsRow({ result, text }) {
+    const { reason } = waitEnding(result, text)
+    return reason === 'timeout' || reason === 'failing' || reason === 'aborted'
   },
 }
 
@@ -269,16 +282,11 @@ const LIST_LANE: CollapseLane = {
 const SEARCH_LANE: CollapseLane = {
   id: 'Search',
   add(group, call) {
-    const patterns = patternsOf(call.input)
-    const count = Math.max(1, patterns.length)
+    const count = Math.max(1, patternsOf(call.input).length)
     group.searchCount += count
     // Whether the search targets memory (via path, glob pattern or command).
     const scope = memorySearchScope(call.input)
-    if (scope) {
-      group.memoryOps[scope].search += count
-    } else {
-      group.nonMemSearchArgs.push(...patterns)
-    }
+    if (scope) group.memoryOps[scope].search += count
   },
   hint(call) {
     if (memorySearchScope(call.input)) return undefined
@@ -313,8 +321,8 @@ const READ_LANE: CollapseLane = {
 
 type FoundLane = Pick<LaneCall, 'tool'> & { lane: CollapseLane }
 
-/** The lane of a call, whether or not its kind is set to fold. */
-function classify(name: string, input: unknown, tools: Tools): FoundLane | null {
+/** The lane of a call, or null for a kind that never folds. Whether the user lets it fold is for collapsibleCalls. */
+export function laneFor(name: string, input: unknown, tools: Tools): FoundLane | null {
   // Before the write lanes, so a memory write keeps saying "Wrote 1 private memory".
   if (memoryWritePaths(input) !== null) return { lane: MEMORY_WRITE_LANE }
   if (SILENT_TOOLS.has(name)) return { lane: SILENT_LANE }
@@ -339,31 +347,19 @@ function classify(name: string, input: unknown, tools: Tools): FoundLane | null 
   return null
 }
 
-/** The lane a call folds into, or null when the call keeps its own row. */
-export function laneFor(name: string, input: unknown, tools: Tools): FoundLane | null {
-  const found = classify(name, input, tools)
-  const id = found?.lane.id
-  return id && !collapsedTools(getGlobalConfig()).has(id) ? null : found
-}
-
-/** Whether a tool draws nothing, so a running call of it is not what the group is doing. */
-export function isSilentTool(name: string): boolean {
-  return SILENT_TOOLS.has(name)
-}
-
 export function isWriteLane(lane: CollapseLane): boolean {
   return Object.values(WRITE_LANES).includes(lane)
 }
 
-/** A message's calls with their lane, or null when it holds none that folds. */
+/** A message's calls with their lane, or null when it holds none of a kind in `folded`. */
 export function collapsibleCalls(
   msg: RenderableMessage,
   tools: Tools,
+  folded: ReadonlySet<CollapseToolId>,
 ): { lane: CollapseLane; calls: LaneCall[] } | null {
   const uses = toolUsesOf(msg)
   // Calls that applyGrouping merged share a tool, so the first one's lane is everyone's.
   const found = uses[0] && laneFor(uses[0].name, uses[0].input, tools)
-  return found
-    ? { lane: found.lane, calls: uses.map(use => ({ ...use, tool: found.tool })) }
-    : null
+  if (!found || (found.lane.id && !folded.has(found.lane.id))) return null
+  return { lane: found.lane, calls: uses.map(use => ({ ...use, tool: found.tool })) }
 }

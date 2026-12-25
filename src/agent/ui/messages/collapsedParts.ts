@@ -112,9 +112,10 @@ export function collapsedParts(group: PartsSource, mcpSpan?: McpBatchSpan): Coll
   }
   if (group.waits?.length) {
     const total = group.waits.reduce((sum, wait) => sum + wait.elapsedMs, 0)
-    const body: PartText[] =
-      group.waits.length === 1 ? [group.waits[0]!.object] : [{ bold: String(group.waits.length) }, ' times']
-    parts.push({ key: 'wait', icon: 'wait', verb: 'waited', body, span: { startedAt: 0, endedAt: total } })
+    const only = group.waits.length === 1 ? group.waits[0]! : undefined
+    const verb = only?.cutShort ? 'stopped waiting' : 'waited'
+    const body: PartText[] = only ? [only.object] : [{ bold: String(group.waits.length) }, ' times']
+    parts.push({ key: 'wait', icon: 'wait', verb, body, span: { startedAt: 0, endedAt: total } })
   }
   // Commands surfaced as "Committed …" / "Created PR …" are not counted twice.
   counted('bash', 'ran', (group.bashCount ?? 0) - (group.gitOpBashCount ?? 0), 'shell command')

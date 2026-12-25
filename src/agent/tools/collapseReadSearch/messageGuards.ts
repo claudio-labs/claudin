@@ -19,6 +19,14 @@ export function isPreToolHookSummary(
 }
 
 /**
+ * A prompt typed while the turn ran, or a notice that came in. It reads as a
+ * reply does, so it keeps its place: it ends the group before it.
+ */
+export function isMidTurnPrompt(msg: RenderableMessage): boolean {
+  return msg.type === 'attachment' && msg.attachment.type === 'queued_command' && !msg.attachment.isMeta
+}
+
+/**
  * Check if a message should be skipped (not break the group, just passed through).
  * This includes thinking blocks, redacted thinking, attachments, etc.
  */
@@ -35,9 +43,8 @@ export function shouldSkipMessage(msg: RenderableMessage): boolean {
       return true
     }
   }
-  // Skip attachment messages
   if (msg.type === 'attachment') {
-    return true
+    return !isMidTurnPrompt(msg)
   }
   // Skip system messages
   if (msg.type === 'system') {
@@ -82,8 +89,12 @@ export function toolUsesOf(msg: RenderableMessage): ToolUse[] {
   })
 }
 
-/** How a call ended. A denied permission arrives as an error too. */
-export type ToolOutcome = { isError: boolean; result: unknown }
+/**
+ * How a call ended. A denied permission arrives as an error too. `result` is
+ * what the tool returned, which a sub-agent's messages do not carry; `text` is
+ * what the model read, which every call has.
+ */
+export type ToolOutcome = { isError: boolean; result: unknown; text: string }
 
 /** The outcome of every call that has one, by tool_use id. */
 export function collectToolOutcomes(messages: RenderableMessage[]): Map<string, ToolOutcome> {
@@ -91,9 +102,13 @@ export function collectToolOutcomes(messages: RenderableMessage[]): Map<string, 
   function scan(msg: RenderableMessage): void {
     if (msg.type !== 'user') return
     for (const content of msg.message.content) {
-      const block = content as { type: string; tool_use_id?: string; is_error?: boolean }
+      const block = content as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }
       if (block.type === 'tool_result' && block.tool_use_id) {
-        outcomes.set(block.tool_use_id, { isError: block.is_error === true, result: msg.toolUseResult })
+        outcomes.set(block.tool_use_id, {
+          isError: block.is_error === true,
+          result: msg.toolUseResult,
+          text: typeof block.content === 'string' ? block.content : '',
+        })
       }
     }
   }
@@ -115,6 +130,11 @@ export function getToolUseIdsFromCollapsedGroup(
   message: CollapsedReadSearchGroup,
 ): string[] {
   return message.messages.flatMap(msg => toolUsesOf(msg).map(use => use.id))
+}
+
+/** Whether a call of the group has no result yet, so the group is not done. */
+export function hasUnfinishedCall(message: CollapsedReadSearchGroup, resolvedToolUseIDs: Set<string>): boolean {
+  return getToolUseIdsFromCollapsedGroup(message).some(id => !resolvedToolUseIDs.has(id))
 }
 
 /**

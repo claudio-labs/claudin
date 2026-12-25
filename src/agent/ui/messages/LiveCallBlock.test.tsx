@@ -59,8 +59,6 @@ function group({ running = [], isActive = true, ticks = {}, calls = [TESTS, INST
             readCount: 1,
             listCount: 0,
             bashCount: 2,
-            readFilePaths: ['/repo/a.ts'],
-            searchArgs: [],
             latestDisplayHint: '$ bun install',
             messages: calls,
             displayMessage: TESTS,
@@ -69,8 +67,6 @@ function group({ running = [], isActive = true, ticks = {}, calls = [TESTS, INST
           } as unknown as CollapsedReadSearchGroup
         }
         inProgressToolUseIDs={new Set(running)}
-        shouldAnimate={false}
-        verbose={false}
         tools={[BashTool, FileReadTool] as unknown as Tools}
         lookups={
           {
@@ -108,6 +104,15 @@ describe('a group while one of its calls runs', () => {
       expect.stringMatching(/^\S Running the test suite$/),
       '  ⎿ $ npm test',
     ])
+  })
+
+  test('a command the phrase already has is not said twice, unless the line has more to say', async () => {
+    const plain = use('b3', 'Bash', { command: 'npm test' })
+    expect(await draw({ running: ['b3'], calls: [plain] })).toEqual([expect.stringMatching(/^\S Running npm test$/)])
+    // Output to count, and a terminal that cut the phrase.
+    expect((await draw({ running: ['b3'], calls: [plain], ticks: { b3: tick('ok', 1, 4) } }))[1]).toBe('  ⎿ $ npm test (4 lines)')
+    const long = use('b4', 'Bash', { command: 'npm run a-script-with-a-long-name' })
+    expect((await draw({ running: ['b4'], calls: [long] }, 34)).join(' ')).toContain('⎿ $ npm run')
   })
 
   test('with several running it follows the oldest', async () => {
@@ -151,11 +156,6 @@ describe('a group with no call running', () => {
     const lines = await draw({})
     expect(lines[0]).toContain('Read 1 file, ran 2 shell commands…')
     expect(lines[1]).toBe('  ⎿ $ bun install')
-  })
-
-  test('a call that draws nothing is never what it is doing', async () => {
-    const [header] = await draw({ running: ['s1'], calls: [use('s1', 'TaskUpdate', { taskId: '1' }), TESTS] })
-    expect(header).toContain('Read 1 file, ran 2 shell commands…')
   })
 
   test('finished, it is one line', async () => {

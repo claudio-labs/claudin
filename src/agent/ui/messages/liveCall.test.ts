@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { lastLineOf, liveCall } from 'src/agent/ui/messages/liveCall.js'
+import { liveCall, saysHint } from 'src/agent/ui/messages/liveCall.js'
 import type { ProgressMessage } from 'src/shared/types/message.js'
 import type { ToolProgressData } from 'src/shared/types/tools.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
@@ -38,14 +38,17 @@ describe('liveCall — what the call is doing', () => {
     expect(call).toMatchObject({ activity: 'Calling slack.search', hint: 'slack.search({"query":"x"})' })
   })
 
-  test('a hint that says nothing new is dropped', () => {
-    for (const [name, input, activity] of [
-      ['Read', { file_path: '/repo/a.ts' }, 'Reading /repo/a.ts'],
-      ['Grep', { pattern: 'collapse' }, 'Searching for collapse'],
-      ['Bash', { command: 'npm test' }, 'Running npm test'],
-    ] as const) {
-      expect(says(name, input)).toMatchObject({ activity, hint: undefined })
-    }
+  test('a long command is cut to two lines, a heredoc to where it starts', () => {
+    const script = Array.from({ length: 60 }, (_, i) => `print(${i})`).join('\n')
+    expect(says('Bash', { command: `python3 - <<'EOF'\n${script}\nEOF` }).hint).toBe("$ python3 - <<'EOF'\nprint(0) …")
+    expect(says('Bash', { command: 'a\n\nb' }).hint).toBe('$ a\nb')
+  })
+
+  test('a phrase says the hint only when it has all of it', () => {
+    expect(saysHint('Reading src/a.ts', 'src/a.ts')).toBe(true)
+    expect(saysHint('Searching for collapse', '"collapse"')).toBe(true)
+    expect(saysHint('Running npm test', '$ npm test')).toBe(true)
+    expect(saysHint('Running npm te…', '$ npm test')).toBe(false)
   })
 
   test('an input still streaming in, and a tool this session lacks, still say something', () => {
@@ -67,13 +70,15 @@ describe('liveCall — what its last tick reported', () => {
   })
 
   test('a wait: its time and the last line it read', () => {
-    const tick = { type: 'wait_progress', output: '3 pending\n', elapsedTimeSeconds: 134 } as const
+    const tick = { type: 'wait_progress', lastLine: '3 pending', elapsedTimeSeconds: 134 } as const
     expect(says('WaitFor', { command: 'x' }, tick)).toMatchObject({ elapsedSeconds: 134, lastLine: '3 pending' })
   })
 
-  test('a Git watch ticks in milliseconds', () => {
-    const tick = { type: 'git_progress', command: 'gh pr checks', index: 1, total: 1, elapsedMs: 185_400, silentMs: 0 } as const
-    expect(says('Git', { commands: ['gh pr checks'] }, tick).elapsedSeconds).toBe(185)
+  test('a Git call: the time of the command it is on, and which one when it runs several', () => {
+    const tick = { type: 'git_progress', command: 'git push origin main', index: 3, total: 3, elapsedMs: 5_400, silentMs: 0 } as const
+    const commands = ['git add a', 'git commit -m x', 'git push origin main']
+    expect(says('Git', { commands }, tick)).toMatchObject({ elapsedSeconds: 5, lastLine: '3/3 · git push origin main' })
+    expect(says('Git', { commands: ['git push'] }, { ...tick, index: 1, total: 1 }).lastLine).toBeUndefined()
   })
 
   test('an MCP call: from when it started, and what the server said of the step', () => {
@@ -90,10 +95,4 @@ describe('liveCall — what its last tick reported', () => {
     const call = says('Bash', { command: 'x' })
     expect([call.elapsedSeconds, call.totalLines, call.lastLine]).toEqual([undefined, undefined, undefined])
   })
-})
-
-test('lastLineOf: a progress bar rewriting its line shows where it is now', () => {
-  expect(lastLineOf('Downloading\n10%\r55%\r')).toBe('55%')
-  expect(lastLineOf('\n  \n')).toBeUndefined()
-  expect(lastLineOf(undefined)).toBeUndefined()
 })

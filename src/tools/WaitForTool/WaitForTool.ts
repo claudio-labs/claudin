@@ -87,6 +87,7 @@ import { shellCommandOf } from 'src/tools/WaitForTool/shellCommand.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
 import { compileUntil, untilMatches } from 'src/tools/WaitForTool/untilPattern.js'
 import { waitObject } from 'src/tools/WaitForTool/waitObject.js'
+import { lastLineOf } from 'src/shared/text/lastLine.js'
 
 const DEFAULT_SETTLE_S = 3
 const DEFAULT_INTERVAL_S = 1
@@ -96,9 +97,8 @@ const DEFAULT_TIMEOUT_S = 120
 const MIN_POLL_BUDGET_MS = 250
 // ShellCommand's exit code for a command it killed on its own timeout.
 const EXIT_SIGTERM = 143
-// What the TUI redraws at, whatever the poll interval, and how much of a poll it gets.
+// What the TUI redraws at, whatever the poll interval.
 const TICK_MS = 1000
-const TICK_TAIL_LINES = 5
 // Polls in a row that must fail the same way before the wait gives up.
 const FAILING_POLLS = 3
 // Errors no later poll can fix: a jq filter that does not compile or does not
@@ -443,8 +443,8 @@ export const WaitForTool = buildTool({
         toolUseID: `wait-progress-${now}`,
         data: {
           type: 'wait_progress',
-          output: text.trimEnd().split('\n').slice(-TICK_TAIL_LINES).join('\n'),
           elapsedTimeSeconds: Math.floor((now - startedAt) / 1000),
+          lastLine: lastLineOf(text),
         },
       })
     }

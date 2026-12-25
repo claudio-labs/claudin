@@ -24,6 +24,12 @@ describe('hasContentAfterIndex', () => {
     expect(after([bash], ['b1'])).toBe(false)
   })
 
+  test('a prompt typed meanwhile ends it; a loaded file or a rule does not', () => {
+    const attachment = (value: object) => ({ type: 'attachment', attachment: value }) as unknown as RenderableMessage
+    expect(after([attachment({ type: 'queued_command', prompt: 'stop' })])).toBe(true)
+    expect(after([attachment({ type: 'nested_memory', path: '/repo/AGENTS.md' })])).toBe(false)
+  })
+
   test('text and the next group end it', () => {
     expect(after([block({ type: 'text', text: 'done' })])).toBe(true)
     expect(after([group])).toBe(true)

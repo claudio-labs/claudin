@@ -42,15 +42,16 @@ export function appendQueryMessage(
     // appending: Sleep/Bash emit one per second and only the last renders
     // (13k+ entries and 120MB of sleep_progress transcript lines observed).
     // agent_progress / hook_progress / skill_progress are not ephemeral.
-    const last = messages.at(-1)
-    if (
-      last?.type === 'progress' &&
-      last.parentToolUseID === message.parentToolUseID &&
-      last.data.type === message.data.type
-    ) {
-      const copy = messages.slice()
-      copy[copy.length - 1] = message
-      return copy
+    // Parallel calls tick in turn, so the previous tick of this one is
+    // somewhere in the run of ticks the array ends with.
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const previous = messages[i]!
+      if (previous.type !== 'progress' || !isEphemeralToolProgress(previous.data.type)) break
+      if (previous.parentToolUseID === message.parentToolUseID && previous.data.type === message.data.type) {
+        const copy = messages.slice()
+        copy[i] = message
+        return copy
+      }
     }
     return [...messages, message]
   }

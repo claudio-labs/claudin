@@ -14,6 +14,8 @@ import type { MemoryScope } from 'src/memory/memdir/memoryScopes.js'
 import { emptyMemoryOps, type MemoryScopeOps } from 'src/agent/tools/collapseReadSearch/memoryScope.js'
 import type { CollapseLane, LaneCall } from 'src/agent/tools/collapseReadSearch/lanes.js'
 
+export type FoldedCall = { lane: CollapseLane; call: LaneCall }
+
 export type GroupAccumulator = {
   messages: CollapsibleMessage[]
   searchCount: number
@@ -22,20 +24,14 @@ export type GroupAccumulator = {
   readOperationCount: number
   // Count of directory-listing operations (ls, tree, du)
   listCount: number
-  /** The calls folded so far, by tool_use id, so each result finds its lane. */
-  calls: Map<string, { lane: CollapseLane; call: LaneCall }>
+  /** The calls folded so far, in order, by tool_use id: their results join them. */
+  calls: Map<string, FoldedCall>
   // Memory operations per memory directory, tracked apart from the regular
   // counts. Each scope's readFilePaths ⊆ readFilePaths above.
   memoryOps: Record<MemoryScope, MemoryScopeOps>
-  // Non-memory search patterns for display beneath the collapsed summary
-  nonMemSearchArgs: string[]
-  /** Most recently added non-memory operation, pre-formatted for display */
-  latestDisplayHint: string | undefined
-  // The file the latest write touched, and whether a write is the group's
-  // latest operation — then the ⎿ line names that file instead of the hint.
-  // Set apart from the hint because the row needs the file's live +/−.
+  // The file the latest write touched, once it is known. Set apart from the
+  // hint because its row needs the file's live +/−.
   latestWritePath?: string
-  latestIsWrite: boolean
   // MCP tool calls (tracked separately so display says "Called slack" not "Read N files")
   mcpCallCount: number
   mcpServerNames: Set<string>
@@ -68,9 +64,6 @@ export function createEmptyGroup(): GroupAccumulator {
     listCount: 0,
     calls: new Map(),
     memoryOps: emptyMemoryOps(),
-    nonMemSearchArgs: [],
-    latestDisplayHint: undefined,
-    latestIsWrite: false,
     mcpCallCount: 0,
     mcpServerNames: new Set(),
     bashCount: 0,
@@ -85,10 +78,4 @@ export function createEmptyGroup(): GroupAccumulator {
     hookCount: 0,
     hookInfos: [],
   }
-}
-
-/** The ⎿ line now names a non-write operation, until the next write takes it. */
-export function setHint(group: GroupAccumulator, hint: string): void {
-  group.latestDisplayHint = hint
-  group.latestIsWrite = false
 }

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import type { LiveCall } from 'src/agent/ui/messages/liveCall.js';
+import { type LiveCall, saysHint } from 'src/agent/ui/messages/liveCall.js';
 import { getToolRowIcons } from 'src/agent/ui/messages/toolRowIcons.js';
 import { ToolStatusIcon } from 'src/agent/ui/ToolStatusIcon.js';
 import { ToolUseLoader } from 'src/agent/ui/ToolUseLoader.js';
@@ -62,17 +62,19 @@ export function LiveCallBlock({
   } = useTerminalSize();
   const nerdFont = useNerdFontGlyphs();
   const icon = call.tool && getToolRowIcons(call.tool, call.input, nerdFont).toolIcon;
+  const phrase = truncate(call.activity, columns - RESERVED_COLUMNS, true);
   const lines = call.totalLines ? ` (${call.totalLines} ${plural(call.totalLines, 'line')})` : '';
+  const hint = call.hint !== undefined && (lines !== '' || !saysHint(phrase, call.hint)) ? call.hint : undefined;
   return <>
       <Box flexDirection="row">
         {icon ? <ToolStatusIcon icon={icon} status="running" /> : <ToolUseLoader shouldAnimate isUnresolved isError={false} />}
         <Text>
-          {truncate(call.activity, columns - RESERVED_COLUMNS, true)}
+          {phrase}
           {call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}
         </Text>
       </Box>
-      {(call.hint !== undefined || call.lastLine !== undefined) && <HintRow>
-          {call.hint !== undefined && <Text dimColor>{call.hint}{lines}</Text>}
+      {(hint !== undefined || call.lastLine !== undefined) && <HintRow>
+          {hint !== undefined && <Text dimColor>{hint}{lines}</Text>}
           {call.lastLine !== undefined && <Text dimColor wrap="truncate-end">{call.lastLine}</Text>}
         </HintRow>}
     </>;

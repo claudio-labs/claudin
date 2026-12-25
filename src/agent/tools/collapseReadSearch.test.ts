@@ -10,6 +10,7 @@ import type {
   RenderableMessage,
 } from 'src/shared/types/message.js'
 import {
+  getSearchOrReadFromContent,
   collapseReadSearchGroups,
   getSearchReadSummaryText,
   summarizeRecentActivities,
@@ -23,15 +24,15 @@ import {
   getMemoryBaseDir,
 } from 'src/memory/memdir/paths.js'
 import { getTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
-import { isSilentTool } from 'src/agent/tools/collapseReadSearch/lanes.js'
+import { SILENT_TOOLS } from 'src/agent/tools/collapseReadSearch/lanes.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/constants.js'
+import { ListWorkflowsTool } from 'src/tools/AgentWorkflow/ListWorkflowsTool/ListWorkflowsTool.js'
 import { TaskCreateTool } from 'src/tools/TaskCreateTool/TaskCreateTool.js'
 import { TaskGetTool } from 'src/tools/TaskGetTool/TaskGetTool.js'
 import { TaskListTool } from 'src/tools/TaskListTool/TaskListTool.js'
 import { TaskUpdateTool } from 'src/tools/TaskUpdateTool/TaskUpdateTool.js'
 import { TodoWriteTool } from 'src/tools/TodoWriteTool/TodoWriteTool.js'
-import { ToolSearchTool } from 'src/tools/ToolSearchTool/ToolSearchTool.js'
 
 let counter = 0
 const uid = (): string => `uuid-${counter++}`
@@ -1041,6 +1042,18 @@ describe('the standard every kind follows', () => {
   }
 })
 
+test('a write keeps the ⎿ line when what follows it has nothing to say', () => {
+  const group = onlyGroup([
+    toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
+    toolResult('r1', { file: {} }),
+    toolUse('e1', 'Edit', { file_path: '/repo/b.ts' }),
+    toolResult('e1', { filePath: '/repo/b.ts', structuredPatch: [] }),
+    toolUse('b1', 'Bash', {}),
+  ])
+  expect(group.latestWriteFile).toBe('/repo/b.ts')
+  expect(group.latestDisplayHint).toBe('/repo/a.ts')
+})
+
 test('a Grep with several queries shows the last pattern it looks for', () => {
   const group = onlyGroup([toolUse('g1', 'Grep', { queries: [{ pattern: 'first' }, { pattern: 'second' }] })])
   expect(group.searchCount).toBe(2)
@@ -1066,8 +1079,8 @@ describe('waits', () => {
       ended('w2', 'notified', 5_000),
     ])
     expect(group.waits).toEqual([
-      { object: 'for CI on PR 436', elapsedMs: 134_000 },
-      { object: 'for the audit agent', elapsedMs: 5_000 },
+      { object: 'for CI on PR 436', elapsedMs: 134_000, cutShort: false },
+      { object: 'for the audit agent', elapsedMs: 5_000, cutShort: true },
     ])
   })
 
@@ -1075,14 +1088,14 @@ describe('waits', () => {
     expect(onlyGroup([wait('w1', 'CI on PR 436')]).latestDisplayHint).toBe('$ gh pr checks 436')
   })
 
-  test('one that gave up is a failed call; one that ended for another reason is not', () => {
+  test('one that gave up or was stopped keeps its row; one that ended for another reason folds', () => {
     for (const [reason, types] of Object.entries({
       timeout: ['assistant', 'user'],
       failing: ['assistant', 'user'],
+      aborted: ['assistant', 'user'],
       match: ['collapsed_read_search'],
       settled: ['collapsed_read_search'],
       notified: ['collapsed_read_search'],
-      aborted: ['collapsed_read_search'],
     })) {
       const collapsed = collapse([wait('w1', 'CI on PR 436'), ended('w1', reason, 1000)])
       expect({ reason, types: collapsed.map(m => m.type as string) }).toEqual({ reason, types })
@@ -1090,30 +1103,37 @@ describe('waits', () => {
   })
 })
 
+const threw = (run: () => unknown): string | undefined => {
+  try {
+    run()
+    return undefined
+  } catch (error) {
+    return String(error)
+  }
+}
+
 describe('calls that draw nothing', () => {
-  const silent = [
-    TaskCreateTool,
-    TaskUpdateTool,
-    TaskGetTool,
-    TaskListTool,
-    TodoWriteTool,
-    ToolSearchTool,
-  ] as unknown as Tool[]
-
-  test('each of them draws neither the call nor its result', () => {
-    for (const tool of silent) {
-      const drawn = { name: tool.name, call: tool.renderToolUseMessage({}, { theme: 'dark', verbose: true }), result: tool.renderToolResultMessage }
-      expect(drawn).toEqual({ name: tool.name, call: null, result: undefined })
+  /** Answers any field, so a renderer that shows something has something to show. */
+  const anyInput = new Proxy({}, { get: (_target, key) => (typeof key === 'string' ? 'x' : undefined) })
+  const drawsNothing = (tool: Tool): boolean => {
+    if (tool.renderToolResultMessage) return false
+    try {
+      return tool.renderToolUseMessage(anyInput, { theme: 'dark', verbose: true }) === null
+    } catch {
+      return false
     }
+  }
+
+  test('the list is every tool that draws neither the call nor its result', () => {
+    // The base list holds one kind of task list at a time, and leaves workflows out.
+    const optional = [TaskCreateTool, TaskGetTool, TaskListTool, TaskUpdateTool, TodoWriteTool, ListWorkflowsTool]
+    const everyTool = [...getAllBaseTools(), ...optional] as Tool[]
+    const silent = new Set(everyTool.filter(drawsNothing).map(tool => tool.name))
+    expect([...SILENT_TOOLS].sort()).toEqual([...silent].sort())
   })
 
-  test('the group never shows one as what it is doing', () => {
-    for (const { name } of silent) expect({ name, silent: isSilentTool(name) }).toEqual({ name, silent: true })
-    expect(isSilentTool('Bash')).toBe(false)
-  })
-
-  test('one between two reads does not split them', () => {
-    for (const { name } of silent) {
+  test('one between two reads does not split them, and leaves nothing in the group', () => {
+    for (const name of SILENT_TOOLS) {
       const group = onlyGroup([
         toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
         toolResult('r1', { file: {} }),
@@ -1123,6 +1143,8 @@ describe('calls that draw nothing', () => {
         toolResult('r2', { file: {} }),
       ])
       expect(group.readCount).toBe(2)
+      // What "copy" takes, and what an expanded group lists.
+      expect(group.messages).toHaveLength(4)
     }
   })
 
@@ -1139,6 +1161,52 @@ describe('calls that draw nothing', () => {
       toolResult('s1', 'Error: no such task', true),
     ])
     expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search', 'assistant', 'user'])
+  })
+})
+
+describe('an input of the wrong shape', () => {
+  // As the model wrote it: the call is on screen until validation refuses it,
+  // and a throw while the transcript renders takes the whole screen down.
+  const wrong = [null, 'text', 7, [], ['gh', 'pr'], {}]
+  const fields = ['command', 'commands', 'description', 'file_path', 'file_paths', 'pattern', 'path', 'glob', 'queries', 'patchText', 'moves', 'renames', 'operation', 'to', 'from']
+
+  test('never throws, whatever the tool and the field', () => {
+    for (const name of ['Bash', 'Git', 'WaitFor', 'Read', 'Grep', 'Glob', 'Edit', 'Write', 'Patch', 'Refactor', 'TaskUpdate']) {
+      const inputs: unknown[] = [undefined, ...wrong, ...fields.flatMap(field => wrong.map(value => ({ [field]: value }))), { operation: 'move', moves: [null, 7] }, { queries: [null, 7] }, { file_paths: [null, 7] }]
+      for (const input of inputs) {
+        const call = [toolUse('x1', name, input)]
+        expect({ name, input, threw: threw(() => collapseReadSearchGroups(call, getAllBaseTools())) }).toEqual({ name, input, threw: undefined })
+      }
+    }
+  })
+})
+
+describe('a prompt typed while the turn runs', () => {
+  const typed = (extra: object = {}) =>
+    ({ type: 'attachment', uuid: uid(), timestamp: '2026-12-25T00:00:00.000Z', attachment: { type: 'queued_command', prompt: 'stop', ...extra } }) as unknown as RenderableMessage
+  const read = (id: string) => [toolUse(id, 'Read', { file_path: `/repo/${id}.ts` }), toolResult(id, { file: {} })]
+
+  test('ends the group before it, whatever came first', () => {
+    const types = (messages: RenderableMessage[]) => collapse(messages).map(m => m.type)
+    expect(types([...read('r1'), typed(), ...read('r2')])).toEqual(['collapsed_read_search', 'attachment', 'collapsed_read_search'])
+    expect(types([toolUse('s1', 'TaskUpdate', {}), toolResult('s1', 'ok'), typed(), ...read('r1')])).toEqual(['assistant', 'user', 'attachment', 'collapsed_read_search'])
+  })
+
+  test('one the harness sent waits behind the group, as other attachments do', () => {
+    expect(collapse([...read('r1'), typed({ isMeta: true }), ...read('r2')]).map(m => m.type)).toEqual(['collapsed_read_search', 'attachment'])
+  })
+})
+
+describe('what a sub-agent’s progress line asks', () => {
+  test('is answered the same whatever the transcript folds', () => {
+    const info = () =>
+      [['Read', { file_path: '/a' }], ['Edit', { file_path: '/a' }], ['Bash', { command: 'npm test' }]].map(([name, input]) =>
+        getSearchOrReadFromContent({ type: 'tool_use', name: name as string, input }, getAllBaseTools()),
+      )
+    const before = info()
+    expect(before.map(i => [i?.isRead, i?.isWrite])).toEqual([[true, false], [false, true], [false, false]])
+    saveGlobalConfig(c => ({ ...c, uncollapsedTools: COLLAPSE_TOOLS.map(tool => tool.id) }))
+    expect(info()).toEqual(before)
   })
 })
 
@@ -1199,7 +1267,7 @@ describe('summarizeRecentActivities — write counting', () => {
 describe('batch Read', () => {
   const PATHS = ['/repo/a.ts', '/repo/b.ts', '/repo/c.ts']
 
-  test('the badge counts and lists every file a batch names', () => {
+  test('the badge counts every file a batch names', () => {
     const group = onlyGroup([
       toolUse('rb', 'Read', { file_path: null, file_paths: PATHS }),
       toolResult('rb', { type: 'batch', files: [], notShown: [], content: '' }),
@@ -1208,7 +1276,6 @@ describe('batch Read', () => {
       toolResult('rs', { file: {} }),
     ])
     expect(group.readCount).toBe(4)
-    expect(group.readFilePaths).toEqual([...PATHS, '/repo/d.ts'])
   })
 
   test('a grouped Read counts every file its batch names', () => {
@@ -1230,7 +1297,6 @@ describe('batch Read', () => {
 
     const group = onlyGroup([grouped])
     expect(group.readCount).toBe(4)
-    expect(group.readFilePaths).toEqual([...PATHS, '/repo/d.ts'])
   })
 
   test('the progress line counts its files, while the gate counts it as one use', () => {
@@ -1332,7 +1398,6 @@ describe('memory counts per scope', () => {
       ])
       expect(group.memoryOps).toEqual({ [scope]: { search: 0, read: 1, write: 0 } })
       expect(group.readCount).toBe(0)
-      expect(group.readFilePaths).toEqual([])
     })
 
     test(`a search inside the ${scope} dir is a ${scope} memory search`, () => {
@@ -1446,20 +1511,17 @@ describe('memory counts per scope', () => {
       global: { search: 1, read: 1, write: 0 },
       private: { search: 1, read: 1, write: 0 },
     })
-    // Only the non-memory operations are left in the regular counts and lists.
+    // Only the non-memory operations are left in the regular counts.
     expect(group.readCount).toBe(1)
-    expect(group.readFilePaths).toEqual(['/repo/a.ts'])
     expect(group.searchCount).toBe(1)
-    expect(group.searchArgs).toEqual(['plain'])
   })
 
-  test('a Grep with several queries counts and lists each of its patterns', () => {
+  test('a Grep with several queries counts each of its patterns', () => {
     const group = memGroup([
       toolUse('q1', 'Grep', { queries: [{ pattern: 'resetClippedIds' }, { pattern: 'saveClipState', path: '/repo/src' }] }),
       toolResult('q1', {}),
     ])
     expect(group.searchCount).toBe(2)
-    expect(group.searchArgs).toEqual(['resetClippedIds', 'saveClipState'])
   })
 
   test('a memory file in no directory (agent memory) is counted as private', () => {
@@ -1492,7 +1554,6 @@ describe('memory counts per scope', () => {
       ])
       expect(group.memoryOps).toBeUndefined()
       expect(group.readCount).toBe(1)
-      expect(group.readFilePaths).toEqual([file])
       // The write is an ordinary file write, with its own ⎿ row.
       expect(group.writeFileStats?.map(s => s.path)).toEqual([file])
     } finally {

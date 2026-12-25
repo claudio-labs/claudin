@@ -14,10 +14,9 @@ import { expandPath } from 'src/shared/fs/path.js'
  * Handles both `file_path` (Read/Write/Edit) and `path` (Grep/Glob).
  */
 function getFilePathFromToolInput(toolInput: unknown): string | undefined {
-  const input = toolInput as
-    | { file_path?: string; path?: string; pattern?: string; glob?: string }
-    | undefined
-  return input?.file_path ?? input?.path
+  const { file_path, path } = (toolInput ?? {}) as { file_path?: unknown; path?: unknown }
+  const named = file_path ?? path
+  return typeof named === 'string' ? named : undefined
 }
 
 /** A file a write tool is about to touch, known from its input alone. */

@@ -33,8 +33,6 @@ const EMPTY_GROUP = {
   searchCount: 0,
   readCount: 0,
   listCount: 0,
-  readFilePaths: [],
-  searchArgs: [],
   latestDisplayHint: undefined,
   messages: [],
   displayMessage: undefined,
@@ -62,8 +60,6 @@ function render(
       <CollapsedReadSearchContent
         message={{ ...EMPTY_GROUP, ...overrides }}
         inProgressToolUseIDs={new Set()}
-        shouldAnimate={false}
-        verbose={false}
         tools={[] as unknown as Tools}
         lookups={lookups}
         isActiveGroup={isActiveGroup}
@@ -516,8 +512,6 @@ describe('CollapsedReadSearchContent — MCP clock', () => {
           ...opts.overrides,
         } as unknown as CollapsedReadSearchGroup}
         inProgressToolUseIDs={new Set(opts.running ?? [])}
-        shouldAnimate={false}
-        verbose={false}
         tools={[] as unknown as Tools}
         lookups={{ ...lookups, resolvedToolUseIDs: new Set(resolved), progressMessagesByToolUseID: progress } as typeof lookups}
         isActiveGroup={opts.isActive ?? false}
@@ -573,231 +567,17 @@ describe('CollapsedReadSearchContent — MCP clock', () => {
   })
 })
 
-describe('CollapsedReadSearchContent — MCP detail (ctrl+o)', () => {
-  const RESULT = '{"resolved_scope": {"workspace": "default"}, "messages": []}'
-
-  function mcpTool(serverName: string, toolName: string) {
-    return {
-      ...MCPTool,
-      name: `mcp__${serverName}__${toolName}`,
-      mcpInfo: { serverName, toolName },
-      userFacingName: () => `${serverName} - ${toolName} (MCP)`,
-    }
-  }
-
-  function renderDetail(opts: {
-    serverName?: string
-    resolved: boolean
-  }): Promise<string> {
-    const tool = mcpTool(opts.serverName ?? 'ai-memory', 'memory_message_list')
-    const use = {
-      type: 'assistant',
-      uuid: 'msg-m1',
-      timestamp: '2026-10-11T00:00:00.000Z',
-      message: {
-        role: 'assistant',
-        id: 'api-m1',
-        content: [{ type: 'tool_use', id: 'm1', name: tool.name, input: { box: 'inbox', limit: 5 } }],
-      },
-    }
-    return renderToString(
-      <AppStateProvider>
-        <CollapsedReadSearchContent
-          message={{ ...EMPTY_GROUP, mcpCallCount: 1, messages: [use] } as unknown as CollapsedReadSearchGroup}
-          inProgressToolUseIDs={new Set(opts.resolved ? [] : ['m1'])}
-          shouldAnimate={false}
-          verbose={true}
-          tools={[tool] as unknown as Tools}
-          lookups={{
-            ...lookups,
-            resolvedToolUseIDs: new Set(opts.resolved ? ['m1'] : []),
-            toolResultByToolUseID: new Map(opts.resolved ? [['m1', { type: 'user', toolUseResult: RESULT }]] : []),
-          } as unknown as typeof lookups}
-          isActiveGroup={!opts.resolved}
-        />
-      </AppStateProvider>,
-      120,
-    ).then(stripAnsi)
-  }
-
-  test('a finished call reads Called server.tool with the arguments as sent', async () => {
-    const out = await renderDetail({ resolved: true })
-    expect(out).toContain('Called ai-memory.memory_message_list({"box":"inbox","limit":5})')
-    expect(out).not.toContain('(MCP)')
-  })
-
-  test('the result stays the compact JSON the server sent', async () => {
-    const out = await renderDetail({ resolved: true })
-    // Pretty-printed, it would be split one key per row.
-    expect(out).toContain(RESULT)
-  })
-
-  test('a running call reads Calling', async () => {
-    const out = await renderDetail({ resolved: false })
-    expect(out).toContain('Calling ai-memory.memory_message_list({"box":"inbox","limit":5})')
-  })
-
-  test('a claude.ai server drops its prefix, as the group header does', async () => {
-    const out = await renderDetail({ serverName: 'claude.ai Slack', resolved: true })
-    expect(out).toContain('Called Slack.memory_message_list(')
-  })
-})
-
-describe('CollapsedReadSearchContent — Nerd Font icons in the detail (ctrl+o)', () => {
-  // Most Read/Grep/Edit/Write rows are only ever seen here, so they carry the
-  // same icons as a standalone tool row (toolRowIcons.ts decides which).
-  const EDIT_ICON = '\u{f0dc9}'
-  const TS_ICON = '\ue628'
-  const PUZZLE = '\u{f0431}'
-  const PUA_RE = /[\u{e000}-\u{f8ff}\u{f0000}-\u{ffffd}]/u
-  let saved: string | undefined
-  beforeAll(() => {
-    saved = process.env.CLAUDIN_NERD_FONT
-  })
-  afterAll(() => {
-    if (saved === undefined) delete process.env.CLAUDIN_NERD_FONT
-    else process.env.CLAUDIN_NERD_FONT = saved
-  })
-
-  const editTool = {
-    name: 'Edit',
-    inputSchema: { safeParse: (input: unknown) => ({ success: true, data: input }) },
-    userFacingName: () => 'Update',
-    renderToolUseMessage: (input: { file_path: string }) => input.file_path,
-  }
-  const mcpTool = {
-    ...MCPTool,
-    name: 'mcp__ai-memory__memory_message_list',
-    mcpInfo: { serverName: 'ai-memory', toolName: 'memory_message_list' },
-  }
-
-  function renderDetail(tool: { name: string }, input: object, nerd: boolean, glyphs?: boolean): Promise<string> {
-    process.env.CLAUDIN_NERD_FONT = nerd ? '1' : '0'
-    const use = {
-      type: 'assistant',
-      uuid: 'msg-n1',
-      timestamp: '2026-11-24T00:00:00.000Z',
-      message: {
-        role: 'assistant',
-        id: 'api-n1',
-        content: [{ type: 'tool_use', id: 'n1', name: tool.name, input }],
-      },
-    }
-    return renderToString(
-      <AppStateProvider>
-        <NerdFontGlyphsContext.Provider value={glyphs}>
-          <CollapsedReadSearchContent
-            message={{ ...EMPTY_GROUP, mcpCallCount: 1, messages: [use] } as unknown as CollapsedReadSearchGroup}
-            inProgressToolUseIDs={new Set()}
-            shouldAnimate={false}
-            verbose={true}
-            tools={[tool] as unknown as Tools}
-            lookups={{ ...lookups, resolvedToolUseIDs: new Set(['n1']) } as unknown as typeof lookups}
-          />
-        </NerdFontGlyphsContext.Provider>
-      </AppStateProvider>,
-      120,
-    ).then(stripAnsi)
-  }
-
-  test('a file tool shows its icon before the name and the file icon before the path', async () => {
-    const out = await renderDetail(editTool, { file_path: '/repo/src/a.ts' }, true)
-    expect(out).toContain(`${EDIT_ICON} Update(${TS_ICON} /repo/src/a.ts)`)
-  })
-
-  test('an MCP call shows the puzzle before its Called line', async () => {
-    const out = await renderDetail(mcpTool, { box: 'inbox' }, true)
-    expect(out).toContain(`${PUZZLE} Called ai-memory.memory_message_list(`)
-  })
-
-  test('without a Nerd Font the detail rows are the old ones', async () => {
-    expect(await renderDetail(editTool, { file_path: '/repo/src/a.ts' }, false)).toContain('Update(/repo/src/a.ts)')
-    const mcp = await renderDetail(mcpTool, { box: 'inbox' }, false)
-    expect(mcp).toContain('Called ai-memory.memory_message_list(')
-    expect(mcp).not.toMatch(PUA_RE)
-  })
-
-  test('a render whose text leaves the terminal has none, whatever the terminal', async () => {
-    const out = await renderDetail(editTool, { file_path: '/repo/src/a.ts' }, true, false)
-    expect(out).toContain('Update(/repo/src/a.ts)')
-    expect(out).not.toMatch(PUA_RE)
-  })
-})
-
-describe('CollapsedReadSearchContent — a result in the detail (ctrl+o)', () => {
-  test('carries no ⎿ of its own, like a standalone tool result', async () => {
-    const tool = {
-      name: 'Edit',
-      inputSchema: { safeParse: (input: unknown) => ({ success: true, data: input }) },
-      userFacingName: () => 'Update',
-      renderToolUseMessage: (input: { file_path: string }) => input.file_path,
-      renderToolResultMessage: () => <MessageResponse><Text>Added 2 lines</Text></MessageResponse>,
-    }
-    const use = {
-      type: 'assistant',
-      uuid: 'msg-r1',
-      timestamp: '2026-11-24T00:00:00.000Z',
-      message: { role: 'assistant', id: 'api-r1', content: [{ type: 'tool_use', id: 'r1', name: 'Edit', input: { file_path: '/repo/a.ts' } }] },
-    }
-    const out = stripAnsi(await renderToString(
-      <AppStateProvider>
-        <CollapsedReadSearchContent
-          message={{ ...EMPTY_GROUP, messages: [use] } as unknown as CollapsedReadSearchGroup}
-          inProgressToolUseIDs={new Set()}
-          shouldAnimate={false}
-          verbose={true}
-          tools={[tool] as unknown as Tools}
-          lookups={{
-            ...lookups,
-            resolvedToolUseIDs: new Set(['r1']),
-            toolResultByToolUseID: new Map([['r1', { type: 'user', toolUseResult: { ok: true } }]]),
-          } as unknown as typeof lookups}
-        />
-      </AppStateProvider>,
-      120,
-    ))
-    expect(out).toContain('Update(/repo/a.ts)')
-    expect(out).toContain('    Added 2 lines')
-    expect(out).not.toContain('⎿')
-  })
-})
-
-describe('CollapsedReadSearchContent — a call that draws nothing (ctrl+o)', () => {
-  test('gets no row in the detail either', async () => {
-    const tool = {
-      name: 'TaskUpdate',
-      inputSchema: { safeParse: (input: unknown) => ({ success: true, data: input }) },
-      userFacingName: () => 'TaskUpdate',
-      renderToolUseMessage: () => null,
-    }
-    const use = {
-      type: 'assistant',
-      uuid: 'msg-s1',
-      timestamp: '2026-11-24T00:00:00.000Z',
-      message: { role: 'assistant', id: 'api-s1', content: [{ type: 'tool_use', id: 's1', name: 'TaskUpdate', input: {} }] },
-    }
-    const out = await renderToString(
-      <AppStateProvider>
-        <CollapsedReadSearchContent
-          message={{ ...EMPTY_GROUP, messages: [use] } as unknown as CollapsedReadSearchGroup}
-          inProgressToolUseIDs={new Set()}
-          shouldAnimate={false}
-          verbose={true}
-          tools={[tool] as unknown as Tools}
-          lookups={lookups}
-        />
-      </AppStateProvider>,
-    )
-    expect(stripAnsi(out).trim()).toBe('')
-  })
-})
-
 describe('CollapsedReadSearchContent — waits', () => {
   const wait = (object: string, elapsedMs: number) => ({ object, elapsedMs })
 
   test('one wait says what it waited for and how long', async () => {
     const flat = flatten(await render({ readCount: 1, waits: [wait('for CI on PR 436', 482_000)] }))
     expect(flat).toContain('Read 1 file, waited for CI on PR 436 · 8m 2s (ctrl+o')
+  })
+
+  test('one a notice cut short did not get what it waited for', async () => {
+    const flat = flatten(await render({ waits: [{ ...wait('for CI on PR 436', 5_000), cutShort: true }] }))
+    expect(flat).toContain('Stopped waiting for CI on PR 436 · 5s (ctrl+o')
   })
 
   test('several are counted, with their time summed', async () => {
@@ -860,8 +640,6 @@ describe('CollapsedReadSearchContent — Nerd Font icons on the badge', () => {
           <CollapsedReadSearchContent
             message={{ ...EMPTY_GROUP, searchCount: 2, readCount: 3 }}
             inProgressToolUseIDs={new Set()}
-            shouldAnimate={false}
-            verbose={false}
             tools={[] as unknown as Tools}
             lookups={lookups}
           />
@@ -902,8 +680,6 @@ describe('CollapsedReadSearchContent — counts across renders', () => {
     <CollapsedReadSearchContent
       message={{ ...EMPTY_GROUP, bashCount }}
       inProgressToolUseIDs={new Set()}
-      shouldAnimate={false}
-      verbose={false}
       tools={[] as unknown as Tools}
       lookups={lookups}
       isActiveGroup={isActive}

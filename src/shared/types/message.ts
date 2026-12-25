@@ -435,8 +435,8 @@ export type WriteFileStat = {
   deletions: number
 }
 
-/** One wait inside a collapsed group: "for CI on PR 436", and how long it took once it ended. */
-export type WaitStat = { object: string; elapsedMs: number }
+/** One wait inside a collapsed group: "for CI on PR 436", how long it took, and whether a notice cut it short. */
+export type WaitStat = { object: string; elapsedMs: number; cutShort?: boolean }
 
 /**
  * A run of read/search/write operations folded into a single summary row.
@@ -448,8 +448,6 @@ export type CollapsedReadSearchGroup = {
   searchCount: number
   readCount: number
   listCount: number
-  readFilePaths: string[]
-  searchArgs: string[]
   latestDisplayHint: string | undefined
   messages: CollapsibleMessage[]
   displayMessage: CollapsibleMessage

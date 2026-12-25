@@ -169,6 +169,10 @@ import { useSessionPresence } from 'src/sessions/hooks/useSessionPresence.js';
 import { getHeldPeerMessages, subscribeHeldPeerMessages } from 'src/sessions/peers/heldMessages.js';
 /* eslint-disable @typescript-eslint/no-require-imports */
 const SUGGEST_BG_PR_NOOP = (_p: string, _n: string): boolean => false;
+// Stable, so <Messages> can skip a render while an agent's view has none.
+const NO_MESSAGES: MessageType[] = [];
+const NO_STREAMING_TOOL_USES: StreamingToolUse[] = [];
+const NO_TOOL_USE_IDS: Set<string> = new Set();
 const useScheduledTasks = require('src/agent/hooks/useScheduledTasks.js').useScheduledTasks;
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.js';
@@ -939,6 +943,8 @@ export function REPL({
 
   // Frozen state for transcript mode - stores lengths instead of cloning arrays for memory efficiency
   const [frozenTranscriptState, setFrozenTranscriptState] = useState<{
+    /** Whose conversation the lengths are of: an agent's view can close on its own. */
+    viewedAgentId: string | undefined;
     messagesLength: number;
     streamingToolUsesLength: number;
   } | null>(null);
@@ -2037,13 +2043,29 @@ export function REPL({
     return total === 1 ? `running ${hookType} hook` : `running stop hooks… ${completedCount}/${total}`;
   }, [messages, isLoading]);
 
+  // Get viewed agent task (inlined from selectors for explicit data flow).
+  // viewedAgentTask: teammate OR local_agent — drives the boolean checks
+  // below. viewedTeammateTask: teammate-only narrowed, for teammate-specific
+  // field access (inProgressToolUseIDs).
+  const viewedTask = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined;
+  const viewedTeammateTask = viewedTask && isInProcessTeammateTask(viewedTask) ? viewedTask : undefined;
+  const viewedAgentTask = viewedTeammateTask ?? (viewedTask && isLocalAgentTask(viewedTask) ? viewedTask : undefined);
+
+  // Ctrl+O spells out the conversation on screen, so in an agent's view it is
+  // the agent's: that is where its collapsed groups say "(ctrl+o to expand)".
+  const viewedAgentMessages = viewedAgentTask ? viewedAgentTask.messages ?? NO_MESSAGES : undefined;
+  const viewLoading = viewedAgentTask ? viewedAgentTask.status === 'running' && !viewedTeammateTask?.isIdle : isLoading;
+  const viewInProgressToolUseIDs = viewedTeammateTask ? viewedTeammateTask.inProgressToolUseIDs ?? NO_TOOL_USE_IDS : inProgressToolUseIDs;
+
   // Callback to capture frozen state when entering transcript mode
+  const conversationLength = (viewedAgentMessages ?? messages).length;
   const handleEnterTranscript = useCallback(() => {
     setFrozenTranscriptState({
-      messagesLength: messages.length,
+      viewedAgentId: viewingAgentTaskId,
+      messagesLength: conversationLength,
       streamingToolUsesLength: streamingToolUses.length
     });
-  }, [messages.length, streamingToolUses.length]);
+  }, [viewingAgentTaskId, conversationLength, streamingToolUses.length]);
 
   // Callback to clear frozen state when exiting transcript mode
   const handleExitTranscript = useCallback(() => {
@@ -2079,7 +2101,7 @@ export function REPL({
     editorGenRef,
     editorTimerRef,
     setEditorStatus,
-    messages,
+    messages: viewedAgentMessages ?? messages,
     tools
   });
   const globalKeybindingProps = {
@@ -2101,8 +2123,12 @@ export function REPL({
   };
 
   // Use frozen lengths to slice arrays, avoiding memory overhead of cloning
-  const transcriptMessages = frozenTranscriptState ? deferredMessages.slice(0, frozenTranscriptState.messagesLength) : deferredMessages;
-  const transcriptStreamingToolUses = frozenTranscriptState ? streamingToolUses.slice(0, frozenTranscriptState.streamingToolUsesLength) : streamingToolUses;
+  const frozen = frozenTranscriptState?.viewedAgentId === viewingAgentTaskId ? frozenTranscriptState : null;
+  const conversationMessages = viewedAgentMessages ?? deferredMessages;
+  const transcriptMessages = frozen ? conversationMessages.slice(0, frozen.messagesLength) : conversationMessages;
+  // What streams in is the leader's.
+  const viewStreamingToolUses = viewedAgentTask ? NO_STREAMING_TOOL_USES : streamingToolUses;
+  const transcriptStreamingToolUses = frozen ? viewStreamingToolUses.slice(0, frozen.streamingToolUsesLength) : viewStreamingToolUses;
 
   // Handle shift+up/down for teammate transcript navigation. (Non-teammate
   // background tasks are navigated via the unified footer cursor in PromptInput.)
@@ -2116,14 +2142,6 @@ export function REPL({
   // "Rendered fewer hooks than expected" and the whole TUI is replaced by a
   // stack trace. Keep hooks above the return; the transcript branch does not
   // read any of these values.
-
-  // Get viewed agent task (inlined from selectors for explicit data flow).
-  // viewedAgentTask: teammate OR local_agent — drives the boolean checks
-  // below. viewedTeammateTask: teammate-only narrowed, for teammate-specific
-  // field access (inProgressToolUseIDs).
-  const viewedTask = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined;
-  const viewedTeammateTask = viewedTask && isInProcessTeammateTask(viewedTask) ? viewedTask : undefined;
-  const viewedAgentTask = viewedTeammateTask ?? (viewedTask && isLocalAgentTask(viewedTask) ? viewedTask : undefined);
 
   // Bypass useDeferredValue when streaming text is showing so Messages renders
   // the final message in the same frame streaming text clears. Also bypass when
@@ -2140,7 +2158,7 @@ export function REPL({
   // (docs/tech/cache/context-relief-policy.md). Index-based consumers
   // (useUnseenDivider, the transcript freeze, MessageSelector) keep reading
   // the full array.
-  const fullDisplayedMessages = viewedAgentTask ? viewedAgentTask.messages ?? [] : usesSyncMessages ? messages : deferredMessages;
+  const fullDisplayedMessages = viewedAgentMessages ?? (usesSyncMessages ? messages : deferredMessages);
   // The whole timeline reaches <Messages>: fullscreen mounts only the viewport
   // through VirtualMessageList, and the inline path has its own anchored
   // window one layer down (computeSliceStart). Memoized so Messages'
@@ -2159,14 +2177,14 @@ export function REPL({
       transcriptMessages={transcriptMessages}
       tools={tools as unknown as unknown[]}
       renderCommands={renderCommands}
-      inProgressToolUseIDs={inProgressToolUseIDs}
+      inProgressToolUseIDs={viewInProgressToolUseIDs}
       conversationId={conversationId}
       screen={screen}
       agentDefinitions={agentDefinitions}
       transcriptStreamingToolUses={transcriptStreamingToolUses}
       showAllInTranscript={showAllInTranscript}
-      isLoading={isLoading}
-      streamingThinking={streamingThinking}
+      isLoading={viewLoading}
+      streamingThinking={viewedAgentTask ? null : streamingThinking}
       onSearchMatchesChange={onSearchMatchesChange as (m: unknown) => void}
       scanElement={scanElement}
       setPositions={setPositions as (p: unknown) => void}
@@ -2274,7 +2292,7 @@ export function REPL({
                   clearConversation already bumps the id for exactly this. */}
         <StartupBanner key={conversationId} latchKey={conversationId} />
         <TeammateViewHeader />
-        <Messages messages={displayedMessages} tools={tools} commands={renderCommands} verbose={verbose} toolJSX={toolJSX} toolUseConfirmQueue={toolUseConfirmQueue} inProgressToolUseIDs={viewedTeammateTask ? viewedTeammateTask.inProgressToolUseIDs ?? new Set() : inProgressToolUseIDs} isMessageSelectorVisible={isMessageSelectorVisible} conversationId={conversationId} screen={screen} streamingToolUses={streamingToolUses} showAllInTranscript={showAllInTranscript} agentDefinitions={agentDefinitions} isLoading={isLoading} hasStreamingText={isLoading && !viewedAgentTask && hasVisibleStreamingText} isBriefOnly={viewedAgentTask ? false : isBriefOnly} unseenDivider={viewedAgentTask ? undefined : unseenDivider} scrollRef={isFullscreenEnvEnabled() ? scrollRef : undefined} trackStickyPrompt={isFullscreenEnvEnabled() ? true : undefined} cursor={cursor} setCursor={setCursor} cursorNavRef={cursorNavRef} />
+        <Messages messages={displayedMessages} tools={tools} commands={renderCommands} verbose={verbose} toolJSX={toolJSX} toolUseConfirmQueue={toolUseConfirmQueue} inProgressToolUseIDs={viewInProgressToolUseIDs} isMessageSelectorVisible={isMessageSelectorVisible} conversationId={conversationId} screen={screen} streamingToolUses={viewStreamingToolUses} showAllInTranscript={showAllInTranscript} agentDefinitions={agentDefinitions} isLoading={viewLoading} hasStreamingText={isLoading && !viewedAgentTask && hasVisibleStreamingText} isBriefOnly={viewedAgentTask ? false : isBriefOnly} unseenDivider={viewedAgentTask ? undefined : unseenDivider} scrollRef={isFullscreenEnvEnabled() ? scrollRef : undefined} trackStickyPrompt={isFullscreenEnvEnabled() ? true : undefined} cursor={cursor} setCursor={setCursor} cursorNavRef={cursorNavRef} />
         <AwsAuthStatusBox />
         {/* Hide the processing placeholder while a modal is showing —
                   it would sit at the last visible transcript row right above

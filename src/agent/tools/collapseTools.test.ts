@@ -30,11 +30,11 @@ describe('collapsedTools', () => {
     expect(folded({ uncollapsedTools: ['NotebookEdit'] })).toEqual(ALL)
   })
 
-  test('the answer follows the config when only one of its keys changes', () => {
-    expect(folded({ uncollapsedTools: ['Git'] })).not.toContain('Git')
-    expect(folded({ uncollapsedTools: ['Bash'] })).toContain('Git')
-    expect(folded({ collapseFileWritesEnabled: false })).toEqual(NOT_EDITS)
-    expect(folded({})).toEqual(ALL)
+  test('a list that is no list, a hand edit, counts as absent', () => {
+    for (const value of [true, 'Bash', { Bash: false }, null]) {
+      expect(folded({ uncollapsedTools: value as never })).toEqual(ALL)
+      expect(folded({ collapseEditTools: value as never })).toEqual(ALL)
+    }
   })
 })
 

@@ -7,6 +7,7 @@ import type { Tools } from 'src/tools/Tool.js';
 import type { BetaContentBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
 import type { NormalizedAssistantMessage, ProgressMessage, RenderableMessage } from 'src/shared/types/message.js';
 import { getDisplayMessageFromCollapsed, getToolUseIdsFromCollapsedGroup, hasAnyToolInProgress } from 'src/agent/tools/collapseReadSearch.js';
+import { hasUnfinishedCall, isMidTurnPrompt } from 'src/agent/tools/collapseReadSearch/messageGuards.js';
 import { type buildMessageLookups, EMPTY_STRING_SET, getProgressMessagesFromLookup, getSiblingToolUseIDsFromLookup, getToolUseID } from 'src/agent/messages/messages.js';
 import { hasThinkingContent, Message } from 'src/agent/ui/Message.js';
 import { MessageModel } from 'src/agent/ui/MessageModel.js';
@@ -41,8 +42,8 @@ export type Props = {
 
 /**
  * Scans forward from `index+1` to check if any "real" content follows. Used to
- * decide whether a collapsed read/search group should stay in its active
- * (grey dot, present-tense "Reading…") state while the query is still loading.
+ * decide whether a collapsed group stays open (its "…" and ⎿ line) between
+ * calls, while the query is still loading.
  *
  * `messages` has already been through the collapse, so a tool use standing alone
  * after the group is one that keeps its own row — a failed call included.
@@ -68,7 +69,7 @@ export function hasContentAfterIndex(messages: RenderableMessage[], index: numbe
       }
       return true;
     }
-    if (msg?.type === 'system' || msg?.type === 'attachment') {
+    if (msg?.type === 'system' || msg?.type === 'attachment' && !isMidTurnPrompt(msg)) {
       continue;
     }
     // Tool results arrive while the collapsed group is still being built
@@ -105,10 +106,10 @@ function MessageRowImpl(t0: Props) {
   const isGrouped = msg.type === "grouped_tool_use";
   const isCollapsed = msg.type === "collapsed_read_search";
   let t1;
-  if ($[0] !== hasContentAfter || $[1] !== inProgressToolUseIDs || $[2] !== isCollapsed || $[3] !== isLoading || $[4] !== msg) {
-    t1 = isCollapsed && (hasAnyToolInProgress(msg, inProgressToolUseIDs) || isLoading && !hasContentAfter);
+  if ($[0] !== hasContentAfter || $[1] !== lookups || $[2] !== isCollapsed || $[3] !== isLoading || $[4] !== msg) {
+    t1 = isCollapsed && (hasUnfinishedCall(msg, lookups.resolvedToolUseIDs) || isLoading && !hasContentAfter);
     $[0] = hasContentAfter;
-    $[1] = inProgressToolUseIDs;
+    $[1] = lookups;
     $[2] = isCollapsed;
     $[3] = isLoading;
     $[4] = msg;
