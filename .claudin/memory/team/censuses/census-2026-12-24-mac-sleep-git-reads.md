@@ -44,9 +44,10 @@ sessions, 9,122 paired tool uses, ≈$833 at list prices, two codebases. Baselin
 6. Two of the five census scripts read an empty config dir since #429, and the re-read census counted each
    range of a batch Read as lines 1 to N.
 
-**Open:** an effort change to or from `max` went with three full rewrites (two named by the detector, on
-Opus 5.5; the 606k one had the same signature, on Opus 5.6). `scripts/bench/tokens/per-turn-effort-probe.ts`
-can see it since this branch; it has not been run yet.
+**Not the effort:** two full rewrites came with an effort change to or from `max`, and the detector named
+it. `scripts/bench/tokens/per-turn-effort-probe.ts`, run 2026-12-24 on Sonnet 5.5 and Opus 5.5, read the
+whole previous prefix after every change, `max` included. What those two share with the 606k one is the
+server's `cache_miss_reason: unavailable`: [[resume-unavailable-miss-2026-12-08]].
 
 **Measured, not built:** replayed over these sessions, an earlier clip loses money at every trigger from
 350k to 650k on Opus. Only compaction saves, which [[large-window-compaction]] rejected for its lookups.

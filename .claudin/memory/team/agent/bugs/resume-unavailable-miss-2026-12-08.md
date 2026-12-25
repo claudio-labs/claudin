@@ -2,7 +2,7 @@
 name: resume-unavailable-miss-2026-12-08
 description: "Open: a resume re-wrote 141k with no wire message changed; server said \"unavailable\" (d2485ab6)"
 type: project
-verified: 2026-12-19
+verified: 2026-12-24
 paths:
   - "src/sessions/resume/chain.ts"
   - "src/providers/shims/claude/streaming.ts"
@@ -26,6 +26,12 @@ session id, most-recent) gives the same 34 wire messages the live process sent, 
 with a full read); message 0, system and tools (same date; 14,037 is what a fresh session read that
 day); `stripSignatureBlocks` (no production caller); clip state (none recorded, retain profile);
 saved tool results (no `<persisted-output>`); TTL (176 s gap, 1h writes).
+
+**Seen again:** three more by 2026-12-24, none on a resume: 3bfa7027 (12-17, 276k, after 9 min),
+151ae8c8 (12-21, 315k, after 19 min) and 76f72dd4 (12-24, 606k, after 28 min), on Opus 5.5 and 5.6. Each
+kept system + tools and wrote every message again, all inside the 1 h TTL. `unavailable` is on no other
+rewrite in the 10,447 requests of that Mac, so the resume is not the cause. Two of them came with an effort
+change, which a probe cleared ([[census-2026-12-24-mac-sleep-git-reads]]).
 
 **Why not fixed:** cause unknown. Candidate, unproven: the AFK beta header latch
 (`streaming.ts`, process-local, not rebuilt on resume) — against it, bbd0ce09 resumed after

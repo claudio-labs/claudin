@@ -31,10 +31,10 @@ without asking the user.
   message, read the whole previous prefix on Sonnet 5.5 and Opus 5.5, exactly like both per-turn
   layouts. The docs say "a top-level change restarts the cache", and that did not hold, so the
   beta buys nothing. The user chose to send neither.
-  **Reopened 2026-12-24:** that run could not have seen it. Its long text sat in the system prompt,
-  whose cache outlives the change, and no sequence went to `max`. In real sessions a change to or
-  from `max` went with a rewrite of every message ([[census-2026-12-24-mac-sleep-git-reads]]). The
-  probe is fixed; run it before relying on either answer.
+  **Run again 2026-12-24, same answer:** the first run could not have seen a rewrite of the messages,
+  because its long text sat in the system prompt, and no sequence went to `max`. With the text in the
+  first message and a sequence to `max` and back, Sonnet 5.5 and Opus 5.5 still read the whole previous
+  prefix in all three layouts. No 5.6 model was run.
 - **Agent "When to use"** (CC's cost paragraph). delegation-steer-ab on Sonnet 5.5 high, N=3
   with a placebo arm (`/tmp/delegation-steer-ab/20261109-232035`): correct answers 5 against 6
   (the gate failed) and cost −0%. The placebo moved delegation +25 pp and cost −13%, so the noise
