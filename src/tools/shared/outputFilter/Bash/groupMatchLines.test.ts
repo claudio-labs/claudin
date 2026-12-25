@@ -190,11 +190,12 @@ describe("grouping and the cut", () => {
     }
   });
 
-  test("a listing in front of a search keeps its names", () => {
+  test("a listing in front of a search keeps its names, and so does the search", () => {
     const listing = Array.from({ length: 190 }, (_, i) => `src/tools/listed${i}.ts`);
     const lines = Array.from({ length: 100 }, (_, i) => `src/dir${i}/file.ts:1:match`);
     const out = run([...listing, ...lines].join("\n"), "find src/tools -name '*.ts'; grep -rn match src | sort");
     expect(listing.filter((file) => !out.includes(file))).toEqual([]);
+    expect(out).toContain("…40 lines omitted… from src/dir0/file.ts, src/dir1/file.ts, ");
   });
 
   test("a linter's cut names its files too, and leaves its lines as printed", () => {
