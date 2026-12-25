@@ -203,6 +203,8 @@ describe('compactGrepOutput', () => {
     expect(compactGrepOutput(around('a note between them'))).not.toBeNull()
     expect(compactGrepOutput(around('--- note ---'))).toBeNull()
     expect(compactGrepOutput(around('3:12 PM'))).toBeNull()
+    // `cat -n` of another file, right behind the matches: Bash prints both.
+    expect(compactGrepOutput(around('    10\tconst z = 3'))).toBeNull()
   })
 
   test('null with nothing to group: no filenames, a count, a file list', () => {

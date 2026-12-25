@@ -200,10 +200,10 @@ describe("structural (Phase 1)", () => {
 
     test("match-line grouping is applied without it and skipped with it", () => {
       const matches = "src/a.ts:1:x\nsrc/a.ts:2:y\nsrc/b.ts:3:z\n";
-      expect(applyBashFilterToStdout(matches, false, plan(false))).toContain(
-        "src/a.ts\n1:x",
+      expect(applyBashFilterToStdout(matches, false, { ...plan(false), effectiveCommand: "grep -rn x src | sort" })).toContain(
+        "--- src/a.ts ---\n1:x",
       );
-      expect(applyBashFilterToStdout(matches, false, plan(true))).toBe(matches);
+      expect(applyBashFilterToStdout(matches, false, { ...plan(true), effectiveCommand: "grep -rn x src | sort" })).toBe(matches);
     });
 
     test("planBashFilter records it, and defaults to off", () => {

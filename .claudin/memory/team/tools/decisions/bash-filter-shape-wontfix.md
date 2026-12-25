@@ -43,6 +43,9 @@ which transcripts cannot show at all — error output is never marker-wrapped), 
 **Rejected:** Attacking it properly needs segment-boundary sentinels in
 the executed command — rejected on risk for that 4.5%.
 
+Rules that read the text instead of the command do get past this ceiling:
+[[bash-output-noise]].
+
 **Evidence:** **Measured 2026-08-29**, fresh 60-day corpus (`extract-bash-corpus.ts --days 60`,
 18,310 calls / 20.4M chars), replayed with `measure-bash-filter-replay.test.ts`:
 

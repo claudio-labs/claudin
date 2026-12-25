@@ -678,6 +678,15 @@ function minimumCut(head: number, tail: number): number {
   return Math.ceil((head + tail) / 10);
 }
 
+/** What stands for the lines a cut took: how many, and the files they told of. */
+function omitMarker(cut: readonly string[], keep: KeepLines | null): string {
+  const marker = HEAD_TAIL_OMIT_MARKER.replace("N", String(cut.length));
+  const files = new Set(cut.map((line) => keep?.fileOf?.(line) ?? null));
+  files.delete(null);
+  if (keep === null || files.size === 0) return marker;
+  return `${marker} from ${files.size <= keep.max ? [...files].join(", ") : `${files.size} files`}`;
+}
+
 /**
  * The middle of a head/tail cut with the lines `keep` spares, and the error
  * windows `errors` marks, left in place. Each run of cut lines becomes one
@@ -701,7 +710,7 @@ function spareMiddle(
   const flush = (): void => {
     if (run.length === 1) out.push(run[0]!);
     else if (run.length > 1) {
-      out.push(HEAD_TAIL_OMIT_MARKER.replace("N", String(run.length)));
+      out.push(omitMarker(run, keep));
       cut += run.length;
     }
     run = [];
@@ -733,14 +742,14 @@ function countLines(text: string): number {
 // anything bigger is almost always a corrupted binary or a runaway loop.
 const PIPELINE_INPUT_MAX_BYTES = 8 * 1024 * 1024;
 
-/** Runs the full filter pipeline (stripAnsi → matchOutput → replace → collapse → dedup → strip/keep → truncate → head/tail → onEmpty) and returns the result with applied-stage names and reduction percentage.
+/** Runs the full filter pipeline (stripAnsi → matchOutput → replace → collapse → dedup → strip/keep → truncate → head/tail → regroup → onEmpty) and returns the result with applied-stage names and reduction percentage.
  *
  * `allowShortCircuit: false` skips the matchOutput stage — used for compound commands,
  * where the output interleaves several commands and a single-command sentinel
  * ("✓ already up to date") would swallow the other segments' output.
  *
  * `capLines` is the line cap of a reducer the plan stripped (`BASE | tail -N` → `BASE`).
- * It runs LAST, on what the filter selected: stripping the pipe is only defensible
+ * It is the last cut, on what the filter selected: stripping the pipe is only defensible
  * because the filter trims better than a blind line count, and when the filter turns
  * out to trim nothing — a `make` failure has no `Entering directory` noise to strip —
  * the model would otherwise receive the whole output in place of the N lines it asked
@@ -938,7 +947,7 @@ export function applyPipeline(
         if (spared === null) {
           lines = [
             ...headPart,
-            HEAD_TAIL_OMIT_MARKER.replace("N", String(omitted)),
+            omitMarker(lines.slice(head, lines.length - tail), filter.keepLines ?? null),
             ...tailPart,
           ];
           applied.push("maxLines");
@@ -989,6 +998,15 @@ export function applyPipeline(
     applied.push("onEmpty");
   }
 
+  // 13. regroup — it drops no line, so it comes after everything that does, and
+  // after the count: its headers are not lines the command printed.
+  const bodyLines = countLines(text);
+  const regrouped = filter.regroup?.(text) ?? null;
+  if (regrouped !== null) {
+    text = regrouped;
+    applied.push("regroup");
+  }
+
   // Clamped at 0: a matchOutput/onEmpty message can be longer than a tiny
   // original, and a negative percentage in the marker would only confuse.
   const reductionPct =
@@ -1007,6 +1025,6 @@ export function applyPipeline(
     shortCircuited,
     reductionPct,
     originalLines: countLines(raw),
-    bodyLines: countLines(text),
+    bodyLines,
   };
 }

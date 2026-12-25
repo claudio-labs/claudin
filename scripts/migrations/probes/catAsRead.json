@@ -21,33 +21,33 @@
   "probes": [
     {
       "name": "filter: a pure read goes through the floor again instead of passing through",
-      "find": "      if (isUncutFileRead(rawStdout, plan)) return wrapFileRead(rawStdout);\n",
-      "replace": "\n"
+      "find": "  return modelDirectedRead(plan.effectiveCommand);\n",
+      "replace": "  return null;\n"
     },
     {
       "name": "filter: a pure read passes through bare, without its tag",
-      "find": "      if (isUncutFileRead(rawStdout, plan)) return wrapFileRead(rawStdout);\n",
-      "replace": "      if (isUncutFileRead(rawStdout, plan)) return rawStdout;\n"
+      "find": "      if (read === \"files\") return wrapFileRead(rawStdout);\n",
+      "replace": "      if (read === \"files\") return rawStdout;\n"
     },
     {
       "name": "filter: the read lane takes pure reads only",
-      "find": "    isModelDirectedRead(plan.effectiveCommand) &&\n",
-      "replace": "    parsePureFileRead(plan.effectiveCommand) !== null &&\n"
+      "find": "  return modelDirectedRead(plan.effectiveCommand);\n",
+      "replace": "  return parsePureFileRead(plan.effectiveCommand) === null ? null : \"files\";\n"
     },
     {
       "name": "filter: a caller that budgets its result gets a lane read",
-      "find": "    plan.callerBudgets !== true &&\n    isModelDirectedRead(plan.effectiveCommand) &&\n",
-      "replace": "    isModelDirectedRead(plan.effectiveCommand) &&\n"
+      "find": "  if (plan.rewrite !== null || plan.callerBudgets === true) return null;\n",
+      "replace": "  if (plan.rewrite !== null) return null;\n"
     },
     {
       "name": "filter: the pass-through ignores its flag",
-      "find": "    READ_LANE &&\n    rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS &&\n",
-      "replace": "    rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS &&\n"
+      "find": "  if (!READ_LANE || rawStdout.length > FILE_READ_PASSTHROUGH_MAX_CHARS) return null;\n",
+      "replace": "  if (rawStdout.length > FILE_READ_PASSTHROUGH_MAX_CHARS) return null;\n"
     },
     {
       "name": "filter: a pure read over 28k passes through whole",
-      "find": "    READ_LANE &&\n    rawStdout.length <= FILE_READ_PASSTHROUGH_MAX_CHARS &&\n",
-      "replace": "    READ_LANE &&\n"
+      "find": "  if (!READ_LANE || rawStdout.length > FILE_READ_PASSTHROUGH_MAX_CHARS) return null;\n",
+      "replace": "  if (!READ_LANE) return null;\n"
     },
     {
       "name": "filter: the lane reads off at module load",
@@ -909,8 +909,8 @@
     },
     {
       "name": "filter: a matched spec is overruled by a mixed read",
-      "find": "    (plan.filter === null || parsePureFileRead(plan.effectiveCommand) !== null)\n",
-      "replace": "    true\n"
+      "find": "  if (plan.filter !== null && parsePureFileRead(plan.effectiveCommand) === null) return null;\n",
+      "replace": "\n"
     },
     {
       "name": "filter: =0 no longer turns the lane off",

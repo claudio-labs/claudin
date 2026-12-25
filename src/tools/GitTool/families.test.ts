@@ -465,6 +465,39 @@ describe('gh, against a fake on PATH', () => {
     expect(ran.codes[0]).not.toBe(0)
     expect(ran.text).toContain('rate-limited')
   })
+
+  // Whether the exit was an answer or an error is read off the raw text, so
+  // dropping the hint afterwards must not move either verdict.
+  test('the gh hint comes down to its command on a read, and stays whole on a failure', async () => {
+    const root = repoWithCommits()
+    const listen = 'gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.state.changed.v1'
+    const hint = [
+      'hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:',
+      `    ${listen}`,
+      '  - Events carry no details; read the pull request to see what changed.',
+      '  - See `gh event listen --help` for other event types.',
+      '',
+    ].join('\n')
+    const failedRow = 'build\tfail\t1m2s\thttps://github.com/o/r/actions/runs/42/job/1\n'
+
+    fakeGh.setRules([{ match: 'pr view', stdout: 'state:\tOPEN\n', stderr: hint }])
+    const read = await runIn(root, ['gh pr view 7'])
+    expect(read.text).toContain(`instead of polling: ${listen} (details in its --help)`)
+    expect(read.text).toContain('state:\tOPEN')
+    expect(read.text).not.toContain('Events carry no details')
+
+    fakeGh.setRules([{ match: 'pr checks', stdout: failedRow, stderr: hint, exitCode: 1 }])
+    const checks = await runIn(root, ['gh pr checks 7'])
+    expect(batchFailed(checks.result)).toBe(false)
+    expect(checks.text).toContain('1 check failed: build.')
+    expect(checks.text).toContain('build\tfail')
+
+    fakeGh.setRules([{ ...GH_RATE_LIMITED, match: 'pr view', stderr: `${hint}${GH_RATE_LIMITED.stderr}` }])
+    const failed = await runIn(root, ['gh pr view 7'])
+    expect(batchFailed(failed.result)).toBe(true)
+    expect(failed.text).toContain('rate-limited')
+    expect(failed.text).toContain(hint.trimEnd())
+  })
 })
 
 describe('batches', () => {

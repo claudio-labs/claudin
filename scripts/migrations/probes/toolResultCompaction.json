@@ -57,8 +57,8 @@
     {
       "name": "grep regroup: a file with no match line of its own gets a header",
       "source": "src/agent/tools/toolResultCompaction/grep.ts",
-      "find": "    if (split?.isMatch && split.file !== GREP_NO_PATH) matched.add(split.file)\n",
-      "replace": "    if (split && split.file !== GREP_NO_PATH) matched.add(split.file)\n"
+      "find": "    if (split?.isMatch) matched.add(split.file)\n",
+      "replace": "    if (split) matched.add(split.file)\n"
     },
     {
       "name": "grep regroup: a run its header does not pay for is grouped",

@@ -163,9 +163,9 @@ export function wrapStdoutWithMarkers(
   return body.length <= baseline.length ? body : wrapped;
 }
 
-/** The wrapper for a pure file read the pass-through left whole
- * (`CLAUDIN_BASH_READ_LANE`, fileReadShape.ts), around its bytes
- * exactly as the command printed them.
+/** The wrapper for a read that came back whole (`CLAUDIN_BASH_READ_LANE`,
+ * readLane.ts): a file's bytes exactly as the command printed them, or every
+ * match of a search, maybe grouped by file.
  *
  * It has two readers. The tool-result summarizer stands aside for output that
  * opens with it (`isAlreadyCompacted`), and cuts any other Bash result of 8k

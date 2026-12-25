@@ -62,12 +62,13 @@
  *   filter whose author knows the format may still turn it on.
  * - `stripAnsi` is safe: escape sequences are display instructions, and the
  *   model is not a terminal.
- * - `groupMatchLines` is lossless — every match line survives in its original
+ * - `groupMatchLines` is lossless — every line survives in its original
  *   order, only the repeated `path:` prefix is hoisted — and is fenced anyway:
  *   a reshape that fired on output it misread would be worse than one that
  *   never fires. It reads the BODY rather than the command because the
  *   `grep-rg` spec reaches only 0.14% of grep traffic; see its own doc
- *   comment. Worth 0.7% marginally over the cap.
+ *   comment. It runs last, on what the cap left, whose marker names the files
+ *   of the lines it took.
  *
  * ## The cap is a different kind of thing
  *
@@ -103,7 +104,7 @@ import { isEnvDefinedFalsy, isEnvTruthy } from "src/shared/envUtils.js";
 import { getGlobalConfig } from "src/platform/config/config.js";
 import type { FilterSpec, KeepLines } from "src/tools/shared/outputFilter/Bash/types.js";
 import { LS_LA_LINE } from "src/tools/shared/outputFilter/Bash/filters/ls.js";
-import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
+import { groupMatchLines, matchedFile } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 
 /** Matches nothing: the floor is applied directly, never resolved by name. */
 const NEVER_RE = /(?!)/;
@@ -189,7 +190,7 @@ export function isPathLine(line: string): boolean {
   return token.length > 0 && PATH_CHARS_RE.test(token) && PATH_SHAPE_RE.test(token);
 }
 
-const KEEP_PATH_LINES: KeepLines = { test: isPathLine, max: MAX_KEPT_PATH_LINES };
+export const KEEP_PATH_LINES: KeepLines = { test: isPathLine, max: MAX_KEPT_PATH_LINES, fileOf: matchedFile };
 
 /**
  * One cut for Bash output in place of two, on by default since 2026-10-09;
@@ -358,8 +359,8 @@ export const ERROR_FLOOR: FilterSpec = {
  * of the OUTPUT and the call site rather than of the spec, so the caller decides
  * them and they apply to unmatched output alone:
  *
- * - `groupMatches` — hoist the repeated `path:` prefix (lossless, declines on
- *   anything it cannot account for).
+ * - `groupMatches` — hoist the repeated `path:` prefix (lossless, and leaves
+ *   what it cannot account for as printed).
  * - `cap` — the destructive head/tail cut is allowed here at all.
  */
 export function withGenericFloor(
@@ -378,7 +379,7 @@ export function withGenericFloor(
   if (!groupMatches && !cap) return GENERIC_FLOOR;
   return {
     ...GENERIC_FLOOR,
-    ...(groupMatches ? { renderBody: groupMatchLines } : {}),
+    ...(groupMatches ? { regroup: groupMatchLines } : {}),
     ...(cap ? floorCut() : {}),
   };
 }

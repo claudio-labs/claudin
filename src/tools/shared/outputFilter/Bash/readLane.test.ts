@@ -3,7 +3,7 @@ import {
   MIXED_READS_2026_10_09,
   PURE_READS_2026_10_09,
 } from "src/tools/shared/outputFilter/Bash/__fixtures__/reads20261009.js";
-import { isModelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
+import { isModelDirectedRead, modelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
 
 describe("isModelDirectedRead — what the model asked to read", () => {
   test.each(PURE_READS_2026_10_09)("a pure read of 10-09: %s", (command) => {
@@ -209,5 +209,42 @@ describe("isModelDirectedRead — what the model asked to read", () => {
     ["a heredoc edit then a read", "python3 - <<'E'\nprint(1)\nE\ncat src/a.ts"],
   ])("not a read: %s", (_, command) => {
     expect(isModelDirectedRead(command)).toBe(false);
+  });
+});
+
+describe("modelDirectedRead — a file's own text, or only matches", () => {
+  test.each([
+    ["searches over named files", "grep -n export src/a.ts src/b.ts; grep -n import src/c.ts"],
+    ["a recursive search into a bound", "cd sub && grep -rn TODO src | head -20"],
+    ["rg into a bound and a line filter", "rg -n TODO src | head -20 | cut -c1-160"],
+    ["a search beside a header, a listing and a count", 'echo "== a"; ls src; wc -l src/a.ts; grep -n x src/a.ts src/b.ts'],
+    ["a search in a loop over its variable", "for f in a.ts b.ts; do grep -n export $f; done"],
+    ["a search whose matches another one thins out", "grep -rn TODO src | grep -v test | head -40"],
+    ["the number asked for in full", "grep --line-number TODO src/a.ts src/b.ts"],
+  ])("matches: %s", (_, command) => {
+    expect(modelDirectedRead(command)).toBe("matches");
+  });
+
+  test.each([
+    ["a print", "cat src/a.ts"],
+    ["a print after a search", "grep -n x src/a.ts src/b.ts; sed -n 1,20p src/a.ts"],
+    ["a print before a search", "cat src/a.ts; grep -n x src/a.ts src/b.ts"],
+    ["a print in a loop with a search", "for f in a.ts b.ts; do cat $f; grep -n x $f; done"],
+    ["a file searched through a pipe", "cat src/a.ts | grep -n x | head -20"],
+    ["a file printed behind a search", "grep -n x src/a.ts | cat src/b.ts | head -20"],
+    ["a slice printed behind a search", "grep -n x src/a.ts | sed -n 1,9p src/b.ts | head -20"],
+    ["a diff of named files", "git diff -- src/a.ts"],
+    // `path:12:` in what these print is the file's own text: grep adds it only under -n.
+    ["a file less its blank lines", "grep -v '^$' notes.md | head -50"],
+    ["two files with no names", "grep -h . a.md b.md | head -50"],
+    ["a file through an empty pattern", 'cd docs && grep "" notes.md'],
+    ["rg passing a file through", "rg --passthru x notes.md | head -50"],
+  ])("files: %s", (_, command) => {
+    expect(modelDirectedRead(command)).toBe("files");
+  });
+
+  test("neither, when the command is no read", () => {
+    expect(modelDirectedRead("bun test")).toBeNull();
+    expect(modelDirectedRead("ls src")).toBeNull();
   });
 });

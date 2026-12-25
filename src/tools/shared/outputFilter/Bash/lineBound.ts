@@ -99,6 +99,8 @@ const GREP_FILTER_FLAGS_RE = /^-[iEFwxvnch]+$/;
 const NEWLINE_ESCAPE_RE = /\\n/g;
 
 const SEARCHERS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep", "rg"]);
+/** `-n`, alone or run together with other short flags, or spelled out. */
+const LINE_NUMBER_FLAG_RE = /^(?:-\w*n|--line-number$)/;
 const FILE_PRINTERS: ReadonlySet<string> = new Set(["cat", "nl"]);
 const RANGE_PRINTERS: ReadonlySet<string> = new Set(["sed", "head", "tail", "awk"]);
 /** `|| true` and friends: a status, no output. */
@@ -267,6 +269,19 @@ function glueLines(words: readonly ReadWord[], scope: Scope): number | null {
   }
 }
 
+function isSearch(words: readonly ReadWord[]): boolean {
+  return SEARCHERS.has(words[0]?.text ?? "");
+}
+
+/**
+ * A search that numbers its lines, so that what it prints is matches. Without
+ * `-n` it prints the lines of its files as they are: a `path:12:` in them is the
+ * file's own text.
+ */
+export function isNumberedSearch(words: readonly ReadWord[]): boolean {
+  return isSearch(words) && words.some((word) => LINE_NUMBER_FLAG_RE.test(word.text));
+}
+
 /** Whether a stage may feed a bound: it prints files, searches, or is a range print itself. */
 function isBoundedFeed(words: readonly ReadWord[]): boolean {
   const [head] = words;
@@ -300,12 +315,24 @@ function isStdinByteCap(args: readonly ReadWord[]): boolean {
 }
 
 /**
- * The lines one pipeline prints and whether it is a read, or null when it has
+ * What a command shows: a file's own text somewhere in it, matches alone, or
+ * neither (glue).
+ */
+export type Shown = "files" | "matches" | "glue";
+
+/**
+ * The lines one pipeline prints and what they are, or null when it has
  * no bound. The bound is the last range print in it: at the head, over files;
  * past the head, over stdin, fed only by what `isBoundedFeed` accepts. Every
  * stage after it must be a line filter.
+ *
+ * `matches` when nothing but searches feeds the bound: `grep -n X src | head
+ * -40` prints matches, and `grep X a | cat b | head -40` prints b.
  */
-export function pipelineBound(stages: readonly (readonly ReadWord[])[], scope: Scope): { lines: number; read: boolean } | null {
+export function pipelineBound(
+  stages: readonly (readonly ReadWord[])[],
+  scope: Scope,
+): { lines: number; shows: Shown } | null {
   let at = -1;
   let bound: StageBound | null = null;
   for (let i = stages.length - 1; i >= 0 && !bound; i--) {
@@ -314,13 +341,14 @@ export function pipelineBound(stages: readonly (readonly ReadWord[])[], scope: S
   }
   if (!bound) {
     const glue = stages.length === 1 ? glueLines(stages[0]!, scope) : null;
-    return glue === null ? null : { lines: glue, read: false };
+    return glue === null ? null : { lines: glue, shows: "glue" };
   }
   // At the head a range print with no file reads stdin, which a command has none of.
   if (at === 0 ? bound.files.length === 0 : bound.files.length > 0) return null;
   if (!stages.slice(0, at).every(isBoundedFeed)) return null;
   if (!stages.slice(at + 1).every(isLineFilter)) return null;
-  return { lines: bound.lines, read: true };
+  const onlyMatches = isNumberedSearch(stages[0]!) && stages.slice(1, at).every(isSearch);
+  return { lines: bound.lines, shows: onlyMatches ? "matches" : "files" };
 }
 
 /** An open `for` loop: how many passes it makes, and what its body has added up so far. */
@@ -354,7 +382,7 @@ export function commandLineBound(command: string): number | null {
     if (!bound) return false;
     const into = loops.at(-1) ?? top;
     into.lines += bound.lines;
-    into.read ||= bound.read;
+    into.read ||= bound.shows !== "glue";
     return true;
   };
   for (const segment of walked.segments) {

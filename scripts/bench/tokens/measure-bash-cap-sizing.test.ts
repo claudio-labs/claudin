@@ -48,6 +48,7 @@ import {
   GENERIC_FLOOR,
   isCappableBody,
   isPathLine,
+  KEEP_PATH_LINES,
   looksLikeDiagnostics,
   MAX_KEPT_PATH_LINES,
 } from 'src/tools/shared/outputFilter/Bash/floor.js'
@@ -121,7 +122,7 @@ const CAP_KEEP_PATHS = {
   label: `maxLines ${FLOOR_CAP_LINES} + keep path lines`,
   spec: spec('keep', {
     maxLines: FLOOR_CAP_LINES,
-    keepLines: { test: isPathLine, max: MAX_KEPT_PATH_LINES },
+    keepLines: KEEP_PATH_LINES,
   }),
 }
 
@@ -302,7 +303,7 @@ function unwrapRead(text: string): string {
  * left the floor on 2026-12-01 (`floor.ts`).
  */
 function losslessFloor(eligible: boolean): FilterSpec {
-  return eligible ? { ...GENERIC_FLOOR, renderBody: groupMatchLines } : GENERIC_FLOOR
+  return eligible ? { ...GENERIC_FLOOR, regroup: groupMatchLines } : GENERIC_FLOOR
 }
 
 /**
@@ -349,7 +350,7 @@ function today(command: string, text: string): Outcome {
   const floor = losslessFloor(eligible)
   const before = applyPipeline(floor, text, { allowShortCircuit: false }).body.length
   const result = applyPipeline(
-    cap ? { ...floor, maxLines: FLOOR_CAP_LINES, keepLines: { test: isPathLine, max: MAX_KEPT_PATH_LINES } } : floor,
+    cap ? { ...floor, maxLines: FLOOR_CAP_LINES, keepLines: KEEP_PATH_LINES } : floor,
     text,
     { allowShortCircuit: false },
   )

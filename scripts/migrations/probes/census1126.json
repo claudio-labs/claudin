@@ -106,7 +106,7 @@
     {
       "name": "read lane: a scoped diff is not a print",
       "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
-      "find": "      return isScopedGitDiff(words) ? \"print\" : null;\n",
+      "find": "      return isScopedGitDiff(words) ? \"files\" : null;\n",
       "replace": "      return null;\n"
     },
     {

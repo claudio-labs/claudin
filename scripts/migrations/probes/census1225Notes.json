@@ -1,0 +1,81 @@
+{
+  "test": [
+    "src/tools/WaitForTool/WaitForTool.test.ts",
+    "src/tools/BashTool/redirectLanes.test.ts"
+  ],
+  "source": "src/tools/WaitForTool/redirect.ts",
+  "probes": [
+    {
+      "name": "waitfor: a sleep in a block is a poll again",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "    if (after.length === 0 || closesOuterBlock(after)) continue\n",
+      "replace": "    if (after.length === 0) continue\n"
+    },
+    {
+      "name": "waitfor: the walk stops at a sleep in a block",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "    if (after.length === 0 || closesOuterBlock(after)) continue\n",
+      "replace": "    if (after.length === 0 || closesOuterBlock(after)) return null\n"
+    },
+    {
+      "name": "waitfor: a block opened after the sleep closes the one around it",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "      if (BLOCK_OPENERS.has(word)) open++\n",
+      "replace": "      if (false as boolean) open++\n"
+    },
+    {
+      "name": "waitfor: a block behind do or then is not counted",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "      } else if (!BLOCK_LINKS.has(word)) break\n",
+      "replace": "      } else break\n"
+    },
+    {
+      "name": "waitfor: what a comment hides closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "    if (part.startsWith('#') && part.includes('\\n')) return true\n",
+      "replace": "\n"
+    },
+    {
+      "name": "waitfor: a newline left on done hides it",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "part.replace(LEFTOVER_NEW_LINE_RE, '')",
+      "replace": "part"
+    },
+    {
+      "name": "waitfor: the split is made at the first sleep in the text",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "splitCommandWithOperators(rest).length === partsAfter",
+      "replace": "rest"
+    },
+    {
+      "name": "waitfor: fi closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'esac', '}', ')'])"
+    },
+    {
+      "name": "waitfor: esac closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'fi', '}', ')'])"
+    },
+    {
+      "name": "waitfor: a brace closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'fi', 'esac', ')'])"
+    },
+    {
+      "name": "waitfor: a parenthesis closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'fi', 'esac', '}'])"
+    },
+    {
+      "name": "git note: the command is there twice again",
+      "source": "src/tools/GitTool/redirect.ts",
+      "find": "return `That read has a dedicated tool",
+      "replace": "return `\\`${core}\\` has a dedicated tool"
+    }
+  ]
+}

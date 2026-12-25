@@ -99,6 +99,11 @@ describe('advise mode: each lane names its tool and the call to make', () => {
     )
   })
 
+  test('the Git note holds the command once, in the call', () => {
+    const read = 'git diff main -- src/a.ts src/b.ts'
+    expect(advise(read)?.message.split(read)).toHaveLength(2)
+  })
+
   test('file reads get no note by default since 10-30', () => {
     expect(isFileToolsNoteEnabled()).toBe(false)
     expect(advise('cat package.json')).toBeNull()
