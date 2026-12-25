@@ -62,12 +62,12 @@
  *   filter whose author knows the format may still turn it on.
  * - `stripAnsi` is safe: escape sequences are display instructions, and the
  *   model is not a terminal.
- * - `groupMatchLines` is lossless — every match line survives in its original
+ * - `groupMatchLines` is lossless — every line survives in its original
  *   order, only the repeated `path:` prefix is hoisted — and is fenced anyway:
  *   a reshape that fired on output it misread would be worse than one that
  *   never fires. It reads the BODY rather than the command because the
  *   `grep-rg` spec reaches only 0.14% of grep traffic; see its own doc
- *   comment. Worth 0.7% marginally over the cap.
+ *   comment. It runs last, on what the cap left.
  *
  * ## The cap is a different kind of thing
  *
@@ -358,8 +358,8 @@ export const ERROR_FLOOR: FilterSpec = {
  * of the OUTPUT and the call site rather than of the spec, so the caller decides
  * them and they apply to unmatched output alone:
  *
- * - `groupMatches` — hoist the repeated `path:` prefix (lossless, declines on
- *   anything it cannot account for).
+ * - `groupMatches` — hoist the repeated `path:` prefix (lossless, and leaves
+ *   what it cannot account for as printed).
  * - `cap` — the destructive head/tail cut is allowed here at all.
  */
 export function withGenericFloor(
@@ -378,7 +378,7 @@ export function withGenericFloor(
   if (!groupMatches && !cap) return GENERIC_FLOOR;
   return {
     ...GENERIC_FLOOR,
-    ...(groupMatches ? { renderBody: groupMatchLines } : {}),
+    ...(groupMatches ? { regroup: groupMatchLines } : {}),
     ...(cap ? floorCut() : {}),
   };
 }

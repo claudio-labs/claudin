@@ -342,7 +342,7 @@ describe("the floor declines where a stage would corrupt rather than shorten", (
 
     expect(body).toContain("src/http.ts");
     expect(body).not.toContain("updates)");
-    expect(body.split("\n").filter(l => /^\d+:/.test(l))).toHaveLength(41);
+    expect(body.split("\n").filter(l => l.includes("const accept"))).toHaveLength(41);
   });
 
   // `echo` has no spec, so `git diff && echo …` resolves to `git-diff` and the

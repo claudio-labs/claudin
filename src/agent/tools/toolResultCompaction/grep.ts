@@ -42,6 +42,15 @@ type GrepSplit = { file: string } & GrepEntry
 const GREP_NO_PATH = ''
 
 /**
+ * Whether what stands before a line number is a file's path; `rest` is the
+ * line from the number on. Every line of a Grep result is rg's, so the tool
+ * takes them all. A Bash result holds lines of any program, and its caller
+ * (`outputFilter/Bash/groupMatchLines.ts`) says what it takes for a path.
+ */
+type AcceptsPath = (path: string, rest: string) => boolean
+const ACCEPT_ANY: AcceptsPath = () => true
+
+/**
  * Every way one ripgrep line could be split into `path`, line number and text,
  * left to right. A line usually has more than one: the code text can contain
  * `:9:`, and the path itself can contain `-2026-`.
@@ -50,7 +59,7 @@ const GREP_NO_PATH = ''
  * It is off for the first pass because a normal result's literal bucket is full
  * of lines that would parse that way by accident.
  */
-function grepLineSplits(line: string, allowPathless: boolean): GrepSplit[] {
+function grepLineSplits(line: string, allowPathless: boolean, accepts: AcceptsPath): GrepSplit[] {
   const out: GrepSplit[] = []
   if (allowPathless) {
     const m = GREP_PATHLESS_RE.exec(line)
@@ -66,7 +75,7 @@ function grepLineSplits(line: string, allowPathless: boolean): GrepSplit[] {
   }
   for (const m of line.matchAll(GREP_PREFIX_RE)) {
     const cut = m.index
-    if (cut === 0) continue
+    if (cut === 0 || !accepts(line.slice(0, cut), line.slice(cut + 1))) continue
     out.push({
       file: line.slice(0, cut),
       n: Number(m[2]),
@@ -102,11 +111,11 @@ function grepLineSplits(line: string, allowPathless: boolean): GrepSplit[] {
  * with a path has no pathless reading), and gating it on the majority keeps a
  * stray `117:text` line in a NORMAL result from being read as a numbered one.
  */
-function chooseGrepSplits(lines: string[]): Array<GrepSplit | null> {
-  const pathed = rankGrepSplits(lines.map(l => grepLineSplits(l, false)))
+function chooseGrepSplits(lines: string[], accepts: AcceptsPath): Array<GrepSplit | null> {
+  const pathed = rankGrepSplits(lines.map(l => grepLineSplits(l, false, accepts)))
   const parsed = pathed.reduce((n, s) => (s === null ? n : n + 1), 0)
   if (parsed * 2 >= lines.length) return pathed
-  const pathless = rankGrepSplits(lines.map(l => grepLineSplits(l, true)))
+  const pathless = rankGrepSplits(lines.map(l => grepLineSplits(l, true, accepts)))
   const parsedPathless = pathless.reduce((n, s) => (s === null ? n : n + 1), 0)
   return parsedPathless > parsed ? pathless : pathed
 }
@@ -164,9 +173,9 @@ const GREP_HEADER_OVERHEAD = 9
  * it would read as a header or a numbered line, which would make the output
  * ambiguous.
  */
-export function compactGrepOutput(text: string): StrategyResult | null {
+export function compactGrepOutput(text: string, accepts: AcceptsPath = ACCEPT_ANY): StrategyResult | null {
   const lines = text.split('\n')
-  const splits = chooseGrepSplits(lines)
+  const splits = chooseGrepSplits(lines, accepts)
   const matched = new Set<string>()
   for (const split of splits) {
     if (split?.isMatch && split.file !== GREP_NO_PATH) matched.add(split.file)

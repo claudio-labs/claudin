@@ -190,12 +190,12 @@ function productionSaving(entry: CorpusEntry): { raw: number; kept: number } | n
 /**
  * Whether any line carries a `path:line:` prefix for `groupMatchLines` to hoist.
  *
- * Mirrors `readingsOf` in `groupMatchLines.ts` deliberately, down to the
- * overlapping-match walk: a line offers a reading when the separator has at
- * least one character before it, so `:12:foo` (no path) does not count while
- * `a-1-b-2-c` does. Asking the real function instead would answer a different
- * question — it also declines on "fewer than two files" and "no file repeats" —
- * and this number exists to separate those reasons.
+ * A line does when a number between separators has at least one character
+ * before it, so `:12:foo` (no path) does not count while `a-1-b-2-c` does.
+ * Asking `groupMatchLines` instead would answer a different question — it also
+ * declines when no file repeats enough to pay for a header, and on what its
+ * fences do not take for a path — and this number exists to separate those
+ * reasons.
  */
 const MATCH_SEPARATOR_RE = /[:-](\d+)[:-]/g
 

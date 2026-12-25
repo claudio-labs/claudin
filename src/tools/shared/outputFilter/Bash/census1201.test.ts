@@ -199,10 +199,12 @@ describe("F6 match grouping takes a grep -n number or a JSON line for a path", (
     expect(groupMatchLines(json)).toBeNull();
   });
 
-  test("F6 control: git grep's rev:path lines and a Makefile:N: line still group", () => {
+  // `Makefile:12:` grouped until 2026-12-25. A path now needs a slash or an
+  // extension, which is what keeps out a clock and the shell's `(eval):1:`.
+  test("F6 control: git grep's rev:path lines still group, and a bare name stays as printed", () => {
     const body = "main:src/agent/QueryEngine.ts:12:a\nmain:src/agent/QueryEngine.ts:40:b\nmain:src/mcp/a.ts:7:c";
-    expect(groupMatchLines(body)).toBe("main:src/agent/QueryEngine.ts\n12:a\n40:b\nmain:src/mcp/a.ts\n7:c");
-    expect(groupMatchLines("Makefile:12:all:\nMakefile:30:test:\nsrc/a.ts:1:x")).toBe("Makefile\n12:all:\n30:test:\nsrc/a.ts\n1:x");
+    expect(groupMatchLines(body)).toBe("--- main:src/agent/QueryEngine.ts ---\n12:a\n40:b\nmain:src/mcp/a.ts:7:c");
+    expect(groupMatchLines("Makefile:12:all:\nMakefile:30:test:\nMakefile:31:x\nsrc/a.ts:1:x")).toBeNull();
   });
 });
 

@@ -48,6 +48,15 @@ export interface FilterSpec {
    * where they stand (`cutShape.ts`). Only the generic floor's one cut sets it
    * (`CLAUDIN_BASH_ONE_CUT`, floor.ts). */
   spareErrors?: boolean;
+  /** A lossless whole-body reshape that runs LAST, on what the cuts left.
+   *
+   * `renderBody` is the seam for a reshape that decides what to keep, and it
+   * runs first. One that hoists a line's file into a header cannot: the cut
+   * would take the header and leave its lines under another file's, and it
+   * would look for errors in lines that no longer read as printed. Null
+   * declines, as for `renderBody`. Only the generic floor sets it
+   * (`groupMatchLines`). */
+  regroup?: (body: string) => string | null;
   onEmpty?: string;
 }
 

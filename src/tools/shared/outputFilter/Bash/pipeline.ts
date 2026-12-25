@@ -733,14 +733,14 @@ function countLines(text: string): number {
 // anything bigger is almost always a corrupted binary or a runaway loop.
 const PIPELINE_INPUT_MAX_BYTES = 8 * 1024 * 1024;
 
-/** Runs the full filter pipeline (stripAnsi → matchOutput → replace → collapse → dedup → strip/keep → truncate → head/tail → onEmpty) and returns the result with applied-stage names and reduction percentage.
+/** Runs the full filter pipeline (stripAnsi → matchOutput → replace → collapse → dedup → strip/keep → truncate → head/tail → regroup → onEmpty) and returns the result with applied-stage names and reduction percentage.
  *
  * `allowShortCircuit: false` skips the matchOutput stage — used for compound commands,
  * where the output interleaves several commands and a single-command sentinel
  * ("✓ already up to date") would swallow the other segments' output.
  *
  * `capLines` is the line cap of a reducer the plan stripped (`BASE | tail -N` → `BASE`).
- * It runs LAST, on what the filter selected: stripping the pipe is only defensible
+ * It is the last cut, on what the filter selected: stripping the pipe is only defensible
  * because the filter trims better than a blind line count, and when the filter turns
  * out to trim nothing — a `make` failure has no `Entering directory` noise to strip —
  * the model would otherwise receive the whole output in place of the N lines it asked
@@ -981,6 +981,13 @@ export function applyPipeline(
     }
 
     text = lines.join("\n");
+
+    // 11c. regroup — it drops no line, so it comes after everything that does.
+    const regrouped = filter.regroup?.(text) ?? null;
+    if (regrouped !== null) {
+      text = regrouped;
+      applied.push("regroup");
+    }
   }
 
   // 12. onEmpty

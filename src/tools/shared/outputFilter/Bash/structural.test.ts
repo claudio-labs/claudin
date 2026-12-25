@@ -201,7 +201,7 @@ describe("structural (Phase 1)", () => {
     test("match-line grouping is applied without it and skipped with it", () => {
       const matches = "src/a.ts:1:x\nsrc/a.ts:2:y\nsrc/b.ts:3:z\n";
       expect(applyBashFilterToStdout(matches, false, plan(false))).toContain(
-        "src/a.ts\n1:x",
+        "--- src/a.ts ---\n1:x",
       );
       expect(applyBashFilterToStdout(matches, false, plan(true))).toBe(matches);
     });
