@@ -4,16 +4,11 @@
  * entry by entry, 17 days of real sessions read 3× their cache reads.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { aggregateClaudeCodeStats } from 'src/platform/stats.js'
-import {
-  getStatsCachePath,
-  type PersistedStatsCache,
-  STATS_CACHE_VERSION,
-  toDateString,
-} from 'src/platform/statsCache.js'
+import { getStatsCachePath, type PersistedStatsCache, toDateString } from 'src/platform/statsCache.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const MODEL = 'claude-sonnet-5-6'
@@ -64,7 +59,12 @@ describe('aggregateClaudeCodeStats', () => {
       block('msg_1', 50, true),
       block('msg_2', 20, true),
       block('msg_3', 5, true),
+      block('msg_4', 1, true),
+      block('msg_4', 25, true),
     ])
+    // Forks that copied msg_4 while it was streaming, on both sides of the
+    // agent they came from in any order a directory is listed.
+    for (const id of ['a0', 'a2', 'b0']) write(join(SESSION, 'subagents', `agent-${id}.jsonl`), [block('msg_4', 1, true)])
   })
 
   afterEach(() => {
@@ -73,19 +73,19 @@ describe('aggregateClaudeCodeStats', () => {
     rmSync(configDir, { recursive: true, force: true })
   })
 
-  // msg_1, msg_2 and the fork's own msg_3.
+  // msg_1 to msg_4, at their final counts.
   const COUNTED_ONCE = {
-    inputTokens: 30,
-    outputTokens: 75,
-    cacheReadInputTokens: 3000,
-    cacheCreationInputTokens: 300,
+    inputTokens: 40,
+    outputTokens: 100,
+    cacheReadInputTokens: 4000,
+    cacheCreationInputTokens: 400,
   }
 
   function savedCache(): PersistedStatsCache {
     return JSON.parse(readFileSync(getStatsCachePath(), 'utf8')) as PersistedStatsCache
   }
 
-  function saveCache(version: number): void {
+  function saveCache(over: Partial<PersistedStatsCache>): void {
     const inflated = {
       inputTokens: 1,
       outputTokens: 999_999,
@@ -97,7 +97,7 @@ describe('aggregateClaudeCodeStats', () => {
       maxOutputTokens: 0,
     }
     const cache: PersistedStatsCache = {
-      version,
+      version: 3,
       lastComputedDate: dayAgo(1),
       // The transcripts of the first day are gone from disk.
       dailyActivity: [
@@ -113,6 +113,7 @@ describe('aggregateClaudeCodeStats', () => {
       hourCounts: { 12: 3 },
       totalSpeculationTimeSavedMs: 0,
       shotDistribution: {},
+      ...over,
     }
     writeFileSync(getStatsCachePath(), JSON.stringify(cache))
   }
@@ -121,26 +122,49 @@ describe('aggregateClaudeCodeStats', () => {
     const stats = await aggregateClaudeCodeStats()
 
     expect(stats.modelUsage[MODEL]).toMatchObject(COUNTED_ONCE)
-    expect(stats.dailyModelTokens).toEqual([{ date: dayAgo(3), tokensByModel: { [MODEL]: 105 } }])
+    expect(stats.dailyModelTokens).toEqual([{ date: dayAgo(3), tokensByModel: { [MODEL]: 140 } }])
   })
 
-  test('a cache from before v4 keeps its activity and has its tokens recounted', async () => {
-    saveCache(3)
+  test.each([1, 2, 3])('a v%i cache that counted once per block keeps its activity and has its tokens recounted', async version => {
+    saveCache({ version })
 
     const stats = await aggregateClaudeCodeStats()
 
     expect(stats.modelUsage[MODEL]).toMatchObject(COUNTED_ONCE)
-    expect(stats.dailyModelTokens).toEqual([{ date: dayAgo(3), tokensByModel: { [MODEL]: 105 } }])
+    expect(stats.dailyModelTokens).toEqual([{ date: dayAgo(3), tokensByModel: { [MODEL]: 140 } }])
     expect(stats.totalSessions).toBe(3)
     expect(stats.dailyActivity.map(day => day.date)).toEqual([dayAgo(90), dayAgo(3)])
-    expect(savedCache()).toMatchObject({ version: STATS_CACHE_VERSION, modelUsage: { [MODEL]: COUNTED_ONCE } })
+    // Still v3: an older Claudin starts the history over on a version it does
+    // not know, and the days whose transcripts are gone would go with it.
+    expect(savedCache()).toMatchObject({ version: 3, modelUsage: { [MODEL]: COUNTED_ONCE } })
   })
 
-  test('a current cache is trusted, not recounted', async () => {
-    saveCache(STATS_CACHE_VERSION)
+  test('a cache that counted each response once is trusted', async () => {
+    saveCache({ countsResponsesOnce: true })
 
     const stats = await aggregateClaudeCodeStats()
 
     expect(stats.modelUsage[MODEL]!.outputTokens).toBe(999_999)
+  })
+
+  test.each([
+    ['a history counted just now', () => {}],
+    [
+      'an older cache with no transcript left of its days',
+      () => {
+        saveCache({})
+        rmSync(join(configDir, 'projects', '-proj', SESSION), { recursive: true })
+        writeFileSync(join(configDir, 'projects', '-proj', `${SESSION}.jsonl`), '')
+      },
+    ],
+  ])('%s is not counted again on the next open', async (_history, arrange) => {
+    arrange()
+    await aggregateClaudeCodeStats()
+    const saved = statSync(getStatsCachePath()).ino
+
+    await aggregateClaudeCodeStats()
+
+    // Every save is a rename of a new file.
+    expect(statSync(getStatsCachePath()).ino).toBe(saved)
   })
 })

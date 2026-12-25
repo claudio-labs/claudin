@@ -68,17 +68,18 @@ describe('usagePerResponse', () => {
     ).toEqual([])
   })
 
-  test('a response an earlier file counted is left out of the next', () => {
-    const parent = [
-      entry('msg_1', { input_tokens: 1, output_tokens: 10 }),
-      entry('msg_2', { input_tokens: 1, output_tokens: 20 }),
-    ]
-    const counted = new Set<string>()
+  // A fork's file repeats its parent's entries, and may lack the final count.
+  test('a response belongs to the first entry that shows it, with the most any entry has', () => {
+    const of = (file: string, id: string, outputTokens: number) => ({
+      ...entry(id, { input_tokens: 1, output_tokens: outputTokens }),
+      file,
+    })
 
-    expect(usagePerResponse(parent, counted)).toHaveLength(2)
-    // A fork's file opens with its parent's entries.
-    const fork = usagePerResponse([...parent, entry('msg_3', { input_tokens: 1, output_tokens: 30 })], counted)
+    const responses = usagePerResponse([of('parent', 'msg_1', 1), of('fork', 'msg_1', 40), of('fork', 'msg_2', 5)])
 
-    expect(fork.map(({ usage }) => usage.output_tokens)).toEqual([30])
+    expect(responses.map(response => [response.entry.file, response.usage.output_tokens])).toEqual([
+      ['parent', 40],
+      ['fork', 5],
+    ])
   })
 })

@@ -22,20 +22,39 @@
       "replace": "        seen.usage = normalized\n"
     },
     {
-      "name": "usage: a fork's file counts its parent's responses again",
-      "find": "      if (counted.has(id)) continue\n",
-      "replace": ""
+      "name": "usage: a response goes to the last entry that shows it",
+      "find": "        seen.usage = maxUsage(seen.usage, normalized)\n",
+      "replace": "        seen.usage = maxUsage(seen.usage, normalized)\n        seen.entry = entry\n"
     },
     {
-      "name": "usage: what a file counted is not remembered for the next",
-      "find": "  for (const id of byId.keys()) counted.add(id)\n",
-      "replace": ""
-    },
-    {
-      "name": "/usage: each file starts its own count",
+      "name": "/usage: copies come before their originals",
       "source": "src/platform/usageContribution/usageContribution.ts",
-      "find": "        const tokens = await sumTokensInWindow(agentPath, cutoffMs, counted)\n",
-      "replace": "        const tokens = await sumTokensInWindow(agentPath, cutoffMs, new Set())\n"
+      "find": ".sort((a, b) => Number(a.copied) - Number(b.copied))",
+      "replace": ""
+    },
+    {
+      "name": "/usage: a fork's history passes for its own",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": "        copied: ofFork || record?.forkedFrom !== undefined,\n",
+      "replace": "        copied: record?.forkedFrom !== undefined,\n"
+    },
+    {
+      "name": "/usage: an agent file with no type passes for an original",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": " || owner.agentType === UNNAMED_AGENT_TYPE\n",
+      "replace": "\n"
+    },
+    {
+      "name": "/usage: what /branch copied passes for its own",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": "        copied: ofFork || record?.forkedFrom !== undefined,\n",
+      "replace": "        copied: ofFork,\n"
+    },
+    {
+      "name": "/usage: the last line of a file is left out",
+      "source": "src/platform/usageContribution/usageContribution.ts",
+      "find": "  yield rest\n",
+      "replace": ""
     },
     {
       "name": "/usage: the window is not applied",
@@ -44,28 +63,34 @@
       "replace": "      if (Number.isNaN(ts)) continue\n"
     },
     {
-      "name": "/stats: each file starts its own count",
+      "name": "/stats: an older cache is trusted",
       "source": "src/platform/stats.ts",
-      "find": "usagePerResponse(mainMessages, countedResponses)",
-      "replace": "usagePerResponse(mainMessages)"
-    },
-    {
-      "name": "/stats: a cache from before v4 keeps its token totals",
-      "source": "src/platform/statsCache.ts",
-      "find": "    dailyActivity: parsed.dailyActivity,\n    dailyModelTokens: [],\n    modelUsage: {},\n",
-      "replace": "    dailyActivity: parsed.dailyActivity,\n    dailyModelTokens: parsed.dailyModelTokens,\n    modelUsage: parsed.modelUsage ?? {},\n"
-    },
-    {
-      "name": "/stats: a migrated cache is not recounted",
-      "source": "src/platform/stats.ts",
-      "find": "    if (cache.lastComputedDate && Object.keys(cache.modelUsage).length === 0) {\n",
+      "find": "    if (cache.lastComputedDate && !cache.countsResponsesOnce) {\n",
       "replace": "    if (false) {\n"
     },
     {
       "name": "/stats: a current cache is recounted on every open",
       "source": "src/platform/stats.ts",
-      "find": "    if (cache.lastComputedDate && Object.keys(cache.modelUsage).length === 0) {\n",
+      "find": "    if (cache.lastComputedDate && !cache.countsResponsesOnce) {\n",
       "replace": "    if (cache.lastComputedDate) {\n"
+    },
+    {
+      "name": "/stats: the recount does not say it was made",
+      "source": "src/platform/stats.ts",
+      "find": "      cache = { ...cache, modelUsage, dailyModelTokens, countsResponsesOnce: true }\n",
+      "replace": "      cache = { ...cache, modelUsage, dailyModelTokens }\n"
+    },
+    {
+      "name": "/stats: new days drop the mark of the count",
+      "source": "src/platform/statsCache.ts",
+      "find": "    countsResponsesOnce: existingCache.countsResponsesOnce,\n",
+      "replace": ""
+    },
+    {
+      "name": "/stats: an older Claudin does not know the cache",
+      "source": "src/platform/statsCache.ts",
+      "find": "export const STATS_CACHE_VERSION = 3\n",
+      "replace": "export const STATS_CACHE_VERSION = 4\n"
     },
     {
       "name": "fork: the transcript opens with the parent's history",
@@ -86,16 +111,22 @@
       "replace": ""
     },
     {
-      "name": "cleanup: nothing under v8cache is old",
-      "source": "src/platform/cleanup.ts",
-      "find": "        if (await unlinkIfOld(join(fingerprintDir, entry.name), cutoffDate, fsImpl)) {\n",
-      "replace": "        if (false) {\n"
-    },
-    {
       "name": "cleanup: an emptied fingerprint folder goes with its files",
       "source": "src/platform/cleanup.ts",
-      "find": "    const fingerprintDir = join(cacheDir, dir.name)\n",
-      "replace": "    const fingerprintDir = join(cacheDir, dir.name)\n    await tryRmdir(fingerprintDir, fsImpl)\n"
+      "find": "cleanupSingleDirectory(join(cacheDir, dir.name), '', false, cutoffDate)",
+      "replace": "cleanupSingleDirectory(join(cacheDir, dir.name), '', true, cutoffDate)"
+    },
+    {
+      "name": "cleanup: cleanupPeriodDays decides how long the compile cache lives",
+      "source": "src/platform/cleanup.ts",
+      "find": "cleanupSingleDirectory(join(cacheDir, dir.name), '', false, cutoffDate)",
+      "replace": "cleanupSingleDirectory(join(cacheDir, dir.name), '', false)"
+    },
+    {
+      "name": "cleanup: the housekeeping skips the compile cache",
+      "source": "src/platform/cleanup.ts",
+      "find": "  await cleanupOldCompileCache()\n",
+      "replace": ""
     },
     {
       "name": "cost: writes without a split cost nothing",

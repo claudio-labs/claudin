@@ -1,6 +1,6 @@
 import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 
-export type ResponseUsage = { model: string | undefined; usage: Usage }
+type ResponseUsage<E> = { entry: E; model: string | undefined; usage: Usage }
 
 /**
  * The usage of each API response in `entries`, once, in the order they came.
@@ -15,23 +15,21 @@ export type ResponseUsage = { model: string | undefined; usage: Usage }
  * and a missing field is 0 (compaction zeroes stale entries; older
  * transcripts predate the cache fields).
  *
- * A fork's file opens with its parent's entries. A caller that reads several
- * files hands them all one `counted`, parents first: a response already in it
- * is left out, and the ones counted here are added.
+ * A fork's file repeats its parent's entries, the last of them maybe without
+ * the final count. So a caller that reads several files hands their entries
+ * over together, originals first: `entry` is the first one that shows the
+ * response, and tells whose it is.
  */
-export function usagePerResponse(
-  entries: Iterable<unknown>,
-  counted: Set<string> = new Set(),
-): ResponseUsage[] {
-  const responses: ResponseUsage[] = []
-  const byId = new Map<string, ResponseUsage>()
-  for (const raw of entries) {
-    const entry = raw as {
+export function usagePerResponse<E>(entries: Iterable<E>): ResponseUsage<E>[] {
+  const responses: ResponseUsage<E>[] = []
+  const byId = new Map<string, ResponseUsage<E>>()
+  for (const entry of entries) {
+    const { type, message } = (entry ?? {}) as {
       type?: string
       message?: { id?: unknown; model?: string; usage?: Partial<Usage> }
-    } | null
-    if (entry?.type !== 'assistant' || !entry.message?.usage) continue
-    const { id, model, usage } = entry.message
+    }
+    if (type !== 'assistant' || !message?.usage) continue
+    const { id, model, usage } = message
     const normalized: Usage = {
       input_tokens: usage.input_tokens ?? 0,
       output_tokens: usage.output_tokens ?? 0,
@@ -41,9 +39,8 @@ export function usagePerResponse(
       // bucket at the correct 2× rate instead of the 1.25× 5m fallback.
       cache_creation: usage.cache_creation,
     } as Usage
-    const response = { model, usage: normalized }
+    const response = { entry, model, usage: normalized }
     if (typeof id === 'string') {
-      if (counted.has(id)) continue
       const seen = byId.get(id)
       if (seen) {
         seen.usage = maxUsage(seen.usage, normalized)
@@ -53,7 +50,6 @@ export function usagePerResponse(
     }
     responses.push(response)
   }
-  for (const id of byId.keys()) counted.add(id)
   return responses
 }
 

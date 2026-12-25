@@ -134,9 +134,9 @@ async function processSessionFiles(
     : undefined
   // Track parent sessions that already recorded a shot count (dedup across subagents)
   const sessionsWithShotCount = new Set<string>()
-  // API responses an earlier file counted: getAllSessionFiles lists a session
-  // before its subagents, and a fork's file opens with its parent's entries.
-  const countedResponses = new Set<string>()
+  // Counted once every file is in, since a fork's repeats its parent's
+  // responses. Only what the count reads is kept, not the content beside it.
+  const usageEntries: { type: string; message: object; dateKey: string }[] = []
 
   // Process session files in parallel batches for better performance
   const BATCH_SIZE = 20
@@ -294,7 +294,7 @@ async function processSessionFiles(
         dailyActivityMap.set(dateKey, existing)
       }
 
-      // Process messages for tool usage
+      // Process messages for tool usage and model stats
       for (const message of mainMessages) {
         if (message.type === 'assistant') {
           const content = message.message?.content
@@ -308,47 +308,53 @@ async function processSessionFiles(
               }
             }
           }
-        }
-      }
 
-      // Track model usage
-      for (const response of usagePerResponse(mainMessages, countedResponses)) {
-        const { usage } = response
-        const model = response.model || 'unknown'
-
-        // Skip synthetic messages - they are internal and shouldn't appear in stats
-        if (model === SYNTHETIC_MODEL) {
-          continue
-        }
-
-        if (!modelUsageAgg[model]) {
-          modelUsageAgg[model] = {
-            inputTokens: 0,
-            outputTokens: 0,
-            cacheReadInputTokens: 0,
-            cacheCreationInputTokens: 0,
-            webSearchRequests: 0,
-            costUSD: 0,
-            contextWindow: 0,
-            maxOutputTokens: 0,
+          if (message.message?.usage) {
+            const { id, model, usage } = message.message
+            usageEntries.push({ type: message.type, message: { id, model, usage }, dateKey })
           }
         }
-
-        modelUsageAgg[model]!.inputTokens += usage.input_tokens
-        modelUsageAgg[model]!.outputTokens += usage.output_tokens
-        modelUsageAgg[model]!.cacheReadInputTokens +=
-          usage.cache_read_input_tokens ?? 0
-        modelUsageAgg[model]!.cacheCreationInputTokens +=
-          usage.cache_creation_input_tokens ?? 0
-
-        // Track daily tokens per model
-        const totalTokens = usage.input_tokens + usage.output_tokens
-        if (totalTokens > 0) {
-          const dayTokens = dailyModelTokensMap.get(dateKey) || {}
-          dayTokens[model] = (dayTokens[model] || 0) + totalTokens
-          dailyModelTokensMap.set(dateKey, dayTokens)
-        }
       }
+    }
+  }
+
+  // Track model usage
+  for (const response of usagePerResponse(usageEntries)) {
+    const { usage } = response
+    const { dateKey } = response.entry
+    const model = response.model || 'unknown'
+
+    // Skip synthetic messages - they are internal and shouldn't appear in stats
+    if (model === SYNTHETIC_MODEL) {
+      continue
+    }
+
+    if (!modelUsageAgg[model]) {
+      modelUsageAgg[model] = {
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0,
+        webSearchRequests: 0,
+        costUSD: 0,
+        contextWindow: 0,
+        maxOutputTokens: 0,
+      }
+    }
+
+    modelUsageAgg[model]!.inputTokens += usage.input_tokens
+    modelUsageAgg[model]!.outputTokens += usage.output_tokens
+    modelUsageAgg[model]!.cacheReadInputTokens +=
+      usage.cache_read_input_tokens ?? 0
+    modelUsageAgg[model]!.cacheCreationInputTokens +=
+      usage.cache_creation_input_tokens ?? 0
+
+    // Track daily tokens per model
+    const totalTokens = usage.input_tokens + usage.output_tokens
+    if (totalTokens > 0) {
+      const dayTokens = dailyModelTokensMap.get(dateKey) || {}
+      dayTokens[model] = (dayTokens[model] || 0) + totalTokens
+      dailyModelTokensMap.set(dateKey, dayTokens)
     }
   }
 
@@ -653,13 +659,12 @@ export async function aggregateClaudeCodeStats(): Promise<ClaudeCodeStats> {
     let cache = await loadStatsCache()
     const yesterday = getYesterdayDateString()
 
-    // A migrated cache comes without its token totals (migrateStatsCache)
-    if (cache.lastComputedDate && Object.keys(cache.modelUsage).length === 0) {
+    if (cache.lastComputedDate && !cache.countsResponsesOnce) {
       const { modelUsage, dailyModelTokens } = await processSessionFiles(
         allSessionFiles,
         { toDate: cache.lastComputedDate },
       )
-      cache = { ...cache, modelUsage, dailyModelTokens }
+      cache = { ...cache, modelUsage, dailyModelTokens, countsResponsesOnce: true }
       await saveStatsCache(cache)
     }
 

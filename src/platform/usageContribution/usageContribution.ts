@@ -17,7 +17,6 @@
 import { createReadStream, type Dirent } from 'fs'
 import { readdir, readFile } from 'fs/promises'
 import { join } from 'path'
-import { createInterface } from 'readline'
 import { getTokenCountFromUsage } from 'src/agent/context/usageTokens.js'
 import { safeParseJSON } from 'src/shared/data/json.js'
 import { logForDebugging } from 'src/shared/debug.js'
@@ -25,6 +24,7 @@ import { isFsInaccessible } from 'src/shared/errors.js'
 import { getProjectsDir } from 'src/sessions/pure/paths.js'
 import { usagePerResponse } from 'src/sessions/pure/usagePerResponse.js'
 import { getSessionFilesWithMtime } from 'src/sessions/indexing/liteMetadata.js'
+import { FORK_SUBAGENT_TYPE } from 'src/tools/AgentTool/forkSubagent.js'
 
 export type UsageWindow = 'day' | 'week'
 
@@ -61,53 +61,76 @@ const TOP_N = 5
 
 const AGENT_FILE_RE = /^agent-.*\.jsonl$/
 const USAGE_MARK = '"usage"'
+/** Agent files with no sidecar: older agents, and the forks behind a compaction or /btw. */
+const UNNAMED_AGENT_TYPE = 'subagent'
 
 type ParsedRecord = {
   type?: string
   timestamp?: string
+  forkedFrom?: unknown
   message?: { id?: string; usage?: unknown }
 }
 
+/** The tokens of a session, in its own transcript and in its sub-agents'. */
+type SessionTokens = { main: number; subagents: number }
+
+/** Whose a transcript is: a session's own when it names no agent type. */
+type Owner = { session: SessionTokens; agentType?: string }
+
+/** A transcript entry cut down to its usage. */
+type UsageEntry = Owner & {
+  type?: string
+  message: { id?: string; usage?: unknown }
+  /** Another transcript may hold the original. */
+  copied: boolean
+}
+
+/** Not readline: on Node it also breaks at U+2028, which JSON leaves raw in a string. */
+async function* linesOf(filePath: string): AsyncGenerator<string> {
+  let rest = ''
+  for await (const chunk of createReadStream(filePath, 'utf8')) {
+    const lines = (rest + chunk).split('\n')
+    rest = lines.pop()!
+    yield* lines
+  }
+  yield rest
+}
+
 /**
- * Sum the total tokens (input + output + cache create + cache read) of the API
- * responses in a transcript whose timestamp falls at/after `cutoffMs`, leaving
- * out the ones already in `counted` (usagePerResponse.ts). Read line by line,
- * keeping only each one's usage: a session file can grow to multiple GB
- * (inc-3930). Fails soft: an unreadable file contributes 0.
+ * The entries of a transcript that carry usage, timestamped at/after
+ * `cutoffMs`. Read line by line, keeping only that usage: a session file can
+ * grow to multiple GB (inc-3930). Fails soft: an unreadable one has none.
  */
-async function sumTokensInWindow(
+async function readUsage(
   filePath: string,
   cutoffMs: number,
-  counted: Set<string>,
-): Promise<number> {
-  const inWindow: ParsedRecord[] = []
+  owner: Owner,
+): Promise<UsageEntry[]> {
+  // A fork's transcript repeats its parent's history.
+  const ofFork = owner.agentType === FORK_SUBAGENT_TYPE || owner.agentType === UNNAMED_AGENT_TYPE
+  const entries: UsageEntry[] = []
   try {
-    const lines = createInterface({
-      input: createReadStream(filePath, 'utf8'),
-      crlfDelay: Infinity,
-    })
-    for await (const line of lines) {
+    for await (const line of linesOf(filePath)) {
       if (!line.includes(USAGE_MARK)) continue
       // null for a partial/corrupt line
       const record = safeParseJSON(line, false) as ParsedRecord | null
       const ts = Date.parse(record?.timestamp ?? '')
       if (Number.isNaN(ts) || ts < cutoffMs) continue
-      inWindow.push({
+      entries.push({
+        ...owner,
         type: record?.type,
         message: { id: record?.message?.id, usage: record?.message?.usage },
+        // /branch marks what it copies.
+        copied: ofFork || record?.forkedFrom !== undefined,
       })
     }
   } catch (e) {
     if (!isFsInaccessible(e)) {
       logForDebugging(`usageContribution: skip ${filePath}: ${String(e)}`)
     }
-    return 0
+    return []
   }
-  let total = 0
-  for (const { usage } of usagePerResponse(inWindow, counted)) {
-    total += getTokenCountFromUsage(usage)
-  }
-  return total
+  return entries
 }
 
 /** Recursively collect every `agent-*.jsonl` path under a subagents dir
@@ -138,10 +161,10 @@ async function readAgentType(agentJsonlPath: string): Promise<string> {
   try {
     const raw = await readFile(metaPath, 'utf-8')
     const meta = JSON.parse(raw) as { agentType?: string }
-    return meta.agentType || 'subagent'
+    return meta.agentType || UNNAMED_AGENT_TYPE
   } catch {
     // Older agents or a missing/corrupt sidecar — bucket as generic.
-    return 'subagent'
+    return UNNAMED_AGENT_TYPE
   }
 }
 
@@ -172,13 +195,8 @@ export async function computeUsageContribution(
     .filter(d => d.isDirectory())
     .map(d => join(projectsDir, d.name))
 
-  let totalTokens = 0
-  let subagentHeavyTokens = 0
-  let sessionCount = 0
-  const agentTypeTotals = new Map<string, number>()
-  // Each session is read before its subagents, so what a fork repeats of its
-  // parent stays the parent's.
-  const counted = new Set<string>()
+  const sessions: SessionTokens[] = []
+  const transcripts: UsageEntry[][] = []
 
   for (let i = 0; i < projectDirs.length; i++) {
     const projectDir = projectDirs[i]!
@@ -188,32 +206,46 @@ export async function computeUsageContribution(
       // in-window records. Skip without opening it.
       if (info.mtime < cutoffMs) continue
 
-      const mainTokens = await sumTokensInWindow(info.path, cutoffMs, counted)
+      const session: SessionTokens = { main: 0, subagents: 0 }
+      sessions.push(session)
+      transcripts.push(await readUsage(info.path, cutoffMs, { session }))
 
-      let sessionSubagentTokens = 0
       const subagentsDir = join(projectDir, sessionId, 'subagents')
       for (const agentPath of await collectAgentTranscripts(subagentsDir)) {
-        const tokens = await sumTokensInWindow(agentPath, cutoffMs, counted)
-        if (tokens <= 0) continue
-        sessionSubagentTokens += tokens
         const agentType = await readAgentType(agentPath)
-        agentTypeTotals.set(
-          agentType,
-          (agentTypeTotals.get(agentType) ?? 0) + tokens,
-        )
-      }
-
-      const sessionTotal = mainTokens + sessionSubagentTokens
-      if (sessionTotal <= 0) continue
-      sessionCount++
-      totalTokens += sessionTotal
-      if (sessionSubagentTokens / sessionTotal > SUBAGENT_HEAVY_RATIO) {
-        subagentHeavyTokens += sessionTotal
+        transcripts.push(await readUsage(agentPath, cutoffMs, { session, agentType }))
       }
     }
     // Yield to the event loop periodically so a large scan doesn't block paint.
     if (i % 10 === 9) {
       await new Promise<void>(resolve => setImmediate(resolve))
+    }
+  }
+
+  // Originals first: the first entry to show a response has its tokens.
+  const entries = transcripts.flat().sort((a, b) => Number(a.copied) - Number(b.copied))
+  const agentTypeTotals = new Map<string, number>()
+  for (const { entry, usage } of usagePerResponse(entries)) {
+    const { session, agentType } = entry
+    const tokens = getTokenCountFromUsage(usage)
+    if (agentType === undefined) {
+      session.main += tokens
+      continue
+    }
+    session.subagents += tokens
+    agentTypeTotals.set(agentType, (agentTypeTotals.get(agentType) ?? 0) + tokens)
+  }
+
+  let totalTokens = 0
+  let subagentHeavyTokens = 0
+  let sessionCount = 0
+  for (const { main, subagents } of sessions) {
+    const sessionTotal = main + subagents
+    if (sessionTotal <= 0) continue
+    sessionCount++
+    totalTokens += sessionTotal
+    if (subagents / sessionTotal > SUBAGENT_HEAVY_RATIO) {
+      subagentHeavyTokens += sessionTotal
     }
   }
 

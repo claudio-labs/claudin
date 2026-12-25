@@ -11,7 +11,7 @@ import { logError } from 'src/shared/log.js'
 import { jsonParse, jsonStringify } from 'src/platform/slowOperations.js'
 import type { DailyActivity, DailyModelTokens, SessionStats } from 'src/platform/stats.js'
 
-export const STATS_CACHE_VERSION = 4
+export const STATS_CACHE_VERSION = 3
 const MIN_MIGRATABLE_VERSION = 1
 const STATS_CACHE_FILENAME = 'stats-cache.json'
 
@@ -60,6 +60,12 @@ export type PersistedStatsCache = {
   dailyModelTokens: DailyModelTokens[]
   // Model usage aggregated (bounded by number of models)
   modelUsage: { [modelName: string]: ModelUsage }
+  // The two token totals above count each API response once. Without it they
+  // come from a Claudin that counted one per content block, about 3× in all,
+  // and aggregateClaudeCodeStats recounts them from the transcripts on disk.
+  // Not a new version: an older Claudin starts over on one it does not know,
+  // and loses the days whose transcripts are gone.
+  countsResponsesOnce?: true
   // Session aggregates (replaces unbounded sessionStats array)
   totalSessions: number
   totalMessages: number
@@ -85,6 +91,7 @@ function getEmptyCache(): PersistedStatsCache {
     dailyActivity: [],
     dailyModelTokens: [],
     modelUsage: {},
+    countsResponsesOnce: true,
     totalSessions: 0,
     totalMessages: 0,
     longestSession: null,
@@ -103,10 +110,6 @@ function getEmptyCache(): PersistedStatsCache {
  * transcript files have already aged out past cleanupPeriodDays.
  * Pre-migration days may undercount (e.g. v2 lacked subagent tokens);
  * we accept that rather than drop the history.
- *
- * The token totals are the exception. Before v4 a response counted once per
- * content block, about 3× in all, and nothing here says by how much. They go,
- * and aggregateClaudeCodeStats recounts them from the transcripts on disk.
  */
 function migrateStatsCache(
   parsed: Partial<PersistedStatsCache> & { version: number },
@@ -130,8 +133,8 @@ function migrateStatsCache(
     version: STATS_CACHE_VERSION,
     lastComputedDate: parsed.lastComputedDate ?? null,
     dailyActivity: parsed.dailyActivity,
-    dailyModelTokens: [],
-    modelUsage: {},
+    dailyModelTokens: parsed.dailyModelTokens,
+    modelUsage: parsed.modelUsage ?? {},
     totalSessions: parsed.totalSessions,
     totalMessages: parsed.totalMessages,
     longestSession: parsed.longestSession ?? null,
@@ -375,6 +378,7 @@ export function mergeCacheWithNewStats(
       .map(([date, tokensByModel]) => ({ date, tokensByModel }))
       .sort((a, b) => a.date.localeCompare(b.date)),
     modelUsage,
+    countsResponsesOnce: existingCache.countsResponsesOnce,
     totalSessions,
     totalMessages,
     longestSession,
