@@ -76,8 +76,8 @@ In `cache-claude-shim.md`, which loads on `src/providers/shims/claude/**`; why t
 ## 3. A tool call always runs — there is no local cache of results
 
 One existed until 2026-12-25, keyed on the tool and its input. It answered
-searches from before an edit, a `git checkout` or a worktree move, and over 17
-days it would have saved about 7 ms (`GrepTool.rerun.test.ts`). What may stand
+searches from before an edit, a `git checkout` or a worktree move
+(`GrepTool.rerun.test.ts`), and over 17 days it saved about 7 ms. What may stand
 in for a result is a pointer to one still in the transcript: Read's is in
 `cache-read-gate.md`, which loads on `src/tools/FileReadTool/**`, and pins are in
 `cache-relief.md`.

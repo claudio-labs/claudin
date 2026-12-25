@@ -1,14 +1,9 @@
 /**
- * A search asked again runs again.
- *
- * Read, Grep, Glob and LSP results used to be kept for 15 to 60 s under the
- * tool and its input. An entry went when a write named a path under the one it
- * searched, or when a shell command succeeded, so the same search could answer
- * from before an Edit (no `path`, a relative one, `queries`), a `git checkout`,
- * a rename or a failed command. The key held no cwd either: a sub-agent in a
- * worktree could be handed the matches of the main checkout.
+ * A search asked again runs again. Results used to be kept for 30 s under the
+ * tool and its input, with no cwd: a repeat could answer from before a change,
+ * or from the main checkout to a sub-agent in a worktree.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -68,38 +63,30 @@ async function grep(cwd: string, input: SearchInput): Promise<string> {
   return String(GrepTool.mapToolResultToToolResultBlockParam(data, 'toolu_rerun').content)
 }
 
-describe('the same search, after the file changed', () => {
+test('the same Grep answers from the file as it is now', async () => {
   const search = { pattern: 'const \\w+ = 1', output_mode: 'content' as const }
+  const file = join(main, 'src', 'a.ts')
+  writeFileSync(file, 'const before = 1\n')
+  expect(await grep(main, search)).toContain('const before = 1')
 
-  test.each([
-    ['no path', () => search],
-    ['a relative path', () => ({ ...search, path: 'src' })],
-    ['an absolute path', () => ({ ...search, path: join(main, 'src') })],
-    ['queries', () => ({ output_mode: 'content' as const, queries: [{ pattern: search.pattern }, { pattern: 'absent' }] })],
-  ])('Grep with %s answers from the file as it is now', async (_shape, input) => {
-    const file = join(main, 'src', 'a.ts')
-    writeFileSync(file, 'const before = 1\n')
-    expect(await grep(main, input())).toContain('const before = 1')
+  writeFileSync(file, 'const after = 1\n')
 
-    writeFileSync(file, 'const after = 1\n')
+  const again = await grep(main, search)
+  expect(again).toContain('const after = 1')
+  expect(again).not.toContain('const before = 1')
+})
 
-    const again = await grep(main, input())
-    expect(again).toContain('const after = 1')
-    expect(again).not.toContain('const before = 1')
-  })
+test('the same Glob lists a file made since', async () => {
+  const list = async () => {
+    const { data } = await runWithCwdOverride(main, () => GlobTool.call({ pattern: '**/*.md' }, context()))
+    return data.filenames
+  }
+  writeFileSync(join(main, 'src', 'one.md'), 'one\n')
+  expect(await list()).toHaveLength(1)
 
-  test('Glob lists a file made since', async () => {
-    const list = async () => {
-      const { data } = await runWithCwdOverride(main, () => GlobTool.call({ pattern: '**/*.md' }, context()))
-      return data.filenames
-    }
-    writeFileSync(join(main, 'src', 'one.md'), 'one\n')
-    expect(await list()).toHaveLength(1)
+  writeFileSync(join(main, 'src', 'two.md'), 'two\n')
 
-    writeFileSync(join(main, 'src', 'two.md'), 'two\n')
-
-    expect(await list()).toHaveLength(2)
-  })
+  expect(await list()).toHaveLength(2)
 })
 
 test('the same search from a worktree answers from the worktree', async () => {

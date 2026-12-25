@@ -486,9 +486,9 @@ function tokensToUSDCost(costs: ModelCosts, usage: Usage): number {
 
   // The per-TTL breakdown (`cache_creation`) bills what went to the 1h
   // ephemeral cache at the correct 2× rate; every other write bills at the
-  // 1.25× 5m one. Those include the total of a provider that sends no split
-  // (OpenAI-compat relays, vendors' /anthropic endpoints, replay paths): a
-  // streamed reply carries a zeroed one then, and cost nothing.
+  // 1.25× 5m one. A provider that sends no split (OpenAI-compat relays,
+  // vendors' /anthropic endpoints, replay paths) reports the total alone, and
+  // streaming fills the split in with zeros, so the total decides.
   const split = usage.cache_creation
   const written1h = split?.ephemeral_1h_input_tokens ?? 0
   const written5m = Math.max(

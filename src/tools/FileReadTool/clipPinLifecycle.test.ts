@@ -19,10 +19,7 @@ import {
   assistantWithClearing,
   userWithToolResult,
 } from 'src/tools/FileReadTool/__testutils__/contextManagementFixtures.js'
-import {
-  FileReadTool,
-  STAND_DOWN_STRIKES,
-} from 'src/tools/FileReadTool/FileReadTool.js'
+import { STAND_DOWN_STRIKES } from 'src/tools/FileReadTool/FileReadTool.js'
 import {
   SAMPLE_TS,
   assignFreshToolUseId,
