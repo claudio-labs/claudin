@@ -206,17 +206,22 @@ function createFindCanonicalGitRoot(): {
   return wrapper
 }
 
+const PATH_SEPARATOR_RE = /[\\/]/
+
 /**
  * Whether `dir` is the root of a checkout, main or linked, of the repository
  * `startPath` is in. A directory below a root is not one, so nothing planted
- * in the project passes for it. `dir` is read from disk each time, because a
- * permission rests on the answer: a path may become a worktree, or stop being
- * one, while the session runs.
+ * in the project passes for it, nor does a path with a `..`, which the system
+ * takes from where a symlink before it leads. `dir` is read from disk each
+ * time, because a permission rests on the answer: a path may become a worktree,
+ * or stop being one, while the session runs.
  */
 export function isCheckoutRootOf(dir: string, startPath: string): boolean {
   const own = findCanonicalGitRoot(startPath)
-  resolveCanonicalRoot.cache.delete(dir)
-  return own !== null && resolveCanonicalRoot(dir) === own
+  if (own === null || dir.split(PATH_SEPARATOR_RE).includes('..')) return false
+  const root = resolve(dir)
+  resolveCanonicalRoot.cache.delete(root)
+  return resolveCanonicalRoot(root) === own
 }
 
 /**

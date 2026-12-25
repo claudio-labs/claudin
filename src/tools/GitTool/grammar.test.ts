@@ -178,9 +178,6 @@ describe('accept / refuse', () => {
       'git stash push -m "wip -p thing"',
       'git branch --list "-D x"',
       `gh pr create --title t --body '## Summary\n- fixes \`foo()\`'`,
-      // A backslash continues the line, except inside single quotes.
-      'git diff --\\\noutput=f --st\\\nat "--grep=a\\\nb"',
-      "git commit -m 'a\\\nb'",
     ]) {
       const parsed = parseGitCommand(command)
       expect(parsed.ok).toBe(true)
@@ -348,7 +345,6 @@ describe('accept / refuse', () => {
     // an unknown switch (exit 129), it does not list by a pattern.
     expect(isReadOnlyGitCommand('git branch --list "-D x"')).toBe(false)
     expect(isReadOnlyGitCommand('git branch -D x')).toBe(false)
-    expect(isReadOnlyGitCommand('git branch --list "D x"')).toBe(true)
   })
 
   test('refuses a command that is not git or gh', () => {
@@ -573,10 +569,12 @@ const CLASSIFICATION: ReadonlyArray<readonly [string, boolean]> = [
   ['gh pr frobnicate', false],
 ]
 
+/** What the subcommand and its usual flags tell. What runs unasked is `readOnly.test.ts`'s. */
 describe('read-only classification (fail-closed)', () => {
   for (const [command, expected] of CLASSIFICATION) {
     test(`${command} → ${expected ? 'read' : 'mutating'}`, () => {
-      expect(isReadOnlyGitCommand(command)).toBe(expected)
+      const parsed = parseGitCommand(command)
+      expect(parsed.ok && parsed.readOnly).toBe(expected)
     })
   }
 

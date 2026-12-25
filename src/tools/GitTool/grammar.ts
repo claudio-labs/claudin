@@ -16,22 +16,19 @@
  *    `GIT_EDITOR=true`, so they either abort with a confusing message or, worse,
  *    silently succeed having done nothing. Refusing in microseconds with the
  *    flag to add beats both.
- *  - **Read vs mutate**, for the git/gh command in front of any filter.
- *    `isReadOnly` gates plan mode, so this is an ALLOWLIST and it fails
- *    closed: an unrecognised command counts as mutating. A wrong "read-only"
- *    leaks a write into plan mode; a wrong "mutating" only costs a permission
- *    prompt. Whether the filters only read is not this module's call: Bash's
- *    validator judges each one, in `readOnly.ts`. Importing it here would close
- *    a cycle — the Bash tool reads this grammar (`redirect.ts`,
- *    `commandSemantics.ts`) — so this module imports nothing from Bash.
+ *  - **Read vs mutate**, for the git/gh command in front of any filter, as far
+ *    as the subcommand and its usual flags tell: `commandSemantics.ts` reads an
+ *    exit code by it. It is NOT a permission, since a flag it does not know may
+ *    write. What runs unasked is `readOnly.ts`'s call, with Bash's validator.
+ *    Importing that here would close a cycle — the Bash tool reads this grammar
+ *    (`redirect.ts`, `commandSemantics.ts`) — so this module imports nothing
+ *    from Bash.
  *
- * Deliberate conservatism worth knowing about: `git -c <cfg>`, `--git-dir` and
- * the like are never classified read-only. They re-point git at a repository or
- * a config the caller did not vet — the same bare-repository hazard the Bash
+ * Deliberate conservatism worth knowing about: `git -C <dir>` and `git -c
+ * <cfg>` are never classified read-only. Both re-point git at a repository or a
+ * config the caller did not vet — the same bare-repository hazard the Bash
  * permission layer blocks for compound `cd` + git. They still RUN; they just
- * ask, and they stay out of plan mode. A single `-C <dir>` is handed over as
- * `dir`: whether it is a checkout of this repository is on disk, and
- * `readOnly.ts` looks.
+ * ask, and they stay out of plan mode.
  */
 
 import {
@@ -189,22 +186,6 @@ function pastQuoting(command: string, at: number): number {
     return Math.min(i + 1, command.length)
   }
   return at
-}
-
-/** Each run `pastQuoting` skips, for a closed quote. */
-const QUOTED_RUN_RE = /'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]/g
-const ESCAPED_PAIR_RE = /\\([\s\S])/g
-
-/** `command` with a `'` in place of each quoted or escaped run: what is left, bash may expand. */
-function withoutQuoted(command: string): string {
-  return command.replace(QUOTED_RUN_RE, "'")
-}
-
-/** `command` without the backslash-newline pairs bash drops, anywhere but inside `'…'`. */
-function joinContinuedLines(command: string): string {
-  return command.replace(QUOTED_RUN_RE, run =>
-    run.startsWith("'") ? run : run.replace(ESCAPED_PAIR_RE, (pair, next) => (next === '\n' ? '' : pair)),
-  )
 }
 
 /**
@@ -520,20 +501,6 @@ function hasAnyFlag(args: readonly string[], flags: readonly string[]): boolean 
 }
 
 /**
- * hasAnyFlag for the options that make a read write. git and gh take more
- * spellings of one than the list has: a short one bundled or with its value
- * attached (`-iftitle=x`, `-uorigin/main`), and in git any unambiguous prefix
- * of a long one (`--outp=f`). A look-alike only costs a question.
- */
-function mayHaveFlag(args: readonly string[], flags: readonly string[]): boolean {
-  return args.some(arg => {
-    const name = arg.split('=')[0] as string
-    if (name.startsWith('--')) return name !== '--' && flags.some(flag => flag.startsWith(name))
-    return flags.some(flag => !flag.startsWith('--') && hasShortFlag([arg], flag.slice(1)))
-  })
-}
-
-/**
  * Git's own global options, split by whether they consume the next token.
  * Resolving through the value-less ones is what makes `git --no-pager log`
  * classify like `git log`.
@@ -570,26 +537,18 @@ type Resolved = {
   subcommand: string
   /** Everything after the subcommand. */
   rest: readonly string[]
-  /** A `-c`/`--git-dir`-style global was present, or a second `-C`. */
+  /** A `-C`/`-c`-style global was present. */
   repointed: boolean
-  /** What the first `-C` names. */
-  dir?: string
 }
 
 /** Walk past git's global options to the real subcommand. */
 function resolveGitSubcommand(args: readonly string[]): Resolved {
   let i = 0
   let repointed = false
-  let dir: string | undefined
   while (i < args.length) {
     const arg = args[i] as string
     if (VALUELESS_GLOBALS.has(arg)) {
       i += 1
-      continue
-    }
-    if (arg === '-C' && dir === undefined && args[i + 1]) {
-      dir = args[i + 1]
-      i += 2
       continue
     }
     if (REPOINTING_GLOBALS.has(arg)) {
@@ -605,11 +564,11 @@ function resolveGitSubcommand(args: readonly string[]): Resolved {
     if (arg.startsWith('-')) {
       // An unknown global (e.g. `--version`, `--help`). Treat the flag itself
       // as the subcommand so `git --version` can be classified.
-      return { subcommand: arg.replace(/^--?/, ''), rest: args.slice(i + 1), repointed, dir }
+      return { subcommand: arg.replace(/^--?/, ''), rest: args.slice(i + 1), repointed }
     }
-    return { subcommand: arg, rest: args.slice(i + 1), repointed, dir }
+    return { subcommand: arg, rest: args.slice(i + 1), repointed }
   }
-  return { subcommand: '', rest: [], repointed, dir }
+  return { subcommand: '', rest: [], repointed }
 }
 
 /** `git <sub>` forms that only ever read, whatever their flags. */
@@ -631,7 +590,6 @@ const ALWAYS_READ_GIT: ReadonlySet<string> = new Set([
   'ls-remote',
   'ls-tree',
   'merge-base',
-  // Writes only unreferenced objects: no ref, index or file moves.
   'merge-tree',
   'name-rev',
   'range-diff',
@@ -764,11 +722,11 @@ function positionals(args: readonly string[]): string[] {
 function classifyFlagSensitiveGit(sub: string, rest: readonly string[]): boolean {
   switch (sub) {
     case 'branch':
-      if (mayHaveFlag(rest, BRANCH_WRITE_FLAGS)) return false
+      if (hasAnyFlag(rest, BRANCH_WRITE_FLAGS)) return false
       if (hasAnyFlag(rest, BRANCH_QUERY_FLAGS)) return true
       return positionals(rest).length === 0
     case 'tag':
-      if (mayHaveFlag(rest, TAG_WRITE_FLAGS)) return false
+      if (hasAnyFlag(rest, TAG_WRITE_FLAGS)) return false
       if (hasAnyFlag(rest, TAG_QUERY_FLAGS)) return true
       // `-n`, `-n5` list annotations.
       if (hasShortFlag(rest, 'n')) return true
@@ -778,7 +736,7 @@ function classifyFlagSensitiveGit(sub: string, rest: readonly string[]): boolean
     case 'worktree':
       return rest[0] === 'list'
     case 'config':
-      if (mayHaveFlag(rest, CONFIG_WRITE_FLAGS)) return false
+      if (hasAnyFlag(rest, CONFIG_WRITE_FLAGS)) return false
       return hasAnyFlag(rest, CONFIG_READ_FLAGS)
     case 'remote':
       if (rest.length === 0) return true
@@ -853,87 +811,29 @@ const READ_ONLY_GH_FAMILIES: ReadonlySet<string> = new Set(['search', 'status'])
 
 /** Fields on `gh api` that imply a POST even without an explicit method. */
 const GH_API_WRITE_FLAGS = ['-f', '-F', '--field', '--raw-field', '--input']
-/** `-X DELETE`, `-XDELETE`, `-X=DELETE`, and any of them bundled behind another short flag. */
-const GH_SHORT_METHOD_RE = /^-[A-Za-z]*?X=?(.*)$/
-
-const GRAPHQL_CHANGE_RE = /mutation|subscription/i
-/** What bash still expands in a word the grammar accepts unquoted. */
-const EXPANSION_RE = /[*?[{~]/
-
-/**
- * `gh api graphql` posts whatever it does, so its document decides: one that
- * only queries is a read. It has to be in the command as written, not in a file
- * (`query=@f`, `--input`) nor in a word bash expands.
- */
-function graphqlIsReadOnly(rest: readonly string[], core: string): boolean {
-  return (
-    !mayHaveFlag(rest, ['--input']) &&
-    !rest.some(arg => GRAPHQL_CHANGE_RE.test(arg) || arg.includes('=@')) &&
-    !EXPANSION_RE.test(withoutQuoted(core))
-  )
-}
 
 /** `gh api` defaults to GET; a method or a field body makes it a write. */
-function ghApiIsReadOnly(rest: readonly string[], core: string): boolean {
-  if (rest[0] === 'graphql') return graphqlIsReadOnly(rest, core)
-  if (mayHaveFlag(rest, GH_API_WRITE_FLAGS)) return false
+function ghApiIsReadOnly(rest: readonly string[]): boolean {
+  if (hasAnyFlag(rest, GH_API_WRITE_FLAGS)) return false
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i] as string
     let method: string | undefined
-    const short = GH_SHORT_METHOD_RE.exec(arg)
-    if (arg === '--method') method = rest[i + 1]
+    if (arg === '-X' || arg === '--method') method = rest[i + 1]
     else if (arg.startsWith('--method=')) method = arg.slice('--method='.length)
-    else if (short) method = short[1] || rest[i + 1]
+    else if (arg.startsWith('-X') && arg.length > 2) method = arg.slice(2)
     if (method !== undefined && method.toUpperCase() !== 'GET') return false
   }
   return true
 }
 
-function classifyGh(args: readonly string[], core: string): boolean {
+function classifyGh(args: readonly string[]): boolean {
   const family = args[0]
   if (family === undefined || family.startsWith('-')) return false
-  if (ghNamesAnotherHost(args)) return false
-  if (family === 'api') return ghApiIsReadOnly(args.slice(1), core)
+  if (family === 'api') return ghApiIsReadOnly(args.slice(1))
   if (READ_ONLY_GH_FAMILIES.has(family)) return true
   const sub = args[1]
   if (sub === undefined) return false
   return READ_ONLY_GH_COMMANDS.has(`${family} ${sub}`)
-}
-
-/** The host a gh argument names: `https://host/…`, or `host/owner/repo` as `-R` takes it. */
-const GH_HOST_RE = /^(?:-R|--repo=)?(?:https?:\/\/([^/?#]+)|([^/\s]+\.[^/\s]+)\/[^/\s]+\/[^/\s]+$)/i
-const GITHUB_HOST_RE = /^(?:[\w-]+\.)*github\.com$/i
-
-/** Whether a gh command talks to a host other than github.com, which receives whatever the command carries. */
-function ghNamesAnotherHost(args: readonly string[]): boolean {
-  if (hasAnyFlag(args, ['--hostname'])) return true
-  return args.some(arg => {
-    const match = GH_HOST_RE.exec(arg)
-    const host = match?.[1] ?? match?.[2]
-    return host !== undefined && !GITHUB_HOST_RE.test(host)
-  })
-}
-
-/**
- * Long options that make a reading subcommand write a file or run a program
- * the command names: `git diff --output=f`, `git ls-remote --upload-pack=cmd`.
- */
-const SIDE_EFFECT_OPTIONS = ['--output', '--open-files-in-pager', '--upload-pack', '--exec']
-/** `https://…`, `user@host:path`: an address where a remote's name goes. */
-const REMOTE_ADDRESS_RE = /[:@]/
-
-/**
- * Whether a subcommand the lists above call a read was told to do more. The
- * read verdict lets a command run unasked in auto and plan mode.
- */
-function doesMoreThanRead(subcommand: string, rest: readonly string[]): boolean {
-  if (mayHaveFlag(rest, SIDE_EFFECT_OPTIONS)) return true
-  // `git grep -O<program>` opens the files that match in it; for `git diff`, -O is an order file.
-  if (subcommand === 'grep') return hasShortFlag(rest, 'O')
-  if (subcommand === 'ls-remote' || subcommand === 'remote') {
-    return rest.some(arg => !arg.startsWith('-') && REMOTE_ADDRESS_RE.test(arg))
-  }
-  return false
 }
 
 /**
@@ -1063,9 +963,8 @@ export type GitCommandRefusal = {
 export type GitCommandAccepted = {
   ok: true
   /**
-   * The element as it runs: as sent, on one line where a backslash continued
-   * it, and with `quoteLiteralWords`' quotes around any plain argument bash
-   * would have misread.
+   * The element as it runs: as sent, with `quoteLiteralWords`' quotes around
+   * any plain argument bash would have misread.
    */
   command: string
   /** The git/gh command in front: `command` without its filters and `2>&1`. */
@@ -1084,35 +983,19 @@ export type GitCommandAccepted = {
   binary: GitBinary
   /** Tokens after the binary, with quoting resolved: `-m "a b"` is one token. */
   args: readonly string[]
-  /** The verdict on `core` alone, before `dir` or any filter is weighed. */
+  /** The verdict on `core` alone, before any filter is weighed. */
   readOnly: boolean
-  /** The directory a `-C` runs it in. */
-  dir?: string
   /** `gh run watch` / `gh pr checks --watch` — polls until CI finishes. */
   watch: boolean
 }
 
 export type ParsedGitCommand = GitCommandAccepted | GitCommandRefusal
 
-/** A word bash may expand into a flag: `{--output=f,a}`, a `*` that takes in a file named like one, `--outpu*`. */
-const MAY_BECOME_FLAG_RE = /^(?:[-'][^=]*)?[*?[{~]/
-
-/**
- * Whether bash may hand the command a flag that `resolveArgs` did not see.
- * None of the 1,420 distinct reads on record by 2026-12-24 has such a word.
- */
-function mayGainFlag(core: string): boolean {
-  const words = withoutQuoted(core).split(WHITESPACE_RE)
-  const paths = words.indexOf('--')
-  return words.slice(0, paths === -1 ? undefined : paths).some(word => MAY_BECOME_FLAG_RE.test(word))
-}
-
 /** Classify an already-accepted command. */
-function classifyReadOnly(binary: GitBinary, args: readonly string[], core: string): boolean {
-  if (mayGainFlag(core)) return false
-  if (binary === 'gh') return classifyGh(args, core)
+function classifyReadOnly(binary: GitBinary, args: readonly string[]): boolean {
+  if (binary === 'gh') return classifyGh(args)
   const { subcommand, rest, repointed } = resolveGitSubcommand(args)
-  if (!subcommand || repointed || doesMoreThanRead(subcommand, rest)) return false
+  if (!subcommand || repointed) return false
   if (ALWAYS_READ_GIT.has(subcommand)) return true
   if (FLAG_SENSITIVE_GIT.has(subcommand)) {
     return classifyFlagSensitiveGit(subcommand, rest)
@@ -1146,7 +1029,7 @@ function filterVerbRefusal(filter: string, sent: string): string | null {
 
 export function parseGitCommand(raw: string): ParsedGitCommand {
   const sent = raw.trim()
-  const command = quoteLiteralWords(joinContinuedLines(sent))
+  const command = quoteLiteralWords(sent)
   if (!command) {
     return { ok: false, reason: 'Empty command.' }
   }
@@ -1179,7 +1062,7 @@ export function parseGitCommand(raw: string): ParsedGitCommand {
     }
   }
   const typedBinary = binary as GitBinary
-  const { subcommand, rest, dir }: Pick<Resolved, 'subcommand' | 'rest' | 'dir'> =
+  const { subcommand, rest } =
     typedBinary === 'git'
       ? resolveGitSubcommand(args)
       : { subcommand: args[0] ?? '', rest: args.slice(1) }
@@ -1208,8 +1091,7 @@ export function parseGitCommand(raw: string): ParsedGitCommand {
     raw: filters.some(filter => !TRIM_VERBS.has(filterVerb(filter) ?? '')),
     binary: typedBinary,
     args,
-    readOnly: classifyReadOnly(typedBinary, args, core),
-    dir,
+    readOnly: classifyReadOnly(typedBinary, args),
     watch,
   }
 }
@@ -1267,6 +1149,6 @@ export function gitSubcommandOf(raw: string): string | null {
 export function inPlaceGitSubcommandOf(raw: string): string | null {
   const tokens = raw.trim().split(WHITESPACE_RE)
   if (tokens[0] !== 'git') return null
-  const { subcommand, repointed, dir } = resolveGitSubcommand(tokens.slice(1))
-  return repointed || dir !== undefined ? null : subcommand
+  const { subcommand, repointed } = resolveGitSubcommand(tokens.slice(1))
+  return repointed ? null : subcommand
 }

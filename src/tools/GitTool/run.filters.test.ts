@@ -161,4 +161,14 @@ describe('census 12-24: an answer with a non-zero exit lets the reads behind it 
     expect(shown).toContain('CONFLICT (add/add): Merge conflict in shared.txt')
     expect(shown).toContain('They do not merge cleanly')
   })
+
+  test('a lookup in another checkout, or with a glob bash expands', async () => {
+    const root = repoWithCommits(1)
+    const elsewhere = repoWithCommits(1)
+    for (const lookup of [`git -C ${elsewhere} grep nowhere-to-be-found`, 'git grep nowhere-to-be-found *']) {
+      const result = await runIn(root, [lookup, 'git log --oneline -1'])
+      expect({ lookup, failed: batchFailed(result), ran: result.outcomes.length }).toEqual({ lookup, failed: false, ran: 2 })
+      expect(formatGitBatchResult(result)).toContain('No matches found.')
+    }
+  })
 })

@@ -100,6 +100,26 @@ const GIT_AUTHOR_FILTER_FLAGS: Record<string, FlagArgType> = {
   '--grep': 'string',
 }
 
+// Flags beside one of `git config`'s read modes (--get, --get-all, --get-regexp)
+const GIT_CONFIG_READ_FLAGS: Record<string, FlagArgType> = {
+  '--local': 'none',
+  '--global': 'none',
+  '--system': 'none',
+  '--worktree': 'none',
+  '--default': 'string',
+  '--type': 'string',
+  '--bool': 'none',
+  '--int': 'none',
+  '--bool-or-int': 'none',
+  '--path': 'none',
+  '--expiry-date': 'none',
+  '-z': 'none',
+  '--null': 'none',
+  '--name-only': 'none',
+  '--show-origin': 'none',
+  '--show-scope': 'none',
+}
+
 // ---------------------------------------------------------------------------
 // GIT_READ_ONLY_COMMANDS — complete map of all git subcommands
 // ---------------------------------------------------------------------------
@@ -182,6 +202,9 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       ...GIT_COLOR_FLAGS,
       ...GIT_PATCH_FLAGS,
       ...GIT_AUTHOR_FILTER_FLAGS,
+      '-i': 'none',
+      '--regexp-ignore-case': 'none',
+      '--not': 'none', // Exclude what the refs after it reach
       // Additional display flags
       '--abbrev-commit': 'none',
       '--full-history': 'none',
@@ -237,6 +260,7 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--pretty': 'string',
       '--format': 'string',
       '--first-parent': 'none',
+      '--remerge-diff': 'none', // A merge against its automatic resolution
       '--raw': 'none',
       // Diff filtering
       '--diff-filter': 'string',
@@ -307,6 +331,7 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       ...GIT_LOG_DISPLAY_FLAGS,
       ...GIT_REF_SELECTION_FLAGS,
       ...GIT_COUNT_FLAGS,
+      ...GIT_PATCH_FLAGS,
     },
   },
   'git ls-remote': {
@@ -448,27 +473,10 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--recurse-submodules': 'none',
     },
   },
-  'git config --get': {
-    safeFlags: {
-      // No additional flags needed - just reading config values
-      '--local': 'none',
-      '--global': 'none',
-      '--system': 'none',
-      '--worktree': 'none',
-      '--default': 'string',
-      '--type': 'string',
-      '--bool': 'none',
-      '--int': 'none',
-      '--bool-or-int': 'none',
-      '--path': 'none',
-      '--expiry-date': 'none',
-      '-z': 'none',
-      '--null': 'none',
-      '--name-only': 'none',
-      '--show-origin': 'none',
-      '--show-scope': 'none',
-    },
-  },
+  // The mode right after `config` decides: any other option first may write a key.
+  'git config --get': { safeFlags: GIT_CONFIG_READ_FLAGS },
+  'git config --get-all': { safeFlags: GIT_CONFIG_READ_FLAGS },
+  'git config --get-regexp': { safeFlags: GIT_CONFIG_READ_FLAGS },
   // NOTE: 'git remote show' must come BEFORE 'git remote' so longer patterns are matched first
   'git remote show': {
     safeFlags: {
@@ -484,6 +492,13 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       // Must have exactly one positional arg that looks like a remote name
       if (positional.length !== 1) return true
       return !/^[a-zA-Z0-9_-]+$/.test(positional[0]!)
+    },
+  },
+  // Prints a remote's configured URL; no network
+  'git remote get-url': {
+    safeFlags: {
+      '--push': 'none',
+      '--all': 'none',
     },
   },
   'git remote': {
@@ -510,11 +525,71 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '--all': 'none', // Output all merge bases
     },
   },
+  // git merge-tree merges in memory: it writes only unreferenced objects, and moves no ref, index or file.
+  // NOTE: --stdin is excluded — it takes the merges from a pipe.
+  'git merge-tree': {
+    safeFlags: {
+      '--write-tree': 'none',
+      '--name-only': 'none',
+      '--messages': 'none',
+      '--no-messages': 'none',
+      '--allow-unrelated-histories': 'none',
+      '--merge-base': 'string',
+      '-z': 'none',
+    },
+  },
+  // git range-diff compares two versions of a branch
+  'git range-diff': {
+    safeFlags: {
+      '--creation-factor': 'number',
+      '--no-patch': 'none',
+      '-s': 'none',
+      ...GIT_COLOR_FLAGS,
+    },
+  },
+  // git ls-tree lists the contents of a tree object
+  'git ls-tree': {
+    safeFlags: {
+      '-r': 'none', // Recurse into sub-trees
+      '-t': 'none', // Show tree entries even when recursing
+      '-d': 'none', // Trees only
+      '-l': 'none', // Object size
+      '--long': 'none',
+      '-z': 'none',
+      '--name-only': 'none',
+      '--name-status': 'none',
+      '--object-only': 'none',
+      '--full-name': 'none',
+      '--full-tree': 'none',
+    },
+  },
+  // git check-ignore says which ignore rule matches a path
+  // NOTE: --stdin is excluded — it takes the paths from a pipe.
+  'git check-ignore': {
+    safeFlags: {
+      '-v': 'none',
+      '--verbose': 'none',
+      '-n': 'none',
+      '--non-matching': 'none',
+      '-q': 'none',
+      '--quiet': 'none',
+      '--no-index': 'none',
+    },
+  },
+  // git cherry lists the commits a branch has that its upstream does not
+  'git cherry': {
+    safeFlags: {
+      '-v': 'none',
+      '--verbose': 'none',
+    },
+  },
   // git rev-parse is a pure read command — resolves refs to SHAs, queries repo paths
   'git rev-parse': {
     safeFlags: {
       // SHA resolution and verification
       '--verify': 'none', // Verify that exactly one argument is a valid object name
+      '--quiet': 'none', // With --verify, no message for a name that is not one
+      '-q': 'none',
       '--short': 'string', // Abbreviate output (optional length via =N)
       '--abbrev-ref': 'none', // Symbolic name of ref
       '--symbolic': 'none', // Output symbolic names
@@ -545,6 +620,7 @@ export const GIT_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       ...GIT_AUTHOR_FILTER_FLAGS,
       // Counting
       '--count': 'none', // Output commit count instead of listing
+      '--left-right': 'none', // Which side of a symmetric range each commit is on
       // Traversal control
       '--reverse': 'none',
       '--first-parent': 'none',
@@ -1113,6 +1189,18 @@ export const GH_READ_ONLY_COMMANDS: Record<string, ExternalCommandConfig> = {
       '-j': 'string',
       '--attempt': 'number', // View a specific attempt
       '-a': 'number',
+    },
+    additionalCommandIsDangerousCallback: ghIsDangerousCallback,
+  },
+  // gh run watch polls a run until it finishes, and prints what it sees
+  'gh run watch': {
+    safeFlags: {
+      '--compact': 'none',
+      '--exit-status': 'none',
+      '--interval': 'number',
+      '-i': 'number',
+      '--repo': 'string',
+      '-R': 'string',
     },
     additionalCommandIsDangerousCallback: ghIsDangerousCallback,
   },

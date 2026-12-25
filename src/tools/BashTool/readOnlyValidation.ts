@@ -1473,6 +1473,7 @@ const READONLY_COMMAND_REGEXES = new Set([
   /^node --version$/,
   /^python --version$/,
   /^python3 --version$/,
+  /^git --version$/,
 
   // Misc. safe commands
   // tree command moved to COMMAND_ALLOWLIST for proper flag validation (blocks -o/--output)
@@ -1764,6 +1765,15 @@ export function isReadOnlyCommandSegment(segment: string): boolean {
     return false
   }
   return isCommandReadOnly(segment)
+}
+
+/**
+ * Whether bash hands `segment` to its program as written: nothing in it that
+ * the safety check finds ambiguous, and no glob or variable left to expand.
+ * For a caller with an allowlist of its own (`GitTool/ghReadOnly.ts`).
+ */
+export function reachesProgramAsWritten(segment: string): boolean {
+  return bashCommandIsSafe_DEPRECATED(segment).behavior === 'passthrough' && !containsUnquotedExpansion(segment)
 }
 
 /**
