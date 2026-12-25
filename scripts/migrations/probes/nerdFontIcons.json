@@ -208,26 +208,20 @@
     {
       "name": "a badge part leads with its icon",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "        {partIcon('read')}{readVerb}",
-      "replace": "        {readVerb}"
+      "find": "{index > 0 && ', '}{partIcon(part.icon)}",
+      "replace": "{index > 0 && ', '}"
     },
     {
       "name": "a write part leads with its own icon",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "        {partIcon(kind)}{isFirst ? verb[0]!.toUpperCase() + verb.slice(1) : verb} {body}\n      </Text>);\n  }\n  if (isFullscreenEnvEnabled() && message.commits?.length) {",
-      "replace": "        {isFirst ? verb[0]!.toUpperCase() + verb.slice(1) : verb} {body}\n      </Text>);\n  }\n  if (isFullscreenEnvEnabled() && message.commits?.length) {"
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "    counted(icon, verb, countOf(",
+      "replace": "    counted('delete', verb, countOf("
     },
     {
       "name": "a memory part leads with the brain",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "        {partIcon('memory')}",
-      "replace": ""
-    },
-    {
-      "name": "a running group's error turns its icons red",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "isActiveGroup ? anyError ? 'error' : 'running' : 'done'",
-      "replace": "isActiveGroup ? 'running' : 'done'"
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "named('memory', `${scope}-mem-write`",
+      "replace": "named('read', `${scope}-mem-write`"
     },
     {
       "name": "a queued call is pending before anything else",

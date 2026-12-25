@@ -12,15 +12,15 @@
     },
     {
       "name": "a write takes the ⎿ line",
-      "find": "        currentGroup.latestIsWrite = true\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "      group.latestIsWrite = true\n",
+      "replace": ""
     },
     {
       "name": "a write names no file until its input or result does",
-      "find": "        currentGroup.latestWritePath = undefined\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "      group.latestWritePath = undefined\n",
+      "replace": ""
     },
     {
       "name": "a hint hands the line back from the write",

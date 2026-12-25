@@ -8,21 +8,21 @@
   "probes": [
     {
       "name": "a memory write is counted for its own directory",
-      "find": "          currentGroup.memoryOps[memoryFileScope(path)].write += 1\n",
-      "replace": "          currentGroup.memoryOps.private.write += 1\n",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "      group.memoryOps[memoryFileScope(path)].write += 1\n",
+      "replace": "      group.memoryOps.private.write += 1\n"
     },
     {
       "name": "a memory read is counted for its own directory",
-      "find": "            currentGroup.memoryOps[memoryFileScope(filePath)].readFilePaths.add(filePath)\n",
-      "replace": "            currentGroup.memoryOps.private.readFilePaths.add(filePath)\n",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "        group.memoryOps[memoryFileScope(path)].readFilePaths.add(path)\n",
+      "replace": "        group.memoryOps.private.readFilePaths.add(path)\n"
     },
     {
       "name": "a memory search is counted for its own directory",
-      "find": "          currentGroup.memoryOps[searchScope].search += count\n",
-      "replace": "          currentGroup.memoryOps.private.search += count\n",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "      group.memoryOps[scope].search += count\n",
+      "replace": "      group.memoryOps.private.search += count\n"
     },
     {
       "name": "a memory file's directory comes from memoryScopeOf",
@@ -122,45 +122,45 @@
     },
     {
       "name": "a group of only memory ops is not treated as empty",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "    return ops !== undefined && (ops.search > 0 || ops.read > 0 || ops.write > 0);\n",
-      "replace": "    return false;\n"
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "    if (ops.write > 0) {\n",
+      "replace": "    if (false) {\n"
     },
     {
       "name": "the badge goes global, private, team",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "  for (const scope of MEMORY_SCOPES) {\n    const ops = memoryOps?.[scope];\n",
-      "replace": "  for (const scope of [...MEMORY_SCOPES].reverse()) {\n    const ops = memoryOps?.[scope];\n"
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "  for (const scope of MEMORY_SCOPES) {\n    const ops = group.memoryOps?.[scope]\n",
+      "replace": "  for (const scope of [...MEMORY_SCOPES].reverse()) {\n    const ops = group.memoryOps?.[scope]\n"
     },
     {
       "name": "the badge names a search's scope",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "'searched', `${scope} memories`);",
-      "replace": "'searched', 'memories');"
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "'searched', `${scope} memories`)",
+      "replace": "'searched', 'memories')"
     },
     {
       "name": "the badge names a write's scope",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "<Text bold>{ops.write}</Text> {scope} {plural(",
-      "replace": "<Text bold>{ops.write}</Text> {plural("
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "` ${scope} ${plural(ops.write",
+      "replace": "` ${plural(ops.write"
     },
     {
       "name": "the badge pluralizes a write",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
       "find": "plural(ops.write, 'memory', 'memories')",
       "replace": "'memory'"
     },
     {
       "name": "a preceding part lowercases the first memory verb and adds the comma",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "    const isFirst = !hasPrecedingNonMem && memParts.length === 0;\n",
-      "replace": "    const isFirst = memParts.length === 0;\n"
+      "find": "index === 0 ? capitalize(part.verb) : part.verb",
+      "replace": "capitalize(part.verb)"
     },
     {
       "name": "a memory write counts one per file a Patch writes",
-      "find": "        for (const path of getMemoryWritePathsFromMessage(msg)) {\n",
-      "replace": "        for (const path of getMemoryWritePathsFromMessage(msg).slice(0, 1)) {\n",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "for (const path of memoryWritePaths(call.input) ?? []) {",
+      "replace": "for (const path of (memoryWritePaths(call.input) ?? []).slice(0, 1)) {"
     }
   ]
 }

@@ -6,8 +6,8 @@ type: project
 
 A tool row's header is rendered in three independent places:
 
-1. `src/agent/ui/messages/AssistantToolUseMessage.tsx` — a standalone row (Bash outside fullscreen,
-   Agent, an errored MCP call, anything that does not group).
+1. `src/agent/ui/messages/AssistantToolUseMessage.tsx` — a standalone row (Agent, a call
+   that failed, a kind left out in `/config` → "Collapse tools", anything that does not group).
 2. `src/agent/ui/messages/CollapsedReadSearchContent.tsx`, the per-message detail of a collapsed
    group — builds its own `header` from `tool.userFacingName` + `tool.renderToolUseMessage`
    (MCP calls via `renderMcpCallLine`). This is what ctrl+o shows for every grouped call.
@@ -31,5 +31,5 @@ the icons since (#369); the Edit one also has the file-type icon before the path
 **How to apply:** any change to how a tool row's name or args look (icons, colors, a prefix, a
 label) goes in all three, with a render test for each. Verify under ctrl+o and with 2+ parallel
 calls on a live build, not only a single row in the prompt view.
-`src/agent/ui/tasks/renderToolActivity.tsx` is a fourth, smaller caller (background-agent activity
-lines), not a row header.
+Two smaller callers draw the icon without being a row header: `LiveCallBlock.tsx` (the call a group
+is running, 2026-12-25) and `src/agent/ui/tasks/renderToolActivity.tsx` (background-agent activity).

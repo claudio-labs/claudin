@@ -2,7 +2,7 @@
   "test": [
     "src/tools/RefactorTool/legacyName.test.ts",
     "src/tools/RefactorTool/RefactorTool.test.ts",
-    "src/agent/tools/collapseEditTools.test.ts",
+    "src/agent/tools/collapseTools.test.ts",
     "src/agent/ui/messages/toolActivityLabel.test.ts",
     "src/tools/shared/stagedWrite/stagedWrite.commit.test.ts",
     "src/tools/ToolSearchTool/callForms.test.ts",
@@ -24,9 +24,9 @@
     },
     {
       "name": "a stored collapse list drops Rename",
-      "source": "src/agent/tools/collapseEditTools.ts",
-      "find": "    const picked = new Set(config.collapseEditTools.map(normalizeLegacyToolName))\n",
-      "replace": "    const picked = new Set(config.collapseEditTools)\n"
+      "source": "src/agent/tools/collapseTools.ts",
+      "find": "new Set(config.collapseEditTools.map(normalizeLegacyToolName))",
+      "replace": "new Set<string>(config.collapseEditTools)"
     },
     {
       "name": "a resumed Rename call loses its activity label",

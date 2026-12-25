@@ -1,0 +1,274 @@
+{
+  "test": [
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/agent/ui/MessageRow.contentAfter.test.ts",
+    "src/agent/ui/MessageResponse.marks.test.tsx",
+    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
+    "src/agent/ui/messages/liveCall.test.ts",
+    "src/agent/ui/messages/LiveCallBlock.test.tsx",
+    "src/platform/exportRenderer.test.tsx",
+    "src/tools/BashTool/BashTool.cover.test.ts",
+    "src/tools/BashTool/bashSchemas.test.ts",
+    "src/tools/GitTool/GitTool.test.ts",
+    "src/tools/WaitForTool/WaitForTool.test.ts",
+    "src/tools/WaitForTool/WaitForTool.progress.test.ts",
+    "src/tools/WaitForTool/waitObject.test.ts",
+    "src/mcp/client/fetchCapabilities.cover.test.ts"
+  ],
+  "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+  "probes": [
+    {
+      "name": "a wait that timed out is a failed call",
+      "find": "return reason === 'timeout' || reason === 'failing'",
+      "replace": "return reason === 'failing'"
+    },
+    {
+      "name": "a wait whose poll keeps failing is a failed call",
+      "find": "return reason === 'timeout' || reason === 'failing'",
+      "replace": "return reason === 'timeout'"
+    },
+    {
+      "name": "the loop asks the lane whether a result failed",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": " || lane.failed?.(outcome.result) === true)",
+      "replace": ")"
+    },
+    {
+      "name": "a wait keeps the time it took",
+      "find": "    if (wait && typeof elapsedMs === 'number') wait.elapsedMs = elapsedMs\n",
+      "replace": ""
+    },
+    {
+      "name": "several waits sum their time",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "group.waits.reduce((sum, wait) => sum + wait.elapsedMs, 0)",
+      "replace": "group.waits[0]!.elapsedMs"
+    },
+    {
+      "name": "several waits are counted, not named",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "group.waits.length === 1 ? [group.waits[0]!.object] : [{ bold: String(group.waits.length) }, ' times']",
+      "replace": "[group.waits[0]!.object]"
+    },
+    {
+      "name": "a silent call does not split the group",
+      "find": "  if (SILENT_TOOLS.has(name)) return { lane: SILENT_LANE }\n",
+      "replace": ""
+    },
+    {
+      "name": "silent calls alone make no group",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": ".every(({ lane }) => lane.silent)",
+      "replace": ".every(() => false)"
+    },
+    {
+      "name": "a silent call gets no row in the detail",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "      if (input && toolUseMessage === null && !tool.mcpInfo) {\n",
+      "replace": "      if (false as boolean) {\n"
+    },
+    {
+      "name": "a silent call is never what the group is doing",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": ".filter(use => !isSilentTool(use.name))",
+      "replace": ""
+    },
+    {
+      "name": "a search through Bash shows its command",
+      "find": " : commandHint(call.input)\n",
+      "replace": " : undefined\n"
+    },
+    {
+      "name": "a call standing alone after the group ends it",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "      if (content?.type === 'tool_use' && streamingToolUseIDs.has(content.id)) {\n",
+      "replace": "      if (content?.type === 'tool_use') {\n"
+    },
+    {
+      "name": "a call still streaming in does not end it",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "      if (content?.type === 'tool_use' && streamingToolUseIDs.has(content.id)) {\n",
+      "replace": "      if (false as boolean) {\n"
+    },
+    {
+      "name": "a finished group drops the counts of what left it",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "  if (!isRunning) return counts;\n",
+      "replace": ""
+    },
+    {
+      "name": "a count does not dip while the group runs",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "Math.max(widest.current[key], counts[key])",
+      "replace": "counts[key]"
+    },
+    {
+      "name": "a fast call stays up for a moment",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "useMinDisplayTime(pending?.id, MIN_HINT_DISPLAY_MS)",
+      "replace": "pending?.id"
+    },
+    {
+      "name": "a finished group shows no live block",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "const shown = isActiveGroup ? uses.find(use => use.id === shownId) : undefined;",
+      "replace": "const shown = uses[0];"
+    },
+    {
+      "name": "plain-text results are drawn",
+      "source": "src/agent/ui/MessageResponse.tsx",
+      "find": "typeof children === 'string' ? <MessageResponse><Text>{children}</Text></MessageResponse> : children",
+      "replace": "children"
+    },
+    {
+      "name": "the phrase opens with a capital",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "  const activity = capitalize(\n",
+      "replace": "  const activity = String(\n"
+    },
+    {
+      "name": "a hint the phrase already has is dropped",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": " && !activity.includes(hint.replace(HINT_WRAPPING_RE, ''))",
+      "replace": ""
+    },
+    {
+      "name": "the hint is compared without its quotes or $",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "hint.replace(HINT_WRAPPING_RE, '')",
+      "replace": "hint"
+    },
+    {
+      "name": "the output line loses its colours",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "  return stripAnsi(output ?? '')\n",
+      "replace": "  return (output ?? '')\n"
+    },
+    {
+      "name": "a carriage return ends a line",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "const LINE_BREAK_RE = /[\\r\\n]+/",
+      "replace": "const LINE_BREAK_RE = /\\n+/"
+    },
+    {
+      "name": "a hook report is not the tick",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "p => p.data.type !== 'hook_progress'",
+      "replace": "() => true"
+    },
+    {
+      "name": "an MCP call counts from its start",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "Math.floor((now - data.startedAt) / 1000)",
+      "replace": "Math.floor(now / 1000)"
+    },
+    {
+      "name": "the clock waits two seconds",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "const MIN_SECONDS = 2;",
+      "replace": "const MIN_SECONDS = 0;"
+    },
+    {
+      "name": "the phrase gives way to the clock",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "truncate(call.activity, columns - RESERVED_COLUMNS, true)",
+      "replace": "call.activity"
+    },
+    {
+      "name": "the output line is cut, not wrapped",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": " wrap=\"truncate-end\"",
+      "replace": ""
+    },
+    {
+      "name": "the hint carries the line count",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "{call.hint}{lines}",
+      "replace": "{call.hint}"
+    },
+    {
+      "name": "an exported call keeps its own row",
+      "source": "src/platform/exportRenderer.tsx",
+      "find": " foldTools={false}",
+      "replace": ""
+    },
+    {
+      "name": "a wait says it began before its first poll",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    tick('')\n",
+      "replace": ""
+    },
+    {
+      "name": "a wait ticks once a second, not once a poll",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "now - lastTickAt < TICK_MS",
+      "replace": "false"
+    },
+    {
+      "name": "a wait reports the tail, not the whole poll",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": ".slice(-TICK_TAIL_LINES)",
+      "replace": ""
+    },
+    {
+      "name": "wait ticks replace each other",
+      "source": "src/sessions/pure/typeGuards.ts",
+      "find": "  'wait_progress',\n",
+      "replace": ""
+    },
+    {
+      "name": "git ticks replace each other",
+      "source": "src/sessions/pure/typeGuards.ts",
+      "find": "  'git_progress',\n",
+      "replace": ""
+    },
+    {
+      "name": "the \"Wait\" the model led with is dropped",
+      "source": "src/tools/WaitForTool/waitObject.ts",
+      "find": ".trim().replace(LEADING_WAIT_RE, '')",
+      "replace": ".trim()"
+    },
+    {
+      "name": "a preposition is not doubled",
+      "source": "src/tools/WaitForTool/waitObject.ts",
+      "find": "PREPOSITION_RE.test(text) ? text : `for ${text}`",
+      "replace": "`for ${text}`"
+    },
+    {
+      "name": "the Bash phrase is the description as written",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "return input.description?.trim() || `Running",
+      "replace": "return `Running ${input.description}` || `Running"
+    },
+    {
+      "name": "the description is asked for in the -ing form",
+      "source": "src/tools/BashTool/bashSchemas.ts",
+      "find": "starting with an -ing verb",
+      "replace": "in active voice"
+    },
+    {
+      "name": "a Git call names each subcommand once",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "uniq([...checks, ...names])",
+      "replace": "[...checks, ...names]"
+    },
+    {
+      "name": "its checks lead",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "['checks'] : []",
+      "replace": "[] : []"
+    },
+    {
+      "name": "a half-streamed Git input does not throw",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "input.commands.filter(c => typeof c === 'string')",
+      "replace": "input.commands"
+    },
+    {
+      "name": "an MCP call says what it is calling",
+      "source": "src/mcp/client/fetchCapabilities.ts",
+      "find": "return `Calling ${mcpCallName({ serverName: client.name, toolName: tool.name })}`",
+      "replace": "return 'Calling'"
+    }
+  ]
+}

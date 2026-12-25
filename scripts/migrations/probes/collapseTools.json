@@ -1,0 +1,130 @@
+{
+  "test": [
+    "src/agent/tools/collapseTools.test.ts",
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/platform/settings/ui/CollapseToolsPicker.test.tsx",
+    "src/platform/settings/ui/configCollapseToolsRow.test.ts",
+    "src/platform/settings/ui/Config.submenus.cover.test.tsx",
+    "src/tools/ApplyPatchTool/UI.test.tsx"
+  ],
+  "source": "src/agent/tools/collapseTools.ts",
+  "probes": [
+    {
+      "name": "a stored list decides which kinds stay out",
+      "find": "  if (config.uncollapsedTools) return new Set(config.uncollapsedTools)\n",
+      "replace": ""
+    },
+    {
+      "name": "the list the old setting saved still decides",
+      "find": "  if (config.collapseEditTools) {\n",
+      "replace": "  if (false as boolean) {\n"
+    },
+    {
+      "name": "the old list names what folds, not what stays out",
+      "find": "EDIT_TOOL_IDS.filter(id => !folded.has(id))",
+      "replace": "EDIT_TOOL_IDS.filter(id => folded.has(id))"
+    },
+    {
+      "name": "the legacy false still means none",
+      "find": "config.collapseFileWritesEnabled === false ? EDIT_TOOL_IDS : []",
+      "replace": "[]"
+    },
+    {
+      "name": "the kept answer follows uncollapsedTools",
+      "find": "    resolved.from.uncollapsedTools !== uncollapsedTools ||\n",
+      "replace": ""
+    },
+    {
+      "name": "the kept answer follows the legacy boolean",
+      "find": "    resolved.from.collapseEditTools !== collapseEditTools ||\n    resolved.from.collapseFileWritesEnabled !== collapseFileWritesEnabled\n",
+      "replace": "    resolved.from.collapseEditTools !== collapseEditTools\n"
+    },
+    {
+      "name": "no kind reads as none",
+      "find": "  if (folded.length === 0) return 'none'\n",
+      "replace": ""
+    },
+    {
+      "name": "every kind reads as all",
+      "find": "  if (out.length === 0) return 'all'\n",
+      "replace": ""
+    },
+    {
+      "name": "a few folded are the ones named",
+      "find": "out.length <= folded.length ? `all but ${out.join(', ')}` : folded.join(', ')",
+      "replace": "`all but ${out.join(', ')}`"
+    },
+    {
+      "name": "the collapse asks about this kind, not about any",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "!collapsedTools(getGlobalConfig()).has(id) ? null : found",
+      "replace": "collapsedTools(getGlobalConfig()).size === 0 ? null : found"
+    },
+    {
+      "name": "the picker starts from the kinds that fold today",
+      "source": "src/platform/settings/ui/CollapseToolsPicker.tsx",
+      "find": "defaultValue={[...folded]}",
+      "replace": "defaultValue={[]}"
+    },
+    {
+      "name": "the picker shows every kind at once",
+      "source": "src/platform/settings/ui/CollapseToolsPicker.tsx",
+      "find": " visibleOptionCount={OPTIONS.length}",
+      "replace": ""
+    },
+    {
+      "name": "the picker hands back what was left out",
+      "source": "src/platform/settings/ui/CollapseToolsPicker.tsx",
+      "find": "filter(id => !values.includes(id))",
+      "replace": "filter(id => values.includes(id))"
+    },
+    {
+      "name": "the picker saves in list order, not in toggle order",
+      "source": "src/platform/settings/ui/CollapseToolsPicker.tsx",
+      "find": "COLLAPSE_TOOLS.map(tool => tool.id).filter(id => !values.includes(id))",
+      "replace": "COLLAPSE_TOOLS.map(tool => tool.id).filter(id => !values.includes(id)).reverse()"
+    },
+    {
+      "name": "saving drops the old keys from the file",
+      "source": "src/platform/settings/ui/Config.tsx",
+      "find": "          ...current_cet,\n          uncollapsedTools,\n          collapseEditTools: undefined,\n",
+      "replace": "          ...current_cet,\n          uncollapsedTools,\n"
+    },
+    {
+      "name": "the row sits in the Interface group",
+      "source": "src/platform/settings/ui/configGroups.ts",
+      "find": "      'collapseTools',\n",
+      "replace": ""
+    },
+    {
+      "name": "a Patch outside the group draws each file's diff",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
+      "find": "            hunks={file.structuredPatch}\n",
+      "replace": "            hunks={[]}\n"
+    },
+    {
+      "name": "a deleted file stops at its count",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
+      "find": "{file.type !== 'delete' && file.structuredPatch.length > 0 ? (",
+      "replace": "{file.structuredPatch.length > 0 ? ("
+    },
+    {
+      "name": "the condensed view keeps the summary",
+      "source": "src/tools/ApplyPatchTool/UI.tsx",
+      "find": "  return style === 'condensed' ? (\n",
+      "replace": "  return false ? (\n"
+    },
+    {
+      "name": "a moved file names where it came from",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
+      "find": "<Text dimColor>{` (renamed from ${getDisplayPath(file.absPath)})`}</Text>",
+      "replace": "null"
+    },
+    {
+      "name": "the full view drops the /diff hint",
+      "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
+      "find": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n      </Box>\n    </MessageResponse>",
+      "replace": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n        <Text dimColor>run /diff to review full changes</Text>\n      </Box>\n    </MessageResponse>"
+    }
+  ]
+}

@@ -120,7 +120,7 @@
     {
       "name": "waitfor: the sleep advice leaves out the description",
       "source": "src/tools/WaitForTool/redirect.ts",
-      "find": "    description: '<what you are waiting for>',\n",
+      "find": "    description: '<what you wait for, 3-5 words>',\n",
       "replace": ""
     },
     {
@@ -162,7 +162,7 @@
     {
       "name": "forms: WaitFor's form leaves out the required description",
       "source": "src/tools/WaitForTool/WaitForTool.ts",
-      "find": ", \"timeout_s\": <seconds, max ${STATED_MAX_TIMEOUT_S}>, \"description\": \"<what you wait for>\"})`\n",
+      "find": ", \"timeout_s\": <seconds, max ${STATED_MAX_TIMEOUT_S}>, \"description\": \"<what you wait for, 3-5 words>\"})`\n",
       "replace": ", \"timeout_s\": <seconds, max ${STATED_MAX_TIMEOUT_S}>})`\n"
     },
     {

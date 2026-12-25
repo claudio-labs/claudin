@@ -18,7 +18,7 @@ list, `from` file → `to` file, `reexport` for a barrel split). `from` gone and
   language cannot alias what moved, its importers are rewritten and the result says why.
 - **Old name kept:** `Rename` is the tool's alias and an entry in `LEGACY_TOOL_NAME_ALIASES`, the
   `apply_patch` → `Patch` recipe ([[patch-tool-rename]]): rules, hook matchers, resumed transcripts and a
-  saved Collapse edits list keep working.
+  saved Collapse edits list (now Collapse tools) keep working.
 - **Still deferred**, listed with five call forms (file/glob move, files batch, declaration move, split
   batch, rename list); Bash's tool list names it; Patch says its `*** Move to:` changes nothing that imports
   the file. The single declaration form stays beside the split: without it the small split unasked reached

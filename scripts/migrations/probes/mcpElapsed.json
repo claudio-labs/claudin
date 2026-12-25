@@ -8,31 +8,32 @@
   "probes": [
     {
       "name": "every MCP call is collapsible",
-      "find": "      tool.isMcp === true ||\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/toolInfo.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  if (tool.isMcp) return { lane: MCP_LANE, tool }\n",
+      "replace": ""
     },
     {
       "name": "an errored MCP call breaks out of the group",
-      "find": "if (!info?.isWrite && !info?.mcpServerName) {",
-      "replace": "if (!info?.isWrite) {"
+      "find": "(outcome.isError || ",
+      "replace": "(",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
     },
     {
-      "name": "the badge says Calling/Called",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "isActiveGroup ? isFirst_3 ? 'Calling' : 'calling' : isFirst_3 ? 'Called' : 'called'",
-      "replace": "isActiveGroup ? isFirst_3 ? 'Querying' : 'querying' : isFirst_3 ? 'Queried' : 'queried'"
+      "name": "the badge says Called",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "verb: 'called', body: [servers",
+      "replace": "verb: 'queried', body: [servers"
     },
     {
       "name": "a running call keeps the span open",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "running: isActiveGroup === true && inProgressToolUseIDs.has(id_2)",
+      "find": "running: isActiveGroup === true && inProgressToolUseIDs.has(use.id)",
       "replace": "running: false"
     },
     {
       "name": "the clock renders inside the MCP part",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "        {mcpSpan && <McpGroupElapsedTime startedAt={mcpSpan.startedAt} endedAt={mcpSpan.endedAt} />}\n",
+      "find": "        {part.span && <McpGroupElapsedTime startedAt={part.span.startedAt} endedAt={part.span.endedAt} />}\n",
       "replace": ""
     },
     {
@@ -85,15 +86,15 @@
     },
     {
       "name": "the running hint shows the MCP call",
-      "find": "setHint(currentGroup, capHint(mcpCallText(mcpInfo, toolInfo.input)))",
-      "replace": "currentGroup.latestDisplayHint = undefined",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "return mcpInfo && capHint(mcpCallText(mcpInfo, call.input))",
+      "replace": "return undefined"
     },
     {
       "name": "the MCP hint is capped",
-      "find": "capHint(mcpCallText(mcpInfo, toolInfo.input))",
-      "replace": "mcpCallText(mcpInfo, toolInfo.input)",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "capHint(mcpCallText(mcpInfo, call.input))",
+      "replace": "mcpCallText(mcpInfo, call.input)"
     },
     {
       "name": "the detail view shows the arguments as compact JSON",
