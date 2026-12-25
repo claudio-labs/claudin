@@ -484,17 +484,20 @@ function tokensToUSDCost(costs: ModelCosts, usage: Usage): number {
   const cacheWrite1hPrice =
     modelCosts.promptCacheWrite1hTokens ?? modelCosts.promptCacheWriteTokens
 
-  // Prefer the per-TTL breakdown (`cache_creation`) over the scalar field so
-  // sessions that latch into the 1h ephemeral cache get billed at the correct
-  // 2× rate instead of the 1.25× 5m rate. Falls back to the scalar for shims
-  // (Bedrock/Vertex/OpenAI-compat) and replay paths that don't carry the split.
-  const cc = usage.cache_creation
-  const cacheWriteCost = cc
-    ? ((cc.ephemeral_5m_input_tokens ?? 0) / 1_000_000) *
-        modelCosts.promptCacheWriteTokens +
-      ((cc.ephemeral_1h_input_tokens ?? 0) / 1_000_000) * cacheWrite1hPrice
-    : ((usage.cache_creation_input_tokens ?? 0) / 1_000_000) *
-      modelCosts.promptCacheWriteTokens
+  // The per-TTL breakdown (`cache_creation`) bills what went to the 1h
+  // ephemeral cache at the correct 2× rate; every other write bills at the
+  // 1.25× 5m one. Those include the total of a provider that sends no split
+  // (OpenAI-compat relays, vendors' /anthropic endpoints, replay paths): a
+  // streamed reply carries a zeroed one then, and cost nothing.
+  const split = usage.cache_creation
+  const written1h = split?.ephemeral_1h_input_tokens ?? 0
+  const written5m = Math.max(
+    split?.ephemeral_5m_input_tokens ?? 0,
+    (usage.cache_creation_input_tokens ?? 0) - written1h,
+  )
+  const cacheWriteCost =
+    (written5m / 1_000_000) * modelCosts.promptCacheWriteTokens +
+    (written1h / 1_000_000) * cacheWrite1hPrice
 
   return (
     (usage.input_tokens / 1_000_000) * modelCosts.inputTokens +
