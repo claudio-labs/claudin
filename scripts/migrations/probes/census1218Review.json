@@ -162,8 +162,8 @@
     {
       "name": "a collapsed group counts one search per Grep",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "    const count = Math.max(1, patterns.length)\n",
-      "replace": "    const count = 1\n"
+      "find": "Math.max(1, patternsOf(call.input).length)",
+      "replace": "1"
     },
     {
       "name": "the collapsed row shows no pattern for queries",

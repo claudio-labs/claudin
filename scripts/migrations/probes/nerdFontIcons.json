@@ -66,12 +66,6 @@
       "replace": "rowIcons: getToolRowIcons(tool, data)"
     },
     {
-      "name": "a ctrl+o detail row follows the render's answer",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const rowIcons = getToolRowIcons(tool, input, nerdFont);",
-      "replace": "const rowIcons = getToolRowIcons(tool, input);"
-    },
-    {
       "name": "the collapsed badge follows the render's answer",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
       "find": "const partIcons = getCollapsedPartIcons(nerdFont);",
@@ -180,18 +174,6 @@
       "source": "src/agent/ui/messages/AssistantToolUseMessage.tsx",
       "find": "{rowIcons.fileIcon && <Text color={rowIcons.fileIcon.color}>{rowIcons.fileIcon.glyph} </Text>}",
       "replace": ""
-    },
-    {
-      "name": "the ctrl+o detail row's icon takes the loader's place",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "        t8 = rowIcons.toolIcon ? <ToolStatusIcon",
-      "replace": "        t8 = false ? <ToolStatusIcon"
-    },
-    {
-      "name": "the ctrl+o detail row carries the file icon",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "{rowIcons.fileIcon && <Text color={rowIcons.fileIcon.color}>{rowIcons.fileIcon.glyph} </Text>}{toolUseMessage}",
-      "replace": "{toolUseMessage}"
     },
     {
       "name": "badge part icons need a Nerd Font",

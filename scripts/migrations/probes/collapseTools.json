@@ -11,12 +11,12 @@
   "probes": [
     {
       "name": "a stored list decides which kinds stay out",
-      "find": "  if (config.uncollapsedTools) return new Set(config.uncollapsedTools)\n",
+      "find": "  if (Array.isArray(config.uncollapsedTools)) return new Set(config.uncollapsedTools)\n",
       "replace": ""
     },
     {
       "name": "the list the old setting saved still decides",
-      "find": "  if (config.collapseEditTools) {\n",
+      "find": "  if (Array.isArray(config.collapseEditTools)) {\n",
       "replace": "  if (false as boolean) {\n"
     },
     {
@@ -28,16 +28,6 @@
       "name": "the legacy false still means none",
       "find": "config.collapseFileWritesEnabled === false ? EDIT_TOOL_IDS : []",
       "replace": "[]"
-    },
-    {
-      "name": "the kept answer follows uncollapsedTools",
-      "find": "    resolved.from.uncollapsedTools !== uncollapsedTools ||\n",
-      "replace": ""
-    },
-    {
-      "name": "the kept answer follows the legacy boolean",
-      "find": "    resolved.from.collapseEditTools !== collapseEditTools ||\n    resolved.from.collapseFileWritesEnabled !== collapseFileWritesEnabled\n",
-      "replace": "    resolved.from.collapseEditTools !== collapseEditTools\n"
     },
     {
       "name": "no kind reads as none",
@@ -57,8 +47,8 @@
     {
       "name": "the collapse asks about this kind, not about any",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "!collapsedTools(getGlobalConfig()).has(id) ? null : found",
-      "replace": "collapsedTools(getGlobalConfig()).size === 0 ? null : found"
+      "find": "!folded.has(found.lane.id)",
+      "replace": "folded.size === 0"
     },
     {
       "name": "the picker starts from the kinds that fold today",
@@ -125,6 +115,16 @@
       "source": "src/tools/shared/stagedWrite/ui/FileChanges.tsx",
       "find": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n      </Box>\n    </MessageResponse>",
       "replace": "        <ResultNotes notApplied={notApplied} alreadyApplied={alreadyApplied} then={then} />\n        <Text dimColor>run /diff to review full changes</Text>\n      </Box>\n    </MessageResponse>"
+    },
+    {
+      "name": "a list that is no list counts as absent",
+      "find": "if (Array.isArray(config.uncollapsedTools))",
+      "replace": "if (config.uncollapsedTools)"
+    },
+    {
+      "name": "so does the old one",
+      "find": "if (Array.isArray(config.collapseEditTools))",
+      "replace": "if (config.collapseEditTools)"
     }
   ]
 }

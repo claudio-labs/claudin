@@ -141,8 +141,8 @@
     {
       "name": "a Git batch counts once per command",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "Math.max(shell.commands(call.input).length, 1)",
-      "replace": "1"
+      "find": "group.bashCount += shell.commands(call.input).length",
+      "replace": "group.bashCount += 1"
     },
     {
       "name": "a Git outcome is read against its own output",

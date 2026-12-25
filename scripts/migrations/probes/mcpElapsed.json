@@ -67,12 +67,6 @@
       "replace": "if (seconds < 0) {"
     },
     {
-      "name": "the detail view renders an MCP call as Called server.tool",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const header = tool.mcpInfo && input ?",
-      "replace": "const header = false ?"
-    },
-    {
       "name": "a running call in the detail view reads Calling",
       "source": "src/tools/MCPTool/UI.tsx",
       "find": "{isResolved ? 'Called' : 'Calling'}",

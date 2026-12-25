@@ -12,8 +12,8 @@
     },
     {
       "name": "a write takes the ⎿ line",
-      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "      group.latestIsWrite = true\n",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "    isWrite ||= isWriteLane(lane)\n",
       "replace": ""
     },
     {

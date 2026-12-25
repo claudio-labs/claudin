@@ -11,6 +11,7 @@ paths:
   - "src/agent/ui/messages/liveCall.ts"
   - "src/agent/ui/messages/LiveCallBlock.tsx"
   - "src/agent/ui/messages/CollapsedReadSearchContent.tsx"
+  - "src/agent/ui/Message.tsx"
   - "src/platform/settings/ui/CollapseToolsPicker.tsx"
 ---
 
@@ -20,9 +21,14 @@ replaces "Collapse edits". Three rules hold for every kind:
 - **While a call runs, the group shows that call**: `Running the test suite · 12s`,
   its command under it, then the last line it printed. Between calls, and once
   finished, the group says what was done: `Read 2 files, ran 3 shell commands`.
-- **A failed call never folds**, whatever its tool. A wait that timed out counts as
-  failed, though its result is no error.
-- **A call that draws nothing does not split a group** (the Task* tools, ToolSearch).
+- **What the folded line would hide keeps its row**: a failed call, whatever its
+  tool; a wait or a Git watch that gave up or was stopped; a command sent to the
+  background.
+- **A call that draws nothing does not split a group** (`SILENT_TOOLS`: the Task*
+  tools, ToolSearch, ListWorkflows). It is not in the group's messages either.
+
+`verbose` and ctrl+o fold nothing, and a group opened by a click draws the messages
+it folded with `<Message>`. There is no second drawing of a tool call to keep in step.
 
 **Why:** the user's call (2026-12-25), from a screenshot of a running Bash row. Bash
 already folded, but only under fullscreen, so an inline user never saw it; each
@@ -41,12 +47,24 @@ by those ids, so tsc fails until a new kind has one, and the suite then checks t
 rules for it.
 - **The clock starts at the call's first tick, not at its row.** A call can sit there
   waiting for permission, and it is not running yet.
+- **A lane gets the input as the model wrote it.** It can be half-streamed, or of the
+  wrong type until validation refuses it. A throw there takes the whole transcript
+  down: `WaitFor({"command": ["gh", "pr"]})` did, before the merge.
+- **A sub-agent's messages carry no `toolUseResult`** (`toolExecution.ts`), only the
+  text the model read. `ToolOutcome` has both; a rule that reads only the first one is
+  blind in an agent's view.
+- **`laneFor` says what a call is; the setting is asked once, in
+  `collapseReadSearchGroups`.** A sub-agent's progress line uses the first, so it does
+  not change with `/config`.
+- **A prompt typed mid-turn ends the group before it.** Behind the group it would read
+  as if it came after the commands that answered it.
 - **The config stores what is left OUT** (`uncollapsedTools`), so a kind added later
   folds for everyone. `collapseEditTools` and `collapseFileWritesEnabled` are read until
   the picker's first save drops them.
 - **Bash asks the model for its `description` in the -ing form**, because the TUI shows
   it as written. WaitFor asks for 3 to 5 words that read after "Waiting for".
 - `/export` folds nothing (`foldTools={false}`): a file has no ctrl+o.
+- **Ctrl+O in an agent's view shows that agent's conversation**, not the main one.
 
 **Rejected:**
 - **Conjugating the old descriptions** ("Show" → "Showing") with a verb table. It covers
