@@ -5,8 +5,6 @@
     "src/platform/usageContribution/usageContribution.test.ts",
     "src/agent/cost-tracker.recompute.test.ts",
     "src/agent/coordinator/forkedAgent.transcript.test.ts",
-    "src/agent/compact/microCompact.test.ts",
-    "src/agent/compact/microCompact.timebased-flipback.test.ts",
     "src/platform/cleanup.test.ts",
     "src/providers/usage/modelCost.test.ts",
     "src/tools/GrepTool/GrepTool.rerun.test.ts"
@@ -86,24 +84,6 @@
       "source": "src/agent/coordinator/forkedAgent.ts",
       "find": "    lastRecordedUuid = promptMessages.at(-1)?.uuid ?? lastRecordedUuid\n",
       "replace": ""
-    },
-    {
-      "name": "relief: the pool's flag is not read",
-      "source": "src/agent/compact/microCompact.ts",
-      "find": "  return toolName => names.has(toolName) || toolName.startsWith(MCP_TOOL_PREFIX)\n",
-      "replace": "  return toolName => toolName.startsWith(MCP_TOOL_PREFIX)\n"
-    },
-    {
-      "name": "relief: MCP results are spared",
-      "source": "src/agent/compact/microCompact.ts",
-      "find": "  return toolName => names.has(toolName) || toolName.startsWith(MCP_TOOL_PREFIX)\n",
-      "replace": "  return toolName => names.has(toolName)\n"
-    },
-    {
-      "name": "relief: every result is clipped, a report and a change included",
-      "source": "src/agent/compact/microCompact.ts",
-      "find": "  return toolName => names.has(toolName) || toolName.startsWith(MCP_TOOL_PREFIX)\n",
-      "replace": "  return () => true\n"
     },
     {
       "name": "cleanup: nothing under v8cache is old",

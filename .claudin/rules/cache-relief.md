@@ -31,13 +31,13 @@ paths:
 ## 5. The `tools` array is part of the prefix — deferred tools included
 
 - A new tool whose result is disposable (read-only, re-runnable) sets
-  `clearableResult: true` on the Tool. The relief clip, the idle-gap clip and
-  the server's `clear_tool_inputs` all take their list from the pool
-  (`clearableToolNamesFromPool`), the first two with every `mcp__` tool added.
-  Don't add names to the fallback constant `TOOLS_CLEARABLE_RESULTS` — the
-  flag is the source of truth. A tool that answers by pointing at an earlier
-  result must check that it was not clipped first, as Read and Git do
-  (`clientClippingDetection.ts`, `GitTool/delta.ts`).
+  `clearableResult: true` on the Tool; `clear_tool_inputs` is derived from the
+  pool (`clearableToolNamesFromPool`). Don't add names to the fallback
+  constant `TOOLS_CLEARABLE_RESULTS` — the flag is the source of truth. The
+  client-side clips keep their own list, `COMPACTABLE_TOOLS` in
+  `microCompact.ts`. Reading the flag there was tried and undone (2026-12-25):
+  it answers for a tool, not for a call, so a clip took the only record of a
+  commit or a `gh pr create`, and Git's delta pointed at hunks that were gone.
 - A tool whose INPUT carries a body the model never re-reads (a patch, a
   file's content, a sub-agent brief) sets `clearableInputFields: ['…']`;
   `applyStableInputStubs` (`stableStubState/applyInputStubs.ts`) rewrites

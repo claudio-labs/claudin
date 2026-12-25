@@ -98,12 +98,9 @@ function wireBytes(params: unknown[]): string[] {
   )
 }
 
-// The pool the claude renderer's ToolUseContext would carry: Read opts its
-// results in for the clip, Patch its patchText for the input side.
-const POOL = [
-  { name: 'Read', clearableResult: true },
-  { name: 'Patch', clearableInputFields: ['patchText'] },
-]
+// The pool the claude renderer's ToolUseContext would carry: Patch
+// opts its patchText in for the input-side clip.
+const POOL = [{ name: 'Patch', clearableInputFields: ['patchText'] }]
 
 /** The full per-request render pipeline as the wire sees it — the same
  * order as claude/streaming.ts: stubs, input stubs, frontier, marker. */

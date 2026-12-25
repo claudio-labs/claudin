@@ -2,10 +2,18 @@ import { feature } from 'bun:bundle'
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import type { QuerySource } from 'src/agent/prompts/querySource.js'
 import type { ToolUseContext } from 'src/tools/Tool.js'
+import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
+import { FILE_READ_TOOL_NAME } from 'src/tools/FileReadTool/prompt.js'
+import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
+import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
+import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
+import { WEB_FETCH_TOOL_NAME } from 'src/tools/WebFetchTool/prompt.js'
+import { WEB_SEARCH_TOOL_NAME } from 'src/tools/WebSearchTool/prompt.js'
 import { NO_RESPONSE_REQUESTED } from 'src/agent/messages/constants.js'
 import type { AssistantMessage, Message } from 'src/shared/types/message.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { estimateImageTokens } from 'src/agent/context/imageTokenEstimator.js'
+import { SHELL_TOOL_NAMES } from 'src/platform/shell/shellToolUtils.js'
 import { jsonStringify } from 'src/platform/slowOperations.js'
 import { getMainLoopModel } from 'src/providers/model/model.js'
 import { notifyCacheDeletion } from 'src/providers/cache/promptCacheBreakDetection.js'
@@ -37,7 +45,6 @@ import {
   resetClippedIds,
 } from 'src/agent/compact/stableStubState.js'
 import { saveClipState } from 'src/sessions/sessionStorage.js'
-import { clearableToolNamesFromPool } from 'src/agent/cache/anthropic/apiMicrocompact.js'
 import { getCacheProfile } from 'src/agent/cache/cacheProfile.js'
 import {
   decideRelief,
@@ -58,18 +65,25 @@ import {
 // sizing is out of scope.
 const DOCUMENT_TOKEN_FALLBACK = 2000
 
+// Only compact these built-in tools (MCP tools are also compactable via prefix match).
+// Git stays out, though it sets `clearableResult`: the reply to a commit or a
+// `gh pr create` is the only record of it, and a `git diff` elides the hunks of an
+// earlier one after checking only that the last delivery was not clipped.
+export const COMPACTABLE_TOOLS = new Set<string>([
+  FILE_READ_TOOL_NAME,
+  ...SHELL_TOOL_NAMES,
+  GREP_TOOL_NAME,
+  GLOB_TOOL_NAME,
+  WEB_SEARCH_TOOL_NAME,
+  WEB_FETCH_TOOL_NAME,
+  FILE_EDIT_TOOL_NAME,
+  FILE_WRITE_TOOL_NAME,
+])
+
 const MCP_TOOL_PREFIX = 'mcp__'
 
-/**
- * Whose old results a clip may stub: the tools in the pool that declare
- * `clearableResult`, the list the server-side clear is sent, and every MCP
- * tool, which has no way to declare it.
- */
-function clearableResultsFromPool(
-  tools: ReadonlyArray<{ name: string; clearableResult?: boolean }> | undefined,
-): (toolName: string) => boolean {
-  const names = new Set(clearableToolNamesFromPool(tools ?? []))
-  return toolName => names.has(toolName) || toolName.startsWith(MCP_TOOL_PREFIX)
+export function isCompactableTool(name: string): boolean {
+  return COMPACTABLE_TOOLS.has(name) || name.startsWith(MCP_TOOL_PREFIX)
 }
 
 /**
@@ -213,13 +227,10 @@ export type MicrocompactResult = {
 }
 
 /**
- * Walk messages and collect the tool_use IDs of the tools `isClearableTool`
- * accepts, in encounter order.
+ * Walk messages and collect tool_use IDs whose tool name is in
+ * COMPACTABLE_TOOLS, in encounter order. Shared by both microcompact paths.
  */
-function collectCompactableToolIds(
-  messages: Message[],
-  isClearableTool: (toolName: string) => boolean,
-): string[] {
+function collectCompactableToolIds(messages: Message[]): string[] {
   const ids: string[] = []
   for (const message of messages) {
     if (
@@ -227,7 +238,7 @@ function collectCompactableToolIds(
       Array.isArray(message.message.content)
     ) {
       for (const block of message.message.content) {
-        if (block.type === 'tool_use' && isClearableTool(block.name)) {
+        if (block.type === 'tool_use' && isCompactableTool(block.name)) {
           ids.push(block.id)
         }
       }
@@ -325,13 +336,12 @@ function maybeReliefClip(
   querySource: QuerySource,
 ): boolean {
   const profile = getCacheProfile()
-  const tools = toolUseContext?.options?.tools
   const { candidates, clearableTokens } = collectClearableCandidates(
     messages,
     RELIEF_KEEP_RECENT_TURNS,
     profile.stubKeepHeadChars,
-    clearableResultsFromPool(tools),
-    clearableInputFieldsFromPool(tools),
+    isCompactableTool,
+    clearableInputFieldsFromPool(toolUseContext?.options?.tools),
   )
 
   const model = getMainLoopModel()
@@ -584,9 +594,7 @@ function maybeTimeBasedMicrocompact(
   }
   const { gapMinutes, config } = trigger
 
-  const tools = toolUseContext?.options?.tools
-  const isClearableTool = clearableResultsFromPool(tools)
-  const compactableIds = collectCompactableToolIds(messages, isClearableTool)
+  const compactableIds = collectCompactableToolIds(messages)
 
   // Floor at 1: slice(-0) returns the full array (paradoxically keeps
   // everything), and clearing ALL results leaves the model with zero working
@@ -637,14 +645,16 @@ function maybeTimeBasedMicrocompact(
   // wire rewriter as the relief path. Independent of the result side: a
   // stretch of Patch calls has nothing compactable and still carries
   // the patches.
-  const inputFieldsByTool = clearableInputFieldsFromPool(tools)
+  const inputFieldsByTool = clearableInputFieldsFromPool(
+    toolUseContext?.options?.tools,
+  )
   const inputsToClip =
     inputFieldsByTool.size > 0
       ? collectClearableCandidates(
           messages,
           keepRecent,
           getCacheProfile().stubKeepHeadChars,
-          isClearableTool,
+          isCompactableTool,
           inputFieldsByTool,
         ).candidates.filter(c => c.inputFields !== undefined)
       : []

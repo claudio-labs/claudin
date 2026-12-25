@@ -68,7 +68,8 @@ type AnyMsg = {
   content?: unknown
 }
 
-// Tools whose results a clip may stub, cycled across the turns we generate.
+// Compactable tool names cycled across turns so isCompactableTool returns true
+// for every assistant tool_use block we generate.
 const TOOL_NAMES = ['Read', 'Bash', 'Grep', 'Glob']
 
 interface SyntheticSession {

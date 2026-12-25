@@ -400,9 +400,9 @@ function clearableInputTokens(
  * tool_use INPUT side: an assistant call whose tool declares clearable
  * fields is a candidate too, its savings being the fields still holding a
  * string at or above MIN_STUB_TOKENS (mirrors applyStableInputStubs). A
- * call that is clearable on both sides is ONE candidate with the two savings
- * summed, so one clip event covers both; ids whose inputs were already
- * clipped contribute only their result side.
+ * call that is clearable on both sides — Write, Edit — is ONE candidate
+ * with the two savings summed, so one clip event covers both; ids whose
+ * inputs were already clipped contribute only their result side.
  * A call's input is protected while its result sits in the last
  * `max(keepRecentTurns, KEEP_RECENT_INPUT_RESULTS)` user messages.
  */

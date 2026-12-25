@@ -20,7 +20,6 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 import type { Message } from 'src/shared/types/message.js'
-import type { ToolUseContext } from 'src/tools/Tool.js'
 const {
   createAssistantAPIErrorMessage,
   createAssistantMessage,
@@ -70,13 +69,6 @@ const MAIN_THREAD = 'repl_main_thread' as Parameters<
   typeof microcompactMessages
 >[2] & string
 
-// The pool decides whose results a clip takes (clearableResult), as in a session.
-const CONTEXT = {
-  options: {
-    tools: [{ name: 'Read', clearableResult: true }, { name: 'Git', clearableResult: true }, { name: 'Agent' }],
-  },
-} as unknown as ToolUseContext
-
 const NUM_EXCHANGES = 8 // keepRecent=5 → toolu_0..toolu_2 get clipped
 const RESULT_BODY = (i: number) => `RESULT_${i}_` + 'x'.repeat(400)
 
@@ -87,10 +79,9 @@ function agedTimestamp(ageMinutes: number): string {
 function assistantWithToolUse(
   toolId: string,
   ageMinutes: number,
-  toolName = 'Read',
 ): Message {
   const m = createAssistantMessage({
-    content: [{ type: 'tool_use' as const, id: toolId, name: toolName, input: {} }],
+    content: [{ type: 'tool_use' as const, id: toolId, name: 'Read', input: {} }],
   })
   // The factory stamps its own `<synthetic>` model; these stand for the model's answers.
   return {
@@ -158,7 +149,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     const messages = buildIdleConversation(90) // 90min > 60min threshold
     const originalBytes = JSON.stringify(messages)
 
-    const result = await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    const result = await microcompactMessages(messages, undefined, MAIN_THREAD)
 
     // (a) the view is returned unchanged — the rewrite happens at the wire.
     expect(result.messages).toBe(messages)
@@ -188,7 +179,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     const history = buildIdleConversation(90)
 
     // Turn N (post-idle): trigger fires; wire bytes for the clipped prefix.
-    const turnN = await microcompactMessages(history, CONTEXT, MAIN_THREAD)
+    const turnN = await microcompactMessages(history, undefined, MAIN_THREAD)
     const wireN = toolResultContents(applyStableStubs(turnN.messages))
 
     // Turn N+1: the REPL appends the fresh assistant reply to the SAME
@@ -198,7 +189,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     const userNow = createUserMessage({ content: 'next question' })
     const nextHistory: Message[] = [...history, replyNow, userNow]
 
-    const turnN1 = await microcompactMessages(nextHistory, CONTEXT, MAIN_THREAD)
+    const turnN1 = await microcompactMessages(nextHistory, undefined, MAIN_THREAD)
     const wireN1 = toolResultContents(applyStableStubs(turnN1.messages))
 
     // The clip persisted: every clipped id serializes to the exact bytes
@@ -220,7 +211,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     expect(getClippedIds().size).toBe(2)
 
     const messages = buildIdleConversation(90)
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
 
     expect(getClippedIds().has('toolu_frozen_a')).toBe(true)
     expect(getClippedIds().has('toolu_frozen_b')).toBe(true)
@@ -230,12 +221,12 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
 
   test('idempotent: a second post-idle turn with everything already clipped does not re-trigger', async () => {
     const messages = buildIdleConversation(90)
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
     const sizeBefore = getClippedIds().size
 
     // Still idle (gap unchanged) — but all candidates are already clipped:
     // the trigger finds no new ids and falls through without side effects.
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
     expect(getClippedIds().size).toBe(sizeBefore)
   })
 
@@ -257,7 +248,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     })
     messages[3] = { ...shot, timestamp: messages[3]!.timestamp } as Message
 
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
 
     const clipped = getClippedIds()
     expect([...clipped].sort()).toEqual(['toolu_0', 'toolu_2'])
@@ -270,7 +261,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     const messages = buildIdleConversation(90)
     pinToolResult('toolu_1')
 
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
 
     expect([...getClippedIds()].sort()).toEqual(['toolu_0', 'toolu_2'])
   })
@@ -278,13 +269,13 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
   test('the answer Esc cut short counts: its request read the cache', async () => {
     // useOnCancel.ts keeps the text that had streamed in, under the client's own model id.
     const messages = [...buildIdleConversation(90), createAssistantMessage({ content: 'Partly answ' })]
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
     expect(getClippedIds().size).toBe(0)
   })
 
   test('control: no trigger when gap < threshold (nothing clipped)', async () => {
     const messages = buildIdleConversation(30) // 30min < 60min
-    const result = await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    const result = await microcompactMessages(messages, undefined, MAIN_THREAD)
     expect(getClippedIds().size).toBe(0)
     const sent = toolResultContents(applyStableStubs(result.messages))
     for (let i = 0; i < NUM_EXCHANGES; i++) {
@@ -300,7 +291,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
     ['the sentinel a resume appends', () => createAssistantMessage({ content: NO_RESPONSE_REQUESTED })],
   ])('%s written just now does not hide the gap', async (_name, clientMessage) => {
     const messages = [...buildIdleConversation(90), clientMessage()]
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
     expect([...getClippedIds()].sort()).toEqual(['toolu_0', 'toolu_1', 'toolu_2'])
   })
 
@@ -309,7 +300,7 @@ describe('S2 regression: time-based microcompact persists via stable stubs', () 
       ...buildIdleConversation(30),
       createAssistantAPIErrorMessage({ content: 'API Error: Connection refused' }),
     ]
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
+    await microcompactMessages(messages, undefined, MAIN_THREAD)
     expect(getClippedIds().size).toBe(0)
   })
 })
@@ -325,27 +316,13 @@ describe('the idle-gap clip names its prefix rewrite', () => {
   })
 
   test('a main-thread idle clip records the rewrite', async () => {
-    await microcompactMessages(buildIdleConversation(90), CONTEXT, MAIN_THREAD)
+    await microcompactMessages(buildIdleConversation(90), undefined, MAIN_THREAD)
     expect(getCurrentTurnPrefixRewrites().join('\n')).toContain('idle-gap clip')
   })
 
   test('control: no clip, no rewrite recorded', async () => {
-    await microcompactMessages(buildIdleConversation(30), CONTEXT, MAIN_THREAD)
+    await microcompactMessages(buildIdleConversation(30), undefined, MAIN_THREAD)
     expect(getCurrentTurnPrefixRewrites()).toEqual([])
-  })
-
-  test('takes a Git result the pool declares clearable, and leaves an Agent report', async () => {
-    const messages = [
-      ...['Git', 'Agent'].flatMap(name => [
-        assistantWithToolUse(`toolu_${name}`, 90, name),
-        userWithToolResult(`toolu_${name}`, RESULT_BODY(0), 90),
-      ]),
-      ...buildIdleConversation(90),
-    ]
-
-    await microcompactMessages(messages, CONTEXT, MAIN_THREAD)
-
-    expect([...getClippedIds()]).toEqual(['toolu_Git', 'toolu_0', 'toolu_1', 'toolu_2'])
   })
 })
 
