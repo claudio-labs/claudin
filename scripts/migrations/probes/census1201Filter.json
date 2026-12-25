@@ -8,14 +8,14 @@
     {
       "name": "F1: the floor folds digit templates again",
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "    ...(groupMatches ? { renderBody: groupMatchLines } : {}),\n",
-      "replace": "    ...(groupMatches ? { renderBody: groupMatchLines, collapseDigitTemplates: true } : {}),\n"
+      "find": "    ...(groupMatches ? { regroup: groupMatchLines } : {}),\n",
+      "replace": "    ...(groupMatches ? { regroup: groupMatchLines, collapseDigitTemplates: true } : {}),\n"
     },
     {
       "name": "F2: any redirection refuses the read again",
       "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
-      "find": "  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return false;\n",
-      "replace": "  if (!walked || walked.hasOutputRedirection) return false;\n"
+      "find": "  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return null;\n",
+      "replace": "  if (!walked || walked.hasOutputRedirection) return null;\n"
     },
     {
       "name": "F2: a merge beside a write counts as merges-only",
@@ -146,14 +146,14 @@
     {
       "name": "F6: a bare number is a path",
       "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
-      "find": "  return !DIGITS_ONLY_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path);\n",
-      "replace": "  return !NOT_A_PATH_CHAR_RE.test(path);\n"
+      "find": "  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);\n",
+      "replace": "  return !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);\n"
     },
     {
       "name": "F6: a path may hold spaces, quotes and braces",
       "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
-      "find": "  return !DIGITS_ONLY_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path);\n",
-      "replace": "  return !DIGITS_ONLY_RE.test(path);\n"
+      "find": "  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);\n",
+      "replace": "  return NAMES_A_FILE_RE.test(path) && !isClockSplit(path, rest);\n"
     },
     {
       "name": "F7: every rewrite marker is exempt again",

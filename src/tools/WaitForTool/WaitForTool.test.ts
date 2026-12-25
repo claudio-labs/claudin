@@ -534,7 +534,11 @@ describe('sleep-poll redirect', () => {
     ['a function body', 'retry() { for i in 1 2; do "$@" && return 0; sleep 6; done; return 1; }; retry gh pr view'],
     ['an if branch', 'if test -f pid; then stop; sleep 3; rm pid; fi'],
     ['a case arm', 'case $1 in up) start; sleep 3; probe;; esac'],
+    ['a subshell', '(start; sleep 5; probe); wc -l out.log'],
+    ['a group', '{ start; sleep 5; probe; }; wc -l out.log'],
     ['a loop after a background job', '( make test ) > t.log 2>&1 &\nfor i in 1 2 3; do curl -sf :80 && break; sleep 5; done; cat t.log'],
+    // The later sleep is a poll, but the split would cut at the first one.
+    ['a loop, with a poll after it', 'for i in 1 2; do a && break; sleep 3; done; sleep 10; cat log'],
   ])('a sleep inside %s is not a poll', (_where, command) => {
     expect(detectSleepPoll(command)).toBeNull()
   })

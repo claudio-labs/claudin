@@ -1,0 +1,135 @@
+{
+  "test": [
+    "src/tools/shared/outputFilter/Bash",
+    "src/agent/tools/toolResultCompaction.test.ts"
+  ],
+  "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+  "probes": [
+    {
+      "name": "redraw: one that reads as an error goes too",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": " || findErrorIndices([draw]).length > 0",
+      "replace": ""
+    },
+    {
+      "name": "redraw: only the last draw is kept, as on a terminal",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "!next.startsWith(templates[i]!)",
+      "replace": "false"
+    },
+    {
+      "name": "redraw: a new number makes a new draw",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "draw.replace(DIGITS_RE, \"#\").replace",
+      "replace": "draw.replace"
+    },
+    {
+      "name": "redraw: new padding makes a new draw",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": ".replace(BLANKS_RE, \" \")",
+      "replace": ""
+    },
+    {
+      "name": "redraw: a CRLF line end is one",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "const REDRAWN_RE = /\\r(?=[^\\r\\n])/;\n",
+      "replace": "const REDRAWN_RE = /\\r/;\n"
+    },
+    {
+      "name": "hint: any list behind the command is taken for its bullets",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "  /^hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:\\n +(gh event listen [^\\n]+)\\n(?: +- [^\\n]*\\n)*? +- See `gh event listen --help` for other event types\\.$/gm;\n",
+      "replace": "  /^hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:\\n +(gh event listen [^\\n]+)\\n(?: +- [^\\n]*\\n?)+/gm;\n"
+    },
+    {
+      "name": "hint: anything may stand among the bullets",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "\\n(?: +- [^\\n]*\\n)*? +- See",
+      "replace": "\\n(?:[^\\n]*\\n)*? +- See"
+    },
+    {
+      "name": "hint: the one about the checks is folded too",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "for this pull request to be reviewed, merged, or closed before",
+      "replace": "for [^\\n]*? before"
+    },
+    {
+      "name": "hint: only the first is folded",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "types\\.$/gm;",
+      "replace": "types\\.$/m;"
+    },
+    {
+      "name": "hint: the command goes with the bullets",
+      "source": "src/tools/shared/outputFilter/Bash/noise.ts",
+      "find": "polling: $1 (details",
+      "replace": "polling (details"
+    },
+    {
+      "name": "noise: none is dropped",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "      const stdout = dropNoise(rawStdout);\n",
+      "replace": "      const stdout = rawStdout;\n"
+    },
+    {
+      "name": "noise: a failing command loses it too",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "applyPipeline(ERROR_FLOOR, rawStdout, {",
+      "replace": "applyPipeline(ERROR_FLOOR, dropNoise(rawStdout), {"
+    },
+    {
+      "name": "noise: a file the model reads loses it too",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "        return wrapFileRead(grouped ?? rawStdout);\n",
+      "replace": "        return wrapFileRead(grouped ?? dropNoise(rawStdout));\n"
+    },
+    {
+      "name": "group: a file that holds match lines is grouped",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "        const grouped = onlyMatches ? groupMatchLines(rawStdout) : null;\n",
+      "replace": "        const grouped = groupMatchLines(rawStdout);\n"
+    },
+    {
+      "name": "group: matches that come back whole are not",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "        const grouped = onlyMatches ? groupMatchLines(rawStdout) : null;\n",
+      "replace": "        const grouped = null;\n"
+    },
+    {
+      "name": "group: before the cut again",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "{ regroup: groupMatchLines }",
+      "replace": "{ renderBody: groupMatchLines }"
+    },
+    {
+      "name": "group: the stage is not recorded, so the raw output ships",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "      applied.push(\"regroup\");\n",
+      "replace": "\n"
+    },
+    {
+      "name": "group: the first reading takes anything for a path",
+      "source": "src/agent/tools/toolResultCompaction/grep.ts",
+      "find": "grepLineSplits(l, false, accepts)",
+      "replace": "grepLineSplits(l, false, ACCEPT_ANY)"
+    },
+    {
+      "name": "group: the second reading takes anything for a path",
+      "source": "src/agent/tools/toolResultCompaction/grep.ts",
+      "find": "grepLineSplits(l, true, accepts)",
+      "replace": "grepLineSplits(l, true, ACCEPT_ANY)"
+    },
+    {
+      "name": "lane: what opens with a search shows matches, whatever it feeds",
+      "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
+      "find": "stages.slice(0, at).every(isSearch)",
+      "replace": "isSearch(stages[0]!)"
+    },
+    {
+      "name": "lane: a file printed beside a search is forgotten",
+      "source": "src/tools/shared/outputFilter/Bash/readLane.ts",
+      "find": "  if (printed) return \"files\";\n",
+      "replace": "  if (printed && !searched) return \"files\";\n"
+    }
+  ]
+}

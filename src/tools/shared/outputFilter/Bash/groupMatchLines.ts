@@ -48,25 +48,21 @@ const NAMES_A_FILE_RE = /[/\\]|\.[A-Za-z][\w-]*$/;
 const NOT_A_PATH_CHAR_RE = /[\s"'`{}]/;
 
 /**
- * A clock or a date is not a path and a line number, even behind a slash:
- * `log/2026-09-28 …` offers the file `log/2026` at line 9. A split whose path
- * ends in the hour (or the year) and whose "line" is the minute (or the month)
- * is dropped, while a match line in a log file keeps its real `app.log:12:`.
+ * A clock is not a path and a line number, even behind a slash: `2026/12/23-11:45:05`
+ * offers the file `2026/12/23-11` at line 45. A split whose path ends in the
+ * hour and whose "line" is the minute is dropped, while a match line in a log
+ * file keeps its real `app.log:12:`. A date needs no such rule: split at its
+ * dashes it reads as context, and a file earns a header with a match alone.
  */
-const CLOCK_PATH_TAIL_RE = /(?:^|\D)\d{1,2}$/;
+const CLOCK_PATH_TAIL_RE = /\D\d{1,2}$/;
 const CLOCK_REST_RE = /^\d{2}:\d{2}(?!\d)/;
-const DATE_PATH_TAIL_RE = /(?:^|\D)\d{4}$/;
-const DATE_REST_RE = /^\d{2}-\d{2}(?!\d)/;
 
-function isTimestampSplit(path: string, rest: string): boolean {
-  return (
-    (CLOCK_PATH_TAIL_RE.test(path) && CLOCK_REST_RE.test(rest)) ||
-    (DATE_PATH_TAIL_RE.test(path) && DATE_REST_RE.test(rest))
-  );
+function isClockSplit(path: string, rest: string): boolean {
+  return CLOCK_PATH_TAIL_RE.test(path) && CLOCK_REST_RE.test(rest);
 }
 
 function isMatchPath(path: string, rest: string): boolean {
-  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isTimestampSplit(path, rest);
+  return NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_CHAR_RE.test(path) && !isClockSplit(path, rest);
 }
 
 /** The body with each run of one file's lines under a `--- path ---` header, or null when no run pays for one. */

@@ -42,8 +42,8 @@
     },
     {
       "name": "lane: echo alone is a read",
-      "find": "  return !awaitingDo && loops.length === 0 && printed;\n",
-      "replace": "  return !awaitingDo && loops.length === 0;\n"
+      "find": "  return searched ? \"matches\" : null;\n",
+      "replace": "  return \"matches\";\n"
     },
     {
       "name": "lane: a cd in a loop body is glue",
@@ -57,13 +57,13 @@
     },
     {
       "name": "lane: a substitution is a read",
-      "find": "  if (SUBSTITUTION_RE.test(command)) return false;\n",
+      "find": "  if (SUBSTITUTION_RE.test(command)) return null;\n",
       "replace": "\n"
     },
     {
       "name": "lane: an output redirect is a read",
-      "find": "  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return false;\n",
-      "replace": "  if (!walked) return false;\n"
+      "find": "  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return null;\n",
+      "replace": "  if (!walked) return null;\n"
     },
     {
       "name": "lane: a file print is no print",

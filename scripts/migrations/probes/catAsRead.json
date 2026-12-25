@@ -21,13 +21,13 @@
   "probes": [
     {
       "name": "filter: a pure read goes through the floor again instead of passing through",
-      "find": "      if (isUncutFileRead(rawStdout, plan)) return wrapFileRead(rawStdout);\n",
-      "replace": "\n"
+      "find": "      if (isUncutFileRead(rawStdout, plan)) {\n",
+      "replace": "      if (false as boolean) {\n"
     },
     {
       "name": "filter: a pure read passes through bare, without its tag",
-      "find": "      if (isUncutFileRead(rawStdout, plan)) return wrapFileRead(rawStdout);\n",
-      "replace": "      if (isUncutFileRead(rawStdout, plan)) return rawStdout;\n"
+      "find": "        return wrapFileRead(grouped ?? rawStdout);\n",
+      "replace": "        return grouped ?? rawStdout;\n"
     },
     {
       "name": "filter: the read lane takes pure reads only",

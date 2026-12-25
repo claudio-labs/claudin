@@ -1,0 +1,57 @@
+{
+  "test": [
+    "src/tools/WaitForTool/WaitForTool.test.ts",
+    "src/tools/BashTool/redirectLanes.test.ts"
+  ],
+  "source": "src/tools/WaitForTool/redirect.ts",
+  "probes": [
+    {
+      "name": "waitfor: a sleep in a block is a poll again",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "    if (closesOuterBlock(parts.slice(i + 2))) return null\n",
+      "replace": "\n"
+    },
+    {
+      "name": "waitfor: the walk goes on to a later sleep",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "    if (closesOuterBlock(parts.slice(i + 2))) return null\n",
+      "replace": "    if (closesOuterBlock(parts.slice(i + 2))) continue\n"
+    },
+    {
+      "name": "waitfor: a block opened after the sleep closes the one around it",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "    if (BLOCK_OPENERS.has(word)) open++\n",
+      "replace": "    if (false as boolean) open++\n"
+    },
+    {
+      "name": "waitfor: fi closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'esac', '}', ')'])"
+    },
+    {
+      "name": "waitfor: esac closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'fi', '}', ')'])"
+    },
+    {
+      "name": "waitfor: a brace closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'fi', 'esac', ')'])"
+    },
+    {
+      "name": "waitfor: a parenthesis closes nothing",
+      "source": "src/tools/WaitForTool/redirect.ts",
+      "find": "new Set(['done', 'fi', 'esac', '}', ')'])",
+      "replace": "new Set(['done', 'fi', 'esac', '}'])"
+    },
+    {
+      "name": "git note: the command is there twice again",
+      "source": "src/tools/GitTool/redirect.ts",
+      "find": "return `That read has a dedicated tool",
+      "replace": "return `\\`${core}\\` has a dedicated tool"
+    }
+  ]
+}
