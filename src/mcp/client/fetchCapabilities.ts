@@ -14,6 +14,7 @@ import {
 } from 'src/tools/Tool.js'
 import { ListMcpResourcesTool } from 'src/tools/ListMcpResourcesTool/ListMcpResourcesTool.js'
 import { type MCPProgress, MCPTool } from 'src/tools/MCPTool/MCPTool.js'
+import { mcpCallName } from 'src/tools/MCPTool/callLabel.js'
 import { classifyMcpToolForCollapse } from 'src/tools/MCPTool/classifyForCollapse.js'
 import { createMcpAuthTool } from 'src/tools/McpAuthTool/McpAuthTool.js'
 import { ReadMcpResourceTool } from 'src/tools/ReadMcpResourceTool/ReadMcpResourceTool.js'
@@ -213,6 +214,9 @@ export const fetchToolsForClient = memoizeListByConnection(
             },
             isSearchOrReadCommand() {
               return classifyMcpToolForCollapse(client.name, tool.name)
+            },
+            getActivityDescription() {
+              return `Calling ${mcpCallName({ serverName: client.name, toolName: tool.name })}`
             },
             inputJSONSchema: tool.inputSchema as Tool['inputJSONSchema'],
             async checkPermissions() {

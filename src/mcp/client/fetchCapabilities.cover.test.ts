@@ -250,6 +250,11 @@ describe('the Tool objects built from a server tools/list', () => {
     expect(write!.isSearchOrReadCommand?.({} as never)).toMatchObject({ isSearch: false, isRead: false })
   })
 
+  test('a call says which server and tool it is calling', async () => {
+    const [tool] = await toolsOf('cover-says', { tools: [mcpTool('search_code')] })
+    expect(tool!.getActivityDescription?.({} as never)).toBe('Calling cover-says.search_code')
+  })
+
   test('checkPermissions passes through with an allow rule for the qualified name', async () => {
     const [tool] = await toolsOf('cover-perm', { tools: [mcpTool('act')] })
     expect(await tool!.checkPermissions({} as never, {} as never)).toEqual({

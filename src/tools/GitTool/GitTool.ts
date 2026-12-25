@@ -2,14 +2,17 @@ import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs
 import { z } from 'zod/v4'
 import { isAbsolute } from 'path'
 import { buildTool, findToolByName, type ToolCallProgress, type ToolDef, type ToolUseContext } from 'src/tools/Tool.js'
+import { uniq } from 'src/shared/data/array.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { getCwd, getSessionRootCwd } from 'src/shared/fs/cwd.js'
 import { getFsImplementation } from 'src/shared/fs/fsOperations.js'
+import { truncate } from 'src/shared/text/format.js'
 import { getProjectRoot } from 'src/platform/bootstrap/state.js'
+import { TOOL_SUMMARY_MAX_LENGTH } from 'src/tools/constants/toolLimits.js'
 import { gitMoveAdvice } from 'src/tools/RefactorTool/advice/index.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
-import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
+import { ghCommandPair, gitSubcommandOf, parseGitCommand } from 'src/tools/GitTool/grammar.js'
 import { checkGitBatchPermission } from 'src/tools/GitTool/permissions.js'
 import { DESCRIPTION, GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
 import { filterRefusal, isReadOnlyGitBatch } from 'src/tools/GitTool/readOnly.js'
@@ -223,6 +226,17 @@ export const GitTool = buildTool({
     return DESCRIPTION
   },
   userFacingName,
+  // By subcommand, "Running git add, git commit": the ⎿ line under it has the
+  // commands whole. Read off the raw input, which can be half-streamed.
+  getActivityDescription(input) {
+    const commands = Array.isArray(input?.commands) ? input.commands.filter(c => typeof c === 'string') : []
+    const names = commands.map(command => {
+      const gh = ghCommandPair(command)
+      return gh ? `gh ${gh}` : `git ${gitSubcommandOf(command) ?? ''}`.trim()
+    })
+    const checks = thenCommands(input?.checks).length > 0 ? ['checks'] : []
+    return `Running ${truncate(uniq([...checks, ...names]).join(', ') || 'git', TOOL_SUMMARY_MAX_LENGTH)}`
+  },
   toAutoClassifierInput(input) {
     const commands = input.commands.join('\n')
     const checks = thenCommands(input.checks)

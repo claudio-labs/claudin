@@ -33,11 +33,11 @@ describe('Bash input schema — the texts that ship', () => {
 
   test('`description` keeps its rule and two examples, not six', () => {
     const description = descriptionOf('description')
-    expect(description).toStartWith('Clear, concise description of what this command does in active voice.')
+    expect(description).toStartWith('Clear, concise description of what this command is doing, starting with an -ing verb.')
     expect(description).toContain('Never use words like "complex" or "risk" in the description')
     expect(description).toContain('without repeating the command, its flags or its paths')
-    expect(description).toContain('git status → "Show working tree status"')
-    expect(description).toContain(`curl -s url | jq '.data[]' → "Fetch JSON from URL and extract data array elements"`)
+    expect(description).toContain('git status → "Showing working tree status"')
+    expect(description).toContain(`curl -s url | jq '.data[]' → "Fetching JSON from URL and extracting data array elements"`)
     expect(description.split('→').length - 1).toBe(2)
     for (const cut of ['ls →', 'npm install →', 'find . -name', 'git reset --hard']) {
       expect({ cut, present: description.includes(cut) }).toEqual({ cut, present: false })
