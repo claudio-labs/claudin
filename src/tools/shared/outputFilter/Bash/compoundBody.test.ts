@@ -278,7 +278,7 @@ describe("a rendered diff keeps the segment that ran before it", () => {
 // ---------------------------------------------------------------------------
 
 describe("grep output in an unmatched chain is grouped by file", () => {
-  const COMMAND = "grep -r foo . && ls -la";
+  const COMMAND = "grep -rn foo . && ls -la";
 
   test("hoists the repeated path", () => {
     expect(findFilterForCommand(COMMAND)).toBeNull();

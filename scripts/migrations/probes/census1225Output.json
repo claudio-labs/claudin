@@ -78,12 +78,6 @@
       "replace": "applyPipeline(ERROR_FLOOR, dropNoise(rawStdout), {"
     },
     {
-      "name": "group: before the cut again",
-      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "{ regroup: groupMatchLines }",
-      "replace": "{ renderBody: groupMatchLines }"
-    },
-    {
       "name": "noise: a file the model reads loses it too",
       "source": "src/tools/shared/outputFilter/Bash/index.ts",
       "find": "      if (read === \"files\") return wrapFileRead(rawStdout);\n",
@@ -102,18 +96,6 @@
       "replace": "      if (read === \"matches\") return wrapFileRead(rawStdout);\n"
     },
     {
-      "name": "group: the stage is not recorded, so the raw output ships",
-      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "    applied.push(\"regroup\");\n",
-      "replace": "\n"
-    },
-    {
-      "name": "group: the marker counts the headers",
-      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "    bodyLines,\n",
-      "replace": "    bodyLines: countLines(text),\n"
-    },
-    {
       "name": "group: anything is taken for a path",
       "source": "src/agent/tools/toolResultCompaction/grep.ts",
       "find": "grepLineSplits(l, accepts)",
@@ -130,12 +112,6 @@
       "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
       "find": "/^[-+]|[\\s",
       "replace": "/[\\s"
-    },
-    {
-      "name": "group: a path of any length",
-      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
-      "find": "    path.length <= MAX_PATH_CHARS &&\n",
-      "replace": "\n"
     },
     {
       "name": "lane: what opens with a search shows matches, whatever it feeds",
@@ -166,6 +142,54 @@
       "source": "src/tools/shared/outputFilter/Bash/lineBound.ts",
       "find": "/^(?:-\\w*n|--line-number$)/",
       "replace": "/^-\\w*n/"
+    },
+    {
+      "name": "group: the marker counts the headers",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "    bodyLines: Math.min(countLines(text), countLines(raw)),\n",
+      "replace": "    bodyLines: countLines(text),\n"
+    },
+    {
+      "name": "group: a path of any length",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "path.length <= MAX_PATH_CHARS && ",
+      "replace": ""
+    },
+    {
+      "name": "group: any command prints match lines",
+      "source": "src/tools/shared/outputFilter/Bash/index.ts",
+      "find": "    groupMatches: printsMatchLines(plan.effectiveCommand),\n",
+      "replace": "    groupMatches: true,\n"
+    },
+    {
+      "name": "group: the -n of a later stage counts",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "(?:[^|;&\\n'\"]|",
+      "replace": "(?:[^\\n'\"]|"
+    },
+    {
+      "name": "group: a pipe in the pattern ends the search",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "|'[^']*'|\"[^\"]*\")*?",
+      "replace": ")*?"
+    },
+    {
+      "name": "cut: a header is cut like any line",
+      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
+      "find": "^--- (.+) ---$|",
+      "replace": ""
+    },
+    {
+      "name": "cut: every match line is spared",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  return i === 0 || matchedFile(middle[i - 1]!) !== file;\n",
+      "replace": "  return true;\n"
+    },
+    {
+      "name": "cut: no match line is spared",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "  return i === 0 || matchedFile(middle[i - 1]!) !== file;\n",
+      "replace": "  return false;\n"
     }
   ]
 }

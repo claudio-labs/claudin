@@ -19,7 +19,7 @@ for a `sleep` inside a loop or any other block.
 **Why:** in the 2026-12-07..25 census (8,083 Bash and 1,219 Git calls, 22.8M
 chars) 76% of the chars came from a command with a pipe, where no spec acts
 ([[bash-filter-shape-wontfix]]). A rule that reads the text reaches those.
-Replayed over that corpus the three take 538k chars (2.4%), and the notes
+Replayed over that corpus the three take 536k chars (2.3%), and the notes
 140k more. 156 of the 193 WaitFor notes held shell bash refuses
 (`"command":"done; …"`), on retry loops that were one call already.
 
@@ -27,13 +27,14 @@ Replayed over that corpus the three take 538k chars (2.4%), and the notes
 - Text that is noise in any command goes in `noise.ts`, not in a spec. A rule
   there takes only what the output says again, or a text it knows word for
   word. Nothing marks what it took, so a rule that guesses loses data unseen.
-- A stage that moves part of a line into a header runs after the cut
-  (`regroup`). Before it, the cut could take the header and leave its matches
-  under another file's, and looked for errors in lines no longer as printed.
+- The grouping runs before the cut, and the cut spares every line that names a
+  file (`namesAFile`, `floor.ts`). Run after it, a long search lost the names of
+  the files in its middle: 27 of 59 in the case the review found.
 - A command that prints a file stays byte for byte, since the model edits
   from it. `modelDirectedRead` says `files` or `matches`, and only `matches`
   is grouped. A search with no `-n` is `files`: a `path:12:` in what it prints
-  is the file's own text.
+  is the file's own text. Outside the lane, a command with no such search is
+  not grouped at all.
 - A failing command is untouched by all of it, and the Git tool judges a
   failure on the raw text before any of it runs.
 - In a census, WaitFor notes fall about 75% from this date on because loops no
@@ -50,6 +51,8 @@ Replayed over that corpus the three take 538k chars (2.4%), and the notes
   exact count takes as much of the corpus.
 - Dropping the Git note. The next read goes through Git 52% of the time after
   one, against 26% without.
+- Sparing each file's first match in a cut instead of a header: it names the
+  files too, at up to 1.7 times the size.
 - Grouping listings (`find`, `git ls-files`) by directory: 31k chars, less
   than the code is worth.
 - Grouping behind the `grep-rg` spec, which a bare `grep -rn X src` matches:
@@ -58,4 +61,6 @@ Replayed over that corpus the three take 538k chars (2.4%), and the notes
 **Evidence:** `census1225Output.json` and `census1225Notes.json`
 (break-probes, all red); branch `perf/bash-output-noise`. Of the 300 failing
 results in the corpus none changed, and no line that reads as an error went
-missing from the 815 successful ones that did.
+missing from the 793 successful ones that did. Corpus replays cannot show what a
+new rule does to a long result, since the recorded text was cut already: run
+the search again.

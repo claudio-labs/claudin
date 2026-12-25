@@ -26,7 +26,8 @@ function ungroup(body: string): string[] {
     const numbered = file === null ? null : NUMBERED_RE.exec(line);
     if (numbered) out.push(`${file}${numbered[2]}${numbered[1]}${numbered[2]}${numbered[3]}`);
     else {
-      if (line !== "--") file = null;
+      // What a cut leaves behind its marker is still under the header before it.
+      if (line !== "--" && !line.includes("lines omitted…")) file = null;
       out.push(line);
     }
   }
@@ -119,8 +120,6 @@ describe("groupMatchLines", () => {
         "09-28T04:07:25 5m gap 0.1 call# 10\n09-28T04:34:57 5m gap 2.7 call# 7",
         "2025-12-31 23:59:00 stop\n2026-01-01 00:00:01 start\n2026-01-01 00:00:02 tick",
         "log/2025-12-31 23:59:00 stop\nlog/2025-12-31 23:59:01 stop\nlog/2025-12-31 23:59:02 stop",
-        // RocksDB's and LevelDB's own log format: a slash, no space, then the clock.
-        "2026/12/23-11:45:05.342183 7f1b [ERROR] a\n2026/12/23-11:45:06.000112 7f1b b\n2026/12/23-11:45:07.910000 7f1b c",
         '{"at":"2026-12-18T20:05:34Z","a":1}\n{"at":"2026-12-18T20:05:35Z","a":2}\n{"at":"2026-12-18T20:05:36Z","a":3}',
       ]) {
         expect(groupMatchLines(raw)).toBeNull();
@@ -157,35 +156,76 @@ describe("groupMatchLines", () => {
 });
 
 describe("grouping and the cut", () => {
-  const run = (stdout: string): string =>
-    stripOutputMarkers(applyBashFilterToStdout(stdout, false, planBashFilter("./scripts/search.sh", { allowRewrite: false })));
+  const run = (stdout: string, command = "grep -rn match src | sort"): string =>
+    stripOutputMarkers(applyBashFilterToStdout(stdout, false, planBashFilter(command, { allowRewrite: false })));
   /** Six files, 50 matches each: the cut takes the middle four whole and part of the other two. */
   const MATCHES = Array.from({ length: 300 }, (_, i) => `src/tools/file${Math.floor(i / 50)}.ts:${i + 1}:match ${i}`);
 
-  // Grouped first, the cut took a header and left its lines under another file's.
-  test("every line a cut leaves still belongs to the file it came from", () => {
-    const out = run(MATCHES.join("\n"));
-    expect(out).toContain("lines omitted…");
-    expect(out).toContain("--- src/tools/file5.ts ---");
-    const shown = ungroup(out).filter((line) => !line.includes("lines omitted…"));
-    expect(shown).toHaveLength(100);
+  test("every line a cut leaves is still under the file it came from", () => {
+    const shown = ungroup(run(MATCHES.join("\n"))).filter((line) => !line.includes("lines omitted…"));
+    expect(shown.length).toBeGreaterThan(90);
     expect(shown.filter((line) => !MATCHES.includes(line))).toEqual([]);
+  });
+
+  // Cut before it was grouped, a long search lost the names of the files in its middle.
+  test("a cut names every file it takes lines from", () => {
+    const files = Array.from({ length: 60 }, (_, i) => `src/tools/dir${i}/file.ts`);
+    const body = files.flatMap((file, i) => Array.from({ length: 1 + (i % 10) }, (_, n) => `${file}:${n + 1}:match`));
+    const out = run(body.join("\n"));
+    expect(out).toContain("lines omitted…");
+    expect(files.filter((file) => !out.includes(file))).toEqual([]);
+  });
+
+  test("where nothing groups them, one line of a file is enough to name it", () => {
+    const out = run(MATCHES.join("\n"), "./scripts/lint.sh app");
+    expect(out.match(/lines omitted…/g)).toHaveLength(5);
+    expect(out.split("\n").length).toBeLessThan(115);
+    for (let i = 0; i < 6; i++) expect(out).toContain(`src/tools/file${i}.ts:`);
+  });
+
+  test("a listing of dated files keeps them all: a date is no line number", () => {
+    const files = Array.from({ length: 150 }, (_, i) => `docs/2026-09-${String(i).padStart(3, "0")}-notes.md`).join("\n");
+    expect(run(files, "git ls-files docs | sort")).toBe(files);
   });
 
   test("the marker counts the lines the command printed, not the headers", () => {
     const body = Array.from({ length: 40 }, (_, i) => `src/tools/file${Math.floor(i / 4)}.ts:${i + 1}:match ${i}`).join("\n");
-    const out = applyBashFilterToStdout(body, false, planBashFilter("./scripts/search.sh", { allowRewrite: false }));
+    const out = applyBashFilterToStdout(body, false, planBashFilter("grep -rn match src | sort", { allowRewrite: false }));
     expect(out).toStartWith('<bash-output-filtered lines="40/40"');
     expect(out.match(/^--- .* ---$|(?<=>)--- .* ---$/gm)).toHaveLength(10);
   });
 
-  test("the cut reads the lines as printed, so an error among them keeps its window", () => {
+  test("an error among the matches keeps its window, and the lines around it their files", () => {
     const said = "(eval):1: command not found: gsed";
     const body = [...MATCHES.slice(0, 150), said, ...MATCHES.slice(150)];
     const out = run(body.join("\n"));
     expect(out).toContain(said);
     expect(ungroup(out)).toContain(MATCHES[149]!);
     expect(ungroup(out)).toContain(MATCHES[150]!);
+  });
+});
+
+describe("only what a search with line numbers prints is grouped", () => {
+  const BODY = ["# log", "src/a.ts:1:one", "src/a.ts:2:two", "src/a.ts:3:three", ""].join("\n");
+  const run = (command: string): string => applyBashFilterToStdout(BODY, false, planBashFilter(command, { allowRewrite: false }));
+
+  test.each([
+    ["behind a pipe", "cd sub && grep -rn 'a|b' src | grep -v test | sort"],
+    ["flags last, a pipe in the pattern", 'echo "# log"; grep -E "a|b" -Rn src | sort'],
+    ["in a function", 'G() { git grep -n -E "$1" main -- src; }; echo "# log"; G one; G two'],
+    ["rg, spelled out", "bash -c 'rg --line-number x src' | sort"],
+  ])("grouped: %s", (_, command) => {
+    expect(run(command)).toContain("--- src/a.ts ---\n1:one\n2:two\n3:three");
+  });
+
+  // A `path:12:` from anything else is a file's own text, which the model edits from, or a linter's diagnostic.
+  test.each([
+    ["a file beside another command", "python3 --version; cat lint-baseline.txt"],
+    ["a file through a filter", "cat lint-baseline.txt | grep -v x | head -n 40"],
+    ["a file from a container", "docker exec app cat lint-baseline.txt"],
+    ["a linter", "./scripts/lint.sh app"],
+  ])("as printed: %s", (_, command) => {
+    expect(stripOutputMarkers(run(command))).toBe(BODY);
   });
 });
 

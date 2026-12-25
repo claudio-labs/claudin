@@ -9,10 +9,10 @@
  * Nothing is lost and nothing moves, which is what earns it a place among the
  * lossless stages rather than beside the cap. The regroup is the Grep tool's
  * own (`compactGrepOutput`), one run of a file's lines at a time. What a Bash
- * result needs on top of it is here: whether what stands before a number is a
- * file at all, since any program may have printed the line.
+ * result needs on top of it is here: whether a search printed match lines at
+ * all, and whether what stands before a number is a file.
  *
- * ## Why it is triggered by the OUTPUT and not by the command
+ * ## Why it reads the output, and what it asks of the command
  *
  * The obvious home for this is the `grep-rg` spec, and that is where it is
  * worth almost nothing. `scripts/bench/tokens/measure-bash-filter-replay.test.ts`
@@ -24,17 +24,33 @@
  * registry bypasses by construction. So the trigger has to be the shape of the
  * body.
  *
+ * All it asks of the command is a search with `-n` somewhere in it
+ * (`printsMatchLines`). A `path:12:` out of any other command is a linter's
+ * diagnostic, or the text of a file that holds such lines, and the model edits
+ * from that text. Over the results of 2026-12-07..25 the question costs 4% of
+ * what the grouping takes.
+ *
  * ## Why it goes run by run
  *
  * It used to decline the whole body on the first line it could not account
- * for, and a `grep …; echo …; grep …` chain nearly always has one: over the
- * results of 2026-12-07..25, going run by run takes 153k chars that
- * all-or-nothing had left. It also gathered a file's lines under one header,
- * past the lines between them, and dropped the blank ones.
+ * for, and a `grep …; echo …; grep …` chain nearly always has one: over those
+ * same results, going run by run takes 144k chars that all-or-nothing had left.
+ * It also gathered a file's lines under one header, past the lines between
+ * them, and dropped the blank ones.
  *
- * It runs after the cut; `FilterSpec.regroup` says why.
+ * It runs before the cut, which keeps every line that names a file (`floor.ts`):
+ * a long search loses matches from its middle, never the names of its files.
  */
 import { compactGrepOutput } from "src/agent/tools/toolResultCompaction/grep.js";
+
+/** A search told to number its lines: `grep -rn`, `git grep -n`, `rg --line-number`. */
+const NUMBERED_SEARCH_RE =
+  /\b(?:e|f)?(?:grep|rg|ag|ack)\b(?:[^|;&\n'"]|'[^']*'|"[^"]*")*?\s(?:-\w*n|--line-number\b)/;
+
+/** Whether `command` holds a search that prints `path:12:` in front of a match. */
+export function printsMatchLines(command: string): boolean {
+  return NUMBERED_SEARCH_RE.test(command);
+}
 
 /**
  * A file has a slash or an extension. A bare number (`grep -n | grep -n`), a
@@ -51,30 +67,21 @@ const NOT_A_PATH_RE = /^[-+]|[\s"'`{}]/;
 /** More than a path holds. It also keeps one long line from being read again at every number in it. */
 const MAX_PATH_CHARS = 1024;
 
-/**
- * RocksDB and LevelDB open a log line with `2026/12/23-11:45:05.342183`, which
- * offers the file `2026/12/23-11` at line 45. A split whose path ends in the
- * hour and whose "line" is the minute is dropped, while a match line in a log
- * file keeps its real `app.log:12:`. A date needs no such rule: split at its
- * dashes it reads as context, and a file earns a header with a match alone.
- */
-const CLOCK_PATH_TAIL_RE = /\D\d{1,2}$/;
-const CLOCK_REST_RE = /^\d{2}:\d{2}(?!\d)/;
-
-function isClockSplit(path: string, rest: string): boolean {
-  return CLOCK_PATH_TAIL_RE.test(path) && CLOCK_REST_RE.test(rest);
-}
-
-function isMatchPath(path: string, rest: string): boolean {
-  return (
-    path.length <= MAX_PATH_CHARS &&
-    NAMES_A_FILE_RE.test(path) &&
-    !NOT_A_PATH_RE.test(path) &&
-    !isClockSplit(path, rest)
-  );
+function isMatchPath(path: string): boolean {
+  return path.length <= MAX_PATH_CHARS && NAMES_A_FILE_RE.test(path) && !NOT_A_PATH_RE.test(path);
 }
 
 /** The body with each run of one file's lines under a `--- path ---` header, or null when no run pays for one. */
 export function groupMatchLines(body: string): string | null {
   return compactGrepOutput(body, isMatchPath)?.body ?? null;
+}
+
+/** What names a file at the start of a line: a header made here, or a match line. */
+const NAMED_FILE_RE = /^--- (.+) ---$|^(.+?):\d+:/;
+
+/** The file a line of a search names, or null when it names none. */
+export function matchedFile(line: string): string | null {
+  const m = NAMED_FILE_RE.exec(line);
+  const path = m?.[1] ?? m?.[2];
+  return path !== undefined && isMatchPath(path) ? path : null;
 }

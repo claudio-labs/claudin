@@ -27,7 +27,7 @@ import {
   parsePureFileRead,
   type ReadWord,
 } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
-import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
+import { groupMatchLines, printsMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
 import { modelDirectedRead, type ReadKind } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
@@ -169,7 +169,7 @@ function floorOptionsFor(
   // summarizer did past 8k; below that every line still names a failure.
   const cuttable = !diagnostics || (isOneCutEnabled() && rawStdout.length >= ONE_CUT_DIAGNOSTICS_CHARS);
   return {
-    groupMatches: true,
+    groupMatches: printsMatchLines(plan.effectiveCommand),
     cap: cuttable && isFloorCapEnabled(),
   };
 }

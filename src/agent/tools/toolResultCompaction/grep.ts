@@ -32,12 +32,12 @@ type GrepEntry = {
 type GrepSplit = { file: string } & GrepEntry
 
 /**
- * Whether what stands before a line number is a file's path; `rest` is the
- * line from the number on. Every line of a Grep result is rg's, so the tool
- * takes them all. A Bash result holds lines of any program, and its caller
- * (`outputFilter/Bash/groupMatchLines.ts`) says what it takes for a path.
+ * Whether what stands before a line number is a file's path. Every line of a
+ * Grep result is rg's, so the tool takes them all. A Bash result holds lines
+ * of any program, and its caller (`outputFilter/Bash/groupMatchLines.ts`) says
+ * what it takes for a path.
  */
-type AcceptsPath = (path: string, rest: string) => boolean
+type AcceptsPath = (path: string) => boolean
 const ACCEPT_ANY: AcceptsPath = () => true
 
 /**
@@ -49,7 +49,7 @@ function grepLineSplits(line: string, accepts: AcceptsPath): GrepSplit[] {
   const out: GrepSplit[] = []
   for (const m of line.matchAll(GREP_PREFIX_RE)) {
     const cut = m.index
-    if (cut === 0 || !accepts(line.slice(0, cut), line.slice(cut + 1))) continue
+    if (cut === 0 || !accepts(line.slice(0, cut))) continue
     out.push({
       file: line.slice(0, cut),
       n: Number(m[2]),

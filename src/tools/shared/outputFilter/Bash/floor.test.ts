@@ -146,7 +146,6 @@ describe("withGenericFloor", () => {
     expect(ERROR_FLOOR.keepLinesMatching).toBeUndefined();
     expect(ERROR_FLOOR.matchOutput).toBeUndefined();
     expect(ERROR_FLOOR.renderBody).toBeUndefined();
-    expect(ERROR_FLOOR.regroup).toBeUndefined();
   });
 
   // The two floors are separate objects on purpose: `withGenericFloor` merges
@@ -177,7 +176,7 @@ describe("withGenericFloor", () => {
         const merged = withGenericFloor(BARE, opts);
         expect(merged.collapseDigitTemplates).toBeUndefined();
         expect(merged.maxLines).toBeUndefined();
-        expect(merged.regroup).toBeUndefined();
+        expect(merged.renderBody).toBeUndefined();
       });
     }
   });
@@ -193,7 +192,7 @@ describe("withGenericFloor", () => {
 
     test("groupMatches alone adds the reshape and no digit collapse", () => {
       const merged = withGenericFloor(null, { groupMatches: true });
-      expect(merged.regroup).toBeDefined();
+      expect(merged.renderBody).toBeDefined();
       expect(merged.collapseDigitTemplates).toBeUndefined();
       expect(merged.maxLines).toBeUndefined();
     });
@@ -202,7 +201,7 @@ describe("withGenericFloor", () => {
       const merged = withGenericFloor(null, { cap: true });
       expect(merged.maxLines).toBe(FLOOR_CAP_LINES);
       expect(merged.collapseDigitTemplates).toBeUndefined();
-      expect(merged.regroup).toBeUndefined();
+      expect(merged.renderBody).toBeUndefined();
     });
 
     test("neither leaves the bare floor untouched", () => {

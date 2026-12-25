@@ -690,7 +690,7 @@ function spareMiddle(
   keep: KeepLines | null,
   errors: readonly boolean[] | null,
 ): { lines: string[]; cut: number } | null {
-  const byKeep = keep ? middle.map((line) => keep.test(line)) : [];
+  const byKeep = keep ? middle.map(keep.test) : [];
   const kept = byKeep.filter(Boolean).length;
   const keepFits = keep !== null && kept <= keep.max;
   const spared = middle.map((_, i) => (keepFits && byKeep[i] === true) || errors?.[i] === true);
@@ -989,15 +989,6 @@ export function applyPipeline(
     applied.push("onEmpty");
   }
 
-  // 13. regroup — it drops no line, so it comes after everything that does, and
-  // after the count: its headers are not lines the command printed.
-  const bodyLines = countLines(text);
-  const regrouped = filter.regroup?.(text) ?? null;
-  if (regrouped !== null) {
-    text = regrouped;
-    applied.push("regroup");
-  }
-
   // Clamped at 0: a matchOutput/onEmpty message can be longer than a tiny
   // original, and a negative percentage in the marker would only confuse.
   const reductionPct =
@@ -1016,6 +1007,7 @@ export function applyPipeline(
     shortCircuited,
     reductionPct,
     originalLines: countLines(raw),
-    bodyLines,
+    // The headers of a grouped search are not lines the command printed.
+    bodyLines: Math.min(countLines(text), countLines(raw)),
   };
 }
