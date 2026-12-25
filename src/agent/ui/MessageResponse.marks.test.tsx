@@ -36,6 +36,11 @@ describe('MessageResponse marks', () => {
     expect(lines(out)).toEqual(['    Read 12 lines'])
   })
 
+  test('a result that is plain text is drawn, in the same gutter', async () => {
+    const out = await render(<ToolResultBody>[WaitFor: timeout after 120.0s, 40 polls]</ToolResultBody>)
+    expect(lines(out)).toEqual(['    [WaitFor: timeout after 120.0s, 40 polls]'])
+  })
+
   test('a marked line keeps the ⎿ inside a tool result', async () => {
     const out = await render(<ToolResultBody><MessageResponse mark><Text>(timeout 10m)</Text></MessageResponse></ToolResultBody>)
     expect(lines(out)).toEqual(['  ⎿ (timeout 10m)'])

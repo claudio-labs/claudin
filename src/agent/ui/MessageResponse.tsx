@@ -89,11 +89,15 @@ function MessageResponseProvider(t0: { children: React.ReactNode }) {
 // A tool's result sits in the same 4-column gutter with no ⎿: the mark is
 // kept for the secondary lines around it (MessageResponse's `mark`), the way
 // it marks the rules and memories the harness loaded and a running command.
+// Ink drops text that sits outside a <Text>, so a result that is plain text
+// (Wait's outcome, Monitor's) gets one here, in that gutter.
 const ToolResultBodyContext = React.createContext(false);
 export function ToolResultBody({
   children
 }: {
   children: React.ReactNode;
 }): React.ReactNode {
-  return <ToolResultBodyContext.Provider value={true}>{children}</ToolResultBodyContext.Provider>;
+  return <ToolResultBodyContext.Provider value={true}>
+      {typeof children === 'string' ? <MessageResponse><Text>{children}</Text></MessageResponse> : children}
+    </ToolResultBodyContext.Provider>;
 }
