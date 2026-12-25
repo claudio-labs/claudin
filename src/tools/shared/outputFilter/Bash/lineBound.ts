@@ -267,6 +267,11 @@ function glueLines(words: readonly ReadWord[], scope: Scope): number | null {
   }
 }
 
+/** `grep`, `rg` and kin: what it prints is matches, not a file's own text. */
+function isSearch(words: readonly ReadWord[]): boolean {
+  return SEARCHERS.has(words[0]?.text ?? "");
+}
+
 /** Whether a stage may feed a bound: it prints files, searches, or is a range print itself. */
 function isBoundedFeed(words: readonly ReadWord[]): boolean {
   const [head] = words;
@@ -304,8 +309,14 @@ function isStdinByteCap(args: readonly ReadWord[]): boolean {
  * no bound. The bound is the last range print in it: at the head, over files;
  * past the head, over stdin, fed only by what `isBoundedFeed` accepts. Every
  * stage after it must be a line filter.
+ *
+ * `matches` when nothing but searches feeds the bound: `grep -n X src | head
+ * -40` prints matches, and `grep X a | cat b | head -40` prints b.
  */
-export function pipelineBound(stages: readonly (readonly ReadWord[])[], scope: Scope): { lines: number; read: boolean } | null {
+export function pipelineBound(
+  stages: readonly (readonly ReadWord[])[],
+  scope: Scope,
+): { lines: number; read: boolean; matches: boolean } | null {
   let at = -1;
   let bound: StageBound | null = null;
   for (let i = stages.length - 1; i >= 0 && !bound; i--) {
@@ -314,13 +325,13 @@ export function pipelineBound(stages: readonly (readonly ReadWord[])[], scope: S
   }
   if (!bound) {
     const glue = stages.length === 1 ? glueLines(stages[0]!, scope) : null;
-    return glue === null ? null : { lines: glue, read: false };
+    return glue === null ? null : { lines: glue, read: false, matches: false };
   }
   // At the head a range print with no file reads stdin, which a command has none of.
   if (at === 0 ? bound.files.length === 0 : bound.files.length > 0) return null;
   if (!stages.slice(0, at).every(isBoundedFeed)) return null;
   if (!stages.slice(at + 1).every(isLineFilter)) return null;
-  return { lines: bound.lines, read: true };
+  return { lines: bound.lines, read: true, matches: at > 0 && stages.slice(0, at).every(isSearch) };
 }
 
 /** An open `for` loop: how many passes it makes, and what its body has added up so far. */

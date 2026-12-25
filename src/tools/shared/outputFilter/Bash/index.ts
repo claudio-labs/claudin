@@ -27,7 +27,8 @@ import {
   parsePureFileRead,
   type ReadWord,
 } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
-import { isModelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
+import { groupMatchLines } from "src/tools/shared/outputFilter/Bash/groupMatchLines.js";
+import { isModelDirectedRead, modelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
 import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import type { PipelineResult, PreExecPlan } from "src/tools/shared/outputFilter/Bash/types.js";
@@ -323,7 +324,13 @@ export function applyBashFilterToStdout(
       // spec's digit collapse folds five data rows into one, `stripAnsi` edits bytes —
       // and a file shown one byte off is a file the model edits from a copy
       // that is not the file, and one the read credit cannot find.
-      if (isUncutFileRead(rawStdout, plan)) return wrapFileRead(rawStdout);
+      //
+      // Matches alone are no file's text, and grouping them loses no line.
+      if (isUncutFileRead(rawStdout, plan)) {
+        const onlyMatches = modelDirectedRead(plan.effectiveCommand) === "matches";
+        const grouped = onlyMatches ? groupMatchLines(rawStdout) : null;
+        return wrapFileRead(grouped ?? rawStdout);
+      }
 
       // Ahead of the pipeline rather than a stage of it: from here on the
       // output is what is left, for the cut, for the marker's line counts and

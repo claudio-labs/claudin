@@ -233,3 +233,23 @@ describe("grouping and the cut", () => {
     expect(ungroup(out)).toContain(MATCHES[150]!);
   });
 });
+
+describe("grouping and the reads that come back whole", () => {
+  const HITS = `${Array.from({ length: 120 }, (_, i) => `src/tools/file${Math.floor(i / 60)}.ts:${i + 1}:match ${i}`).join("\n")}\n`;
+  const run = (command: string, stdout: string): string =>
+    applyBashFilterToStdout(stdout, false, planBashFilter(command, { allowRewrite: false }));
+
+  // The bound is what brings a search here: one with no pipe is the `grep-rg` spec's.
+  test("a search of named files is grouped, with every line of it", () => {
+    const out = run("cd sub && grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; echo done", `${HITS}done\n`);
+    expect(out).toStartWith("<bash-output-read>--- src/tools/file0.ts ---\n1:match 0\n");
+    expect(ungroup(stripOutputMarkers(out))).toEqual(`${HITS}done\n`.split("\n"));
+  });
+
+  // The model edits from these bytes, and the read credit looks for them.
+  test("a file is never touched, not even one that holds match lines", () => {
+    expect(run("cat notes/hits.md", HITS)).toBe(`<bash-output-read>${HITS}</bash-output-read>`);
+    const both = "grep -n match src/tools/file0.ts src/tools/file1.ts | head -200; sed -n 1,120p notes/hits.md";
+    expect(run(both, HITS + HITS)).toBe(`<bash-output-read>${HITS}${HITS}</bash-output-read>`);
+  });
+});

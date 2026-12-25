@@ -88,7 +88,16 @@ const RECURSIVE_LONG_FLAGS_RE = /^--(?:recursive|dereference-recursive|directori
 /** The searches that read only the files they are given; `rg` recurses by default. */
 const FILE_SEARCHERS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep"]);
 
-type Verdict = "print" | "glue";
+/** A file's own text, the matches of a search, or neither. */
+type Verdict = "print" | "match" | "glue";
+
+/**
+ * What a read shows: a file's own text somewhere in it, or matches alone. The
+ * model edits from a file's text and the read credit looks for it, so that
+ * comes back byte for byte. A match carries its path and line, and may go
+ * under a header that names the path once (`groupMatchLines`).
+ */
+export type ReadKind = "files" | "matches";
 
 /** `cat` with no argument: what it reads from the pipe, it prints unchanged. */
 function isBareCat(words: readonly ReadWord[]): boolean {
@@ -140,7 +149,7 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
       if (isListing(head.text, args)) return "glue";
       return isScopedGitDiff(words) ? "print" : null;
   }
-  if (isFileSearch(head.text, args, loops)) return "print";
+  if (isFileSearch(head.text, args, loops)) return "match";
   // `sed -n`, awk NR ranges; and the glue lineBound knows: `wc`, `grep -c`, `true`, `X=1`.
   const bound = pipelineBound([words], scope);
   if (bound) return bound.read ? "print" : "glue";
@@ -149,13 +158,19 @@ function segmentVerdict(words: readonly ReadWord[], loops: readonly Loop[], scop
 
 /** Whether `command` only shows what the model asked to read — see the module comment. */
 export function isModelDirectedRead(command: string): boolean {
-  if (SUBSTITUTION_RE.test(command)) return false;
+  return modelDirectedRead(command) !== null;
+}
+
+/** What `command` shows, or null when it does anything but show what the model asked to read. */
+export function modelDirectedRead(command: string): ReadKind | null {
+  if (SUBSTITUTION_RE.test(command)) return null;
   const walked = walkCommandSegments(command);
-  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return false;
+  if (!walked || (walked.hasOutputRedirection && !walked.mergesStderrOnly)) return null;
 
   const loops: Loop[] = [];
   let awaitingDo = false;
   let printed = false;
+  let searched = false;
   let stages: ReadWord[][] = [];
   const closePipeline = (): boolean => {
     const pipeline = stages;
@@ -173,31 +188,33 @@ export function isModelDirectedRead(command: string): boolean {
       // Piped, only into a bound: `cat f | head -40`, `grep -n X f | head`.
       const bound = pipelineBound(pipeline, scope);
       if (!bound?.read) return false;
-      printed = true;
+      if (bound.matches) searched = true;
+      else printed = true;
       return true;
     }
     const verdict = segmentVerdict(pipeline[0]!, loops, scope);
     if (verdict === null) return false;
     if (verdict === "print") printed = true;
+    if (verdict === "match") searched = true;
     return true;
   };
 
   for (const segment of walked.segments) {
-    if (segment.joinedBy !== "|" && !closePipeline()) return false;
+    if (segment.joinedBy !== "|" && !closePipeline()) return null;
     let words = wordsOf(segment.text);
-    if (!words) return false;
+    if (!words) return null;
     if (awaitingDo) {
       // The loop body opens with `do`, alone or in front of its first command.
-      if (words[0]!.text !== "do") return false;
+      if (words[0]!.text !== "do") return null;
       awaitingDo = false;
       words = words.slice(1);
       if (words.length === 0) continue;
     }
     const head = words[0]!.text;
     if (head === "for") {
-      if (stages.length > 0) return false;
+      if (stages.length > 0) return null;
       const loop = parseLoopHeader(words.slice(1));
-      if (!loop) return false;
+      if (!loop) return null;
       loops.push(loop);
       awaitingDo = true;
       continue;
@@ -205,11 +222,12 @@ export function isModelDirectedRead(command: string): boolean {
     if (head === "done") {
       // What a loop pipes into opens a pipeline of its own that reads stdin,
       // and those are refused.
-      if (words.length > 1 || stages.length > 0 || loops.pop() === undefined) return false;
+      if (words.length > 1 || stages.length > 0 || loops.pop() === undefined) return null;
       continue;
     }
     stages.push(words);
   }
-  if (!closePipeline()) return false;
-  return !awaitingDo && loops.length === 0 && printed;
+  if (!closePipeline() || awaitingDo || loops.length > 0) return null;
+  if (printed) return "files";
+  return searched ? "matches" : null;
 }
