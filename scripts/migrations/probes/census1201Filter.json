@@ -8,8 +8,8 @@
     {
       "name": "F1: the floor folds digit templates again",
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "    ...(groupMatches ? { renderBody: groupMatchLines } : {}),\n",
-      "replace": "    ...(groupMatches ? { renderBody: groupMatchLines, collapseDigitTemplates: true } : {}),\n"
+      "find": "    ...(groupMatches ? { regroup: groupMatchLines } : {}),\n",
+      "replace": "    ...(groupMatches ? { regroup: groupMatchLines, collapseDigitTemplates: true } : {}),\n"
     },
     {
       "name": "F2: any redirection refuses the read again",

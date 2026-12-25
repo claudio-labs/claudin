@@ -34,12 +34,13 @@
  *
  * It used to decline the whole body on the first line it could not account
  * for, and a `grep …; echo …; grep …` chain nearly always has one: over those
- * same results, going run by run takes 144k chars that all-or-nothing had left.
+ * same results, going run by run takes 139k chars that all-or-nothing had left.
  * It also gathered a file's lines under one header, past the lines between
  * them, and dropped the blank ones.
  *
- * It runs before the cut, which keeps every line that names a file (`floor.ts`):
- * a long search loses matches from its middle, never the names of its files.
+ * It runs after the cut (`FilterSpec.regroup`), whose marker names the files of
+ * the lines it took: a long search loses matches from its middle, never the
+ * names of its files, and what is left of it is never under another's.
  */
 import { compactGrepOutput } from "src/agent/tools/toolResultCompaction/grep.js";
 
@@ -76,12 +77,10 @@ export function groupMatchLines(body: string): string | null {
   return compactGrepOutput(body, isMatchPath)?.body ?? null;
 }
 
-/** What names a file at the start of a line: a header made here, or a match line. */
-const NAMED_FILE_RE = /^--- (.+) ---$|^(.+?):\d+:/;
+const MATCH_LINE_RE = /^(.+?):\d+:/;
 
-/** The file a line of a search names, or null when it names none. */
+/** The file a match line came from, or null when `line` is not one. */
 export function matchedFile(line: string): string | null {
-  const m = NAMED_FILE_RE.exec(line);
-  const path = m?.[1] ?? m?.[2];
+  const path = MATCH_LINE_RE.exec(line)?.[1];
   return path !== undefined && isMatchPath(path) ? path : null;
 }

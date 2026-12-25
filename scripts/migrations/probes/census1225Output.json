@@ -144,12 +144,6 @@
       "replace": "/^-\\w*n/"
     },
     {
-      "name": "group: the marker counts the headers",
-      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
-      "find": "    bodyLines: Math.min(countLines(text), countLines(raw)),\n",
-      "replace": "    bodyLines: countLines(text),\n"
-    },
-    {
       "name": "group: a path of any length",
       "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
       "find": "path.length <= MAX_PATH_CHARS && ",
@@ -174,22 +168,46 @@
       "replace": ")*?"
     },
     {
-      "name": "cut: a header is cut like any line",
-      "source": "src/tools/shared/outputFilter/Bash/groupMatchLines.ts",
-      "find": "^--- (.+) ---$|",
-      "replace": ""
+      "name": "group: before the cut",
+      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
+      "find": "{ regroup: groupMatchLines }",
+      "replace": "{ renderBody: groupMatchLines }"
     },
     {
-      "name": "cut: every match line is spared",
-      "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "  return i === 0 || matchedFile(middle[i - 1]!) !== file;\n",
-      "replace": "  return true;\n"
+      "name": "group: the stage is not recorded, so the raw output ships",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "    applied.push(\"regroup\");\n",
+      "replace": "\n"
     },
     {
-      "name": "cut: no match line is spared",
+      "name": "group: the marker counts the headers",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "    bodyLines,\n",
+      "replace": "    bodyLines: countLines(text),\n"
+    },
+    {
+      "name": "cut: the marker names no file",
       "source": "src/tools/shared/outputFilter/Bash/floor.ts",
-      "find": "  return i === 0 || matchedFile(middle[i - 1]!) !== file;\n",
-      "replace": "  return false;\n"
+      "find": ", fileOf: matchedFile }",
+      "replace": " }"
+    },
+    {
+      "name": "cut: only a cut that spares something names them",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "omitMarker(lines.slice(head, lines.length - tail), filter.keepLines ?? null)",
+      "replace": "HEAD_TAIL_OMIT_MARKER.replace(\"N\", String(omitted))"
+    },
+    {
+      "name": "cut: only a cut that spares nothing names them",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "      out.push(omitMarker(run, keep));\n",
+      "replace": "      out.push(HEAD_TAIL_OMIT_MARKER.replace(\"N\", String(run.length)));\n"
+    },
+    {
+      "name": "cut: any number of files is named",
+      "source": "src/tools/shared/outputFilter/Bash/pipeline.ts",
+      "find": "files.size <= keep.max ? [...files].join(\", \") : `${files.size} files`",
+      "replace": "[...files].join(\", \")"
     }
   ]
 }

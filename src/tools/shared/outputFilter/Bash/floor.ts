@@ -67,7 +67,8 @@
  *   a reshape that fired on output it misread would be worse than one that
  *   never fires. It reads the BODY rather than the command because the
  *   `grep-rg` spec reaches only 0.14% of grep traffic; see its own doc
- *   comment. It runs before the cap, which spares its headers.
+ *   comment. It runs last, on what the cap left, whose marker names the files
+ *   of the lines it took.
  *
  * ## The cap is a different kind of thing
  *
@@ -189,19 +190,7 @@ export function isPathLine(line: string): boolean {
   return token.length > 0 && PATH_CHARS_RE.test(token) && PATH_SHAPE_RE.test(token);
 }
 
-/**
- * Whether a cut needs this line for its file to be named: a line of a listing,
- * the header of a grouped file (`groupMatchLines`), or the first of its lines
- * where nothing grouped them. What a cut leaves under a header is still that
- * file's, since no header goes.
- */
-function namesAFile(line: string, i: number, middle: readonly string[]): boolean {
-  const file = matchedFile(line);
-  if (file === null) return isPathLine(line);
-  return i === 0 || matchedFile(middle[i - 1]!) !== file;
-}
-
-export const KEEP_PATH_LINES: KeepLines = { test: namesAFile, max: MAX_KEPT_PATH_LINES };
+export const KEEP_PATH_LINES: KeepLines = { test: isPathLine, max: MAX_KEPT_PATH_LINES, fileOf: matchedFile };
 
 /**
  * One cut for Bash output in place of two, on by default since 2026-10-09;
@@ -390,7 +379,7 @@ export function withGenericFloor(
   if (!groupMatches && !cap) return GENERIC_FLOOR;
   return {
     ...GENERIC_FLOOR,
-    ...(groupMatches ? { renderBody: groupMatchLines } : {}),
+    ...(groupMatches ? { regroup: groupMatchLines } : {}),
     ...(cap ? floorCut() : {}),
   };
 }

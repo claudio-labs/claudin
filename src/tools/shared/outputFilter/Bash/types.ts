@@ -48,14 +48,24 @@ export interface FilterSpec {
    * where they stand (`cutShape.ts`). Only the generic floor's one cut sets it
    * (`CLAUDIN_BASH_ONE_CUT`, floor.ts). */
   spareErrors?: boolean;
+  /** A lossless whole-body reshape that runs LAST, on what the cuts left.
+   *
+   * `renderBody` runs first, since it decides what to keep. A reshape that
+   * hoists a line's file into a header cannot: a cut could take the header and
+   * leave its lines under another file's. Null declines, as for `renderBody`.
+   * Only the generic floor sets it (`groupMatchLines`). */
+  regroup?: (body: string) => string | null;
   onEmpty?: string;
 }
 
 /** What a `maxLines` cut spares, and how many lines it may spare before it
  * falls back to the plain head/tail cut. */
 export interface KeepLines {
-  readonly test: (line: string, i: number, middle: readonly string[]) => boolean;
+  readonly test: (line: string) => boolean;
   readonly max: number;
+  /** The file a line tells of, or null. A cut's marker names the files of the
+   * lines it took, or counts them past `max`. */
+  readonly fileOf?: (line: string) => string | null;
 }
 
 export interface PipelineResult {

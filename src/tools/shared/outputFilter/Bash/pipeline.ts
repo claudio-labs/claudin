@@ -678,6 +678,15 @@ function minimumCut(head: number, tail: number): number {
   return Math.ceil((head + tail) / 10);
 }
 
+/** What stands for the lines a cut took: how many, and the files they told of. */
+function omitMarker(cut: readonly string[], keep: KeepLines | null): string {
+  const marker = HEAD_TAIL_OMIT_MARKER.replace("N", String(cut.length));
+  const files = new Set(cut.map((line) => keep?.fileOf?.(line) ?? null));
+  files.delete(null);
+  if (keep === null || files.size === 0) return marker;
+  return `${marker} from ${files.size <= keep.max ? [...files].join(", ") : `${files.size} files`}`;
+}
+
 /**
  * The middle of a head/tail cut with the lines `keep` spares, and the error
  * windows `errors` marks, left in place. Each run of cut lines becomes one
@@ -690,7 +699,7 @@ function spareMiddle(
   keep: KeepLines | null,
   errors: readonly boolean[] | null,
 ): { lines: string[]; cut: number } | null {
-  const byKeep = keep ? middle.map(keep.test) : [];
+  const byKeep = keep ? middle.map((line) => keep.test(line)) : [];
   const kept = byKeep.filter(Boolean).length;
   const keepFits = keep !== null && kept <= keep.max;
   const spared = middle.map((_, i) => (keepFits && byKeep[i] === true) || errors?.[i] === true);
@@ -701,7 +710,7 @@ function spareMiddle(
   const flush = (): void => {
     if (run.length === 1) out.push(run[0]!);
     else if (run.length > 1) {
-      out.push(HEAD_TAIL_OMIT_MARKER.replace("N", String(run.length)));
+      out.push(omitMarker(run, keep));
       cut += run.length;
     }
     run = [];
@@ -938,7 +947,7 @@ export function applyPipeline(
         if (spared === null) {
           lines = [
             ...headPart,
-            HEAD_TAIL_OMIT_MARKER.replace("N", String(omitted)),
+            omitMarker(lines.slice(head, lines.length - tail), filter.keepLines ?? null),
             ...tailPart,
           ];
           applied.push("maxLines");
@@ -989,6 +998,15 @@ export function applyPipeline(
     applied.push("onEmpty");
   }
 
+  // 13. regroup — it drops no line, so it comes after everything that does, and
+  // after the count: its headers are not lines the command printed.
+  const bodyLines = countLines(text);
+  const regrouped = filter.regroup?.(text) ?? null;
+  if (regrouped !== null) {
+    text = regrouped;
+    applied.push("regroup");
+  }
+
   // Clamped at 0: a matchOutput/onEmpty message can be longer than a tiny
   // original, and a negative percentage in the marker would only confuse.
   const reductionPct =
@@ -1007,7 +1025,6 @@ export function applyPipeline(
     shortCircuited,
     reductionPct,
     originalLines: countLines(raw),
-    // The headers of a grouped search are not lines the command printed.
-    bodyLines: Math.min(countLines(text), countLines(raw)),
+    bodyLines,
   };
 }

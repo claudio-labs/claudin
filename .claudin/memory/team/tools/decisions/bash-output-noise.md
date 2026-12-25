@@ -19,7 +19,7 @@ for a `sleep` inside a loop or any other block.
 **Why:** in the 2026-12-07..25 census (8,083 Bash and 1,219 Git calls, 22.8M
 chars) 76% of the chars came from a command with a pipe, where no spec acts
 ([[bash-filter-shape-wontfix]]). A rule that reads the text reaches those.
-Replayed over that corpus the three take 536k chars (2.3%), and the notes
+Replayed over that corpus the three take 532k chars (2.3%), and the notes
 140k more. 156 of the 193 WaitFor notes held shell bash refuses
 (`"command":"done; …"`), on retry loops that were one call already.
 
@@ -27,9 +27,10 @@ Replayed over that corpus the three take 536k chars (2.3%), and the notes
 - Text that is noise in any command goes in `noise.ts`, not in a spec. A rule
   there takes only what the output says again, or a text it knows word for
   word. Nothing marks what it took, so a rule that guesses loses data unseen.
-- The grouping runs before the cut, and the cut spares every line that names a
-  file (`namesAFile`, `floor.ts`). Run after it, a long search lost the names of
-  the files in its middle: 27 of 59 in the case the review found.
+- The cut reads the lines as printed, and the grouping comes after it
+  (`regroup`). What the cut took, its marker names: `…62 lines omitted… from
+  src/a.ts, src/b.ts`, up to 200 files. Keep the text up to `omitted…` as it
+  is: the censuses look for it.
 - A command that prints a file stays byte for byte, since the model edits
   from it. `modelDirectedRead` says `files` or `matches`, and only `matches`
   is grouped. A search with no `-n` is `files`: a `path:12:` in what it prints
@@ -51,8 +52,9 @@ Replayed over that corpus the three take 536k chars (2.3%), and the notes
   exact count takes as much of the corpus.
 - Dropping the Git note. The next read goes through Git 52% of the time after
   one, against 26% without.
-- Sparing each file's first match in a cut instead of a header: it names the
-  files too, at up to 1.7 times the size.
+- Grouping before the cut and sparing the headers. Past 200 of them the plain
+  cut takes them all, and the tail of a long search reads as another file's.
+- Sparing each file's first match instead: up to 1.7 times the size.
 - Grouping listings (`find`, `git ls-files`) by directory: 31k chars, less
   than the code is worth.
 - Grouping behind the `grep-rg` spec, which a bare `grep -rn X src` matches:

@@ -26,8 +26,7 @@ function ungroup(body: string): string[] {
     const numbered = file === null ? null : NUMBERED_RE.exec(line);
     if (numbered) out.push(`${file}${numbered[2]}${numbered[1]}${numbered[2]}${numbered[3]}`);
     else {
-      // What a cut leaves behind its marker is still under the header before it.
-      if (line !== "--" && !line.includes("lines omitted…")) file = null;
+      if (line !== "--") file = null;
       out.push(line);
     }
   }
@@ -161,26 +160,47 @@ describe("grouping and the cut", () => {
   /** Six files, 50 matches each: the cut takes the middle four whole and part of the other two. */
   const MATCHES = Array.from({ length: 300 }, (_, i) => `src/tools/file${Math.floor(i / 50)}.ts:${i + 1}:match ${i}`);
 
+  const shownOf = (out: string): string[] => ungroup(out).filter((line) => !line.includes("lines omitted…"));
+
   test("every line a cut leaves is still under the file it came from", () => {
-    const shown = ungroup(run(MATCHES.join("\n"))).filter((line) => !line.includes("lines omitted…"));
-    expect(shown.length).toBeGreaterThan(90);
+    const shown = shownOf(run(MATCHES.join("\n")));
+    expect(shown).toHaveLength(100);
     expect(shown.filter((line) => !MATCHES.includes(line))).toEqual([]);
   });
 
-  // Cut before it was grouped, a long search lost the names of the files in its middle.
-  test("a cut names every file it takes lines from", () => {
-    const files = Array.from({ length: 60 }, (_, i) => `src/tools/dir${i}/file.ts`);
-    const body = files.flatMap((file, i) => Array.from({ length: 1 + (i % 10) }, (_, n) => `${file}:${n + 1}:match`));
-    const out = run(body.join("\n"));
-    expect(out).toContain("lines omitted…");
-    expect(files.filter((file) => !out.includes(file))).toEqual([]);
+  // Grouped before the cut, 230 headers were too many to spare, and the tail opened under another file's.
+  test("so it is in a search over more files than a cut would name", () => {
+    const lines = Array.from({ length: 900 }, (_, i) => `src/dir${Math.floor(i / 3)}/file.ts:${i}:match`);
+    const out = run(["== types", ...lines, "== done"].join("\n"));
+    expect(shownOf(out).filter((line) => !lines.includes(line))).toEqual(["== types", "== done"]);
+    expect(out).toMatch(/…802 lines omitted… from 268 files$/m);
   });
 
-  test("where nothing groups them, one line of a file is enough to name it", () => {
+  // Cut before it was grouped, a long search lost the names of the files in its middle.
+  test("a cut names every file it takes lines from, once", () => {
+    const files = Array.from({ length: 60 }, (_, i) => `src/tools/dir${i}/file.ts`);
+    const lines = files.flatMap((file, i) => Array.from({ length: 1 + (i % 10) }, (_, n) => `${file}:${n + 1}:match`));
+    const sortedByText = [...lines].sort((a, b) => a.slice(-9).localeCompare(b.slice(-9)));
+    for (const body of [lines, sortedByText, ["== types", ...lines, "== done"]]) {
+      const marker = run(body.join("\n")).split("\n").filter((line) => line.includes("lines omitted…"));
+      expect(marker).toHaveLength(1);
+      const named = marker[0]!.replace(/^.* from /, "").split(", ");
+      expect(new Set(named).size).toBe(named.length);
+      expect(files.filter((file) => !named.includes(file) && !run(body.join("\n")).includes(`${file}`))).toEqual([]);
+    }
+  });
+
+  test("a listing in front of a search keeps its names", () => {
+    const listing = Array.from({ length: 190 }, (_, i) => `src/tools/listed${i}.ts`);
+    const lines = Array.from({ length: 100 }, (_, i) => `src/dir${i}/file.ts:1:match`);
+    const out = run([...listing, ...lines].join("\n"), "find src/tools -name '*.ts'; grep -rn match src | sort");
+    expect(listing.filter((file) => !out.includes(file))).toEqual([]);
+  });
+
+  test("a linter's cut names its files too, and leaves its lines as printed", () => {
     const out = run(MATCHES.join("\n"), "./scripts/lint.sh app");
-    expect(out.match(/lines omitted…/g)).toHaveLength(5);
-    expect(out.split("\n").length).toBeLessThan(115);
-    for (let i = 0; i < 6; i++) expect(out).toContain(`src/tools/file${i}.ts:`);
+    expect(out).toContain("…200 lines omitted… from src/tools/file0.ts, src/tools/file1.ts, src/tools/file2.ts, src/tools/file3.ts, src/tools/file4.ts\n");
+    expect(out.split("\n").filter((line) => MATCHES.includes(line))).toHaveLength(100);
   });
 
   test("a listing of dated files keeps them all: a date is no line number", () => {
@@ -222,6 +242,7 @@ describe("only what a search with line numbers prints is grouped", () => {
   test.each([
     ["a file beside another command", "python3 --version; cat lint-baseline.txt"],
     ["a file through a filter", "cat lint-baseline.txt | grep -v x | head -n 40"],
+    ["a file through a filter, beside another command", "python3 --version; cat lint-baseline.txt | grep -v x | head -n 40"],
     ["a file from a container", "docker exec app cat lint-baseline.txt"],
     ["a linter", "./scripts/lint.sh app"],
   ])("as printed: %s", (_, command) => {

@@ -303,7 +303,7 @@ function unwrapRead(text: string): string {
  * left the floor on 2026-12-01 (`floor.ts`).
  */
 function losslessFloor(eligible: boolean): FilterSpec {
-  return eligible ? { ...GENERIC_FLOOR, renderBody: groupMatchLines } : GENERIC_FLOOR
+  return eligible ? { ...GENERIC_FLOOR, regroup: groupMatchLines } : GENERIC_FLOOR
 }
 
 /**
