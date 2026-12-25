@@ -51,7 +51,9 @@ export function getEffectiveContextWindowSize(model: string): number {
 export type AutoCompactTrackingState = {
   // Consecutive autocompact failures. Reset on success.
   // Used as a circuit breaker to stop retrying when the context is
-  // irrecoverably over the limit (e.g., prompt_too_long).
+  // irrecoverably over the limit (e.g., prompt_too_long). A turn starts over:
+  // kept for the session, three failures would have query.ts refuse every
+  // later turn over the threshold without trying to compact again.
   consecutiveFailures?: number
 }
 
@@ -362,7 +364,7 @@ export async function autoCompactIfNeeded(
     const nextFailures = prevFailures + 1
     if (nextFailures >= MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES) {
       logForDebugging(
-        `autocompact: circuit breaker tripped after ${nextFailures} consecutive failures — skipping future attempts this session`,
+        `autocompact: circuit breaker tripped after ${nextFailures} consecutive failures — skipping future attempts this turn`,
         { level: 'warn' },
       )
     }
