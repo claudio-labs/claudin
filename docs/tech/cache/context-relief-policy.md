@@ -55,7 +55,8 @@ One decision, one source of truth, no message ever dropped from the API view:
 - **Candidate walk** `collectClearableCandidates` (`stableStubState.ts`):
   the old byte-guard's pass 1 — protected `keepRecentTurns`=2, pins, errors,
   images, `MIN_STUB_TOKENS`, head-stub savings — plus two new skips: ids
-  already in the clipped set, and tools outside `isCompactableTool`.
+  already in the clipped set, and tools that neither declare
+  `clearableResult` in the pool nor come from MCP.
 - **Deleted**: the estimate-driven size trigger, `pruneToolResultsByBytes`
   (its pass 2), `evictOldStubbedMessages`, `evictToMaxSize`,
   `EVICT_MIN_BATCH`, `EVICT_TRIGGER_AT`, the REPL post-turn `reasons[]`

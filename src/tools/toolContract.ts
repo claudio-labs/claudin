@@ -188,14 +188,15 @@ export type Tool<
   readonly alwaysLoad?: boolean
   /**
    * When true, this tool's results are disposable once they age out of the
-   * working set: the server-side `clear_tool_uses` context edit (retain
-   * cache profile, `src/agent/cache/anthropic/apiMicrocompact.ts`) may wipe
-   * them to relieve context. Set it on read-only, re-runnable tools whose
-   * output can be regenerated (file reads, searches, builds, test runs).
-   * Leave it unset on tools whose result is the only record of a mutation
-   * (Edit/Write/Patch) or a sub-agent's report — those must survive.
-   * The list sent to the API is derived from the tool pool, so a new tool
-   * opts in here instead of in a hand-maintained constant.
+   * working set: to relieve context the client clips them to a stub
+   * (`src/agent/compact/microCompact.ts`) and the server-side
+   * `clear_tool_uses` context edit (retain cache profile,
+   * `src/agent/cache/anthropic/apiMicrocompact.ts`) may wipe them. Set it on
+   * read-only, re-runnable tools whose output can be regenerated (file reads,
+   * searches, builds, test runs). Leave it unset on tools whose result is the
+   * only record of a mutation (Edit/Write/Patch) or a sub-agent's report —
+   * those must survive. Both lists are derived from the tool pool, so a new
+   * tool opts in here instead of in a hand-maintained constant.
    */
   readonly clearableResult?: boolean
   /**
