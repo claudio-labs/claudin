@@ -518,6 +518,36 @@ export async function cleanupOldDebugLogs(): Promise<CleanupResult> {
   return result
 }
 
+/**
+ * Cleans up old entries of the V8 compile cache that `bin/claudin` turns on.
+ * Node writes one per chunk and never reclaims them, and each build names its
+ * chunks anew. The fingerprint dirs stay even if empty: Node makes one when a
+ * launch turns the cache on and fills it at exit, and a sweep that removed it
+ * in between left that launch, and every one after it, with no cache.
+ */
+export async function cleanupOldCompileCache(): Promise<CleanupResult> {
+  const cutoffDate = getCutoffDate()
+  const result: CleanupResult = { messages: 0, errors: 0 }
+  const fsImpl = getFsImplementation()
+  const cacheDir = join(getClaudinConfigHomeDir(), 'v8cache')
+
+  for (const dir of await fsImpl.readdir(cacheDir).catch(() => [])) {
+    if (!dir.isDirectory()) continue
+    const fingerprintDir = join(cacheDir, dir.name)
+    for (const entry of await fsImpl.readdir(fingerprintDir).catch(() => [])) {
+      try {
+        if (await unlinkIfOld(join(fingerprintDir, entry.name), cutoffDate, fsImpl)) {
+          result.messages++
+        }
+      } catch {
+        result.errors++
+      }
+    }
+  }
+
+  return result
+}
+
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
 
 
@@ -540,6 +570,7 @@ export async function cleanupOldMessageFilesInBackground(): Promise<void> {
   await cleanupOldSessionEnvDirs()
   await cleanupOldTaskListDirs()
   await cleanupOldDebugLogs()
+  await cleanupOldCompileCache()
   await cleanupOldImageCaches()
   await cleanupOldPastes(getCutoffDate())
   const removedWorktrees = await cleanupStaleAgentWorktrees(getCutoffDate())

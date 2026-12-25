@@ -1,7 +1,7 @@
 # `scripts/`
 
 Everything here runs against the repository, never inside the shipped CLI —
-with two exceptions, named below. Each directory is a **purpose**, so a new
+with one exception, named below. Each directory is a **purpose**, so a new
 script has one obvious home; if none of them fits, add a directory rather than
 dropping the file at the top level, which is how this became 77 loose files in
 the first place.
@@ -23,10 +23,9 @@ At the top level, on purpose:
   hand-counted `resolve(import.meta.dir, '..', '..')` breaks the moment the file
   moves, and it breaks at *runtime*, because `tsconfig.json` only includes
   `src/**` and no typecheck ever looks in here.
-- `v8cache-gc.mjs` and `postinstall-warmup.mjs` — **not** dev tooling. These
-  ship: `bin/claudin` resolves the first at runtime, the second is the package's
-  `postinstall`, and both are listed in `package.json`'s `files`. Moving one
-  changes the published tarball.
+- `postinstall-warmup.mjs` — **not** dev tooling. It ships: it is the package's
+  `postinstall`, listed in `package.json`'s `files`. Moving it changes the
+  published tarball.
 
 ## The three-way cut inside `bench/`
 

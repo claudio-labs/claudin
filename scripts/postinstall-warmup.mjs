@@ -46,9 +46,6 @@ const env = {
   // cache logic runs in EITHER the parent or the re-exec'd child (after the
   // sentinel is set), so the cache is still populated.
   CLAUDIN_NO_HEAP_BUMP: '1',
-  // Silence the cache GC pass — it's not relevant during warmup and may print
-  // diagnostic noise to install logs.
-  CLAUDIN_V8CACHE_GC: '0',
 }
 
 const opts = {

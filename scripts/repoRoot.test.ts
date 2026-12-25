@@ -28,13 +28,12 @@ const files = [...new Glob('scripts/**/*.{ts,mjs}').scanSync(REPO_ROOT)].filter(
 const HAND_COUNTED_ROOT =
   /(?:resolve|join)\s*\(\s*(?:import\.meta\.dir|__dirname)\s*,\s*['"]\.\.['"]|new URL\(\s*['"]\.\.\//
 
-// Both exceptions are published to npm, where `scripts/repoRoot.ts` is not:
-// package.json `files` ships these two .mjs alone, and node runs them with no
-// TS loader. They must keep deriving the root themselves.
+// The exception is published to npm, where `scripts/repoRoot.ts` is not:
+// package.json `files` ships this .mjs alone, and node runs it with no TS
+// loader. It must keep deriving the root itself.
 const MAY_COUNT_LEVELS = new Set([
   'scripts/repoRoot.ts', // the one file allowed to, by definition
   'scripts/postinstall-warmup.mjs',
-  'scripts/v8cache-gc.mjs',
 ])
 
 describe('scripts/ repo-root discipline', () => {
