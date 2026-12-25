@@ -577,6 +577,7 @@ export async function* queryModel(
       isUsingOverage: currentLimits.isUsingOverage ?? false,
       effortValue: effort,
       extraBodyParams: getExtraBodyParams(),
+      profileId: requestProfileId,
     });
   }
 

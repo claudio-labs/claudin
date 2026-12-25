@@ -102,6 +102,30 @@ describe('rereadsOfThread', () => {
     expect(inside['reread: duplicate within 3 calls']).toBe(1)
   })
 
+  // 12-24: the structured result adds the lines of a file read at two ranges
+  // under one entry, so the census took them for the lines 1..N of the file
+  // and counted 61 duplicates where there were 28.
+  test('each range of a batch entry stands on its own', () => {
+    const batch = { type: 'batch', files: [{ filePath: '/repo/a.ts', lines: 8 }, { filePath: '/repo/b.ts', lines: 3 }] }
+    const text = `==> a.ts <==\n${numbered(10, 14)}\n${numbered(90, 92)}\n\n==> b.ts <==\n${numbered(5, 7)}`
+    const ranged = call('Read', { file_paths: ['/repo/a.ts:10-14', '/repo/a.ts:90-92', '/repo/b.ts:5-7'] }, text, { result: batch })
+    const after = (from: number, to: number) =>
+      rereadsOfThread([ranged, call('Read', { file_path: '/repo/a.ts', offset: from, limit: to - from + 1 }, numbered(from, to))])
+    expect(after(1, 8)['reread: duplicate within 3 calls']).toBeUndefined()
+    expect(after(40, 50)['reread: duplicate within 3 calls']).toBeUndefined()
+    expect(after(90, 91)['reread: duplicate within 3 calls']).toBe(1)
+    // The two ranges themselves: the second one shows new lines, nothing twice.
+    expect(rereadsOfThread([ranged])).toEqual({ reads: 3, 'reread: new lines': 1 })
+  })
+
+  test('one entry with a range names the file, not the file and its lines', () => {
+    const counts = rereadsOfThread([
+      call('Read', { file_paths: ['/repo/a.ts:10-14'] }, numbered(10, 14)),
+      call('Read', { file_path: '/repo/a.ts', offset: 11, limit: 2 }, numbered(11, 12)),
+    ])
+    expect(counts['reread: duplicate within 3 calls']).toBe(1)
+  })
+
   // The 11-26 census counted 7 of its 16 main "auto" outlines from batch Reads
   // that had asked for them.
   test("a batch outline the model asked for is an asked outline, not Read's pivot", () => {

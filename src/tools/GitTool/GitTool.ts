@@ -210,11 +210,11 @@ export const GitTool = buildTool({
     return true
   },
   isReadOnly(input) {
-    // A `cwd` re-points git somewhere the session did not vet — the same
-    // reason `git -C` is never read-only in the grammar — so it asks like a
-    // write would. In plan mode that keeps another checkout's `git log`
-    // behind the gate; in bypass/auto it runs. A check is any shell command.
-    return input.cwd === undefined && thenCommands(input.checks).length === 0 && isReadOnlyGitBatch(input.commands)
+    // A `cwd` or a `-C` outside this repository's own checkouts re-points git
+    // somewhere the session did not vet, so it asks like a write would. In plan
+    // mode that keeps another repository's `git log` behind the gate; in
+    // bypass/auto it runs. A check is any shell command.
+    return thenCommands(input.checks).length === 0 && isReadOnlyGitBatch(input.commands, input.cwd)
   },
   isConcurrencySafe() {
     // git serialises on .git/index anyway, and a batch may mutate.

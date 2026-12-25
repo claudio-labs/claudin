@@ -16,14 +16,13 @@
  *    `GIT_EDITOR=true`, so they either abort with a confusing message or, worse,
  *    silently succeed having done nothing. Refusing in microseconds with the
  *    flag to add beats both.
- *  - **Read vs mutate**, for the git/gh command in front of any filter.
- *    `isReadOnly` gates plan mode, so this is an ALLOWLIST and it fails
- *    closed: an unrecognised command counts as mutating. A wrong "read-only"
- *    leaks a write into plan mode; a wrong "mutating" only costs a permission
- *    prompt. Whether the filters only read is not this module's call: Bash's
- *    validator judges each one, in `readOnly.ts`. Importing it here would close
- *    a cycle — the Bash tool reads this grammar (`redirect.ts`,
- *    `commandSemantics.ts`) — so this module imports nothing from Bash.
+ *  - **Read vs mutate**, for the git/gh command in front of any filter, as far
+ *    as the subcommand and its usual flags tell: `commandSemantics.ts` reads an
+ *    exit code by it. It is NOT a permission, since a flag it does not know may
+ *    write. What runs unasked is `readOnly.ts`'s call, with Bash's validator.
+ *    Importing that here would close a cycle — the Bash tool reads this grammar
+ *    (`redirect.ts`, `commandSemantics.ts`) — so this module imports nothing
+ *    from Bash.
  *
  * Deliberate conservatism worth knowing about: `git -C <dir>` and `git -c
  * <cfg>` are never classified read-only. Both re-point git at a repository or a
@@ -591,6 +590,7 @@ const ALWAYS_READ_GIT: ReadonlySet<string> = new Set([
   'ls-remote',
   'ls-tree',
   'merge-base',
+  'merge-tree',
   'name-rev',
   'range-diff',
   'rev-list',

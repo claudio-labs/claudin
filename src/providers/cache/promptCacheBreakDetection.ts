@@ -68,6 +68,9 @@ type PreviousState = {
   /** Hash of getExtraBodyParams() — catches CLAUDIN_EXTRA_BODY and
    *  anthropic_internal changes. */
   extraBodyHash: number
+  /** The /provider profile the request went out on, which is its account: the
+   *  server keeps one cache per account, so another one starts from nothing. */
+  profileId: string | undefined
   callCount: number
   pendingChanges: PendingChanges | null
   prevCacheReadTokens: number | null
@@ -194,6 +197,7 @@ type PendingChanges = {
   overageChanged: boolean
   effortChanged: boolean
   extraBodyChanged: boolean
+  accountChanged: boolean
   addedToolCount: number
   removedToolCount: number
   systemCharDelta: number
@@ -376,6 +380,7 @@ export type PromptStateSnapshot = {
   isUsingOverage?: boolean
   effortValue?: string | number
   extraBodyParams?: unknown
+  profileId?: string
 }
 
 /**
@@ -397,6 +402,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
       isUsingOverage = false,
       effortValue,
       extraBodyParams,
+      profileId,
     } = snapshot
     const key = getTrackingKey(querySource, agentId)
     if (!key) return
@@ -460,6 +466,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
         isUsingOverage,
         effortValue: effortStr,
         extraBodyHash,
+        profileId,
         callCount: 1,
         pendingChanges: null,
         prevCacheReadTokens: null,
@@ -509,6 +516,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
     const overageChanged = isUsingOverage !== prev.isUsingOverage
     const effortChanged = effortStr !== prev.effortValue
     const extraBodyChanged = extraBodyHash !== prev.extraBodyHash
+    const accountChanged = profileId !== prev.profileId
 
     if (
       systemPromptChanged ||
@@ -521,7 +529,8 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
       autoModeChanged ||
       overageChanged ||
       effortChanged ||
-      extraBodyChanged
+      extraBodyChanged ||
+      accountChanged
     ) {
       const prevToolSet = new Set(prev.toolNames)
       const newToolSet = new Set(toolNames)
@@ -552,6 +561,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
         overageChanged,
         effortChanged,
         extraBodyChanged,
+        accountChanged,
         addedToolCount: addedTools.length,
         removedToolCount: removedTools.length,
         addedTools,
@@ -585,6 +595,7 @@ export function recordPromptState(snapshot: PromptStateSnapshot): void {
     prev.isUsingOverage = isUsingOverage
     prev.effortValue = effortStr
     prev.extraBodyHash = extraBodyHash
+    prev.profileId = profileId
     prev.buildDiffableContent = lazyDiffableContent
   } catch (e: unknown) {
     logError(e)
@@ -1027,6 +1038,8 @@ export function buildCacheBreakReason(
 ): string {
   const parts: string[] = []
   if (changes) {
+    // Without the name: the line is saved in the transcript.
+    if (changes.accountChanged) parts.push('account changed')
     if (changes.modelChanged) {
       parts.push(
         `model changed (${changes.previousModel} → ${changes.newModel})`,

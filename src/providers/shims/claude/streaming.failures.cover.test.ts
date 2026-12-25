@@ -466,6 +466,14 @@ describe('aborts', () => {
 // too, or its change is named again on the next request (review of
 // 2026-12-19). The detector is feature('PROMPT_CACHE_BREAK_DETECTION'),
 // false under bun test, so the wiring is pinned on the source.
+describe('the break detector is told whose account a request goes out on (text)', () => {
+  test('the profile the request resolved is in the snapshot', () => {
+    const src = readFileSync(join(import.meta.dir, 'streaming.ts'), 'utf8')
+    const snapshot = src.slice(src.indexOf('recordPromptState({'), src.indexOf('const startIncludingRetries'))
+    expect(snapshot).toContain('profileId: requestProfileId,')
+  })
+})
+
 describe('the break detector hears a fallback’s answer (text)', () => {
   test('the fallback’s usage goes to checkResponseForCacheBreak after its cost is counted', () => {
     const src = readFileSync(join(import.meta.dir, 'streaming.ts'), 'utf8')

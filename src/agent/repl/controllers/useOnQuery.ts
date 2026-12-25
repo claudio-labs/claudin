@@ -48,7 +48,7 @@ import { streamingTextStore } from 'src/agent/hooks/useStreamingTextStore.js';
 import { removeLastFromHistory } from 'src/agent/history.js';
 import { getGlobalConfig } from 'src/platform/config/config.js';
 import { handleMessageFromStream, type StreamingToolUse, type StreamingThinking, getMessagesAfterCompactBoundary, getContentText, createTurnDurationMessage, createSystemMessage } from 'src/agent/messages/messages.js';
-import { getCurrentTurnCacheBreaks, getCurrentTurnCacheMetrics, getCurrentTurnPrefixRewrites, getCurrentTurnServerClears, resetCurrentTurn } from 'src/providers/cache/cacheStatsTracker.js';
+import { getCurrentTurnCacheBreaks, getCurrentTurnCacheMetrics, getCurrentTurnPrefixRewrites, getCurrentTurnServerClears, resetCurrentTurn, resetCurrentTurnCounters, startCurrentTurn } from 'src/providers/cache/cacheStatsTracker.js';
 import { formatCacheMetricsCompact, formatCacheMetricsFull } from 'src/providers/cache/cacheMetrics.js';
 import { generateSessionTitle } from 'src/sessions/sessionTitle.js';
 import { BASH_INPUT_TAG, COMMAND_MESSAGE_TAG, COMMAND_NAME_TAG, LOCAL_COMMAND_STDOUT_TAG } from 'src/shared/constants/xml.js';
@@ -504,9 +504,8 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
       // bottom of this function already resets, but mirror the call here
       // so a turn that never reaches end-of-turn (crash, unhandled
       // rejection, process exit) still starts clean on the next one.
-      // Idempotent with respect to the end-of-turn reset — double-reset
-      // is a no-op.
-      resetCurrentTurn();
+      // The causes such a turn left unprinted stay.
+      startCurrentTurn();
       setMessages(oldMessages => [...oldMessages, ...newMessages]);
       responseLengthRef.current = 0;
       if (feature('TOKEN_BUDGET')) {
@@ -636,7 +635,7 @@ export function useOnQuery(deps: UseOnQueryDeps): { onQuery: OnQuery } {
         // !aborted, the in-flight turn's metrics would leak into the
         // next turn's aggregate. Proactive turns also need the reset so
         // their metrics don't pile onto the following user turn.
-        resetCurrentTurn();
+        if (abortController.signal.aborted) resetCurrentTurnCounters();else resetCurrentTurn();
         // Clear the controller so CancelRequestHandler's canCancelRunningTask
         // reads false at the idle prompt. Without this, the stale non-aborted
         // controller makes ctrl+c fire onCancel() (aborting nothing) instead of

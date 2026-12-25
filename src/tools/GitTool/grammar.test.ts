@@ -340,10 +340,10 @@ describe('accept / refuse', () => {
     if (!patchy.ok) expect(patchy.reason).toContain('patch/interactive')
   })
 
-  test('a quoted write flag is an argument, not a flag', () => {
-    // `git branch --list "-D x"` lists branches matching a pattern; it only
-    // escaped BRANCH_WRITE_FLAGS before because the quote glued onto the token.
-    expect(isReadOnlyGitCommand('git branch --list "-D x"')).toBe(true)
+  test('quoting a write flag does not make it a pattern', () => {
+    // git sees the same token either way: `git branch --list "-D x"` stops on
+    // an unknown switch (exit 129), it does not list by a pattern.
+    expect(isReadOnlyGitCommand('git branch --list "-D x"')).toBe(false)
     expect(isReadOnlyGitCommand('git branch -D x')).toBe(false)
   })
 
@@ -569,10 +569,12 @@ const CLASSIFICATION: ReadonlyArray<readonly [string, boolean]> = [
   ['gh pr frobnicate', false],
 ]
 
+/** What the subcommand and its usual flags tell. What runs unasked is `readOnly.test.ts`'s. */
 describe('read-only classification (fail-closed)', () => {
   for (const [command, expected] of CLASSIFICATION) {
     test(`${command} → ${expected ? 'read' : 'mutating'}`, () => {
-      expect(isReadOnlyGitCommand(command)).toBe(expected)
+      const parsed = parseGitCommand(command)
+      expect(parsed.ok && parsed.readOnly).toBe(expected)
     })
   }
 

@@ -14,6 +14,8 @@
  * the working tree; the remote-session client (not passed, scheduled for
  * deletion).
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { randomUUID, type UUID } from 'node:crypto'
 import * as React from 'react'
@@ -386,6 +388,13 @@ describe('<REPL> viewing a background agent', () => {
 // ── suspend / resume ────────────────────────────────────────────────────────
 
 describe('<REPL> ctrl+z suspend and fg resume', () => {
+  test('the Mac may sleep while it is suspended, and not after', () => {
+    // preventSleep.test.ts has what the two do; caffeinate only runs on macOS.
+    const source = readFileSync(join(import.meta.dir, 'REPL.tsx'), 'utf8')
+    expect(source).toMatch(/const handleSuspend = \(\) => \{\s*pausePreventSleep\(\);/)
+    expect(source).toMatch(/const handleResume = \(\) => \{\s*resumePreventSleep\(\);/)
+  })
+
   test('suspend prints how to come back; resume remounts the tree and keeps the prompt', async () => {
     const written: string[] = []
     const repl = await mountLiveRepl()

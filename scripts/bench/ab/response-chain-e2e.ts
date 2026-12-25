@@ -114,6 +114,12 @@
  *  23. WaitFor `then`: after a match every command runs; after a timeout only
  *      the one that reads does, and the one that writes is named as not run
  *
+ * Scenario 24 is the census of 2026-12-24, in auto mode with a classifier that
+ * blocks whatever it is asked:
+ *  24. a Git read in a worktree of the repository, by `cwd` and by `-C`, and a
+ *      `grep --include=*.ts` run without asking it; a `git grep -O<program>` is
+ *      asked about, comes back denied, and its program does not run
+ *
  * Isolation, as in read-credit-e2e.ts. Each run gets a fresh workspace and a
  * fresh CLAUDIN_CONFIG_DIR under one temp dir. claudin takes the Anthropic API
  * key from the active provider profile and never from ANTHROPIC_API_KEY, so an
@@ -172,6 +178,8 @@ const MOCK_KEY = 'sk-ant-api03-response-chain-e2e-mock-key'
 const PROFILE_ID = 'response-chain-e2e-mock'
 /** Every response the mock writes carries an id with this prefix. */
 const MOCK_ID_PREFIX = 'msg_e2e_'
+/** Why the mock's auto-mode classifier blocks. */
+const MOCK_BLOCK_REASON = 'the mock blocks everything'
 
 // ---------------------------------------------------------------------------
 // Workspace and calls
@@ -225,6 +233,10 @@ const GREP_NEW = bashCall('grep -c NEW a.ts > seen.txt', 'Count NEW in a.ts into
 const EXIT_3 = bashCall('exit 3', 'Exit with status 3')
 const TEST_TAIL_COMMAND = 'bun test ./fail.test.ts | tail -5'
 const TEST_TAIL = bashCall(TEST_TAIL_COMMAND, 'Run the failing test, last 5 lines')
+/** Where a run with `worktree` has one. */
+const WORKTREE = '.claudin/worktrees/topic'
+/** `-O` hands the matching files to a program, through a shell. */
+const GREP_RUNS_PROGRAM = "git grep -O'touch ran.txt;true' NAME"
 const COMMIT = gitCall('git add a.ts', 'git commit -m x')
 const STATUS = gitCall('git status')
 /** Stage, commit and status in one Git call: the one-call commit. */
@@ -316,7 +328,9 @@ type RunSpec = {
   /** Leave a.ts modified after the initial commit. */
   pending?: boolean
   /** Run under `--permission-mode <mode>` instead of `--dangerously-skip-permissions`. */
-  permissionMode?: 'default' | 'acceptEdits'
+  permissionMode?: 'default' | 'acceptEdits' | 'auto'
+  /** Add a linked worktree at WORKTREE. */
+  worktree?: boolean
   /** Written to the run's config dir as settings.json. */
   settings?: Json
 }
@@ -958,6 +972,50 @@ const SCENARIOS: Scenario[] = [
       onDisk(timeout, 'timedout.txt does not exist', () => ({ ok: !existsSync(join(timeout.ws, 'timedout.txt')) })),
     ],
   },
+  {
+    key: '24',
+    title: 'auto mode: a read of this repository skips the classifier, a Git read that runs a program does not',
+    runs: [
+      {
+        label: 'auto, a classifier that blocks',
+        env: {},
+        permissionMode: 'auto',
+        worktree: true,
+        steps: ({ ws }) => [
+          {
+            calls: [
+              { tool: 'Git', input: { commands: ['git log --oneline'], cwd: join(ws, WORKTREE) } },
+              gitCall(`git -C ${WORKTREE} status --short --branch`),
+              bashCall('grep -rn NAME . --include=*.ts', 'Find NAME in the TypeScript files'),
+            ],
+          },
+          { calls: [gitCall(GREP_RUNS_PROGRAM)] },
+          DONE,
+        ],
+      },
+    ],
+    expect: ([auto]) => {
+      const routes = auto.captures.map(c => c.route)
+      const second = routes.findIndex(r => r.startsWith('step 2:'))
+      return [
+        onResult(auto, 0, 0, 'git log with `cwd` in the worktree runs', r => !r.isError && r.text.includes('initial')),
+        onResult(auto, 0, 1, 'git -C <worktree> status runs, on its branch', r => !r.isError && r.text.includes('topic')),
+        onResult(auto, 0, 2, 'grep --include=*.ts runs', r => !r.isError && r.text.includes('a.ts')),
+        {
+          label: `${auto.spec.label}: the classifier was not asked about the three reads`,
+          ok: second > 0 && !routes.slice(0, second).includes('classifier'),
+          why: routes.join(' | '),
+        },
+        {
+          label: `${auto.spec.label}: it was asked about \`git grep -O\``,
+          ok: second > 0 && routes.slice(second).includes('classifier'),
+          why: routes.join(' | '),
+        },
+        onResult(auto, 1, 0, 'which comes back denied, with its reason', r => r.isError && r.text.includes(MOCK_BLOCK_REASON)),
+        onDisk(auto, 'and its program did not run', () => ({ ok: !existsSync(join(auto.ws, 'ran.txt')) })),
+      ]
+    },
+  },
 ]
 
 // ---------------------------------------------------------------------------
@@ -996,6 +1054,8 @@ function gitInstructions(body: Json): string | undefined {
 
 /** The main loop and a sub-agent send the tool pool; titles and other side queries send none. */
 const isMainLoop = (body: Json): boolean => Array.isArray(body.tools) && body.tools.length > 5
+/** The auto-mode classifier asks for its verdict in a `<block>` tag. */
+const isClassifier = (body: Json): boolean => !isMainLoop(body) && JSON.stringify(body.messages ?? '').includes('<block>')
 
 function toolOf(body: Json, name: string): Json | undefined {
   return (Array.isArray(body.tools) ? body.tools.filter(isRecord) : []).find(t => t.name === name)
@@ -1060,6 +1120,20 @@ function textReply(text: string): string {
   )
 }
 
+/** The whole message at once, for a request that does not ask for a stream. */
+function jsonReply(text: string): string {
+  return JSON.stringify({
+    id: `${MOCK_ID_PREFIX}${++counter}`,
+    type: 'message',
+    role: 'assistant',
+    model: MODEL,
+    content: [{ type: 'text', text }],
+    stop_reason: 'end_turn',
+    stop_sequence: null,
+    usage: { input_tokens: 10, output_tokens: 1 },
+  })
+}
+
 type ToolUse = { id: string; name: string; input: Json }
 
 /** One response carrying every call of the step, one content block each, in order. */
@@ -1087,11 +1161,14 @@ const issued = new Map<string, Issued>()
  * The reply to one request, and how it was routed. A main-loop request whose last
  * user message answers tool_uses this run issued gets the step after theirs, and
  * each tool_result is recorded; one carrying the sub-agent token is the spawned
- * agent's, and gets "ok"; one carrying the prompt token gets the first step.
- * Anything else is a side request.
+ * agent's, and gets "ok"; one carrying the prompt token gets the first step. The
+ * auto-mode classifier is told to block. Anything else is a side request.
  */
-function route(body: Json): { sse: string; route: string } {
+function route(body: Json): { sse: string; route: string; json?: true } {
   const side = { sse: textReply('ok'), route: 'side' }
+  if (active && isClassifier(body)) {
+    return { sse: jsonReply(`<block>yes</block><reason>${MOCK_BLOCK_REASON}</reason>`), route: 'classifier', json: true }
+  }
   if (!active || !isMainLoop(body)) return side
   const { run, steps } = active
   const messages = Array.isArray(body.messages) ? body.messages.filter(isRecord) : []
@@ -1153,7 +1230,7 @@ const server = createServer((req, res) => {
     }
     const reply = route(body)
     active?.run.captures.push({ route: reply.route, body })
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+    res.writeHead(200, { 'content-type': reply.json ? 'application/json' : 'text/event-stream', 'cache-control': 'no-cache' })
     res.end(reply.sse)
   })
 })
@@ -1200,6 +1277,7 @@ function makeWorkspace(ws: string, spec: RunSpec): void {
   git(ws, ['config', 'core.hooksPath', join(ws, '.git', 'no-hooks')])
   git(ws, ['add', '-A'])
   git(ws, ['commit', '-q', '-m', 'initial'])
+  if (spec.worktree) git(ws, ['worktree', 'add', '-q', '-b', 'topic', WORKTREE])
   if (spec.pending) appendFileSync(join(ws, 'a.ts'), PENDING_LINE)
 }
 

@@ -1473,6 +1473,7 @@ const READONLY_COMMAND_REGEXES = new Set([
   /^node --version$/,
   /^python --version$/,
   /^python3 --version$/,
+  /^git --version$/,
 
   // Misc. safe commands
   // tree command moved to COMMAND_ALLOWLIST for proper flag validation (blocks -o/--output)
@@ -1532,8 +1533,9 @@ const READONLY_COMMAND_REGEXES = new Set([
  * `allowPathGlobs` (readsPathGlobs) spares a glob in a word that begins, after
  * quote removal, with a letter, digit, `_`, `.` or `/` and holds a `/` before
  * the glob: every expansion of it starts with that same character and holds
- * that `/`, so none can be a flag, a subcommand or a command name. `$` is
- * refused either way.
+ * that `/`, so none can be a flag, a subcommand or a command name. It spares
+ * the one in grep's `--include=*.ts` and `--exclude…=` too: whatever that
+ * takes in, the flag stays the same. `$` is refused either way.
  *
  * @param command The command string to check
  * @param allowPathGlobs Spare the path globs described above
@@ -1547,14 +1549,8 @@ function containsUnquotedExpansion(
   let inSingleQuote = false
   let inDoubleQuote = false
   let escaped = false
-  // The word being read, for allowPathGlobs: its first character after quote
-  // removal, and whether a `/` came before the character being read.
-  let wordFirst: string | undefined
-  let wordHasSlash = false
-  const noteLiteral = (c: string): void => {
-    wordFirst ??= c
-    if (c === '/') wordHasSlash = true
-  }
+  // The word being read, after quote removal, for allowPathGlobs.
+  let word = ''
 
   for (let i = 0; i < command.length; i++) {
     const currentChar = command[i]
@@ -1562,7 +1558,7 @@ function containsUnquotedExpansion(
     // Handle escape sequences
     if (escaped) {
       escaped = false
-      if (currentChar !== undefined) noteLiteral(currentChar)
+      if (currentChar !== undefined) word += currentChar
       continue
     }
 
@@ -1595,7 +1591,7 @@ function containsUnquotedExpansion(
 
     // Inside single quotes: everything is literal. Skip.
     if (inSingleQuote) {
-      if (currentChar !== undefined) noteLiteral(currentChar)
+      if (currentChar !== undefined) word += currentChar
       continue
     }
 
@@ -1610,36 +1606,29 @@ function containsUnquotedExpansion(
 
     // Globs are literal inside double quotes too. Only check unquoted.
     if (inDoubleQuote) {
-      if (currentChar !== undefined) noteLiteral(currentChar)
+      if (currentChar !== undefined) word += currentChar
       continue
     }
 
     // Check for glob characters outside all quotes.
     // These could expand to anything, including dangerous flags.
     if (currentChar && /[?*[\]]/.test(currentChar)) {
-      if (
-        !allowPathGlobs ||
-        wordFirst === undefined ||
-        !PATH_GLOB_WORD_START_RE.test(wordFirst) ||
-        !wordHasSlash
-      ) {
-        return true
-      }
+      if (!allowPathGlobs || !BEFORE_SPARED_GLOB_RE.test(word)) return true
       continue
     }
 
     if (currentChar !== undefined && SHELL_WORD_BOUNDARY_RE.test(currentChar)) {
-      wordFirst = undefined
-      wordHasSlash = false
+      word = ''
       continue
     }
-    if (currentChar !== undefined) noteLiteral(currentChar)
+    if (currentChar !== undefined) word += currentChar
   }
 
   return false
 }
 
-const PATH_GLOB_WORD_START_RE = /^[A-Za-z0-9_./]$/
+/** A path with a `/` in it, or one of grep's file filters. */
+const BEFORE_SPARED_GLOB_RE = /^(?:(?=[\w./])[^/]*\/|--(?:include|exclude|exclude-dir)=)/
 const SHELL_WORD_BOUNDARY_RE = /[\s|&;<>()]/
 const FIRST_WORD_RE = /^\S+/
 
@@ -1779,6 +1768,15 @@ export function isReadOnlyCommandSegment(segment: string): boolean {
 }
 
 /**
+ * Whether bash hands `segment` to its program as written: nothing in it that
+ * the safety check finds ambiguous, and no glob or variable left to expand.
+ * For a caller with an allowlist of its own (`GitTool/ghReadOnly.ts`).
+ */
+export function reachesProgramAsWritten(segment: string): boolean {
+  return bashCommandIsSafe_DEPRECATED(segment).behavior === 'passthrough' && !containsUnquotedExpansion(segment)
+}
+
+/**
  * Checks if a compound command contains any git command.
  *
  * @param command The full command string to check
@@ -1912,6 +1910,13 @@ export function checkReadOnlyConstraints(
     return {
       behavior: 'passthrough',
       message: 'Command cannot be parsed, requires further permission checks',
+    }
+  }
+
+  if (command.includes('\r')) {
+    return {
+      behavior: 'passthrough',
+      message: 'Command has a carriage return, which bash passes on and the parser takes for a blank',
     }
   }
 

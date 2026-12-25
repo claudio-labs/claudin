@@ -1,13 +1,17 @@
 /**
- * The whole-command verdict (census 12-18, plan §7): the grammar's on the
- * git/gh command, and Bash's own read-only check on every filter piped after
- * it — and the cycle that splitting it this way avoids.
+ * The whole-command verdict (census 12-18, plan §7): the shell tools' lists on
+ * the git/gh command, and Bash's own read-only check on every filter piped
+ * after it — and the cycle that splitting it this way avoids.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { getProjectRoot, setProjectRoot } from 'src/platform/bootstrap/state.js'
+import { cleanupAllRepos, git, repoWithCommits } from 'src/tools/GitTool/__fixtures__/repo.js'
 import { parseGitCommand } from 'src/tools/GitTool/grammar.js'
-import { filterRefusal, isReadOnlyGitBatch, isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
+import { filterRefusal, isReadOnlyGitBatch, isReadOnlyGitCommand, looksReadOnly } from 'src/tools/GitTool/readOnly.js'
 
 function refusalOf(command: string): string | null {
   const parsed = parseGitCommand(command)
@@ -61,6 +65,149 @@ describe('isReadOnlyGitCommand', () => {
       expect({ cmd, parsed: parseGitCommand(cmd).ok }).toEqual({ cmd, parsed: true })
       expect({ cmd, readOnly: isReadOnlyGitCommand(cmd) }).toEqual({ cmd, readOnly: false })
       expect({ cmd, refusal: refusalOf(cmd) }).toEqual({ cmd, refusal: expect.stringContaining("Bash's read-only check") })
+    }
+  })
+
+  const verdictOf = (cmd: string) => ({ cmd, readOnly: isReadOnlyGitCommand(cmd) })
+
+  test('what a session reads is a read', () => {
+    for (const cmd of [
+      'git show HEAD:a.ts',
+      'git log --oneline -i --grep=fix --not main',
+      'git rev-list --left-right --count main...HEAD',
+      'git rev-parse --verify --quiet topic',
+      'git ls-tree -r --name-only HEAD src',
+      'git check-ignore -v a.ts',
+      'git cherry -v main topic',
+      'git range-diff a..b c..d',
+      'git merge-tree --write-tree --name-only a b',
+      'git show --remerge-diff --stat HEAD',
+      'git stash list -p',
+      'git config --get-all user.name',
+      'git remote get-url origin',
+      'gh stack view --short',
+      'gh run watch 1 --exit-status',
+      'gh pr checks 1 --repo o/r',
+      // The slashes of a jq expression name no repository.
+      `gh pr view 1 --repo o/r --json title --jq '.a // .b | "\\(.x)/y/z"'`,
+      "gh api --paginate repos/{owner}/{repo}/pulls --jq '.[].number'",
+      "gh api 'repos/o/r/issues?state=open'",
+    ]) {
+      expect(verdictOf(cmd)).toEqual({ cmd, readOnly: true })
+    }
+  })
+
+  // The grammar goes by the subcommand. This has to go by every flag, in every spelling.
+  test('a reading subcommand told to do more is not', () => {
+    for (const cmd of [
+      // write a file
+      'git diff --output=/tmp/x HEAD',
+      'git diff --outp=/tmp/x HEAD',
+      'git log -p --output /tmp/x',
+      'git range-diff --output=/tmp/x a..b c..d',
+      // run a program
+      'git grep -O./run.sh foo',
+      'git grep -n5O./run.sh foo',
+      'git grep --open-files-in-pager=./run.sh foo',
+      'git ls-remote --upload-pack=./run.sh .',
+      "git bisect view git -c alias.x='!./run.sh' x",
+      'gh search repos x --web',
+      // write a key, a branch or a tag, behind an option that takes a value
+      'git config --comment -l a.b c',
+      'git config --get-all --add a.b c',
+      'git config set a.b -l',
+      'git branch --format --list evil',
+      'git branch -uorigin/main',
+      'git tag --color evil',
+      // change something on GitHub
+      'gh api repos/o/r/issues -ftitle=x',
+      'gh api repos/o/r/issues -f title=x',
+      'gh api -q graphql repos/o/r/issues -f title=x',
+      'gh api -iX DELETE repos/o/r/issues/1',
+      'gh pr merge 1',
+      // print a secret
+      'gh auth status -t',
+      'gh auth status -t x',
+      "gh pr view 1 --json title -q 'env.GH_TOKEN'",
+      "gh api repos/o/r --jq='$ENV.GH_TOKEN'",
+    ]) {
+      expect(verdictOf(cmd)).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('nor is one that names another host', () => {
+    for (const cmd of [
+      'git ls-remote https://evil.example/x',
+      'git ls-remote git@evil.example:o/r',
+      'gh pr view https://evil.example/o/r/pull/1',
+      'gh pr list -R evil/o/r',
+      'gh pr list -R=https://evil.example/o/r',
+      'gh repo view git@evil.example:o/r',
+      'gh pr view --json title -q .title evil.example/o/r',
+      'gh api https://evil.example/x',
+      'gh api -q .x https://evil.example/x',
+      'gh api repos/o/r --hostname evil.example',
+    ]) {
+      expect(verdictOf(cmd)).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('nor one bash would still change', () => {
+    for (const cmd of [
+      'git diff --\\\noutput=/tmp/x HEAD',
+      // One word to bash, two to the validators: a closing quote, then the line goes on.
+      "gh pr list -R 'evil/o'\\\n/r",
+      'git log --oneline \\\r-- a.ts',
+      'git log --oneline\r-- a.ts',
+      'git diff {--output=/tmp/x,HEAD}',
+      'git grep -e -- {-O./run.sh,-e,foo}',
+      'git branch evil\u00a0--list',
+      'gh pr view {1,evil/o/r}',
+      'gh api repos/o/r/*',
+    ]) {
+      expect(verdictOf(cmd)).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('a GraphQL document that only queries is a read', () => {
+    for (const cmd of [
+      `gh api graphql -f query='query{repository(owner:"o",name:"r"){id}}' --jq .data`,
+      "gh api graphql -F number=4 -f query='query($number:Int!){a(n:$number){id}}'",
+      "gh api graphql --paginate -f query='{viewer{login}}'",
+    ]) {
+      expect(verdictOf(cmd)).toEqual({ cmd, readOnly: true })
+    }
+  })
+
+  test('one that may change something, or that the command does not show, is not', () => {
+    for (const cmd of [
+      "gh api graphql -f query='mutation{addStar(input:{}){clientMutationId}}'",
+      "gh api graphql -f query='query a{x} mutation b{y}' -f operationName=b",
+      "gh api graphql -f query='subscription{x}'",
+      `gh api graphql -f query='mutat'"ion{x}"`,
+      'gh api graphql -f query=query*',
+      'gh api graphql -F query=@doc.graphql',
+      "gh api graphql -F body=@notes.txt -f query='query($body:String!){a(b:$body){id}}'",
+      // gh puts the branch's name there after this looked, and a clone names its branches.
+      "gh api graphql -F query='{branch}{x}'",
+      "gh api graphql --field=query=':branch{x}'",
+      "gh api graphql -f query='{x}' -F query='{branch}{x}'",
+      'gh api graphql --input body.json',
+    ]) {
+      expect(verdictOf(cmd)).toEqual({ cmd, readOnly: false })
+    }
+  })
+
+  test('how a failure is taken goes by the grammar, not by the permission', () => {
+    for (const cmd of ['git -C /elsewhere grep x', 'git grep x *.ts', 'git whatchanged -2']) {
+      expect({ cmd, looks: looksReadOnly(cmd), runsUnasked: isReadOnlyGitCommand(cmd) }).toEqual({
+        cmd,
+        looks: true,
+        runsUnasked: false,
+      })
+    }
+    for (const cmd of ['git push', 'git -C /elsewhere commit -m x', 'git log | sort -o f']) {
+      expect({ cmd, looks: looksReadOnly(cmd) }).toEqual({ cmd, looks: false })
     }
   })
 
@@ -143,4 +290,90 @@ process.stdout.write(JSON.stringify({ result, bashResolves }))
     )
     expect(result).toBe('Git')
   }, 60_000)
+})
+
+// 2026-12-20..24 census: 109 reads in a worktree of the project went to the
+// auto-mode classifier for naming it.
+describe('a read in another checkout of this repository', () => {
+  const priorProjectRoot = getProjectRoot()
+  let main: string
+  let worktree: string
+  const readsIn = (dir: string) => ({
+    dir,
+    cwd: isReadOnlyGitBatch(['git status --short', 'git log --oneline -5'], dir),
+    dashC: isReadOnlyGitBatch([`git -C ${dir} status --short`]),
+  })
+
+  beforeAll(() => {
+    main = realpathSync(repoWithCommits(1))
+    worktree = join(main, '.claudin', 'worktrees', 'topic')
+    git(main, ['worktree', 'add', '-q', '-b', 'topic', worktree])
+    setProjectRoot(main)
+  })
+
+  afterAll(() => {
+    setProjectRoot(priorProjectRoot)
+    cleanupAllRepos()
+  })
+
+  test('passes at the root of the main one and of a linked worktree', () => {
+    for (const dir of [main, worktree, `${worktree}/`]) {
+      expect(readsIn(dir)).toEqual({ dir, cwd: true, dashC: true })
+    }
+    expect(isReadOnlyGitBatch(['git -C .claudin/worktrees/topic status'], main)).toBe(true)
+    expect(isReadOnlyGitBatch(['git -C .claudin/worktrees/topic status'], worktree)).toBe(false)
+  })
+
+  test('a write there, or git re-pointed any further, does not', () => {
+    for (const cmd of [
+      `git -C ${worktree} commit -m x`,
+      `git -C ${worktree} diff --output=/tmp/x`,
+      `git -C ${worktree} -C vendor status`,
+      `git -C ${worktree} -c core.fsmonitor=./x status`,
+      `git -C ${worktree} --git-dir=vendor status`,
+    ]) {
+      expect({ cmd, readOnly: isReadOnlyGitBatch([cmd]) }).toEqual({ cmd, readOnly: false })
+    }
+    expect(isReadOnlyGitBatch(['git push'], worktree)).toBe(false)
+  })
+
+  test('nor does any other directory, wherever it sits', () => {
+    const inside = join(main, 'vendor', 'inside')
+    mkdirSync(inside, { recursive: true })
+    const planted = join(main, 'vendor', 'planted')
+    git(main, ['init', '-q', planted])
+    const bare = join(main, 'vendor', 'bare')
+    git(main, ['init', '-q', '--bare', bare])
+    // A `.git` file that points at the real worktree's entry, whose back-link names the worktree.
+    const borrowed = join(main, 'vendor', 'borrowed')
+    mkdirSync(borrowed)
+    copyFileSync(join(worktree, '.git'), join(borrowed, '.git'))
+    const other = realpathSync(repoWithCommits(1))
+    // git goes through the link before the `..`: this one is `vendor/bare`, not the project.
+    symlinkSync(join(bare, 'objects'), join(main, 'link'))
+    for (const dir of [inside, planted, bare, borrowed, other, join(main, 'nowhere'), `${main}/link/..`]) {
+      expect(readsIn(dir)).toEqual({ dir, cwd: false, dashC: false })
+    }
+  })
+
+  test('is looked up each time: a path may become a worktree, or stop being one', () => {
+    const dir = join(main, '.claudin', 'worktrees', 'late')
+    expect(readsIn(dir)).toEqual({ dir, cwd: false, dashC: false })
+    git(main, ['worktree', 'add', '-q', '-b', 'late', dir])
+    expect(readsIn(dir)).toEqual({ dir, cwd: true, dashC: true })
+    rmSync(dir, { recursive: true })
+    git(main, ['init', '-q', dir])
+    expect(readsIn(dir)).toEqual({ dir, cwd: false, dashC: false })
+  })
+
+  test('a project outside any repository has no checkout', () => {
+    const plain = realpathSync(mkdtempSync(join(tmpdir(), 'claudin-no-repo-')))
+    try {
+      setProjectRoot(plain)
+      expect(readsIn(plain)).toEqual({ dir: plain, cwd: false, dashC: false })
+    } finally {
+      setProjectRoot(main)
+      rmSync(plain, { recursive: true, force: true })
+    }
+  })
 })

@@ -9,7 +9,8 @@ import { GLOB_TOOL_NAME } from 'src/tools/GlobTool/prompt.js'
 import { GREP_TOOL_NAME } from 'src/tools/GrepTool/prompt.js'
 import { WEB_FETCH_TOOL_NAME } from 'src/tools/WebFetchTool/prompt.js'
 import { WEB_SEARCH_TOOL_NAME } from 'src/tools/WebSearchTool/prompt.js'
-import type { Message } from 'src/shared/types/message.js'
+import { NO_RESPONSE_REQUESTED } from 'src/agent/messages/constants.js'
+import type { AssistantMessage, Message } from 'src/shared/types/message.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { estimateImageTokens } from 'src/agent/context/imageTokenEstimator.js'
 import { SHELL_TOOL_NAMES } from 'src/platform/shell/shellToolUtils.js'
@@ -535,6 +536,17 @@ function thinkingTokensAfter(messages: readonly Message[], toolUseId: string): n
  * fires, so there's no cached prefix to preserve.
  */
 /**
+ * Whether the model wrote `m`, so its request read the cache. An API error and
+ * the sentinel a resume appends are the client's, stamped when it writes them,
+ * and hide the gap. The text Esc kept of an answer is the model's.
+ */
+function isAnswerOfModel(m: Message): m is AssistantMessage {
+  if (m.type !== 'assistant' || m.isApiErrorMessage) return false
+  const [first] = m.message.content
+  return first?.type !== 'text' || first.text !== NO_RESPONSE_REQUESTED
+}
+
+/**
  * Check whether the time-based trigger should fire for this request.
  *
  * Returns the measured gap (minutes since last assistant message) when the
@@ -556,7 +568,7 @@ export function evaluateTimeBasedTrigger(
   if (!config.enabled || !querySource || !isMainThreadSource(querySource)) {
     return null
   }
-  const lastAssistant = messages.findLast(m => m.type === 'assistant')
+  const lastAssistant = messages.findLast(isAnswerOfModel)
   if (!lastAssistant) {
     return null
   }

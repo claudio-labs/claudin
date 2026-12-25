@@ -72,7 +72,7 @@
  * outside the bundle (on 2026-11-11 a bare run loaded too, with the same
  * numbers, but nothing holds those imports to that):
  *
- *   NODE_ENV=test bun --preload ./src/stubs/test-preload.ts \
+ *   CLAUDIN_CONFIG_DIR=~/.claudin NODE_ENV=test bun --preload ./src/stubs/test-preload.ts \
  *     scripts/bench/tokens/reread-census.ts --levers --since=2026-11-04
  */
 import { readFileSync } from 'fs'
@@ -103,6 +103,8 @@ export type RereadCounts = Record<string, number>
 
 const OUTLINE_TEXT_RE = /is large — showing a structural outline|^Structural outline of /m
 const NUMBERED_LINE_RE = /^\s*(\d+)→/gm
+/** The line range a `file_paths` entry may end in: `src/a.ts:10-40`. */
+const ENTRY_RANGE_RE = /:\d+(?:-\d+)?$/
 const BATCH_SPLIT_RE = /^==> (.+?) <==$/m
 const UNCHANGED_RE = /^File unchanged since last read/m
 const PATCH_FILE_RE = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm
@@ -133,9 +135,16 @@ function absolute(path: string, cwd: string): string {
   return isAbsolute(path) ? resolve(path) : resolve(cwd || '/', path)
 }
 
-function rangeOfText(text: string): Range | null {
-  const numbers = [...text.matchAll(NUMBERED_LINE_RE)].map(m => Number(m[1]))
-  return numbers.length > 0 ? [numbers[0]!, numbers[numbers.length - 1]!] : null
+/** Each stretch of consecutive lines a Read showed: two ranges of one file come under one heading. */
+function rangesOfText(text: string): Range[] {
+  const ranges: [number, number][] = []
+  for (const match of text.matchAll(NUMBERED_LINE_RE)) {
+    const line = Number(match[1])
+    const last = ranges[ranges.length - 1]
+    if (last && line === last[1] + 1) last[1] = line
+    else ranges.push([line, line])
+  }
+  return ranges
 }
 
 function readsOfRead(call: CensusCall, idx: number): Read[] {
@@ -147,21 +156,26 @@ function readsOfRead(call: CensusCall, idx: number): Read[] {
   })
   if (call.isError) return []
   const result = call.result as { type?: string; file?: { startLine?: number; numLines?: number }; files?: { filePath: string; lines?: number }[] } | null
-  if (result?.type === 'batch' && Array.isArray(result.files)) {
+  // The text says which lines came back; the structured result only counts
+  // them, one sum for all the ranges or symbols of a file.
+  if (result?.type === 'batch' && Array.isArray(result.files) && rangesOfText(call.text).length === 0) {
     const outline = input.view === 'outline' ? 'outline asked' : 'outline'
     // A batch's range applies to every file: its lines start at its offset.
     const from = Math.max(1, input.offset ?? 1)
     return result.files.map(f => (f.lines ?? 0) > 0 ? read(f.filePath, [from, from + f.lines! - 1], 'batch') : read(f.filePath, null, outline))
   }
-  const sections = batch ? call.text.split(BATCH_SPLIT_RE) : ['', paths[0] ?? '', call.text]
+  const sections = batch ? call.text.split(BATCH_SPLIT_RE) : ['', (paths[0] ?? '').replace(ENTRY_RANGE_RE, ''), call.text]
   const out: Read[] = []
   for (let s = 1; s + 1 < sections.length; s += 2) {
     const file = sections[s]!.trim()
     const body = sections[s + 1]!
     if (result?.type === 'file_unchanged' || UNCHANGED_RE.test(body)) out.push(read(file, null, 'unchanged'))
-    else if (result?.type === 'outline' || (OUTLINE_TEXT_RE.test(body) && rangeOfText(body.split('\n').slice(0, 8).join('\n')) === null)) {
+    else if (result?.type === 'outline' || (OUTLINE_TEXT_RE.test(body) && rangesOfText(body.split('\n').slice(0, 8).join('\n')).length === 0)) {
       out.push(read(file, null, input.view === 'outline' ? 'outline asked' : 'outline'))
-    } else out.push(read(file, rangeOfText(body), input.symbol ? 'symbol' : 'text'))
+    } else {
+      const ranges = rangesOfText(body)
+      for (const range of ranges.length > 0 ? ranges : [null]) out.push(read(file, range, input.symbol ? 'symbol' : 'text'))
+    }
   }
   return out
 }

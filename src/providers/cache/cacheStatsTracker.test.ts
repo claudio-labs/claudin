@@ -4,10 +4,15 @@ import {
   getCacheStatsHistory,
   getCurrentTurnCacheBreaks,
   getCurrentTurnCacheMetrics,
+  getCurrentTurnPrefixRewrites,
+  getCurrentTurnSerial,
   getSessionCacheMetrics,
   recordCacheBreak,
+  recordPrefixRewrite,
   recordRequest,
   resetCurrentTurn,
+  resetCurrentTurnCounters,
+  startCurrentTurn,
   resetSessionCacheStats,
 } from 'src/providers/cache/cacheStatsTracker.js'
 import type { CacheMetrics } from 'src/providers/cache/cacheMetrics.js'
@@ -29,6 +34,45 @@ beforeEach(() => {
 })
 
 describe('cacheStatsTracker — aggregation', () => {
+  // A turn cancelled with Esc prints no `[Cache:]` line. On 2026-12-24 the
+  // largest rewrite of the week (606k) was in one, and nothing recorded why.
+  test('a cancelled turn leaves its causes, not its counters, for the next line', () => {
+    startCurrentTurn()
+    recordRequest(makeMetrics({ read: 10, created: 600, total: 610 }), 'model')
+    recordPrefixRewrite('idle-gap clip (3 tool results after 90min)')
+    recordCacheBreak('account changed — read 507k→0, rewrote 490k')
+
+    resetCurrentTurnCounters()
+    startCurrentTurn()
+    expect(getCurrentTurnCacheMetrics().total).toBe(0)
+    expect(getCurrentTurnPrefixRewrites()).toEqual(['idle-gap clip (3 tool results after 90min)'])
+    expect(getCurrentTurnCacheBreaks()).toEqual(['account changed — read 507k→0, rewrote 490k'])
+
+    // Printed on that line, they are done.
+    resetCurrentTurn()
+    expect(getCurrentTurnPrefixRewrites()).toEqual([])
+    expect(getCurrentTurnCacheBreaks()).toEqual([])
+  })
+
+  test('what is recorded between two turns is on neither line', () => {
+    startCurrentTurn()
+    resetCurrentTurn()
+    // A background agent's, while the prompt waits.
+    recordCacheBreak('messages mutated — read 101k→20k')
+    startCurrentTurn()
+    expect(getCurrentTurnCacheBreaks()).toEqual([])
+  })
+
+  test('a cause the reporter names once a turn is not named again after a cancelled one', () => {
+    startCurrentTurn()
+    const serial = getCurrentTurnSerial()
+    startCurrentTurn()
+    expect(getCurrentTurnSerial()).toBe(serial)
+    resetCurrentTurn()
+    startCurrentTurn()
+    expect(getCurrentTurnSerial()).not.toBe(serial)
+  })
+
   test('currentTurn and session both start empty and unsupported', () => {
     expect(getCurrentTurnCacheMetrics().supported).toBe(false)
     expect(getSessionCacheMetrics().supported).toBe(false)

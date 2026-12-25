@@ -33,7 +33,7 @@ import {
   inPlaceGitSubcommandOf,
   parseGitCommand,
 } from 'src/tools/GitTool/grammar.js'
-import { isReadOnlyGitCommand } from 'src/tools/GitTool/readOnly.js'
+import { looksReadOnly } from 'src/tools/GitTool/readOnly.js'
 import { formatThen } from 'src/tools/shared/editThen/editThen.js'
 import { runFailed, type ThenRun } from 'src/tools/shared/editThen/editThenShape.js'
 import type {
@@ -390,7 +390,7 @@ async function runSettingAsideRuleMap(
 function failureStopsBatch(commandsFromHere: readonly string[], run: CommandRun, output: string): boolean {
   return (
     run.interrupted ||
-    !commandsFromHere.every(isReadOnlyGitCommand) ||
+    !commandsFromHere.every(looksReadOnly) ||
     isEnvironmentalFailure(commandsFromHere[0] ?? '', run.code, output)
   )
 }
@@ -483,7 +483,7 @@ export async function runGitBatch(
           ? null
           : run.byFilter
             ? filterNoMatchAnswer(command, run.code)
-            : isReadOnlyGitCommand(command)
+            : looksReadOnly(command)
               ? readOnlyAnswer(command, run.code, rawStdout)
               : null
       const isError = !stall && answer === null && (run.code !== 0 || run.interrupted)
