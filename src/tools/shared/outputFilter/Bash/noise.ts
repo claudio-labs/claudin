@@ -10,6 +10,7 @@
  *
  * - progress a program redraws with `\r`: 79k chars, nearly all of it git's
  *   `Updating files:  12% (2715/22627)`, about 3k for each `git worktree add`.
+ * - gh's hint to agents: 730 chars, 529 times, up to 34 in one session.
  *
  * Over that corpus nothing either rule deleted read as an error.
  */
@@ -44,10 +45,27 @@ function dropRedraws(line: string): string {
     .join("\r");
 }
 
+/**
+ * What gh (since 2.107) prints to stderr about an open pull request whenever
+ * `CLAUDECODE` is set, as it is for every command (`platform/shell/Shell.ts`): a
+ * sentence, a `gh event listen` command, and five bullets its `--help` repeats.
+ *
+ * The command stays. Emptying the variable would silence the whole hint, but
+ * the model does use it: 26 runs in the census, all after a hint.
+ *
+ * Both ends are matched word for word and only bullets may stand between
+ * them, so a hint gh words another way comes back whole.
+ */
+const LISTEN_HINT_RE =
+  /^hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:\n +(gh event listen [^\n]+)\n(?: +- [^\n]*\n)*? +- See `gh event listen --help` for other event types\.$/gm;
+const LISTEN_HINT = "hint: to wait for this pull request instead of polling: $1 (details in its --help)";
+
 export function dropNoise(text: string): string {
-  if (!REDRAWN_RE.test(text)) return text;
-  return text
-    .split("\n")
-    .map((line) => (REDRAWN_RE.test(line) ? dropRedraws(line) : line))
-    .join("\n");
+  const drawn = REDRAWN_RE.test(text)
+    ? text
+        .split("\n")
+        .map((line) => (REDRAWN_RE.test(line) ? dropRedraws(line) : line))
+        .join("\n")
+    : text;
+  return drawn.replace(LISTEN_HINT_RE, LISTEN_HINT);
 }
