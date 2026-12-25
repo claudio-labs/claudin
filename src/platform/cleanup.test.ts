@@ -293,6 +293,20 @@ describe('cleanupOldCompileCache', () => {
     expect(await cleanupOldCompileCache()).toEqual({ messages: 0, errors: 0 })
   })
 
+  test.each([0, 99_999])('keeps to its own 14 days when cleanupPeriodDays is %i', async cleanupPeriodDays => {
+    mock.module('src/platform/settings/settings.js', () => ({
+      ...realSettings,
+      getInitialSettings: () => ({ cleanupPeriodDays }),
+    }))
+    const dir = join(configDir, 'v8cache', 'v26-arm64')
+    mkdirSync(dir, { recursive: true })
+    const entries = [writeAgedPlanFile(dir, 'kept', 13), writeAgedPlanFile(dir, 'swept', 15)]
+
+    await cleanupOldCompileCache()
+
+    expect(entries.map(existsSync)).toEqual([true, false])
+  })
+
   // The background run also prunes this repo's agent worktrees, so the call is
   // pinned on the source instead of made.
   test('runs with the rest of the housekeeping', () => {

@@ -265,13 +265,14 @@ export async function cleanupOldSessionFiles(): Promise<CleanupResult> {
  * @param dirPath Path to the directory to clean
  * @param extension File extension to filter (e.g., '.md', '.jsonl')
  * @param removeEmptyDir Whether to remove the directory if empty after cleanup
+ * @param cutoffDate Files last written before it are old
  */
 async function cleanupSingleDirectory(
   dirPath: string,
   extension: string,
   removeEmptyDir: boolean = true,
+  cutoffDate: Date = getCutoffDate(),
 ): Promise<CleanupResult> {
-  const cutoffDate = getCutoffDate()
   const result: CleanupResult = { messages: 0, errors: 0 }
   const fsImpl = getFsImplementation()
 
@@ -518,6 +519,10 @@ export async function cleanupOldDebugLogs(): Promise<CleanupResult> {
   return result
 }
 
+// Node's files, not the user's: cleanupPeriodDays may keep transcripts for
+// years, or for no time at all.
+const COMPILE_CACHE_DAYS = 14
+
 /**
  * Cleans up old entries of the V8 compile cache that `bin/claudin` turns on.
  * Node writes one per chunk and never reclaims them, and each build names its
@@ -526,23 +531,16 @@ export async function cleanupOldDebugLogs(): Promise<CleanupResult> {
  * in between left that launch, and every one after it, with no cache.
  */
 export async function cleanupOldCompileCache(): Promise<CleanupResult> {
-  const cutoffDate = getCutoffDate()
-  const result: CleanupResult = { messages: 0, errors: 0 }
-  const fsImpl = getFsImplementation()
+  const cutoffDate = new Date(Date.now() - COMPILE_CACHE_DAYS * ONE_DAY_MS)
   const cacheDir = join(getClaudinConfigHomeDir(), 'v8cache')
+  let result: CleanupResult = { messages: 0, errors: 0 }
 
-  for (const dir of await fsImpl.readdir(cacheDir).catch(() => [])) {
+  for (const dir of await getFsImplementation().readdir(cacheDir).catch(() => [])) {
     if (!dir.isDirectory()) continue
-    const fingerprintDir = join(cacheDir, dir.name)
-    for (const entry of await fsImpl.readdir(fingerprintDir).catch(() => [])) {
-      try {
-        if (await unlinkIfOld(join(fingerprintDir, entry.name), cutoffDate, fsImpl)) {
-          result.messages++
-        }
-      } catch {
-        result.errors++
-      }
-    }
+    result = addCleanupResults(
+      result,
+      await cleanupSingleDirectory(join(cacheDir, dir.name), '', false, cutoffDate),
+    )
   }
 
   return result
