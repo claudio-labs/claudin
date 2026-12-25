@@ -26,6 +26,12 @@ function passthroughMessage(result: PermissionResult): string {
   return result.message
 }
 
+test('a carriage return costs the read-only verdict: bash passes it on where the parser ends a word', () => {
+  for (const command of ['git log --oneline \\\r-- a.ts', 'cat a.ts\r']) {
+    expect(passthroughMessage(checkReadOnlyConstraints({ command }, false))).toContain('carriage return')
+  }
+})
+
 describe('isCommandSafeViaFlagParsing', () => {
   test('accepts an allowlisted command with allowlisted flags', () => {
     expect(isCommandSafeViaFlagParsing('git diff')).toBe(true)

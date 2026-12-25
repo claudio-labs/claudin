@@ -11,10 +11,29 @@
     "src/tools/BashTool/readOnlyGlobs.test.ts",
     "scripts/bench/tokens/reread-census.test.ts",
     "src/providers/shims/claude/streaming.failures.cover.test.ts",
-    "src/agent/repl/REPL.session.cover.test.tsx"
+    "src/agent/repl/REPL.session.cover.test.tsx",
+    "src/tools/BashTool/readOnlyValidation.test.ts"
   ],
   "source": "src/tools/GitTool/readOnly.ts",
   "probes": [
+    {
+      "name": "a line bash joins is read in two",
+      "source": "src/tools/GitTool/readOnly.ts",
+      "find": "    !JOINED_LINE_RE.test(raw) &&\n",
+      "replace": ""
+    },
+    {
+      "name": "gh may fill in the document",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "    !FILLED_DOCUMENT_RE.test(args.join(' ')) &&\n",
+      "replace": ""
+    },
+    {
+      "name": "a carriage return keeps Bash's verdict",
+      "source": "src/tools/BashTool/readOnlyValidation.ts",
+      "find": "if (command.includes('\\r')) {",
+      "replace": "if (command === '\\r') {"
+    },
     {
       "name": "a failure is taken by the permission",
       "source": "src/tools/GitTool/readOnly.ts",

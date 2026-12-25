@@ -32,6 +32,9 @@ import { isCheckoutRootOf } from 'src/vcs/git/git.js'
 /** A plain directory, with nothing in it that bash would change. */
 const LEADING_DIR_RE = /^git -C ([\w.@+/-]+) /
 
+/** Line breaks bash joins, or passes on, where the validators end a word. No recorded command has one. */
+const JOINED_LINE_RE = /\r|\\\n/
+
 /** `raw` as it reads from inside the directory of a leading `git -C`, and that directory. */
 function parseInDir(raw: string): { dir: string | undefined; parsed: ParsedGitCommand } {
   const sent = raw.trim()
@@ -56,6 +59,7 @@ export function isReadOnlyGitCommand(raw: string, cwd: string = getCwd()): boole
   const { dir, parsed } = parseInDir(raw)
   return (
     parsed.ok &&
+    !JOINED_LINE_RE.test(raw) &&
     (dir === undefined || isCheckoutRootOf(isAbsolute(dir) ? dir : `${cwd}/${dir}`, getProjectRoot())) &&
     (parsed.binary === 'gh'
       ? ghOnlyReads(parsed)

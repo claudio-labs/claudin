@@ -1913,6 +1913,13 @@ export function checkReadOnlyConstraints(
     }
   }
 
+  if (command.includes('\r')) {
+    return {
+      behavior: 'passthrough',
+      message: 'Command has a carriage return, which bash passes on and the parser takes for a blank',
+    }
+  }
+
   // Check the original command for safety before splitting
   // This is important because splitCommand_DEPRECATED may transform the command
   // (e.g., ${VAR} becomes $VAR)

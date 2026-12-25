@@ -40,6 +40,8 @@ const API_FLAGS: Flags = {
 /** A field turns a REST call into a POST. GraphQL always posts, and its document decides. */
 const GRAPHQL_FLAGS: Flags = { ...API_FLAGS, '--raw-field': 'string', '-f': 'string', '--field': 'string', '-F': 'string' }
 const GRAPHQL_CHANGE_RE = /mutation|subscription/i
+/** gh puts the branch's name for a `{branch}` in one of these, after this looked, and a clone names its branches. */
+const FILLED_DOCUMENT_RE = /(?:-F|--field)[= ]query\b/
 
 const accepts = (args: readonly string[], safeFlags: Flags): boolean => validateFlags([...args], 0, { safeFlags })
 
@@ -48,7 +50,11 @@ function apiOnlyReads(args: readonly string[]): boolean {
   if (endpoint === undefined || endpoint.startsWith('-') || args.some(arg => arg.includes('://'))) return false
   if (endpoint !== 'graphql') return accepts(args, API_FLAGS)
   // `query=@file` sends a document, or a file, that the command does not show.
-  return accepts(args, GRAPHQL_FLAGS) && !args.some(arg => GRAPHQL_CHANGE_RE.test(arg) || arg.includes('=@'))
+  return (
+    accepts(args, GRAPHQL_FLAGS) &&
+    !FILLED_DOCUMENT_RE.test(args.join(' ')) &&
+    !args.some(arg => GRAPHQL_CHANGE_RE.test(arg) || arg.includes('=@'))
+  )
 }
 
 export function ghOnlyReads({ core, args }: GitCommandAccepted): boolean {

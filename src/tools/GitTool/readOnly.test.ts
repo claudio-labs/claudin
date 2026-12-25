@@ -155,6 +155,10 @@ describe('isReadOnlyGitCommand', () => {
   test('nor one bash would still change', () => {
     for (const cmd of [
       'git diff --\\\noutput=/tmp/x HEAD',
+      // One word to bash, two to the validators: a closing quote, then the line goes on.
+      "gh pr list -R 'evil/o'\\\n/r",
+      'git log --oneline \\\r-- a.ts',
+      'git log --oneline\r-- a.ts',
       'git diff {--output=/tmp/x,HEAD}',
       'git grep -e -- {-O./run.sh,-e,foo}',
       'git branch evil\u00a0--list',
@@ -183,6 +187,11 @@ describe('isReadOnlyGitCommand', () => {
       `gh api graphql -f query='mutat'"ion{x}"`,
       'gh api graphql -f query=query*',
       'gh api graphql -F query=@doc.graphql',
+      "gh api graphql -F body=@notes.txt -f query='query($body:String!){a(b:$body){id}}'",
+      // gh puts the branch's name there after this looked, and a clone names its branches.
+      "gh api graphql -F query='{branch}{x}'",
+      "gh api graphql --field=query=':branch{x}'",
+      "gh api graphql -f query='{x}' -F query='{branch}{x}'",
       'gh api graphql --input body.json',
     ]) {
       expect(verdictOf(cmd)).toEqual({ cmd, readOnly: false })
