@@ -4,7 +4,6 @@ import { logForDebugging } from 'src/shared/debug.js';
 import { Box, Text } from 'src/terminal/ink.js';
 import { execFileNoThrow } from 'src/shared/proc/execFileNoThrow.js';
 import { getPlansDirectory } from 'src/agent/plans/plans.js';
-import { invalidateAll as invalidateToolResultCache } from 'src/agent/tools/toolResultCache.js';
 import { setCwd } from 'src/platform/shell/Shell.js';
 import { cleanupWorktree, getCurrentWorktreeSession, keepWorktree, killTmuxSession } from 'src/vcs/git/worktree.js';
 import { Select } from 'src/terminal/custom-select/select.js';
@@ -19,12 +18,6 @@ function recordWorktreeExit(): void {
   ;
   (require('src/sessions/sessionStorage.js') as typeof import('src/sessions/sessionStorage.js')).saveWorktreeState(null);
   /* eslint-enable @typescript-eslint/no-require-imports */
-  // Every dialog exit path has already process.chdir()'d back to originalCwd by
-  // the time this runs, so relative-path read-cache keys (Read/Glob/Grep/LSP)
-  // now point at the wrong dir. The ExitWorktreeTool path clears via
-  // invalidateCacheForWrite; this interactive path has no tool dispatch, so
-  // clear here too.
-  invalidateToolResultCache();
 }
 type Props = {
   onDone: (result?: string, options?: {
@@ -110,15 +103,10 @@ export function WorktreeExitDialog({
     if (value === 'keep' || value === 'keep-with-tmux') {
       setStatus('keeping');
       await keepWorktree();
-      try {
-        process.chdir(worktreeSession.originalCwd);
-        setCwd(worktreeSession.originalCwd);
-      } finally {
-        // keepWorktree chdir's back internally first, so the cwd has moved
-        // even if the chdir above throws — always invalidate. The transcript
-        // keeps the worktree: it is still there, and --resume goes back in.
-        invalidateToolResultCache();
-      }
+      // The transcript keeps the worktree: it is still there, and --resume goes
+      // back in.
+      process.chdir(worktreeSession.originalCwd);
+      setCwd(worktreeSession.originalCwd);
       getPlansDirectory.cache.clear?.();
       if (hasTmux) {
         setResultMessage(`Worktree kept. Your work is saved at ${worktreeSession.worktreePath} on branch ${worktreeSession.worktreeBranch}. Reattach to tmux session with: tmux attach -t ${worktreeSession.tmuxSessionName}`);
@@ -132,12 +120,8 @@ export function WorktreeExitDialog({
         await killTmuxSession(worktreeSession.tmuxSessionName);
       }
       await keepWorktree();
-      try {
-        process.chdir(worktreeSession.originalCwd);
-        setCwd(worktreeSession.originalCwd);
-      } finally {
-        invalidateToolResultCache();
-      }
+      process.chdir(worktreeSession.originalCwd);
+      setCwd(worktreeSession.originalCwd);
       getPlansDirectory.cache.clear?.();
       setResultMessage(`Worktree kept at ${worktreeSession.worktreePath} on branch ${worktreeSession.worktreeBranch}. Tmux session terminated.`);
       setStatus('done');

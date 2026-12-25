@@ -73,34 +73,6 @@ export type Tool<
     parentMessage: AssistantMessage,
     onProgress?: ToolCallProgress<P>,
   ): Promise<ToolResult<Output>>
-  /**
-   * Per-call opt-out from the local tool-result cache, consulted BEFORE the
-   * lookup. `noResultCache` is not a substitute: it can only refuse to STORE
-   * the result call() just produced, and cannot stop an entry left by an
-   * EARLIER call from short-circuiting call() on replay. A tool whose result
-   * depends on state that only call() inspects (transcript shape, prior
-   * tool_results) needs this hook to keep that decision reachable.
-   *
-   * Only consulted for tools isCacheableTool() accepts — a silent no-op
-   * anywhere else. Must be cheap and side-effect free; a throw is caught and
-   * logged, and falls back to ordinary cache behavior.
-   */
-  bypassResultCache?(args: z.infer<Input>, context: ToolUseContext): boolean
-  /**
-   * Side effects a cache HIT must still perform, run instead of call() when
-   * the local tool-result cache answers. A hit short-circuits call() entirely,
-   * so a tool whose call() writes per-context state — not just the result it
-   * returns — silently stops writing it for the whole TTL, and only that state
-   * is missing: the model gets the same bytes either way, so nothing looks
-   * wrong until something else reads the state. Read is the case that bit:
-   * its call() records the file in readFileState, and a replayed body left the
-   * read-before-edit gate believing the file had never been read.
-   *
-   * Same contract as bypassResultCache: only consulted for cacheable tools,
-   * must be cheap, and a throw is caught and logged rather than failing the
-   * call — a hit that cannot re-seed still returns the cached result.
-   */
-  onCacheHit?(args: z.infer<Input>, context: ToolUseContext, data: Output): void
   description(
     input: z.infer<Input>,
     options: {

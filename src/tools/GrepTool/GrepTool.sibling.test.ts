@@ -28,19 +28,15 @@ import 'src/tools/GlobTool/GlobTool.js'
 import { GrepTool } from 'src/tools/GrepTool/GrepTool.js'
 
 let root = ''
-// Skill discovery is irrelevant here (CLAUDIN_SIMPLE), and the result cache
-// would short-circuit a repeated call.
-const MANAGED_ENV = ['CLAUDIN_SIMPLE', 'CLAUDIN_DISABLE_TOOL_RESULT_CACHE'] as const
-const priorEnv: Record<string, string | undefined> = {}
+// Skill discovery is irrelevant here (CLAUDIN_SIMPLE).
+const priorSimple = process.env.CLAUDIN_SIMPLE
 // The permission path reaches MACRO.VERSION (bundledSkillsRoot.ts), which only
 // the build defines.
 const globals = globalThis as unknown as { MACRO?: { VERSION: string } }
 const priorMacro = globals.MACRO
 
 beforeAll(() => {
-  for (const key of MANAGED_ENV) priorEnv[key] = process.env[key]
   process.env.CLAUDIN_SIMPLE = '1'
-  process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
   globals.MACRO = { ...priorMacro, VERSION: priorMacro?.VERSION ?? 'test' }
   root = mkdtempSync(join(tmpdir(), 'grep-sibling-'))
 })
@@ -48,10 +44,8 @@ beforeAll(() => {
 afterAll(() => {
   if (priorMacro === undefined) delete globals.MACRO
   else globals.MACRO = priorMacro
-  for (const key of MANAGED_ENV) {
-    if (priorEnv[key] === undefined) delete process.env[key]
-    else process.env[key] = priorEnv[key]
-  }
+  if (priorSimple === undefined) delete process.env.CLAUDIN_SIMPLE
+  else process.env.CLAUDIN_SIMPLE = priorSimple
   rmSync(root, { recursive: true, force: true })
 })
 

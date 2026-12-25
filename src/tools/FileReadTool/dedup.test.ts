@@ -1,9 +1,8 @@
-// Dedup and its stand-downs: server-side clear_tool_uses, client-side
-// clipping, and the rule that the file_unchanged stub is never cached.
+// Dedup and its stand-downs: server-side clear_tool_uses and client-side
+// clipping.
 //
 // Split out of the 2177-line FileReadTool.test.ts; the fixtures and the
-// process-global env pair live in __testutils__/fileReadHarness.ts. The
-// tool-result cache is disabled there for exactly these paths.
+// process-global env live in __testutils__/fileReadHarness.ts.
 
 import { describe, expect, test } from 'bun:test'
 
@@ -11,7 +10,6 @@ import {
   buildClipStub,
   buildClipStubWithHead,
 } from 'src/agent/compact/stableStubState.js'
-import { getCached, invalidateAll } from 'src/agent/tools/toolResultCache.js'
 import {
   assistantWithAppliedEdits,
   assistantWithClearing,
@@ -205,42 +203,5 @@ describe('FileReadTool — dedup vs client-side clipping', () => {
 
     const second = (await read(p, {}, ctx)).data
     expect(second.type).toBe('file_unchanged')
-  })
-})
-
-// ---------------------------------------------------------------------------
-// Dedup stub vs the local tool-result cache — a cached file_unchanged would
-// be replayed for the TTL window without running call(), bypassing the
-// server-clearing / client-clipping stand-downs exactly when a clip lands
-// right after a legitimate dedup hit. The stub must never be stored.
-// ---------------------------------------------------------------------------
-
-describe('FileReadTool — dedup stub is not stored in the tool-result cache', () => {
-  test('file_unchanged is recomputed per call; text results still cache', async () => {
-    const p = writeFixture('dedup-nocache.txt', 'alpha\nbeta')
-    const ctx = makeContext()
-    // The suite disables the cache at module load (the wrapper reads the env
-    // per call); enable it for this test only.
-    delete process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
-    try {
-      const first = (await read(p, {}, ctx)).data
-      expect(first.type).toBe('text')
-      // Normal results keep getting cached — the noResultCache flag must not
-      // widen into a blanket opt-out.
-      expect(getCached('Read', { file_path: p })).toBeDefined()
-
-      // Force the next call through to dedup: a cache hit would replay the
-      // full text and never reach it.
-      invalidateAll()
-      const second = (await read(p, {}, ctx)).data
-      expect(second.type).toBe('file_unchanged')
-
-      // The decisive assertion: the stub was NOT stored, so the next
-      // identical call re-enters call() and re-evaluates the stand-downs.
-      expect(getCached('Read', { file_path: p })).toBeUndefined()
-    } finally {
-      process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
-      invalidateAll()
-    }
   })
 })

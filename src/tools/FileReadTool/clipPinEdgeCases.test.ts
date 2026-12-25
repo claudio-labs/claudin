@@ -25,7 +25,6 @@ import {
 import {
   SAMPLE_TS,
   assignFreshToolUseId,
-  lastToolUseId,
   longestRun,
   makeContext,
   read,
@@ -66,26 +65,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
     // ...and the run is still bounded.
     expect(types).toContain('clip_pin_fallback')
     expect(longestRun(types, 'text')).toBeLessThanOrEqual(STAND_DOWN_STRIKES)
-  })
-
-  test('a spent cycle lets the Read cache work again on an intact re-read', async () => {
-    // isPinRegistered answers true for SPENT ids too, so keying the cache bypass
-    // on it would latch: the intact branch retires the id into spent while
-    // leaving readFileState pointing at it, and the path would then skip the
-    // cache for the rest of the session. isPinShielding is the in-flight half.
-    const p = writeFixture('clip-pin-spent-bypass.ts', SAMPLE_TS)
-    const ctx = makeContext()
-    await readWithPriorClipped(p, ctx)
-    await readWithPriorClipped(p, ctx)
-    const pinnedId = lastToolUseId()
-
-    // Close the cycle: prior result intact ⇒ retirePinAfterUse ⇒ id is spent.
-    setContextMessages(ctx, [userWithToolResult(pinnedId, 'the real body')])
-    await read(p, {}, ctx)
-    expect(isPinRegistered(pinnedId)).toBe(true)
-
-    // Still spent, still intact, nothing in flight → the cache is allowed again.
-    expect(FileReadTool.bypassResultCache?.({ file_path: p }, ctx)).toBe(false)
   })
 
   test('a clip registered mid-prompt is caught even though the bytes still look intact', async () => {
@@ -183,29 +162,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
     expect((await readWithPriorClipped(p, ctx)).data.type).toBe(
       'clip_pin_fallback',
     )
-  })
-
-  test('a sticky fallback entry bypasses the tool-result cache', async () => {
-    // The fallback's decision lives on the ENTRY, not in the tool input, and a
-    // cache hit short-circuits before call(). Replaying a cached body here
-    // would hand back precisely the content the fallback concluded cannot
-    // survive, while the marker was never consulted — the loop keeps spinning
-    // invisibly for the whole TTL. The old code could not even reach this
-    // question: the fallback deleted the entry, so bypassResultCache returned
-    // at `if (!prior)` before looking at anything.
-    const p = writeFixture('clip-pin-sticky-bypass.ts', SAMPLE_TS)
-    const ctx = makeContext()
-    await readWithPriorClipped(p, ctx)
-    await readWithPriorClipped(p, ctx)
-    expect((await readWithPriorClipped(p, ctx)).data.type).toBe(
-      'clip_pin_fallback',
-    )
-
-    // An empty transcript on purpose: it fails every OTHER reason this method
-    // has to bypass (no server clearing, no id to ask the pin about), so a
-    // true here can only come from the sticky check.
-    setContextMessages(ctx, [])
-    expect(FileReadTool.bypassResultCache?.({ file_path: p }, ctx)).toBe(true)
   })
 
   test('a cancelled fallback propagates the abort instead of degrading', async () => {

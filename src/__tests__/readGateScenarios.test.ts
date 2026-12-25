@@ -97,7 +97,6 @@ import {
  */
 const FLAGS = [
   'CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION',
-  'CLAUDIN_DISABLE_TOOL_RESULT_CACHE',
   // S20 runs Edit's call(), which would back files up under the config dir.
   'CLAUDIN_DISABLE_FILE_CHECKPOINTING',
 ] as const

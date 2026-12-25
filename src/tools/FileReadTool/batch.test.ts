@@ -15,7 +15,6 @@ import {
   buildClipStub,
   isPinRegistered,
 } from 'src/agent/compact/stableStubState.js'
-import { __resetForTests as resetResultCache, getStats } from 'src/agent/tools/toolResultCache.js'
 import type { SessionHooksState } from 'src/platform/lifecycleHooks/sessionHooks.js'
 import {
   getEmptyToolPermissionContext,
@@ -181,7 +180,6 @@ describe('batch Read — several files', () => {
     expect(textOf(result.data)).toBe(
       `==> several-a.ts <==\n${await singleText(a)}\n\n==> several-notes.txt <==\n${await singleText(b)}`,
     )
-    expect(result.noResultCache).toBe(true)
   })
 
   test('each file is an ordinary Read for readFileState and the nested_memory triggers', async () => {
@@ -838,27 +836,7 @@ describe('batch Read — the single Reads the hooks after it get', () => {
   })
 })
 
-describe('batch Read — no result cache, no clip pin', () => {
-  test('neither the batch nor a file inside it enters the result cache', async () => {
-    const prior = process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
-    delete process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
-    resetResultCache()
-    try {
-      const a = writeFixture('cache-a.ts', SAMPLE_TS)
-      const b = writeFixture('cache-b.ts', OTHER_TS)
-      const input: Input = { file_paths: [a, b] }
-      const ctx = context()
-      expect(ReadOn.bypassResultCache?.(input, ctx)).toBe(true)
-      await call(ReadOn, input, ctx)
-      await call(ReadOn, { file_path: a, symbol: ['alpha', 'beta'] }, context())
-      // No store and not even a lookup.
-      expect(getStats()).toEqual({ hits: 0, misses: 0, evictions: 0, bytesStored: 0 })
-    } finally {
-      restoreEnv('CLAUDIN_DISABLE_TOOL_RESULT_CACHE', prior)
-      resetResultCache()
-    }
-  })
-
+describe('batch Read — no clip pin', () => {
   test('a stand-down re-send inside a batch is never pinned — a single Read of it is', async () => {
     const prior = process.env.CLAUDIN_FORCE_READ_CLIP_PIN
     process.env.CLAUDIN_FORCE_READ_CLIP_PIN = '1'

@@ -20,7 +20,6 @@ import type { BashToolInput } from 'src/tools/BashTool/bashSchemas.js'
 import { startSpeculativeClassifierCheck } from 'src/tools/BashTool/bashPermissions.js'
 import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
-import { invalidateCacheForWrite } from 'src/agent/tools/cacheInvalidation.js'
 import { settleOwnWrites } from 'src/agent/attachments/ownWrites.js'
 import { getAllBaseTools } from 'src/tools/tools.js'
 import type { HookProgress } from 'src/shared/types/hooks.js'
@@ -809,14 +808,6 @@ async function checkPermissionsAndCallTool(
     const ownWrites = await settleOwnWrites(tool, callInput, toolUseContext.readFileState, startTime, callCwd, toolUseContext.agentId !== undefined)
     const ownWritesNote = ownWrites.note === null ? null : `\n\n${ownWrites.note}`
     const resultAdviceNote = adviceNoteAfterCall(tool, callInput, result.data, adviceNote)
-
-    // Invalidate the local tool-result cache for any successful write. Reads
-    // (Read/Glob/Grep/LSP) are populated by the buildTool wrapper; this side
-    // clears stale entries when their underlying state changes.
-    // Use callInput (the model's original path) rather than processedInput
-    // (backfill-expanded) so the key matches what the Read/Glob/Grep cache
-    // stored when the model called those tools with the same path string.
-    invalidateCacheForWrite(tool.name, callInput as Record<string, unknown>)
 
     // Capture structured output from tool result if present
     if (typeof result === 'object' && 'structured_output' in result) {

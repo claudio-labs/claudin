@@ -74,7 +74,6 @@ import {
  */
 const FLAGS = [
   'CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION',
-  'CLAUDIN_DISABLE_TOOL_RESULT_CACHE',
 ] as const
 const priorFlags = new Map<string, string | undefined>()
 

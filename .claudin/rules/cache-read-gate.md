@@ -1,45 +1,11 @@
 ---
 paths:
-  - "src/agent/tools/toolResultCache.ts"
-  - "src/agent/tools/cacheInvalidation.ts"
+  - "src/tools/FileReadTool/**"
 ---
-# Prompt cache — the tool-result cache and the Read gate (split from cache.md §3, §5)
+# Prompt cache — the Read gate (split from cache.md §3)
 
-## 3. toolResultCache keys omit cwd — invalidate on any chdir
+## 3. The Read stand-down and the read-before-edit gate
 
-- **`bypassResultCache` is per-context; the key is process-global.** A tool may
-  opt a single call out of the cache before the lookup (`Tool.ts`
-  `wrapCallWithCache`) — Read uses it so a clip/clear stand-down stays reachable,
-  since a hit short-circuits `call()` for the whole TTL and `noResultCache` can
-  only suppress the store of the call that produced it, never an entry an
-  EARLIER call left behind. Consequence to keep in mind: two contexts (main
-  thread vs sub-agent) can disagree about the same entry, and a bypass steps
-  around the entry rather than deleting it, so it goes live again the moment the
-  predicate stops firing. Anything that must not survive the TTL needs
-  `invalidateForPath`, not a bypass.
-- **A cache HIT skips `call()`, and with it every side effect `call()` has.**
-  This is not only about the bytes returned: `readDispatch.ts` writes the
-  `readFileState` entry *inside* `call()`, so a replayed Read handed the model
-  the full body while the read-before-edit gate still said "has not been read
-  yet" — measured five times in one session, each cleared only by a second
-  identical Read (a REFUSED write does not invalidate, `toolExecution.ts` runs
-  `invalidateCacheForWrite` after a successful call; any Bash `invalidateAll`s).
-  The window was ordinary: `readFileState` held 100 paths (500 since
-  2026-10-12), the result cache 500 for 60 s, and the session touched 219.
-  `bypassResultCache` cannot cover it —
-  the entry it would key on is exactly the one that went missing, which is
-  indistinguishable from a first read. **How to apply:** a cacheable tool whose
-  `call()` writes per-context state must implement `onCacheHit`
-  (`Tool.ts` → `wrapCallWithCache`) to re-seed that state on replay. Read's
-  seeds only when the context has NO entry: a partial view, an outline or a
-  sticky stand-down marker is state `call()` owns, and a replayed body must not
-  promote it.
-  - The predicate itself must answer "is something in flight", never "did this
-    ever happen". Read's asks `isPinShielding`, NOT `isPinRegistered`: the wide
-    one also answers true for a *spent* id, and ids stay spent while their
-    message lives, so keying on it made the path skip the cache permanently
-    after one stand-down cycle. A bypass predicate that can latch is a cache
-    that quietly turns itself off.
 - **The Read stand-down must hold TWO properties at once; every version so far
   has traded one for the other.** (1) No unbounded run of futile full bodies.
   (2) No indefinite refusal for a file readable on disk. The pin cannot deliver
@@ -209,23 +175,3 @@ paths:
     (S1, S3, S4, S5, S9, S11, S12, S15, S16), since `Patch` and `Edit` no
     longer look past presence; S6–S8 assert the watcher's refresh on the entry
     itself.
-
-## 5. The `tools` array is part of the prefix — deferred tools included
-
-- A new tool whose result is disposable (read-only, re-runnable) sets
-  `clearableResult: true` on the Tool; `clear_tool_inputs` is derived from the
-  pool (`clearableToolNamesFromPool`). Don't add names to the fallback
-  constant `TOOLS_CLEARABLE_RESULTS` — the flag is the source of truth.
-- A tool whose INPUT carries a body the model never re-reads (a patch, a
-  file's content, a sub-agent brief) sets `clearableInputFields: ['…']`;
-  `applyStableInputStubs` (`stableStubState/applyInputStubs.ts`) rewrites
-  those fields at the wire, byte-stable under `${id}#${field}` in the same
-  first-write-wins registry. It is WIRE-ONLY — never substitute it into
-  `QueryEngine.mutableMessages` (the TUI, the plan dossier and persistence
-  keep the full call), and an input-only id never enters the result set,
-  which stubs whatever it is given. Added 2026-09-20 after a 958k session
-  whose transcript was 40% tool_use inputs no clip could reach. "Never
-  re-reads" stops at the tail (2026-10-19): an input is no candidate while
-  its result is among the 10 newest user messages (`KEEP_RECENT_INPUT_RESULTS`,
-  `clipFrontier.ts`). With the result window of 2, a clip stubbed patches 30 s
-  old and the model's next Patch sent the placeholder as its patchText.

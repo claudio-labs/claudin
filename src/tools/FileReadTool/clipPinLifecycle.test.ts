@@ -1,6 +1,6 @@
 // Clip-pin lifecycle: the non-code head slice, the killswitches, the
-// server-clearing arm, cache bypass, and pin ownership — every way of losing
-// the readFileState entry has to release the pin it asked for.
+// server-clearing arm, and pin ownership — every way of losing the
+// readFileState entry has to release the pin it asked for.
 //
 // Split out of the 2177-line FileReadTool.test.ts. The forced-on describe that
 // wrapped these cases is now useForcedClipPin(); the fixtures and the
@@ -11,12 +11,10 @@ import { rmSync, writeFileSync } from 'fs'
 
 import {
   _getPinnedToolResultsForTesting,
-  buildClipStub,
   isPinRegistered,
   pinToolResult,
 } from 'src/agent/compact/stableStubState.js'
 import { cloneFileStateCache } from 'src/shared/fs/fileStateCache.js'
-import { getCached, invalidateAll } from 'src/agent/tools/toolResultCache.js'
 import {
   assistantWithClearing,
   userWithToolResult,
@@ -62,7 +60,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
     }
     expect(tripped.data.file.servedOutline).toBe(false)
     expect(tripped.data.file.message).toMatch(/re-read/i)
-    expect((tripped as { noResultCache?: boolean }).noResultCache).toBe(true)
     // The code arm serves an outline — a real view of the file. The non-code
     // arm used to serve a bare system-reminder, i.e. the model asked to read a
     // file and got zero bytes of it, which is worse than the three-strike
@@ -164,70 +161,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
 
     const third = await readWithPriorVisible()
     expect(third.data.type).toBe('clip_pin_fallback')
-  })
-
-  test('a cached first read never preempts the stand-down', async () => {
-    const p = writeFixture('clip-pin-cache.ts', SAMPLE_TS)
-    const ctx = makeContext()
-    // The suite disables the cache at module load; enable it for this test.
-    delete process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
-    try {
-      setContextMessages(ctx, [])
-      assignFreshToolUseId(ctx)
-      expect((await read(p, {}, ctx)).data.type).toBe('text')
-      // The first read is a pure function of input + disk, so it caches.
-      expect(getCached('Read', { file_path: p })).toBeDefined()
-
-      // Same input, but now the prior result is clipped. A cache hit would
-      // short-circuit call() for the whole 60s TTL, handing the model an
-      // UNPINNED replay and freezing the stand-down state machine — the loop
-      // would spin invisibly instead of terminating after one re-send.
-      const { data } = await readWithPriorClipped(p, ctx)
-      expect(data.type).toBe('text')
-      expect(isPinRegistered(lastToolUseId())).toBe(true)
-    } finally {
-      process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
-      invalidateAll()
-    }
-  })
-
-  test('bypassResultCache fires on stand-down evidence, not on "have I read this"', async () => {
-    const p = writeFixture('clip-pin-bypass.ts', SAMPLE_TS)
-    const ctx = makeContext()
-    const bypasses = () =>
-      FileReadTool.bypassResultCache?.({ file_path: p }, ctx)
-
-    // 1. Never read here → nothing to stand down from → cache normally.
-    setContextMessages(ctx, [])
-    expect(bypasses()).toBe(false)
-
-    assignFreshToolUseId(ctx)
-    await read(p, {}, ctx)
-    const priorId = lastToolUseId()
-
-    // 2. Read, and the prior tool_result is sitting intact in the transcript.
-    //    THIS is the case that decides whether the Read cache keeps any value:
-    //    keying the bypass on mere readFileState presence would return true
-    //    here and, because readFileState is session-lifetime with no TTL and is
-    //    written by Bash/Edit/Write/attachments too, would stay true forever —
-    //    deleting every in-context Read hit while the dead entries kept
-    //    evicting live Glob/Grep results from the shared LRU.
-    setContextMessages(ctx, [userWithToolResult(priorId, 'the real body')])
-    expect(bypasses()).toBe(false)
-
-    // 3. Prior result clipped → the stand-down could fire → call() must run.
-    setContextMessages(ctx, [
-      userWithToolResult(priorId, buildClipStub('Read', 1234)),
-    ])
-    expect(bypasses()).toBe(true)
-
-    // 4. Prior result intact again, but the API cleared something this session.
-    //    Session-wide latch, no ids: call() has to make that call, not the cache.
-    setContextMessages(ctx, [
-      assistantWithClearing(4),
-      userWithToolResult(priorId, 'the real body'),
-    ])
-    expect(bypasses()).toBe(true)
   })
 
   test('CLAUDIN_DISABLE_READ_CLIP_PIN wins over the force flag', async () => {
@@ -379,25 +312,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
     expect(isPinRegistered(pinnedId)).toBe(false)
   })
 
-  test('the stand-down re-send is never replayed from the tool-result cache', async () => {
-    const p = writeFixture('clip-pin-nocache.ts', SAMPLE_TS)
-    const ctx = makeContext()
-
-    // A plain first read is cacheable — that is the whole point of the cache.
-    const first = await readWithPriorClipped(p, ctx)
-    expect(first.data.type).toBe('text')
-    expect((first as { noResultCache?: boolean }).noResultCache).toBeUndefined()
-
-    // The re-send is not: a cache hit short-circuits before call(), so
-    // replaying it would hand the model an UNPINNED copy and leave the state
-    // machine parked for the Read TTL — the loop spins with nothing observing
-    // it. This suite runs with the cache disabled, so the flag is the only
-    // thing standing between the feature and that bypass in production.
-    const resend = await readWithPriorClipped(p, ctx)
-    expect(resend.data.type).toBe('text')
-    expect((resend as { noResultCache?: boolean }).noResultCache).toBe(true)
-  })
-
   test('a re-send that throws pins nothing', async () => {
     const p = writeFixture('clip-pin-throws.ts', SAMPLE_TS)
     const ctx = makeContext()
@@ -440,9 +354,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
       // here. Pinning is conditioned on the entry still owning the id.
       expect(ctx.readFileState.get(p)?.isPartialView).toBe(true)
       expect(isPinRegistered(lastToolUseId())).toBe(false)
-      // Still uncacheable: the decision to re-send was transcript-dependent
-      // whatever shape the answer took.
-      expect((pivoted as { noResultCache?: boolean }).noResultCache).toBe(true)
     } finally {
       if (prevForce === undefined) {
         delete process.env.CLAUDIN_FORCE_AUTO_OUTLINE_ON_ELISION

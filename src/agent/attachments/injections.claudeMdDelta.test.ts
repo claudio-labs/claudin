@@ -19,7 +19,6 @@ import { getClaudeMdDeltaAttachment } from 'src/agent/attachments/injections.js'
 import type { Attachment } from 'src/agent/attachments/types.js'
 import { getUserContext } from 'src/agent/context.js'
 import { normalizeAttachmentForAPI } from 'src/agent/messages/attachments.js'
-import { __resetForTests as resetToolResultCache } from 'src/agent/tools/toolResultCache.js'
 import { clearMemoryFileCaches } from 'src/memory/instructions/claudemd.js'
 import {
   getOriginalCwd,
@@ -86,7 +85,6 @@ beforeAll(() => {
 
 afterAll(() => {
   restore()
-  resetToolResultCache()
   getUserContext.cache.clear?.()
   clearMemoryFileCaches()
   getProjectDir.cache.clear?.()

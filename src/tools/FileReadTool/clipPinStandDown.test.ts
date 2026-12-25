@@ -127,9 +127,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
     expect(tripped.data.file.message).toContain('Structural outline')
     expect(tripped.data.file.message).not.toContain('exceeds the read cap')
     expect(tripped.data.file.message).not.toContain('is large')
-    // Cache-safety: transcript-dependent, must never be replayed from cache.
-    // (noResultCache is optional across the call() return union; cast to read.)
-    expect((tripped as { noResultCache?: boolean }).noResultCache).toBe(true)
   })
 
   test('the fallback BOUNDS the loop without ever denying the file for good', async () => {
@@ -417,23 +414,6 @@ describe('FileReadTool — clip pin (forced on)', () => {
     // Delete-and-re-arm instead: no entry at all, so the next read is a real
     // body of the new content.
     expect(ctx.readFileState.get(p)).toBeUndefined()
-  })
-
-  test('the sticky replay is never served from the tool-result cache', async () => {
-    // The first fallback asserts this too, but they are separate returns with
-    // separate flags, and the replay is the one that runs for the rest of the
-    // marker's life. A cached replay would freeze the budget as well, since
-    // call() would never run to charge it.
-    const p = writeFixture('clip-pin-replay-nocache.ts', SAMPLE_TS)
-    const ctx = makeContext()
-
-    await readWithPriorClipped(p, ctx)
-    await readWithPriorClipped(p, ctx)
-    await readWithPriorClipped(p, ctx)
-
-    const replay = await readWithPriorClipped(p, ctx)
-    expect(replay.data.type).toBe('clip_pin_fallback')
-    expect((replay as { noResultCache?: boolean }).noResultCache).toBe(true)
   })
 
   test('the sticky fallback keeps Write demanding a real Read first', async () => {

@@ -8,9 +8,8 @@
 //
 // Why one fixture + rewrite-per-turn (not 6 dirs): the conversation is a single
 // resumed session, so the prompt cache accumulates across turns. Keeping cwd
-// fixed avoids the tool-result cache's cwd-invalidation, so cache reuse reflects
-// the session, not a churning working dir; the scenario is varied by rewriting
-// the one test file before each turn.
+// fixed makes cache reuse reflect the session, not a churning working dir; the
+// scenario is varied by rewriting the one test file before each turn.
 //
 // Arms:
 //   A (with-tool) : --allowedTools RunTests                       → model must use RunTests

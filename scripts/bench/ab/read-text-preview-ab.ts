@@ -171,7 +171,7 @@ async function main() {
           model: args.model,
           cwd,
           prompt: promptFor(fixture, smallFile),
-          env: { ...arm.env, CLAUDIN_DISABLE_TOOL_RESULT_CACHE: '1' },
+          env: arm.env,
           timeoutMs: args.timeoutMs,
           extraArgs: ['--tools', 'Read', '--strict-mcp-config', '--max-turns', '30'],
         })

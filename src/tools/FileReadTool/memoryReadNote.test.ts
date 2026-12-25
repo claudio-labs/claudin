@@ -13,7 +13,7 @@ import { makeContext, read } from 'src/tools/FileReadTool/__testutils__/fileRead
 import { mapReadResultToToolResultBlock } from 'src/tools/FileReadTool/resultContent.js'
 import type { Output } from 'src/tools/FileReadTool/schemas.js'
 
-const ENV_KEYS = ['CLAUDIN_CONFIG_DIR', 'CLAUDIN_SIMPLE', 'CLAUDIN_DISABLE_TOOL_RESULT_CACHE', 'CLAUDE_COWORK_MEMORY_PATH_OVERRIDE'] as const
+const ENV_KEYS = ['CLAUDIN_CONFIG_DIR', 'CLAUDIN_SIMPLE', 'CLAUDE_COWORK_MEMORY_PATH_OVERRIDE'] as const
 const saved = new Map<string, string | undefined>()
 let savedProjectRoot: string
 let root: string
@@ -24,7 +24,6 @@ beforeAll(() => {
   for (const key of ENV_KEYS) saved.set(key, process.env[key])
   delete process.env.CLAUDIN_SIMPLE
   delete process.env.CLAUDE_COWORK_MEMORY_PATH_OVERRIDE
-  process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
   root = mkdtempSync(join(tmpdir(), 'memory-read-note-'))
   mkdirSync(join(root, 'project', '.git'), { recursive: true })
   process.env.CLAUDIN_CONFIG_DIR = join(root, 'config')

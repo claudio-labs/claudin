@@ -608,7 +608,6 @@ describe('GrepTool — auto-pivot on a broad search', () => {
   let hugeDir: string
   let noWinDir: string
   const prevForce = process.env.CLAUDIN_FORCE_GREP_AUTO_PIVOT
-  const prevCache = process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
 
   /** `files` modules, 4 functions each, 3 lines per body carrying the token. */
   function makeModules(root: string, files: number): void {
@@ -629,12 +628,6 @@ describe('GrepTool — auto-pivot on a broad search', () => {
 
   beforeAll(() => {
     process.env.CLAUDIN_FORCE_GREP_AUTO_PIVOT = '1'
-    // buildTool wraps Grep in the 30s tool-result cache, keyed on the input
-    // alone — without this, every test below that repeats an input replays the
-    // FIRST test's pivoted result instead of exercising its own gate (which is
-    // also why flipping the killswitch mid-session only takes effect for
-    // inputs the cache has not already answered).
-    process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = '1'
     wideDir = mkdtempSync(join(tmpdir(), 'grep-pivot-'))
     // 8 files × 4 functions × 3 hits = 96 match lines over 8 files: past the
     // match-line trigger and the file floor, under the 250 head_limit (so the
@@ -672,11 +665,6 @@ describe('GrepTool — auto-pivot on a broad search', () => {
       delete process.env.CLAUDIN_FORCE_GREP_AUTO_PIVOT
     } else {
       process.env.CLAUDIN_FORCE_GREP_AUTO_PIVOT = prevForce
-    }
-    if (prevCache === undefined) {
-      delete process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE
-    } else {
-      process.env.CLAUDIN_DISABLE_TOOL_RESULT_CACHE = prevCache
     }
     rmSync(wideDir, { recursive: true, force: true })
     rmSync(hugeDir, { recursive: true, force: true })
@@ -949,10 +937,7 @@ describe('GrepTool — blind spots', () => {
       join(blindDir, 'hidden_from_vcs', 'generated.ts'),
       'export const ZQBURIED = 1\n',
     )
-    // A second buried symbol, searched by exactly one test below. The
-    // tool-result cache keys on the input alone (wrapCallWithCache in
-    // src/tools/Tool.ts), so a test that re-runs an earlier test's search replays
-    // that result and proves nothing about its own subject.
+    // A second buried symbol, searched by exactly one test below.
     writeFileSync(
       join(blindDir, 'hidden_from_vcs', 'other.ts'),
       'export const ZQSECONDHIDDEN = 9\n',

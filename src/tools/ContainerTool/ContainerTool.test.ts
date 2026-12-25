@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { CACHE_WHITELIST } from 'src/agent/tools/toolResultCache.js'
 import { ContainerTool, taskSpawnContext } from 'src/tools/ContainerTool/ContainerTool.js'
 import {
   containerOpFailed,
@@ -62,17 +61,6 @@ describe('where a background op registers its task', () => {
 
   test('through setAppState otherwise', () => {
     expect(taskSpawnContext({ abortController, setAppState, agentId: undefined }).setAppState).toBe(setAppState)
-  })
-})
-
-describe('the tool-result cache guardrail', () => {
-  test('Container is NOT cacheable', () => {
-    // That cache keys on the input alone with a 30s TTL, so a second `ps` or
-    // `logs` inside the window would replay the first answer — which would
-    // quietly destroy the real-time property this tool exists for. The cache is
-    // an allowlist, so we are safe by default; this pins it.
-    expect(CACHE_WHITELIST.has('Container')).toBe(false)
-    expect(CACHE_WHITELIST.has(ContainerTool.name)).toBe(false)
   })
 })
 
