@@ -209,7 +209,7 @@ describe('validateInput refusals', () => {
     const r = await refusal({ file_path: p, old_string: 'x = 1', new_string: 'x = 2' })
     expect(r.errorCode).toBe(9)
     expect(r.message).toContain('Found 2 matches of the string to replace, at lines 1, 3')
-    expect(r.meta).toMatchObject({ actualOldString: 'x = 1' })
+    expect(r).toMatchObject({ meta: { actualOldString: 'x = 1' } })
   })
 
   test('several whitespace-tolerant matches are ambiguous', async () => {

@@ -1,0 +1,369 @@
+// The kinds of action the collapsed group folds, one lane each: how a call is counted, what the ⎿
+// line says about it, how its result lands. The loop in groupCollapse.ts knows none of them by name;
+// what the finished line reads is the other table, src/agent/ui/messages/collapsedParts.ts.
+import { findToolByName, type Tool, type Tools } from 'src/tools/Tool.js'
+import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
+import { extractBashCommentLabel } from 'src/tools/BashTool/commentLabel.js'
+import { BASH_TOOL_NAME } from 'src/tools/BashTool/toolName.js'
+import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
+import {
+  readPathsOf,
+  recordedReadTargets,
+} from 'src/tools/FileReadTool/readMulti.js'
+import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
+import { oneLineCommand } from 'src/tools/GitTool/display.js'
+import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
+import { patternsOf } from 'src/tools/GrepTool/grepQueries.js'
+import { mcpCallText } from 'src/tools/MCPTool/callLabel.js'
+import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { TASK_CREATE_TOOL_NAME } from 'src/tools/TaskCreateTool/constants.js'
+import { TASK_GET_TOOL_NAME } from 'src/tools/TaskGetTool/constants.js'
+import { TASK_LIST_TOOL_NAME } from 'src/tools/TaskListTool/constants.js'
+import { TASK_UPDATE_TOOL_NAME } from 'src/tools/TaskUpdateTool/constants.js'
+import { TODO_WRITE_TOOL_NAME } from 'src/tools/TodoWriteTool/constants.js'
+import { TOOL_SEARCH_TOOL_NAME } from 'src/tools/ToolSearchTool/constants.js'
+import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
+import { waitObject } from 'src/tools/WaitForTool/waitObject.js'
+import { collapsedTools, type CollapseToolId } from 'src/agent/tools/collapseTools.js'
+import { getReplPrimitiveTools } from 'src/agent/tools/primitiveTools.js'
+import { getGlobalConfig } from 'src/platform/config/config.js'
+import type { RenderableMessage } from 'src/shared/types/message.js'
+import { getDisplayPath } from 'src/shared/fs/file.js'
+import { isAutoManagedMemoryFile } from 'src/memory/memdir/memoryFileDetection.js'
+import type { GroupAccumulator } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
+import {
+  applyWriteResult,
+  recordGitOps,
+  recordWriteFile,
+} from 'src/agent/tools/collapseReadSearch/groupResults.js'
+import {
+  memoryFileScope,
+  memorySearchScope,
+  memoryWritePaths,
+} from 'src/agent/tools/collapseReadSearch/memoryScope.js'
+import { type ToolUse, toolUsesOf } from 'src/agent/tools/collapseReadSearch/messageGuards.js'
+import { getWriteTargets } from 'src/agent/tools/collapseReadSearch/writeTargets.js'
+
+// ~5 lines × ~60 cols. Generous static cap — the renderer lets Ink wrap.
+const MAX_HINT_CHARS = 300
+const WHITESPACE_RUN_RE = /\s+/g
+
+function capHint(hint: string): string {
+  return hint.length > MAX_HINT_CHARS
+    ? hint.slice(0, MAX_HINT_CHARS - 1) + '…'
+    : hint
+}
+
+/**
+ * Format a bash command for the ⎿ hint. Drops blank lines, collapses runs of
+ * inline whitespace, then caps total length. Newlines are preserved so the
+ * renderer can indent continuation lines under ⎿.
+ */
+function commandAsHint(command: string): string {
+  const cleaned =
+    '$ ' +
+    command
+      .split('\n')
+      .map(l => l.replace(WHITESPACE_RUN_RE, ' ').trim())
+      .filter(l => l !== '')
+      .join('\n')
+  return capHint(cleaned)
+}
+
+/** The hint of a call that names a command and nothing better: a lookup through Bash, a wait's poll. */
+function commandHint(input: unknown): string | undefined {
+  const command = (input as { command?: string } | undefined)?.command
+  return command ? commandAsHint(command) : undefined
+}
+
+/** One tool call, as the lanes see it. */
+export type LaneCall = ToolUse & {
+  /** Set when the tool's own isSearchOrReadCommand picked the lane. */
+  tool?: Tool
+}
+
+export type CollapseLane = {
+  /** Its `/config` → "Collapse tools" checkbox; absent on what always folds. */
+  id?: CollapseToolId
+  /** Its calls draw nothing, folded or not. */
+  silent?: true
+  /** Counts the call into the group. */
+  add(group: GroupAccumulator, call: LaneCall): void
+  /** What the ⎿ line says about the call, when there is something to say. */
+  hint?(call: LaneCall): string | undefined
+  /** Folds the call's result in: a write's +/−, a commit's sha. */
+  result?(group: GroupAccumulator, call: LaneCall, result: unknown): void
+  /** Whether a result that is no error still did not get what the call went for. */
+  failed?(result: unknown): boolean
+}
+
+/** Memory file writes, one per file, counted for the directory each lands in (a Patch can write more than one). */
+const MEMORY_WRITE_LANE: CollapseLane = {
+  add(group, call) {
+    for (const path of memoryWritePaths(call.input) ?? []) {
+      group.memoryOps[memoryFileScope(path)].write += 1
+    }
+  },
+}
+
+/**
+ * Tools that draw neither the call nor its result: the task list, which has a
+ * panel of its own, and the loading of tool schemas. On its own such a call
+ * was invisible and still split the group around it in two.
+ */
+const SILENT_LANE: CollapseLane = { silent: true, add() {} }
+
+const SILENT_TOOLS: ReadonlySet<string> = new Set([
+  TASK_CREATE_TOOL_NAME,
+  TASK_GET_TOOL_NAME,
+  TASK_LIST_TOOL_NAME,
+  TASK_UPDATE_TOOL_NAME,
+  TODO_WRITE_TOOL_NAME,
+  TOOL_SEARCH_TOOL_NAME,
+])
+
+/**
+ * Writes outside the memory dir. Files come from the input so the row appears
+ * while the write runs; the line counts arrive with the result. The ⎿ line
+ * follows the last file written; one the input cannot name (a Refactor rename,
+ * a relative path) is named by its result.
+ */
+function writeLane(id: CollapseToolId): CollapseLane {
+  return {
+    id,
+    add(group, call) {
+      group.latestIsWrite = true
+      group.latestWritePath = undefined
+      for (const target of getWriteTargets(call.name, call.input) ?? []) {
+        recordWriteFile(group, target.path, target.kind)
+      }
+    },
+    result(group, call, result) {
+      applyWriteResult(group, call.name, result)
+    },
+  }
+}
+
+const WRITE_LANES: Record<string, CollapseLane> = {
+  [FILE_EDIT_TOOL_NAME]: writeLane('Edit'),
+  [FILE_WRITE_TOOL_NAME]: writeLane('Write'),
+  [APPLY_PATCH_TOOL_NAME]: writeLane('Patch'),
+  [REFACTOR_TOOL_NAME]: writeLane('Refactor'),
+}
+
+/** Every MCP call, search/read or not: "Called slack 3 times" instead of "Read 3 files". */
+const MCP_LANE: CollapseLane = {
+  id: 'MCP',
+  add(group, call) {
+    group.mcpCallCount += 1
+    const server = call.tool?.mcpInfo?.serverName
+    if (server) group.mcpServerNames.add(server)
+  },
+  // The call itself, as the detail view shows it — the header already names
+  // the server, but a group can call more than one.
+  hint(call) {
+    const mcpInfo = call.tool?.mcpInfo
+    return mcpInfo && capHint(mcpCallText(mcpInfo, call.input))
+  },
+}
+
+/**
+ * A tool whose calls count as shell commands: the commands a call runs, what
+ * its hint says, and which command produced which output, so the result can be
+ * scanned for commits, pushes and PRs.
+ */
+function shellLane(id: CollapseToolId, shell: {
+  commands(input: unknown): string[]
+  /** Only called with at least one command, like `outputs`. */
+  hint(commands: string[]): string
+  outputs(commands: string[], result: unknown): { command: string; output: string }[]
+}): CollapseLane {
+  return {
+    id,
+    add(group, call) {
+      // A call still streaming in has no command yet; it counts as the one it will be.
+      group.bashCount += Math.max(shell.commands(call.input).length, 1)
+    },
+    hint(call) {
+      const commands = shell.commands(call.input)
+      return commands.length > 0 ? shell.hint(commands) : undefined
+    },
+    result(group, call, result) {
+      const commands = shell.commands(call.input)
+      if (commands.length > 0) {
+        recordGitOps(group, commands.length, shell.outputs(commands, result))
+      }
+    },
+  }
+}
+
+const BASH_LANE = shellLane('Bash', {
+  commands(input) {
+    const command = (input as { command?: unknown } | undefined)?.command
+    return typeof command === 'string' && command !== '' ? [command] : []
+  },
+  // Prefer the stripped `# comment` if present (it's what Claude wrote for the
+  // human — same trigger as the comment-as-label tool-use render).
+  hint: ([command]) => extractBashCommentLabel(command!) ?? commandAsHint(command!),
+  outputs([command], result) {
+    const out = result as { stdout?: string; stderr?: string } | undefined
+    if (!out?.stdout && !out?.stderr) return []
+    // git push writes the ref update to stderr — scan both streams.
+    const combined = (out.stdout ?? '') + '\n' + (out.stderr ?? '')
+    return [{ command: command!, output: combined }]
+  },
+})
+
+/**
+ * The Git tool runs a list of commands and keeps each one's output apart, so a
+ * batch counts once per command and every outcome is scanned against its own.
+ */
+const GIT_LANE = shellLane('Git', {
+  commands(input) {
+    const commands = (input as { commands?: unknown } | undefined)?.commands
+    return Array.isArray(commands)
+      ? commands.filter((c): c is string => typeof c === 'string' && c !== '')
+      : []
+  },
+  // The list the tool's verbose header shows, behind the shell's `$`.
+  hint: commands => commandAsHint(commands.map(c => oneLineCommand(c)).join(' · ')),
+  outputs(_commands, result) {
+    const outcomes = (
+      result as { outcomes?: { command: string; output: string }[] } | undefined
+    )?.outcomes
+    return Array.isArray(outcomes)
+      ? outcomes.map(o => ({ command: o.command, output: o.output }))
+      : []
+  },
+})
+
+/** Waits, each named by what it waits for. One that gave up is a failed call: its row says after how long. */
+const WAIT_LANE: CollapseLane = {
+  id: 'Wait',
+  add(group, call) {
+    const { description } = (call.input ?? {}) as { description?: unknown }
+    group.waits.set(call.id, { object: waitObject(description), elapsedMs: 0 })
+  },
+  hint: call => commandHint(call.input),
+  result(group, call, result) {
+    const { elapsedMs } = (result ?? {}) as { elapsedMs?: unknown }
+    const wait = group.waits.get(call.id)
+    if (wait && typeof elapsedMs === 'number') wait.elapsedMs = elapsedMs
+  },
+  failed(result) {
+    const { reason } = (result ?? {}) as { reason?: unknown }
+    return reason === 'timeout' || reason === 'failing'
+  },
+}
+
+/** Directory listings through Bash (ls, tree, du): "Listed N directories" instead of "Read N files". */
+const LIST_LANE: CollapseLane = {
+  id: 'Read',
+  add(group) {
+    group.listCount += 1
+  },
+  hint: call => commandHint(call.input),
+}
+
+/** Grep, Glob and Bash searches. A Grep with several queries searched for each of their patterns. */
+const SEARCH_LANE: CollapseLane = {
+  id: 'Search',
+  add(group, call) {
+    const patterns = patternsOf(call.input)
+    const count = Math.max(1, patterns.length)
+    group.searchCount += count
+    // Whether the search targets memory (via path, glob pattern or command).
+    const scope = memorySearchScope(call.input)
+    if (scope) {
+      group.memoryOps[scope].search += count
+    } else {
+      group.nonMemSearchArgs.push(...patterns)
+    }
+  },
+  hint(call) {
+    if (memorySearchScope(call.input)) return undefined
+    const pattern = patternsOf(call.input).at(-1)
+    return pattern !== undefined ? `"${pattern}"` : commandHint(call.input)
+  },
+}
+
+/** Reads, tracked by unique file instead of by operation. A batch Read contributes every path it names. */
+const READ_LANE: CollapseLane = {
+  id: 'Read',
+  add(group, call) {
+    const paths = readPathsOf(recordedReadTargets(call.input))
+    for (const path of paths) {
+      group.readFilePaths.add(path)
+      if (isAutoManagedMemoryFile(path)) {
+        group.memoryOps[memoryFileScope(path)].readFilePaths.add(path)
+      }
+    }
+    // No file path (e.g. a `cat` through Bash): count the operation.
+    if (paths.length === 0) {
+      group.readOperationCount += 1
+    }
+  },
+  hint(call) {
+    const paths = readPathsOf(recordedReadTargets(call.input))
+    if (paths.length === 0) return commandHint(call.input)
+    const path = paths.findLast(p => !isAutoManagedMemoryFile(p))
+    return path && getDisplayPath(path)
+  },
+}
+
+type FoundLane = Pick<LaneCall, 'tool'> & { lane: CollapseLane }
+
+/** The lane of a call, whether or not its kind is set to fold. */
+function classify(name: string, input: unknown, tools: Tools): FoundLane | null {
+  // Before the write lanes, so a memory write keeps saying "Wrote 1 private memory".
+  if (memoryWritePaths(input) !== null) return { lane: MEMORY_WRITE_LANE }
+  if (SILENT_TOOLS.has(name)) return { lane: SILENT_LANE }
+  if (name === GIT_TOOL_NAME) return { lane: GIT_LANE }
+  if (name === WAITFOR_TOOL_NAME) return { lane: WAIT_LANE }
+  const write = WRITE_LANES[name]
+  if (write) return getWriteTargets(name, input) && { lane: write }
+
+  // Fallback to the primitive list: hasEmbeddedSearchTools() strips Glob/Grep
+  // from the execution tools list, but their messages still render. Without
+  // the fallback they'd find no lane and vanish from the summary line.
+  const tool = findToolByName(tools, name) ?? findToolByName(getReplPrimitiveTools(), name)
+  // The method validates its own input via safeParse, so passing the raw one is
+  // safe. The assertion is needed because Tool[] uses the default generic.
+  const own = tool?.isSearchOrReadCommand?.(input as { [x: string]: unknown })
+  if (!tool || !own) return null
+  if (tool.isMcp) return { lane: MCP_LANE, tool }
+  if (own.isList) return { lane: LIST_LANE, tool }
+  if (own.isSearch) return { lane: SEARCH_LANE, tool }
+  if (own.isRead) return { lane: READ_LANE, tool }
+  if (name === BASH_TOOL_NAME) return { lane: BASH_LANE, tool }
+  return null
+}
+
+/** The lane a call folds into, or null when the call keeps its own row. */
+export function laneFor(name: string, input: unknown, tools: Tools): FoundLane | null {
+  const found = classify(name, input, tools)
+  const id = found?.lane.id
+  return id && !collapsedTools(getGlobalConfig()).has(id) ? null : found
+}
+
+/** Whether a tool draws nothing, so a running call of it is not what the group is doing. */
+export function isSilentTool(name: string): boolean {
+  return SILENT_TOOLS.has(name)
+}
+
+export function isWriteLane(lane: CollapseLane): boolean {
+  return Object.values(WRITE_LANES).includes(lane)
+}
+
+/** A message's calls with their lane, or null when it holds none that folds. */
+export function collapsibleCalls(
+  msg: RenderableMessage,
+  tools: Tools,
+): { lane: CollapseLane; calls: LaneCall[] } | null {
+  const uses = toolUsesOf(msg)
+  // Calls that applyGrouping merged share a tool, so the first one's lane is everyone's.
+  const found = uses[0] && laneFor(uses[0].name, uses[0].input, tools)
+  return found
+    ? { lane: found.lane, calls: uses.map(use => ({ ...use, tool: found.tool })) }
+    : null
+}

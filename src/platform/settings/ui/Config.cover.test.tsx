@@ -70,7 +70,7 @@ const DEFAULT_ROWS: Array<[label: string, value: string]> = [
   ['Theme', 'Dark mode'],
   ['Verbose output', 'false'],
   ['Show turn duration', 'true'],
-  ['Collapse edits', 'all'],
+  ['Collapse tools', 'all'],
   ['Cache stats display', 'compact'],
   ['Show tips', 'true'],
   ['Reduce motion', 'false'],

@@ -6,7 +6,7 @@ import { AppStateProvider } from 'src/terminal/state/AppState.js'
 import type { ApplyPatchFileResult, ApplyPatchOutput } from 'src/tools/ApplyPatchTool/applyPatch.js'
 import { renderToolResultMessage } from 'src/tools/ApplyPatchTool/UI.js'
 
-// The block a Patch leaves when "Collapse edits" leaves it out of the
+// The block a Patch leaves when "Collapse tools" leaves it out of the
 // collapsed group (and what ctrl+o shows inside one): each file reads as an
 // Edit result does — `Update(path)`, its counts, its diff.
 

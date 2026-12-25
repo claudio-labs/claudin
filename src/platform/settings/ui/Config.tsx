@@ -21,8 +21,8 @@ import { Dialog } from 'src/terminal/design-system/Dialog.js';
 import { Select } from 'src/terminal/custom-select/index.js';
 import { OutputStylePicker } from 'src/platform/OutputStylePicker.js';
 import { LanguagePicker } from 'src/platform/LanguagePicker.js';
-import { CollapseEditToolsPicker } from 'src/platform/settings/ui/CollapseEditToolsPicker.js';
-import { collapsedEditTools } from 'src/agent/tools/collapseEditTools.js';
+import { CollapseToolsPicker } from 'src/platform/settings/ui/CollapseToolsPicker.js';
+import { collapsedTools } from 'src/agent/tools/collapseTools.js';
 import { getExternalClaudeMdIncludes, getMemoryFiles, hasExternalClaudeMdIncludes } from 'src/memory/instructions/claudemd.js';
 import { KeyboardShortcutHint } from 'src/terminal/design-system/KeyboardShortcutHint.js';
 import { ConfigurableShortcutHint } from 'src/terminal/ConfigurableShortcutHint.js';
@@ -55,7 +55,7 @@ type Props = {
   onIsSearchModeChange?: (inSearchMode: boolean) => void;
   contentHeight?: number;
 };
-type SubMenu = 'Theme' | 'Model' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'ChannelDowngrade' | 'Language' | 'EnableAutoUpdates' | 'CollapseEditTools' | 'AccountNickname';
+type SubMenu = 'Theme' | 'Model' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'ChannelDowngrade' | 'Language' | 'EnableAutoUpdates' | 'CollapseTools' | 'AccountNickname';
 export function Config({
   onClose,
   context,
@@ -389,7 +389,7 @@ export function Config({
       }
       return;
     }
-    if (setting_0.id === 'theme' || setting_0.id === 'model' || setting_0.id === 'teammateDefaultModel' || setting_0.id === 'showExternalIncludesDialog' || setting_0.id === 'outputStyle' || setting_0.id === 'language' || setting_0.id === 'collapseEditTools') {
+    if (setting_0.id === 'theme' || setting_0.id === 'model' || setting_0.id === 'teammateDefaultModel' || setting_0.id === 'showExternalIncludesDialog' || setting_0.id === 'outputStyle' || setting_0.id === 'language' || setting_0.id === 'collapseTools') {
       // managedEnum items open a submenu — isDirty is set by the submenu's
       // completion callback, not here (submenu may be cancelled).
       switch (setting_0.id) {
@@ -417,8 +417,8 @@ export function Config({
           setShowSubmenu('Language');
           setTabsHidden(true);
           return;
-        case 'collapseEditTools':
-          setShowSubmenu('CollapseEditTools');
+        case 'collapseTools':
+          setShowSubmenu('CollapseTools');
           setTabsHidden(true);
           return;
       }
@@ -695,20 +695,22 @@ export function Config({
               <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />
             </Byline>
           </Text>
-        </> : showSubmenu === 'CollapseEditTools' ? <>
-          <CollapseEditToolsPicker initialTools={collapsedEditTools(globalConfig)} onComplete={tools => {
+        </> : showSubmenu === 'CollapseTools' ? <>
+          <CollapseToolsPicker folded={collapsedTools(globalConfig)} onComplete={uncollapsedTools => {
         isDirty.current = true;
         setShowSubmenu(null);
         setTabsHidden(false);
-        // The list replaces the legacy boolean: undefined drops it from the file.
+        // The list replaces what "Collapse edits" saved: undefined drops a key from the file.
         saveGlobalConfig(current_cet => ({
           ...current_cet,
-          collapseEditTools: tools,
+          uncollapsedTools,
+          collapseEditTools: undefined,
           collapseFileWritesEnabled: undefined
         }));
         setGlobalConfig({
           ...getGlobalConfig(),
-          collapseEditTools: tools,
+          uncollapsedTools,
+          collapseEditTools: undefined,
           collapseFileWritesEnabled: undefined
         });
       }} onCancel={() => {

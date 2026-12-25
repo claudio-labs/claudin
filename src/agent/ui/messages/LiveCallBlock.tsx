@@ -1,0 +1,79 @@
+import * as React from 'react';
+import type { LiveCall } from 'src/agent/ui/messages/liveCall.js';
+import { getToolRowIcons } from 'src/agent/ui/messages/toolRowIcons.js';
+import { ToolStatusIcon } from 'src/agent/ui/ToolStatusIcon.js';
+import { ToolUseLoader } from 'src/agent/ui/ToolUseLoader.js';
+import { formatDuration, truncate } from 'src/shared/text/format.js';
+import { plural } from 'src/shared/text/stringUtils.js';
+import { useAnchoredElapsedSeconds } from 'src/terminal/hooks/useElapsedTime.js';
+import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
+import { Box, Text } from 'src/terminal/ink.js';
+import { useNerdFontGlyphs } from 'src/terminal/terminalFont.js';
+
+/** Below this most calls have already finished, so a clock would only flicker. */
+const MIN_SECONDS = 2;
+// The dot, and a clock as wide as " · 59m 59s": the phrase gives way to them.
+const RESERVED_COLUMNS = 2 + 10;
+
+/**
+ * Live ` · 1m 9s` after what the call is doing. It ticks on its own, so it
+ * survives a quiet call; what the last tick reported only moves its start back.
+ * Mounted by the call's first tick, never by its row: a call can sit there
+ * streaming in, or behind a permission prompt, without having started. Keyed by
+ * call, or it would carry one call's time over to the next.
+ */
+function LiveClock({
+  reportedSeconds
+}: {
+  reportedSeconds: number;
+}): React.ReactNode {
+  const seconds = useAnchoredElapsedSeconds(reportedSeconds);
+  return seconds < MIN_SECONDS ? null : <Text dimColor> · {formatDuration(seconds * 1000)}</Text>;
+}
+
+/** A line under the group's own: a 4-wide gutter for the ⎿, so what wraps stays indented under it. */
+export function HintRow({
+  children
+}: {
+  children: React.ReactNode;
+}): React.ReactNode {
+  return <Box flexDirection="row">
+      <Box width={4} flexShrink={0}>
+        <Text dimColor>{'  ⎿ '}</Text>
+      </Box>
+      <Box flexDirection="column" flexGrow={1}>{children}</Box>
+    </Box>;
+}
+
+/**
+ * What a group shows while one of its calls runs:
+ *
+ *   ● Running the test suite · 12s
+ *     ⎿ $ npm test (23 lines)
+ *       ✓ src/agent/tools/collapseReadSearch.test.ts
+ */
+export function LiveCallBlock({
+  call
+}: {
+  call: LiveCall;
+}): React.ReactNode {
+  const {
+    columns
+  } = useTerminalSize();
+  const nerdFont = useNerdFontGlyphs();
+  const icon = call.tool && getToolRowIcons(call.tool, call.input, nerdFont).toolIcon;
+  const lines = call.totalLines ? ` (${call.totalLines} ${plural(call.totalLines, 'line')})` : '';
+  return <>
+      <Box flexDirection="row">
+        {icon ? <ToolStatusIcon icon={icon} status="running" /> : <ToolUseLoader shouldAnimate isUnresolved isError={false} />}
+        <Text>
+          {truncate(call.activity, columns - RESERVED_COLUMNS, true)}
+          {call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}
+        </Text>
+      </Box>
+      {(call.hint !== undefined || call.lastLine !== undefined) && <HintRow>
+          {call.hint !== undefined && <Text dimColor>{call.hint}{lines}</Text>}
+          {call.lastLine !== undefined && <Text dimColor wrap="truncate-end">{call.lastLine}</Text>}
+        </HintRow>}
+    </>;
+}

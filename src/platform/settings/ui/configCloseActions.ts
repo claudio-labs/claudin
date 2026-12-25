@@ -6,7 +6,7 @@ import { type GlobalConfig, type OutputStyle, saveGlobalConfig } from 'src/platf
 import { normalizeApiKeyForConfig } from 'src/providers/auth/authPortable.js';
 import { tryGetActiveProvider } from 'src/providers/presets/activeProvider.js';
 import { transitionPlanAutoMode } from 'src/permissions/permissionSetup.js';
-import { collapsedEditTools, formatCollapsedEditTools } from 'src/agent/tools/collapseEditTools.js';
+import { collapsedTools, formatCollapsedTools } from 'src/agent/tools/collapseTools.js';
 import { updateSettingsForSource } from 'src/platform/settings/settings.js';
 import type { SettingsJson } from 'src/platform/settings/types.js';
 import { getUserMsgOptIn, setUserMsgOptIn } from 'src/platform/bootstrap/state.js';
@@ -111,9 +111,9 @@ export function summarizeConfigChanges({
   if (globalConfig.repeatedFailureHintEnabled !== initialConfig.current.repeatedFailureHintEnabled) {
     formattedChanges.push(`${globalConfig.repeatedFailureHintEnabled !== false ? 'Enabled' : 'Disabled'} repeated-failure hint`);
   }
-  const collapsedEdits = formatCollapsedEditTools(collapsedEditTools(globalConfig));
-  if (collapsedEdits !== formatCollapsedEditTools(collapsedEditTools(initialConfig.current))) {
-    formattedChanges.push(`Set collapse edits to ${chalk.bold(collapsedEdits)}`);
+  const collapsed = formatCollapsedTools(collapsedTools(globalConfig));
+  if (collapsed !== formatCollapsedTools(collapsedTools(initialConfig.current))) {
+    formattedChanges.push(`Set collapse tools to ${chalk.bold(collapsed)}`);
   }
   if (globalConfig.respectGitignore !== initialConfig.current.respectGitignore) {
     formattedChanges.push(`${globalConfig.respectGitignore ? 'Enabled' : 'Disabled'} respect .gitignore in file picker`);

@@ -1,6 +1,5 @@
 // Which memory directory a search, read or write lands in (the per-scope badge counts); moved from collapseReadSearch.ts.
 import { resolve } from 'path'
-import type { RenderableMessage } from 'src/shared/types/message.js'
 import {
   isAutoManagedMemoryFile,
   isAutoManagedMemoryPattern,
@@ -98,18 +97,4 @@ export function emptyMemoryOps(): Record<MemoryScope, MemoryScopeOps> {
   return Object.fromEntries(
     MEMORY_SCOPES.map(scope => [scope, { search: 0, readFilePaths: new Set(), write: 0 }]),
   ) as Record<MemoryScope, MemoryScopeOps>
-}
-
-/** The memory files the tool uses of a message write, one entry per file per call. */
-export function getMemoryWritePathsFromMessage(msg: RenderableMessage): string[] {
-  const messages =
-    msg.type === 'grouped_tool_use'
-      ? msg.messages
-      : msg.type === 'assistant'
-        ? [msg]
-        : []
-  return messages.flatMap(m => {
-    const content = m.message.content[0]
-    return content?.type === 'tool_use' ? (memoryWritePaths(content.input) ?? []) : []
-  })
 }

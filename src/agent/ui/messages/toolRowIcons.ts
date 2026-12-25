@@ -137,8 +137,8 @@ export type CollapsedPartKind =
   | 'search'
   | 'read'
   | 'list'
-  | 'repl'
   | 'mcp'
+  | 'wait'
   | 'bash'
   | 'memory'
 
@@ -154,8 +154,8 @@ const COLLAPSED_PART_ICONS: Readonly<Record<CollapsedPartKind, string>> = {
   search: MAGNIFY,
   read: FILE_DOCUMENT,
   list: '\u{f0dcf}', // nf-md-folder_open_outline
-  repl: CONSOLE,
   mcp: PUZZLE,
+  wait: TIMER_SAND,
   bash: CONSOLE,
   memory: '\u{f09d1}', // nf-md-brain
 }

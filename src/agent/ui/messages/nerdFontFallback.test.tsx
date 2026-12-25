@@ -10,7 +10,8 @@ import type { Tool, Tools } from 'src/tools/Tool.js'
 
 // Without a Nerd Font the tool rows and the collapsed group render exactly as
 // before the icons existed. The snapshot beside this file was recorded on
-// main (f54dbe71), before any of the icon code, colors included.
+// main (f54dbe71), before any of the icon code, colors included; the running
+// badge has since changed one word, "Reading" to "Read".
 
 let savedNerdFont: string | undefined
 const savedLevel = chalk.level
@@ -66,7 +67,6 @@ const EMPTY_GROUP = {
   searchCount: 0,
   readCount: 0,
   listCount: 0,
-  replCount: 0,
   readFilePaths: [],
   searchArgs: [],
   latestDisplayHint: undefined,

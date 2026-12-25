@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import chalk from 'chalk'
 import React from 'react'
 import stripAnsi from 'strip-ansi'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
@@ -10,11 +9,11 @@ import type {
 } from 'src/shared/types/message.js'
 import type { MCPProgress } from 'src/shared/types/tools.js'
 import { MCPTool } from 'src/tools/MCPTool/MCPTool.js'
-import { renderToAnsiString, renderToString } from 'src/terminal/render/staticRender.js'
-import { getTheme } from 'src/terminal/theme/theme.js'
+import { renderToString } from 'src/terminal/render/staticRender.js'
 import { CollapsedReadSearchContent } from 'src/agent/ui/messages/CollapsedReadSearchContent.js'
 import { MessageResponse } from 'src/agent/ui/MessageResponse.js'
-import { Text } from 'src/terminal/ink.js'
+import { createRoot, Text } from 'src/terminal/ink.js'
+import { createTestStreams, lastFrame } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import { NerdFontGlyphsContext } from 'src/terminal/terminalFont.js'
 
 // Nerd Font detection reads the terminal's env, so on a Ghostty/kitty host the
@@ -34,7 +33,6 @@ const EMPTY_GROUP = {
   searchCount: 0,
   readCount: 0,
   listCount: 0,
-  replCount: 0,
   readFilePaths: [],
   searchArgs: [],
   latestDisplayHint: undefined,
@@ -142,7 +140,7 @@ describe('CollapsedReadSearchContent — write lane', () => {
 
   test('a symbol rename reads as a rename but keeps "M" on its row', async () => {
     // The Rename tool rewrites a symbol inside files that keep their path, so
-    // the header says "renaming" while the row carries git's letter for a plain
+    // the header says "renamed" while the row carries git's letter for a plain
     // modification. Asserting only the header would pass with 'S' mapped to 'R'.
     const out = await render(
       {
@@ -154,7 +152,7 @@ describe('CollapsedReadSearchContent — write lane', () => {
       true,
     )
 
-    expect(flatten(out)).toContain('Renaming 1 file')
+    expect(flatten(out)).toContain('Renamed 1 file')
     expect(out).toContain('M /repo/sym.ts')
   })
 
@@ -196,7 +194,7 @@ describe('CollapsedReadSearchContent — write lane', () => {
       true,
     )
 
-    expect(out).toContain('updating 1 file')
+    expect(out).toContain('updated 1 file')
     expect(out).toContain('A /repo/two.ts')
     expect(out).toContain('+14')
     expect(out).not.toContain('one.ts')
@@ -264,7 +262,7 @@ describe('CollapsedReadSearchContent — write lane', () => {
       true,
     )
 
-    expect(out).toContain('Updating 11 files')
+    expect(out).toContain('Updated 11 files')
     expect(out).toContain('M /repo/f10.ts')
     expect(out).not.toContain('/repo/f0.ts')
     expect(out).not.toContain('more file')
@@ -286,39 +284,6 @@ describe('CollapsedReadSearchContent — write lane', () => {
 function ops(counts: Partial<{ search: number; read: number; write: number }>) {
   return { search: 0, read: 0, write: 0, ...counts }
 }
-
-describe('CollapsedReadSearchContent — the running hint', () => {
-  test('a REPL call to a Grep with several queries is hinted by its first pattern', async () => {
-    const call = {
-      type: 'assistant',
-      uuid: 'repl-call',
-      message: { content: [{ type: 'tool_use', id: 'toolu_repl', name: 'REPL', input: {} }] },
-    }
-    const progress = {
-      data: {
-        type: 'repl_tool_call',
-        phase: 'start',
-        toolName: 'Grep',
-        toolInput: { queries: [{ pattern: 'alpha' }, { pattern: 'beta' }] },
-      },
-    }
-    const out = await renderToString(
-      <AppStateProvider>
-        <CollapsedReadSearchContent
-          message={{ ...EMPTY_GROUP, replCount: 1, messages: [call] } as unknown as CollapsedReadSearchGroup}
-          inProgressToolUseIDs={new Set(['toolu_repl'])}
-          shouldAnimate={false}
-          verbose={false}
-          tools={[] as unknown as Tools}
-          lookups={{ ...lookups, progressMessagesByToolUseID: new Map([['toolu_repl', [progress]]]) } as typeof lookups}
-          isActiveGroup
-        />
-      </AppStateProvider>,
-    ).then(stripAnsi)
-
-    expect(out).toContain('⎿ "alpha"')
-  })
-})
 
 describe('CollapsedReadSearchContent — recalled memories', () => {
   test('a recalled memory leaves the badge for its own Loaded line', async () => {
@@ -447,9 +412,9 @@ describe('CollapsedReadSearchContent — recalled memories', () => {
     expect(flat).not.toContain('Loaded')
   })
 
-  test('a running global write reads in the present tense', async () => {
+  test('an open group speaks of what is done, not of what it is doing', async () => {
     const flat = flatten(await render({ memoryOps: { global: ops({ write: 1 }) } }, true))
-    expect(flat).toContain('Writing 1 global memory')
+    expect(flat).toContain('Wrote 1 global memory…')
   })
 })
 
@@ -528,50 +493,52 @@ describe('CollapsedReadSearchContent — MCP clock', () => {
     }
   }
 
-  function renderMcp(opts: {
+  type McpGroup = {
     ticks: ReturnType<typeof mcpTick>[]
     running?: string[]
+    isActive?: boolean
     overrides?: Partial<CollapsedReadSearchGroup>
-  }): Promise<string> {
+  }
+
+  function mcpGroup(opts: McpGroup): React.ReactNode {
     const progress = new Map<string, unknown[]>()
     for (const tick of opts.ticks) {
       progress.set(tick.parentToolUseID, [...(progress.get(tick.parentToolUseID) ?? []), tick])
     }
-    const isActiveGroup = (opts.running?.length ?? 0) > 0
-    return renderToString(
-      <AppStateProvider>
-        <CollapsedReadSearchContent
-          message={{
-            ...EMPTY_GROUP,
-            mcpCallCount: 2,
-            mcpServerNames: [SERVER],
-            messages: [mcpToolUse('m1'), mcpToolUse('m2')],
-            ...opts.overrides,
-          } as unknown as CollapsedReadSearchGroup}
-          inProgressToolUseIDs={new Set(opts.running ?? [])}
-          shouldAnimate={false}
-          verbose={false}
-          tools={[] as unknown as Tools}
-          lookups={{ ...lookups, progressMessagesByToolUseID: progress } as typeof lookups}
-          isActiveGroup={isActiveGroup}
-        />
-      </AppStateProvider>,
-    ).then(stripAnsi)
+    const resolved = ['m1', 'm2'].filter(id => !opts.running?.includes(id))
+    return (
+      <CollapsedReadSearchContent
+        message={{
+          ...EMPTY_GROUP,
+          mcpCallCount: 2,
+          mcpServerNames: [SERVER],
+          messages: [mcpToolUse('m1'), mcpToolUse('m2')],
+          ...opts.overrides,
+        } as unknown as CollapsedReadSearchGroup}
+        inProgressToolUseIDs={new Set(opts.running ?? [])}
+        shouldAnimate={false}
+        verbose={false}
+        tools={[] as unknown as Tools}
+        lookups={{ ...lookups, resolvedToolUseIDs: new Set(resolved), progressMessagesByToolUseID: progress } as typeof lookups}
+        isActiveGroup={opts.isActive ?? false}
+      />
+    )
   }
 
-  test('a running batch ticks from the first call that started', async () => {
+  const renderMcp = async (opts: McpGroup): Promise<string> =>
+    stripAnsi(await renderToString(<AppStateProvider>{mcpGroup(opts)}</AppStateProvider>))
+
+  // A call shows as what the group is doing only once the line before it had
+  // its moment, so for that moment the badge speaks for a call still running.
+  test('its clock runs on when the next call starts, before that call takes the line', async () => {
     const now = Date.now()
-    const flat = flatten(
-      await renderMcp({
-        ticks: [
-          mcpTick('m1', { status: 'completed', startedAt: now - 12_000, elapsedTimeMs: 3_000 }),
-          // Its `started` tick was replaced by a progress one; the start survives on it.
-          mcpTick('m2', { status: 'progress', startedAt: now - 8_000, progress: 1 }),
-        ],
-        running: ['m2'],
-      }),
-    )
-    expectInOrder(flat, [`Calling ${SERVER} 2 times · 12s`, '…'])
+    const first = mcpTick('m1', { status: 'completed', startedAt: now - 12_000, elapsedTimeMs: 3_000 })
+    const [between, handedOver] = await redraw([
+      mcpGroup({ ticks: [first], isActive: true, overrides: { mcpCallCount: 1, messages: [mcpToolUse('m1')] } as never }),
+      mcpGroup({ ticks: [first, mcpTick('m2', { status: 'started', startedAt: now })], running: ['m2'], isActive: true }),
+    ])
+    expect(between).toContain(`Called ${SERVER} · 3s…`)
+    expect(handedOver).toMatch(/2 times · 1[23]s…/)
   })
 
   test('a finished batch keeps its total', async () => {
@@ -795,6 +762,55 @@ describe('CollapsedReadSearchContent — a result in the detail (ctrl+o)', () =>
   })
 })
 
+describe('CollapsedReadSearchContent — a call that draws nothing (ctrl+o)', () => {
+  test('gets no row in the detail either', async () => {
+    const tool = {
+      name: 'TaskUpdate',
+      inputSchema: { safeParse: (input: unknown) => ({ success: true, data: input }) },
+      userFacingName: () => 'TaskUpdate',
+      renderToolUseMessage: () => null,
+    }
+    const use = {
+      type: 'assistant',
+      uuid: 'msg-s1',
+      timestamp: '2026-11-24T00:00:00.000Z',
+      message: { role: 'assistant', id: 'api-s1', content: [{ type: 'tool_use', id: 's1', name: 'TaskUpdate', input: {} }] },
+    }
+    const out = await renderToString(
+      <AppStateProvider>
+        <CollapsedReadSearchContent
+          message={{ ...EMPTY_GROUP, messages: [use] } as unknown as CollapsedReadSearchGroup}
+          inProgressToolUseIDs={new Set()}
+          shouldAnimate={false}
+          verbose={true}
+          tools={[tool] as unknown as Tools}
+          lookups={lookups}
+        />
+      </AppStateProvider>,
+    )
+    expect(stripAnsi(out).trim()).toBe('')
+  })
+})
+
+describe('CollapsedReadSearchContent — waits', () => {
+  const wait = (object: string, elapsedMs: number) => ({ object, elapsedMs })
+
+  test('one wait says what it waited for and how long', async () => {
+    const flat = flatten(await render({ readCount: 1, waits: [wait('for CI on PR 436', 482_000)] }))
+    expect(flat).toContain('Read 1 file, waited for CI on PR 436 · 8m 2s (ctrl+o')
+  })
+
+  test('several are counted, with their time summed', async () => {
+    const flat = flatten(await render({ waits: [wait('for CI', 60_000), wait('for the agent', 30_000)] }))
+    expect(flat).toContain('Waited 2 times · 1m 30s (ctrl+o')
+  })
+
+  test('the commands after it do not take its time', async () => {
+    const flat = flatten(await render({ bashCount: 2, waits: [wait('for CI', 60_000)] }))
+    expect(flat).toContain('Waited for CI · 1m 0s, ran 2 shell commands')
+  })
+})
+
 describe('CollapsedReadSearchContent — Nerd Font icons on the badge', () => {
   const MAGNIFY = '\u{f0349}'
   const FILE_DOCUMENT = '\u{f09ee}'
@@ -811,20 +827,20 @@ describe('CollapsedReadSearchContent — Nerd Font icons on the badge', () => {
       searchCount: 2,
       readCount: 3,
       writeFileStats: [{ path: '/repo/one.ts', kind: 'M', additions: 1, deletions: 1 }],
-      memoryOps: { team: { search: 1, read: 0, write: 0 } },
+      memoryOps: { team: { search: 1, read: 0, write: 2 } },
     } as Partial<CollapsedReadSearchGroup>)
     const line = out.split('\n').find(l => l.trim().length > 0) ?? ''
 
     expect(line.startsWith(FILE_EDIT)).toBe(true)
     expect(flatten(out)).toContain(
-      `${FILE_EDIT} Updated 1 file, ${MAGNIFY} searched for 2 patterns, ${FILE_DOCUMENT} read 3 files, ${BRAIN} searched team memories`,
+      `${FILE_EDIT} Updated 1 file, ${MAGNIFY} searched for 2 patterns, ${FILE_DOCUMENT} read 3 files, ${BRAIN} searched team memories, ${BRAIN} wrote 2 team memories`,
     )
   })
 
   test('a running group keeps the icons, with no loader dot in front', async () => {
     process.env.CLAUDIN_NERD_FONT = '1'
     const line = (await render({ readCount: 1 }, true)).split('\n').find(l => l.trim().length > 0) ?? ''
-    expect(line.startsWith(`${FILE_DOCUMENT} Reading 1 file`)).toBe(true)
+    expect(line.startsWith(`${FILE_DOCUMENT} Read 1 file`)).toBe(true)
     expect(line).not.toContain('●')
   })
 
@@ -856,54 +872,56 @@ describe('CollapsedReadSearchContent — Nerd Font icons on the badge', () => {
     expect(line.startsWith('  Searched for 2 patterns, read 3 files')).toBe(true)
     expect(out).not.toMatch(PUA_RE)
   })
+})
 
-  test('a running group with an error turns its icons red, as the dot did', async () => {
-    process.env.CLAUDIN_NERD_FONT = '1'
-    const saved = chalk.level
-    chalk.level = 3
-    try {
-      const use = {
-        type: 'assistant',
-        uuid: 'msg-e1',
-        timestamp: '2026-11-24T00:00:00.000Z',
-        message: { role: 'assistant', id: 'api-e1', content: [{ type: 'tool_use', id: 'e1', name: 'Read', input: {} }] },
-      }
-      const renderAnsi = (errored: boolean) =>
-        renderToAnsiString(
-          <AppStateProvider>
-            <CollapsedReadSearchContent
-              message={{ ...EMPTY_GROUP, readCount: 1, messages: [use] } as unknown as CollapsedReadSearchGroup}
-              inProgressToolUseIDs={new Set(['e1'])}
-              shouldAnimate={false}
-              verbose={false}
-              tools={[] as unknown as Tools}
-              lookups={{ ...lookups, erroredToolUseIDs: new Set(errored ? ['e1'] : []) } as unknown as typeof lookups}
-              isActiveGroup
-            />
-          </AppStateProvider>,
-        )
-      const error = `\u001b[38;2;${getTheme('dark').error.match(/\d+/g)!.join(';')}m`
-      const before = (out: string) => out.slice(0, out.indexOf(FILE_DOCUMENT))
-      expect(before(await renderAnsi(true))).toContain(error)
-      expect(before(await renderAnsi(false))).not.toContain(error)
-    } finally {
-      chalk.level = saved
+/** What each frame leaves on screen when one group is drawn over and over, as the transcript does while it grows. */
+async function redraw(frames: React.ReactNode[]): Promise<string[]> {
+  const streams = createTestStreams()
+  const root = await createRoot({
+    stdout: streams.stdout as unknown as NodeJS.WriteStream,
+    stdin: streams.stdin as unknown as NodeJS.ReadStream,
+    patchConsole: false,
+  })
+  const seen: string[] = []
+  try {
+    for (const frame of frames) {
+      root.render(<AppStateProvider>{frame}</AppStateProvider>)
+      await Bun.sleep(40)
+      seen.push(flatten(stripAnsi(lastFrame(streams.getOutput()))))
     }
+  } finally {
+    root.unmount()
+    streams.stdin.end()
+    streams.stdout.end()
+  }
+  return seen
+}
+
+describe('CollapsedReadSearchContent — counts across renders', () => {
+  const frame = (bashCount: number, isActive: boolean) => (
+    <CollapsedReadSearchContent
+      message={{ ...EMPTY_GROUP, bashCount }}
+      inProgressToolUseIDs={new Set()}
+      shouldAnimate={false}
+      verbose={false}
+      tools={[] as unknown as Tools}
+      lookups={lookups}
+      isActiveGroup={isActive}
+    />
+  )
+
+  test('a count that dips for a frame while the group runs is not shown dipping', async () => {
+    const [, dipped] = await redraw([frame(3, true), frame(2, true)])
+    expect(dipped).toContain('3 shell commands')
+  })
+
+  test('once it ends, a call that failed and left is no longer counted', async () => {
+    const [, ended] = await redraw([frame(3, true), frame(2, false)])
+    expect(ended).toContain('Ran 2 shell commands')
   })
 })
 
-describe('CollapsedReadSearchContent — shell lane (fullscreen)', () => {
-  let savedNoFlicker: string | undefined
-
-  beforeAll(() => {
-    savedNoFlicker = process.env.CLAUDIN_NO_FLICKER
-    process.env.CLAUDIN_NO_FLICKER = '1'
-  })
-  afterAll(() => {
-    if (savedNoFlicker === undefined) delete process.env.CLAUDIN_NO_FLICKER
-    else process.env.CLAUDIN_NO_FLICKER = savedNoFlicker
-  })
-
+describe('CollapsedReadSearchContent — shell lane', () => {
   test('git ops lead the line, and the commands behind them leave the shell count', async () => {
     for (const columns of [80, 200]) {
       const flat = flatten(
@@ -976,115 +994,5 @@ describe('CollapsedReadSearchContent — shell lane (fullscreen)', () => {
       ', closed PR #4',
       ', marked ready PR #5',
     ])
-  })
-
-  test('a running group says Running', async () => {
-    const flat = flatten(await render({ bashCount: 2 }, true))
-    expectInOrder(flat, ['Running 2 shell commands', '…'])
-  })
-
-  test('without fullscreen the shell parts are not shown', async () => {
-    process.env.CLAUDIN_NO_FLICKER = '0'
-    try {
-      const flat = flatten(
-        await render({ readCount: 1, bashCount: 2, commits: [{ sha: '1a2b3c', kind: 'committed' }] }),
-      )
-      expect(flat).toContain('Read 1 file')
-      expect(flat).not.toContain('Committed')
-      expect(flat).not.toContain('shell command')
-    } finally {
-      process.env.CLAUDIN_NO_FLICKER = '1'
-    }
-  })
-
-  describe('clock', () => {
-    function shellToolUse(id: string) {
-      return {
-        type: 'assistant',
-        uuid: `msg-${id}`,
-        timestamp: '2026-08-12T00:00:00.000Z',
-        message: {
-          role: 'assistant',
-          id: `api-${id}`,
-          content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'npm test' } }],
-        },
-      }
-    }
-
-    function renderShell(opts: {
-      ticks: Record<string, unknown>
-      running: string[]
-    }): Promise<string> {
-      const progress = new Map<string, unknown[]>()
-      for (const [id, data] of Object.entries(opts.ticks)) {
-        progress.set(id, [{ type: 'progress', toolUseID: `p-${id}`, parentToolUseID: id, data }])
-      }
-      return renderToString(
-        <AppStateProvider>
-          <CollapsedReadSearchContent
-            message={{
-              ...EMPTY_GROUP,
-              bashCount: 2,
-              latestDisplayHint: '$ npm test',
-              messages: [shellToolUse('b1'), shellToolUse('b2')],
-            } as unknown as CollapsedReadSearchGroup}
-            inProgressToolUseIDs={new Set(opts.running)}
-            shouldAnimate={false}
-            verbose={false}
-            tools={[] as unknown as Tools}
-            lookups={{ ...lookups, progressMessagesByToolUseID: progress } as typeof lookups}
-            isActiveGroup={opts.running.length > 0}
-          />
-        </AppStateProvider>,
-      ).then(stripAnsi)
-    }
-
-    const bashTick = (elapsedTimeSeconds: number, totalLines: number) => ({
-      type: 'bash_progress',
-      output: '',
-      fullOutput: '',
-      elapsedTimeSeconds,
-      totalLines,
-      totalBytes: 0,
-    })
-
-    test('the slowest running shell command owns the header clock; its lines go on the hint', async () => {
-      // The slowest comes first, so "the last one seen" would show the wrong one.
-      const flat = flatten(
-        await renderShell({
-          ticks: { b1: bashTick(12, 3), b2: bashTick(4, 1) },
-          running: ['b1', 'b2'],
-        }),
-      )
-      expectInOrder(flat, ['Running 2 shell commands · 12s', '…', '$ npm test (3 lines)'])
-    })
-
-    const gitTick = (elapsedMs: number) => ({
-      type: 'git_progress',
-      command: 'gh pr checks 7 --watch',
-      index: 1,
-      total: 1,
-      elapsedMs,
-      silentMs: 0,
-    })
-
-    test('a running Git watch drives the clock, in seconds, with no line count', async () => {
-      const flat = flatten(
-        await renderShell({
-          ticks: { b1: bashTick(4, 1), b2: gitTick(185_400) },
-          running: ['b1', 'b2'],
-        }),
-      )
-      expectInOrder(flat, ['Running 2 shell commands · 3m 5s', '…', '$ npm test'])
-      expect(flat).not.toContain('line')
-    })
-
-    test('a command that is no longer running has no clock', async () => {
-      const flat = flatten(
-        await renderShell({ ticks: { b1: bashTick(12, 3) }, running: ['b2'] }),
-      )
-      expect(flat).not.toContain('·')
-      expect(flat).not.toContain('lines)')
-    })
   })
 })

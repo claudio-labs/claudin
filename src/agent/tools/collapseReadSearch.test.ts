@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdirSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import type { Tools } from 'src/tools/Tool.js'
+import { findToolByName, type Tool, type Tools } from 'src/tools/Tool.js'
+import { getAllBaseTools } from 'src/tools/tools.js'
+import { COLLAPSE_TOOLS, type CollapseToolId } from 'src/agent/tools/collapseTools.js'
 import type {
   CollapsedReadSearchGroup,
   RenderableMessage,
@@ -21,8 +23,15 @@ import {
   getMemoryBaseDir,
 } from 'src/memory/memdir/paths.js'
 import { getTeamMemPath } from 'src/memory/memdir/teamMemPaths.js'
+import { isSilentTool } from 'src/agent/tools/collapseReadSearch/lanes.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/constants.js'
+import { TaskCreateTool } from 'src/tools/TaskCreateTool/TaskCreateTool.js'
+import { TaskGetTool } from 'src/tools/TaskGetTool/TaskGetTool.js'
+import { TaskListTool } from 'src/tools/TaskListTool/TaskListTool.js'
+import { TaskUpdateTool } from 'src/tools/TaskUpdateTool/TaskUpdateTool.js'
+import { TodoWriteTool } from 'src/tools/TodoWriteTool/TodoWriteTool.js'
+import { ToolSearchTool } from 'src/tools/ToolSearchTool/ToolSearchTool.js'
 
 let counter = 0
 const uid = (): string => `uuid-${counter++}`
@@ -126,6 +135,7 @@ function onlyGroup(messages: RenderableMessage[]): CollapsedReadSearchGroup {
 afterEach(() => {
   saveGlobalConfig(c => ({
     ...c,
+    uncollapsedTools: undefined,
     collapseEditTools: undefined,
     collapseFileWritesEnabled: undefined,
   }))
@@ -743,23 +753,13 @@ describe('MCP collapse', () => {
   })
 })
 
-describe('shell lane — Bash under fullscreen', () => {
+describe('shell lane — Bash', () => {
   // What the Bash tool answers for a command that is neither search nor read.
   const BASH_TOOL = {
     name: 'Bash',
     isSearchOrReadCommand: () => ({ isSearch: false, isRead: false }),
   }
   const shellTools = [READ_TOOL, BASH_TOOL] as unknown as Tools
-  let savedNoFlicker: string | undefined
-
-  beforeAll(() => {
-    savedNoFlicker = process.env.CLAUDIN_NO_FLICKER
-    process.env.CLAUDIN_NO_FLICKER = '1'
-  })
-  afterAll(() => {
-    if (savedNoFlicker === undefined) delete process.env.CLAUDIN_NO_FLICKER
-    else process.env.CLAUDIN_NO_FLICKER = savedNoFlicker
-  })
 
   const bash = (id: string, command: string) => toolUse(id, 'Bash', { command })
   const out = (stdout: string, stderr = '') => ({ stdout, stderr })
@@ -837,40 +837,9 @@ describe('shell lane — Bash under fullscreen', () => {
     expect(group.bashCount).toBe(3)
     expect(group.gitOpBashCount).toBe(2)
   })
-
-  test('a failed Bash command stays in the group', () => {
-    // The Git lane breaks out on error; Bash, by choice, does not.
-    const group = shellGroup([
-      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-      toolResult('r1', { file: {} }),
-      bash('b1', 'npm test'),
-      toolResult('b1', out('', '1 failing'), true),
-    ])
-
-    expect(group.bashCount).toBe(1)
-  })
-
-  test('without fullscreen a shell command keeps its own row', () => {
-    process.env.CLAUDIN_NO_FLICKER = '0'
-    try {
-      const collapsed = collapseReadSearchGroups(
-        [
-          toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-          toolResult('r1', { file: {} }),
-          bash('b1', 'git commit -m x'),
-          toolResult('b1', out('[main 1a2b3c4] x\n')),
-        ],
-        shellTools,
-      )
-      expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search', 'assistant', 'user'])
-      expect((collapsed[0] as CollapsedReadSearchGroup).bashCount).toBeUndefined()
-    } finally {
-      process.env.CLAUDIN_NO_FLICKER = '1'
-    }
-  })
 })
 
-describe('shell lane — the Git tool under fullscreen', () => {
+describe('shell lane — the Git tool', () => {
   const BASH_TOOL = {
     name: 'Bash',
     isSearchOrReadCommand: () => ({ isSearch: false, isRead: false }),
@@ -878,16 +847,6 @@ describe('shell lane — the Git tool under fullscreen', () => {
   // No isSearchOrReadCommand, like the real tool.
   const GIT_TOOL = { name: 'Git' }
   const shellTools = [READ_TOOL, BASH_TOOL, GIT_TOOL] as unknown as Tools
-  let savedNoFlicker: string | undefined
-
-  beforeAll(() => {
-    savedNoFlicker = process.env.CLAUDIN_NO_FLICKER
-    process.env.CLAUDIN_NO_FLICKER = '1'
-  })
-  afterAll(() => {
-    if (savedNoFlicker === undefined) delete process.env.CLAUDIN_NO_FLICKER
-    else process.env.CLAUDIN_NO_FLICKER = savedNoFlicker
-  })
 
   const git = (id: string, commands: string[]) => toolUse(id, 'Git', { commands })
   /** A batch result, each command paired with its (filtered) output. */
@@ -990,23 +949,196 @@ describe('shell lane — the Git tool under fullscreen', () => {
     expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search', 'assistant', 'user'])
     expect((collapsed[0] as CollapsedReadSearchGroup).bashCount).toBeUndefined()
   })
+})
 
-  test('without fullscreen a Git call keeps its own row', () => {
-    process.env.CLAUDIN_NO_FLICKER = '0'
-    try {
-      const collapsed = collapseReadSearchGroups(
-        [
-          toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
-          toolResult('r1', { file: {} }),
-          git('g1', ['git status']),
-          toolResult('g1', batch(['git status', ''])),
-        ],
-        shellTools,
-      )
-      expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search', 'assistant', 'user'])
-    } finally {
-      process.env.CLAUDIN_NO_FLICKER = '1'
+/**
+ * The standard every kind follows: it has a checkbox in `/config` → "Collapse
+ * tools", folds while the box is checked, keeps its own row once it is not, and
+ * keeps it when the call failed. The record makes tsc ask for a call of every
+ * kind the catalogue lists.
+ */
+describe('the standard every kind follows', () => {
+  const lookup = (kind: Partial<Record<'isSearch' | 'isRead' | 'isList', boolean>>) => ({
+    isSearch: false,
+    isRead: false,
+    ...kind,
+  })
+  const kindTools = [
+    READ_TOOL,
+    { name: 'Grep', isSearchOrReadCommand: () => lookup({ isSearch: true }) },
+    {
+      name: 'Bash',
+      isSearchOrReadCommand: ({ command }: { command: string }) =>
+        lookup({ isRead: command.startsWith('cat'), isSearch: command.startsWith('rg'), isList: command.startsWith('ls') }),
+    },
+    { name: 'mcp__slack__post', isMcp: true, mcpInfo: { serverName: 'slack', toolName: 'post' }, isSearchOrReadCommand: () => lookup({}) },
+  ] as unknown as Tools
+  const calls: Record<CollapseToolId, [name: string, input: unknown][]> = {
+    Read: [['Read', { file_path: '/repo/a.ts' }], ['Bash', { command: 'cat a.ts' }], ['Bash', { command: 'ls src' }]],
+    Search: [['Grep', { pattern: 'x' }], ['Bash', { command: 'rg x' }]],
+    Bash: [['Bash', { command: 'npm test' }]],
+    Git: [['Git', { commands: ['git status'] }]],
+    Wait: [['WaitFor', { command: 'gh pr checks 436', description: 'CI on PR 436' }]],
+    MCP: [['mcp__slack__post', {}]],
+    Edit: [['Edit', { file_path: '/repo/a.ts' }]],
+    Write: [['Write', { file_path: '/repo/a.ts' }]],
+    Patch: [['Patch', { patchText: '*** Begin Patch\n*** Delete File: /repo/a.ts\n*** End Patch' }]],
+    Refactor: [['Refactor', { operation: 'rename', renames: [] }]],
+  }
+  const typesOf = (name: string, input: unknown) =>
+    collapseReadSearchGroups([toolUse('t1', name, input), toolResult('t1', {})], kindTools).map(m => m.type)
+
+  for (const { id } of COLLAPSE_TOOLS) {
+    test(`${id} folds, and keeps its own row once unchecked`, () => {
+      for (const [name, input] of calls[id]) {
+        expect(typesOf(name, input)).toEqual(['collapsed_read_search'])
+      }
+      saveGlobalConfig(c => ({ ...c, uncollapsedTools: [id] }))
+      for (const [name, input] of calls[id]) {
+        expect(typesOf(name, input)).toEqual(['assistant', 'user'])
+      }
+      // The box speaks for its own kind alone.
+      for (const other of COLLAPSE_TOOLS.filter(tool => tool.id !== id)) {
+        const [name, input] = calls[other.id][0]!
+        expect(typesOf(name, input)).toEqual(['collapsed_read_search'])
+      }
+    })
+
+    // The line it shows while it runs (liveCall.ts). An MCP tool is made per
+    // server, so its phrase is tested where it is made (fetchCapabilities).
+    test.if(id !== 'MCP')(`${id} says what it is doing while it runs`, () => {
+      for (const [name, input] of calls[id]) {
+        const tool = findToolByName(getAllBaseTools(), name)
+        expect({ name, says: tool?.getActivityDescription?.(input as never) }).toEqual({
+          name,
+          says: expect.stringMatching(/^[A-Z][a-z]+ing\b/),
+        })
+      }
+    })
+
+    test(`${id}: a call that failed leaves the group, with its error`, () => {
+      for (const [name, input] of calls[id]) {
+        const collapsed = collapseReadSearchGroups(
+          [
+            toolUse('ok', name, input),
+            toolResult('ok', {}),
+            toolUse('bad', name, input),
+            toolResult('bad', 'Error: boom', true),
+            toolUse('next', name, input),
+            toolResult('next', {}),
+          ],
+          kindTools,
+        )
+        expect(collapsed.map(m => m.type)).toEqual([
+          'collapsed_read_search',
+          'assistant',
+          'user',
+          'collapsed_read_search',
+        ])
+        expect((collapsed[1] as { message: { content: { id: string }[] } }).message.content[0]!.id).toBe('bad')
+      }
+    })
+  }
+})
+
+test('a Grep with several queries shows the last pattern it looks for', () => {
+  const group = onlyGroup([toolUse('g1', 'Grep', { queries: [{ pattern: 'first' }, { pattern: 'second' }] })])
+  expect(group.searchCount).toBe(2)
+  expect(group.latestDisplayHint).toBe('"second"')
+})
+
+test('a search through Bash shows its command, as a read through Bash does', () => {
+  const bash = [{ name: 'Bash', isSearchOrReadCommand: () => ({ isSearch: true, isRead: false }) }] as unknown as Tools
+  const [group] = collapseReadSearchGroups([toolUse('b1', 'Bash', { command: 'rg collapse src' })], bash)
+  expect((group as CollapsedReadSearchGroup).latestDisplayHint).toBe('$ rg collapse src')
+})
+
+describe('waits', () => {
+  const wait = (id: string, description: string) => toolUse(id, 'WaitFor', { command: 'gh pr checks 436', description })
+  const ended = (id: string, reason: string, elapsedMs: number) => toolResult(id, { output: '', reason, elapsedMs, polls: 3 })
+
+  test('a wait is named by what it waits for, and keeps its time once it ends', () => {
+    expect(onlyGroup([wait('w1', 'CI on PR 436')]).waits).toEqual([{ object: 'for CI on PR 436', elapsedMs: 0 }])
+    const group = onlyGroup([
+      wait('w1', 'CI on PR 436'),
+      ended('w1', 'match', 134_000),
+      wait('w2', 'the audit agent'),
+      ended('w2', 'notified', 5_000),
+    ])
+    expect(group.waits).toEqual([
+      { object: 'for CI on PR 436', elapsedMs: 134_000 },
+      { object: 'for the audit agent', elapsedMs: 5_000 },
+    ])
+  })
+
+  test('the ⎿ line shows the command it polls', () => {
+    expect(onlyGroup([wait('w1', 'CI on PR 436')]).latestDisplayHint).toBe('$ gh pr checks 436')
+  })
+
+  test('one that gave up is a failed call; one that ended for another reason is not', () => {
+    for (const [reason, types] of Object.entries({
+      timeout: ['assistant', 'user'],
+      failing: ['assistant', 'user'],
+      match: ['collapsed_read_search'],
+      settled: ['collapsed_read_search'],
+      notified: ['collapsed_read_search'],
+      aborted: ['collapsed_read_search'],
+    })) {
+      const collapsed = collapse([wait('w1', 'CI on PR 436'), ended('w1', reason, 1000)])
+      expect({ reason, types: collapsed.map(m => m.type as string) }).toEqual({ reason, types })
     }
+  })
+})
+
+describe('calls that draw nothing', () => {
+  const silent = [
+    TaskCreateTool,
+    TaskUpdateTool,
+    TaskGetTool,
+    TaskListTool,
+    TodoWriteTool,
+    ToolSearchTool,
+  ] as unknown as Tool[]
+
+  test('each of them draws neither the call nor its result', () => {
+    for (const tool of silent) {
+      const drawn = { name: tool.name, call: tool.renderToolUseMessage({}, { theme: 'dark', verbose: true }), result: tool.renderToolResultMessage }
+      expect(drawn).toEqual({ name: tool.name, call: null, result: undefined })
+    }
+  })
+
+  test('the group never shows one as what it is doing', () => {
+    for (const { name } of silent) expect({ name, silent: isSilentTool(name) }).toEqual({ name, silent: true })
+    expect(isSilentTool('Bash')).toBe(false)
+  })
+
+  test('one between two reads does not split them', () => {
+    for (const { name } of silent) {
+      const group = onlyGroup([
+        toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
+        toolResult('r1', { file: {} }),
+        toolUse('s1', name, {}),
+        toolResult('s1', 'ok'),
+        toolUse('r2', 'Read', { file_path: '/repo/b.ts' }),
+        toolResult('r2', { file: {} }),
+      ])
+      expect(group.readCount).toBe(2)
+    }
+  })
+
+  test('on their own they stay as they were, not an empty group', () => {
+    const messages = [toolUse('s1', 'TaskUpdate', {}), toolResult('s1', 'ok')]
+    expect(collapse([...messages, assistantText('done')]).slice(0, 2)).toEqual(messages)
+  })
+
+  test('one that failed keeps its error on screen', () => {
+    const collapsed = collapse([
+      toolUse('r1', 'Read', { file_path: '/repo/a.ts' }),
+      toolResult('r1', { file: {} }),
+      toolUse('s1', 'TaskUpdate', {}),
+      toolResult('s1', 'Error: no such task', true),
+    ])
+    expect(collapsed.map(m => m.type)).toEqual(['collapsed_read_search', 'assistant', 'user'])
   })
 })
 

@@ -4,12 +4,6 @@ import { useAnchoredElapsedSeconds } from 'src/terminal/hooks/useElapsedTime.js'
 import { Text } from 'src/terminal/ink.js'
 import { formatDuration } from 'src/shared/text/format.js'
 
-/**
- * How long a shell has to run before its elapsed time is worth showing. Below
- * this most commands have already finished, so a counter would just flicker.
- */
-export const SHELL_PROGRESS_MIN_SECONDS = 2
-
 type Props = {
   /**
    * Elapsed seconds as last reported by the shell's output poller, when there
@@ -53,34 +47,5 @@ export function ShellElapsedTime({
     <Text dimColor>
       {timeout ? `(${elapsed} · timeout ${timeout})` : `(${elapsed})`}
     </Text>
-  )
-}
-
-/**
- * Live ` · 1m 9s` counter for the collapsed group header, e.g.
- * `Running 4 shell commands · 1m 9s…`.
- *
- * The header is the line people watch while a batch of shells runs, and it
- * carried no time at all — a `npm install` fanned out over four calls looked
- * frozen until the whole group resolved. Like {@link ShellElapsedTime} this
- * ticks on its own, so it survives a quiet poller; it renders nothing until
- * {@link SHELL_PROGRESS_MIN_SECONDS} so short batches stay clean.
- */
-export function ShellGroupElapsedTime({
-  elapsedTimeSeconds,
-}: {
-  elapsedTimeSeconds?: number
-}): React.ReactNode {
-  const elapsedSeconds = useAnchoredElapsedSeconds(elapsedTimeSeconds)
-
-  if (elapsedSeconds < SHELL_PROGRESS_MIN_SECONDS) {
-    return null
-  }
-
-  return (
-    <>
-      {' · '}
-      <Text bold>{formatDuration(elapsedSeconds * 1000)}</Text>
-    </>
   )
 }

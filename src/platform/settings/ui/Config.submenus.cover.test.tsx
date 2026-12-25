@@ -425,23 +425,25 @@ describe('Anthropic account', () => {
   })
 })
 
-describe('collapse edits', () => {
-  test('the picked tools replace the legacy flag and are summarised', async () => {
-    env.seedGlobalConfig({ collapseFileWritesEnabled: true })
+describe('collapse tools', () => {
+  test('what is left out replaces the keys of the old setting and is summarised', async () => {
+    env.seedGlobalConfig({ collapseEditTools: ['Write', 'Patch', 'Refactor'], collapseFileWritesEnabled: true })
     const ui = await mountConfig()
     try {
       await ui.press(KEY.down)
       await ui.focusRow('collapse')
       await ui.press(KEY.space)
-      expect(ui.frame()).toContain('Choose which edit tools fold into the collapsed group:')
-      await ui.press(KEY.space) // Edit off
+      expect(ui.frame()).toContain('Choose which tools fold into one line:')
+      expect(ui.frame()).toContain('[ ] Edit') // as the old list had it
+      await ui.press(KEY.space) // Read off
       await ui.press(KEY.enter)
       expect(ui.tabsHidden).toEqual([true, false])
-      expect(env.globalConfig().collapseEditTools).toEqual(['Write', 'Patch', 'Refactor'])
+      expect(env.globalConfig().uncollapsedTools).toEqual(['Read', 'Edit'])
+      expect(env.globalConfig()).toHaveProperty('collapseEditTools', undefined)
       expect(env.globalConfig()).toHaveProperty('collapseFileWritesEnabled', undefined)
-      expect(rowValue(ui.frame(), 'Collapse edits')).toBe('Write, Patch, Refactor')
+      expect(rowValue(ui.frame(), 'Collapse tools')).toBe('all but Read, Edit')
       await ui.press(KEY.enter)
-      expect(plainSummary(ui.closes[0]!.result)).toEqual(['Set collapse edits to Write, Patch, Refactor'])
+      expect(plainSummary(ui.closes[0]!.result)).toEqual(['Set collapse tools to all but Read, Edit'])
     } finally {
       await ui.cleanup()
     }
@@ -457,7 +459,7 @@ describe('collapse edits', () => {
       await ui.pressEscape()
       expect(ui.tabsHidden).toEqual([true, false])
       expect(env.globalConfigWrites()).toBe(0)
-      expect(rowValue(ui.frame(), 'Collapse edits')).toBe('all')
+      expect(rowValue(ui.frame(), 'Collapse tools')).toBe('all')
     } finally {
       await ui.cleanup()
     }

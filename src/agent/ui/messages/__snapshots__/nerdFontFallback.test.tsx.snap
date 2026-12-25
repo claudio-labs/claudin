@@ -23,7 +23,7 @@ exports[`without a Nerd Font, at 100 columns the collapsed badge is the old one,
 
 exports[`without a Nerd Font, at 100 columns the collapsed badge is the old one, finished and running 2`] = `
 "
-\x1B[38;2;153;153;153m●\x1B[39m Reading \x1B[1m1\x1B[22m file… \x1B[38;2;153;153;153m(ctrl+o to expand)\x1B[39m"
+\x1B[38;2;153;153;153m●\x1B[39m Read \x1B[1m1\x1B[22m file… \x1B[38;2;153;153;153m(ctrl+o to expand)\x1B[39m"
 `;
 
 exports[`without a Nerd Font, at 100 columns a row in the ctrl+o detail is the old one 1`] = `
@@ -74,7 +74,7 @@ exports[`without a Nerd Font, at 30 columns the collapsed badge is the old one, 
 
 exports[`without a Nerd Font, at 30 columns the collapsed badge is the old one, finished and running 2`] = `
 "
-\x1B[38;2;153;153;153m●\x1B[39m Reading \x1B[1m1\x1B[22m file… \x1B[38;2;153;153;153m(ctrl+o to \x1B[39m
+\x1B[38;2;153;153;153m●\x1B[39m Read \x1B[1m1\x1B[22m file… \x1B[38;2;153;153;153m(ctrl+o to \x1B[39m
   \x1B[38;2;153;153;153mexpand)\x1B[39m"
 `;
 
