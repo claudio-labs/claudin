@@ -14,15 +14,16 @@
  * there is no local rate-limit weighting — hence the "Approximate" framing.
  */
 
-import type { Dirent } from 'fs'
+import { createReadStream, type Dirent } from 'fs'
 import { readdir, readFile } from 'fs/promises'
 import { join } from 'path'
+import { createInterface } from 'readline'
+import { getTokenCountFromUsage } from 'src/agent/context/usageTokens.js'
+import { safeParseJSON } from 'src/shared/data/json.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { isFsInaccessible } from 'src/shared/errors.js'
-import {
-  getProjectsDir,
-  MAX_TRANSCRIPT_READ_BYTES,
-} from 'src/sessions/pure/paths.js'
+import { getProjectsDir } from 'src/sessions/pure/paths.js'
+import { usagePerResponse } from 'src/sessions/pure/usagePerResponse.js'
 import { getSessionFilesWithMtime } from 'src/sessions/indexing/liteMetadata.js'
 
 export type UsageWindow = 'day' | 'week'
@@ -59,62 +60,52 @@ const MIN_SHARE = 0.05
 const TOP_N = 5
 
 const AGENT_FILE_RE = /^agent-.*\.jsonl$/
+const USAGE_MARK = '"usage"'
 
 type ParsedRecord = {
   type?: string
   timestamp?: string
-  message?: {
-    usage?: {
-      input_tokens?: number
-      output_tokens?: number
-      cache_creation_input_tokens?: number
-      cache_read_input_tokens?: number
-    }
-  }
+  message?: { id?: string; usage?: unknown }
 }
 
 /**
- * Sum the total tokens (input + output + cache create + cache read) across all
- * assistant records in a transcript whose timestamp falls at/after `cutoffMs`.
- * Fails soft: an unreadable/oversized/corrupt file contributes 0.
+ * Sum the total tokens (input + output + cache create + cache read) of the API
+ * responses in a transcript whose timestamp falls at/after `cutoffMs`, leaving
+ * out the ones already in `counted` (usagePerResponse.ts). Read line by line,
+ * keeping only each one's usage: a session file can grow to multiple GB
+ * (inc-3930). Fails soft: an unreadable file contributes 0.
  */
 async function sumTokensInWindow(
   filePath: string,
   cutoffMs: number,
+  counted: Set<string>,
 ): Promise<number> {
-  let raw: string
+  const inWindow: ParsedRecord[] = []
   try {
-    raw = await readFile(filePath, 'utf-8')
+    const lines = createInterface({
+      input: createReadStream(filePath, 'utf8'),
+      crlfDelay: Infinity,
+    })
+    for await (const line of lines) {
+      if (!line.includes(USAGE_MARK)) continue
+      // null for a partial/corrupt line
+      const record = safeParseJSON(line, false) as ParsedRecord | null
+      const ts = Date.parse(record?.timestamp ?? '')
+      if (Number.isNaN(ts) || ts < cutoffMs) continue
+      inWindow.push({
+        type: record?.type,
+        message: { id: record?.message?.id, usage: record?.message?.usage },
+      })
+    }
   } catch (e) {
     if (!isFsInaccessible(e)) {
       logForDebugging(`usageContribution: skip ${filePath}: ${String(e)}`)
     }
     return 0
   }
-  // Guard against pathological multi-GB transcripts (inc-3930) — bail rather
-  // than OOM. Byte length is an upper bound on the string length here.
-  if (raw.length > MAX_TRANSCRIPT_READ_BYTES) return 0
-
   let total = 0
-  for (const line of raw.split('\n')) {
-    if (!line) continue
-    let record: ParsedRecord
-    try {
-      record = JSON.parse(line) as ParsedRecord
-    } catch {
-      continue // partial/corrupt line — skip
-    }
-    if (record.type !== 'assistant') continue
-    if (!record.timestamp) continue
-    const ts = Date.parse(record.timestamp)
-    if (Number.isNaN(ts) || ts < cutoffMs) continue
-    const usage = record.message?.usage
-    if (!usage) continue
-    total +=
-      (usage.input_tokens ?? 0) +
-      (usage.output_tokens ?? 0) +
-      (usage.cache_creation_input_tokens ?? 0) +
-      (usage.cache_read_input_tokens ?? 0)
+  for (const { usage } of usagePerResponse(inWindow, counted)) {
+    total += getTokenCountFromUsage(usage)
   }
   return total
 }
@@ -185,6 +176,9 @@ export async function computeUsageContribution(
   let subagentHeavyTokens = 0
   let sessionCount = 0
   const agentTypeTotals = new Map<string, number>()
+  // Each session is read before its subagents, so what a fork repeats of its
+  // parent stays the parent's.
+  const counted = new Set<string>()
 
   for (let i = 0; i < projectDirs.length; i++) {
     const projectDir = projectDirs[i]!
@@ -194,15 +188,12 @@ export async function computeUsageContribution(
       // in-window records. Skip without opening it.
       if (info.mtime < cutoffMs) continue
 
-      const mainTokens =
-        info.size > MAX_TRANSCRIPT_READ_BYTES
-          ? 0
-          : await sumTokensInWindow(info.path, cutoffMs)
+      const mainTokens = await sumTokensInWindow(info.path, cutoffMs, counted)
 
       let sessionSubagentTokens = 0
       const subagentsDir = join(projectDir, sessionId, 'subagents')
       for (const agentPath of await collectAgentTranscripts(subagentsDir)) {
-        const tokens = await sumTokensInWindow(agentPath, cutoffMs)
+        const tokens = await sumTokensInWindow(agentPath, cutoffMs, counted)
         if (tokens <= 0) continue
         sessionSubagentTokens += tokens
         const agentType = await readAgentType(agentPath)

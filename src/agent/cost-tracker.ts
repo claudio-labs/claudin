@@ -61,6 +61,7 @@ import { calculateUSDCost } from 'src/providers/usage/modelCost.js'
 import { addModelUsageTo } from 'src/providers/usage/modelUsage.js'
 import { ENV_KEY_PREFIX } from 'src/providers/usage/providerAttribution.js'
 import { resolveProviderLabel } from 'src/providers/providerLabel.js'
+import { usagePerResponse } from 'src/sessions/pure/usagePerResponse.js'
 export {
   getTotalCostUSD as getTotalCost,
   getTotalDuration,
@@ -243,54 +244,15 @@ export function restoreCostStateForSession(sessionId: string): boolean {
  *
  * Tolerates messages with missing/partial usage fields (compaction zeroes
  * stale entries; older transcripts predate cache fields). Resets state
- * first so callers don't have to.
- *
- * One API response is written as one transcript entry PER CONTENT BLOCK,
- * each carrying the message_start usage and the last one the final output
- * count (content_block_stop / message_delta in
- * src/providers/shims/claude/streaming.ts). So a `message.id` is billed
- * once, at the max of each field over its entries — the rule `collectRows`
- * applies in scripts/bench/ab/session-cache-ab.ts. Summing them read a
- * 25-response session back at 2.1× its cache reads. An entry without an id
- * stands alone, as before.
+ * first so callers don't have to. Each API response is billed once, however
+ * many entries it was written as (usagePerResponse).
  */
 export function recomputeCostStateFromMessages(
   messages: ReadonlyArray<unknown>,
 ): void {
   resetCostState()
-  const calls: { model: string; usage: Usage }[] = []
-  const callById = new Map<string, { model: string; usage: Usage }>()
-  for (const raw of messages) {
-    const msg = raw as {
-      type?: string
-      message?: { id?: unknown; model?: string; usage?: Partial<Usage> }
-    } | null
-    if (!msg || msg.type !== 'assistant') continue
-    const inner = msg.message
-    if (!inner) continue
-    const usage = inner.usage
-    const model = inner.model
-    if (!usage || !model) continue
-    const normalized: Usage = {
-      input_tokens: usage.input_tokens ?? 0,
-      output_tokens: usage.output_tokens ?? 0,
-      cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
-      cache_read_input_tokens: usage.cache_read_input_tokens ?? 0,
-      // Preserve TTL breakdown so `calculateUSDCost` can bill the 1h ephemeral
-      // bucket at the correct 2× rate instead of the 1.25× 5m fallback.
-      cache_creation: usage.cache_creation,
-    } as Usage
-    const id = typeof inner.id === 'string' ? inner.id : undefined
-    const seen = id === undefined ? undefined : callById.get(id)
-    if (seen) {
-      seen.usage = maxUsage(seen.usage, normalized)
-      continue
-    }
-    const call = { model, usage: normalized }
-    calls.push(call)
-    if (id !== undefined) callById.set(id, call)
-  }
-  for (const { model, usage } of calls) {
+  for (const { model, usage } of usagePerResponse(messages)) {
+    if (!model) continue
     if (
       usage.input_tokens === 0 &&
       usage.output_tokens === 0 &&
@@ -304,36 +266,6 @@ export function recomputeCostStateFromMessages(
     // stays per model only, and /usage estimates its provider.
     addToTotalSessionCost(cost, usage, model, undefined, null)
   }
-}
-
-/** Field-wise max of two sightings of one response's usage. */
-function maxUsage(a: Usage, b: Usage): Usage {
-  const ttl =
-    a.cache_creation || b.cache_creation
-      ? {
-          ephemeral_5m_input_tokens: Math.max(
-            a.cache_creation?.ephemeral_5m_input_tokens ?? 0,
-            b.cache_creation?.ephemeral_5m_input_tokens ?? 0,
-          ),
-          ephemeral_1h_input_tokens: Math.max(
-            a.cache_creation?.ephemeral_1h_input_tokens ?? 0,
-            b.cache_creation?.ephemeral_1h_input_tokens ?? 0,
-          ),
-        }
-      : a.cache_creation
-  return {
-    input_tokens: Math.max(a.input_tokens, b.input_tokens),
-    output_tokens: Math.max(a.output_tokens, b.output_tokens),
-    cache_creation_input_tokens: Math.max(
-      a.cache_creation_input_tokens ?? 0,
-      b.cache_creation_input_tokens ?? 0,
-    ),
-    cache_read_input_tokens: Math.max(
-      a.cache_read_input_tokens ?? 0,
-      b.cache_read_input_tokens ?? 0,
-    ),
-    cache_creation: ttl,
-  } as Usage
 }
 
 // --- cost-state: the session's running cost across processes -------------

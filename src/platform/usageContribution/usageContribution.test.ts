@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, mkdir, writeFile, utimes } from 'fs/promises'
+import { appendFile, chmod, mkdtemp, mkdir, writeFile, utimes } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { computeUsageContribution } from 'src/platform/usageContribution/usageContribution.js'
 
-type Rec = { ts: number; input: number; output?: number }
+type Rec = { ts: number; input: number; output?: number; id?: string }
 
 function jsonl(records: Rec[]): string {
   return (
@@ -14,6 +14,7 @@ function jsonl(records: Rec[]): string {
           type: 'assistant',
           timestamp: new Date(r.ts).toISOString(),
           message: {
+            id: r.id,
             usage: { input_tokens: r.input, output_tokens: r.output ?? 0 },
           },
         }),
@@ -114,5 +115,55 @@ describe('computeUsageContribution', () => {
 
     const res = await computeUsageContribution('day')
     expect(res.totalTokens).toBe(0)
+  })
+
+  test('counts a response once, however many entries it was written as', async () => {
+    // One entry per content block; the last one carries the final output count.
+    await writeSession('-proj-a', UUID_A, [
+      { ts: recent, id: 'msg_1', input: 100, output: 1 },
+      { ts: recent, id: 'msg_1', input: 100, output: 1 },
+      { ts: recent, id: 'msg_1', input: 100, output: 40 },
+    ])
+
+    const res = await computeUsageContribution('day')
+
+    expect(res.totalTokens).toBe(140)
+  })
+
+  test("leaves its parent's history out of a fork's share", async () => {
+    const parent: Rec[] = [
+      { ts: recent, id: 'msg_1', input: 500 },
+      { ts: recent, id: 'msg_2', input: 400 },
+    ]
+    await writeSession('-proj-a', UUID_A, parent, [
+      { id: 'aaa', agentType: 'fork', records: [...parent, { ts: recent, id: 'msg_3', input: 100 }] },
+    ])
+
+    const res = await computeUsageContribution('day')
+
+    expect(res.totalTokens).toBe(1000)
+    expect(res.agentBreakdown).toEqual([{ agentType: 'fork', tokens: 100, pct: 10 }])
+  })
+
+  test('counts a session whose transcript is over 50 MB', async () => {
+    await writeSession('-proj-a', UUID_A, [{ ts: recent, id: 'msg_1', input: 321 }])
+    const path = join(configDir, 'projects', '-proj-a', `${UUID_A}.jsonl`)
+    const toolResult = `${JSON.stringify({ type: 'user', message: { content: 'x'.repeat(1024 * 1024) } })}\n`
+    for (let mb = 0; mb < 51; mb++) await appendFile(path, toolResult)
+
+    const res = await computeUsageContribution('day')
+
+    expect(res.totalTokens).toBe(321)
+  })
+
+  // Root reads a mode-000 file all the same.
+  test.skipIf(process.getuid?.() === 0)('an unreadable transcript counts as nothing', async () => {
+    await writeSession('-proj-a', UUID_A, [{ ts: recent, input: 100 }])
+    await writeSession('-proj-b', UUID_B, [{ ts: recent, input: 7 }])
+    await chmod(join(configDir, 'projects', '-proj-a', `${UUID_A}.jsonl`), 0o000)
+
+    const res = await computeUsageContribution('day')
+
+    expect(res.totalTokens).toBe(7)
   })
 })

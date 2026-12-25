@@ -11,7 +11,7 @@ import { logError } from 'src/shared/log.js'
 import { jsonParse, jsonStringify } from 'src/platform/slowOperations.js'
 import type { DailyActivity, DailyModelTokens, SessionStats } from 'src/platform/stats.js'
 
-export const STATS_CACHE_VERSION = 3
+export const STATS_CACHE_VERSION = 4
 const MIN_MIGRATABLE_VERSION = 1
 const STATS_CACHE_FILENAME = 'stats-cache.json'
 
@@ -103,6 +103,10 @@ function getEmptyCache(): PersistedStatsCache {
  * transcript files have already aged out past cleanupPeriodDays.
  * Pre-migration days may undercount (e.g. v2 lacked subagent tokens);
  * we accept that rather than drop the history.
+ *
+ * The token totals are the exception. Before v4 a response counted once per
+ * content block, about 3× in all, and nothing here says by how much. They go,
+ * and aggregateClaudeCodeStats recounts them from the transcripts on disk.
  */
 function migrateStatsCache(
   parsed: Partial<PersistedStatsCache> & { version: number },
@@ -126,8 +130,8 @@ function migrateStatsCache(
     version: STATS_CACHE_VERSION,
     lastComputedDate: parsed.lastComputedDate ?? null,
     dailyActivity: parsed.dailyActivity,
-    dailyModelTokens: parsed.dailyModelTokens,
-    modelUsage: parsed.modelUsage ?? {},
+    dailyModelTokens: [],
+    modelUsage: {},
     totalSessions: parsed.totalSessions,
     totalMessages: parsed.totalMessages,
     longestSession: parsed.longestSession ?? null,

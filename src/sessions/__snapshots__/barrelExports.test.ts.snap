@@ -4,7 +4,6 @@ exports[`sessionStorage barrel exports a stable, known set of runtime symbols 1`
 [
   "EPHEMERAL_PROGRESS_TYPES",
   "INITIAL_ENRICH_COUNT",
-  "MAX_TRANSCRIPT_READ_BYTES",
   "SKIP_FIRST_PROMPT_PATTERN",
   "adoptResumedSessionFile",
   "applyPreservedSegmentRelinks",
