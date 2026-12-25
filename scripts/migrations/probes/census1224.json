@@ -10,110 +10,99 @@
     "src/agent/repl/controllers/useOnQuery.wiring.test.ts",
     "src/tools/BashTool/readOnlyGlobs.test.ts",
     "scripts/bench/tokens/reread-census.test.ts",
-    "src/providers/shims/claude/streaming.failures.cover.test.ts"
+    "src/providers/shims/claude/streaming.failures.cover.test.ts",
+    "src/agent/repl/REPL.session.cover.test.tsx"
   ],
-  "source": "src/tools/GitTool/grammar.ts",
+  "source": "src/tools/GitTool/readOnly.ts",
   "probes": [
     {
-      "name": "a read option that writes a file or runs a program passes",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "  if (mayHaveFlag(rest, SIDE_EFFECT_OPTIONS)) return true\n",
-      "replace": "\n"
+      "name": "a failure is taken by the permission",
+      "source": "src/tools/GitTool/readOnly.ts",
+      "find": "  return parsed.ok && parsed.readOnly && parsed.filters.every(isReadOnlyCommandSegment)",
+      "replace": "  return parsed.ok && isReadOnlyGitCommand(raw)"
     },
     {
-      "name": "git grep -O<program> passes",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "return hasShortFlag(rest, 'O')",
-      "replace": "return false"
+      "name": "an API error counts as the last answer",
+      "source": "src/agent/compact/microCompact.ts",
+      "find": "m.type !== 'assistant' || m.isApiErrorMessage",
+      "replace": "m.type !== 'assistant'"
     },
     {
-      "name": "a remote's address passes",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "!arg.startsWith('-') && REMOTE_ADDRESS_RE.test(arg)",
-      "replace": "arg === ''"
+      "name": "so does the sentinel a resume appends",
+      "source": "src/agent/compact/microCompact.ts",
+      "find": "first?.type !== 'text' || first.text !== NO_RESPONSE_REQUESTED",
+      "replace": "first !== null"
     },
     {
-      "name": "gh talks to any host",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "  if (ghNamesAnotherHost(args)) return false\n",
+      "name": "the answer Esc cut short does not",
+      "source": "src/agent/compact/microCompact.ts",
+      "find": "m.type !== 'assistant' || m.isApiErrorMessage",
+      "replace": "m.type !== 'assistant' || m.message.model === '<synthetic>'"
+    },
+    {
+      "name": "the counters' reset drops the causes",
+      "source": "src/providers/cache/cacheStatsTracker.ts",
+      "find": "export function resetCurrentTurnCounters(): void {\n",
+      "replace": "export function resetCurrentTurnCounters(): void {\n  state.currentTurnPrefixRewrites = []\n"
+    },
+    {
+      "name": "a turn keeps what came between it and the last one",
+      "source": "src/providers/cache/cacheStatsTracker.ts",
+      "find": "  if (state.turnOpen) resetCurrentTurnCounters()\n  else resetCurrentTurn()\n",
+      "replace": "  resetCurrentTurnCounters()\n"
+    },
+    {
+      "name": "a turn drops what a cancelled one named",
+      "source": "src/providers/cache/cacheStatsTracker.ts",
+      "find": "  if (state.turnOpen) resetCurrentTurnCounters()\n  else resetCurrentTurn()\n",
+      "replace": "  resetCurrentTurn()\n"
+    },
+    {
+      "name": "a turn starts without asking about the last one",
+      "source": "src/agent/repl/controllers/useOnQuery.ts",
+      "find": "      startCurrentTurn();\n",
+      "replace": "      resetCurrentTurn();\n"
+    },
+    {
+      "name": "a suspended CLI holds the Mac awake",
+      "source": "src/platform/preventSleep.ts",
+      "find": "export function pausePreventSleep(): void {\n  killCaffeinate()\n",
+      "replace": "export function pausePreventSleep(): void {\n"
+    },
+    {
+      "name": "a resumed one does with no work left",
+      "source": "src/platform/preventSleep.ts",
+      "find": "  if (refCount > 0) spawnCaffeinate()\n",
+      "replace": "  spawnCaffeinate()\n"
+    },
+    {
+      "name": "ctrl+z does not let go",
+      "source": "src/agent/repl/REPL.tsx",
+      "find": "      pausePreventSleep();\n",
       "replace": ""
     },
     {
-      "name": "a write flag counts only as listed, not abbreviated",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "flags.some(flag => flag.startsWith(name))",
-      "replace": "flags.includes(name)"
+      "name": "a git command passes on the grammar's word",
+      "source": "src/tools/GitTool/readOnly.ts",
+      "find": "checkReadOnlyConstraints({ command: parsed.core }, false).behavior === 'allow'",
+      "replace": "parsed.readOnly"
     },
     {
-      "name": "nor bundled with another short flag",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "hasShortFlag([arg], flag.slice(1))",
-      "replace": "arg === flag"
-    },
-    {
-      "name": "a line continued by a backslash is read in two",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "quoteLiteralWords(joinContinuedLines(sent))",
-      "replace": "quoteLiteralWords(sent)"
-    },
-    {
-      "name": "a backslash-newline goes from inside single quotes too",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "run.startsWith(\"'\") ? run : run.replace",
-      "replace": "run === '' ? run : run.replace"
-    },
-    {
-      "name": "braces and globs may add a flag",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "  if (mayGainFlag(core)) return false\n",
-      "replace": ""
-    },
-    {
-      "name": "what follows -- is searched for them as well",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "words.slice(0, paths === -1 ? undefined : paths)",
-      "replace": "words"
-    },
-    {
-      "name": "a GraphQL mutation is a read",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "/mutation|subscription/i",
-      "replace": "/subscription/i"
-    },
-    {
-      "name": "so is a document in a file",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": " || arg.includes('=@')",
-      "replace": ""
-    },
-    {
-      "name": "so is one bash expands",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "!EXPANSION_RE.test(withoutQuoted(core))",
-      "replace": "core !== ''"
-    },
-    {
-      "name": "a second -C is ignored",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "arg === '-C' && dir === undefined && args[i + 1]",
-      "replace": "arg === '-C' && args[i + 1]"
-    },
-    {
-      "name": "a -C command counts as one in place",
-      "source": "src/tools/GitTool/grammar.ts",
-      "find": "repointed || dir !== undefined ? null : subcommand",
-      "replace": "repointed ? null : subcommand"
+      "name": "so does a gh command",
+      "source": "src/tools/GitTool/readOnly.ts",
+      "find": "? ghOnlyReads(parsed)",
+      "replace": "? parsed.readOnly"
     },
     {
       "name": "any -C directory passes",
       "source": "src/tools/GitTool/readOnly.ts",
-      "find": "(parsed.dir === undefined || isCheckoutRootOf(resolve(cwd, parsed.dir), getProjectRoot())) &&",
+      "find": "(dir === undefined || isCheckoutRootOf(isAbsolute(dir) ? dir : `${cwd}/${dir}`, getProjectRoot())) &&",
       "replace": "true &&"
     },
     {
       "name": "any cwd passes",
       "source": "src/tools/GitTool/readOnly.ts",
-      "find": "(cwd === undefined || isCheckoutRootOf(resolve(cwd), getProjectRoot())) &&",
+      "find": "(cwd === undefined || isCheckoutRootOf(cwd, getProjectRoot())) &&",
       "replace": "true &&"
     },
     {
@@ -123,16 +112,106 @@
       "replace": "commands.every(command => isReadOnlyGitCommand(command))"
     },
     {
+      "name": "a .. is taken as text",
+      "source": "src/vcs/git/git.ts",
+      "find": "own === null || dir.split(PATH_SEPARATOR_RE).includes('..')",
+      "replace": "own === null"
+    },
+    {
       "name": "a checkout's root is remembered",
       "source": "src/vcs/git/git.ts",
-      "find": "  resolveCanonicalRoot.cache.delete(dir)\n",
+      "find": "  resolveCanonicalRoot.cache.delete(root)\n",
       "replace": ""
     },
     {
-      "name": "no repository equals no repository",
-      "source": "src/vcs/git/git.ts",
-      "find": "return own !== null && resolveCanonicalRoot(dir) === own",
-      "replace": "return resolveCanonicalRoot(dir) === (own ?? dir)"
+      "name": "bash may still change a gh command",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "  if (!reachesProgramAsWritten(core)) return false\n",
+      "replace": ""
+    },
+    {
+      "name": "-t is a format as well",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "'--template': 'string' }",
+      "replace": "'--template': 'string', '-t': 'string' }"
+    },
+    {
+      "name": "a jq expression may read the environment",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "  if (args.some((arg, i) => isFormat(args, i) && JQ_ENV_RE.test(arg))) return false\n",
+      "replace": ""
+    },
+    {
+      "name": "a jq expression names a repository",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "i > 1 && !isFormat(args, i)",
+      "replace": "i > 1"
+    },
+    {
+      "name": "gh reads from any host",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": " && !entry.additionalCommandIsDangerousCallback?.(core, names)",
+      "replace": " && names !== undefined"
+    },
+    {
+      "name": "a field is a read in REST",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "if (endpoint !== 'graphql') return accepts(args, API_FLAGS)",
+      "replace": "if (endpoint !== 'graphql') return accepts(args, GRAPHQL_FLAGS)"
+    },
+    {
+      "name": "graphql anywhere is the endpoint",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "args.find(arg => API_FLAGS[arg] !== 'none')",
+      "replace": "args.find(arg => arg === 'graphql') ?? args.find(arg => API_FLAGS[arg] !== 'none')"
+    },
+    {
+      "name": "gh api takes an address",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": " || args.some(arg => arg.includes('://'))",
+      "replace": ""
+    },
+    {
+      "name": "a GraphQL mutation is a read",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": "/mutation|subscription/i",
+      "replace": "/subscription/i"
+    },
+    {
+      "name": "so is a document in a file",
+      "source": "src/tools/GitTool/ghReadOnly.ts",
+      "find": " || arg.includes('=@')",
+      "replace": ""
+    },
+    {
+      "name": "a message of gh's own reads like rows",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "lines.every(line => line.includes('\\t'))",
+      "replace": "true"
+    },
+    {
+      "name": "no row at all does as well",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": " && lines.length > 0 &&",
+      "replace": " &&"
+    },
+    {
+      "name": "an unfiltered gh pr checks may say its rows are missing",
+      "source": "src/tools/GitTool/errors.ts",
+      "find": "parsed.ok && parsed.filters.length > 0 &&",
+      "replace": "parsed.ok &&"
+    },
+    {
+      "name": "the end of a cancelled turn drops them",
+      "source": "src/agent/repl/controllers/useOnQuery.ts",
+      "find": "if (abortController.signal.aborted) resetCurrentTurnCounters();else resetCurrentTurn();",
+      "replace": "resetCurrentTurn();"
+    },
+    {
+      "name": "a batch read shows lines 1 to N",
+      "source": "scripts/bench/tokens/reread-census.ts",
+      "find": " && rangesOfText(call.text).length === 0) {",
+      "replace": ") {"
     },
     {
       "name": "a conflict in merge-tree is an error",
@@ -153,28 +232,10 @@
       "replace": "if (output === '') return"
     },
     {
-      "name": "a message of gh's own reads like rows",
-      "source": "src/tools/GitTool/errors.ts",
-      "find": "line => line === '' || line.includes('\\t')",
-      "replace": "() => true"
-    },
-    {
-      "name": "an unfiltered gh pr checks may say its rows are missing",
-      "source": "src/tools/GitTool/errors.ts",
-      "find": "!parsed.ok || parsed.filters.length === 0",
-      "replace": "!parsed.ok"
-    },
-    {
       "name": "caffeinate does not watch the CLI",
       "source": "src/platform/preventSleep.ts",
       "find": "['-i', '-w', String(process.pid)]",
       "replace": "['-i']"
-    },
-    {
-      "name": "an API error counts as the last answer",
-      "source": "src/agent/compact/microCompact.ts",
-      "find": "m.type === 'assistant' && m.message.model !== SYNTHETIC_MODEL",
-      "replace": "m.type === 'assistant'"
     },
     {
       "name": "another account is not a change",
@@ -195,24 +256,6 @@
       "replace": ""
     },
     {
-      "name": "a cancelled turn's causes are dropped",
-      "source": "src/providers/cache/cacheStatsTracker.ts",
-      "find": "if (!keepCauses) {",
-      "replace": "if (true) {"
-    },
-    {
-      "name": "the end of a cancelled turn drops them",
-      "source": "src/agent/repl/controllers/useOnQuery.ts",
-      "find": "resetCurrentTurn({ keepCauses: abortController.signal.aborted })",
-      "replace": "resetCurrentTurn()"
-    },
-    {
-      "name": "the start of the next one does",
-      "source": "src/agent/repl/controllers/useOnQuery.ts",
-      "find": "resetCurrentTurn({ keepCauses: true })",
-      "replace": "resetCurrentTurn()"
-    },
-    {
       "name": "any long flag may hold a glob",
       "source": "src/tools/BashTool/readOnlyValidation.ts",
       "find": "--(?:include|exclude|exclude-dir)=)/",
@@ -223,12 +266,6 @@
       "source": "src/tools/BashTool/readOnlyValidation.ts",
       "find": "|--(?:include|exclude|exclude-dir)=)/",
       "replace": ")/"
-    },
-    {
-      "name": "a batch read shows lines 1 to N",
-      "source": "scripts/bench/tokens/reread-census.ts",
-      "find": " && rangeOfText(call.text) === null) {",
-      "replace": ") {"
     }
   ]
 }

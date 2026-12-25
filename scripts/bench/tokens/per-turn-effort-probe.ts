@@ -22,9 +22,9 @@
  * How: `claude -p` runs once through wire-proxy.ts so its headers (the OAuth
  * login) and its system blocks are captured; every probe request is a replay
  * with those headers and the arm's beta list. Each layout run opens its first
- * message with a fresh nonce and a long text. The text was in the system prompt
- * until 2026-12-24, and the run of 11-09 found no arm that lost the cache: what
- * an effort change drops is the messages, which held a few words.
+ * message with a fresh nonce and a long text. It sits in the messages because
+ * they are what an effort change drops: with it in the system prompt, as on
+ * 11-09, every arm kept its cache.
  *
  *   bun scripts/bench/tokens/per-turn-effort-probe.ts [--out=DIR] [--bin=claude]
  *       [--models=claude-opus-5-5,…] [--layout-models=claude-sonnet-5-5,claude-opus-5-5] [--arms=A,B,C]

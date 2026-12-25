@@ -135,11 +135,6 @@ function absolute(path: string, cwd: string): string {
   return isAbsolute(path) ? resolve(path) : resolve(cwd || '/', path)
 }
 
-function rangeOfText(text: string): Range | null {
-  const numbers = [...text.matchAll(NUMBERED_LINE_RE)].map(m => Number(m[1]))
-  return numbers.length > 0 ? [numbers[0]!, numbers[numbers.length - 1]!] : null
-}
-
 /** Each stretch of consecutive lines a Read showed: two ranges of one file come under one heading. */
 function rangesOfText(text: string): Range[] {
   const ranges: [number, number][] = []
@@ -163,7 +158,7 @@ function readsOfRead(call: CensusCall, idx: number): Read[] {
   const result = call.result as { type?: string; file?: { startLine?: number; numLines?: number }; files?: { filePath: string; lines?: number }[] } | null
   // The text says which lines came back; the structured result only counts
   // them, one sum for all the ranges or symbols of a file.
-  if (result?.type === 'batch' && Array.isArray(result.files) && rangeOfText(call.text) === null) {
+  if (result?.type === 'batch' && Array.isArray(result.files) && rangesOfText(call.text).length === 0) {
     const outline = input.view === 'outline' ? 'outline asked' : 'outline'
     // A batch's range applies to every file: its lines start at its offset.
     const from = Math.max(1, input.offset ?? 1)
@@ -175,7 +170,7 @@ function readsOfRead(call: CensusCall, idx: number): Read[] {
     const file = sections[s]!.trim()
     const body = sections[s + 1]!
     if (result?.type === 'file_unchanged' || UNCHANGED_RE.test(body)) out.push(read(file, null, 'unchanged'))
-    else if (result?.type === 'outline' || (OUTLINE_TEXT_RE.test(body) && rangeOfText(body.split('\n').slice(0, 8).join('\n')) === null)) {
+    else if (result?.type === 'outline' || (OUTLINE_TEXT_RE.test(body) && rangesOfText(body.split('\n').slice(0, 8).join('\n')).length === 0)) {
       out.push(read(file, null, input.view === 'outline' ? 'outline asked' : 'outline'))
     } else {
       const ranges = rangesOfText(body)

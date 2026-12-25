@@ -47,9 +47,16 @@ When touching the tool, read the four traps before changing behaviour.
 - **`isReadOnly` is per command and fails closed**, which is what lets
   `git diff` run inside plan mode while `git commit` does not. `git fetch` is a
   WRITE (it moves refs); `gh pr checkout` is a write despite the family;
-  `git -c` is never read-only. Since 2026-12-24 a `git -C` or a `cwd` is, when it
-  names the root of a checkout of the same repository (`isCheckoutRootOf`), and so
-  is a `gh api graphql` whose document only queries.
+  `git -c` is never read-only.
+- **What runs unasked goes by the shell tools' flag lists, not by the grammar**
+  (2026-12-24). `readOnly.ts` takes Bash's own verdict on a git command, and
+  `ghReadOnly.ts` the gh list PowerShell uses; both know what each flag takes. The
+  grammar's `readOnly` goes by the subcommand and only says how to take an exit
+  code (`looksReadOnly`). To make a command a read, add it with its flags to
+  `src/platform/shell/readOnlyCommandValidation.ts`, never to the grammar. A `cwd`
+  or a leading `git -C` has to name the root of a checkout of the same repository
+  (`isCheckoutRootOf`), and `gh api graphql` has to carry a document that only
+  queries.
 
 ## What to cite (and what not to)
 

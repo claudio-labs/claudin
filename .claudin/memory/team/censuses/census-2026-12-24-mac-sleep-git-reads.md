@@ -1,6 +1,6 @@
 ---
 name: census-2026-12-24-mac-sleep-git-reads
-description: "Census 12-20..24, Mac: slept mid-turn 10 times, idle clip lost to API errors, 215 needless verdicts"
+description: "Census 12-20..24, Mac: slept mid-turn 10 times, idle clip lost to API errors, 234 needless verdicts"
 type: project
 expires: 2027-02-24
 ---
@@ -11,7 +11,10 @@ sessions, 9,122 paired tool uses, ≈$833 at list prices, two codebases. Baselin
 
 **How to apply:** the next census checks what the branch `fix/census-2026-12-24` changed:
 - idle sleeps while a turn runs (`pmset -g log`, "Idle Sleep" against the turns): should be 0;
-- the classifier's share of Git reads that name a worktree and of `grep --include=*.x`: should be 0;
+- the classifier's share of Git reads that name a worktree, of `gh api graphql` queries and of
+  `grep --include=*.x`: should be near 0 (234 of these 3,435 verdicts, by replay);
+- Git reads that ask since the verdict goes by each flag: 26 of 1,406 distinct ones here, mostly
+  `git log -S'x'` with the value attached;
 - `is_error` on Git: 56 of 613 here, 18 of them answers;
 - `[Cache:]` lines that say `account changed`, and a cancelled turn's cause on the line after it.
 
