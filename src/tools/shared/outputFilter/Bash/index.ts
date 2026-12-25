@@ -28,6 +28,7 @@ import {
   type ReadWord,
 } from "src/tools/shared/outputFilter/Bash/fileReadShape.js";
 import { isModelDirectedRead } from "src/tools/shared/outputFilter/Bash/readLane.js";
+import { dropNoise } from "src/tools/shared/outputFilter/Bash/noise.js";
 import { findFilterForCommand } from "src/tools/shared/outputFilter/Bash/registry.js";
 import type { PipelineResult, PreExecPlan } from "src/tools/shared/outputFilter/Bash/types.js";
 
@@ -324,9 +325,13 @@ export function applyBashFilterToStdout(
       // that is not the file, and one the read credit cannot find.
       if (isUncutFileRead(rawStdout, plan)) return wrapFileRead(rawStdout);
 
+      // Ahead of the pipeline rather than a stage of it: from here on the
+      // output is what is left, for the cut, for the marker's line counts and
+      // for the size the marker is weighed against.
+      const stdout = dropNoise(rawStdout);
       const pipelineResult: PipelineResult = applyPipeline(
-        withGenericFloor(plan.filter, floorOptionsFor(rawStdout, plan)),
-        rawStdout,
+        withGenericFloor(plan.filter, floorOptionsFor(stdout, plan)),
+        stdout,
         {
           allowShortCircuit: !plan.isCompound,
           // What the model asked for with the `| tail -N` this plan stripped.
@@ -337,7 +342,7 @@ export function applyBashFilterToStdout(
           allowRenderBody: plan.callerBudgets !== true,
         },
       );
-      return wrapStdoutWithMarkers(rawStdout, plan, pipelineResult, exitCode);
+      return wrapStdoutWithMarkers(stdout, plan, pipelineResult, exitCode);
     },
     rawStdout,
   );
