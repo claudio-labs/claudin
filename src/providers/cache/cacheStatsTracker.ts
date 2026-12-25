@@ -93,6 +93,8 @@ type TrackerState = {
   /** Bumped by each reset of the turn, so a reporter can name a condition
    *  once per turn per source without matching the strings on the line. */
   turnSerial: number
+  /** From the start of a turn until its line had its chance to print. */
+  turnOpen: boolean
   // Ring buffer: fixed-size array, `historyWriteIdx` points at the next
   // slot to overwrite. Once `historySize === historyMax`, each new push
   // drops the oldest entry by simply overwriting it — no shifting.
@@ -111,6 +113,7 @@ function createInitialState(max: number): TrackerState {
     currentTurnPrefixRewrites: [],
     currentTurnCacheBreaks: [],
     turnSerial: 0,
+    turnOpen: false,
     history: new Array(max),
     historyWriteIdx: 0,
     historySize: 0,
@@ -188,18 +191,33 @@ export function recordCacheBreak(label: string): void {
 }
 
 /**
- * Clear turn-level counters at the start of a new user turn. `keepCauses`
- * leaves the rewrites and breaks for the next `[Cache: …]` line: a cancelled
- * turn prints none, and they are recorded nowhere else.
+ * Clear the turn's counters and leave its rewrites and breaks for the next
+ * `[Cache: …]` line: a cancelled turn prints none, and they are recorded
+ * nowhere else.
  */
-export function resetCurrentTurn({ keepCauses = false }: { keepCauses?: boolean } = {}): void {
+export function resetCurrentTurnCounters(): void {
   state.currentTurn = EMPTY_METRICS
   state.currentTurnServerClears = EMPTY_SERVER_CLEARS
-  if (!keepCauses) {
-    state.currentTurnPrefixRewrites = []
-    state.currentTurnCacheBreaks = []
-  }
+}
+
+/** Clear everything the turn collected, once its line had its chance to print. */
+export function resetCurrentTurn(): void {
+  resetCurrentTurnCounters()
+  state.currentTurnPrefixRewrites = []
+  state.currentTurnCacheBreaks = []
   state.turnSerial++
+  state.turnOpen = false
+}
+
+/**
+ * The start of a turn. One still open was cancelled before its line, and what
+ * it named stays; anything else came between two turns, from a background
+ * agent, and goes.
+ */
+export function startCurrentTurn(): void {
+  if (state.turnOpen) resetCurrentTurnCounters()
+  else resetCurrentTurn()
+  state.turnOpen = true
 }
 
 /** Clear all session state — used by `/clear`, `/compact`, tests. */

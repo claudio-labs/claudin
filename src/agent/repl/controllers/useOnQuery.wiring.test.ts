@@ -147,13 +147,13 @@ describe('useOnQuery — the causes of a turn with no [Cache:] line wait for the
   const onQuery = body('const onQuery = useCallback(', '}, [onQueryImpl,')
 
   test('a turn starts without dropping them, and only a printed line does', () => {
-    const start = onQuery.indexOf('resetCurrentTurn({ keepCauses: true })')
+    const start = onQuery.indexOf('startCurrentTurn();')
     const line = onQuery.indexOf('formatCacheMetricsCompact(')
-    const end = onQuery.indexOf('resetCurrentTurn({ keepCauses: abortController.signal.aborted })')
+    const end = onQuery.indexOf('if (abortController.signal.aborted) resetCurrentTurnCounters();else resetCurrentTurn();')
     expect(start).toBeGreaterThanOrEqual(0)
     expect(line).toBeGreaterThan(start)
     expect(end).toBeGreaterThan(line)
-    expect(onQuery.match(/resetCurrentTurn\(/g)).toHaveLength(2)
+    expect(onQuery.match(/resetCurrentTurn\(/g)).toHaveLength(1)
   })
 })
 
