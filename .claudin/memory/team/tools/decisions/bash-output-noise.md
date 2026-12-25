@@ -47,6 +47,8 @@ Replayed over that corpus the three take 540k chars (2.4%), and the notes
   one, against 26% without.
 - Grouping listings (`find`, `git ls-files`) by directory: 31k chars, less
   than the code is worth.
+- Grouping behind the `grep-rg` spec, which a bare `grep -rn X src` matches:
+  9 results and 2k chars in the census. A pipe or a chain takes the floor.
 
 **Evidence:** `census1225Output.json` and `census1225Notes.json` (29
 break-probes, all red); branch `perf/bash-output-noise`. Of the 300 failing
