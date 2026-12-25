@@ -5,12 +5,10 @@
  * prevents idle sleep. This keeps the Mac awake during API requests and
  * tool execution so long-running operations don't get interrupted.
  *
- * One process holds the assertion from the first start to the last stop, and
- * is never swapped for a new one while work runs: between the two nothing
- * keeps the Mac awake, and one already past its idle time sleeps in that
- * instant. It did after 10 of the 14 swaps of 2026-12-20..24 that no other
- * assertion covered. `-w` ties the process to this one, so it also ends when
- * the CLI is killed with SIGKILL and no cleanup handler runs.
+ * One process holds the assertion from the first start to the last stop. Do
+ * not restart it while work runs: an idle Mac can sleep in the instant between
+ * two (10 of 14 times, 2026-12-20..24). `-w` ends it with this process, even
+ * on a SIGKILL, when no cleanup handler runs.
  *
  * Only runs on macOS - no-op on other platforms.
  */
@@ -46,6 +44,16 @@ export function stopPreventSleep(): void {
   if (refCount === 0) {
     killCaffeinate()
   }
+}
+
+/** Let go while the CLI is suspended (ctrl+z): the work is stopped, and `-w` waits for an exit that does not come. */
+export function pausePreventSleep(): void {
+  killCaffeinate()
+}
+
+/** Hold again on resume, if work is still pending. */
+export function resumePreventSleep(): void {
+  if (refCount > 0) spawnCaffeinate()
 }
 
 /**

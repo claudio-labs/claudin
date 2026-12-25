@@ -6,7 +6,13 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { forceStopPreventSleep, startPreventSleep, stopPreventSleep } from 'src/platform/preventSleep.js'
+import {
+  forceStopPreventSleep,
+  pausePreventSleep,
+  resumePreventSleep,
+  startPreventSleep,
+  stopPreventSleep,
+} from 'src/platform/preventSleep.js'
 
 const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
 const realPath = process.env.PATH
@@ -97,6 +103,25 @@ test('it ends with the last piece of work, not the first', async () => {
   stopPreventSleep()
   await until('caffeinate to end', () => !isAlive(pid))
   expect(launches()).toHaveLength(1)
+})
+
+test('a CLI suspended with ctrl+z lets the Mac sleep, and holds it again on resume', async () => {
+  startPreventSleep()
+  await until('the launch', () => launches().length === 1)
+  const { pid } = launches()[0]!
+
+  pausePreventSleep()
+  await until('caffeinate to end', () => !isAlive(pid))
+  resumePreventSleep()
+  await until('the second launch', () => launches().length === 2)
+  expect(isAlive(launches()[1]!.pid)).toBe(true)
+
+  // With no work left there is nothing to hold.
+  stopPreventSleep()
+  pausePreventSleep()
+  resumePreventSleep()
+  await Bun.sleep(50)
+  expect(launches()).toHaveLength(2)
 })
 
 test('the next turn starts its own', async () => {

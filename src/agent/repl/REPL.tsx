@@ -38,6 +38,7 @@ import * as React from 'react';
 import { useEffect, useMemo, useRef, useState, useCallback, useDeferredValue, useLayoutEffect } from 'react';
 import { useNotifications } from 'src/terminal/contexts/notifications.js';
 import { sendNotification } from 'src/platform/notifications/notifier.js';
+import { pausePreventSleep, resumePreventSleep } from 'src/platform/preventSleep.js';
 import { useTerminalNotification } from 'src/terminal/ink/useTerminalNotification.js';
 import { hasCursorUpViewportYankBug } from 'src/terminal/ink/terminal.js';
 import instances from 'src/terminal/ink/instances.js';
@@ -1981,10 +1982,12 @@ export function REPL({
   const [remountKey, setRemountKey] = useState(0);
   useEffect(() => {
     const handleSuspend = () => {
+      pausePreventSleep();
       // Print suspension instructions
       process.stdout.write(`\nClaudin has been suspended. Run \`fg\` to bring Claudin back.\nNote: ctrl + z now suspends Claudin, ctrl + _ undoes input.\n`);
     };
     const handleResume = () => {
+      resumePreventSleep();
       // Force complete component tree replacement instead of terminal clear
       // Ink now handles line count reset internally on SIGCONT
       setRemountKey(prev => prev + 1);
