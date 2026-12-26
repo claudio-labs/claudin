@@ -61,7 +61,7 @@ export function normalizeQuotes(str: string): string {
 }
 
 const TRAILING_SPACE_RE = /[^\S\n]*$/
-const BLANK_LAST_LINE_RE = /\n[^\S\n]*$/
+const BLANK_LAST_LINE_RE = /(?:^|\n)[^\S\n]*$/
 
 /**
  * Strips trailing whitespace from each line in a string while preserving line endings

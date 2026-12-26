@@ -160,20 +160,26 @@
     {
       "name": "mid-line: a space at a line end is kept",
       "source": "src/tools/FileEditTool/utils.ts",
-      "find": "const endsLine = next === undefined || next === '\\n' || old_string.endsWith('\\n')",
-      "replace": "const endsLine = next === undefined || old_string.endsWith('\\n')"
+      "find": "next === undefined || next === '\\n' || (old_string",
+      "replace": "next === undefined || (old_string"
     },
     {
       "name": "mid-line: a space at the file's end is kept",
       "source": "src/tools/FileEditTool/utils.ts",
-      "find": "const endsLine = next === undefined || next === '\\n' || old_string.endsWith('\\n')",
-      "replace": "const endsLine = next === '\\n' || old_string.endsWith('\\n')"
+      "find": "next === undefined || next === '\\n' || (old_string",
+      "replace": "next === '\\n' || (old_string"
     },
     {
       "name": "mid-line: the next line's indentation is doubled",
       "source": "src/tools/FileEditTool/utils.ts",
-      "find": "const endsLine = next === undefined || next === '\\n' || old_string.endsWith('\\n')",
-      "replace": "const endsLine = next === undefined || next === '\\n'"
+      "find": " || (old_string.endsWith('\\n') && BLANK_LAST_LINE_RE.test(new_string))",
+      "replace": ""
+    },
+    {
+      "name": "mid-line: an edit up to the next line loses the space it ends on",
+      "source": "src/tools/FileEditTool/utils.ts",
+      "find": " && BLANK_LAST_LINE_RE.test(new_string)",
+      "replace": ""
     },
     {
       "name": "the note does not say that until occurs again",
