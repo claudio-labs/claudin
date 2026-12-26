@@ -222,14 +222,17 @@ describe('normalizeFileEditInput', () => {
   // `import { a, ` → `import { ` was written `import {b }`: the space is no
   // trailing whitespace when the file goes on after it.
   test('an edit that ends in the middle of a line keeps the space it ends on', () => {
-    const p = fixture('norm-mid.ts', "import { a, b } from './x'\r\nconst c = f(1) + 2\n")
+    const p = fixture('norm-mid.ts', "import { a, b } from './x'\r\nconst c = f(1) + 2\nlast()")
     const to = (old_string: string, new_string: string) => normalizeFileEditInput({ file_path: p, edits: [{ old_string, new_string, replace_all: false }] }).edits[0]!.new_string
     expect(to('import { a, ', 'import { ')).toBe('import { ')
     expect(to('const c = ', 'const c =\t \n  ')).toBe('const c =\n  ')
     // At the end of a line, a CRLF one and the file's last included, it is.
     expect(to("from './x'", "from './y' ")).toBe("from './y'")
     expect(to('+ 2', '+ 3 ')).toBe('+ 3')
+    expect(to('last()', 'last(1) ')).toBe('last(1)')
     expect(to('+ 2\n', '+ 3 \n ')).toBe('+ 3\n')
+    // Past a newline it is the next line's indentation, which the file has.
+    expect(to("'./x'\n", "'./y'\n    ")).toBe("'./y'\n")
   })
 
   test('markdown keeps the two trailing spaces of a hard line break', () => {

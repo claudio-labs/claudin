@@ -265,17 +265,24 @@ function EditRejectionBody(t0: {
   }
   return t1;
 }
+// The transcript keeps an Edit with `until` in its short form. Null when it no
+// longer fits the file, or the file is gone: the row is drawn as it was sent.
+function coveredByUntil(filePath: string, oldString: string, newString: string, until: string) {
+  try {
+    const file = readFileSyncCached(filePath);
+    const edit = file.includes(oldString) ? expandUntil(file, oldString, newString, until) : null;
+    return edit && !('error' in edit) ? edit : null;
+  } catch {
+    return null;
+  }
+}
 export async function loadRejectionDiff(filePath: string, oldString: string, newString: string, replaceAll: boolean, until?: string | null): Promise<RejectionDiffData> {
   try {
-    // The transcript keeps an Edit with `until` in its short form.
-    if (until) {
-      const file = readFileSyncCached(filePath);
-      const covered = file.includes(oldString) ? expandUntil(file, oldString, newString, until) : null;
-      if (covered && !('error' in covered)) ({
-        old_string: oldString,
-        new_string: newString
-      } = covered);
-    }
+    const covered = until ? coveredByUntil(filePath, oldString, newString, until) : null;
+    if (covered) ({
+      old_string: oldString,
+      new_string: newString
+    } = covered);
     // Chunked read — context window around the first occurrence. replaceAll
     // still shows matches *within* the window via getPatchForEdit; we accept
     // losing the all-occurrences view to keep the read bounded.

@@ -173,7 +173,7 @@ function resolveUntil(input: FileEditInput, context: ToolUseContext): ResolvedIn
   const oldString = findActualString(file, edit.old_string)
   if (!oldString) return refuse(notFoundMessage(file, edit.old_string))
   const lines = occurrenceLines(file, oldString)
-  if (lines.length > 1) return refuse(`old_string occurs at lines ${lines.join(', ')}; with until it has to occur once. Quote more of the block's start.`)
+  if (lines.length > 1) return refuse(`With until, old_string has to occur once, and it is on lines ${lines.join(', ')}. Quote more of the block's start.`)
   const expanded = expandUntil(file, oldString, edit.new_string, until)
   if ('error' in expanded) return refuse(expanded.error)
   const { note, ...strings } = expanded

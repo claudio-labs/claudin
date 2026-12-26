@@ -16,18 +16,21 @@
  * anything looks at the call, so permission, diff, hooks, the classifier and
  * call() see an ordinary `old_string`; the transcript keeps the short form.
  * It covers whole lines: an anchor quoted without its indentation, or with
- * the newline before it, means the same line.
+ * the newline before it, means the same line, and a rewrite keeps either.
  *
  * The flag is read when the schema is built. Off, the schema and every Edit
  * are what they were, and an `until` sent anyway fails the strict parse.
  */
 import { z } from 'zod/v4'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
+import { countLines } from 'src/tools/shared/servedRegion.js'
 
+// A nullable string goes out as `"type": ["string", "null"]`, which no other
+// built-in tool sends and a Gemini endpoint is reported to answer with a 400.
+// So it goes out as a plain optional string, and a null is read as unset.
 const untilSchema = () =>
   z
-    .string()
-    .nullish()
+    .preprocess(value => value ?? undefined, z.string().optional())
     .describe(
       'For a block of about 10 lines or more: replaces, or deletes, whole lines without quoting them all — from the line where old_string starts to the line before the one where this text next occurs. old_string is then just enough to find the first line. Exact text, not a pattern; the line it is on stays.',
     )
@@ -40,21 +43,29 @@ export function untilSchemaFields(): { until: ReturnType<typeof untilSchema> } {
 }
 
 const FIRST_TEXT_RE = /\S/
+const INDENTATION_RE = /^[ \t]+$/
 const TRAILING_BLANK_LINES_RE = /(?:\n[ \t]*)+$/
 
 const lineStart = (text: string, at: number): number => text.lastIndexOf('\n', at - 1) + 1
-
-function lineNumber(text: string, at: number): number {
-  let line = 1
-  for (let i = text.indexOf('\n'); i >= 0 && i < at; i = text.indexOf('\n', i + 1)) line++
-  return line
-}
+const lineNumber = (text: string, at: number): number => countLines(text, 0, at) + 1
 
 export type ExpandedEdit = { old_string: string; new_string: string; note: string }
 
 /**
+ * new_string as the whole lines it stands for: with the indentation of the
+ * first one when old_string left it out and new_string brings none, and
+ * without the newline before the block when old_string quotes that too.
+ */
+function wholeLines(newString: string, quotedNewlines: number, before: string): string {
+  let text = newString.replace(TRAILING_BLANK_LINES_RE, '')
+  for (let n = quotedNewlines; n > 0 && text.startsWith('\n'); n--) text = text.slice(1)
+  return INDENTATION_RE.test(before) && /^\S/.test(text) ? before + text : text
+}
+
+/**
  * The plain Edit that `until` stands for. `oldString` occurs in `file` exactly
- * once, which the caller checked.
+ * once, which the caller checked. All of it stays in the old side, what it
+ * quotes around the covered lines included, so that one occurs once too.
  */
 export function expandUntil(
   file: string,
@@ -71,22 +82,27 @@ export function expandUntil(
       error: `until does not occur after old_string (line ${lineNumber(file, quotedFrom)})${elsewhere < 0 ? '' : `; it is on line ${lineNumber(file, elsewhere)}, before it`}. Nothing was changed.`,
     }
   }
-  const from = lineStart(file, quotedFrom + oldString.search(FIRST_TEXT_RE))
+  const firstText = oldString.search(FIRST_TEXT_RE)
+  const from = lineStart(file, quotedFrom + firstText)
   const to = lineStart(file, found + Math.max(0, until.search(FIRST_TEXT_RE)))
   if (to < quotedTo) {
     return { error: `until starts on line ${lineNumber(file, to)}, which old_string covers; it must start on a later line. Nothing was changed.` }
   }
 
   const covered = file.slice(from, to)
+  const start = Math.min(from, quotedFrom)
+  const end = Math.max(to, quotedFrom + oldString.length)
   // The blank lines before `until` go with a deleted block and stay under a
   // rewritten one, whatever new_string ends with.
-  const deletes = newString.trim() === ''
-  const oldLines = deletes ? covered : covered.replace(TRAILING_BLANK_LINES_RE, '')
+  const kept = newString.trim() === ''
+    ? ''
+    : wholeLines(newString, countLines(oldString, 0, firstText), file.slice(from, quotedFrom)) + TRAILING_BLANK_LINES_RE.exec(covered)![0]
   const first = lineNumber(file, from)
-  const last = first + oldLines.trimEnd().split('\n').length - 1
+  const last = lineNumber(file, from + covered.trimEnd().length)
+  const again = file.indexOf(until, found + until.length)
   return {
-    old_string: oldLines,
-    new_string: deletes ? '' : newString.replace(TRAILING_BLANK_LINES_RE, ''),
-    note: `until: the edit covers lines ${first}-${last} of the file as it was (${last - first + 1} lines). Line ${lineNumber(file, to)}, where until starts, stays.`,
+    old_string: file.slice(start, end),
+    new_string: file.slice(start, from) + kept + file.slice(to, end),
+    note: `until: the edit covers lines ${first}-${last} of the file as it was (${last - first + 1} lines). Line ${lineNumber(file, to)}, where until starts, stays${again < 0 ? '' : `; until occurs again on line ${lineNumber(file, again)}`}.`,
   }
 }

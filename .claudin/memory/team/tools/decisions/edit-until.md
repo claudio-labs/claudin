@@ -26,6 +26,11 @@ overlap: what it buys is the diff, not tokens.
   anchor, not the block: the rejected preview expands it (`loadRejectionDiff`), and `/insights`
   still counts too few removed lines.
 - It needs the file read, any Read, because the call does not quote what it takes out.
+- The next occurrence of `until` ends the block, also one inside the block the model meant; the
+  result names the lines and says when `until` occurs again further down.
+- The field goes out as a plain optional string. `.nullish()` would send
+  `"type": ["string", "null"]`, which no other built-in tool sends and a Gemini endpoint is
+  reported to refuse with a 400.
 
 **Rejected:** a delete or replace by symbol, or by line numbers. At most a third of those script
 cuts start at a whole declaration, and line numbers go stale with the first edit.

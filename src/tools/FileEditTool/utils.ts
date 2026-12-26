@@ -633,11 +633,13 @@ export function normalizeFileEditInput({
         // If exact string match works, keep it as is
         const at = fileContent.indexOf(old_string)
         if (at >= 0) {
-          // The space an edit ends on is trailing only where the line ends too.
+          // The space an edit ends on is trailing only where the line ends too,
+          // or where the next one starts, with an indentation of its own.
           const next = fileContent[at + old_string.length]
+          const endsLine = next === undefined || next === '\n' || old_string.endsWith('\n')
           return {
             old_string,
-            new_string: isMarkdown || next === undefined || next === '\n'
+            new_string: isMarkdown || endsLine
               ? normalizedNewString
               : normalizedNewString + TRAILING_SPACE_RE.exec(new_string)![0],
             replace_all,

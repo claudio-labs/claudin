@@ -5,7 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { z } from 'zod/v4'
 
+import { zodToJsonSchema } from 'src/shared/data/zodToJsonSchema.js'
 import { createFileStateCacheWithSizeLimit, READ_FILE_STATE_CACHE_SIZE } from 'src/shared/fs/fileStateCache.js'
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
@@ -57,6 +59,44 @@ describe('expandUntil', () => {
   test('a rewrite keeps the blank lines, whatever new_string ends with', () => {
     for (const end of ['', '\n', '\n\n\n']) {
       expect(apply('function padEnd(', `const padEnd = s => s.padEnd(9)${end}`, 'function padStart(').file).toBe(without(4, 9, 'const padEnd = s => s.padEnd(9)'))
+    }
+  })
+
+  // Cut back to `row()⏎row()`, the old side also matched one line up: lines
+  // 1-2 went while the note said 2-3.
+  test('all of old_string stays in the old side: it is what occurs once', () => {
+    const file = 'row()\nrow()\nrow()\n\n  end()\n'
+    expect(apply('row()\nrow()\n\n', 'X()', 'end()', file)).toEqual({
+      file: 'row()\nX()\n\n  end()\n',
+      note: 'until: the edit covers lines 2-3 of the file as it was (2 lines). Line 5, where until starts, stays.',
+    })
+    expect(apply('row()\n\n  ', '', 'end()', file).file).toBe('row()\nrow()\n  end()\n')
+    expect(apply('row()\n  ', 'X()', 'end()', 'row()\nrow()\n  end()\n').file).toBe('row()\nX()\n  end()\n')
+    expect(apply('\n\n  end()', '  stop()', 'row()', `${file}row()\n`).file).toBe('row()\nrow()\nrow()\n\n  stop()\nrow()\n')
+    expect(apply('a\n\nrow()', 'X()', 'end()', 'row()\na\n\nrow()\nend()\n').file).toBe('row()\nX()\nend()\n')
+    expect(apply('\n\nrow()', 'X()', 'end()', 'row()\na\n\nrow()\nend()\n').file).toBe('row()\na\n\nX()\nend()\n')
+  })
+
+  // The next occurrence decides, and it may be inside the block the model meant.
+  test('the note says when until occurs again further down', () => {
+    const file = 'start()\n}\nmore()\n}\nend()\n'
+    expect(apply('start()', '', '}', file).note).toBe(
+      'until: the edit covers lines 1-1 of the file as it was (1 lines). Line 2, where until starts, stays; until occurs again on line 4.',
+    )
+    expect(apply('start()', '', 'end()', file).note).toEndWith('Line 5, where until starts, stays.')
+  })
+
+  test('a rewrite keeps the indentation or the newline old_string and new_string agree on', () => {
+    const file = 'class A:\n    def foo(self):\n        pass\n\n    def bar(self):\n        pass\n'
+    const foo = '    def foo(self):\n        return 1'
+    const pairs = [
+      ['def foo(self):', foo.trimStart()],
+      ['def foo(self):', foo],
+      ['    def foo(self):', foo],
+      ['\n    def foo(self):', `\n${foo}`],
+    ] as const
+    for (const [from, to] of pairs) {
+      expect(apply(from, to, 'def bar(self):', file).file).toBe(`class A:\n${foo}\n\n    def bar(self):\n        pass\n`)
     }
   })
 
@@ -158,7 +198,7 @@ describe('Edit with until', () => {
     ['replace_all', { replace_all: true }, 'without replace_all'],
     ['an empty old_string', { old_string: '' }, 'needs an old_string'],
     ['a blank until', { until: '\n' }, 'text that comes after it'],
-    ['an old_string that occurs twice', { old_string: 'return' }, 'old_string occurs at lines 8, 13; with until it has to occur once'],
+    ['an old_string that occurs twice', { old_string: 'return' }, 'With until, old_string has to occur once, and it is on lines 8, 13.'],
     ['an old_string that is not there', { old_string: 'function trim(' }, 'String to replace not found in file'],
     ['an until that is not there', { until: 'function trim(' }, 'until does not occur after old_string (line 4)'],
   ])('refuses %s, and leaves the file alone', async (_name, edit, message) => {
@@ -178,6 +218,8 @@ describe('Edit with until', () => {
     expect(await shown('function padStart(')).toEqual([...FILE.split('\n').slice(3, 9).map(line => `-${line}`), '+const padEnd = 1'])
     // One that was refused, or no longer fits the file, is drawn as it was sent.
     expect(await shown('function trim(')).toEqual(await shown())
+    rmSync(path)
+    expect(await shown('function padStart(')).toEqual(['-function padEnd(', '+const padEnd = 1'])
   })
 
   test('a file never read is refused even when old_string occurs once: the block was not quoted', async () => {
@@ -199,22 +241,25 @@ describe('the flag', () => {
     expect(untilSchemaFields()).toEqual({} as never)
   })
 
-  // The schema is built once per process, so the flag is set on a fresh one.
-  test('the parse takes it, and message normalization hands it on', () => {
+  test('it goes out as a plain string, and a null for it means none', () => {
+    delete process.env.CLAUDIN_EDIT_UNTIL
+    const schema = z.strictObject(untilSchemaFields())
+    const sent = zodToJsonSchema(schema)
+    expect(sent.properties).toMatchObject({ until: { type: 'string' } })
+    expect(sent.required ?? []).toEqual([])
+    expect(schema.parse({ until: null })).toEqual({ until: undefined })
+    expect(schema.parse({})).toEqual({})
+  })
+
+  // The tool's schema is built once per process, so the flag is set on a fresh one.
+  test('off, an until sent anyway is refused, not dropped: old_string alone would be replaced', () => {
     const script = `
       const { FileEditTool } = await import('src/tools/FileEditTool/FileEditTool.js')
-      const { normalizeToolInput } = await import('src/agent/messages/normalizeToolInput.js')
-      const input = { file_path: '/nowhere/a.ts', old_string: 'a', new_string: 'b', until: 'c' }
-      console.log(JSON.stringify([FileEditTool.inputSchema.safeParse(input).success, normalizeToolInput(FileEditTool, input).until ?? null]))`
-    const run = (flag: string) => {
-      const child = Bun.spawnSync([process.execPath, '--preload', './src/stubs/test-preload.ts', '-e', script], {
-        cwd: join(import.meta.dir, '../../..'),
-        env: { ...process.env, CLAUDIN_EDIT_UNTIL: flag },
-      })
-      return child.exitCode === 0 ? JSON.parse(child.stdout.toString().trim().split('\n').at(-1)!) : child.stderr.toString().slice(-300)
-    }
-    expect(run('')).toEqual([true, 'c'])
-    // Refused rather than dropped: old_string alone would be replaced.
-    expect(run('0')).toContain('unrecognized_keys')
+      console.log(FileEditTool.inputSchema.safeParse({ file_path: '/nowhere/a.ts', old_string: 'a', new_string: 'b', until: 'c' }).error?.issues[0].code)`
+    const child = Bun.spawnSync([process.execPath, '--preload', './src/stubs/test-preload.ts', '-e', script], {
+      cwd: join(import.meta.dir, '../../..'),
+      env: { ...process.env, CLAUDIN_EDIT_UNTIL: '0' },
+    })
+    expect(child.stdout.toString()).toContain('unrecognized_keys')
   }, 30_000)
 })
