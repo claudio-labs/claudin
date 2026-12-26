@@ -16,10 +16,11 @@ import type { ToolRowIcons } from 'src/agent/ui/messages/toolRowIcons.js';
 import type { Tools } from 'src/tools/Tool.js';
 import type { Message, ProgressMessage } from 'src/shared/types/message.js';
 import { adjustHunkLineNumbers, CONTEXT_LINES } from 'src/vcs/git/diff.js';
-import { FILE_NOT_FOUND_CWD_NOTE, getDisplayPath } from 'src/shared/fs/file.js';
+import { FILE_NOT_FOUND_CWD_NOTE, getDisplayPath, readFileSyncCached } from 'src/shared/fs/file.js';
 import { logError } from 'src/shared/log.js';
 import { getPlansDirectory } from 'src/agent/plans/plans.js';
 import { readEditContext } from 'src/tools/shared/readEditContext.js';
+import { expandUntil } from 'src/tools/FileEditTool/until.js';
 import { firstLineOf } from 'src/shared/text/stringUtils.js';
 import type { ThemeName } from 'src/terminal/theme/theme.js';
 import { FILE_NOT_READ_ERROR } from 'src/tools/shared/readBeforeEditMessages.js';
@@ -104,6 +105,7 @@ export function renderToolUseRejectedMessage(input: {
   old_string?: string;
   new_string?: string;
   replace_all?: boolean;
+  until?: string | null;
   edits?: unknown[];
 }, options: {
   columns: number;
@@ -133,7 +135,7 @@ export function renderToolUseRejectedMessage(input: {
   if (isNewFile) {
     return <FileEditToolUseRejectedMessage file_path={filePath} operation="write" content={newString} firstLine={firstLineOf(newString)} verbose={verbose} />;
   }
-  return <EditRejectionDiff filePath={filePath} oldString={oldString} newString={newString} replaceAll={replaceAll} style={style} verbose={verbose} />;
+  return <EditRejectionDiff filePath={filePath} oldString={oldString} newString={newString} replaceAll={replaceAll} until={input.until} style={style} verbose={verbose} />;
 }
 export function renderToolUseErrorMessage(result: ToolResultBlockParam['content'], options: {
   progressMessagesForMessage: ProgressMessage[];
@@ -172,25 +174,28 @@ function EditRejectionDiff(t0: {
   oldString: string;
   newString: string;
   replaceAll: boolean;
+  until?: string | null;
   style?: 'condensed';
   verbose: boolean;
 }) {
-  const $ = _c(16);
+  const $ = _c(17);
   const {
     filePath,
     oldString,
     newString,
     replaceAll,
+    until,
     style,
     verbose
   } = t0;
   let t1;
-  if ($[0] !== filePath || $[1] !== newString || $[2] !== oldString || $[3] !== replaceAll) {
-    t1 = () => loadRejectionDiff(filePath, oldString, newString, replaceAll);
+  if ($[0] !== filePath || $[1] !== newString || $[2] !== oldString || $[3] !== replaceAll || $[16] !== until) {
+    t1 = () => loadRejectionDiff(filePath, oldString, newString, replaceAll, until);
     $[0] = filePath;
     $[1] = newString;
     $[2] = oldString;
     $[3] = replaceAll;
+    $[16] = until;
     $[4] = t1;
   } else {
     t1 = $[4];
@@ -260,8 +265,17 @@ function EditRejectionBody(t0: {
   }
   return t1;
 }
-async function loadRejectionDiff(filePath: string, oldString: string, newString: string, replaceAll: boolean): Promise<RejectionDiffData> {
+export async function loadRejectionDiff(filePath: string, oldString: string, newString: string, replaceAll: boolean, until?: string | null): Promise<RejectionDiffData> {
   try {
+    // The transcript keeps an Edit with `until` in its short form.
+    if (until) {
+      const file = readFileSyncCached(filePath);
+      const covered = file.includes(oldString) ? expandUntil(file, oldString, newString, until) : null;
+      if (covered && !('error' in covered)) ({
+        old_string: oldString,
+        new_string: newString
+      } = covered);
+    }
     // Chunked read — context window around the first occurrence. replaceAll
     // still shows matches *within* the window via getPatchForEdit; we accept
     // losing the all-occurrences view to keep the read bounded.

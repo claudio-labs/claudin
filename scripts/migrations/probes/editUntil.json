@@ -1,0 +1,114 @@
+{
+  "test": [
+    "src/tools/FileEditTool/until.test.ts",
+    "src/tools/FileEditTool/utils.cover.test.ts"
+  ],
+  "source": "src/tools/FileEditTool/until.ts",
+  "probes": [
+    {
+      "name": "the search for until starts at the file's top",
+      "find": "file.indexOf(until, quotedTo)",
+      "replace": "file.indexOf(until)"
+    },
+    {
+      "name": "old_string's own trailing newline hides an until right after it",
+      "find": "quotedFrom + oldString.trimEnd().length",
+      "replace": "quotedFrom + oldString.length"
+    },
+    {
+      "name": "mid-line start",
+      "find": "const from = lineStart(file, quotedFrom + oldString.search(FIRST_TEXT_RE))",
+      "replace": "const from = quotedFrom"
+    },
+    {
+      "name": "old_string's leading newline counts as its line",
+      "find": "quotedFrom + oldString.search(FIRST_TEXT_RE))",
+      "replace": "quotedFrom)"
+    },
+    {
+      "name": "until's leading newline counts as its line",
+      "find": "found + Math.max(0, until.search(FIRST_TEXT_RE)))",
+      "replace": "found)"
+    },
+    {
+      "name": "same-line until",
+      "find": "  if (to < quotedTo) {",
+      "replace": "  if (false) {"
+    },
+    {
+      "name": "blank lines go with a rewrite",
+      "find": "const oldLines = deletes ? covered : covered.replace(TRAILING_BLANK_LINES_RE, '')",
+      "replace": "const oldLines = covered"
+    },
+    {
+      "name": "new_string's trailing newlines are kept",
+      "find": "deletes ? '' : newString.replace(TRAILING_BLANK_LINES_RE, '')",
+      "replace": "deletes ? '' : newString"
+    },
+    {
+      "name": "the kill switch does nothing",
+      "find": "isEnvDefinedFalsy(process.env.CLAUDIN_EDIT_UNTIL) ? {} :",
+      "replace": "false ? {} :"
+    },
+    {
+      "name": "never-read allowed",
+      "source": "src/tools/FileEditTool/FileEditTool.ts",
+      "find": "  if (read === undefined && !isSessionMemoryIndex(path)) {\n    return refuse(",
+      "replace": "  if (false) {\n    return refuse("
+    },
+    {
+      "name": "replace_all allowed",
+      "source": "src/tools/FileEditTool/FileEditTool.ts",
+      "find": "  if (edit.replace_all) return refuse(",
+      "replace": "  if (false) return refuse("
+    },
+    {
+      "name": "several matches allowed",
+      "source": "src/tools/FileEditTool/FileEditTool.ts",
+      "find": "  if (lines.length > 1) return refuse(",
+      "replace": "  if (false) return refuse("
+    },
+    {
+      "name": "a refusal falls back to a plain edit",
+      "source": "src/tools/FileEditTool/FileEditTool.ts",
+      "find": "  if ('error' in expanded) return refuse(expanded.error)\n",
+      "replace": "  if ('error' in expanded) return { ok: true, input: edit as FileEditInput }\n"
+    },
+    {
+      "name": "normalization drops until",
+      "source": "src/agent/messages/normalizeToolInput.ts",
+      "find": "        ...(parsedInput.until != null && { until: parsedInput.until }),\n",
+      "replace": ""
+    },
+    {
+      "name": "the rejected preview draws the anchor alone",
+      "source": "src/tools/FileEditTool/UI.tsx",
+      "find": "    if (until) {\n      const file = readFileSyncCached(filePath);",
+      "replace": "    if (false) {\n      const file = readFileSyncCached(filePath);"
+    },
+    {
+      "name": "and trusts an until that does not fit the file",
+      "source": "src/tools/FileEditTool/UI.tsx",
+      "find": "if (covered && !('error' in covered)) ({",
+      "replace": "if (covered) ({"
+    },
+    {
+      "name": "mid-line: the space an edit ends on is stripped",
+      "source": "src/tools/FileEditTool/utils.ts",
+      "find": "new_string: isMarkdown || next === undefined || next === '\\n'",
+      "replace": "new_string: true"
+    },
+    {
+      "name": "mid-line: a space at a line end is kept",
+      "source": "src/tools/FileEditTool/utils.ts",
+      "find": "next === undefined || next === '\\n'",
+      "replace": "next === undefined"
+    },
+    {
+      "name": "mid-line: a space at the file's end is kept",
+      "source": "src/tools/FileEditTool/utils.ts",
+      "find": "next === undefined || next === '\\n'",
+      "replace": "next === '\\n'"
+    }
+  ]
+}

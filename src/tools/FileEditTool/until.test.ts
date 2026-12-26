@@ -10,6 +10,7 @@ import { createFileStateCacheWithSizeLimit, READ_FILE_STATE_CACHE_SIZE } from 's
 import { setOriginalFsImplementation } from 'src/shared/fs/fsOperations.js'
 import { FileEditTool } from 'src/tools/FileEditTool/FileEditTool.js'
 import type { FileEditInput } from 'src/tools/FileEditTool/types.js'
+import { loadRejectionDiff } from 'src/tools/FileEditTool/UI.js'
 import { expandUntil, untilSchemaFields } from 'src/tools/FileEditTool/until.js'
 import { FILE_NOT_READ_ERROR } from 'src/tools/shared/readBeforeEditMessages.js'
 import { getEmptyToolPermissionContext, type ToolUseContext } from 'src/tools/Tool.js'
@@ -168,6 +169,17 @@ describe('Edit with until', () => {
     expect(readFileSync(path, 'utf8')).toBe(FILE)
   })
 
+  // The transcript keeps the short form, and the rejected row is drawn from it.
+  test('a rejected edit shows the lines it would have taken, not the anchor alone', async () => {
+    const shown = async (until?: string) => {
+      const { patch } = await loadRejectionDiff(path, 'function padEnd(', 'const padEnd = 1\n', false, until)
+      return patch.flatMap(hunk => hunk.lines).filter(line => /^[-+]/.test(line))
+    }
+    expect(await shown('function padStart(')).toEqual([...FILE.split('\n').slice(3, 9).map(line => `-${line}`), '+const padEnd = 1'])
+    // One that was refused, or no longer fits the file, is drawn as it was sent.
+    expect(await shown('function trim(')).toEqual(await shown())
+  })
+
   test('a file never read is refused even when old_string occurs once: the block was not quoted', async () => {
     expect(await resolve({})).toEqual({ ok: false, message: `${FILE_NOT_READ_ERROR} until covers lines the call does not quote, so it was not edited unread.` })
   })
@@ -180,15 +192,15 @@ describe('the flag', () => {
     else process.env.CLAUDIN_EDIT_UNTIL = saved
   })
 
-  test('off by default: the schema has no such field', () => {
+  test('on by default; `=0` takes the field out of the schema', () => {
     delete process.env.CLAUDIN_EDIT_UNTIL
-    expect(untilSchemaFields()).toEqual({} as never)
-    process.env.CLAUDIN_EDIT_UNTIL = '1'
     expect(Object.keys(untilSchemaFields())).toEqual(['until'])
+    process.env.CLAUDIN_EDIT_UNTIL = '0'
+    expect(untilSchemaFields()).toEqual({} as never)
   })
 
   // The schema is built once per process, so the flag is set on a fresh one.
-  test('on: the parse takes it, and message normalization hands it on', () => {
+  test('the parse takes it, and message normalization hands it on', () => {
     const script = `
       const { FileEditTool } = await import('src/tools/FileEditTool/FileEditTool.js')
       const { normalizeToolInput } = await import('src/agent/messages/normalizeToolInput.js')
@@ -201,7 +213,7 @@ describe('the flag', () => {
       })
       return child.exitCode === 0 ? JSON.parse(child.stdout.toString().trim().split('\n').at(-1)!) : child.stderr.toString().slice(-300)
     }
-    expect(run('1')).toEqual([true, 'c'])
+    expect(run('')).toEqual([true, 'c'])
     // Refused rather than dropped: old_string alone would be replaced.
     expect(run('0')).toContain('unrecognized_keys')
   }, 30_000)

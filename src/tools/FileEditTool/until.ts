@@ -1,11 +1,16 @@
 /**
- * `until` on Edit (CLAUDIN_EDIT_UNTIL=1, off by default): replace or delete a
- * long block by quoting its first line and the text that comes after it.
+ * `until` on Edit: replace or delete a long block by quoting its first line
+ * and the text that comes after it.
  *
  * Why: an Edit quotes every line it takes out, so the model cuts long blocks
  * with a Python script instead (`s[:s.index(A)] + new + s[s.index(B):]`, 114
  * of them in 18 days of sessions), where the user sees no diff before the
  * write and `/rewind` may not know the file. This is that cut as an Edit.
+ *
+ * On by default since 2026-12-26; `CLAUDIN_EDIT_UNTIL=0` turns it off. In the
+ * A/B (edit-until-ab.ts, Sonnet 5.6, N=8) 32 of 32 long blocks went through
+ * it, every session was right, and the median cost was $0.090 against the
+ * placebo's $0.103 (scripts/bench/results/edit-until-2026-12.md).
  *
  * FileEditTool.resolveInput turns it into the plain Edit it stands for before
  * anything looks at the call, so permission, diff, hooks, the classifier and
@@ -13,11 +18,11 @@
  * It covers whole lines: an anchor quoted without its indentation, or with
  * the newline before it, means the same line.
  *
- * Read when the schema is built. Off, the schema and every Edit are what they
- * were, and an `until` sent anyway fails the strict parse.
+ * The flag is read when the schema is built. Off, the schema and every Edit
+ * are what they were, and an `until` sent anyway fails the strict parse.
  */
 import { z } from 'zod/v4'
-import { isEnvTruthy } from 'src/shared/envUtils.js'
+import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 
 const untilSchema = () =>
   z
@@ -29,7 +34,7 @@ const untilSchema = () =>
 
 /** The `until` field for Edit's input schema, absent at runtime with the flag off. */
 export function untilSchemaFields(): { until: ReturnType<typeof untilSchema> } {
-  return (isEnvTruthy(process.env.CLAUDIN_EDIT_UNTIL) ? { until: untilSchema() } : {}) as {
+  return (isEnvDefinedFalsy(process.env.CLAUDIN_EDIT_UNTIL) ? {} : { until: untilSchema() }) as {
     until: ReturnType<typeof untilSchema>
   }
 }

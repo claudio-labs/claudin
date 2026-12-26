@@ -6,13 +6,14 @@
  * One headless session per run on a small TypeScript project, with four blocks
  * to take out: a 47-line function and its 33 lines of tests to delete, a
  * 42-line function and a 38-line method to rewrite. The arms are `base`,
- * `placebo` (a variable nothing reads) and `until` (CLAUDIN_EDIT_UNTIL=1),
+ * `placebo` (a variable nothing reads) and `until` (CLAUDIN_EDIT_UNTIL),
  * `--runs` sessions each, in rotating order.
  *
  * After each session: the hidden tests of both rewrites pass, no trace of the
  * deleted function is left, and every line outside the four blocks is as it was.
  *
- * Gate (pre-registered 2026-12-26, before the first run). In the `until` arm:
+ * Gate (pre-registered 2026-12-26, before the first run; passed that day, on
+ * the second run: scripts/bench/results/edit-until-2026-12.md). In the `until` arm:
  *   1. at least half of the blocks go through `until`;
  *   2. every session passes every check;
  *   3. the median cost is no higher than the placebo's.
@@ -37,7 +38,12 @@ import { median, runHeadless } from './headlessProbe'
 import { messagesCost, messageUsages, toolUsesOf } from './refactor-cases-ab'
 import { proxyEnv, startWireProxy } from './wire-proxy.ts'
 
-const ARMS = { base: {}, placebo: { CLAUDIN_BENCH_PLACEBO: '1' }, until: { CLAUDIN_EDIT_UNTIL: '1' } } as const
+// On by default since the run it passed, so the other arms turn it off.
+const ARMS = {
+  base: { CLAUDIN_EDIT_UNTIL: '0' },
+  placebo: { CLAUDIN_EDIT_UNTIL: '0', CLAUDIN_BENCH_PLACEBO: '1' },
+  until: { CLAUDIN_EDIT_UNTIL: '1' },
+} as const
 type ArmName = keyof typeof ARMS
 const ARM_NAMES = Object.keys(ARMS) as ArmName[]
 const HOST_ENV_RE = /^(?:CLAUDECODE$|CLAUDE_CODE_|CLAUDIN_|ANTHROPIC_)/
