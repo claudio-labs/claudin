@@ -53,7 +53,8 @@ paths:
     old side applies is decided at apply time, against the file as it is then
     (`applyPatch.ts` header, scenarios S19 and S20). A file never read at all is
     written when the old side sits in it exactly once, and the result says it
-    was unread. Their partial-view, coverage and stale refusals were answered
+    was unread; an Edit with `until` is refused there, since it does not quote
+    the lines it takes out (`FileEditTool/until.ts`). Their partial-view, coverage and stale refusals were answered
     with a Read and, most of the time, the identical write
     (tool-error-census-2026-09-20, edit-write-error-census-2026-10-12). Do not
     bring them back without a measurement that says a refusal buys something.

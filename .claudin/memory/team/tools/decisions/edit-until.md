@@ -1,6 +1,6 @@
 ---
 name: edit-until
-description: Edit takes until, a long block by its two ends, on by default since 2026-12-26 (32/32 blocks, cost level)
+description: Edit takes `until`, a long block by its two ends; on by default since 2026-12-26, cost level
 type: project
 scope: src/tools/FileEditTool/until.ts
 impact: functional
