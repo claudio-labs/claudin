@@ -33,7 +33,7 @@ gate. That the second run would decide, either way, was settled before it starte
 
 The two runs cost $4.75 at list prices.
 
-## Run 3, on the build that ships
+## Run 3, with the field a plain string
 
 Same gate, same prompt, $2.44. Between run 2 and this one the field changed its type in the request,
 from `["string", "null"]` to `"string"`; the rest of a session's first request is the same.
@@ -54,10 +54,24 @@ alternating, on one build that differs in nothing else. If at least 4 more sessi
 under `nullable`, the field goes out that way, and as a plain string where a list of types is
 refused. Otherwise the plain string stays.
 
+| | Sessions that took `until` | Long blocks edited with it | Sessions right | Median cost |
+|---|---|---|---|---|
+| plain | 2 of 12 | 8 of 48 | 12 of 12 | $0.085 |
+| nullable | 8 of 12 | 32 of 48 | 12 of 12 | $0.081 |
+
+It is the type: 6 more sessions (Fisher, p = 0.036). On Anthropic's own API the field goes out as
+`["string", "null"]`. Every other endpoint gets the plain string: Gemini behind an OpenAI-style one
+answers a list of types with a 400, which would fail every request there.
+
+The login lent to the bench was renewed after the first pair, and the API refused the 22 sessions
+that came next. They are no result: the pair counts, the other 11 ran afterwards, and the bench now
+stops at the first refusal. The comparison cost $2.16, and everything here $9.35.
+
 ## What this does not say
 
 - The ranges overlap, so the 13% is no measured saving. It says `until` costs no more.
-- One model and one small project. No other model was tried.
+- One model and one small project. No other model was tried, nor Claude on Bedrock or Vertex, which
+  get the plain string.
 - Here the alternative was mostly a Patch. In real sessions it is often a Python script, and
   whether `until` takes the place of those is for the next census to say: count the
   `s[:s.index(…)]` cuts against the Edits that carry `until`.

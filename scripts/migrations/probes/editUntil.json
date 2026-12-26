@@ -2,7 +2,8 @@
   "test": [
     "src/tools/FileEditTool/until.test.ts",
     "src/tools/FileEditTool/utils.cover.test.ts",
-    "src/agent/messages/normalizeToolInput.test.ts"
+    "src/agent/messages/normalizeToolInput.test.ts",
+    "src/providers/transport/api.eagerStreaming.test.ts"
   ],
   "source": "src/tools/FileEditTool/until.ts",
   "probes": [
@@ -186,6 +187,18 @@
       "source": "src/tools/FileEditTool/until.ts",
       "find": "${again < 0 ? '' : `; until occurs again on line ${lineNumber(file, again)}`}",
       "replace": ""
+    },
+    {
+      "name": "the nullable field goes to every endpoint",
+      "source": "src/providers/transport/api.ts",
+      "find": "tool.name === FILE_EDIT_TOOL_NAME && isRealFirstPartyEndpoint()",
+      "replace": "tool.name === FILE_EDIT_TOOL_NAME"
+    },
+    {
+      "name": "and to none",
+      "source": "src/providers/transport/api.ts",
+      "find": "? withNullableUntil(base.input_schema)",
+      "replace": "? base.input_schema"
     }
   ]
 }

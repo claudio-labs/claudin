@@ -15,6 +15,8 @@ import { AGENT_TOOL_NAME } from 'src/tools/AgentTool/constants.js'
 import { isRunInBackgroundHidden } from 'src/tools/AgentTool/prompt.js'
 import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js'
 import { EXIT_PLAN_MODE_V2_TOOL_NAME } from 'src/tools/ExitPlanModeTool/constants.js'
+import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
+import { withNullableUntil } from 'src/tools/FileEditTool/until.js'
 import type { Message } from 'src/shared/types/message.js'
 import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.js'
 import { shouldUseGlobalCacheScope } from 'src/providers/transport/betas.js'
@@ -228,7 +230,10 @@ export async function toolToAPISchema(
   const schema: BetaToolWithExtras = {
     name: base.name,
     description: base.description,
-    input_schema: base.input_schema,
+    input_schema:
+      tool.name === FILE_EDIT_TOOL_NAME && isRealFirstPartyEndpoint()
+        ? withNullableUntil(base.input_schema)
+        : base.input_schema,
     ...(base.eager_input_streaming && { eager_input_streaming: true }),
   }
 

@@ -8,9 +8,9 @@
  * write and `/rewind` may not know the file. This is that cut as an Edit.
  *
  * On by default since 2026-12-26; `CLAUDIN_EDIT_UNTIL=0` turns it off. In the
- * A/B (edit-until-ab.ts, Sonnet 5.6, N=8) 32 of 32 long blocks went through
- * it, every session was right, and the median cost was $0.090 against the
- * placebo's $0.103 (scripts/bench/results/edit-until-2026-12.md).
+ * A/B (edit-until-ab.ts, Sonnet 5.6) 16 of 20 sessions took it, all of them
+ * came out right, and the median cost was $0.090 against the placebo's $0.103
+ * (scripts/bench/results/edit-until-2026-12.md).
  *
  * FileEditTool.resolveInput turns it into the plain Edit it stands for before
  * anything looks at the call, so permission, diff, hooks, the classifier and
@@ -25,9 +25,9 @@ import { z } from 'zod/v4'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { countLines } from 'src/tools/shared/servedRegion.js'
 
-// A nullable string goes out as `"type": ["string", "null"]`, which no other
-// built-in tool sends and a Gemini endpoint is reported to answer with a 400.
-// So it goes out as a plain optional string, and a null is read as unset.
+// A plain optional string, and a null is read as unset: no other built-in tool
+// sends a list of types, and Gemini behind an OpenAI-style endpoint answers one
+// with a 400. Anthropic's own API gets one all the same (withNullableUntil).
 const untilSchema = () =>
   z
     .preprocess(value => value ?? undefined, z.string().optional())
@@ -40,6 +40,17 @@ export function untilSchemaFields(): { until: ReturnType<typeof untilSchema> } {
   return (isEnvDefinedFalsy(process.env.CLAUDIN_EDIT_UNTIL) ? {} : { until: untilSchema() }) as {
     until: ReturnType<typeof untilSchema>
   }
+}
+
+/**
+ * Edit's input schema with `until` as `["string", "null"]`. Claude reaches for
+ * the field more often that way: in 8 of 12 sessions, against 2 of 12 as a
+ * plain optional string (scripts/bench/results/edit-until-2026-12.md).
+ */
+export function withNullableUntil<S extends { properties?: unknown }>(schema: S): S {
+  const properties = schema.properties as Record<string, object> | undefined
+  if (!properties?.until) return schema
+  return { ...schema, properties: { ...properties, until: { ...properties.until, type: ['string', 'null'] } } }
 }
 
 const FIRST_TEXT_RE = /\S/
