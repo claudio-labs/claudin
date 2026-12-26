@@ -84,7 +84,8 @@ export function layoutRequest(
   return { topEffort: efforts[layout === 'A' ? 0 : turn]!, messages }
 }
 
-function runSeed(bin: string, url: string, model: string): Promise<number | null> {
+/** One `claude -p` through the proxy, so that its headers are captured. */
+export function runSeed(bin: string, url: string, model: string): Promise<number | null> {
   const cwd = mkdtempSync(join(tmpdir(), 'per-turn-seed-'))
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !HOST_ENV_RE.test(k)) env[k] = v

@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { bashCommandOf, type ProxyRecord, readKindedRequests, requestKind, ResponseReader } from './wire-proxy.ts'
+import { bashCommandOf, type ProxyRecord, readKindedRequests, requestKind, ResponseReader, withCredentialOf } from './wire-proxy.ts'
 
 // Synthetic bodies shaped like what each request builder puts on the wire; the
 // markers requestKind reads are cited beside it in wire-proxy.ts.
@@ -225,6 +225,25 @@ describe('bashCommandOf — the command of a judged Bash action', () => {
     expect(bashCommandOf('{"Read":{"file_path":"/w/src/a.ts"}}\n')).toBeNull()
     expect(bashCommandOf('Bashful {"x":1}\n')).toBeNull()
     expect(bashCommandOf('{"Bash":\n')).toBeNull()
+  })
+})
+
+describe('withCredentialOf — a client measured on another login', () => {
+  const own = { authorization: 'Bearer placeholder', 'anthropic-beta': 'oauth-2025-04-20', 'user-agent': 'claudin' }
+
+  test('takes the credential and nothing else', () => {
+    expect(withCredentialOf({ authorization: 'Bearer real', 'anthropic-beta': 'other', 'user-agent': 'claude' }, own)).toEqual({
+      ...own,
+      authorization: 'Bearer real',
+    })
+  })
+
+  test('a placeholder never goes out beside the real one', () => {
+    expect(withCredentialOf({ 'x-api-key': 'real' }, own)).toEqual({
+      'anthropic-beta': 'oauth-2025-04-20',
+      'user-agent': 'claudin',
+      'x-api-key': 'real',
+    })
   })
 })
 

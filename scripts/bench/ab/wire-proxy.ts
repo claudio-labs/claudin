@@ -20,7 +20,7 @@
  * Credentials never reach the log: only the headers in LOGGED_HEADERS are
  * written, and request bodies carry no token.
  *
- * Two debugging aids ride on the same path:
+ * Three aids ride on the same path:
  *   - `transform` rewrites a /v1/messages body before it goes upstream (the
  *     session bench's `--proxy-display=summarized` asks for the thinking
  *     summary on both CLIs). The log keeps the body that was SENT, and the
@@ -28,6 +28,8 @@
  *   - `replay()` sends a body upstream with the headers a CLI used on its
  *     first /v1/messages request through this proxy. Those headers carry the
  *     CLI's credential, so they live in memory only, like the forwarding does.
+ *   - `credentialFrom` lends one label's credential to the others, for a client
+ *     that runs on an empty config dir (classifier-model-replay.ts).
  * Every response's thinking text — non-empty only when the request asked for
  * `display: "summarized"` — lands beside its request.
  *
@@ -94,7 +96,12 @@ export type ProxyRecord = {
 /** Rewrites a /v1/messages body; null leaves it as the CLI sent it. */
 export type BodyTransform = { name: string; apply(body: Json, label: string): Json | null }
 
-export type WireProxyOptions = { port?: number; transform?: BodyTransform }
+export type WireProxyOptions = {
+  port?: number
+  transform?: BodyTransform
+  /** The other labels' requests go out with the credential this label's first one carried, so a client with no login of its own can be measured. */
+  credentialFrom?: string
+}
 
 /** A tool call the response made, its input whole. */
 export type ToolUse = { name: string; input: Json }
@@ -289,6 +296,18 @@ function upstreamHeaders(from: IncomingHttpHeaders, length: number): IncomingHtt
   return { ...from, host: UPSTREAM_HOST, 'accept-encoding': 'identity', 'content-length': String(length) }
 }
 
+const CREDENTIAL_HEADERS = ['authorization', 'x-api-key'] as const
+
+/** `headers` with the credential of `lender` instead of their own. */
+export function withCredentialOf(lender: IncomingHttpHeaders, headers: IncomingHttpHeaders): IncomingHttpHeaders {
+  const out = { ...headers }
+  for (const name of CREDENTIAL_HEADERS) {
+    if (lender[name] === undefined) delete out[name]
+    else out[name] = lender[name]
+  }
+  return out
+}
+
 /** A request the model answers: /v1/messages, not its count_tokens sibling. */
 export function isMessagesPath(path: string): boolean {
   return path.startsWith('/v1/messages') && !path.includes('count_tokens')
@@ -361,8 +380,10 @@ export function startWireProxy(logDir: string, options: WireProxyOptions = {}): 
         }
         appendFileSync(join(dir, 'log.jsonl'), `${JSON.stringify(line)}\n`)
       }
+      const lender = options.credentialFrom && options.credentialFrom !== label ? captured.get(options.credentialFrom) : undefined
+      const headers = upstreamHeaders(lender ? withCredentialOf(lender, req.headers) : req.headers, body.length)
       const upstream = httpsRequest(
-        { host: UPSTREAM_HOST, port: 443, method: req.method, path, headers: upstreamHeaders(req.headers, body.length) },
+        { host: UPSTREAM_HOST, port: 443, method: req.method, path, headers },
         up => {
         const status = up.statusCode ?? 502
         res.writeHead(status, up.headers)
