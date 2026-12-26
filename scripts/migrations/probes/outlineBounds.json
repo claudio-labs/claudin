@@ -31,29 +31,34 @@
       "replace": ""
     },
     {
-      "name": "body: the end of the container does not stop the search",
+      "name": "search: the end of the container does not stop it",
       "find": "if (depthAfter[i]! < c.depth || masked[i]!.includes(';')) return -1",
       "replace": "if (masked[i]!.includes(';')) return -1"
     },
     {
-      "name": "body: nor does a `;`",
+      "name": "search: nor does a `;`",
       "find": "if (depthAfter[i]! < c.depth || masked[i]!.includes(';')) return -1",
       "replace": "if (depthAfter[i]! < c.depth) return -1"
     },
     {
-      "name": "body: a member without one is listed",
+      "name": "search: a member without a body is listed",
       "find": "if (bodyLine < 0) continue // a property or a false match",
       "replace": ""
     },
     {
       "name": "layout: a line inside an open bracket is judged by its indentation",
-      "find": "if (openAt[i]! <= open && !inLiteral.has(i)) {",
-      "replace": "if (!inLiteral.has(i)) {"
+      "find": "if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {",
+      "replace": "if ((inLiteral.get(i) ?? i) > end) {"
     },
     {
       "name": "layout: so is a line inside a string",
-      "find": "if (openAt[i]! <= open && !inLiteral.has(i)) {",
+      "find": "if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {",
       "replace": "if (openAt[i]! <= open) {"
+    },
+    {
+      "name": "layout: a string that a directive opens goes along",
+      "find": "if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {",
+      "replace": "if (openAt[i]! <= open && !inLiteral.has(i)) {"
     },
     {
       "name": "layout: a trailing `;` does not end it",
@@ -77,13 +82,18 @@
     },
     {
       "name": "layout: a comment ends it",
-      "find": "if (code === '' || RE_ANNOTATIONS.test(code)) continue",
-      "replace": "if (RE_ANNOTATIONS.test(code)) continue"
+      "find": "if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue",
+      "replace": "if (!indented && RE_ANNOTATIONS.test(code)) continue"
     },
     {
       "name": "layout: an annotation alone on its line ends it",
-      "find": "if (code === '' || RE_ANNOTATIONS.test(code)) continue",
+      "find": "if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue",
       "replace": "if (code === '') continue"
+    },
+    {
+      "name": "layout: an indented one is left behind",
+      "find": "if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue",
+      "replace": "if (code === '' || RE_ANNOTATIONS.test(code)) continue"
     },
     {
       "name": "layout: the arguments of an annotation end it",
@@ -107,8 +117,8 @@
     },
     {
       "name": "layout: the margin is always column 0",
-      "find": "const indented = leadingIndent(lines[i]!) > margin",
-      "replace": "const indented = leadingIndent(lines[i]!) > 0"
+      "find": "const indented = indent > margin",
+      "replace": "const indented = indent > 0"
     },
     {
       "name": "layout: an indented declaration is swallowed",
@@ -116,39 +126,79 @@
       "replace": "const under = indented"
     },
     {
-      "name": "layout: an operator goes on past the brace of a function",
-      "find": "RE_BODY_END.test(last) && leadingIndent(lines[end]!) <= margin && !EXPRESSION_KINDS.has(c.kind)",
+      "name": "body: an operator goes on past its brace",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
       "replace": "false"
     },
     {
-      "name": "layout: a brace under the margin closes a function",
-      "find": "RE_BODY_END.test(last) && leadingIndent(lines[end]!) <= margin && !EXPRESSION_KINDS.has(c.kind)",
-      "replace": "RE_BODY_END.test(last) && !EXPRESSION_KINDS.has(c.kind)"
+      "name": "body: the brace of an indented `if` ends one",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
+      "replace": "!EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)"
     },
     {
-      "name": "layout: a brace at the margin closes a const",
-      "find": "RE_BODY_END.test(last) && leadingIndent(lines[end]!) <= margin && !EXPRESSION_KINDS.has(c.kind)",
-      "replace": "RE_BODY_END.test(last) && leadingIndent(lines[end]!) <= margin"
+      "name": "body: a brace at the margin ends a const",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
+      "replace": "atMargin && endsBody(last, openAt[end]!, open)"
     },
     {
-      "name": "layout: a redirect after the brace of a shell function hides it",
-      "find": "RE_BODY_END = /\\}(?:$|\\s+(?:[\\d&]*[<>]|\\?>))/",
-      "replace": "RE_BODY_END = /\\}(?:$|\\s+\\?>)/"
+      "name": "body: any line at the margin ends one",
+      "find": "atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)",
+      "replace": "atMargin && !EXPRESSION_KINDS.has(c.kind)"
     },
     {
-      "name": "layout: so does the `?>` of PHP",
-      "find": "RE_BODY_END = /\\}(?:$|\\s+(?:[\\d&]*[<>]|\\?>))/",
-      "replace": "RE_BODY_END = /\\}(?:$|\\s+[\\d&]*[<>])/"
+      "name": "body: a brace that closes indented does not end one",
+      "find": "Math.min(leadingIndent(lines[base]!), leadingIndent(lines[end]!)) <= margin",
+      "replace": "leadingIndent(lines[end]!) <= margin"
     },
     {
-      "name": "layout: an indent alone goes on past that brace",
+      "name": "body: nor does one that opens indented",
+      "find": "Math.min(leadingIndent(lines[base]!), leadingIndent(lines[end]!)) <= margin",
+      "replace": "leadingIndent(lines[base]!) <= margin"
+    },
+    {
+      "name": "body: its brace always opens on the first line",
+      "find": "      base = i\n",
+      "replace": ""
+    },
+    {
+      "name": "body: a parenthesis that closes last ends one",
+      "find": "after = ch === '}' ? code.slice(k + 1) : undefined",
+      "replace": "after = code.slice(k + 1)"
+    },
+    {
+      "name": "body: a redirect after the brace of a shell function hides it",
+      "find": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/",
+      "replace": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:&&|\\|\\|))/"
+    },
+    {
+      "name": "body: so does an `&&`",
+      "find": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/",
+      "replace": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]))/"
+    },
+    {
+      "name": "body: and the `?>` of PHP",
+      "find": "RE_AFTER_BODY = /^(?:$|\\s*\\?>|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/",
+      "replace": "RE_AFTER_BODY = /^(?:$|\\s+(?:[\\d&]*[<>]|&&|\\|\\|))/"
+    },
+    {
+      "name": "body: the other branch of an `if` is left behind",
+      "find": "RE_CHAINS_ON = /^(?:[.|]|\\?[.:]|(?:else|catch|finally)\\b)/",
+      "replace": "RE_CHAINS_ON = /^(?:[.|]|\\?[.:])/"
+    },
+    {
+      "name": "body: so is a chain",
+      "find": "RE_CHAINS_ON = /^(?:[.|]|\\?[.:]|(?:else|catch|finally)\\b)/",
+      "replace": "RE_CHAINS_ON = /^(?:(?:else|catch|finally)\\b)/"
+    },
+    {
+      "name": "body: an indent alone goes on past its brace",
       "find": "? under && RE_CHAINS_ON.test(code)",
       "replace": "? under"
     },
     {
-      "name": "layout: nothing does",
+      "name": "body: a chain at the margin does",
       "find": "? under && RE_CHAINS_ON.test(code)",
-      "replace": "? false"
+      "replace": "? RE_CHAINS_ON.test(code)"
     },
     {
       "name": "layout: an indented line is judged by its operators",
@@ -176,89 +226,129 @@
       "replace": "RE_PRIMARY_CONSTRUCTOR.test(code)"
     },
     {
-      "name": "layout: the `end` of a Scala definition is left behind",
-      "find": "          code === `end ${c.name}` // Scala 3 may close a definition so\n",
-      "replace": "          false\n"
+      "name": "layout: the `end` of a fish function is left behind",
+      "find": "(indent === margin && (code === 'end' || code === `end ${c.name}`))",
+      "replace": "(indent === margin && code === `end ${c.name}`)"
     },
     {
-      "name": "left open: an increment, a wildcard, a nullable type",
-      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/",
-      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/"
+      "name": "layout: so is the one of a Scala definition",
+      "find": "(indent === margin && (code === 'end' || code === `end ${c.name}`))",
+      "replace": "(indent === margin && code === 'end')"
     },
     {
-      "name": "left open: not the dot of a member",
-      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/",
-      "replace": "RE_LEFT_OPEN = /(?:[,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/"
+      "name": "layout: the `end` of what a fish function is in goes along",
+      "find": "(indent === margin && (code === 'end' || code === `end ${c.name}`))",
+      "replace": "(code === 'end' || code === `end ${c.name}`)"
+    },
+    {
+      "name": "left open: a wildcard, a nullable type",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: an increment",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: not a plus with no blank before it",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
     },
     {
       "name": "left open: Scala's `???`",
-      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/",
-      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?+|=>))$/"
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?+|=>))$/"
     },
     {
       "name": "left open: not a comma",
-      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/",
-      "replace": "RE_LEFT_OPEN = /(?:[.<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/"
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
+    },
+    {
+      "name": "left open: not the dot of a member",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
     },
     {
       "name": "left open: not a comparison or type arguments",
-      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/",
-      "replace": "RE_LEFT_OPEN = /(?:[.,]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/"
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/"
     },
     {
       "name": "left open: not an arrow",
-      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/",
-      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||\\s(?:[=*/%&|^~+-]+|\\?{1,2}))$/"
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}))$/"
+    },
+    {
+      "name": "left open: not the colon before a base class",
+      "find": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+:-]+|\\?{1,2}|=>))$/",
+      "replace": "RE_LEFT_OPEN = /(?:[.,<]|&&|\\|\\||(?<!\\+)\\+|\\s(?:[=*/%&|^~+-]+|\\?{1,2}|=>))$/"
     },
     {
       "name": "carries on: not a bracket that closes, where only braces count",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: the `*` of a pointer",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*]|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*]|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: a call to `with`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\b)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\b)/"
     },
     {
       "name": "carries on: not `else`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:catch|finally|extends|implements|where)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: not `catch`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|finally|extends|implements|where)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: not `finally`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|extends|implements|where)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: not `extends`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|implements|where)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: not `implements`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|where)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `permits`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `derives`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: not `where`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements)\\b|with\\s+\\w)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/"
+    },
+    {
+      "name": "carries on: not `async throws`",
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where)\\b|with\\s+\\w)/"
     },
     {
       "name": "carries on: nor `with`",
-      "find": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b|with\\s+\\w)/",
-      "replace": "RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\\b)/"
+      "find": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b|with\\s+\\w)/",
+      "replace": "/^(?:;$|[.?:|/%^,=<>{)\\]]|[&*](?=[\\s&*=]|$)|\\+(?!\\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\\s+)?(?:re)?throws)\\b)/"
     },
     {
       "name": "directive: a backslash does not take it on",
@@ -399,8 +489,20 @@
     },
     {
       "name": "decorators: any bracket above is one",
-      "find": "    if (!prefixes.some(p => code.trimStart().startsWith(p))) return undefined\n",
-      "replace": "",
+      "find": "if (isFileHeader(code) || !prefixes.some(p => code.trimStart().startsWith(p))) return undefined\n",
+      "replace": "if (isFileHeader(code)) return undefined\n",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: the attribute of a crate is one",
+      "find": "if (isFileHeader(code) || !prefixes",
+      "replace": "if (!prefixes",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "decorators: the search goes to the top of the file",
+      "find": "i > close - MAX_DECORATOR_LINES",
+      "replace": "i > -1",
       "source": "src/tools/shared/codeOutline/docLine.ts"
     },
     {
@@ -465,8 +567,20 @@
     },
     {
       "name": "docs: the line for the interpreter is a comment",
-      "find": " || text.startsWith('#!')",
+      "find": " || isFileHeader(text)",
       "replace": "",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a heredoc is a comment",
+      "find": "if (!lines[close]!.includes('*/') && !RE_COMMENT_TAIL.test(lines[close + 1] ?? '')) return undefined // a heredoc\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/docLine.ts"
+    },
+    {
+      "name": "docs: a comment that ends beside the declaration is none",
+      "find": "if (!lines[close]!.includes('*/') && !RE_COMMENT_TAIL.test(lines[close + 1] ?? '')) return undefined // a heredoc\n",
+      "replace": "if (!lines[close]!.includes('*/')) return undefined\n",
       "source": "src/tools/shared/codeOutline/docLine.ts"
     },
     {
@@ -527,6 +641,12 @@
       "name": "blocks: so does a statement after the `;`",
       "find": "if (separator === ';') return STATEMENT_RE.exec(rest)?.[1] ?? null",
       "replace": "if (separator === ';') return null",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: a statement on a line below is beside it",
+      "find": "[^\\\\p{L}_$\\\\n]*(?:(?:export",
+      "replace": "[^\\\\p{L}_$]*(?:(?:export",
       "source": "src/tools/RefactorTool/declarations/blocks.ts"
     },
     {

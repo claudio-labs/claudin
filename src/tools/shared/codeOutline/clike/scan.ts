@@ -354,14 +354,16 @@ function endsByLayout(c: Candidate): boolean {
 /**
  * A line that ends mid-expression, and one that starts there. Brackets are
  * counted, not read off these. An operator that ends a line has a blank before
- * it: `i++`, `Int?`, `import a.*` and Scala's `= ???` leave nothing open.
+ * it, but for the `+` of legacy JavaScript: `i++`, `Int?`, `import a.*` and
+ * Scala's `= ???` leave nothing open.
  */
-const RE_LEFT_OPEN = /(?:[.,<]|&&|\|\||\s(?:[=*/%&|^~+-]+|\?{1,2}|=>))$/
-const RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\]]|[&*](?=[\s&*=]|$)|\+(?!\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\b|with\s+\w)/
-/** The brace that ends a body, with a redirect after it in Bash, `} >&2`, or the end of the code in PHP. */
-const RE_BODY_END = /\}(?:$|\s+(?:[\d&]*[<>]|\?>))/
-/** What goes on past that brace, when indented: a chain, or the next member of a type. */
-const RE_CHAINS_ON = /^(?:[.|]|\?[.:])/
+const RE_LEFT_OPEN = /(?:[.,<]|&&|\|\||(?<!\+)\+|\s(?:[=*/%&|^~+:-]+|\?{1,2}|=>))$/
+const RE_CARRIES_ON =
+  /^(?:;$|[.?:|/%^,=<>{)\]]|[&*](?=[\s&*=]|$)|\+(?!\+)|-(?!-)|(?:else|catch|finally|extends|implements|permits|derives|where|(?:async\s+)?(?:re)?throws)\b|with\s+\w)/
+/** What may follow the brace that ends a body: `} >&2` and `} && export -f f` in a shell script, `}?>` in PHP. */
+const RE_AFTER_BODY = /^(?:$|\s*\?>|\s+(?:[\d&]*[<>]|&&|\|\|))/
+/** What goes on past that brace, when indented: a chain, the next member of a type, the other branch. */
+const RE_CHAINS_ON = /^(?:[.|]|\?[.:]|(?:else|catch|finally)\b)/
 const ANNOTATION = '@[\\w.:]+(?:\\((?:[^()]|\\([^()]*\\))*\\))?'
 /** Annotations alone on their line: whose they are, the line below says. */
 const RE_ANNOTATIONS = new RegExp(`^(?:${ANNOTATION}\\s*)+$`)
@@ -387,6 +389,17 @@ function trailingCommentEnd(i: number, lines: readonly string[], masked: readonl
   return close < lines.length ? close : i
 }
 
+/** Whether a body ends on the line `code`, which starts `depth` brackets deep: a brace is the last to come back to `open`. */
+function endsBody(code: string, depth: number, open: number): boolean {
+  let after: string | undefined
+  for (let k = 0; k < code.length; k++) {
+    const ch = code[k]!
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if ((ch === ')' || ch === ']' || ch === '}') && --depth <= open) after = ch === '}' ? code.slice(k + 1) : undefined
+  }
+  return after !== undefined && RE_AFTER_BODY.test(after)
+}
+
 /**
  * The last line of the declaration `c`, in any language. Without a `;` only
  * the layout says it: a line belongs to the declaration when it starts inside
@@ -402,34 +415,38 @@ function layoutEnd(
   lines: readonly string[],
   masked: readonly string[],
   openAt: readonly number[],
-  inLiteral: ReadonlySet<number>,
+  inLiteral: ReadonlyMap<number, number>,
   declared: ReadonlySet<number>,
 ): number {
   if (RE_DIRECTIVE.test(masked[c.line]!)) return trailingCommentEnd(directiveEnd(c.line, lines), lines, masked)
   const margin = leadingIndent(lines[c.line]!)
   let open = openAt[c.line]!
+  let base = c.line // the latest line to start outside the declaration's brackets: it opened the ones that close on `end`
   let end = c.line
   for (let i = c.line + 1; i < lines.length; i++) {
-    if (openAt[i]! <= open && !inLiteral.has(i)) {
+    if (openAt[i]! <= open && (inLiteral.get(i) ?? i) > end) {
       const code = masked[i]!.trim()
-      if (code === '' || RE_ANNOTATIONS.test(code)) continue
+      const indent = leadingIndent(lines[i]!)
+      const indented = indent > margin
+      if (code === '' || (!indented && RE_ANNOTATIONS.test(code))) continue
       if (RE_DIRECTIVE.test(code)) {
         open = openAt[i + 1] ?? open // `#define BEGIN {` opens nothing here
         continue
       }
       const last = masked[end]!.trimEnd()
-      const indented = leadingIndent(lines[i]!) > margin
       if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break
       const under = indented && !declared.has(i)
-      const closed = RE_BODY_END.test(last) && leadingIndent(lines[end]!) <= margin && !EXPRESSION_KINDS.has(c.kind)
+      const atMargin = Math.min(leadingIndent(lines[base]!), leadingIndent(lines[end]!)) <= margin
+      const closed = atMargin && !EXPRESSION_KINDS.has(c.kind) && endsBody(last, openAt[end]!, open)
       const goesOn = closed
         ? under && RE_CHAINS_ON.test(code)
         : under ||
           RE_LEFT_OPEN.test(last) ||
           RE_CARRIES_ON.test(code) ||
           (c.kind === 'class' && RE_PRIMARY_CONSTRUCTOR.test(code)) ||
-          code === `end ${c.name}` // Scala 3 may close a definition so
+          (indent === margin && (code === 'end' || code === `end ${c.name}`)) // fish, and Scala 3 if it likes
       if (!goesOn) break
+      base = i
     }
     end = i
   }

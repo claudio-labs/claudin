@@ -786,11 +786,12 @@ describe('scanSymbols — where a top-level declaration ends', () => {
   })
 
   test('a continuation at column 0 stays when an operator says so', () => {
-    expect(ranges(['const a =', 'compute()', 'const b = list', '.map(f)', 'const c = list.', 'length', 'const next = 1'])).toEqual([
+    expect(ranges(['const a =', 'compute()', 'const b = list', '.map(f)', 'const c = list.', 'length', "const d = '<p>'+", "'</p>';", 'const next = 1'])).toEqual([
       ['a', 1, 2],
       ['b', 3, 4],
       ['c', 5, 6],
-      ['next', 7, 7],
+      ['d', 7, 8],
+      ['next', 9, 9],
     ])
   })
 

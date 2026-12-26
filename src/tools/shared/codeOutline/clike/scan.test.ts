@@ -893,10 +893,23 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
     expect(scanSymbols('/** Matches src/*.java */\nclass Foo {\n}', 'java')).toMatchObject([{ name: 'Foo', docLine: 1, endLine: 3 }])
   })
 
+  test('a heredoc directly above a shell function is no comment of it', () => {
+    const src = ['cat > .gitignore <<EOF', '/*.log', 'EOF', 'run() {', '  go', '}'].join('\n')
+    expect(scanSymbols(src, 'bash')[0]!.docLine).toBeUndefined()
+  })
+
+  // In a shell script the `a)` of a `case` closes nothing, and the walk went to the top of the file for each function.
+  test('where a decorator opens is looked for in the 1,000 lines above', () => {
+    const above = (rows: number): string => ['@each([', ...Array.from({ length: rows }, () => '  1,'), '])', 'class A {}'].join('\n')
+    expect(scanSymbols(above(900), 'typescript')[0]!.docLine).toBe(1)
+    expect(scanSymbols(above(1100), 'typescript')[0]!.docLine).toBeUndefined()
+  })
+
   test("the line that opens a file for its interpreter or crate is no one's doc", () => {
-    for (const [lang, source] of [['bash', '#!/usr/bin/env bash\nrun() {\n}'], ['rust', '#![allow(dead_code)]\npub fn run() {}'], ['python', '#!/usr/bin/env python3\ndef run():\n    pass']] as const) {
-      expect(scanSymbols(source, lang)[0]).toMatchObject({ name: 'run', startLine: 2 })
-      expect(scanSymbols(source, lang)[0]!.docLine).toBeUndefined()
+    for (const [lang, source] of [['bash', '#!/usr/bin/env bash\nrun() {\n}'], ['rust', '#![allow(dead_code)]\npub fn run() {}'], ['rust', '#![allow(\n    dead_code\n)]\npub fn run() {}'], ['python', '#!/usr/bin/env python3\ndef run():\n    pass']] as const) {
+      const [symbol] = scanSymbols(source, lang)
+      expect(symbol).toMatchObject({ name: 'run' })
+      expect(symbol!.docLine).toBeUndefined()
     }
   })
 })
@@ -937,7 +950,16 @@ describe('scanSymbols — where a declaration ends, beyond TypeScript', () => {
     ['scala', ['def f(x: Any): Unit = x match', '  case s: S => go(s)', '  case _ =>'], ['def g = 1']],
     ['scala', ['def f = try go()', 'catch handler', 'finally done()'], ['class T']],
     ['scala', ['def f =', '  go()', 'end f'], ['end S']],
+    // The brace of an `if` in the expression is not the one of a body.
+    ['scala', ['def f =', '  if (a) {', '    1', '  }', '  else {', '    2', '  }'], ['class T']],
+    ['scala', ['def f = if (a) {', '    1', '  }', '  else 2'], ['class T']],
     ['scala', ['def f: Int = ???'], ['@inline', 'def g = 1']],
+    // Header words on a line of their own, at the margin.
+    ['scala', ['case class S(x: Int)', 'derives Eq {', '  def f = 1', '}'], ['class T']],
+    ['java', ['public sealed interface S', 'permits A, B {', '  int f();', '}'], ['class T {}']],
+    ['swift', ['func load(', '    id: Int', ')', 'async throws -> Int {', '    1', '}'], ['struct T {}']],
+    ['kotlin', ['class S(a: Int) :', 'Base(a) {', '    fun f() = 1', '}'], ['class T']],
+    ['graphql', ['scalar Time', '  @specifiedBy(url: "x")'], ['type T {', '  a: Int', '}']],
     ['swift', ['func f() {', '    go()', '}'], ['#if DEBUG', '    var level = 1', '#endif']],
     ['c', ['#define PAIR(a, b) \\', '\ta,'], ['typedef enum Kind', '{', '\tONE', '} Kind;']],
     ['c', ['class Ref', '#if OLD', '  : public Base', '#endif', '{', '  int x;', '};'], ['int y;']],
@@ -945,6 +967,8 @@ describe('scanSymbols — where a declaration ends, beyond TypeScript', () => {
     // What a macro opens is not open for the declaration above it.
     ['c', ['typedef struct Set', '{', '\tint time;', '} Set;'], ['#define SET_SIZE (offsetof(Set, time) + \\', '\t\tsizeof(int))', '', 'struct Next;']],
     ['c', ['typedef unsigned long Word;'], ['#define BEGIN extern "C" {', '#define END }', '', 'struct Next;']],
+    ['c', ['enum Mode { A, B };'], ['#define USAGE "usage: x\\n\\', '  -h help"', '', 'struct Next;']],
+    ['c', ['enum Mode { A, B };'], ["#error Don't include this", '', 'int b;', "char c = 'x';"]],
     ['c', ['#define CANTSEEK "no" /* tell the caller', '                         to try something else */'], ['typedef int seek;']],
     ['typescript', ['const a = 1 /* one', '  two */'], ['const b = 2']],
     ['typescript', ['const a = 1 /* one */'], ['const b = 2 /* two */']],
@@ -954,14 +978,25 @@ describe('scanSymbols — where a declaration ends, beyond TypeScript', () => {
     ['bash', ['fail() { echo "$1"; exit 1; }'], ['. ./lib.sh']],
     ['bash', ['fail() {', '  exit 1', '}'], [': "${OUT:=out}"', '> "$OUT"']],
     ['bash', ['fail() {', '  echo "$1"', '} >&2'], ['. ./lib.sh']],
+    ['bash', ['fail() { echo no >&2', '  exit 1; }'], ['. ./lib.sh']],
+    ['bash', ['fail() {', '  exit 1', '} && export -f fail'], ['. ./lib.sh']],
+    // Fish, which this reads too.
+    ['bash', ['function greet', '    if true', '        echo hi', '    end', 'end'], ['function bye', '    echo bye', 'end']],
+    ['bash', ['    function greet', '        echo hi', '    end'], ['end']],
     ['php', ['function f() {', '  return 1;', '}'], ['?>', '<html>', '<body>']],
     ['php', ['function f() {', '  return 1;', '}'], ['  ?>', '<html>']],
+    ['php', ['class A', '    extends B {', '    public $x;', '}'], ['?>', '<html>']],
     ['php', ['function f() { ?>', '  <p>Hi</p>', '<?php } ?>'], ['  <div>', '  </div>']],
+    ['php', ['function f() { ?>', '  <p>Hi</p>', '  <?php }?>'], ['<div>', '</div>']],
     ['javascript', ['class A {', '}'], ['{', '  let x = 1', '}']],
     ['javascript', ['function f() {', '}'], ['+function () {', '}()']],
   ] as const)('%s: %j', (lang, lines, next) => {
     const [symbol] = scanSymbols([...lines, '', ...next, ''].join('\n'), lang)
     expect(symbol).toMatchObject({ startLine: 1, endLine: lines.length })
+  })
+
+  test('a last line that the mask takes for a string with no end is still the declaration\'s', () => {
+    expect(scanSymbols("def f(using Quotes): Expr[A] =\n  '{ ??? }\n", 'scala')).toMatchObject([{ name: 'f', endLine: 2 }])
   })
 
   test('a macro at column 0 leaves the members below it to their class', () => {

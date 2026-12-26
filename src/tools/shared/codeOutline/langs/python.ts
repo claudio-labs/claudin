@@ -88,7 +88,7 @@ export function scanPython(source: string): SymbolEntry[] {
  * so one still open there was never closed, or is a quote the mask misread
  * (`f"{"(" if x else ""}"`): what it seemed to carry is taken back.
  */
-function carriedLines(masked: readonly string[], inLiteral: ReadonlySet<number>): boolean[] {
+function carriedLines(masked: readonly string[], inLiteral: ReadonlyMap<number, number>): boolean[] {
   const carried = masked.map((_, i) => inLiteral.has(i))
   let depth = 0
   let opening = 0 // the line the open bracket is on

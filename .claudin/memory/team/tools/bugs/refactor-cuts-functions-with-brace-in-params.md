@@ -37,10 +37,10 @@ tree-sitter is no oracle: the mismatches left in Kotlin, Scala, C and C++ that w
 
 **Status:** fixed on 2026-12-26 (#439). `layoutEnd` in `clike/scan.ts` ends a declaration by its layout: a line belongs to it when it starts inside a bracket or a literal the declaration opened, is indented under it and declares nothing itself, or is joined by an operator. Only the loose `name(` match (a method in TS, Java or C#, a C function) ends by its brace. Where the brackets of a file do not balance, the same rule counts the braces alone. `scripts/migrations/probes/outlineBounds.json` breaks each rule once.
 
-**Corpora miss what review finds:** with good numbers in hand, two rounds of review still broke the rule in some thirty ways the corpora barely hold: a decorated declaration right above, `= // note` before the value, `} >&2` after a shell function, `else` at the margin, HTML after a PHP function. Write the odd shapes down as tests; a parser over real code only counts the common ones. And a sign means another thing in the next language: a leading `.` carries TypeScript on and starts a command in Bash.
+**Corpora miss what review finds:** with good numbers in hand, three rounds of review still broke the rule in some forty ways the corpora barely hold: a decorated declaration right above, `= // note` before the value, `} >&2` after a shell function, `else` at the margin, HTML after a PHP function. Fish was not in them at all, and every function of it lost its `end`: list what `detectLang.ts` maps before calling a rule universal. Write the odd shapes down as tests; a parser over real code only counts the common ones. And a sign means another thing in the next language: a leading `.` carries TypeScript on and starts a command in Bash.
 
 **Left alone:**
 - What the outline does not list (`var x;` with no value, a destructured name, `exports.X = …`) is still refused.
 - A C function whose return type has a line of its own, and a C++ `template <…>` line, are cut from the name on, as before.
-- Scala 3 without braces: a class ends at its header and lists its members beside it, as before.
+- Scala 3 without braces: a class ends at its header and lists its members beside it, as before. So does a fish function whose body starts with another one.
 - A `def` inside a top-level `if` is cut out of it, and a Python body with a `\` continuation at column 0 is cut there, as before.

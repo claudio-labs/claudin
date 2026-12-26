@@ -96,8 +96,8 @@ function pairLintDirectives(run: Run, lines: readonly string[]): void {
 const IDENT = '[\\p{L}_$][\\p{L}\\p{N}_$]*'
 /** A declarator, right after the comma before it: `b = 2`, `b: T`, `{ b } = make()`, or a `let`'s bare `b`. */
 const DECLARATOR_RE = new RegExp(`^\\s*(?:(${IDENT})\\s*(?:=(?![=>])|!?:|[,;]|$)|[{[][^\\p{L}_$]*(${IDENT})[\\s\\S]*?[}\\]]\\s*(?::[^=]*)?=(?![=>]))`, 'u')
-/** The next statement, right after the `;` before it. */
-const STATEMENT_RE = new RegExp(`^[^\\p{L}_$]*(?:(?:export|default|declare|abstract|async|const|let|var|function|class|type|interface|enum)\\s+)*(${IDENT})`, 'u')
+/** The next statement, on the line of the `;` before it: one below is inside a bracket that JSX text left open. */
+const STATEMENT_RE = new RegExp(`^[^\\p{L}_$\\n]*(?:(?:export|default|declare|abstract|async|const|let|var|function|class|type|interface|enum)\\s+)*(${IDENT})`, 'u')
 /** Groups with no other inside, whose commas separate no declarators: brackets, JSX elements, type arguments and parameters. */
 const INNER_GROUP_RES = [
   /[([{][^()[\]{}]*[)\]}]/g,

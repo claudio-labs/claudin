@@ -209,6 +209,7 @@ describe('extractBlocks', () => {
     'const a: Hook<() => void, Props, State> = make()',
     'const a = createReconciler<\n  Element,\n  Props,\n  never\n>({})',
     'const a =\n  i <\n  n',
+    'const a = () => {\n  const x = 1;\n  return <p>Sad :(</p>;\n}',
     'const a = <p>Hello, world, {name} and</p>',
     'const a = <i>x&nbsp;y</i>',
     'const a = () => <Text>No matches, try: foo</Text>',
