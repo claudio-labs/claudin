@@ -2,6 +2,7 @@
 name: r3-background-agent-implemented
 description: "R3 background agent shipped: workflow run|watch with TriggerSource (github/url/command, --match)"
 type: project
+verified: 2026-12-24
 ---
 
 R3 (self-hosted background agent, from roadmap-2026-07) is **implemented** as of

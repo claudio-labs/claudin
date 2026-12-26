@@ -28,9 +28,10 @@ capped range reads and 41% of capped searches into a bound, baseline 15%.
 - A new bounded shape goes in `lineBound.ts` with a corpus-verbatim test case
   and a probe in `probes/capKeepBounded.json`; widening the feed allowlist to
   "any producer" is what the data rejected.
-- Re-measure with `NODE_ENV=test bun --preload ./src/stubs/test-preload.ts
-  scripts/bench/tokens/cut-refetch-census.ts --bound` (plain `bun` fails on
-  the sandbox import).
+- Re-measure with `CLAUDIN_CONFIG_DIR=~/.claudin NODE_ENV=test bun --preload
+  ./src/stubs/test-preload.ts scripts/bench/tokens/cut-refetch-census.ts --bound`
+  (plain `bun` fails on the sandbox import, and the preload alone reads an empty
+  config dir since #429).
 
 **Rejected:**
 - A `FilterSpec` in `filters/`: the registry bypasses pipes and disagreeing

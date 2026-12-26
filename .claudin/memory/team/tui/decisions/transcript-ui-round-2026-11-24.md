@@ -50,6 +50,6 @@ paths:
   ("Running <the command's description>") and cannot promise three words.
 
 **Evidence:**
-- Plan `.claudin/plans/frolicking-rolling-liskov.md`.
+- Plan `frolicking-rolling-liskov`.
 - Break-probe specs `nerdFontIcons.json`, `toolResultMarks.json` and `spinnerActivity.json`, all
   red. A 3-agent review found three bugs after a green 19k-test suite; they are fixed, with tests.

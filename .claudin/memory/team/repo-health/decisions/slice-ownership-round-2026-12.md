@@ -45,7 +45,7 @@ convention, and remote-session code bundled behind props nothing set.
 measure with an import graph instead); moving FileEdit's quote and whitespace helpers to
 `shared/text/` (only FileEdit uses them, so `shared/` would gain a FileEdit subsystem).
 
-**Evidence:** the round's plan (`.claudin/plans/sprightly-humming-aurora.md`); every file touched
+**Evidence:** the round's plan (`sprightly-humming-aurora`); every file touched
 was covered to ≥70% first, each cover suite with a break-probe spec that goes all red. Open bugs
 found on the way: [[slice-ownership-cover-latent-bugs-2026-12-14]]. `shared/errorLogSink.ts`
 became single-owner (platform) when `sinks.ts` moved and has no test yet, so it waits for the

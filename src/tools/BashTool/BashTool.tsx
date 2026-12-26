@@ -193,8 +193,8 @@ export const BashTool = buildTool({
     if (!input?.command) {
       return 'Running command';
     }
-    const desc = input.description ?? truncate(input.command, TOOL_SUMMARY_MAX_LENGTH);
-    return `Running ${desc}`;
+    // The description is asked for in this form: "Running the test suite".
+    return input.description?.trim() || `Running ${truncate(input.command, TOOL_SUMMARY_MAX_LENGTH)}`;
   },
   async validateInput(input: BashToolInput, context: ToolUseContext): Promise<ValidationResult> {
     // A command with a better home in a dedicated tool is refused here only in

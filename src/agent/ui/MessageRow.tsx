@@ -6,7 +6,8 @@ import type { Screen } from 'src/agent/repl/REPL.js';
 import type { Tools } from 'src/tools/Tool.js';
 import type { BetaContentBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
 import type { NormalizedAssistantMessage, ProgressMessage, RenderableMessage } from 'src/shared/types/message.js';
-import { getDisplayMessageFromCollapsed, getToolSearchOrReadInfo, getToolUseIdsFromCollapsedGroup, hasAnyToolInProgress } from 'src/agent/tools/collapseReadSearch.js';
+import { getDisplayMessageFromCollapsed, getToolUseIdsFromCollapsedGroup, hasAnyToolInProgress } from 'src/agent/tools/collapseReadSearch.js';
+import { hasUnfinishedCall, isMidTurnPrompt } from 'src/agent/tools/collapseReadSearch/messageGuards.js';
 import { type buildMessageLookups, EMPTY_STRING_SET, getProgressMessagesFromLookup, getSiblingToolUseIDsFromLookup, getToolUseID } from 'src/agent/messages/messages.js';
 import { hasThinkingContent, Message } from 'src/agent/ui/Message.js';
 import { MessageModel } from 'src/agent/ui/MessageModel.js';
@@ -41,15 +42,18 @@ export type Props = {
 
 /**
  * Scans forward from `index+1` to check if any "real" content follows. Used to
- * decide whether a collapsed read/search group should stay in its active
- * (grey dot, present-tense "Reading…") state while the query is still loading.
+ * decide whether a collapsed group stays open (its "…" and ⎿ line) between
+ * calls, while the query is still loading.
+ *
+ * `messages` has already been through the collapse, so a tool use standing alone
+ * after the group is one that keeps its own row — a failed call included.
  *
  * Exported so Messages.tsx can compute this once per message and pass the
  * result as a boolean prop — avoids passing the full `renderableMessages` array
  * to each MessageRow (which React Compiler would pin in the fiber's memoCache,
  * accumulating every historical version of the array ≈ 1-2MB over a 7-turn session).
  */
-export function hasContentAfterIndex(messages: RenderableMessage[], index: number, tools: Tools, streamingToolUseIDs: Set<string>): boolean {
+export function hasContentAfterIndex(messages: RenderableMessage[], index: number, streamingToolUseIDs: Set<string>): boolean {
   for (let i = index + 1; i < messages.length; i++) {
     const msg = messages[i];
     if (msg?.type === 'assistant') {
@@ -57,35 +61,21 @@ export function hasContentAfterIndex(messages: RenderableMessage[], index: numbe
       if (content?.type === 'thinking' || content?.type === 'redacted_thinking') {
         continue;
       }
-      if (content?.type === 'tool_use') {
-        if (getToolSearchOrReadInfo(content.name, content.input, tools).isCollapsible) {
-          continue;
-        }
-        // Non-collapsible tool uses appear in syntheticStreamingToolUseMessages
-        // before their ID is added to inProgressToolUseIDs. Skip while streaming
-        // to avoid briefly finalizing the read group.
-        if (streamingToolUseIDs.has(content.id)) {
-          continue;
-        }
+      // Non-collapsible tool uses appear in syntheticStreamingToolUseMessages
+      // before their ID is added to inProgressToolUseIDs. Skip while streaming
+      // to avoid briefly finalizing the read group.
+      if (content?.type === 'tool_use' && streamingToolUseIDs.has(content.id)) {
+        continue;
       }
       return true;
     }
-    if (msg?.type === 'system' || msg?.type === 'attachment') {
+    if (msg?.type === 'system' || msg?.type === 'attachment' && !isMidTurnPrompt(msg)) {
       continue;
     }
     // Tool results arrive while the collapsed group is still being built
     if (msg?.type === 'user') {
       const content = msg.message.content[0];
       if (content?.type === 'tool_result') {
-        continue;
-      }
-    }
-    // Collapsible grouped_tool_use messages arrive transiently before being
-    // merged into the current collapsed group on the next render cycle
-    if (msg?.type === 'grouped_tool_use') {
-      const firstBlock = msg.messages[0]?.message.content[0];
-      const firstInput = firstBlock?.type === 'tool_use' ? firstBlock.input : undefined;
-      if (getToolSearchOrReadInfo(msg.toolName, firstInput, tools).isCollapsible) {
         continue;
       }
     }
@@ -116,10 +106,10 @@ function MessageRowImpl(t0: Props) {
   const isGrouped = msg.type === "grouped_tool_use";
   const isCollapsed = msg.type === "collapsed_read_search";
   let t1;
-  if ($[0] !== hasContentAfter || $[1] !== inProgressToolUseIDs || $[2] !== isCollapsed || $[3] !== isLoading || $[4] !== msg) {
-    t1 = isCollapsed && (hasAnyToolInProgress(msg, inProgressToolUseIDs) || isLoading && !hasContentAfter);
+  if ($[0] !== hasContentAfter || $[1] !== lookups || $[2] !== isCollapsed || $[3] !== isLoading || $[4] !== msg) {
+    t1 = isCollapsed && (hasUnfinishedCall(msg, lookups.resolvedToolUseIDs) || isLoading && !hasContentAfter);
     $[0] = hasContentAfter;
-    $[1] = inProgressToolUseIDs;
+    $[1] = lookups;
     $[2] = isCollapsed;
     $[3] = isLoading;
     $[4] = msg;

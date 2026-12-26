@@ -15,7 +15,7 @@ Post-merge codename census: **326 occurrences across 158 files** (was 1654) —
 the survivors are gate keys, wire-format names the VS Code extension expects,
 and test fixtures. One PR at the end, one commit per category (the user chose
 the single PR over the 5-PR split after hearing the bisect argument). Plan
-file: `.claudin/plans/wild-wishing-wilkinson.md`.
+file: `wild-wishing-wilkinson`.
 
 ## The distinction the whole plan turns on
 

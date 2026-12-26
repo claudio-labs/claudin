@@ -89,6 +89,19 @@ export function renderToolUseTag({
   }
   return <Text dimColor> {agentTaskId}</Text>;
 }
+// The prefixes stripLineNumberPrefix takes off. No \s here: it crosses line ends, so a run of blank lines would take quadratic time.
+const NUMBERED_LINE_RE = /^ *\d+[\u2192\t]/gm;
+
+/** A Read by its text alone: how much of the file it was, as below. With no numbered line (an outline, "unchanged"), its first line says what it is. */
+export function renderToolResultText(text: string): React.ReactNode {
+  const lines = text.match(NUMBERED_LINE_RE)?.length ?? 0;
+  if (lines === 0) return <MessageResponse height={1}><Text wrap="truncate-end">{text.split('\n')[0]}</Text></MessageResponse>;
+  return <MessageResponse height={1}>
+      <Text>
+        Read <Text bold>{lines}</Text> {lines === 1 ? 'line' : 'lines'}
+      </Text>
+    </MessageResponse>;
+}
 export function renderToolResultMessage(output: Output): React.ReactNode {
   // TODO: Render recursively
   switch (output.type) {

@@ -1,3 +1,4 @@
+import { appendMessage } from 'src/agent/messages/appendMessage.js'
 import { feature } from 'bun:bundle'
 import { clearInvokedSkillsForAgent } from 'src/platform/bootstrap/state.js'
 import {
@@ -495,7 +496,7 @@ export async function runAsyncAgentLifecycle({
         }
       : undefined
     for await (const message of makeStream(onCacheSafeParams)) {
-      agentMessages.push(message)
+      if (message.type !== 'progress') agentMessages.push(message)
       // Append immediately when UI holds the task (retain). Bootstrap reads
       // disk in parallel and UUID-merges the prefix — disk-write-before-yield
       // means live is always a suffix of disk, so merge is order-correct.
@@ -507,7 +508,7 @@ export async function runAsyncAgentLifecycle({
           ...prev,
           tasks: {
             ...prev.tasks,
-            [taskId]: { ...t, messages: [...base, message] },
+            [taskId]: { ...t, messages: appendMessage(base, message) },
           },
         }
       })

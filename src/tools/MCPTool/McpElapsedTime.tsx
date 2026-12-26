@@ -60,7 +60,7 @@ export function mcpBatchSpan(
 }
 
 /**
- * The ` · 12s` after "Calling context7 2 times" in the collapsed group header.
+ * The ` · 12s` after "Called context7 2 times" in the collapsed group's line.
  *
  * Live while the batch runs, ticking on its own from the real start the
  * progress ticks carry, so a remount does not reset it. Frozen at the batch's

@@ -64,7 +64,11 @@ describe('ApplyPatchTool definition', () => {
     expect(await ApplyPatchTool.description()).toBe(
       'Apply a multi-file patch (Codex apply_patch envelope).',
     )
-    expect(ApplyPatchTool.getActivityDescription?.()).toBe('Applying patch')
+    const patch = (...files: string[]) => `*** Begin Patch\n${files.map(f => `*** Delete File: ${f}\n`).join('')}*** End Patch`
+    const says = (patchText?: unknown) => ApplyPatchTool.getActivityDescription?.({ patchText } as never)
+    expect(says(patch('/repo/a.ts'))).toBe('Patching /repo/a.ts')
+    expect(says(patch('/repo/a.ts', '/repo/b.ts'))).toBe('Patching 2 files')
+    for (const unreadable of [undefined, '*** Begin Patch', 7, ['x']]) expect(says(unreadable)).toBe('Applying patch')
     expect(await ApplyPatchTool.prompt()).toBe(DESCRIPTION)
   })
 

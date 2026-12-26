@@ -1,3 +1,4 @@
+import { appendMessage } from 'src/agent/messages/appendMessage.js'
 import type { TaskStateBase } from 'src/agent/Task.js'
 import type { AgentToolResult } from 'src/tools/AgentTool/agentToolResult.js'
 import type { AgentDefinition } from 'src/tools/AgentTool/loadAgentsDir.js'
@@ -101,21 +102,10 @@ export function isInProcessTeammateTask(
 export const TEAMMATE_MESSAGES_UI_CAP = 50
 
 /**
- * Append an item to a message array, capping the result at
+ * Append a message (appendMessage), capping the result at
  * TEAMMATE_MESSAGES_UI_CAP entries by dropping the oldest. Always returns
  * a new array (AppState immutability).
  */
-export function appendCappedMessage<T>(
-  prev: readonly T[] | undefined,
-  item: T,
-): T[] {
-  if (prev === undefined || prev.length === 0) {
-    return [item]
-  }
-  if (prev.length >= TEAMMATE_MESSAGES_UI_CAP) {
-    const next = prev.slice(-(TEAMMATE_MESSAGES_UI_CAP - 1))
-    next.push(item)
-    return next
-  }
-  return [...prev, item]
+export function appendCappedMessage(prev: readonly Message[] | undefined, item: Message): Message[] {
+  return appendMessage(prev ?? [], item).slice(-TEAMMATE_MESSAGES_UI_CAP)
 }

@@ -52,13 +52,13 @@ export function computeSliceStart(
     ? collapsed.findIndex(m => m.uuid === anchor.uuid)
     : -1
   // Anchor found → use it. Anchor lost → fall back to stored index
-  // (clamped) so collapse-regrouping uuid churn doesn't reset to 0.
-  let start =
-    anchorIdx >= 0
-      ? anchorIdx
-      : anchor
-        ? Math.min(anchor.idx, Math.max(0, collapsed.length - cap))
-        : 0
+  // (clamped) so collapse-regrouping uuid churn doesn't reset to 0. Found
+  // further down than it was, rows came before it — ctrl+e shows what ctrl+o
+  // left out, an agent's transcript is read from disk — and they are what was
+  // asked for: the window opens where it did, not on the old first row.
+  let start = !anchor
+    ? 0
+    : Math.min(anchor.idx, anchorIdx >= 0 ? anchorIdx : Math.max(0, collapsed.length - cap))
   if (collapsed.length - start > cap + step) {
     start = collapsed.length - cap
   }
@@ -74,4 +74,27 @@ export function computeSliceStart(
     anchorRef.current = null
   }
   return start
+}
+
+// What a list may cost with its groups spelled out, however few rows it counts
+// as: about 500 calls. A run of 2,000 took 700 ms to redraw and 2 GB. In steps,
+// so that one more row does not move the start by one.
+export const MAX_ROWS_SPELLED_OUT = 1000
+const SPELLED_OUT_STEP = 200
+
+/**
+ * The same for a list with its groups spelled out (`verbose`, ctrl+o).
+ * `spelledOut` holds the rows the folded list does not have, and they are not
+ * counted: a group costs the one row it folds to, so a session of a few hundred
+ * reads can be read whole. Call it for the folded list too, with an empty set.
+ */
+export function computeSliceStartOf<T extends { uuid: string }>(
+  rows: readonly T[],
+  spelledOut: ReadonlySet<unknown>,
+  anchorRef: { current: SliceAnchor },
+): number {
+  const counted = spelledOut.size > 0 ? rows.filter(row => !spelledOut.has(row)) : rows
+  const first = counted[computeSliceStart(counted, anchorRef)]
+  const steps = Math.ceil(Math.max(0, rows.length - MAX_ROWS_SPELLED_OUT) / SPELLED_OUT_STEP)
+  return Math.max(first === undefined ? 0 : rows.indexOf(first), steps * SPELLED_OUT_STEP)
 }

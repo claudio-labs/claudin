@@ -658,17 +658,18 @@ export type GlobalConfig = {
   // behavior. undefined → true (default on).
   repeatedFailureHintEnabled?: boolean
 
-  // Collapse edits — the edit tools (Edit, Write, Patch, Refactor) whose calls
-  // fold into the same collapsed row as reads/searches ("edited 3 files
-  // +42 −7"), with the diffs behind Ctrl+O. A tool left out keeps a full diff
-  // block per call. undefined → all of them; [] → none. Deliberately absent
-  // from GLOBAL_CONFIG_KEYS: set from the /config submenu. Resolved by
-  // collapsedEditTools() in src/agent/tools/collapseEditTools.ts.
-  collapseEditTools?: string[]
+  // Collapse tools — the kinds of action (COLLAPSE_TOOLS in
+  // src/agent/tools/collapseTools.ts) that keep a row per call instead of
+  // folding into the collapsed group ("Read 2 files, ran 3 shell commands"),
+  // with the details behind Ctrl+O. Only the exceptions are stored, so a kind
+  // that learns to fold later folds for everyone. undefined → all fold.
+  // Deliberately absent from GLOBAL_CONFIG_KEYS: set from the /config submenu.
+  uncollapsedTools?: string[]
 
-  // Legacy all-or-nothing switch the list above replaced. Read only while
-  // collapseEditTools is absent, where false means none; the submenu's first
-  // save drops it.
+  // What "Collapse edits", the setting above's predecessor, saved: the edit
+  // tools that fold ([] → none), and before it an all-or-nothing switch. Read
+  // only while uncollapsedTools is absent; the submenu's first save drops both.
+  collapseEditTools?: string[]
   collapseFileWritesEnabled?: boolean
 
   // Workflows run in background — when on, a Workflow tool call the model leaves

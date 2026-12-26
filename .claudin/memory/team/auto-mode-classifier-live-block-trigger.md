@@ -2,6 +2,7 @@
 name: auto-mode-classifier-live-block-trigger
 description: Watch the auto-mode classifier deny live with a curl|sh probe; never probe with a destructive cmd
 type: reference
+verified: 2026-12-25
 ---
 
 For a live check of the auto-mode block path (`decideClassifierBlock` in

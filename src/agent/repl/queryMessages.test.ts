@@ -17,7 +17,7 @@ import { _resetCacheProfileForTesting, getCacheProfile } from 'src/agent/cache/c
 import { describePrefixBreak, findPrefixBreak, wireMessages } from 'src/agent/cache/__testutils__/prefixInvariant.js'
 import { _resetAllClippedIdsForTesting, addClippedIds } from 'src/agent/compact/stableStubState.js'
 import { createAssistantMessage, createUserMessage } from 'src/agent/messages/messages.js'
-import { settleTurnMessages } from 'src/agent/repl/queryMessages.js'
+import { appendQueryMessage, settleTurnMessages } from 'src/agent/repl/queryMessages.js'
 import { resetGlobalConfigForTests } from 'src/platform/config/config.js'
 import type { Message } from 'src/shared/types/message.js'
 
@@ -159,4 +159,11 @@ describe('settleTurnMessages: the neighbouring shapes', () => {
     const history = turnWithAttachments('small', [])
     expect(settleTurnMessages(history, getCacheProfile())).toBe(history)
   })
+})
+
+test('a tick takes the place of the last one of its call (appendMessage)', () => {
+  const tick = (seconds: number) =>
+    ({ type: 'progress', uuid: `w-${seconds}`, toolUseID: `t-${seconds}`, parentToolUseID: 'w1', data: { type: 'wait_progress', elapsedTimeSeconds: seconds } }) as unknown as Message
+  const messages = [tick(1), tick(2)].reduce((all, message) => appendQueryMessage(all, message, getCacheProfile()), [] as Message[])
+  expect(messages.map(message => message.uuid as string)).toEqual(['w-2'])
 })

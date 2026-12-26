@@ -11,7 +11,7 @@ The sibling checkout `../opencode-windsurf-auth/` holds the reverse-engineered W
 Where to look inside that repo:
 - `src/cloud-direct/{chat.ts,wire.ts,auth.ts,metadata.ts,catalog.ts}` — Connect-RPC encoder, proto field tags, EOS-trailer handling, two-token auth.
 - `src/oauth/{login.ts,register-user.ts,types.ts}` — loopback Firebase OAuth, RegisterUser → api_key exchange.
-- `docs/CLOUD_DIRECT.md` — captured-body table with proto field numbers (1/3/7/8/10/16/21/22 on the request side; 3/5/6/9/28 on the response), the "Connect-Content-Encoding: gzip → opaque 200" trap, two-step auth handshake.
-- `docs/OAUTH.md` — `GetSelfDevinSessionToken` fallback for api_keys missing the `devin-session-token$` prefix.
+- `../opencode-windsurf-auth/docs/CLOUD_DIRECT.md` — captured-body table with proto field numbers (1/3/7/8/10/16/21/22 on the request side; 3/5/6/9/28 on the response), the "Connect-Content-Encoding: gzip → opaque 200" trap, two-step auth handshake.
+- `../opencode-windsurf-auth/docs/OAUTH.md` — `GetSelfDevinSessionToken` fallback for api_keys missing the `devin-session-token$` prefix.
 
 Details a port would have to match, and the ones easiest to get wrong: source-3 system collapse with `<system>...</system>` wrapping, pinned `WINDSURF_VERSION_STRING='2.0.0'` + `ide_name/extension_name/ide_type='windsurf'` metadata, stop-reason table (STOP_PATTERN=2 vs MAX_TOKENS=3 — easy to swap).

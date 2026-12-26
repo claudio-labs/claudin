@@ -34,5 +34,5 @@ and Del stay text editing.
   transcript after a "B keep running" switch.
 
 **Evidence:**
-- PR #395 (`feat/resume-delete-session`), plan `.claudin/plans/curried-snuggling-blum.md`.
+- PR #395 (`feat/resume-delete-session`).
 - Break-probe `scripts/migrations/probes/resumeDeleteSession.json` (15/15 red).

@@ -161,15 +161,15 @@
     },
     {
       "name": "a collapsed group counts one search per Grep",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "        const count = Math.max(countToolUses(msg), patterns.length)",
-      "replace": "        const count = countToolUses(msg)"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "Math.max(1, patternsOf(call.input).length)",
+      "replace": "1"
     },
     {
       "name": "the collapsed row shows no pattern for queries",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "        const pattern = input.pattern ?? input.queries?.[0]?.pattern;",
-      "replace": "        const pattern = input.pattern;"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "    const pattern = patternsOf(call.input).at(-1)\n",
+      "replace": "    const pattern = (call.input as { pattern?: string }).pattern\n"
     },
     {
       "name": "the bridge names only the first query",

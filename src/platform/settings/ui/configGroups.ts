@@ -67,7 +67,7 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
       'defaultView',
       'verbose',
       'showTurnDuration',
-      'collapseEditTools',
+      'collapseTools',
       'showCacheStats',
       'spinnerTipsEnabled',
       'prefersReducedMotion',

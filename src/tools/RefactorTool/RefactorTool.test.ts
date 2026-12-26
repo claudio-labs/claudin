@@ -72,7 +72,11 @@ describe('RefactorTool definition', () => {
     expect(await RefactorTool.description()).toBe(
       'Move files, directories or declarations, or rename an identifier, rewriting every import and reference in one atomic call.',
     )
-    expect(RefactorTool.getActivityDescription?.()).toBe('Refactoring')
+    const says = (input: unknown) => RefactorTool.getActivityDescription?.(input as never)
+    expect(says({ operation: 'move', from: 'a.ts', to: 'b.ts' })).toBe('Refactoring a.ts → b.ts')
+    expect(says({ operation: 'rename', renames: [{ symbol: 'x', to: 'y' }, { symbol: 'p', to: 'q' }] })).toBe('Refactoring x → y (+1 more)')
+    for (const unreadable of [undefined, {}]) expect(says(unreadable)).toBe('Refactoring')
+    expect(says({ operation: 'move', moves: [null] })).toBe('Refactoring ? → ?')
     expect(await RefactorTool.prompt()).toBe(DESCRIPTION)
   })
 

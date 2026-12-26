@@ -28,7 +28,7 @@ src/
 │   │                              steeringToggles
 │   ├── repl/ (69)               ← REPL.tsx (main loop) over controllers/ and hooks/ (each called
 │   │                              where its block stood, so the hook order holds), ui/ (8), replLauncher
-│   ├── ui/ (183)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
+│   ├── ui/ (204)                ← the loop's Ink components: messages/, tasks/, agents/ (→ ink-tui.md)
 │   ├── tools/ (60)              ← toolExecution, toolResultStorage; toolResultSummarizer.ts
 │   │                              is a BARREL over toolResultSummarizer/ — one module per strategy
 │   │                              (bash, grep, webFetch, glob, headTail, structural) plus types,
@@ -193,7 +193,7 @@ src/
 │   ├── diagnostics/ (4)         ← log-error extraction, exit-code and health diagnosis
 │   ├── docker/ (6)              ← CLI wrappers: ps/inspect, the `docker events` watcher
 │   └── build/ (2)               ← compose build parsing and progress
-├── sessions/ (104)              ← persistence/, resume/, indexing/, conversationRecovery, ui/,
+├── sessions/ (116)              ← persistence/, resume/, indexing/, conversationRecovery, ui/,
 │                                  peers/ (the cross-session inbox SendMessage and ListAgents
 │                                  reach other local sessions through; docs/features/cross-session-messaging.md)
 ├── vcs/ (112)                   ← git/ (wrapper, gh PR status) + diff/ (the /diff reviewer) +

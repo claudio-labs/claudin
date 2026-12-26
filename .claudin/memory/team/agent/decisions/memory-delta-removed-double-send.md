@@ -32,5 +32,4 @@ diff.
 
 **Evidence:** `src/agent/attachments/memory.dedup.test.ts` pins exactly-once through the
 real producer and renderer; both of its guards were mutation-checked.
-Related: [[per-turn-fs-scan-audit]] (a different memory lane — the relevant-memory
-prefetch, gated off in the open build), [[dev-tooling-token-roadmap]].
+Related: [[dev-tooling-token-roadmap]].

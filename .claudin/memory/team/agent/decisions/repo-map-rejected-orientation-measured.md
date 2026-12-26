@@ -4,6 +4,7 @@ description: "Aider-style repo map rejected 2026-08-07: orientation is real, but
 type: project
 scope: repo-map
 impact: rejected
+verified: 2026-12-24
 ---
 
 **Decision:** Follow-up done. The "do not re-open without new measurement" clause below

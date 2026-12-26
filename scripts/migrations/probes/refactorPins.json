@@ -24,8 +24,8 @@
     },
     {
       "name": "the tool-use line names a preview",
-      "find": "    const mode = input.mode === 'preview' ? ' (preview)' : ''\n",
-      "replace": "    const mode = ''\n"
+      "find": "  const mode = input.mode === 'preview' ? ' (preview)' : ''\n",
+      "replace": "  const mode = ''\n"
     },
     {
       "name": "the tool reads as writing",

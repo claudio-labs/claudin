@@ -21,6 +21,7 @@ import { ToolStatusIcon, toolIconStatus } from 'src/agent/ui/ToolStatusIcon.js';
 import { HookProgressMessage } from 'src/agent/ui/messages/HookProgressMessage.js';
 import { getToolRowIcons } from 'src/agent/ui/messages/toolRowIcons.js';
 import { useNerdFontGlyphs } from 'src/terminal/terminalFont.js';
+import { renderMcpCallLine } from 'src/tools/MCPTool/UI.js';
 type Props = {
   param: ToolUseBlockParam;
   addMargin: boolean;
@@ -251,9 +252,11 @@ export function AssistantToolUseMessage(t0: Props) {
   } else {
     t11 = $[48];
   }
+  // In detail an MCP call reads as the call it is: `Called slack.search({"query":"x"})`.
+  const mcpCall = verbose && tool_0.mcpInfo && input_0.success ? renderMcpCallLine(tool_0.mcpInfo, input_0.data, isResolved) : null;
   let t12;
-  if ($[49] !== t10 || $[50] !== t11 || $[51] !== t6 || $[52] !== t7 || $[53] !== t9) {
-    t12 = <Box flexDirection="row" flexWrap="nowrap" minWidth={t6}>{t7}{t9}{t10}{t11}</Box>;
+  if ($[49] !== t10 || $[50] !== t11 || $[51] !== t6 || $[52] !== t7 || $[53] !== t9 || mcpCall !== null) {
+    t12 = <Box flexDirection="row" flexWrap="nowrap" minWidth={t6}>{t7}{mcpCall ?? <>{t9}{t10}</>}{t11}</Box>;
     $[49] = t10;
     $[50] = t11;
     $[51] = t6;

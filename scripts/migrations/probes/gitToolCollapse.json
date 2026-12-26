@@ -3,7 +3,9 @@
     "src/tools/shared/gitOperationTracking.test.ts",
     "src/agent/tools/collapseReadSearch.test.ts",
     "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
-    "src/tools/GitTool/families.test.ts"
+    "src/tools/GitTool/families.test.ts",
+    "src/agent/ui/messages/liveCall.test.ts",
+    "src/agent/ui/messages/LiveCallBlock.test.tsx"
   ],
   "source": "src/tools/shared/gitOperationTracking.ts",
   "probes": [
@@ -89,160 +91,130 @@
       "replace": "replacement: '✓ commit $2',"
     },
     {
-      "name": "Bash joins the group under fullscreen",
-      "source": "src/agent/tools/collapseReadSearch/toolInfo.ts",
-      "find": "(isFullscreenEnvEnabled() ? toolName === BASH_TOOL_NAME : false),",
-      "replace": "false,"
+      "name": "a Bash command that is no lookup joins the group",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  if (name === BASH_TOOL_NAME) return { lane: BASH_LANE, tool }\n",
+      "replace": ""
     },
     {
       "name": "the git-op scan reads stderr too",
-      "source": "src/agent/tools/collapseReadSearch/shellLanes.ts",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
       "find": "const combined = (out.stdout ?? '') + '\\n' + (out.stderr ?? '')",
       "replace": "const combined = out.stdout ?? ''"
     },
     {
       "name": "a commit lands in the group",
       "source": "src/agent/tools/collapseReadSearch/groupResults.ts",
-      "find": "    if (commit) group.commits?.push(commit)\n",
+      "find": "    if (commit) group.commits.push(commit)\n",
       "replace": ""
     },
     {
       "name": "a merge lands in the group",
       "source": "src/agent/tools/collapseReadSearch/groupResults.ts",
-      "find": "    if (branch) group.branches?.push(branch)\n",
+      "find": "    if (branch) group.branches.push(branch)\n",
       "replace": ""
     },
     {
       "name": "a PR lands in the group",
       "source": "src/agent/tools/collapseReadSearch/groupResults.ts",
-      "find": "    if (pr) group.prs?.push(pr)\n",
+      "find": "    if (pr) group.prs.push(pr)\n",
       "replace": ""
     },
     {
       "name": "a call with a git op is absorbed, every command of it",
       "source": "src/agent/tools/collapseReadSearch/groupResults.ts",
-      "find": "group.gitOpBashCount = (group.gitOpBashCount ?? 0) + call.commands.length",
-      "replace": "group.gitOpBashCount = 0"
+      "find": "    group.gitOpBashCount += commandCount\n",
+      "replace": "    group.gitOpBashCount += 0\n"
     },
     {
       "name": "a # comment is the shell hint",
-      "source": "src/agent/tools/collapseReadSearch/shellLanes.ts",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
       "find": "hint: ([command]) => extractBashCommentLabel(command!) ?? commandAsHint(command!),",
       "replace": "hint: ([command]) => commandAsHint(command!),"
     },
     {
-      "name": "Git joins the group under fullscreen",
-      "source": "src/agent/tools/collapseReadSearch/toolInfo.ts",
-      "find": "if (isFullscreenEnvEnabled() && toolName === GIT_TOOL_NAME) {",
-      "replace": "if (false) {"
-    },
-    {
-      "name": "the Git lane is registered",
-      "source": "src/agent/tools/collapseReadSearch/shellLanes.ts",
-      "find": "  [GIT_TOOL_NAME, GIT_LANE],\n",
+      "name": "the Git tool joins the group",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "  if (name === GIT_TOOL_NAME) return { lane: GIT_LANE }\n",
       "replace": ""
     },
     {
       "name": "a Git batch counts once per command",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
-      "find": "const count = countToolUses(msg) * Math.max(commands.length, 1)",
-      "replace": "const count = countToolUses(msg)"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "group.bashCount += shell.commands(call.input).length",
+      "replace": "group.bashCount += 1"
     },
     {
       "name": "a Git outcome is read against its own output",
-      "source": "src/agent/tools/collapseReadSearch/shellLanes.ts",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
       "find": "outcomes.map(o => ({ command: o.command, output: o.output }))",
       "replace": "outcomes.map(o => ({ command: o.command, output: outcomes.map(x => x.output).join('\\n') }))"
     },
     {
       "name": "the Git hint is the batch on one line",
-      "source": "src/agent/tools/collapseReadSearch/shellLanes.ts",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
       "find": "commands.map(c => oneLineCommand(c)).join(' · ')",
       "replace": "commands.join(' · ')"
     },
     {
-      "name": "a failed Git batch breaks out",
-      "source": "src/agent/tools/collapseReadSearch/shellLanes.ts",
-      "find": "breaksOutOnError: true,",
-      "replace": "breaksOutOnError: false,"
-    },
-    {
-      "name": "a failed Bash command stays in the group",
-      "source": "src/agent/tools/collapseReadSearch/shellLanes.ts",
-      "find": "  breaksOutOnError: false,\n}",
-      "replace": "  breaksOutOnError: true,\n}"
-    },
-    {
-      "name": "the breakout asks the lane",
-      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
-      "find": "(info?.isShell && getShellLane(info.name)?.breaksOutOnError)",
-      "replace": "info?.isShell"
+      "name": "a failed call leaves the group, whatever its tool",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "(outcome.isError || ",
+      "replace": "("
     },
     {
       "name": "git-op commands leave the shell count",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "Math.max(0, maxBashCountRef.current - gitOpBashCount)",
-      "replace": "maxBashCountRef.current"
-    },
-    {
-      "name": "a group of only git ops still renders",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "bashCount > 0 || gitOpBashCount > 0 ||",
-      "replace": "bashCount > 0 ||"
-    },
-    {
-      "name": "commit parts are fullscreen-only",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "if (isFullscreenEnvEnabled() && message.commits?.length) {",
-      "replace": "if (message.commits?.length) {"
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "(group.bashCount ?? 0) - (group.gitOpBashCount ?? 0)",
+      "replace": "(group.bashCount ?? 0)"
     },
     {
       "name": "amend verb",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
       "find": "amended: 'amended commit',",
       "replace": "amended: 'amended',"
     },
     {
       "name": "two pushes to one branch name it once",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const branches = uniq(message.pushes.map(p => p.branch));",
-      "replace": "const branches = message.pushes.map(p => p.branch);"
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "uniq(group.pushes.map(p => p.branch))",
+      "replace": "group.pushes.map(p => p.branch)"
     },
     {
       "name": "rebase verb",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
       "find": "rebased: 'rebased onto'",
       "replace": "rebased: 'rebased'"
     },
     {
       "name": "ready verb",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
       "find": "ready: 'marked ready'",
       "replace": "ready: 'ready'"
     },
     {
-      "name": "the header clock takes the slowest command",
+      "name": "with several calls running the line follows the oldest",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "if (slowestShellSeconds === undefined || shell.seconds > slowestShellSeconds) {",
-      "replace": "if (true) {"
+      "find": "uses.find(use => !lookups.resolvedToolUseIDs.has(use.id))",
+      "replace": "uses.findLast(use => !lookups.resolvedToolUseIDs.has(use.id))"
     },
     {
       "name": "a Git tick drives the clock",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "} : data?.type === 'git_progress' ? {",
-      "replace": "} : false ? {"
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "    case 'git_progress':\n",
+      "replace": "    case 'git_progress' as never:\n      return {}\n    case 'git_progress_off' as never:\n"
     },
     {
       "name": "a Git tick is milliseconds",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "seconds: Math.floor(data.elapsedMs / 1000),",
-      "replace": "seconds: data.elapsedMs,"
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "Math.floor(data.elapsedMs / 1000)",
+      "replace": "data.elapsedMs"
     },
     {
-      "name": "only a running command has a clock",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "      if (!inProgressToolUseIDs.has(id_1)) continue;\n",
-      "replace": ""
+      "name": "a call that has not begun to run has no clock",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "{notBegun === undefined && call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}",
+      "replace": "{notBegun === undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds ?? 0} />}"
     }
   ]
 }

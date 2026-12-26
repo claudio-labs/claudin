@@ -1,6 +1,6 @@
 ---
 name: git-tool-collapse
-description: Since 2026-10-15 a Git call collapses under fullscreen like Bash; commits/pushes/PRs lead the badge
+description: A Git call collapses like Bash, inline too since 12-25; commits/pushes/PRs lead the badge
 type: project
 scope: agent/tools (collapsed read/search group)
 impact: functional
@@ -11,28 +11,27 @@ paths:
   - "src/tools/shared/gitOperationTracking.ts"
 ---
 
-**Decision:** under fullscreen, a `Git` tool call joins the collapsed group's
-shell lane, the one non-search/read Bash commands already used. Before, every
-Git call broke the group and took its own row.
+**Decision:** a `Git` tool call joins the collapsed group's shell lane, the one
+non-search/read Bash commands already used. Before, every Git call broke the
+group and took its own row. It was fullscreen-only until 2026-12-25, when the
+rules for every kind became one ([[collapse-standard]]).
 - It counts one "shell command" per element of the batch.
 - Each outcome is scanned against its own command for commits, pushes,
   merges/rebases and `gh pr` actions, which lead the badge.
 - A call that produced one is absorbed whole: `[add, commit]` reads
   "Committed 1a2b3c", like a Bash `git add && git commit`.
 - A failed batch (`is_error`) leaves the group, so its row shows which command
-  failed and which never ran. Bash keeps failures inside, unchanged.
+  failed and which never ran.
 - A running watch (`gh pr checks --watch`) puts its `git_progress` time on the
   header clock.
-- Outside fullscreen nothing changed, for either tool.
 
 **Why:** the user's call (2026-10-15), one option at a time; they took the
 recommended option on all six.
 
 **What changes for a teammate:**
-- **A new tool joins the lane with one row in `SHELL_LANES`**
-  (`collapseReadSearch/shellLanes.ts`). The row gives the commands, the hint, the
-  `{command, output}` pairs of a result, and `breaksOutOnError`. Don't copy the
-  lane: the table is the extension point, like `writeToolNames`/`applyWriteResult`.
+- **A new tool joins the lane with one `shellLane(…)`** (`collapseReadSearch/lanes.ts`).
+  It gives the commands, the hint and the `{command, output}` pairs of a result.
+  Don't copy the lane: that function is the extension point.
 - **The badge reads FILTERED text, not raw.** Both tools keep the output
   filter's result. The filter rewrites a bare commit's `[main 1a2b3c4] subject`
   to `✓ committed 1a2b3c4`, and until this change `parseGitCommitId` missed it.
@@ -52,8 +51,8 @@ recommended option on all six.
   change.
 
 **Evidence:**
-- Plan `.claudin/plans/enumerated-napping-mountain.md`, branch
+- Plan `enumerated-napping-mountain`, branch
   `feat/git-tool-collapse`.
-- Break-probe `scripts/migrations/probes/gitToolCollapse.json`, 42 probes, all
+- Break-probe `scripts/migrations/probes/gitToolCollapse.json`, all probes
   red. The real-repo pin in `GitTool/families.test.ts` goes red without the
   filtered-commit fix.

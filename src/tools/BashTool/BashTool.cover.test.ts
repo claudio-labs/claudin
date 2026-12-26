@@ -94,6 +94,8 @@ describe('BashTool — its surface', () => {
     expect(BashTool.getToolUseSummary!({ command: 'ls -la' })).toBe('ls -la')
     expect(BashTool.getActivityDescription!(undefined)).toBe('Running command')
     expect(BashTool.getActivityDescription!({ command: 'ls -la' })).toBe('Running ls -la')
+    expect(BashTool.getActivityDescription!({ command: 'npm test', description: ' Running the test suite ' })).toBe('Running the test suite')
+    expect(BashTool.getActivityDescription!({ command: 'npm test', description: ' ' })).toBe('Running npm test')
   })
 
   test('search text joins stdout and stderr, and truncation reads both', () => {

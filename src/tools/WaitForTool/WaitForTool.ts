@@ -41,18 +41,23 @@
  * all; one that did not (`timeout`, `failing`, `notified`) runs only those
  * Bash reads as read-only — the log is what the model wants then — and an
  * aborted one runs none.
+ *
+ * While it polls, a wait reports what it last read once a second: the TUI shows
+ * the last line under "Waiting for …" (liveCall.ts), so a wait of minutes
+ * does not look stuck.
  */
 import type { ToolResultBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import React from 'react'
 import { z } from 'zod/v4'
 import { buildTool, type ToolDef, type ValidationResult } from 'src/tools/Tool.js'
-import type { ToolUseContext } from 'src/tools/Tool.js'
+import type { ToolCallProgress, ToolUseContext } from 'src/tools/Tool.js'
 import { subscribeToCommandQueue } from 'src/agent/messageQueueManager.js'
 import { drainThreadOf, hasMidTurnNotice } from 'src/agent/query/midTurnDrain.js'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { isEnvDefinedFalsy } from 'src/shared/envUtils.js'
 import { exec } from 'src/platform/shell/Shell.js'
 import type { PermissionDecision } from 'src/shared/types/permissions.js'
+import type { WaitProgress } from 'src/shared/types/tools.js'
 import {
   bashToolHasPermission,
   commandHasAnyCd,
@@ -81,6 +86,9 @@ import { maxTimeoutS, STATED_MAX_TIMEOUT_S } from 'src/tools/WaitForTool/limits.
 import { shellCommandOf } from 'src/tools/WaitForTool/shellCommand.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
 import { compileUntil, untilMatches } from 'src/tools/WaitForTool/untilPattern.js'
+import { renderToolUseProgressMessage } from 'src/tools/WaitForTool/UI.js'
+import { waitObject } from 'src/tools/WaitForTool/waitObject.js'
+import { lastLineOf } from 'src/shared/text/lastLine.js'
 
 const DEFAULT_SETTLE_S = 3
 const DEFAULT_INTERVAL_S = 1
@@ -90,6 +98,8 @@ const DEFAULT_TIMEOUT_S = 120
 const MIN_POLL_BUDGET_MS = 250
 // ShellCommand's exit code for a command it killed on its own timeout.
 const EXIT_SIGTERM = 143
+// What the TUI redraws at, whatever the poll interval.
+const TICK_MS = 1000
 // Polls in a row that must fail the same way before the wait gives up.
 const FAILING_POLLS = 3
 // Errors no later poll can fix: a jq filter that does not compile or does not
@@ -111,9 +121,9 @@ function isWaitForThenEnabled(): boolean {
   return !isEnvDefinedFalsy(process.env[WAITFOR_THEN_ENV])
 }
 
-const CALL_FORM = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "timeout_s": <seconds, max ${STATED_MAX_TIMEOUT_S}>, "description": "<what you wait for>"})`
+const CALL_FORM = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "timeout_s": <seconds, max ${STATED_MAX_TIMEOUT_S}>, "description": "<what you wait for, 3-5 words>"})`
 // A call made from the listing carries no schema, so `then` is shown or unknown.
-const CALL_FORM_WITH_THEN = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "description": "<what you wait for>", "then": ["<command to run once the wait ends>"]})`
+const CALL_FORM_WITH_THEN = `${WAITFOR_TOOL_NAME}({"command": "<command>", "until": "<regex>", "description": "<what you wait for, 3-5 words>", "then": ["<command to run once the wait ends>"]})`
 
 const THEN_DESCRIPTION = `Up to ${MAX_THEN_COMMANDS} shell commands to run once the wait ends — the tail of the log it watched, say. After a match or a settle they all run; after a timeout, a failing poll or a notice, only those that only read. They run in order and stop at the first that fails, and their output comes back in this result, so they need no call of their own.`
 
@@ -149,7 +159,7 @@ const inputSchema = lazySchema(() =>
       .describe('Command run ONCE before polling starts, e.g. `tmux send-keys -t s Enter`'),
     description: z
       .string()
-      .describe('Clear, concise description of what you are waiting for, in active voice.'),
+      .describe('What you are waiting for, in 3 to 5 words, as it reads after "Waiting for": `CI on PR 436`, `the audit agent`.'),
     ...thenSchemaFields(isWaitForThenEnabled(), THEN_DESCRIPTION),
   }),
 )
@@ -364,10 +374,7 @@ export const WaitForTool = buildTool({
   },
 
   getActivityDescription(input) {
-    if (!input?.description) {
-      return 'Waiting for output'
-    }
-    return `Waiting for ${input.description}`
+    return `Waiting ${waitObject(input?.description)}`
   },
 
   renderToolUseMessage(
@@ -383,6 +390,7 @@ export const WaitForTool = buildTool({
     return `${cmd || desc}${cond}${then}`
   },
 
+  renderToolUseProgressMessage,
   renderToolResultMessage(output: Output): React.ReactNode {
     return formatStatus(output)
   },
@@ -400,7 +408,13 @@ export const WaitForTool = buildTool({
     }
   },
 
-  async call(input, toolUseContext) {
+  async call(
+    input,
+    toolUseContext,
+    _canUseTool?,
+    _parentMessage?,
+    onProgress?: ToolCallProgress<WaitProgress>,
+  ) {
     const { command, until, setup } = input
     const settleMs = (input.settle_s ?? DEFAULT_SETTLE_S) * 1000
     const intervalMs = (input.interval_s ?? DEFAULT_INTERVAL_S) * 1000
@@ -421,6 +435,24 @@ export const WaitForTool = buildTool({
     if (setup) {
       await runOnce(setup, signal, Math.max(1000, remaining()))
     }
+
+    let lastTickAt = 0
+    function tick(text: string): void {
+      const now = Date.now()
+      if (!onProgress || now - lastTickAt < TICK_MS) return
+      lastTickAt = now
+      onProgress({
+        toolUseID: `wait-progress-${now}`,
+        data: {
+          type: 'wait_progress',
+          elapsedTimeSeconds: Math.floor((now - startedAt) / 1000),
+          lastLine: lastLineOf(text),
+        },
+      })
+    }
+
+    // The first poll can block for as long as the wait: say it began before it does.
+    tick('')
 
     let output = ''
     let polls = 0
@@ -475,6 +507,7 @@ export const WaitForTool = buildTool({
         }
       }
       output = next
+      tick(output)
       if (hasNotice()) {
         reason = 'notified'
         break
@@ -502,4 +535,4 @@ export const WaitForTool = buildTool({
       ...(chained && chained.messages.length > 0 && { newMessages: chained.messages }),
     }
   },
-} satisfies ToolDef<InputSchema, Output>)
+} satisfies ToolDef<InputSchema, Output, WaitProgress>)

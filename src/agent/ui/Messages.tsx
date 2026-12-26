@@ -44,7 +44,7 @@ import { OffscreenFreeze } from 'src/terminal/render/OffscreenFreeze.js';
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js';
 import { StatusNotices } from 'src/platform/status/StatusNotices.js';
 import type { JumpHandle } from 'src/terminal/VirtualMessageList.js';
-import { computeSliceStart, type SliceAnchor } from 'src/agent/ui/sliceAnchor.js';
+import { computeSliceStartOf, type SliceAnchor } from 'src/agent/ui/sliceAnchor.js';
 
 /** LogoHeader only consumes the agent definitions, not the full Messages props. */
 type LogoHeaderProps = {
@@ -157,6 +157,9 @@ type Props = {
    *  (start === 0); later chunks are mid-stream continuations.
    *  Measured Mar 2026: 538-msg session, 20 slices → −55% plateau RSS. */
   renderRange?: readonly [start: number, end: number];
+  /** False gives every call its own row. For text that leaves the terminal,
+   *  where "Ran 3 shell commands (ctrl+o to expand)" has nothing to expand. */
+  foldTools?: boolean;
 };
 const MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE = 30;
 
@@ -191,7 +194,8 @@ const MessagesImpl = ({
   cursor = null,
   setCursor,
   cursorNavRef,
-  renderRange
+  renderRange,
+  foldTools = true
 }: Props): React.ReactNode => {
   const {
     columns
@@ -303,6 +307,7 @@ const MessagesImpl = ({
   // 100-173ms stop-the-world pauses on the 1GB heap.
   const {
     collapsed: collapsed_0,
+    spelledOut: spelledOut_0,
     lookups: lookups_0,
     hasTruncatedMessages: hasTruncatedMessages_0,
     hiddenMessageCount: hiddenMessageCount_0
@@ -336,16 +341,22 @@ const MessagesImpl = ({
     const {
       messages: groupedMessages
     } = applyGrouping(messagesToShow, tools, verbose);
-    const collapsed = collapseBackgroundBashNotifications(collapseHookSummaries(collapseTeammateShutdowns(collapseNestedMemory(collapseReadSearchGroups(groupedMessages, tools)))), verbose);
+    // `verbose` (ctrl+o too) spells every call out, so there each one keeps its
+    // row. The capped list folds them all the same, to count a group as one.
+    const foldedMessages = foldTools && !(verbose && virtualScrollRuntimeGate) ? collapseReadSearchGroups(groupedMessages, tools) : groupedMessages;
+    const rowsWhenFolded = new Set<unknown>(foldedMessages.map(m => m.type === 'collapsed_read_search' ? m.messages[0] : m));
+    const spelledOut = new Set<unknown>(verbose ? groupedMessages.filter(m => !rowsWhenFolded.has(m)) : []);
+    const collapsed = collapseBackgroundBashNotifications(collapseHookSummaries(collapseTeammateShutdowns(collapseNestedMemory(verbose ? groupedMessages : foldedMessages))), verbose);
     const lookups = buildMessageLookups(normalizedMessages, messagesToShow);
     const hiddenMessageCount = messagesToShowNotTruncated.length - MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE;
     return {
       collapsed,
+      spelledOut,
       lookups,
       hasTruncatedMessages,
       hiddenMessageCount
     };
-  }, [verbose, normalizedMessages, isTranscriptMode, syntheticStreamingToolUseMessages, shouldTruncate, tools, isBriefOnly]);
+  }, [verbose, normalizedMessages, isTranscriptMode, syntheticStreamingToolUseMessages, shouldTruncate, tools, isBriefOnly, foldTools, virtualScrollRuntimeGate]);
 
   // Cheap slice — only runs when scroll range or slice config changes.
   const renderableMessages = useMemo(() => {
@@ -357,9 +368,9 @@ const MessagesImpl = ({
     // renderRange is first: the chunked export path slices the
     // post-grouping array so each chunk gets correct tool-call grouping.
     const capApplies = !virtualScrollRuntimeGate && !disableRenderCap;
-    const sliceStart = capApplies ? computeSliceStart(collapsed_0, sliceAnchorRef) : 0;
+    const sliceStart = capApplies ? computeSliceStartOf(collapsed_0, spelledOut_0, sliceAnchorRef) : 0;
     return renderRange ? collapsed_0.slice(renderRange[0], renderRange[1]) : sliceStart > 0 ? collapsed_0.slice(sliceStart) : collapsed_0;
-  }, [collapsed_0, renderRange, virtualScrollRuntimeGate, disableRenderCap]);
+  }, [collapsed_0, spelledOut_0, renderRange, virtualScrollRuntimeGate, disableRenderCap]);
   const streamingToolUseIDs = useMemo(() => new Set(streamingToolUses.map(__0 => __0.contentBlock.id)), [streamingToolUses]);
 
   // Async-launched agents have a tool_result (so they look "resolved"), but the
@@ -474,9 +485,9 @@ const MessagesImpl = ({
     // hasContentAfter is only consumed for collapsed_read_search groups;
     // skip the scan for everything else. streamingText is rendered as a
     // sibling after this map, so it's never in renderableMessages — OR it
-    // in explicitly so the group flips to past tense as soon as text starts
-    // streaming instead of waiting for the block to finalize.
-    const hasContentAfter = msg_8.type === 'collapsed_read_search' && (hasStreamingText || hasContentAfterIndex(renderableMessages, index, tools, streamingToolUseIDs));
+    // in explicitly so the group closes as soon as text starts streaming
+    // instead of waiting for the block to finalize.
+    const hasContentAfter = msg_8.type === 'collapsed_read_search' && (hasStreamingText || hasContentAfterIndex(renderableMessages, index, streamingToolUseIDs));
     const k_0 = messageKey(msg_8);
     const row = <MessageRow key={k_0} message={msg_8} isUserContinuation={isUserContinuation} hasContentAfter={hasContentAfter} tools={tools} commands={commands} verbose={verbose || isItemExpanded(msg_8) || cursor?.expanded === true && index === selectedIdx} inProgressToolUseIDs={mergedInProgressToolUseIDs} streamingToolUseIDs={streamingToolUseIDs} screen={screen} canAnimate={canAnimate} lastThinkingBlockId={lastThinkingBlockId} latestBashOutputUUID={latestBashOutputUUID} columns={columns} isLoading={isLoading} lookups={lookups_0} />;
 

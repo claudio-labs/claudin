@@ -39,6 +39,6 @@ and played by the terminal.
 - **The Kitty keyboard protocol by probe, in the same round:** it carries a different risk
   (typing stops on some terminals). Left for its own PR.
 
-**Evidence:** PR #414 (`feat/kitty-graphics-probe`), plan `.claudin/plans/moonlit-dreaming-kay.md`.
+**Evidence:** PR #414 (`feat/kitty-graphics-probe`), plan `moonlit-dreaming-kay`.
 Break-probe specs `kittyGraphicsProbe.json` (30), `reducedMotion.json` (12),
 `kittyInlineImageCover.json`, `terminalDetectionCover.json`, `animationsCover.json`, all red.

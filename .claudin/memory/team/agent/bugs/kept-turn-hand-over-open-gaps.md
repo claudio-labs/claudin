@@ -1,7 +1,8 @@
 ---
 name: kept-turn-hand-over-open-gaps
-description: "Kept-turn gaps after #399 (12-10): notice runs a turn in front, fixed label, JSX prompts muted"
+description: "Kept-turn gaps after #399 (12-10), open: notice runs a turn in front, wrong label, JSX prompts muted"
 type: project
+verified: 2026-12-24
 paths:
   - src/agent/tasks/LocalMainSessionTask.ts
   - src/agent/repl/controllers/turnHandoff.ts
@@ -35,7 +36,8 @@ so the result is readable; the early part is not in that file.
 
 **Repro:** none recorded.
 
-**Status:** open, 2026-12-10.
+**Status:** open, 2026-12-10. Symptom 2 re-checked in the code on 2026-12-24: `completeMainSessionTask`
+still passes the literal.
 
 **Why not fixed:** offered on 2026-12-10, the user did not pick
 it; changing it reopens the #268 decision that a kept turn reports back as a notification.

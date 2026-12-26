@@ -14,10 +14,9 @@
  *    tool progress and hook progress is done with `data.type !== 'hook_progress'`
  *    (`Tool.ts::filterToolProgressMessages`, `AssistantToolUseMessage.tsx`).
  * 2. `ProgressMessage` defaults to this union, and consumers narrow on `type`
- *    to reach member fields (`CollapsedReadSearchContent.tsx` reads
- *    `elapsedTimeSeconds`/`totalLines` off the two shell arms and `phase`/
- *    `toolInput` off the REPL arm). So it has to stay a real discriminated
- *    union rather than an open `{ type: string }`.
+ *    to reach member fields (`liveCall.ts` reads `elapsedTimeSeconds` and
+ *    `output` off the shell arms and `startedAt` off the MCP one). So it has to
+ *    stay a real discriminated union rather than an open `{ type: string }`.
  *
  * Nothing here reaches the model: `normalizeMessagesForAPI` drops every
  * `progress` message before serialization.
@@ -71,6 +70,13 @@ export type PowerShellProgress = ShellProgressBase & {
  * whichever one ran without caring which.
  */
 export type ShellProgress = BashProgress | PowerShellProgress
+
+/** What a WaitFor reports between polls: how long it has waited, and the last line it read. */
+export type WaitProgress = {
+  type: 'wait_progress'
+  elapsedTimeSeconds: number
+  lastLine?: string
+}
 
 /**
  * One message from a running sub-agent, forwarded so the parent can render the
@@ -140,18 +146,6 @@ export type TaskOutputProgress = {
 }
 
 /**
- * The inner tool a REPL call is currently running. This is the only live signal
- * during a REPL execution — its virtual messages do not arrive until it ends.
- */
-export type REPLToolProgress = {
-  type: 'repl_tool_call'
-  phase: 'start' | 'end'
-  toolName: string
-  /** Shape depends on `toolName`; readers cast it. */
-  toolInput: unknown
-}
-
-/**
  * A delta of workflow state pushed on the SDK's `task_progress` event, not on a
  * tool's progress channel — so it is deliberately NOT part of
  * {@link ToolProgressData}. Clients upsert by `${type}:${index}` and group by
@@ -177,10 +171,10 @@ export type ToolProgressData =
   | SkillToolProgress
   | BashProgress
   | PowerShellProgress
+  | WaitProgress
   | MCPProgress
   | WebSearchProgress
   | TaskOutputProgress
-  | REPLToolProgress
   | BuildProgress
   | TestProgress
   | CheckProgress

@@ -6,7 +6,7 @@ scope: tools, mcp
 impact: functional
 ---
 
-**Decision:** branch `fix/opencode-tools-mcp-2026-12` (plan `.claudin/plans/soft-leaping-key.md`), from a
+**Decision:** branch `fix/opencode-tools-mcp-2026-12` (plan `soft-leaping-key`), from a
 comparison of the tools and MCP client against `../opencode` at `ea5c2690`. Fixed red first:
 - **Files.** Edit, Patch and Write keep a non-UTF-8 file in the encoding the model's last Read named
   (`FileState.encoding`), behind a byte-exact round trip. iconv-lite is a direct dependency, loaded by a lazy

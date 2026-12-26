@@ -12,33 +12,33 @@
     },
     {
       "name": "a write takes the ⎿ line",
-      "find": "        currentGroup.latestIsWrite = true\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "    isWrite ||= isWriteLane(lane)\n",
+      "replace": ""
     },
     {
       "name": "a write names no file until its input or result does",
-      "find": "        currentGroup.latestWritePath = undefined\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "      group.latestWritePath = undefined\n",
+      "replace": ""
     },
     {
       "name": "a hint hands the line back from the write",
-      "find": "  group.latestIsWrite = false\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupAccumulator.ts"
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "  let isWrite = false\n",
+      "replace": "  let isWrite = true\n"
     },
     {
       "name": "the group names the write only while it is the latest operation",
-      "find": "if (group.latestIsWrite && group.latestWritePath !== undefined) {",
-      "replace": "if (group.latestWritePath !== undefined) {",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "if (line.isWrite && group.latestWritePath !== undefined) {",
+      "replace": "if (group.latestWritePath !== undefined) {"
     },
     {
       "name": "the renderer puts the latest write on the ⎿ line",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const incomingLine = message.latestWriteFile !== undefined ? WRITE_LINE_KEY + message.latestWriteFile : incomingHint;",
-      "replace": "const incomingLine = incomingHint;"
+      "find": "WRITE_LINE_KEY + message.latestWriteFile : message.latestDisplayHint;",
+      "replace": "message.latestDisplayHint : message.latestDisplayHint;"
     },
     {
       "name": "the row shows the file the line names, not the first one",

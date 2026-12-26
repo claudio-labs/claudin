@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { wrapPastedText } from 'src/agent/input/pastedContent.js'
 import {
+  withoutSystemReminders,
   stripDisplayTags,
   stripDisplayTagsAllowEmpty,
   stripIdeContextTags,
@@ -61,5 +62,17 @@ describe('unwrapPastedContent', () => {
   test('a block whose newlines were flattened to spaces', () => {
     const flat = `fix ${PASTED} now`.replace(/\n/g, ' ')
     expect(unwrapPastedContent(flat)).toBe('fix the pasted log now')
+  })
+})
+
+describe('withoutSystemReminders', () => {
+  test('drops every block, wherever it is', () => {
+    const note = '<system-reminder>\nUse Glob.\n</system-reminder>'
+    expect(withoutSystemReminders(`${note}a${note}b`)).toBe('ab')
+    expect(withoutSystemReminders('nothing here')).toBe('nothing here')
+  })
+
+  test('keeps the text after one that is never closed', () => {
+    expect(withoutSystemReminders('a <system-reminder> b')).toBe('a <system-reminder> b')
   })
 })

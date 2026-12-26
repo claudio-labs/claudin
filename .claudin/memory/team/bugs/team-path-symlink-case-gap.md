@@ -2,6 +2,7 @@
 name: team-path-symlink-case-gap
 description: Team path checks ignore symlinks and TEAM/ case variants, so the secret guard is skipped; not fixed
 type: project
+verified: 2026-12-24
 paths:
   - "src/memory/memdir/teamMemPaths.ts"
   - "src/memory/memdir/memoryDirs.ts"

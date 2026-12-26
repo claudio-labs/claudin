@@ -124,7 +124,7 @@ hand-triaged allowlist; anything left over fails the run with `file:line`.
 Also: compare bytes **per file against its own baseline**, not as a ratio of two
 cells' medians — the latter read +43% where the typical file grew 28%. And the
 baseline must be recorded on unmodified HEAD; a `git worktree` at the exact SHA
-is the non-destructive way (no stash, per `.claudin/rules/agent-safety.md`).
+is the non-destructive way, never a stash.
 
 And this repo **is** the TypeScript corpus, with the sample drawn per size
 bucket — so editing the scanner moves its own files across bucket boundaries and

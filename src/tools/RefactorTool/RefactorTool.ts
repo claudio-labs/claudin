@@ -208,8 +208,8 @@ export const RefactorTool = buildTool({
   async description() {
     return 'Move files, directories or declarations, or rename an identifier, rewriting every import and reference in one atomic call.'
   },
-  getActivityDescription() {
-    return 'Refactoring'
+  getActivityDescription(input) {
+    return input?.operation ? `Refactoring ${describeRefactor(input)}` : 'Refactoring'
   },
   async prompt() {
     return DESCRIPTION
@@ -318,28 +318,31 @@ export const RefactorTool = buildTool({
       content: summarize(output) + formatThen(output.then, output.thenNote),
     }
   },
-  renderToolUseMessage(input) {
-    const mode = input.mode === 'preview' ? ' (preview)' : ''
-    const then = thenLabel(input.then)
-    const more = (n: number): string => (n > 1 ? ` (+${n - 1} more)` : '')
-    if (input.operation === 'move') {
-      if (input.moves?.length) {
-        const first = input.moves[0]!
-        const what = first.symbol ? `${first.symbol}: ` : ''
-        return `${what}${first.from ?? input.from ?? '?'} → ${first.to}${more(input.moves.length)}${mode}${then}`
-      }
-      const what = input.symbol ? `${input.symbol}: ` : ''
-      return `${what}${input.from ?? '?'} → ${input.to ?? '?'}${mode}${then}`
-    }
-    const scope = input.scope ? ` in ${input.scope}` : ''
-    if (input.renames?.length) {
-      const first = input.renames[0]!
-      return `${first.symbol} → ${first.to}${more(input.renames.length)}${scope}${mode}${then}`
-    }
-    return `${input.symbol ?? '?'} → ${input.to ?? legacyTo(input) ?? '?'}${scope}${mode}${then}`
-  },
+  renderToolUseMessage: describeRefactor,
   renderToolResultMessage,
 } satisfies ToolDef<InputSchema, RefactorToolOutput>)
+
+/** `a.ts → b.ts`, `oldName → newName (+2 more)`: the call on one line. */
+function describeRefactor(input: Partial<RefactorInput>): string {
+  const mode = input.mode === 'preview' ? ' (preview)' : ''
+  const then = thenLabel(input.then)
+  const more = (n: number): string => (n > 1 ? ` (+${n - 1} more)` : '')
+  if (input.operation === 'move') {
+    if (input.moves?.length) {
+      const first = input.moves[0]
+      const what = first?.symbol ? `${first.symbol}: ` : ''
+      return `${what}${first?.from ?? input.from ?? '?'} → ${first?.to ?? '?'}${more(input.moves.length)}${mode}${then}`
+    }
+    const what = input.symbol ? `${input.symbol}: ` : ''
+    return `${what}${input.from ?? '?'} → ${input.to ?? '?'}${mode}${then}`
+  }
+  const scope = input.scope ? ` in ${input.scope}` : ''
+  if (input.renames?.length) {
+    const first = input.renames[0]
+    return `${first?.symbol ?? '?'} → ${first?.to ?? '?'}${more(input.renames.length)}${scope}${mode}${then}`
+  }
+  return `${input.symbol ?? '?'} → ${input.to ?? legacyTo(input) ?? '?'}${scope}${mode}${then}`
+}
 
 function pickOptions(input: RefactorInput): {
   scope?: string

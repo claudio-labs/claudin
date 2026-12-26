@@ -34,5 +34,10 @@ tool twice and 400ing on a resumed bad image, while the branch did neither.
   `Bun.serve` mock answers `…:streamRawPredict` with Anthropic SSE events; used for #423's stub fix (2026-12-22).
 - **The compiled binary:** `bun run build:compile`, then run `dist/bin/<platform>/claudin` from a directory with
   no `node_modules` above it. That is what proves a lazily required dependency (e.g. iconv-lite) is embedded.
+- **A prompt on a real model, without booting the branch on real logins (2026-12-24):** give the function
+  under test an injected `ask` that spawns the released `claudin -p --model haiku --tools ''
+  --no-session-persistence --system-prompt <text> <prompt>` from an empty cwd, with the `CLAUDIN_*` and
+  `ANTHROPIC_*` variables removed. Run it as a `bun test` file, since plain `bun` dies on the modules the test
+  preload stubs. Use made-up data. This proves the prompt, not the path; a mock API proves the path.
 - **Byte-exact checks:** compare the edited file with `iconv.encode(expected, label)` from the repo's
   `node_modules`, not by eye with `xxd`.

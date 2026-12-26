@@ -1,0 +1,611 @@
+{
+  "test": [
+    "src/agent/tools/collapseReadSearch.test.ts",
+    "src/agent/ui/MessageRow.contentAfter.test.ts",
+    "src/agent/ui/MessageResponse.marks.test.tsx",
+    "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
+    "src/agent/ui/messages/liveCall.test.ts",
+    "src/agent/ui/messages/LiveCallBlock.test.tsx",
+    "src/platform/exportRenderer.test.tsx",
+    "src/tools/BashTool/BashTool.cover.test.ts",
+    "src/tools/BashTool/bashSchemas.test.ts",
+    "src/tools/GitTool/GitTool.test.ts",
+    "src/tools/WaitForTool/WaitForTool.test.ts",
+    "src/tools/WaitForTool/WaitForTool.progress.test.ts",
+    "src/tools/WaitForTool/waitObject.test.ts",
+    "src/mcp/client/fetchCapabilities.cover.test.ts",
+    "src/agent/ui/Messages.toolRows.test.tsx",
+    "src/agent/ui/Message.expandedGroup.test.tsx",
+    "src/agent/repl/queryMessages.test.ts",
+    "src/shared/text/lastLine.test.ts",
+    "src/shared/text/displayTags.test.ts",
+    "src/tools/WaitForTool/waitEnding.test.ts",
+    "src/tools/ApplyPatchTool/ApplyPatchTool.test.ts",
+    "src/tools/RefactorTool/RefactorTool.test.ts",
+    "src/agent/messages/appendMessage.test.ts",
+    "src/agent/messages/unresolvedToolUses.test.ts",
+    "src/agent/ui/sliceAnchor.test.ts",
+    "src/tools/GitTool/gaveUp.test.ts",
+    "src/tools/shellToolResultMappers.test.ts",
+    "src/tools/AgentTool/agentLifecycle.ticks.test.ts",
+    "src/tools/FileReadTool/UI.test.tsx"
+  ],
+  "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+  "probes": [
+    {
+      "name": "a wait that timed out keeps its row",
+      "find": "reason === 'timeout' || reason === 'failing' || reason === 'aborted'",
+      "replace": "reason === 'failing' || reason === 'aborted'"
+    },
+    {
+      "name": "a wait whose poll keeps failing keeps its row",
+      "find": "reason === 'timeout' || reason === 'failing' || reason === 'aborted'",
+      "replace": "reason === 'timeout' || reason === 'aborted'"
+    },
+    {
+      "name": "the loop asks the lane how a call ended",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": " || lane.keepsRow?.(outcome) === true)",
+      "replace": ")"
+    },
+    {
+      "name": "a wait keeps the time it took",
+      "find": "    wait.elapsedMs = elapsedMs\n",
+      "replace": ""
+    },
+    {
+      "name": "several waits sum their time",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "group.waits.reduce((sum, wait) => sum + wait.elapsedMs, 0)",
+      "replace": "group.waits[0]!.elapsedMs"
+    },
+    {
+      "name": "several waits are counted, not named",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "group.waits.length === 1 ? group.waits[0]! : undefined",
+      "replace": "group.waits[0]"
+    },
+    {
+      "name": "a silent call does not split the group",
+      "find": "  if (SILENT_TOOLS.has(name)) return { lane: SILENT_LANE }\n",
+      "replace": ""
+    },
+    {
+      "name": "silent calls alone make no group",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "    if (currentGroup.messages.length === 0) result.push(msg)\n",
+      "replace": ""
+    },
+    {
+      "name": "a search through Bash shows its command",
+      "find": " : commandHint(call.input)\n",
+      "replace": " : undefined\n"
+    },
+    {
+      "name": "a call standing alone after the group ends it",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "      if (content?.type === 'tool_use' && streamingToolUseIDs.has(content.id)) {\n",
+      "replace": "      if (content?.type === 'tool_use') {\n"
+    },
+    {
+      "name": "a call still streaming in does not end it",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "      if (content?.type === 'tool_use' && streamingToolUseIDs.has(content.id)) {\n",
+      "replace": "      if (false as boolean) {\n"
+    },
+    {
+      "name": "a finished group drops the counts of what left it",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "  if (!isRunning) return counts;\n",
+      "replace": ""
+    },
+    {
+      "name": "a count does not dip while the group runs",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "Math.max(widest.current[key], counts[key])",
+      "replace": "counts[key]"
+    },
+    {
+      "name": "a fast call stays up for a moment",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "useMinDisplayTime(pending?.id, MIN_HINT_DISPLAY_MS)",
+      "replace": "pending?.id"
+    },
+    {
+      "name": "a finished group shows no live block",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "const shown = isActiveGroup ? uses.find(use => use.id === shownId) : undefined;",
+      "replace": "const shown = uses[0];"
+    },
+    {
+      "name": "plain-text results are drawn",
+      "source": "src/agent/ui/MessageResponse.tsx",
+      "find": "typeof children === 'string' ? <MessageResponse><Text>{children}</Text></MessageResponse> : children",
+      "replace": "children"
+    },
+    {
+      "name": "the phrase opens with a capital",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "  const activity = capitalize(\n",
+      "replace": "  const activity = String(\n"
+    },
+    {
+      "name": "a hint the phrase already has is dropped",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "(lines !== '' || !saysHint(phrase, call.hint))",
+      "replace": "true"
+    },
+    {
+      "name": "the hint is compared without its quotes or $",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "hint.replace(HINT_WRAPPING_RE, '')",
+      "replace": "hint"
+    },
+    {
+      "name": "the output line loses its colours",
+      "source": "src/shared/text/lastLine.ts",
+      "find": "  return stripAnsi(output ?? '')\n",
+      "replace": "  return (output ?? '')\n"
+    },
+    {
+      "name": "a carriage return ends a line",
+      "source": "src/shared/text/lastLine.ts",
+      "find": "const LINE_BREAK_RE = /[\\r\\n]+/",
+      "replace": "const LINE_BREAK_RE = /\\n+/"
+    },
+    {
+      "name": "a hook report is not the tick",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "p => p.data.type !== 'hook_progress'",
+      "replace": "() => true"
+    },
+    {
+      "name": "an MCP call counts from its start",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "Math.floor((now - data.startedAt) / 1000)",
+      "replace": "Math.floor(now / 1000)"
+    },
+    {
+      "name": "the clock waits two seconds",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "const MIN_SECONDS = 2;",
+      "replace": "const MIN_SECONDS = 0;"
+    },
+    {
+      "name": "the phrase gives way to what follows it",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "truncate(call.activity, columns - DOT_COLUMNS - (notBegun?.length ?? CLOCK_COLUMNS), true)",
+      "replace": "call.activity"
+    },
+    {
+      "name": "the output line is cut, not wrapped",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": " wrap=\"truncate-end\"",
+      "replace": ""
+    },
+    {
+      "name": "the hint carries the line count",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "<Text dimColor>{hint}{lines}</Text>",
+      "replace": "<Text dimColor>{hint}</Text>"
+    },
+    {
+      "name": "an exported call keeps its own row",
+      "source": "src/platform/exportRenderer.tsx",
+      "find": " foldTools={false}",
+      "replace": ""
+    },
+    {
+      "name": "a wait says it began before its first poll",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "    tick('')\n",
+      "replace": ""
+    },
+    {
+      "name": "a wait ticks once a second, not once a poll",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "now - lastTickAt < TICK_MS",
+      "replace": "false"
+    },
+    {
+      "name": "a wait reports the last line, not the whole poll",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "lastLine: lastLineOf(text)",
+      "replace": "lastLine: text"
+    },
+    {
+      "name": "wait ticks replace each other",
+      "source": "src/sessions/pure/typeGuards.ts",
+      "find": "  'wait_progress',\n",
+      "replace": ""
+    },
+    {
+      "name": "git ticks replace each other",
+      "source": "src/sessions/pure/typeGuards.ts",
+      "find": "  'git_progress',\n",
+      "replace": ""
+    },
+    {
+      "name": "the \"Wait\" the model led with is dropped",
+      "source": "src/tools/WaitForTool/waitObject.ts",
+      "find": ".trim().replace(LEADING_WAIT_RE, '')",
+      "replace": ".trim()"
+    },
+    {
+      "name": "a preposition is not doubled",
+      "source": "src/tools/WaitForTool/waitObject.ts",
+      "find": "PREPOSITION_RE.test(text) ? text : `for ${text}`",
+      "replace": "`for ${text}`"
+    },
+    {
+      "name": "the Bash phrase is the description as written",
+      "source": "src/tools/BashTool/BashTool.tsx",
+      "find": "return input.description?.trim() || `Running",
+      "replace": "return `Running ${input.description}` || `Running"
+    },
+    {
+      "name": "the description is asked for in the -ing form",
+      "source": "src/tools/BashTool/bashSchemas.ts",
+      "find": "starting with an -ing verb",
+      "replace": "in active voice"
+    },
+    {
+      "name": "a Git call names each subcommand once",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "uniq([...checks, ...names])",
+      "replace": "[...checks, ...names]"
+    },
+    {
+      "name": "its checks lead",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "['checks'] : []",
+      "replace": "[] : []"
+    },
+    {
+      "name": "a half-streamed Git input does not throw",
+      "source": "src/tools/GitTool/GitTool.ts",
+      "find": "input.commands.filter(c => typeof c === 'string')",
+      "replace": "input.commands"
+    },
+    {
+      "name": "an MCP call says what it is calling",
+      "source": "src/mcp/client/fetchCapabilities.ts",
+      "find": "return `Calling ${mcpCallName({ serverName: client.name, toolName: tool.name })}`",
+      "replace": "return 'Calling'"
+    },
+    {
+      "name": "a wait the user stopped keeps its row",
+      "find": "reason === 'timeout' || reason === 'failing' || reason === 'aborted'",
+      "replace": "reason === 'timeout' || reason === 'failing'"
+    },
+    {
+      "name": "a wait a notice cut short says so",
+      "find": "wait.cutShort = reason === 'notified'",
+      "replace": "wait.cutShort = false"
+    },
+    {
+      "name": "its line changes its verb",
+      "source": "src/agent/ui/messages/collapsedParts.ts",
+      "find": "only?.cutShort ? 'stopped waiting' : 'waited'",
+      "replace": "'waited'"
+    },
+    {
+      "name": "a wait with no result is read from its status line",
+      "source": "src/tools/WaitForTool/waitEnding.ts",
+      "find": "const status = [...text.matchAll(STATUS_RE)].at(-1)",
+      "replace": "const status = undefined as RegExpMatchArray | undefined"
+    },
+    {
+      "name": "the last status line is the wait’s own",
+      "source": "src/tools/WaitForTool/waitEnding.ts",
+      "find": "].at(-1)\n",
+      "replace": "].at(0)\n"
+    },
+    {
+      "name": "a background command keeps its row",
+      "find": "keepsRow: ({ result, text }) => ranInBackground(result, text),",
+      "replace": "keepsRow: () => false,"
+    },
+    {
+      "name": "a Git watch that gave up keeps its row",
+      "find": "keepsRow: ({ result, text }) => gitGaveUp(result, text),",
+      "replace": "keepsRow: () => false,"
+    },
+    {
+      "name": "checks that answer pending fold",
+      "source": "src/tools/GitTool/gaveUp.ts",
+      "find": "o.stall && o.stall.reason !== 'pending'",
+      "replace": "o.stall !== undefined"
+    },
+    {
+      "name": "a prompt typed meanwhile keeps its place",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": "    return !isMidTurnPrompt(msg)\n",
+      "replace": "    return true\n"
+    },
+    {
+      "name": "one the harness sent does not",
+      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
+      "find": " && !msg.attachment.isMeta",
+      "replace": ""
+    },
+    {
+      "name": "and it closes the group before it",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "msg?.type === 'attachment' && !isMidTurnPrompt(msg)",
+      "replace": "msg?.type === 'attachment'"
+    },
+    {
+      "name": "a call with no result keeps the group open",
+      "source": "src/agent/ui/MessageRow.tsx",
+      "find": "hasUnfinishedCall(msg, lookups.resolvedToolUseIDs) || ",
+      "replace": ""
+    },
+    {
+      "name": "a command still streaming in is not counted",
+      "find": "group.bashCount += shell.commands(call.input).length",
+      "replace": "group.bashCount += Math.max(shell.commands(call.input).length, 1)"
+    },
+    {
+      "name": "a wrong-typed command never throws",
+      "find": "return typeof command === 'string' && command !== '' ? commandAsHint(command) : undefined",
+      "replace": "return command ? commandAsHint(command as string) : undefined"
+    },
+    {
+      "name": "nor a wrong-typed path of a write",
+      "source": "src/agent/tools/collapseReadSearch/writeTargets.ts",
+      "find": "typeof named === 'string' ? named : undefined",
+      "replace": "named as string | undefined"
+    },
+    {
+      "name": "nor a wrong-typed field of a search",
+      "source": "src/agent/tools/collapseReadSearch/memoryScope.ts",
+      "find": "(typeof value === 'string' ? value : undefined)",
+      "replace": "(value as string | undefined)"
+    },
+    {
+      "name": "a workflow list is a silent call",
+      "find": "  LIST_WORKFLOWS_TOOL_NAME,\n",
+      "replace": ""
+    },
+    {
+      "name": "a silent call leaves nothing in the group",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "    if (currentGroup.messages.length === 0) result.push(msg)\n",
+      "replace": "    if (currentGroup.messages.length === 0) result.push(msg)\n    else currentGroup.messages.push(msg as CollapsibleMessage)\n"
+    },
+    {
+      "name": "a script is cut to where it starts",
+      "find": "lines.slice(0, MAX_HINT_LINES)",
+      "replace": "lines"
+    },
+    {
+      "name": "the hint shown is the latest one",
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "calls.toReversed()",
+      "replace": "calls"
+    },
+    {
+      "name": "verbose folds nothing",
+      "source": "src/agent/ui/Messages.tsx",
+      "find": "collapseNestedMemory(verbose ? groupedMessages : foldedMessages)",
+      "replace": "collapseNestedMemory(foldedMessages)"
+    },
+    {
+      "name": "an expanded group draws its messages",
+      "source": "src/agent/ui/Message.tsx",
+      "find": "        if (verbose) {\n          return <OffscreenFreeze><ExpandedGroup",
+      "replace": "        if (false as boolean) {\n          return <OffscreenFreeze><ExpandedGroup"
+    },
+    {
+      "name": "with each result beside its call",
+      "source": "src/agent/ui/Message.tsx",
+      "find": "...(result?.type === 'user' ? [result] : [])",
+      "replace": ""
+    },
+    {
+      "name": "and the hooks that ran",
+      "source": "src/agent/ui/Message.tsx",
+      "find": "group.hookInfos && group.hookInfos.length > 0 &&",
+      "replace": "false &&"
+    },
+    {
+      "name": "an MCP row reads as the call it is",
+      "source": "src/agent/ui/messages/AssistantToolUseMessage.tsx",
+      "find": "verbose && tool_0.mcpInfo && input_0.success ?",
+      "replace": "false ?"
+    },
+    {
+      "name": "a result that is only text has the gutter",
+      "source": "src/agent/ui/messages/UserToolResultMessage/UserToolSuccessMessage.tsx",
+      "find": "<ToolResultBody>{tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent}</ToolResultBody>",
+      "replace": "<Text>{tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent}</Text>"
+    },
+    {
+      "name": "without the harness’s notes",
+      "source": "src/agent/ui/messages/UserToolResultMessage/UserToolSuccessMessage.tsx",
+      "find": "withoutSystemReminders(extractTag(toolResultBlock.content, 'persisted-output') ?? toolResultBlock.content)",
+      "replace": "(extractTag(toolResultBlock.content, 'persisted-output') ?? toolResultBlock.content)"
+    },
+    {
+      "name": "a note never closed hides nothing",
+      "source": "src/shared/text/displayTags.ts",
+      "find": "    if (close < 0) break\n",
+      "replace": "    if (close < 0) return rest.slice(0, open)\n"
+    },
+    {
+      "name": "a page on one line is cut",
+      "source": "src/shared/text/lastLine.ts",
+      "find": "    ?.slice(0, MAX_CHARS)\n",
+      "replace": ""
+    },
+    {
+      "name": "a Git batch says which command it is on",
+      "source": "src/agent/ui/messages/liveCall.ts",
+      "find": "data.total > 1 ?",
+      "replace": "data.total > 99 ?"
+    },
+    {
+      "name": "parallel calls keep a tick each",
+      "source": "src/agent/messages/appendMessage.ts",
+      "find": "      if (previous.type !== 'progress' || !isEphemeralToolProgress(previous.data.type)) break\n",
+      "replace": "      if (i !== messages.length - 1 || previous.type !== 'progress') break\n"
+    },
+    {
+      "name": "a tick does not reach past a message",
+      "source": "src/agent/messages/appendMessage.ts",
+      "find": "      if (previous.type !== 'progress' || !isEphemeralToolProgress(previous.data.type)) break\n",
+      "replace": "      if (previous.type !== 'progress') continue\n"
+    },
+    {
+      "name": "a patch names what it patches",
+      "source": "src/tools/ApplyPatchTool/ApplyPatchTool.ts",
+      "find": "return subject ? `Patching ${subject}` : ",
+      "replace": "return "
+    },
+    {
+      "name": "a refactor says what it moves",
+      "source": "src/tools/RefactorTool/RefactorTool.ts",
+      "find": "input?.operation ? `Refactoring ${describeRefactor(input)}` : ",
+      "replace": ""
+    },
+    {
+      "name": "a sub-agent’s line reads the kind, not the setting",
+      "source": "src/agent/tools/collapseReadSearch/toolInfo.ts",
+      "find": "import { isWriteLane, laneFor } from 'src/agent/tools/collapseReadSearch/lanes.js'\n",
+      "replace": "import { getGlobalConfig } from 'src/platform/config/config.js'\nimport { isWriteLane, laneFor as lane } from 'src/agent/tools/collapseReadSearch/lanes.js'\nconst laneFor: typeof lane = (...args) => (getGlobalConfig().uncollapsedTools ? null : lane(...args))\n"
+    },
+    {
+      "name": "a sub-agent’s background command is read from its text",
+      "source": "src/tools/shellToolResultMappers.ts",
+      "find": "result === undefined ? BACKGROUND_INFO_RE.test(text) : Boolean(backgroundTaskId)",
+      "replace": "Boolean(backgroundTaskId)"
+    },
+    {
+      "name": "and so is its watch that gave up",
+      "source": "src/tools/GitTool/gaveUp.ts",
+      "find": "  return GAVE_UP_RE.test(text)\n",
+      "replace": "  return false\n"
+    },
+    {
+      "name": "a group counts as one row for the cap",
+      "source": "src/agent/ui/Messages.tsx",
+      "find": "computeSliceStartOf(collapsed_0, spelledOut_0, sliceAnchorRef)",
+      "replace": "computeSliceStartOf(collapsed_0, new Set(), sliceAnchorRef)"
+    },
+    {
+      "name": "the capped window opens on the row it counted",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "first === undefined ? 0 : rows.indexOf(first)",
+      "replace": "first === undefined ? 0 : counted.indexOf(first)"
+    },
+    {
+      "name": "a call the leader has yet to allow says so",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "!isAllowed ? NOT_ALLOWED_YET : isQueued",
+      "replace": "isQueued"
+    },
+    {
+      "name": "only for its own request",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "useAppStateMaybeOutsideOfProvider(pendingWorkerToolUseId) !== call.id",
+      "replace": "useAppStateMaybeOutsideOfProvider(pendingWorkerToolUseId) === undefined"
+    },
+    {
+      "name": "and is not timed",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "{notBegun === undefined && call.elapsedSeconds !== undefined && ",
+      "replace": "{call.elapsedSeconds !== undefined && "
+    },
+    {
+      "name": "a wait on a row of its own shows its ticks",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  renderToolUseProgressMessage,\n",
+      "replace": ""
+    },
+    {
+      "name": "a Read known by its text says how much",
+      "source": "src/agent/ui/messages/UserToolResultMessage/UserToolSuccessMessage.tsx",
+      "find": "tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent",
+      "replace": "fallbackContent"
+    },
+    {
+      "name": "a background agent keeps one tick of a call",
+      "source": "src/tools/AgentTool/agentToolUtils.ts",
+      "find": "appendMessage(base, message)",
+      "replace": "[...base, message]"
+    },
+    {
+      "name": "and so does a teammate",
+      "source": "src/agent/tasks/InProcessTeammateTask/types.ts",
+      "find": "appendMessage(prev ?? [], item)",
+      "replace": "[...(prev ?? []), item]"
+    },
+    {
+      "name": "a call that is answered runs no more",
+      "source": "src/agent/messages/unresolvedToolUses.ts",
+      "find": "      else if (block.type === 'tool_result') ids.delete(block.tool_use_id)\n",
+      "replace": ""
+    },
+    {
+      "name": "rows before the old first one are shown",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "Math.min(anchor.idx, anchorIdx >= 0 ? anchorIdx : Math.max(0, collapsed.length - cap))",
+      "replace": "anchorIdx >= 0 ? anchorIdx : Math.min(anchor.idx, Math.max(0, collapsed.length - cap))"
+    },
+    {
+      "name": "a spelled-out run is bounded",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "rows.indexOf(first), steps * SPELLED_OUT_STEP)",
+      "replace": "rows.indexOf(first), 0)"
+    },
+    {
+      "name": "and its start moves in steps",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "Math.ceil(Math.max(0, rows.length - MAX_ROWS_SPELLED_OUT) / SPELLED_OUT_STEP)",
+      "replace": "Math.max(0, rows.length - MAX_ROWS_SPELLED_OUT) / SPELLED_OUT_STEP"
+    },
+    {
+      "name": "silent calls inside a group do not count",
+      "source": "src/agent/ui/Messages.tsx",
+      "find": "groupedMessages.filter(m => !rowsWhenFolded.has(m))",
+      "replace": "foldedMessages.flatMap(m => m.type === 'collapsed_read_search' ? m.messages.slice(1) : [])"
+    },
+    {
+      "name": "a call behind another says it waits",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": " : isQueued ? QUEUED : undefined;",
+      "replace": " : undefined;"
+    },
+    {
+      "name": "one still streaming in does not",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "lookups.toolUseByToolUseID.has(shown.id) && ",
+      "replace": ""
+    },
+    {
+      "name": "nor one that just ended",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": " && !lookups.resolvedToolUseIDs.has(shown.id);",
+      "replace": ";"
+    },
+    {
+      "name": "a Read’s note is shown as it is",
+      "source": "src/tools/FileReadTool/UI.tsx",
+      "find": "if (lines === 0) return ",
+      "replace": "if (lines < 0) return "
+    },
+    {
+      "name": "a Read with a long run of blank lines draws at once",
+      "source": "src/tools/FileReadTool/UI.tsx",
+      "find": "const NUMBERED_LINE_RE = /^ *\\d+",
+      "replace": "const NUMBERED_LINE_RE = /^\\s*\\d+"
+    },
+    {
+      "name": "a padded line number counts as a line",
+      "source": "src/tools/FileReadTool/UI.tsx",
+      "find": "const NUMBERED_LINE_RE = /^ *\\d+",
+      "replace": "const NUMBERED_LINE_RE = /^\\d+"
+    }
+  ]
+}

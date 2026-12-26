@@ -1,60 +1,12 @@
 // Per-message predicates and id extraction the collapse loop branches on; moved from collapseReadSearch.ts.
-import type { Tools } from 'src/tools/Tool.js'
-import {
-  readPathsOf,
-  recordedReadTargets,
-} from 'src/tools/FileReadTool/readMulti.js'
 import type {
   CollapsedReadSearchGroup,
   CollapsibleMessage,
+  NormalizedUserMessage,
   RenderableMessage,
   SystemStopHookSummaryMessage,
 } from 'src/shared/types/message.js'
 import { isProgressUpdateBlock } from 'src/providers/shims/claude/thinkingDisplay.js'
-import { getShellLane } from 'src/agent/tools/collapseReadSearch/shellLanes.js'
-import { getCollapsibleToolInfo, isToolSearchOrRead } from 'src/agent/tools/collapseReadSearch/toolInfo.js'
-
-/**
- * Check if a message is assistant text that should break a group.
- */
-export function isTextBreaker(msg: RenderableMessage): boolean {
-  if (msg.type === 'assistant') {
-    const content = msg.message.content[0]
-    if (content?.type === 'text' && content.text.trim().length > 0) {
-      return true
-    }
-  }
-  return false
-}
-
-/**
- * Check if a message is a non-collapsible tool use that should break a group.
- * This includes tool uses like Edit, Write, etc.
- */
-export function isNonCollapsibleToolUse(
-  msg: RenderableMessage,
-  tools: Tools,
-): boolean {
-  if (msg.type === 'assistant') {
-    const content = msg.message.content[0]
-    if (
-      content?.type === 'tool_use' &&
-      !isToolSearchOrRead(content.name, content.input, tools)
-    ) {
-      return true
-    }
-  }
-  if (msg.type === 'grouped_tool_use') {
-    const firstContent = msg.messages[0]?.message.content[0]
-    if (
-      firstContent?.type === 'tool_use' &&
-      !isToolSearchOrRead(msg.toolName, firstContent.input, tools)
-    ) {
-      return true
-    }
-  }
-  return false
-}
 
 export function isPreToolHookSummary(
   msg: RenderableMessage,
@@ -64,6 +16,14 @@ export function isPreToolHookSummary(
     msg.subtype === 'stop_hook_summary' &&
     msg.hookLabel === 'PreToolUse'
   )
+}
+
+/**
+ * A prompt typed while the turn ran, or a notice that came in. It reads as a
+ * reply does, so it keeps its place: it ends the group before it.
+ */
+export function isMidTurnPrompt(msg: RenderableMessage): boolean {
+  return msg.type === 'attachment' && msg.attachment.type === 'queued_command' && !msg.attachment.isMeta
 }
 
 /**
@@ -83,9 +43,8 @@ export function shouldSkipMessage(msg: RenderableMessage): boolean {
       return true
     }
   }
-  // Skip attachment messages
   if (msg.type === 'attachment') {
-    return true
+    return !isMidTurnPrompt(msg)
   }
   // Skip system messages
   if (msg.type === 'system') {
@@ -95,86 +54,61 @@ export function shouldSkipMessage(msg: RenderableMessage): boolean {
 }
 
 /**
- * Type predicate: Check if a message is a collapsible tool use.
- */
-export function isCollapsibleToolUse(
-  msg: RenderableMessage,
-  tools: Tools,
-): msg is CollapsibleMessage {
-  if (msg.type === 'assistant') {
-    const content = msg.message.content[0]
-    return (
-      content?.type === 'tool_use' &&
-      isToolSearchOrRead(content.name, content.input, tools)
-    )
-  }
-  if (msg.type === 'grouped_tool_use') {
-    const firstContent = msg.messages[0]?.message.content[0]
-    return (
-      firstContent?.type === 'tool_use' &&
-      isToolSearchOrRead(msg.toolName, firstContent.input, tools)
-    )
-  }
-  return false
-}
-
-/**
- * Type predicate: Check if a message is a tool result for collapsible tools.
- * Returns true if ALL tool results in the message are for tracked collapsible tools.
+ * Type predicate: a message whose tool results ALL answer calls the group holds.
  */
 export function isCollapsibleToolResult(
   msg: RenderableMessage,
-  collapsibleToolUseIds: Set<string>,
-): msg is CollapsibleMessage {
-  if (msg.type === 'user') {
-    const toolResults = msg.message.content.filter(
-      (c): c is { type: 'tool_result'; tool_use_id: string } =>
-        c.type === 'tool_result',
-    )
-    // Only return true if there are tool results AND all of them are for collapsible tools
-    return (
-      toolResults.length > 0 &&
-      toolResults.every(r => collapsibleToolUseIds.has(r.tool_use_id))
-    )
-  }
-  return false
+  groupCalls: { has(toolUseId: string): boolean },
+): msg is NormalizedUserMessage {
+  if (msg.type !== 'user') return false
+  const toolResults = msg.message.content.filter(
+    (c): c is { type: 'tool_result'; tool_use_id: string } =>
+      c.type === 'tool_result',
+  )
+  return (
+    toolResults.length > 0 &&
+    toolResults.every(r => groupCalls.has(r.tool_use_id))
+  )
+}
+
+export type ToolUse = { id: string; name: string; input: unknown }
+
+/** The tool uses of a message: one, or several when applyGrouping merged them. */
+export function toolUsesOf(msg: RenderableMessage): ToolUse[] {
+  const messages =
+    msg.type === 'grouped_tool_use'
+      ? msg.messages
+      : msg.type === 'assistant'
+        ? [msg]
+        : []
+  return messages.flatMap(m => {
+    const content = m.message.content[0]
+    return content?.type === 'tool_use'
+      ? [{ id: content.id, name: content.name, input: content.input }]
+      : []
+  })
 }
 
 /**
- * Get all tool use IDs from a single message (handles grouped tool uses).
+ * How a call ended. A denied permission arrives as an error too. `result` is
+ * what the tool returned, which a sub-agent's messages do not carry; `text` is
+ * what the model read, which every call has.
  */
-export function getToolUseIdsFromMessage(msg: RenderableMessage): string[] {
-  if (msg.type === 'assistant') {
-    const content = msg.message.content[0]
-    if (content?.type === 'tool_use') {
-      return [content.id]
-    }
-  }
-  if (msg.type === 'grouped_tool_use') {
-    return msg.messages
-      .map(m => {
-        const content = m.message.content[0]
-        return content.type === 'tool_use' ? content.id : ''
-      })
-      .filter(Boolean)
-  }
-  return []
-}
+export type ToolOutcome = { isError: boolean; result: unknown; text: string }
 
-/**
- * tool_use_ids whose result came back as an error. A failed write must not be
- * folded away: the collapsed group's verbose view only renders a result when
- * it resolved without error, so the failure — including a denied permission,
- * which arrives the same way — would be invisible even under Ctrl+O.
- */
-export function collectErroredToolUseIds(messages: RenderableMessage[]): Set<string> {
-  const ids = new Set<string>()
+/** The outcome of every call that has one, by tool_use id. */
+export function collectToolOutcomes(messages: RenderableMessage[]): Map<string, ToolOutcome> {
+  const outcomes = new Map<string, ToolOutcome>()
   function scan(msg: RenderableMessage): void {
     if (msg.type !== 'user') return
     for (const content of msg.message.content) {
-      const block = content as { type: string; tool_use_id?: string; is_error?: boolean }
-      if (block.type === 'tool_result' && block.is_error && block.tool_use_id) {
-        ids.add(block.tool_use_id)
+      const block = content as { type: string; tool_use_id?: string; is_error?: boolean; content?: unknown }
+      if (block.type === 'tool_result' && block.tool_use_id) {
+        outcomes.set(block.tool_use_id, {
+          isError: block.is_error === true,
+          result: msg.toolUseResult,
+          text: typeof block.content === 'string' ? block.content : '',
+        })
       }
     }
   }
@@ -186,31 +120,7 @@ export function collectErroredToolUseIds(messages: RenderableMessage[]): Set<str
       }
     }
   }
-  return ids
-}
-
-/**
- * A write, an MCP call or a Git batch (its lane's breaksOutOnError) whose
- * result errored — breaks the group instead of joining it. A finished badge has
- * no error marker, so inside the group the failure would be invisible.
- */
-export function isErroredBreakoutToolUse(
-  msg: RenderableMessage,
-  tools: Tools,
-  erroredToolUseIds: Set<string>,
-): boolean {
-  if (erroredToolUseIds.size === 0) {
-    return false
-  }
-  const info = getCollapsibleToolInfo(msg, tools)
-  const breaksOut =
-    info?.isWrite ||
-    info?.mcpServerName ||
-    (info?.isShell && getShellLane(info.name)?.breaksOutOnError)
-  if (!breaksOut) {
-    return false
-  }
-  return getToolUseIdsFromMessage(msg).some(id => erroredToolUseIds.has(id))
+  return outcomes
 }
 
 /**
@@ -219,11 +129,12 @@ export function isErroredBreakoutToolUse(
 export function getToolUseIdsFromCollapsedGroup(
   message: CollapsedReadSearchGroup,
 ): string[] {
-  const ids: string[] = []
-  for (const msg of message.messages) {
-    ids.push(...getToolUseIdsFromMessage(msg))
-  }
-  return ids
+  return message.messages.flatMap(msg => toolUsesOf(msg).map(use => use.id))
+}
+
+/** Whether a call of the group has no result yet, so the group is not done. */
+export function hasUnfinishedCall(message: CollapsedReadSearchGroup, resolvedToolUseIDs: Set<string>): boolean {
+  return getToolUseIdsFromCollapsedGroup(message).some(id => !resolvedToolUseIDs.has(id))
 }
 
 /**
@@ -251,39 +162,4 @@ export function getDisplayMessageFromCollapsed(
     return firstMsg.displayMessage
   }
   return firstMsg
-}
-
-/**
- * Count the number of tool uses in a message (handles grouped tool uses).
- */
-export function countToolUses(msg: RenderableMessage): number {
-  if (msg.type === 'grouped_tool_use') {
-    return msg.messages.length
-  }
-  return 1
-}
-
-/**
- * Extract file paths from read tool inputs in a message.
- * Returns an array of file paths (may have duplicates if same file is read multiple times in one grouped message).
- * A batch Read (readMulti.ts) contributes every path it names.
- */
-export function getFilePathsFromReadMessage(msg: RenderableMessage): string[] {
-  const paths: string[] = []
-
-  if (msg.type === 'assistant') {
-    const content = msg.message.content[0]
-    if (content?.type === 'tool_use') {
-      paths.push(...readPathsOf(recordedReadTargets(content.input)))
-    }
-  } else if (msg.type === 'grouped_tool_use') {
-    for (const m of msg.messages) {
-      const content = m.message.content[0]
-      if (content?.type === 'tool_use') {
-        paths.push(...readPathsOf(recordedReadTargets(content.input)))
-      }
-    }
-  }
-
-  return paths
 }

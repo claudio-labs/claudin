@@ -18,7 +18,7 @@ import {
   DESCRIPTION,
   LEGACY_APPLY_PATCH_TOOL_NAME,
 } from 'src/tools/ApplyPatchTool/prompt.js'
-import { renderToolResultMessage, renderToolUseMessage } from 'src/tools/ApplyPatchTool/UI.js'
+import { patchSubject, renderToolResultMessage, renderToolUseMessage } from 'src/tools/ApplyPatchTool/UI.js'
 import {
   foldThenPermission,
   formatThen,
@@ -52,8 +52,9 @@ export const ApplyPatchTool = buildTool({
   async description() {
     return 'Apply a multi-file patch (Codex apply_patch envelope).'
   },
-  getActivityDescription() {
-    return 'Applying patch'
+  getActivityDescription(input) {
+    const subject = patchSubject(input?.patchText)
+    return subject ? `Patching ${subject}` : 'Applying patch'
   },
   async prompt() {
     // No compact variant: the one the v2 switch shipped (2026-09-24) led to

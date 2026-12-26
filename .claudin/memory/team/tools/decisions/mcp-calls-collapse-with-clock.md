@@ -19,8 +19,10 @@ Querying/Queried. A clock follows the MCP part:
 - It freezes at the total once every call has a terminal tick.
 - It is hidden under 2 s, the shell's threshold.
 
-An errored MCP call leaves the group (`isErroredWriteToolUse` extended to
-`mcpServerName`).
+An errored MCP call leaves the group, as every failed call does since 2026-12-25
+([[collapse-standard]]). Since then a running call also shows on its own,
+`Calling slack.search · 8s`, and "Called … N times" is what the group says between
+calls and at the end.
 
 **Why:** this is the user's choice, from Claude Code 2.1.296 screenshots
 (`Calling … N times`). A slow server such as context7 or a remote HTTP MCP looked
@@ -43,7 +45,7 @@ failures that used to show on their own rows.
 - **The shell's "slowest running call" rule.** It drops to 0 between serial calls.
 
 **Evidence:**
-- Plan `.claudin/plans/snoopy-gathering-dongarra.md`.
+- Plan `snoopy-gathering-dongarra`.
 - PR 284.
 - Break-probe `scripts/migrations/probes/mcpElapsed.json`.
 

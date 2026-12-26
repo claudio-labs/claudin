@@ -1,25 +1,27 @@
 /**
- * The /config "Collapse edits" submenu on a real Ink root (`mountHook`):
+ * The /config "Collapse tools" submenu on a real Ink root (`mountHook`):
  * SelectMulti reads stdin in raw mode, which `renderToString` would do to the
  * process stdin.
  */
 import { expect, test } from 'bun:test'
 import * as React from 'react'
 
-import { CollapseEditToolsPicker } from 'src/platform/settings/ui/CollapseEditToolsPicker.js'
+import { COLLAPSE_TOOLS, type CollapseToolId } from 'src/agent/tools/collapseTools.js'
+import { CollapseToolsPicker } from 'src/platform/settings/ui/CollapseToolsPicker.js'
 import { lastFrame, mountHook } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 
 const DOWN = '\x1B[B'
 const SPACE = ' '
 const ENTER = '\r'
+const ALL = COLLAPSE_TOOLS.map(tool => tool.id)
 
-async function mount(initialTools: string[]) {
+async function mount(folded: CollapseToolId[]) {
   const completed: string[][] = []
   let cancelled = 0
   const mounted = await mountHook(
-    <CollapseEditToolsPicker
-      initialTools={new Set(initialTools)}
-      onComplete={tools => completed.push(tools)}
+    <CollapseToolsPicker
+      folded={new Set(folded)}
+      onComplete={uncollapsed => completed.push(uncollapsed)}
       onCancel={() => {
         cancelled++
       }}
@@ -43,36 +45,38 @@ async function mount(initialTools: string[]) {
   }
 }
 
-test('checks the tools that collapse today, one row per edit tool', async () => {
-  const picker = await mount(['Edit', 'Refactor'])
+test('lists every kind at once, checked when it folds, with what the line says', async () => {
+  const picker = await mount(ALL.filter(id => id !== 'Edit'))
   try {
     const frame = picker.frame()
-    expect(frame).toContain('[✔] Edit')
-    expect(frame).toContain('[ ] Write')
-    expect(frame).toContain('[ ] Patch')
-    expect(frame).toContain('[✔] Refactor')
+    for (const { id, example } of COLLAPSE_TOOLS) {
+      const row = frame.split('\n').find(line => line.includes(`] ${id} `))
+      expect({ id, row }).toEqual({ id, row: expect.stringContaining(example) })
+      expect(row).toContain(id === 'Edit' ? '[ ]' : '[✔]')
+    }
   } finally {
     await picker.cleanup()
   }
 })
 
-test('Space toggles the focused tool and Enter saves in list order', async () => {
-  const picker = await mount(['Refactor'])
+test('Enter hands back the kinds left out, in list order', async () => {
+  const picker = await mount(ALL)
   try {
-    await picker.press(SPACE) // Edit on
     await picker.press(DOWN)
     await picker.press(DOWN)
-    await picker.press(SPACE) // Patch on
-    expect(picker.frame()).toContain('[✔] Patch')
+    await picker.press(SPACE) // Bash off
+    await picker.press('\x1B[A')
+    await picker.press('\x1B[A')
+    await picker.press(SPACE) // Read off, after Bash
     await picker.press(ENTER)
-    expect(picker.completed).toEqual([['Edit', 'Patch', 'Refactor']])
+    expect(picker.completed).toEqual([['Read', 'Bash']])
   } finally {
     await picker.cleanup()
   }
 })
 
-test('Enter with every box cleared saves an empty list', async () => {
-  const picker = await mount(['Edit'])
+test('Enter with every box checked leaves none out', async () => {
+  const picker = await mount(ALL.filter(id => id !== 'Read'))
   try {
     await picker.press(SPACE)
     await picker.press(ENTER)
@@ -83,7 +87,7 @@ test('Enter with every box cleared saves an empty list', async () => {
 })
 
 test('Esc cancels without saving', async () => {
-  const picker = await mount(['Edit'])
+  const picker = await mount(ALL)
   try {
     await picker.press(SPACE)
     await picker.pressEscape()

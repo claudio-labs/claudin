@@ -149,6 +149,6 @@ function waitForCall(poll: SleepPoll): string {
     command: poll.command,
     until: '<regex you are waiting for>',
     timeout_s: Math.min(STATED_MAX_TIMEOUT_S, Math.max(30, poll.secs * 6)),
-    description: '<what you are waiting for>',
+    description: '<what you wait for, 3-5 words>',
   })
 }

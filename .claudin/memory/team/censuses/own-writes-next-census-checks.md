@@ -59,7 +59,7 @@ user's call on 10-21.
    after another Bash command. Git stash/checkout touched 93+31 files with no re-Read.
 4. No Edit or Patch missed on a claimed path. Checks 1-4 ran, with notes down −77% (32.9 to 7.6 per 1k calls).
 
-B had no Agent claims. Check 5 was not sampled. See [[census-2026-10-24-classifier-cost]].
+B had no Agent claims. Check 5 was not sampled.
 
 **Result (2026-11-16, 11-14..16):** notes were back at 28.6 per 1k calls, 59 of them and none
 from the user. The claim covers the caller's own read state, and a child has a copy: 38 notes

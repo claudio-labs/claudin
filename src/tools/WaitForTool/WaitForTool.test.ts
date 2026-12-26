@@ -73,6 +73,12 @@ describe('WaitForTool', () => {
     expect(WaitForTool.userFacingName()).toBe('Wait')
   })
 
+  test('says what it is waiting for, however the model worded it', () => {
+    expect(WaitForTool.getActivityDescription({ description: 'CI on PR 436' })).toBe('Waiting for CI on PR 436')
+    expect(WaitForTool.getActivityDescription({ description: 'Wait for the audit agent' })).toBe('Waiting for the audit agent')
+    expect(WaitForTool.getActivityDescription(undefined)).toBe('Waiting for output')
+  })
+
   test('the cap is 1800 s, and CLAUDIN_WAITFOR_MAX_TIMEOUT_S moves it', () => {
     const saved = process.env.CLAUDIN_WAITFOR_MAX_TIMEOUT_S
     try {
@@ -586,7 +592,7 @@ describe('sleep-poll redirect', () => {
     })
     expect(text).toContain('Blocked: sleep 8 followed by a check')
     expect(text).toContain(
-      'WaitFor({"setup":"tmux send-keys -t s Enter","command":"tmux capture-pane -t s -p","until":"<regex you are waiting for>","timeout_s":48,"description":"<what you are waiting for>"})',
+      'WaitFor({"setup":"tmux send-keys -t s Enter","command":"tmux capture-pane -t s -p","until":"<regex you are waiting for>","timeout_s":48,"description":"<what you wait for, 3-5 words>"})',
     )
     expect(text).toContain('Re-send this exact command')
   })

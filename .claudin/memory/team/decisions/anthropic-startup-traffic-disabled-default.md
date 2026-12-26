@@ -4,6 +4,7 @@ description: "Privacy level defaults to essential-traffic: cold start sends 0 re
 type: project
 scope: platform/config/privacyLevel
 impact: functional
+verified: 2026-12-25
 ---
 
 **Decision:** Claudin's privacy level (`src/platform/config/privacyLevel.ts`) defaults to `'essential-traffic'` when neither `CLAUDIN_DISABLE_NONESSENTIAL_TRAFFIC` nor `ANTHROPIC_DISABLE_NONESSENTIAL_TRAFFIC` is set. Setting either env var to `0`/`false`/`no`/`off`/empty opts back in to upstream-Claude-Code behaviour.

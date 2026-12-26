@@ -3,6 +3,7 @@ import stripAnsi from 'strip-ansi'
 import { z } from 'zod/v4'
 import { createAssistantMessage } from 'src/agent/messages/factories.js'
 import { renderMessagesToPlainText, streamRenderedMessages } from 'src/platform/exportRenderer.js'
+import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import type { Tool, Tools } from 'src/tools/Tool.js'
 
 // /export and the ctrl+e transcript write text an editor opens, with no reason
@@ -44,6 +45,23 @@ describe('exported transcripts', () => {
     const text = await renderMessagesToPlainText(messages, [BASH] as Tools)
     expect(text).toContain('Bash(ls -la)')
     expect(text).not.toMatch(PUA_RE)
+  })
+
+  test('every call keeps its own row: a file has no ctrl+o to expand a group with', async () => {
+    const use = (id: string, name: string, input: unknown) =>
+      createAssistantMessage({ content: [{ type: 'tool_use', id, name, input }] as never })
+    const text = await renderMessagesToPlainText(
+      [
+        use('toolu_1', 'Read', { file_path: '/repo/a.ts' }),
+        use('toolu_2', 'Bash', { command: 'npm test' }),
+        use('toolu_3', 'Bash', { command: 'npm run build' }),
+      ],
+      [FileReadTool, BASH] as unknown as Tools,
+    )
+    for (const row of ['Read(/repo/a.ts)', 'Bash(npm test)', 'Bash(npm run build)']) {
+      expect(text).toContain(row)
+    }
+    expect(text).not.toContain('shell command')
   })
 
   test('the scrollback dump keeps them', async () => {

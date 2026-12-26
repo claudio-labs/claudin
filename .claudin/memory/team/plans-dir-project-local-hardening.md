@@ -4,11 +4,13 @@ description: getPlansDirectory() now defaults to <cwd>/.claudin/plans, hardened 
 type: project
 ---
 
-`src/agent/plans/plans.ts` `getPlansDirectory()` default changed from `~/.claudin/plans/` to `<cwd>/.claudin/plans/` (uncommitted on `main` as of 2026-07-05). A 3-agent parallel review (correctness/memoization, security, integration) found real issues, all fixed same session:
+`src/agent/plans/plans.ts` `getPlansDirectory()` default changed from `~/.claudin/plans/` to `<cwd>/.claudin/plans/` (2026-07-05). A 3-agent parallel review (correctness/memoization, security, integration) found real issues, all fixed same session:
 
 **Why:** cache correctness depends on which inputs the memoized function actually reads; a cwd-dependent function needs a cwd-keyed cache, not a global one.
 
 **How to apply:** if you see `memoize(fn)` with no resolver wrapping something that reads `getCwd()`/`process.cwd()`, treat it as a bug — resolvers are cheap, use `memoize(fn, () => getCwd())`.
+
+A memory cites a plan by its slug (`soft-leaping-key`), never by path: git ignores the folder (item 4) and old plans are swept after 30 days (item 5), so no teammate has the file.
 
 1. **Memoization bug (real regression)**: `getPlansDirectory` was a bare argument-less `lodash-es/memoize()`. Harmless with the old cwd-independent default, but with the new cwd-dependent default, subagents running with a `cwd` override (`runWithCwdOverride` in `AgentTool.tsx`, e.g. worktree-isolated subagents) could permanently poison the process-wide cached value to a path nested inside a worktree that later gets deleted. Fixed by keying the memoize on `getCwd()` (`memoize(fn, getCwd)`) instead of adding scattered `.cache.clear()` calls (which would be racy under concurrent subagents anyway).
 

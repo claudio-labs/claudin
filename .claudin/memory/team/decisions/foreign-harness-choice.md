@@ -4,6 +4,7 @@ description: "One `harness` per project: startup picker, /harness, its file lead
 type: project
 scope: platform/foreignConfig, platform/import, memory/instructions, skills, commands/harness
 impact: structural
+verified: 2026-12-25
 ---
 
 **Decision:** Branch `feat/foreign-harness-choice` (2026-12-08), the follow-up to

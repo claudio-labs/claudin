@@ -4,6 +4,7 @@ description: Navigation map syncs at the end of a main-thread turn, not at start
 type: project
 scope: memory/instructions (navigation map), agent/tasks
 impact: functional
+verified: 2026-12-24
 paths:
   - "src/memory/instructions/ruleMap*.ts"
   - "src/agent/tasks/RuleMapTask/**"

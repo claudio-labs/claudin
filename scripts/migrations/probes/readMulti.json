@@ -199,9 +199,9 @@
     },
     {
       "name": "collapse: batch paths dropped",
-      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
-      "find": "    if (content?.type === 'tool_use') {\n      paths.push(...readPathsOf(recordedReadTargets(content.input)))",
-      "replace": "    if (content?.type === 'tool_use') {\n      paths.push(...readPathsOf(recordedReadTargets(content.input)).slice(0, 1))"
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "    const paths = readPathsOf(recordedReadTargets(call.input))\n    for (const path of paths) {",
+      "replace": "    const paths = readPathsOf(recordedReadTargets(call.input)).slice(0, 1)\n    for (const path of paths) {"
     },
     {
       "name": "collapse: progress counts uses",
@@ -525,10 +525,10 @@
       "replace": "  if (false as boolean) {"
     },
     {
-      "name": "collapse: a grouped batch keeps its first path",
-      "source": "src/agent/tools/collapseReadSearch/messageGuards.ts",
-      "find": "      if (content?.type === 'tool_use') {\n        paths.push(...readPathsOf(recordedReadTargets(content.input)))",
-      "replace": "      if (content?.type === 'tool_use') {\n        paths.push(...readPathsOf(recordedReadTargets(content.input)).slice(0, 1))"
+      "name": "collapse: a grouped call keeps only its first use",
+      "source": "src/agent/tools/collapseReadSearch/lanes.ts",
+      "find": "calls: uses.map(use =>",
+      "replace": "calls: uses.slice(0, 1).map(use =>"
     },
     {
       "name": "bridge: a batch drops its count",

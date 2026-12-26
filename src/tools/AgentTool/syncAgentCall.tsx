@@ -285,7 +285,7 @@ export function runSyncAgentCall({
                     stopBackgroundedSummarization = stop;
                   } : undefined
                 })) {
-                  agentMessages.push(msg);
+                  if (msg.type !== 'progress') agentMessages.push(msg);
 
                   // Track progress for backgrounded agents
                   updateProgressFromMessage(tracker, msg, resolveActivity2, toolUseContext.options.tools);
@@ -411,7 +411,7 @@ export function runSyncAgentCall({
         } = raceResult;
         if (result.done) break;
         const message = result.value;
-        agentMessages.push(message);
+        if (message.type !== 'progress') agentMessages.push(message);
 
         // Emit task_progress for the VS Code subagent panel
         updateProgressFromMessage(syncTracker, message, syncResolveActivity, toolUseContext.options.tools);

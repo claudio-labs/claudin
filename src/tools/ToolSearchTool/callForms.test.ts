@@ -97,7 +97,7 @@ describe('the built-in tools that carry a call form', () => {
       const specifier = 'src/tools/WaitForTool/WaitForTool.js?waitfor-then=off'
       const fresh = (await import(specifier)) as typeof import('src/tools/WaitForTool/WaitForTool.js')
       expect((fresh.WaitForTool as { callForm?: string }).callForm).toBe(
-        'WaitFor({"command": "<command>", "until": "<regex>", "timeout_s": <seconds, max 1800>, "description": "<what you wait for>"})',
+        'WaitFor({"command": "<command>", "until": "<regex>", "timeout_s": <seconds, max 1800>, "description": "<what you wait for, 3-5 words>"})',
       )
       expect(fresh.WaitForTool.inputSchema.safeParse({ command: 'ls', description: 'd', then: ['tail x'] }).success).toBe(false)
     } finally {

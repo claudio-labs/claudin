@@ -44,7 +44,7 @@ under their own preamble (background context, below the instructions, which win)
 following symlinks, the forks being append-only on the global dir, and the transcript showing
 each write.
 
-**Evidence:** plan `.claudin/plans/dapper-tickling-meerkat.md`; design doc section "Global
+**Evidence:** plan `dapper-tickling-meerkat`; design doc section "Global
 memory" in `docs/tech/memory/project-local-team-memory.md` ([[memory-subsystem-design-doc]]);
 memory-write A/B after the second review's fixes `/tmp/memory-write-ab/20261009-203121` (N=3,
 five requests): 15/15 in the global, no-global and placebo arms, $0.102 vs $0.102 vs placebo

@@ -6,6 +6,7 @@ import { Box, Text, useTheme } from 'src/terminal/ink.js';
 import { filterToolProgressMessages, type Tool, type Tools } from 'src/tools/Tool.js';
 import type { NormalizedUserMessage, ProgressMessage } from 'src/shared/types/message.js';
 import { deleteClassifierApproval, getClassifierApproval } from 'src/permissions/classifierApprovals.js';
+import { withoutSystemReminders } from 'src/shared/text/displayTags.js';
 import { extractTag, type buildMessageLookups } from 'src/agent/messages/messages.js';
 import { MessageResponse, ToolResultBody } from 'src/agent/ui/MessageResponse.js';
 import { HookProgressMessage } from 'src/agent/ui/messages/HookProgressMessage.js';
@@ -48,35 +49,19 @@ export function UserToolSuccessMessage({
     if (!toolResultBlock || typeof toolResultBlock.content !== 'string') {
       return null;
     }
-    return extractTag(toolResultBlock.content, 'persisted-output') ?? toolResultBlock.content;
+    // What the model read, which is all a sub-agent's result has: the notes to
+    // the model in it are not for the user.
+    return withoutSystemReminders(extractTag(toolResultBlock.content, 'persisted-output') ?? toolResultBlock.content).trimEnd();
   }, [message.message.content]);
-  if (!message.toolUseResult || !tool) {
-    return fallbackContent ? <Box flexDirection="column">
-          <Box flexDirection="column" width={width}>
-            <Text>{fallbackContent}</Text>
-            {feature('BASH_CLASSIFIER') ? classifierRule && <MessageResponse height={1}>
-                    <Text dimColor>
-                      <Text color="success">{figures.tick}</Text>
-                      {' Auto-approved · matched '}
-                      {`"${classifierRule}"`}
-                    </Text>
-                  </MessageResponse> : null}
-          </Box>
-          <SentryErrorBoundary>
-            <HookProgressMessage hookEvent="PostToolUse" lookups={lookups} toolUseID={toolUseID} verbose={verbose} isTranscriptMode={isTranscriptMode} />
-          </SentryErrorBoundary>
-        </Box> : null;
-  }
-
   // Resumed transcripts deserialize toolUseResult via raw JSON.parse with no
   // validation (parseJSONL). A partial/corrupt/old-format result crashes
   // renderToolResultMessage on first field access (anthropics/claude-code#39817).
-  // Validate against outputSchema before rendering — mirrors CollapsedReadSearchContent.
-  const parsedOutput = tool.outputSchema?.safeParse(message.toolUseResult);
-  if (parsedOutput && !parsedOutput.success) {
+  // Validate against outputSchema before rendering.
+  const parsedOutput = message.toolUseResult ? tool?.outputSchema?.safeParse(message.toolUseResult) : undefined;
+  if (!message.toolUseResult || !tool || parsedOutput && !parsedOutput.success) {
     return fallbackContent ? <Box flexDirection="column">
           <Box flexDirection="column" width={width}>
-            <Text>{fallbackContent}</Text>
+            <ToolResultBody>{tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent}</ToolResultBody>
             {feature('BASH_CLASSIFIER') ? classifierRule && <MessageResponse height={1}>
                     <Text dimColor>
                       <Text color="success">{figures.tick}</Text>

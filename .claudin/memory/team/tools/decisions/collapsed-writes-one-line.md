@@ -12,7 +12,7 @@ paths:
 
 **Decision:** while a collapsed group runs, Edit/Write/Patch/Rename show one
 ⎿ line, `A src/c.ts  +4`, replaced as each write lands. They no longer stack
-one row per file under the header. The header (`Updating 3 files… +27 −5`),
+one row per file under the header. The header (`Updated 3 files… +27 −5`),
 the finished one-liner and the ctrl+o detail are unchanged.
 
 **Why:** this is the user's call (2026-10-12), asking for the same shape as the
@@ -43,6 +43,6 @@ on the last read, because writes never set it.
 Both were the user's picks between offered options.
 
 **Evidence:**
-- Plan `.claudin/plans/lively-skipping-puppy.md`, branch
+- Plan `lively-skipping-puppy`, branch
   `feat/collapsed-writes-one-line`.
 - Break-probe `scripts/migrations/probes/writeHint.json`: 8 probes, all red.

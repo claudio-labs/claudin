@@ -1,11 +1,11 @@
-// How a write or a shell-lane tool_result updates the group: per-file +/- and git ops; moved from collapseReadSearch.ts.
+// How a write or a shell tool_result updates the group: per-file +/- and git ops; moved from collapseReadSearch.ts.
 import type { StructuredPatchHunk } from 'diff'
 import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
 import { detectGitOperation } from 'src/tools/shared/gitOperationTracking.js'
-import type { CollapsibleMessage, WriteKind } from 'src/shared/types/message.js'
+import type { WriteKind } from 'src/shared/types/message.js'
 import { countAddDel } from 'src/vcs/git/diffStat.js'
 import type { GroupAccumulator } from 'src/agent/tools/collapseReadSearch/groupAccumulator.js'
 
@@ -168,51 +168,25 @@ export function applyWriteResult(
 }
 
 /**
- * Apply every write result carried by a tool_result message to the group.
- * Mirrors scanShellResultForGitOps: the id → tool name map is what tells us how
- * to read `toolUseResult`.
+ * Scan a shell call's output for commits, pushes, merges and PRs, each command
+ * against its own. A call that produced any of them is counted as a git op for
+ * every command it ran, so the badge's shell count does not say it twice.
  */
-export function applyWriteResultsFromMessage(
-  msg: CollapsibleMessage,
+export function recordGitOps(
   group: GroupAccumulator,
+  commandCount: number,
+  outputs: { command: string; output: string }[],
 ): void {
-  if (msg.type !== 'user') return
-  for (const content of msg.message.content) {
-    if (content.type !== 'tool_result') continue
-    const toolName = group.writeToolNames.get(content.tool_use_id)
-    if (toolName) {
-      applyWriteResult(group, toolName, msg.toolUseResult)
-    }
+  let hasGitOp = false
+  for (const { command, output } of outputs) {
+    const { commit, push, branch, pr } = detectGitOperation(command, output)
+    if (commit) group.commits.push(commit)
+    if (push) group.pushes.push(push)
+    if (branch) group.branches.push(branch)
+    if (pr) group.prs.push(pr)
+    if (commit || push || branch || pr) hasGitOp = true
   }
-}
-
-/**
- * Scan a shell-lane result for commit SHAs and PR URLs and push them into the
- * group accumulator. Called only for results whose tool_use_id was recorded
- * in shellCalls (non-search/read shell calls). A call that produced any of
- * them is counted as a git op for every command it ran, so the badge's shell
- * count does not say it twice.
- */
-export function scanShellResultForGitOps(
-  msg: CollapsibleMessage,
-  group: GroupAccumulator,
-): void {
-  if (msg.type !== 'user') return
-  for (const c of msg.message.content) {
-    if (c.type !== 'tool_result') continue
-    const call = group.shellCalls?.get(c.tool_use_id)
-    if (!call) continue
-    let hasGitOp = false
-    for (const { command, output } of call.lane.outputs(call.commands, msg.toolUseResult)) {
-      const { commit, push, branch, pr } = detectGitOperation(command, output)
-      if (commit) group.commits?.push(commit)
-      if (push) group.pushes?.push(push)
-      if (branch) group.branches?.push(branch)
-      if (pr) group.prs?.push(pr)
-      if (commit || push || branch || pr) hasGitOp = true
-    }
-    if (hasGitOp) {
-      group.gitOpBashCount = (group.gitOpBashCount ?? 0) + call.commands.length
-    }
+  if (hasGitOp) {
+    group.gitOpBashCount += commandCount
   }
 }

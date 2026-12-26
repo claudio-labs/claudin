@@ -1,0 +1,267 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import React from 'react'
+import stripAnsi from 'strip-ansi'
+import { createAssistantMessage } from 'src/agent/messages/factories.js'
+import { createSystemMessage, createUserMessage } from 'src/agent/messages/messages.js'
+import { createAttachmentMessage } from 'src/agent/attachments/shared.js'
+import { Messages } from 'src/agent/ui/Messages.js'
+import { createTestStreams, lastFrame } from 'src/providers/ui/__testutils__/inkHookHarness.js'
+import type { Message } from 'src/shared/types/message.js'
+import { createRoot } from 'src/terminal/ink.js'
+import { renderToString } from 'src/terminal/render/staticRender.js'
+import { AppStateProvider } from 'src/terminal/state/AppState.js'
+import { BashTool } from 'src/tools/BashTool/BashTool.js'
+import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
+import { GitTool } from 'src/tools/GitTool/GitTool.js'
+import { MCPTool } from 'src/tools/MCPTool/MCPTool.js'
+import type { Tools } from 'src/tools/Tool.js'
+import { TaskUpdateTool } from 'src/tools/TaskUpdateTool/TaskUpdateTool.js'
+import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
+
+// What a whole transcript shows for its tool calls: which fold, which keep a
+// row, and that the detail says everything the folded line left out.
+
+const ENV = { CLAUDIN_NERD_FONT: '0', CLAUDIN_NO_FLICKER: '0' }
+const saved: Record<string, string | undefined> = {}
+beforeAll(() => {
+  for (const [key, value] of Object.entries(ENV)) {
+    saved[key] = process.env[key]
+    process.env[key] = value
+  }
+})
+afterAll(() => {
+  for (const key of Object.keys(ENV)) {
+    if (saved[key] === undefined) delete process.env[key]
+    else process.env[key] = saved[key]
+  }
+})
+
+const mcpTool = (serverName: string) => ({
+  ...MCPTool,
+  name: `mcp__${serverName}__list`,
+  mcpInfo: { serverName, toolName: 'list' },
+  userFacingName: () => `${serverName} - list (MCP)`,
+})
+const tools = [BashTool, FileReadTool, GitTool, TaskUpdateTool, WaitForTool, mcpTool('ai-memory'), mcpTool('claude.ai Slack')] as unknown as Tools
+
+const use = (id: string, name: string, input: unknown): Message =>
+  createAssistantMessage({ content: [{ type: 'tool_use', id, name, input }] as never })
+const result = (id: string, text: string, toolUseResult?: unknown): Message =>
+  createUserMessage({ content: [{ type: 'tool_result', tool_use_id: id, content: text }] as never, toolUseResult: toolUseResult as never })
+const bash = (id: string, command: string, stdout = ''): Message[] => [
+  use(id, 'Bash', { command }),
+  result(id, stdout, { stdout, stderr: '', interrupted: false }),
+]
+const tick = (id: string, data: unknown): Message =>
+  ({ type: 'progress', uuid: crypto.randomUUID(), timestamp: '2026-12-25T00:00:00.000Z', toolUseID: `tick-${id}`, parentToolUseID: id, data }) as unknown as Message
+
+type Opts = { verbose?: boolean; isLoading?: boolean; running?: string[]; transcript?: 'last' | 'all' }
+
+const transcript = (messages: Message[], opts: Opts = {}): React.ReactNode => (
+  <AppStateProvider>
+    <Messages
+      messages={messages}
+      tools={tools}
+      commands={[]}
+      verbose={opts.verbose ?? opts.transcript !== undefined}
+      toolJSX={null}
+      toolUseConfirmQueue={[]}
+      inProgressToolUseIDs={new Set(opts.running ?? [])}
+      isMessageSelectorVisible={false}
+      conversationId="tool-rows"
+      screen={opts.transcript ? 'transcript' : 'prompt'}
+      showAllInTranscript={opts.transcript === 'all'}
+      streamingToolUses={[]}
+      isLoading={opts.isLoading ?? false}
+      hideLogo
+    />
+  </AppStateProvider>
+)
+
+/** The dot blinks and its glyph is the platform's. */
+const linesOf = (out: string): string[] =>
+  stripAnsi(out)
+    .split('\n')
+    .map(line => line.replace(/^[●⏺] /, '• ').trimEnd())
+    .filter(line => line !== '')
+
+const draw = async (messages: Message[], opts?: Opts): Promise<string[]> => linesOf(await renderToString(transcript(messages, opts), 100))
+
+describe('what keeps its place on the screen', () => {
+  test('a prompt typed while the turn ran stays between the commands around it', async () => {
+    const typed = createAttachmentMessage({ type: 'queued_command', prompt: 'use yarn, not npm' } as never) as Message
+    expect(await draw([...bash('b1', 'npm install'), typed, ...bash('b2', 'yarn install')])).toEqual([
+      '  Ran 1 shell command (ctrl+o to expand)',
+      '❯ use yarn, not npm',
+      '  Ran 1 shell command (ctrl+o to expand)',
+    ])
+  })
+
+  test('a command in the background says so, and how to get to it', async () => {
+    const background = [use('b1', 'Bash', { command: 'npm run dev', run_in_background: true }), result('b1', 'Command running in background with ID: b1', { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' })]
+    const lines = await draw([...bash('b0', 'ls -d x'), ...background])
+    expect(lines).toContain('• Bash(npm run dev)')
+    expect(lines.join('\n')).toContain('Running in the background')
+  })
+
+  test('a Git watch that gave up keeps its row; checks that answer “pending” do not', async () => {
+    const git = (command: string, reason: string) => {
+      const outcome = { command, effectiveCommand: command, exitCode: 8, output: 'still running', interrupted: false, stall: { reason, ranMs: 900_000, silentMs: 600_000 } }
+      return [use('g1', 'Git', { commands: [command] }), result('g1', 'still running', { outcomes: [outcome], notRun: [] })]
+    }
+    for (const reason of ['idle', 'ceiling']) {
+      expect((await draw(git('gh run watch 1', reason)))[0]).toContain('Git(gh run watch 1)')
+    }
+    expect(await draw(git('gh pr checks 1', 'pending'))).toEqual(['  Ran 1 shell command (ctrl+o to expand)'])
+  })
+})
+
+describe('a call with no result yet', () => {
+  test('is not done: with nothing to say it runs, it is queued', async () => {
+    expect(await draw([...bash('b0', 'npm ci'), use('b1', 'Bash', { command: 'npm test', description: 'Running the test suite' })])).toEqual([
+      expect.stringMatching(/^. Running the test suite · queued$/),
+      '  ⎿ $ npm test',
+    ])
+  })
+})
+
+describe('a sub-agent’s calls, whose results carry only what the model read', () => {
+  const calls = [use('b1', 'Bash', { command: 'git log -3' }), result('b1', 'abc one\ndef two')]
+  const wait = (id: string, status: string): Message[] => [
+    use(id, 'WaitFor', { command: 'gh pr checks 436', until: 'pass', description: 'CI on PR 436' }),
+    result(id, `pending\n[WaitFor: ${status}]`),
+  ]
+
+  test('fold as any other, and the detail has what they printed', async () => {
+    expect(await draw(calls)).toEqual(['  Ran 1 shell command (ctrl+o to expand)'])
+    expect(await draw(calls, { verbose: true })).toEqual(['• Bash(git log -3)', '    abc one', '    def two'])
+  })
+
+  test('without the notes the harness left the model in them', async () => {
+    const noted = [use('b1', 'Bash', { command: 'ls' }), result('b1', 'a.ts\n\n<system-reminder>\nUse Glob.\n</system-reminder>')]
+    expect(await draw(noted, { verbose: true })).toEqual(['• Bash(ls)', '    a.ts'])
+  })
+
+  // Their text as each tool writes it, so a new wording shows up here.
+  test('a command in the background and a watch that gave up keep their row too', async () => {
+    const textOf = (tool: { mapToolResultToToolResultBlockParam(data: never, id: string): { content?: unknown } }, data: unknown) =>
+      String(tool.mapToolResultToToolResultBlockParam(data as never, 'x').content)
+    const background = textOf(BashTool, { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' })
+    const [row, ...rest] = await draw([use('b1', 'Bash', { command: 'npm run dev', run_in_background: true }), result('b1', background)])
+    expect(row).toBe('• Bash(npm run dev)')
+    expect(rest.join(' ')).toContain('Command running in background with ID: b1')
+
+    const outcome = { command: 'gh run watch 1', effectiveCommand: 'gh run watch 1', exitCode: 143, output: '', interrupted: false, stall: { reason: 'ceiling', ranMs: 600_000, silentMs: 0 } }
+    const watch = await draw([use('g1', 'Git', { commands: ['gh run watch 1'] }), result('g1', textOf(GitTool, { outcomes: [outcome], notRun: [] }))])
+    expect(watch.join(' ')).toContain('Git(gh run watch 1)')
+    expect(watch.join(' ')).toContain('Still running after 10m')
+  })
+
+  test('a Read says how much it read, not all of it', async () => {
+    const read = [use('r1', 'Read', { file_path: '/repo/a.ts' }), result('r1', '1→one\n2→two\n3→three')]
+    expect(await draw(read, { verbose: true })).toEqual(['• Read(/repo/a.ts)', '    Read 3 lines'])
+    // With no numbered line it is a note, and its first line says which.
+    const unchanged = [read[0]!, result('r1', 'File unchanged since last read. The content is still current.')]
+    expect(await draw(unchanged, { verbose: true })).toEqual(['• Read(/repo/a.ts)', '    File unchanged since last read. The content is still current.'])
+  })
+
+  test('a wait still says how it ended', async () => {
+    expect(await draw(wait('w1', 'match after 134.0s, 40 polls'))).toEqual(['  Waited for CI on PR 436 · 2m 14s (ctrl+o to expand)'])
+    expect(await draw(wait('w1', 'notified after 5.0s, 3 polls'))).toEqual(['  Stopped waiting for CI on PR 436 · 5s (ctrl+o to expand)'])
+    expect((await draw(wait('w1', 'timeout after 600.0s, 40 polls')))[0]).toStartWith('• Wait(CI on PR 436')
+  })
+})
+
+describe('verbose and ctrl+o spell every call out', () => {
+  test('nothing folds, and the detail has the output', async () => {
+    const lines = await draw([...bash('b1', 'npm test', '812 pass'), ...bash('b2', 'npm run lint', 'clean')], { verbose: true })
+    expect(lines).toEqual(['• Bash(npm test)', '    812 pass', '• Bash(npm run lint)', '    clean'])
+  })
+
+  // The list that is not virtualized shows its last 200 rows. A group is one
+  // of them here too, or a session of reads would lose its beginning.
+  test('a long session can still be read from its start', async () => {
+    const reads = Array.from({ length: 300 }, (_, i) => [use(`r${i}`, 'Read', { file_path: `/repo/f${i}.ts` }), result(`r${i}`, '1→x')]).flat()
+    const lines = await draw([createUserMessage({ content: 'the first prompt' }) as Message, ...reads], { verbose: true })
+    expect(lines[0]).toBe('❯ the first prompt')
+    expect(lines.filter(line => line.startsWith('• Read('))).toHaveLength(300)
+  })
+
+  test('nor do the calls that draw nothing count, inside a group', async () => {
+    const pairs = Array.from({ length: 140 }, (_, i) => [
+      use(`r${i}`, 'Read', { file_path: `/repo/f${i}.ts` }),
+      result(`r${i}`, '1→x'),
+      use(`t${i}`, 'TaskUpdate', { taskId: '1' }),
+      result(`t${i}`, 'ok'),
+    ]).flat()
+    const lines = await draw([createUserMessage({ content: 'the first prompt' }) as Message, ...pairs], { verbose: true })
+    expect(lines[0]).toBe('❯ the first prompt')
+  })
+
+  test('ctrl+e reveals what ctrl+o left out', async () => {
+    const turns = Array.from({ length: 40 }, (_, i) => [
+      createAssistantMessage({ content: `note ${i}` }),
+      use(`r${i}`, 'Read', { file_path: `/repo/f${i}.ts` }),
+      result(`r${i}`, '1→x'),
+    ]).flat()
+    const streams = createTestStreams()
+    const root = await createRoot({ stdout: streams.stdout as unknown as NodeJS.WriteStream, stdin: streams.stdin as unknown as NodeJS.ReadStream, patchConsole: false })
+    const reads = () => linesOf(lastFrame(streams.getOutput())).filter(line => line.startsWith('• Read(')).length
+    try {
+      root.render(transcript(turns, { transcript: 'last' }))
+      await Bun.sleep(150)
+      expect(reads()).toBe(10)
+      root.render(transcript(turns, { transcript: 'all' }))
+      await Bun.sleep(400)
+      expect(reads()).toBe(40)
+    } finally {
+      root.unmount()
+      streams.stdin.end()
+      streams.stdout.end()
+    }
+  })
+
+  test('so what came between two calls stays between them', async () => {
+    const note = createSystemMessage('Heads up', 'warning') as Message
+    const between = [...bash('b1', 'npm test'), note, ...bash('b2', 'npm run lint')]
+    const order = async (verbose: boolean) => {
+      const lines = await draw(between, { verbose })
+      return ['npm test', 'Heads up', 'npm run lint'].map(text => lines.findIndex(line => line.includes(text)))
+    }
+    const [test1, notePlace, lint] = await order(true)
+    expect(test1!).toBeLessThan(notePlace!)
+    expect(notePlace!).toBeLessThan(lint!)
+    // Folded, it waits behind the group.
+    expect((await draw(between)).findIndex(line => line.includes('Heads up'))).toBe(1)
+  })
+
+  test('an MCP call reads as the call it is, with the JSON the server sent', async () => {
+    const input = { box: 'inbox', limit: 5 }
+    const answer = '{"resolved_scope": {"workspace": "default"}, "messages": []}'
+    const called = (await draw([use('m1', 'mcp__ai-memory__list', input), result('m1', answer, answer)], { verbose: true })).join('\n')
+    expect(called).toContain('Called ai-memory.list({"box":"inbox","limit":5})')
+    expect(called).toContain(answer)
+    expect(called).not.toContain('(MCP)')
+
+    const running = (await draw([use('m1', 'mcp__ai-memory__list', input)], { verbose: true, isLoading: true, running: ['m1'] })).join('\n')
+    expect(running).toContain('Calling ai-memory.list({"box":"inbox","limit":5})')
+    // A claude.ai server drops its prefix, as it does in the folded line.
+    const connector = (await draw([use('m1', 'mcp__claude.ai Slack__list', {}), result('m1', '[]', '[]')], { verbose: true })).join('\n')
+    expect(connector).toContain('Called Slack.list(')
+  })
+
+  test('a running command shows its output and its time', async () => {
+    const progress = { type: 'bash_progress', output: 'line 1\nline 2', fullOutput: 'line 1\nline 2', elapsedTimeSeconds: 12, totalLines: 2, totalBytes: 14 }
+    const lines = (await draw([use('b1', 'Bash', { command: 'npm test' }), tick('b1', progress)], { verbose: true, isLoading: true, running: ['b1'] })).join('\n')
+    expect(lines).toContain('line 1')
+    expect(lines).toContain('12s')
+  })
+
+  test('and so does a running wait', async () => {
+    const wait = use('w1', 'WaitFor', { command: 'gh pr checks 436', until: 'pass', description: 'CI on PR 436' })
+    const lines = (await draw([wait, tick('w1', { type: 'wait_progress', lastLine: '3 pending', elapsedTimeSeconds: 134 })], { verbose: true, isLoading: true, running: ['w1'] })).join('\n')
+    expect(lines).toContain('Wait(CI on PR 436')
+    expect(lines).toContain('3 pending')
+    expect(lines).toContain('2m 14s')
+  })
+})

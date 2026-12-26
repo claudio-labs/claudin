@@ -1,10 +1,10 @@
+import { withoutSystemReminders } from 'src/shared/text/displayTags.js'
 import type { RenderableMessage } from 'src/shared/types/message.js'
 import {
   INTERRUPT_MESSAGE,
   INTERRUPT_MESSAGE_FOR_TOOL_USE,
 } from 'src/agent/messages/messages.js'
 
-const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
 
 // UserTextMessage.tsx:~84 replaces these with <InterruptedByUser />
 // (renders 'Interrupted · /issue...'). Raw text never appears on screen;
@@ -100,18 +100,9 @@ function computeSearchText(msg: RenderableMessage): string {
       // collapsed_read_search, grouped_tool_use, system — no text content
       break
   }
-  // Strip <system-reminder> anywhere — Claude context, not user-visible.
-  // Mid-message on cc -c resumes (memory reminders between prompt lines).
-  let t = raw
-  let open = t.indexOf('<system-reminder>')
-  while (open >= 0) {
-    const close = t.indexOf(SYSTEM_REMINDER_CLOSE, open)
-    if (close < 0) break
-    t = t.slice(0, open) + t.slice(close + SYSTEM_REMINDER_CLOSE.length)
-    open = t.indexOf('<system-reminder>')
-  }
-  return t
+  return withoutSystemReminders(raw)
 }
+
 
 /** Tool invocation display: renderToolUseMessage shows input fields like
  *  command (Bash), pattern (Grep), file_path (Read/Edit), prompt (Agent).

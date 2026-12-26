@@ -51,5 +51,4 @@ INPUT (patchText, content, new_string) stays whole while its result is among
 the 10 newest tool results (`KEEP_RECENT_INPUT_RESULTS`, `clipFrontier.ts`),
 after a clip left the model copying a `[clipped: …]` placeholder into a new
 Patch (#312).
-The simulator puts the cost at under 1.3% of net savings
-([[tool-cache-permission-census-2026-10-19]]).
+The simulator puts the cost at under 1.3% of net savings.

@@ -5,14 +5,15 @@ import type { ContentBlockParam, ImageBlockParam, TextBlockParam, ThinkingBlockP
 import * as React from 'react';
 import type { Command } from 'src/commands/commands.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
-import { Box } from 'src/terminal/ink.js';
+import { Box, Text } from 'src/terminal/ink.js';
 import type { Tools } from 'src/tools/Tool.js';
 import { type ConnectorTextBlock, isConnectorTextBlock } from 'src/shared/types/connectorText.js';
 import type { AssistantMessage, AttachmentMessage as AttachmentMessageType, CollapsedReadSearchGroup as CollapsedReadSearchGroupType, GroupedToolUseMessage as GroupedToolUseMessageType, NormalizedUserMessage, ProgressMessage, SystemMessage } from 'src/shared/types/message.js';
 import { type AdvisorBlock, isAdvisorBlock } from 'src/platform/doctor/advisor.js';
 import { isFullscreenEnvEnabled } from 'src/terminal/render/fullscreen.js';
 import { logError } from 'src/shared/log.js';
-import type { buildMessageLookups } from 'src/agent/messages/messages.js';
+import { type buildMessageLookups, getProgressMessagesFromLookup, getToolUseID } from 'src/agent/messages/messages.js';
+import { formatSecondsShort } from 'src/shared/text/format.js';
 import { CompactSummary } from 'src/agent/ui/CompactSummary.js';
 import { AdvisorMessage } from 'src/agent/ui/messages/AdvisorMessage.js';
 import { AssistantProgressUpdateMessage } from 'src/agent/ui/messages/AssistantProgressUpdateMessage.js';
@@ -335,16 +336,17 @@ function MessageImpl(t0: Props) {
       }
     case "collapsed_read_search":
       {
-        const t2 = verbose || isTranscriptMode;
+        if (verbose) {
+          return <OffscreenFreeze><ExpandedGroup group={message} tools={tools} commands={commands} lookups={lookups} inProgressToolUseIDs={inProgressToolUseIDs} /></OffscreenFreeze>;
+        }
         let t3;
-        if ($[86] !== inProgressToolUseIDs || $[87] !== isActiveCollapsedGroup || $[88] !== lookups || $[89] !== message || $[90] !== shouldAnimate || $[91] !== t2 || $[92] !== tools) {
-          t3 = <OffscreenFreeze><CollapsedReadSearchContent message={message} inProgressToolUseIDs={inProgressToolUseIDs} shouldAnimate={shouldAnimate} verbose={t2} tools={tools} lookups={lookups} isActiveGroup={isActiveCollapsedGroup} /></OffscreenFreeze>;
+        // NOTE: $[90] and $[91] stay allocated but unused (rules/ink-tui.md §6).
+        if ($[86] !== inProgressToolUseIDs || $[87] !== isActiveCollapsedGroup || $[88] !== lookups || $[89] !== message || $[92] !== tools) {
+          t3 = <OffscreenFreeze><CollapsedReadSearchContent message={message} inProgressToolUseIDs={inProgressToolUseIDs} tools={tools} lookups={lookups} isActiveGroup={isActiveCollapsedGroup} /></OffscreenFreeze>;
           $[86] = inProgressToolUseIDs;
           $[87] = isActiveCollapsedGroup;
           $[88] = lookups;
           $[89] = message;
-          $[90] = shouldAnimate;
-          $[91] = t2;
           $[92] = tools;
           $[93] = t3;
         } else {
@@ -353,6 +355,45 @@ function MessageImpl(t0: Props) {
         return t3;
       }
   }
+}
+/**
+ * A group opened by a click: the messages it folded, each drawn as the row it
+ * would be on its own. With `verbose` on, and under ctrl+o, there are no
+ * groups at all (Messages.tsx).
+ */
+function ExpandedGroup({
+  group,
+  tools,
+  commands,
+  lookups,
+  inProgressToolUseIDs
+}: {
+  group: CollapsedReadSearchGroupType;
+  tools: Tools;
+  commands: Command[];
+  lookups: ReturnType<typeof buildMessageLookups>;
+  inProgressToolUseIDs: Set<string>;
+}): React.ReactNode {
+  const uses = group.messages.flatMap(m => m.type === 'assistant' ? [m] : m.type === 'grouped_tool_use' ? m.messages : []);
+  return <Box flexDirection="column">
+      {uses.flatMap(use => {
+        const id = getToolUseID(use);
+        const result = id === null ? undefined : lookups.toolResultByToolUseID.get(id);
+        const running = id !== null && inProgressToolUseIDs.has(id);
+        return [use, ...(result?.type === 'user' ? [result] : [])].map(m => <Message key={m.uuid} message={m} lookups={lookups} addMargin={true} tools={tools} commands={commands} verbose={true} inProgressToolUseIDs={inProgressToolUseIDs} progressMessagesForMessage={getProgressMessagesFromLookup(m, lookups)} shouldAnimate={running} shouldShowDot={true} isTranscriptMode={false} isStatic={false} />);
+      })}
+      {group.hookInfos && group.hookInfos.length > 0 && <>
+          <Text dimColor>
+            {'  ⎿ '}Ran {group.hookCount} PreToolUse{' '}
+            {group.hookCount === 1 ? 'hook' : 'hooks'} (
+            {formatSecondsShort(group.hookTotalMs ?? 0)})
+          </Text>
+          {group.hookInfos.map((info, idx) => <Text key={`hook-${idx}`} dimColor>
+              {'     ⎿ '}
+              {info.command} ({formatSecondsShort(info.durationMs ?? 0)})
+            </Text>)}
+        </>}
+    </Box>;
 }
 type UserMessageProps = {
   message: NormalizedUserMessage & { planContent?: string };

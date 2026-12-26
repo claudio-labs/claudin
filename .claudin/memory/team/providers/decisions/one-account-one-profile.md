@@ -44,10 +44,14 @@ login was one slot per provider, so a second sign-in replaced the first (user's 
 
 **Rejected:**
 - Keeping both formats: refresh tokens rotate, so one of the two copies would die.
+- Leaving the main claude.ai login in its old slot and storing only further accounts by profile (#428,
+  closed 2026-12-23 in favor of #429). It would have kept Claude Code signed in; the user preferred one
+  place for every login.
 - Switching accounts automatically when one hits its limit: some providers' terms forbid it.
 
 **Evidence:** the built CLI was driven in a pty on 2026-12-23 with every connection sent to a local
 server: migration, adding an account, `/provider <name>`, and one request per account, each with its
 own token. No real provider login was used. The claude.ai part was checked the same way that day: two
 projects pinned to two accounts, an expired second login, adding an account through the browser
-callback, and a switch mid-session with `/mcp` and `/usage` following it.
+callback, and a switch mid-session with `/mcp` and `/usage` following it. PRs: #427 (the other
+providers) and #429 (claude.ai, merged 2026-12-23, never tried with two real Anthropic accounts).

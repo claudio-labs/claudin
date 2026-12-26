@@ -5,30 +5,22 @@ import { APPLY_PATCH_TOOL_NAME } from 'src/tools/ApplyPatchTool/prompt.js'
 import { FILE_EDIT_TOOL_NAME } from 'src/tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
-import type { RenderableMessage, WriteKind } from 'src/shared/types/message.js'
-import { getGlobalConfig } from 'src/platform/config/config.js'
+import type { WriteKind } from 'src/shared/types/message.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { expandPath } from 'src/shared/fs/path.js'
-import { collapsedEditTools } from 'src/agent/tools/collapseEditTools.js'
 
 /**
  * Extract the primary file/directory path from a tool_use input.
  * Handles both `file_path` (Read/Write/Edit) and `path` (Grep/Glob).
  */
 function getFilePathFromToolInput(toolInput: unknown): string | undefined {
-  const input = toolInput as
-    | { file_path?: string; path?: string; pattern?: string; glob?: string }
-    | undefined
-  return input?.file_path ?? input?.path
+  const { file_path, path } = (toolInput ?? {}) as { file_path?: unknown; path?: unknown }
+  const named = file_path ?? path
+  return typeof named === 'string' ? named : undefined
 }
 
 /** A file a write tool is about to touch, known from its input alone. */
 type WriteTarget = { path: string; kind: WriteKind }
-
-/** `/config` → "Collapse edits": whether this edit tool folds into the group. */
-export function isWriteCollapseEnabled(toolName: string): boolean {
-  return collapsedEditTools(getGlobalConfig()).has(toolName)
-}
 
 // Re-parsing the envelope on every transcript re-render would cost O(patch) per
 // frame. The tool_use input object is stable across renders, so key the parse
@@ -165,30 +157,4 @@ export function getWriteTargets(
     default:
       return null
   }
-}
-
-/**
- * Every write target in a message. Handles `grouped_tool_use`, which is how N
- * Edits from one assistant turn arrive (FileEditTool sets renderGroupedToolUse)
- * — reading only the first input would lose the other files.
- */
-export function getWriteTargetsFromMessage(
-  msg: RenderableMessage,
-  toolName: string,
-): WriteTarget[] {
-  const targets: WriteTarget[] = []
-  const messages =
-    msg.type === 'grouped_tool_use'
-      ? msg.messages
-      : msg.type === 'assistant'
-        ? [msg]
-        : []
-  for (const m of messages) {
-    const content = m.message.content[0]
-    if (content?.type !== 'tool_use') continue
-    for (const target of getWriteTargets(toolName, content.input) ?? []) {
-      targets.push(target)
-    }
-  }
-  return targets
 }

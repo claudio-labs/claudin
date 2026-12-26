@@ -15,7 +15,8 @@ the real corpus 09-14..25 (17.2k main + 16.7k sub-agent requests). Method: a
 every tool call in it re-runs the cut command or re-reads only files that
 command already targeted; compared against the same rate after UNCUT results
 of the same tool and size. Committed in #252 as
-`scripts/bench/tokens/cut-refetch-census.ts` (run it with the test preload).
+`scripts/bench/tokens/cut-refetch-census.ts` (run it with the test preload and
+`CLAUDIN_CONFIG_DIR=~/.claudin`; its header has the command).
 
 - **Grep summarizer (grep-grouped, 1,059 cuts) and Grep/Glob pagination:
   no excess** — 16–22% pure-recovery vs 21–25% after uncut Grep >3k.

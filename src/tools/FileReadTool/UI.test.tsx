@@ -8,6 +8,7 @@ import { outputSchema, type Output } from 'src/tools/FileReadTool/schemas.js'
 import {
   getToolUseSummary,
   renderToolResultMessage,
+  renderToolResultText,
   renderToolUseMessage,
   userFacingName,
 } from 'src/tools/FileReadTool/UI.js'
@@ -213,4 +214,17 @@ describe('Read UI — the batch Read', () => {
     const full = batch([{ filePath: inCwd('a.ts'), lines: 3 }], ['b.ts'])
     expect(outputSchema().parse(full)).toEqual(full)
   })
+})
+
+describe('Read UI — a result known only by its text', () => {
+  test('counts the numbered lines, padded or not', async () => {
+    expect(await render(renderToolResultText('1→a\n2→\n3→c'))).toBe('⎿ Read 3 lines')
+    expect(await render(renderToolResultText('     9\ta'))).toBe('⎿ Read 1 line')
+  })
+
+  test('a long run of blank lines costs linear time', () => {
+    const started = performance.now()
+    renderToolResultText(`Notes${'\n'.repeat(100_000)}`)
+    expect(performance.now() - started).toBeLessThan(1_000)
+  }, 30_000)
 })

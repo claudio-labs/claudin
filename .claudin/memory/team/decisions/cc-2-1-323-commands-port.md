@@ -69,7 +69,7 @@ code points.
   push/send tools, `/background` `/stop` `/daemon` `/peers`, `/version`, and everything tied to
   cloud or an Anthropic account.
 
-**Evidence:** plan `.claudin/plans/deep-chasing-coral.md`. CC behavior was read from chunks
+**Evidence:** plan `deep-chasing-coral`. CC behavior was read from chunks
 pulled out of the 2.1.323 binary (method in [[claude-code-2.1.284-wire-diff]]). Live check on
 11-13: the fork's report reached main with cache reads, and at 200k `/context` showed an 833k
 autocompact buffer. Re-checked live after the review fixes: `/autocompact 300k` applied during

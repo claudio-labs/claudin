@@ -268,3 +268,23 @@ describe('GitTool — the rest of the tool surface', () => {
     expect(stopped()).toContain('Stopped because `git merge-base --is-ancestor HEAD main` failed — not run:')
   })
 })
+
+describe('what a call says it is doing', () => {
+  const says = (input: unknown) => GitTool.getActivityDescription(input as never)
+
+  test('names each subcommand once, past the global options', () => {
+    expect(says({ commands: ['git status'] })).toBe('Running git status')
+    expect(says({ commands: ['git add a.ts', 'git add b.ts', 'git commit -m "x"'] })).toBe('Running git add, git commit')
+    expect(says({ commands: ['gh pr checks 436 --watch'] })).toBe('Running gh pr checks')
+  })
+
+  test('the checks run first, so they lead', () => {
+    expect(says({ commands: ['git commit -m x'], checks: ['npm test'] })).toBe('Running checks, git commit')
+  })
+
+  test('an input still streaming in, or malformed, never throws', () => {
+    for (const input of [undefined, {}, { commands: 'git status' }, { commands: [null] }]) {
+      expect(says(input)).toBe('Running git')
+    }
+  })
+})

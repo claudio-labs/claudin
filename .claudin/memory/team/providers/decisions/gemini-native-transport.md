@@ -44,7 +44,7 @@ it pins what the compat and other transports still receive.
 
 **Rejected:** Code Assist (`cloudcode-pa`, Login with Google). (Reversed for Antigravity's host only on
 2026-11-30, the user's decision: [[antigravity-provider]].) gemini-cli's own
-`docs/resources/tos-privacy.md:10-14` calls third-party use of its OAuth a violation that
+terms page (`resources/tos-privacy.md:10-14` in its docs) calls third-party use of its OAuth a violation that
 can suspend the account. Also not taken: Pro→Flash fallback on 429 and the per-turn
 classifier router (an extra call each turn).
 

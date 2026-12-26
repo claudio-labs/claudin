@@ -9,7 +9,7 @@ import { permissionModeFromString, toExternalPermissionMode, isExternalPermissio
 import { transitionPlanAutoMode } from 'src/permissions/permissionSetup.js';
 import { logError } from 'src/shared/log.js';
 import { isBridgeEnabled } from 'src/platform/bridge/bridgeEnabled.js';
-import { collapsedEditTools, formatCollapsedEditTools } from 'src/agent/tools/collapseEditTools.js';
+import { collapsedTools, formatCollapsedTools } from 'src/agent/tools/collapseTools.js';
 import { isSupportedTerminal } from 'src/platform/ide/ide.js';
 import { updateSettingsForSource } from 'src/platform/settings/settings.js';
 import type { SettingsJson } from 'src/platform/settings/types.js';
@@ -286,11 +286,11 @@ export function buildSettingsItems({
       });
     }
   }, {
-    id: 'collapseEditTools',
-    label: 'Collapse edits',
-    value: formatCollapsedEditTools(collapsedEditTools(globalConfig)),
+    id: 'collapseTools',
+    label: 'Collapse tools',
+    value: formatCollapsedTools(collapsedTools(globalConfig)),
     type: 'managedEnum' as const,
-    onChange: () => {} // handled by CollapseEditToolsPicker submenu
+    onChange: () => {} // handled by CollapseToolsPicker submenu
   }, {
     id: 'workflowsDefaultBackground',
     label: 'Workflows run in background',

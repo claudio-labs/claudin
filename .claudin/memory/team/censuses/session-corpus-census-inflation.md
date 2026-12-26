@@ -60,4 +60,13 @@ ran**; `pyright` went "~10" → **2 calls, 1 blocked**; `docker build` went 10 �
 - Bound records by timestamp, not file mtime: a session active in the window holds its older
   days too. `request-census.ts` counts such a session whole on purpose.
 - For "are we re-reading because of X", `cut-refetch-census.ts --since=… --lane` answers in
-  seconds. Run it with `NODE_ENV=test bun --preload ./src/stubs/test-preload.ts`.
+  seconds. Run it with `CLAUDIN_CONFIG_DIR=~/.claudin NODE_ENV=test bun --preload
+  ./src/stubs/test-preload.ts`: since #429 the preload alone points at an empty config dir.
+- One response is one line per content block, each with the whole usage: count a `message.id` once, at
+  the max of each field. The app's own `/usage` and `/stats` did not before #437, and read ~3x too
+  high ([[usage-and-stats-count-tokens-3x]]).
+
+**Dollar figures from before 2026-10-24 (v1.1.49) are about twice too high.** `session-census.ts` had
+no Opus 5.5 row and priced it as Opus 4.5/5. Shares within one model hold, but the write:read mix does
+not: a 1h write costs 40 reads on Opus 5.5, not 20. A test now compares the table with
+`getModelCosts` (#321).

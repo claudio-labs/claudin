@@ -4,6 +4,7 @@ description: Footer, status line, /context and plan-exit dialog read one context
 type: project
 scope: agent/context, agent/compact, agent/attachments
 impact: functional
+verified: 2026-12-24
 paths:
   - "src/agent/context/usageTokens.ts"
   - "src/agent/context/context.ts"
