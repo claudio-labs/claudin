@@ -417,8 +417,8 @@
     {
       "name": "a result that is only text has the gutter",
       "source": "src/agent/ui/messages/UserToolResultMessage/UserToolSuccessMessage.tsx",
-      "find": "<ToolResultBody>{fallbackContent}</ToolResultBody>",
-      "replace": "<Text>{fallbackContent}</Text>"
+      "find": "<ToolResultBody>{tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent}</ToolResultBody>",
+      "replace": "<Text>{tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent}</Text>"
     },
     {
       "name": "without the harness’s notes",
