@@ -4,7 +4,7 @@ import {
   capSignature,
   type BlockFrame,
 } from 'src/tools/shared/codeOutline/internal.js'
-import { findDocLineCLike } from 'src/tools/shared/codeOutline/clike/scan.js'
+import { findDocLine } from 'src/tools/shared/codeOutline/docLine.js'
 import type { SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
 
 const RE_LUA_FUNCTION = /^(?:local\s+)?function\s+([A-Za-z_][\w.:]*)/
@@ -118,7 +118,7 @@ export function scanLua(source: string): SymbolEntry[] {
 
     if (symbolName) {
       const d = symbolDepth()
-      const doc = findDocLineCLike(lines, masked, L, ['-'])
+      const doc = findDocLine(lines, masked, L, ['-'])
       results.push({
         name: symbolName,
         kind: 'function',

@@ -207,7 +207,7 @@ const SWIFT_TYPE_KIND: Record<string, SymbolKind> = {
 
 // --- Scala ------------------------------------------------------------------
 const SCALA_MODIFIERS =
-  '(?:private|protected|final|sealed|abstract|implicit|override|lazy|case)'
+  '(?:(?:private|protected)(?:\\[\\w+\\])?|final|sealed|abstract|implicit|override|lazy|case)'
 const RE_SCALA_DEF = new RegExp(
   `^(?:${SCALA_MODIFIERS}\\s+)*def\\s+([A-Za-z_]\\w*)`,
 )

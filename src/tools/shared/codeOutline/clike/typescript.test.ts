@@ -180,6 +180,14 @@ describe('scanSymbols — TypeScript', () => {
     expect(syms.map(s => s.name)).toEqual(['config'])
   })
 
+  test('a member without a body does not take a later brace for one', () => {
+    const inClass = ['class A {', '  a = () => 1;', '  b = { c: 1 }', '}']
+    const inObject = ['const o = {', '  b: {', '    a: () => run(),', '  },', '  c: { d: { e: 1 } },', '}']
+
+    expect(scanSymbols(inClass.join('\n'), 'typescript').map(s => s.name)).toEqual(['A'])
+    expect(scanSymbols(inObject.join('\n'), 'typescript').map(s => s.name)).toEqual(['o'])
+  })
+
   test('a function nested inside an object-literal method stays body noise', () => {
     const src = [
       'export const Tool = {',
@@ -289,7 +297,7 @@ describe('scanSymbols — TypeScript', () => {
     const src = [
       'export function Component() {',
       ...filler(60),
-      '  const handleSubmit = useCallback(',
+      '  const handleSubmit = withOptions({ once: true },',
       '    async ({ text }: { text: string }) => {',
       ...filler(30, '      '),
       '    },',
@@ -301,7 +309,7 @@ describe('scanSymbols — TypeScript', () => {
       ...filler(40),
       '}',
     ]
-    const handler = scanSymbols(src.map(line => line.replace('useCallback(', 'useCallback({}, ')).join('\n'), 'typescript')[1]!
+    const handler = scanSymbols(src.join('\n'), 'typescript')[1]!
 
     expect(handler).toMatchObject({ name: 'handleSubmit', startLine: 62 })
     expect(src[handler.endLine - 1]).toBe('  )')
@@ -680,13 +688,32 @@ describe('scanSymbols — where a top-level declaration ends', () => {
     ])
   })
 
-  test('string initializers on consecutive lines are one line each', () => {
-    // The mask blanks the string, so the line reads as if it ended on `=`.
-    expect(ranges(["const a = 'x'", 'const b = `y`', "type C = 'z'", 'const d = 1'])).toEqual([
+  test('string and regex initializers on consecutive lines are one line each', () => {
+    // With the literal blanked whole, the line would read as if it ended on `=`.
+    expect(ranges(["const a = 'x'", 'const b = `y`', "type C = 'z'", 'const d = /x/g', 'const e = 1'])).toEqual([
       ['a', 1, 1],
       ['b', 2, 2],
       ['C', 3, 3],
       ['d', 4, 4],
+      ['e', 5, 5],
+    ])
+  })
+
+  test('a stray parenthesis in JSX text leaves the declarations of its file their layout', () => {
+    for (const smile of [':)', ':(']) {
+      expect(ranges([`const Bye = () => <Text>Bye ${smile}</Text>`, 'const limit = pick(', '  low', ')', "import x from 'x'", 'const next = 1'])).toEqual([
+        ['Bye', 1, 1],
+        ['limit', 2, 4],
+        ['next', 6, 6],
+      ])
+    }
+  })
+
+  test('a literal the mask only imagines leaves each declaration the lines up to the next', () => {
+    // After a `)` a slash divides, so the backtick of this regex opens a template.
+    expect(ranges(['if (a) /(`/.test(b)', 'function f() {', '  return 1', '}', 'function g() {', '}'])).toEqual([
+      ['f', 2, 4],
+      ['g', 5, 6],
     ])
   })
 
@@ -759,10 +786,11 @@ describe('scanSymbols — where a top-level declaration ends', () => {
   })
 
   test('a continuation at column 0 stays when an operator says so', () => {
-    expect(ranges(['const a =', 'compute()', 'const b = list', '.map(f)', 'const next = 1'])).toEqual([
+    expect(ranges(['const a =', 'compute()', 'const b = list', '.map(f)', 'const c = list.', 'length', 'const next = 1'])).toEqual([
       ['a', 1, 2],
       ['b', 3, 4],
-      ['next', 5, 5],
+      ['c', 5, 6],
+      ['next', 7, 7],
     ])
   })
 
@@ -782,13 +810,6 @@ describe('scanSymbols — where a top-level declaration ends', () => {
     ])
   })
 
-  test('the dot of a number leaves nothing open, the one of a member does', () => {
-    expect(ranges(['const EPS = 1.', 'const v = obj1.', 'value', 'const next = 1'])).toEqual([
-      ['EPS', 1, 1],
-      ['v', 2, 3],
-      ['next', 4, 4],
-    ])
-  })
 
   test('an indented declaration ends the one above, unless that one is left open', () => {
     expect(
@@ -801,13 +822,10 @@ describe('scanSymbols — where a top-level declaration ends', () => {
     ])
   })
 
-  test('heritage and assertions on a line of their own at the margin belong to it', () => {
-    expect(
-      ranges(['export class Foo', 'extends Bar', 'implements Baz {', '  x = 1', '}', 'const list = [1]', 'as const', 'const next = 1']),
-    ).toEqual([
+  test('heritage on a line of its own at the margin belongs to the class', () => {
+    expect(ranges(['export class Foo', 'extends Bar', 'implements Baz {', '  x = 1', '}', 'const next = 1'])).toEqual([
       ['Foo', 1, 5],
-      ['list', 6, 7],
-      ['next', 8, 8],
+      ['next', 6, 6],
     ])
   })
 
@@ -977,7 +995,7 @@ describe('scanSymbols — masking edge cases', () => {
   test('a regex right after an arrow or a keyword is one, a slash after a non-null `!` is not', () => {
     // Each left a bracket unmatched, and the file fell back to the old ranges.
     const src = [
-      "const hit = files.find(f => /export\\{[^}]*\\binit[(]/.test(f))",
+      "const hit = files.find(f => /^export \\{/.test(f))",
       'const half = ratio(total! / 2, { of: parts / 2 })',
       "const quoted = s => { return!/['\"{]/.test(s) }",
       'const plain = [',

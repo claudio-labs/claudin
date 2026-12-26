@@ -21,9 +21,9 @@ export type CLikeDetection = {
    * earlier.
    *
    * Set by the loose `ident(` heuristics (TS `RE_METHOD`, the shared Java/C#
-   * one), which match a CALL as readily as a declaration. Without it,
-   * `resolveCLikeBounds` accepts any later brace as the candidate's body, so
-   * `doThing(() => {` becomes a symbol whose range is the callback.
+   * one), which match a CALL as readily as a declaration. Without it, any later
+   * brace is taken for the candidate's body, so `doThing(() => {` becomes a
+   * symbol whose range is the callback.
    */
   declShape?: boolean
   /**
@@ -41,9 +41,10 @@ export type CLikeDetection = {
 
 export type CLikeSpec = {
   /**
-   * `interp` is threaded per LANGUAGE, not per mask function: Java and Kotlin
-   * share `maskJvm` but only Kotlin interpolates. `literals` collects every
-   * string that can run over several lines.
+   * `interp` is threaded per LANGUAGE, not per mask function: Kotlin and Swift
+   * share one and interpolate differently. `literals` takes every string, and
+   * the mask then keeps a quote at both its ends; for a language whose
+   * declarations hold one outside any bracket, `val HELP = """` … `"""`.
    */
   mask: (source: string, interp?: Interpolation | null, literals?: LiteralSpan[]) => string
   /**
@@ -57,7 +58,7 @@ export type CLikeSpec = {
   methodContainers: ReadonlySet<SymbolKind>
   /** Kinds transparent for depth gating (C# namespace, Rust mod). */
   namespaceKinds: ReadonlySet<SymbolKind>
-  /** How the language's decorators start, and its line comments when not with `//` (`findDocLineCLike`). */
+  /** How the language's decorators start, and its line comments when not with `//` (`findDocLine`). */
   docPrefixes: readonly string[]
   /**
    * Require a kept method to sit exactly one brace level inside its
@@ -71,8 +72,8 @@ export type CLikeSpec = {
    * multi-line `if (`, a parameter list running onto a second line — where no
    * declaration is syntactically possible.
    *
-   * This is not cosmetic. `resolveCLikeBounds` stops a body-requiring
-   * candidate at the next candidate's line, so a phantom sitting on a
+   * This is not cosmetic. The search for the body of a candidate that needs
+   * one stops at the next candidate's line, so a phantom sitting on a
    * signature's continuation line DELETES the declaration it belongs to:
    * curl's `static size_t populate_settings(nghttp2_settings_entry *iv,` is
    * absent from the symbol table, replaced by a `struct Curl_easy` (its second

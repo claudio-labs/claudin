@@ -5,7 +5,7 @@ import {
   linesInLiterals,
   MAX_SIGNATURE_CHARS,
 } from 'src/tools/shared/codeOutline/internal.js'
-import { findDocLineCLike } from 'src/tools/shared/codeOutline/clike/scan.js'
+import { findDocLine } from 'src/tools/shared/codeOutline/docLine.js'
 import type { LiteralSpan } from 'src/tools/shared/codeOutline/mask/core.js'
 import { maskPython } from 'src/tools/shared/codeOutline/mask/languages.js'
 import type {
@@ -68,7 +68,7 @@ export function scanPython(source: string): SymbolEntry[] {
         depthCount++
       }
     }
-    const docLine = findDocLineCLike(lines, masked, c.line, PY_DOC_PREFIXES, true)
+    const docLine = findDocLine(lines, masked, c.line, PY_DOC_PREFIXES)
     out.push({
       name: c.name,
       kind: c.kind === 'class' ? 'class' : depthCount > 0 ? 'method' : 'function',

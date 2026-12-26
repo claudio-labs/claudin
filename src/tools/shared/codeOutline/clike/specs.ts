@@ -7,6 +7,7 @@ import {
   MASK_OPTS_DART,
   MASK_OPTS_GROOVY,
   MASK_OPTS_JVM,
+  MASK_OPTS_KOTLIN,
   MASK_OPTS_LEGACY,
   MASK_OPTS_PLAIN,
   MASK_OPTS_TSJS,
@@ -118,6 +119,8 @@ const maskTsJs: CLikeSpec['mask'] = (s, interp, literals) =>
 const TS_NESTED_LANDMARKS = { minBodyLines: 20, minParentLines: 100 }
 const maskJvm: CLikeSpec['mask'] = (s, interp, literals) =>
   maskCLike(s, MASK_OPTS_JVM, interp, literals)
+const maskKotlin: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_KOTLIN, interp, literals)
 const maskCSharp: CLikeSpec['mask'] = (s, interp, literals) =>
   maskCLike(s, MASK_OPTS_CSHARP, interp, literals)
 const maskPlain: CLikeSpec['mask'] = (s, interp, literals) =>
@@ -172,7 +175,7 @@ export const CLIKE_SPECS: Record<
     rejectInsideParens: true,
   },
   kotlin: {
-    mask: maskJvm,
+    mask: maskKotlin,
     detectSource: 'masked',
     detect: detectKotlin,
     methodContainers: KT_METHOD_CONTAINERS,
@@ -240,7 +243,7 @@ export const CLIKE_SPECS: Record<
     strictMethodDepth: true,
   },
   swift: {
-    mask: maskJvm,
+    mask: maskKotlin,
     detectSource: 'masked',
     detect: detectSwift,
     methodContainers: SWIFT_METHOD_CONTAINERS,
@@ -249,7 +252,7 @@ export const CLIKE_SPECS: Record<
     strictMethodDepth: true,
   },
   scala: {
-    mask: maskJvm,
+    mask: maskKotlin,
     detectSource: 'masked',
     detect: detectScala,
     methodContainers: SCALA_METHOD_CONTAINERS,

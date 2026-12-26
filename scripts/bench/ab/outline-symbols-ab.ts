@@ -127,8 +127,8 @@ type Witness = {
   mustSurvive: string[]
   /**
    * Real symbol NAMES the baseline does NOT emit and the fix must RESTORE.
-   * A phantom does not merely add a row: `resolveCLikeBounds` stops a
-   * body-requiring candidate at the next candidate line, so a phantom sitting
+   * A phantom does not merely add a row: the search for the body of a
+   * candidate stops at the next candidate line, so a phantom sitting
    * on a multi-line signature's continuation line DELETES the declaration it
    * belongs to. Verified in curl's http2.c, where the real `populate_settings`
    * is absent and a `struct Curl_easy` spanning its body stands in its place.

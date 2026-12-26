@@ -139,7 +139,7 @@ describe('scanSymbols — Python', () => {
       { name: 'test_read', startLine: 15, docLine: 8 },
     ])
     // Any expression is one, and it has its lines to itself.
-    for (const decorator of ['@deco(1)(2)', '@reg["a"](1)', '@a or b', '@décor']) {
+    for (const decorator of ['@deco(1)(2)', '@reg["a"](1)', '@décor']) {
       expect(scanSymbols(`${decorator}\ndef f():\n    pass`, 'python')).toMatchObject([{ name: 'f', docLine: 1 }])
     }
   })

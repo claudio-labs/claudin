@@ -1,7 +1,8 @@
 // The C-like scanning engine — brace-depth counting over a masked copy,
 // driven by a CLikeSpec. Language-specific behavior lives in ./detectors.ts
-// and ./specs.ts; nothing here knows a language name.
+// and ./specs.ts; what carries a declaration on, in any language, is here.
 
+import { findDocLine } from 'src/tools/shared/codeOutline/docLine.js'
 import {
   leadingIndent,
   linesInLiterals,
@@ -141,8 +142,10 @@ export function scanCLike(
 
   // Pass 2 — resolve bounds and keep only valid symbols.
   const resolved: SymbolEntry[] = []
+  // Where the brackets do not balance, the braces are left to count.
+  const openAt = groupsBalanced ? openAtLineStart : depthBefore
   const inLiteral = linesInLiterals(source, literals)
-  const declared = new Set(candidates.filter(isKeywordLed).map(c => c.line))
+  const declared = new Set(candidates.filter(endsByLayout).map(c => c.line))
   let topLevelEnd = -1 // of the latest top-level declaration that ended by layout
   for (let j = 0; j < candidates.length; j++) {
     const c = candidates[j]!
@@ -154,46 +157,20 @@ export function scanCLike(
     // own line. Checked on the masked copy, so a brace inside a string or a
     // trailing comment does not count.
     if (c.bodyOnOwnLine && !masked[c.line]!.includes('{')) continue
-    // `declShape` only refines the question "does this really have a body?",
-    // so it never applies to a detection that says a body is optional — a C#
-    // expression-bodied member (`int X() => expr;`) is a real declaration that
-    // opens no brace, and the shape scan would drop it at the `;`.
-    if (c.declShape && c.requiresBody) {
-      // Shape-verified path: find the body brace ourselves instead of
-      // inheriting whatever brace happens to open next, and derive the end
-      // from that brace. Deliberately does NOT consult `nextLine` — a
-      // multi-line signature may legitimately contain a candidate-looking
-      // line, and stopping there is what suppressed real declarations.
-      const bodyLine = findDeclBodyOpen(c.line, masked)
-      if (bodyLine < 0) continue
-      const doc = findDocLineCLike(lines, masked, c.line, spec.docPrefixes)
-      resolved.push({
-        name: c.name,
-        kind: c.kind,
-        signature: trimSignature(lines[c.line]!),
-        startLine: c.line + 1,
-        endLine: resolveBodyEnd(bodyLine, c.depth, lines.length, depthAfter) + 1,
-        depth: c.depth,
-        ...(doc !== undefined && { docLine: doc + 1 }),
-      })
-      continue
+    let endLine: number
+    if (endsByLayout(c)) {
+      // Blanked by a phantom literal, it has no layout: the next one ends it.
+      endLine = masked[c.line]!.trim() === '' ? nextLine - 1 : layoutEnd(c, lines, masked, openAt, inLiteral, declared)
+      if (c.depth === 0) topLevelEnd = endLine
+    } else {
+      // `declShape` reads the signature itself: over several lines, one may
+      // look like the next candidate, and stopping there suppressed real
+      // declarations.
+      const bodyLine = c.declShape ? findDeclBodyOpen(c.line, masked) : findBodyOpen(c, nextLine, maxDepth, depthAfter, masked)
+      if (bodyLine < 0) continue // a property or a false match
+      endLine = resolveBodyEnd(bodyLine, c.depth, lines.length, depthAfter)
     }
-    const byLayout = groupsBalanced && isKeywordLed(c)
-    const { endLine, opened } = byLayout
-      ? { endLine: layoutEnd(c, lines, masked, openAtLineStart, inLiteral, declared), opened: true }
-      : resolveCLikeBounds(
-          c.line,
-          c.depth,
-          lines.length,
-          nextLine,
-          maxDepth,
-          depthAfter,
-          masked,
-        )
-    if (byLayout && c.depth === 0) topLevelEnd = endLine
-    // A body-requiring candidate without one is a property/false match.
-    if (c.requiresBody && !opened) continue
-    const doc = findDocLineCLike(lines, masked, c.line, spec.docPrefixes)
+    const doc = findDocLine(lines, masked, c.line, spec.docPrefixes)
     resolved.push({
       name: c.name,
       kind: c.kind,
@@ -354,83 +331,44 @@ function resolveBodyEnd(
   return lineCount - 1
 }
 
-/**
- * The end of a candidate that only a body makes a declaration, and of every
- * declaration in a file whose brackets do not balance: where its first brace
- * closes, or its `;` when none opens.
- */
-function resolveCLikeBounds(
-  start: number,
-  d: number,
-  lineCount: number,
+/** The line where the first brace of `c` opens, or -1 when a `;`, the next candidate or the end of its container comes first. */
+function findBodyOpen(
+  c: Candidate,
   nextCandidate: number,
-  maxDepth: number[],
-  depthAfter: number[],
-  masked: string[],
-): { endLine: number; opened: boolean } {
-  let opened = false
-  let end = start
-  for (let i = start; i < lineCount; i++) {
-    if (!opened && i >= nextCandidate) {
-      // Reached the next declaration without a body of our own — a brace on
-      // the next candidate's line belongs to IT, not to this no-body decl
-      // (a bare `#define`, a no-body `type X;`). Must be checked before the
-      // maxDepth test, or that later brace gets mis-attributed here.
-      return { endLine: Math.max(start, i - 1), opened: false }
-    }
-    if (maxDepth[i]! > d) opened = true
-    if (opened) {
-      end = i
-      // Body closed: brace depth is back to (or below) the declaration's.
-      if (depthAfter[i]! <= d) return { endLine: i, opened: true }
-      continue
-    }
-    // Body not open yet — either a multi-line signature or a no-body decl.
-    if (masked[i]!.includes(';')) {
-      // `;` at this depth terminates a no-body declaration
-      // (`type X = ...;`, `const x = 1;`).
-      return { endLine: i, opened: false }
-    }
-    if (depthAfter[i]! < d) {
-      // The enclosing block closed — a no-body declaration (Kotlin
-      // expression-body fun) cannot run past its container's `}`.
-      //
-      // Intentional divergence from the pre-spec scanner, which kept
-      // scanning here: legacy nested no-body decls (TS statement false
-      // matches, Go `type x int` inside a func) either leaked an endLine
-      // past the container or resurrected as phantom symbols when an
-      // unrelated later block opened braces. Clamping is strictly better;
-      // verified against the old scanner on the full repo (3 TS files
-      // changed, all phantom-symbol removals).
-      return { endLine: Math.max(start, i - 1), opened: false }
-    }
-    if (i - start >= NOBODY_LOOKAHEAD) {
-      return { endLine: start, opened: false }
-    }
-    end = i
+  maxDepth: readonly number[],
+  depthAfter: readonly number[],
+  masked: readonly string[],
+): number {
+  for (let i = c.line; i < nextCandidate; i++) {
+    if (maxDepth[i]! > c.depth) return i
+    if (depthAfter[i]! < c.depth || masked[i]!.includes(';')) return -1
   }
-  return { endLine: end, opened }
+  return -1
 }
 
-/** Whether a keyword makes `c` a declaration, body or not: `fun`, `const`, `class`; not the loose `name(` of a method. */
-function isKeywordLed(c: Candidate): boolean {
+/** Whether a keyword makes `c` a declaration, body or not: `fun`, `const`, `class`. The loose `name(` of a method ends by its brace. */
+function endsByLayout(c: Candidate): boolean {
   return !c.requiresBody || c.bodyOnOwnLine === true
 }
 
 /**
  * A line that ends mid-expression, and one that starts there. Brackets are
- * counted, not read off these, and the `?` of `Int?` leaves nothing open.
+ * counted, not read off these. An operator that ends a line has a blank before
+ * it: `i++`, `Int?`, `import a.*` and Scala's `= ???` leave nothing open.
  */
-const RE_LEFT_OPEN = /(?:[,=*/%&|^:<~]|(?<=\s)\?|(?<!(?:^|[^\w$.])\d[\d_]*)\.|=>|(?<!\+)\+|(?<!-)-)$/
-const RE_CARRIES_ON = /^(?:;$|[.?:|&*/%^,=<>{]|\+(?!\+)|-(?!-)|(?:extends|implements|satisfies|as|where|with|throws)\b)/
+const RE_LEFT_OPEN = /(?:[.,<]|&&|\|\||\s(?:[=*/%&|^~+-]+|\?{1,2}|=>))$/
+const RE_CARRIES_ON = /^(?:;$|[.?:|/%^,=<>{)\]]|[&*](?=[\s&*=]|$)|\+(?!\+)|-(?!-)|(?:else|catch|finally|extends|implements|where)\b|with\s+\w)/
+/** The brace that ends a body, with a redirect after it in Bash, `} >&2`, or the end of the code in PHP. */
+const RE_BODY_END = /\}(?:$|\s+(?:[\d&]*[<>]|\?>))/
+/** What goes on past that brace, when indented: a chain, or the next member of a type. */
+const RE_CHAINS_ON = /^(?:[.|]|\?[.:])/
+const ANNOTATION = '@[\\w.:]+(?:\\((?:[^()]|\\([^()]*\\))*\\))?'
+/** Annotations alone on their line: whose they are, the line below says. */
+const RE_ANNOTATIONS = new RegExp(`^(?:${ANNOTATION}\\s*)+$`)
 /** Kotlin's primary constructor, on a line under the name of its class. */
-const RE_PRIMARY_CONSTRUCTOR = /^(?:@\S+\s+)*(?:(?:internal|private|protected|public)\s+)?constructor\b/
-/** A line that closes a bracket the declaration did not open. */
-const RE_CLOSES = /^[)\]}]/
+const RE_PRIMARY_CONSTRUCTOR = new RegExp(`^(?:${ANNOTATION}\\s*)*(?:(?:internal|private|protected|public)\\s+)?constructor\\b`)
 /** Kinds that hold an expression, which goes on past a closing brace: `{ … }.freeze()`. */
 const EXPRESSION_KINDS: ReadonlySet<SymbolKind> = new Set(['const', 'type'])
-/** An annotation alone on its line: whose it is, the line below says. */
-const RE_BARE_ANNOTATION = /^@[\w.]+$/
 /** `#define`, `#if`, `#endif`: not Rust's `#[…]`. */
 const RE_DIRECTIVE = /^\s*#\s*[a-z]/
 
@@ -454,143 +392,46 @@ function trailingCommentEnd(i: number, lines: readonly string[], masked: readonl
  * the layout says it: a line belongs to the declaration when it starts inside
  * a literal or a bracket the declaration opened, is indented under it and
  * declares nothing itself, or an operator on either side of the line break
- * joins it. Past a function's or a class's closing brace it takes both, an
- * indent and an operator: `. ./lib.sh` in Bash and PHP's `?>` start with one.
+ * joins it. Past the closing brace of a function or a class only an indented
+ * chain does: `. ./lib.sh` in Bash and PHP's `?>` start with an operator too.
  * A blank line, a comment or a directive decides nothing, the next line of
- * code does. Stopping where the first brace closed cut
- * `const ARMS = [{ … }, { … }]` at its first object, and a function at an
- * object in its return type; running to the next declaration took the
- * `describe(…)` under a const along.
+ * code does.
  */
 function layoutEnd(
   c: Candidate,
   lines: readonly string[],
   masked: readonly string[],
-  openAtLineStart: readonly number[],
+  openAt: readonly number[],
   inLiteral: ReadonlySet<number>,
   declared: ReadonlySet<number>,
 ): number {
   if (RE_DIRECTIVE.test(masked[c.line]!)) return trailingCommentEnd(directiveEnd(c.line, lines), lines, masked)
   const margin = leadingIndent(lines[c.line]!)
-  let open = openAtLineStart[c.line]!
+  let open = openAt[c.line]!
   let end = c.line
   for (let i = c.line + 1; i < lines.length; i++) {
-    if (openAtLineStart[i]! <= open && !inLiteral.has(i)) {
+    if (openAt[i]! <= open && !inLiteral.has(i)) {
       const code = masked[i]!.trim()
-      if (code === '' || RE_BARE_ANNOTATION.test(code)) continue
+      if (code === '' || RE_ANNOTATIONS.test(code)) continue
       if (RE_DIRECTIVE.test(code)) {
-        const before = openAtLineStart[i]!
-        i = directiveEnd(i, lines)
-        open += (openAtLineStart[i + 1] ?? before) - before // `#define BEGIN {` opens nothing here
+        open = openAt[i + 1] ?? open // `#define BEGIN {` opens nothing here
         continue
       }
       const last = masked[end]!.trimEnd()
-      if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || RE_CLOSES.test(code)) break
-      const under = leadingIndent(lines[i]!) > margin && !declared.has(i)
-      const closed = last.endsWith('}') && leadingIndent(lines[end]!) <= margin && !EXPRESSION_KINDS.has(c.kind)
-      const carriesOn = RE_CARRIES_ON.test(code) || (c.kind === 'class' && RE_PRIMARY_CONSTRUCTOR.test(code))
-      if (closed ? !(under && carriesOn) : !(under || carriesOn || RE_LEFT_OPEN.test(last))) break
+      const indented = leadingIndent(lines[i]!) > margin
+      if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || (declared.has(i) && !indented)) break
+      const under = indented && !declared.has(i)
+      const closed = RE_BODY_END.test(last) && leadingIndent(lines[end]!) <= margin && !EXPRESSION_KINDS.has(c.kind)
+      const goesOn = closed
+        ? under && RE_CHAINS_ON.test(code)
+        : under ||
+          RE_LEFT_OPEN.test(last) ||
+          RE_CARRIES_ON.test(code) ||
+          (c.kind === 'class' && RE_PRIMARY_CONSTRUCTOR.test(code)) ||
+          code === `end ${c.name}` // Scala 3 may close a definition so
+      if (!goesOn) break
     }
     end = i
   }
   return trailingCommentEnd(end, lines, masked)
-}
-
-const CLOSERS: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' }
-/** What may follow a decorator on its line and still belong to the declaration below. */
-const RE_MODIFIERS = /^(?:(?:abstract|declare|default|export|fileprivate|final|internal|open|override|private|protected|public|sealed|static)\b\s*)*$/
-
-/**
- * The index past the decorator that opens `code`: the first blank outside the
- * brackets and type arguments it opens, as in `@a(b)(c)` or `@A<B, C>(1)`.
- */
-function pastDecorator(code: string): number {
-  const open: string[] = []
-  for (let i = 0; i < code.length; i++) {
-    const ch = code[i]!
-    if (CLOSERS[ch]) open.push(CLOSERS[ch])
-    else if (ch === '<' && /[\w$]/.test(code[i - 1] ?? '')) open.push('>')
-    else if (ch === '>' && open.at(-1) === '>') {
-      if (code[i - 1] !== '=' && code[i - 1] !== '-') open.pop()
-    } else if (ch === ')' || ch === ']' || ch === '}') {
-      while (open.at(-1) === '>') open.pop() // it compared
-      open.pop()
-    } else if (open.length === 0 && ch.trim() === '' && !/^\s*[([]/.test(code.slice(i))) return i
-  }
-  return code.length
-}
-
-/** Whether `code` is decorators, with at most modifiers after them: `#[derive(…)]`, `@A @B({ … }) export`, not `@A class B {}`. */
-function isDecorators(code: string): boolean {
-  let rest = code.trim()
-  while (/^[@#[]/.test(rest)) rest = rest.slice(pastDecorator(rest)).trimStart()
-  return RE_MODIFIERS.test(rest)
-}
-
-/**
- * The line the decorators that end on line `close` open on — `@Component({`
- * … `})`, `#[derive(` … `)]` — or undefined when that line ends none. The
- * walk stops where the brackets balance, so a body that closes right above
- * costs its own lines; a `parametrize` table can be 600 of them.
- */
-function decoratorOpening(masked: readonly string[], close: number, prefixes: readonly string[], alone: boolean): number | undefined {
-  if (prefixes.length === 0) return undefined
-  let open = 0
-  for (let i = close; i >= 0; i--) {
-    const code = masked[i]!
-    for (const ch of code) {
-      if (ch === ')' || ch === ']' || ch === '}') open++
-      else if (ch === '(' || ch === '[' || ch === '{') open--
-    }
-    if (open > 0) continue
-    if (!prefixes.some(p => code.trimStart().startsWith(p))) return undefined
-    return alone || isDecorators(masked.slice(i, close + 1).join('\n')) ? i : undefined
-  }
-  return undefined
-}
-
-/**
- * The line the block comment over line `close` opens on, or undefined when
- * there is none or code shares its lines. Its own text may have a line that
- * starts with `/*`, so the opening is the topmost one below the comment before.
- */
-function blockCommentOpening(lines: readonly string[], masked: readonly string[], close: number): number | undefined {
-  let opening: number | undefined
-  for (let i = close; i >= 0 && masked[i]!.trim() === '' && (i === close || !lines[i]!.includes('*/')); i--) {
-    if (lines[i]!.trimStart().startsWith('/*')) opening = i
-  }
-  return opening
-}
-
-/**
- * The first line of the comments and decorators directly above `start`. A
- * block comment and a decorator call are taken whole, and line comments that
- * open deeper than the declaration are left to the body above. `prefixes`
- * start the language's decorators, and its line comments when `//` does not;
- * `alone`, a decorator has its lines to itself, whatever expression it is.
- */
-export function findDocLineCLike(
-  lines: readonly string[],
-  masked: readonly string[],
-  start: number,
-  prefixes: readonly string[],
-  alone = false,
-): number | undefined {
-  const margin = leadingIndent(lines[start]!)
-  const isLineComment = (i: number): boolean => {
-    const text = lines[i]?.trim()
-    return !!text && masked[i]!.trim() === '' && (text.startsWith('//') || prefixes.some(p => text.startsWith(p)))
-  }
-  /** Where the comment or decorator that ends on line `i` starts. */
-  const openingOf = (i: number): number | undefined => {
-    if (!lines[i]?.trim()) return undefined
-    if (masked[i]!.trim() !== '') return decoratorOpening(masked, i, prefixes, alone)
-    if (!isLineComment(i)) return blockCommentOpening(lines, masked, i)
-    let top = i
-    while (isLineComment(top) && leadingIndent(lines[top]!) > margin) top--
-    return isLineComment(top) ? top : undefined
-  }
-  let doc: number | undefined
-  for (let i = openingOf(start - 1); i !== undefined; i = openingOf(i - 1)) doc = i
-  return doc
 }

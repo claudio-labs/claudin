@@ -586,6 +586,10 @@ type CLikeMaskOptions = {
   verbatimStrings: boolean
   /** Go: a backtick string has no escapes, and may end in a backslash. */
   rawBackticks?: boolean
+  /** Kotlin, Scala, Swift: a block comment may hold another. */
+  nestedComments?: boolean
+  /** The same three: backticks quote a name, which is no literal. */
+  backtickNames?: boolean
 }
 
 const NO_TRIPLE_QUOTES: CLikeMaskOptions['tripleQuotes'] = []
@@ -622,6 +626,7 @@ export const MASK_OPTS_JVM: CLikeMaskOptions = {
   tripleQuotes: RAW_TRIPLE_DOUBLE,
   verbatimStrings: false,
 }
+export const MASK_OPTS_KOTLIN: CLikeMaskOptions = { ...MASK_OPTS_JVM, nestedComments: true, backtickNames: true }
 export const MASK_OPTS_CSHARP: CLikeMaskOptions = {
   regexLiterals: false,
   contractionApostrophes: false,
@@ -679,8 +684,14 @@ export function maskCLike(
     if (c === '/' && c2 === '*') {
       blank(i++)
       blank(i++)
-      while (i < n && !(source[i] === '*' && source[i + 1] === '/')) blank(i++)
-      if (i < n) {
+      let open = 1
+      while (i < n && open > 0) {
+        if (source[i] === '*' && source[i + 1] === '/') open--
+        else if (opts.nestedComments && source[i] === '/' && source[i + 1] === '*') open++
+        else {
+          blank(i++)
+          continue
+        }
         blank(i++)
         blank(i++)
       }
@@ -726,7 +737,8 @@ export function maskCLike(
         i++
         continue
       }
-      i = maskLiteral(ctx, i, { terminator: c, escape: c === '`' && opts.rawBackticks ? null : '\\', interp })
+      const isName = c === '`' && opts.backtickNames
+      i = maskLiteral(isName ? { source, n, blank } : ctx, i, { terminator: c, escape: c === '`' && opts.rawBackticks ? null : '\\', interp })
       // A string/template is a value — a following `/` is division.
       prevCode = '"'
       continue

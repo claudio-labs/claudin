@@ -133,7 +133,6 @@ describe('extractBlocks', () => {
     ])
   })
 
-  // Its outline still ends a constant where the next declaration begins.
   test('a Scala constant leaves the import and the annotation below it', () => {
     for (const between of ['import scala.util.Try\n', 'import scala.util.{\n  Failure,\n  Try,\n}\n', '@tailrec']) {
       expect(blocksOf(`val limit = 3\n${between}\ndef keep(n: Int): Int = keep(n)\n`, ['limit'], 'scala').map(block => block.text)).toEqual(['val limit = 3\n'])
@@ -180,6 +179,7 @@ describe('extractBlocks', () => {
   test.each([
     ['const a = 1, b = 2', 'b'],
     ['export const a = 1,\n  b = 2', 'b'],
+    ['var a = 1,\nb = 2', 'b'],
     ['let a: Map<string, number>, b: string', 'b'],
     ['const a = () => [1, 2], { b } = make()', 'b'],
     ['const a = 1; const b = 2', 'b'],
@@ -206,6 +206,7 @@ describe('extractBlocks', () => {
     'const a = `${x ? `, b = ${y}` : ""}`',
     'const a = () => <F extends () => void, U = F>(f: F) => f',
     'const a: Record<\n  string,\n  Status\n> = {}',
+    'const a: Hook<() => void, Props, State> = make()',
     'const a = createReconciler<\n  Element,\n  Props,\n  never\n>({})',
     'const a =\n  i <\n  n',
     'const a = <p>Hello, world, {name} and</p>',

@@ -4,7 +4,7 @@ import {
   capSignature,
   type BlockFrame,
 } from 'src/tools/shared/codeOutline/internal.js'
-import { findDocLineCLike } from 'src/tools/shared/codeOutline/clike/scan.js'
+import { findDocLine } from 'src/tools/shared/codeOutline/docLine.js'
 import {
   maskLiteral,
   RE_IDENT_CHAR,
@@ -137,7 +137,7 @@ export function scanRuby(source: string): SymbolEntry[] {
     let m = RE_RUBY_DEF.exec(t)
     if (m) {
       const d = symbolDepth()
-      const doc = findDocLineCLike(lines, masked, L, ['#'])
+      const doc = findDocLine(lines, masked, L, ['#'])
       results.push({
         name: m[1]!,
         kind: d > 0 ? 'method' : 'function',
@@ -158,7 +158,7 @@ export function scanRuby(source: string): SymbolEntry[] {
           : RE_RUBY_MODULE_NAME.exec(t)
       const d = symbolDepth()
       if (nameM) {
-        const doc = findDocLineCLike(lines, masked, L, ['#'])
+        const doc = findDocLine(lines, masked, L, ['#'])
         results.push({
           name: nameM[1]!,
           kind: first === 'class' ? 'class' : 'module',

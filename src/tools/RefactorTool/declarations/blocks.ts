@@ -59,7 +59,6 @@ export const TS_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescr
 /** A rule turned off until its `eslint-enable`; the `-line` and `-next-line` forms cover one line, and are not this. */
 const ESLINT_DISABLE_RE = /^\s*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 const ESLINT_ENABLE_RE = /^\s*\/\*\s*eslint-enable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
-
 const DEFAULT_EXPORT_RE = /^export\s+default\b/
 
 /** Whether the outline keeps the file's types as files: a Java class, a PHP class. */
@@ -99,46 +98,17 @@ const IDENT = '[\\p{L}_$][\\p{L}\\p{N}_$]*'
 const DECLARATOR_RE = new RegExp(`^\\s*(?:(${IDENT})\\s*(?:=(?![=>])|!?:|[,;]|$)|[{[][^\\p{L}_$]*(${IDENT})[\\s\\S]*?[}\\]]\\s*(?::[^=]*)?=(?![=>]))`, 'u')
 /** The next statement, right after the `;` before it. */
 const STATEMENT_RE = new RegExp(`^[^\\p{L}_$]*(?:(?:export|default|declare|abstract|async|const|let|var|function|class|type|interface|enum)\\s+)*(${IDENT})`, 'u')
-/** A value or a type name, which a `<` after it compares or gives arguments to. */
-const OPERAND_RE = /(?:(?<![\p{L}\p{N}_$.])(?!(?:async|as|satisfies|extends)\s*$)[\p{L}\p{N}_$]+|[)\]])\s*$/u
+/** Groups with no other inside, whose commas separate no declarators: brackets, JSX elements, type arguments and parameters. */
+const INNER_GROUP_RES = [
+  /[([{][^()[\]{}]*[)\]}]/g,
+  /<[\p{L}_$][^<>]*\/>|<(?:[\p{L}_$][^<>]*)?>[^<>]*<\/[^<>]*>/gu,
+  /(?<=[\p{L}\p{N}_$])<(?!\/)(?:=>|[^<>])*(?<!=)>|<(?:=>|[^<>])+(?<!=)>(?=0)/gu,
+]
 
-/**
- * The index past what the `<` at `at` opens — type arguments, type parameters
- * or a JSX element — or past the operator when it compares or shifts.
- */
-function pastAngles(code: string, at: number): number {
-  if (code[at + 1] === '<') return at + 2
-  const before = code.slice(0, at)
-  const operand = OPERAND_RE.test(before)
-  const compares = operand ? /\s$/.test(before) : /\s/.test(code[at + 1] ?? ' ')
-  if (compares || code[at + 1] === '=') return at + 1
-  let brackets = 0
-  let angles = 0
-  for (let i = at; i < code.length; i++) {
-    const ch = code[i]!
-    if (ch === '(' || ch === '[' || ch === '{') brackets++
-    else if (ch === ')' || ch === ']' || ch === '}') brackets--
-    else if (brackets > 0) continue
-    else if (ch === ';') break
-    else if (ch === '<') angles++
-    else if (ch === '>' && code[i - 1] !== '=' && --angles === 0) return operand ? i + 1 : pastElement(code, i)
-  }
-  return at + 1
-}
-
-/** The index past the JSX element whose opening tag ends at `end`, or past that `>` when none closes it: it ended type parameters. */
-function pastElement(code: string, end: number): number {
-  if (code[end - 1] === '/') return end + 1
-  let braces = 0
-  for (let i = end + 1; i < code.length; i++) {
-    const ch = code[i]!
-    if (ch === '{') braces++
-    else if (ch === '}') braces--
-    else if (braces > 0 || ch !== '<') continue
-    else if (code[i + 1] === '/') return code.indexOf('>', i) + 1
-    else i = pastAngles(code, i) - 1
-  }
-  return end + 1
+/** `code` with zeros over its groups, the innermost first: offsets hold, and a comma or a `;` still there is the statement's own. */
+function blankGroups(code: string): string {
+  const next = INNER_GROUP_RES.map(re => code.replace(re, group => '0'.repeat(group.length))).find(text => text !== code)
+  return next === undefined ? code : blankGroups(next)
 }
 
 /**
@@ -148,19 +118,11 @@ function pastElement(code: string, end: number): number {
  * that a cut takes `b` along.
  */
 function declaredBeside(code: string): string | null {
-  let depth = 0
-  for (let i = 0; i < code.length; i++) {
-    const ch = code[i]!
-    if (ch === '(' || ch === '[' || ch === '{') depth++
-    else if (ch === ')' || ch === ']' || ch === '}') depth--
-    else if (depth > 0) continue
-    else if (ch === '<') i = pastAngles(code, i) - 1
-    else if (ch === ',') {
-      const next = DECLARATOR_RE.exec(code.slice(i + 1))
-      if (next) return next[1] ?? next[2]!
-    } else if (ch === ';') {
-      return STATEMENT_RE.exec(code.slice(i + 1))?.[1] ?? null
-    }
+  for (const { 0: separator, index } of blankGroups(code).matchAll(/[,;]/g)) {
+    const rest = code.slice(index + 1)
+    if (separator === ';') return STATEMENT_RE.exec(rest)?.[1] ?? null
+    const next = DECLARATOR_RE.exec(rest)
+    if (next) return next[1] ?? next[2]!
   }
   return null
 }
@@ -183,7 +145,7 @@ export function extractBlocks(
   const entries = scanSymbols(source, lang)
   const topLevel = entries.filter(entry => entry.depth === 0)
   const lines = source.split('\n')
-  const maskedLines = (maskSourceForLang(source, lang, { stringInterpolations: true }) ?? source).split('\n')
+  const masked = TS_LANGS.has(lang) ? maskSourceForLang(source, lang, { stringInterpolations: true })?.split('\n') : undefined
   const firstOf = (entry: SymbolEntry): number => entry.docLine ?? entry.startLine
   const wanted = new Set(symbols)
   const picked: SymbolEntry[] = []
@@ -218,7 +180,7 @@ export function extractBlocks(
           `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
         )
       }
-      const beside = TS_LANGS.has(lang) && entry.kind === 'const' ? declaredBeside(maskedLines.slice(entry.startLine - 1, entry.endLine).join('\n')) : null
+      const beside = masked && entry.kind === 'const' ? declaredBeside(masked.slice(entry.startLine - 1, entry.endLine).join('\n')) : null
       if (beside) {
         return refuse(`${symbol} is declared together with ${beside} (${sourceDisplay}:${entry.startLine}); split the declaration first.`)
       }

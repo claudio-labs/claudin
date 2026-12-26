@@ -833,7 +833,9 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
       expect(symbol).toMatchObject({ name: 'Foo', startLine: 4 })
       expect(symbol!.docLine).toBeUndefined()
     }
-    expect(scanSymbols('[1, 2].forEach(run)\nclass Foo {\n}', 'typescript')[0]!.docLine).toBeUndefined()
+    for (const above of ['[1, 2].forEach(run)', '(() => {\n  run()\n})()']) {
+      expect(scanSymbols(`${above}\nclass Foo {\n}`, 'typescript')[0]!.docLine).toBeUndefined()
+    }
   })
 
   // Read as Foo's decorator, a move of Foo took A along without naming it.
@@ -882,6 +884,21 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
     // Nor is it left open above one that starts where it ends.
     expect(scanSymbols('/* The old\n   one. */ pub struct Foo {\n}', 'rust')).toMatchObject([{ name: 'Foo', docLine: 1, startLine: 2 }])
   })
+
+  test('a block comment holds another in Kotlin, Scala and Swift, not in Java', () => {
+    const sample = ['/**', ' * run { /* work */ }', ' */', 'class Foo {', '}'].join('\n')
+    for (const lang of ['kotlin', 'scala', 'swift'] as const) {
+      expect(scanSymbols(sample, lang)).toMatchObject([{ name: 'Foo', docLine: 1, startLine: 4, endLine: 5 }])
+    }
+    expect(scanSymbols('/** Matches src/*.java */\nclass Foo {\n}', 'java')).toMatchObject([{ name: 'Foo', docLine: 1, endLine: 3 }])
+  })
+
+  test("the line that opens a file for its interpreter or crate is no one's doc", () => {
+    for (const [lang, source] of [['bash', '#!/usr/bin/env bash\nrun() {\n}'], ['rust', '#![allow(dead_code)]\npub fn run() {}'], ['python', '#!/usr/bin/env python3\ndef run():\n    pass']] as const) {
+      expect(scanSymbols(source, lang)[0]).toMatchObject({ name: 'run', startLine: 2 })
+      expect(scanSymbols(source, lang)[0]!.docLine).toBeUndefined()
+    }
+  })
 })
 
 describe('scanSymbols — a brace in the parameter list is not the body', () => {
@@ -906,25 +923,40 @@ describe('scanSymbols — where a declaration ends, beyond TypeScript', () => {
     ['rust', ['pub fn hash(data: &[u8]) -> [u8; 32] {', '    todo!()', '}'], ['pub struct Next;']],
     ['rust', ['pub fn hash<T>(data: T) -> u8', 'where', '    T: AsRef<[u8]>,', '{', '    0', '}'], ['pub struct Next;']],
     ['rust', ['const TABLE: [[u8; 2]; 2] = [', '    [0; 2],', '    [1; 2],', '];'], ['pub struct Next;']],
+    ['kotlin', ['val HELP = """', 'usage: x', '', 'options:', '"""'], ['class Next']],
     ['kotlin', ['data class S(', '    val f: () -> Unit = {},', '    val n: Int,', ') : Base()'], ['class Next']],
     ['kotlin', ['val file = path("x")'], ['if (file.exists()) {', '    load(file)', '}']],
     ['kotlin', ['class S', 'internal constructor(', '    val n: Int,', ') : Base() {', '    fun f() = 1', '}'], ['class Next']],
     ['kotlin', ['class S', '@Inject', 'constructor(', '    val n: Int,', ')'], ['@Inject', 'lateinit var next: Next']],
-    ['kotlin', ['class S'], ['@Module', 'class Next']],
+    ['kotlin', ['class S', '@Inject constructor(', '    val n: Int,', ') : Base()'], ['class Next']],
+    ['kotlin', ['class S', '@Deprecated("no way")', 'constructor(', '    val n: Int,', ')'], ['class Next']],
+    ['kotlin', ['class S'], ['@Module', '@Named(', '    "next",', ')', 'class Next']],
+    ['kotlin', ['fun pick(a: Boolean) = if (a) one()', 'else two()'], ['class Next']],
+    ['kotlin', ['val size = measure()'], ['with(size) {', '    print()', '}']],
     ['scala', ['class S', 'extends Base', 'with Next {', '  def f = 1', '}'], ['class T']],
+    ['scala', ['def f(x: Any): Unit = x match', '  case s: S => go(s)', '  case _ =>'], ['def g = 1']],
+    ['scala', ['def f = try go()', 'catch handler', 'finally done()'], ['class T']],
+    ['scala', ['def f =', '  go()', 'end f'], ['end S']],
+    ['scala', ['def f: Int = ???'], ['@inline', 'def g = 1']],
+    ['swift', ['func f() {', '    go()', '}'], ['#if DEBUG', '    var level = 1', '#endif']],
     ['c', ['#define PAIR(a, b) \\', '\ta,'], ['typedef enum Kind', '{', '\tONE', '} Kind;']],
     ['c', ['class Ref', '#if OLD', '  : public Base', '#endif', '{', '  int x;', '};'], ['int y;']],
+    ['c', ['struct is_same<A, enable_if_t <', 'has_size<A>::value>> : std::true_type', '{', '};'], ['int y;']],
     // What a macro opens is not open for the declaration above it.
     ['c', ['typedef struct Set', '{', '\tint time;', '} Set;'], ['#define SET_SIZE (offsetof(Set, time) + \\', '\t\tsizeof(int))', '', 'struct Next;']],
     ['c', ['typedef unsigned long Word;'], ['#define BEGIN extern "C" {', '#define END }', '', 'struct Next;']],
-    ['c', ['#define CANTSEEK 2 /* tell the caller', '                      to try something else */'], ['typedef int seek;']],
-    ['typescript', ['const a = 1 /* one', '  two */'], ['const b = 2 // see /* above']],
-    ['typescript', ['const b = 2 // see /* above'], ['const a = 1 /* one */']],
+    ['c', ['#define CANTSEEK "no" /* tell the caller', '                         to try something else */'], ['typedef int seek;']],
+    ['typescript', ['const a = 1 /* one', '  two */'], ['const b = 2']],
+    ['typescript', ['const a = 1 /* one */'], ['const b = 2 /* two */']],
+    ['typescript', ['const a = 1 // see /* below'], ['const b = 2 /* two */']],
     ['bash', ['release() (', '  exit 0', ')'], ['release']],
     // A sign that carries an expression on starts a command, a tag or a block here.
     ['bash', ['fail() { echo "$1"; exit 1; }'], ['. ./lib.sh']],
     ['bash', ['fail() {', '  exit 1', '}'], [': "${OUT:=out}"', '> "$OUT"']],
+    ['bash', ['fail() {', '  echo "$1"', '} >&2'], ['. ./lib.sh']],
     ['php', ['function f() {', '  return 1;', '}'], ['?>', '<html>', '<body>']],
+    ['php', ['function f() {', '  return 1;', '}'], ['  ?>', '<html>']],
+    ['php', ['function f() { ?>', '  <p>Hi</p>', '<?php } ?>'], ['  <div>', '  </div>']],
     ['javascript', ['class A {', '}'], ['{', '  let x = 1', '}']],
     ['javascript', ['function f() {', '}'], ['+function () {', '}()']],
   ] as const)('%s: %j', (lang, lines, next) => {
@@ -943,8 +975,10 @@ describe('scanSymbols — where a declaration ends, beyond TypeScript', () => {
   })
 
   test('a function that returns a struct is a function', () => {
-    const src = ['struct Cookie *', 'cookie_add(int a)', '{', '  return 0;', '}', '', 'static struct Cookie *cookie_get(void) {', '  return 0;', '}'].join('\n')
-    expect(scanSymbols(src, 'c').map(s => [s.kind, s.name, s.startLine, s.endLine])).toEqual([['function', 'cookie_add', 2, 5], ['function', 'cookie_get', 7, 9]])
+    const symbolsOf = (...head: string[]) => scanSymbols([...head, '{', '  return 0;', '}'].join('\n'), 'c').map(s => [s.kind, s.name, s.startLine, s.endLine])
+    expect(symbolsOf('static struct Cookie *add(int a)')).toEqual([['function', 'add', 1, 4]])
+    expect(symbolsOf('struct Cookie *', 'add(int a)')).toEqual([['function', 'add', 2, 5]])
+    expect(symbolsOf('struct Cookie', '*add(int a)')).toContainEqual(['function', 'add', 2, 5])
   })
 
   test('a Groovy test named by a string is a method', () => {
@@ -957,11 +991,23 @@ describe('scanSymbols — where a declaration ends, beyond TypeScript', () => {
     expect(scanSymbols(src, 'kotlin').map(s => [s.name, s.startLine, s.endLine])).toEqual([['A', 1, 4], ['size', 2, 2]])
   })
 
+  test('a Scala type is listed with its members, however it is qualified or quoted', () => {
+    for (const head of ['sealed abstract private[data] class A {', 'object `package` extends A {']) {
+      const symbols = scanSymbols([head, '  def size = 1', '}'].join('\n'), 'scala')
+      expect(symbols.map(s => [s.kind, s.startLine, s.endLine])).toEqual([[head.includes('class') ? 'class' : 'object', 1, 3], ['method', 2, 2]])
+    }
+  })
+
+  test('a Scala class without braces keeps its members', () => {
+    const src = ['class A:', '  import b.*', '  def size = 1', '  def next = 2'].join('\n')
+    expect(scanSymbols(src, 'scala').map(s => [s.name, s.startLine, s.endLine])).toEqual([['A', 1, 2], ['size', 3, 3], ['next', 4, 4]])
+  })
+
   // A member with no brace of its own ran on to the next one's, over its comment.
   test.each([
     ['rust', 'impl Key {', [['    pub fn sign(', '        &self,', '        nonce: [u8; 12],', '    ) -> [u8; 64] {', '        todo!()', '    }']]],
     ['kotlin', 'interface A {', [['    fun a(): Int?'], ['    fun b() = 1'], ['    fun c() =', '        listOf(1)'], ['    fun d() = flow {', '        emit(1)', '    }', '        .cached()'], ['    fun e(): Int?']]],
-    ['scala', 'class A {', [['  def a = 1'], ['  def b(x: Int)(', '    implicit y: Int', '  ): Int =', '    x + y'], ['  def c = {', '    1', '  }']]],
+    ['scala', 'class A {', [['  def a = 1'], ['  def b(x: Int)(', '    implicit y: Int', '  ): Int =', '    x + y'], ['  def c = {', '    1', '  }'], ['  def d: Int = ???']]],
     ['swift', 'protocol A {', [['    func a() -> Int?'], ['    func b() -> Int {', '        1', '    }'], ['    #if os(Linux)'], ['        func c()'], ['    #endif'], ['    func d() -> Int?']]],
   ] as const)('%s: the members of %s', (lang, head, members) => {
     const lines: string[] = [head]
