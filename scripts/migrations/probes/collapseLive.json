@@ -27,7 +27,8 @@
     "src/agent/ui/sliceAnchor.test.ts",
     "src/tools/GitTool/gaveUp.test.ts",
     "src/tools/shellToolResultMappers.test.ts",
-    "src/tools/AgentTool/agentLifecycle.ticks.test.ts"
+    "src/tools/AgentTool/agentLifecycle.ticks.test.ts",
+    "src/tools/FileReadTool/UI.test.tsx"
   ],
   "source": "src/agent/tools/collapseReadSearch/lanes.ts",
   "probes": [
@@ -593,6 +594,18 @@
       "source": "src/tools/FileReadTool/UI.tsx",
       "find": "if (lines === 0) return ",
       "replace": "if (lines < 0) return "
+    },
+    {
+      "name": "a Read with a long run of blank lines draws at once",
+      "source": "src/tools/FileReadTool/UI.tsx",
+      "find": "const NUMBERED_LINE_RE = /^ *\\d+",
+      "replace": "const NUMBERED_LINE_RE = /^\\s*\\d+"
+    },
+    {
+      "name": "a padded line number counts as a line",
+      "source": "src/tools/FileReadTool/UI.tsx",
+      "find": "const NUMBERED_LINE_RE = /^ *\\d+",
+      "replace": "const NUMBERED_LINE_RE = /^\\d+"
     }
   ]
 }

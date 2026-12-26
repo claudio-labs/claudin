@@ -89,8 +89,8 @@ export function renderToolUseTag({
   }
   return <Text dimColor> {agentTaskId}</Text>;
 }
-// The two prefixes addLineNumbers writes.
-const NUMBERED_LINE_RE = /^\s*\d+[\u2192\t]/gm;
+// The prefixes stripLineNumberPrefix takes off. No \s here: it crosses line ends, so a run of blank lines would take quadratic time.
+const NUMBERED_LINE_RE = /^ *\d+[\u2192\t]/gm;
 
 /** A Read by its text alone: how much of the file it was, as below. With no numbered line (an outline, "unchanged"), its first line says what it is. */
 export function renderToolResultText(text: string): React.ReactNode {
