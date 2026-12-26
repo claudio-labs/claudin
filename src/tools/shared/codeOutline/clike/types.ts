@@ -42,8 +42,8 @@ export type CLikeDetection = {
 export type CLikeSpec = {
   /**
    * `interp` is threaded per LANGUAGE, not per mask function: Java and Kotlin
-   * share `maskJvm` but only Kotlin interpolates. A language with
-   * `endsByLayout` fills `literals`.
+   * share `maskJvm` but only Kotlin interpolates. `literals` collects every
+   * string that can run over several lines.
    */
   mask: (source: string, interp?: Interpolation | null, literals?: LiteralSpan[]) => string
   /**
@@ -59,12 +59,6 @@ export type CLikeSpec = {
   namespaceKinds: ReadonlySet<SymbolKind>
   /** How the language's decorators start, and its line comments when not with `//` (`findDocLineCLike`). */
   docPrefixes: readonly string[]
-  /**
-   * End a declaration where its layout does (`layoutEnd`), not where its first
-   * brace closes: for a language whose files may leave out the `;` that says
-   * it. Methods keep the brace.
-   */
-  endsByLayout?: boolean
   /**
    * Require a kept method to sit exactly one brace level inside its
    * container — filters anonymous-class members (Java/C#) and object

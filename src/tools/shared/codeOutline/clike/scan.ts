@@ -13,7 +13,7 @@ import type {
   Candidate,
   CLikeSpec,
 } from 'src/tools/shared/codeOutline/clike/types.js'
-import type { SymbolEntry } from 'src/tools/shared/codeOutline/types.js'
+import type { SymbolEntry, SymbolKind } from 'src/tools/shared/codeOutline/types.js'
 
 /**
  * Finds the line where a namespace-kind declaration opens its `{` block, or
@@ -142,11 +142,14 @@ export function scanCLike(
   // Pass 2 — resolve bounds and keep only valid symbols.
   const resolved: SymbolEntry[] = []
   const inLiteral = linesInLiterals(source, literals)
-  const declared = new Set(candidates.filter(c => c.kind !== 'method').map(c => c.line))
+  const declared = new Set(candidates.filter(isKeywordLed).map(c => c.line))
   let topLevelEnd = -1 // of the latest top-level declaration that ended by layout
   for (let j = 0; j < candidates.length; j++) {
     const c = candidates[j]!
     const nextLine = candidates[j + 1]?.line ?? lines.length
+    // Part of the declaration above: the `function path(…) {` a const returns,
+    // the call in a macro.
+    if (c.depth === 0 && c.line <= topLevelEnd) continue
     // A landmark's body is its initializer, so it opens on the declaration's
     // own line. Checked on the masked copy, so a brace inside a string or a
     // trailing comment does not count.
@@ -175,11 +178,9 @@ export function scanCLike(
       })
       continue
     }
-    const byLayout = spec.endsByLayout && groupsBalanced && c.kind !== 'method'
-    // Part of the declaration above: the `function path(…) {` a const returns.
-    if (byLayout && c.depth === 0 && c.line <= topLevelEnd) continue
+    const byLayout = groupsBalanced && isKeywordLed(c)
     const { endLine, opened } = byLayout
-      ? { endLine: layoutEnd(c.line, lines, masked, openAtLineStart, inLiteral, declared), opened: true }
+      ? { endLine: layoutEnd(c, lines, masked, openAtLineStart, inLiteral, declared), opened: true }
       : resolveCLikeBounds(
           c.line,
           c.depth,
@@ -188,8 +189,6 @@ export function scanCLike(
           maxDepth,
           depthAfter,
           masked,
-          groupsBalanced && c.kind === 'function',
-          c.name,
         )
     if (byLayout && c.depth === 0) topLevelEnd = endLine
     // A body-requiring candidate without one is a property/false match.
@@ -355,6 +354,11 @@ function resolveBodyEnd(
   return lineCount - 1
 }
 
+/**
+ * The end of a candidate that only a body makes a declaration, and of every
+ * declaration in a file whose brackets do not balance: where its first brace
+ * closes, or its `;` when none opens.
+ */
 function resolveCLikeBounds(
   start: number,
   d: number,
@@ -363,62 +367,18 @@ function resolveCLikeBounds(
   maxDepth: number[],
   depthAfter: number[],
   masked: string[],
-  parenAware: boolean,
-  name: string,
 ): { endLine: number; opened: boolean } {
   let opened = false
   let end = start
-  // A function's first parenthesis group is its parameter list: a brace or
-  // `;` inside it — Kotlin's `done: () -> Unit = { … }`, Go's `o struct{ … }` —
-  // neither opens the body nor ends a no-body declaration, and a line inside
-  // it is not where the next declaration begins. Only the FIRST group: after
-  // it, a brace opens as before. Not for a `const`, whose braces inside
-  // parentheses ARE its body (`buildTool({ … })`), nor for a method: an object
-  // literal's `cb: (async () => ({ … })) as never` has no parameter list
-  // there. Only when the file's brackets balance, the fail-open contract of
-  // the paren filter in pass 1.
-  let paren = 0
-  // A generic's type parameters come between the name and that group, and
-  // their parentheses are the bound's: `run<F: FnOnce(u8)>(` in Rust. Only a
-  // `<` right after the declared name, before a type parameter, opens them,
-  // and the `>` of a `->` does not close them.
-  let angle = 0
-  let paramsClosed = !parenAware
-  // The lookahead for a body counts from where the parameter list closed: a
-  // long one can run past it alone.
-  let lookFrom = start
   for (let i = start; i < lineCount; i++) {
-    const inParams = paren > 0 || angle > 0
-    if (!opened && !inParams && i >= nextCandidate) {
+    if (!opened && i >= nextCandidate) {
       // Reached the next declaration without a body of our own — a brace on
       // the next candidate's line belongs to IT, not to this no-body decl
       // (a bare `#define`, a no-body `type X;`). Must be checked before the
       // maxDepth test, or that later brace gets mis-attributed here.
       return { endLine: Math.max(start, i - 1), opened: false }
     }
-    let terminated = false
-    if (!opened && !paramsClosed) {
-      const ml = masked[i]!
-      for (let k = 0; k < ml.length && !opened && !terminated; k++) {
-        const ch = ml[k]
-        if (angle > 0) {
-          if (ch === '<') angle++
-          else if (ch === '>' && ml[k - 1] !== '-') angle--
-        } else if (!paramsClosed && paren === 0 && ch === '<' && opensTypeParams(ml, k, name)) angle = 1
-        else if (!paramsClosed && ch === '(') paren++
-        else if (!paramsClosed && ch === ')') {
-          paren--
-          if (paren <= 0) {
-            paren = 0
-            paramsClosed = true
-            lookFrom = i
-          }
-        } else if (paren === 0 && ch === '{') opened = true
-        else if (paren === 0 && ch === ';') terminated = true
-      }
-    } else if (maxDepth[i]! > d) {
-      opened = true
-    }
+    if (maxDepth[i]! > d) opened = true
     if (opened) {
       end = i
       // Body closed: brace depth is back to (or below) the declaration's.
@@ -426,7 +386,7 @@ function resolveCLikeBounds(
       continue
     }
     // Body not open yet — either a multi-line signature or a no-body decl.
-    if (inParams || paren > 0 || angle > 0 ? terminated : terminated || masked[i]!.includes(';')) {
+    if (masked[i]!.includes(';')) {
       // `;` at this depth terminates a no-body declaration
       // (`type X = ...;`, `const x = 1;`).
       return { endLine: i, opened: false }
@@ -444,11 +404,7 @@ function resolveCLikeBounds(
       // changed, all phantom-symbol removals).
       return { endLine: Math.max(start, i - 1), opened: false }
     }
-    if (!inParams && i >= nextCandidate) {
-      // Ran into the next declaration without finding a body.
-      return { endLine: Math.max(start, i - 1), opened: false }
-    }
-    if (!inParams && i - lookFrom >= NOBODY_LOOKAHEAD) {
+    if (i - start >= NOBODY_LOOKAHEAD) {
       return { endLine: start, opened: false }
     }
     end = i
@@ -456,52 +412,88 @@ function resolveCLikeBounds(
   return { endLine: end, opened }
 }
 
-/** An identifier, or a Rust lifetime. */
-const RE_TYPE_PARAM_START = /^[A-Za-z_$']/
-
-/** Whether the `<` at `at` opens the type parameters of the declaration `name`. */
-function opensTypeParams(line: string, at: number, name: string): boolean {
-  if (!line.slice(0, at).trimEnd().endsWith(name)) return false
-  const after = line.slice(at + 1).trimStart()
-  return after === '' || RE_TYPE_PARAM_START.test(after)
+/** Whether a keyword makes `c` a declaration, body or not: `fun`, `const`, `class`; not the loose `name(` of a method. */
+function isKeywordLed(c: Candidate): boolean {
+  return !c.requiresBody || c.bodyOnOwnLine === true
 }
 
-/** A line that ends mid-expression, and one that starts there. Brackets are counted, not read off these. */
-const RE_LEFT_OPEN = /(?:[,=*/%&|^?:<~]|(?<!(?:^|[^\w$.])\d[\d_]*)\.|=>|(?<!\+)\+|(?<!-)-)$/
-const RE_CARRIES_ON = /^(?:;$|[.?:|&*/%^,=<>{]|\+(?!\+)|-(?!-)|(?:extends|implements|satisfies|as)\b)/
+/**
+ * A line that ends mid-expression, and one that starts there. Brackets are
+ * counted, not read off these, and the `?` of `Int?` leaves nothing open.
+ */
+const RE_LEFT_OPEN = /(?:[,=*/%&|^:<~]|(?<=\s)\?|(?<!(?:^|[^\w$.])\d[\d_]*)\.|=>|(?<!\+)\+|(?<!-)-)$/
+const RE_CARRIES_ON = /^(?:;$|[.?:|&*/%^,=<>{]|\+(?!\+)|-(?!-)|(?:extends|implements|satisfies|as|where|with|throws)\b)/
+/** Kotlin's primary constructor, on a line under the name of its class. */
+const RE_PRIMARY_CONSTRUCTOR = /^(?:@\S+\s+)*(?:(?:internal|private|protected|public)\s+)?constructor\b/
+/** A line that closes a bracket the declaration did not open. */
+const RE_CLOSES = /^[)\]}]/
+/** Kinds that hold an expression, which goes on past a closing brace: `{ … }.freeze()`. */
+const EXPRESSION_KINDS: ReadonlySet<SymbolKind> = new Set(['const', 'type'])
+/** An annotation alone on its line: whose it is, the line below says. */
+const RE_BARE_ANNOTATION = /^@[\w.]+$/
+/** `#define`, `#if`, `#endif`: not Rust's `#[…]`. */
+const RE_DIRECTIVE = /^\s*#\s*[a-z]/
+
+/** The last line of the directive on line `i`, which a backslash takes on to the next. */
+function directiveEnd(i: number, lines: readonly string[]): number {
+  while (i + 1 < lines.length && lines[i]!.trimEnd().endsWith('\\')) i++
+  return i
+}
+
+/** The last line of the block comment that opens after the code of line `i`, or `i` when none runs on. */
+function trailingCommentEnd(i: number, lines: readonly string[], masked: readonly string[]): number {
+  const tail = lines[i]!.slice(masked[i]!.trimEnd().length).trimStart()
+  if (!tail.startsWith('/*') || tail.lastIndexOf('*/') > tail.lastIndexOf('/*')) return i
+  let close = i + 1
+  while (close < lines.length && !lines[close]!.includes('*/')) close++
+  return close < lines.length ? close : i
+}
 
 /**
- * The last line of the declaration that starts at `start`. Without a `;` only
+ * The last line of the declaration `c`, in any language. Without a `;` only
  * the layout says it: a line belongs to the declaration when it starts inside
  * a literal or a bracket the declaration opened, is indented under it and
  * declares nothing itself, or an operator on either side of the line break
- * joins it. A blank line or a comment decides nothing, the next line of code
- * does. Stopping where the first brace closed cut `const ARMS = [{ … }, { … }]`
- * at its first object, and a function at an object in its return type; running
- * to the next declaration took the `describe(…)` under a const along.
+ * joins it. Past a function's or a class's closing brace it takes both, an
+ * indent and an operator: `. ./lib.sh` in Bash and PHP's `?>` start with one.
+ * A blank line, a comment or a directive decides nothing, the next line of
+ * code does. Stopping where the first brace closed cut
+ * `const ARMS = [{ … }, { … }]` at its first object, and a function at an
+ * object in its return type; running to the next declaration took the
+ * `describe(…)` under a const along.
  */
 function layoutEnd(
-  start: number,
+  c: Candidate,
   lines: readonly string[],
   masked: readonly string[],
   openAtLineStart: readonly number[],
   inLiteral: ReadonlySet<number>,
   declared: ReadonlySet<number>,
 ): number {
-  const margin = leadingIndent(lines[start]!)
-  let end = start
-  for (let i = start + 1; i < lines.length; i++) {
-    if (openAtLineStart[i]! <= openAtLineStart[start]! && !inLiteral.has(i)) {
+  if (RE_DIRECTIVE.test(masked[c.line]!)) return trailingCommentEnd(directiveEnd(c.line, lines), lines, masked)
+  const margin = leadingIndent(lines[c.line]!)
+  let open = openAtLineStart[c.line]!
+  let end = c.line
+  for (let i = c.line + 1; i < lines.length; i++) {
+    if (openAtLineStart[i]! <= open && !inLiteral.has(i)) {
       const code = masked[i]!.trim()
-      if (code === '') continue
+      if (code === '' || RE_BARE_ANNOTATION.test(code)) continue
+      if (RE_DIRECTIVE.test(code)) {
+        const before = openAtLineStart[i]!
+        i = directiveEnd(i, lines)
+        open += (openAtLineStart[i + 1] ?? before) - before // `#define BEGIN {` opens nothing here
+        continue
+      }
       const last = masked[end]!.trimEnd()
-      if (last.endsWith(';') || (code.startsWith(';') && code !== ';')) break
+      if (last.endsWith(';') || (code.startsWith(';') && code !== ';') || RE_CLOSES.test(code)) break
       const under = leadingIndent(lines[i]!) > margin && !declared.has(i)
-      if (!under && !RE_LEFT_OPEN.test(last) && !RE_CARRIES_ON.test(code)) break
+      const closed = last.endsWith('}') && leadingIndent(lines[end]!) <= margin && !EXPRESSION_KINDS.has(c.kind)
+      const carriesOn = RE_CARRIES_ON.test(code) || (c.kind === 'class' && RE_PRIMARY_CONSTRUCTOR.test(code))
+      if (closed ? !(under && carriesOn) : !(under || carriesOn || RE_LEFT_OPEN.test(last))) break
     }
     end = i
   }
-  return end
+  return trailingCommentEnd(end, lines, masked)
 }
 
 const CLOSERS: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' }

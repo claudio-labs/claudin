@@ -106,8 +106,8 @@ const TERRAFORM_METHOD_CONTAINERS: ReadonlySet<SymbolKind> = new Set([
   'interface',
 ])
 
-const maskLegacy: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_LEGACY, interp)
+const maskLegacy: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_LEGACY, interp, literals)
 const maskTsJs: CLikeSpec['mask'] = (s, interp, literals) =>
   maskCLike(s, MASK_OPTS_TSJS, interp, literals)
 
@@ -116,14 +116,15 @@ const maskTsJs: CLikeSpec['mask'] = (s, interp, literals) =>
  * guessed — see scripts/bench/ab/outline-symbols-ab.ts.
  */
 const TS_NESTED_LANDMARKS = { minBodyLines: 20, minParentLines: 100 }
-const maskJvm: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_JVM, interp)
-const maskCSharp: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_CSHARP, interp)
-const maskPlain: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_PLAIN, interp)
-const maskDart: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_DART, interp)
+const maskJvm: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_JVM, interp, literals)
+const maskCSharp: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_CSHARP, interp, literals)
+const maskPlain: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_PLAIN, interp, literals)
+const maskDart: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_DART, interp, literals)
+/** Collects no literals: the quotes that leaves in the mask hide a test named by one, `def 'adds up'() {`. */
 const maskGroovy: CLikeSpec['mask'] = (s, interp) =>
   maskCLike(s, MASK_OPTS_GROOVY, interp)
 
@@ -134,7 +135,6 @@ const TS_SPEC: CLikeSpec = {
   methodContainers: TS_METHOD_CONTAINERS,
   namespaceKinds: NO_KINDS,
   docPrefixes: ['@'],
-  endsByLayout: true,
   strictMethodDepth: false,
   rejectInsideParens: true,
   nestedLandmarks: TS_NESTED_LANDMARKS,

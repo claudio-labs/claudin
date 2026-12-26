@@ -206,6 +206,8 @@ describe('extractBlocks', () => {
     'const a = `${x ? `, b = ${y}` : ""}`',
     'const a = () => <F extends () => void, U = F>(f: F) => f',
     'const a: Record<\n  string,\n  Status\n> = {}',
+    'const a = createReconciler<\n  Element,\n  Props,\n  never\n>({})',
+    'const a =\n  i <\n  n',
     'const a = <p>Hello, world, {name} and</p>',
     'const a = <i>x&nbsp;y</i>',
     'const a = () => <Text>No matches, try: foo</Text>',

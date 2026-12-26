@@ -1,6 +1,6 @@
 // Terraform/HCL — mask + detect, plugged into CLIKE_SPECS.
 
-import { RE_WORD_CHAR } from 'src/tools/shared/codeOutline/mask/core.js'
+import { collectLiterals, type LiteralSpan, RE_WORD_CHAR } from 'src/tools/shared/codeOutline/mask/core.js'
 import type { CLikeDetection } from 'src/tools/shared/codeOutline/clike/types.js'
 import type { SymbolKind } from 'src/tools/shared/codeOutline/types.js'
 
@@ -25,13 +25,14 @@ function extractQuotedLabels(s: string): string[] {
   return [...s.matchAll(RE_QUOTED_LABEL)].map(m => m[1]!)
 }
 
-export function maskTerraform(source: string): string {
+export function maskTerraform(source: string, _interp?: unknown, literals?: LiteralSpan[]): string {
   const out = source.split('')
   const n = source.length
   let i = 0
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
+  const onLiteral = literals && collectLiterals(out, literals)
   while (i < n) {
     const c = source[i]
     const c2 = source[i + 1]
@@ -83,7 +84,9 @@ export function maskTerraform(source: string): string {
           if (p < n) p++
         }
         if (closeEnd >= 0) {
+          const start = i
           while (i < closeEnd) blank(i++)
+          onLiteral?.(start, closeEnd)
           i = closeEnd
           continue
         }

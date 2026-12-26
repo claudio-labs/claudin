@@ -60,23 +60,7 @@ export const TS_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescr
 const ESLINT_DISABLE_RE = /^\s*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 const ESLINT_ENABLE_RE = /^\s*\/\*\s*eslint-enable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 
-/** A line no declaration ends on: blank, or a decorator or attribute that opens the next one. */
-const NOT_AN_END_RE = /^\s*(?:$|@[\w.]|#\[)/
-const IMPORT_RE = /^import\b(?!\s*[(.])/
 const DEFAULT_EXPORT_RE = /^export\s+default\b/
-
-/**
- * `entry.endLine`, less the lines that belong to what follows: a Kotlin or
- * Scala constant, with no `;` to end it, reaches to the next declaration, over
- * the imports before it. They are read off the string/comment mask, so a
- * template literal's line that reads like one never counts.
- */
-function lastLine(entry: SymbolEntry, lines: readonly string[], masked: readonly string[]): number {
-  let last = entry.endLine
-  for (let n = entry.startLine + 1; n <= last; n++) if (IMPORT_RE.test(masked[n - 1] ?? '')) last = n - 1
-  while (last > entry.startLine && NOT_AN_END_RE.test(lines[last - 1] ?? '')) last--
-  return last
-}
 
 /** Whether the outline keeps the file's types as files: a Java class, a PHP class. */
 function isFileBoundType(lang: OutlineLang, entry: SymbolEntry): boolean {
@@ -126,7 +110,8 @@ function pastAngles(code: string, at: number): number {
   if (code[at + 1] === '<') return at + 2
   const before = code.slice(0, at)
   const operand = OPERAND_RE.test(before)
-  if (/[\s=]/.test(code[at + 1] ?? ' ') || (operand && /\s$/.test(before))) return at + 1
+  const compares = operand ? /\s$/.test(before) : /\s/.test(code[at + 1] ?? ' ')
+  if (compares || code[at + 1] === '=') return at + 1
   let brackets = 0
   let angles = 0
   for (let i = at; i < code.length; i++) {
@@ -199,7 +184,6 @@ export function extractBlocks(
   const topLevel = entries.filter(entry => entry.depth === 0)
   const lines = source.split('\n')
   const maskedLines = (maskSourceForLang(source, lang, { stringInterpolations: true }) ?? source).split('\n')
-  const endOf = (entry: SymbolEntry): number => lastLine(entry, lines, maskedLines)
   const firstOf = (entry: SymbolEntry): number => entry.docLine ?? entry.startLine
   const wanted = new Set(symbols)
   const picked: SymbolEntry[] = []
@@ -234,7 +218,7 @@ export function extractBlocks(
           `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
         )
       }
-      const beside = TS_LANGS.has(lang) && entry.kind === 'const' ? declaredBeside(maskedLines.slice(entry.startLine - 1, endOf(entry)).join('\n')) : null
+      const beside = TS_LANGS.has(lang) && entry.kind === 'const' ? declaredBeside(maskedLines.slice(entry.startLine - 1, entry.endLine).join('\n')) : null
       if (beside) {
         return refuse(`${symbol} is declared together with ${beside} (${sourceDisplay}:${entry.startLine}); split the declaration first.`)
       }
@@ -246,11 +230,11 @@ export function extractBlocks(
   for (const entry of picked) {
     const from = firstOf(entry)
     const sharing = topLevel.find(
-      other => !wanted.has(other.name) && firstOf(other) <= endOf(entry) && endOf(other) >= from,
+      other => !wanted.has(other.name) && firstOf(other) <= entry.endLine && other.endLine >= from,
     )
     if (sharing) {
       return refuse(
-        `${entry.name} shares lines ${Math.max(from, firstOf(sharing))}-${Math.min(endOf(entry), endOf(sharing))} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
+        `${entry.name} shares lines ${Math.max(from, firstOf(sharing))}-${Math.min(entry.endLine, sharing.endLine)} of ${sourceDisplay} with ${sharing.name}, which is not moving. Move both (symbol: "${entry.name}, ${sharing.name}") or split the declaration first.`,
       )
     }
   }
@@ -261,10 +245,10 @@ export function extractBlocks(
   for (const entry of ordered) {
     const run = runs[runs.length - 1]
     if (run && firstOf(entry) <= run.last + 1) {
-      run.last = Math.max(run.last, endOf(entry))
+      run.last = Math.max(run.last, entry.endLine)
       if (!run.entries.includes(entry)) run.entries.push(entry)
     } else {
-      runs.push({ first: firstOf(entry), last: endOf(entry), entries: [entry] })
+      runs.push({ first: firstOf(entry), last: entry.endLine, entries: [entry] })
     }
   }
   if (TS_LANGS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)

@@ -156,8 +156,9 @@ const RE_GENERIC_TAIL = /<.*$/
 
 // --- C / C++ ---------------------------------------------------------------
 const RE_C_DEFINE = /^#\s*define\s+([A-Za-z_]\w*)/
+/** `struct Foo *` uses the type: it is what a function or a field below has. */
 const RE_C_TYPE =
-  /^(?:typedef\s+)?(struct|union|enum|class)\b(?:\s+([A-Za-z_]\w*))?/
+  /^(?:typedef\s+)?(struct|union|enum|class)\b(?:\s+([A-Za-z_]\w*)\b(?!\s*\*))?/
 const C_TYPE_KIND: Record<string, SymbolKind> = {
   struct: 'struct',
   union: 'struct',

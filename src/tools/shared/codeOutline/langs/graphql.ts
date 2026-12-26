@@ -1,5 +1,6 @@
 // GraphQL — mask + detect, plugged into CLIKE_SPECS.
 
+import { collectLiterals, type LiteralSpan } from 'src/tools/shared/codeOutline/mask/core.js'
 import type { CLikeDetection } from 'src/tools/shared/codeOutline/clike/types.js'
 import type { SymbolKind } from 'src/tools/shared/codeOutline/types.js'
 
@@ -23,13 +24,14 @@ const GRAPHQL_KEYWORDS = new Set([
   'subscription', 'on',
 ])
 
-export function maskGraphql(source: string): string {
+export function maskGraphql(source: string, _interp?: unknown, literals?: LiteralSpan[]): string {
   const out = source.split('')
   const n = source.length
   let i = 0
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
+  const onLiteral = literals && collectLiterals(out, literals)
   while (i < n) {
     const c = source[i]
     if (c === '#') {
@@ -42,7 +44,9 @@ export function maskGraphql(source: string): string {
     if (source.startsWith('"""', i)) {
       const close = source.indexOf('"""', i + 3)
       const end = close < 0 ? n : close + 3
+      const start = i
       while (i < end) blank(i++)
+      onLiteral?.(start, end)
       continue
     }
     i++

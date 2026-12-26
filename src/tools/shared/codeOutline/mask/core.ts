@@ -584,6 +584,8 @@ type CLikeMaskOptions = {
   tripleQuotes: ReadonlyArray<{ quote: string; escapes: boolean }>
   /** C# verbatim strings — `@"..."` / `$@"..."` with doubled-quote escapes. */
   verbatimStrings: boolean
+  /** Go: a backtick string has no escapes, and may end in a backslash. */
+  rawBackticks?: boolean
 }
 
 const NO_TRIPLE_QUOTES: CLikeMaskOptions['tripleQuotes'] = []
@@ -600,6 +602,7 @@ export const MASK_OPTS_LEGACY: CLikeMaskOptions = {
   contractionApostrophes: false,
   tripleQuotes: NO_TRIPLE_QUOTES,
   verbatimStrings: false,
+  rawBackticks: true,
 }
 // TS/JS: the legacy mask plus the JSX contraction guard. Go shares LEGACY and
 // keeps the guard off — not because a rune literal would break under it (the
@@ -723,7 +726,7 @@ export function maskCLike(
         i++
         continue
       }
-      i = maskLiteral(ctx, i, { terminator: c, escape: '\\', interp })
+      i = maskLiteral(ctx, i, { terminator: c, escape: c === '`' && opts.rawBackticks ? null : '\\', interp })
       // A string/template is a value — a following `/` is division.
       prevCode = '"'
       continue

@@ -57,7 +57,7 @@ export function maskPython(source: string, interp?: Interpolation | null, litera
  * real char literal (`'x'`, `'\n'`) is masked. Multi-code-unit char literals
  * (`'🦀'`) fall through the lifetime path; fail-open covers that edge.
  */
-export function maskRust(source: string, interp?: Interpolation | null): string {
+export function maskRust(source: string, interp?: Interpolation | null, literals?: LiteralSpan[]): string {
   const out = source.split('')
   const n = source.length
   let i = 0
@@ -65,7 +65,7 @@ export function maskRust(source: string, interp?: Interpolation | null): string 
     if (out[k] !== '\n') out[k] = ' '
   }
   const identChar = (k: number) => k >= 0 && RE_IDENT_CHAR.test(source[k]!)
-  const ctx: MaskCtx = { source, n, blank }
+  const ctx: MaskCtx = { source, n, blank, onLiteral: literals && collectLiterals(out, literals) }
   while (i < n) {
     const c = source[i]
     const c2 = source[i + 1]
@@ -105,10 +105,12 @@ export function maskRust(source: string, interp?: Interpolation | null): string 
         j++
       }
       if (source[j] === '"') {
+        const start = i
         while (i <= j) blank(i++) // prefix, hashes, opening quote
         const closer = '"' + '#'.repeat(hashes)
         while (i < n && !source.startsWith(closer, i)) blank(i++)
         for (let k = 0; k < closer.length && i < n; k++) blank(i++)
+        ctx.onLiteral?.(start, i)
         continue
       }
       // `r#ident` raw identifier — not a string; fall through.
@@ -151,14 +153,14 @@ export function maskRust(source: string, interp?: Interpolation | null): string 
  * heredoc/nowdoc (`<<<EOT … EOT;`, `<<<'EOT'`, `<<<"EOT"`). Best-effort:
  * a malformed heredoc degrades to fail-open at the scanner level.
  */
-export function maskPhp(source: string, interp?: Interpolation | null): string {
+export function maskPhp(source: string, interp?: Interpolation | null, literals?: LiteralSpan[]): string {
   const out = source.split('')
   const n = source.length
   let i = 0
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
-  const ctx: MaskCtx = { source, n, blank }
+  const ctx: MaskCtx = { source, n, blank, onLiteral: literals && collectLiterals(out, literals) }
   while (i < n) {
     const c = source[i]
     const c2 = source[i + 1]
@@ -198,6 +200,7 @@ export function maskPhp(source: string, interp?: Interpolation | null): string {
       }
       if (id) {
         if (quote && source[j] === quote) j++
+        const start = i
         while (i < j) blank(i++)
         while (i < n && source[i] !== '\n') blank(i++)
         if (i < n) i++ // keep the newline
@@ -215,6 +218,7 @@ export function maskPhp(source: string, interp?: Interpolation | null): string {
           if (closes) break
           if (i < n) i++
         }
+        ctx.onLiteral?.(start, i)
         continue
       }
     }
@@ -233,14 +237,14 @@ export function maskPhp(source: string, interp?: Interpolation | null): string {
  * (`<<WORD`, `<<-WORD`, `<<'WORD'`). Only `{`/`}` matter to the scanner;
  * `${…}` stays balanced and `if/fi`, `case/esac` contribute no braces.
  */
-export function maskBash(source: string, interp?: Interpolation | null): string {
+export function maskBash(source: string, interp?: Interpolation | null, literals?: LiteralSpan[]): string {
   const out = source.split('')
   const n = source.length
   let i = 0
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
-  const ctx: MaskCtx = { source, n, blank }
+  const ctx: MaskCtx = { source, n, blank, onLiteral: literals && collectLiterals(out, literals) }
   const commentBoundary = (prev: string) =>
     prev === '\n' ||
     prev === ' ' ||
@@ -252,6 +256,10 @@ export function maskBash(source: string, interp?: Interpolation | null): string 
   while (i < n) {
     const c = source[i]
     const c2 = source[i + 1]
+    if (c === '\\') {
+      i += 2 // `\"` is a character, not the start of a string
+      continue
+    }
     if (c === '#' && commentBoundary(i > 0 ? source[i - 1]! : '\n')) {
       while (i < n && source[i] !== '\n') blank(i++)
       continue
@@ -276,6 +284,7 @@ export function maskBash(source: string, interp?: Interpolation | null): string 
       }
       if (id) {
         if (quote && source[j] === quote) j++
+        const start = i
         // Blank from `<<` to end of the opening line.
         while (i < n && source[i] !== '\n') blank(i++)
         if (i < n) i++
@@ -293,13 +302,16 @@ export function maskBash(source: string, interp?: Interpolation | null): string 
           if (closes) break
           if (i < n) i++
         }
+        ctx.onLiteral?.(start, i)
         continue
       }
     }
     if (c === "'") {
+      const start = i
       blank(i++)
       while (i < n && source[i] !== "'") blank(i++)
       if (i < n) blank(i++)
+      ctx.onLiteral?.(start, i)
       continue
     }
     if (c === '"') {
