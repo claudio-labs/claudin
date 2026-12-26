@@ -99,11 +99,26 @@ describe('extractBlocks', () => {
     ])
   })
 
-  // The outline gives a decorated class no doc line: the comment above the
-  // decorator is read here, or it stays behind to document what comes next.
+  // Left behind, either one goes on to document or decorate what comes next.
   test('a doc comment above the decorators moves with them', () => {
     const source = ["import { dec } from './dec.js'", '', '/** Foo. */', '@dec()', 'export class Foo {}', '', 'export const keep = 1', ''].join('\n')
     expect(blocksOf(source, ['Foo']).map(block => block.text)).toEqual(['/** Foo. */\n@dec()\nexport class Foo {}\n'])
+  })
+
+  test('and the decorators above a doc comment move with it', () => {
+    const source = ['@Injectable()', '/** Foo. */', 'export class Foo {}', '', 'export class Next {}', ''].join('\n')
+    expect(blocksOf(source, ['Foo']).map(block => block.text)).toEqual(['@Injectable()\n/** Foo. */\nexport class Foo {}\n'])
+  })
+
+  test('a Python route moves with its decorator and its whole body', () => {
+    const route = ['@router.get(', '    "/items",', ')', 'async def items(', '    page: int,', ') -> list[Item]:', '    """All of them."""', '    return load(page)', '']
+    const source = [...route, '', 'def after():', '    pass', ''].join('\n')
+    expect(blocksOf(source, ['items'], 'python').map(block => block.text)).toEqual([route.join('\n')])
+  })
+
+  test('a const next to a documented declaration is not refused for its comment', () => {
+    const source = ["const root = 'x'", '/** Doc. */', 'export function after() {}', ''].join('\n')
+    expect(blocksOf(source, ['root']).map(block => block.text)).toEqual(["const root = 'x'\n"])
   })
 
   // permissionSetup.ts before #216: an import after a top-level const that
@@ -163,6 +178,33 @@ describe('extractBlocks', () => {
 
   test('refuses a default export', () => {
     expect(errorOf(TS, ['main'])).toContain('main is the default export of src/a.ts')
+  })
+
+  // The outline lists the first declarator only, so the others went along
+  // unnamed and whoever imported them broke.
+  test.each([
+    ['const a = 1, b = 2', 'b'],
+    ['export const a = 1,\n  b = 2', 'b'],
+    ['let a: Map<string, number>, b: string', 'b'],
+    ['const a = () => [1, 2], { b } = make()', 'b'],
+    ['const a = 1; const b = 2', 'b'],
+  ])('refuses one of several declared in one statement: %s', (statement, other) => {
+    expect(errorOf(`${statement}\n\nexport const keep = 1\n`, ['a'])).toBe(
+      `Refactor: a is declared together with ${other} (src/a.ts:1); split the declaration first.`,
+    )
+  })
+
+  test.each([
+    'const a: Map<string, number> = new Map<string, number>()',
+    "const a: Record<'x' | 'y', Status> = { x: 1, y: 2 }",
+    'const a = m => `at ${m.i}${m.kind ? `, ${m.kind}` : ``}`',
+    'const a = <T, U = T>(x: T, y: U): T => x',
+    'const a = [1, 2].map((x, i) => x < i ? { x, i } : null)',
+    "const a = 'one, two = three'",
+    'const a = x < 1 && y > 2',
+    'const a = 1; // const b = 2',
+  ])('a comma inside the declaration is no second one: %s', statement => {
+    expect(blocksOf(`${statement}\n\nexport const keep = 1\n`, ['a']).map(block => block.text)).toEqual([`${statement}\n`])
   })
 
   test('refuses a Java class: the file is the unit', () => {

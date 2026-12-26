@@ -1,0 +1,180 @@
+{
+  "test": [
+    "src/tools/shared/codeOutline",
+    "src/tools/RefactorTool/declarations/blocks.test.ts"
+  ],
+  "source": "src/tools/shared/codeOutline/clike/scan.ts",
+  "probes": [
+    {
+      "name": "layout: TS and JS stop ending by it",
+      "find": "  docPrefixes: ['@'],\n  endsByLayout: true,\n",
+      "replace": "  docPrefixes: ['@'],\n",
+      "source": "src/tools/shared/codeOutline/clike/specs.ts"
+    },
+    {
+      "name": "layout: a line inside an open bracket is judged by its indentation",
+      "find": "if (openAtLineStart[i]! <= openAtLineStart[start]! && !literal.startingInside.has(i)) {",
+      "replace": "if (!literal.startingInside.has(i)) {"
+    },
+    {
+      "name": "layout: so is a line inside a template literal",
+      "find": "<= openAtLineStart[start]! && !literal.startingInside.has(i)) {",
+      "replace": "<= openAtLineStart[start]!) {"
+    },
+    {
+      "name": "layout: a trailing `;` does not end it",
+      "find": "if (last.endsWith(';') || code.startsWith(';')) break",
+      "replace": "if (code.startsWith(';')) break"
+    },
+    {
+      "name": "layout: nor does one opening the next line",
+      "find": "if (last.endsWith(';') || code.startsWith(';')) break",
+      "replace": "if (last.endsWith(';')) break"
+    },
+    {
+      "name": "layout: a comment ends it",
+      "find": "      if (masked[i]!.trim() === '' && !literal.holding.has(i)) continue\n",
+      "replace": "      if (lines[i]!.trim() === '') continue\n"
+    },
+    {
+      "name": "layout: a line that is one string reads as a comment",
+      "find": "if (masked[i]!.trim() === '' && !literal.holding.has(i)) continue",
+      "replace": "if (masked[i]!.trim() === '') continue"
+    },
+    {
+      "name": "layout: a line ending in a string is left open",
+      "find": "const leftOpen = last.length === lines[end]!.trimEnd().length && RE_LEFT_OPEN.test(last)",
+      "replace": "const leftOpen = RE_LEFT_OPEN.test(last)"
+    },
+    {
+      "name": "layout: a line ending in an operator is not",
+      "find": "const leftOpen = last.length === lines[end]!.trimEnd().length && RE_LEFT_OPEN.test(last)",
+      "replace": "const leftOpen = false"
+    },
+    {
+      "name": "layout: an operator opening a line does not carry on",
+      "find": " && !leftOpen && !RE_CARRIES_ON.test(code)) break",
+      "replace": " && !leftOpen) break"
+    },
+    {
+      "name": "layout: the margin is always column 0",
+      "find": "if (leadingIndent(lines[i]!) <= margin && !leftOpen",
+      "replace": "if (leadingIndent(lines[i]!) === 0 && !leftOpen"
+    },
+    {
+      "name": "layout: a landmark ends where its body closes again",
+      "find": "groupsBalanced && c.kind !== 'method'\n",
+      "replace": "groupsBalanced && c.kind !== 'method' && c.depth === 0\n"
+    },
+    {
+      "name": "a function a const returns is top-level again",
+      "find": "    if (byLayout && c.depth === 0 && c.line <= topLevelEnd) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "raw detection reads comments and templates",
+      "find": "    if (groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue\n",
+      "replace": ""
+    },
+    {
+      "name": "and an unbalanced file loses its declarations",
+      "find": "    if (groupsBalanced && leadingIndent(masked[L]!)",
+      "replace": "    if (leadingIndent(masked[L]!)"
+    },
+    {
+      "name": "params: a brace in the parameter list opens the body",
+      "find": "  let paramsClosed = !parenAware\n",
+      "replace": "  let paramsClosed = true\n"
+    },
+    {
+      "name": "decorators: a call over several lines stays behind",
+      "find": "return prefixed ? i : decoratorOpening(masked, i, docPrefixes)",
+      "replace": "return prefixed ? i : undefined"
+    },
+    {
+      "name": "decorators: any call above is one",
+      "find": "return i < close && prefixes.some(p => code.trimStart().startsWith(p)) ? i : undefined",
+      "replace": "return i < close ? i : undefined"
+    },
+    {
+      "name": "decorators: TS has none",
+      "find": "  docPrefixes: ['@'],\n  endsByLayout: true,\n",
+      "replace": "  docPrefixes: [],\n  endsByLayout: true,\n",
+      "source": "src/tools/shared/codeOutline/clike/specs.ts"
+    },
+    {
+      "name": "docs: a block comment is taken by the line",
+      "find": "    if (t.endsWith('*/')) return blockCommentOpening(lines, masked, i)\n",
+      "replace": "    if (t.endsWith('*/')) return i\n"
+    },
+    {
+      "name": "docs: a block comment that starts beside code is one",
+      "find": "i >= 0 && masked[i]!.trim() === ''; i--) if",
+      "replace": "i >= 0; i--) if"
+    },
+    {
+      "name": "docs: the last comment of a body is the next doc",
+      "find": "(prefixed || t.startsWith('//')) && leadingIndent(lines[i]!) <= margin ? i",
+      "replace": "(prefixed || t.startsWith('//')) ? i"
+    },
+    {
+      "name": "docs: a comment beside code is one",
+      "find": "    if (masked[i]!.trim() !== '') return prefixed ? i :",
+      "replace": "    if (masked[i]!.trim() !== '') return prefixed || RE_DOC_LINE.test(t) ? i :"
+    },
+    {
+      "name": "mask: a regex after an arrow reads as code",
+      "find": "  if (prev === '>') return src[j - 1] === '='\n",
+      "replace": "  if (prev === '>') return false\n",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "mask: a slash after a non-null `!` opens a regex",
+      "find": "  if (prev === '!' && RE_VALUE_END.test(src[j - 1] ?? '')) return false\n",
+      "replace": "",
+      "source": "src/tools/shared/codeOutline/mask/core.ts"
+    },
+    {
+      "name": "python: a line inside a bracket ends the body",
+      "find": "const carried = depth > 0 || inLiteral.has(i)",
+      "replace": "const carried = inLiteral.has(i)",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: a line inside a string does",
+      "find": "const carried = depth > 0 || inLiteral.has(i)",
+      "replace": "const carried = depth > 0",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: a comment at the margin does",
+      "find": "    else if (text !== '' && !text.startsWith('#')) break\n",
+      "replace": "    else if (text !== '') break\n",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "python: comments above stay behind",
+      "find": "const PY_DOC_PREFIXES = ['@', '#']",
+      "replace": "const PY_DOC_PREFIXES = ['@']",
+      "source": "src/tools/shared/codeOutline/langs/python.ts"
+    },
+    {
+      "name": "blocks: a second declarator goes along unnamed",
+      "find": "      if (beside) {\n",
+      "replace": "      if (beside && false) {\n",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: a comma between type arguments is a second declarator",
+      "find": "TYPE_ARGUMENTS_OPEN_RE.test(code.slice(0, i))) typeArguments++",
+      "replace": "TYPE_ARGUMENTS_OPEN_RE.test(code.slice(0, i))) typeArguments += 0",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    },
+    {
+      "name": "blocks: so is one inside a nested template",
+      "find": "{ stringInterpolations: true }",
+      "replace": "{}",
+      "source": "src/tools/RefactorTool/declarations/blocks.ts"
+    }
+  ]
+}

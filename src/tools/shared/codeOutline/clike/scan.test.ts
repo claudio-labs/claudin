@@ -796,6 +796,60 @@ describe('scanSymbols — Scala', () => {
   })
 })
 
+// A decorator is part of what it decorates however many lines its call takes:
+// left behind by a move, it decorates the next declaration.
+describe('scanSymbols — decorators and attributes over several lines', () => {
+  const cases = [
+    ['typescript', ["@Component({", "  selector: 'x',", '})', 'export class Foo {}']],
+    ['typescript', ['@Injectable()', '/** Doc. */', 'export class Foo {}']],
+    ['typescript', ['/** Doc. */', '@Component({', "  selector: 'x',", '})', '@Other()', 'export class Foo {}']],
+    ['kotlin', ['@RequestMapping(', '    "/x",', ')', 'class Foo']],
+    ['csharp', ['[Route(', '    "x"', ')]', 'public class Foo { }']],
+    ['rust', ['#[derive(', '    Debug,', '    Clone,', ')]', '/// Doc.', 'pub struct Foo;']],
+    ['swift', ['@available(', '    iOS 17,', '    *', ')', 'final class Foo {}']],
+    ['php', ['#[Route(', "    '/x',", ')]', 'class Foo {}']],
+  ] as const
+
+  test.each(cases)('%s: %j', (lang, lines) => {
+    const source = [...(lang === 'php' ? ['<?php', ''] : []), 'let_nothing_touch_this();', '', ...lines].join('\n')
+    const first = source.split('\n').length - lines.length + 1
+
+    expect(scanSymbols(source, lang).find(s => s.name === 'Foo')).toMatchObject({
+      startLine: first + lines.length - 1,
+      docLine: first,
+    })
+  })
+
+  test('a call right above a declaration is not a decorator', () => {
+    for (const lang of ['typescript', 'swift'] as const) {
+      const [symbol] = scanSymbols('run(\n  1,\n)\nclass Foo {\n}', lang)
+      expect(symbol).toMatchObject({ name: 'Foo', startLine: 4 })
+      expect(symbol!.docLine).toBeUndefined()
+    }
+  })
+
+  // Taken line by line, only the `*/` went with the declaration: a move left
+  // an unclosed `/*` behind and commented the rest of the source out.
+  test('a block comment is one unit, whatever its lines start with', () => {
+    const comment = ['/*', 'Plain text, matching src/*.ts', '', '  - indented', '*/']
+    for (const [lang, declaration] of [['c', 'int run(void) {\n}'], ['typescript', 'const run = 1'], ['go', 'func run() {\n}']] as const) {
+      const [symbol] = scanSymbols(['/* other */', '', ...comment, declaration].join('\n'), lang)
+      expect(symbol).toMatchObject({ name: 'run', docLine: 3 })
+    }
+    const [afterCode] = scanSymbols('/* other */\nint a; /* not\n   its doc */\nint run(void) {\n}', 'c')
+    expect(afterCode!.docLine).toBeUndefined()
+  })
+})
+
+describe('scanSymbols — a brace in the parameter list is not the body', () => {
+  test.each([
+    ['kotlin', ['fun build(', '    done: () -> Unit = { log() },', '    name: String,', '): Report {', '    return Report(name)', '}']],
+    ['go', ['func build(', '\to struct{ A int; B int },', '\tname string,', ') error {', '\treturn nil', '}']],
+  ] as const)('%s', (lang, lines) => {
+    expect(scanSymbols([...lines, ''].join('\n'), lang)).toMatchObject([{ name: 'build', startLine: 1, endLine: 6 }])
+  })
+})
+
 describe('scanSymbols — Bash', () => {
   test('both function syntaxes, with braces in strings and heredocs', () => {
     const src = [

@@ -57,4 +57,100 @@ describe('scanSymbols — Python', () => {
     expect(syms.map(s => s.name)).toEqual(['f', 'g'])
     expect(syms[0]).toMatchObject({ startLine: 1, endLine: 3 })
   })
+
+  // `) -> int:` sits at the def's own indentation, and read as code it ended
+  // the body: 860 functions of one 1,528-file service came out as their
+  // parameters alone.
+  test('a signature over several lines does not end the body', () => {
+    const src = [
+      'async def fetch(',
+      '    url: str,',
+      '    *,',
+      '    retries: int = 3,',
+      ') -> dict[str, Any]:',
+      '    data = await get(url)',
+      '    return data',
+      '',
+      'NEXT = 1',
+    ].join('\n')
+
+    expect(scanSymbols(src, 'python')).toMatchObject([{ name: 'fetch', startLine: 1, endLine: 7 }])
+  })
+
+  test('a body that is only a docstring belongs to its class', () => {
+    const src = ['class NotFound(Exception):', '    """Nothing by that id."""', '', '', 'class Next:', '    pass'].join('\n')
+
+    expect(scanSymbols(src, 'python')).toMatchObject([
+      { name: 'NotFound', startLine: 1, endLine: 2 },
+      { name: 'Next', startLine: 5, endLine: 6 },
+    ])
+  })
+
+  test('a triple-quoted string at column 0 neither ends the body nor escapes it', () => {
+    const src = [
+      'def query():',
+      '    return """',
+      'select 1',
+      '# not a comment',
+      'def not_code():',
+      '"""',
+      '',
+      'def after():',
+      '    pass',
+    ].join('\n')
+
+    expect(scanSymbols(src, 'python')).toMatchObject([
+      { name: 'query', startLine: 1, endLine: 6 },
+      { name: 'after', startLine: 8, endLine: 9 },
+    ])
+  })
+
+  test('a comment inside the body stays in it, one at its margin does not extend it', () => {
+    const src = ['def f():', '# at the margin', '    a()', '    # still f', '', '# about g', 'def g():', '    pass'].join('\n')
+
+    expect(scanSymbols(src, 'python')).toMatchObject([
+      { name: 'f', startLine: 1, endLine: 4 },
+      { name: 'g', startLine: 7, endLine: 8, docLine: 6 },
+    ])
+  })
+
+  test('a decorator call over several lines is part of the declaration', () => {
+    const src = [
+      '@router.get(',
+      '    "/items/{id}",',
+      '    response_model=Item,',
+      ')',
+      'async def read_item(id: int):',
+      '    return id',
+      '',
+      '# why it is parametrized',
+      '@pytest.mark.parametrize(',
+      '    "x",',
+      '    [1, 2],',
+      ')',
+      '@pytest.mark.asyncio',
+      '# and why it is async',
+      'async def test_read(x):',
+      '    assert x',
+    ].join('\n')
+
+    expect(scanSymbols(src, 'python')).toMatchObject([
+      { name: 'read_item', startLine: 5, docLine: 1 },
+      { name: 'test_read', startLine: 15, docLine: 8 },
+    ])
+  })
+
+  test('a call above the def is not a decorator', () => {
+    const src = ['register(', '    "x",', ')', 'def f():', '    pass'].join('\n')
+
+    expect(scanSymbols(src, 'python')[0]!.docLine).toBeUndefined()
+  })
+
+  test('the last comment of a body is not the doc of the def right below', () => {
+    const src = ['def f():', '    a()', '    # still f', 'def g():', '    pass'].join('\n')
+    const [f, g] = scanSymbols(src, 'python')
+
+    expect(f).toMatchObject({ name: 'f', endLine: 3 })
+    expect(g!.docLine).toBeUndefined()
+  })
 })

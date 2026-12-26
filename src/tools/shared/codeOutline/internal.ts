@@ -4,6 +4,8 @@
 // re-exports none of it. Kept dependency-free so every scanner can reach it
 // without pulling in a language module.
 
+import type { LiteralSpan } from 'src/tools/shared/codeOutline/mask/core.js'
+
 /**
  * Reports a scan failure without making this module depend on the logger at
  * import time. `logError` transitively pulls in the provider/analytics chain;
@@ -76,4 +78,27 @@ export function nearestEnclosing<T extends { startLine: number; endLine: number 
     }
   }
   return best
+}
+
+/** The lines (0-indexed) literals touch: those holding any part of one, and those whose first column is already literal text. */
+export type LiteralLines = { holding: ReadonlySet<number>; startingInside: ReadonlySet<number> }
+
+export function literalLines(source: string, literals: readonly LiteralSpan[]): LiteralLines {
+  const holding = new Set<number>()
+  const startingInside = new Set<number>()
+  let at = 0
+  let line = 0
+  for (const [start, end] of [...literals].sort((a, b) => a[0] - b[0])) {
+    if (start < at) continue // nested in one already walked
+    while (at < start) if (source[at++] === '\n') line++
+    holding.add(line)
+    while (at < end) {
+      if (source[at++] !== '\n') continue
+      line++
+      if (at === end) continue
+      holding.add(line)
+      startingInside.add(line)
+    }
+  }
+  return { holding, startingInside }
 }

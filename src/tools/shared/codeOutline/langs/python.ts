@@ -2,8 +2,11 @@
 
 import {
   leadingIndent,
+  literalLines,
   MAX_SIGNATURE_CHARS,
 } from 'src/tools/shared/codeOutline/internal.js'
+import { findDocLineCLike } from 'src/tools/shared/codeOutline/clike/scan.js'
+import type { LiteralSpan } from 'src/tools/shared/codeOutline/mask/core.js'
 import { maskPython } from 'src/tools/shared/codeOutline/mask/languages.js'
 import type {
   SymbolEntry,
@@ -12,14 +15,13 @@ import type {
 
 const RE_PY_DEF = /^(?:async\s+)?def\s+([A-Za-z_]\w*)/
 const RE_PY_CLASS = /^class\s+([A-Za-z_]\w*)/
-
+const PY_DOC_PREFIXES = ['@', '#']
 
 export function scanPython(source: string): SymbolEntry[] {
   const lines = source.split('\n')
-  const masked = maskPython(source).split('\n')
-
-  // A "code line" has real (non-string, non-comment) content.
-  const isCode: boolean[] = masked.map(m => m.trim().length > 0)
+  const literals: LiteralSpan[] = []
+  const masked = maskPython(source, null, literals).split('\n')
+  const carriesOn = carriedLines(masked, literalLines(source, literals).startingInside)
 
   type PyCandidate = {
     line: number
@@ -29,7 +31,6 @@ export function scanPython(source: string): SymbolEntry[] {
   }
   const candidates: PyCandidate[] = []
   for (let L = 0; L < lines.length; L++) {
-    if (!isCode[L]) continue
     const trimmed = masked[L]!.trim()
     let m = RE_PY_DEF.exec(trimmed)
     if (m) {
@@ -52,34 +53,28 @@ export function scanPython(source: string): SymbolEntry[] {
     }
   }
 
+  const bodies = candidates.map(c => ({ ...c, end: bodyEndOf(c, lines, carriesOn) }))
   const out: SymbolEntry[] = []
-  for (const c of candidates) {
-    // The body runs until the next code line at indent <= c.indent.
-    let end = c.line
-    for (let i = c.line + 1; i < lines.length; i++) {
-      if (!isCode[i]) continue
-      if (leadingIndent(lines[i]!) <= c.indent) break
-      end = i
-    }
+  for (const c of bodies) {
     // depth = number of ancestor candidates strictly containing this one.
     let depthCount = 0
-    for (const other of candidates) {
+    for (const other of bodies) {
       if (
         other !== c &&
         other.indent < c.indent &&
         other.line < c.line &&
-        end <= bodyEndOf(other, lines, isCode)
+        c.end <= other.end
       ) {
         depthCount++
       }
     }
-    const docLine = findDocLinePython(masked, c.line)
+    const docLine = findDocLineCLike(lines, c.line, PY_DOC_PREFIXES, masked)
     out.push({
       name: c.name,
       kind: c.kind === 'class' ? 'class' : depthCount > 0 ? 'method' : 'function',
       signature: trimPySignature(lines[c.line]!),
       startLine: c.line + 1,
-      endLine: end + 1,
+      endLine: c.end + 1,
       depth: depthCount,
       ...(docLine !== undefined && { docLine: docLine + 1 }),
     })
@@ -87,16 +82,34 @@ export function scanPython(source: string): SymbolEntry[] {
   return out.sort((a, b) => a.startLine - b.startLine)
 }
 
+/** For each line, whether it starts inside a bracket or a string: its indentation then says nothing. */
+function carriedLines(masked: readonly string[], inLiteral: ReadonlySet<number>): boolean[] {
+  let depth = 0
+  return masked.map((code, i) => {
+    const carried = depth > 0 || inLiteral.has(i)
+    for (const ch of code) {
+      if (ch === '(' || ch === '[' || ch === '{') depth++
+      else if (ch === ')' || ch === ']' || ch === '}') depth--
+    }
+    return carried
+  })
+}
+
+/**
+ * The last line of a declaration: its signature's own lines, then whatever is
+ * indented under it, up to the next code at its margin. A comment at the
+ * margin decides nothing, since a body may go on below it.
+ */
 function bodyEndOf(
   c: { line: number; indent: number },
-  lines: string[],
-  isCode: boolean[],
+  lines: readonly string[],
+  carriesOn: readonly boolean[],
 ): number {
   let end = c.line
   for (let i = c.line + 1; i < lines.length; i++) {
-    if (!isCode[i]) continue
-    if (leadingIndent(lines[i]!) <= c.indent) break
-    end = i
+    const text = lines[i]!.trim()
+    if (carriesOn[i] || (text !== '' && leadingIndent(lines[i]!) > c.indent)) end = i
+    else if (text !== '' && !text.startsWith('#')) break
   }
   return end
 }
@@ -109,24 +122,4 @@ function trimPySignature(raw: string): string {
     s = s.slice(0, MAX_SIGNATURE_CHARS).trimEnd() + '…'
   }
   return s
-}
-
-function findDocLinePython(
-  masked: string[],
-  start: number,
-): number | undefined {
-  // Decorators directly above the def/class.
-  let i = start - 1
-  let doc: number | undefined
-  while (i >= 0) {
-    const t = masked[i]!.trim()
-    if (t === '') break
-    if (t.startsWith('@')) {
-      doc = i
-      i--
-      continue
-    }
-    break
-  }
-  return doc
 }

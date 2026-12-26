@@ -55,61 +55,10 @@ function lineStarts(source: string): number[] {
   return starts
 }
 
-/** TS and JS: the outline gives them no doc line, so their decorators and doc stay behind unless read here. */
-const LEADING_TRIVIA_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
-const COMMENT_LINE_RE = /^\s*(?:\/\/|\/\*|\*)/
-const DECORATOR_LINE_RE = /^\s*@[\w$.]/
-const OPEN_PAREN_RE = /\(/g
-const CLOSE_PAREN_RE = /\)/g
-/** How far up a multi-line decorator call is looked for. */
-const MAX_DECORATOR_LINES = 200
+const TS_JS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
 /** A rule turned off until its `eslint-enable`; the `-line` and `-next-line` forms cover one line, and are not this. */
 const ESLINT_DISABLE_RE = /^\s*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 const ESLINT_ENABLE_RE = /^\s*\/\*\s*eslint-enable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
-
-function parenBalance(code: string): number {
-  return (code.match(CLOSE_PAREN_RE)?.length ?? 0) - (code.match(OPEN_PAREN_RE)?.length ?? 0)
-}
-
-/**
- * The line a decorator call that closes on line `n` opens on — `@Component({`
- * … `})` — or null when line `n` closes no such call.
- */
-function decoratorOpening(masked: readonly string[], n: number): number | null {
-  let depth = parenBalance(masked[n - 1] ?? '')
-  if (depth <= 0) return null
-  for (let k = n - 1; k >= 1 && k > n - MAX_DECORATOR_LINES; k--) {
-    const code = masked[k - 1] ?? ''
-    if (code.trim() === '') return null
-    depth += parenBalance(code)
-    if (depth <= 0) return DECORATOR_LINE_RE.test(code) ? k : null
-  }
-  return null
-}
-
-/**
- * The first line of `entry`'s block: the outline's doc line, or for TS and JS
- * the decorators and the comment directly above it (no blank line between),
- * which belong to the declaration and would decorate the next one if left.
- */
-function firstLine(entry: SymbolEntry, lang: OutlineLang, lines: readonly string[], masked: readonly string[]): number {
-  let first = entry.docLine ?? entry.startLine
-  if (entry.docLine !== undefined || !LEADING_TRIVIA_LANGS.has(lang)) return first
-  for (let n = first - 1; n >= 1; n--) {
-    const text = lines[n - 1] ?? ''
-    if (text.trim() === '') break
-    const code = masked[n - 1] ?? ''
-    if ((code.trim() === '' && COMMENT_LINE_RE.test(text)) || DECORATOR_LINE_RE.test(code)) {
-      first = n
-      continue
-    }
-    const opening = decoratorOpening(masked, n)
-    if (opening === null) break
-    first = opening
-    n = opening
-  }
-  return first
-}
 
 /**
  * A line no declaration ends on: blank, or a decorator/attribute that opens the
@@ -187,10 +136,39 @@ function pairLintDirectives(run: Run, lines: readonly string[]): void {
   run.first += 1
 }
 
+const DECLARED_NEXT_RE = /^\s*(?:(?:export|declare|const|let|var|function|class|type|interface|enum)\s+)*[{[\s]*([A-Za-z_$][\w$]*)/
+/** `Map<`, `= <T,`: a `<` that opens type arguments, where a comma separates types. A comparison has a space. */
+const TYPE_ARGUMENTS_OPEN_RE = /(?:[\w$]|[=(]\s*)$/
+
+/**
+ * What a statement declares beside its first name — the `b` of
+ * `const a = 1, b = 2`, or of `const a = 1; const b = 2` — read off its masked
+ * text. The outline lists the first name only, so nothing else would say that
+ * a cut takes `b` along.
+ */
+function declaredBeside(code: string): string | null {
+  let depth = 0
+  let typeArguments = 0
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i]!
+    if (ch === '(' || ch === '[' || ch === '{') depth++
+    else if (ch === ')' || ch === ']' || ch === '}') depth--
+    else if (depth > 0) continue
+    else if (ch === '<' && TYPE_ARGUMENTS_OPEN_RE.test(code.slice(0, i))) typeArguments++
+    else if (ch === '>' && typeArguments > 0 && code[i - 1] !== '=') typeArguments--
+    else if (ch === ';' || (ch === ',' && typeArguments === 0)) {
+      const next = DECLARED_NEXT_RE.exec(code.slice(i + 1))
+      if (next) return next[1]!
+    }
+  }
+  return null
+}
+
 /**
  * The blocks for `symbols` in `source`. Refused, with the call that works:
  * a member (depth > 0), a Java or PHP class (its file is the unit), a default
- * export, a declaration sharing lines with one that stays.
+ * export, one of several names declared in one statement, a declaration
+ * sharing lines with one that stays.
  */
 export function extractBlocks(
   source: string,
@@ -204,9 +182,9 @@ export function extractBlocks(
   const entries = scanSymbols(source, lang)
   const topLevel = entries.filter(entry => entry.depth === 0)
   const lines = source.split('\n')
-  const maskedLines = (maskSourceForLang(source, lang) ?? source).split('\n')
+  const maskedLines = (maskSourceForLang(source, lang, { stringInterpolations: true }) ?? source).split('\n')
   const endOf = (entry: SymbolEntry): number => lastLine(entry, lines, maskedLines)
-  const firstOf = (entry: SymbolEntry): number => firstLine(entry, lang, lines, maskedLines)
+  const firstOf = (entry: SymbolEntry): number => entry.docLine ?? entry.startLine
   const wanted = new Set(symbols)
   const picked: SymbolEntry[] = []
 
@@ -240,12 +218,15 @@ export function extractBlocks(
           `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
         )
       }
+      const beside = TS_JS.has(lang) && entry.kind === 'const' ? declaredBeside(maskedLines.slice(entry.startLine - 1, endOf(entry)).join('\n')) : null
+      if (beside) {
+        return refuse(`${symbol} is declared together with ${beside} (${sourceDisplay}:${entry.startLine}); split the declaration first.`)
+      }
     }
     picked.push(...own)
   }
 
-  // A declaration that shares a line with one that stays cannot be cut cleanly:
-  // `export const a = 1, b = 2`, or two statements on one line.
+  // A declaration that shares a line with one that stays cannot be cut cleanly.
   for (const entry of picked) {
     const from = firstOf(entry)
     const sharing = topLevel.find(
@@ -270,7 +251,7 @@ export function extractBlocks(
       runs.push({ first: firstOf(entry), last: endOf(entry), entries: [entry] })
     }
   }
-  if (LEADING_TRIVIA_LANGS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)
+  if (TS_JS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)
 
   const starts = lineStarts(source)
   const blocks = runs.map(run => {

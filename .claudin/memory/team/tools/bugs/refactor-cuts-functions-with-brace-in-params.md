@@ -1,21 +1,33 @@
 ---
 name: refactor-cuts-functions-with-brace-in-params
-description: Refactor v1.2.6 symbol moves cut a function whose params or type params hold `{` (fixed on a branch 12-15), and a const ending in a lone `)` (open)
+description: Refactor symbol moves and Read(symbol=) cut declarations short or took neighbors; fixed 2026-12-26
 type: project
-expires: 2027-01-31
+expires: 2027-03-31
 paths:
   - "src/tools/shared/codeOutline/clike/scan.ts"
+  - "src/tools/shared/codeOutline/langs/python.ts"
   - "src/tools/RefactorTool/declarations/blocks.ts"
 ---
 
-**Symptom:** a Refactor `symbol` move of a function whose parameter list contains a `{` writes only the function's first lines to the destination and leaves the rest of its body, headless, in the source. Both files are then broken. Triggers: an object type (`mcp: { clients: … }`), a destructured parameter, or a `= {}` default. The tell is in the preview: that symbol's "N line(s)" is far below its real span. On 2026-12-15, splitting `src/mcp/utils.ts` cut `excludeStalePluginClients` at line 4 of 54. The split was reverted and redone, with that one function moved by hand.
+**Symptom:** a Refactor `symbol` move wrote part of a declaration and left the rest in the source, or took the statement below it along, and answered success. `Read(symbol=…)` showed the same wrong range. Up to v1.2.10.
 
-**Where:** the C-like outline scanner (`resolveCLikeBounds`, `src/tools/shared/codeOutline/clike/scan.ts`). It took the first `{` past the name as the body, and a `;` inside a parameter type as the end of a no-body declaration. Every outline consumer saw the short range, not only Refactor.
+**Where:** the outline (`scanSymbols`) decides where a declaration starts and ends; Refactor only cuts what it says.
 
-**Repro:** run `scanSymbols` on a function whose parameter list is `(\n  mcp: {\n    a: string\n  },\n)` followed by a body. It ended the function on the line of the parameter's closing brace. Pinned by `clike/typescript.test.ts` ("an object type in the parameter list is not the body", "a `;` inside a parameter type does not end the declaration") and `RefactorTool/declarations/blocks.test.ts`.
+- TS and JS ended a declaration where its first brace closed: `const ARMS = [{ … }, { … }]` at its first object, a function at an object in its return type, `lazySchema(() =>\n  z.object(…),\n)` before the lone `)`. Without a `;`, a const ran on to the next declaration, over a `describe(…)`.
+- Python ended a body at a signature closing on its own line (`):` at column 0), and saw a body that is only a docstring as empty.
+- A decorator call over several lines (`@router.get(\n…\n)`) stayed behind to decorate the next declaration, in every language.
+- `const a = 1, b = 2` moved `b` along unnamed.
 
-**Status:** fixed on `refactor/arch-slice-ownership` on 2026-12-15 (red `e24cca7b`, fix `4971de42`), for kind `function` only. Methods and consts keep the old reading on purpose: a const's braces inside parentheses are its body (`buildTool({ … })`). Measured over every `.ts/.tsx` under `src/`: 502 function ranges now reach their real end, none shrank, and 13 large consts inside them became landmarks. The review round then found the same cut one step earlier, a type parameter's object constraint (`f<T extends { id: string }>(`), fixed the same day (red `095a03c2`, fix `723f570a`; 13 more functions). `outlineSignatureBraces.json` breaks both fixes. Neither is on `main` or in a release, so the released `claudin` still cuts these functions.
+**Repro and proof:** compared with real parsers (`oxc-parser`, Python's `ast`), declarations cut right:
 
-**Still open, on consts:** a const whose initializer ends in a lone `)` line ends where its braces close, one line early. Moving `agentToolResultSchema = lazySchema(() =>\n  z.object({ … }),\n)` on 2026-12-15 (`7f574e82`) wrote it without its `)` and left the `)` in the source; repaired by hand. `buildTool({ … })` closes brace and paren on one line, which is why only this trailing-paren shape is cut.
+| Corpus | Declarations | Before | After |
+|---|---|---|---|
+| this repo, TS | 38,927 | 31,719 (1,705 wrong, 5,412 refused) | 38,912 |
+| a FastAPI codebase | 18,066 | 16,521 | 18,066 |
+| Python's stdlib | 13,562 | 13,035 | 13,557 |
+| `node_modules`, JS | 14,121 | 13,832 | 13,959 |
+| `node_modules`, TS | 10,061 | 9,662 | 10,042 |
 
-**Until it ships:** before applying a Refactor symbol move, check each symbol's preview line count against its real span. Move any symbol that comes up short by hand. A `claudindev` built from the branch has the fix.
+**Status:** fixed on 2026-12-26. TS and JS end by layout (`layoutEnd`): a line belongs to the declaration when it starts inside a bracket or a literal the declaration opened, is indented under it, or is joined by an operator. The rule reads indentation, so it needs formatted code; a file whose brackets do not balance falls back to the brace rule. `scripts/migrations/probes/outlineBounds.json` breaks each rule once.
+
+**Left alone:** what the outline does not list (`var x;` with no value, a destructured name, `exports.X = …`) is still refused. A regex literal that opens a line after a `}` still reads as a division; when that unbalances the file's brackets, the brace rule decides, as before.

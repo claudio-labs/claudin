@@ -52,6 +52,7 @@ const REGEX_PREV_KEYWORDS = new Set([
 ])
 
 export const RE_IDENT_CHAR = /[A-Za-z0-9_$]/
+const RE_VALUE_END = /[A-Za-z0-9_$)\]]/
 // Python string-literal prefix letters that may accompany an `f` (rb'' etc.).
 const RE_PY_PREFIX_CHAR = /[rRbBuU]/
 
@@ -264,7 +265,12 @@ export type MaskCtx = {
   source: string
   n: number
   blank: (k: number) => void
+  /** Collects every literal walked, for a scanner that must know which lines are string content. */
+  literals?: LiteralSpan[]
 }
+
+/** Offsets of one literal: its opening token, and just past its terminator. */
+export type LiteralSpan = readonly [start: number, end: number]
 
 type LiteralOpts = {
   /** Closing token — also the opening token when longer than one char. */
@@ -292,6 +298,12 @@ type LiteralOpts = {
  * the masked copy is unchanged.
  */
 export function maskLiteral(ctx: MaskCtx, start: number, opts: LiteralOpts): number {
+  const end = walkLiteral(ctx, start, opts)
+  ctx.literals?.push([start, end])
+  return end
+}
+
+function walkLiteral(ctx: MaskCtx, start: number, opts: LiteralOpts): number {
   const { source, n, blank } = ctx
   const { terminator, escape, interp } = opts
   const active =
@@ -461,10 +473,14 @@ function regexAllowedAfter(
   slashIdx: number,
 ): boolean {
   if (prev === null) return true
+  let j = slashIdx - 1
+  while (j >= 0 && /\s/.test(src[j]!)) j--
+  // `>` alone never opens a regex (JSX), but `x => /re/` does; and `!` after a
+  // value asserts non-null, so `total! / 2` divides.
+  if (prev === '>') return src[j - 1] === '='
+  if (prev === '!' && RE_VALUE_END.test(src[j - 1] ?? '')) return false
   if (REGEX_PREV_PUNCT.has(prev)) return true
   if (/[A-Za-z_$]/.test(prev)) {
-    let j = slashIdx - 1
-    while (j >= 0 && /\s/.test(src[j]!)) j--
     let end = j
     while (j >= 0 && RE_IDENT_CHAR.test(src[j]!)) j--
     return REGEX_PREV_KEYWORDS.has(src.slice(j + 1, end + 1))
@@ -507,6 +523,7 @@ function maskRegexLiteral(ctx: MaskCtx, start: number): number {
   if (closed) {
     while (i < n && /[a-z]/i.test(source[i]!)) blank(i++)
   }
+  ctx.literals?.push([start, i])
   return i
 }
 
@@ -620,6 +637,7 @@ export function maskCLike(
   source: string,
   opts: CLikeMaskOptions,
   interp?: Interpolation | null,
+  literals?: LiteralSpan[],
 ): string {
   const out = source.split('')
   const n = source.length
@@ -630,7 +648,7 @@ export function maskCLike(
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
-  const ctx: MaskCtx = { source, n, blank }
+  const ctx: MaskCtx = { source, n, blank, literals }
 
   while (i < n) {
     const c = source[i]
