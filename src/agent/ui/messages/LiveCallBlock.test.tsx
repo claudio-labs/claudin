@@ -28,6 +28,9 @@ type State = {
   running?: string[]
   isActive?: boolean
   ticks?: Record<string, unknown>
+  /** Ids with no result that have not begun: behind another call, or still streaming in. */
+  queued?: string[]
+  streaming?: string[]
   /** A teammate's call the leader has yet to allow. */
   notAllowed?: string
   calls?: ReturnType<typeof use>[]
@@ -51,7 +54,7 @@ const tick = (output: string, elapsedTimeSeconds: number, totalLines: number) =>
 })
 
 /** A group of two commands, one read behind them. */
-function group({ running = [], isActive = true, ticks = {}, calls = [TESTS, INSTALL], notAllowed }: State): React.ReactNode {
+function group({ running = [], isActive = true, ticks = {}, calls = [TESTS, INSTALL], notAllowed, queued = [], streaming = [] }: State): React.ReactNode {
   const pendingWorkerRequest = notAllowed ? { toolName: 'Bash', toolUseId: notAllowed, description: '' } : null
   return (
     <AppStateProvider initialState={{ ...getDefaultAppState(), pendingWorkerRequest }}>
@@ -75,10 +78,10 @@ function group({ running = [], isActive = true, ticks = {}, calls = [TESTS, INST
         lookups={
           {
             erroredToolUseIDs: new Set(),
-            resolvedToolUseIDs: new Set(['b1', 'b2'].filter(id => !running.includes(id))),
+            resolvedToolUseIDs: new Set(['b1', 'b2'].filter(id => ![...running, ...queued, ...streaming].includes(id))),
             progressMessagesByToolUseID: new Map(Object.entries(ticks).map(([id, data]) => [id, [{ data }]])),
             toolResultByToolUseID: new Map(),
-            toolUseByToolUseID: new Map(),
+            toolUseByToolUseID: new Map(['b1', 'b2'].filter(id => !streaming.includes(id)).map(id => [id, {}])),
           } as unknown as React.ComponentProps<typeof CollapsedReadSearchContent>['lookups']
         }
         isActiveGroup={isActive}
@@ -156,6 +159,11 @@ describe('a group while one of its calls runs', () => {
     expect((await draw({ running: ['b1'], notAllowed: 'b2' }))[0]).toMatch(/^\S Running the test suite$/)
   })
 
+  test('one queued behind another says so; one still streaming in does not', async () => {
+    expect((await draw({ queued: ['b1'] }))[0]).toMatch(/^\S Running the test suite · queued$/)
+    expect((await draw({ streaming: ['b1'] }))[0]).toMatch(/^\S Running the test suite$/)
+  })
+
   test('a narrow terminal cuts the phrase and the output, never the clock', async () => {
     const lines = await draw({ running: ['b1'], ticks: { b1: tick('x'.repeat(200), 72, 1) } }, 30)
     expect(lines).toHaveLength(3)
@@ -191,6 +199,7 @@ test('a call that ends at once stays readable, then gives way to the counts', as
     root.render(group({}))
     await Bun.sleep(200)
     expect(frame()).toContain('Running the test suite')
+    expect(frame()).not.toContain('queued')
     await Bun.sleep(800)
     expect(frame()).toContain('ran 2 shell commands')
     expect(frame()).not.toContain('Running the test suite')

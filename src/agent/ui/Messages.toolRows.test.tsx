@@ -5,7 +5,9 @@ import { createAssistantMessage } from 'src/agent/messages/factories.js'
 import { createSystemMessage, createUserMessage } from 'src/agent/messages/messages.js'
 import { createAttachmentMessage } from 'src/agent/attachments/shared.js'
 import { Messages } from 'src/agent/ui/Messages.js'
+import { createTestStreams, lastFrame } from 'src/providers/ui/__testutils__/inkHookHarness.js'
 import type { Message } from 'src/shared/types/message.js'
+import { createRoot } from 'src/terminal/ink.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
@@ -13,6 +15,7 @@ import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import { GitTool } from 'src/tools/GitTool/GitTool.js'
 import { MCPTool } from 'src/tools/MCPTool/MCPTool.js'
 import type { Tools } from 'src/tools/Tool.js'
+import { TaskUpdateTool } from 'src/tools/TaskUpdateTool/TaskUpdateTool.js'
 import { WaitForTool } from 'src/tools/WaitForTool/WaitForTool.js'
 
 // What a whole transcript shows for its tool calls: which fold, which keep a
@@ -39,7 +42,7 @@ const mcpTool = (serverName: string) => ({
   mcpInfo: { serverName, toolName: 'list' },
   userFacingName: () => `${serverName} - list (MCP)`,
 })
-const tools = [BashTool, FileReadTool, GitTool, WaitForTool, mcpTool('ai-memory'), mcpTool('claude.ai Slack')] as unknown as Tools
+const tools = [BashTool, FileReadTool, GitTool, TaskUpdateTool, WaitForTool, mcpTool('ai-memory'), mcpTool('claude.ai Slack')] as unknown as Tools
 
 const use = (id: string, name: string, input: unknown): Message =>
   createAssistantMessage({ content: [{ type: 'tool_use', id, name, input }] as never })
@@ -52,33 +55,37 @@ const bash = (id: string, command: string, stdout = ''): Message[] => [
 const tick = (id: string, data: unknown): Message =>
   ({ type: 'progress', uuid: crypto.randomUUID(), timestamp: '2026-12-25T00:00:00.000Z', toolUseID: `tick-${id}`, parentToolUseID: id, data }) as unknown as Message
 
-async function draw(messages: Message[], opts: { verbose?: boolean; isLoading?: boolean; running?: string[] } = {}): Promise<string[]> {
-  const out = await renderToString(
-    <AppStateProvider>
-      <Messages
-        messages={messages}
-        tools={tools}
-        commands={[]}
-        verbose={opts.verbose ?? false}
-        toolJSX={null}
-        toolUseConfirmQueue={[]}
-        inProgressToolUseIDs={new Set(opts.running ?? [])}
-        isMessageSelectorVisible={false}
-        conversationId="tool-rows"
-        screen="prompt"
-        streamingToolUses={[]}
-        isLoading={opts.isLoading ?? false}
-        hideLogo
-      />
-    </AppStateProvider>,
-    100,
-  )
-  // The dot blinks and its glyph is the platform's.
-  return stripAnsi(out)
+type Opts = { verbose?: boolean; isLoading?: boolean; running?: string[]; transcript?: 'last' | 'all' }
+
+const transcript = (messages: Message[], opts: Opts = {}): React.ReactNode => (
+  <AppStateProvider>
+    <Messages
+      messages={messages}
+      tools={tools}
+      commands={[]}
+      verbose={opts.verbose ?? opts.transcript !== undefined}
+      toolJSX={null}
+      toolUseConfirmQueue={[]}
+      inProgressToolUseIDs={new Set(opts.running ?? [])}
+      isMessageSelectorVisible={false}
+      conversationId="tool-rows"
+      screen={opts.transcript ? 'transcript' : 'prompt'}
+      showAllInTranscript={opts.transcript === 'all'}
+      streamingToolUses={[]}
+      isLoading={opts.isLoading ?? false}
+      hideLogo
+    />
+  </AppStateProvider>
+)
+
+/** The dot blinks and its glyph is the platform's. */
+const linesOf = (out: string): string[] =>
+  stripAnsi(out)
     .split('\n')
     .map(line => line.replace(/^[●⏺] /, '• ').trimEnd())
     .filter(line => line !== '')
-}
+
+const draw = async (messages: Message[], opts?: Opts): Promise<string[]> => linesOf(await renderToString(transcript(messages, opts), 100))
 
 describe('what keeps its place on the screen', () => {
   test('a prompt typed while the turn ran stays between the commands around it', async () => {
@@ -110,9 +117,9 @@ describe('what keeps its place on the screen', () => {
 })
 
 describe('a call with no result yet', () => {
-  test('is not done, even when nothing here says it runs: an agent’s view does not', async () => {
+  test('is not done: with nothing to say it runs, it is queued', async () => {
     expect(await draw([...bash('b0', 'npm ci'), use('b1', 'Bash', { command: 'npm test', description: 'Running the test suite' })])).toEqual([
-      expect.stringMatching(/^. Running the test suite$/),
+      expect.stringMatching(/^. Running the test suite · queued$/),
       '  ⎿ $ npm test',
     ])
   })
@@ -153,6 +160,9 @@ describe('a sub-agent’s calls, whose results carry only what the model read', 
   test('a Read says how much it read, not all of it', async () => {
     const read = [use('r1', 'Read', { file_path: '/repo/a.ts' }), result('r1', '1→one\n2→two\n3→three')]
     expect(await draw(read, { verbose: true })).toEqual(['• Read(/repo/a.ts)', '    Read 3 lines'])
+    // With no numbered line it is a note, and its first line says which.
+    const unchanged = [read[0]!, result('r1', 'File unchanged since last read. The content is still current.')]
+    expect(await draw(unchanged, { verbose: true })).toEqual(['• Read(/repo/a.ts)', '    File unchanged since last read. The content is still current.'])
   })
 
   test('a wait still says how it ended', async () => {
@@ -175,6 +185,40 @@ describe('verbose and ctrl+o spell every call out', () => {
     const lines = await draw([createUserMessage({ content: 'the first prompt' }) as Message, ...reads], { verbose: true })
     expect(lines[0]).toBe('❯ the first prompt')
     expect(lines.filter(line => line.startsWith('• Read('))).toHaveLength(300)
+  })
+
+  test('nor do the calls that draw nothing count, inside a group', async () => {
+    const pairs = Array.from({ length: 140 }, (_, i) => [
+      use(`r${i}`, 'Read', { file_path: `/repo/f${i}.ts` }),
+      result(`r${i}`, '1→x'),
+      use(`t${i}`, 'TaskUpdate', { taskId: '1' }),
+      result(`t${i}`, 'ok'),
+    ]).flat()
+    const lines = await draw([createUserMessage({ content: 'the first prompt' }) as Message, ...pairs], { verbose: true })
+    expect(lines[0]).toBe('❯ the first prompt')
+  })
+
+  test('ctrl+e reveals what ctrl+o left out', async () => {
+    const turns = Array.from({ length: 40 }, (_, i) => [
+      createAssistantMessage({ content: `note ${i}` }),
+      use(`r${i}`, 'Read', { file_path: `/repo/f${i}.ts` }),
+      result(`r${i}`, '1→x'),
+    ]).flat()
+    const streams = createTestStreams()
+    const root = await createRoot({ stdout: streams.stdout as unknown as NodeJS.WriteStream, stdin: streams.stdin as unknown as NodeJS.ReadStream, patchConsole: false })
+    const reads = () => linesOf(lastFrame(streams.getOutput())).filter(line => line.startsWith('• Read(')).length
+    try {
+      root.render(transcript(turns, { transcript: 'last' }))
+      await Bun.sleep(150)
+      expect(reads()).toBe(10)
+      root.render(transcript(turns, { transcript: 'all' }))
+      await Bun.sleep(400)
+      expect(reads()).toBe(40)
+    } finally {
+      root.unmount()
+      streams.stdin.end()
+      streams.stdout.end()
+    }
   })
 
   test('so what came between two calls stays between them', async () => {

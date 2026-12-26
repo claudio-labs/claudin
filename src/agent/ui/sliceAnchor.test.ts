@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   computeSliceStart,
   computeSliceStartOf,
+  MAX_ROWS_SPELLED_OUT,
   MAX_MESSAGES_WITHOUT_VIRTUALIZATION,
   MESSAGE_CAP_STEP,
   type SliceAnchor,
@@ -53,6 +54,19 @@ describe('computeSliceStart', () => {
     // 61 rendered-from + 251 remaining = past cap + step, so it re-anchors.
     expect(computeSliceStart(msgs(312), ref, 200, 50)).toBe(112)
     expect(ref.current).toEqual({ uuid: 'm112', idx: 112 })
+  })
+
+  test('shows the rows that come before the old first one', () => {
+    // Ctrl+o draws the last 30, ctrl+e all of them.
+    const all = msgs(100)
+    const ref = anchorRef()
+    expect(computeSliceStart(all.slice(-30), ref)).toBe(0)
+    expect(computeSliceStart(all, ref)).toBe(0)
+    // Past the cap too, the window is the last 200 and not the old 30.
+    const many = msgs(1000)
+    const other = anchorRef()
+    computeSliceStart(many.slice(-30), other)
+    expect(computeSliceStart(many, other)).toBe(1000 - MAX_MESSAGES_WITHOUT_VIRTUALIZATION)
   })
 
   test('falls back to the stored index when the anchor uuid vanishes', () => {
@@ -117,5 +131,17 @@ describe('computeSliceStartOf', () => {
     const start = computeSliceStartOf(rows, inGroup, anchorRef())
     expect(start).toBe(1000 - 2 * MAX_MESSAGES_WITHOUT_VIRTUALIZATION)
     expect(inGroup.has(rows[start]!)).toBe(false)
+  })
+  test('a run of thousands is bounded, and its start moves in steps', () => {
+    const run = msgs(4000)
+    const startWith = (length: number) => computeSliceStartOf(run.slice(0, length), new Set(run.slice(1)), anchorRef())
+    expect(startWith(MAX_ROWS_SPELLED_OUT)).toBe(0)
+    const starts = Array.from({ length: 401 }, (_, i) => startWith(2000 + i))
+    expect(new Set(starts).size).toBe(3)
+    starts.forEach((start, i) => {
+      const shown = 2000 + i - start
+      expect(shown).toBeLessThanOrEqual(MAX_ROWS_SPELLED_OUT)
+      expect(shown).toBeGreaterThan(MAX_ROWS_SPELLED_OUT - 200)
+    })
   })
 })

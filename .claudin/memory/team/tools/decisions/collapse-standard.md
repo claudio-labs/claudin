@@ -67,9 +67,10 @@ rules for it.
   it as written. WaitFor asks for 3 to 5 words that read after "Waiting for".
 - `/export` folds nothing (`foldTools={false}`): a file has no ctrl+o.
 - **Ctrl+O in an agent's view shows that agent's conversation**, not the main one.
-- **Spelled out, a group still counts as one row of the inline list's 200**
-  (`computeSliceStartOf`). Counted by call, ctrl+o then ctrl+e reached half of a long
-  session.
+- **Spelled out, a group still counts as one row of the inline list's 200**, up to 1,000
+  rows in all (`computeSliceStartOf`). Counted by call, ctrl+o then ctrl+e reached half
+  of a long session; with no bound, a run of 2,000 calls took 700 ms to redraw under
+  `verbose`.
 - **A tick replaces the last one of its call wherever messages are kept**
   (`appendMessage`): the REPL's array, an agent's task, a teammate's list of 50, which
   a minute of ticks used to empty.

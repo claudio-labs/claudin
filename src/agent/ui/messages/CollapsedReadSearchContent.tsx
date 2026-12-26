@@ -133,8 +133,10 @@ export function CollapsedReadSearchContent({
   // While a call runs, the group says what it is doing. Between calls and once
   // it is finished, it says what has been done.
   if (shown !== undefined) {
+    // One still streaming in is in no lookup yet, and is not waiting its turn.
+    const isQueued = lookups.toolUseByToolUseID.has(shown.id) && !inProgressToolUseIDs.has(shown.id) && !lookups.resolvedToolUseIDs.has(shown.id);
     return <Box flexDirection="column" marginTop={1} backgroundColor={bg}>
-        <LiveCallBlock call={liveCall(shown, tools, lookups.progressMessagesByToolUseID.get(shown.id), Date.now())} />
+        <LiveCallBlock call={liveCall(shown, tools, lookups.progressMessagesByToolUseID.get(shown.id), Date.now())} isQueued={isQueued} />
       </Box>;
   }
 

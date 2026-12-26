@@ -173,7 +173,7 @@
     {
       "name": "the phrase gives way to what follows it",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "truncate(call.activity, columns - DOT_COLUMNS - (isAllowed ? CLOCK_COLUMNS : NOT_ALLOWED_YET.length), true)",
+      "find": "truncate(call.activity, columns - DOT_COLUMNS - (notBegun?.length ?? CLOCK_COLUMNS), true)",
       "replace": "call.activity"
     },
     {
@@ -501,8 +501,8 @@
     {
       "name": "a call the leader has yet to allow says so",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "          {!isAllowed && <Text dimColor>{NOT_ALLOWED_YET}</Text>}\n",
-      "replace": ""
+      "find": "!isAllowed ? NOT_ALLOWED_YET : isQueued",
+      "replace": "isQueued"
     },
     {
       "name": "only for its own request",
@@ -513,7 +513,7 @@
     {
       "name": "and is not timed",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "{isAllowed && call.elapsedSeconds !== undefined && ",
+      "find": "{notBegun === undefined && call.elapsedSeconds !== undefined && ",
       "replace": "{call.elapsedSeconds !== undefined && "
     },
     {
@@ -545,6 +545,54 @@
       "source": "src/agent/messages/unresolvedToolUses.ts",
       "find": "      else if (block.type === 'tool_result') ids.delete(block.tool_use_id)\n",
       "replace": ""
+    },
+    {
+      "name": "rows before the old first one are shown",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "Math.min(anchor.idx, anchorIdx >= 0 ? anchorIdx : Math.max(0, collapsed.length - cap))",
+      "replace": "anchorIdx >= 0 ? anchorIdx : Math.min(anchor.idx, Math.max(0, collapsed.length - cap))"
+    },
+    {
+      "name": "a spelled-out run is bounded",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "rows.indexOf(first), steps * SPELLED_OUT_STEP)",
+      "replace": "rows.indexOf(first), 0)"
+    },
+    {
+      "name": "and its start moves in steps",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "Math.ceil(Math.max(0, rows.length - MAX_ROWS_SPELLED_OUT) / SPELLED_OUT_STEP)",
+      "replace": "Math.max(0, rows.length - MAX_ROWS_SPELLED_OUT) / SPELLED_OUT_STEP"
+    },
+    {
+      "name": "silent calls inside a group do not count",
+      "source": "src/agent/ui/Messages.tsx",
+      "find": "groupedMessages.filter(m => !rowsWhenFolded.has(m))",
+      "replace": "foldedMessages.flatMap(m => m.type === 'collapsed_read_search' ? m.messages.slice(1) : [])"
+    },
+    {
+      "name": "a call behind another says it waits",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": " : isQueued ? QUEUED : undefined;",
+      "replace": " : undefined;"
+    },
+    {
+      "name": "one still streaming in does not",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": "lookups.toolUseByToolUseID.has(shown.id) && ",
+      "replace": ""
+    },
+    {
+      "name": "nor one that just ended",
+      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
+      "find": " && !lookups.resolvedToolUseIDs.has(shown.id);",
+      "replace": ";"
+    },
+    {
+      "name": "a Read’s note is shown as it is",
+      "source": "src/tools/FileReadTool/UI.tsx",
+      "find": "if (lines === 0) return ",
+      "replace": "if (lines < 0) return "
     }
   ]
 }

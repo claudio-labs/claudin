@@ -344,7 +344,8 @@ const MessagesImpl = ({
     // `verbose` (ctrl+o too) spells every call out, so there each one keeps its
     // row. The capped list folds them all the same, to count a group as one.
     const foldedMessages = foldTools && !(verbose && virtualScrollRuntimeGate) ? collapseReadSearchGroups(groupedMessages, tools) : groupedMessages;
-    const spelledOut = new Set<unknown>(verbose ? foldedMessages.flatMap(m => m.type === 'collapsed_read_search' ? m.messages.slice(1) : []) : []);
+    const rowsWhenFolded = new Set<unknown>(foldedMessages.map(m => m.type === 'collapsed_read_search' ? m.messages[0] : m));
+    const spelledOut = new Set<unknown>(verbose ? groupedMessages.filter(m => !rowsWhenFolded.has(m)) : []);
     const collapsed = collapseBackgroundBashNotifications(collapseHookSummaries(collapseTeammateShutdowns(collapseNestedMemory(verbose ? groupedMessages : foldedMessages))), verbose);
     const lookups = buildMessageLookups(normalizedMessages, messagesToShow);
     const hiddenMessageCount = messagesToShowNotTruncated.length - MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE;

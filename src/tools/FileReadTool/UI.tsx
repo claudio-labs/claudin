@@ -89,9 +89,13 @@ export function renderToolUseTag({
   }
   return <Text dimColor> {agentTaskId}</Text>;
 }
-/** A Read by its text alone: how much of the file it was, as below. */
+// The two prefixes addLineNumbers writes.
+const NUMBERED_LINE_RE = /^\s*\d+[\u2192\t]/gm;
+
+/** A Read by its text alone: how much of the file it was, as below. With no numbered line (an outline, "unchanged"), its first line says what it is. */
 export function renderToolResultText(text: string): React.ReactNode {
-  const lines = text.split('\n').length;
+  const lines = text.match(NUMBERED_LINE_RE)?.length ?? 0;
+  if (lines === 0) return <MessageResponse height={1}><Text wrap="truncate-end">{text.split('\n')[0]}</Text></MessageResponse>;
   return <MessageResponse height={1}>
       <Text>
         Read <Text bold>{lines}</Text> {lines === 1 ? 'line' : 'lines'}

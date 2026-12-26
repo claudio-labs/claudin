@@ -15,7 +15,8 @@ import { useNerdFontGlyphs } from 'src/terminal/terminalFont.js';
 const MIN_SECONDS = 2;
 const DOT_COLUMNS = 2;
 const CLOCK_COLUMNS = ' · 59m 59s'.length;
-/** In the clock's place for a teammate's call the leader has yet to allow. */
+/** In the clock's place, for a call that has not begun: behind another, or a teammate's that the leader has yet to allow. */
+const QUEUED = ' · queued';
 const NOT_ALLOWED_YET = ' · waiting for permission';
 
 function pendingWorkerToolUseId(state: AppState): string | undefined {
@@ -60,18 +61,21 @@ export function HintRow({
  *       ✓ src/agent/tools/collapseReadSearch.test.ts
  */
 export function LiveCallBlock({
-  call
+  call,
+  isQueued
 }: {
   call: LiveCall;
+  isQueued: boolean;
 }): React.ReactNode {
   const {
     columns
   } = useTerminalSize();
   const nerdFont = useNerdFontGlyphs();
   const isAllowed = useAppStateMaybeOutsideOfProvider(pendingWorkerToolUseId) !== call.id;
+  const notBegun = !isAllowed ? NOT_ALLOWED_YET : isQueued ? QUEUED : undefined;
   const icon = call.tool && getToolRowIcons(call.tool, call.input, nerdFont).toolIcon;
   // The phrase gives way to what follows it.
-  const phrase = truncate(call.activity, columns - DOT_COLUMNS - (isAllowed ? CLOCK_COLUMNS : NOT_ALLOWED_YET.length), true);
+  const phrase = truncate(call.activity, columns - DOT_COLUMNS - (notBegun?.length ?? CLOCK_COLUMNS), true);
   const lines = call.totalLines ? ` (${call.totalLines} ${plural(call.totalLines, 'line')})` : '';
   const hint = call.hint !== undefined && (lines !== '' || !saysHint(phrase, call.hint)) ? call.hint : undefined;
   return <>
@@ -79,8 +83,8 @@ export function LiveCallBlock({
         {icon ? <ToolStatusIcon icon={icon} status="running" /> : <ToolUseLoader shouldAnimate isUnresolved isError={false} />}
         <Text>
           {phrase}
-          {!isAllowed && <Text dimColor>{NOT_ALLOWED_YET}</Text>}
-          {isAllowed && call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}
+          {notBegun !== undefined && <Text dimColor>{notBegun}</Text>}
+          {notBegun === undefined && call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}
         </Text>
       </Box>
       {(hint !== undefined || call.lastLine !== undefined) && <HintRow>
