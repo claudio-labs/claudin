@@ -8,12 +8,19 @@ import { plural } from 'src/shared/text/stringUtils.js';
 import { useAnchoredElapsedSeconds } from 'src/terminal/hooks/useElapsedTime.js';
 import { useTerminalSize } from 'src/terminal/hooks/useTerminalSize.js';
 import { Box, Text } from 'src/terminal/ink.js';
+import { type AppState, useAppStateMaybeOutsideOfProvider } from 'src/terminal/state/AppState.js';
 import { useNerdFontGlyphs } from 'src/terminal/terminalFont.js';
 
 /** Below this most calls have already finished, so a clock would only flicker. */
 const MIN_SECONDS = 2;
-// The dot, and a clock as wide as " · 59m 59s": the phrase gives way to them.
-const RESERVED_COLUMNS = 2 + 10;
+const DOT_COLUMNS = 2;
+const CLOCK_COLUMNS = ' · 59m 59s'.length;
+/** In the clock's place for a teammate's call the leader has yet to allow. */
+const NOT_ALLOWED_YET = ' · waiting for permission';
+
+function pendingWorkerToolUseId(state: AppState): string | undefined {
+  return state.pendingWorkerRequest?.toolUseId;
+}
 
 /**
  * Live ` · 1m 9s` after what the call is doing. It ticks on its own, so it
@@ -61,8 +68,10 @@ export function LiveCallBlock({
     columns
   } = useTerminalSize();
   const nerdFont = useNerdFontGlyphs();
+  const isAllowed = useAppStateMaybeOutsideOfProvider(pendingWorkerToolUseId) !== call.id;
   const icon = call.tool && getToolRowIcons(call.tool, call.input, nerdFont).toolIcon;
-  const phrase = truncate(call.activity, columns - RESERVED_COLUMNS, true);
+  // The phrase gives way to what follows it.
+  const phrase = truncate(call.activity, columns - DOT_COLUMNS - (isAllowed ? CLOCK_COLUMNS : NOT_ALLOWED_YET.length), true);
   const lines = call.totalLines ? ` (${call.totalLines} ${plural(call.totalLines, 'line')})` : '';
   const hint = call.hint !== undefined && (lines !== '' || !saysHint(phrase, call.hint)) ? call.hint : undefined;
   return <>
@@ -70,7 +79,8 @@ export function LiveCallBlock({
         {icon ? <ToolStatusIcon icon={icon} status="running" /> : <ToolUseLoader shouldAnimate isUnresolved isError={false} />}
         <Text>
           {phrase}
-          {call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}
+          {!isAllowed && <Text dimColor>{NOT_ALLOWED_YET}</Text>}
+          {isAllowed && call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}
         </Text>
       </Box>
       {(hint !== undefined || call.lastLine !== undefined) && <HintRow>

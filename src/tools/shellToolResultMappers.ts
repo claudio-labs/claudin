@@ -86,6 +86,18 @@ export function buildShellErrorMessage(
   return errorMessage
 }
 
+/** What every wording of buildShellBackgroundInfo has in common. */
+const BACKGROUND_INFO_RE = /^Command .*\bbackground(?:ed by user)? with ID: /m
+
+/**
+ * Whether a run was sent to the background: from its result or, for a
+ * sub-agent's, whose messages carry none, from the text the model read.
+ */
+export function ranInBackground(result: unknown, text: string): boolean {
+  const { backgroundTaskId } = (result ?? {}) as Pick<ShellToolResultData, 'backgroundTaskId'>
+  return result === undefined ? BACKGROUND_INFO_RE.test(text) : Boolean(backgroundTaskId)
+}
+
 /** Where a backgrounded run went, and why it went there. */
 export function buildShellBackgroundInfo({
   backgroundTaskId,

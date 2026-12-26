@@ -1060,6 +1060,13 @@ test('a Grep with several queries shows the last pattern it looks for', () => {
   expect(group.latestDisplayHint).toBe('"second"')
 })
 
+// It can turn out to be a `cat`, and the count shown while a turn runs never drops.
+test('a Bash call still streaming in is not counted as a command', () => {
+  const group = onlyGroup([toolUse('r1', 'Read', { file_path: '/repo/a.ts' }), toolResult('r1', { file: {} }), toolUse('b1', 'Bash', {})])
+  expect(group.bashCount).toBeUndefined()
+  expect(onlyGroup([toolUse('b1', 'Bash', { command: 'npm test' })]).bashCount).toBe(1)
+})
+
 test('a search through Bash shows its command, as a read through Bash does', () => {
   const bash = [{ name: 'Bash', isSearchOrReadCommand: () => ({ isSearch: true, isRead: false }) }] as unknown as Tools
   const [group] = collapseReadSearchGroups([toolUse('b1', 'Bash', { command: 'rg collapse src' })], bash)

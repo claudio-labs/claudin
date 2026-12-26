@@ -7,6 +7,7 @@ import type { CollapsedReadSearchGroup } from 'src/shared/types/message.js'
 import { createRoot } from 'src/terminal/ink.js'
 import { renderToString } from 'src/terminal/render/staticRender.js'
 import { AppStateProvider } from 'src/terminal/state/AppState.js'
+import { getDefaultAppState } from 'src/terminal/state/AppStateStore.js'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { FileReadTool } from 'src/tools/FileReadTool/FileReadTool.js'
 import type { Tools } from 'src/tools/Tool.js'
@@ -27,6 +28,8 @@ type State = {
   running?: string[]
   isActive?: boolean
   ticks?: Record<string, unknown>
+  /** A teammate's call the leader has yet to allow. */
+  notAllowed?: string
   calls?: ReturnType<typeof use>[]
 }
 
@@ -48,9 +51,10 @@ const tick = (output: string, elapsedTimeSeconds: number, totalLines: number) =>
 })
 
 /** A group of two commands, one read behind them. */
-function group({ running = [], isActive = true, ticks = {}, calls = [TESTS, INSTALL] }: State): React.ReactNode {
+function group({ running = [], isActive = true, ticks = {}, calls = [TESTS, INSTALL], notAllowed }: State): React.ReactNode {
+  const pendingWorkerRequest = notAllowed ? { toolName: 'Bash', toolUseId: notAllowed, description: '' } : null
   return (
-    <AppStateProvider>
+    <AppStateProvider initialState={{ ...getDefaultAppState(), pendingWorkerRequest }}>
       <CollapsedReadSearchContent
         message={
           {
@@ -141,6 +145,15 @@ describe('a group while one of its calls runs', () => {
       streams.stdin.end()
       streams.stdout.end()
     }
+  })
+
+  test('a teammate’s call the leader has yet to allow says so, and is not timed', async () => {
+    const [header] = await draw({ running: ['b1'], notAllowed: 'b1', ticks: { b1: tick('', 40, 0) } })
+    expect(header).toMatch(/^\S Running the test suite · waiting for permission$/)
+    const [narrow] = await draw({ running: ['b1'], notAllowed: 'b1' }, 44)
+    expect(narrow).toMatch(/^\S Running the.*… · waiting for permission$/)
+    // Another call's request says nothing of this one.
+    expect((await draw({ running: ['b1'], notAllowed: 'b2' }))[0]).toMatch(/^\S Running the test suite$/)
   })
 
   test('a narrow terminal cuts the phrase and the output, never the clock', async () => {

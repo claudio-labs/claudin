@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { BashTool } from 'src/tools/BashTool/BashTool.js'
 import { PowerShellTool } from 'src/tools/PowerShellTool/PowerShellTool.js'
-import { buildShellBackgroundInfo, pageFailedShellRun } from 'src/tools/shellToolResultMappers.js'
+import { buildShellBackgroundInfo, pageFailedShellRun, ranInBackground } from 'src/tools/shellToolResultMappers.js'
 import { adoptOutputFile, MIN_PAGE_CHARS, pageSavedFile } from 'src/agent/tools/toolResultStorage.js'
 import { formatFileSize } from 'src/shared/text/format.js'
 
@@ -266,4 +266,14 @@ describe('the line a background run adds to its result', () => {
     )
     expect(String(content)).toBe('ok')
   })
+})
+
+test('ranInBackground: from the result, or from any wording the model reads', () => {
+  expect(ranInBackground({ backgroundTaskId: 'b1' }, '')).toBe(true)
+  expect(ranInBackground({ stdout: buildShellBackgroundInfo({ backgroundTaskId: 'b1' }) }, 'Command running in background with ID: b1')).toBe(false)
+  for (const why of [{}, { backgroundedByUser: true }, { assistantAutoBackgrounded: true }]) {
+    const text = `some output\n${buildShellBackgroundInfo({ backgroundTaskId: 'b1', ...why })}`
+    expect({ why, background: ranInBackground(undefined, text) }).toEqual({ why, background: true })
+  }
+  expect(ranInBackground(undefined, 'the job runs in the background')).toBe(false)
 })

@@ -135,6 +135,26 @@ describe('a sub-agent’s calls, whose results carry only what the model read', 
     expect(await draw(noted, { verbose: true })).toEqual(['• Bash(ls)', '    a.ts'])
   })
 
+  // Their text as each tool writes it, so a new wording shows up here.
+  test('a command in the background and a watch that gave up keep their row too', async () => {
+    const textOf = (tool: { mapToolResultToToolResultBlockParam(data: never, id: string): { content?: unknown } }, data: unknown) =>
+      String(tool.mapToolResultToToolResultBlockParam(data as never, 'x').content)
+    const background = textOf(BashTool, { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' })
+    const [row, ...rest] = await draw([use('b1', 'Bash', { command: 'npm run dev', run_in_background: true }), result('b1', background)])
+    expect(row).toBe('• Bash(npm run dev)')
+    expect(rest.join(' ')).toContain('Command running in background with ID: b1')
+
+    const outcome = { command: 'gh run watch 1', effectiveCommand: 'gh run watch 1', exitCode: 143, output: '', interrupted: false, stall: { reason: 'ceiling', ranMs: 600_000, silentMs: 0 } }
+    const watch = await draw([use('g1', 'Git', { commands: ['gh run watch 1'] }), result('g1', textOf(GitTool, { outcomes: [outcome], notRun: [] }))])
+    expect(watch.join(' ')).toContain('Git(gh run watch 1)')
+    expect(watch.join(' ')).toContain('Still running after 10m')
+  })
+
+  test('a Read says how much it read, not all of it', async () => {
+    const read = [use('r1', 'Read', { file_path: '/repo/a.ts' }), result('r1', '1→one\n2→two\n3→three')]
+    expect(await draw(read, { verbose: true })).toEqual(['• Read(/repo/a.ts)', '    Read 3 lines'])
+  })
+
   test('a wait still says how it ended', async () => {
     expect(await draw(wait('w1', 'match after 134.0s, 40 polls'))).toEqual(['  Waited for CI on PR 436 · 2m 14s (ctrl+o to expand)'])
     expect(await draw(wait('w1', 'notified after 5.0s, 3 polls'))).toEqual(['  Stopped waiting for CI on PR 436 · 5s (ctrl+o to expand)'])
@@ -146,6 +166,15 @@ describe('verbose and ctrl+o spell every call out', () => {
   test('nothing folds, and the detail has the output', async () => {
     const lines = await draw([...bash('b1', 'npm test', '812 pass'), ...bash('b2', 'npm run lint', 'clean')], { verbose: true })
     expect(lines).toEqual(['• Bash(npm test)', '    812 pass', '• Bash(npm run lint)', '    clean'])
+  })
+
+  // The list that is not virtualized shows its last 200 rows. A group is one
+  // of them here too, or a session of reads would lose its beginning.
+  test('a long session can still be read from its start', async () => {
+    const reads = Array.from({ length: 300 }, (_, i) => [use(`r${i}`, 'Read', { file_path: `/repo/f${i}.ts` }), result(`r${i}`, '1→x')]).flat()
+    const lines = await draw([createUserMessage({ content: 'the first prompt' }) as Message, ...reads], { verbose: true })
+    expect(lines[0]).toBe('❯ the first prompt')
+    expect(lines.filter(line => line.startsWith('• Read('))).toHaveLength(300)
   })
 
   test('so what came between two calls stays between them', async () => {
@@ -182,5 +211,13 @@ describe('verbose and ctrl+o spell every call out', () => {
     const lines = (await draw([use('b1', 'Bash', { command: 'npm test' }), tick('b1', progress)], { verbose: true, isLoading: true, running: ['b1'] })).join('\n')
     expect(lines).toContain('line 1')
     expect(lines).toContain('12s')
+  })
+
+  test('and so does a running wait', async () => {
+    const wait = use('w1', 'WaitFor', { command: 'gh pr checks 436', until: 'pass', description: 'CI on PR 436' })
+    const lines = (await draw([wait, tick('w1', { type: 'wait_progress', lastLine: '3 pending', elapsedTimeSeconds: 134 })], { verbose: true, isLoading: true, running: ['w1'] })).join('\n')
+    expect(lines).toContain('Wait(CI on PR 436')
+    expect(lines).toContain('3 pending')
+    expect(lines).toContain('2m 14s')
   })
 })

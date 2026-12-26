@@ -44,7 +44,7 @@ import { OffscreenFreeze } from 'src/terminal/render/OffscreenFreeze.js';
 import type { ToolUseConfirm } from 'src/permissions/ui/PermissionRequest.js';
 import { StatusNotices } from 'src/platform/status/StatusNotices.js';
 import type { JumpHandle } from 'src/terminal/VirtualMessageList.js';
-import { computeSliceStart, type SliceAnchor } from 'src/agent/ui/sliceAnchor.js';
+import { computeSliceStartOf, type SliceAnchor } from 'src/agent/ui/sliceAnchor.js';
 
 /** LogoHeader only consumes the agent definitions, not the full Messages props. */
 type LogoHeaderProps = {
@@ -307,6 +307,7 @@ const MessagesImpl = ({
   // 100-173ms stop-the-world pauses on the 1GB heap.
   const {
     collapsed: collapsed_0,
+    spelledOut: spelledOut_0,
     lookups: lookups_0,
     hasTruncatedMessages: hasTruncatedMessages_0,
     hiddenMessageCount: hiddenMessageCount_0
@@ -340,18 +341,21 @@ const MessagesImpl = ({
     const {
       messages: groupedMessages
     } = applyGrouping(messagesToShow, tools, verbose);
-    // `verbose` (ctrl+o too) spells every call out, so there each one keeps its row.
-    const foldedMessages = foldTools && !verbose ? collapseReadSearchGroups(groupedMessages, tools) : groupedMessages;
-    const collapsed = collapseBackgroundBashNotifications(collapseHookSummaries(collapseTeammateShutdowns(collapseNestedMemory(foldedMessages))), verbose);
+    // `verbose` (ctrl+o too) spells every call out, so there each one keeps its
+    // row. The capped list folds them all the same, to count a group as one.
+    const foldedMessages = foldTools && !(verbose && virtualScrollRuntimeGate) ? collapseReadSearchGroups(groupedMessages, tools) : groupedMessages;
+    const spelledOut = new Set<unknown>(verbose ? foldedMessages.flatMap(m => m.type === 'collapsed_read_search' ? m.messages.slice(1) : []) : []);
+    const collapsed = collapseBackgroundBashNotifications(collapseHookSummaries(collapseTeammateShutdowns(collapseNestedMemory(verbose ? groupedMessages : foldedMessages))), verbose);
     const lookups = buildMessageLookups(normalizedMessages, messagesToShow);
     const hiddenMessageCount = messagesToShowNotTruncated.length - MAX_MESSAGES_TO_SHOW_IN_TRANSCRIPT_MODE;
     return {
       collapsed,
+      spelledOut,
       lookups,
       hasTruncatedMessages,
       hiddenMessageCount
     };
-  }, [verbose, normalizedMessages, isTranscriptMode, syntheticStreamingToolUseMessages, shouldTruncate, tools, isBriefOnly, foldTools]);
+  }, [verbose, normalizedMessages, isTranscriptMode, syntheticStreamingToolUseMessages, shouldTruncate, tools, isBriefOnly, foldTools, virtualScrollRuntimeGate]);
 
   // Cheap slice — only runs when scroll range or slice config changes.
   const renderableMessages = useMemo(() => {
@@ -363,9 +367,9 @@ const MessagesImpl = ({
     // renderRange is first: the chunked export path slices the
     // post-grouping array so each chunk gets correct tool-call grouping.
     const capApplies = !virtualScrollRuntimeGate && !disableRenderCap;
-    const sliceStart = capApplies ? computeSliceStart(collapsed_0, sliceAnchorRef) : 0;
+    const sliceStart = capApplies ? computeSliceStartOf(collapsed_0, spelledOut_0, sliceAnchorRef) : 0;
     return renderRange ? collapsed_0.slice(renderRange[0], renderRange[1]) : sliceStart > 0 ? collapsed_0.slice(sliceStart) : collapsed_0;
-  }, [collapsed_0, renderRange, virtualScrollRuntimeGate, disableRenderCap]);
+  }, [collapsed_0, spelledOut_0, renderRange, virtualScrollRuntimeGate, disableRenderCap]);
   const streamingToolUseIDs = useMemo(() => new Set(streamingToolUses.map(__0 => __0.contentBlock.id)), [streamingToolUses]);
 
   // Async-launched agents have a tool_result (so they look "resolved"), but the

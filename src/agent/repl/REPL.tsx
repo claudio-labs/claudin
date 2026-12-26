@@ -118,6 +118,7 @@ import { clearSpeculativeChecks } from 'src/tools/BashTool/bashPermissions.js';
 import { getGlobalConfig, saveGlobalConfig, getGlobalConfigWriteCount } from 'src/platform/config/config.js';
 import { hasConsoleBillingAccess } from 'src/providers/usage/billing.js';
 import { textForResubmit, handleMessageFromStream, type StreamingToolUse, type StreamingThinking, getMessagesAfterCompactBoundary, createTurnDurationMessage, createAgentsKilledMessage, createApiMetricsMessage, createSystemMessage, createCommandInputMessage, formatCommandInputTags } from 'src/agent/messages/messages.js';
+import { unresolvedToolUseIDs } from 'src/agent/messages/unresolvedToolUses.js';
 import { LOCAL_COMMAND_STDOUT_TAG } from 'src/shared/constants/xml.js';
 import { escapeXml } from 'src/shared/data/xml.js';
 import type { ThinkingConfig } from 'src/agent/context/thinking.js';
@@ -172,7 +173,6 @@ const SUGGEST_BG_PR_NOOP = (_p: string, _n: string): boolean => false;
 // Stable, so <Messages> can skip a render while an agent's view has none.
 const NO_MESSAGES: MessageType[] = [];
 const NO_STREAMING_TOOL_USES: StreamingToolUse[] = [];
-const NO_TOOL_USE_IDS: Set<string> = new Set();
 const useScheduledTasks = require('src/agent/hooks/useScheduledTasks.js').useScheduledTasks;
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { isAgentSwarmsEnabled } from 'src/agent/coordinator/agentSwarmsEnabled.js';
@@ -943,8 +943,7 @@ export function REPL({
 
   // Frozen state for transcript mode - stores lengths instead of cloning arrays for memory efficiency
   const [frozenTranscriptState, setFrozenTranscriptState] = useState<{
-    /** Whose conversation the lengths are of: an agent's view can close on its own. */
-    viewedAgentId: string | undefined;
+    conversationKey: string;
     messagesLength: number;
     streamingToolUsesLength: number;
   } | null>(null);
@@ -2055,17 +2054,20 @@ export function REPL({
   // the agent's: that is where its collapsed groups say "(ctrl+o to expand)".
   const viewedAgentMessages = viewedAgentTask ? viewedAgentTask.messages ?? NO_MESSAGES : undefined;
   const viewLoading = viewedAgentTask ? viewedAgentTask.status === 'running' && !viewedTeammateTask?.isIdle : isLoading;
-  const viewInProgressToolUseIDs = viewedTeammateTask ? viewedTeammateTask.inProgressToolUseIDs ?? NO_TOOL_USE_IDS : inProgressToolUseIDs;
+  const viewInProgressToolUseIDs = useMemo(() => viewedAgentMessages ? unresolvedToolUseIDs(viewedAgentMessages) : inProgressToolUseIDs, [viewedAgentMessages, inProgressToolUseIDs]);
+  // What a frozen length is a length of. An agent's view can close on its own,
+  // and what it shows first grows at its start, once the transcript is read.
+  const conversationKey = viewedAgentTask ? `${viewingAgentTaskId} ${isLocalAgentTask(viewedAgentTask) && viewedAgentTask.diskLoaded}` : 'main';
 
   // Callback to capture frozen state when entering transcript mode
   const conversationLength = (viewedAgentMessages ?? messages).length;
   const handleEnterTranscript = useCallback(() => {
     setFrozenTranscriptState({
-      viewedAgentId: viewingAgentTaskId,
+      conversationKey,
       messagesLength: conversationLength,
       streamingToolUsesLength: streamingToolUses.length
     });
-  }, [viewingAgentTaskId, conversationLength, streamingToolUses.length]);
+  }, [conversationKey, conversationLength, streamingToolUses.length]);
 
   // Callback to clear frozen state when exiting transcript mode
   const handleExitTranscript = useCallback(() => {
@@ -2123,7 +2125,7 @@ export function REPL({
   };
 
   // Use frozen lengths to slice arrays, avoiding memory overhead of cloning
-  const frozen = frozenTranscriptState?.viewedAgentId === viewingAgentTaskId ? frozenTranscriptState : null;
+  const frozen = frozenTranscriptState?.conversationKey === conversationKey ? frozenTranscriptState : null;
   const conversationMessages = viewedAgentMessages ?? deferredMessages;
   const transcriptMessages = frozen ? conversationMessages.slice(0, frozen.messagesLength) : conversationMessages;
   // What streams in is the leader's.

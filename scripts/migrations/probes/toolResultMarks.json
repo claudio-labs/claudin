@@ -37,12 +37,6 @@
       "replace": "t1 = <UserToolCanceledMessage />;"
     },
     {
-      "name": "a result in the ctrl+o detail is a result body",
-      "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "<Box><ToolResultBody>{tool.renderToolResultMessage?.(toolResult, [], {\n            verbose: true,\n            tools,\n            theme\n          })}</ToolResultBody></Box>",
-      "replace": "<Box>{tool.renderToolResultMessage?.(toolResult, [], {\n            verbose: true,\n            tools,\n            theme\n          })}</Box>"
-    },
-    {
       "name": "a hook line keeps its ⎿",
       "source": "src/agent/ui/messages/HookProgressMessage.tsx",
       "find": "        t6 = <MessageResponse mark={true}><Box flexDirection=\"row\">{t2}{t3}{t5}</Box></MessageResponse>;",

@@ -86,6 +86,7 @@ import { maxTimeoutS, STATED_MAX_TIMEOUT_S } from 'src/tools/WaitForTool/limits.
 import { shellCommandOf } from 'src/tools/WaitForTool/shellCommand.js'
 import { WAITFOR_TOOL_NAME } from 'src/tools/WaitForTool/toolName.js'
 import { compileUntil, untilMatches } from 'src/tools/WaitForTool/untilPattern.js'
+import { renderToolUseProgressMessage } from 'src/tools/WaitForTool/UI.js'
 import { waitObject } from 'src/tools/WaitForTool/waitObject.js'
 import { lastLineOf } from 'src/shared/text/lastLine.js'
 
@@ -389,6 +390,7 @@ export const WaitForTool = buildTool({
     return `${cmd || desc}${cond}${then}`
   },
 
+  renderToolUseProgressMessage,
   renderToolResultMessage(output: Output): React.ReactNode {
     return formatStatus(output)
   },

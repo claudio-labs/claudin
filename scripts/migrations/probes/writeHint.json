@@ -24,21 +24,21 @@
     },
     {
       "name": "a hint hands the line back from the write",
-      "find": "  group.latestIsWrite = false\n",
-      "replace": "",
-      "source": "src/agent/tools/collapseReadSearch/groupAccumulator.ts"
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "  let isWrite = false\n",
+      "replace": "  let isWrite = true\n"
     },
     {
       "name": "the group names the write only while it is the latest operation",
-      "find": "if (group.latestIsWrite && group.latestWritePath !== undefined) {",
-      "replace": "if (group.latestWritePath !== undefined) {",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
+      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts",
+      "find": "if (line.isWrite && group.latestWritePath !== undefined) {",
+      "replace": "if (group.latestWritePath !== undefined) {"
     },
     {
       "name": "the renderer puts the latest write on the ⎿ line",
       "source": "src/agent/ui/messages/CollapsedReadSearchContent.tsx",
-      "find": "const incomingLine = message.latestWriteFile !== undefined ? WRITE_LINE_KEY + message.latestWriteFile : incomingHint;",
-      "replace": "const incomingLine = incomingHint;"
+      "find": "WRITE_LINE_KEY + message.latestWriteFile : message.latestDisplayHint;",
+      "replace": "message.latestDisplayHint : message.latestDisplayHint;"
     },
     {
       "name": "the row shows the file the line names, not the first one",

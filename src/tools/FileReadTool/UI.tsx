@@ -89,6 +89,15 @@ export function renderToolUseTag({
   }
   return <Text dimColor> {agentTaskId}</Text>;
 }
+/** A Read by its text alone: how much of the file it was, as below. */
+export function renderToolResultText(text: string): React.ReactNode {
+  const lines = text.split('\n').length;
+  return <MessageResponse height={1}>
+      <Text>
+        Read <Text bold>{lines}</Text> {lines === 1 ? 'line' : 'lines'}
+      </Text>
+    </MessageResponse>;
+}
 export function renderToolResultMessage(output: Output): React.ReactNode {
   // TODO: Render recursively
   switch (output.type) {

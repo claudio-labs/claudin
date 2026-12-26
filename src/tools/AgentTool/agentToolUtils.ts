@@ -1,3 +1,4 @@
+import { appendMessage } from 'src/agent/messages/appendMessage.js'
 import { feature } from 'bun:bundle'
 import { clearInvokedSkillsForAgent } from 'src/platform/bootstrap/state.js'
 import {
@@ -507,7 +508,7 @@ export async function runAsyncAgentLifecycle({
           ...prev,
           tasks: {
             ...prev.tasks,
-            [taskId]: { ...t, messages: [...base, message] },
+            [taskId]: { ...t, messages: appendMessage(base, message) },
           },
         }
       })

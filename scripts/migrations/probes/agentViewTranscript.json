@@ -1,0 +1,31 @@
+{
+  "test": "src/agent/repl/REPL.agentView.cover.test.tsx",
+  "source": "src/agent/repl/REPL.tsx",
+  "probes": [
+    {
+      "name": "ctrl+o in an agent’s view shows the agent",
+      "find": "const conversationMessages = viewedAgentMessages ?? deferredMessages;",
+      "replace": "const conversationMessages = deferredMessages;"
+    },
+    {
+      "name": "its calls with no result run",
+      "find": "viewedAgentMessages ? unresolvedToolUseIDs(viewedAgentMessages) : inProgressToolUseIDs",
+      "replace": "inProgressToolUseIDs"
+    },
+    {
+      "name": "a frozen length is of one conversation",
+      "find": "frozenTranscriptState?.conversationKey === conversationKey ? frozenTranscriptState : null",
+      "replace": "frozenTranscriptState"
+    },
+    {
+      "name": "and of what was loaded of it",
+      "find": "`${viewingAgentTaskId} ${isLocalAgentTask(viewedAgentTask) && viewedAgentTask.diskLoaded}`",
+      "replace": "`${viewingAgentTaskId}`"
+    },
+    {
+      "name": "the transcript of an agent stands still",
+      "find": "const conversationLength = (viewedAgentMessages ?? messages).length;",
+      "replace": "const conversationLength = Infinity;"
+    }
+  ]
+}

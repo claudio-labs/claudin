@@ -324,6 +324,11 @@ export type Tool<
     toolUseID: string,
   ): ToolResultBlockParam
   /**
+   * Draws a result known only as the text the model read: a sub-agent's keeps no
+   * other. Optional. When omitted, that text is shown as it is.
+   */
+  renderToolResultText?(text: string): React.ReactNode
+  /**
    * Optional. When omitted, the tool result renders nothing (same as returning
    * null). Omit for tools whose results are surfaced elsewhere (e.g., TodoWrite
    * updates the todo panel, not the transcript).

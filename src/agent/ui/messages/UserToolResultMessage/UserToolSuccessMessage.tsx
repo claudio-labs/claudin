@@ -61,7 +61,7 @@ export function UserToolSuccessMessage({
   if (!message.toolUseResult || !tool || parsedOutput && !parsedOutput.success) {
     return fallbackContent ? <Box flexDirection="column">
           <Box flexDirection="column" width={width}>
-            <ToolResultBody>{fallbackContent}</ToolResultBody>
+            <ToolResultBody>{tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent}</ToolResultBody>
             {feature('BASH_CLASSIFIER') ? classifierRule && <MessageResponse height={1}>
                     <Text dimColor>
                       <Text color="success">{figures.tick}</Text>

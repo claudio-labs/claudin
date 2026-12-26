@@ -213,8 +213,8 @@
     {
       "name": "a call that has not begun to run has no clock",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "{call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}",
-      "replace": "<LiveClock key={call.id} reportedSeconds={call.elapsedSeconds ?? 0} />"
+      "find": "{isAllowed && call.elapsedSeconds !== undefined && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds} />}",
+      "replace": "{isAllowed && <LiveClock key={call.id} reportedSeconds={call.elapsedSeconds ?? 0} />}"
     }
   ]
 }

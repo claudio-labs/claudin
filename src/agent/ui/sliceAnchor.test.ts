@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   computeSliceStart,
+  computeSliceStartOf,
   MAX_MESSAGES_WITHOUT_VIRTUALIZATION,
   MESSAGE_CAP_STEP,
   type SliceAnchor,
@@ -93,5 +94,28 @@ describe('computeSliceStart', () => {
 
     expect(computeSliceStart([], ref, 200, 50)).toBe(0)
     expect(ref.current).toBeNull()
+  })
+})
+
+describe('computeSliceStartOf', () => {
+  const rows = msgs(1000)
+
+  test('with no group spelled out it is computeSliceStart', () => {
+    expect(computeSliceStartOf(rows, new Set(), anchorRef())).toBe(computeSliceStart(rows, anchorRef()))
+    expect(computeSliceStartOf([], new Set(), anchorRef())).toBe(0)
+  })
+
+  test('the rows of a group count as the one it folds to', () => {
+    // Ten rows, then a group of 600 and one of 390, spelled out.
+    const inGroup = new Set([...rows.slice(11, 610), ...rows.slice(611)])
+    expect(computeSliceStartOf(rows, inGroup, anchorRef())).toBe(0)
+  })
+
+  test('past the cap the window opens on a row of its own, never inside a group', () => {
+    // Every other row folds behind the one before it: 500 rows are counted.
+    const inGroup = new Set(rows.filter((_, i) => i % 2 === 1))
+    const start = computeSliceStartOf(rows, inGroup, anchorRef())
+    expect(start).toBe(1000 - 2 * MAX_MESSAGES_WITHOUT_VIRTUALIZATION)
+    expect(inGroup.has(rows[start]!)).toBe(false)
   })
 })

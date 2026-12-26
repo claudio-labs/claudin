@@ -75,3 +75,20 @@ export function computeSliceStart(
   }
   return start
 }
+
+/**
+ * The same for a list with its groups spelled out (`verbose`, ctrl+o), where
+ * `inGroup` holds the rows a group would have folded behind its first one.
+ * They are not counted: a group costs the one row it folds to, and a session of
+ * a hundred reads can be read whole. Call it for the folded list too, with an
+ * empty set.
+ */
+export function computeSliceStartOf<T extends { uuid: string }>(
+  rows: readonly T[],
+  inGroup: ReadonlySet<unknown>,
+  anchorRef: { current: SliceAnchor },
+): number {
+  const counted = inGroup.size > 0 ? rows.filter(row => !inGroup.has(row)) : rows
+  const first = counted[computeSliceStart(counted, anchorRef)]
+  return first === undefined ? 0 : rows.indexOf(first)
+}

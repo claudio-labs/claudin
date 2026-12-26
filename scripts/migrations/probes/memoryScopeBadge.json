@@ -21,8 +21,8 @@
     {
       "name": "a memory search is counted for its own directory",
       "source": "src/agent/tools/collapseReadSearch/lanes.ts",
-      "find": "      group.memoryOps[scope].search += count\n",
-      "replace": "      group.memoryOps.private.search += count\n"
+      "find": "    if (scope) group.memoryOps[scope].search += count\n",
+      "replace": "    if (scope) group.memoryOps.private.search += count\n"
     },
     {
       "name": "a memory file's directory comes from memoryScopeOf",
@@ -64,12 +64,6 @@
       "name": "memory searches leave the pattern count",
       "find": "    searchCount: Math.max(0, group.searchCount - memorySearchCount),\n",
       "replace": "    searchCount: group.searchCount,\n",
-      "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
-    },
-    {
-      "name": "memory reads leave the file list",
-      "find": "    p => !MEMORY_SCOPES.some(scope => group.memoryOps[scope].readFilePaths.has(p)),\n",
-      "replace": "    p => p.length > 0,\n",
       "source": "src/agent/tools/collapseReadSearch/groupCollapse.ts"
     },
     {

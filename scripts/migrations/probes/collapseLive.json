@@ -21,7 +21,13 @@
     "src/shared/text/displayTags.test.ts",
     "src/tools/WaitForTool/waitEnding.test.ts",
     "src/tools/ApplyPatchTool/ApplyPatchTool.test.ts",
-    "src/tools/RefactorTool/RefactorTool.test.ts"
+    "src/tools/RefactorTool/RefactorTool.test.ts",
+    "src/agent/messages/appendMessage.test.ts",
+    "src/agent/messages/unresolvedToolUses.test.ts",
+    "src/agent/ui/sliceAnchor.test.ts",
+    "src/tools/GitTool/gaveUp.test.ts",
+    "src/tools/shellToolResultMappers.test.ts",
+    "src/tools/AgentTool/agentLifecycle.ticks.test.ts"
   ],
   "source": "src/agent/tools/collapseReadSearch/lanes.ts",
   "probes": [
@@ -165,9 +171,9 @@
       "replace": "const MIN_SECONDS = 0;"
     },
     {
-      "name": "the phrase gives way to the clock",
+      "name": "the phrase gives way to what follows it",
       "source": "src/agent/ui/messages/LiveCallBlock.tsx",
-      "find": "truncate(call.activity, columns - RESERVED_COLUMNS, true)",
+      "find": "truncate(call.activity, columns - DOT_COLUMNS - (isAllowed ? CLOCK_COLUMNS : NOT_ALLOWED_YET.length), true)",
       "replace": "call.activity"
     },
     {
@@ -296,16 +302,17 @@
     },
     {
       "name": "a background command keeps its row",
-      "find": "?.backgroundTaskId !== undefined,",
-      "replace": "?.backgroundTaskId === null,"
+      "find": "keepsRow: ({ result, text }) => ranInBackground(result, text),",
+      "replace": "keepsRow: () => false,"
     },
     {
       "name": "a Git watch that gave up keeps its row",
-      "find": "outcomes.some(o => o.stall && o.stall.reason !== 'pending')",
-      "replace": "false"
+      "find": "keepsRow: ({ result, text }) => gitGaveUp(result, text),",
+      "replace": "keepsRow: () => false,"
     },
     {
       "name": "checks that answer pending fold",
+      "source": "src/tools/GitTool/gaveUp.ts",
       "find": "o.stall && o.stall.reason !== 'pending'",
       "replace": "o.stall !== undefined"
     },
@@ -380,8 +387,8 @@
     {
       "name": "verbose folds nothing",
       "source": "src/agent/ui/Messages.tsx",
-      "find": "foldTools && !verbose ?",
-      "replace": "foldTools ?"
+      "find": "collapseNestedMemory(verbose ? groupedMessages : foldedMessages)",
+      "replace": "collapseNestedMemory(foldedMessages)"
     },
     {
       "name": "an expanded group draws its messages",
@@ -439,13 +446,13 @@
     },
     {
       "name": "parallel calls keep a tick each",
-      "source": "src/agent/repl/queryMessages.ts",
+      "source": "src/agent/messages/appendMessage.ts",
       "find": "      if (previous.type !== 'progress' || !isEphemeralToolProgress(previous.data.type)) break\n",
-      "replace": "      if (i !== messages.length - 1) break\n      if (previous.type !== 'progress') break\n"
+      "replace": "      if (i !== messages.length - 1 || previous.type !== 'progress') break\n"
     },
     {
       "name": "a tick does not reach past a message",
-      "source": "src/agent/repl/queryMessages.ts",
+      "source": "src/agent/messages/appendMessage.ts",
       "find": "      if (previous.type !== 'progress' || !isEphemeralToolProgress(previous.data.type)) break\n",
       "replace": "      if (previous.type !== 'progress') continue\n"
     },
@@ -466,6 +473,78 @@
       "source": "src/agent/tools/collapseReadSearch/toolInfo.ts",
       "find": "import { isWriteLane, laneFor } from 'src/agent/tools/collapseReadSearch/lanes.js'\n",
       "replace": "import { getGlobalConfig } from 'src/platform/config/config.js'\nimport { isWriteLane, laneFor as lane } from 'src/agent/tools/collapseReadSearch/lanes.js'\nconst laneFor: typeof lane = (...args) => (getGlobalConfig().uncollapsedTools ? null : lane(...args))\n"
+    },
+    {
+      "name": "a sub-agent’s background command is read from its text",
+      "source": "src/tools/shellToolResultMappers.ts",
+      "find": "result === undefined ? BACKGROUND_INFO_RE.test(text) : Boolean(backgroundTaskId)",
+      "replace": "Boolean(backgroundTaskId)"
+    },
+    {
+      "name": "and so is its watch that gave up",
+      "source": "src/tools/GitTool/gaveUp.ts",
+      "find": "  return GAVE_UP_RE.test(text)\n",
+      "replace": "  return false\n"
+    },
+    {
+      "name": "a group counts as one row for the cap",
+      "source": "src/agent/ui/Messages.tsx",
+      "find": "computeSliceStartOf(collapsed_0, spelledOut_0, sliceAnchorRef)",
+      "replace": "computeSliceStartOf(collapsed_0, new Set(), sliceAnchorRef)"
+    },
+    {
+      "name": "the capped window opens on the row it counted",
+      "source": "src/agent/ui/sliceAnchor.ts",
+      "find": "first === undefined ? 0 : rows.indexOf(first)",
+      "replace": "first === undefined ? 0 : counted.indexOf(first)"
+    },
+    {
+      "name": "a call the leader has yet to allow says so",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "          {!isAllowed && <Text dimColor>{NOT_ALLOWED_YET}</Text>}\n",
+      "replace": ""
+    },
+    {
+      "name": "only for its own request",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "useAppStateMaybeOutsideOfProvider(pendingWorkerToolUseId) !== call.id",
+      "replace": "useAppStateMaybeOutsideOfProvider(pendingWorkerToolUseId) === undefined"
+    },
+    {
+      "name": "and is not timed",
+      "source": "src/agent/ui/messages/LiveCallBlock.tsx",
+      "find": "{isAllowed && call.elapsedSeconds !== undefined && ",
+      "replace": "{call.elapsedSeconds !== undefined && "
+    },
+    {
+      "name": "a wait on a row of its own shows its ticks",
+      "source": "src/tools/WaitForTool/WaitForTool.ts",
+      "find": "  renderToolUseProgressMessage,\n",
+      "replace": ""
+    },
+    {
+      "name": "a Read known by its text says how much",
+      "source": "src/agent/ui/messages/UserToolResultMessage/UserToolSuccessMessage.tsx",
+      "find": "tool?.renderToolResultText?.(fallbackContent) ?? fallbackContent",
+      "replace": "fallbackContent"
+    },
+    {
+      "name": "a background agent keeps one tick of a call",
+      "source": "src/tools/AgentTool/agentToolUtils.ts",
+      "find": "appendMessage(base, message)",
+      "replace": "[...base, message]"
+    },
+    {
+      "name": "and so does a teammate",
+      "source": "src/agent/tasks/InProcessTeammateTask/types.ts",
+      "find": "appendMessage(prev ?? [], item)",
+      "replace": "[...(prev ?? []), item]"
+    },
+    {
+      "name": "a call that is answered runs no more",
+      "source": "src/agent/messages/unresolvedToolUses.ts",
+      "find": "      else if (block.type === 'tool_result') ids.delete(block.tool_use_id)\n",
+      "replace": ""
     }
   ]
 }

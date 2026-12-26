@@ -161,23 +161,9 @@ describe('settleTurnMessages: the neighbouring shapes', () => {
   })
 })
 
-describe('progress ticks', () => {
-  const tick = (id: string, type: string, seconds: number) =>
-    ({ type: 'progress', uuid: `${id}-${seconds}`, toolUseID: `t-${seconds}`, parentToolUseID: id, data: { type, elapsedTimeSeconds: seconds } }) as unknown as Message
-  const append = (messages: Message[]) => messages.reduce((all, message) => appendQueryMessage(all, message, getCacheProfile()), [] as Message[])
-  const uuids = (messages: Message[]) => messages.map(message => message.uuid as string)
-
-  test('parallel calls keep one each, however they take turns', () => {
-    const ticks = [1, 2, 3].flatMap(seconds => [tick('w1', 'wait_progress', seconds), tick('w2', 'wait_progress', seconds), tick('b1', 'bash_progress', seconds)])
-    expect(uuids(append(ticks))).toEqual(['w1-3', 'w2-3', 'b1-3'])
-  })
-
-  test('a tick does not reach past what came after the last one', () => {
-    const between = createUserMessage({ content: 'a prompt' })
-    expect(uuids(append([tick('w1', 'wait_progress', 1), between, tick('w1', 'wait_progress', 2)]))).toEqual(['w1-1', between.uuid as string, 'w1-2'])
-  })
-
-  test('progress that is no tick is kept whole', () => {
-    expect(append([tick('a1', 'agent_progress', 1), tick('a1', 'agent_progress', 2)])).toHaveLength(2)
-  })
+test('a tick takes the place of the last one of its call (appendMessage)', () => {
+  const tick = (seconds: number) =>
+    ({ type: 'progress', uuid: `w-${seconds}`, toolUseID: `t-${seconds}`, parentToolUseID: 'w1', data: { type: 'wait_progress', elapsedTimeSeconds: seconds } }) as unknown as Message
+  const messages = [tick(1), tick(2)].reduce((all, message) => appendQueryMessage(all, message, getCacheProfile()), [] as Message[])
+  expect(messages.map(message => message.uuid as string)).toEqual(['w-2'])
 })

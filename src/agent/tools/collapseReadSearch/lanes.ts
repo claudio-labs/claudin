@@ -13,11 +13,12 @@ import {
 } from 'src/tools/FileReadTool/readMulti.js'
 import { FILE_WRITE_TOOL_NAME } from 'src/tools/FileWriteTool/prompt.js'
 import { oneLineCommand } from 'src/tools/GitTool/display.js'
+import { gitGaveUp } from 'src/tools/GitTool/gaveUp.js'
 import { GIT_TOOL_NAME } from 'src/tools/GitTool/prompt.js'
-import type { GitCommandOutcome } from 'src/tools/GitTool/types.js'
 import { patternsOf } from 'src/tools/GrepTool/grepQueries.js'
 import { mcpCallText } from 'src/tools/MCPTool/callLabel.js'
 import { REFACTOR_TOOL_NAME } from 'src/tools/RefactorTool/prompt.js'
+import { ranInBackground } from 'src/tools/shellToolResultMappers.js'
 import { TASK_CREATE_TOOL_NAME } from 'src/tools/TaskCreateTool/constants.js'
 import { TASK_GET_TOOL_NAME } from 'src/tools/TaskGetTool/constants.js'
 import { TASK_LIST_TOOL_NAME } from 'src/tools/TaskListTool/constants.js'
@@ -177,7 +178,7 @@ function shellLane(id: CollapseToolId, shell: {
   /** Only called with at least one command, like `outputs`. */
   hint(commands: string[]): string
   outputs(commands: string[], result: unknown): { command: string; output: string }[]
-  keepsRow(result: unknown): boolean
+  keepsRow(outcome: ToolOutcome): boolean
 }): CollapseLane {
   return {
     id,
@@ -196,7 +197,7 @@ function shellLane(id: CollapseToolId, shell: {
         recordGitOps(group, commands.length, shell.outputs(commands, result))
       }
     },
-    keepsRow: ({ result }) => shell.keepsRow(result),
+    keepsRow: shell.keepsRow,
   }
 }
 
@@ -216,7 +217,7 @@ const BASH_LANE = shellLane('Bash', {
     return [{ command: command!, output: combined }]
   },
   // Its row says it runs in the background, and how to get to it.
-  keepsRow: result => (result as { backgroundTaskId?: string } | undefined)?.backgroundTaskId !== undefined,
+  keepsRow: ({ result, text }) => ranInBackground(result, text),
 })
 
 /**
@@ -240,12 +241,7 @@ const GIT_LANE = shellLane('Git', {
       ? outcomes.map(o => ({ command: o.command, output: o.output }))
       : []
   },
-  // A watch that stopped before what it watched did. `pending` is no such stop:
-  // it is `gh pr checks` answering that the checks still run.
-  keepsRow(result) {
-    const outcomes = (result as { outcomes?: Pick<GitCommandOutcome, 'stall'>[] } | undefined)?.outcomes
-    return Array.isArray(outcomes) && outcomes.some(o => o.stall && o.stall.reason !== 'pending')
-  },
+  keepsRow: ({ result, text }) => gitGaveUp(result, text),
 })
 
 /** Waits, each named by what it waits for. The row of one that gave up says why, and after how long. */

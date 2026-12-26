@@ -77,10 +77,10 @@
       "replace": ""
     },
     {
-      "source": "src/tools/RefactorTool/RefactorTool.ts",
       "name": "legacy: the old input renders without its replacement",
-      "find": "    return `${input.symbol ?? '?'} → ${input.to ?? legacyTo(input) ?? '?'}${scope}${mode}${then}`",
-      "replace": "    return `${input.symbol ?? '?'} → ${input.to ?? '?'}${scope}${mode}${then}`"
+      "source": "src/tools/RefactorTool/RefactorTool.ts",
+      "find": "  return `${input.symbol ?? '?'} → ${input.to ?? legacyTo(input) ?? '?'}${scope}${mode}${then}`",
+      "replace": "  return `${input.symbol ?? '?'} → ${input.to ?? '?'}${scope}${mode}${then}`"
     },
     {
       "source": "src/tools/RefactorTool/move/shims/go.ts",
