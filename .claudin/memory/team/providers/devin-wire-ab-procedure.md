@@ -2,6 +2,7 @@
 name: devin-wire-ab-procedure
 description: How to MITM-capture official devin and Claudin's GetChatMessage side by side; the scripts are gone
 type: reference
+verified: 2026-12-25
 ---
 
 End-to-end procedure used 2026-06-12 to diff the two clients and to show that

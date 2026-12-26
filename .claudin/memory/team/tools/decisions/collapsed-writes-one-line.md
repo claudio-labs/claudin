@@ -43,6 +43,6 @@ on the last read, because writes never set it.
 Both were the user's picks between offered options.
 
 **Evidence:**
-- Plan `.claudin/plans/lively-skipping-puppy.md`, branch
+- Plan `lively-skipping-puppy`, branch
   `feat/collapsed-writes-one-line`.
 - Break-probe `scripts/migrations/probes/writeHint.json`: 8 probes, all red.

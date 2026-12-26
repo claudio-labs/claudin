@@ -45,7 +45,7 @@ capping on most calls, which is the tell for missing coverage.
 `files_with_matches` (mean 355); the largest calls pass no `path`/`glob`.
 
 Landed on `feat/grep-context-summarizer` — but summarizer-side, not as the
-`src/tools/GrepTool/budget.ts` this item proposed. The existing `grep-grouped`
+`budget.ts` in GrepTool this item proposed. The existing `grep-grouped`
 strategy already had the per-file cap and dedupe; what it lacked was parsing rg's
 `path-NN-text` context lines at all, so a context-heavy result fell into the
 literal bucket and the no-win guard shipped it whole. Fixing that plus the header
@@ -57,8 +57,8 @@ The second half — the auto-pivot to the symbol map — landed the same day as
 `GREP_AUTO_PIVOT` (`src/tools/GrepTool/autoPivot.ts`, flag ON): a content search
 over ≥5 files with ≥6k chars or ≥60 match lines, and no explicit
 `head_limit`/`offset`, returns `buildSymbolsOutput` instead of the lines, but
-only when the map is ≤70% of what it replaces. Measured by the new `--pivot`
-mode of `scripts/bench/tokens/grep-summarizer-replay.ts` over the whole recorded
+only when the map is ≤70% of what it replaces. Measured by the `--pivot` mode of the
+grep replay bench (deleted on 2026-10-10, [[summarizer-lossless]]) over the whole recorded
 corpus: 64 pivots, **6.6% of all content-mode Grep chars saved outright and 3.7%
 on top of what the summarizer already saves losslessly** — that second number is
 the one that justifies a lossy mode change, and the one to re-derive before
@@ -68,12 +68,9 @@ deliberate safety margin. The `head_limit` suppression is expensive (it holds
 10-60, i.e. real sizing.
 
 Two traps this work exposed, both live outside the Grep code:
-- **`buildTool` wraps Grep in the 30s tool-result cache keyed on input alone**
-  (`isCacheableTool`/`wrapCallWithCache`), so repeating an identical search
-  replays the earlier decision — three tests silently asserted against a cached
-  result until the suite set `CLAUDIN_DISABLE_TOOL_RESULT_CACHE=1`. The same
-  applies to the killswitch at runtime: flipping it does not re-answer a search
-  the cache already served.
+- **`buildTool` wrapped Grep in a 30s result cache keyed on input alone**, so
+  three tests silently asserted against a cached result. #437 removes that cache
+  ([[stale-grep-glob-from-result-cache]]).
 - **Importing anything from `GrepTool.ts` in a script hits the GrepTool ↔
   GlobTool/UI cycle** ("Cannot access 'GrepTool' before initialization"). That
   is why `buildSymbolsOutput` now lives in its own `symbolsOutput.ts`.
@@ -179,11 +176,9 @@ with the rest silently dropped. Fixed once, for all three consumers.
 Still open: `RunTestsTool` lacks a `budget.test.ts`, and the `budget.ts` caps
 themselves were NOT unified — each tool's budget is genuinely different.
 
-Also unblocked along the way: profile scripts that import `src/` died on the
-missing `@growthbook/growthbook` (the build stubs analytics, so it is not a
-dependency). `scripts/bench/perf/preload-stubs.ts` is the preload —
-`bun --preload ./scripts/bench/perf/preload-stubs.ts scripts/bench/<dir>/<name>.ts`.
-The grep replay harness had been silently unrunnable for the same reason.
+A bench that imports `src/` needs the test preload, which stubs what the build swaps out:
+`NODE_ENV=test bun --preload ./src/stubs/test-preload.ts scripts/bench/<dir>/<name>.ts`,
+with `CLAUDIN_CONFIG_DIR=~/.claudin` in front when it reads your transcripts.
 
 ## Out of scope for now
 `PowerShellTool` has no output filter (the `src/tools/shared/outputFilter/Bash/` pipeline is

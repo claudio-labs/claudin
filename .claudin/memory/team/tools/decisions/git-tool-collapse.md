@@ -51,7 +51,7 @@ recommended option on all six.
   change.
 
 **Evidence:**
-- Plan `.claudin/plans/enumerated-napping-mountain.md`, branch
+- Plan `enumerated-napping-mountain`, branch
   `feat/git-tool-collapse`.
 - Break-probe `scripts/migrations/probes/gitToolCollapse.json`, all probes
   red. The real-repo pin in `GitTool/families.test.ts` goes red without the

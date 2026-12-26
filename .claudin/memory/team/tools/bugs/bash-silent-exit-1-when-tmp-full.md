@@ -21,7 +21,7 @@ cwd read with a `logError`. Nothing in `src/` maps `ENOSPC` on this path.
 else, which is the wrapper's shape with both writes failing. An in-process repro needs a full tmpfs,
 which needs root, or a seam for the free-space check.
 
-**Status:** half fixed on `fix/shell-compat`, 2026-12-24. The wrapper keeps the command's own status
+**Status:** half fixed in #434 (v1.2.10, 2026-12-24). The wrapper keeps the command's own status
 whatever the cwd write does (`runAndRecordCwd`, bashProvider.ts), so `true` exits 0 on a full tmpfs
 (checked in a container with a 4k one). Only a `CLAUDIN_SHELL_PREFIX` command still gets the old 1. The
 output is still lost, since it goes to a file on the same tmpfs, and nothing says the disk is full.

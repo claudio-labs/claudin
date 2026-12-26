@@ -90,7 +90,7 @@ waiting on background agents that had already ended.** Three calls polled an age
 `"stop_reason":"end_turn"`, which never falls in the last 300 bytes of the line, then twice
 `until: NEVER_MATCHES_PLACEHOLDER` used as a sleep. They kept waiting 11.8, 8.9 and 15.4 min after
 the agents ended, and the user interrupted the last one at 22:01; the plan it was writing
-(`.claudin/plans/effervescent-swimming-origami.md`) stopped there, and its red repro suite was in
+(`effervescent-swimming-origami`) stopped there, and its red repro suite was in
 the scratchpad, now gone. Since 10-01: 6 such calls in 4 sessions, all ended without a match, and
 ~60 min of waiting came after the agent had ended. An agent's completion is a `next`
 task-notification that `query.ts:1139-1150` drains only between tool calls, and

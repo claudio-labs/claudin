@@ -2,6 +2,7 @@
 name: typecheck-ab-bench-fixture-flaw
 description: "TypecheckTool A/B, five runs: cite cost and payload, never context; the fixture cannot test baseline"
 type: project
+verified: 2026-12-24
 ---
 
 **Owns:** every measured number for TypecheckTool and the bench-design flaws

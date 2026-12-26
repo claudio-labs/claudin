@@ -9,7 +9,7 @@ expires: 2027-02-24
 sessions, 9,122 paired tool uses, ≈$833 at list prices, two codebases. Baseline: the Mac half of
 [[census-2026-12-18-linux-mac-cache-rewrites]].
 
-**How to apply:** the next census checks what the branch `fix/census-2026-12-24` changed:
+**How to apply:** the next census checks what #435 changed (merged 2026-12-25, in v1.2.10):
 - idle sleeps while a turn runs (`pmset -g log`, "Idle Sleep" against the turns): should be 0;
 - the classifier's share of Git reads that name a worktree, of `gh api graphql` queries and of
   `grep --include=*.x`: should be near 0 (234 of these 3,435 verdicts, by replay);

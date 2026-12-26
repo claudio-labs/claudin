@@ -34,4 +34,4 @@ options and a `_session/steering` extension (`packages/cli/src/acp/service.ts:14
 costs more than it did.
 
 **Evidence:** the 2026-11-28 scout (four Explore agents over `../opencode` and `src/`), the plan
-`.claudin/plans/adaptive-snuggling-castle.md` § F.
+`adaptive-snuggling-castle` § F.

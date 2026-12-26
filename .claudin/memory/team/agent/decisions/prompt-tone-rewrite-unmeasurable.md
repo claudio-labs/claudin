@@ -4,6 +4,7 @@ description: "Rewriting the shouted IMPORTANT/NEVER emphasis out of tool prompts
 type: project
 scope: agent/prompts
 impact: rejected
+verified: 2026-12-24
 ---
 
 **Decision:** the tone phase is dropped, not deferred. Re-open it only with a

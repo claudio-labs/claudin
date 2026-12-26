@@ -62,7 +62,7 @@ projects/>`: all five census scripts follow it.
 4. **An aborted request moves the break detector's baseline.** `recordRenderedMessages` overwrites
    `pendingMessageMutation` on every render (`promptCacheBreakDetection.ts:655`), so in case 3 the
    line named the edited prompt (`mutated at 655/656`) while the server dropped thinking from 564.
-5. The open `messages mutated` break of [[clip-frontier-stalls-on-image-blocks]] is live in v1.2.6:
+5. The `messages mutated` break first seen on 81744358 (10-15) is live in v1.2.6:
    first request of the second turn after an idle-gap clip, a tool_result message 55 back that had
    two `task_status` attachments folded in, no kind named, 437k re-written.
 
@@ -76,7 +76,7 @@ LINUX figure, 118 → 247 (Mac 191 → 193). The 15% / 179 / 119 above were coun
 **Acted on (2026-12-19, branch `perf/census-12-18-cache-context-tools`, PR #416):** causes 1-5 fixed with a
 red test each (A1 lines held to turn end; A2 prompt re-rendered after a mid-turn compaction; A3 a
 rewind prunes only the cut ids; A4 the detector compares with the last answered request; 5 a clipped
-array result settles as an array — mechanism in [[clip-frontier-stalls-on-image-blocks]]). That
+array result settles as an array — mechanism in `.claudin/rules/cache-loop.md` §1). That
 removes 999,115 (Linux) and 1,004,463 (Mac) of the re-written tokens; the sixth event, a resume with
 no changed message, is open as [[resume-unavailable-miss-2026-12-08]]. Measured over the same
 recorded sessions: `claude_md_delta` 225,892 → 168,546 | 795,514 → 196,213 chars; MCP instructions

@@ -4,7 +4,6 @@ description: "Fewer-requests A/B, four rounds: read-only globs, Patch/Edit `then
 type: project
 verified: 2026-12-14
 paths:
-  - "src/agent/tools/StreamingToolExecutor.ts"
   - "src/agent/tools/toolOrchestration.ts"
   - "src/agent/tools/responseChain.ts"
   - "src/agent/prompts/steeringToggles.ts"
@@ -259,10 +258,9 @@ Run `/tmp/subagent-audit-ab/20260925-153340`, N=5, $7.45:
   replayed with `--replay`, which costs nothing.
 
 **Harness facts the trace found** (file names stable, line numbers not):
-- **Executor.** The live one is `runTools`. Unsafe calls run alone and in
+- **Executor.** The only one is `runTools`. Unsafe calls run alone and in
   order, and before the guard nothing stopped later calls after a failure.
-  `StreamingToolExecutor` runs only under the `streaming_tool_execution2`
-  gate, which is false.
+  The streaming executor never ran, and was deleted on 2026-09-25 (#251).
 - **`is_error`.** RunTests, Typecheck and Build do not set it on a red run;
   they report `exitCode`. `bun test | tail` reports 0.
 - **Deferred tools.** One runs unloaded if its input validates, and there is

@@ -45,7 +45,7 @@ failures that used to show on their own rows.
 - **The shell's "slowest running call" rule.** It drops to 0 between serial calls.
 
 **Evidence:**
-- Plan `.claudin/plans/snoopy-gathering-dongarra.md`.
+- Plan `snoopy-gathering-dongarra`.
 - PR 284.
 - Break-probe `scripts/migrations/probes/mcpElapsed.json`.
 

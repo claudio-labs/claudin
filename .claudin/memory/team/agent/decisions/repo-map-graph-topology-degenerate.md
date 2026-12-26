@@ -4,6 +4,7 @@ description: "No repo index works here: Gate 1 over 96 sessions, forward depth 2
 type: project
 scope: repo-map
 impact: rejected
+verified: 2026-12-24
 ---
 
 **Decision:** The 2026-08-07 rejection ([[repo-map-rejected-orientation-measured]]) ended with

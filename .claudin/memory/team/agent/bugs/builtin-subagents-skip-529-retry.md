@@ -2,6 +2,7 @@
 name: builtin-subagents-skip-529-retry
 description: Built-in sub-agents never retry a 529 (exact-match retry set); found 2026-09-25, still not fixed
 type: project
+verified: 2026-12-24
 paths:
   - "src/providers/transport/withRetry.ts"
   - "src/agent/promptCategory.ts"
@@ -23,8 +24,8 @@ built-in runs as `agent:builtin:${agentType}` (`getQuerySourceForAgent`,
 string). The fix is a prefix match; mind the set's warning that every retry
 during a capacity cascade is 3-10× gateway amplification.
 
-**Re-checked 2026-10-27:** still the exact string (`withRetry.ts:101`, tested
-with `.has()` in `shouldRetry529` at `:117`).
+**Re-checked 2026-12-24:** still the exact string in the set, tested with `.has()`
+in `shouldRetry529`.
 
 **Why not fixed:** none recorded.
 

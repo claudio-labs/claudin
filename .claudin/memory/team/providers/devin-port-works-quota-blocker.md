@@ -134,12 +134,7 @@ where the account hit its cap. Any request-by-request content bisection
 will manufacture a phantom "trigger phrase" because each request spends
 quota.
 
-## Repro harness (untracked, on the branch checkout)
-- `scripts/profile/devin-repro.ts` — loads the Devin profile, calls
-  streamChatEvents; flags: `+sys +tools +heavy +huge +real file= names= slice=`.
-- `scripts/profile/devin-extract-tools.ts` — pulls tools[] from a captured
-  proto (DEVIN_DEBUG_DUMP_REQ=1 → /tmp/claudin_last_req_*.proto.bin, gunzip).
-- `scripts/profile/devin-tool-scan.sh` — per-tool pass/fail (BURNS quota fast).
-Run with `bun --preload ./src/stubs/test-preload.ts`. Reads the active
-provider profile, so global activeProviderProfileId must be the Devin one
-(or run from a non-git cwd so no project override applies).
+## Repro harness — gone
+The scripts (`devin-repro.ts`, `devin-extract-tools.ts`, `devin-tool-scan.sh`)
+went with the port and are nowhere in the tree (checked 2026-12-25). What they
+did, and how to redo the capture, is in [[devin-wire-ab-procedure]].

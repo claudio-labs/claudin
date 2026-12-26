@@ -2,6 +2,7 @@
 name: typecheck-tool-baseline-design
 description: TypecheckTool keys its error baseline on a clean git tree; exec() output truncation trap
 type: project
+verified: 2026-12-25
 ---
 
 **Owns:** how TypecheckTool's baseline MECHANISM works — what is recorded, when,
@@ -44,9 +45,9 @@ mutation. Consequences that are easy to get wrong:
   read back by Bun tests.
 
 **The trap worth remembering beyond this tool:** `exec()`
-(`src/shared/proc/Shell.ts`) caps `result.stdout` at `BASH_MAX_OUTPUT_LENGTH`
+(`src/platform/shell/Shell.ts`) caps `result.stdout` at `BASH_MAX_OUTPUT_LENGTH`
 (default **30 000 chars**) — the full text stays on disk at
-`result.outputFilePath` (`src/shared/proc/ShellCommand.ts:306-315`). Anything
+`result.outputFilePath` (`src/shared/proc/ShellCommand.ts`). Anything
 that PARSES shell output must read that file or it silently summarises a large
 run from its first few hundred lines. RunTests had the same latent bug on its
 text-scrape path; both now use `readFullShellOutput()` in

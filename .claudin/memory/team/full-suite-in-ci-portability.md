@@ -85,6 +85,14 @@ reproduce an ordering leak. This memory keeps what that section does not.
   real module. Repro: copies of the victim in a `zzprobe/` dir beside each suspect, run as a pair, so
   the suspect runs first. A victim asserting `String(debug.logForDebugging)` contains
   `getDebugWriter` also catches a stand-in that is not a `mock()`.
+- **`getIsGit` is memoized for the process (12-24, #431).** A test that points the STATE cwd at a
+  temp repo and calls code gated on it (`fetchDiffStatSummary`) got empty results in CI only,
+  because an earlier file in the worker had asked outside a repo. Clear `getIsGit.cache` after
+  moving the cwd and again on restore. Repro: a probe file run first that clears the cache and asks
+  from `/`.
+- **`runAgent` writes the agent metadata without awaiting it (12-24, #431).** A test that reads it
+  right after the run sees the old file: `resumeAgent.cover.test.ts` failed 8 of 40 local runs on
+  `main` while CI was mostly green. Poll for the field (`metadataOnce` there), never read once.
 - **The shared persistent shell is process-wide.** An earlier test left its cwd outside the
   repo and `git log` exited 128; `runShellCommand.test.ts` now `cd`s first.
 - **TTY and snapshots:** `process.stdout.isTTY = true` throws on a pipe, so use
@@ -120,6 +128,13 @@ reproduce an ordering leak. This memory keeps what that section does not.
   tests now takes 30 s. A new `runSession` suite (`src/agent/cache/__testutils__/loopHarness.ts`)
   gives its tests a long timeout from the start; read a "did not run as scripted" that follows a
   timeout as the timeout's.
+- **Adding or removing a test file moves the others between workers (12-25, #437).** `test:parallel`
+  deals the files round by name, so a PR can land a tight test beside a heavy one and stay red on
+  every re-run, with nothing slower in the code. `lazyToolModuleLoad.test.ts` took 1.0-2.3 s in 13
+  runs, then 7.4 and 5.5 s once it ran beside `midTurnPrefix.invariant` and `wirePrefix.e2e`. To tell
+  that from a slower branch, run the test on both trees in `oven/bun` with `--cpus 4`, idle and beside
+  six busy loops: `main` and the branch both took 1.9 and 5.5 s. A test that spawns a process names
+  its own limit.
 - **A fixed delay racing a threshold (12-12, #402).**
   - `PowerShellTool.cover.test.ts`'s Ctrl+B case fired `backgroundAll` at a fixed 2.6 s. It counted on
     the foreground task registering at the 2 s progress threshold.
@@ -152,6 +167,13 @@ reproduce an ordering leak. This memory keeps what that section does not.
   `WaitForTool.test.ts`); a passing one ends at its count and pays nothing for it, while a test
   that expects `timeout` keeps 2 s because it pays the whole budget. A new count-bound test
   takes the roomy budget too, never the 2 s helper default.
+  On 12-23 a poll took ~1.3 s (3 in 3.8 s) and "a connection refused keeps polling", which wanted
+  more than 3 polls in 4 s, turned #428 red with no related change. Never assert how many polls fit
+  in a budget: let the command count its own runs in a temp file and answer on the Nth (#430).
+  On 12-24 two tests with a 1 s budget failed on a docs-only PR (#432) and passed on a re-run:
+  `WaitForTool` "the not-busy lookahead still reads the whole output" (1019 ms, `timeout_s: 1` on a case
+  that must not match) and `BuildTool` "a build that goes silent is stopped…" (`idleTimeout: 1_000`, no
+  last line seen). Likely the first spawn took longer than the budget; not reproduced, not fixed.
 
 **Latent (green now, may resurface when the order shifts):** getProjectTotals "folds last* from
 a different session" (`user.test.ts` partial-stubs getSessionId), and ProviderManager

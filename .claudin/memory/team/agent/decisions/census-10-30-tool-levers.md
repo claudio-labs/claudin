@@ -4,6 +4,7 @@ description: Plan approval names seeded task ids and Bash's file-reads note is o
 type: project
 scope: src/tools/ExitPlanModeTool/ExitPlanModeV2Tool.ts, src/tools/BashTool/redirectLanes.ts
 impact: functional
+verified: 2026-12-25
 ---
 
 **Decision:** (user, 2026-10-30, after both A/Bs, for every model):

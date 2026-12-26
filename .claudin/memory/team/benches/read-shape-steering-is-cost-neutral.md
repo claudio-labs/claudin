@@ -2,6 +2,7 @@
 name: read-shape-steering-is-cost-neutral
 description: Steering Read shape from the prompt moves the shape, not the bill; the Grep symbols nudge is inert
 type: project
+verified: 2026-12-25
 ---
 
 Measured 2026-09-14 with `scripts/bench/ab/read-strategy-ab.ts`, Sonnet 5, 13

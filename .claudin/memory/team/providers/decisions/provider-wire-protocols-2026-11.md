@@ -14,7 +14,7 @@ paths:
 ---
 
 **Decision:** port all four LLM wires found missing against `../opencode` @ `449c128a5b`, automatic
-only where a recording proves the wire (user, 2026-11-28). Plan: `.claudin/plans/adaptive-snuggling-castle.md`.
+only where a recording proves the wire (user, 2026-11-28). Plan: `adaptive-snuggling-castle`.
 
 - **One table picks the wire of an `openai_compat` request** (`compatWires.ts`): chat unless a row names
   the host and model. `verified: false` rows run only with `CLAUDIN_OPENAI_RESPONSES=all` /

@@ -2,6 +2,7 @@
 name: model-flags-hidden-reminders-as-injection
 description: A reminder with a gag order, or stapled onto a tool result, is flagged as injection
 type: feedback
+verified: 2026-12-24
 ---
 
 Two independent ways an injected `<system-reminder>` gets treated as an attack

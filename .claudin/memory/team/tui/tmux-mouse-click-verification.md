@@ -2,6 +2,7 @@
 name: tmux-mouse-click-verification
 description: "Drive a TUI check under tmux: mouse clicks, seeded config dir, crafted tool-call resume, mock API, stub model"
 type: reference
+verified: 2026-12-24
 ---
 
 For starting, typing into and waiting on the TUI, use `scripts/dev/tui-probe.ts` (2026-11-26,
@@ -104,14 +105,20 @@ seeding `~/.claudin/tasks/` because it is outside the tree and the user never
 named that path. Point the whole config at the scratchpad instead:
 
 1. `<scratch>/cfg/config.json` =
-   `{"hasCompletedOnboarding": true, "projects": {"<repo>": {"hasTrustDialogAccepted": true}}}`;
+   `{"hasCompletedOnboarding": true, "legacyMigrationSkipped": true, "projects": {"<repo>":
+   {"hasTrustDialogAccepted": true}}}`;
    tasks go in `<scratch>/cfg/tasks/<listId>/<n>.json` (TaskSchema: id, subject,
    description, status, blocks, blockedBy, optional activeForm).
 2. `tmux new-session -d -s x -x 184 -y 46 -c <repo> "env CLAUDIN_CONFIG_DIR=<scratch>/cfg
    CLAUDIN_TASK_LIST_ID=<listId> CLAUDIN_NO_FLICKER=1 CLAUDIN_DISABLE_RULE_MAP_SYNC=1
    <repo>/bin/claudin"`. 184x46 is the user's terminal; the `/diff` split needs ≥120 cols.
-3. Two prompts still appear on a fresh config dir: "Copy the Claude Code sign-in"
-   → `Down Enter` (skip), then "Set up provider" → `Escape`. The REPL then runs
+3. **Without `legacyMigrationSkipped`, a machine with `~/.claude` opens on "Copy the
+   Claude Code sign-in" with "Copy" preselected, and any scripted Enter takes it.** It
+   copied real config into a scratch dir twice on 2026-12-23 and once on 12-24.
+   `tui-probe start --config-dir` does not seed the key (12-24), so write `config.json`
+   yourself first: it keeps a file that is there. Stop at the first screen you did not
+   expect instead of sending the next key.
+   "Set up provider" still appears → `Escape`. The REPL then runs
    "Not logged in", which is enough for any UI that needs no model turn.
    `ctrl+t` shows the checklist; `/diff` opens the panel. Zero tokens spent.
 
@@ -122,6 +129,19 @@ the end of the first turn once [[rule-map-end-of-turn]] lands, so a zero-turn
 UI check is then safe without it. That
 leaves a tracked-file change in the branch diff, and it shows up in `/diff`'s own
 file list during the check.
+
+## Without tmux: `screen` and Bun's PTY (2026-12-24, macOS)
+
+`tui-probe` needs tmux. Where it is missing, macOS ships `/usr/bin/screen` 4.00.03, and Bun 1.3.11 has a
+PTY. This drove `/resume` and `claudin -r` end to end:
+- **Start:** `Bun.spawn(['/usr/bin/screen', '-U', '-S', name, '<repo>/bin/claudin'], { cwd, env,
+  terminal: { cols, rows, data() {} } })`. The PTY gives the size; a detached `screen` stays at 80x24.
+- **Keys:** `child.terminal.write('\t')`. Ctrl+A is screen's own prefix, so send `\x01a`.
+- **Screen:** `screen -S name -X hardcopy <file>`, then read the file. Non-ASCII comes out as `?`, so
+  wait on ASCII text only.
+- **Isolation:** a scratch `HOME` hides `~/.claude` and gh's login. `PATH` then needs the real node
+  directory, since mise shims resolve through `HOME`. A mock provider needs a profile, its key's last 20
+  characters in `customApiKeyResponses.approved`, and `CLAUDIN_ASSUME_FIRST_PARTY_BASE_URL=1`.
 
 ## Double presses and seeded sessions through tui-probe (2026-12-08)
 

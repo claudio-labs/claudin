@@ -113,7 +113,7 @@ What landed, sized by the collector's own breakdown of the 1,006:
   expected value instead would let a wrong translation pass, verified by
   mutation.
 - **`find -iname` → `Glob(-i: true)` is 35.** Glob gained `-i` (rg `--iglob`,
-  `src/shared/fs/glob.ts`), case-SENSITIVE by default — unlike Grep, whose
+  `src/tools/shared/glob.ts`), case-SENSITIVE by default — unlike Grep, whose
   default is smart-case.
 - **`cat F | grep PAT` folding is 6.** A stdin grep is a `filter` role now, but
   only over an identity window: `sed -n '1,400p' F | grep` still stands down.
@@ -224,7 +224,7 @@ the buildable set** — and the ship decision is made on the second.
 - **Four of the five arms are one ripgrep flag** — `--max-depth`, `--sort=path`,
   a negative `--glob`, and the existing cap. Only `-type d` needed code:
   `rg --files` cannot list a directory, so `deriveDirectories`
-  (`src/shared/fs/glob.ts`) takes the ancestors of the files it DID find and
+  (`src/tools/shared/glob.ts`) takes the ancestors of the files it DID find and
   re-matches them with picomatch, because globset cannot say which segment
   matched. Two things are consequently absent and both are stated in the result:
   an EMPTY directory, and the search root itself.

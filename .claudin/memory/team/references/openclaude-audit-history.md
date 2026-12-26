@@ -353,9 +353,6 @@ at `claude/paramBuilders.ts:319`); the whole `src/agent/cache/` tree and
 `compact/cachedMicrocompact.ts:1` is literally "Stub — not included in source
 snapshot". `memoize.ts` and the v8 compile cache are identical on both sides.
 
-Claudin's own per-turn scan findings from the same day are in
-[[per-turn-fs-scan-audit]].
-
 The two `src/memory/memdir/` are near-identical in size (2703 vs 2577 LOC) and share filenames — the delta is behavioral. `findRelevantMemories.ts` and `memoryAge.ts` are **byte-identical** on both sides (Sonnet `sideQuery`, `querySource:'memdir_relevance'`, max 5 picks, no embeddings/recency scoring; neither prunes stale memories). claudin is AHEAD on: project-local team dir + `isTeamMemLikelyGitIgnored` gitignore carve-out (`teamMemPaths.ts:99-132` — openclaude's team dir is still global with no git awareness), the loop-error extraction trigger, and the anti-noise prompt guards.
 
 openclaude is ahead on five things, ranked by port value:

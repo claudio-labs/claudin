@@ -61,7 +61,7 @@ Replayed over that corpus the three take 532k chars (2.3%), and the notes
   9 results and 2k chars in the census. A pipe or a chain takes the floor.
 
 **Evidence:** `census1225Output.json` and `census1225Notes.json`
-(break-probes, all red); branch `perf/bash-output-noise`. Of the 300 failing
+(break-probes, all red); #436, merged 2026-12-25 after v1.2.10. Of the 300 failing
 results in the corpus none changed, and no line that reads as an error went
 missing from the 793 successful ones that did. Corpus replays cannot show what a
 new rule does to a long result, since the recorded text was cut already: run

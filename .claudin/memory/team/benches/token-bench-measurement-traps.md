@@ -128,9 +128,9 @@ active profile was Codex in one project and Anthropic globally. The setup that c
   disqualifies dedup, so the stand-down could never fire. Pick re-read fixtures under 250 lines.
 - `--revisits` adds ONE extra pass; a clip → re-read loop needs the same range read a third time
   (`--passes`).
-- The Read tool-result cache (`TTL_MS.Read = 60_000`, `toolResultCache.ts`) answers a same-input
-  re-read within 60 s without running `call()`. Set `CLAUDIN_DISABLE_TOOL_RESULT_CACHE=1` on both
-  arms or space revisits past 60 s, or the early passes measure the cache.
+- A build from before #437 answers a same-input re-read within 60 s from a local cache, without running
+  `call()`. With one in an arm, set `CLAUDIN_DISABLE_TOOL_RESULT_CACHE=1` or space revisits past 60 s,
+  or the early passes measure the cache.
 - The released binary against the working tree prices everything since the release (there, a
   2.0k larger system+tools block). To cost one branch, A/B the same binary against its killswitch.
 - A headless `-p` reading run may never clip at all: check that a clip fired before reading the

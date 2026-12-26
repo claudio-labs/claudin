@@ -14,7 +14,7 @@ empty rather than absent.
 
 ## The truthy stub (a class of bug, belongs in build-system.md)
 
-**Where:** `scripts/build/build.ts:707` serves every unresolved relative import
+**Where:** `scripts/build/build.ts:695` serves every unresolved relative import
 `const noop = () => null; export default noop`. **A function is truthy.** So
 
 ```ts
@@ -31,14 +31,14 @@ entry named `noop` (the arrow function's inferred `.name`).
 the require; the flag stays on, it gates the Agent tool's fork-by-default
 behaviour, not a command.
 
-`src/commands/__tests__/registry.characterization.test.ts` now fails on this
+`src/commands/commands.characterization.test.ts` now fails on this
 shape anywhere in that table — it resolves every gated `require` and refuses a
 true flag with no `.ts`/`.tsx`/`.js` behind it. A `.d.ts` deliberately does not
 count.
 
 ## `claudin install` can only fail — UNRESOLVED, needs a product call
 
-`src/platform/install/download.ts:31` sets `GCS_BUCKET_URL = ''` (deliberately
+`src/platform/install/download.ts:30` sets `GCS_BUCKET_URL = ''` (deliberately
 neutralized — it pointed at Anthropic's distribution bucket). `getLatestVersion`
 ends at `getLatestVersionFromBinaryRepo(channel, '')`, which asks axios for a
 relative URL and throws. `installLatest` → `updateLatest` → `getLatestVersion`
