@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { gateOf, type Row } from './edit-until-ab.ts'
+import { gateOf, refusalOf, type Row } from './edit-until-ab.ts'
 
 const row = (arm: Row['arm'], run: number, extra: Partial<Row> = {}): Row => ({
   arm,
@@ -38,4 +38,10 @@ describe('the gate', () => {
   test('an empty run passes nothing', () => {
     expect(passes([])).toEqual([false, false, false])
   })
+})
+
+test('a session the API refuses is no result', () => {
+  const line = (text: string, extra = {}): string => JSON.stringify({ type: 'assistant', ...extra, message: { content: [{ type: 'text', text }] } })
+  expect(refusalOf(line('done'))).toBeUndefined()
+  expect(refusalOf([line('reading'), line('401 revoked', { isApiErrorMessage: true }), ''].join('\n'))).toBe('401 revoked')
 })

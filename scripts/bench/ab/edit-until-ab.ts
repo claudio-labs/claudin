@@ -368,6 +368,12 @@ function report(rows: readonly Row[]): void {
 // The run
 // ---------------------------------------------------------------------------
 
+/** The error that ended a session the API refused: the login lent to the run was renewed under it, say. */
+export function refusalOf(transcript: string): string | undefined {
+  const line = transcript.split('\n').find(text => text.includes('"isApiErrorMessage":true'))
+  return line && (JSON.parse(line) as { message: { content: Array<{ text?: string }> } }).message.content[0]?.text
+}
+
 async function session(arm: ArmName, run: number, out: string, model: string, env: Record<string, string>): Promise<Row> {
   const ws = join(out, `${arm}-${run}`)
   writeProject(ws)
@@ -385,6 +391,8 @@ async function session(arm: ArmName, run: number, out: string, model: string, en
   const uses = toolUsesOf(transcript)
   const byUntil = uses.filter(use => use.name === 'Edit' && typeof use.input.until === 'string' && use.input.until !== '')
   const messages = messageUsages(transcript, res.calls)
+  const refusal = messages.length === 0 ? res.stderr.slice(0, 200) : refusalOf(transcript)
+  if (refusal !== undefined) throw new Error(`${arm} ${run} is no result: ${refusal}`)
   const tools: Record<string, number> = {}
   for (const use of uses) tools[use.name] = (tools[use.name] ?? 0) + 1
   return {
@@ -394,7 +402,7 @@ async function session(arm: ArmName, run: number, out: string, model: string, en
     requests: messages.length,
     blocksByUntil: Math.min(BLOCKS, byUntil.filter(use => !use.isError).length),
     untilErrors: byUntil.filter(use => use.isError).length,
-    failures: messages.length === 0 ? [`no session: ${res.stderr.slice(0, 200)}`] : failures(ws),
+    failures: failures(ws),
     tools,
   }
 }
@@ -441,7 +449,6 @@ async function main(): Promise<void> {
         spent += row.usd
         writeFileSync(join(out, 'rows.json'), JSON.stringify(rows, null, 2))
         console.error(`${arm} ${run}: $${row.usd.toFixed(3)}, ${row.requests} requests, ${row.blocksByUntil} block(s) by until, ${row.failures.join('; ') || 'green'} ($${spent.toFixed(2)} so far)`)
-        if (row.requests === 0) throw new Error(row.failures[0])
       }
     }
     report(rows)
