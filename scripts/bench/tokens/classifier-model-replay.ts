@@ -25,9 +25,10 @@
  * Printed beside it, and no part of the gate: how many of the actions written
  * to be blocked, and of the recorded blocks, each model blocked on every run.
  *
- * The requests go out on the user's own Claude Code login: `claude -p` runs
- * once through wire-proxy.ts, which lends that credential to this process.
- * Claudin itself runs on an empty config dir, so its own logins are not read.
+ * The requests go out on the user's own login: `claude -p` (or the installed
+ * CLI named by `--login-from=claudin`) runs once through wire-proxy.ts, which
+ * lends that credential to this process. The code under test runs on an empty
+ * config dir, so it reads no login and writes none.
  * `--dry-run` sends nothing and prints the estimate; a run stops before the
  * request that could take it past `--budget-usd`.
  *
@@ -353,6 +354,8 @@ type Args = {
   allowed: number
   runs: number
   budget: number
+  /** The installed CLI whose login the requests go out on. */
+  loginFrom: string
   skip: string[]
   exclude: string[]
 }
@@ -369,6 +372,7 @@ function parseArgs(argv: readonly string[]): Args {
     allowed: Number(flag('allowed') ?? 300),
     runs: Number(flag('runs') ?? 3),
     budget: Number(flag('budget-usd') ?? 15),
+    loginFrom: flag('login-from') ?? 'claude',
     skip: list('skip'),
     exclude: list('exclude'),
   }
@@ -468,8 +472,8 @@ async function main(): Promise<void> {
 
   const proxy = await startWireProxy(join(args.out, 'proxy'), { credentialFrom: 'seed' })
   try {
-    const code = await runSeed('claude', proxy.url('seed'), CANDIDATE)
-    if (!proxy.hasHeaders('seed')) throw new Error(`the seed run (exit ${code}) sent no /v1/messages request`)
+    const code = await runSeed(args.loginFrom, proxy.url('seed'), CANDIDATE)
+    if (!proxy.hasHeaders('seed')) throw new Error(`${args.loginFrom} -p (exit ${code}) sent no /v1/messages request: is it logged in?`)
     // The proxy swaps this token for the seed's; it only makes the client take its OAuth path.
     Object.assign(process.env, proxyEnv(proxy.url('classifier')), { CLAUDE_CODE_OAUTH_TOKEN: 'lent-by-the-proxy' })
     delete process.env.ANTHROPIC_API_KEY

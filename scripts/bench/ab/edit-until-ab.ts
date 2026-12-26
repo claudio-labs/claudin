@@ -17,8 +17,9 @@
  *   2. every session passes every check;
  *   3. the median cost is no higher than the placebo's.
  *
- * The sessions run on the user's own Claude Code login, lent by wire-proxy.ts
- * to a CLI on an empty config dir (classifier-model-replay.ts does the same).
+ * The sessions run on the user's own login — `claude`'s, or that of the CLI
+ * named by `--login-from=claudin` — lent by wire-proxy.ts to a build on an
+ * empty config dir (classifier-model-replay.ts does the same).
  * No session starts that could take the run past `--budget-usd`.
  *
  *   bun scripts/bench/ab/edit-until-ab.ts --dry-run     # checks the project and its checks, sends nothing
@@ -420,8 +421,9 @@ async function main(): Promise<void> {
   const proxy = await startWireProxy(join(out, 'proxy'), { credentialFrom: 'seed' })
   const rows: Row[] = []
   try {
-    const code = await runSeed('claude', proxy.url('seed'), 'claude-haiku-5-5')
-    if (!proxy.hasHeaders('seed')) throw new Error(`the seed run (exit ${code}) sent no /v1/messages request`)
+    const loginFrom = flag('login-from') ?? 'claude'
+    const code = await runSeed(loginFrom, proxy.url('seed'), 'claude-haiku-5-5')
+    if (!proxy.hasHeaders('seed')) throw new Error(`${loginFrom} -p (exit ${code}) sent no /v1/messages request: is it logged in?`)
     let spent = 0
     for (let run = 1; run <= Number(flag('runs') ?? 8); run++) {
       for (let k = 0; k < ARM_NAMES.length; k++) {
