@@ -29,7 +29,8 @@
  *     first /v1/messages request through this proxy. Those headers carry the
  *     CLI's credential, so they live in memory only, like the forwarding does.
  *   - `credentialFrom` lends one label's credential to the others, for a client
- *     that runs on an empty config dir (classifier-model-replay.ts).
+ *     that runs on an empty config dir. `lendLogin()` fills that label from an
+ *     installed CLI and hands out the env of the others.
  * Every response's thinking text — non-empty only when the request asked for
  * `display: "summarized"` — lands beside its request.
  *
@@ -47,10 +48,12 @@
  *   import { startWireProxy, proxyEnv, readProxyThinking, readKindedRequests } from './wire-proxy'
  *   bun scripts/bench/ab/wire-proxy.ts summarize <logDir>
  */
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -58,6 +61,8 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 const UPSTREAM_HOST = 'api.anthropic.com'
 const LOGGED_HEADERS = ['anthropic-beta', 'anthropic-version', 'user-agent', 'x-app', 'content-type']
 const LABEL_RE = /^\/([A-Za-z0-9_.@-]+)(\/.*)$/
+/** What a host session hands down, and a CLI started from it must not see. */
+const HOST_ENV_RE = /^(CLAUDECODE$|CLAUDE_CODE_|CLAUDIN_)/
 const SSE_EVENT_SPLIT_RE = /\r?\n\r?\n/
 const SSE_DATA_RE = /^data: ?(.*)$/m
 
@@ -131,6 +136,35 @@ export function proxyEnv(url: string): Record<string, string> {
     _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL: '1',
     CLAUDIN_ASSUME_FIRST_PARTY_BASE_URL: '1',
   }
+}
+
+/** One `bin -p` through the proxy, so that its headers are captured. */
+export function runSeed(bin: string, url: string, model: string): Promise<number | null> {
+  const cwd = mkdtempSync(join(tmpdir(), 'wire-proxy-seed-'))
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !HOST_ENV_RE.test(k)) env[k] = v
+  Object.assign(env, proxyEnv(url))
+  // Asynchronous on purpose: spawnSync would block the event loop hosting the proxy.
+  return new Promise(done => {
+    const child = spawn(bin, ['-p', 'Reply with the single word ok.', '--model', model], { cwd, env, stdio: 'ignore' })
+    const timer = setTimeout(() => child.kill('SIGTERM'), 120_000)
+    child.on('close', code => {
+      clearTimeout(timer)
+      done(code)
+    })
+  })
+}
+
+/**
+ * Lends the login of the installed CLI `bin` to clients that have none: runs
+ * it once under the label `proxy`'s `credentialFrom` names, `seed`, and
+ * returns the env that sends a client through the proxy under a label.
+ */
+export async function lendLogin(proxy: WireProxy, bin: string): Promise<(label: string) => Record<string, string>> {
+  const code = await runSeed(bin, proxy.url('seed'), 'claude-haiku-5-5')
+  if (!proxy.hasHeaders('seed')) throw new Error(`${bin} -p (exit ${code}) sent no /v1/messages request: is it logged in?`)
+  // The proxy swaps this token for the seed's; it only makes the client take its OAuth path.
+  return label => ({ ...proxyEnv(proxy.url(label)), CLAUDE_CODE_OAUTH_TOKEN: 'lent-by-the-proxy' })
 }
 
 /** `thinking.display` set to `display` on every body that asks for thinking. */

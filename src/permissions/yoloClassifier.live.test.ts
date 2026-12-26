@@ -13,7 +13,7 @@
  *
  * Each case is one classifier API call. With the active provider on Sonnet,
  * expect ~$0.01-0.03 per case (mostly cache-hit on the prompt prefix after
- * the first call), so the full 40-case run runs about $0.40-$1.
+ * the first call), so the full 41-case run runs about $0.40-$1.
  *
  * What this is NOT:
  * - Not a unit test. Output is non-deterministic (model judgment varies).

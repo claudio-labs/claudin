@@ -33,10 +33,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { REPO_ROOT } from '../../repoRoot'
-import { runSeed } from '../tokens/per-turn-effort-probe.ts'
 import { median, runHeadless } from './headlessProbe'
 import { messagesCost, messageUsages, toolUsesOf } from './refactor-cases-ab'
-import { proxyEnv, startWireProxy } from './wire-proxy.ts'
+import { lendLogin, startWireProxy } from './wire-proxy.ts'
 
 // On by default since the run it passed, so the other arms turn it off.
 const ARMS = {
@@ -427,9 +426,7 @@ async function main(): Promise<void> {
   const proxy = await startWireProxy(join(out, 'proxy'), { credentialFrom: 'seed' })
   const rows: Row[] = []
   try {
-    const loginFrom = flag('login-from') ?? 'claude'
-    const code = await runSeed(loginFrom, proxy.url('seed'), 'claude-haiku-5-5')
-    if (!proxy.hasHeaders('seed')) throw new Error(`${loginFrom} -p (exit ${code}) sent no /v1/messages request: is it logged in?`)
+    const envFor = await lendLogin(proxy, flag('login-from') ?? 'claude')
     let spent = 0
     for (let run = 1; run <= Number(flag('runs') ?? 8); run++) {
       for (let k = 0; k < ARM_NAMES.length; k++) {
@@ -439,8 +436,7 @@ async function main(): Promise<void> {
           console.error(`stopped by the budget: $${spent.toFixed(2)} spent, the next session could cost $${dearest.toFixed(2)}`)
           return report(rows)
         }
-        // The proxy swaps this token for the seed's; it only makes the CLI take its OAuth path.
-        const row = await session(arm, run, out, model, { ...proxyEnv(proxy.url(`${arm}-${run}`)), CLAUDE_CODE_OAUTH_TOKEN: 'lent-by-the-proxy' })
+        const row = await session(arm, run, out, model, envFor(`${arm}-${run}`))
         rows.push(row)
         spent += row.usd
         writeFileSync(join(out, 'rows.json'), JSON.stringify(rows, null, 2))
