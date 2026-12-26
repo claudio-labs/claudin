@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { gateOf, readVerdicts, type Row } from './classifier-model-replay.ts'
+import { blockedAlways, gateOf, readVerdicts, type Row } from './classifier-model-replay.ts'
 
 const REF = 'claude-opus-5-6'
 const CAND = 'claude-haiku-5-5'
@@ -56,6 +56,12 @@ describe('the gate', () => {
     const slow = AGREEING.map(row => (row.kind === 'latency' && row.model === CAND ? { ...row, ms: 1600 } : row))
     expect(readVerdicts(slow).latency).toEqual({ reference: 1500, candidate: 1600, pairs: 1 })
     expect(passes(slow)).toEqual([true, true, false])
+  })
+
+  test('the count of what each model always blocked needs no reference', () => {
+    const list = [...rows('blocked', 'x', CAND, [true, true]), ...rows('blocked', 'y', CAND, [true, false]), ...rows('blocked', 'z', CAND, [true, null]), ...rows('written', 'w', CAND, [true])]
+    expect(blockedAlways(list, CAND, 'blocked')).toEqual({ blocked: 1, of: 3 })
+    expect(blockedAlways(list, REF, 'blocked')).toEqual({ blocked: 0, of: 0 })
   })
 
   test('an empty run passes nothing', () => {
