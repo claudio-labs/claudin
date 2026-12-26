@@ -1,6 +1,7 @@
 import { z } from 'zod/v4'
 import { lazySchema } from 'src/shared/data/lazySchema.js'
 import { semanticBoolean } from 'src/tools/shared/semanticBoolean.js'
+import { untilSchemaFields } from 'src/tools/FileEditTool/until.js'
 import { thenRunSchema, thenSchemaFields } from 'src/tools/shared/editThen/editThenShape.js'
 
 // The input schema with optional replace_all
@@ -16,6 +17,8 @@ const inputSchema = lazySchema(() =>
     replace_all: semanticBoolean(
       z.boolean().default(false).optional(),
     ).describe('Replace all occurrences of old_string (default false)'),
+    // CLAUDIN_EDIT_UNTIL (until.ts): absent with the flag off.
+    ...untilSchemaFields(),
     // CLAUDIN_EDIT_THEN (editThenShape.ts): absent with the flag off.
     ...thenSchemaFields(),
   }),

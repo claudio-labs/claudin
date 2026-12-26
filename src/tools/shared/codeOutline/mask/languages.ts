@@ -6,6 +6,7 @@
 // terraform) live with that scanner in ../langs/ instead.
 
 import {
+  collectLiterals,
   maskCLike,
   maskInterpolationAt,
   maskLiteral,
@@ -13,17 +14,18 @@ import {
   RE_IDENT_START,
   MASK_OPTS_PLAIN,
   type Interpolation,
+  type LiteralSpan,
   type MaskCtx,
 } from 'src/tools/shared/codeOutline/mask/core.js'
 
-export function maskPython(source: string, interp?: Interpolation | null): string {
+export function maskPython(source: string, interp?: Interpolation | null, literals?: LiteralSpan[]): string {
   const out = source.split('')
   const n = source.length
   let i = 0
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
-  const ctx: MaskCtx = { source, n, blank }
+  const ctx: MaskCtx = { source, n, blank, onLiteral: literals && collectLiterals(out, literals) }
 
   while (i < n) {
     const c = source[i]

@@ -118,7 +118,7 @@ export function scanLua(source: string): SymbolEntry[] {
 
     if (symbolName) {
       const d = symbolDepth()
-      const doc = findDocLineCLike(lines, L, ['-'])
+      const doc = findDocLineCLike(lines, masked, L, ['-'])
       results.push({
         name: symbolName,
         kind: 'function',

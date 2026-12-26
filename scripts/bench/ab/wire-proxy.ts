@@ -20,7 +20,7 @@
  * Credentials never reach the log: only the headers in LOGGED_HEADERS are
  * written, and request bodies carry no token.
  *
- * Two debugging aids ride on the same path:
+ * Three aids ride on the same path:
  *   - `transform` rewrites a /v1/messages body before it goes upstream (the
  *     session bench's `--proxy-display=summarized` asks for the thinking
  *     summary on both CLIs). The log keeps the body that was SENT, and the
@@ -28,6 +28,9 @@
  *   - `replay()` sends a body upstream with the headers a CLI used on its
  *     first /v1/messages request through this proxy. Those headers carry the
  *     CLI's credential, so they live in memory only, like the forwarding does.
+ *   - `credentialFrom` lends one label's credential to the others, for a client
+ *     that runs on an empty config dir. `lendLogin()` fills that label from an
+ *     installed CLI and hands out the env of the others.
  * Every response's thinking text — non-empty only when the request asked for
  * `display: "summarized"` — lands beside its request.
  *
@@ -45,10 +48,12 @@
  *   import { startWireProxy, proxyEnv, readProxyThinking, readKindedRequests } from './wire-proxy'
  *   bun scripts/bench/ab/wire-proxy.ts summarize <logDir>
  */
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -56,6 +61,8 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 const UPSTREAM_HOST = 'api.anthropic.com'
 const LOGGED_HEADERS = ['anthropic-beta', 'anthropic-version', 'user-agent', 'x-app', 'content-type']
 const LABEL_RE = /^\/([A-Za-z0-9_.@-]+)(\/.*)$/
+/** What a host session hands down, and a CLI started from it must not see. */
+const HOST_ENV_RE = /^(CLAUDECODE$|CLAUDE_CODE_|CLAUDIN_)/
 const SSE_EVENT_SPLIT_RE = /\r?\n\r?\n/
 const SSE_DATA_RE = /^data: ?(.*)$/m
 
@@ -94,7 +101,12 @@ export type ProxyRecord = {
 /** Rewrites a /v1/messages body; null leaves it as the CLI sent it. */
 export type BodyTransform = { name: string; apply(body: Json, label: string): Json | null }
 
-export type WireProxyOptions = { port?: number; transform?: BodyTransform }
+export type WireProxyOptions = {
+  port?: number
+  transform?: BodyTransform
+  /** The other labels' requests go out with the credential this label's first one carried, so a client with no login of its own can be measured. */
+  credentialFrom?: string
+}
 
 /** A tool call the response made, its input whole. */
 export type ToolUse = { name: string; input: Json }
@@ -124,6 +136,35 @@ export function proxyEnv(url: string): Record<string, string> {
     _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL: '1',
     CLAUDIN_ASSUME_FIRST_PARTY_BASE_URL: '1',
   }
+}
+
+/** One `bin -p` through the proxy, so that its headers are captured. */
+export function runSeed(bin: string, url: string, model: string): Promise<number | null> {
+  const cwd = mkdtempSync(join(tmpdir(), 'wire-proxy-seed-'))
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !HOST_ENV_RE.test(k)) env[k] = v
+  Object.assign(env, proxyEnv(url))
+  // Asynchronous on purpose: spawnSync would block the event loop hosting the proxy.
+  return new Promise(done => {
+    const child = spawn(bin, ['-p', 'Reply with the single word ok.', '--model', model], { cwd, env, stdio: 'ignore' })
+    const timer = setTimeout(() => child.kill('SIGTERM'), 120_000)
+    child.on('close', code => {
+      clearTimeout(timer)
+      done(code)
+    })
+  })
+}
+
+/**
+ * Lends the login of the installed CLI `bin` to clients that have none: runs
+ * it once under the label `proxy`'s `credentialFrom` names, `seed`, and
+ * returns the env that sends a client through the proxy under a label.
+ */
+export async function lendLogin(proxy: WireProxy, bin: string): Promise<(label: string) => Record<string, string>> {
+  const code = await runSeed(bin, proxy.url('seed'), 'claude-haiku-5-5')
+  if (!proxy.hasHeaders('seed')) throw new Error(`${bin} -p (exit ${code}) sent no /v1/messages request: is it logged in?`)
+  // The proxy swaps this token for the seed's; it only makes the client take its OAuth path.
+  return label => ({ ...proxyEnv(proxy.url(label)), CLAUDE_CODE_OAUTH_TOKEN: 'lent-by-the-proxy' })
 }
 
 /** `thinking.display` set to `display` on every body that asks for thinking. */
@@ -289,6 +330,18 @@ function upstreamHeaders(from: IncomingHttpHeaders, length: number): IncomingHtt
   return { ...from, host: UPSTREAM_HOST, 'accept-encoding': 'identity', 'content-length': String(length) }
 }
 
+const CREDENTIAL_HEADERS = ['authorization', 'x-api-key'] as const
+
+/** `headers` with the credential of `lender` instead of their own. */
+export function withCredentialOf(lender: IncomingHttpHeaders, headers: IncomingHttpHeaders): IncomingHttpHeaders {
+  const out = { ...headers }
+  for (const name of CREDENTIAL_HEADERS) {
+    if (lender[name] === undefined) delete out[name]
+    else out[name] = lender[name]
+  }
+  return out
+}
+
 /** A request the model answers: /v1/messages, not its count_tokens sibling. */
 export function isMessagesPath(path: string): boolean {
   return path.startsWith('/v1/messages') && !path.includes('count_tokens')
@@ -361,8 +414,10 @@ export function startWireProxy(logDir: string, options: WireProxyOptions = {}): 
         }
         appendFileSync(join(dir, 'log.jsonl'), `${JSON.stringify(line)}\n`)
       }
+      const lender = options.credentialFrom && options.credentialFrom !== label ? captured.get(options.credentialFrom) : undefined
+      const headers = upstreamHeaders(lender ? withCredentialOf(lender, req.headers) : req.headers, body.length)
       const upstream = httpsRequest(
-        { host: UPSTREAM_HOST, port: 443, method: req.method, path, headers: upstreamHeaders(req.headers, body.length) },
+        { host: UPSTREAM_HOST, port: 443, method: req.method, path, headers },
         up => {
         const status = up.statusCode ?? 502
         res.writeHead(status, up.headers)

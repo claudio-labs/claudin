@@ -1,6 +1,6 @@
 // Shared types for the C-like brace-depth engine.
 
-import type { Interpolation } from 'src/tools/shared/codeOutline/mask/core.js'
+import type { Interpolation, LiteralSpan } from 'src/tools/shared/codeOutline/mask/core.js'
 import type { SymbolKind } from 'src/tools/shared/codeOutline/types.js'
 
 export type CLikeDetection = {
@@ -42,9 +42,10 @@ export type CLikeDetection = {
 export type CLikeSpec = {
   /**
    * `interp` is threaded per LANGUAGE, not per mask function: Java and Kotlin
-   * share `maskJvm` but only Kotlin interpolates.
+   * share `maskJvm` but only Kotlin interpolates. A language with
+   * `endsByLayout` fills `literals`.
    */
-  mask: (source: string, interp?: Interpolation | null) => string
+  mask: (source: string, interp?: Interpolation | null, literals?: LiteralSpan[]) => string
   /**
    * 'raw' preserves the legacy TS/JS/Go behavior of matching on the raw
    * source line; 'masked' (new languages) means commented-out code never
@@ -56,8 +57,14 @@ export type CLikeSpec = {
   methodContainers: ReadonlySet<SymbolKind>
   /** Kinds transparent for depth gating (C# namespace, Rust mod). */
   namespaceKinds: ReadonlySet<SymbolKind>
-  /** Extra line prefixes (besides comments) that count as doc lines. */
+  /** How the language's decorators start, and its line comments when not with `//` (`findDocLineCLike`). */
   docPrefixes: readonly string[]
+  /**
+   * End a declaration where its layout does (`layoutEnd`), not where its first
+   * brace closes: for a language whose files may leave out the `;` that says
+   * it. Methods keep the brace.
+   */
+  endsByLayout?: boolean
   /**
    * Require a kept method to sit exactly one brace level inside its
    * container — filters anonymous-class members (Java/C#) and object

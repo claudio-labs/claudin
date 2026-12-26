@@ -101,7 +101,8 @@ export function locateExactText(
   return { start, end: needle.endsWith('\n') ? end - 1 : end }
 }
 
-function countLines(text: string, from: number, to: number): number {
+/** The newlines in `text` between two offsets. */
+export function countLines(text: string, from: number, to: number): number {
   let n = 0
   for (let i = from; i < to; i++) if (text.charCodeAt(i) === 10) n++
   return n

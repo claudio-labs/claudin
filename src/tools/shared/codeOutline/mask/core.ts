@@ -52,6 +52,7 @@ const REGEX_PREV_KEYWORDS = new Set([
 ])
 
 export const RE_IDENT_CHAR = /[A-Za-z0-9_$]/
+const RE_VALUE_END = /[A-Za-z0-9_$)\]]/
 // Python string-literal prefix letters that may accompany an `f` (rb'' etc.).
 const RE_PY_PREFIX_CHAR = /[rRbBuU]/
 
@@ -264,6 +265,25 @@ export type MaskCtx = {
   source: string
   n: number
   blank: (k: number) => void
+  /** Told of every literal, once it is blanked. */
+  onLiteral?: (start: number, end: number) => void
+}
+
+/** Offsets of one literal: its opening token, and just past its terminator. */
+export type LiteralSpan = readonly [start: number, end: number]
+
+/**
+ * Collects every literal, for a scanner that must know which lines are string
+ * content, and leaves a quote in the mask where each opens and closes. A line
+ * that is blank there then holds a comment or nothing, and `const a = 'x'`
+ * does not read as if it ended on the `=`.
+ */
+export function collectLiterals(out: string[], literals: LiteralSpan[]): MaskCtx['onLiteral'] {
+  return (start, end) => {
+    literals.push([start, end])
+    out[start] = "'"
+    if (out[end - 1] !== '\n') out[end - 1] = "'"
+  }
 }
 
 type LiteralOpts = {
@@ -292,6 +312,12 @@ type LiteralOpts = {
  * the masked copy is unchanged.
  */
 export function maskLiteral(ctx: MaskCtx, start: number, opts: LiteralOpts): number {
+  const end = walkLiteral(ctx, start, opts)
+  ctx.onLiteral?.(start, end)
+  return end
+}
+
+function walkLiteral(ctx: MaskCtx, start: number, opts: LiteralOpts): number {
   const { source, n, blank } = ctx
   const { terminator, escape, interp } = opts
   const active =
@@ -454,6 +480,13 @@ export const RE_UPPER_START = /[A-Z_]/
 /** Word character excluding `$` (SQL dollar-quote tag). */
 export const RE_WORD_CHAR = /[A-Za-z0-9_]/
 
+/** The identifier or keyword whose last character is at `end`, or ''. */
+function wordEndingAt(src: string, end: number): string {
+  let start = end
+  while (start >= 0 && RE_IDENT_CHAR.test(src[start]!)) start--
+  return src.slice(start + 1, end + 1)
+}
+
 /** Decides whether a `/` at `slashIdx` begins a regex literal vs division. */
 function regexAllowedAfter(
   prev: string | null,
@@ -461,15 +494,14 @@ function regexAllowedAfter(
   slashIdx: number,
 ): boolean {
   if (prev === null) return true
+  let j = slashIdx - 1
+  while (j >= 0 && /\s/.test(src[j]!)) j--
+  // `>` alone never opens a regex (JSX), but `x => /re/` does; and `!` after a
+  // value asserts non-null, so `total! / 2` divides, and `return!/re/` does not.
+  if (prev === '>') return src[j - 1] === '='
+  if (prev === '!' && RE_VALUE_END.test(src[j - 1] ?? '')) return REGEX_PREV_KEYWORDS.has(wordEndingAt(src, j - 1))
   if (REGEX_PREV_PUNCT.has(prev)) return true
-  if (/[A-Za-z_$]/.test(prev)) {
-    let j = slashIdx - 1
-    while (j >= 0 && /\s/.test(src[j]!)) j--
-    let end = j
-    while (j >= 0 && RE_IDENT_CHAR.test(src[j]!)) j--
-    return REGEX_PREV_KEYWORDS.has(src.slice(j + 1, end + 1))
-  }
-  return false
+  return /[A-Za-z_$]/.test(prev) && REGEX_PREV_KEYWORDS.has(wordEndingAt(src, j))
 }
 
 /**
@@ -507,6 +539,7 @@ function maskRegexLiteral(ctx: MaskCtx, start: number): number {
   if (closed) {
     while (i < n && /[a-z]/i.test(source[i]!)) blank(i++)
   }
+  ctx.onLiteral?.(start, i)
   return i
 }
 
@@ -620,6 +653,7 @@ export function maskCLike(
   source: string,
   opts: CLikeMaskOptions,
   interp?: Interpolation | null,
+  literals?: LiteralSpan[],
 ): string {
   const out = source.split('')
   const n = source.length
@@ -630,7 +664,7 @@ export function maskCLike(
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
-  const ctx: MaskCtx = { source, n, blank }
+  const ctx: MaskCtx = { source, n, blank, onLiteral: literals && collectLiterals(out, literals) }
 
   while (i < n) {
     const c = source[i]

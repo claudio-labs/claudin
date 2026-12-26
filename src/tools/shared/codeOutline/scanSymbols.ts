@@ -31,14 +31,16 @@
 //   types.ts          — SymbolKind, OutlineLang, SymbolEntry
 //   detectLang.ts     — EXT_TO_LANG, detectOutlineLang(FromPath), SCAN_MAX_BYTES
 //   internal.ts       — logScanError, trimSignature, capSignature,
-//                       leadingIndent, nearestEnclosing, BlockFrame
+//                       leadingIndent, nearestEnclosing, literalLines,
+//                       BlockFrame
 //                       (package-internal, deliberately NOT re-exported here)
 //   mask/core.ts      — the interpolation table, the literal walker, maskCLike
 //   mask/languages.ts — maskPython/Rust/Php/Bash/Elixir/PowerShell
 //   clike/types.ts    — CLikeDetection, CLikeSpec, Candidate
 //   clike/detectors.ts— declaration regexes + the 11 detectX functions
 //   clike/specs.ts    — TS_SPEC + the CLIKE_SPECS table
-//   clike/scan.ts     — scanCLike, resolveCLikeBounds, findDocLineCLike
+//   clike/scan.ts     — scanCLike, resolveCLikeBounds, layoutEnd,
+//                       findDocLineCLike
 //   langs/*.ts        — one module per scanner that is not C-like; webMarkup
 //                       groups css/html/xml and config groups yaml/toml/
 //                       properties+env/dockerfile/makefile

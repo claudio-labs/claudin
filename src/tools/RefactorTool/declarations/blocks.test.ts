@@ -99,16 +99,19 @@ describe('extractBlocks', () => {
     ])
   })
 
-  // The outline gives a decorated class no doc line: the comment above the
-  // decorator is read here, or it stays behind to document what comes next.
+  // Left behind, either one goes on to document or decorate what comes next.
   test('a doc comment above the decorators moves with them', () => {
     const source = ["import { dec } from './dec.js'", '', '/** Foo. */', '@dec()', 'export class Foo {}', '', 'export const keep = 1', ''].join('\n')
     expect(blocksOf(source, ['Foo']).map(block => block.text)).toEqual(['/** Foo. */\n@dec()\nexport class Foo {}\n'])
   })
 
-  // permissionSetup.ts before #216: an import after a top-level const that
-  // has no semicolon. The outline ends the const at the next declaration, and
-  // the import went with it, out of the file that still used it.
+  test('a const next to a documented declaration is not refused for its comment', () => {
+    const source = ["const root = 'x'", '/** Doc. */', 'export function after() {}', ''].join('\n')
+    expect(blocksOf(source, ['root']).map(block => block.text)).toEqual(["const root = 'x'\n"])
+  })
+
+  // permissionSetup.ts before #216: the import after a top-level const with no
+  // semicolon went with it, out of the file that still used it.
   test('an import between two declarations stays in the source', () => {
     const source = [
       "const bridge = flag('X')",
@@ -128,6 +131,13 @@ describe('extractBlocks', () => {
     expect(blocksOf(source, ['bridge']).map(block => block.text)).toEqual([
       "const bridge = flag('X')\n  ? require('./x.js')\n  : null\n",
     ])
+  })
+
+  // Its outline still ends a constant where the next declaration begins.
+  test('a Scala constant leaves the import and the annotation below it', () => {
+    for (const between of ['import scala.util.Try\n', '@tailrec']) {
+      expect(blocksOf(`val limit = 3\n${between}\ndef keep(n: Int): Int = keep(n)\n`, ['limit'], 'scala').map(block => block.text)).toEqual(['val limit = 3\n'])
+    }
   })
 
   test('a template literal that ends the block, holding an import line, stays whole', () => {
@@ -163,6 +173,43 @@ describe('extractBlocks', () => {
 
   test('refuses a default export', () => {
     expect(errorOf(TS, ['main'])).toContain('main is the default export of src/a.ts')
+  })
+
+  // The outline lists the first declarator only, so the others went along
+  // unnamed and whoever imported them broke.
+  test.each([
+    ['const a = 1, b = 2', 'b'],
+    ['export const a = 1,\n  b = 2', 'b'],
+    ['let a: Map<string, number>, b: string', 'b'],
+    ['const a = () => [1, 2], { b } = make()', 'b'],
+    ['const a = 1; const b = 2', 'b'],
+    ['const a = 1; b()', 'b'],
+    ['const a = i < n, b = m > 2', 'b'],
+    ['var a = 1, b, c', 'b'],
+  ])('refuses one of several declared in one statement: %s', (statement, other) => {
+    expect(errorOf(`${statement}\n\nexport const keep = 1\n`, ['a'])).toBe(
+      `Refactor: a is declared together with ${other} (src/a.ts:1); split the declaration first.`,
+    )
+  })
+
+  test.each([
+    'const a: Map<string, number> = new Map<string, number>()',
+    "const a: Record<'x' | 'y', Status> = { x: 1, y: 2 }",
+    'const a = m => `at ${m.i}${m.kind ? `, ${m.kind}` : ``}`',
+    'const a = <T, U = T>(x: T, y: U): T => x',
+    'const a = async <T, U>(x: T, y: U) => {}',
+    'const a: <K, V>(k: K, v: V) => void = noop',
+    'const a = `${x ? `, b = ${y}` : ""}`',
+    'const a = () => <F extends () => void, U = F>(f: F) => f',
+    'const a: Record<\n  string,\n  Status\n> = {}',
+    'const a = <p>Hello, world, {name} and</p>',
+    'const a = <i>x&nbsp;y</i>',
+    'const a = [1, 2].map((x, i) => x < i ? { x, i } : null)',
+    "const a = 'one, two = three'",
+    'const a = x < 1 && y > 2',
+    'const a = 1; // const b = 2',
+  ])('a comma inside the declaration is no second one: %s', statement => {
+    expect(blocksOf(`${statement}\n\nexport const keep = 1\n`, ['a']).map(block => block.text)).toEqual([`${statement}\n`])
   })
 
   test('refuses a Java class: the file is the unit', () => {

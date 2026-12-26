@@ -108,8 +108,8 @@ const TERRAFORM_METHOD_CONTAINERS: ReadonlySet<SymbolKind> = new Set([
 
 const maskLegacy: CLikeSpec['mask'] = (s, interp) =>
   maskCLike(s, MASK_OPTS_LEGACY, interp)
-const maskTsJs: CLikeSpec['mask'] = (s, interp) =>
-  maskCLike(s, MASK_OPTS_TSJS, interp)
+const maskTsJs: CLikeSpec['mask'] = (s, interp, literals) =>
+  maskCLike(s, MASK_OPTS_TSJS, interp, literals)
 
 /**
  * Landmark thresholds for TS/JS, chosen from the A/B corpus rather than
@@ -133,7 +133,8 @@ const TS_SPEC: CLikeSpec = {
   detect: detectTsJs,
   methodContainers: TS_METHOD_CONTAINERS,
   namespaceKinds: NO_KINDS,
-  docPrefixes: [],
+  docPrefixes: ['@'],
+  endsByLayout: true,
   strictMethodDepth: false,
   rejectInsideParens: true,
   nestedLandmarks: TS_NESTED_LANDMARKS,

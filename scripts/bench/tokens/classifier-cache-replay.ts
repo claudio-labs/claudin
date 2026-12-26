@@ -215,19 +215,28 @@ function parseArgs(argv: string[]): Args {
   return a
 }
 
-export type Decision = { atMs: number; history: Message[]; action: Message }
+export type Decision = {
+  /** The judged call's tool_use id. */
+  id: string
+  allowed: boolean
+  /** The classifier's reason, as the session recorded it. */
+  detail: string
+  atMs: number
+  history: Message[]
+  action: Message
+}
 export type Thread = { id: string; decisions: Decision[]; toolNames: Set<string> }
 
 type Rec = {
   type?: string
   timestamp?: string
   message?: { content?: unknown }
-  permissionDecision?: { reason?: string }
+  permissionDecision?: { reason?: string; decision?: string; detail?: string }
 }
 
-/** One transcript's classifier decisions, each with the history before it. */
 let tornLines = 0
-function readThread(path: string, since: number, seen: Set<string>): Thread {
+/** One transcript's classifier decisions, each with the history before it. */
+export function readThread(path: string, since: number, seen: Set<string>): Thread {
   const records: Rec[] = []
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line) continue
@@ -262,6 +271,9 @@ function readThread(path: string, since: number, seen: Set<string>): Thread {
       const assistant = records[at]!
       const use = (assistant.message!.content as Array<{ id?: string }>).find(x => x.id === b.tool_use_id)
       decisions.push({
+        id: b.tool_use_id,
+        allowed: r.permissionDecision.decision === 'accept',
+        detail: r.permissionDecision.detail ?? '',
         atMs,
         history: messages.slice(0, indexOf.get(assistant) ?? 0) as unknown as Message[],
         action: { type: 'assistant', message: { role: 'assistant', content: [use] } } as unknown as Message,
@@ -274,7 +286,7 @@ function readThread(path: string, since: number, seen: Set<string>): Thread {
   return { id, decisions, toolNames }
 }
 
-function identityTools(names: Iterable<string>): Tools {
+export function identityTools(names: Iterable<string>): Tools {
   return [...names].map(name => ({
     name,
     aliases: [],
@@ -376,7 +388,7 @@ export function syntheticThread(decisions: number, entryChars: number): Thread {
   return {
     id: 'synthetic',
     toolNames: new Set(['Bash']),
-    decisions: all.map((action, i) => ({ atMs: i * 1000, history: all.slice(0, i), action })),
+    decisions: all.map((action, i) => ({ id: `syn-${i}`, allowed: true, detail: '', atMs: i * 1000, history: all.slice(0, i), action })),
   }
 }
 

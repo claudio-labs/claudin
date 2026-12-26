@@ -796,6 +796,99 @@ describe('scanSymbols — Scala', () => {
   })
 })
 
+// A decorator is part of what it decorates however many lines its call takes:
+// left behind by a move, it decorates the next declaration.
+describe('scanSymbols — decorators and attributes over several lines', () => {
+  const cases = [
+    ['typescript', ["@Component({", "  selector: 'x',", '})', 'export class Foo {}']],
+    ['typescript', ['@Injectable()', '/** Doc. */', 'export class Foo {}']],
+    ['typescript', ['/** Doc. */', '@Component({', "  selector: 'x',", '})', '@Other()', 'export class Foo {}']],
+    ['typescript', ['@A @B<T>({', '  x: 1,', '}) @c.d', 'export class Foo {}']],
+    ['kotlin', ['@RequestMapping(', '    "/x",', ')', 'class Foo']],
+    ['csharp', ['[Route(', '    "x"', ')]', 'public class Foo { }']],
+    ['rust', ['#[derive(', '    Debug,', '    Clone,', ')]', '/// Doc.', 'pub struct Foo;']],
+    ['swift', ['@available(', '    iOS 17,', '    *', ')', 'final class Foo {}']],
+    ['php', ['#[Route(', "    '/x',", ')]', 'class Foo {}']],
+  ] as const
+
+  test.each(cases)('%s: %j', (lang, lines) => {
+    const source = [...(lang === 'php' ? ['<?php', ''] : []), 'let_nothing_touch_this();', '', ...lines].join('\n')
+    const first = source.split('\n').length - lines.length + 1
+
+    expect(scanSymbols(source, lang).find(s => s.name === 'Foo')).toMatchObject({
+      startLine: first + lines.length - 1,
+      docLine: first,
+    })
+  })
+
+  test('a call right above a declaration is not a decorator', () => {
+    for (const lang of ['typescript', 'swift'] as const) {
+      const [symbol] = scanSymbols('run(\n  1,\n)\nclass Foo {\n}', lang)
+      expect(symbol).toMatchObject({ name: 'Foo', startLine: 4 })
+      expect(symbol!.docLine).toBeUndefined()
+    }
+    expect(scanSymbols('[1, 2].forEach(run)\nclass Foo {\n}', 'typescript')[0]!.docLine).toBeUndefined()
+  })
+
+  // Read as Foo's decorator, a move of Foo took A along without naming it.
+  test.each([
+    ['rust', ['#[derive(Debug)] pub struct A {', '    x: i32,', '}', 'pub struct Foo;']],
+    ['rust', ['#[derive(Debug)] pub struct A;', 'pub struct Foo;']],
+    ['kotlin', ['@Serializable data class A(val x: Int)', 'data class Foo(val y: Int)']],
+    ['swift', ['@MainActor func a() {', '}', 'final class Foo {}']],
+    ['java', ['@interface A {', '  String value();', '}', 'class Foo {}']],
+    ['typescript', ['@dec({', '  x: 1,', '}) export class A {}', 'export class Foo {}']],
+  ] as const)('a decorated declaration above is no decorator, %s: %j', (lang, lines) => {
+    expect(scanSymbols(lines.join('\n'), lang).find(s => s.name === 'Foo')!.docLine).toBeUndefined()
+  })
+
+  // Taken line by line, only the `*/` went with the declaration: a move left
+  // an unclosed `/*` behind and commented the rest of the source out.
+  test('a block comment is one unit, whatever its lines start with', () => {
+    const comment = ['/*', 'Plain text, matching src/*.ts', '', '  - indented', '*/']
+    for (const [lang, declaration] of [['c', 'int run(void) {\n}'], ['typescript', 'const run = 1'], ['go', 'func run() {\n}']] as const) {
+      const [symbol] = scanSymbols(['/* other */', '', ...comment, declaration].join('\n'), lang)
+      expect(symbol).toMatchObject({ name: 'run', docLine: 3 })
+    }
+    const [afterCode] = scanSymbols('/* other */\nint a; /* not\n   its doc */\nint run(void) {\n}', 'c')
+    expect(afterCode!.docLine).toBeUndefined()
+  })
+
+  test('a comment ends where its own syntax says, and a string is none', () => {
+    const docOf = (...lines: string[]) => scanSymbols([...lines, 'const run = 1'].join('\n'), 'typescript').find(s => s.name === 'run')!.docLine
+    // Read as the end of a block comment, the `*/` took the licence along.
+    expect(docOf('/* License */', '', '// src/*/')).toBe(3)
+    expect(docOf('import x from "x"', '/**', ' * Doc.', ' */ // eslint-disable-line')).toBe(2)
+    expect(docOf('/* License */', '', '/*', '', '/* was here', '*/')).toBe(3)
+    expect(docOf('const usage = `', '// run it`')).toBeUndefined()
+    // Up from the one that starts beside code there is no comment to find.
+    expect(docOf('const css = `', '/* a', '`', 'run() /* note', 'more */')).toBeUndefined()
+    expect(scanSymbols('val css = """\n/* header */\n"""\nfun run() {\n}', 'kotlin').at(-1)!.docLine).toBeUndefined()
+  })
+
+  test('a comment before a declaration on its own line does not hide it', () => {
+    for (const [lang, line] of [['java', '/* package */ class Foo {'], ['c', '/* static */ int Foo(int a) {'], ['rust', '/* old */ pub struct Foo {']] as const) {
+      expect(scanSymbols(`${line}\n}`, lang).map(s => s.name)).toEqual(['Foo'])
+    }
+    // Nor is it left open above one that starts where it ends.
+    expect(scanSymbols('/* The old\n   one. */ pub struct Foo {\n}', 'rust')).toMatchObject([{ name: 'Foo', docLine: 1, startLine: 2 }])
+  })
+})
+
+describe('scanSymbols — a brace in the parameter list is not the body', () => {
+  test.each([
+    ['kotlin', ['fun build(', '    done: () -> Unit = { log() },', '    name: String,', '): Report {', '    return Report(name)', '}']],
+    ['go', ['func build(', '\to struct{ A int; B int },', '\tname string,', ') error {', '\treturn nil', '}']],
+    // The bounds' own parentheses are no parameter list, and neither a nested
+    // `>` nor the one of a `->` ends the generics: the `;` in `[u8; 32]` cut
+    // the function.
+    ['rust', ['pub fn build<T: Into<u8>, F: Fn(u8) -> (u8, u8)>(', '    key: [u8; 32],', '    f: F,', ') -> u8 {', '    key[0]', '}']],
+    ['rust', ["pub fn build<'a, F: FnOnce(u8)>(", '    Point { x, y }: Point,', '    f: F,', ') -> u8 {', '    x + y', '}']],
+  ] as const)('%s', (lang, lines) => {
+    expect(scanSymbols([...lines, ''].join('\n'), lang)).toMatchObject([{ name: 'build', startLine: 1, endLine: 6 }])
+  })
+})
+
 describe('scanSymbols — Bash', () => {
   test('both function syntaxes, with braces in strings and heredocs', () => {
     const src = [

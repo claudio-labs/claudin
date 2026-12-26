@@ -60,6 +60,8 @@ export function normalizeQuotes(str: string): string {
     .replaceAll(RIGHT_DOUBLE_CURLY_QUOTE, '"')
 }
 
+const TRAILING_SPACE_RE = /[^\S\n]*$/
+
 /**
  * Strips trailing whitespace from each line in a string while preserving line endings
  * @param str The string to process
@@ -629,10 +631,17 @@ export function normalizeFileEditInput({
           : stripTrailingWhitespace(new_string)
 
         // If exact string match works, keep it as is
-        if (fileContent.includes(old_string)) {
+        const at = fileContent.indexOf(old_string)
+        if (at >= 0) {
+          // The space an edit ends on is trailing only where the line ends too,
+          // or where the next one starts, with an indentation of its own.
+          const next = fileContent[at + old_string.length]
+          const endsLine = next === undefined || next === '\n' || old_string.endsWith('\n')
           return {
             old_string,
-            new_string: normalizedNewString,
+            new_string: isMarkdown || endsLine
+              ? normalizedNewString
+              : normalizedNewString + TRAILING_SPACE_RE.exec(new_string)![0],
             replace_all,
           }
         }
