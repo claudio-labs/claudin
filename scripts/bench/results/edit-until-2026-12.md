@@ -33,6 +33,27 @@ gate. That the second run would decide, either way, was settled before it starte
 
 The two runs cost $4.75 at list prices.
 
+## Run 3, on the build that ships
+
+Same gate, same prompt, $2.44. Between run 2 and this one the field changed its type in the request,
+from `["string", "null"]` to `"string"`; the rest of a session's first request is the same.
+
+| In the `until` arm | Run 3 |
+|---|---|
+| at least half of the long blocks go through `until` | 16 of 32 |
+| every session passes every check | 8 of 8 |
+| median cost no higher than the placebo's | $0.097 against $0.103 |
+
+The gate passes, at its limit. A session takes all four blocks with `until` or none: 16 of 16
+sessions took it in runs 1 and 2, 4 of 8 in this one (Fisher, p = 0.007).
+
+## Is it the type? Rule fixed before the run
+
+`plain` sends the field as `"string"` and `nullable` as `["string", "null"]`: 12 sessions each,
+alternating, on one build that differs in nothing else. If at least 4 more sessions take `until`
+under `nullable`, the field goes out that way, and as a plain string where a list of types is
+refused. Otherwise the plain string stays.
+
 ## What this does not say
 
 - The ranges overlap, so the 13% is no measured saving. It says `until` costs no more.
