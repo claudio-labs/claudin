@@ -26,12 +26,13 @@ import {
   discoverSkillDirsForPaths,
 } from 'src/skills/loadSkillsDir.js'
 import type { ToolUseContext, ValidationResult } from 'src/tools/Tool.js'
+import type { ResolvedInput } from 'src/tools/toolUseContext.js'
 import { buildTool, type ToolDef } from 'src/tools/Tool.js'
 import { getCwd } from 'src/shared/fs/cwd.js'
 import { logForDebugging } from 'src/shared/debug.js'
 import { countLinesChanged } from 'src/vcs/git/diff.js'
 import { isEnvTruthy } from 'src/shared/envUtils.js'
-import { isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
+import { errorMessage, isENOENT, NonUtf8FileError } from 'src/shared/errors.js'
 import {
   FILE_NOT_FOUND_CWD_NOTE,
   getFileModificationTime,
@@ -90,6 +91,7 @@ import {
   inputSchema,
   outputSchema,
 } from 'src/tools/FileEditTool/types.js'
+import { expandUntil } from 'src/tools/FileEditTool/until.js'
 import {
   getToolUseSummary,
   renderGroupedFileEditToolUse,
@@ -146,6 +148,39 @@ function multipleMatchesMessage(lines: number[]): string {
 }
 
 /**
+ * An Edit with `until` (until.ts) as the plain Edit it stands for. Whatever
+ * keeps it from being one refuses the call: run as it is, old_string alone
+ * would be replaced.
+ */
+function resolveUntil(input: FileEditInput, context: ToolUseContext): ResolvedInput<FileEditInput> {
+  const { until, ...edit } = input
+  if (!until) return { ok: true, input: edit as FileEditInput }
+  const refuse = (message: string): ResolvedInput<FileEditInput> => ({ ok: false, message })
+  if (edit.replace_all) return refuse('until covers one block: send it without replace_all.')
+  if (edit.old_string.trim() === '' || until.trim() === '') return refuse('until needs an old_string that starts the block, and text that comes after it.')
+
+  const path = expandPath(edit.file_path)
+  const read = context.readFileState.get(path)
+  if (read === undefined && !isSessionMemoryIndex(path)) {
+    return refuse(unreadRefusal(FILE_NOT_READ_ERROR, 'until covers lines the call does not quote', 'edited'))
+  }
+  let file: string
+  try {
+    file = readFileForEdit(path, read?.encoding).content
+  } catch (e) {
+    return refuse(errorMessage(e))
+  }
+  const oldString = findActualString(file, edit.old_string)
+  if (!oldString) return refuse(notFoundMessage(file, edit.old_string))
+  const lines = occurrenceLines(file, oldString)
+  if (lines.length > 1) return refuse(`old_string occurs at lines ${lines.join(', ')}; with until it has to occur once. Quote more of the block's start.`)
+  const expanded = expandUntil(file, oldString, edit.new_string, until)
+  if ('error' in expanded) return refuse(expanded.error)
+  const { note, ...strings } = expanded
+  return { ok: true, input: { ...edit, ...strings } as FileEditInput, note }
+}
+
+/**
  * The format guard's verdict (memoryFormatGuard.ts) on the whole file as the
  * Edit leaves it — `new_string` when it creates the file, the file with the
  * replacement applied otherwise — so a memory file gets the verdict a Write
@@ -196,7 +231,8 @@ export const FileEditTool = buildTool({
     return pattern => matchWildcardPattern(pattern, file_path)
   },
   async resolveInput(input, context) {
-    return { ok: true, input: await resolveThen(input, context, FILE_EDIT_TOOL_NAME) }
+    const edit = resolveUntil(input, context)
+    return edit.ok ? { ...edit, input: await resolveThen(edit.input, context, FILE_EDIT_TOOL_NAME) } : edit
   },
   async checkPermissions(input, context): Promise<PermissionDecision> {
     const appState = context.getAppState()
