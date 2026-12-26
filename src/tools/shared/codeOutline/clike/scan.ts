@@ -4,8 +4,7 @@
 
 import {
   leadingIndent,
-  type LiteralLines,
-  literalLines,
+  linesInLiterals,
   nearestEnclosing,
   trimSignature,
 } from 'src/tools/shared/codeOutline/internal.js'
@@ -51,7 +50,6 @@ export function scanCLike(
   const lines = source.split('\n')
   const literals: LiteralSpan[] = []
   const masked = spec.mask(source, interp, literals).split('\n')
-  const literal = literalLines(source, literals)
 
   // Per-line brace depth: depth at line start, line end, and peak within line.
   const depthBefore: number[] = []
@@ -118,10 +116,6 @@ export function scanCLike(
     const detectLine = spec.detectSource === 'raw' ? lines[L]! : masked[L]!
     const trimmed = detectLine.trim()
     if (!trimmed) continue
-    // Raw detection reads comments and template literals too: a declaration
-    // starts where the mask still shows code. Off with the paren filter, since
-    // the phantom literal that unbalances a file blanks real code.
-    if (groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue
     if (spec.rejectInsideParens && groupsBalanced) {
       const group = groupAtLineStart[L]
       if (group === '(' || group === '[') continue
@@ -134,6 +128,10 @@ export function scanCLike(
     }
     const hit = spec.detect(trimmed, d - openNamespaces)
     if (!hit) continue
+    // Raw detection reads comments and template literals too: a declaration
+    // starts where the mask still shows code. Off with the paren filter, since
+    // the phantom literal that unbalances a file blanks real code.
+    if (spec.detectSource === 'raw' && groupsBalanced && leadingIndent(masked[L]!) !== leadingIndent(lines[L]!)) continue
     candidates.push({ line: L, depth: d, ...hit })
     if (hasNamespaces && spec.namespaceKinds.has(hit.kind)) {
       const open = findBlockOpenLine(L, masked)
@@ -143,6 +141,8 @@ export function scanCLike(
 
   // Pass 2 — resolve bounds and keep only valid symbols.
   const resolved: SymbolEntry[] = []
+  const inLiteral = linesInLiterals(source, literals)
+  const declared = new Set(candidates.filter(c => c.kind !== 'method').map(c => c.line))
   let topLevelEnd = -1 // of the latest top-level declaration that ended by layout
   for (let j = 0; j < candidates.length; j++) {
     const c = candidates[j]!
@@ -163,7 +163,7 @@ export function scanCLike(
       // line, and stopping there is what suppressed real declarations.
       const bodyLine = findDeclBodyOpen(c.line, masked)
       if (bodyLine < 0) continue
-      const doc = findDocLineCLike(lines, c.line, spec.docPrefixes, masked)
+      const doc = findDocLineCLike(lines, masked, c.line, spec.docPrefixes)
       resolved.push({
         name: c.name,
         kind: c.kind,
@@ -179,7 +179,7 @@ export function scanCLike(
     // Part of the declaration above: the `function path(…) {` a const returns.
     if (byLayout && c.depth === 0 && c.line <= topLevelEnd) continue
     const { endLine, opened } = byLayout
-      ? { endLine: layoutEnd(c.line, lines, masked, openAtLineStart, literal), opened: true }
+      ? { endLine: layoutEnd(c.line, lines, masked, openAtLineStart, inLiteral, declared), opened: true }
       : resolveCLikeBounds(
           c.line,
           c.depth,
@@ -189,11 +189,12 @@ export function scanCLike(
           depthAfter,
           masked,
           groupsBalanced && c.kind === 'function',
+          c.name,
         )
     if (byLayout && c.depth === 0) topLevelEnd = endLine
     // A body-requiring candidate without one is a property/false match.
     if (c.requiresBody && !opened) continue
-    const doc = findDocLineCLike(lines, c.line, spec.docPrefixes, masked)
+    const doc = findDocLineCLike(lines, masked, c.line, spec.docPrefixes)
     resolved.push({
       name: c.name,
       kind: c.kind,
@@ -363,6 +364,7 @@ function resolveCLikeBounds(
   depthAfter: number[],
   masked: string[],
   parenAware: boolean,
+  name: string,
 ): { endLine: number; opened: boolean } {
   let opened = false
   let end = start
@@ -376,12 +378,17 @@ function resolveCLikeBounds(
   // there. Only when the file's brackets balance, the fail-open contract of
   // the paren filter in pass 1.
   let paren = 0
+  // A generic's type parameters come between the name and that group, and
+  // their parentheses are the bound's: `run<F: FnOnce(u8)>(` in Rust. Only a
+  // `<` right after the declared name, before a type parameter, opens them,
+  // and the `>` of a `->` does not close them.
+  let angle = 0
   let paramsClosed = !parenAware
   // The lookahead for a body counts from where the parameter list closed: a
   // long one can run past it alone.
   let lookFrom = start
   for (let i = start; i < lineCount; i++) {
-    const inParams = paren > 0
+    const inParams = paren > 0 || angle > 0
     if (!opened && !inParams && i >= nextCandidate) {
       // Reached the next declaration without a body of our own — a brace on
       // the next candidate's line belongs to IT, not to this no-body decl
@@ -394,7 +401,11 @@ function resolveCLikeBounds(
       const ml = masked[i]!
       for (let k = 0; k < ml.length && !opened && !terminated; k++) {
         const ch = ml[k]
-        if (!paramsClosed && ch === '(') paren++
+        if (angle > 0) {
+          if (ch === '<') angle++
+          else if (ch === '>' && ml[k - 1] !== '-') angle--
+        } else if (!paramsClosed && paren === 0 && ch === '<' && opensTypeParams(ml, k, name)) angle = 1
+        else if (!paramsClosed && ch === '(') paren++
         else if (!paramsClosed && ch === ')') {
           paren--
           if (paren <= 0) {
@@ -415,7 +426,7 @@ function resolveCLikeBounds(
       continue
     }
     // Body not open yet — either a multi-line signature or a no-body decl.
-    if (inParams || paren > 0 ? terminated : terminated || masked[i]!.includes(';')) {
+    if (inParams || paren > 0 || angle > 0 ? terminated : terminated || masked[i]!.includes(';')) {
       // `;` at this depth terminates a no-body declaration
       // (`type X = ...;`, `const x = 1;`).
       return { endLine: i, opened: false }
@@ -445,51 +456,79 @@ function resolveCLikeBounds(
   return { endLine: end, opened }
 }
 
-const RE_DOC_LINE = /^(\/\/|\/\*|\*|\*\/)/
+/** An identifier, or a Rust lifetime. */
+const RE_TYPE_PARAM_START = /^[A-Za-z_$']/
 
-/** A line that ends mid-expression, and one that starts there. */
-const RE_LEFT_OPEN = /(?:[,=([{+\-*/%&|^?:<~.]|=>)$/
-const RE_CARRIES_ON = /^(?:[.?:|&*/%^,=<>{]|\+(?!\+)|-(?!-))/
+/** Whether the `<` at `at` opens the type parameters of the declaration `name`. */
+function opensTypeParams(line: string, at: number, name: string): boolean {
+  if (!line.slice(0, at).trimEnd().endsWith(name)) return false
+  const after = line.slice(at + 1).trimStart()
+  return after === '' || RE_TYPE_PARAM_START.test(after)
+}
+
+/** A line that ends mid-expression, and one that starts there. Brackets are counted, not read off these. */
+const RE_LEFT_OPEN = /(?:[,=*/%&|^?:<~.]|=>|(?<!\+)\+|(?<!-)-)$/
+const RE_CARRIES_ON = /^(?:;$|[.?:|&*/%^,=<>{]|\+(?!\+)|-(?!-)|(?:extends|implements|satisfies|as)\b)/
 
 /**
  * The last line of the declaration that starts at `start`. Without a `;` only
  * the layout says it: a line belongs to the declaration when it starts inside
- * a literal or a bracket the declaration opened, is indented under it, or an
- * operator on either side of the line break joins it. A blank line or a
- * comment decides nothing, the next line of code does. Stopping where the
- * first brace closed cut `const ARMS = [{ … }, { … }]` at its first object,
- * and a function at an object in its return type; running to the next
- * declaration took the `describe(…)` under a const along.
+ * a literal or a bracket the declaration opened, is indented under it and
+ * declares nothing itself, or an operator on either side of the line break
+ * joins it. A blank line or a comment decides nothing, the next line of code
+ * does. Stopping where the first brace closed cut `const ARMS = [{ … }, { … }]`
+ * at its first object, and a function at an object in its return type; running
+ * to the next declaration took the `describe(…)` under a const along.
  */
 function layoutEnd(
   start: number,
   lines: readonly string[],
   masked: readonly string[],
   openAtLineStart: readonly number[],
-  literal: LiteralLines,
+  inLiteral: ReadonlySet<number>,
+  declared: ReadonlySet<number>,
 ): number {
   const margin = leadingIndent(lines[start]!)
   let end = start
   for (let i = start + 1; i < lines.length; i++) {
-    if (openAtLineStart[i]! <= openAtLineStart[start]! && !literal.startingInside.has(i)) {
+    if (openAtLineStart[i]! <= openAtLineStart[start]! && !inLiteral.has(i)) {
+      const code = masked[i]!.trim()
+      if (code === '') continue
       const last = masked[end]!.trimEnd()
-      const code = masked[i]!.slice(lines[i]!.length - lines[i]!.trimStart().length)
-      if (last.endsWith(';') || code.startsWith(';')) break
-      if (masked[i]!.trim() === '' && !literal.holding.has(i)) continue
-      // The mask blanks a string, so a line ending in one reads as if it
-      // ended on what comes before it: `const a = 'x'` is not left open.
-      const leftOpen = last.length === lines[end]!.trimEnd().length && RE_LEFT_OPEN.test(last)
-      if (leadingIndent(lines[i]!) <= margin && !leftOpen && !RE_CARRIES_ON.test(code)) break
+      if (last.endsWith(';') || (code.startsWith(';') && code !== ';')) break
+      const under = leadingIndent(lines[i]!) > margin && !declared.has(i)
+      if (!under && !RE_LEFT_OPEN.test(last) && !RE_CARRIES_ON.test(code)) break
     }
     end = i
   }
   return end
 }
 
+/** A decorator up to the bracket it opens, if any: `@a.b<T>(`, `@Foo`, `#[`, `[`. */
+const RE_DECORATOR = /^(?:[@.][\w.$:]*(?:<[^()]*>)?(?:\s*([([]))?|#?(\[))/
+
+/** Whether `code` is decorators and nothing else: `@A @B({ … })`, `#[derive(…)]`, not `@A class B {}`. */
+function isDecorators(code: string): boolean {
+  let rest = code.trim()
+  while (rest !== '') {
+    const head = RE_DECORATOR.exec(rest)
+    if (!head) return false
+    let at = head[0].length
+    for (let open = head[1] || head[2] ? 1 : 0; open > 0; at++) {
+      const ch = rest[at]
+      if (ch === undefined) return false
+      if (ch === '(' || ch === '[' || ch === '{') open++
+      else if (ch === ')' || ch === ']' || ch === '}') open--
+    }
+    rest = rest.slice(at).trimStart()
+  }
+  return true
+}
+
 /**
- * The line a decorator that closes on line `close` opens on — `@Component({`
- * … `})`, `#[derive(` … `)]` — or undefined when that line closes none. The
- * walk ends where the brackets balance, so a body that closes right above
+ * The line the decorators that end on line `close` open on — `@Component({`
+ * … `})`, `#[derive(` … `)]` — or undefined when that line ends none. The
+ * walk stops where the brackets balance, so a body that closes right above
  * costs its own lines; a `parametrize` table can be 600 of them.
  */
 function decoratorOpening(masked: readonly string[], close: number, prefixes: readonly string[]): number | undefined {
@@ -501,39 +540,46 @@ function decoratorOpening(masked: readonly string[], close: number, prefixes: re
       if (ch === ')' || ch === ']' || ch === '}') open++
       else if (ch === '(' || ch === '[' || ch === '{') open--
     }
-    if (open <= 0) return i < close && prefixes.some(p => code.trimStart().startsWith(p)) ? i : undefined
+    if (open > 0) continue
+    const decorates = prefixes.some(p => code.trimStart().startsWith(p)) && isDecorators(masked.slice(i, close + 1).join('\n'))
+    return decorates ? i : undefined
   }
   return undefined
 }
 
-/** The line the block comment that closes on line `close` opens on, or undefined when code shares its lines. */
+/**
+ * The line the block comment over line `close` opens on, or undefined when
+ * there is none or code shares its lines. Its own text may have a line that
+ * starts with `/*`, so the opening is the topmost one below the comment before.
+ */
 function blockCommentOpening(lines: readonly string[], masked: readonly string[], close: number): number | undefined {
-  for (let i = close; i >= 0 && masked[i]!.trim() === ''; i--) if (lines[i]!.trimStart().startsWith('/*')) return i
-  return undefined
+  let opening: number | undefined
+  for (let i = close; i >= 0 && masked[i]!.trim() === '' && (i === close || !lines[i]!.includes('*/')); i--) {
+    if (lines[i]!.trimStart().startsWith('/*')) opening = i
+  }
+  return opening
 }
 
 /**
- * The first line of the comments and decorators directly above `start`. With
- * `masked`, a block comment and a decorator call are taken whole, and a line
- * comment indented deeper than the declaration is left to the body above;
- * without it, `docPrefixes` are only ever comment prefixes (Lua, Ruby).
+ * The first line of the comments and decorators directly above `start`. A
+ * block comment and a decorator call are taken whole, and a line comment
+ * indented deeper than the declaration is left to the body above. `prefixes`
+ * start the language's decorators, and its line comments when `//` does not.
  */
 export function findDocLineCLike(
-  lines: string[],
+  lines: readonly string[],
+  masked: readonly string[],
   start: number,
-  docPrefixes: readonly string[],
-  masked?: readonly string[],
+  prefixes: readonly string[],
 ): number | undefined {
   const margin = leadingIndent(lines[start]!)
   /** Where the comment or decorator that ends on line `i` starts. */
   const openingOf = (i: number): number | undefined => {
-    const t = lines[i]?.trim()
-    if (!t) return undefined
-    const prefixed = docPrefixes.some(p => t.startsWith(p))
-    if (!masked) return prefixed || RE_DOC_LINE.test(t) ? i : undefined
-    if (masked[i]!.trim() !== '') return prefixed ? i : decoratorOpening(masked, i, docPrefixes)
-    if (t.endsWith('*/')) return blockCommentOpening(lines, masked, i)
-    return (prefixed || t.startsWith('//')) && leadingIndent(lines[i]!) <= margin ? i : undefined
+    const text = lines[i]?.trim()
+    if (!text) return undefined
+    if (masked[i]!.trim() !== '') return decoratorOpening(masked, i, prefixes)
+    if (!text.startsWith('//') && !prefixes.some(p => text.startsWith(p))) return blockCommentOpening(lines, masked, i)
+    return leadingIndent(lines[i]!) <= margin ? i : undefined
   }
   let doc: number | undefined
   for (let i = openingOf(start - 1); i !== undefined; i = openingOf(i - 1)) doc = i

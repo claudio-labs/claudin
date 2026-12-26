@@ -80,25 +80,17 @@ export function nearestEnclosing<T extends { startLine: number; endLine: number 
   return best
 }
 
-/** The lines (0-indexed) literals touch: those holding any part of one, and those whose first column is already literal text. */
-export type LiteralLines = { holding: ReadonlySet<number>; startingInside: ReadonlySet<number> }
-
-export function literalLines(source: string, literals: readonly LiteralSpan[]): LiteralLines {
-  const holding = new Set<number>()
-  const startingInside = new Set<number>()
-  let at = 0
+/** The lines (0-indexed) that start inside a literal: their text is content, not layout. */
+export function linesInLiterals(source: string, literals: readonly LiteralSpan[]): ReadonlySet<number> {
+  const inside = new Set<number>()
   let line = 0
+  let newline = source.indexOf('\n')
+  // By start, so that one nested in another comes after it, with nothing left to add.
   for (const [start, end] of [...literals].sort((a, b) => a[0] - b[0])) {
-    if (start < at) continue // nested in one already walked
-    while (at < start) if (source[at++] === '\n') line++
-    holding.add(line)
-    while (at < end) {
-      if (source[at++] !== '\n') continue
+    for (; newline >= 0 && newline < end - 1; newline = source.indexOf('\n', newline + 1)) {
       line++
-      if (at === end) continue
-      holding.add(line)
-      startingInside.add(line)
+      if (newline >= start) inside.add(line)
     }
   }
-  return { holding, startingInside }
+  return inside
 }

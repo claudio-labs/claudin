@@ -55,53 +55,27 @@ function lineStarts(source: string): number[] {
   return starts
 }
 
-const TS_JS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
+export const TS_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescript', 'javascript'])
 /** A rule turned off until its `eslint-enable`; the `-line` and `-next-line` forms cover one line, and are not this. */
 const ESLINT_DISABLE_RE = /^\s*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 const ESLINT_ENABLE_RE = /^\s*\/\*\s*eslint-enable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 
-/**
- * A line no declaration ends on: blank, or a decorator/attribute that opens the
- * next one. A scanner that ends a statement where the next begins (a `const`
- * without a semicolon) reaches into them, and a moved block must not take the
- * next declaration's `@decorator` along.
- */
+/** A line no declaration ends on: blank, a decorator or attribute that opens the next one, an import. */
 const NOT_AN_END_RE = /^\s*(?:$|@[\w.]|#\[)/
-/**
- * A line at column 0 that opens an import — TS/JS `import`, `export {…} from`,
- * Python's `from x import`, Rust's `use`: never the end of a declaration, but
- * a scanner ending a `const` where the next declaration begins reaches over it
- * when imports and code interleave (permissionSetup.ts before its split).
- */
-const IMPORT_LINE_RE = /^(?:import\b|export\s+(?:type\s+)?[{*]|from\s+[\w.]+\s+import\b|use\s)/
-const STARTS_AT_COLUMN_0_RE = /^\S/
+const IMPORT_LINE_RE = /^import\b/
 const DEFAULT_EXPORT_RE = /^export\s+default\b/
 
 /**
- * `entry.endLine`, less the trailing lines that belong to what follows. Read
- * the import lines off the string/comment mask, so a template literal's line
- * that reads like an import never counts as one; blank lines and decorators
- * off the text itself, where a string's closing line is not blank.
+ * `entry.endLine`, less the trailing lines that belong to what follows: a
+ * Kotlin or Scala constant, with no `;` to end it, reaches to the next
+ * declaration. The import lines are read off the string/comment mask, so a
+ * template literal's line that reads like one never counts; blank lines and
+ * decorators off the text itself, where a string's closing line is not blank.
  */
 function lastLine(entry: SymbolEntry, lines: readonly string[], masked: readonly string[]): number {
   let last = entry.endLine
-  while (last > entry.startLine && isNotAnEnd(lines, masked, last, entry.startLine)) last--
+  while (last > entry.startLine && (NOT_AN_END_RE.test(lines[last - 1] ?? '') || IMPORT_LINE_RE.test(masked[last - 1] ?? ''))) last--
   return last
-}
-
-/**
- * Whether line `n` cannot end the declaration: blank, a decorator, or part of
- * an import statement that opens at column 0 below the declaration's start.
- */
-function isNotAnEnd(lines: readonly string[], masked: readonly string[], n: number, start: number): boolean {
-  if (NOT_AN_END_RE.test(lines[n - 1] ?? '')) return true
-  // The import's first line, or a continuation of one that opened below the start.
-  for (let k = n; k > start; k--) {
-    const text = masked[k - 1] ?? ''
-    if (IMPORT_LINE_RE.test(text)) return true
-    if (k !== n && STARTS_AT_COLUMN_0_RE.test(text)) return false
-  }
-  return false
 }
 
 /** Whether the outline keeps the file's types as files: a Java class, a PHP class. */
@@ -136,29 +110,56 @@ function pairLintDirectives(run: Run, lines: readonly string[]): void {
   run.first += 1
 }
 
-const DECLARED_NEXT_RE = /^\s*(?:(?:export|declare|const|let|var|function|class|type|interface|enum)\s+)*[{[\s]*([A-Za-z_$][\w$]*)/
-/** `Map<`, `= <T,`: a `<` that opens type arguments, where a comma separates types. A comparison has a space. */
-const TYPE_ARGUMENTS_OPEN_RE = /(?:[\w$]|[=(]\s*)$/
+const CONST_RE = /^\s*(?:export\s+)?(?:declare\s+)?const\b/
+/** A declarator, right after the comma before it: `b = 2`, `b: T`, `{ b } = make()`. */
+const DECLARATOR_RE = /^\s*(?:([A-Za-z_$][\w$]*)\s*(?:=(?![=>])|!?:)|[{[]\W*([A-Za-z_$][\w$]*)[\s\S]*?[}\]]\s*(?::[^=]*)?=(?![=>]))/
+/** One with no value, which `let` and `var` take. */
+const BARE_DECLARATOR_RE = /^\s*([A-Za-z_$][\w$]*)\s*(?:[,;]|$)/
+/** The next statement, right after the `;` before it. */
+const STATEMENT_RE = /^\W*(?:(?:export|default|declare|abstract|async|const|let|var|function|class|type|interface|enum)\s+)*([A-Za-z_$][\w$]*)/
+/** `&nbsp`: the `;` after it is JSX text. */
+const ENTITY_RE = /&#?\w+$/
+
+/**
+ * The index just past what the `<` at `at` opens — type arguments, type
+ * parameters, a JSX tag — or past the `<` alone when it compares.
+ */
+function pastAngles(code: string, at: number): number {
+  if (code[at + 1] === ' ' || code[at + 1] === '=') return at + 1
+  let brackets = 0
+  let angles = 0
+  for (let i = at; i < code.length; i++) {
+    const ch = code[i]!
+    if (ch === '(' || ch === '[' || ch === '{') brackets++
+    else if (ch === ')' || ch === ']' || ch === '}') brackets--
+    else if (brackets > 0) continue
+    else if (ch === ';') break
+    else if (ch === '<') angles++
+    else if (ch === '>' && code[i - 1] !== '=' && --angles === 0) return i + 1
+  }
+  return at + 1
+}
 
 /**
  * What a statement declares beside its first name — the `b` of
- * `const a = 1, b = 2`, or of `const a = 1; const b = 2` — read off its masked
- * text. The outline lists the first name only, so nothing else would say that
- * a cut takes `b` along.
+ * `const a = 1, b = 2` — or what else its last line runs, read off its masked
+ * text. The outline lists the first name only, so nothing else would say
+ * that a cut takes `b` along.
  */
 function declaredBeside(code: string): string | null {
   let depth = 0
-  let typeArguments = 0
   for (let i = 0; i < code.length; i++) {
     const ch = code[i]!
     if (ch === '(' || ch === '[' || ch === '{') depth++
     else if (ch === ')' || ch === ']' || ch === '}') depth--
     else if (depth > 0) continue
-    else if (ch === '<' && TYPE_ARGUMENTS_OPEN_RE.test(code.slice(0, i))) typeArguments++
-    else if (ch === '>' && typeArguments > 0 && code[i - 1] !== '=') typeArguments--
-    else if (ch === ';' || (ch === ',' && typeArguments === 0)) {
-      const next = DECLARED_NEXT_RE.exec(code.slice(i + 1))
-      if (next) return next[1]!
+    else if (ch === '<') i = pastAngles(code, i) - 1
+    else if (ch === ',') {
+      const rest = code.slice(i + 1)
+      const next = DECLARATOR_RE.exec(rest) ?? (CONST_RE.test(code) ? null : BARE_DECLARATOR_RE.exec(rest))
+      if (next) return next[1] ?? next[2]!
+    } else if (ch === ';' && !ENTITY_RE.test(code.slice(0, i))) {
+      return STATEMENT_RE.exec(code.slice(i + 1))?.[1] ?? null
     }
   }
   return null
@@ -218,7 +219,7 @@ export function extractBlocks(
           `${symbol} is the default export of ${sourceDisplay}; move the whole file, or make it a named export first.`,
         )
       }
-      const beside = TS_JS.has(lang) && entry.kind === 'const' ? declaredBeside(maskedLines.slice(entry.startLine - 1, endOf(entry)).join('\n')) : null
+      const beside = TS_LANGS.has(lang) && entry.kind === 'const' ? declaredBeside(maskedLines.slice(entry.startLine - 1, endOf(entry)).join('\n')) : null
       if (beside) {
         return refuse(`${symbol} is declared together with ${beside} (${sourceDisplay}:${entry.startLine}); split the declaration first.`)
       }
@@ -251,7 +252,7 @@ export function extractBlocks(
       runs.push({ first: firstOf(entry), last: endOf(entry), entries: [entry] })
     }
   }
-  if (TS_JS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)
+  if (TS_LANGS.has(lang)) for (const run of runs) pairLintDirectives(run, lines)
 
   const starts = lineStarts(source)
   const blocks = runs.map(run => {

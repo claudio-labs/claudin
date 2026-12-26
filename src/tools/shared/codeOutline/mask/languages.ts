@@ -6,6 +6,7 @@
 // terraform) live with that scanner in ../langs/ instead.
 
 import {
+  collectLiterals,
   maskCLike,
   maskInterpolationAt,
   maskLiteral,
@@ -24,7 +25,7 @@ export function maskPython(source: string, interp?: Interpolation | null, litera
   const blank = (k: number) => {
     if (out[k] !== '\n') out[k] = ' '
   }
-  const ctx: MaskCtx = { source, n, blank, literals }
+  const ctx: MaskCtx = { source, n, blank, onLiteral: literals && collectLiterals(out, literals) }
 
   while (i < n) {
     const c = source[i]

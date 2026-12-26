@@ -23,11 +23,13 @@ paths:
 | Corpus | Declarations | Before | After |
 |---|---|---|---|
 | this repo, TS | 38,927 | 31,719 (1,705 wrong, 5,412 refused) | 38,912 |
-| a FastAPI codebase | 18,066 | 16,521 | 18,066 |
-| Python's stdlib | 13,562 | 13,035 | 13,557 |
-| `node_modules`, JS | 14,121 | 13,832 | 13,959 |
-| `node_modules`, TS | 10,061 | 9,662 | 10,042 |
+| a FastAPI codebase, top level | 18,066 | 16,521 | 18,066 |
+| Python's stdlib, nested ones too | 88,077 | 85,219 | 88,056 |
+| `node_modules`, JS | 100,943 | 98,664 | 99,614 |
+| `node_modules`, TS | 10,064 | 9,665 | 10,045 |
 
-**Status:** fixed on 2026-12-26. TS and JS end by layout (`layoutEnd`): a line belongs to the declaration when it starts inside a bracket or a literal the declaration opened, is indented under it, or is joined by an operator. The rule reads indentation, so it needs formatted code; a file whose brackets do not balance falls back to the brace rule. `scripts/migrations/probes/outlineBounds.json` breaks each rule once.
+**Status:** fixed on 2026-12-26. TS and JS end by layout (`layoutEnd`): a line belongs to the declaration when it starts inside a bracket or a literal the declaration opened, is indented under it and declares nothing itself, or is joined by an operator. The rule reads indentation, so it needs formatted code; a file whose brackets do not balance falls back to the brace rule. `scripts/migrations/probes/outlineBounds.json` breaks each rule once.
 
-**Left alone:** what the outline does not list (`var x;` with no value, a destructured name, `exports.X = …`) is still refused. A regex literal that opens a line after a `}` still reads as a division; when that unbalances the file's brackets, the brace rule decides, as before.
+**Corpora miss what review finds:** with these numbers in hand, a review still broke the first version in eight ways the corpora barely hold: a decorated declaration right above, `= // note` before the value, a declaration indented under another, a stray bracket in an f-string. Write the odd shapes down as tests; a parser over real code only counts the common ones.
+
+**Left alone:** what the outline does not list (`var x;` with no value, a destructured name, `exports.X = …`) is still refused. A `def` inside a top-level `if` is cut out of it, and a Python body with a `\` continuation at column 0 is cut there, as before. A regex literal that opens a line after a `}` still reads as a division; when that unbalances the file's brackets, the brace rule decides, as before.

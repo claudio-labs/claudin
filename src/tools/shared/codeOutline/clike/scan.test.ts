@@ -803,6 +803,7 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
     ['typescript', ["@Component({", "  selector: 'x',", '})', 'export class Foo {}']],
     ['typescript', ['@Injectable()', '/** Doc. */', 'export class Foo {}']],
     ['typescript', ['/** Doc. */', '@Component({', "  selector: 'x',", '})', '@Other()', 'export class Foo {}']],
+    ['typescript', ['@A @B<T>({', '  x: 1,', '}) @c.d', 'export class Foo {}']],
     ['kotlin', ['@RequestMapping(', '    "/x",', ')', 'class Foo']],
     ['csharp', ['[Route(', '    "x"', ')]', 'public class Foo { }']],
     ['rust', ['#[derive(', '    Debug,', '    Clone,', ')]', '/// Doc.', 'pub struct Foo;']],
@@ -826,6 +827,19 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
       expect(symbol).toMatchObject({ name: 'Foo', startLine: 4 })
       expect(symbol!.docLine).toBeUndefined()
     }
+    expect(scanSymbols('[1, 2].forEach(run)\nclass Foo {\n}', 'typescript')[0]!.docLine).toBeUndefined()
+  })
+
+  // Read as Foo's decorator, a move of Foo took A along without naming it.
+  test.each([
+    ['rust', ['#[derive(Debug)] pub struct A {', '    x: i32,', '}', 'pub struct Foo;']],
+    ['rust', ['#[derive(Debug)] pub struct A;', 'pub struct Foo;']],
+    ['kotlin', ['@Serializable data class A(val x: Int)', 'data class Foo(val y: Int)']],
+    ['swift', ['@MainActor func a() {', '}', 'final class Foo {}']],
+    ['java', ['@interface A {', '  String value();', '}', 'class Foo {}']],
+    ['typescript', ['@dec({', '  x: 1,', '}) export class A {}', 'export class Foo {}']],
+  ] as const)('a decorated declaration above is no decorator, %s: %j', (lang, lines) => {
+    expect(scanSymbols(lines.join('\n'), lang).find(s => s.name === 'Foo')!.docLine).toBeUndefined()
   })
 
   // Taken line by line, only the `*/` went with the declaration: a move left
@@ -839,12 +853,37 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
     const [afterCode] = scanSymbols('/* other */\nint a; /* not\n   its doc */\nint run(void) {\n}', 'c')
     expect(afterCode!.docLine).toBeUndefined()
   })
+
+  test('a comment ends where its own syntax says, and a string is none', () => {
+    const docOf = (...lines: string[]) => scanSymbols([...lines, 'const run = 1'].join('\n'), 'typescript').find(s => s.name === 'run')!.docLine
+    // Read as the end of a block comment, the `*/` took the licence along.
+    expect(docOf('/* License */', '', '// src/*/')).toBe(3)
+    expect(docOf('import x from "x"', '/**', ' * Doc.', ' */ // eslint-disable-line')).toBe(2)
+    expect(docOf('/* License */', '', '/*', '', '/* was here', '*/')).toBe(3)
+    expect(docOf('const usage = `', '// run it`')).toBeUndefined()
+    // Up from the one that starts beside code there is no comment to find.
+    expect(docOf('const css = `', '/* a', '`', 'run() /* note', 'more */')).toBeUndefined()
+    expect(scanSymbols('val css = """\n/* header */\n"""\nfun run() {\n}', 'kotlin').at(-1)!.docLine).toBeUndefined()
+  })
+
+  test('a comment before a declaration on its own line does not hide it', () => {
+    for (const [lang, line] of [['java', '/* package */ class Foo {'], ['c', '/* static */ int Foo(int a) {'], ['rust', '/* old */ pub struct Foo {']] as const) {
+      expect(scanSymbols(`${line}\n}`, lang).map(s => s.name)).toEqual(['Foo'])
+    }
+    // Nor is it left open above one that starts where it ends.
+    expect(scanSymbols('/* The old\n   one. */ pub struct Foo {\n}', 'rust')).toMatchObject([{ name: 'Foo', docLine: 1, startLine: 2 }])
+  })
 })
 
 describe('scanSymbols — a brace in the parameter list is not the body', () => {
   test.each([
     ['kotlin', ['fun build(', '    done: () -> Unit = { log() },', '    name: String,', '): Report {', '    return Report(name)', '}']],
     ['go', ['func build(', '\to struct{ A int; B int },', '\tname string,', ') error {', '\treturn nil', '}']],
+    // The bounds' own parentheses are no parameter list, and neither a nested
+    // `>` nor the one of a `->` ends the generics: the `;` in `[u8; 32]` cut
+    // the function.
+    ['rust', ['pub fn build<T: Into<u8>, F: Fn(u8) -> (u8, u8)>(', '    key: [u8; 32],', '    f: F,', ') -> u8 {', '    key[0]', '}']],
+    ['rust', ["pub fn build<'a, F: FnOnce(u8)>(", '    Point { x, y }: Point,', '    f: F,', ') -> u8 {', '    x + y', '}']],
   ] as const)('%s', (lang, lines) => {
     expect(scanSymbols([...lines, ''].join('\n'), lang)).toMatchObject([{ name: 'build', startLine: 1, endLine: 6 }])
   })

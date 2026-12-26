@@ -153,4 +153,37 @@ describe('scanSymbols — Python', () => {
     expect(f).toMatchObject({ name: 'f', endLine: 3 })
     expect(g!.docLine).toBeUndefined()
   })
+
+  test('nor is the last line of a string, whatever it reads like', () => {
+    const src = ['HELP = """', '# usage"""', 'def f():', '    pass'].join('\n')
+
+    expect(scanSymbols(src, 'python')[0]!.docLine).toBeUndefined()
+  })
+
+  // Python 3.12 lets a nested string reuse the quote. The mask ends the
+  // literal there and reads the `(` as code, open to the end of the file.
+  test('a bracket left open costs the lines down to the next def, not the file', () => {
+    const src = [
+      'def a():',
+      '    return f"{"(" if x else ""}"',
+      '',
+      'X = 1',
+      '',
+      'def b(',
+      '    x,',
+      '):',
+      '    return 1',
+      '',
+      'def c():',
+      '    return f"{"(" if x else ""}"',
+      '',
+      'Y = 1',
+    ].join('\n')
+
+    expect(scanSymbols(src, 'python')).toMatchObject([
+      { name: 'a', startLine: 1, endLine: 2 },
+      { name: 'b', startLine: 6, endLine: 9 },
+      { name: 'c', startLine: 11, endLine: 12 },
+    ])
+  })
 })

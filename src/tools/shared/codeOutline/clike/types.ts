@@ -57,12 +57,12 @@ export type CLikeSpec = {
   methodContainers: ReadonlySet<SymbolKind>
   /** Kinds transparent for depth gating (C# namespace, Rust mod). */
   namespaceKinds: ReadonlySet<SymbolKind>
-  /** Extra line prefixes (besides comments) that count as doc lines. */
+  /** How the language's decorators start, and its line comments when not with `//` (`findDocLineCLike`). */
   docPrefixes: readonly string[]
   /**
-   * End a top-level declaration where its layout does (`layoutEnd`), not where
-   * its first brace closes: for a language whose files may leave out the `;`
-   * that says it.
+   * End a declaration where its layout does (`layoutEnd`), not where its first
+   * brace closes: for a language whose files may leave out the `;` that says
+   * it. Methods keep the brace.
    */
   endsByLayout?: boolean
   /**

@@ -398,20 +398,6 @@ describe('scanSymbols — TypeScript', () => {
     expect(syms.map(s => s.name)).toContain('formatHeader')
   })
 
-  test('a regex after an arrow is one, a slash after a non-null `!` is a division', () => {
-    const src = [
-      'const isValid = (s) => /^[-a-z`|~]+$/.test(s)',
-      'const half = ratio(total! / 2, { of: parts / 2 })',
-      'const next = 1',
-    ].join('\n')
-
-    expect(scanSymbols(src, 'typescript').map(s => [s.name, s.startLine, s.endLine])).toEqual([
-      ['isValid', 1, 1],
-      ['half', 2, 2],
-      ['next', 3, 3],
-    ])
-  })
-
   test('a call statement does not adopt a later, unrelated block', () => {
     // The bound that stops the forward scan from wandering. `useMountEffect()`
     // closes its own parens and never opens a body; three lines later an `if`
@@ -788,6 +774,44 @@ describe('scanSymbols — where a top-level declaration ends', () => {
     ])
   })
 
+  test('a trailing comment neither closes an open line nor opens a closed one', () => {
+    expect(ranges(['const LIMIT = // ms', '30_000', "const url = 'x' // as sent", 'run()', 'const next = 1'])).toEqual([
+      ['LIMIT', 1, 2],
+      ['url', 3, 3],
+      ['next', 5, 5],
+    ])
+  })
+
+  test('an indented declaration ends the one above, unless that one is left open', () => {
+    expect(
+      ranges(["type Kind = 'a'", '', ' interface Emitter {', '   on(): void', ' }', 'const make =', '  function path() {}', 'const next = 1']),
+    ).toEqual([
+      ['Kind', 1, 1],
+      ['Emitter', 3, 5],
+      ['make', 6, 7],
+      ['next', 8, 8],
+    ])
+  })
+
+  test('heritage and assertions on a line of their own at the margin belong to it', () => {
+    expect(
+      ranges(['export class Foo', 'extends Bar', 'implements Baz {', '  x = 1', '}', 'const list = [1]', 'as const', 'const next = 1']),
+    ).toEqual([
+      ['Foo', 1, 5],
+      ['list', 6, 7],
+      ['next', 8, 8],
+    ])
+  })
+
+  test('an increment leaves nothing open, and a `;` of its own closes the list above it', () => {
+    expect(ranges(['const id = counter++', 'register(id)', 'var a = 1', '  , b = 2', ';', 'const next = 1'])).toEqual([
+      ['id', 1, 1],
+      ['a', 3, 5],
+      ['next', 6, 6],
+    ])
+    expect(ranges(['const a = 1;', '`a statement', 'of its own`'])).toEqual([['a', 1, 1]])
+  })
+
   test('a comment decides nothing: the next line of code does', () => {
     expect(
       ranges([
@@ -942,11 +966,12 @@ describe('scanSymbols — masking edge cases', () => {
     expect(syms[0]).toMatchObject({ startLine: 1, endLine: 5 })
   })
 
-  test('a regex right after an arrow is one, a slash after a non-null `!` is not', () => {
+  test('a regex right after an arrow or a keyword is one, a slash after a non-null `!` is not', () => {
     // Each left a bracket unmatched, and the file fell back to the old ranges.
     const src = [
       "const hit = files.find(f => /export\\{[^}]*\\binit[(]/.test(f))",
-      'const seconds = `past ${Math.round(limitMs! / 1000)} s, ${limit(2)}/${total}`',
+      'const half = ratio(total! / 2, { of: parts / 2 })',
+      "const quoted = s => { return!/['\"{]/.test(s) }",
       'const plain = [',
       '  { a: 1 },',
       '  { b: 2 },',
@@ -955,8 +980,9 @@ describe('scanSymbols — masking edge cases', () => {
 
     expect(scanSymbols(src, 'typescript').map(s => [s.name, s.startLine, s.endLine])).toEqual([
       ['hit', 1, 1],
-      ['seconds', 2, 2],
-      ['plain', 3, 6],
+      ['half', 2, 2],
+      ['quoted', 3, 3],
+      ['plain', 4, 7],
     ])
   })
 

@@ -105,25 +105,13 @@ describe('extractBlocks', () => {
     expect(blocksOf(source, ['Foo']).map(block => block.text)).toEqual(['/** Foo. */\n@dec()\nexport class Foo {}\n'])
   })
 
-  test('and the decorators above a doc comment move with it', () => {
-    const source = ['@Injectable()', '/** Foo. */', 'export class Foo {}', '', 'export class Next {}', ''].join('\n')
-    expect(blocksOf(source, ['Foo']).map(block => block.text)).toEqual(['@Injectable()\n/** Foo. */\nexport class Foo {}\n'])
-  })
-
-  test('a Python route moves with its decorator and its whole body', () => {
-    const route = ['@router.get(', '    "/items",', ')', 'async def items(', '    page: int,', ') -> list[Item]:', '    """All of them."""', '    return load(page)', '']
-    const source = [...route, '', 'def after():', '    pass', ''].join('\n')
-    expect(blocksOf(source, ['items'], 'python').map(block => block.text)).toEqual([route.join('\n')])
-  })
-
   test('a const next to a documented declaration is not refused for its comment', () => {
     const source = ["const root = 'x'", '/** Doc. */', 'export function after() {}', ''].join('\n')
     expect(blocksOf(source, ['root']).map(block => block.text)).toEqual(["const root = 'x'\n"])
   })
 
-  // permissionSetup.ts before #216: an import after a top-level const that
-  // has no semicolon. The outline ends the const at the next declaration, and
-  // the import went with it, out of the file that still used it.
+  // permissionSetup.ts before #216: the import after a top-level const with no
+  // semicolon went with it, out of the file that still used it.
   test('an import between two declarations stays in the source', () => {
     const source = [
       "const bridge = flag('X')",
@@ -143,6 +131,13 @@ describe('extractBlocks', () => {
     expect(blocksOf(source, ['bridge']).map(block => block.text)).toEqual([
       "const bridge = flag('X')\n  ? require('./x.js')\n  : null\n",
     ])
+  })
+
+  // Its outline still ends a constant where the next declaration begins.
+  test('a Scala constant leaves the import and the annotation below it', () => {
+    for (const between of ['import scala.util.Try\n', '@tailrec']) {
+      expect(blocksOf(`val limit = 3\n${between}\ndef keep(n: Int): Int = keep(n)\n`, ['limit'], 'scala').map(block => block.text)).toEqual(['val limit = 3\n'])
+    }
   })
 
   test('a template literal that ends the block, holding an import line, stays whole', () => {
@@ -188,6 +183,9 @@ describe('extractBlocks', () => {
     ['let a: Map<string, number>, b: string', 'b'],
     ['const a = () => [1, 2], { b } = make()', 'b'],
     ['const a = 1; const b = 2', 'b'],
+    ['const a = 1; b()', 'b'],
+    ['const a = i < n, b = m > 2', 'b'],
+    ['var a = 1, b, c', 'b'],
   ])('refuses one of several declared in one statement: %s', (statement, other) => {
     expect(errorOf(`${statement}\n\nexport const keep = 1\n`, ['a'])).toBe(
       `Refactor: a is declared together with ${other} (src/a.ts:1); split the declaration first.`,
@@ -199,6 +197,13 @@ describe('extractBlocks', () => {
     "const a: Record<'x' | 'y', Status> = { x: 1, y: 2 }",
     'const a = m => `at ${m.i}${m.kind ? `, ${m.kind}` : ``}`',
     'const a = <T, U = T>(x: T, y: U): T => x',
+    'const a = async <T, U>(x: T, y: U) => {}',
+    'const a: <K, V>(k: K, v: V) => void = noop',
+    'const a = `${x ? `, b = ${y}` : ""}`',
+    'const a = () => <F extends () => void, U = F>(f: F) => f',
+    'const a: Record<\n  string,\n  Status\n> = {}',
+    'const a = <p>Hello, world, {name} and</p>',
+    'const a = <i>x&nbsp;y</i>',
     'const a = [1, 2].map((x, i) => x < i ? { x, i } : null)',
     "const a = 'one, two = three'",
     'const a = x < 1 && y > 2',

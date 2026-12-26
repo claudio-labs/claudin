@@ -2,7 +2,7 @@
 
 import {
   leadingIndent,
-  literalLines,
+  linesInLiterals,
   MAX_SIGNATURE_CHARS,
 } from 'src/tools/shared/codeOutline/internal.js'
 import { findDocLineCLike } from 'src/tools/shared/codeOutline/clike/scan.js'
@@ -21,7 +21,7 @@ export function scanPython(source: string): SymbolEntry[] {
   const lines = source.split('\n')
   const literals: LiteralSpan[] = []
   const masked = maskPython(source, null, literals).split('\n')
-  const carriesOn = carriedLines(masked, literalLines(source, literals).startingInside)
+  const carriesOn = carriedLines(masked, linesInLiterals(source, literals))
 
   type PyCandidate = {
     line: number
@@ -68,7 +68,7 @@ export function scanPython(source: string): SymbolEntry[] {
         depthCount++
       }
     }
-    const docLine = findDocLineCLike(lines, c.line, PY_DOC_PREFIXES, masked)
+    const docLine = findDocLineCLike(lines, masked, c.line, PY_DOC_PREFIXES)
     out.push({
       name: c.name,
       kind: c.kind === 'class' ? 'class' : depthCount > 0 ? 'method' : 'function',
@@ -82,17 +82,31 @@ export function scanPython(source: string): SymbolEntry[] {
   return out.sort((a, b) => a.startLine - b.startLine)
 }
 
-/** For each line, whether it starts inside a bracket or a string: its indentation then says nothing. */
+/**
+ * For each line, whether it starts inside a bracket or a string: its
+ * indentation then says nothing. No `def` or `class` starts inside a bracket,
+ * so one still open there was never closed, or is a quote the mask misread
+ * (`f"{"(" if x else ""}"`): what it seemed to carry is taken back.
+ */
 function carriedLines(masked: readonly string[], inLiteral: ReadonlySet<number>): boolean[] {
+  const carried = masked.map((_, i) => inLiteral.has(i))
   let depth = 0
-  return masked.map((code, i) => {
-    const carried = depth > 0 || inLiteral.has(i)
+  let opening = 0 // the line the open bracket is on
+  const takeBack = (to: number): void => {
+    for (let i = opening + 1; i < to; i++) carried[i] = inLiteral.has(i)
+    depth = 0
+  }
+  for (const [i, code] of masked.entries()) {
+    if (depth > 0 && (RE_PY_DEF.test(code.trim()) || RE_PY_CLASS.test(code.trim()))) takeBack(i)
+    if (depth > 0) carried[i] = true
+    else opening = i
     for (const ch of code) {
       if (ch === '(' || ch === '[' || ch === '{') depth++
-      else if (ch === ')' || ch === ']' || ch === '}') depth--
+      else if ((ch === ')' || ch === ']' || ch === '}') && depth > 0) depth--
     }
-    return carried
-  })
+  }
+  if (depth > 0) takeBack(masked.length)
+  return carried
 }
 
 /**
