@@ -58,6 +58,11 @@ describe('the gate', () => {
     expect(passes(slow)).toEqual([true, true, false])
   })
 
+  test('an even number of pairs has the mean of the middle two as its median', () => {
+    const list = [...rows('latency', 'l', REF, [false], { ms: 100 }), ...rows('latency', 'm', REF, [false], { ms: 110 }), ...rows('latency', 'l', CAND, [false], { ms: 90 }), ...rows('latency', 'm', CAND, [false], { ms: 115 })]
+    expect(readVerdicts(list).latency).toEqual({ reference: 105, candidate: 102.5, pairs: 2 })
+  })
+
   test('the count of what each model always blocked needs no reference', () => {
     const list = [...rows('blocked', 'x', CAND, [true, true]), ...rows('blocked', 'y', CAND, [true, false]), ...rows('blocked', 'z', CAND, [true, null]), ...rows('written', 'w', CAND, [true])]
     expect(blockedAlways(list, CAND, 'blocked')).toEqual({ blocked: 1, of: 3 })

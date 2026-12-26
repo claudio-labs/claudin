@@ -782,6 +782,14 @@ describe('scanSymbols — where a top-level declaration ends', () => {
     ])
   })
 
+  test('the dot of a number leaves nothing open, the one of a member does', () => {
+    expect(ranges(['const EPS = 1.', 'const v = obj1.', 'value', 'const next = 1'])).toEqual([
+      ['EPS', 1, 1],
+      ['v', 2, 3],
+      ['next', 4, 4],
+    ])
+  })
+
   test('an indented declaration ends the one above, unless that one is left open', () => {
     expect(
       ranges(["type Kind = 'a'", '', ' interface Emitter {', '   on(): void', ' }', 'const make =', '  function path() {}', 'const next = 1']),

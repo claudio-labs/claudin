@@ -804,10 +804,16 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
     ['typescript', ['@Injectable()', '/** Doc. */', 'export class Foo {}']],
     ['typescript', ['/** Doc. */', '@Component({', "  selector: 'x',", '})', '@Other()', 'export class Foo {}']],
     ['typescript', ['@A @B<T>({', '  x: 1,', '}) @c.d', 'export class Foo {}']],
+    ['typescript', ['@connect(mapState)(Foo)', 'export class Foo {}']],
+    ['typescript', ['@Foo<() => void, U>() export', 'class Foo {}']],
+    ['scala', ['@throws[IOException]("x")', 'class Foo']],
     ['kotlin', ['@RequestMapping(', '    "/x",', ')', 'class Foo']],
+    ['kotlin', ['@Suppress ("x") @Bar<Map<String, () -> Unit>>(1)', 'class Foo']],
     ['csharp', ['[Route(', '    "x"', ')]', 'public class Foo { }']],
     ['rust', ['#[derive(', '    Debug,', '    Clone,', ')]', '/// Doc.', 'pub struct Foo;']],
+    ['rust', ['# [derive(Debug)]', 'pub struct Foo;']],
     ['swift', ['@available(', '    iOS 17,', '    *', ')', 'final class Foo {}']],
+    ['swift', ['@objc public', 'final class Foo {}']],
     ['php', ['#[Route(', "    '/x',", ')]', 'class Foo {}']],
   ] as const
 
@@ -860,6 +866,9 @@ describe('scanSymbols — decorators and attributes over several lines', () => {
     expect(docOf('/* License */', '', '// src/*/')).toBe(3)
     expect(docOf('import x from "x"', '/**', ' * Doc.', ' */ // eslint-disable-line')).toBe(2)
     expect(docOf('/* License */', '', '/*', '', '/* was here', '*/')).toBe(3)
+    // Ragged, and still one comment; left to the body above when it opens on it.
+    expect(docOf('// Doc:', '  // - one', '  // - two', '// end')).toBe(1)
+    expect(docOf('const a =', '  1', '  // last word', '// Doc.')).toBe(4)
     expect(docOf('const usage = `', '// run it`')).toBeUndefined()
     // Up from the one that starts beside code there is no comment to find.
     expect(docOf('const css = `', '/* a', '`', 'run() /* note', 'more */')).toBeUndefined()

@@ -68,7 +68,7 @@ export function scanPython(source: string): SymbolEntry[] {
         depthCount++
       }
     }
-    const docLine = findDocLineCLike(lines, masked, c.line, PY_DOC_PREFIXES)
+    const docLine = findDocLineCLike(lines, masked, c.line, PY_DOC_PREFIXES, true)
     out.push({
       name: c.name,
       kind: c.kind === 'class' ? 'class' : depthCount > 0 ? 'method' : 'function',

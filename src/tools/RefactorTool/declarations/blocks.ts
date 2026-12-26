@@ -60,21 +60,21 @@ export const TS_LANGS: ReadonlySet<OutlineLang> = new Set<OutlineLang>(['typescr
 const ESLINT_DISABLE_RE = /^\s*\/\*\s*eslint-disable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 const ESLINT_ENABLE_RE = /^\s*\/\*\s*eslint-enable(?![-\w])\s*([^*]*?)\s*\*\/\s*$/
 
-/** A line no declaration ends on: blank, a decorator or attribute that opens the next one, an import. */
+/** A line no declaration ends on: blank, or a decorator or attribute that opens the next one. */
 const NOT_AN_END_RE = /^\s*(?:$|@[\w.]|#\[)/
-const IMPORT_LINE_RE = /^import\b/
+const IMPORT_RE = /^import\b(?!\s*[(.])/
 const DEFAULT_EXPORT_RE = /^export\s+default\b/
 
 /**
- * `entry.endLine`, less the trailing lines that belong to what follows: a
- * Kotlin or Scala constant, with no `;` to end it, reaches to the next
- * declaration. The import lines are read off the string/comment mask, so a
- * template literal's line that reads like one never counts; blank lines and
- * decorators off the text itself, where a string's closing line is not blank.
+ * `entry.endLine`, less the lines that belong to what follows: a Kotlin or
+ * Scala constant, with no `;` to end it, reaches to the next declaration, over
+ * the imports before it. They are read off the string/comment mask, so a
+ * template literal's line that reads like one never counts.
  */
 function lastLine(entry: SymbolEntry, lines: readonly string[], masked: readonly string[]): number {
   let last = entry.endLine
-  while (last > entry.startLine && (NOT_AN_END_RE.test(lines[last - 1] ?? '') || IMPORT_LINE_RE.test(masked[last - 1] ?? ''))) last--
+  for (let n = entry.startLine + 1; n <= last; n++) if (IMPORT_RE.test(masked[n - 1] ?? '')) last = n - 1
+  while (last > entry.startLine && NOT_AN_END_RE.test(lines[last - 1] ?? '')) last--
   return last
 }
 
@@ -110,22 +110,23 @@ function pairLintDirectives(run: Run, lines: readonly string[]): void {
   run.first += 1
 }
 
-const CONST_RE = /^\s*(?:export\s+)?(?:declare\s+)?const\b/
-/** A declarator, right after the comma before it: `b = 2`, `b: T`, `{ b } = make()`. */
-const DECLARATOR_RE = /^\s*(?:([A-Za-z_$][\w$]*)\s*(?:=(?![=>])|!?:)|[{[]\W*([A-Za-z_$][\w$]*)[\s\S]*?[}\]]\s*(?::[^=]*)?=(?![=>]))/
-/** One with no value, which `let` and `var` take. */
-const BARE_DECLARATOR_RE = /^\s*([A-Za-z_$][\w$]*)\s*(?:[,;]|$)/
+const IDENT = '[\\p{L}_$][\\p{L}\\p{N}_$]*'
+/** A declarator, right after the comma before it: `b = 2`, `b: T`, `{ b } = make()`, or a `let`'s bare `b`. */
+const DECLARATOR_RE = new RegExp(`^\\s*(?:(${IDENT})\\s*(?:=(?![=>])|!?:|[,;]|$)|[{[][^\\p{L}_$]*(${IDENT})[\\s\\S]*?[}\\]]\\s*(?::[^=]*)?=(?![=>]))`, 'u')
 /** The next statement, right after the `;` before it. */
-const STATEMENT_RE = /^\W*(?:(?:export|default|declare|abstract|async|const|let|var|function|class|type|interface|enum)\s+)*([A-Za-z_$][\w$]*)/
-/** `&nbsp`: the `;` after it is JSX text. */
-const ENTITY_RE = /&#?\w+$/
+const STATEMENT_RE = new RegExp(`^[^\\p{L}_$]*(?:(?:export|default|declare|abstract|async|const|let|var|function|class|type|interface|enum)\\s+)*(${IDENT})`, 'u')
+/** A value or a type name, which a `<` after it compares or gives arguments to. */
+const OPERAND_RE = /(?:(?<![\p{L}\p{N}_$.])(?!(?:async|as|satisfies|extends)\s*$)[\p{L}\p{N}_$]+|[)\]])\s*$/u
 
 /**
- * The index just past what the `<` at `at` opens — type arguments, type
- * parameters, a JSX tag — or past the `<` alone when it compares.
+ * The index past what the `<` at `at` opens — type arguments, type parameters
+ * or a JSX element — or past the operator when it compares or shifts.
  */
 function pastAngles(code: string, at: number): number {
-  if (code[at + 1] === ' ' || code[at + 1] === '=') return at + 1
+  if (code[at + 1] === '<') return at + 2
+  const before = code.slice(0, at)
+  const operand = OPERAND_RE.test(before)
+  if (/[\s=]/.test(code[at + 1] ?? ' ') || (operand && /\s$/.test(before))) return at + 1
   let brackets = 0
   let angles = 0
   for (let i = at; i < code.length; i++) {
@@ -135,9 +136,24 @@ function pastAngles(code: string, at: number): number {
     else if (brackets > 0) continue
     else if (ch === ';') break
     else if (ch === '<') angles++
-    else if (ch === '>' && code[i - 1] !== '=' && --angles === 0) return i + 1
+    else if (ch === '>' && code[i - 1] !== '=' && --angles === 0) return operand ? i + 1 : pastElement(code, i)
   }
   return at + 1
+}
+
+/** The index past the JSX element whose opening tag ends at `end`, or past that `>` when none closes it: it ended type parameters. */
+function pastElement(code: string, end: number): number {
+  if (code[end - 1] === '/') return end + 1
+  let braces = 0
+  for (let i = end + 1; i < code.length; i++) {
+    const ch = code[i]!
+    if (ch === '{') braces++
+    else if (ch === '}') braces--
+    else if (braces > 0 || ch !== '<') continue
+    else if (code[i + 1] === '/') return code.indexOf('>', i) + 1
+    else i = pastAngles(code, i) - 1
+  }
+  return end + 1
 }
 
 /**
@@ -155,10 +171,9 @@ function declaredBeside(code: string): string | null {
     else if (depth > 0) continue
     else if (ch === '<') i = pastAngles(code, i) - 1
     else if (ch === ',') {
-      const rest = code.slice(i + 1)
-      const next = DECLARATOR_RE.exec(rest) ?? (CONST_RE.test(code) ? null : BARE_DECLARATOR_RE.exec(rest))
+      const next = DECLARATOR_RE.exec(code.slice(i + 1))
       if (next) return next[1] ?? next[2]!
-    } else if (ch === ';' && !ENTITY_RE.test(code.slice(0, i))) {
+    } else if (ch === ';') {
       return STATEMENT_RE.exec(code.slice(i + 1))?.[1] ?? null
     }
   }

@@ -467,7 +467,7 @@ function opensTypeParams(line: string, at: number, name: string): boolean {
 }
 
 /** A line that ends mid-expression, and one that starts there. Brackets are counted, not read off these. */
-const RE_LEFT_OPEN = /(?:[,=*/%&|^?:<~.]|=>|(?<!\+)\+|(?<!-)-)$/
+const RE_LEFT_OPEN = /(?:[,=*/%&|^?:<~]|(?<!(?:^|[^\w$.])\d[\d_]*)\.|=>|(?<!\+)\+|(?<!-)-)$/
 const RE_CARRIES_ON = /^(?:;$|[.?:|&*/%^,=<>{]|\+(?!\+)|-(?!-)|(?:extends|implements|satisfies|as)\b)/
 
 /**
@@ -504,25 +504,35 @@ function layoutEnd(
   return end
 }
 
-/** A decorator up to the bracket it opens, if any: `@a.b<T>(`, `@Foo`, `#[`, `[`. */
-const RE_DECORATOR = /^(?:[@.][\w.$:]*(?:<[^()]*>)?(?:\s*([([]))?|#?(\[))/
+const CLOSERS: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' }
+/** What may follow a decorator on its line and still belong to the declaration below. */
+const RE_MODIFIERS = /^(?:(?:abstract|declare|default|export|fileprivate|final|internal|open|override|private|protected|public|sealed|static)\b\s*)*$/
 
-/** Whether `code` is decorators and nothing else: `@A @B({ … })`, `#[derive(…)]`, not `@A class B {}`. */
+/**
+ * The index past the decorator that opens `code`: the first blank outside the
+ * brackets and type arguments it opens, as in `@a(b)(c)` or `@A<B, C>(1)`.
+ */
+function pastDecorator(code: string): number {
+  const open: string[] = []
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i]!
+    if (CLOSERS[ch]) open.push(CLOSERS[ch])
+    else if (ch === '<' && /[\w$]/.test(code[i - 1] ?? '')) open.push('>')
+    else if (ch === '>' && open.at(-1) === '>') {
+      if (code[i - 1] !== '=' && code[i - 1] !== '-') open.pop()
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      while (open.at(-1) === '>') open.pop() // it compared
+      open.pop()
+    } else if (open.length === 0 && ch.trim() === '' && !/^\s*[([]/.test(code.slice(i))) return i
+  }
+  return code.length
+}
+
+/** Whether `code` is decorators, with at most modifiers after them: `#[derive(…)]`, `@A @B({ … }) export`, not `@A class B {}`. */
 function isDecorators(code: string): boolean {
   let rest = code.trim()
-  while (rest !== '') {
-    const head = RE_DECORATOR.exec(rest)
-    if (!head) return false
-    let at = head[0].length
-    for (let open = head[1] || head[2] ? 1 : 0; open > 0; at++) {
-      const ch = rest[at]
-      if (ch === undefined) return false
-      if (ch === '(' || ch === '[' || ch === '{') open++
-      else if (ch === ')' || ch === ']' || ch === '}') open--
-    }
-    rest = rest.slice(at).trimStart()
-  }
-  return true
+  while (/^[@#[]/.test(rest)) rest = rest.slice(pastDecorator(rest)).trimStart()
+  return RE_MODIFIERS.test(rest)
 }
 
 /**
@@ -531,7 +541,7 @@ function isDecorators(code: string): boolean {
  * walk stops where the brackets balance, so a body that closes right above
  * costs its own lines; a `parametrize` table can be 600 of them.
  */
-function decoratorOpening(masked: readonly string[], close: number, prefixes: readonly string[]): number | undefined {
+function decoratorOpening(masked: readonly string[], close: number, prefixes: readonly string[], alone: boolean): number | undefined {
   if (prefixes.length === 0) return undefined
   let open = 0
   for (let i = close; i >= 0; i--) {
@@ -541,8 +551,8 @@ function decoratorOpening(masked: readonly string[], close: number, prefixes: re
       else if (ch === '(' || ch === '[' || ch === '{') open--
     }
     if (open > 0) continue
-    const decorates = prefixes.some(p => code.trimStart().startsWith(p)) && isDecorators(masked.slice(i, close + 1).join('\n'))
-    return decorates ? i : undefined
+    if (!prefixes.some(p => code.trimStart().startsWith(p))) return undefined
+    return alone || isDecorators(masked.slice(i, close + 1).join('\n')) ? i : undefined
   }
   return undefined
 }
@@ -562,24 +572,31 @@ function blockCommentOpening(lines: readonly string[], masked: readonly string[]
 
 /**
  * The first line of the comments and decorators directly above `start`. A
- * block comment and a decorator call are taken whole, and a line comment
- * indented deeper than the declaration is left to the body above. `prefixes`
- * start the language's decorators, and its line comments when `//` does not.
+ * block comment and a decorator call are taken whole, and line comments that
+ * open deeper than the declaration are left to the body above. `prefixes`
+ * start the language's decorators, and its line comments when `//` does not;
+ * `alone`, a decorator has its lines to itself, whatever expression it is.
  */
 export function findDocLineCLike(
   lines: readonly string[],
   masked: readonly string[],
   start: number,
   prefixes: readonly string[],
+  alone = false,
 ): number | undefined {
   const margin = leadingIndent(lines[start]!)
+  const isLineComment = (i: number): boolean => {
+    const text = lines[i]?.trim()
+    return !!text && masked[i]!.trim() === '' && (text.startsWith('//') || prefixes.some(p => text.startsWith(p)))
+  }
   /** Where the comment or decorator that ends on line `i` starts. */
   const openingOf = (i: number): number | undefined => {
-    const text = lines[i]?.trim()
-    if (!text) return undefined
-    if (masked[i]!.trim() !== '') return decoratorOpening(masked, i, prefixes)
-    if (!text.startsWith('//') && !prefixes.some(p => text.startsWith(p))) return blockCommentOpening(lines, masked, i)
-    return leadingIndent(lines[i]!) <= margin ? i : undefined
+    if (!lines[i]?.trim()) return undefined
+    if (masked[i]!.trim() !== '') return decoratorOpening(masked, i, prefixes, alone)
+    if (!isLineComment(i)) return blockCommentOpening(lines, masked, i)
+    let top = i
+    while (isLineComment(top) && leadingIndent(lines[top]!) > margin) top--
+    return isLineComment(top) ? top : undefined
   }
   let doc: number | undefined
   for (let i = openingOf(start - 1); i !== undefined; i = openingOf(i - 1)) doc = i

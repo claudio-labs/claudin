@@ -61,6 +61,7 @@ export function normalizeQuotes(str: string): string {
 }
 
 const TRAILING_SPACE_RE = /[^\S\n]*$/
+const BLANK_LAST_LINE_RE = /\n[^\S\n]*$/
 
 /**
  * Strips trailing whitespace from each line in a string while preserving line endings
@@ -634,9 +635,9 @@ export function normalizeFileEditInput({
         const at = fileContent.indexOf(old_string)
         if (at >= 0) {
           // The space an edit ends on is trailing only where the line ends too,
-          // or where the next one starts, with an indentation of its own.
+          // or where it would indent the next line, which has its own.
           const next = fileContent[at + old_string.length]
-          const endsLine = next === undefined || next === '\n' || old_string.endsWith('\n')
+          const endsLine = next === undefined || next === '\n' || (old_string.endsWith('\n') && BLANK_LAST_LINE_RE.test(new_string))
           return {
             old_string,
             new_string: isMarkdown || endsLine

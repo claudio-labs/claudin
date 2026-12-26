@@ -233,6 +233,8 @@ describe('normalizeFileEditInput', () => {
     expect(to('+ 2\n', '+ 3 \n ')).toBe('+ 3\n')
     // Past a newline it is the next line's indentation, which the file has.
     expect(to("'./x'\n", "'./y'\n    ")).toBe("'./y'\n")
+    // Unless the edit joins the two lines.
+    expect(to('+ 2\n', '+ 3, ')).toBe('+ 3, ')
   })
 
   test('markdown keeps the two trailing spaces of a hard line break', () => {
