@@ -2,7 +2,8 @@
   "test": [
     "src/agent/tools/collapseReadSearch.test.ts",
     "src/agent/ui/messages/CollapsedReadSearchContent.test.tsx",
-    "src/tools/MCPTool/McpElapsedTime.test.tsx"
+    "src/tools/MCPTool/McpElapsedTime.test.tsx",
+    "src/agent/ui/Messages.toolRows.test.tsx"
   ],
   "source": "src/agent/tools/collapseReadSearch.ts",
   "probes": [

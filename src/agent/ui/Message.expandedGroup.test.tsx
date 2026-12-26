@@ -71,7 +71,7 @@ const normalized = (messages: MessageType[]) => normalizeMessages(messages) as E
 
 describe('an expanded group', () => {
   test('draws each call as the row it is on its own, its result under it', async () => {
-    const messages = [...bash('b1', 'npm test', '812 pass'), use('r1', 'Read', { file_path: '/repo/a.ts' }), result('r1', 'plain text, as a sub-agent has it')]
+    const messages = [...bash('b1', 'npm test', '812 pass'), use('b2', 'Bash', { command: 'npm run lint' }), result('b2', 'plain text, as a sub-agent has it')]
     const group = collapseReadSearchGroups(normalized(messages), tools)
     expect(group.map(m => m.type)).toEqual(['collapsed_read_search'])
 

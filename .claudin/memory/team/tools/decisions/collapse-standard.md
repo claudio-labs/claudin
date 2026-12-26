@@ -52,7 +52,9 @@ rules for it.
   down: `WaitFor({"command": ["gh", "pr"]})` did, before the merge.
 - **A sub-agent's messages carry no `toolUseResult`** (`toolExecution.ts`), only the
   text the model read. `ToolOutcome` has both; a rule that reads only the first one is
-  blind in an agent's view.
+  blind in an agent's view. `waitEnding`, `ranInBackground` and `gitGaveUp` read either,
+  each beside the tool that writes the text. `renderToolResultText` draws such a result
+  when the text itself is too much (a Read).
 - **`laneFor` says what a call is; the setting is asked once, in
   `collapseReadSearchGroups`.** A sub-agent's progress line uses the first, so it does
   not change with `/config`.
@@ -65,6 +67,12 @@ rules for it.
   it as written. WaitFor asks for 3 to 5 words that read after "Waiting for".
 - `/export` folds nothing (`foldTools={false}`): a file has no ctrl+o.
 - **Ctrl+O in an agent's view shows that agent's conversation**, not the main one.
+- **Spelled out, a group still counts as one row of the inline list's 200**
+  (`computeSliceStartOf`). Counted by call, ctrl+o then ctrl+e reached half of a long
+  session.
+- **A tick replaces the last one of its call wherever messages are kept**
+  (`appendMessage`): the REPL's array, an agent's task, a teammate's list of 50, which
+  a minute of ticks used to empty.
 
 **Rejected:**
 - **Conjugating the old descriptions** ("Show" → "Showing") with a verb table. It covers
@@ -73,7 +81,8 @@ rules for it.
   would still be a ctrl+o away, and 2.7% of Bash calls fail, so groups rarely split.
 - **A per-lane `breaksOutOnError`.** It existed; one rule for all replaced it.
 
-**Evidence:** probes `collapseLive.json`, `collapseTools.json` and `gitToolCollapse.json`
+**Evidence:** probes `collapseLive.json`, `agentViewTranscript.json`, `collapseTools.json` and
+`gitToolCollapse.json`
 in `scripts/migrations/probes/`; a scripted session watched live in both renderers.
 
 Details per lane: [[git-tool-collapse]], [[mcp-calls-collapse-with-clock]],
