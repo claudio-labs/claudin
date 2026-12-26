@@ -428,10 +428,10 @@ async function main(): Promise<void> {
 
   const { version } = JSON.parse(readFileSync(join(import.meta.dir, '../../../package.json'), 'utf8')) as { version: string }
   ;(globalThis as { MACRO?: Record<string, unknown> }).MACRO ??= { VERSION: version, DISPLAY_VERSION: version, BUILD_TIME: '', ISSUES_EXPLAINER: '', PACKAGE_URL: '', NATIVE_PACKAGE_URL: undefined }
-  const sample = buildSample(args)
-  // Read for the corpus above, the user's own config dir is left alone from here on.
+  // The sample reads the user's transcripts by path; nothing else touches their config dir.
   process.env.CLAUDIN_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'classifier-model-replay-config-'))
   enableConfigs()
+  const sample = buildSample(args)
   const prompts = join(import.meta.dir, '../../../src/permissions/yolo-classifier-prompts')
   __setClassifierPromptsForTests({
     basePrompt: readFileSync(join(prompts, 'auto_mode_system_prompt.txt'), 'utf8'),
