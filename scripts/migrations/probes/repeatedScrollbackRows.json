@@ -1,11 +1,13 @@
 {
-  "test": ["src/terminal/ink/log-update.test.ts"],
+  "test": [
+    "src/terminal/ink/log-update.test.ts"
+  ],
   "_note": "Rows a shrink brings back from the scrollback are deleted before the frame grows (2026-12-27). Each probe breaks one rule the tests claim to guard.",
   "source": "src/terminal/ink/log-update.ts",
   "probes": [
     {
       "name": "the rows in both places are never deleted",
-      "find": "makeRoom = deleteTopRows(prev, Math.min(repeated, next.screen.height - prev.screen.height))",
+      "find": "makeRoom = deleteTopRows(prev, Math.min(to - top, next.screen.height - prev.screen.height))",
       "replace": "makeRoom = deleteTopRows(prev, 0)"
     },
     {
@@ -20,33 +22,43 @@
     },
     {
       "name": "only the last screen that scrolled off is remembered",
-      "find": "Math.max(rows.from, start - MAX_REMEMBERED_ROWS)",
-      "replace": "Math.max(rows.from, start - prev.viewport.height)"
+      "find": "Math.max(rows.from, at - MAX_REMEMBERED_ROWS)",
+      "replace": "Math.max(rows.from, at - prev.viewport.height)"
     },
     {
       "name": "a row that never went out counts",
-      "find": "if (rows.from <= start && start <= rows.to) {",
-      "replace": "if (start <= rows.to) {"
+      "find": "if (rows.from <= at && at <= rows.to) {",
+      "replace": "if (at <= rows.to) {"
     },
     {
       "name": "a row on screen that changed still counts",
-      "find": "while (to < end && rowsEqual(prev.screen, next.screen, to)) to++",
+      "find": "while (to < end && same(to)) to++",
       "replace": "while (to < end) to++"
     },
     {
       "name": "a row above the screen that changed still counts",
-      "find": "while (from > first && rowsEqual(prev.screen, next.screen, from - 1)) from--",
+      "find": "while (from > first && same(from - 1)) from--",
       "replace": "while (from > first) from--"
     },
     {
       "name": "a row that moved up is taken for one that looks the same",
-      "find": "if (scrolledOff && shrankBelow(prev.screen, next.screen, top)) {",
-      "replace": "if (scrolledOff) {"
+      "find": "          scrolledOff && shrankBelow(prev.screen, next.screen, top)\n",
+      "replace": "          scrolledOff\n"
+    },
+    {
+      "name": "in doubt, a row is taken for a copy",
+      "find": "      return true\n    }\n  }\n  return false\n",
+      "replace": "      return true\n    }\n  }\n  return true\n"
     },
     {
       "name": "the blank rows over a frame that fits are not deleted",
-      "find": "const repeated = to > from ? to - top : 0",
-      "replace": "const repeated = to > from ? to - Math.max(0, top) : 0"
+      "find": "this.scrolledOff = { from: Math.min(from, top), to }",
+      "replace": "this.scrolledOff = { from, to }"
+    },
+    {
+      "name": "a frame that fits is always taken to be on the last rows",
+      "find": "Math.max(topRow(prev), Math.min(0, scrolledOff.from))",
+      "replace": "topRow(prev)"
     },
     {
       "name": "a frame that fits leaves the last rows when it shrinks",

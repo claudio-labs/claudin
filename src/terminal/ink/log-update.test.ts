@@ -988,6 +988,13 @@ test('two rows that look the same are both kept when one above the screen goes a
   expect(seen).toEqual([...rows(1, 40), ...PROMPT])
 })
 
+// Nothing on the screen tells whether the row went away above it or on it: a
+// line too many is better than one lost.
+test('rows that all look the same are kept when one goes away', () => {
+  const same = (rows: number) => Array<string>(rows).fill('ok')
+  expect(playSession([same(20), same(19), same(25)], SESSION_VP)).toHaveLength(26)
+})
+
 // The scrollback holds the old text of that row, so the new one is not a copy.
 test('a repeated row that changes is kept', () => {
   const running = [...chat(1, 40), 'spinner', ...PROMPT]
@@ -1014,6 +1021,23 @@ test('a list that closes in two steps leaves the screen in order', () => {
   )
   // What the open list pushed out, the blank rows over the frame, the frame.
   expect(seen).toEqual([...closed, '+ dir0', '', '', '', ...last])
+})
+
+// Nothing pushed this frame to the last rows, so nothing over it is known to be
+// blank: treated as if it were there, it would jump to the bottom.
+test('a short frame that grows and shrinks stays where the session began', () => {
+  const short = [...chat(1, 2), ...PROMPT]
+  expect(playSession([short, [...short, 'tip', 'of the day'], short], SESSION_VP)).toEqual(short)
+})
+
+// The blank rows over a short frame only keep the prompt at the bottom. They
+// used to go out with the next output when the first row had changed as well.
+test('a frame that shrinks from its first row on leaves no blank rows in the scrollback', () => {
+  const closed = [...chat(1, 6), ...PROMPT]
+  const list = Array.from({ length: 12 }, (_, i) => `+ dir${i}`)
+  const last = ['summary', ...chat(7, 30), ...PROMPT]
+  const seen = playSession([closed, [...closed, ...list], closed, ['summary', ...PROMPT], last], SESSION_VP)
+  expect(seen).toEqual([...closed, '+ dir0', ...last])
 })
 
 describe('between a shrink that brings two rows back and the next growth', () => {

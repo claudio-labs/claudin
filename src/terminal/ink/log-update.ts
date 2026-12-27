@@ -40,7 +40,10 @@ type Options = {
   stylePool: StylePool
 }
 
-/** Frame rows from `from` up to, but not including, `to`. */
+/**
+ * Frame rows from `from` up to, but not including, `to`. Rows below 0 are the
+ * blank ones over a frame that fits and sits on the last viewport rows.
+ */
 type RowRange = { from: number; to: number }
 
 const NO_ROWS: RowRange = { from: 0, to: 0 }
@@ -97,7 +100,8 @@ export class LogUpdate {
    * them out of the scrollback. The next rows to arrive then pushed them out a
    * second time: every spinner or tip row that went away left a repeated line
    * in the transcript (2026-12-27). So render() deletes the rows that are in
-   * both places from the screen before the frame grows. Until it does, whoever
+   * both places from the screen before the frame grows, and so do the blank
+   * ones that repaint leaves over a frame that fits. Until it grows, whoever
    * scrolls up still sees them twice, right where the scrollback meets the
    * screen.
    *
@@ -289,9 +293,12 @@ export class LogUpdate {
         : repaintTailInPlace(prev, next, stylePool)
       if (inPlace) {
         const top = topRow(next)
-        if (scrolledOff && shrankBelow(prev.screen, next.screen, top)) {
-          this.scrolledOff = unchangedAround(prev, next, top, scrolledOff)
-        }
+        const { from, to } =
+          scrolledOff && shrankBelow(prev.screen, next.screen, top)
+            ? unchangedAround(prev, next, Math.max(0, top), scrolledOff)
+            : NO_ROWS
+        // The rows it left over a frame that fits are blank.
+        this.scrolledOff = { from: Math.min(from, top), to }
         return inPlace
       }
       logForDebugging(
@@ -301,16 +308,17 @@ export class LogUpdate {
     }
 
     // Make room for the rows that arrive by deleting the ones the scrollback
-    // has too. They are the same in both frames, so nothing below writes to
-    // them. What scrolls off now goes out as it is in the next frame.
+    // has too, and the blank ones over a frame that fits. They are the same in
+    // both frames, so nothing below writes to them. What scrolls off now goes
+    // out as it is in the next frame.
     let makeRoom: Diff = []
     if (scrolledOff === null) {
       this.scrolledOff = null
     } else if (!altScreen && !isShrinking) {
-      const top = topRow(prev)
+      // A frame that fits is on the last rows only when `from` says so.
+      const top = Math.max(topRow(prev), Math.min(0, scrolledOff.from))
       const { from, to } = unchangedAround(prev, next, top, scrolledOff)
-      const repeated = to > from ? to - top : 0
-      makeRoom = deleteTopRows(prev, Math.min(repeated, next.screen.height - prev.screen.height))
+      makeRoom = deleteTopRows(prev, Math.min(to - top, next.screen.height - prev.screen.height))
       this.scrolledOff = { from, to: Math.max(to, topRow(next)) }
     }
 
@@ -795,14 +803,14 @@ function topRow({ screen, viewport }: Frame): number {
  * not reach it.
  */
 function unchangedAround(prev: Frame, next: Frame, at: number, rows: RowRange): RowRange {
-  const start = Math.max(0, at)
-  let from = start
-  let to = start
-  if (rows.from <= start && start <= rows.to) {
-    const first = Math.max(rows.from, start - MAX_REMEMBERED_ROWS)
+  const same = (y: number) => y < 0 || rowsEqual(prev.screen, next.screen, y)
+  let from = at
+  let to = at
+  if (rows.from <= at && at <= rows.to) {
+    const first = Math.max(rows.from, at - MAX_REMEMBERED_ROWS)
     const end = Math.min(rows.to, next.screen.height)
-    while (from > first && rowsEqual(prev.screen, next.screen, from - 1)) from--
-    while (to < end && rowsEqual(prev.screen, next.screen, to)) to++
+    while (from > first && same(from - 1)) from--
+    while (to < end && same(to)) to++
   }
   return { from, to }
 }
