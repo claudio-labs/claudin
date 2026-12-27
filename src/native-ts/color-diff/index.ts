@@ -998,6 +998,40 @@ function charWidth(ch: string): number {
   return stringWidth(ch)
 }
 
+// An indenting tab takes two columns, as convertLeadingTabsToSpaces draws it
+// in an Edit's patch. A tab after text goes to the next 8-column stop, as on
+// the terminal, so text aligned with tabs stays aligned.
+const INDENT_TAB_WIDTH = 2
+const TAB_STOP = 8
+
+// Draw tabs as spaces before wrapText measures the line: stringWidth counts a
+// tab as 0 columns, while the screen writer (ink/output.ts) moves it to a tab
+// stop over unstyled cells. Left in, the row overflows the width it was
+// wrapped to, its end is cut, and the tab is a hole in the background.
+function expandTabs(h: Highlight): void {
+  h.lines = h.lines.map(line => {
+    if (!line.some(([, text]) => text.includes('\t'))) return line
+    let col = 0
+    let indenting = true
+    return line.map(([style, text]): Block => {
+      let out = ''
+      for (const [i, part] of text.split('\t').entries()) {
+        if (i > 0) {
+          const width = indenting ? INDENT_TAB_WIDTH : TAB_STOP - (col % TAB_STOP)
+          out += ' '.repeat(width)
+          col += width
+        }
+        if (part !== '') {
+          indenting = false
+          out += part
+          col += stringWidth(part)
+        }
+      }
+      return [style, out]
+    })
+  })
+}
+
 function wrapText(h: Highlight, width: number, theme: Theme): void {
   const newLines: Block[][] = []
   for (const line of h.lines) {
@@ -1258,6 +1292,7 @@ export class ColorDiff {
       const h: Highlight = { marker, lineNumber, lines: [tokens] }
       removeNewlines(h)
       applyBackground(h, theme, ranges[i]!)
+      expandTabs(h)
       wrapText(h, effectiveWidth, theme)
       if (mode === 'ansi' && marker === '-') {
         dimContent(h)
@@ -1297,6 +1332,7 @@ export class ColorFile {
       const tokens = highlightLine(hlState, lines[i]!, theme)
       const h: Highlight = { marker: null, lineNumber: i + 1, lines: [tokens] }
       removeNewlines(h)
+      expandTabs(h)
       wrapText(h, effectiveWidth, theme)
       addLineNumber(h, theme, maxDigits, dim)
       out.push(...intoLines(h, dim, true, mode))

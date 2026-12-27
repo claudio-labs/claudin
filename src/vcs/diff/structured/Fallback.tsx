@@ -4,7 +4,9 @@ import * as React from 'react';
 import { useMemo } from 'react';
 import type { ThemeName } from 'src/terminal/theme/theme.js';
 import { stringWidth } from 'src/terminal/ink/stringWidth.js';
+import { expandTabs } from 'src/terminal/ink/tabstops.js';
 import { Box, NoSelect, Text, useTheme, wrapText } from 'src/terminal/ink.js';
+import { convertLeadingTabsToSpaces } from 'src/shared/fs/file.js';
 
 /*
  * StructuredDiffFallback Component: Word-Level Diff Highlighting Example
@@ -346,12 +348,18 @@ function generateWordDiffElements(item: DiffLine, width: number, maxWidth: numbe
       </Box>;
   });
 }
+// stringWidth counts a tab as 0 columns and Ink measures it as up to 8, so a
+// row padded with a tab in it wraps. Same widths as the highlighted diff's
+// expandTabs (native-ts/color-diff).
+function drawTabsAsSpaces(line: string): string {
+  return line.slice(0, 1) + expandTabs(convertLeadingTabsToSpaces(line.slice(1)));
+}
 function formatDiff(lines: string[], startingLineNumber: number, width: number, dim: boolean, overrideTheme?: ThemeName): React.ReactNode[] {
   // Ensure width is at least 1 to prevent rendering issues with very narrow terminals
   const safeWidth = Math.max(1, Math.floor(width));
 
   // Step 1: Transform lines to line objects with type information
-  const lineObjects = transformLinesToObjects(lines);
+  const lineObjects = transformLinesToObjects(lines.map(drawTabsAsSpaces));
 
   // Step 2: Group adjacent add/remove lines for word-level diffing
   const processedLines = processAdjacentLines(lineObjects);

@@ -107,6 +107,16 @@ describe('a Patch outside the collapsed group', () => {
     const text = await render({ files: [UPDATED] }, {}, 40)
     expect(flat(text)).toContain(`Update(${getDisplayPath('/repo/src/a.ts')})`)
   })
+
+  // The patch keeps the file's own tabs, and a row measured without them ran
+  // past the edge of the terminal: the text there was cut, not wrapped.
+  test('a long tab-indented line wraps without losing text', async () => {
+    const code = 'call("one", "two", "three", "four", "five", "six")'
+    const text = await render({ files: [file('/repo/main.go', 'add', [`+\t\t\t${code}`])] }, {}, 60)
+    const drawn = text.split('\n').slice(2).map(row => row.slice(row.indexOf('+') + 1).trimEnd())
+    expect(drawn.length).toBeGreaterThan(1)
+    expect(drawn.join('')).toBe(`      ${code}`)
+  })
 })
 
 describe('a Patch in a sub-agent progress view (condensed)', () => {

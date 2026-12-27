@@ -1,5 +1,7 @@
-import { test, expect } from 'bun:test'
-import { ColorDiff, getSyntaxTheme } from 'src/native-ts/color-diff/index.js'
+import { describe, test, expect } from 'bun:test'
+import stripAnsi from 'strip-ansi'
+import { ColorDiff, ColorFile, getSyntaxTheme } from 'src/native-ts/color-diff/index.js'
+import { stringWidth } from 'src/terminal/ink/stringWidth.js'
 
 const hunk = {
   oldStart: 1,
@@ -24,4 +26,55 @@ test("'terminal' theme renders like an ANSI theme (terminal-default bg)", () => 
 
 test("getSyntaxTheme routes 'terminal' to the ansi syntax theme", () => {
   expect(getSyntaxTheme('terminal').theme).toBe('ansi')
+})
+
+// A Patch, a Refactor and /diff hand the file's own tabs over; an Edit has
+// already turned the leading ones into spaces. stringWidth counts a tab as 0
+// columns, so a Go file overflowed the width it was wrapped to: the end of
+// every long line was cut and the indentation had no background.
+describe('tabs', () => {
+  const WIDTH = 40
+  // ` 1 +`: line number, its two spaces, the marker.
+  const GUTTER = 4
+
+  function diffRows(lines: string[]): string[] {
+    const patch = { oldStart: 1, oldLines: lines.length, newStart: 1, newLines: lines.length, lines }
+    return new ColorDiff(patch, null, 'main.go').render('dark', WIDTH, false) ?? []
+  }
+
+  const shown = (rows: string[]) => rows.map(row => stripAnsi(row))
+
+  test('a tab-indented line fills exactly the width it is wrapped to', () => {
+    const rows = shown(diffRows(['+\t\tshort()', '+\t\t\tcall("one", "two", "three", "four", "five")', '-\tgone()']))
+    expect(rows.map(row => stringWidth(row))).toEqual(rows.map(() => WIDTH))
+    expect(rows.join('')).not.toContain('\t')
+  })
+
+  test('an indenting tab takes two columns, as in an Edit', () => {
+    const [one, two] = shown(diffRows(['+\tone()', '+\t\ttwo()']))
+    expect(one!.slice(GUTTER)).toStartWith('  one()')
+    expect(two!.slice(GUTTER)).toStartWith('    two()')
+  })
+
+  test('a tab after text goes to the next 8-column stop, so columns stay aligned', () => {
+    const [short, long, wide] = shown(diffRows(['+CC\t= gcc', '+CFLAGS\t= -O2', '+\u4f60\u597d\t= cjk']))
+    expect(short!.slice(GUTTER).indexOf('=')).toBe(8)
+    expect(long!.slice(GUTTER).indexOf('=')).toBe(8)
+    expect(stringWidth(wide!.slice(GUTTER, wide!.indexOf('=')))).toBe(8)
+  })
+
+  test('a change from a tab to spaces is still highlighted', () => {
+    const rows = diffRows(['-\tcall(one, two)', '+  call(one, two)'])
+    // The indentation is a block of its own, on the changed-word background.
+    for (const row of rows) expect(row).toMatch(/\x1b\[48;[\d;]+m {2}\x1b\[/)
+  })
+
+  test('a whole file is drawn the same way', () => {
+    const code = 'call("one", "two", "three", "four", "five")'
+    const rows = shown(new ColorFile(`func main() {\n\t\t${code}\n}\n`, 'main.go').render('dark', WIDTH, false) ?? [])
+    const body = rows.slice(1, -1).map(row => row.slice(GUTTER - 1))
+    expect(body[0]).toStartWith('    call(')
+    expect(body.join('').trim()).toBe(code)
+    for (const row of rows) expect(stringWidth(row)).toBeLessThanOrEqual(WIDTH)
+  })
 })
