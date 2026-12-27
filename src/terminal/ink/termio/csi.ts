@@ -228,6 +228,14 @@ export function scrollUp(n = 1): string {
   return n === 0 ? '' : csi(n, 'S')
 }
 
+/**
+ * Delete n lines from the cursor down and pull up the ones below (CSI n M).
+ * Unlike lines that scroll off, deleted ones never reach the scrollback.
+ */
+export function deleteLines(n = 1): string {
+  return n === 0 ? '' : csi(n, 'M')
+}
+
 /** Scroll down n lines (CSI n T) */
 export function scrollDown(n = 1): string {
   return n === 0 ? '' : csi(n, 'T')

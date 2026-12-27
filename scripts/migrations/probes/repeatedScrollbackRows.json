@@ -1,0 +1,62 @@
+{
+  "test": ["src/terminal/ink/log-update.test.ts"],
+  "_note": "Rows a shrink brings back from the scrollback are deleted before the frame grows (2026-12-27). Each probe breaks one rule the tests claim to guard.",
+  "source": "src/terminal/ink/log-update.ts",
+  "probes": [
+    {
+      "name": "the repeated rows are never deleted",
+      "find": "makeRoom = deleteTopRows(prev, deleted)",
+      "replace": "makeRoom = deleteTopRows(prev, 0)"
+    },
+    {
+      "name": "a row that never went out counts as repeated",
+      "find": "y < 0 || (y >= first && rowsEqual(prev.screen, next.screen, y))",
+      "replace": "y < 0 || rowsEqual(prev.screen, next.screen, y)"
+    },
+    {
+      "name": "a row that changed still counts as repeated",
+      "find": "y < 0 || (y >= first && rowsEqual(prev.screen, next.screen, y))",
+      "replace": "y < 0 || y >= first"
+    },
+    {
+      "name": "the blank rows over a frame that fits are not deleted",
+      "find": "y < 0 || (y >= first && rowsEqual(prev.screen, next.screen, y))",
+      "replace": "y >= first && rowsEqual(prev.screen, next.screen, y)"
+    },
+    {
+      "name": "a shrink of a frame that fits does not forget them",
+      "find": "    this.scrolledOff = NOTHING_SCROLLED_OFF\n\n    // Ink.repaint() zeroed",
+      "replace": "    // Ink.repaint() zeroed"
+    },
+    {
+      "name": "a taller terminal does not forget them",
+      "find": "if (next.viewport.height !== prev.viewport.height) {",
+      "replace": "if (false) {"
+    },
+    {
+      "name": "coming back from a suspend does not forget them",
+      "find": "    this.state.previousOutput = ''\n    this.scrolledOff = NOTHING_SCROLLED_OFF\n",
+      "replace": "    this.state.previousOutput = ''\n"
+    },
+    {
+      "name": "a growth smaller than the shrink forgets the rest",
+      "find": "repeated: repeated - deleted,",
+      "replace": "repeated: 0,"
+    },
+    {
+      "name": "what scrolled off is not remembered",
+      "find": "above: Math.max(0, Math.min(above + arriving, topRow(next), next.viewport.height)),",
+      "replace": "above: 0,"
+    },
+    {
+      "name": "the Ghostty rewrite path skips the deletion",
+      "find": "return [...makeRoom, ...rewriteMainScreenFrame(prev, next, stylePool, rewriteStartY)]",
+      "replace": "return rewriteMainScreenFrame(prev, next, stylePool, rewriteStartY)"
+    },
+    {
+      "name": "the incremental path skips the deletion",
+      "find": "      ? [...makeRoom, ...scrollPatch, ...screen.diff]",
+      "replace": "      ? [...scrollPatch, ...screen.diff]"
+    }
+  ]
+}

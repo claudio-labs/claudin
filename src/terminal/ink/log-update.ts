@@ -24,6 +24,7 @@ import {
   CURSOR_HOME,
   scrollDown as csiScrollDown,
   scrollUp as csiScrollUp,
+  deleteLines,
   eraseToEndOfLine,
   RESET_SCROLL_REGION,
   setScrollRegion,
@@ -38,6 +39,29 @@ type Options = {
   isTTY: boolean
   stylePool: StylePool
 }
+
+/**
+ * What the scrollback holds of the rows around the top of the screen.
+ *
+ * A frame that shrinks while it overflows brings rows back into view
+ * (repaintTailInPlace keeps the block on the bottom rows), and nothing takes
+ * them out of the scrollback. The next rows to arrive then pushed them out a
+ * second time: every spinner or tip row that went away left a repeated line in
+ * the transcript (2026-12-27). So render() deletes the repeated rows from the
+ * screen before the frame grows. Until it does, whoever scrolls up still sees
+ * them twice, right where the scrollback meets the screen.
+ *
+ * It has to know which rows really went out. A row inserted above the screen
+ * is in every later frame and was never printed: taken for a copy, it is lost.
+ */
+type ScrolledOff = {
+  /** Rows right above the screen that went out as they still are. */
+  above: number
+  /** Rows at the top of the screen that are in the scrollback as well. */
+  repeated: number
+}
+
+const NOTHING_SCROLLED_OFF: ScrolledOff = { above: 0, repeated: 0 }
 
 const CARRIAGE_RETURN = { type: 'carriageReturn' } as const
 const NEWLINE = { type: 'stdout', content: '\n' } as const
@@ -79,6 +103,9 @@ export class LogUpdate {
    */
   private pendingRepaint = false
 
+  /** See `ScrolledOff`. Known only while the cursor is on the last viewport row. */
+  private scrolledOff = NOTHING_SCROLLED_OFF
+
   constructor(private readonly options: Options) {
     this.state = {
       previousOutput: '',
@@ -96,6 +123,7 @@ export class LogUpdate {
   // Called when process resumes from suspension (SIGCONT) to prevent clobbering terminal content
   reset(): void {
     this.state.previousOutput = ''
+    this.scrolledOff = NOTHING_SCROLLED_OFF
   }
 
   /** See `pendingRepaint`. Consumed by the next `render()`. */
@@ -175,6 +203,10 @@ export class LogUpdate {
     const startTime = performance.now()
     const stylePool = this.options.stylePool
 
+    // Every path that does not set it again forgets it.
+    let scrolledOff = this.scrolledOff
+    this.scrolledOff = NOTHING_SCROLLED_OFF
+
     // Ink.repaint() zeroed the frames. Repaint the viewport rather than
     // letting the `growing` path below re-emit the whole frame from the
     // current cursor — see `pendingRepaint`. Alt-screen never gets here
@@ -198,6 +230,11 @@ export class LogUpdate {
       (prev.viewport.width !== 0 && next.viewport.width !== prev.viewport.width)
     ) {
       return fullResetSequence_CAUSES_FLICKER(next, 'resize', stylePool)
+    }
+
+    // A viewport that got taller moved every row on it.
+    if (next.viewport.height !== prev.viewport.height) {
+      scrolledOff = NOTHING_SCROLLED_OFF
     }
 
     // Everything below assumes the physical cursor sits on the LAST viewport
@@ -243,6 +280,7 @@ export class LogUpdate {
         ? null
         : repaintTailInPlace(prev, next, stylePool)
       if (inPlace) {
+        this.scrolledOff = stillScrolledOff(prev, next, topRow(next), scrolledOff)
         return inPlace
       }
       logForDebugging(
@@ -251,10 +289,25 @@ export class LogUpdate {
       return fullResetSequence_CAUSES_FLICKER(next, 'offscreen', stylePool)
     }
 
+    // Make room for the rows that arrive by deleting the repeated ones. They
+    // are the same in both frames, so nothing below writes to them.
+    let makeRoom: Diff = []
+    if (!altScreen && !isShrinking) {
+      const arriving = next.screen.height - prev.screen.height
+      const { above, repeated } = stillScrolledOff(prev, next, topRow(prev), scrolledOff)
+      const deleted = Math.min(repeated, arriving)
+      makeRoom = deleteTopRows(prev, deleted)
+      this.scrolledOff = {
+        // A shrink brings back one screen at most: no need to know of more.
+        above: Math.max(0, Math.min(above + arriving, topRow(next), next.viewport.height)),
+        repeated: repeated - deleted,
+      }
+    }
+
     if (!altScreen && rewriteMainScreen) {
       const rewriteStartY = findMainScreenRewriteStart(prev.screen, next.screen)
       if (rewriteStartY !== null) {
-        return rewriteMainScreenFrame(prev, next, stylePool, rewriteStartY)
+        return [...makeRoom, ...rewriteMainScreenFrame(prev, next, stylePool, rewriteStartY)]
       }
     }
 
@@ -524,8 +577,8 @@ export class LogUpdate {
       )
     }
 
-    return scrollPatch.length > 0
-      ? [...scrollPatch, ...screen.diff]
+    return scrollPatch.length > 0 || makeRoom.length > 0
+      ? [...makeRoom, ...scrollPatch, ...screen.diff]
       : screen.diff
   }
 }
@@ -709,6 +762,54 @@ function repaintTailInPlace(
     { type: 'clear', count: rowsToPaint + padRows, repaintReason: 'offscreen' },
     ...padding(padRows),
     ...screen.diff,
+  ]
+}
+
+/**
+ * The frame row on the first viewport row of a bottom-anchored block (see
+ * anchorRows). Negative when the frame fits: blank rows sit above it.
+ */
+function topRow({ screen, viewport }: Frame): number {
+  return screen.height - Math.max(1, viewport.height - 1)
+}
+
+/**
+ * Of what the scrollback held around the top of prev's screen, the part around
+ * frame row `top` that next leaves as it is. A changed row is no copy any more.
+ */
+function stillScrolledOff(
+  prev: Frame,
+  next: Frame,
+  top: number,
+  { above, repeated }: ScrolledOff,
+): ScrolledOff {
+  const first = topRow(prev) - above
+  const end = Math.min(topRow(prev) + repeated, next.screen.height)
+  // Rows below 0 are the blank ones over a frame that fits the viewport.
+  const held = (y: number) =>
+    y < 0 || (y >= first && rowsEqual(prev.screen, next.screen, y))
+  let bottom = top
+  while (bottom < end && held(bottom)) bottom++
+  let start = top
+  while (start > Math.max(0, first) && held(start - 1)) start--
+  return { above: top - start, repeated: bottom - top }
+}
+
+/**
+ * Delete `count` rows from the top of the viewport without sending them to the
+ * scrollback. The cursor starts on the last viewport row and ends on the same
+ * FRAME row, now `count` rows higher: the rows under it are free.
+ */
+function deleteTopRows(prev: Frame, count: number): Diff {
+  if (count === 0) {
+    return []
+  }
+  const lastRow = prev.viewport.height - 1
+  return [
+    { type: 'cursorMove', x: 0, y: -lastRow },
+    { type: 'stdout', content: deleteLines(count) },
+    CARRIAGE_RETURN,
+    { type: 'cursorMove', x: prev.cursor.x, y: lastRow - count },
   ]
 }
 
